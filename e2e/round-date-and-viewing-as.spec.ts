@@ -14,6 +14,7 @@ import {
   addDays,
   dayIn,
 } from "./rounds-fixture";
+import { live } from "./live";
 
 /**
  * TWO PRESSES THAT ANSWER NOTHING (2026-10-21).
@@ -149,6 +150,7 @@ test("Viewing as a player takes the organizer screens away and keeps the switch 
 
     await test.step("Viewing as Organizer: all of it back", async () => {
       await open("/dashboard");
+      await live((await viewingAs(page)));
       await (await viewingAs(page)).selectOption("admin");
       await expect.poll(preview, { message: "the preview was not let go" }).toBeNull();
       await open("/dashboard");

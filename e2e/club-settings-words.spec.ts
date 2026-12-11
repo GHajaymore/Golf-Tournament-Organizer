@@ -2,6 +2,7 @@ import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, centre } from "./rounds-fixture";
 import { openSettingsTab } from "./settings-tabs";
+import { live } from "./live";
 
 /**
  * WHAT A SOCIETY CALLS ITSELF, AND WHEN ITS SEASON RUNS — set on Club settings
@@ -68,6 +69,7 @@ test("a society calls itself a league, and the console says so; following the co
     await expect(word.locator("option:checked")).toHaveText("Follow our country — society");
 
     await centre(word);
+    await live(word);
     await word.selectOption("league");
     await expect.poll(stored, { message: "League was not stored as what the society calls itself" }).toBe("league");
     await expect(card.getByText("Saved", { exact: true })).toBeVisible();
@@ -83,6 +85,7 @@ test("a society calls itself a league, and the console says so; following the co
     // Back to the country's word: stored as NOTHING, so a later change of country moves it.
     await openSettings(page);
     await centre(card.locator("select"));
+    await live(card.locator("select"));
     await card.locator("select").selectOption("");
     await expect.poll(stored, { message: "Follow our country did not clear the stored word" }).toBe("");
     await openSettings(page);

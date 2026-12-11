@@ -7,6 +7,7 @@ import { PrismaClient } from "@prisma/client";
 import { openCorrectionFor, endCorrectionFor } from "./committee-correction";
 import { prisma as rounds, makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture";
 import { PlayersPage } from "./console/players";
+import { live } from "./live";
 
 /**
  * A TEAM CUP, PLAYED BY ITS PLAYERS — the Ryder Cup shape a golf trip runs,
@@ -679,6 +680,7 @@ test.describe("@redesign players", () => {
       await expect(room.current()).toHaveText("Cup teams");
       const blues = page.getByRole("group", { name: "Team Blues" });
       await expect(blues, "the team made did not survive a reload").toBeVisible();
+      await live(blues.getByLabel("Add a player"));
       await blues.getByLabel("Add a player").selectOption({ index: 1 });
       const bluesId = (await flightsMade()).find((g) => g.name === "Blues")!.id;
       await expect

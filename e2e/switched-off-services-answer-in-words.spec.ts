@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from "./coverage";
 import { prisma, makeClub, dropClub, makeEvent, signIn, centre, type Club } from "./rounds-fixture";
 import { watchPageErrors } from "./page-errors";
 import { openSettingsTab } from "./settings-tabs";
+import { live } from "./live";
 
 /**
  * A BUTTON THAT ASKS AN OUTSIDE SERVICE SAYS, IN WORDS, WHEN THE SERVICE IS NOT THERE.
@@ -135,6 +136,7 @@ test("the AI helpers, pressed by an organizer whose club has them: each says in 
       const kind = page.getByLabel("What would you like drafted?");
       await expect(kind, "the club has the exception and the draft panel is still locked").toBeVisible();
       // A reminder needs only a round, so the answer is the service's and not 'no results yet'.
+      await live(kind);
       await kind.selectOption({ label: "Reminder about the next round" });
       const write = page.getByRole("button", { name: "Write a draft" });
       await centre(write);

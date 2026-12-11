@@ -5,6 +5,7 @@ import { prisma, makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture"
 import { RoundsScreen } from "./console/rounds";
 import { TeeTimesPage } from "./console/teeTimes";
 import { openScreen } from "./console";
+import { live } from "./live";
 
 /**
  * A TEAM CUP, SET UP FROM NOTHING BY A NEW ORGANIZER — the half of the cup
@@ -177,6 +178,7 @@ test("a new organizer sets up a team cup", async ({ page }) => {
   await test.step("line up the four-balls and announce them", async () => {
     await open(page, "/cup", page.getByRole("region", { name: "Four-balls lineup" }).getByLabel("Blues player 1, Four-balls"));
     const card = page.getByRole("region", { name: "Four-balls lineup" });
+    await live(card.getByLabel("Blues player 1, Four-balls"));
     await card.getByLabel("Blues player 1, Four-balls").selectOption({ label: "Ash Quayle" });
     await card.getByLabel("Blues player 2, Four-balls").selectOption({ label: "Birch Quayle" });
     await card.getByLabel("Whites player 1, Four-balls").selectOption({ label: "Cedar Quayle" });

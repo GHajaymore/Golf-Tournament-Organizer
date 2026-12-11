@@ -8,6 +8,7 @@ import { playOverEvent } from "./prize-ready-event";
 import { PrizesScreen } from "./console/prizes";
 import { MoneyScreen } from "./console/money";
 import { savedBeforeReload, prizesCard } from "./save-settled";
+import { live } from "./live";
 
 test.use({ storageState: join(process.cwd(), ".e2e", "organizer.json") });
 
@@ -91,6 +92,7 @@ test("one prize per player: ticked, the net refused to the gross winner beside t
   // ── the box ticked ──────────────────────────────────────────────────────
   const box = page.getByLabel("One prize per player", { exact: true });
   await expect(box).not.toBeChecked();
+  await live(box);
   await box.check();
   await expect
     .poll(async () => (await prisma.event.findUnique({ where: { id: data.eventId } }))?.onePrizePerPlayer, { timeout: 20_000, message: "the box was not stored" })

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
+import { live } from "./live";
 
 /**
  * A PLAYER IS DISQUALIFIED, AND REINSTATED — AND EVERY SCREEN SAYS SO.
@@ -83,6 +84,7 @@ test("a player is disqualified and reinstated, and the committee, the board and 
 
     // ── no reason: no ruling ────────────────────────────────────────────────
     let p = await panel();
+    await live(p.getByLabel("Player"));
     await p.getByLabel("Player").selectOption({ label: me.name });
     await expect(p.getByRole("button", { name: "Disqualify", exact: true }), "CONTROL: somebody can be disqualified with no reason on the record").toBeDisabled();
 

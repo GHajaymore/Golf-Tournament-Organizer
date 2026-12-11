@@ -6,6 +6,7 @@ import { seed, teardown } from "../scripts/seed-club.mjs";
 import { prisma as rfPrisma, makeClub as rfMakeClub, dropClub as rfDropClub, makeEvent as rfMakeEvent, signIn as rfSignIn, CARD_PARS } from "./rounds-fixture";
 import { EventScreen } from "./console/event";
 import { openDisclosure } from "./console/index";
+import { live } from "./live";
 
 /**
  * THE ORGANIZER DECIDES THE TEES — TOURNAMENT, THEN FLIGHT, THEN ONE PLAYER —
@@ -255,6 +256,7 @@ test("the organizer sets the tees for the tournament, a flight and one player, a
     await page.goto(`/grouping?bust=${Date.now()}`);
     const flightTees = page.locator('main select[aria-label^="Tees for"]').first();
     await expect(flightTees, "Flights & groups offers no Tees box for the flight").toBeVisible();
+    await live(flightTees);
     await flightTees.selectOption({ label: "Blue" });
     await expect
       .poll(async () => (await prisma.group.findUniqueOrThrow({ where: { id: flight.id } })).teeId, { message: "the flight's tees were not stored" })
@@ -269,6 +271,7 @@ test("the organizer sets the tees for the tournament, a flight and one player, a
     // ── one player is moved, by the organizer ────────────────────────────────
     await page.goto(`/registration?bust=${Date.now()}`);
     await expect(page.getByLabel(`Tees for ${FIELD[0].name}`, { exact: true }).first(), "Registration has no Tees box for the first player").toBeVisible();
+    await live(page.getByLabel(`Tees for ${FIELD[0].name}`, { exact: true }).first());
     await page.getByLabel(`Tees for ${FIELD[0].name}`, { exact: true }).first().selectOption({ label: "Red" });
     await expect
       .poll(async () => (await prisma.player.findUniqueOrThrow({ where: { id: idOf.ann } })).teeId, { message: "the player's own tees were not stored" })
@@ -383,6 +386,7 @@ test.describe("@redesign", () => {
       expect(after.teePolicy).toBe(policyBefore);
 
       // And back to the rule's own default, by the same press.
+      await live(screen.teeSelect());
       await screen.teeSelect().selectOption("");
       await screen.saveAndWait();
       await expect.poll(async () => (await rfPrisma.event.findUniqueOrThrow({ where: { id: event.id } })).defaultTeeId, { message: "the default tees were not stored before the reload" }).toBeNull();

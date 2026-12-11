@@ -5,6 +5,7 @@ import { watchPageErrors } from "./page-errors";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { prisma as rounds, makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture";
 import { PlayersPage } from "./console/players";
+import { live } from "./live";
 
 /**
  * A HAND-BUILT DRAW ON THE FLIGHTS SCREEN, AS THE SECRETARY BUILDS IT (2026-10-21).
@@ -184,6 +185,7 @@ test("a player moved to another flight after a match is played is asked about, s
   watchPageErrors(page, errors, "secretary");
   await open(page);
 
+  await live(page.getByRole("combobox", { name: "Move Cedar Marsh to another flight" }));
   await page.getByRole("combobox", { name: "Move Cedar Marsh to another flight" }).selectOption({ label: "Flight B" });
   await expect(page.getByText("1 match has already been scored"), "a move over a played match was not asked about").toBeVisible({ timeout: 20_000 });
   expect((await prisma.player.findUniqueOrThrow({ where: { id: ids.players.Cedar } })).groupId, "she was moved before anybody said yes").toBe(ids.a);

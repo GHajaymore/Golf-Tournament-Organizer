@@ -2,6 +2,7 @@ import { test, expect, type Page } from "./coverage";
 import { seedTeeTimesDay, dropTeeTimesDay, withTeeTimes, type TeeTimesDay } from "./console/teeTimes";
 import { prisma, makeClub, dropClub, makeEvent, sessionOf, signInWith, addDays, dayIn, NAMES, type Club } from "./rounds-fixture";
 import { watchPageErrors } from "./page-errors";
+import { live } from "./live";
 
 /**
  * THE MORNING OF PLAY, AT THE TEE SHEET — day-of field changes, PR B.
@@ -126,6 +127,7 @@ test("the assistant puts a late entry in a group with room, withdraws a drawn pl
     await expect(choose.locator("option").nth(1)).toContainText("Group 2 · 8:10 AM");
     const put = card.getByRole("button", { name: "Put in group" });
     await expect(put, "the button pressed before a group was chosen").toBeDisabled();
+    await live(choose);
     await choose.selectOption({ index: 1 });
     const before = await sheetGroups();
     await put.click();
