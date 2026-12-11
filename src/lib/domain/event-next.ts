@@ -22,6 +22,7 @@ import { newRoomName } from "../room-names";
 import { lastToComeIn } from "./closing-words";
 import { CORRECT_STROKES, GIVE_STROKES, NEEDS_STROKES_ANCHOR } from "./committee-figure";
 import { GUEST_WORDS } from "./guest-entry";
+import { setRoundDateAction, setRoundDateHref } from "../lifecycle-words";
 import { LAUNCH_WORDS } from "./launch-words";
 import type { ClubJobKey, TournamentJobFacts } from "./needs-you-now";
 import type { Family, Lock, LockScope, RoundNeed, TournamentStatus, WayOut } from "./tournament-status";
@@ -517,6 +518,18 @@ export function eventNext(input: EventNextInput): EventNext | null {
     const at = stops.findIndex((s) => s.required && (s.state === "todo" || s.state === "now"));
     const s = at >= 0 ? stops[at] : null;
     if (s) job = jobOf(s, at);
+  }
+
+  // 2b. After launch, a round still to play with no date (A4 follow-up, 10 Dec 2026): the one job that puts it right, named for the
+  // round. It takes the place of a wait or of that round's own "score it", never of an interrupt, a draw, a tee sheet or a card round
+  // under way. Setting a day is open after launch (`lifecycle-words.ts`), so this is never a job a lock refuses.
+  if (job && !job.interrupt && !settingUp && !over && job.stop >= 0 && stops[job.stop].group === "play" && !["schedule", "draw", "tee-sheet"].includes(job.key)) {
+    const target = st.rounds.find((r) => r.state !== "closed" && r.state !== "under-way" && r.needs.some((n) => n.key === "date"));
+    const need = target?.needs.find((n) => n.key === "date");
+    if (target && need && (job.quiet || job.roundId === target.id)) {
+      const label = target.label || "A round";
+      job = { ...base, key: "schedule", text: needSentence(label, need), action: setRoundDateAction(label), door: go(setRoundDateHref(target.id)), roundId: target.id, stop: idx(`round-${target.id}`) };
+    }
   }
 
   function jobOf(s: Stop, at: number): NextJob {

@@ -244,6 +244,35 @@ test.describe("@redesign Launch from the shell", () => {
     }
   });
 
+  /**
+   * AFTER LAUNCH, A LATER ROUND WITH NO DATE (the Golf Product Lead's A4 follow-up, 10 Dec 2026). A launched two-round medal whose
+   * Round 2 has no day: the organizer's track offers "Set Round 2's date", pointing at that round on Rounds & formats. Round 1's day
+   * is read from the club's calendar (`dayIn`), never assumed. Memory: one context, one page, about 150 MB.
+   */
+  test("a launched event with an undated Round 2 offers Set Round 2's date, and it opens that round", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(120_000);
+    const mark = `${R10B}-undated`;
+    const club = await makeClub(mark);
+    const context = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+    try {
+      const made = await makeEvent(club, "Two Day Medal", {
+        status: "live",
+        stages: [{ scoringBasis: "net", playedOn: LATER }, { scoringBasis: "net" }],
+        players: 4,
+        event: { dates: "Soon", startOn: LATER, endOn: END, moneyMode: "none" },
+      });
+      await signIn(context, baseURL!, club, made.event.id);
+      const page = await context.newPage();
+      await page.goto(consoleUrl("/dashboard", "build"));
+      const offer = page.getByRole("link", { name: "Set Round 2's date" }).first();
+      await expect(offer, "the track does not offer Round 2's date after launch").toBeVisible({ timeout: 30_000 });
+      await expect(offer).toHaveAttribute("href", new RegExp(`/stages\\?round=${made.stages[1].id}`));
+    } finally {
+      await context.close();
+      await dropClub(mark);
+    }
+  });
+
   test("an event nobody has entered: Launch is refused under the button, and the way out opens the screen that puts it right", async ({ browser, baseURL }, testInfo) => {
     test.setTimeout(150_000);
     const { club, event } = await readyEvent(`${R10B}-empty`, "Empty Medal", 0);
