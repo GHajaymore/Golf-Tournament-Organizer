@@ -137,6 +137,24 @@ helper `lockEventFirst(tx, eventId)` (`services/round-cards.ts`, which `redrawRe
 `generateCutRound`) and the tee sheet's substitute (`actions/tee-sheet.ts`). A new transaction that writes Match or Team rows takes it
 before its first write. Held by `a-staff-write-takes-the-event-lock-first.audit.test.ts`.
 
+## Finished, cut and cleared meet on one lock (T1, 11 Dec 2026)
+
+`setRoundClosed` was a bare write after its checks, and `clearRoundScores` asked "completed? finished? cut made?" before it waited for the
+event's lock, so a clear could delete a round that had just become final, and a round could be closed and cut on cards that had just gone.
+Now each takes `lockEventFirst` as its transaction's first statement and asks its checks AFTER it, on `tx`:
+
+- `setRoundClosed`: completion, `strokeCutRefusal`, `roundCloseFactsFor`; then the mark AND the cut (`applyStrokeCut(tx, …)`) in that one
+  transaction, so a round is never closed without its cut.
+- `clearRoundScores`: completion, the cut made from the round (`cutsMadeAfter`), the finished mark, then its approved and signed-off refusals.
+- A cut's other doors: `setStageCut` (the setting and the cut it may owe), `removeStage` (`purgeRound`'s `then`), and `generateCutRound` into a medal.
+
+The cut ranks the field from the whole state, so `loadEventStateUncached` takes the client it reads on: a screen asks the request-cached
+`loadEventState`, a transaction hands its `tx` (a read on the shared client there is a second connection, and does not see the round just
+closed). The record (`recordStrokeCut`), the audit lines and `refresh()` come after the commit. A busy lock is told as `EVENT_BUSY_REFUSAL`.
+Still written with no lock, on purpose or as a ticket: completing's own close of the open rounds (after the status is committed, which every
+door above asks), `settleCutTie`, `setStageCutScope` and `setStageCutTies`, and the demo club's replay.
+Held by `a-round-finished-cut-or-completed-is-not-cleared.audit.test.ts`.
+
 ## The tee policy follows the tee doors (D6, 7 Dec 2026)
 
 `saveTournamentSettings` asks `acrossRoundsRefusal(eventId, { kind: "field-tees" })` when `teePolicy` differs from the stored one, like `setEventDefaultTee`, `setFlightTee` and `setPlayerTee`; the same value resent saves. Held by `a-tee-policy-change-after-play-is-refused.audit.test.ts`.
