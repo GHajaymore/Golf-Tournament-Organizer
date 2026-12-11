@@ -112,6 +112,12 @@ export function storedCard(json: string, holes: number): (number | null)[] {
   return Array.from({ length: holes }, (_, i) => (typeof list[i] === "number" ? (list[i] as number) : null));
 }
 
+/** A payload of marks that is not one. Not told to reload: reloading discards the card just typed. */
+const PICK_UPS_REFUSAL = "The picked-up holes didn't arrive as a list for this round, so nothing was saved. Your scores are still on this screen: press Save again.";
+
+/** A hole marked picked up on a round whose card offers no pick-up (`offersPickUp`). */
+export const NO_PICK_UP_HERE_REFUSAL = "Picking up is for a Stableford round.";
+
 export async function writeScorecard(input: {
   eventId: string;
   stageId: string;
@@ -377,12 +383,6 @@ export async function writeScorecard(input: {
     storedPickUps: storedPickUpMarks(saved.pickUpMarks, roundHoles),
   };
 }
-
-/** A payload of marks that is not one. Not told to reload: reloading discards the card just typed. */
-const PICK_UPS_REFUSAL = "The picked-up holes didn't arrive as a list for this round, so nothing was saved. Your scores are still on this screen: press Save again.";
-
-/** A hole marked picked up on a round whose card offers no pick-up (`offersPickUp`). */
-export const NO_PICK_UP_HERE_REFUSAL = "Picking up is for a Stableford round.";
 
 /**
  * The compare-and-swap write of a card (see `writeWhatChanged`): updates the row
