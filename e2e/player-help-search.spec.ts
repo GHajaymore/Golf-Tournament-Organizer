@@ -1,3 +1,5 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { test, expect, type Locator } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signInWith, memberSession, NAMES } from "./rounds-fixture";
@@ -65,7 +67,11 @@ test("Help: Start here and the search box answer a player in their words", async
       await main.getByRole("button", { name: "Find your tee time" }).click();
       await expect(main.locator("details#help-tee-time")).toHaveJSProperty("open", true);
       // For the UI/UX render pass: the live screen after the press, saved with the round's captures.
-      await page.screenshot({ path: testInfo.outputPath(`help-after-start-here-${testInfo.project.name}.png`) });
+      const dir = join("test-results", "standard-setup-under-ten-train40-player-help");
+      mkdirSync(dir, { recursive: true });
+      const file = join(dir, `help-after-start-here-${testInfo.project.name}.png`);
+      await page.screenshot({ path: file });
+      await testInfo.attach(`help-after-start-here-${testInfo.project.name}`, { path: file, contentType: "image/png" });
     });
 
     await test.step('typing "tee time" and "wrong score" puts the right topic first', async () => {

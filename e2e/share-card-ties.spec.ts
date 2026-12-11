@@ -13,7 +13,7 @@ import { seedTies, teardownTies } from "./share-card-ties-fixture.mjs";
  * "N level on T1" line the card had already said, and ran into the footer. Now the count rides in the
  * footer and only when some tied leaders are not drawn.
  *
- * It SAVES the pictures for a person to look at: `shard-proof/captures/` is inside the folder CI uploads
+ * It SAVES the pictures for a person to look at: `test-results/standard-setup-under-ten-train40-*` is the folder CI keeps green or red,
  * as the shard's `e2e-tests-*` artifact. A card's pixels cannot be read here, so what is ASSERTED about
  * it is that it renders at 1200x630 and that each tie card differs from the control; what the words say
  * and when is `the-share-card-ends-on-a-whole-place.test.ts` (`cardFooterWords`). What is asserted of the
@@ -22,7 +22,8 @@ import { seedTies, teardownTies } from "./share-card-ties-fixture.mjs";
  */
 
 const RUN = `${MARK}-ties`;
-const CAPTURES = join("shard-proof", "captures");
+// CI keeps `test-results/standard-setup-under-ten-*` on a green run too (ci.yml, round.yml); `shard-proof/` was lost green.
+const CAPTURES = join("test-results", "standard-setup-under-ten-train40-share-card-ties");
 type Seeded = Awaited<ReturnType<typeof seedTies>>;
 let seeded: Seeded;
 

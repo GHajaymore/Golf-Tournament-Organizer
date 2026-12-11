@@ -18,7 +18,7 @@ import { TEE_TIMES_GUIDE } from "../src/lib/guide/redesign/tee-times";
  *   3. she closes it: the panel is gone and focus is back on the link she pressed;
  *   4. she saves the draw ("Save sheet"), and on looking again the hint and its link are gone (the stop is Done).
  *
- * It SAVES the pictures for the UI/UX Lead to sign from: `shard-proof/captures/` is inside the folder CI uploads as
+ * It SAVES the pictures for the UI/UX Lead to sign from: `test-results/standard-setup-under-ten-train40-*` is the folder CI keeps green or red, as
  * the shard's `e2e-tests-*` artifact. Each project runs it at its own width (phone 393, small-phone 320, desktop
  * 1280) and each state is taken on both grounds: `hint-<project>-<ground>.png` (a: the hint showing),
  * `panel-<project>-<ground>.png` (b: the panel open) and `done-<project>-<ground>.png` (c: the draw saved, no hint).
@@ -29,7 +29,8 @@ import { TEE_TIMES_GUIDE } from "../src/lib/guide/redesign/tee-times";
  * 150 MB.
  */
 
-const CAPTURES = join("shard-proof", "captures");
+// CI keeps `test-results/standard-setup-under-ten-*` on a green run too (ci.yml, round.yml); `shard-proof/` was lost green.
+const CAPTURES = join("test-results", "standard-setup-under-ten-train40-room-hint");
 const GROUNDS = ["light", "dark"] as const;
 
 /** One picture per ground of the state the page is in now; the page goes back to light after. */
