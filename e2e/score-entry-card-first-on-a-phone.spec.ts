@@ -1,3 +1,5 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { test, expect, type Locator, type Page } from "./coverage";
 import { prisma, makeClub, dropClub, makeEvent, signIn, CARD_PARS } from "./rounds-fixture";
 import { watchPageErrors } from "./page-errors";
@@ -27,6 +29,13 @@ import { expectFitsAt320 } from "./overflow";
  *
  * Fixture: `zz-s5b` club, invented names, `@example.invalid`, dropped in a `finally`.
  */
+
+/** The pictures UI/UX signs from (#1753): the folder CI keeps on a green run too (ci.yml, round.yml). */
+const PICTURES = join("test-results", "standard-setup-under-ten-train40-card-first");
+async function shoot(page: Page, name: string, fullPage = false): Promise<void> {
+  mkdirSync(PICTURES, { recursive: true });
+  await page.screenshot({ path: join(PICTURES, `${name}.png`), fullPage });
+}
 
 /** The par on hole 1, read from the fixture's card, never assumed. */
 const PAR_ONE = CARD_PARS[0];
@@ -85,6 +94,7 @@ test("at 393x852 hole 1's pad is on the first screen, under the Player picker, a
     const pad = await parButton(page).boundingBox();
     expect(pick && pad, "could not measure the picker and hole 1's pad").toBeTruthy();
     measured++;
+    await shoot(page, "first-view-393");
     expect(pick!.y, "the Player picker is above hole 1's pad").toBeLessThan(pad!.y);
     expect(pad!.y, `hole 1's pad top (${pad!.y}px) must be under 771px at 393x852`).toBeLessThan(771);
 
@@ -93,6 +103,7 @@ test("at 393x852 hole 1's pad is on the first screen, under the Player picker, a
     await expect(importBtn).toBeVisible();
     const imp = await importBtn.boundingBox();
     expect(imp!.y, "Import scores follows the card on a phone").toBeGreaterThan(pad!.y);
+    await shoot(page, "tools-closed-393", true);
 
     // And in the order a keyboard and a screen reader take: the DOM follows what is shown.
     await expect
@@ -123,11 +134,13 @@ test("turning the phone keeps a pasted import and draws the tools above the card
     await page.getByRole("button", { name: /Import scores/ }).click();
     const file = page.locator('textarea[id^="score-import-"]');
     await expect(file, "the import did not open").toBeVisible({ timeout: 30_000 });
+    await shoot(page, "tools-open-393", true);
     await file.fill("Player,1\nzz pasted row,4");
     let measured = 0;
     for (const size of [{ width: 852, height: 393 }, { width: 393, height: 852 }]) {
       await page.setViewportSize(size);
       await expect(file, `the pasted file was lost at ${size.width}px`).toHaveValue(/zz pasted row/);
+      await shoot(page, `import-pasted-after-turn-${size.width}x${size.height}`, true);
       const tools = await page.getByRole("button", { name: /Close import/ }).boundingBox();
       const card = await picker(page).boundingBox();
       expect(tools && card, "could not measure the tools and the picker").toBeTruthy();

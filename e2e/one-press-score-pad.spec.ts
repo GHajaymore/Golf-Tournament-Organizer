@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, expect } from "./coverage";
 import { prisma, makeClub, dropClub, makeEvent, signInWith, memberSession } from "./rounds-fixture";
@@ -6,6 +6,8 @@ import { clubToday } from "../src/lib/domain/club-clock";
 import { watchPageErrors } from "./page-errors";
 import { projectTag } from "./journey";
 import { expectAtLeastPx } from "./at-least-px";
+import { live } from "./live";
+import type { Page } from "@playwright/test";
 import { GROUNDS, animationsUnderReducedMotion, axeSeriousFaults, axeVerdict, firstResponseMs, firstResponseVerdict, noPageScrollX, scrollXVerdict, stillMovingVerdict } from "./the-bar";
 
 /**
@@ -28,6 +30,13 @@ import { GROUNDS, animationsUnderReducedMotion, axeSeriousFaults, axeVerdict, fi
 
 const ZONE = "UTC";
 const axeSource = readFileSync(join(process.cwd(), "node_modules", "axe-core", "axe.min.js"), "utf8");
+
+/** The pictures UI/UX signs from: the folder CI keeps on a green run too (ci.yml, round.yml). */
+const PICTURES = join("test-results", "standard-setup-under-ten-train40-pad");
+async function shoot(page: Page, name: string): Promise<void> {
+  mkdirSync(PICTURES, { recursive: true });
+  await page.screenshot({ path: join(PICTURES, `${name}.png`) });
+}
 
 test.use({ actionTimeout: 20_000, navigationTimeout: 60_000 });
 test.afterAll(async () => {
@@ -81,6 +90,7 @@ test("one press a score: big enough, answered at once, read back, and put right 
         const where = `/me/card's pad (${testInfo.project.name}, ${ground})`;
         expect(scrollXVerdict(await noPageScrollX(page), where)).toBeNull();
         expect(axeVerdict(await axeSeriousFaults(page, axeSource), [], where)).toBeNull();
+        await shoot(page, `pad-blank-${projectTag(testInfo.project.name)}-${ground}`);
       }
 
       const padTop = (hole: number) => pad(hole).evaluate((el) => Math.round(el.getBoundingClientRect().top + window.scrollY));
@@ -88,11 +98,13 @@ test("one press a score: big enough, answered at once, read back, and put right 
 
       // HOLE 1: four over par, once typed into Other, is one press.
       const high = pars[0] + 4;
+      await live(key(1, high));
       const ms = await firstResponseMs(page, () => key(1, high).click(), pad(1));
       console.log(`[bar] F1 pad key (${testInfo.project.name}): ${ms === null ? "no change within 2 s" : `${Math.round(ms)} ms`}`);
       expect(firstResponseVerdict(ms, `${high} on the pad`)).toBeNull();
       await expect(box(2), "the card did not move on by itself").toBeVisible();
       await expect(page.getByText(`Hole 1: ${high}, +4`)).toBeVisible();
+      await shoot(page, `pad-scored-readback-${projectTag(testInfo.project.name)}`);
       expect(stillMovingVerdict(await animationsUnderReducedMotion(page), "the pad after a press")).toBeNull();
 
       // HOLE 2: a bogey pressed for a par, then put right: Previous, and the right key.
@@ -108,6 +120,7 @@ test("one press a score: big enough, answered at once, read back, and put right 
       await box(2).click();
       await page.keyboard.type("9");
       await expect(box(2), "typed after the score instead of over it").toHaveValue("9");
+      await shoot(page, `pad-other-open-${projectTag(testInfo.project.name)}`);
       await key(2, pars[1]).click();
       await expect(page.getByText(`Hole 2: ${pars[1]}, par`)).toBeVisible();
       await expect(box(3), "the card did not come back by itself").toHaveValue("");
@@ -119,6 +132,46 @@ test("one press a score: big enough, answered at once, read back, and put right 
       await expect.poll(stored, { message: "the server does not hold the two scores the member meant", timeout: 30_000 }).toEqual([high, pars[1], null, null]);
       await expect(chip(2)).toHaveAttribute("data-sync", "sent");
       await expect(chip(3)).toHaveAttribute("aria-label", /not scored/);
+    } finally {
+      await ctx.close();
+    }
+  } finally {
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("a Stableford hole picked up: the card shows it pressed, at 393 and 320", async ({ browser, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name === "desktop", "measured on phone widths");
+  test.setTimeout(150_000);
+  const mark = `zz-one-press-pick-${projectTag(testInfo.project.name)}`;
+  const errors: string[] = [];
+  try {
+    const club = await makeClub(mark, { timeZone: ZONE });
+    const made = await makeEvent(club, "Spring Stableford", {
+      status: "live",
+      stages: [{ playedOn: clubToday(ZONE), format: "Stableford", scoringBasis: "stableford" }],
+      players: 4,
+      event: { playerAccess: "both", scoreEntryBy: "players" },
+    });
+    const member = made.players[0];
+    const { session } = await memberSession(made.event.id, member.email, member.name);
+    const ctx = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+    try {
+      await signInWith(ctx, baseURL!, session, made.event.id);
+      const page = await ctx.newPage();
+      watchPageErrors(page, errors, "member");
+      await page.goto("/me/card");
+      await expect(page.getByLabel("Strokes on hole 1", { exact: true }), "the card is not on the 1st with its pad live").toBeEnabled({ timeout: 30_000 });
+      const pick = page.getByRole("button", { name: /picked up on hole 1$/ });
+      await expect(pick, "a Stableford card offers no Picked up").toBeVisible({ timeout: 20_000 });
+      await live(pick);
+      await shoot(page, `pad-stableford-before-pickup-${projectTag(testInfo.project.name)}`);
+      await pick.click();
+      await expect(page.getByLabel("Strokes on hole 2", { exact: true }), "the press did not move on from hole 1").toBeVisible();
+      await page.getByRole("button", { name: "Previous", exact: true }).click();
+      await expect(page.getByRole("button", { name: /picked up on hole 1$/ }), "Picked up is not shown pressed on hole 1").toHaveAttribute("aria-pressed", "true");
+      await shoot(page, `pad-stableford-picked-up-${projectTag(testInfo.project.name)}`);
     } finally {
       await ctx.close();
     }
