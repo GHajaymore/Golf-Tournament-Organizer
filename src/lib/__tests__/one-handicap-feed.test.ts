@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
 import { join, relative } from "node:path";
+import { FORMATS_THAT_FEED_IN_WORDS } from "../domain/handicap-feed";
+import { GUIDE_STEPS } from "../guide-steps";
 import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
@@ -95,5 +97,13 @@ describe("one place says which approved cards feed a club handicap", () => {
       .filter((f) => f !== RULE_FILE)
       .filter((f) => feedingSetCopies(readSource(f)).length > 0);
     expect(copies, "a second copy of which formats feed a handicap: import feedsClubHandicap").toEqual([]);
+  });
+});
+
+describe("the organizer's guide says the rule the record keeps", () => {
+  it("names the formats that count, from the rule itself, and the cards that never do", () => {
+    const lines = JSON.stringify(GUIDE_STEPS);
+    expect(lines).toContain(`A suggestion counts only approved cards from ${FORMATS_THAT_FEED_IN_WORDS} rounds`);
+    expect(lines).toContain("never a disqualified player's card, and never a Stroke Play card with a hole left blank");
   });
 });
