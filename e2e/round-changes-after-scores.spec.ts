@@ -288,3 +288,105 @@ test("a launched Best Ball with cards in: Scores that count is open under the li
     await context.close();
   }
 });
+
+/**
+ * "RE-WORK THIS SIDE'S ALLOWANCE" (F-1515-2), walked as the Organizer on Teams & pairs: a Best Ball side whose
+ * first member's card is in has BEGUN as a three (85, club convention), and the committee adds the fourth player
+ * the desk had not typed. The join says the side keeps 85 where a four counting one plays 75 (the kept-figure line,
+ * Golf Pro check of 10 Dec, owed item 1), the side's row keeps saying so with the way out, the press asks first with
+ * both figures and this side's one card, and once confirmed every member plays 75: the Plays off figures move and
+ * the line is gone after a reload. The figures are worked here from the fixture's own indexes by the Rules' route
+ * (the allowance of the unrounded figure, rounded once, half up), not asked of the app.
+ *
+ * Before launch, so the sides are open to the join; the press itself is not behind the sides lock (it is an
+ * allowance change: completion and the rounds rule, `rework-side-allowance.audit.test.ts`).
+ */
+test("Best Ball: a side that began as a three takes a fourth, says it keeps 85, and is re-worked to 75 on one asked press", async ({ browser, baseURL }, testInfo) => {
+  test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
+  test.setTimeout(150_000);
+  const made = await makeEvent(club, "Best Ball Saturday", { stages: [{ format: "Best Ball" }], players: 4 });
+  const eventId = made.event.id;
+  const [round] = made.stages;
+  // Read from the fixture, never assumed: a net Best Ball counting best 1 at the format's own allowance, four entered.
+  expect(round.format, "the fixture's round is not a Best Ball").toBe("Best Ball");
+  expect(round.scoringBasis, "the fixture's round is not net").toBe("net");
+  expect(effectiveCountBest(round.format, round.countBest), "the fixture's round does not count best 1").toBe(1);
+  expect(round.handicapAllowance, "the fixture's round carries a committee allowance").toBe(0);
+  expect(made.players.length, "the fixture did not enter four").toBe(4);
+  expect(sideSizeRange(round.format).max, "a Best Ball side cannot hold four").toBeGreaterThanOrEqual(4);
+  const [a, b, c, late] = made.players;
+  const name = "Zz Early Three";
+  const side = await prisma.team.create({
+    data: { eventId, stageId: round.id, name, seed: 1, members: { create: [a, b, c].map((p, position) => ({ playerId: p.id, position })) } },
+  });
+  // The first member's card is in, and the round froze then: the three at a side of three's 85 (club convention),
+  // the player on no side at the round's 85. Each frozen figure is the player's index (`frozenExact`).
+  await prisma.teamScorecard.create({ data: { eventId, stageId: round.id, teamId: side.id, playerId: a.id, strokes: JSON.stringify(CARD_PARS.map((par) => par + 1)) } });
+  for (const p of made.players) {
+    await prisma.roundHandicap.create({
+      data: { eventId, stageId: round.id, playerId: p.id, frozen: Math.round(p.handicap), frozenExact: p.handicap, frozenParStrokes: 0, frozenAllowance: 85, frozenAt: new Date() },
+    });
+  }
+  // Rule 6.2a by hand: the allowance of the unrounded figure, rounded once, half up, in whole tenths.
+  const byHand = (pct: number, players: { handicap: number }[]) => players.map((p) => Math.floor((Math.round(p.handicap * 10) * pct + 500) / 1000)).join(" · ");
+  const figures = async () => (await prisma.roundHandicap.findMany({ where: { stageId: round.id, playerId: { in: made.players.map((p) => p.id) } }, select: { frozenAllowance: true } })).map((r) => r.frozenAllowance);
+
+  const errors: string[] = [];
+  const context = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block" });
+  await signIn(context, baseURL!, club, eventId);
+  try {
+    const page = await context.newPage();
+    watchPageErrors(page, errors, "organizer");
+    await page.goto(`/teams?round=${round.id}&bust=${Date.now()}`);
+    const card = page.locator("main .card", { has: page.getByRole("textbox", { name: `Name of ${name}` }) });
+    await expect(card, "Teams & pairs has no card for the side").toBeVisible({ timeout: 20_000 });
+    await expect(card.getByText(`Plays off ${byHand(85, [a, b, c])}`, { exact: true })).toBeVisible();
+    // A three at 85 plays its shape's figure: nothing to say yet (asked once the card has drawn, above).
+    await expect(card.getByText("the figure it began the round at", { exact: false })).toHaveCount(0);
+
+    // ── the committee adds the fourth: the side keeps 85, and says so ──────────────────────────────
+    const add = card.getByRole("button", { name: "Add player" });
+    await centre(add);
+    await add.click();
+    await page.getByRole("combobox", { name: `Add a player to ${name}` }).selectOption(late.id);
+    const kept = card.getByText(
+      `${name} keeps 85%, the figure it began the round at. A side of 4 counting 1 ball plays 75%. If these players started together, re-work this side’s allowance.`,
+    );
+    await expect(kept, "the side's row does not say it keeps 85").toBeVisible({ timeout: 20_000 });
+    expect(await figures(), "the join re-priced the side").toEqual([85, 85, 85, 85]);
+    await expect(card.getByText(`Plays off ${byHand(85, made.players)}`, { exact: true })).toBeVisible();
+
+    // ── the press: asked first, with both figures and this side's one card ─────────────────────────
+    const press = card.getByRole("button", { name: "Re-work this side’s allowance", exact: true });
+    await centre(press);
+    await press.click();
+    const asked = card.getByText(`Re-work ${name} at 75%?`);
+    await expect(asked, "the re-work was not asked about").toBeVisible({ timeout: 20_000 });
+    await expect(
+      card.getByText(
+        `1 card is in for ${name}. Its net scores will be worked again at 75%, the Rules' figure for a side of 4 counting 1 ball. Gross scores stay as entered. The board will change.`,
+      ),
+    ).toBeVisible();
+    await expect(card.getByRole("button", { name: "Keep 85%", exact: true })).toBeVisible();
+    expect(await figures(), "stored before the question was answered").toEqual([85, 85, 85, 85]);
+
+    await card.getByRole("button", { name: "Re-work at 75%", exact: true }).click();
+    await expect.poll(figures, { timeout: 20_000, message: "Re-work at 75% stored nothing" }).toEqual([75, 75, 75, 75]);
+    await expect(card.getByText(`${name} now plays 75%. 1 card re-scored.`, { exact: true }), "the screen did not say what was done").toBeVisible({ timeout: 20_000 });
+    await expect(card.getByText(`Plays off ${byHand(75, made.players)}`, { exact: true })).toBeVisible({ timeout: 20_000 });
+    const lastLine = async () => (await prisma.auditLog.findFirst({ where: { eventId, action: "round.recomputed" }, orderBy: { createdAt: "desc" } }))?.detail ?? "";
+    await expect
+      .poll(lastLine, { timeout: 20_000, message: "Recent changes has no line for the re-work" })
+      .toContain(`Round 1: ${name}’s allowance re-worked 85% → 75% (side of 4 counting 1 ball) after play.`);
+
+    // ── after a reload the side plays one figure, and the line is gone ─────────────────────────────
+    await page.goto(`/teams?round=${round.id}&bust=${Date.now()}`);
+    await expect(card.getByText(`Plays off ${byHand(75, made.players)}`, { exact: true }), "the side card did not draw after the reload").toBeVisible({ timeout: 20_000 });
+    await expect(card.getByText("the figure it began the round at", { exact: false })).toHaveCount(0);
+    await expect(card.getByRole("button", { name: "Re-work this side’s allowance", exact: true })).toHaveCount(0);
+
+    expect(errors, "the page threw").toEqual([]);
+  } finally {
+    await context.close();
+  }
+});

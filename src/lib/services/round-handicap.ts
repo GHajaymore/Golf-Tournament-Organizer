@@ -26,6 +26,9 @@ import {
 import { roundHandicapKey, type RoundHandicapRow } from "../domain/round-handicap";
 import { countChangePlan, repriceWrites, type CountChangePlan } from "../domain/best-ball-count-change";
 import { sideStartsAgain, sidesHoldingACard, sidesThereAtFreeze } from "./side-in-round";
+import { sideRework, type SideRework, type SideReworkRound } from "../domain/best-ball-side-rework";
+import { hasAStroke, lockEventFirst } from "./round-cards";
+import type { Prisma } from "@prisma/client";
 
 /** What a side's figure needs of a team: which round it is for, and who was drawn on it. */
 const DRAWN_SIDE = { id: true, stageId: true, members: { select: { playerId: true, player: { select: { status: true } } } } } as const;
@@ -313,6 +316,98 @@ async function sideMembershipChanged(eventId: string, teamId: string, joiner: st
     written += 1;
   }
   return written;
+}
+
+/** A client the re-work reads on: the pool, or the transaction that holds the event's lock. */
+type ReworkDb = Prisma.TransactionClient | typeof prisma;
+
+/** One round's sides, each with what re-working it would do (`sideRework`), and what the door asks of the round. */
+export interface SideReworkFacts {
+  round: SideReworkRound & { bestBall: boolean; pinned: boolean; finished: boolean };
+  sides: { id: string; name: string; memberIds: string[]; plan: SideRework | null }[];
+}
+
+/**
+ * WHAT RE-WORKING EACH OF A ROUND'S SIDES WOULD DO (F-1515-2): the round's sides (`sidesOfRound`, the one answer),
+ * each AS DRAWN (every member, withdrawn or not), the figures its FROZEN members' rows carry, and the plan
+ * `sideRework` makes of them (null: nothing to re-work). The team row's line, the button and the action all read
+ * this, so none can disagree with the write, which reads it again under the event's lock (`reworkSide`). Null when
+ * the round is not this tournament's.
+ */
+export async function sideReworksOn(db: ReworkDb, eventId: string, stageId: string): Promise<SideReworkFacts | null> {
+  const stage = await db.stage.findFirst({
+    where: { id: stageId, eventId },
+    select: { format: true, type: true, scoringBasis: true, countBest: true, handicapAllowance: true, bestBallAtChange: true, closedAt: true },
+  });
+  if (!stage) return null;
+  const teams = await db.team.findMany({
+    where: { eventId },
+    orderBy: [{ seed: "asc" }, { createdAt: "asc" }],
+    select: { id: true, stageId: true, name: true, members: { select: { playerId: true } } },
+  });
+  const rows = await db.roundHandicap.findMany({ where: { eventId, stageId }, select: { playerId: true, frozen: true, frozenAllowance: true } });
+  const round: SideReworkRound = {
+    format: stage.format,
+    type: stage.type,
+    scoringBasis: stage.scoringBasis,
+    countBest: effectiveCountBest(stage.format, stage.countBest),
+    handicapAllowance: stage.handicapAllowance,
+  };
+  const bestBall = findFormat(stage.format).name === "Best Ball";
+  const pinned = roundKeepsTheFigureItBeganAt(stage.bestBallAtChange, rows);
+  // A frozen row's own figure: what its ball is priced at (`sideAllowancesFor`, step 1).
+  const held = new Map<string, number>();
+  for (const r of rows) if (typeof r.frozen === "number" && typeof r.frozenAllowance === "number" && r.frozenAllowance > 0) held.set(r.playerId, r.frozenAllowance);
+  return {
+    round: { ...round, bestBall, pinned, finished: stage.closedAt !== null },
+    sides: sidesOfRound(teams, stageId).map((t) => {
+      const memberIds = t.members.map((m) => m.playerId);
+      const figures = memberIds.flatMap((id) => (held.has(id) ? [held.get(id)!] : []));
+      return { id: t.id, name: t.name, memberIds, plan: bestBall ? sideRework(round, { name: t.name, size: memberIds.length }, figures, pinned) : null };
+    }),
+  };
+}
+
+/**
+ * THE CARDS A SIDE HAS IN A ROUND: those filed under the side and its members' own, each counted as `enteredCardCount`
+ * counts a card (`hasAStroke`). What the re-work's confirm and its record say: a press that touches four players'
+ * figures is not "24 cards" because the round holds 24.
+ */
+export async function sideCardCount(eventId: string, stageId: string, teamId: string, memberIds: readonly string[]): Promise<number> {
+  const [filed, own] = await Promise.all([
+    prisma.teamScorecard.findMany({ where: { eventId, stageId, teamId }, select: { strokes: true } }),
+    memberIds.length > 0 ? prisma.scorecard.findMany({ where: { eventId, stageId, playerId: { in: [...memberIds] } }, select: { strokes: true } }) : [],
+  ]);
+  return [...filed, ...own].filter((c) => hasAStroke(c.strokes)).length;
+}
+
+/**
+ * RE-WORK ONE SIDE'S ALLOWANCE IN ONE ROUND (F-1515-2): every FROZEN member's row of that side, in that round, is given
+ * the figure for the side's shape as drawn now (`SideRework.to`). Nothing else is written: not `frozen`, `frozenExact`,
+ * the par strokes, an override, the round's count or allowance, a card, the side's start (`SideInRound`), another side,
+ * or another round. Each frozen course handicap stays as frozen; only the percentage moves, so the allowance is still
+ * taken of the exact figure and rounded once where the ball is priced.
+ *
+ * A member confirmed since the round's first card is frozen first (the freeze the next card would make, as a join
+ * does), so he is re-worked with his partners. Then, under the event's lock (`lockEventFirst`, B140's order: it queues
+ * behind a redraw or a tee-sheet Replace), the side is read again and re-worked only if it still has something to
+ * re-work, so two presses at once write once. Returns the plan written and the rows it wrote, or null for nothing.
+ *
+ * The caller has asked who, the lock, the finished round and the rounds rule (`reworkSideAllowance`); this only writes.
+ */
+export async function reworkSide(eventId: string, stageId: string, teamId: string): Promise<{ plan: SideRework; rows: number } | null> {
+  if (await prisma.roundHandicap.count({ where: { eventId, stageId, frozen: { not: null } } })) await freezeRoundHandicaps(eventId, stageId);
+  return prisma.$transaction(async (tx) => {
+    await lockEventFirst(tx, eventId);
+    const facts = await sideReworksOn(tx, eventId, stageId);
+    const side = facts?.sides.find((s) => s.id === teamId);
+    if (!side?.plan) return null;
+    const { count } = await tx.roundHandicap.updateMany({
+      where: { eventId, stageId, playerId: { in: side.memberIds }, frozen: { not: null } },
+      data: { frozenAllowance: side.plan.to },
+    });
+    return { plan: side.plan, rows: count };
+  });
 }
 
 /**

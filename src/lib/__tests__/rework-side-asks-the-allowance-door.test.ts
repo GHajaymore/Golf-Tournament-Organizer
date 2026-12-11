@@ -1,0 +1,76 @@
+import { describe, it, expect } from "vitest";
+import { readSource } from "./source";
+
+/**
+ * "RE-WORK THIS SIDE'S ALLOWANCE" TAKES THE ALLOWANCE'S DOOR, IN ORDER, BEFORE IT WRITES (F-1515-2; PE design of
+ * 10 Dec 2026, section 2).
+ *
+ * The press changes a side's allowance, so it asks what the Best Ball count asks (`setStageCountBest`): staff, the
+ * `rounds` scope COMPLETION-ONLY (never the launch-held `refuseIfLocked`, which would shut the press on the very day
+ * it is needed), a finished round refused, then the rounds rule (`beforeTermChange`, kind `allowance`), whose
+ * refusal and question are returned. The one write (`reworkSide`) comes after all of them, and the recompute and log
+ * (`afterTermChange`) after the write. The write itself is one transaction under the event's lock, keyed on the side.
+ * Real rows: `rework-side-allowance.audit.test.ts`.
+ */
+
+const TEAMS = "src/app/actions/teams.ts";
+
+function body(file: string, name: string): string {
+  const src = readSource(file);
+  const at = src.indexOf(`export async function ${name}(`);
+  expect(at, `${name} is not in ${file}`).toBeGreaterThan(-1);
+  const next = src.indexOf("export ", at + 1);
+  return src.slice(at, next === -1 ? undefined : next);
+}
+
+/** The positions of each mark in a body, in order, or -1. */
+const where = (b: string, marks: RegExp[]) => marks.map((m) => b.search(m));
+
+describe("reworkSideAllowance asks the allowance's door before it writes", () => {
+  const b = body(TEAMS, "reworkSideAllowance");
+
+  it("asks staff first, then completion-only, the finished round, then the rounds rule — and only then writes and logs", () => {
+    const [staff, completed, finished, rule, write, log] = where(b, [
+      /await requireStaff\(\)/,
+      /const completed = await refuseIfCompleted\(eventId, "rounds", "re-work a side’s allowance"\);\s*if \(completed\) return completed;/,
+      /if \(facts\.round\.finished\) return \{ ok: false, error: reworkFinishedRefusal\(label\) \};/,
+      /const gate = await beforeTermChange\(eventId, stageId, \{ kind: "allowance" \}/,
+      /reworkSide\(eventId, stageId, side\.id\)/,
+      /await afterTermChange\(eventId, gate\.go/,
+    ]);
+    for (const [name, at] of Object.entries({ staff, completed, finished, rule, write, log })) expect(at, `${name} is missing`).toBeGreaterThan(-1);
+    expect(staff).toBeLessThan(completed);
+    expect(completed).toBeLessThan(finished);
+    expect(finished).toBeLessThan(rule);
+    expect(rule).toBeLessThan(write);
+    expect(write).toBeLessThan(log);
+  });
+
+  it("never asks the launch-held lock, and returns the rule's refusal and its question", () => {
+    expect(b).not.toMatch(/refuseIfLocked\(/);
+    expect(b).toMatch(/if \("refused" in gate\) return gate\.refused;/);
+    expect(b).toMatch(/if \("asked" in gate\) return \{ \.\.\.gate\.asked, cards, \.\.\.reworkAsk\(/);
+    // A confirm only when it is exactly `true`: a public endpoint is called with whatever the caller likes.
+    expect(b).toMatch(/const confirmed = force === true;/);
+    expect(b).toMatch(/force: confirmed/);
+  });
+
+  it("writes through the one sink, which keys the write on the side's members in the one round, under the event's lock", () => {
+    expect(b).not.toMatch(/prisma\.\w+\.(create|update|updateMany|upsert|delete|deleteMany)\(/);
+    const sink = readSource("src/lib/services/round-handicap.ts");
+    const at = sink.indexOf("export async function reworkSide(");
+    expect(at).toBeGreaterThan(-1);
+    const fn = sink.slice(at, sink.indexOf("\n}\n", at));
+    expect(fn).toMatch(/await lockEventFirst\(tx, eventId\);/);
+    expect(fn).toMatch(/where: \{ eventId, stageId, playerId: \{ in: side\.memberIds \}, frozen: \{ not: null \} \}/);
+    expect(fn).toMatch(/data: \{ frozenAllowance: side\.plan\.to \}/);
+    // The side's start is A062's record, never the re-work's.
+    expect(fn).not.toMatch(/sideInRound|beganAt|thereAtFreeze/);
+  });
+
+  it("CONTROL: the order check sees a body that writes before it asks", () => {
+    const planted = `reworkSide(eventId, stageId, side.id); const gate = await beforeTermChange(eventId, stageId, { kind: "allowance" }`;
+    const [rule, write] = where(planted, [/const gate = await beforeTermChange\(eventId, stageId, \{ kind: "allowance" \}/, /reworkSide\(eventId, stageId, side\.id\)/]);
+    expect(write).toBeLessThan(rule);
+  });
+});

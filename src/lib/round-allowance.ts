@@ -215,10 +215,19 @@ export function keptFigureLine(
   const headToHead = isHeadToHead(round.type);
   const shape = shapeFigureWhereKept(figure, side.size, round.countBest, headToHead);
   if (shape === null) return null;
+  return `${side.name} keeps ${figure}%, the figure it began the round at. A ${sideShapeSaid(side.size, round.countBest, headToHead)} plays ${shape}%.`;
+}
+
+/**
+ * A BEST BALL SIDE'S SHAPE IN WORDS, after "a": "side of 4 counting 1 ball", "side of 2 counting both balls". The one
+ * wording of a shape, so the join's line (`keptFigureLine`) and the re-work's confirm (`domain/best-ball-side-rework.ts`)
+ * name the same shape the same way. `countBest` is the effective count; a count above the side is the whole side.
+ */
+export function sideShapeSaid(size: number, countBest: number, headToHead: boolean): string {
   // How many of the side's balls count: the one statement of "a count above the side is the whole side".
-  const { counting } = bestBallFiguresBySize([side.size], round.countBest, headToHead)[0];
-  const balls = counting === side.size ? (side.size === 2 ? "both balls" : "every ball") : counting === 1 ? "1 ball" : `${counting} balls`;
-  return `${side.name} keeps ${figure}%, the figure it began the round at. A side of ${side.size} counting ${balls} plays ${shape}%.`;
+  const counting = bestBallFiguresBySize([size], countBest, headToHead)[0]?.counting ?? 0;
+  const balls = counting === size ? (size === 2 ? "both balls" : "every ball") : counting === 1 ? "1 ball" : `${counting} balls`;
+  return `side of ${size} counting ${balls}`;
 }
 
 /**

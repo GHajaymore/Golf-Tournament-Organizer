@@ -114,8 +114,15 @@ shape (`sideAllowancesFor`, the one rule the one loader asks). A withdrawal or a
 player moved or substituted onto a side is written the RECEIVING side's figure (`joinerTakesSideFigure`, from
 `addTeamMember`, the tee sheet's Replace, the league's pair and the cup's pair; until 10 Dec 2026 Replace did not ask
 it, so a substitute on a side of four played 85 for 75: `substitute-takes-side-figure.audit.test.ts`).
-`every-side-joiner-takes-the-side-figure.test.ts` pins every file that writes a `TeamMember` to it. Only an explicit committee re-price may change a side's figure (not built yet: F-1515-2's
-"Re-work this side's allowance", by 10 Dec).
+`every-side-joiner-takes-the-side-figure.test.ts` pins every file that writes a `TeamMember` to it. Only an explicit committee re-price may change a side's figure: F-1515-2's
+"Re-work this side's allowance" (11 Dec 2026), on the side's row of Teams & pairs, shown only where a side's frozen
+members hold a figure that is not its shape's (`sideRework` in `domain/best-ball-side-rework.ts`, which asks
+`keptFigureLine` for each figure they hold). One press, `reworkSideAllowance` (staff incl. assistant; the `rounds`
+scope completion-only, a finished round refused, then the rounds rule, kind `allowance`: a round of matches with a
+result and a round a cut was made out of refuse, and the team row then states the two figures without the press),
+writes the shape's figure on that side's frozen rows in that round only (`reworkSide`, under `lockEventFirst`). No
+`frozen`/`frozenExact`/par stroke, card, `SideInRound` or other side is written; the side stays begun and keeps the
+new figure from then on. `rework-side-allowance.audit.test.ts` (the Golf Pro's table), a cell in `matrix.test.ts`.
 **That is a side that has BEGUN** (`bestBallSideHasBegun`, 10 Dec): there when the round froze (`Team.createdAt`
 no later than the round's earliest `frozenAt`), or with a returned card of its own since. A side made up after
 the freeze and not yet played never froze as a side, so every member's stored figure was written for something
