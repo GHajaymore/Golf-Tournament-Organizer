@@ -204,6 +204,99 @@ export const GeistMono = localFont({
   adjustFontFallback: false,
 });
 
+/* ── Geist Sans: the body face. Latin is hinted; every other range waits to be drawn. ── */
+
+/**
+ * THE BODY FACE IN ITS RANGES (2026-12-11, weight slice S1).
+ *
+ * `geist/font/sans` made one `localFont` call over `Geist-Variable.woff2`, the
+ * whole typeface in a single 69.7 KB file, and preloaded it on every screen:
+ * Latin, Latin-ext, Vietnamese and Cyrillic for a front door and a score pad
+ * that are drawn in English. The Latin file alone is 29.4 KB, so the other
+ * 40 KB was downloaded by every screen and drawn on none.
+ *
+ * Now it is the pattern Fraunces and Oswald above already use: one face per
+ * range, each with the range's own `unicode-range`, and only the Latin file
+ * preloaded. A name like "Dvořák" or "Иванов" pulls its range's file when it is
+ * on screen, as the display faces do; a script this app has no range for
+ * (Thai, Arabic and so on) falls to the system face, exactly as it did.
+ *
+ * SAME TYPEFACE, MEASURED (not assumed). The files are `@fontsource-variable/
+ * geist` (OFL-1.1; Google Fonts' Geist), the full file is the `geist` package's
+ * (vercel/geist-font 1.7.2). Both report "Version 1.800", a wght axis of
+ * 100 to 900 and 1000 units per em, and 900 glyph-and-weight comparisons (every
+ * codepoint of the Latin file at wght 100, 400, 700 and 900) gave identical
+ * advance widths and identical outlines. The metric-matched fallback below was
+ * computed from both by next/font's own formula and is the same to the hundredth
+ * of a percent, so nothing moves while the face loads either.
+ *
+ * Upright only, as before: the `geist` package had no italic file, so an italic
+ * is the browser's slant of this face and stays so on purpose. fontsource ships
+ * italic files too; they are deliberately not called (it would change every
+ * italic on screen).
+ *
+ * THREE RANGES, NOT FIVE. Latin, Latin-ext and Cyrillic: the three the app can
+ * meet in a name. Vietnamese and Cyrillic-ext are left out because each face
+ * costs its @font-face on every screen, and a screen's style weight is held
+ * (`every-figure-explains-itself.spec.ts`). Those characters fall to the system
+ * face; the app's screens are English.
+ *
+ * `--font-geist-sans` keeps its name, so `design-system.css` and the landing's
+ * stylesheet read it unchanged; it is set on <html> by `bodyFontVars` instead of
+ * by a next/font class. The Latin face's family is named here for the same
+ * reason Fraunces' is, and `font-hosts.test.ts` holds the preloads: ONLY the
+ * Latin face is hinted, so a build on Linux emits one Geist preload.
+ */
+const geistLatin = localFont({
+  src: [{ path: "../../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2", weight: "100 900", style: "normal" }],
+  declarations: [
+    { prop: "font-family", value: "geistLatin" },
+    { prop: "unicode-range", value: "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD" },
+  ],
+  display: "swap",
+  adjustFontFallback: false,
+});
+
+const geistLatinExt = localFont({
+  src: [{ path: "../../node_modules/@fontsource-variable/geist/files/geist-latin-ext-wght-normal.woff2", weight: "100 900", style: "normal" }],
+  declarations: [{ prop: "unicode-range", value: "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF" }],
+  display: "swap",
+  preload: false,
+  adjustFontFallback: false,
+});
+
+const geistCyrillic = localFont({
+  src: [{ path: "../../node_modules/@fontsource-variable/geist/files/geist-cyrillic-wght-normal.woff2", weight: "100 900", style: "normal" }],
+  declarations: [{ prop: "unicode-range", value: "U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116" }],
+  display: "swap",
+  preload: false,
+  adjustFontFallback: false,
+});
+
+/**
+ * THE 13 SYMBOLS THE APP DRAWS THAT THE RANGES ABOVE DO NOT COVER (found, not guessed).
+ *
+ * Google's ranges, which fontsource follows, leave out the arrows, triangles,
+ * infinity sign and thirds that the full Geist file carries and this app writes
+ * (→ ← ↔ ≈ ◀ ▶ ▲ ▼ ∞ ⅓ ⅔ and Λ Ω: link arrows, the cup scoreboard's triangles,
+ * the report's trend marks). With only the faces above they would fall to the
+ * system face and change shape on the landing page and in the console. They come
+ * from a SUBSET of the `geist` package's own file holding exactly those
+ * codepoints (3 KB, wght axis kept, outlines identical), made offline by
+ * `scripts/subset-geist-symbols.mjs`. Never the whole 69.7 KB file: that would be
+ * downloaded the moment a front-door arrow drew. OFL-1.1 names no Reserved Font
+ * Name, so the subset keeps the name; the licence sits beside it. `font-hosts.test.ts`
+ * holds that the file's characters are this range, that it is small, and that
+ * every symbol the app writes is in it. Never hinted.
+ */
+const geistSymbols = localFont({
+  src: [{ path: "./font-files/geist-symbols.woff2", weight: "100 900", style: "normal" }],
+  declarations: [{ prop: "unicode-range", value: "U+39B,U+3A9,U+2153-2154,U+2190,U+2192,U+2194,U+221E,U+2248,U+25B2,U+25B6,U+25BC,U+25C0" }],
+  display: "swap",
+  preload: false,
+  adjustFontFallback: false,
+});
+
 type Face = { style: { fontFamily: string } };
 
 /**
@@ -227,6 +320,16 @@ export const displayFontVars = {
     [oswaldLatin, oswaldLatinExt, oswaldVietnamese, oswaldCyrillic, oswaldCyrillicExt],
     "Oswald Fallback",
   ),
+} as CSSProperties;
+
+/**
+ * `--font-geist-sans`, the body face's stack, set on <html> (the name
+ * `geist/font/sans` gave its class). Latin first, then the ranges a name may
+ * reach into, and the metric-matched "Geist Fallback" (globals.css) last, so a
+ * system face never takes "ř" ahead of the latin-ext file.
+ */
+export const bodyFontVars = {
+  "--font-geist-sans": fontStack([geistLatin, geistLatinExt, geistCyrillic, geistSymbols], "Geist Fallback"),
 } as CSSProperties;
 
 /**
