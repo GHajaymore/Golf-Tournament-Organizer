@@ -3,6 +3,7 @@ import { useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { signOutAction } from "@/app/actions/auth";
 import { releaseThisDevicesPush } from "@/lib/push-client";
+import { dropGuestCode } from "@/lib/guest-code-memory";
 import { Icon } from "./Icon";
 
 /**
@@ -85,8 +86,14 @@ export function PlayerSignOut({ name }: { name: string }) {
                 type="button"
                 className="btn btn-primary"
                 disabled={pending}
-                // This phone's alerts leave with the person signing out (safety sweep G-4).
-                onClick={() => startTransition(async () => signOutAction(await releaseThisDevicesPush()))}
+                // This phone's alerts leave with the person signing out (safety sweep G-4), and so does any
+                // guest code the page holds: the sign-out's redirect is soft (security review, 9 Dec).
+                onClick={() =>
+                  startTransition(async () => {
+                    dropGuestCode();
+                    await signOutAction(await releaseThisDevicesPush());
+                  })
+                }
               >
                 <Icon name="sign-out" /> Sign out
               </button>

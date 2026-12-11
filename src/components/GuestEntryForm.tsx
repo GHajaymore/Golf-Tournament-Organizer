@@ -68,8 +68,9 @@ export function GuestEntryForm({ token, clubName }: { token: string; clubName: s
           setError(r.error);
           return;
         }
-        // The code lives in this page's memory only, and goes on with the client-side move to Today.
-        holdGuestCode(r.code);
+        // The code lives in this page's memory only, held for the pass it belongs to, and goes on with the client-side
+        // move to Today, where the waiting card shows it only to that same pass.
+        holdGuestCode(r.code, r.pass ?? null);
         router.push("/me");
       } catch {
         setError(W.noSend);
