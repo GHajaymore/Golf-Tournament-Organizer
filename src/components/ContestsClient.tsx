@@ -707,7 +707,7 @@ export function ContestsClient({
                       for nobody in. */}
                   {contestsApply && !headToHead && game && !game.result && game.buyInCents > 0 && entered.size > 0 && !betweenSides(row.kind) && (
                     <p className="text-muted" style={{ margin: "8px 0 0", fontSize: 13, lineHeight: 1.5 }}>
-                      Paid once every card is in, or you close the round.
+                      Worked out once every card is in, or you close the round.
                     </p>
                   )}
                 </div>
