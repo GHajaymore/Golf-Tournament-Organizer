@@ -45,6 +45,50 @@ export interface ThemePreset {
   fixedDarkScale?: Record<number, string>;
 }
 
+/**
+ * ONE COLOUR A CLUB SUPPLIES (S0c, 8 Dec 2026). A preset or a typed hex both resolve to this, and a
+ * `ThemePreset` already is one structurally, so no preset changes.
+ */
+export interface ClubColour {
+  hue: number;
+  saturation: number;
+  /**
+   * The colour exactly as typed, when the plan honours it (Albatross, after launch). Read ONLY for the
+   * identity surface, the card's band; the ramps are built from hue and saturation as always.
+   * Always a normalised `#rrggbb` (see `paletteOf`), so it is safe to write into a stylesheet.
+   */
+  exact?: string;
+  /** Fairway's hand-tuned dark ramp. Honoured on the "stored" bar only: the sunlight bar solves every ramp. */
+  fixedDarkScale?: Record<number, string>;
+}
+
+/**
+ * Which contrast rules a palette is drawn under.
+ *
+ *  - "stored": today's floors (`contrastFloors`), every club today. Draws exactly what it always drew.
+ *  - "sunlight": the outdoor bar (`outdoorBar`) is ENFORCED on every step a player reads, against the
+ *    page, the card and the raised card: the shade is moved, never the hue. Albatross's palette, after
+ *    launch (Ajay, 8 Dec: "Sunlight contrast is enforced before save by adjusting the shade").
+ */
+export type ContrastBar = "stored" | "sunlight";
+
+/**
+ * A club's palette: the three inputs of Ajay's 8 Dec ruling (a main colour, an accent, a light or dark
+ * ground) plus the rules it is drawn under. Naming, once: the palette's MAIN is today's `accent*`
+ * columns and `--color-accent*` tokens; the palette's ACCENT is today's `secondary*` columns and
+ * `--color-accent-2*` tokens. Token names do not change.
+ *
+ * What a colour MEANS (under par, Live, Final, Saved, money owed to you, error, warning) is NOT in
+ * here and cannot be: `semanticVars(ground)` takes no palette.
+ */
+export interface ClubPalette {
+  main: ClubColour;
+  /** Absent = TourneyHQ's default second colour. */
+  accent?: ClubColour;
+  ground: Appearance;
+  bar: ContrastBar;
+}
+
 export const THEME_PRESETS: ThemePreset[] = [
   // Hue 182, between Ivy and Links. Aged bronze: the green a trophy goes when
   // nobody polishes it. Comfortably past MIN_HUE_SEPARATION from Fairway (31),
@@ -426,20 +470,45 @@ export function groundFor(appearance: "dark" | "light"): Ground {
  * The ramp reverses between the two (see `rampFor`), so the same step numbers
  * carry the same *role* either way and this table doesn't move.
  */
-function contrastFloors(ground: Ground): Record<number, { ratio: number; against: string }> {
+function contrastFloors(ground: Ground, bar: ContrastBar): Record<number, { ratio: number; against: string[] }> {
+  if (bar === "sunlight") {
+    // The outdoor bar, read from the ONE function the warning reads, so the warning's bar and the
+    // enforcer's bar cannot drift. Each step is judged against every surface a club's text sits on:
+    // the page, the card, and the raised card (`--color-surface-2`, the hardest on dark). Step 400
+    // keeps its stricter indoor floor where that is higher, so 400 and 500 stay two colours.
+    const bar7 = outdoorBar(ground);
+    const against = [ground.bg, ground.surface, surfaceTwo(ground)];
+    return {
+      300: { ratio: bar7, against },
+      400: { ratio: Math.max(5.5, bar7), against },
+      500: { ratio: bar7, against },
+    };
+  }
   return {
-    300: { ratio: 4.5, against: ground.surface }, // text, on the card surface
+    300: { ratio: 4.5, against: [ground.surface] }, // text, on the card surface
     // 400 is the accent *text* token and 500 the accent *UI* token, so 400
     // carries the stricter bar. That is also what keeps them apart: held to
     // the same floor, both get solved to exactly it and land on the same
     // colour — which happened to bunker and every hue near 35°, making the
     // 400/500 hover states invisible.
-    400: { ratio: 5.5, against: ground.bg },
+    400: { ratio: 5.5, against: [ground.bg] },
     // 500 was held to 3:1 as a "buttons and borders" colour. It isn't one:
     // .btn-primary and .btn-ghost both render label text in it at normal size,
     // so it is read as text and owes the text ratio.
-    500: { ratio: 4.5, against: ground.bg },
+    500: { ratio: 4.5, against: [ground.bg] },
   };
+}
+
+/** `a` mixed `pct`% into `b`, channel by channel in sRGB, as `color-mix(in srgb, a pct%, b)` paints it. */
+function mixHex(a: string, pct: number, b: string): string {
+  const ch = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+  const out = [0, 1, 2].map((i) => Math.round(ch(a, i) * (pct / 100) + ch(b, i) * (1 - pct / 100)));
+  return `#${out.map((n) => n.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** The raised card, `--color-surface-2`, as a hex (the stylesheet writes it as a mix, below). */
+function surfaceTwo(ground: Ground): string {
+  return mixHex(ground.text, 6, ground.surface);
 }
 
 /**
@@ -487,20 +556,18 @@ function lightnessFor(
   step: number,
   base: number,
   ground: Ground,
+  bar: ContrastBar,
 ): number {
-  const floor = contrastFloors(ground)[step];
+  const floor = contrastFloors(ground, bar)[step];
   if (!floor) return base;
   // Which way is "more contrast" depends on the ground: away from a dark page
   // means lighter, away from a light one means darker. Searching the wrong way
   // would drive the colour *into* the background it has to stand out from.
-  return solveLightness(
-    hue,
-    saturation,
-    base,
-    floor.against,
-    floor.ratio,
-    ground.key === "light" ? "darker" : "lighter",
-  );
+  const away = ground.key === "light" ? "darker" : "lighter";
+  // Against several surfaces, the one that needs the furthest move decides: contrast only grows
+  // in the direction searched, so the furthest answer clears every surface the nearer ones do.
+  const each = floor.against.map((against) => solveLightness(hue, saturation, base, against, floor.ratio, away));
+  return away === "lighter" ? Math.max(...each) : Math.min(...each);
 }
 
 /**
@@ -541,13 +608,18 @@ export function solveLightness(
 /**
  * The full 100–900 ramp for a preset, keyed by step.
  *
- * Defaults to the dark ground so every existing caller keeps its behaviour.
+ * Defaults to the dark ground and the stored bar so every existing caller keeps its behaviour.
+ * On the "sunlight" bar a hand-tuned ramp is not honoured: the bar is enforced, so it is solved.
  */
-export function themeScale(preset: ThemePreset, ground: Ground = DARK_GROUND): Record<number, string> {
-  if (ground.key === "dark" && preset.fixedDarkScale) return { ...preset.fixedDarkScale };
+export function themeScale(
+  preset: ClubColour | ThemePreset,
+  ground: Ground = DARK_GROUND,
+  bar: ContrastBar = "stored",
+): Record<number, string> {
+  if (bar === "stored" && ground.key === "dark" && preset.fixedDarkScale) return { ...preset.fixedDarkScale };
   const ramp = rampFor(ground);
   const solved = STEPS.map((step, i) =>
-    lightnessFor(preset.hue, preset.saturation, step, ramp[i], ground),
+    lightnessFor(preset.hue, preset.saturation, step, ramp[i], ground, bar),
   );
 
   // Solving each step against its own floor can reorder the ramp: 400 carries
@@ -579,20 +651,11 @@ function clamp01(v: number): number {
   return Math.min(1, Math.max(0, v));
 }
 
-/**
- * CSS custom properties for a theme, ready to drop on a wrapping element.
- *
- * Returned as a style object rather than injected as a stylesheet so it lands
- * with the server-rendered HTML — a theme that arrives a frame late is a
- * visible flash of the wrong club's colours.
+/*
+ * `themeVars(key)`, `resolvedThemeVars(key, hex)` and `sunlightCheckFor(key, hex)` were deleted in S0c
+ * (8 Dec 2026): one-colour, no-ground twins of `themeVarsFor` / `sunlightCheck` with no caller outside
+ * their own tests. Their cells now ask `themeVarsFor` and `sunlightCheck(resolveTheme(...))`.
  */
-export function themeVars(key: string | null | undefined): Record<string, string> {
-  const preset = themeFor(key);
-  const scale = themeScale(preset);
-  const vars: Record<string, string> = { "--color-accent": scale[500] };
-  for (const step of STEPS) vars[`--color-accent-${step}`] = scale[step];
-  return vars;
-}
 
 /* ── Contrast, so the presets can be proven rather than eyeballed ────────── */
 
@@ -677,18 +740,6 @@ export function resolveTheme(themeKey: string | null | undefined, customHex: str
     if (p) return p;
   }
   return themeFor(themeKey);
-}
-
-/** CSS variables for a resolved theme, custom or preset. */
-export function resolvedThemeVars(
-  themeKey: string | null | undefined,
-  customHex: string,
-): Record<string, string> {
-  const preset = resolveTheme(themeKey, customHex);
-  const scale = themeScale(preset);
-  const vars: Record<string, string> = { "--color-accent": scale[500] };
-  for (const step of STEPS) vars[`--color-accent-${step}`] = scale[step];
-  return vars;
 }
 
 /* ── The second colour ───────────────────────────────────────────────────── */
@@ -932,17 +983,247 @@ export const DEFAULT_CLUB_THEME: ClubTheme = {
 
 /** Every custom property a theme sets, for one ground. */
 export function themeVarsFor(theme: ClubTheme, ground: Ground): Record<string, string> {
-  return varsForPresets(
-    resolveTheme(theme.accentKey, theme.accentHex),
-    resolveSecondary(theme.secondaryKey, theme.secondaryHex),
-    ground,
-  );
+  return deriveTokens(paletteOf(theme, "stored"), ground).vars;
 }
 
-/** The same token set, from two presets directly — the scoreboard's route. */
+/** The same token set, from two presets directly — the picker's preview and the styleguide's route. */
 export function varsForPresets(accentPreset: ThemePreset, secondaryPreset: ThemePreset, ground: Ground): Record<string, string> {
-  const accent = themeScale(accentPreset, ground);
-  const secondary = themeScale(secondaryPreset, ground);
+  return deriveTokens({ main: accentPreset, accent: secondaryPreset, ground: ground.key, bar: "stored" }, ground).vars;
+}
+
+/* ── The palette: one input, one derivation (S0c, 8 Dec 2026) ─────────────── */
+
+/**
+ * Contrast that holds up outdoors.
+ *
+ * WCAG's 4.5:1 is an indoor number — it assumes an office, not a phone held at
+ * arm's length in direct sun with the screen half mirror. Sunlight raises the
+ * effective black level enormously, which compresses every ratio: a colour
+ * that clears 4.5:1 on a desk can be genuinely unreadable on the 14th tee.
+ *
+ * 7:1 is WCAG's own enhanced threshold and the closest published bar to the
+ * conditions this app is actually used in, so it's what the outdoor check
+ * asks for. Below it the app still works; it just warns, because a club that
+ * picks its colours indoors deserves to know how they'll behave outdoors.
+ */
+export const SUNLIGHT_RATIO = 7;
+
+/** The least contrast a card's lit cell and band ring may have against the card (a non-text edge). */
+export const CARD_EDGE_RATIO = 1.5;
+
+/** `#rgb` or `#rrggbb`, normalised to lower-case `#rrggbb`; null for anything else. */
+function normalHex(raw: string): string | null {
+  const v = raw.trim().replace(/^#/, "").toLowerCase();
+  const full = v.length === 3 ? v.split("").map((c) => c + c).join("") : v;
+  return /^[0-9a-f]{6}$/.test(full) ? `#${full}` : null;
+}
+
+/**
+ * A stored theme as a palette. `bar` is REQUIRED so no caller can forget which rules apply.
+ *
+ * On the "sunlight" bar a typed main colour keeps its exact shade for the band (`exact`); on "stored"
+ * it does not, so every club today draws what it always drew.
+ */
+export function paletteOf(theme: ClubTheme, bar: ContrastBar): ClubPalette {
+  const main: ClubColour = { ...resolveTheme(theme.accentKey, theme.accentHex) };
+  if (bar === "sunlight" && theme.accentKey === "custom") {
+    const exact = normalHex(theme.accentHex);
+    if (exact && hexToHsl(exact)) main.exact = exact;
+  }
+  return {
+    main,
+    accent: resolveSecondary(theme.secondaryKey, theme.secondaryHex),
+    ground: theme.appearance,
+    bar,
+  };
+}
+
+/** One shade the enforcer moved: what the club sees as "before and after" on the palette screen. */
+export interface ShadeAdjustment {
+  /** "main 300", "accent 500", "band". */
+  role: string;
+  ground: "dark" | "light";
+  /** The shade as supplied (the band) or as designed on the stored bar (a ramp step). */
+  from: string;
+  /** The shade that is drawn. */
+  to: string;
+  ratioBefore: number;
+  ratioAfter: number;
+  /** The surface (or, for the band, the words) the ratio is measured against. */
+  against: string;
+}
+
+/**
+ * WHAT A COLOUR MEANS, built from the ground ALONE (UI/UX Lead's table, 8 Dec 2026; Ajay's ruling:
+ * "Score, error, warning and Live/Final colours are fixed on every club").
+ *
+ * The signature takes no palette, so no club input can reach a value here; the only input is the
+ * club's light-or-dark choice, which is allowed to vary. Three hues mean something and ink is the
+ * fourth voice: green = good, now, under par (Fairway's step 300 on that ground, `#8dde85` dark,
+ * `#215f1c` light, for words and marks alike); red = wrong; amber = check this; ink = settled, or
+ * over par. No meaning rests on colour alone: every use carries a shape and a word as well.
+ *
+ * The lit Now cell counts as meaning: Fairway's light step 700, `#9ee198`, on both grounds (K8,
+ * named here: the UI/UX picture's own cell), words `#0b2009`. `--color-ring` is the under-par green.
+ * `meaning-is-not-a-club-colour.test.ts` holds every name in `SEMANTIC_TOKENS` to this function.
+ */
+export function semanticVars(ground: Ground): Record<string, string> {
+  const good = themeScale(FAIRWAY, ground)[300];
+  const { hi, onHi } = litCell();
+  return {
+    "--color-good": good,
+    "--color-good-mark": good,
+    "--color-good-bg": `color-mix(in srgb, ${good} 12%, ${ground.surface})`,
+    "--color-score-under": good,
+    "--color-score-over": ground.text,
+    "--color-live": good,
+    "--color-final": ground.text,
+    "--color-saved": good,
+    "--color-money-in": good,
+    "--color-danger": ground.danger,
+    "--color-danger-bg": ground.dangerBg,
+    "--color-warning": ground.warning,
+    "--color-ring": good,
+    "--color-hi": hi,
+    "--color-on-hi": onHi,
+  };
+}
+
+/** Every token that carries meaning, in the order `semanticVars` writes them (a literal: module order; held equal by test). */
+export const SEMANTIC_TOKENS: readonly string[] = [
+  "--color-good",
+  "--color-good-mark",
+  "--color-good-bg",
+  "--color-score-under",
+  "--color-score-over",
+  "--color-live",
+  "--color-final",
+  "--color-saved",
+  "--color-money-in",
+  "--color-danger",
+  "--color-danger-bg",
+  "--color-warning",
+  "--color-ring",
+  "--color-hi",
+  "--color-on-hi",
+];
+
+/**
+ * The semantic tokens production's stylesheet already carries, at their unchanged values. Every other
+ * name in `SEMANTIC_TOKENS` is drawn only under the card's scope until C1 (`the-card-look-is-scoped`).
+ */
+export const SEMANTIC_TOKENS_IN_THEME_CSS = ["--color-danger", "--color-danger-bg", "--color-warning"] as const;
+
+let litCellMemo: { hi: string; onHi: string } | null = null;
+
+/**
+ * The lit cell (Now, the row to award) and its words: Fairway's, searched once.
+ *
+ * The cell's EDGE against the card is what the eye must find in sunlight: the spec's lightness (step
+ * 700 on the light ramp, `#9ee198`: 1.52:1 on white, where 800 was 1.23) when it clears
+ * CARD_EDGE_RATIO, else the same hue a point of lightness away at a time. The words (light step 100,
+ * or the light ground's text) must clear 7 on it. Ground-independent: the cell does not invert.
+ */
+function litCell(): { hi: string; onHi: string } {
+  if (litCellMemo) return litCellMemo;
+  const fairwayLight = themeScale(FAIRWAY, LIGHT_GROUND);
+  const candidates = [fairwayLight[700]];
+  for (let d = 0; d <= 44; d += 1) {
+    for (const l of d === 0 ? [74] : [74 - d, 74 + d]) {
+      if (l >= 30 && l <= 98) candidates.push(hslToHex(FAIRWAY.hue, FAIRWAY.saturation, l / 100));
+    }
+  }
+  const lit = candidates.map((hex) => {
+    const words = contrastRatio(fairwayLight[100], hex) >= 7 ? fairwayLight[100] : LIGHT_GROUND.text;
+    const ok = contrastRatio(hex, LIGHT_GROUND.surface) >= CARD_EDGE_RATIO && contrastRatio(words, hex) >= 7;
+    return { hex, words, ok };
+  });
+  const found = lit.find((c) => c.ok) ?? lit[0];
+  litCellMemo = { hi: found.hex, onHi: found.words };
+  return litCellMemo;
+}
+
+/** The muted words on the band: 85% of the band's words over the band. */
+const BAND_MUTED_PERCENT = 85;
+
+/**
+ * The weaker of the words' and the muted words' contrast on a band. The muted mix is rounded to
+ * whole channels as the browser paints it, so a band solved to the edge is not 6.99 on screen.
+ */
+function bandWordsRatio(words: string, band: string): number {
+  return Math.min(contrastRatio(words, band), contrastRatio(mixHex(words, BAND_MUTED_PERCENT, band), band));
+}
+
+/** The words a band takes: white where white and its muted form clear 7, else the light ground's ink. */
+function bandWords(band: string): { words: string; ratio: number } | null {
+  for (const words of [LIGHT_GROUND.onAccent, LIGHT_GROUND.text]) {
+    const ratio = bandWordsRatio(words, band);
+    if (ratio >= SUNLIGHT_RATIO) return { words, ratio };
+  }
+  return null;
+}
+
+/**
+ * The band. On the stored bar, and on the sunlight bar with no typed colour, it is the main colour's
+ * light step 200 with white words (#1492's design). With a typed colour (`exact`, sunlight bar) it is
+ * THAT colour when white or near-black words clear 7 on it; otherwise its lightness moves the shorter
+ * way, in steps of half a point, until one does. The hue never moves. Returned with its adjustment.
+ */
+function bandFor(main: ClubColour, bar: ContrastBar): { band: string; onBand: string; moved: { from: string; before: number; after: number } | null } {
+  if (bar !== "sunlight" || !main.exact) {
+    return { band: themeScale(main, LIGHT_GROUND, bar)[200], onBand: LIGHT_GROUND.onAccent, moved: null };
+  }
+  const exact = main.exact;
+  const asIs = bandWords(exact);
+  if (asIs) return { band: exact, onBand: asIs.words, moved: null };
+  const hsl = hexToHsl(exact)!;
+  const before = Math.max(bandWordsRatio(LIGHT_GROUND.onAccent, exact), bandWordsRatio(LIGHT_GROUND.text, exact));
+  for (let d = 1; d <= 200; d += 1) {
+    for (const l of [hsl.l - d * 0.005, hsl.l + d * 0.005]) {
+      if (l < 0 || l > 1) continue;
+      const hex = hslToHex(hsl.h, hsl.s, l);
+      const w = bandWords(hex);
+      if (w) return { band: hex, onBand: w.words, moved: { from: exact, before, after: w.ratio } };
+    }
+  }
+  // Unreachable (black takes white words at 21:1); kept so the type is total.
+  return { band: "#000000", onBand: LIGHT_GROUND.onAccent, moved: { from: exact, before, after: 21 } };
+}
+
+/** The weakest ratio a shade reaches against the surfaces its step is judged on, and which surface. */
+function worstAgainst(hex: string, step: number, ground: Ground): { ratio: number; against: string } {
+  const surfaces = contrastFloors(ground, "sunlight")[step]?.against ?? [ground.bg];
+  let worst = { ratio: Infinity, against: ground.bg };
+  for (const s of surfaces) {
+    const r = contrastRatio(hex, s);
+    if (r < worst.ratio) worst = { ratio: r, against: s };
+  }
+  return worst;
+}
+
+/**
+ * EVERY COLOUR TOKEN, FROM THE CLUB'S PALETTE, IN ONE PLACE (S0c).
+ *
+ *  - `vars`: the club's stylesheet tokens (`themeCss`, the picker's preview). On the "stored" bar these
+ *    are the same statements in the same order as before S0c, byte for byte
+ *    (`stored-themes-are-byte-identical.test.ts`).
+ *  - `card`: the card's roles plus every meaning token (`cardCss`), under the card's scope until C1.
+ *  - `adjustments`: every shade the sunlight bar moved, with before and after. Empty on "stored".
+ *
+ * Meaning is not derived here: it is `semanticVars(ground)`, which no palette reaches.
+ */
+export function deriveTokens(
+  palette: ClubPalette,
+  ground: Ground,
+): { vars: Record<string, string>; card: Record<string, string>; adjustments: ShadeAdjustment[] } {
+  const bar = palette.bar;
+  const mainColour = palette.main;
+  const accentColour: ClubColour = palette.accent ?? secondaryFor(DEFAULT_SECONDARY);
+  const accent = themeScale(mainColour, ground, bar);
+  const secondary = themeScale(accentColour, ground, bar);
+  const meaning = semanticVars(ground);
+  const fixed: Record<string, string> = {};
+  for (const k of SEMANTIC_TOKENS_IN_THEME_CSS) fixed[k] = meaning[k];
 
   const vars: Record<string, string> = {
     "--color-accent": accent[500],
@@ -951,9 +1232,8 @@ export function varsForPresets(accentPreset: ThemePreset, secondaryPreset: Theme
     "--color-surface": ground.surface,
     "--color-text": ground.text,
     "--color-divider": `color-mix(in srgb, ${ground.text} 16%, transparent)`,
-    "--color-danger": ground.danger,
-    "--color-danger-bg": ground.dangerBg,
-    "--color-warning": ground.warning,
+    // Danger, its tint and warning: meaning, from the ground alone, at their unchanged values.
+    ...fixed,
     "--color-on-accent": ground.onAccent,
     /**
      * Muted label text, and the surface one step above the card.
@@ -982,7 +1262,56 @@ export function varsForPresets(accentPreset: ThemePreset, secondaryPreset: Theme
     vars[`--color-accent-2-${step}`] = secondary[step];
     vars[`--color-neutral-${step}`] = ground.neutrals[i];
   });
-  return vars;
+
+  // The card's roles (design C). The band and its words are solved on the LIGHT ground's ramp
+  // whatever the page is: the band does not invert (UI/UX spec 6 Dec, section 0.8).
+  const { band, onBand, moved } = bandFor(mainColour, bar);
+  // The band's ring: 18% of the band's words, raised in steps of 2 for a pale band until the ring
+  // keeps CARD_EDGE_RATIO against the dark card (the UI/UX Lead accepted 1.64 for Tiranga's 18%).
+  let bandLinePercent = 18;
+  while (bandLinePercent < 60 && contrastRatio(mixHex(onBand, bandLinePercent, band), DARK_GROUND.surface) < CARD_EDGE_RATIO) {
+    bandLinePercent += 2;
+  }
+  const card: Record<string, string> = {
+    "--color-band": band,
+    "--color-on-band": onBand,
+    "--color-on-band-muted": `color-mix(in srgb, ${onBand} ${BAND_MUTED_PERCENT}%, ${band})`,
+    "--color-band-line": `color-mix(in srgb, ${onBand} ${bandLinePercent}%, transparent)`,
+    "--color-link": accent[200],
+    // Ring, lit cell and every other meaning: the ground's, never the palette's.
+    ...meaning,
+  };
+
+  const adjustments: ShadeAdjustment[] = [];
+  if (bar === "sunlight") {
+    const designed = (c: ClubColour) => themeScale(c, ground, "stored");
+    for (const [role, colour, drawn] of [
+      ["main", mainColour, accent],
+      ["accent", accentColour, secondary],
+    ] as const) {
+      const before = designed(colour);
+      for (const step of STEPS) {
+        if (before[step] === drawn[step]) continue;
+        const was = worstAgainst(before[step], step, ground);
+        const now = worstAgainst(drawn[step], step, ground);
+        adjustments.push({ role: `${role} ${step}`, ground: ground.key, from: before[step], to: drawn[step], ratioBefore: was.ratio, ratioAfter: now.ratio, against: now.against });
+      }
+    }
+    if (moved) {
+      adjustments.push({ role: "band", ground: ground.key, from: moved.from, to: band, ratioBefore: moved.before, ratioAfter: moved.after, against: onBand });
+    }
+  }
+  return { vars, card, adjustments };
+}
+
+/**
+ * The palette a club approved on the palette screen: the band's drawn shade becomes the colour kept,
+ * so a later render draws it as approved and moves it no further (derive is idempotent on it).
+ */
+export function withApprovedBand(palette: ClubPalette, ground: Ground): ClubPalette {
+  if (!palette.main.exact) return palette;
+  const { card } = deriveTokens(palette, ground);
+  return { ...palette, main: { ...palette.main, exact: card["--color-band"] } };
 }
 
 /**
@@ -1024,6 +1353,8 @@ function declarations(vars: Record<string, string>): string {
  * club's colours arrive.
  */
 export function themeCss(theme: ClubTheme, selector = "[data-club-theme]"): string {
+  // Left exactly as it was before S0c: production's sink, read by `audit-idor.test.ts`. `paletteCss`
+  // is the same three branches through the same `declarations()` filter, for a palette.
   const dark = declarations(themeVarsFor(theme, DARK_GROUND));
   const light = declarations(themeVarsFor(theme, LIGHT_GROUND));
 
@@ -1060,21 +1391,6 @@ export function playerColorScheme(theme: ClubTheme): string {
 }
 
 /* ── Readability on a phone, in the sun, on the 14th tee ─────────────────── */
-
-/**
- * Contrast that holds up outdoors.
- *
- * WCAG's 4.5:1 is an indoor number — it assumes an office, not a phone held at
- * arm's length in direct sun with the screen half mirror. Sunlight raises the
- * effective black level enormously, which compresses every ratio: a colour
- * that clears 4.5:1 on a desk can be genuinely unreadable on the 14th tee.
- *
- * 7:1 is WCAG's own enhanced threshold and the closest published bar to the
- * conditions this app is actually used in, so it's what the outdoor check
- * asks for. Below it the app still works; it just warns, because a club that
- * picks its colours indoors deserves to know how they'll behave outdoors.
- */
-export const SUNLIGHT_RATIO = 7;
 
 /**
  * How something reads on a phone, outdoors, in one word.
@@ -1261,15 +1577,6 @@ export function sunlightCheck(preset: ThemePreset, ground: Ground = DARK_GROUND)
   };
 }
 
-/** The same check for a stored theme, preset or custom. */
-export function sunlightCheckFor(
-  themeKey: string | null | undefined,
-  customHex: string,
-  ground: Ground = DARK_GROUND,
-): SunlightCheck {
-  return sunlightCheck(resolveTheme(themeKey, customHex), ground);
-}
-
 /**
  * How a whole theme behaves outdoors — the thing an organizer actually wants
  * to know before a tournament.
@@ -1454,7 +1761,7 @@ export const EMAIL = {
  * Appended, not folded into `varsForPresets`: production's stylesheet must stay
  * byte-identical until C1 switches the look on, and a role in `varsForPresets`
  * would reach every club's page. These are emitted by `cardCss` ONLY, under a
- * selector that carries `[data-card]`. At switch-on the plan folds them into
+ * selector that carries `[data-look="card"]`. At switch-on the plan folds them into
  * `varsForPresets` and deletes `cardCss`, so no dead twin is left; test (b) in
  * `the-card-look-is-scoped.test.ts` is inverted then.
  *
@@ -1486,88 +1793,80 @@ export const EMAIL = {
  * the lit cell can be one colour on a dark ground (#8dde85 for Fairway).
  */
 
-/** The least contrast a card's lit cell and band ring may have against the card (a non-text edge). */
-export const CARD_EDGE_RATIO = 1.5;
-
-/** The card's roles for two presets on one ground. */
-export function cardRolesForPresets(
-  accentPreset: ThemePreset,
-  secondaryPreset: ThemePreset,
-  ground: Ground,
-): Record<string, string> {
-  const accent = themeScale(accentPreset, ground);
-  const secondary = themeScale(secondaryPreset, ground);
-  // The ground-independent pair is read off the light ramp, where 200 is the
-  // deep end of the accent and 800 / 100 are the pale and dark ends of the second.
-  const accentLight = themeScale(accentPreset, LIGHT_GROUND);
-  const secondaryLight = themeScale(secondaryPreset, LIGHT_GROUND);
-  const onBand = LIGHT_GROUND.onAccent;
-  // The lit cell's EDGE against the card is what the eye must find in sunlight: the spec's
-  // lightness (step 700, #9ee198 for Fairway: 1.52:1 on white, where 800 was 1.23) when it
-  // clears CARD_EDGE_RATIO, else the next deeper step for that hue only. The words
-  // (step 100) must still clear 7 on it, which the card's-roles sweep holds.
-  // The words are the second colour's darkest step, or the light ground's text where that is
-  // not dark enough on a bright hue; both bars must hold, so deeper steps are tried in turn.
-  // The spec's step first, then the same hue and saturation a point of lightness away at a time,
-  // nearest to the spec's 74% first (a blue hue is dark at 74% and needs to go lighter).
-  const candidates = [secondaryLight[700]];
-  for (let d = 0; d <= 44; d += 1) {
-    for (const l of d === 0 ? [74] : [74 - d, 74 + d]) {
-      if (l >= 30 && l <= 98) candidates.push(hslToHex(secondaryPreset.hue, secondaryPreset.saturation, l / 100));
-    }
-  }
-  const lit = candidates.map((hex) => {
-    const words = contrastRatio(secondaryLight[100], hex) >= 7 ? secondaryLight[100] : LIGHT_GROUND.text;
-    const ok = contrastRatio(hex, LIGHT_GROUND.surface) >= CARD_EDGE_RATIO && contrastRatio(words, hex) >= 7;
-    return { hex, words, ok };
-  });
-  const { hex: litCell, words: onHi } = lit.find((c) => c.ok) ?? lit[0];
-  // The band's ring: 18% of the band's words, raised in steps of 2 for a pale band until the ring
-  // keeps CARD_EDGE_RATIO against the dark card (the UI/UX Lead accepted 1.64 for Tiranga's 18%).
-  const band = accentLight[200];
-  const ringAt = (p: number) => {
-    const ch = (i: number) => {
-      const o = parseInt(onBand.slice(1 + i * 2, 3 + i * 2), 16);
-      const b = parseInt(band.slice(1 + i * 2, 3 + i * 2), 16);
-      return Math.round(o * (p / 100) + b * (1 - p / 100)).toString(16).padStart(2, "0");
-    };
-    return `#${ch(0)}${ch(1)}${ch(2)}`;
-  };
-  let bandLinePercent = 18;
-  while (bandLinePercent < 60 && contrastRatio(ringAt(bandLinePercent), DARK_GROUND.surface) < CARD_EDGE_RATIO) {
-    bandLinePercent += 2;
-  }
-  return {
-    "--color-band": accentLight[200],
-    "--color-on-band": onBand,
-    "--color-on-band-muted": `color-mix(in srgb, ${onBand} 85%, ${accentLight[200]})`,
-    "--color-band-line": `color-mix(in srgb, ${onBand} ${bandLinePercent}%, transparent)`,
-    "--color-link": accent[200],
-    "--color-ring": secondary[300],
-    "--color-hi": litCell,
-    "--color-on-hi": onHi,
-  };
+/** The card's roles, and every meaning token, for a club's stored theme on one ground. */
+export function cardRolesFor(theme: ClubTheme, ground: Ground): Record<string, string> {
+  return deriveTokens(paletteOf(theme, "stored"), ground).card;
 }
 
-/** The card's roles for a club's theme on one ground. */
-export function cardRolesFor(theme: ClubTheme, ground: Ground): Record<string, string> {
-  return cardRolesForPresets(
-    resolveTheme(theme.accentKey, theme.accentHex),
-    resolveSecondary(theme.secondaryKey, theme.secondaryHex),
-    ground,
-  );
+/** One stylesheet, scoped to one selector, in the same three appearance branches everywhere. */
+function sheetFor(appearance: Appearance, selector: string, tokens: (g: Ground) => Record<string, string>): string {
+  const dark = declarations(tokens(DARK_GROUND));
+  const light = declarations(tokens(LIGHT_GROUND));
+  if (appearance === "light") return `${selector}{${light}}`;
+  if (appearance === "dark") return `${selector}{${dark}}`;
+  return `${selector}{${dark}}@media(prefers-color-scheme:light){${selector}{${light}}}`;
+}
+
+/** A palette's stylesheet (the tokens `themeCss` writes), through the same safety filter. */
+export function paletteCss(palette: ClubPalette, selector: string): string {
+  return sheetFor(palette.ground, selector, (g) => deriveTokens(palette, g).vars);
+}
+
+/** A palette's card roles and meaning tokens, through the same safety filter. */
+export function paletteCardCss(palette: ClubPalette, selector: string): string {
+  return sheetFor(palette.ground, selector, (g) => deriveTokens(palette, g).card);
 }
 
 /**
- * The card's roles as a stylesheet, scoped to one selector (C1 passes
- * `#club-theme[data-card]`). The same three appearance branches as `themeCss`,
- * through the same `declarations()` safety filter.
+ * The card's roles and every meaning token as a stylesheet, scoped to one selector (C1 passes
+ * `#club-theme[data-look="card"]`). The scope is `data-look="card"`, not `data-card`: the print kit
+ * already sets `data-card` on every printed card (`PrintPages.tsx`), and C1 imports card.css under the
+ * layout the print kit sits in (QA F-1492-3, renamed in S0c).
  */
 export function cardCss(theme: ClubTheme, selector: string): string {
-  const dark = declarations(cardRolesFor(theme, DARK_GROUND));
-  const light = declarations(cardRolesFor(theme, LIGHT_GROUND));
-
-  if (theme.appearance === "light") return `${selector}{${light}}`;
-  if (theme.appearance === "dark") return `${selector}{${dark}}`;
-  return `${selector}{${dark}}@media(prefers-color-scheme:light){${selector}{${light}}}`;
+  return paletteCardCss(paletteOf(theme, "stored"), selector);
 }
+
+/**
+ * THE PAIRS THE SUNLIGHT BAR GUARANTEES, by token name (S0c). `"outdoor"` is `outdoorBar(ground)`
+ * (7 dark, 4.5 light); `"sunlight"` is `SUNLIGHT_RATIO` on both grounds; a number is that ratio.
+ * `--color-tint` is card.css's own (7% of the link over the card). The property test in
+ * `themes.test.ts` measures every pair over random palettes from the emitted stylesheet, and a text
+ * role in card.css whose token is missing here fails, so a role added later cannot skip it.
+ *
+ * Named exclusion (UI/UX Lead, 8 Dec): danger and warning text are not set on `--color-surface-2`
+ * or on a good tint (5.63 to 7.49 on dark); they sit on the card or their own tint.
+ */
+export interface EnforcedPair {
+  fg: string;
+  on: string;
+  /** "outdoor" = `outdoorBar(ground)`; "sunlight" = `SUNLIGHT_RATIO` on both grounds; a number = that ratio. */
+  floor: "outdoor" | "sunlight" | number;
+}
+
+const RAISED_AND_FLAT = ["--color-bg", "--color-surface", "--color-surface-2"];
+
+export const ENFORCED_PAIRS: readonly EnforcedPair[] = [
+  ...["--color-accent-300", "--color-accent-400", "--color-accent-500", "--color-accent-2-300", "--color-accent-2-400", "--color-accent-2-500"].flatMap(
+    (fg) => RAISED_AND_FLAT.map((on) => ({ fg, on, floor: "outdoor" as const })),
+  ),
+  { fg: "--color-on-accent", on: "--color-accent-300", floor: "outdoor" },
+  { fg: "--color-on-accent", on: "--color-accent-500", floor: "outdoor" },
+  { fg: "--color-on-band", on: "--color-band", floor: "sunlight" },
+  { fg: "--color-on-band-muted", on: "--color-band", floor: "sunlight" },
+  { fg: "--color-on-hi", on: "--color-hi", floor: "sunlight" },
+  ...["--color-bg", "--color-surface", "--color-tint"].flatMap((on) => [
+    { fg: "--color-link", on, floor: "outdoor" as const },
+    { fg: "--color-text", on, floor: "outdoor" as const },
+    { fg: "--color-text-muted", on, floor: "outdoor" as const },
+  ]),
+  ...["--color-good", "--color-saved", "--color-money-in", "--color-live", "--color-final", "--color-score-over"].flatMap((fg) =>
+    [...RAISED_AND_FLAT, "--color-good-bg"].map((on) => ({ fg, on, floor: "outdoor" as const })),
+  ),
+  ...["--color-danger", "--color-warning"].flatMap((fg) => ["--color-bg", "--color-surface"].map((on) => ({ fg, on, floor: "outdoor" as const }))),
+  { fg: "--color-danger", on: "--color-danger-bg", floor: "outdoor" },
+  // Marks, not text: 3.
+  { fg: "--color-ring", on: "--color-surface", floor: 3 },
+  { fg: "--color-score-under", on: "--color-surface", floor: 3 },
+  { fg: "--color-good-mark", on: "--color-surface", floor: 3 },
+];
