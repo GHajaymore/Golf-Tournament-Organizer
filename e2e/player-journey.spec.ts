@@ -74,10 +74,10 @@ async function phone(browser: Browser, baseURL: string, testInfo: TestInfo): Pro
 const sections = (page: Page) => page.getByRole("navigation", { name: "Sections" });
 const visible = (page: Page, css: string) => page.locator(css).locator("visible=true").first();
 
-/** The pad's word for a score against par — HoleByHoleCard's `nameFor`, read off the button. */
+/** The pad's word for a score against par — `StrokePad`'s, read off the button. */
 function padWord(rel: number, par: number): string | null {
   if (par + rel === 1) return "Ace";
-  const words: Record<number, string> = { [-2]: "Eagle", [-1]: "Birdie", 0: "Par", 1: "Bogey", 2: "Double", 3: "+3" };
+  const words: Record<number, string> = { [-2]: "Eagle", [-1]: "Birdie", 0: "Par", 1: "Bogey", 2: "Double", 3: "+3", 4: "+4" };
   return words[rel] ?? null;
 }
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

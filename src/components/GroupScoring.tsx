@@ -71,7 +71,6 @@ export function GroupScoring({
   showVoice = true,
   pins = [],
   firstHole = 1,
-  dense = false,
   offerPickUp = false,
   savePartner,
 }: {
@@ -89,7 +88,7 @@ export function GroupScoring({
    * so this is the group view's as much as the holder's own (2026-10-08).
    */
   offerPickUp?: boolean;
-  /** The hole card's compact layout — see `HoleByHoleCard`'s `dense`. */
+  /** Read by nobody since C2a; `PlayClient` still passes it. See `HoleByHoleCard`. */
   dense?: boolean;
   /** The round's pin sheet, passed through to the hole card. */
   pins?: PinSheet;
@@ -190,7 +189,6 @@ export function GroupScoring({
         showVoice={showVoice}
         pins={pins}
         firstHole={firstHole}
-        dense={dense}
         sync={groupSync}
         refusal={myRefusal}
         {...(offerPickUp

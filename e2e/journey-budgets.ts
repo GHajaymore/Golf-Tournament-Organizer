@@ -97,10 +97,13 @@ export const JOURNEY_BUDGETS: Record<string, JourneyBudget> = {
   // typed into Other and Enter, Certify, the Board), 3 screens, 1 box and 1 character (the 8), 0
   // choosers, 77 s on one bar. Fable's 24 is already beaten (doubles are on the pad: one press); the
   // target left is the 8 off the pad: 0 characters.
+  // C2a (11 Dec, the one-press pad): four over par is a key, so the 8 is the eighteenth pad tap in place of the box and
+  // its Enter: still 21 presses (Start my card, 18 pad taps, Certify, the Board), 0 boxes, 0 characters. Desk-counted
+  // from the spec; CI's JOURNEY line confirms it.
   "player-card-18": {
-    ceiling: { presses: 21, screens: 3, visits: 3, returns: 0, boxes: 1, chars: 1 },
+    ceiling: { presses: 21, screens: 3, visits: 3, returns: 0, boxes: 0, chars: 0 },
     target: { presses: 21, screens: 3, visits: 3, returns: 0, boxes: 0, chars: 0 },
-    by: "every score one tap (an 8 on a par 4 on the pad, or a wider pad): 0 boxes, 0 characters — 0 choosers, 0 waits",
+    by: "nothing: each press is the job (to the card, eighteen scores, sign, the board); 0 choosers, 0 waits",
   },
   // J6. Measured on #1140 at 74a2d6ed, 25a0ffa0 and 0a29c5e4, all three projects.
   "player-guest": {

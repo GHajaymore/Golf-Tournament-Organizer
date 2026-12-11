@@ -876,7 +876,6 @@ export function PlayerCard({
               showVoice={voiceEntry}
               pins={pins}
               firstHole={firstHole}
-              dense
               // The partners' pick-ups as well as the holder's (Rule 21.1b).
               offerPickUp={pointsTable === "standard"}
             />
@@ -904,8 +903,6 @@ export function PlayerCard({
               // Where each hole is — on this phone, sent, or not sent — from the queue itself.
               sync={card.holes}
               refusal={card.refusal}
-              // Bogey on the first screen — see `HoleByHoleCard`'s `dense`.
-              dense
               // STABLEFORD PICK-UP (Rule 21.1b, 2026-10-08): out of the hole
               // with no point to play for. Recorded as net double bogey — zero
               // points, and the handicap system's own figure for the hole — so
