@@ -222,7 +222,7 @@ describe("Winners & money's settle half is mounted once, by one boolean (R8b)", 
   });
 
   it("Winners & money opens on the switch's own guard, draws each half once, and asks the same readers", () => {
-    expect(moneyPage).toMatch(/const session = await requireScreen\("prizes"\);\s*const shown = await screensShownFor\(session\);\s*if \(!shown\.has\("money"\)\) redirect\("\/prizes"\);/);
+    expect(moneyPage).toMatch(/const session = await requireScreen\("prizes"\);\s*const shown = await screensShownFor\(session\);\s*if \(!shown\.has\("money"\)\) redirect\(await keepingPreview\("\/prizes"\)\);/);
     expect((moneyPage.match(/<PrizesClient\b/g) ?? []).length).toBe(1);
     expect(moneyPage).toContain('part={prizeTableHalf("money", true)}');
     expect((moneyPage.match(/<SettleHalf\b/g) ?? []).length).toBe(1);

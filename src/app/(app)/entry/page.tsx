@@ -54,7 +54,7 @@ import { CasualRoundScreen } from "@/components/CasualRoundScreen";
 import { flightLabel } from "@/lib/domain/flight-label";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
 import { roundRefusalsFor } from "@/lib/services/round-change";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import type { ReactNode } from "react";
 import { MatchKeeper } from "@/components/MatchKeeper";
 import { DistanceUnitProvider } from "@/components/DistanceUnitProvider";
@@ -65,7 +65,7 @@ import { resolveMatch, matchIsOver, storedMatchIsOver } from "@/lib/domain/match
 import { ConfirmMatchResult, ReopenMatchResult } from "@/components/ConfirmMatchResult";
 import { scoreEntryTies, thirdPlaceCard } from "@/lib/domain/knockout-ties";
 import { bracketDraws } from "@/lib/domain/my-tie";
-import { screensShownFor } from "@/lib/services/screens-shown";
+import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
 import { strokeCutField } from "@/lib/services/stroke-cut";
 import { CloseThisRound } from "@/components/entry/CloseThisRound";
 import { CardsReturnedPanel } from "@/components/entry/CardsReturnedPanel";
@@ -110,7 +110,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
   const settings = settingsOf(state.event);
   // Not back to `/dashboard` on a casual round: that sends a casual round
   // here, and the two would hand the request to each other for ever.
-  if (!canEnterScores(settings, session.viewRole)) redirect(casualRound ? "/me" : "/dashboard");
+  if (!canEnterScores(settings, session.viewRole)) redirect(casualRound ? "/me" : await keepingPreview("/dashboard"));
 
   // Only demand a course when the scoring actually uses one. A community
   // match-play league has no fixed venue — opponents play wherever suits them

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { redirect } from "next/navigation";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { requireScreen } from "@/lib/page-helpers";
@@ -44,7 +44,7 @@ export default async function MoneyPage({
 }) {
   const session = await requireScreen("prizes");
   const shown = await screensShownFor(session);
-  if (!shown.has("money")) redirect("/prizes");
+  if (!shown.has("money")) redirect(await keepingPreview("/prizes"));
 
   const state = await loadEventState(session.eventId);
   if (!state) redirect("/");

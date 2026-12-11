@@ -1,6 +1,6 @@
 "use client";
 import { useState, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import dynamic from "next/dynamic";
 import { PanelLoading, orNeedsSignal } from "./LazyPanel";
 import { DistanceUnitProvider } from "./DistanceUnitProvider";
@@ -301,7 +301,7 @@ export function EntryModes({
           <span className="card-title" style={{ fontSize: 15 }}>No rounds yet</span>
           <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0", lineHeight: 1.6 }}>
             Scores are entered against a round, so there is nothing to enter here until this
-            tournament has one. Add the first on <a href="/stages">{screenName("/stages")}</a>.
+            tournament has one. Add the first on <Link href="/stages">{screenName("/stages")}</Link>.
           </p>
         </div>
       </>
