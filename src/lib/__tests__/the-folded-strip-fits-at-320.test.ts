@@ -103,7 +103,7 @@ describe("A7: the folded strip fits at 320 and 393", () => {
   it("the phase is said somewhere on every folded screen: the strip's chip is hidden by no other rule (R2, 10 Dec 2026)", () => {
     // The event bar draws no chip while the track is drawn, so the strip's chip is the one place the phase is said.
     const layout = readSource("src", "app", "(app)", "layout.tsx");
-    expect(layout).toMatch(/chip=\{!track\}/);
+    expect(layout).toMatch(/chip=\{!trackDrawn\}/);
     // Every rule that hides the strip's phase chip names the ready phase, and there is exactly one.
     const hiding = [...SHEET.matchAll(/([^{}]*)\{\s*display:\s*none;?\s*\}/g)].map((m) => m[1].trim()).filter((sel) => /\.ls-chip/.test(sel));
     expect(hiding.length).toBe(1);
