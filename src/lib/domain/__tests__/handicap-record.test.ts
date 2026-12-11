@@ -35,16 +35,19 @@ describe("net double bogey", () => {
     expect(netDoubleBogey(5, 0)).toBe(7);
   });
 
-  it("never subtracts for a plus handicap's negative strokes", () => {
-    // A plus player gives shots back on the course; they do not lower the cap
-    // below double bogey, which would score their record as better than they
-    // played.
-    expect(netDoubleBogey(4, -1)).toBe(6);
+  it("takes off the stroke a plus handicap gives back on the hole", () => {
+    // Rule 3.1b: par + 2 + strokes received, "or minus any handicap stroke(s)
+    // that a plus handicap player gives back on that hole". A plus player on a
+    // hole they give a stroke back on is held to a bogey, 5 on a par 4. Until
+    // S9 (8 Dec 2026) this test asserted 6, the floored figure the Rule does
+    // not give. Worked across the card in `matrix-handicap-record.test.ts`.
+    expect(netDoubleBogey(4, -1)).toBe(5);
+    expect(netDoubleBogey(3, -1)).toBe(4);
   });
 });
 
 describe("the card as handicapping reads it", () => {
-  const scratch = { pars: PARS, courseHandicap: 0, strokeIndex: SI, holes: 18 as const };
+  const scratch = { pars: PARS, courseHandicap: 0, strokeIndex: SI, holes: 18 as const, blankHole: "net-double-bogey" as const };
 
   it("leaves a clean card alone", () => {
     const strokes = PARS.map((p) => p + 1); // bogey golf, nothing near the cap
@@ -76,14 +79,39 @@ describe("the card as handicapping reads it", () => {
     expect(eighteen.adjusted - zero.adjusted).toBe(1);
   });
 
-  it("scores a hole not played as net par, never as zero", () => {
-    // Rule 3.2. A zero would hand the player the best round of their life for
-    // failing to finish.
+  it("scores a blank on a Stableford card as net double bogey, never as net par or zero", () => {
+    // Row 16 (Rules 3.1b, 3.3): a Stableford blank is a hole picked up, which
+    // counts net double bogey, the zero-point score. Net par would lower the
+    // handicap; a zero would hand the player the best round of their life.
+    // Hole 6 is a par 5; a scratch player is held to 7 there.
     const strokes: (number | null)[] = [...PARS];
     strokes[5] = null;
     const r = adjustedGrossScore({ ...scratch, strokes });
-    expect(r.adjusted).toBe(PARS.reduce((a, b) => a + b, 0));
+    expect(r.adjusted).toBe(PARS.reduce((a, b) => a + b, 0) + 2);
     expect(r.usable).toBe(true);
+  });
+
+  it("refuses a Stroke Play card with any hole blank", () => {
+    // Row 16 (Rules 3.2b, 3.2b/2): in stroke play a blank is no score for the
+    // round, and the app has no valid reason or expected score to fill it.
+    const strokes: (number | null)[] = [...PARS];
+    strokes[5] = null;
+    expect(adjustedGrossScore({ ...scratch, blankHole: "refuse-card", strokes }).usable).toBe(false);
+    expect(adjustedGrossScore({ ...scratch, blankHole: "refuse-card", strokes: [...PARS] }).usable).toBe(true);
+  });
+
+  it("prices a plus player's Stableford blank at net double bogey with the stroke given back (S9)", () => {
+    // A plus 3 gives its strokes back on stroke index 18, 17 and 16: holes 7,
+    // 12 (par 3s) and 4 (a par 4). A blank 4th is a hole picked up, so it
+    // counts 4 + 2 - 1 = 5: not 6 (the floored cap) and not 3 (net par).
+    const strokes: (number | null)[] = [...PARS];
+    strokes[3] = null;
+    const plus = { ...scratch, courseHandicap: -3, strokes };
+    const r = adjustedGrossScore(plus);
+    expect(r.adjusted).toBe(PARS.reduce((a, b) => a + b, 0) + 1);
+    expect(r.usable).toBe(true);
+    // The same blank on a Stroke Play card refuses the card, stroke back or not.
+    expect(adjustedGrossScore({ ...plus, blankHole: "refuse-card" }).usable).toBe(false);
   });
 
   it("refuses a card with a third of it missing", () => {
@@ -211,6 +239,7 @@ describe("end to end, one member's season", () => {
         courseHandicap: 20,
         strokeIndex: SI,
         holes: 18,
+        blankHole: "refuse-card",
       });
       return scoreDifferential(adj.adjusted, BLUE)!;
     });
@@ -233,7 +262,22 @@ describe("a member's whole record", () => {
     holes: 18,
     courseHandicap: 12,
     tee: BLUE,
+    feed: { feeds: true, blankHole: "refuse-card" },
+    pickedUp: [],
     ...extra,
+  });
+
+  it("leaves out a card the format or the standing keeps out, before pricing it (row 16)", () => {
+    const r = handicapRecordFrom([
+      round(10),
+      round(12),
+      round(14),
+      round(-10, { feed: { feeds: false, reason: "format" } }),
+      round(-10, { feed: { feeds: false, reason: "standing" } }),
+    ]);
+    expect(r.differentials).toHaveLength(3);
+    expect(r.skipped.format).toBe(1);
+    expect(r.skipped.standing).toBe(1);
   });
 
   it("counts the rounds it can and says what it left out", () => {

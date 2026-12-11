@@ -261,6 +261,20 @@ handicap readers became one (counted off the diff, not the inventory). The four
   required argument; every reader of a round selects `FIELD_PLAYER`.
   `the-organizer-decides-the-tees.test.ts` allows one write of a player's tees in
   the whole app.
+- **Which approved cards feed a club handicap** (step 4, GPL row 16, 2026-12-08):
+  `feedsClubHandicap({ format, scoringBasis, entryStatus, country })` in `domain/handicap-feed.ts`,
+  all four arguments required (the basis since 9 Dec: a legacy "stableford" basis on
+  a Stroke Play round is a points round, asked of `isStablefordRound` as the boards
+  ask it). Stroke Play, Stableford and Modified Stableford
+  feed; a disqualified entry does not; a blank hole is net double bogey on a
+  Stableford card and refuses a Stroke Play card. Asked once, in
+  `memberHandicapRecord`; `one-handicap-feed.test.ts` refuses a second reader of
+  the record's arithmetic and a second copy of the feeding set, with a control;
+  `matrix-handicap-feed.test.ts` sweeps format x standing x country. Until then
+  all sixteen formats fed it, a scramble included. Net double bogey itself (the cap,
+  a blank Stableford hole, the recorded pick-up; a plus player's stroke given back
+  since S9) is `netDoubleBogey` in `domain/handicap-record.ts`, and
+  `net-double-bogey-is-one-rule.test.ts` refuses a second `par + 2 + strokes`, with a control.
 - **What a figure says about itself** (step 9, 2026-10-24): `lib/domain/figure-working.ts`
   words every "why" a screen opens — a stroke dot (`strokesOnHole`, which the
   player's card now allocates its dots WITH, so it left the `holeStrokesReceived`

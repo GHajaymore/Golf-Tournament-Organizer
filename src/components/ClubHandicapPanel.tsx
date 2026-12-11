@@ -1,8 +1,10 @@
 "use client";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { FORMATS_THAT_FEED_IN_WORDS } from "@/lib/domain/handicap-feed";
 import { memberHandicapSuggestion, acceptClubHandicap } from "@/app/actions/roster";
 import type { MemberRecord } from "@/lib/services/handicap-record";
+import type { SkipReason } from "@/lib/domain/handicap-record";
 import { indexFigure } from "@/lib/domain/handicap-label";
 import { Icon } from "./Icon";
 
@@ -23,10 +25,16 @@ import { Icon } from "./Icon";
  * to render a list nobody has asked a question about yet.
  */
 
-const REASONS: Record<string, string> = {
+/**
+ * Every reason a card is left out, in words. Typed by `SkipReason`, so a seventh reason the record
+ * learns is a compile error here until it has words, never its raw key printed at a secretary.
+ */
+const REASONS: Record<SkipReason, string> = {
+  format: `played in a format that does not count for a handicap (only ${FORMATS_THAT_FEED_IN_WORDS} do)`,
+  standing: "the player was disqualified, and whether that card counts is the committee's call",
   "unrated-tee": "played off a tee with no Course Rating and Slope",
   "nine-hole": "nine holes — the Rules pair two of those into one score",
-  incomplete: "more than a third of the card missing",
+  incomplete: "a hole left blank on a Stroke Play card, or more than a third of the card missing",
   "no-card": "the course card has no par or stroke index for a hole of that round",
 };
 
@@ -77,7 +85,10 @@ export function ClubHandicapPanel({
     });
   };
 
-  const skipped = record ? Object.entries(record.skipped).filter(([, n]) => n > 0) : [];
+  // In the order the words are written, each read by its own key: no raw key can reach the screen.
+  const skipped = record
+    ? (Object.keys(REASONS) as SkipReason[]).filter((reason) => record.skipped[reason] > 0).map((reason) => [reason, record.skipped[reason]] as const)
+    : [];
 
   return (
     <div className="card elev-sm" style={{ gap: 8, marginTop: 8 }}>
@@ -106,7 +117,7 @@ export function ClubHandicapPanel({
             <ul className="text-muted" style={{ fontSize: 13, margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>
               {skipped.map(([reason, n]) => (
                 <li key={reason}>
-                  {n} {n === 1 ? "round" : "rounds"} not counted — {REASONS[reason] ?? reason}
+                  {n} {n === 1 ? "round" : "rounds"} not counted — {REASONS[reason]}
                 </li>
               ))}
             </ul>

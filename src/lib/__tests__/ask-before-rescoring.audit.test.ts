@@ -257,8 +257,10 @@ describe("and the actions actually ask it", () => {
     expect(await basisOf(fresh.stage.id)).toBe("net");
 
     const { stage } = await playedRound();
+    // Asked for the legacy "stableford" on a Stroke Play round, it stores net: a points unit is never
+    // written into the allocation field again (`basisFor`, QA's gate SHOULD 1, 9 Dec 2026).
     expect(await setStageScoringBasis(stage.id, "stableford", true)).toEqual({ ok: true });
-    expect(await basisOf(stage.id)).toBe("stableford");
+    expect(await basisOf(stage.id)).toBe("net");
   });
 
   it("does not ask when the basis is re-saved unchanged", async () => {

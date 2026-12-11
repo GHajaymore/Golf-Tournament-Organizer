@@ -36,6 +36,7 @@
 import { holeStrokesReceived, allocationHoles } from "./stroke";
 import { clampSlope, STANDARD_SLOPE, type TeeRating } from "./handicap";
 import { holeOnCard } from "./hole-on-card";
+import type { BlankHole, FeedAnswer } from "./handicap-feed";
 
 /** The most recent scores a record considers, per the Rules of Handicapping. */
 export const RECORD_WINDOW = 20;
@@ -75,9 +76,21 @@ const TABLE: Array<{ upTo: number; lowest: number; adjustment: number }> = [
  * plus two, plus the strokes that player receives on it. The cap is the whole
  * reason one catastrophic hole does not wreck a handicap, and leaving it out
  * would make every record computed here worse than the player is.
+ *
+ * A PLUS HANDICAP GIVES STROKES BACK, AND THE CAP COMES DOWN WITH THEM (S9,
+ * 8 Dec 2026). Rule 3.1b: "Par of the hole + 2 strokes + any handicap stroke(s)
+ * that the player receives on that hole (or minus any handicap stroke(s) that a
+ * plus handicap player gives back on that hole)". So a plus 2 is held to 5 on a
+ * par 4 it gives a stroke back on, where a scratch player is held to 6.
+ * `holeStrokesReceived` already says -1 on such a hole; this used to floor it at
+ * nought, which let the best golfer in the club post a stroke worse than the
+ * Rule allows on every hole they give a shot back, and so suggested them a club
+ * handicap higher than their cards support. The same figure prices a blank on a
+ * Stableford card (a hole picked up, `adjustedGrossScore`) and is the Stableford
+ * pick-up a card records (`stablefordPickUp`), so all three move together.
  */
 export function netDoubleBogey(par: number, strokesReceived: number): number {
-  return par + 2 + Math.max(0, Math.round(strokesReceived));
+  return par + 2 + Math.round(strokesReceived);
 }
 
 export interface AdjustedRound {
@@ -89,10 +102,10 @@ export interface AdjustedRound {
   usable: boolean;
   /**
    * Holes (1-based) the COURSE card holds no par or no stroke index for
-   * (P44-B1). Any at all and the round is not usable: net double bogey and net
-   * par are both par plus the strokes received there (Rule 3.1, 3.2), and with
-   * either missing neither exists. `adjusted` is then not an Adjusted Gross
-   * Score and must not be read.
+   * (P44-B1). Any at all and the round is not usable: net double bogey is par
+   * plus two plus the strokes received there (Rule 3.1b), and with either
+   * missing it does not exist. `adjusted` is then not an Adjusted Gross Score
+   * and must not be read.
    */
   uncarded: number[];
 }
@@ -100,10 +113,14 @@ export interface AdjustedRound {
 /**
  * The card as handicapping reads it, rather than as it was played.
  *
- * A hole not played is not a zero and not an omission: the Rules score it as
- * net par, so a card with a hole missing still produces an honest differential
- * rather than an absurdly good one. A card missing more than a few holes is
- * refused instead — at some point it stops being a round.
+ * A blank hole is never a zero, and never net par on the app's own say (net
+ * par for a hole not played needs the association's approval, Rule 3.2b/2).
+ * What it counts as is the format's, and `feedsClubHandicap` says which
+ * (REQUIRED, so no caller can price a blank by default): on a Stableford card
+ * a blank is a hole picked up and counts net double bogey (Rules 3.1b, 3.3);
+ * on a Stroke Play card a blank is no score for the round and the card is
+ * refused. A card missing more than a few holes is refused either way — at
+ * some point it stops being a round.
  *
  * A hole the COURSE card holds nothing for is a different thing: there is no
  * par to cap it at and no index to place its strokes, so the round is refused
@@ -117,8 +134,17 @@ export function adjustedGrossScore(input: {
   courseHandicap: number;
   strokeIndex: readonly number[];
   holes: 9 | 18;
+  /** What a blank hole counts as, from `feedsClubHandicap` for the round's format. */
+  blankHole: BlankHole;
+  /**
+   * The holes the card RECORDS as picked up (`RoundForRecord.pickedUp`, where it is required).
+   * Each counts net double bogey off `courseHandicap`, whatever figure the card wrote, and is NOT
+   * a missing hole ("A RECORDED PICK-UP", below `RoundForRecord`). Only on a card whose blank is a pick-up. Absent: none.
+   */
+  pickedUp?: readonly boolean[];
 }): AdjustedRound {
-  const { strokes, pars, courseHandicap, strokeIndex, holes } = input;
+  const { strokes, pars, courseHandicap, strokeIndex, holes, blankHole } = input;
+  const pickedUp = blankHole === "net-double-bogey" ? input.pickedUp ?? [] : [];
   const alloc = allocationHoles(holes);
 
   let adjusted = 0;
@@ -137,10 +163,22 @@ export function adjustedGrossScore(input: {
     const cap = netDoubleBogey(par, received);
     const played = strokes[i];
 
+    if (pickedUp[i] === true) {
+      // A recorded pick-up: started and not holed out (Rule 3.3), so net double bogey off the
+      // COURSE handicap, never the playing-handicap figure the card wrote. A hole PLAYED, so it
+      // is not counted towards the blanks below: Rule 3.3 sets no limit on holes not holed out;
+      // the limit is Rule 3.2's, on holes not played ("A RECORDED PICK-UP", below `RoundForRecord`).
+      adjusted += cap;
+      continue;
+    }
+
     if (typeof played !== "number" || played <= 0) {
-      // Net par for a hole not played — Rule 3.2. Not a zero, which would
-      // hand the player the best round of their life for not finishing.
-      adjusted += par + Math.max(0, Math.round(received));
+      // A blank: a Stableford pick-up counts net double bogey; a blank on a
+      // Stroke Play card refuses the card (below). Never a zero, which would
+      // hand the player the best round of their life for not finishing. For a
+      // plus handicap on a hole they give a stroke back on, the pick-up is the
+      // cap with that stroke taken off (S9): par + 1, never par + 2.
+      if (blankHole === "net-double-bogey") adjusted += cap;
       missing += 1;
       continue;
     }
@@ -151,8 +189,10 @@ export function adjustedGrossScore(input: {
 
   // More than a third of the card absent and it is not a round any more. The
   // Rules allow a hole or two; a card with six holes blank is somebody who
-  // walked in, and counting it would quietly lower their handicap.
-  return { adjusted, cappedHoles, usable: uncarded.length === 0 && missing <= Math.floor(holes / 3), uncarded };
+  // walked in, and counting it would quietly lower their handicap. Only EMPTY
+  // boxes count here; a pick-up the card recorded is a hole played (above).
+  const blanksAllowed = blankHole === "refuse-card" ? 0 : Math.floor(holes / 3);
+  return { adjusted, cappedHoles, usable: uncarded.length === 0 && missing <= blanksAllowed, uncarded };
 }
 
 /**
@@ -225,10 +265,47 @@ export interface RoundForRecord {
   courseHandicap: number;
   /** The tee actually played. Null where the club never rated it. */
   tee: TeeRating | null;
+  /** Whether this card feeds the record at all: `feedsClubHandicap`, asked of the round's format and the entry's standing. */
+  feed: FeedAnswer;
+  /**
+   * The holes this card RECORDS as picked up, per hole (`pickedUpHoles`, off the PLAYING handicap
+   * the card wrote them with), or `[]` on a round that offers no pick-up (`offersPickUp`).
+   * REQUIRED, so no caller can leave a recorded pick-up to be read as a played score
+   * ("A RECORDED PICK-UP", below `RoundForRecord`).
+   */
+  pickedUp: readonly boolean[];
 }
 
+/*
+ * A RECORDED PICK-UP COUNTS NET DOUBLE BOGEY OFF THE COURSE HANDICAP (9 Dec 2026).
+ *
+ * The card writes a Stableford pick-up as net double bogey off the PLAYING handicap
+ * (`stablefordPickUp`): the zero-point figure in the competition. For handicap a hole not holed
+ * out counts net double bogey off the COURSE handicap (Rules 3.1b, 3.3), which is higher
+ * wherever the allowance took strokes off. Read at face value, index 18.0 off 71.0 / 125 at 95%
+ * (course 19, playing 18) posted 7 for a pick-up on stroke index 1 where the Rule gives 8, and
+ * the differential came out 0.9 low: always downward, one hole for each stroke the allowance
+ * removes. So `adjustedGrossScore` counts a hole the card marks as picked up at the course
+ * handicap's net double bogey, whatever figure was written. Only on a card whose blank IS a
+ * pick-up (`blankHole` "net-double-bogey"); on any other a figure is a holed score and stands.
+ *
+ * NOT A MISSING HOLE. A pick-up is a hole started and not holed out (Rule 3.3), which the Rules
+ * do not limit; the limit on a card (six of eighteen here) is Rule 3.2's, on holes NOT PLAYED,
+ * and only an empty box counts towards it. A card with seven recorded pick-ups and no empty box
+ * posts.
+ *
+ * THE ACCEPTED LIMIT. The individual card stores a pick-up as a bare number (only the team match
+ * card has a `pickedUp` column), so a hole HOLED in exactly the pick-up figure reads as a pick-up
+ * too, and counts the course handicap's figure. That differs from the holed score only on a hole
+ * where the course handicap gives a stroke the playing handicap does not: at most CH - PH holes.
+ * Index 17.1 off 71.0 / 125: CH 17.916 so 18, PH at 95% 17.02 so 17. On a par 4 at stroke index
+ * 18 a holed 6 (the pick-up figure off 17) counts 7 where the Rules give 6, so the differential
+ * is 0.9 high (`matrix-handicap-pickup.test.ts`, "the accepted limit"). A stored pick-up mark on
+ * the card is the later item that removes it.
+ */
+
 /** Why a returned card did not reach the record. */
-export type SkipReason = "unrated-tee" | "nine-hole" | "incomplete" | "no-card";
+export type SkipReason = "format" | "standing" | "unrated-tee" | "nine-hole" | "incomplete" | "no-card";
 
 export interface HandicapRecord {
   /** The club handicap these rounds support, or null if too few count. */
@@ -255,20 +332,30 @@ export interface HandicapRecord {
  *                 eighteen-hole score, which needs pairing rules this does not
  *                 implement yet. Skipping is honest; treating nine holes as
  *                 eighteen would halve every differential.
- *   incomplete  — more than a third of the card missing.
+ *   incomplete  — more than a third of the card missing, or any hole blank on
+ *                 a Stroke Play card.
  *   no-card     — the course card holds no par or no stroke index for a hole
- *                 of the round, so no hole can be capped or given net par
- *                 there (P44-B1). Never priced off a par or index made up.
+ *                 of the round, so no hole can be capped or priced there
+ *                 (P44-B1). Never priced off a par or index made up.
+ *   format      — the round's format does not feed a handicap (a scramble,
+ *                 a four-ball, match play...): `feedsClubHandicap`, row 16.
+ *   standing    — the entry was disqualified; the committee's call, held out.
  *
  * Ordered by the date the round was PLAYED, not the date the card was entered.
  * The twenty-score window is about golf, and a club catching up on last
  * month's cards in one evening must not reorder a member's record.
  */
 export function handicapRecordFrom(rounds: readonly RoundForRecord[]): HandicapRecord {
-  const skipped: Record<SkipReason, number> = { "unrated-tee": 0, "nine-hole": 0, incomplete: 0, "no-card": 0 };
+  const skipped: Record<SkipReason, number> = { format: 0, standing: 0, "unrated-tee": 0, "nine-hole": 0, incomplete: 0, "no-card": 0 };
   const dated: Array<{ playedOn: string; differential: number }> = [];
 
   for (const round of rounds) {
+    // First, before anything is priced: a card the format or the standing
+    // keeps out never reaches the arithmetic.
+    if (!round.feed.feeds) {
+      skipped[round.feed.reason] += 1;
+      continue;
+    }
     if (round.holes !== 18) {
       skipped["nine-hole"] += 1;
       continue;
@@ -280,10 +367,12 @@ export function handicapRecordFrom(rounds: readonly RoundForRecord[]): HandicapR
 
     const adj = adjustedGrossScore({
       strokes: round.strokes,
+      pickedUp: round.pickedUp,
       pars: round.pars,
       courseHandicap: round.courseHandicap,
       strokeIndex: round.strokeIndex,
       holes: 18,
+      blankHole: round.feed.blankHole,
     });
     if (adj.uncarded.length > 0) {
       skipped["no-card"] += 1;
