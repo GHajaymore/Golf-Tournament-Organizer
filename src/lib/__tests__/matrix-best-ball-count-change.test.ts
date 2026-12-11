@@ -249,9 +249,9 @@ describe("the confirm says what will change, in plain words, before the press", 
 describe("point 6: the sheet and the print state the figure the rows carry, not the live shape", () => {
   const round = { format: "Best Ball", type: STROKE, handicapAllowance: 0, allowanceWeights: [] as number[], scoringBasis: "net" };
 
-  it("a four frozen at 75% that has lost a partner: 'Sides of 3: 75%, the figure the side began at', not the three's 85%", () => {
+  it("a four frozen at 75% that has lost a partner: 'Sides of 3: 75%, the figure this side keeps', not the three's 85%", () => {
     const facts = { sizes: [3, 4], countBest: 1, pinned: false, sides: [{ size: 3, pct: 75 }, { size: 4, pct: 75 }] };
-    expect(teamAllowanceWords(round, facts)).toBe("Of each player's handicap. Sides of 3: 75%, the figure the side began at. Sides of 4: 75%, the Rules' figure.");
+    expect(teamAllowanceWords(round, facts)).toBe("Of each player's handicap. Sides of 3: 75%, the figure this side keeps. Sides of 4: 75%, the Rules' figure.");
     expect(teamAllowanceShort(round, facts)).toBe("75%");
   });
 

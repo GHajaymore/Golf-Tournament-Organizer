@@ -26,9 +26,10 @@ import {
 import { roundHandicapKey, type RoundHandicapRow } from "../domain/round-handicap";
 import { countChangePlan, repriceWrites, type CountChangePlan } from "../domain/best-ball-count-change";
 import { sideStartsAgain, sidesHoldingACard, sidesThereAtFreeze } from "./side-in-round";
-import { sideRework, type SideRework, type SideReworkRound } from "../domain/best-ball-side-rework";
+import { reworkFinishedRefusal, sideRework, type SideRework, type SideReworkRound } from "../domain/best-ball-side-rework";
 import { hasAStroke, lockEventFirst } from "./round-cards";
 import type { Prisma } from "@prisma/client";
+import type { LockRefusal } from "./tournament-status";
 
 /** What a side's figure needs of a team: which round it is for, and who was drawn on it. */
 const DRAWN_SIDE = { id: true, stageId: true, members: { select: { playerId: true, player: { select: { status: true } } } } } as const;
@@ -393,13 +394,29 @@ export async function sideCardCount(eventId: string, stageId: string, teamId: st
  * behind a redraw or a tee-sheet Replace), the side is read again and re-worked only if it still has something to
  * re-work, so two presses at once write once. Returns the plan written and the rows it wrote, or null for nothing.
  *
- * The caller has asked who, the lock, the finished round and the rounds rule (`reworkSideAllowance`); this only writes.
+ * The caller has asked who, the lock, the finished round and the rounds rule (`reworkSideAllowance`). Two of them are
+ * asked AGAIN here, under the event's lock (PE review of #1748, M2; the league draw's pattern, B124): the round is
+ * priced, and may be frozen, between that first look and this write, so a colleague can complete the tournament or
+ * mark the round finished in the gap, and a final result would be re-priced. `completedNow` is the caller's one
+ * completion check, given this transaction (handed in, because the status service reads this file); the finished round
+ * is the re-read's. Either refusal is returned in the first check's words and nothing is written.
+ *
+ * The freeze stays BEFORE the transaction: it runs on its own connection, and its insert needs a key share on the
+ * Event row held here `FOR UPDATE`, so inside it would wait on itself.
  */
-export async function reworkSide(eventId: string, stageId: string, teamId: string): Promise<{ plan: SideRework; rows: number } | null> {
+export async function reworkSide(
+  eventId: string,
+  stageId: string,
+  teamId: string,
+  door: { label: string; completedNow: (tx: Prisma.TransactionClient) => Promise<LockRefusal | null> },
+): Promise<{ plan: SideRework; rows: number } | LockRefusal | { ok: false; error: string } | null> {
   if (await prisma.roundHandicap.count({ where: { eventId, stageId, frozen: { not: null } } })) await freezeRoundHandicaps(eventId, stageId);
   return prisma.$transaction(async (tx) => {
     await lockEventFirst(tx, eventId);
+    const completed = await door.completedNow(tx);
+    if (completed) return completed;
     const facts = await sideReworksOn(tx, eventId, stageId);
+    if (facts?.round.finished) return { ok: false as const, error: reworkFinishedRefusal(door.label) };
     const side = facts?.sides.find((s) => s.id === teamId);
     if (!side?.plan) return null;
     const { count } = await tx.roundHandicap.updateMany({

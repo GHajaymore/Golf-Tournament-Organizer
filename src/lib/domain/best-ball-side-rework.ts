@@ -75,8 +75,16 @@ export interface SideReworkLine {
   offered: boolean;
 }
 
-/** The way out the team row adds to the line, where the press would be taken (the Golf Pro's words). */
-export const REWORK_WAY_OUT = "If these players started together, re-work this side’s allowance.";
+/**
+ * The way out the team row adds to the line, where the press would be taken (Golf Product Lead, 11 Dec 2026). Both
+ * sentences every time: the app cannot tell a name put in the wrong side from a withdrawal (both are a removal), nor a
+ * four typed in late from a late arrival, so the words are true after a join, a removal or both, and say when to leave it.
+ */
+export const REWORK_WAY_OUT =
+  "If the side started the round as it is drawn now, re-work this side’s allowance. If a partner withdrew or a player joined part-way, leave it: the side keeps its figure.";
+
+/** Added to the confirm where the press GIVES strokes (the same ruling): the withdrawal is the case it must not reach. */
+export const REWORK_GIVES_STROKES = "This gives the side more strokes. A side that lost a partner during the round keeps its figure.";
 
 /** The button's words. */
 export const REWORK_PRESS = "Re-work this side’s allowance";
@@ -95,7 +103,9 @@ const cardsWord = (cards: number) => `${cards} card${cards === 1 ? "" : "s"}`;
 
 /**
  * THE ONE CONFIRM, before the press writes: the side, both figures, whose the new one is, what happens to the cards
- * and that the board will change. `cards` is THIS side's cards in the round, never the round's count.
+ * and that the board will change; and, where the new figure is higher than the one kept, that the side gains strokes
+ * (`REWORK_GIVES_STROKES`). A side holding two figures gains only where none of its players comes down. `cards` is
+ * THIS side's cards in the round, never the round's count.
  */
 export function reworkAsk(
   round: SideReworkRound,
@@ -110,7 +120,8 @@ export function reworkAsk(
     cards > 0
       ? `${cardsWord(cards)} ${cards === 1 ? "is" : "are"} in for ${plan.name}. Its net scores will be worked again at ${plan.to}%, ${whose} for ${shape}. Gross scores stay as entered. The board will change.`
       : `${plan.name} has no card in yet. Its players will play ${plan.to}%, ${whose} for ${shape}. The board will change.`;
-  return { headline: `Re-work ${plan.name} at ${plan.to}%?`, says, confirmLabel: `Re-work at ${plan.to}%`, keepLabel: listed(plan.from) };
+  const gives = plan.to >= Math.max(...plan.from) ? ` ${REWORK_GIVES_STROKES}` : "";
+  return { headline: `Re-work ${plan.name} at ${plan.to}%?`, says: `${says}${gives}`, confirmLabel: `Re-work at ${plan.to}%`, keepLabel: listed(plan.from) };
 }
 
 /** Said once the press is made: "Team 7 now plays 75%. 3 cards re-scored." */

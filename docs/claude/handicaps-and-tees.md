@@ -122,7 +122,10 @@ scope completion-only, a finished round refused, then the rounds rule, kind `all
 result and a round a cut was made out of refuse, and the team row then states the two figures without the press),
 writes the shape's figure on that side's frozen rows in that round only (`reworkSide`, under `lockEventFirst`). No
 `frozen`/`frozenExact`/par stroke, card, `SideInRound` or other side is written; the side stays begun and keeps the
-new figure from then on. `rework-side-allowance.audit.test.ts` (the Golf Pro's table), a cell in `matrix.test.ts`.
+new figure from then on. Completion and the finished round are asked again under that lock; the round's freeze stays
+before the transaction (its insert waits on the locked Event row). The line shows after a join and a removal, so its words
+are true for both and tell the secretary to leave a withdrawal alone; a press that RAISES the figure says so in the
+confirm (GPL, 11 Dec). `rework-side-allowance.audit.test.ts` (the Golf Pro's table), a cell in `matrix.test.ts`.
 **That is a side that has BEGUN** (`bestBallSideHasBegun`, 10 Dec): there when the round froze (`Team.createdAt`
 no later than the round's earliest `frozenAt`), or with a returned card of its own since. A side made up after
 the freeze and not yet played never froze as a side, so every member's stored figure was written for something
@@ -160,8 +163,8 @@ Tests: `a-side-is-stamped-at-its-first-score.audit.test.ts`, `a-side-begins-in-o
 one comparison of a side's priced figure with its shape's. `teamAllowanceShort` takes `bestBallSheetFacts(...).sides` as a
 REQUIRED field (`BestBallSheetPriced`) and says a kept side as kept ("75% for sides of 4, 85% kept by a side of 4"); a join
 on Teams (`addTeamMember` → `keptFigureNotice`, `services/side-kept-figure.ts`) returns ONE line, `keptFigure`, shown under
-the side, worded by `keptFigureLine` from the joiner's `sideAllowance` as the one loader prices it ("Team 7 keeps 85%, the
-figure it began the round at. A side of 4 counting 1 ball plays 75%."); nothing in a pinned round or under a committee's
+the side, worded by `keptFigureLine` from the joiner's `sideAllowance` as the one loader prices it ("Team 7 keeps 85% in
+this round. A side of 4 counting 1 ball plays 75%."); nothing in a pinned round or under a committee's
 figure. `best-ball-kept-figure-said.audit.test.ts`, a cell in `matrix-best-ball-allowance.test.ts`. Not yet: the side's
 NAME in the printed sentence (`bestBallSheetFacts` carries no name), the line staying on the side's row until the figures
 agree, and the same line from the tee sheet's Replace, the league's and the cup's pair.

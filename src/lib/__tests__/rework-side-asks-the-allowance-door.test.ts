@@ -35,8 +35,8 @@ describe("reworkSideAllowance asks the allowance's door before it writes", () =>
       /const completed = await refuseIfCompleted\(eventId, "rounds", "re-work a side’s allowance"\);\s*if \(completed\) return completed;/,
       /if \(facts\.round\.finished\) return \{ ok: false, error: reworkFinishedRefusal\(label\) \};/,
       /const gate = await beforeTermChange\(eventId, stageId, \{ kind: "allowance" \}/,
-      /reworkSide\(eventId, stageId, side\.id\)/,
-      /await afterTermChange\(eventId, gate\.go/,
+      /reworkSide\(eventId, stageId, side\.id, \{/,
+      /if \(gate\.go\) await afterTermChange\(eventId, \{ \.\.\.gate\.go, cards \}, record\);\s*else await logAudit\(eventId, "round\.recomputed", record\);/,
     ]);
     for (const [name, at] of Object.entries({ staff, completed, finished, rule, write, log })) expect(at, `${name} is missing`).toBeGreaterThan(-1);
     expect(staff).toBeLessThan(completed);
@@ -64,11 +64,38 @@ describe("reworkSideAllowance asks the allowance's door before it writes", () =>
     const end = /\r?\n\}\r?\n/.exec(sink.slice(at));
     expect(end, "reworkSide has no closing brace").not.toBeNull();
     const fn = sink.slice(at, at + end!.index);
-    expect(fn).toMatch(/await lockEventFirst\(tx, eventId\);/);
+    // Under the lock, completion and the finished round are asked again, before the write (PE review of #1748, M2).
+    const [lock, completed, finished, write] = where(fn, [
+      /await lockEventFirst\(tx, eventId\);/,
+      /const completed = await door\.completedNow\(tx\);\s*if \(completed\) return completed;/,
+      /if \(facts\?\.round\.finished\) return \{ ok: false as const, error: reworkFinishedRefusal\(door\.label\) \};/,
+      /tx\.roundHandicap\.updateMany\(/,
+    ]);
+    expect(lock).toBeGreaterThan(-1);
+    expect(completed).toBeGreaterThan(lock);
+    expect(finished).toBeGreaterThan(completed);
+    expect(write).toBeGreaterThan(finished);
+    expect(b).toMatch(/completedNow: \(tx\) => refuseIfCompleted\(eventId, "rounds", "re-work a side’s allowance", tx\)/);
+    // The round's freeze runs on its own connection, so it must never be called while this one holds the Event row.
+    expect(fn.indexOf("freezeRoundHandicaps(")).toBeLessThan(fn.indexOf("prisma.$transaction("));
+    expect(fn.slice(fn.indexOf("prisma.$transaction("))).not.toMatch(/freezeRoundHandicaps\(/);
     expect(fn).toMatch(/where: \{ eventId, stageId, playerId: \{ in: side\.memberIds \}, frozen: \{ not: null \} \}/);
     expect(fn).toMatch(/data: \{ frozenAllowance: side\.plan\.to \}/);
     // The side's start is A062's record, never the re-work's.
     expect(fn).not.toMatch(/sideInRound|beganAt|thereAtFreeze/);
+  });
+
+  it("draws the screen again before it says there is nothing to re-work, both times (a press on a stale screen)", () => {
+    const returns = b.split("return { ok: true, done: REWORK_NOTHING };");
+    expect(returns, "a nothing-to-re-work return was added or lost").toHaveLength(3);
+    for (const before of returns.slice(0, 2)) expect(before.trimEnd().endsWith("await refresh();"), before.slice(-120)).toBe(true);
+  });
+
+  it("no side is told it keeps the figure it BEGAN at, nor asked whether its players started together (GPL, 11 Dec 2026)", () => {
+    for (const file of ["src/lib/round-allowance.ts", "src/lib/domain/best-ball-side-rework.ts", "src/lib/guide-steps.ts", "src/lib/player-help.ts"]) {
+      expect(readSource(file), file).not.toMatch(/started together|it began the round at|the side began at/);
+    }
+    expect(readSource("src/lib/round-allowance.ts")).toContain("% in this round. A ");
   });
 
   it("CONTROL: the order check sees a body that writes before it asks", () => {

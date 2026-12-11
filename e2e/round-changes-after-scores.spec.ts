@@ -342,7 +342,7 @@ test("Best Ball: a side that began as a three takes a fourth, says it keeps 85, 
     await expect(card, "Teams & pairs has no card for the side").toBeVisible({ timeout: 20_000 });
     await expect(card.getByText(`Plays off ${byHand(85, [a, b, c])}`, { exact: true })).toBeVisible();
     // A three at 85 plays its shape's figure: nothing to say yet (asked once the card has drawn, above).
-    await expect(card.getByText("the figure it began the round at", { exact: false })).toHaveCount(0);
+    await expect(card.getByText("in this round. A side of", { exact: false })).toHaveCount(0);
 
     // ── the committee adds the fourth: the side keeps 85, and says so ──────────────────────────────
     const add = card.getByRole("button", { name: "Add player" });
@@ -350,7 +350,7 @@ test("Best Ball: a side that began as a three takes a fourth, says it keeps 85, 
     await add.click();
     await page.getByRole("combobox", { name: `Add a player to ${name}` }).selectOption(late.id);
     const kept = card.getByText(
-      `${name} keeps 85%, the figure it began the round at. A side of 4 counting 1 ball plays 75%. If these players started together, re-work this side’s allowance.`,
+      `${name} keeps 85% in this round. A side of 4 counting 1 ball plays 75%. If the side started the round as it is drawn now, re-work this side’s allowance. If a partner withdrew or a player joined part-way, leave it: the side keeps its figure.`,
     );
     await expect(kept, "the side's row does not say it keeps 85").toBeVisible({ timeout: 20_000 });
     expect(await figures(), "the join re-priced the side").toEqual([85, 85, 85, 85]);
@@ -382,7 +382,7 @@ test("Best Ball: a side that began as a three takes a fourth, says it keeps 85, 
     // ── after a reload the side plays one figure, and the line is gone ─────────────────────────────
     await page.goto(`/teams?round=${round.id}&bust=${Date.now()}`);
     await expect(card.getByText(`Plays off ${byHand(75, made.players)}`, { exact: true }), "the side card did not draw after the reload").toBeVisible({ timeout: 20_000 });
-    await expect(card.getByText("the figure it began the round at", { exact: false })).toHaveCount(0);
+    await expect(card.getByText("in this round. A side of", { exact: false })).toHaveCount(0);
     await expect(card.getByRole("button", { name: "Re-work this side’s allowance", exact: true })).toHaveCount(0);
 
     expect(errors, "the page threw").toEqual([]);

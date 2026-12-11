@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient, type Prisma } from "@prisma/client";
 
 /**
  * "RE-WORK THIS SIDE'S ALLOWANCE" (F-1515-2), PRESSED ON REAL ROWS.
@@ -26,7 +26,9 @@ import { PrismaClient } from "@prisma/client";
  * Who: the assistant presses (an assistant may change the allowance, GPL 10 Dec); a player and another club's staff
  * are refused with nothing written. Refused too, each with nothing written: a team that is not a side of the round,
  * a finished round, a committee's flat figure, a round kept at the figure it began at, a completed tournament, and a
- * round of matches with a result (the Golf Pro's 4.4: 6 and 20 held, 7 and 23 never written).
+ * round of matches with a result (the Golf Pro's 4.4: 6 and 20 held, 7 and 23 never written), a round a cut was made
+ * out of, a round that is not a Best Ball; and, once the first checks have passed, a tournament completed or a round
+ * finished before the write has the event's lock (PE review of #1748, M2).
  *
  * Fixture: zz-marked club and tournament, invented names, `@example.invalid`, deleted in `finally`.
  * NEEDS A060, A061 and A062 applied.
@@ -35,6 +37,8 @@ import { PrismaClient } from "@prisma/client";
  */
 
 const jar = vi.hoisted(() => new Map<string, string>());
+/** Every screen redraw a press asked for (`refresh` in the action). */
+const redraws = vi.hoisted(() => ({ asked: 0 }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (name: string) => {
@@ -45,13 +49,13 @@ vi.mock("next/headers", () => ({
     delete: (name: string) => void jar.delete(name),
   }),
 }));
-vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
+vi.mock("next/cache", () => ({ revalidatePath: () => void (redraws.asked += 1), revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
 import { createSession, setActiveEvent } from "@/lib/auth";
 import { addTeamMember, removeTeamMember, reworkSideAllowance } from "@/app/actions/teams";
 import { roundHandicapsFor } from "@/lib/services/round-handicap";
 import { sideReworkLinesFor } from "@/lib/services/side-rework-lines";
-import { REWORK_NOT_A_SIDE, REWORK_NOTHING, REWORK_WAY_OUT } from "@/lib/domain/best-ball-side-rework";
+import { REWORK_GIVES_STROKES, REWORK_NOT_A_SIDE, REWORK_NOT_BEST_BALL, REWORK_NOTHING, REWORK_WAY_OUT } from "@/lib/domain/best-ball-side-rework";
 import { cardOfRow, scoreWrite } from "@/lib/services/side-in-round";
 
 const prisma = new PrismaClient();
@@ -108,9 +112,9 @@ const cardsNow = () =>
 const startsNow = () => prisma.sideInRound.findMany({ where: { eventId }, orderBy: { id: "asc" }, select: { id: true, teamId: true, stageId: true, beganAt: true, thereAtFreeze: true } });
 const recomputed = () => prisma.auditLog.findMany({ where: { eventId, action: "round.recomputed" }, orderBy: { createdAt: "asc" } });
 
-/** One side's card for one member, through the one wrap of a card write, so the side has begun by the record. */
-async function cardFor(stageId: string, format: string, teamId: string, playerId: string) {
-  const fives = new Array<number | null>(18).fill(5);
+/** One side's card for one member, through the one wrap of a card write, so the side has begun by the record. `score` null empties it. */
+async function cardFor(stageId: string, format: string, teamId: string, playerId: string, score: number | null = 5) {
+  const fives = new Array<number | null>(18).fill(score);
   const key = { stageId_matchId_teamId_playerId: { stageId, matchId: "", teamId, playerId } };
   await scoreWrite(
     eventId,
@@ -174,6 +178,16 @@ beforeAll(async () => {
   stage.r2 = (await prisma.stage.create({ data: { eventId, position: 1, type: "Stroke Play Round", format: "Best Ball", countBest: 2, scoringBasis: "net", holes: 18 } })).id;
   stage.r3 = (await prisma.stage.create({ data: { eventId, position: 2, type: "Round Robin", format: "Best Ball", countBest: 2, scoringBasis: "net", holes: 18 } })).id;
 
+  // Round 4: frozen, every card since cleared, so no result in it. Round 5: the case #1726 was merged on condition of.
+  // Rounds 6 and 7: no sides of their own, so the tournament-wide side plays both. Round 8: a Four-Ball, never by side.
+  for (const [i, key] of ["r4", "r5", "r6", "r7", "r8"].entries()) {
+    stage[key] = (
+      await prisma.stage.create({
+        data: { eventId, position: 3 + i, type: "Stroke Play Round", format: key === "r8" ? "Four-Ball" : "Best Ball", countBest: 1, scoringBasis: "net", holes: 18 },
+      })
+    ).id;
+  }
+
   const indexes: Record<string, number> = Object.fromEntries(SEVEN.map((s) => [s.key, s.index]));
   Object.assign(indexes, { w1: 6.4, w2: 13.7, w3: 19.8, w4: 25.1, q1: 6.4, q2: 19.8, m1: 6.4, m2: 19.8, m3: 13.7, m4: 25.1 });
   let seed = 0;
@@ -181,7 +195,7 @@ beforeAll(async () => {
     seed += 1;
     p[key] = (await prisma.player.create({ data: { eventId, name: `${TAG} ${key}`, email: at(key), handicap: index, seed, status: "confirmed" } })).id;
   }
-  const side = async (key: string, stageId: string, name: string, members: string[]) => {
+  const side = async (key: string, stageId: string | null, name: string, members: string[]) => {
     team[key] = (await prisma.team.create({ data: { eventId, stageId, name: `${TAG} ${name}`, seed: Object.keys(team).length + 1 } })).id;
     await prisma.teamMember.createMany({ data: members.map((m, position) => ({ teamId: team[key], playerId: p[m], position })) });
   };
@@ -190,6 +204,10 @@ beforeAll(async () => {
   await side("pair", stage.r2, "Pair 9", ["q1", "q2"]);
   await side("ten", stage.r3, "Pair 10", ["m1", "m2"]);
   await side("eleven", stage.r3, "Pair 11", ["m3", "m4"]);
+  await side("cleared", stage.r4, "Team 12", ["k1", "k2", "k3", "k4"]);
+  await side("late", stage.r5, "Team 13", ["k1", "k2", "k3"]);
+  await side("wide", null, "Team 14", ["w1", "w2", "w3", "w4"]);
+  await side("four", stage.r8, "Pair 15", ["q1", "q2"]);
 
   // Team 7's lone member scored first (limit (c)); Team 8 scored as a three, then took a substitute: 75, 85, 85, 85.
   await cardFor(stage.r1, "Best Ball", team.seven, p.k1);
@@ -201,10 +219,15 @@ beforeAll(async () => {
   for (const k of ["q1", "q2"]) await frozenRow(stage.r2, p[k], exact(indexes[k]), 0, 85);
   // Pair 10 held 90 in a match where a pair counting both is 100; the match has a result.
   for (const k of ["m1", "m2", "m3", "m4"]) await frozenRow(stage.r3, p[k], exact(indexes[k]), 0, 90);
+  // Round 5: k4's own card came in before he was on a side; then Team 13, a three, saved k1's and began at 85.
+  await prisma.scorecard.create({ data: { eventId, stageId: stage.r5, playerId: p.k4, strokes: JSON.stringify(new Array(18).fill(5)) } });
+  await cardFor(stage.r5, "Best Ball", team.late, p.k1);
+  // Rounds 6 and 7: Team 14 has a card in each, and holds 85 in each (every row below), where a four counting 1 plays 75.
+  for (const r of [stage.r6, stage.r7]) await cardFor(r, "Best Ball", team.wide, p.w1);
   const group = await prisma.group.create({ data: { eventId, name: `${TAG} flight`, position: 0, stageId: stage.r3 } });
   await prisma.match.create({ data: { eventId, stageId: stage.r3, groupId: group.id, round: 1, playerAId: "", playerBId: "", teamAId: team.ten, teamBId: team.eleven, holes: JSON.stringify(["A", "H", "B"]) } });
   // Every other confirmed player is frozen too, so a press's freeze writes nothing anybody's assertion has to allow for.
-  for (const r of [stage.r1, stage.r2, stage.r3]) {
+  for (const r of Object.values(stage)) {
     const have = new Set((await prisma.roundHandicap.findMany({ where: { eventId, stageId: r }, select: { playerId: true } })).map((x) => x.playerId));
     for (const [k, index] of Object.entries(indexes)) if (!have.has(p[k])) await frozenRow(r, p[k], exact(index), 0, 85);
   }
@@ -227,12 +250,12 @@ describe("before the press: Team 7 keeps 85 where a four counting one plays 75",
   it("the team row says so to staff, with the way out; to anybody else the two figures and no way out", async () => {
     const staff = await sideReworkLinesFor(eventId, stage.r1, true);
     expect(staff[team.seven]).toEqual({
-      line: `${TAG} Team 7 keeps 85%, the figure it began the round at. A side of 4 counting 1 ball plays 75%. ${REWORK_WAY_OUT}`,
+      line: `${TAG} Team 7 keeps 85% in this round. A side of 4 counting 1 ball plays 75%. ${REWORK_WAY_OUT}`,
       offered: true,
     });
     expect(staff[team.eight]?.line).toBe(`${TAG} Team 8’s players hold 75% and 85%. A side of 4 counting 1 ball plays 75%. ${REWORK_WAY_OUT}`);
     const other = await sideReworkLinesFor(eventId, stage.r1, false);
-    expect(other[team.seven]).toEqual({ line: `${TAG} Team 7 keeps 85%, the figure it began the round at. A side of 4 counting 1 ball plays 75%.`, offered: false });
+    expect(other[team.seven]).toEqual({ line: `${TAG} Team 7 keeps 85% in this round. A side of 4 counting 1 ball plays 75%.`, offered: false });
   });
 });
 
@@ -311,6 +334,83 @@ describe("refused, with nothing written", () => {
     await unchanged();
   });
 
+  /**
+   * The press, made while a colleague holds the event and then changes it: the press's first checks pass (nothing is
+   * committed yet), it is SEEN waiting for the event's lock, and only then is the change made and committed.
+   */
+  async function pressedWhile(change: (tx: Prisma.TransactionClient) => Promise<unknown>) {
+    let press: ReturnType<typeof reworkSideAllowance> | null = null;
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${eventId} FOR UPDATE`;
+        const [{ pid }] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+        press = reworkSideAllowance(team.seven, stage.r1, true);
+        press.catch(() => {});
+        let waiting = 0;
+        for (let i = 0; i < 200 && waiting === 0; i += 1) {
+          await new Promise((r) => setTimeout(r, 25));
+          [{ n: waiting }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_stat_activity WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`;
+        }
+        expect(waiting, "the press never waited for the event's lock").toBeGreaterThan(0);
+        await change(tx);
+      },
+      { timeout: 15_000 },
+    );
+    return press!;
+  }
+
+  it("a tournament completed after the first check and before the write: refused under the lock, in the same words", async () => {
+    await signInAs("assistant");
+    try {
+      const res = await pressedWhile((tx) => tx.event.update({ where: { id: eventId }, data: { status: "completed" } }));
+      expect(res.ok).toBe(false);
+      expect(res).toHaveProperty("lock");
+      expect(res.error).toMatch(/to re-work a side’s allowance\.$/);
+    } finally {
+      await prisma.event.update({ where: { id: eventId }, data: { status: "draft" } });
+    }
+    await unchanged();
+    expect(await recomputed()).toHaveLength(0);
+  });
+
+  it("a round finished after the first check and before the write: refused under the lock, in the same words", async () => {
+    await signInAs("assistant");
+    try {
+      const res = await pressedWhile((tx) => tx.stage.update({ where: { id: stage.r1 }, data: { closedAt: new Date() } }));
+      expect(res).toEqual({ ok: false, error: "Round 1 is finished, so its handicaps cannot change. Untick “This round is finished” on Round 1 first." });
+    } finally {
+      await prisma.stage.update({ where: { id: stage.r1 }, data: { closedAt: null } });
+    }
+    await unchanged();
+    expect(await recomputed()).toHaveLength(0);
+  });
+
+  it("a round a cut was made out of: a cut is only ever made out of a finished round, so the finished round refuses", async () => {
+    await signInAs("assistant");
+    await prisma.stage.update({ where: { id: stage.r1 }, data: { closedAt: new Date() } });
+    await prisma.stage.update({ where: { id: stage.r2 }, data: { cutEnabled: true, cutMadeAt: new Date() } });
+    try {
+      expect(await reworkSideAllowance(team.seven, stage.r1, true)).toEqual({
+        ok: false,
+        error: "Round 1 is finished, so its handicaps cannot change. Untick “This round is finished” on Round 1 first.",
+      });
+      expect((await sideReworkLinesFor(eventId, stage.r1, true))[team.seven]?.offered).toBe(false);
+    } finally {
+      await prisma.stage.update({ where: { id: stage.r2 }, data: { cutEnabled: false, cutMadeAt: null } });
+      await prisma.stage.update({ where: { id: stage.r1 }, data: { closedAt: null } });
+    }
+    await unchanged();
+  });
+
+  it("a round that is not a Best Ball: its allowance is not worked by side", async () => {
+    await signInAs("assistant");
+    const rows = await rowsOf(stage.r8, ["q1", "q2"]);
+    expect(rows.map((r) => r?.frozenAllowance)).toEqual([85, 85]);
+    expect(await reworkSideAllowance(team.four, stage.r8, true)).toEqual({ ok: false, error: REWORK_NOT_BEST_BALL });
+    expect(await rowsOf(stage.r8, ["q1", "q2"])).toEqual(rows);
+    expect(await sideReworkLinesFor(eventId, stage.r8, true)).toEqual({});
+  });
+
   it("a round of matches with a result: 6 and 20 held, 7 and 23 never written (the Golf Pro's 4.4)", async () => {
     await signInAs("assistant");
     const res = await reworkSideAllowance(team.ten, stage.r3, true);
@@ -320,7 +420,7 @@ describe("refused, with nothing written", () => {
     expect(await playing(stage.r3, ["m1", "m2"])).toEqual([6, 20]);
     // And the row states the two figures without pointing at the press.
     expect((await sideReworkLinesFor(eventId, stage.r3, true))[team.ten]).toEqual({
-      line: `${TAG} Pair 10 keeps 90%, the figure it began the round at. A side of 2 counting both balls plays 100%.`,
+      line: `${TAG} Pair 10 keeps 90% in this round. A side of 2 counting both balls plays 100%.`,
       offered: false,
     });
   });
@@ -392,7 +492,10 @@ describe("the assistant presses for Team 7", () => {
 
   it("a second press writes nothing and logs nothing", async () => {
     await signInAs("assistant");
+    redraws.asked = 0;
     expect(await reworkSideAllowance(team.seven, stage.r1, true)).toEqual({ ok: true, done: REWORK_NOTHING });
+    // Pressed on a screen drawn before the first press: it is drawn again, so the old line goes and the words show (M3).
+    expect(redraws.asked, "a stale screen was not drawn again").toBeGreaterThan(0);
     expect(await recomputed()).toHaveLength(1);
     expect(await figures(stage.r1, ["k1", "k2", "k3", "k4"])).toEqual([75, 75, 75, 75]);
   });
@@ -401,7 +504,19 @@ describe("the assistant presses for Team 7", () => {
     await signInAs("organizer");
     expect((await removeTeamMember(team.seven, p.k4, true)).ok).toBe(true);
     expect(await figures(stage.r1, ["k1", "k2", "k3"])).toEqual([75, 75, 75]);
-    expect((await sideReworkLinesFor(eventId, stage.r1, true))[team.seven]?.line).toContain("keeps 75%, the figure it began the round at. A side of 3 counting 1 ball plays 85%.");
+    // The row after a REMOVAL: the figure it keeps (never "began at": it began at 85), and when to leave it alone.
+    expect((await sideReworkLinesFor(eventId, stage.r1, true))[team.seven]).toEqual({
+      line:
+        `${TAG} Team 7 keeps 75% in this round. A side of 3 counting 1 ball plays 85%. If the side started the round as it is drawn now, ` +
+        "re-work this side’s allowance. If a partner withdrew or a player joined part-way, leave it: the side keeps its figure.",
+      offered: true,
+    });
+    // The question says the press would give the three strokes, and asking writes nothing.
+    const asked = await reworkSideAllowance(team.seven, stage.r1);
+    expect(asked.needsConfirm).toBe(true);
+    expect(asked.headline).toBe(`Re-work ${TAG} Team 7 at 85%?`);
+    expect(asked.says).toMatch(/The board will change\. This gives the side more strokes\. A side that lost a partner during the round keeps its figure\.$/);
+    expect(await figures(stage.r1, ["k1", "k2", "k3"])).toEqual([75, 75, 75]);
     const back = await addTeamMember(team.seven, p.k4);
     expect(back.ok, JSON.stringify(back)).toBe(true);
     expect(await figures(stage.r1, ["k1", "k2", "k3", "k4"])).toEqual([75, 75, 75, 75]);
@@ -412,7 +527,14 @@ describe("the assistant presses for Team 7", () => {
 describe("the mixed side and the pair", () => {
   it("Team 8, holding 75 and 85, is re-worked to one figure: every member at 75", async () => {
     await signInAs("organizer");
-    expect((await reworkSideAllowance(team.eight, stage.r1, true)).ok).toBe(true);
+    // Two members of staff press at once: one writes, the other is told there is nothing left, and each screen redraws.
+    redraws.asked = 0;
+    const logged = (await recomputed()).length;
+    const both = await Promise.all([reworkSideAllowance(team.eight, stage.r1, true), reworkSideAllowance(team.eight, stage.r1, true)]);
+    expect(both.map((r) => r.done).sort()).toEqual([REWORK_NOTHING, `${TAG} Team 8 now plays 75%. 1 card re-scored.`].sort());
+    expect(both.every((r) => r.ok)).toBe(true);
+    expect(redraws.asked).toBeGreaterThanOrEqual(2);
+    expect((await recomputed()).length, "two presses at once logged twice").toBe(logged + 1);
     expect(await figures(stage.r1, ["w1", "w2", "w3", "w4"])).toEqual([75, 75, 75, 75]);
     expect(await playing(stage.r1, ["w1", "w2", "w3", "w4"])).toEqual([5, 12, 17, 22]);
   });
@@ -421,10 +543,70 @@ describe("the mixed side and the pair", () => {
     await signInAs("organizer");
     const r1 = await rowsOf(stage.r1, ["q1", "q2"]);
     expect(await playing(stage.r2, ["q1", "q2"])).toEqual([6, 19]);
+    // The press GIVES strokes here (85 to 100), so the question says so, after a join as after a removal.
+    expect((await reworkSideAllowance(team.pair, stage.r2)).says).toMatch(new RegExp(`The board will change\\. ${REWORK_GIVES_STROKES}$`));
     const res = await reworkSideAllowance(team.pair, stage.r2, true);
     expect(res).toEqual({ ok: true, done: `${TAG} Pair 9 now plays 100%. 1 card re-scored.` });
     expect(await figures(stage.r2, ["q1", "q2"])).toEqual([100, 100]);
     expect(await playing(stage.r2, ["q1", "q2"])).toEqual([7, 23]);
     expect(await rowsOf(stage.r1, ["q1", "q2"])).toEqual(r1);
+  });
+});
+
+describe("the rounds the first design left out (PE review of #1748, M4 and M5)", () => {
+  it("a round frozen with no result left in it: not asked, written, and recorded, with no card said to be re-scored", async () => {
+    await signInAs("assistant");
+    expect(await prisma.teamScorecard.count({ where: { eventId, stageId: stage.r4 } })).toBe(0);
+    expect(await prisma.scorecard.count({ where: { eventId, stageId: stage.r4 } })).toBe(0);
+    const logged = (await recomputed()).length;
+    expect(await reworkSideAllowance(team.cleared, stage.r4)).toEqual({ ok: true, done: `${TAG} Team 12 now plays 75%.` });
+    expect(await figures(stage.r4, ["k1", "k2", "k3", "k4"])).toEqual([75, 75, 75, 75]);
+    const lines = await recomputed();
+    expect(lines, "frozen figures were rewritten with no line in Recent changes").toHaveLength(logged + 1);
+    expect(lines[lines.length - 1].actor).toBe(`${TAG} assistant`);
+    expect(lines[lines.length - 1].detail).toBe(`Round 4: ${TAG} Team 12’s allowance re-worked 85% → 75% (side of 4 counting 1 ball)`);
+  });
+
+  it("the case #1726 was merged on condition of: its own member's card emptied, a card entered before joining still held", async () => {
+    await signInAs("organizer");
+    // Team 13 began as a three on k1's card; k4 joins with the card he returned before he was on any side.
+    const joined = await addTeamMember(team.late, p.k4);
+    expect(joined.ok, JSON.stringify(joined)).toBe(true);
+    expect(joined.keptFigure).toBe(`${TAG} Team 13 keeps 85% in this round. A side of 4 counting 1 ball plays 75%.`);
+    const start = async () => (await startsNow()).find((s) => s.teamId === team.late && s.stageId === stage.r5);
+    const began = (await start())?.beganAt;
+    expect(began, "the side had not begun").toBeInstanceOf(Date);
+    // k1's card is emptied. The side still holds k4's, so it keeps its start, and its figure is the committee's to settle.
+    await cardFor(stage.r5, "Best Ball", team.late, p.k1, null);
+    expect((await start())?.beganAt).toEqual(began);
+    expect(await figures(stage.r5, ["k1", "k2", "k3", "k4"])).toEqual([85, 85, 85, 85]);
+    expect((await sideReworkLinesFor(eventId, stage.r5, true))[team.late]?.offered, "no way out for the side left begun").toBe(true);
+
+    const [starts, cards] = [await startsNow(), await cardsNow()];
+    const asked = await reworkSideAllowance(team.late, stage.r5);
+    // One card is in for the side: k4's. k1's emptied one is not counted.
+    expect(asked).toMatchObject({ needsConfirm: true, cards: 1 });
+    expect(await reworkSideAllowance(team.late, stage.r5, true)).toEqual({ ok: true, done: `${TAG} Team 13 now plays 75%. 1 card re-scored.` });
+    expect(await figures(stage.r5, ["k1", "k2", "k3", "k4"])).toEqual([75, 75, 75, 75]);
+    expect(await playing(stage.r5, ["k1", "k2", "k3", "k4"])).toEqual([5, 12, 17, 22]);
+    expect(await startsNow(), "the re-work wrote a side's start").toEqual(starts);
+    expect(await cardsNow(), "the re-work wrote a card").toEqual(cards);
+  });
+
+  it("a tournament-wide side in two Best Ball rounds: only the round named moves", async () => {
+    await signInAs("assistant");
+    const FOUR = ["w1", "w2", "w3", "w4"];
+    const [cards, starts] = [await cardsNow(), await startsNow()];
+    const seven = await rowsOf(stage.r7, FOUR);
+    expect(await playing(stage.r6, FOUR)).toEqual([6, 13, 19, 24]);
+    expect(await reworkSideAllowance(team.wide, stage.r6, true)).toEqual({ ok: true, done: `${TAG} Team 14 now plays 75%. 1 card re-scored.` });
+    expect(await playing(stage.r6, FOUR)).toEqual([5, 12, 17, 22]);
+    expect(await rowsOf(stage.r7, FOUR), "the other round moved").toEqual(seven);
+    expect(await playing(stage.r7, FOUR)).toEqual([6, 13, 19, 24]);
+    // And Round 7's row still offers its own press.
+    expect((await sideReworkLinesFor(eventId, stage.r7, true))[team.wide]?.offered).toBe(true);
+    expect((await sideReworkLinesFor(eventId, stage.r6, true))[team.wide]).toBeUndefined();
+    expect(await cardsNow()).toEqual(cards);
+    expect(await startsNow()).toEqual(starts);
   });
 });

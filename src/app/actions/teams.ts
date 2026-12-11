@@ -26,7 +26,7 @@ import { roundRobinSchedule } from "@/lib/domain";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { refuseIfCompleted, refuseIfLocked } from "@/lib/services/tournament-status";
 import { afterTermChange, beforeTermChange } from "@/lib/services/round-change";
-import { roundWordsFor } from "@/lib/services/action-shared";
+import { logAudit, roundWordsFor } from "@/lib/services/action-shared";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
 import { enteredCardCount, REDRAW_BUSY_REFUSAL, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock, refusedIfBusy } from "@/lib/services/round-cards";
 import { isLeaguePointsSystem, LEAGUE_SIDES_REFUSAL } from "@/lib/domain/league-meeting";
@@ -791,7 +791,10 @@ export async function setStageCountBest(
  * completion-only, then the rounds rule (`beforeTermChange`, kind `allowance`), which refuses a round of matches
  * with a result and a round a cut was made out of, and asks once with this side's cards. A finished round is
  * refused (untick it first: Golf Pro, 4.4). A committee's flat figure and a round kept at the figure it began at
- * have no side figure to re-work. Every refusal is returned in words before anything is written.
+ * have no side figure to re-work. Every refusal is returned in words before anything is written; completion and the
+ * finished round are asked again inside the write, under the event's lock (`reworkSide`).
+ * RECORDED every time something is written: after play by `afterTermChange`, and with no result in the round (frozen
+ * rows can outlive the cards) by the same line without "after play", because no card was worked again.
  */
 export async function reworkSideAllowance(teamId: string, stageId: string, force = false): Promise<TeamResult> {
   const eventId = await requireStaff();
@@ -818,17 +821,31 @@ export async function reworkSideAllowance(teamId: string, stageId: string, force
   if (facts.round.handicapAllowance > 0) return { ok: false, error: reworkFlatRefusal(label, facts.round.handicapAllowance) };
   if (facts.round.pinned) return { ok: false, error: reworkPinnedRefusal(label, isHeadToHead(facts.round.type) ? FOUR_BALL_MATCH_PLAY : FOUR_BALL_STROKE_PLAY) };
   // A second press, or a side whose figures already agree: nothing to ask, nothing written, nothing logged.
-  if (!side.plan) return { ok: true, done: REWORK_NOTHING };
+  // The screen that pressed was drawn before that was so, so it is drawn again: its line goes and these words show.
+  if (!side.plan) {
+    await refresh();
+    return { ok: true, done: REWORK_NOTHING };
+  }
 
   const gate = await beforeTermChange(eventId, stageId, { kind: "allowance" }, { changed: true, force: confirmed });
   if ("refused" in gate) return gate.refused;
   const cards = await sideCardCount(eventId, stageId, side.id, side.memberIds);
   if ("asked" in gate) return { ...gate.asked, cards, ...reworkAsk(facts.round, side.plan, cards) };
 
-  const written = await refusedIfBusy(() => reworkSide(eventId, stageId, side.id));
+  const written = await refusedIfBusy(() =>
+    reworkSide(eventId, stageId, side.id, {
+      label,
+      completedNow: (tx) => refuseIfCompleted(eventId, "rounds", "re-work a side’s allowance", tx),
+    }),
+  );
   if (written && "error" in written) return written;
-  if (!written) return { ok: true, done: REWORK_NOTHING };
-  await afterTermChange(eventId, gate.go ? { ...gate.go, cards } : null, reworkAuditLine(label, facts.round, written.plan));
+  if (!written) {
+    await refresh();
+    return { ok: true, done: REWORK_NOTHING };
+  }
+  const record = reworkAuditLine(label, facts.round, written.plan);
+  if (gate.go) await afterTermChange(eventId, { ...gate.go, cards }, record);
+  else await logAudit(eventId, "round.recomputed", record);
   await refresh();
   return { ok: true, done: reworkDone(written.plan, cards) };
 }

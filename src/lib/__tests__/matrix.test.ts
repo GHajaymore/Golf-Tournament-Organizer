@@ -111,7 +111,7 @@ import { figureRefusal } from "@/lib/domain/committee-figure";
 import { everyRoundCounts } from "@/lib/domain/league-of";
 import { holdsNoOverallTotal, rankedScore } from "@/lib/domain/ranked-score";
 import { bestBallAllowance, bestBallSideAllowances } from "@/lib/round-allowance";
-import { sideRework } from "@/lib/domain/best-ball-side-rework";
+import { REWORK_GIVES_STROKES, reworkAsk, sideRework } from "@/lib/domain/best-ball-side-rework";
 import { repricedSideFigure } from "@/lib/domain/best-ball-count-change";
 import { hasCourseData, resolveCourse, type EventCourseFields } from "@/lib/courses";
 
@@ -5405,7 +5405,8 @@ describe("a seeded final, at every field size, in three flights", () => {
  * Invariants, for every cell: a side whose frozen members all hold their shape's figure has nothing to re-work; any
  * other mix is re-worked to the shape's figure; once applied there is nothing left (idempotent); a round kept at the
  * figure it began at or a committee's flat figure gives no plan; and the figure named is the one the count change and
- * the freeze write for that shape (`repricedSideFigure`), so the confirm cannot name a figure the rows are not given.
+ * the freeze write for that shape (`repricedSideFigure`), so the confirm cannot name a figure the rows are not given;
+ * and the confirm says the side gains strokes exactly where somebody goes up and nobody comes down (GPL, 11 Dec 2026).
  */
 describe("F-1515-2: re-working a Best Ball side's allowance, every shape x held figures, against Appendix C", () => {
   // Appendix C (2024) stroke play / Stableford, and the club conventions where it has no row (GPL, 9 Dec 2026).
@@ -5439,6 +5440,7 @@ describe("F-1515-2: re-working a Best Ball side's allowance, every shape x held 
               expect(plan, `${cell}: a side holding another figure has nothing to re-work`).not.toBeNull();
               expect(plan!.to, `${cell}: re-worked to a figure that is not its shape's`).toBe(want);
               expect(plan!.from, cell).toEqual([...new Set(held)].sort((a, b) => a - b));
+              expect(reworkAsk(round, plan!, 1).says.endsWith(REWORK_GIVES_STROKES), `${cell}: the confirm is wrong about the strokes`).toBe(held.every((f) => f <= want));
               // Applied: every frozen member holds the shape's figure, and a second press finds nothing.
               expect(sideRework(round, side, held.map(() => plan!.to), false), `${cell}: not idempotent`).toBeNull();
               // A round kept at the figure it began at, or a committee's flat figure, has no side figure to re-work.
