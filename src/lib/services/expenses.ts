@@ -43,6 +43,9 @@ import { roundStrokes } from "./round-cards";
 import { holesPlayed } from "../domain/handicap";
 import { canAddExpense, resolveExpenseEntry } from "../domain/expense-entry";
 import { hasLeftTheField, LEFT_THE_FIELD } from "../domain/left-the-field";
+import { needsTeams } from "../formats";
+import { oneCardPerSide } from "../domain/team-entry";
+import { sidesOfRound } from "../round-allowance";
 
 /**
  * The outing's money, gathered in the order somebody actually asks for it.
@@ -325,8 +328,9 @@ export function roundMoneyFinality(input: {
    */
   nassau?: boolean;
   /**
-   * HOW MANY COMPLETE CARDS THE ROUND IS OWED — `expectedCardsFor`, or null
-   * for a round not counted in cards (sides, matches, by hand).
+   * HOW MANY COMPLETE CARDS THE ROUND IS OWED — the size of `roundFieldFor`,
+   * or null for a round not counted in players' cards (one card for the side,
+   * matches, by hand).
    *
    * Without it, "every card is complete" was asked only of the cards that
    * EXIST, and a player who has not teed off has none. So a field going out in
@@ -364,11 +368,13 @@ export function roundMoneyFinality(input: {
      *
      * Every test of it passed one card, which cannot tell the two apart.
      *
-     * Still NOT covered, and said so rather than implied: a player who has not
-     * teed off and so has no card row at all. `roundStrokes` returns rows, not
-     * the field, and team formats file one card for several players, so
-     * requiring a row per entrant would hold team rounds open for ever. The
-     * organizer closing the tournament remains the backstop.
+     * NOT covered by this loop: a player who has not teed off and so has no
+     * card row at all. `roundStrokes` returns rows, not the field. `expectedCards`
+     * below covers them, from `roundFieldFor`, on every round where each player
+     * keeps a card: an individual round, and a four-ball, best ball or shamble.
+     * Only a round that files ONE card for the side (`oneCardPerSide`) has
+     * partners who never hold a row, and waiting for those would hold it open
+     * for ever. The committee closing the round releases a no-show.
      */
     // A DISPUTED card returns nothing: its strokes can still change, and the
     // money rule asks whether the amount can. It holds the round open until
@@ -457,8 +463,50 @@ export function roundMoneyFinality(input: {
 }
 
 /**
+ * THE PLAYERS ON A ROUND'S SIDES, where each of them keeps a card of their own
+ * (four-ball, best ball, shamble), or null where that is not how it is scored.
+ *
+ * QS4b, 11 Dec 2026: `roundFieldSize` is null for EVERY format with sides,
+ * because the board counts those rounds in sides. Read as "nobody to wait for",
+ * it let a two-wave four-ball pay its birdie pot with the afternoon still in
+ * the clubhouse. Who keeps a card is `oneCardPerSide`'s question, and who is on
+ * the sides is `sidesOfRound`'s.
+ *
+ * Null, so nobody is waited for by name:
+ *   - one card for the side (a shared ball, or the committee's choice on a
+ *     gross two-ball round): the partners never hold a card;
+ *   - a round with FIXTURES, which its fixtures decide (`cardsCanSettle` in
+ *     `roundMoneyFinality`): a conceded match is over, and its players may
+ *     never return a card;
+ *   - no sides drawn yet.
+ */
+async function playersKeepingCardsOnSides(
+  state: Pick<EventState, "stages" | "matches">,
+  eventId: string,
+  stageId: string,
+): Promise<Set<string> | null> {
+  const stage = state.stages.find((s) => s.id === stageId);
+  if (!stage || !needsTeams(stage.format)) return null;
+  if (oneCardPerSide(stage.format, stage.scoreInput, stage.scoringBasis)) return null;
+  if (state.matches.some((m) => m.stageId === stageId)) return null;
+  const teams = await prisma.team.findMany({
+    where: { eventId, OR: [{ stageId }, { stageId: null }] },
+    select: { stageId: true, members: { select: { playerId: true } } },
+  });
+  const ids = new Set(sidesOfRound(teams, stageId).flatMap((t) => t.members.map((m) => m.playerId)));
+  return ids.size > 0 ? ids : null;
+}
+
+/**
  * WHO A ROUND IS STILL WAITING ON A CARD FROM — its field, as ids — or null for
- * a round not counted in individual cards (sides, matches, by hand).
+ * a round not counted in players' cards (one card for the side, matches, by
+ * hand).
+ *
+ * On a round of sides where each player keeps a card, the confirmed players on
+ * its sides (`playersKeepingCardsOnSides`), less anybody MARKED out that week.
+ * Marked, not merely silent: in a league whose captains send the pairs, or that
+ * players opt in to, silence reads as out, but a name on a side is a player the
+ * club has put in the round. On an individual round:
  *
  * The confirmed field, less anybody a weekly league has marked out of THIS
  * round; and after a cut, only the survivors — `roundFieldSize` is the board's
@@ -474,14 +522,18 @@ export function roundMoneyFinality(input: {
  *                    rest of the field cannot change a pot they are not in
  */
 async function roundFieldFor(
-  state: Pick<EventState, "roundFieldSize" | "cutMade" | "event" | "confirmed">,
+  state: Pick<EventState, "roundFieldSize" | "cutMade" | "event" | "confirmed" | "stages" | "matches">,
   eventId: string,
   stageId: string,
   cards: ReadonlyArray<{ stageId: string; playerId: string }>,
 ): Promise<Set<string> | null> {
-  const size = state.roundFieldSize(stageId);
-  if (size == null) return null;
   let ids = state.confirmed.map((p) => p.id);
+  const drawnOnSides = state.roundFieldSize(stageId) == null;
+  if (drawnOnSides) {
+    const onSides = await playersKeepingCardsOnSides(state, eventId, stageId);
+    if (!onSides) return null;
+    ids = ids.filter((id) => onSides.has(id));
+  }
   const mode = settingsOf(state.event as Parameters<typeof settingsOf>[0]).attendanceMode as AttendanceMode;
   if (tracksPerRound(mode)) {
     const explicit = await prisma.roundAttendance.findMany({ where: { eventId, stageId } });
@@ -490,7 +542,9 @@ async function roundFieldFor(
       ids,
       explicit.map((e) => ({ playerId: e.playerId, status: e.status, decidedBy: e.decidedBy })),
     );
-    const out = new Set(resolved.rows.filter((r) => r.status === "out").map((r) => r.playerId));
+    const out = new Set(
+      resolved.rows.filter((r) => r.status === "out" && (r.explicit || !drawnOnSides)).map((r) => r.playerId),
+    );
     ids = ids.filter((id) => !out.has(id));
   }
   // After the cut, the survivors — asked as the board and the player app ask
