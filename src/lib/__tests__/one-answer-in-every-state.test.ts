@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { endEarlyOf, playStepFor, trackFrom, type LifecycleTrack } from "../domain/lifecycle-track";
+import { cardPressOf, endEarlyOf, playStepFor, trackFrom, type LifecycleTrack } from "../domain/lifecycle-track";
 import { tournamentJob, whatsNext } from "../domain/needs-you-now";
 import { legacyJobShape, pressOf } from "../domain/next-press";
 import { consoleOffersPlayStop } from "../domain/play-status";
-import { GROUP_WORDS, STOP_SCOPE, WINNERS_DOOR, countWords, eventNext, type EventNext, type StopKey } from "../domain/event-next";
+import { GROUP_WORDS, STOP_SCOPE, WINNERS_DOOR, countWords, eventNext, needSentence, type EventNext, type StopKey } from "../domain/event-next";
+import { launchDialogOf, tournamentStatus } from "../domain/tournament-status";
 import { NEW_ROOM_NAMES } from "../room-names";
-import { ALL_CELLS, TODAY, day, type Cell } from "../domain/__tests__/event-next-fixtures";
+import { ALL_CELLS, READY_LATER_ROUND_UNDATED, TODAY, day, type Cell } from "../domain/__tests__/event-next-fixtures";
 import { readSource } from "./source";
 
 /**
@@ -109,7 +110,7 @@ describe("(a) eventNext satisfies every invariant, in every cell", () => {
 const RED_TODAY = new Set<string>([]);
 
 const EXPECTED_RED = 0;
-const INVARIANTS = ["A2 the denominator does not move when a flight is made", "A1 one answer", "A1 the card's press is the job", "A1 What's next's line is the job", "A2 count equals the stops drawn", "A3 no To do under a lock", "A4 a skipped optional stop is not To do", "A5 a finished event has no open stop", "A6 Upcoming is not Live, and has no Suspend play", "A7 one Now", "C8 tee times and the draw come before Publish", "A1 every stop is named in words", "A4 the Now is the job's stop and the count is its part"];
+const INVARIANTS = ["A2 the denominator does not move when a flight is made", "A1 one answer", "A1 the card's press is the job", "A1 What's next's line is the job", "A2 count equals the stops drawn", "A3 no To do under a lock", "A4 a skipped optional stop is not To do", "A5 a finished event has no open stop", "A6 Upcoming is not Live, and has no Suspend play", "A7 one Now", "C8 tee times and the draw come before Publish", "A1 every stop is named in words", "A4 the Now is the job's stop and the count is its part", "A4 a step that does not hold launch is never the Now"];
 
 function cell(name: string, body: () => void) {
   (RED_TODAY.has(name) ? it.fails : it)(name, body);
@@ -249,6 +250,74 @@ describe("(b) every surface, as drawn today, names the same answer", () => {
 
   cell("all · C9 'Setup locked' appears nowhere", () => {
     expect(readSource("src", "components", "LifecycleBar.tsx")).not.toContain("Setup locked");
+  });
+});
+
+/* ------------------------------ A4: a step that does not hold launch (GPL ruling, 10 Dec) */
+
+/**
+ * AN UNDATED LATER ROUND IS A WARNING AT LAUNCH, NEVER A BLOCKER (the Golf Product Lead, 10 Dec 2026). "Does this set-up step
+ * stop launch?" has one answer, the machine's `holds` (`judgedSteps`); the track reads it as the card, the gate and the checklist
+ * do. So with nothing holding, the job is Launch on every surface; the dialog warns of Round 2; Round 2's own Play stop says why.
+ */
+describe("A4 ready, a later round undated: Launch on every surface, the date said where it is put right", () => {
+  for (const c of READY_LATER_ROUND_UNDATED) {
+    it(`${c.family}`, () => {
+      const n = nextOf(c);
+      // The machine's own answer, which the cell must be built to: nothing holds, Launch is offered and pressable.
+      expect(c.status.setup.current, "the fixture holds launch").toBeNull();
+      expect(c.status.nextAction).toMatchObject({ kind: "launch", enabled: true });
+      // The track: Launch is the job and its stop is the Now; Rounds & formats reads Done; no other set-up stop is open.
+      expect(n.phase).toBe("ready");
+      expect(n.job.key).toBe("publish");
+      expect(n.job.enabled).toBe(true);
+      expect(n.stops[n.now!].key).toBe("setup-publish");
+      expect(n.stops.find((s) => s.key === "setup-rounds")?.state).toBe("done");
+      expect(n.stops.filter((s) => s.group === "setup" && s.key !== "setup-publish" && (s.state === "todo" || s.state === "now")).map((s) => s.key)).toEqual([]);
+      // The track as drawn, the card and What's next name the same job.
+      const track = SURFACES.track(c);
+      expect(track.steps[track.now!].key).toBe("setup-publish");
+      expect(cardPressOf(c.status.nextAction, legacyJobShape(n.job))).toMatchObject({ kind: "move", action: { kind: "launch" } });
+      expect(SURFACES.card(c)).toMatchObject({ kind: "move", act: "publish" });
+      expect(SURFACES.home(c).map((l) => l.action)).toEqual([n.job.action]);
+      // The warning at the press names Round 2 and its missing day, and launch is not refused.
+      const dialog = launchDialogOf(c.status, false);
+      expect(dialog.refusal).toBeNull();
+      expect(JSON.stringify(dialog.warnings)).toMatch(/Round 2 has no (day|date)/);
+      // Round 2's Play stop says the need in the machine's own words.
+      const need = c.status.rounds.find((r) => r.id === "r2")!.needs.find((x) => x.key === "date")!;
+      expect(need.holds).toBe(false);
+      expect(n.stops.find((s) => s.key === "round-r2")?.reason).toBe(needSentence("Round 2", need));
+    });
+  }
+});
+
+describe("A4 a step that does not hold launch is never the Now (every cell, and the undated ones)", () => {
+  for (const c of [...ALL_CELLS, ...READY_LATER_ROUND_UNDATED]) {
+    it(id(c, "A4 a step that does not hold launch is never the Now") + (c.tf.rounds.length > 1 && c.next.rounds.some((r) => r.day === "") ? " (a later round undated)" : ""), () => {
+      const n = nextOf(c);
+      for (const [stop, step] of [["setup-details", "event"], ["setup-rounds", "stages"]] as const) {
+        const machine = c.status.setup.steps.find((s) => s.key === step);
+        const drawn = n.stops.find((s) => s.key === stop);
+        if (!machine || !drawn || machine.holds) continue;
+        // Its own waits (the tees not chosen) aside, a step that holds nothing reads Done, never To do, Now or Locked.
+        if (stop === "setup-details" && c.next.teesChosen === false) continue;
+        expect(["todo", "now", "locked"], `${stop} holds nothing and reads ${drawn.state}`).not.toContain(drawn.state);
+      }
+      // With nothing holding, entries closed and the draw made, the job is Launch.
+      const entriesDone = n.stops.find((s) => s.key === "setup-entries")?.state === "done";
+      const drawDone = (n.stops.find((s) => s.key === "setup-draw")?.state ?? "done") === "done";
+      if (c.status.step === "setting-up" && c.status.setup.current === null && entriesDone && drawDone) expect(n.job.key).toBe("publish");
+    });
+  }
+
+  it("CONTROL: the undated cells are seen, and a step that holds launch is still To do (a cell with no dates)", () => {
+    expect(READY_LATER_ROUND_UNDATED).toHaveLength(2);
+    const undated = { ...READY_LATER_ROUND_UNDATED[0] };
+    const status = tournamentStatus({ ...undated.tf, dated: false });
+    const n = eventNext({ status, facts: undated.next, today: TODAY, day })!;
+    expect(status.setup.steps.find((s) => s.key === "event")?.holds).toBe(true);
+    expect(n.stops.find((s) => s.key === "setup-details")?.state).toBe("now");
   });
 });
 

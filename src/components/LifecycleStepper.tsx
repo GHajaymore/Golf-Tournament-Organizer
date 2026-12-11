@@ -80,7 +80,7 @@ export function LifecycleStepper({
   const offer = (variant: "primary" | "strip") => (offerHere && press.publish ? <LaunchOffer publish={press.publish} variant={variant} previewMode={press.previewMode} /> : null);
 
   if (!stepperOpenOn(here)) {
-    // FOLDED: one line, 48px at most, on a phone too.
+    // FOLDED: one line, 48px at most, on a phone too (below 360px a second row when the phase and the press cannot share one).
     const context = complete ? "" : refused ? (job.refusal ?? job.text) : job.text || cur.label;
     return (
       <section className="ls ls-folded" aria-label="Where this tournament is" data-phase={track.phase} data-state={cur.state}>

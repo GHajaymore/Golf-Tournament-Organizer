@@ -53,8 +53,9 @@ export interface TournamentSays {
    * The track on Home (the stepper's head and its Set up stops), and the dashboard's "Still to set up":
    *   `{ holds }`            a step holds launch — the checklist names it, and the track counts Set up with that stop
    *                          and Launch still open;
-   *   `{ ready, optional }`  nothing holds — the track counts Set up with Launch open, its Now is Launch or one of the
-   *                          `optional` steps (open, not holding), and no "Still to set up" card;
+   *   `{ ready, optional }`  nothing holds — the track counts Set up with Launch open, its Now IS Launch (A4: a step open
+   *                          that holds nothing never takes it), and no "Still to set up" card. `optional` names the
+   *                          steps open that hold nothing, for the spec's reader;
    *   `null`                 past launch — no set-up stop open, and the track counts another part.
    * `done` and `of` were the deleted set-up rail's count (B5, 10 Dec 2026) and are kept only so a spec can say them: the track
    * counts over its own stops (`countWords`), and the helper checks that count against the stops it draws.
@@ -94,15 +95,15 @@ export async function expectTournamentSays(page: Page, says: TournamentSays): Pr
     );
   }
   await page.goto(`/dashboard?bust=${Date.now()}`);
-  const bar = page.locator(".event-context-bar");
-  await expect(bar.locator(".tag").first(), "the context bar's chip").toHaveText(says.chip, { timeout: 30_000 });
-  if (says.chipDetail !== undefined) {
-    if (says.chipDetail === null) await expect(bar, "a second line under the chip").not.toContainText("results not released");
-    else await expect(bar, "the line under the chip").toContainText(says.chipDetail);
-  }
-
+  // The machine's chip is said ONCE on a screen (the panel, 9 Nov): with the track drawn for every event (on for good, 10 Dec 2026)
+  // the context bar draws no chip (`chip={!track}`), and the status card says it, with the line under it.
   const card = page.locator(".card").filter({ has: page.locator(".card-kicker", { hasText: "Tournament status" }) });
-  await expect(card.locator(".tag").first(), "the dashboard's chip disagrees with the context bar").toHaveText(says.chip);
+  await expect(card.locator(".tag").first(), "the dashboard's chip").toHaveText(says.chip, { timeout: 30_000 });
+  await expect(page.locator(".event-context-bar .tag"), "the context bar says the chip a second time beside the track").toHaveCount(0);
+  if (says.chipDetail !== undefined) {
+    if (says.chipDetail === null) await expect(card, "a second line under the chip").not.toContainText("results not released");
+    else await expect(card, "the line under the chip").toContainText(says.chipDetail);
+  }
 
   if (says.nextAction === null) {
     await expect(card.getByRole("button", { name: LIFECYCLE }), "a next action is offered").toHaveCount(0);
@@ -170,18 +171,17 @@ async function expectTrackSays(page: Page, says: TournamentSays): Promise<void> 
     await expect(held.first(), `the track has no ${says.setup.holds} stop`).toBeVisible();
     await expect(held.first(), `the track marks ${says.setup.holds} Done while the checklist names it`).not.toHaveAttribute("data-state", "done");
   } else if (says.setup) {
-    // Nothing holds: the track counts Set up with Launch still open, and its Now is Launch — or, where the machine leaves a step
-    // open that does not hold launch (a later round's day), that step: the track draws it To do (a finding for the Golf Product
-    // Lead, 10 Dec 2026), so the Now may name it, and nothing else.
+    // Nothing holds: the track counts Set up with Launch still open, and its Now IS Launch. A step the machine leaves open that
+    // does not hold launch (a later round's day) reads Done on the track and is said on the round's own Play stop and in the
+    // launch dialog (the Golf Product Lead, 10 Dec 2026, A4): it is never the Now.
     expect(part, "the track counts another part while ready to launch").toBe("Set up");
     expect(done, `the track's count (${done} of ${of}) has nothing left to do, not even Launch`).toBeLessThan(of);
     const launch = setupStops.filter({ hasText: LAUNCH_WORDS.act });
     await expect(launch.first(), "the track has no Launch stop").toBeVisible();
     await expect(launch.first(), "the track marks Launch Done before launch").not.toHaveAttribute("data-state", "done");
+    await expect(launch.first(), "the track's Now is not Launch while nothing holds it").toHaveAttribute("data-state", "now");
     const now = squash(await track.locator(".ls-now-kick").innerText());
-    if (!now.includes(LAUNCH_WORDS.act)) {
-      expect(says.setup.optional.some((label) => now.includes(label)), `the track's Now (${now}) is neither Launch nor a step that does not hold it`).toBe(true);
-    }
+    expect(now, `the track's Now (${now}) is not Launch while nothing holds it`).toContain(LAUNCH_WORDS.act);
   } else if (says.setup === null) {
     expect(part, "a launched tournament's track still counts Set up").not.toBe("Set up");
     await expect(track.locator('[data-group="setup"] li.ls-stop[data-state="todo"], [data-group="setup"] li.ls-stop[data-state="now"]'), "a launched tournament has a set-up stop open").toHaveCount(0);
@@ -199,7 +199,8 @@ async function expectTimelineSays(page: Page, says: TournamentSays): Promise<voi
   await page.goto(`/stages?view=timeline&bust=${Date.now()}`);
   const step = page.locator(".rt-hero-step");
   await expect(step.locator(".tag"), "the timeline's chip").toHaveText(says.chip, { timeout: 30_000 });
-  await expect(page.locator(".event-context-bar .tag").first(), "the timeline's chip disagrees with the context bar above it").toHaveText(says.chip);
+  // The bar above draws no chip beside the track (one screen says it once): the timeline's chip is held to the dashboard's, above.
+  await expect(page.locator(".event-context-bar .tag"), "the context bar says the chip a second time beside the track").toHaveCount(0);
   if (says.chipDetail) await expect(step, "the line under the timeline's chip").toContainText(says.chipDetail);
   else if (says.chipDetail === null) await expect(step, "a second line under the timeline's chip").not.toContainText("results not released");
 

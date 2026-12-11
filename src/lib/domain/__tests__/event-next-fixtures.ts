@@ -50,9 +50,9 @@ function baseOf(family: CellFamily, phase: EventPhase): TournamentFacts {
   return f;
 }
 
-export function cellOf(family: CellFamily, phase: EventPhase): Cell | null {
+export function cellOf(family: CellFamily, phase: EventPhase, shape: (f: TournamentFacts) => TournamentFacts = (f) => f): Cell | null {
   if (phase === "between-rounds" && !BETWEEN_ROUNDS[family]) return null;
-  const base = baseOf(family, phase);
+  const base = shape(baseOf(family, phase));
   let tf: TournamentFacts = base;
   // Each round's day: the first today, tomorrow, or six days ahead, by phase.
   const dayFor = (i: number): string => {
@@ -126,3 +126,20 @@ export function cellOf(family: CellFamily, phase: EventPhase): Cell | null {
 }
 
 export const ALL_CELLS: Cell[] = CELL_FAMILIES.flatMap((fam) => CELL_PHASES.map((ph) => cellOf(fam, ph)).filter((c): c is Cell => c !== null));
+
+/**
+ * READY, A LATER ROUND UNDATED (the Golf Product Lead, 10 Dec 2026, on A4): a stroke medal or a knockout with nothing holding launch
+ * and a second round with no date. The machine says Round 2 owes its date and that this holds nothing (`roundNeedsOf`): Launch is the
+ * job, the dialog warns, and Round 2's Play stop says the need. Built from the ready cell, so every other fact is that cell's.
+ */
+export function readyLaterRoundUndated(family: "stroke" | "knockout"): Cell {
+  const cell = cellOf(family, "ready", (f) => ({
+    ...f,
+    rounds: [f.rounds[0], { ...f.rounds[0], id: "r2", position: 1, label: "Round 2", scheduled: false }],
+  }));
+  if (!cell) throw new Error("the ready cell exists for every family");
+  // Round 2 has no day: the facts `eventNext` reads say so too (the cell gives every round one by its phase).
+  return { ...cell, next: { ...cell.next, rounds: cell.next.rounds.map((r) => (r.id === "r2" ? { ...r, day: "" } : r)) } };
+}
+
+export const READY_LATER_ROUND_UNDATED: Cell[] = [readyLaterRoundUndated("stroke"), readyLaterRoundUndated("knockout")];

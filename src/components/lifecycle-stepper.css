@@ -9,7 +9,8 @@
  * query, so the sidebar never decides it): a track of stops under their groups
  * (Set up, Play, Finish) from 860px, a bar of one segment a stop below it — a
  * phone, and a tablet from 768 to 1024 with the sidebar beside it. Off the event
- * home the whole thing is ONE line of 48px at most (`.ls-folded`), at every width.
+ * home the whole thing is ONE line of 48px at most (`.ls-folded`); below 360px, two at most when the phase and a long
+ * press cannot share one.
  */
 
 /* WA-28, part 1: on a phone the event bar is ONE line while the stepper is drawn, so the shell above a room's heading stays
@@ -93,13 +94,29 @@
   display: inline-flex;
   margin-left: auto;
 }
-/* A7 (the Golf Product Lead, 10 Dec 2026): THE STRIP FITS AT 320. Its press and its Needs you are never cut, and the phase is
-   already said by the event bar's chip just above it, so on a strip narrower than 300px (a 320 phone: 264px inside) that
-   holds a press, the strip's own phase chip stands aside and the press keeps its words. A strip with no press keeps its
-   chip (the context line gives way instead). At 393 (337px inside) the chip is always drawn. */
+/* A7 (the Golf Product Lead, 10 Dec 2026): THE STRIP FITS AT 320. Its press and its Needs you are never cut. The strip's
+   phase chip is the ONLY place the phase is said while the track is drawn (the event bar draws no chip then:
+   `chip={!track}` in the layout), so it is kept in every phase but one. Only "Ready to launch" beside its own press,
+   "Launch tournament", is wider than a 320 phone's strip (264px inside), and there the press says the phase in its own
+   words: on a strip narrower than 300px in the ready phase, the chip stands aside. Every other phase keeps its chip
+   (the context line gives way instead). At 393 (337px inside) the chip is always drawn. */
 @container (max-width: 299px) {
-  .ls-folded:has(.ls-strip-press, [data-now-press]) > .ls-chip[data-phase] {
+  .ls-folded[data-phase="ready"]:has(.ls-strip-press, [data-now-press]) > .ls-chip[data-phase] {
     display: none;
+  }
+}
+/* …and the one other strip too wide for a 320 phone, the chip beside a long press ("Between rounds" beside "Publish the
+   tee sheet"), keeps BOTH: the press takes a second row rather than hide the phase or cut its words. The context line asks
+   for no room of its own (basis 0), so only a chip and a press that cannot share a row ever wrap. 320 is the "works" floor
+   (Ajay, 4 Dec 2026); from 360 the strip is always one row. */
+@media (max-width: 359px) {
+  .ls.ls-folded {
+    flex-wrap: wrap;
+    max-height: 96px;
+    row-gap: 0;
+  }
+  .ls-folded .ls-line {
+    flex-basis: 0;
   }
 }
 

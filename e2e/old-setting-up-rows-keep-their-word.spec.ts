@@ -127,7 +127,8 @@ test("a row A045 moved keeps what members saw, launches like any other, and is n
 
     const s = await secretaryCtx.newPage();
     watchPageErrors(s, errors, "secretary");
-    const bar = s.locator(".event-context-bar .tag").first();
+    // The machine's chip, said once on the screen: the status card's (the context bar draws none beside the track, 10 Dec 2026).
+    const bar = s.locator(".card").filter({ has: s.locator(".card-kicker", { hasText: "Tournament status" }) }).locator(".tag").first();
     const statusOf = async (id: string) => (await prisma.event.findUniqueOrThrow({ where: { id }, select: { status: true } })).status;
 
     await test.step("S7: a former ready row is setting up, refused in words while empty, and launches like any other", async () => {

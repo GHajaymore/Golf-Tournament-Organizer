@@ -71,7 +71,8 @@ test("the timeline guides: the next thing first with its consequence, opened in 
 
     // ── the step, as the context bar says it (state machine PR 5c, J16) ──
     await expect(page.locator(".rt-hero-step .tag"), "the timeline's chip").toHaveText("Setting up");
-    await expect(page.locator(".event-context-bar .tag").first()).toHaveText("Setting up");
+    // The context bar draws no chip beside the track (one screen says it once, on for good 10 Dec 2026); the timeline's is the one.
+    await expect(page.locator(".event-context-bar .tag")).toHaveCount(0);
 
     // ── guided: the machine's next thing first — Launch, refused in place with its reason and way
     //    out, exactly as the dashboard draws it — then each round's own needs, in setup order ──

@@ -24,7 +24,7 @@ import { CORRECT_STROKES, GIVE_STROKES, NEEDS_STROKES_ANCHOR } from "./committee
 import { GUEST_WORDS } from "./guest-entry";
 import { LAUNCH_WORDS } from "./launch-words";
 import type { ClubJobKey, TournamentJobFacts } from "./needs-you-now";
-import type { Family, Lock, LockScope, TournamentStatus, WayOut } from "./tournament-status";
+import type { Family, Lock, LockScope, RoundNeed, TournamentStatus, WayOut } from "./tournament-status";
 
 /* ------------------------------------------------------------------ words */
 
@@ -350,6 +350,13 @@ export function eventNext(input: EventNextInput): EventNext | null {
     const flightsMade = facts.groups >= 2 && facts.unplacedInFlights === 0;
     // Launch needs the flights (the division IS the draw), so once launched a flighted knockout's Flights are made: Set up never reads to do.
     let done = step ? !!step.done : key === "flights" && (flightsMade || !settingUp);
+    /**
+     * A4 (the Golf Product Lead, 10 Dec 2026): "DOES THIS STEP STOP LAUNCH?" HAS ONE ANSWER, the machine's `holds` (`judgedSteps`
+     * in `tournament-status.ts`), which the card, the launch gate and the checklist already read. A required stop whose step holds
+     * nothing — a later round with no date, tees with no rating — reads Done: it is never "To do", never the Now, and never Locked
+     * after launch. What it still owes is said where it is put right: the launch dialog's warning, and the round's own Play stop.
+     */
+    if ((key === "details" || key === "rounds") && step && !step.holds) done = true;
     let reason = done ? "" : missing;
     // GP-2 is asked only while setting up: a published event’s tees are the ones it was played from.
     if (key === "details" && settingUp && facts.teesChosen === false) {
@@ -380,7 +387,9 @@ export function eventNext(input: EventNextInput): EventNext | null {
       reason = `Under way. Close ${r.label || "the round"} when ${lastToComeIn(r.kind)}.`;
     } else {
       state = "todo";
-      reason = d && d > today ? `Tees off ${day(d)}.` : "Not started.";
+      // A4: a round that owes its date says so here, in the machine's words (it never held launch, so Set up reads Done).
+      const dateNeed = r.needs.find((n) => n.key === "date");
+      reason = dateNeed ? needSentence(r.label || "A round", dateNeed) : d && d > today ? `Tees off ${day(d)}.` : "Not started.";
     }
     stops.push({
       key: `round-${r.id}`,
@@ -653,6 +662,15 @@ export function lockLineOf(st: TournamentStatus, phase: EventPhase): string {
   if (st.rounds.some((r) => r.state !== "closed")) open.push("each round's day and tees until it has scores");
   if (!st.locks.money.locked) open.push("prizes until results are final");
   return `${fixed.length ? `Fixed: ${fixed.join(", ")} · ` : ""}Open: ${open.join(", ")}`;
+}
+
+/**
+ * "Round 2 has no date, so players cannot see when they play." — a round's need in one sentence, the machine's own words
+ * (`RoundNeed`). Here, beside the track that says it on a round's Play stop; `lifecycle-track.ts` re-exports it for the tee
+ * sheet's notice.
+ */
+export function needSentence(label: string, n: RoundNeed): string {
+  return `${label} ${n.missing}, so ${n.consequence}.`;
 }
 
 /** "Set up · 5 of 5 done · 2 optional" — both figures, over the stops drawn. */

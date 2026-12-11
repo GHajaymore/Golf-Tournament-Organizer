@@ -16,7 +16,7 @@
  */
 import type { TournamentJob } from "./needs-you-now";
 import { GROUP_WORDS, countWords, type EventNext, type EventPhase, type NextJob, type Stop, type StopGroup, type StopState } from "./event-next";
-import type { Family, NextAction, RoundNeed, TournamentStatus } from "./tournament-status";
+import type { Family, NextAction, TournamentStatus } from "./tournament-status";
 
 export type TrackState = StopState;
 /** The four places the console's menu is arranged in (`nav-lifecycle.ts`). The stepper draws `groups`, not these. */
@@ -115,10 +115,8 @@ export function menuPhaseOf(s: Pick<Stop, "key" | "group">): PhaseKey {
   return s.key === "setup-draw" ? "draw" : "setup";
 }
 
-/** "Round 2 has no date, so players cannot see when they play." */
-export function needSentence(label: string, n: RoundNeed): string {
-  return `${label} ${n.missing}, so ${n.consequence}.`;
-}
+/** "Round 2 has no date, so players cannot see when they play." — written once, in `event-next.ts`, whose Play stops say it. */
+export { needSentence } from "./event-next";
 
 /**
  * The step the console's `ConsolePlayStatus` is told: Suspend play is offered on the day only, never while Upcoming (A6).
