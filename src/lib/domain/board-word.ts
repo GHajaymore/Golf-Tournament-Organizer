@@ -79,3 +79,11 @@ export function boardPhaseOf(phase: EventPhase | null, rounds: readonly { hasRes
   if (rounds.some((r) => r.hasResult && !r.closed)) return "live";
   return rounds.some((r) => r.hasResult) ? "between-rounds" : phase;
 }
+
+/**
+ * THE MEMBER'S SEASON LIST (GPL ruling, 11 Dec 2026): about the EVENT, so "Final" only when the event is over; otherwise the phase word
+ * ("Between rounds", "Live", "All in"). The board chip keeps "Final" beside the round's name. A round with no event answer (casual) keeps the chip's.
+ */
+export function seasonWordOf(input: { official: boolean; allIn: boolean; phase: EventPhase | null }): string {
+  return boardWordOf({ ...input, official: input.phase === null ? input.official : false }).word;
+}

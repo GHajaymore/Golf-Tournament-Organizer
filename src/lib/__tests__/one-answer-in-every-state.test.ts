@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { cardPressOf, endEarlyOf, playStepFor, trackFrom, type LifecycleTrack } from "../domain/lifecycle-track";
 import { tournamentJob, whatsNext } from "../domain/needs-you-now";
 import { barStatusOf, cardTagOf, legacyJobShape, pressOf, viewOf } from "../domain/next-press";
-import { BOARD_WORDS, boardPhaseOf, boardWordOf } from "../domain/board-word";
+import { BOARD_WORDS, boardPhaseOf, boardWordOf, seasonWordOf } from "../domain/board-word";
 import { listWordOf, stepOf } from "../domain/tournament-step";
 import { consoleOffersPlayStop } from "../domain/play-status";
 import { GROUP_WORDS, STOP_SCOPE, WINNERS_DOOR, countWords, eventNext, needSentence, type EventNext, type StopKey } from "../domain/event-next";
@@ -309,6 +309,13 @@ describe("(b) every surface, as drawn today, names the same answer", () => {
       if (phase === "between-rounds") expect([open.word, open.dot]).toEqual([BOARD_WORDS.between, "grey"]);
       if (phase === "live") expect([open.word, open.dot, allIn.word, allIn.dot]).toEqual([BOARD_WORDS.live, "accent", BOARD_WORDS.allIn, "accent"]);
       if (phase === "complete" || phase === "results-final") expect(open.word).toBe(BOARD_WORDS.final);
+      // The member's season list says Final only when the EVENT is over, whatever the round on the board; the chip above keeps Final.
+      const season = seasonWordOf({ official: true, allIn: true, phase });
+      expect(season === BOARD_WORDS.final, "Final on the season list with golf to play").toBe(phase === "complete" || phase === "results-final");
+      if (phase === "between-rounds") expect(season).toBe(BOARD_WORDS.between);
+      if (phase === "live") expect(season).toBe(BOARD_WORDS.allIn);
+      if (phase === "play-over") expect(season).toBe(BOARD_WORDS.allIn);
+      if (phase === "live") expect(seasonWordOf({ official: true, allIn: false, phase })).toBe(BOARD_WORDS.live);
     });
 
     cell(id(c, "A7 one Now"), () => {
@@ -359,7 +366,7 @@ describe("the sweep: no place chooses the word itself", () => {
   ] as const;
   const PUBLIC = [
     ["src/components/PublicBoard.tsx", /boardWordOf\(/],
-    ["src/lib/services/my-season.ts", /boardWordOf\(/],
+    ["src/lib/services/my-season.ts", /seasonWordOf\(/],
     ["src/app/live/[token]/event/page.tsx", /boardWordOf\(/],
   ] as const;
   const SOURCE = (p: string) => readSource(...p.split("/"));
