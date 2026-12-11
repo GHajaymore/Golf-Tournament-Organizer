@@ -455,7 +455,7 @@ export const FULL_ONLY = [
   "e2e/match-kept-by.spec.ts",
   "e2e/match-play-rules.spec.ts",
   "e2e/match-results.spec.ts",
-  // N4: the organizer clears a scramble round on its own Score entry (side cards, freeze), and a finished round is refused in words.
+  // N4: the organizer clears a scramble round on its own Score entry (side cards, the freeze), and a finished round is refused in words (scoring and handicaps: shared ground).
   "e2e/clear-round-side-cards.spec.ts",
   // A Nassau's three matches against a hand-worked table: overall closed early, a halved nine, an abandoned card (money final only).
   "e2e/nassau-by-the-rules.spec.ts",
