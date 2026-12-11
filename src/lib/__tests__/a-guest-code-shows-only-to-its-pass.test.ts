@@ -1,6 +1,6 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { readSource } from "./source";
-import { dropGuestCode, dropOnRestore, heldGuestCode, holdGuestCode } from "@/lib/guest-code-memory";
+import { dropGuestCode, dropOnRestore, heldGuestCode, holdGuestCode, onGuestCodeGone } from "@/lib/guest-code-memory";
 import { guestPassTag } from "@/lib/domain/player-link";
 
 /**
@@ -58,6 +58,55 @@ describe("the code is held for its own pass", () => {
     holdGuestCode("K7QM-2XRA-9DTP", A);
     dropGuestCode();
     expect(heldGuestCode(A)).toBeNull();
+  });
+});
+
+describe("a second tab of the phone drops the code at once, and is told no code", () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
+  const heard: unknown[] = [];
+  let otherTab: BroadcastChannel;
+  beforeEach(() => {
+    dropGuestCode();
+    heard.length = 0;
+    otherTab = new BroadcastChannel("ng-guest-code");
+    otherTab.onmessage = (e) => heard.push(e.data);
+  });
+  afterEach(() => otherTab.close());
+
+  it("taking or clearing a code in this tab sends the other tabs one word: no code, no pass, no name", async () => {
+    holdGuestCode("K7QM-2XRA-9DTP", A);
+    dropGuestCode();
+    await settle();
+    expect(heard).toEqual(["gone", "gone"]);
+    expect(JSON.stringify(heard)).not.toMatch(/K7QM|pass-a/);
+  });
+
+  it("told by another tab, this tab drops what it holds and its card is told", async () => {
+    holdGuestCode("K7QM-2XRA-9DTP", A);
+    let told = 0;
+    const stop = onGuestCodeGone(() => told++);
+    otherTab.postMessage("gone");
+    await settle();
+    expect(heldGuestCode(A)).toBeNull();
+    expect(told).toBe(1);
+    stop();
+    otherTab.postMessage("gone");
+    await settle();
+    expect(told, "a card that has gone hears nothing").toBe(1);
+  });
+
+  it("any other message is ignored", async () => {
+    holdGuestCode("K7QM-2XRA-9DTP", A);
+    onGuestCodeGone(() => undefined);
+    otherTab.postMessage("hello");
+    await settle();
+    expect(heldGuestCode(A)).toBe("K7QM-2XRA-9DTP");
+  });
+
+  it("the open card listens, and stops with the page", () => {
+    const view = readSource("src/components/GuestWaitingCardView.tsx");
+    expect(view).toContain("onGuestCodeGone(() => setCode(null))");
+    expect(view).toContain("stopHearing()");
   });
 });
 

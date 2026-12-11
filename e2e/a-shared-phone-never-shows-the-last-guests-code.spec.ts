@@ -260,7 +260,11 @@ test.describe("a shared phone never shows the last guest's code", () => {
     watchPageErrors(second, errors, "the shared phone, tab 2");
     await second.goto("/me");
     await expect(second.getByTestId("guest-waiting"), "tab 2 opened A's waiting card").toBeVisible({ timeout: 30_000 });
+    // Tab 1 is still open on A's card and still holds A's code until the phone says otherwise (the control).
+    await expect(first.getByTestId("guest-code"), "tab 1 lost A's code before anything was cleared (control)").toContainText(aCode);
     await forgetHere(second);
+    // Forget in tab 2 tells tab 1 at once: its code goes with no check, no focus and no press of its own.
+    await expect(first.getByTestId("guest-code"), "tab 1 kept A's code after tab 2 cleared it").toHaveCount(0, { timeout: 15_000 });
     const box = second.getByLabel(PLAYER_LINK_WORDS.typeLabel);
     await expect(box, "/p has not drawn its code box").toBeVisible({ timeout: 20_000 });
     await box.fill(bCode);
@@ -268,9 +272,8 @@ test.describe("a shared phone never shows the last guest's code", () => {
     await second.waitForURL(/\/me$/, { timeout: 30_000 });
     await bSeesNoneOfA(second, aCode);
 
-    // Tab 1 is back in hand: A's code is still on its open card until the card checks again.
+    // Tab 1 is back in hand: its card checks and is redrawn for the phone's new pass.
     await first.bringToFront();
-    await expect(first.getByTestId("guest-code"), "tab 1's open card still shows A's code before it checks (control)").toContainText(aCode);
     await first.getByRole("button", { name: GUEST_WORDS.checkNow }).click();
     // The phone now holds B's pass: the card redrawn for it is a new card, given no code.
     await expect(first.getByTestId("guest-code"), "tab 1's card kept A's code after the phone moved to B's pass").toHaveCount(0, { timeout: 30_000 });

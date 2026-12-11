@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { GUEST_WORDS } from "@/lib/domain/guest-entry";
 import { formatClock } from "@/lib/domain/locale";
 import { startWaitingRefresh } from "@/lib/waiting-refresh";
-import { dropOnRestore, heldGuestCode } from "@/lib/guest-code-memory";
+import { dropOnRestore, heldGuestCode, onGuestCodeGone } from "@/lib/guest-code-memory";
 import { Icon } from "./Icon";
 
 /**
@@ -58,7 +58,10 @@ export function GuestWaitingCardView({ eventName, dates, extra, pass, name, loca
       if (dropOnRestore(e)) setCode(null);
     };
     window.addEventListener("pageshow", restored);
+    // Another tab of this phone took or cleared a code: this card lets its own go at once (the message holds no code).
+    const stopHearing = onGuestCodeGone(() => setCode(null));
     return () => {
+      stopHearing();
       stop();
       window.removeEventListener("online", online);
       window.removeEventListener("pageshow", restored);
