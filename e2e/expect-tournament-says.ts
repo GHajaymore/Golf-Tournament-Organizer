@@ -64,6 +64,12 @@ export interface TournamentSays {
   /** The part the track's head counts: Set up (through launch), Play (the rounds), Finish (results final, the winners). */
   part?: "Set up" | "Play" | "Finish";
   /**
+   * An INTERRUPT the track names out of order (`event-next.ts`, "Interrupts name their own stop"): strokes to give or correct, entries
+   * to approve, a lineup. Its stop is the Now, so past launch the head counts that stop's part (Entries is a Set up stop) and that one
+   * set-up stop is open; `stop` is its label, `text` part of the Now's line.
+   */
+  interrupt?: { stop: string; text: string | RegExp };
+  /**
    * The tournament's own job, once on the secretary's home (state machine PR 6). Since S3 it is the status card's press and the home
    * lists only the club's OTHER events, so either value asserts that What's next holds no line for this tournament.
    */
@@ -183,6 +189,14 @@ async function expectTrackSays(page: Page, says: TournamentSays): Promise<void> 
     // The kicker is set in capitals by its style (`text-transform`), and innerText returns what is drawn: compare without case.
     const now = squash(await track.locator(".ls-now-kick").innerText());
     expect(now.toLowerCase(), `the track's Now (${now}) is not Launch while nothing holds it`).toContain(LAUNCH_WORDS.act.toLowerCase());
+  } else if (says.setup === null && says.interrupt) {
+    // Launched, and an interrupt names its own stop: that stop is the Now and the only set-up stop open.
+    const now = squash(await track.locator(".ls-now-kick").innerText()).toLowerCase();
+    expect(now, `the track's Now (${now}) is not the interrupt's stop`).toContain(says.interrupt.stop.toLowerCase());
+    await expect(track.locator(".ls-now-text"), "the track's Now does not say the interrupt").toContainText(says.interrupt.text);
+    const open = track.locator('[data-group="setup"] li.ls-stop[data-state="todo"], [data-group="setup"] li.ls-stop[data-state="now"]');
+    await expect(open, "a launched tournament has a set-up stop open besides the interrupt's").toHaveCount(1);
+    await expect(open.first(), "the open set-up stop is not the interrupt's").toHaveAttribute("data-state", "now");
   } else if (says.setup === null) {
     expect(part, "a launched tournament's track still counts Set up").not.toBe("Set up");
     await expect(track.locator('[data-group="setup"] li.ls-stop[data-state="todo"], [data-group="setup"] li.ls-stop[data-state="now"]'), "a launched tournament has a set-up stop open").toHaveCount(0);

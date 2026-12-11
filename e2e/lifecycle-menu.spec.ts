@@ -93,10 +93,12 @@ test("the menu is the stepper's four stops, every link plain, and every door it 
     // S2 (docs/navigation.md, "the track in three groups"): the stepper draws Set up · Play · Finish; the menu's four stops are the
     // same stops regrouped (`menuPhaseOf`), so the stop the stepper marks is under the menu stop that holds it.
     await expect(stepper.locator(".ls-phase-title")).toHaveText(["Set up", "Play", "Finish"]);
-    // Setting up, nothing drawn yet: the Now is the first stop not done, the tee sheet, which the menu files under Tee times.
-    await expect(stepper.locator('[aria-current="step"]')).toContainText("Tee times & draw");
+    // Setting up, no tee times saved yet: they hold nothing (A4, the Golf Product Lead, 10 Dec 2026), so Tee times & draw reads Done
+    // and the Now is Launch, the last Set up stop, which the menu files under Set up.
+    await expect(stepper.locator('[aria-current="step"]')).toContainText("Launch tournament");
+    await expect(stepper.locator('[data-group="setup"] li.ls-stop').filter({ hasText: "Tee times & draw" })).toHaveAttribute("data-state", "done");
     await expect(menu.locator('[data-nav-stop] > [aria-current="step"]')).toHaveCount(1);
-    await expect(menu.locator('[data-nav-stop="draw"] > [aria-current="step"]')).toContainText(/tee times/i);
+    await expect(menu.locator('[data-nav-stop="setup"] > [aria-current="step"]')).toContainText(/set up/i);
 
     // The decided entries, and what is grouped beneath them.
     for (const entry of ["Home", "Messages", "Event details", "Rounds & formats", "Entries", "Prizes & side games", "Tee times & draw", "Score entry", "Leaderboard", "Results", "Winners & money", "Events", "Members", "Courses", "Seasons & honours", "Club settings", "Guide & rules"]) {

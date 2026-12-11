@@ -168,9 +168,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
    * menu and Suspend play all read it. A casual round has none (`eventNext` is null), so it keeps its one screen and no track.
    */
   const next = event && roundState && told ? await eventNextFor(event.id, roundState.today) : null;
-  // THE TRACK IS THE ORGANIZER'S (F5): a player, or an organizer Viewing as Player, has no track, so none of its stops
-  // (Rounds & formats, Tee times & draw) is offered on a screen they may not open.
-  const track = next && told && session.viewRole !== "player" ? trackFrom(next, told.status) : null;
+  const track = next && told ? trackFrom(next, told.status) : null;
+  // THE TRACK IS DRAWN FOR THE ORGANIZER'S VIEW ONLY (F5): a player, or an organizer Viewing as Player, sees no stepper, so none of
+  // its stops (Rounds & formats, Tee times & draw) is offered on a screen they may not open. The menu still follows the track for
+  // every role (`lifecycleNav` relocates a player's doors, e.g. the Team cup beside the board).
+  const trackDrawn = track && session.viewRole !== "player" ? track : null;
   // SUSPEND PLAY IS OFFERED ON THE DAY, NEVER WHILE UPCOMING (A6): the shell tells it the phase, so `play-status.ts` keeps its one rule.
   const playStep = playStepFor(next);
   const boardRound = roundState?.boardStage ?? null;
@@ -307,7 +309,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       // theme was bolted on.
       data-appearance={theme.appearance}
       // The event bar folds to one line on a phone while the stepper is drawn (lifecycle-stepper.css).
-      data-stepper={track ? "" : undefined}
+      data-stepper={trackDrawn ? "" : undefined}
       style={{
         display: "flex",
         minHeight: "100vh",
@@ -347,7 +349,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             canSwitch={session.viewRole === "admin"}
             compact={casualShell}
             // The stepper's head says the chip; the bar does not say it twice (the panel, 9 Nov).
-            chip={!track}
+            chip={!trackDrawn}
           />
         )}
         <main
@@ -371,7 +373,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           )}
           <ConsolePlayStatus eventId={session.eventId} viewRole={session.viewRole} step={playStep} event={event} />
           {casualShell && <BackToTheRound />}
-          {track && <LifecycleStepperLazy track={track} press={press} />}
+          {trackDrawn && <LifecycleStepperLazy track={trackDrawn} press={press} />}
           {/* A club with no time zone takes this organizer's, once. Only for
               somebody who may change it; the action re-checks that. */}
           {event && event.organization.timeZone === "" && session.role === "admin" && <ClubClockAdopter />}

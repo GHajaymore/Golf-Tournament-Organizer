@@ -172,7 +172,20 @@ test("a Stableford says the same thing on every panel through setup and launch (
 
     // ── the round's first card: its format, holes, venue and tees shut, each with the reason (PR 7b) ──
     await cardsIn(f, round1, f.playerIds.slice(0, 1));
-    await expectTournamentSays(page, { chip: "Live", lock: "live", chipDetail: null, nextAction: END_EARLY, refused: null, home: null, setup: null, part: "Play" });
+    // The late entrant has no Handicap Index, and the first card froze Round 1 with them at scratch: the track names it out of order on
+    // its own stop, Entries (`committee-figure.ts` `needsStrokesFor`; the card's press is "Correct the strokes"), so its head counts
+    // Set up while the chip says Live. Once Round 1 is closed the round no longer asks, and the play-over call below is plain.
+    await expectTournamentSays(page, {
+      chip: "Live",
+      lock: "live",
+      chipDetail: null,
+      nextAction: END_EARLY,
+      refused: null,
+      home: null,
+      setup: null,
+      interrupt: { stop: "Entries", text: "1 player was scored at scratch in Round 1" },
+      part: "Set up",
+    });
     await expectRoundDoors(page, round1, "Round 1", { format: FORMAT_SHUT, holes: HOLES_SHUT });
     await expectTeesDoor(page, round1, TEES_FROZEN);
     // The first card closes nothing (no sheet is published; B152-b): the entry stays open while Round 1 is in play.
