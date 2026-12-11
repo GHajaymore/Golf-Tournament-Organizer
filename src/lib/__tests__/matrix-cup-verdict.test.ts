@@ -208,13 +208,18 @@ describe("matrix: the cup's named boundaries, by hand", () => {
    * on. Reachable: `cupBoard` passes `totalKnown = false` exactly when a session has no announced lineup, and
    * `setCupSettings` takes any typed target. Same trap as "count what there SHOULD be" in knockouts-and-leagues.md.
    */
-  it.fails("FINDING FU6-a: a typed target, Friday finished 5-3, Saturday not lined up, is open, not tied", () => {
+  it("FU6-a (fixed): a typed target, Friday finished 5-3, Saturday not lined up, is open, not tied", () => {
     const friday = cupAt(8, 0, 5, 3, 0);
-    expect(cupVerdict(friday, 14.5, null, false)).toEqual({ kind: "open", needA: 9.5, needB: 11.5 });
+    const verdict = cupVerdict(friday, 14.5, null, false);
+    expect(verdict).toEqual({ kind: "open", needA: 9.5, needB: 11.5 });
+    // And so never stored as a halved cup: no "halved" result, nobody placed in a season.
+    expect(cupResultOf({ teams: TEAMS, tally: friday, verdict, holder: null }).outcome).toBe("open");
   });
-  it.fails("FINDING FU6-a: the same with a holder is open, not retained", () => {
+  it("FU6-a (fixed): the same with a holder is open, not retained", () => {
     const friday = cupAt(8, 0, 4, 4, 0);
-    expect(cupVerdict(friday, 14.5, "A", false)).toEqual({ kind: "open", needA: 10.5, needB: 10.5 });
+    const verdict = cupVerdict(friday, 14.5, "A", false);
+    expect(verdict).toEqual({ kind: "open", needA: 10.5, needB: 10.5 });
+    expect(cupResultOf({ teams: TEAMS, tally: friday, verdict, holder: "A" }).outcome).toBe("open");
   });
 
   /**
@@ -225,12 +230,115 @@ describe("matrix: the cup's named boundaries, by hand", () => {
    * "won by A" — swap the teams' order and the other team wins the same cup. `setCupSettings` does not refuse a target
    * at or below half the points in play.
    */
-  it.fails("FINDING FU6-b: 14½-14½ under a typed 14½ with 29 points in play is not won by whoever is listed first", () => {
+  it("FU6-b (fixed): 14½-14½ under a typed 14½ with 29 points in play is not won by whoever is listed first", () => {
     const t = cupAt(28, 1, 14.5, 14.5, 0);
     expect(cupVerdict(t, 14.5, null)).toEqual({ kind: "tied" });
+    // The outside point to the other team: the same final, the same verdict.
+    expect(cupVerdict(cupAt(28, 1, 14.5, 14.5, 0, "B"), 14.5, null)).toEqual({ kind: "tied" });
+  });
+
+  /**
+   * THE HOLDER'S TIE AT THE END (`left === 0`). #1599 found that turning it into "won" stayed green: with a target
+   * over half the points the holder is "retained" earlier (the challenger cannot reach the target), so only a target
+   * the other team can equal ever gets there. By hand: 14½-14½, everything decided, a typed 14½ of 29; both are level,
+   * so the holder keeps the cup, the result is halved, and nobody is the champion.
+   */
+  it("the holder's tie with everything decided is retained and halved, never won (either holder)", () => {
+    const t = cupAt(28, 1, 14.5, 14.5, 0);
+    for (const holder of ["A", "B"] as const) {
+      const verdict = cupVerdict(t, 14.5, holder);
+      expect(verdict).toEqual({ kind: "retained", by: holder });
+      const result = cupResultOf({ teams: TEAMS, tally: t, verdict, holder });
+      expect([result.outcome, result.champion]).toEqual(["halved", null]);
+    }
+  });
+
+  /**
+   * A typed target the other team can still DRAW LEVEL with is not yet won. 28 matches and an outside point (29),
+   * typed at 14: B on 14 has reached it with two matches out, but A on 13 can still finish on 15 (or level on 14½).
+   * By hand, the nine futures of the two matches: A wins both, 15-14 to A; A wins one and halves one, 14½-14½ level;
+   * every other future leaves B ahead. Three different finals, so the cup is open. (`byHand` is not asked: it
+   * reads a target nobody else can reach, and says "won by B" the moment B touches 14.) Out of reach is decided:
+   * A 15, B 14, nothing left, is A's.
+   */
+  it("a typed target the other team can still draw level with is open until it cannot", () => {
+    expect(cupVerdict(cupAt(28, 1, 13, 14, 2), 14, null)).toEqual({ kind: "open", needA: 1, needB: 0 });
+    expect(cupVerdict(cupAt(28, 1, 15, 14, 0), 14, "B")).toEqual({ kind: "won", by: "A" });
   });
   it("CONTROL for FU6-b: the same final with the target left to the app (15 of 29) is tied", () => {
     expect(cupVerdict(cupAt(28, 1, 14.5, 14.5, 0), 0, null)).toEqual({ kind: "tied" });
     expect(cupVerdict(cupAt(28, 1, 14.5, 14.5, 0), 0, "B")).toEqual({ kind: "retained", by: "B" });
+  });
+});
+
+// Imported here, not on the first line, so that #1604 (which rewrites the first import) meets no change of ours there.
+import { cupFinishingPositions } from "../domain/cup";
+
+/**
+ * THE THREE RULES OF ITEM 1, worked from match play's rules and not from `cupVerdict`. A point a match won, half a
+ * point a match halved; a cup is won by a team that has reached the points to win and that the other team can no
+ * longer draw level with; level at the end is the holder's, or halved; and nothing is over while a session's matches
+ * are still to be lined up (count what there SHOULD be, not the rows that exist).
+ */
+describe("matrix: no early verdict, a tie is never won (item 1)", () => {
+  type Side = { id: string; name: string; players: Array<{ id: string; name: string }> };
+  const PLAYED: [Side, Side] = [
+    { id: "zz-item1-oaks", name: "zz Oaks", players: [{ id: "zz-item1-a1", name: "zz Ash" }, { id: "zz-item1-a2", name: "zz Alder" }] },
+    { id: "zz-item1-pines", name: "zz Pines", players: [{ id: "zz-item1-b1", name: "zz Birch" }, { id: "zz-item1-b2", name: "zz Beech" }] },
+  ];
+
+  /**
+   * Friday's eight matches of a 28-match cup finish 5-3, typed target 14½, Saturday not lined up. By hand: twenty
+   * matches are still to come, so A (5) can still reach 14½ (needs 9½) and so can B (3, needs 11½): open, whoever
+   * holds it. Open is never a halved cup and places nobody in a season.
+   */
+  it("Friday 5-3 under a typed 14½, Saturday not lined up: open, never halved, nobody placed (every holder)", () => {
+    const friday = cupAt(8, 0, 5, 3, 0);
+    for (const holder of ["A", "B", null] as const) {
+      const verdict = cupVerdict(friday, 14.5, holder, false);
+      expect(verdict, `holder ${holder ?? "none"}`).toEqual({ kind: "open", needA: 9.5, needB: 11.5 });
+      const result = cupResultOf({ teams: PLAYED, tally: friday, verdict, holder });
+      expect([result.outcome, result.champion]).toEqual(["open", null]);
+      expect(cupFinishingPositions(result)).toEqual([]);
+    }
+  });
+  it("CONTROL: the same 5-3 as a whole 8-match cup (every lineup out, more than half is 4½) is won and places everybody", () => {
+    const whole = cupAt(8, 0, 5, 3, 0);
+    const verdict = cupVerdict(whole, 0, "B", true);
+    expect(verdict).toEqual({ kind: "won", by: "A" });
+    const ranks = cupFinishingPositions(cupResultOf({ teams: PLAYED, tally: whole, verdict, holder: "B" })).map((p) => [p.playerId, p.rank]);
+    expect(ranks).toEqual([["zz-item1-a1", 1], ["zz-item1-a2", 1], ["zz-item1-b1", 3], ["zz-item1-b2", 3]]);
+  });
+
+  /**
+   * 28 matches and one outside point (29), typed 14½: both teams can reach it. 14½-14½ with every point decided is
+   * LEVEL: halved with no holder, the holder's (retained, halved, nobody champion) with one. Which team the outside
+   * point went to decides nothing, so the verdict is the same with it on either side.
+   */
+  it("14½ each of 29 under a typed 14½: tied with no holder, retained and halved with either holder, either team order", () => {
+    for (const outsideTo of ["A", "B"] as const) {
+      const t = cupAt(28, 1, 14.5, 14.5, 0, outsideTo);
+      expect(cupVerdict(t, 14.5, null), `outside point to ${outsideTo}`).toEqual({ kind: "tied" });
+      for (const holder of ["A", "B"] as const) {
+        const verdict = cupVerdict(t, 14.5, holder);
+        expect(verdict, `outside point to ${outsideTo}, holder ${holder}`).toEqual({ kind: "retained", by: holder });
+        const result = cupResultOf({ teams: PLAYED, tally: t, verdict, holder });
+        expect([result.outcome, result.champion]).toEqual(["halved", null]);
+        expect(cupFinishingPositions(result).map((p) => p.rank)).toEqual([1, 1, 1, 1]);
+      }
+    }
+  });
+
+  /**
+   * CONTROL: a target over half is won the moment it is reached. 14½ of 28: the other team can have at most 13½, so a
+   * team on 14½ has won with four matches still out, whoever holds it, either team leading, and before the last lineup.
+   */
+  it("CONTROL: 14½ of 28 wins the moment it is reached, with matches still out", () => {
+    for (const holder of ["A", "B", null] as const) {
+      expect(cupVerdict(cupAt(28, 0, 14.5, 9.5, 4), 14.5, holder)).toEqual({ kind: "won", by: "A" });
+      expect(cupVerdict(cupAt(28, 0, 9.5, 14.5, 4), 14.5, holder)).toEqual({ kind: "won", by: "B" });
+      expect(cupVerdict(cupAt(28, 0, 14.5, 9.5, 4), 0, holder)).toEqual({ kind: "won", by: "A" });
+      expect(cupVerdict(cupAt(20, 0, 14.5, 1.5, 4), 14.5, holder, false)).toEqual({ kind: "won", by: "A" });
+    }
   });
 });

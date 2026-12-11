@@ -216,21 +216,36 @@ export type CupVerdict =
  * `totalKnown`: whether every session has its lineup. Without an explicit
  * target, "more than half" is half of the matches that EXIST — so before the
  * last session is lined up there is no target yet, and nothing is decided.
- * An explicit target needs no total and is honoured either way.
+ * An explicit target needs no total to be REACHED, so reaching it wins either
+ * way. But nothing else is decided before every lineup is out: the points of a
+ * session not yet lined up are still to be played for, so the matches that
+ * exist all being over is not the cup being over (FU6-a: Friday 5–3 of a cup
+ * typed at 14½ is open, not tied). Count what there SHOULD be, not the rows.
+ *
+ * A TIE IS NEVER WON, whichever team is listed first (FU6-b). A typed target
+ * the other team can also reach (at or below half the points, say 14½ with an
+ * outside point making 29) cannot tell who reached it first, so a team at the
+ * target wins only once the other cannot draw level with it; level at the end
+ * is the holder's, or shared. A target over half the points always passes that
+ * test, so a Ryder Cup's 14½ of 28 wins the moment it is reached, as before.
  */
 export function cupVerdict(t: CupTally, target: number, holder: CupSide | null, totalKnown = true): CupVerdict {
   if (target <= 0 && !totalKnown) return { kind: "open", needA: null, needB: null };
   // On every point there is — the matches and any points outside them.
   const points = cupPointsInPlay(t);
   const win = pointsToWin(target, points);
-  if (win > 0 && t.a >= win) return { kind: "won", by: "A" };
-  if (win > 0 && t.b >= win) return { kind: "won", by: "B" };
   const left = points - cupPointsDecided(t);
+  // At the target, ahead, and (once the total is known) out of the other team's reach.
+  const wins = (mine: number, other: number) =>
+    win > 0 && mine >= win && mine > other && (!totalKnown || other + left < mine);
+  if (wins(t.a, t.b)) return { kind: "won", by: "A" };
+  if (wins(t.b, t.a)) return { kind: "won", by: "B" };
   if (holder && totalKnown && points > 0) {
     const challenger = holder === "A" ? t.b : t.a;
     if (challenger + left < win) return { kind: "retained", by: holder };
   }
-  if (points > 0 && left === 0) {
+  // Every point decided — of every session there will be, not only the ones lined up.
+  if (totalKnown && points > 0 && left === 0) {
     return holder ? { kind: "retained", by: holder } : { kind: "tied" };
   }
   return { kind: "open", needA: Math.max(0, win - t.a), needB: Math.max(0, win - t.b) };
