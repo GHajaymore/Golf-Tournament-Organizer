@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useSeenOnce } from "./useSeenOnce";
+import { useKeepAwake } from "@/lib/use-keep-awake";
 import { HoleByHoleCard } from "@/components/HoleByHoleCard";
 import { ScorecardTable, type CardBrand } from "@/components/ScorecardTable";
 import { saveScorecard, certifyScorecard, disputeScorecard } from "@/app/actions/tournament";
@@ -220,6 +221,8 @@ export function PlayerCard({
   const filled = strokes.filter((s) => s != null).length;
   const complete = filled >= holes;
   const locked = state === "approved";
+  // An approved card takes no more scores, so the screen is left to sleep.
+  useKeepAwake(!locked);
   const knownCourse = pars.length > 0;
 
   /**
