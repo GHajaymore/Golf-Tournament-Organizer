@@ -436,6 +436,19 @@ describe("deleting an event stays on the Events list, never another event's Home
     expect(readSource("src", "app", "actions", "tournament.ts")).toMatch(/where: \{ id: \{ in: runs \}, shape: \{ not: "match" \} \}/);
   });
 
+  it("every place an event is deleted from is the one action; the last event lands where the line is drawn", () => {
+    // Both bins on the Events list (the row's and the confirm) call `deleteEvent`; no other screen deletes an event by hand.
+    const switcher = readSource("src", "components", "EventSwitcher.tsx");
+    expect(switcher.match(/deleteEvent\(e\.id\)/g)?.length).toBe(2);
+    expect(readSource("src", "app", "actions", "tournament.ts").match(/purgeEvent\(eventId, \{ deliberate: true \}\)/g)?.length).toBe(1);
+    // No event left: the session leaves nothing open, the line travels to /choose (the first-tournament screen), which draws it.
+    const action = readSource("src", "app", "actions", "tournament.ts");
+    expect(action).toMatch(/if \(!anchor\) redirect\("\/"\);/);
+    expect(readSource("src", "app", "choose", "page.tsx")).toMatch(/<DeletedNotice line=\{\(await cookies\(\)\)\.get\(DELETED_COOKIE\)/);
+    // The bin's comment no longer claims a redirect to the Home.
+    expect(switcher).not.toMatch(/redirect\("\/dashboard"\)` in tournament\.ts belongs to `deleteEvent`/);
+  });
+
   it("the ruled sentences", () => {
     const base = { name: "zz Preview 12 Dec", players: 2, movedTo: "", noneLeft: false };
     expect(deletedLine(base)).toBe("“zz Preview 12 Dec” was deleted, with its 2 players and every score.");
