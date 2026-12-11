@@ -10,6 +10,7 @@ import {
   type PrizeHolding,
 } from "../one-prize";
 import { PRIZE_STRUCTURES, prizeStructureLines } from "../prize-structures";
+import { readSource } from "@/lib/__tests__/source";
 
 /**
  * ONE PRIZE PER PLAYER (Ajay, 2026-10-21, C1).
@@ -280,5 +281,18 @@ describe("what counts", () => {
     for (const s of ["Winner", "Runner-up", "Best gross", "Best net", "Flight A — Winner", "Day two winner", "Longest-serving member's salver"]) {
       expect(looksLikeSkillPrize(s), s).toBe(false);
     }
+  });
+});
+
+// FB5: the screen prints what the picker worked out. A picker that says "T1" is no use if the option text
+// goes on printing the bare place, or the tie note is never shown.
+describe("the prizes screen prints the board's place words", () => {
+  const src = readSource("src/components/PrizesClient.tsx");
+  it("prints placeText, not the bare number, and says a tie is the committee's", () => {
+    expect(src).toMatch(/pl\.placeText \?\? pl\.place/);
+    expect(src).toMatch(/pl\.tied[^\n]*TIED_PLACE_NOTE/);
+  });
+  it("never preselects: the select's value is only ever the stored winner", () => {
+    expect(src).toMatch(/value=\{p\.winnerId \?\? ""\}/);
   });
 });
