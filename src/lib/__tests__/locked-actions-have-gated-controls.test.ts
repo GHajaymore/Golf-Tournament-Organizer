@@ -92,6 +92,9 @@ const EXEMPT: Record<string, string> = {
   // F-1515-2: `reworkSideAllowance` asks the `rounds` scope COMPLETION-ONLY (`refuseIfCompleted`).
   "src/components/SideAllowanceRework.tsx":
     "completion-only: its press is drawn only where `sideReworkLinesFor` offers it, and that is false once `completionLockFor(eventId, \"rounds\")` holds (and on a finished round, and where the rounds rule refuses); otherwise the row states the two figures with no press",
+  // `replaceInTeeSheet` asks the `teeSheet` scope COMPLETION-ONLY, again under its lock; the tee sheet rule shuts it first.
+  "src/components/ReplacePlayer.tsx":
+    "completion-only: it takes the tee sheet rule’s own `door` (`teeSheetDoors`, shut with its sentence once the tournament is completed) and draws that sentence in place of the press",
   "src/components/RoundClosedControl.tsx": "completion-only: Score entry passes `lockedBecause` from `completionLockFor(eventId, \"rounds\")`, which disables the tick; the Rounds screen draws it for a round under way",
   // WA-37: `regenerateRoundCode` asks the same scope. OWED: the button drawn disabled, which waits for the X1 trio (the
   // brief holds RoundCodes.tsx until #1358, #1361 and #1362 merge); the follow-up deletes this entry.
