@@ -110,7 +110,14 @@ export function isStablefordFormat(format: string | null | undefined): boolean {
 export function basisFor(format: string | null | undefined, requested: string | null | undefined): string {
   if (isStablefordFormat(format)) return "net";
   const b = (requested ?? "").trim().toLowerCase();
-  return ["gross", "net", "both", "stableford"].includes(b) ? b : "gross";
+  // A UNIT in the allocation field is never written again (QA's gate SHOULD 1, 9 Dec 2026). A
+  // Stroke Play round stored "stableford" is a points round to the boards (`weekBasis`) and a
+  // Stroke Play round to anything that reads the format alone; the picker stopped offering it, and
+  // this, the one writer, stops the endpoint and a copied round writing it. A round wanting points
+  // sets its FORMAT to Stableford. What was asked was Stableford, which is played off handicap, so
+  // the allocation it meant is net. Rows already stored are not rewritten.
+  if (b === "stableford" || b === "modified-stableford") return "net";
+  return ["gross", "net", "both"].includes(b) ? b : "gross";
 }
 
 /**

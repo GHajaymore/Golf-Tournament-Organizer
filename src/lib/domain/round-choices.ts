@@ -1,6 +1,6 @@
-import { GOLF_FORMATS, SAME_GAME_AS, isPlayable, lookupFormat } from "@/lib/formats";
+import { GOLF_FORMATS, SAME_GAME_AS, boardKind, isPlayable, lookupFormat } from "@/lib/formats";
 import { roundShapeMismatch } from "@/lib/domain/round-shape";
-import { basisFor } from "@/lib/domain/week-basis";
+import { basisFor, isStablefordFormat, isStablefordRound } from "@/lib/domain/week-basis";
 
 /**
  * WHAT A ROUND OF A GIVEN TYPE MAY BE PLAYED AS — the one list both pickers on
@@ -124,4 +124,37 @@ export function formatChoicesFor(type: string, current = ""): FormatChoice[] {
  */
 export function newRoundBasis(format: string): string {
   return basisFor(format, "net");
+}
+
+/**
+ * THE FORM OF PLAY A STORED ROUND IS CARRIED OVER WITH: Copy last event (`cloneEvent`), the next
+ * round repeating the last (`addStage`) and an accepted described set-up (`applySetupProposal`, whose
+ * parser still accepts the old "stableford" basis and shows it as a points round) all ask this, and
+ * nothing else (second read of #1665, SHOULD 1, raised to MUST-FIX by QA, 9 Dec 2026).
+ *
+ * `basisFor` never writes a points UNIT into the allocation field again and answers net for one. On
+ * its own that turned a copy of a legacy individual Stroke Play round stored `scoringBasis:
+ * "stableford"` (or "modified-stableford") — a round every board ranks on POINTS (`isStablefordRound`)
+ * — into a net medal, with no word to the secretary, and a multi-round event would have added points
+ * rounds to stroke rounds. The form of play is what the field was told and scored on, so it is
+ * carried as the FORMAT the boards score it on, off handicap: the same competition in today's
+ * spelling.
+ *
+ * WHICH TABLE is the boards' own answer, not assumed from the spelling: they choose it from the
+ * FORMAT (`boardKind`, as `stablefordTableFor` and the card do), and a Stroke Play format is the
+ * standard table, so both legacy spellings were scored, and are carried, as standard Stableford.
+ *
+ * Only where that format fits the round's type; otherwise the format stands and the basis is
+ * `basisFor`'s. Every other round is exactly `{ format, scoringBasis: basisFor(format, basis) }`.
+ */
+export function carriedForm(
+  type: string,
+  format: string,
+  basis: string | null | undefined,
+): { format: string; scoringBasis: string } {
+  if (lookupFormat(format)?.name === "Stroke Play" && !isStablefordFormat(format) && isStablefordRound(basis, format)) {
+    const scoredAs = boardKind(format) === "modified-stableford" ? "Modified Stableford" : "Stableford";
+    if (formatFitsRound(type, scoredAs)) return { format: scoredAs, scoringBasis: basisFor(scoredAs, basis) };
+  }
+  return { format, scoringBasis: basisFor(format, basis) };
 }

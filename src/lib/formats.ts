@@ -134,9 +134,11 @@ export interface GolfFormat {
    * without anybody choosing; the rest are what the organizer may switch it to.
    * `gross-cards` is always available (`inputChoices` puts it back if a format
    * ever leaves it out), because a club is entitled to ask its field for cards
-   * whatever the format — under WHS a match-play score counts for handicapping
-   * when a full card is returned, which is the difference between a round
-   * counting and not.
+   * whatever the format. A full card does NOT make a match-play round count
+   * towards a member's club handicap: whether it does is the association's
+   * choice (Rule 2.1a), it needs a "most likely score" on holes conceded
+   * (Rule 3.3) that the app does not record, and so `feedsClubHandicap`
+   * (`domain/handicap-feed.ts`, row 16) leaves it out everywhere at launch.
    *
    * Declared here beside `sideSize` and `allowance` rather than being a free
    * per-round setting, so the default is right more often and setup asks fewer
@@ -193,8 +195,9 @@ export const GOLF_FORMATS: GolfFormat[] = [
     // The one format that genuinely produces no card. A player tracks who won
     // the hole and stops counting once it is lost, so hole results are what
     // actually exists at the end of the round; the full card is available for
-    // the club that wants one for the handicap record, and the bare result for
-    // the match phoned in from the green.
+    // the club that wants one (it still does not feed the club handicap
+    // record: `feedsClubHandicap`), and the bare result for the match phoned
+    // in from the green.
     inputs: ["hole-results", "gross-cards", "match-result"],
     scored: true,
     playable: true,

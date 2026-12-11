@@ -5,6 +5,7 @@ import { COURSE_REF, courseForRound, applyNine, cleanNine } from "./course-resol
 import { teeRatingFor, teeForPlay, TEE_CARD } from "./handicaps";
 import { courseHandicap, holesPlayed, teeIdFor, indexForHoles, ladiesTeeFor, ladiesTeeOn } from "../domain/handicap";
 import { resolveRoundHandicap } from "../domain/round-handicap";
+import { feedsClubHandicap } from "../domain/handicap-feed";
 import {
   handicapRecordFrom,
   maySuggestFor,
@@ -54,7 +55,7 @@ export async function memberHandicapRecord(
 ): Promise<MemberRecord | null> {
   const member = await prisma.member.findFirst({
     where: { id: memberId, organizationId },
-    select: { id: true, handicap: true, handicapSource: true },
+    select: { id: true, handicap: true, handicapSource: true, organization: { select: { country: true } } },
   });
   if (!member) return null;
 
@@ -94,7 +95,7 @@ export async function memberHandicapRecord(
      * nine or an eighteen, and passing a nine-hole index raw into an 18-hole
      * round doubles nothing and halves nothing — it just uses the wrong number.
      */
-    select: { id: true, eventId: true, handicap: true, teeId: true, groupId: true, handicapType: true, gender: true },
+    select: { id: true, eventId: true, handicap: true, teeId: true, groupId: true, handicapType: true, gender: true, status: true },
   });
   if (entries.length === 0) {
     return {
@@ -128,7 +129,7 @@ export async function memberHandicapRecord(
   const [stages, events, venues, tees, frozen] = await Promise.all([
     prisma.stage.findMany({
       where: { id: { in: stageIds } },
-      select: { id: true, eventId: true, holes: true, playedOn: true, courseId: true, teeId: true, nine: true },
+      select: { id: true, eventId: true, holes: true, playedOn: true, courseId: true, teeId: true, nine: true, format: true, scoringBasis: true },
     }),
     prisma.event.findMany({ where: { id: { in: eventIds } }, include: COURSE_REF }),
     prisma.course.findMany({ where: playedOnByAny(eventIds) }),
@@ -257,6 +258,10 @@ export async function memberHandicapRecord(
       holes,
       courseHandicap: played.handicap,
       tee: rating,
+      // Row 16: the one rule for which approved cards feed a handicap, asked
+      // of THIS round's format and basis (a legacy "stableford" basis is a points
+      // round, as the boards read it) and THIS entry's standing.
+      feed: feedsClubHandicap({ format: stage.format, scoringBasis: stage.scoringBasis, entryStatus: entry.status, country: member.organization.country }),
     });
   }
 
