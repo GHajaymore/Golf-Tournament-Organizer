@@ -273,7 +273,8 @@ export async function memberHandicapRecord(
        * THE HOLES THIS CARD RECORDS AS PICKED UP, read back the way the card reads them: a hole at
        * the pick-up figure off the PLAYING handicap the card wrote it with (`playingHandicapInRound`,
        * the board's own pricing: this round's allowance, taken of the exact course handicap; no
-       * strokes for the pars, which a points round never gives). The record then counts each as a
+       * strokes for the pars, which a points round never gives; no side figure, which is Best Ball's alone
+       * and a Best Ball card never feeds). The record then counts each as a
        * hole picked up, net double bogey off the COURSE handicap above, never at the face value the
        * allowance lowered, and never as a missing hole ("A RECORDED PICK-UP" in
        * `domain/handicap-record.ts`, with its accepted limit). Only on a round whose card offers one.
@@ -283,7 +284,7 @@ export async function memberHandicapRecord(
             strokes,
             card18.pars,
             card18.strokeIndex,
-            playingHandicapInRound(stage, row ?? null, {
+            playingHandicapInRound(stage, row ? { ...row, sideAllowance: null } : null, {
               whole: memberCourse,
               exact: rating ? courseHandicapExact(index, rating) : index,
               parStrokes: NO_PAR_STROKES,
