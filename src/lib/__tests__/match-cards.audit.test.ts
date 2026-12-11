@@ -6,6 +6,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 
 import { loadEventState, matchSettled, standingRows } from "@/lib/services/tournament";
 import { roundMoneyFor } from "@/lib/services/expenses";
+import { skinsPotFor } from "@/lib/services/skins-pot";
 
 /**
  * "Complete" means two different things, and merging them costs a club money.
@@ -114,6 +115,7 @@ async function flightOfFour(name: string, opts: { leaveOneLive?: boolean } = {})
           eventId: event.id,
           groupId: group.id,
           name: `${TAG} ${who}`,
+          email: `${TAG}.${who}.${name}@example.invalid`.toLowerCase(),
           seed: i + 1,
           status: "confirmed",
           // Scratch throughout, so gross and net are the same number and a
@@ -206,14 +208,17 @@ describe("a match-play round with a card that stopped short", () => {
     expect(state.rrMatches).toHaveLength(6);
     expect(settled, "a 5&4 match is a decided match").toHaveLength(6);
 
-    // The money follows. `roundMoneyIsFinal` settles a round when every hole
-    // that will be played is returned OR every match is settled — and a match
-    // round that waited for eighteen holes from a match that ended on the 14th
-    // would hold its pot open forever.
-    const money = await roundMoneyFor(event.id, "");
-    const roundMoney = money.rounds.find((r) => r.stageId === round.id);
-    expect(roundMoney, "the round is in the money view").toBeTruthy();
-    expect(roundMoney!.final, "a settled match round pays out").toBe(true);
+    // The money follows, but is NOT asserted here. A Round Robin gives each player
+    // three cards in this one round, and which of them a skins pot reads is the
+    // order the database returns them in (`roundStrokes` takes the first per
+    // player and has no orderBy). The open/closed money rule is pinned below on
+    // a round where each entrant has exactly ONE card, so it cannot depend on
+    // row order. `roundMoneyFor` still has to answer for this round:
+    const money = await roundMoneyFor(event.id, players.p1.email!);
+    expect(
+      money.rounds.find((r) => r.stageId === round.id),
+      "the round is in the money view",
+    ).toBeTruthy();
 
     // The bracket is drawn from the standings, so the winner of the 5&4 is in
     // it — the match having produced a result, not a partial card.
@@ -279,4 +284,88 @@ describe("a match-play round with a card that stopped short", () => {
     const roundMoney = money.rounds.find((r) => r.stageId === round.id);
     expect(roundMoney!.final, "one match still out holds the pot open").toBe(false);
   });
+});
+
+/**
+ * Two players, ONE match between them, ONE card each: the match ended 5&4 on the
+ * 14th, and a skins pot is entered by exactly those two. With one card per
+ * entrant the pot has only one card to read, so nothing below depends on the
+ * order the database hands rows back (a Round Robin does: three cards a player).
+ * `slotsFirst` says which slot's row is inserted first, so the same answer is
+ * asked under both heap orders.
+ */
+async function oneMatchRound(name: string, slotsFirst: "A" | "B") {
+  const event = await prisma.event.create({ data: newEvent(name) });
+  const made = [];
+  for (const [i, who] of ["Ainsley", "Brody"].entries()) {
+    made.push(
+      await prisma.player.create({
+        data: {
+          eventId: event.id,
+          name: `${TAG} ${who}`,
+          email: `zz-${who.toLowerCase()}-${name}@example.invalid`,
+          seed: i + 1,
+          status: "confirmed",
+          handicap: 0,
+        },
+      }),
+    );
+  }
+  const [a, b] = made;
+  const group = await prisma.group.create({ data: { eventId: event.id, name: `${TAG} Flight 1`, position: 0 } });
+  const round = await prisma.stage.create({
+    data: { eventId: event.id, position: 0, type: "Bracket Stage", format: "Match Play", scoringBasis: "gross", holes: 18 },
+  });
+  const match = await prisma.match.create({
+    data: {
+      eventId: event.id,
+      stageId: round.id,
+      groupId: group.id,
+      round: 1,
+      playerAId: a.id,
+      playerBId: b.id,
+      holes: FIVE_AND_FOUR.holes,
+    },
+  });
+  const rows = [
+    { eventId: event.id, matchId: match.id, slot: "A", strokes: FIVE_AND_FOUR.a },
+    { eventId: event.id, matchId: match.id, slot: "B", strokes: FIVE_AND_FOUR.b },
+  ];
+  if (slotsFirst === "B") rows.reverse();
+  for (const row of rows) await prisma.matchScorecard.create({ data: row });
+  const pot = await prisma.skinsPot.create({
+    data: { eventId: event.id, stageId: round.id, buyInCents: 500, net: false },
+  });
+  await prisma.skinsEntry.createMany({ data: made.map((p) => ({ potId: pot.id, playerId: p.id })) });
+  return { event, round, a };
+}
+
+describe("a match round's skins pot while the round is open and once it closes", () => {
+  it.each(["A", "B"] as const)(
+    "is provisional and at stake while open, settled and sums to nothing once closed (slot %s first)",
+    async (slotsFirst) => {
+      const { event, round, a } = await oneMatchRound(`pot-${slotsFirst}`, slotsFirst);
+
+      // A match decided 5&4 ends the MATCH, not the skins game: holes 15-18 may
+      // still be played out or corrected, and on close the blanks become pick-ups
+      // that can pay skins. So while the round is OPEN its skins pot is
+      // provisional, the round is not final and the $5 shows as at stake; closing
+      // the round settles the pot (QA, 7 Dec 2026).
+      const open = await roundMoneyFor(event.id, a.email!);
+      const openRound = open.rounds.find((r) => r.stageId === round.id);
+      expect(openRound, "the round is in the money view").toBeTruthy();
+      expect(openRound!.final, "an open match round's skins pot is not settled").toBe(false);
+      expect(open.stake.cents, "the stake at risk is shown").toBe(500);
+
+      await prisma.stage.update({ where: { id: round.id }, data: { closedAt: new Date() } });
+      const closed = await roundMoneyFor(event.id, a.email!);
+      expect(closed.rounds.find((r) => r.stageId === round.id)!.final, "a closed match round pays out").toBe(true);
+      const pot = await skinsPotFor(event.id, round.id, false, "full", "");
+      expect(pot?.result?.provisional, "closing the round settles the pot").toBe(false);
+      expect(
+        (pot?.result?.shares ?? []).reduce((x, s) => x + s.netCents, 0),
+        "the shares sum to nothing",
+      ).toBe(0);
+    },
+  );
 });

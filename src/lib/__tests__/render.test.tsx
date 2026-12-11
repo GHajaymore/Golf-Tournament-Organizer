@@ -8210,6 +8210,18 @@ describe("what a player has riding on the round", () => {
       expect(html).not.toMatch(/once every hole is in/i);
     });
 
+    it("does not say no pot changed hands while a pot is withheld as provisional (every card in, round open)", () => {
+      // roundMoneyFor marks such a round NOT final (`final && !gn.pending`): its
+      // cards are in, but a pot cannot settle until the round closes. The card
+      // must say nothing is settled and show the stake, never "no pot changed hands".
+      const withheld = { ...finished(1)[0], final: false, standing: [], yourCents: 0 };
+      const html = render(
+        <RoundMoney view={{ ...base, anyGame: true, rounds: [withheld], stake: { games: 1, cents: 1000 } }} />,
+      );
+      expect(html).not.toMatch(/no pot changed hands/i);
+      expect(html).toMatch(/nothing settled yet/i);
+    });
+
     it("does not wait for a round that can never pay a per-player pot", () => {
       /**
        * THE SHARED-BALL CASE, and the reason the seeded club's finished

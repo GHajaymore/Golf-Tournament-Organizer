@@ -12,6 +12,7 @@ import { strokeHandicapResolver } from "./tournament";
 import { roundHandicapRows } from "./round-handicap";
 import { roundCourseHandicaps, flightTeeByPlayer, FIELD_PLAYER, TEE_CARD } from "./handicaps";
 import { cardsOnBoard, onBoard } from "../domain/board-hold";
+import { aLeaversCardCounts, LEFT_THE_FIELD } from "../domain/left-the-field";
 
 /**
  * Standings for the formats that read an ordinary card a different way.
@@ -64,9 +65,13 @@ async function playingHandicapFor(
   stageId: string,
 ): Promise<(playerId: string) => number> {
   const [players, stage, tees, roundRows] = await Promise.all([
+    // The field AND those who left it, so a card that still counts after its player left (finished the
+    // round, then withdrew: `aLeaversCardCounts`) is priced off their own handicap, as `skinsPotFor`
+    // prices it. Never a waitlisted, pending or declined row. The FIELD — whose lowest par sets the
+    // strokes for tees of a higher par — stays the confirmed one.
     prisma.player.findMany({
-      where: { eventId, status: "confirmed" },
-      select: FIELD_PLAYER,
+      where: { eventId, status: { in: ["confirmed", ...LEFT_THE_FIELD] } },
+      select: { ...FIELD_PLAYER, status: true },
     }),
     prisma.stage.findUnique({ where: { id: stageId } }),
     // This club's tees only — the same scoping `roundHandicapsFor` uses, and
@@ -94,8 +99,9 @@ async function playingHandicapFor(
     teeId: p.teeId,
     gender: p.gender,
   }));
+  const field = idx.filter((_, i) => players[i].status === "confirmed");
   const forRound = (holes: number) =>
-    roundCourseHandicaps({ tees, players: idx, field: idx, flightTeeOf: flightTee, stage, event, holes });
+    roundCourseHandicaps({ tees, players: idx, field, flightTeeOf: flightTee, stage, event, holes });
   const courseHcp18 = forRound(18);
   const courseHcp9 = forRound(9);
 
@@ -143,14 +149,28 @@ export async function skinsBoard(
 ): Promise<SkinsBoard> {
   const [cards, players, playsOff, stageRow, eventRow] = await Promise.all([
     prisma.scorecard.findMany({ where: { eventId, stageId } }),
+    /**
+     * EVERY entry, then THE POT'S CARD RULE (B59 N2): `aLeaversCardCounts`.
+     *
+     * This read the confirmed field only, so a player who finished the round and
+     * then withdrew had their skin on the pot (which counts a returned card) and
+     * not on the board — and before the pot learned the rule, a player who walked
+     * off at the turn won a skin on the pot and not on the board. One rule asked
+     * by both readers, so the board names the winner the money pays.
+     *
+     * The field and those who LEFT it, never every row: a waitlisted, pending
+     * or declined entry can hold a card (a manual count forced past the field
+     * keeps it) and is not in the competition at all.
+     */
     prisma.player.findMany({
-      where: { eventId, status: "confirmed" },
-      select: { id: true, name: true, handicap: true },
+      where: { eventId, status: { in: ["confirmed", ...LEFT_THE_FIELD] } },
+      select: { id: true, name: true, handicap: true, status: true },
     }),
     playingHandicapFor(eventId, stageId),
-    prisma.stage.findUnique({ where: { id: stageId }, select: { closedAt: true } }),
+    prisma.stage.findUnique({ where: { id: stageId }, select: { closedAt: true, holes: true } }),
     prisma.event.findUnique({ where: { id: eventId }, select: { status: true } }),
   ]);
+  const roundHoles = holesPlayed(stageRow?.holes);
   // A closed round reads a blank as no score, exactly as the pot does: one helper (`skinsRoundClosed`).
   const settled = !!stageRow && !!eventRow && skinsRoundClosed(stageRow, eventRow);
   // A card held in dispute scores nothing here (`cardsOnBoard`, domain/board-hold.ts).
@@ -158,6 +178,7 @@ export async function skinsBoard(
   // Only players who have returned something take part — including everyone
   // would make every hole "fewer than two scores" and score nothing at all.
   const entrants = players
+    .filter((p) => aLeaversCardCounts(p.status, byPlayer.get(p.id) ?? [], roundHoles))
     .filter((p) => (byPlayer.get(p.id) ?? []).some((s) => s != null))
     .map((p) => ({
       playerId: p.id,
