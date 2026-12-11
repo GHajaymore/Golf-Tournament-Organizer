@@ -12,7 +12,7 @@ const GUARD = path.join(process.cwd(), ".claude", "hooks", "guard.mjs");
 
 function run(
   command: string,
-  opts: { cwd?: string; tool?: string; platform?: string; sessionId?: string; agentId?: string } = {},
+  opts: { cwd?: string; tool?: string; platform?: string; sessionId?: string; agentId?: string; heavy?: string } = {},
 ) {
   const input = JSON.stringify({
     hook_event_name: "PreToolUse",
@@ -25,7 +25,8 @@ function run(
   const r = spawnSync(process.execPath, [GUARD], {
     input,
     encoding: "utf8",
-    env: { ...process.env, CLAUDE_GUARD_PLATFORM: opts.platform ?? "linux" },
+    // The heavy-run count is injected (no real processes are listed): none going unless a test says so.
+    env: { ...process.env, CLAUDE_GUARD_PLATFORM: opts.platform ?? "linux", CLAUDE_GUARD_HEAVY_RUNS: opts.heavy ?? "0" },
   });
   return { code: r.status, stderr: r.stderr };
 }
@@ -70,6 +71,123 @@ describe("the hard-rule guard refuses", () => {
       expect(r.stderr).toContain("PowerShell");
     }
   });
+});
+
+describe("CI is the full run (agent standard q: builders running the whole suite at once exhausted the 16 GB desktop)", () => {
+  it.each([
+    "npx vitest run",
+    "vitest run",
+    "npx vitest",
+    "npx vitest run --maxWorkers=1",
+    "npx vitest run --maxWorkers 1",
+    "npx vitest run --shard=1/3",
+    "npx vitest run --shard 1/3 --reporter=dot",
+    "npm test",
+    "npm run test",
+    "npm test -- --maxWorkers=1",
+    "cd src && npx vitest run && echo done",
+    "node node_modules/vitest/vitest.mjs run",
+    "node node_modules/vitest/vitest.mjs run --maxWorkers=1",
+    "bash -c 'npx vitest run'",
+  ])("a bare full run on Windows: %s", (command) => {
+    const r = run(command, { platform: "win32" });
+    expect(r.code, command).toBe(2);
+    expect(r.stderr).toContain("CI is the full run");
+    expect(r.stderr).toContain("--maxWorkers=1");
+  });
+
+  it.each([
+    "npx vitest run --config vitest.audit.config.ts",
+    "npx vitest run --config=vitest.audit.config.ts --maxWorkers=1",
+    "npx vitest run -c vitest.audit.config.ts",
+  ])("the whole audit config on Windows: %s", (command) => {
+    const r = run(command, { platform: "win32" });
+    expect(r.code, command).toBe(2);
+    expect(r.stderr).toContain("whole audit config");
+  });
+
+  it.each([
+    "npx vitest run src/lib/__tests__/x.test.ts",
+    "npx vitest run --maxWorkers=1 src/lib/__tests__/x.test.ts src/lib/__tests__/y.test.ts",
+    "npx vitest run src/lib/__tests__/x.test.ts --maxWorkers 1",
+    "npx vitest run --maxWorkers 1 src/lib/__tests__",
+    "npx vitest run claude-guard-hook",
+    "npx vitest run --config vitest.audit.config.ts src/lib/__tests__/z.audit.test.ts",
+    "npx vitest run --config vitest.audit.config.ts --maxWorkers=1 z.audit.test.ts",
+    "npx vitest src/lib/__tests__/x.test.ts",
+    "npm test -- src/lib/__tests__/x.test.ts",
+    "node node_modules/vitest/vitest.mjs run src/lib/__tests__/x.test.ts",
+    "npx tsc --noEmit",
+    "npx next lint --file src/a.ts",
+    // quoted or heredoc text is text, never a command
+    'git commit --dry-run -m "never npx vitest run bare"',
+    "cat <<'EOF' > /dev/null\nnpx vitest run\nEOF",
+    "echo 'npm test'",
+  ])("lets through on Windows: %s", (command) => {
+    const r = run(command, { platform: "win32" });
+    expect(r.stderr, command).toBe("");
+    expect(r.code).toBe(0);
+  });
+
+  it("is a desktop rule only: the same bare run passes elsewhere", () => {
+    expect(run("npx vitest run", { platform: "linux" }).code).toBe(0);
+    expect(run("npx vitest run --config vitest.audit.config.ts", { platform: "linux" }).code).toBe(0);
+  });
+});
+
+describe("heavy runs on the desktop (agent standard q: tsc and next lint take 1 to 2 GB each, four at once ran out of memory)", () => {
+  it.each([
+    "npx vitest run src/lib/__tests__/x.test.ts",
+    "npx tsc --noEmit",
+    "node node_modules/typescript/bin/tsc --noEmit",
+    "npx next lint --file src/a.ts",
+    "node node_modules/vitest/vitest.mjs run src/lib/__tests__/x.test.ts",
+    "npm run typecheck",
+    "cd src && npx tsc --noEmit",
+  ])("is refused while two are going: %s", (command) => {
+    for (const heavy of ["2", "3"]) {
+      const r = run(command, { platform: "win32", heavy });
+      expect(r.code, `${heavy}: ${command}`).toBe(2);
+      expect(r.stderr).toContain("Two heavy runs are already going on this desktop");
+      expect(r.stderr).toContain("Wait for one to finish, then run this again.");
+    }
+  });
+
+  it.each([
+    "npx vitest run src/lib/__tests__/x.test.ts",
+    "npx tsc --noEmit",
+    "npx next lint --file src/a.ts",
+  ])("is allowed while fewer than two are going, or on another platform: %s", (command) => {
+    for (const heavy of ["0", "1"]) expect(run(command, { platform: "win32", heavy }).code, `${heavy}: ${command}`).toBe(0);
+    expect(run(command, { platform: "linux", heavy: "5" }).code).toBe(0);
+  });
+
+  it("allows a heavy command when the count cannot be read", () => {
+    // an unusable injected count stands for a failed or timed-out query
+    expect(run("npx tsc --noEmit", { platform: "win32", heavy: "unreadable" }).code).toBe(0);
+  });
+
+  it("does not count ordinary commands (no process query, never refused)", () => {
+    for (const command of ["git status", "ls src", "npx prisma validate", "echo 'npx tsc --noEmit'"]) {
+      expect(run(command, { platform: "win32", heavy: "9" }).code, command).toBe(0);
+    }
+  });
+
+  it.each(["npx next lint", "npm run lint", "npx next lint --dir src", "npx eslint"])("next lint naming no file is refused: %s", (command) => {
+    const r = run(command, { platform: "win32" });
+    expect(r.code, command).toBe(2);
+    expect(r.stderr).toContain("--file");
+    expect(run(command, { platform: "linux" }).code).toBe(0);
+  });
+
+  it.each(["npx next lint --file src/a.ts", "npx next lint --file src/a.ts --file src/b.ts", "npm run lint -- --file src/a.ts", "npx eslint src/a.ts"])(
+    "next lint naming files is allowed: %s",
+    (command) => {
+      const r = run(command, { platform: "win32" });
+      expect(r.stderr, command).toBe("");
+      expect(r.code).toBe(0);
+    },
+  );
 });
 
 describe("waiting on CI (agent standard a: the GitHub API budget is shared)", () => {

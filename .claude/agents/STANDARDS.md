@@ -104,3 +104,11 @@ too (`kill -0 <pid>`), and stop when it is gone.
 *Why:* 5-6 Dec 2026: 15 `until grep …; do sleep 5; done` loops ran 2 to 12 hours waiting on test runs that had died;
 Ajay saw them in the task list twice. *Enforced:* `.claude/hooks/guard.mjs` refuses a Bash `until`/`while` loop that
 sleeps with none of those.
+
+**q. CI is the full run; locally run only the test files you touched.** `npx vitest run --maxWorkers=1 <touched test
+files>`, one command at a time, then `npx tsc --noEmit` and `npx next lint --file <touched files>`; never the whole suite,
+the whole audit config or a bare `next lint`, and nothing left running at hand-back. A vitest, tsc or lint start is refused
+while two heavy runs are already going: wait and run it again.
+*Why:* several builders each running the whole suite at once ran Ajay's 16 GB desktop out of memory.
+*Enforced:* on the Windows desktop `.claude/hooks/guard.mjs` refuses `vitest run` / `npm test` with no test file named,
+and the audit config with no file named.

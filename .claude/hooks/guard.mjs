@@ -42,6 +42,11 @@
 //   on Windows only: Playwright, next dev/start/build, npm run dev/build/start/test:e2e/
 //   smoke:all/electron:*              Ajay's ruling: no builds, servers or browsers on
 //                                     the desktop; CI and the cloud run them.
+//   on Windows only: a full local test run — vitest run / npm test with no test file named, or the whole
+//   audit config                    Agent standard (q), .claude/agents/STANDARDS.md — CI is the full run
+//                                     (builders running the suite at once exhausted the 16 GB desktop)
+//   on Windows only: `next lint` with no --file, and any vitest/tsc/next lint while two heavy runs are going
+//                                     Same standard (q); the process list is read only for a heavy command
 //
 // To change what it allows, edit this file; the test is
 // src/lib/__tests__/claude-guard-hook.test.ts.
@@ -562,6 +567,127 @@ export function waitLoopRefusal(script, wrapped = false) {
   return null;
 }
 
+const NO_FULL_LOCAL_RUN =
+  "CI is the full run (Ajay's ruling, after builder agents running the whole suite at once ran his 16 GB desktop out of memory; " +
+  "agent standard (q), .claude/agents/STANDARDS.md). A bare `vitest run` / `npm test`, or the whole audit config, does not run on this desktop. " +
+  "Run only the test files you touched, one command at a time, with --maxWorkers=1: " +
+  "`npx vitest run --maxWorkers=1 src/lib/__tests__/<file>.test.ts` (for the audit config add `--config vitest.audit.config.ts` and name the audit file). " +
+  "Then `npx tsc --noEmit`. Push and let CI run everything else.";
+
+/** Flags that take a value in a separate word, so the value is not mistaken for a test file. */
+const VITEST_VALUE_FLAGS = /^(-c|-r|--config|--root|--project|--reporter|--outputFile|--pool|--shard|--environment|--maxWorkers|--max-workers|--minWorkers|--min-workers|--testTimeout|--test-timeout|--dir|--mode|--coverage\.\w+)$/;
+
+/**
+ * A full local test run: `vitest` / `vitest run` / `npm test` with no test file or path filter named (flags alone, such as
+ * --maxWorkers or --shard, do not name one). Returns null when a file is named or the segment is not a vitest run.
+ */
+export function fullTestRunRefusal(words) {
+  let i = commandStart(words);
+  let args = null;
+  const runners = /^(npx|pnpx|bunx|pnpm|yarn|npm|exec|dlx|node|nodejs)(\.exe|\.cmd)?$/i;
+  for (; i < words.length; i++) {
+    const w = words[i];
+    if (/(^|[\\/])vitest(\.mjs|\.js|\.cmd)?$/i.test(w)) {
+      args = words.slice(i + 1);
+      break;
+    }
+    if (/^(test|t)$/.test(w) && /^(npm|pnpm|yarn)(\.exe|\.cmd)?$/i.test(words[i - 1] ?? "")) {
+      args = words.slice(i + 1);
+      break;
+    }
+    if (w === "run" && /^test$/.test(words[i + 1] ?? "") && /^(npm|pnpm|yarn)(\.exe|\.cmd)?$/i.test(words[i - 1] ?? "")) {
+      args = words.slice(i + 2);
+      break;
+    }
+    if (!runners.test(w) && !w.startsWith("-") && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w) && !/(^|[\\/])node(\.exe)?$/i.test(w)) return null;
+  }
+  if (!args) return null;
+  let config = "";
+  for (let j = 0; j < args.length; j++) {
+    const a = args[j];
+    if (a === "--") continue;
+    if (a.startsWith("-")) {
+      const m = /^(?:-c|--config)(?:=(.*))?$/.exec(a);
+      if (m) config = m[1] ?? args[j + 1] ?? "";
+      if (!a.includes("=") && VITEST_VALUE_FLAGS.test(a)) j++;
+      continue;
+    }
+    if (/^(run|watch|dev)$/.test(a) && !args.slice(0, j).some((x) => !x.startsWith("-") && x !== "--")) continue;
+    if (/^\d+(\/\d+)?$/.test(a)) continue; // a count or a shard such as 1/3, the value of a flag
+    return null; // a test file or path filter is named
+  }
+  const audit = /audit/i.test(config) ? " This is the whole audit config." : "";
+  return refuse(`${NO_FULL_LOCAL_RUN}${audit}`);
+}
+
+const TWO_HEAVY_RUNS =
+  "Two heavy runs are already going on this desktop. Wait for one to finish, then run this again. " +
+  "(vitest, tsc and next lint take 1 to 2 GB each; four at once ran Ajay's 16 GB desktop out of memory; agent standard (q), .claude/agents/STANDARDS.md.)";
+
+const NEXT_LINT_NO_FILE =
+  "`next lint` with no --file lints the whole repository and takes 1 to 2 GB (agent standard (q), .claude/agents/STANDARDS.md). " +
+  "Name the files you touched: `npx next lint --file <path> --file <path>`. CI lints the rest.";
+
+/** What a segment starts, when it is a heavy run: "vitest", "tsc", "lint" or null; `files` is true when next lint names --file. */
+export function heavyRunKind(words) {
+  let i = commandStart(words);
+  const runners = /^(npx|pnpx|bunx|pnpm|yarn|npm|exec|dlx|node|nodejs)(\.exe|\.cmd)?$/i;
+  for (; i < words.length; i++) {
+    const w = words[i];
+    const rest = words.slice(i + 1);
+    const files = rest.some((a) => /^--file(=|$)/.test(a));
+    if (/(^|[\\/])vitest(\.mjs|\.js|\.cmd)?$/i.test(w)) return { kind: "vitest", files };
+    if (/(^|[\\/])tsc(\.js|\.cmd)?$/i.test(w)) return { kind: "tsc", files };
+    if (/(^|[\\/])eslint(\.js|\.cmd)?$/i.test(w)) return { kind: "lint", files: rest.some((a) => !a.startsWith("-")) };
+    if (/(^|[\\/])next(\.js|\.cmd)?$/i.test(w) && rest[0] === "lint") return { kind: "lint", files };
+    if (/^(npm|pnpm|yarn)(\.exe|\.cmd)?$/i.test(words[i - 1] ?? "")) {
+      const script = w === "run" ? words[i + 1] : w;
+      const after = w === "run" ? words.slice(i + 2) : rest;
+      if (script === "lint") return { kind: "lint", files: after.some((a) => /^--file(=|$)/.test(a)) };
+      if (script === "typecheck") return { kind: "tsc", files: false };
+      if (script === "test") return { kind: "vitest", files: false };
+    }
+    if (!runners.test(w) && !w.startsWith("-") && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w)) return null;
+  }
+  return null;
+}
+
+/**
+ * The desktop's memory guard for heavy runs: `next lint` must name files, and a heavy run is refused while two others are
+ * going. The count is asked only for a heavy command; `countHeavy()` returns the number of heavy parents going (null when it
+ * could not tell, which allows the command).
+ */
+export function heavyRunRefusal(words, countHeavy) {
+  const heavy = heavyRunKind(words);
+  if (!heavy) return null;
+  if (heavy.kind === "lint" && !heavy.files) return refuse(NEXT_LINT_NO_FILE);
+  let n = null;
+  try {
+    n = countHeavy();
+  } catch {
+    n = null;
+  }
+  return typeof n === "number" && n >= 2 ? refuse(TWO_HEAVY_RUNS) : null;
+}
+
+/** Heavy node parents now running (not vitest workers); null when the process list cannot be read in 5 s. */
+export function countHeavyProcesses() {
+  const forced = process.env.CLAUDE_GUARD_HEAVY_RUNS;
+  if (forced !== undefined && forced !== "") return Number(forced);
+  const r = spawnSync(
+    "powershell.exe",
+    ["-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | ForEach-Object { $_.CommandLine }"],
+    { encoding: "utf8", timeout: 5000, windowsHide: true },
+  );
+  if (r.error || r.status !== 0 || typeof r.stdout !== "string") return null;
+  return r.stdout.split(/\r?\n/).filter((l) => {
+    const c = l.replace(/\\/g, "/");
+    return /vitest\/vitest\.mjs/.test(c) || /typescript\/bin\/tsc/.test(c) || (/next\/dist\/bin\/next/.test(c) && /\blint\b/.test(c));
+  }).length;
+}
+
+let heavyCounter = countHeavyProcesses;
+
 function checkSegment(words, platform, dir, who = {}) {
   // A word holding spaces came from quotes (a message, a title): text, not part of the command.
   const joined = words.map((w) => (/\s/.test(w) ? "_" : w)).join(" ");
@@ -651,6 +777,10 @@ function checkSegment(words, platform, dir, who = {}) {
     if (/\bplaywright (test|install|codegen|open|show-report|ui)\b/.test(joined)) return refuse(NOT_ON_DESKTOP);
     if (/\bnext (dev|start|build)\b/.test(joined)) return refuse(NOT_ON_DESKTOP);
     if (/\bnpm (run )?(dev|build|start|test:e2e(:ui)?|smoke:all|electron:\w+)\b/.test(joined)) return refuse(NOT_ON_DESKTOP);
+    const fullRun = fullTestRunRefusal(words);
+    if (fullRun) return fullRun;
+    const heavy = heavyRunRefusal(words, heavyCounter);
+    if (heavy) return heavy;
   }
   return null;
 }
@@ -763,7 +893,8 @@ function checkCommit(dir, addPaths, args) {
 // ---------------------------------------------------------------- the verdict
 
 /** Decide on one hook input. Returns { block, reason } or null. */
-export function verdict(input, platform = process.platform) {
+export function verdict(input, platform = process.platform, deps = {}) {
+  heavyCounter = deps.countHeavy ?? countHeavyProcesses;
   const cmd = input?.tool_input?.command;
   if (typeof cmd !== "string" || !cmd.trim()) return null;
   if (input.tool_name === "PowerShell") {
