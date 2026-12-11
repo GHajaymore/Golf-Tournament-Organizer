@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
-import { toParText } from "@/lib/domain";
+import { toParText } from "@/lib/domain/stroke";
 import { cardWorking, type HandicapParts } from "@/lib/domain/figure-working";
 import { useFormatting } from "./CurrencyProvider";
 import { cardHeading } from "@/lib/domain/card-heading";

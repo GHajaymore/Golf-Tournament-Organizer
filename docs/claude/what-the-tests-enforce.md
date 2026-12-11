@@ -34,6 +34,15 @@ impossible. Extend these rather than working around them.
 
 Added after the move (the list above is the original, kept whole by `claude-md-is-whole.test.ts`):
 
+- `side-effects-are-listed.test.ts` (2026-12-11) — `sideEffects` in `package.json` tells webpack which
+  modules do something just by being imported; every other module is left out of a screen's script when
+  nothing there uses it. So a module imported for its effect alone (`import "@/components/print-face"`)
+  and NOT on the list vanishes from the build with no error. The test holds the list to a scan of `src`
+  (`scripts/qa/side-effects.mjs`, which prints each module and why), both ways: a missing module is red,
+  and so is a stale one. Webpack does not look further than the module it drops: an effect two imports
+  down goes with it, so a module that passes a bare import on is listed too. It also refuses the bare
+  `@/lib/domain` barrel in a component. Red here: add the path to the list; never set `sideEffects` to
+  `false`, which would drop every style sheet.
 - `a-prize-transaction-reads-on-its-own-connection.test.ts` (2026-11-09) — while a prize action has
   an interactive transaction open, every read is on the transaction's client (`tx`), never the bare
   `prisma`. A read on the bare client from inside a transaction needs a SECOND pooled connection

@@ -8,7 +8,7 @@ import { saveScorecard, certifyScorecard, disputeScorecard } from "@/app/actions
 import { usePendingCard } from "@/components/usePendingCard";
 import { CardConflict } from "@/components/CardConflict";
 import { RuleCite } from "@/components/RuleCite";
-import { toParText } from "@/lib/domain";
+import { toParText } from "@/lib/domain/stroke";
 import { cardRevision } from "@/lib/domain/pending-card";
 import { stablefordPickUp, type PointsTable } from "@/lib/domain/card-points";
 import { cardWorking, strokesOnHole, type HandicapParts, type Working } from "@/lib/domain/figure-working";

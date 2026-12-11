@@ -3,7 +3,7 @@ import { useEffect, useId, useState, useTransition } from "react";
 import type { ReactNode } from "react";
 import { usePendingCard } from "./usePendingCard";
 import { recoveredMatchCard, RECOVERED_MATCH_SUPERSEDED } from "@/lib/domain/pending-card";
-import type { HoleResult } from "@/lib/domain";
+import type { HoleResult } from "@/lib/domain/types";
 import { countedHoles, marginRefusal, matchIsOverAfter, matchStandingText, resolveMatch } from "@/lib/domain/match";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { Icon } from "./Icon";

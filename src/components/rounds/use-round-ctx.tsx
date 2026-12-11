@@ -21,7 +21,7 @@ import type { MatchTiebreakKey } from "@/lib/domain/match-tiebreak";
 import { isStablefordFormat } from "@/lib/domain/week-basis";
 import type { SingleMatchView } from "@/lib/services/single-match";
 import { BRACKET_MODES } from "@/lib/domain/bracket";
-import type { TiebreakerKey } from "@/lib/domain";
+import type { TiebreakerKey } from "@/lib/domain/types";
 import { type RoundFacts } from "@/lib/rounds-timeline";
 import type { RoundStepView } from "@/lib/domain/timeline-step";
 import { useFormatting } from "@/components/CurrencyProvider";

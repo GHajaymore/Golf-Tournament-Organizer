@@ -2,7 +2,7 @@ import type { TeamStanding } from "@/lib/services/teams";
 import { valueOnBasis, type WeekBasis } from "@/lib/domain/week-basis";
 import { pairTotalPlaces } from "@/lib/domain/pair-totals";
 import type { EventPairTotals } from "@/lib/services/pair-totals";
-import { toParText } from "@/lib/domain";
+import { toParText } from "@/lib/domain/stroke";
 import { placeTexts } from "@/lib/domain/flight-places";
 import { MoreInfo } from "./MoreInfo";
 import { namedAfterPlayers } from "@/lib/domain/side-name";
