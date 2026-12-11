@@ -163,7 +163,6 @@ const NOT_YET_PASSING_THE_START: Record<string, number> = {
   "src/lib/domain/standings.ts": 4, // holesDiffOn indexes countedHoles by hole number: map back before passing
   "src/lib/domain/team-match-standings.ts": 2,
   "src/lib/services/expenses.ts": 1, // the money gate
-  "src/lib/services/finish-order.ts": 1,
   "src/lib/services/head-to-head.ts": 1,
   "src/lib/services/league.ts": 1,
   "src/lib/services/live-board.ts": 1, // by name: `roundMatchIsOver = storedMatchIsOver`

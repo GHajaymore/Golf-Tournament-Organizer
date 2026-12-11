@@ -13,7 +13,7 @@ export function cupVerdictLine(board: CupBoard): string {
     // Level only when every match is in; before that the holder has simply
     // got out of reach, which is how a cup is usually kept.
     const level = cupPointsDecided(board.tally) === cupPointsInPlay(board.tally) && board.tally.a === board.tally.b;
-    return level ? `Level — ${name(v.by)} retain the cup.` : `${name(v.by)} retain the cup.`;
+    return level ? `Level — ${name(v.by)} keep the cup.` : `${name(v.by)} keep the cup.`;
   }
   if (v.kind === "tied") return "Level — the cup is shared.";
   if (board.tally.total === 0) {
@@ -21,7 +21,8 @@ export function cupVerdictLine(board: CupBoard): string {
     return board.sessions.some((s) => !s.published) ? "No lineup has been announced yet." : "No matches in the lineup yet.";
   }
   if (v.needA === null || v.needB === null) return "Points to win: set once every lineup is out.";
-  return `${cupPoints(board.target)} to win · ${a.name} need ${cupPoints(v.needA)}, ${b.name} need ${cupPoints(v.needB)}.`;
+  const keeps = board.keeps ? ` · ${cupPoints(board.keeps.at)} keeps it for ${name(board.keeps.by)}` : "";
+  return `${cupPoints(board.target)} to win${keeps} · ${a.name} need ${cupPoints(v.needA)}, ${b.name} need ${cupPoints(v.needB)}.`;
 }
 
 /**
