@@ -91,8 +91,8 @@ at 320 (`the-folded-strip-fits-at-320.test.ts`).
 The track is a PROJECTION: `trackFrom(next, status)` (`lifecycle-track.ts`) arranges `eventNext` and decides nothing. It has three
 **groups** (Set up, Play, Finish: what the stepper draws, with the count over the Now's group) and the menu's four **phases** (Set up, Tee
 times, Play, Results: `lifecycleNav` is unchanged, and a stop's place is a function of its key, `menuPhaseOf`). `stepperOpenOn` is the event
-home only; every other room, Event details included, gets ONE line of 48px at most (WA-28 part 1; the event bar is one line beside it
-on a phone while the stepper is drawn, `.ecb-meta` hidden). A stop that is Not used, Locked, or this very room is not a link. Groups wrap on
+home only; every other room, Event details included, gets ONE line of 48px at most (WA-28 part 1), with one exception: below 360px, when the phase chip and a long press cannot share a row, the strip takes a second row (96px at most, the chip above, the press a 48px target below). The phase is never hidden and the press is never cut. At 360px and wider it is always one line. The event bar is one line beside it
+on a phone while the stepper is drawn (`.ecb-meta` hidden). A stop that is Not used, Locked, or this very room is not a link. Groups wrap on
 a phone and every stop is at least 24px wide at 320 (B189, `stepper-stops-reach-24px-at-320.test.tsx`; it replaced #1362).
 
 **One Now press** (`components/next/NowPress.tsx`) replaces `ShellLaunch`: it draws `job.door`, once per page, inside the stepper.
