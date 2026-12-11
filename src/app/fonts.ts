@@ -230,8 +230,16 @@ export const GeistMono = localFont({
  * computed from both by next/font's own formula and is the same to the hundredth
  * of a percent, so nothing moves while the face loads either.
  *
- * Upright only, as before: the package never shipped an italic file, so an
- * italic is the browser's slant of this face and stays so.
+ * Upright only, as before: the `geist` package had no italic file, so an italic
+ * is the browser's slant of this face and stays so on purpose. fontsource ships
+ * italic files too; they are deliberately not called (it would change every
+ * italic on screen).
+ *
+ * THREE RANGES, NOT FIVE. Latin, Latin-ext and Cyrillic: the three the app can
+ * meet in a name. Vietnamese and Cyrillic-ext are left out because each face
+ * costs its @font-face on every screen, and a screen's style weight is held
+ * (`every-figure-explains-itself.spec.ts`). Those characters fall to the system
+ * face; the app's screens are English.
  *
  * `--font-geist-sans` keeps its name, so `design-system.css` and the landing's
  * stylesheet read it unchanged; it is set on <html> by `bodyFontVars` instead of
@@ -257,14 +265,6 @@ const geistLatinExt = localFont({
   adjustFontFallback: false,
 });
 
-const geistVietnamese = localFont({
-  src: [{ path: "../../node_modules/@fontsource-variable/geist/files/geist-vietnamese-wght-normal.woff2", weight: "100 900", style: "normal" }],
-  declarations: [{ prop: "unicode-range", value: "U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB" }],
-  display: "swap",
-  preload: false,
-  adjustFontFallback: false,
-});
-
 const geistCyrillic = localFont({
   src: [{ path: "../../node_modules/@fontsource-variable/geist/files/geist-cyrillic-wght-normal.woff2", weight: "100 900", style: "normal" }],
   declarations: [{ prop: "unicode-range", value: "U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116" }],
@@ -273,32 +273,25 @@ const geistCyrillic = localFont({
   adjustFontFallback: false,
 });
 
-const geistCyrillicExt = localFont({
-  src: [{ path: "../../node_modules/@fontsource-variable/geist/files/geist-cyrillic-ext-wght-normal.woff2", weight: "100 900", style: "normal" }],
-  declarations: [{ prop: "unicode-range", value: "U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F" }],
-  display: "swap",
-  preload: false,
-  adjustFontFallback: false,
-});
-
 /**
- * THE 120 CODEPOINTS THE RANGES ABOVE DO NOT COVER (found, not guessed).
+ * THE 13 SYMBOLS THE APP DRAWS THAT THE RANGES ABOVE DO NOT COVER (found, not guessed).
  *
- * Google's ranges, which fontsource follows, leave out the arrows, geometric
- * shapes, superscripts and a few maths signs that the full Geist file does
- * carry, and this app writes fifteen of them (→ ← ↔ ≈ ◀ ▶ ▲ ▼ ∞ ⅓ ⅔ ≤ and so on:
- * link arrows, the cup scoreboard's triangles, the report's trend marks). With
- * only the five faces above they would fall to the system face and change shape
- * on the landing page and in the console. So these codepoints, and only these,
- * come from the `geist` package's own full file (the same typeface; see above),
- * never preloaded: a screen that draws none of them downloads nothing for them,
- * and one that draws an arrow downloads it once, as it always did. The list is
- * the full file's character set minus the five ranges' union, and
- * `font-hosts.test.ts` holds that this face is never hinted.
+ * Google's ranges, which fontsource follows, leave out the arrows, triangles,
+ * infinity sign and thirds that the full Geist file carries and this app writes
+ * (→ ← ↔ ≈ ◀ ▶ ▲ ▼ ∞ ⅓ ⅔ and Λ Ω: link arrows, the cup scoreboard's triangles,
+ * the report's trend marks). With only the faces above they would fall to the
+ * system face and change shape on the landing page and in the console. They come
+ * from a SUBSET of the `geist` package's own file holding exactly those
+ * codepoints (3 KB, wght axis kept, outlines identical), made offline by
+ * `scripts/subset-geist-symbols.mjs`. Never the whole 69.7 KB file: that would be
+ * downloaded the moment a front-door arrow drew. OFL-1.1 names no Reserved Font
+ * Name, so the subset keeps the name; the licence sits beside it. `font-hosts.test.ts`
+ * holds that the file's characters are this range, that it is small, and that
+ * every symbol the app writes is in it. Never hinted.
  */
 const geistSymbols = localFont({
-  src: [{ path: "../../node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2", weight: "100 900", style: "normal" }],
-  declarations: [{ prop: "unicode-range", value: "U+2D8-2D9,U+2DB,U+302,U+306-307,U+30A-30C,U+312,U+31B,U+326-328,U+335-338,U+39B,U+3A9,U+3BB-3BC,U+3C0,U+3C9,U+E3F,U+2070,U+2074-2079,U+2080-2089,U+2117,U+2153-2155,U+215B-215E,U+2190,U+2192,U+2194-2199,U+219D,U+21A9-21AA,U+21B0-21B1,U+21B3-21B5,U+21E4-21E5,U+21E7,U+2202,U+2206,U+220F,U+2211,U+221A,U+221E,U+222B,U+2236,U+2248,U+2260,U+2264-2265,U+2460-2468,U+24EA,U+24FF,U+25B2-25B3,U+25B6-25B7,U+25BC-25BD,U+25C0-25C1,U+25CA-25CC,U+25CF,U+2639-263A,U+2776-277E,U+3003,U+301C,U+F8FF,U+FB01-FB02" }],
+  src: [{ path: "./font-files/geist-symbols.woff2", weight: "100 900", style: "normal" }],
+  declarations: [{ prop: "unicode-range", value: "U+39B,U+3A9,U+2153-2154,U+2190,U+2192,U+2194,U+221E,U+2248,U+25B2,U+25B6,U+25BC,U+25C0" }],
   display: "swap",
   preload: false,
   adjustFontFallback: false,
@@ -336,7 +329,7 @@ export const displayFontVars = {
  * system face never takes "ř" ahead of the latin-ext file.
  */
 export const bodyFontVars = {
-  "--font-geist-sans": fontStack([geistLatin, geistLatinExt, geistVietnamese, geistCyrillic, geistCyrillicExt, geistSymbols], "Geist Fallback"),
+  "--font-geist-sans": fontStack([geistLatin, geistLatinExt, geistCyrillic, geistSymbols], "Geist Fallback"),
 } as CSSProperties;
 
 /**
