@@ -66,6 +66,13 @@ describe("a clock time, written the same by every engine", () => {
       "de-DE": ["13:05", "1:05"],
       "fr-FR": ["13:05", "1:05"],
       "es-ES": ["13:05", "1:05"],
+      // Offered since 2026-12-11 (S3). A Canadian writes "p.m." with its points; Quebec writes the hour
+      // with an "h" in it, on a 24-hour clock.
+      "en-CA": ["1:05 p.m.", "1:05 a.m."],
+      "fr-CA": ["13 h 05", "1 h 05"],
+      "en-NZ": ["1:05 pm", "1:05 am"],
+      "en-AE": ["1:05 PM", "1:05 AM"],
+      "th-TH": ["13:05", "1:05"],
     });
   });
 

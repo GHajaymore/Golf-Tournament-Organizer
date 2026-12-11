@@ -58,6 +58,12 @@ export const CURRENCIES = [
   // Offered since 2026-10-11: "India" has been a date style here all along (`en-IN`),
   // and a club that can write its dates the Indian way could not choose its money.
   { code: "INR", label: "Indian rupee" },
+  // Offered since 2026-12-11 (international readiness, S3), the same fault again: "Korea" was a date
+  // style and the won was not a choice. The won, like the yen, has no minor unit (zero-decimal-currency
+  // audit). Thailand and the UAE came with their date lines.
+  { code: "KRW", label: "South Korean won" },
+  { code: "THB", label: "Thai baht" },
+  { code: "AED", label: "UAE dirham" },
 ] as const;
 
 /**

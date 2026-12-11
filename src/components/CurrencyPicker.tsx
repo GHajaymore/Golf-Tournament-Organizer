@@ -3,6 +3,7 @@ import { useOrgProfile } from "@/components/OrgProfileProvider";
 import { useState, useTransition } from "react";
 import { saveOrganizationCurrency } from "@/app/actions/organization";
 import { CURRENCIES, money, currencySymbol } from "@/lib/domain/money-format";
+import { DEFAULT_LOCALE } from "@/lib/domain/locale";
 import FieldInfo from "@/components/FieldInfo";
 import { Icon } from "./Icon";
 
@@ -17,8 +18,14 @@ import { Icon } from "./Icon";
  * not every currency has two of them — 100 stored is $1.00 and also ¥100 — so
  * the example is the only part of this control that would reveal a mistake
  * before a club published a prize list.
+ *
+ * IN THE CLUB'S OWN WAY OF WRITING AN AMOUNT (2026-12-11). The example was
+ * written the American way whatever the club had chosen beside it, so a
+ * Canadian club told every screen to write "$1,234.56" read "CA$1,234.56" here,
+ * and a Quebec club "CA$1,234.56" for what its screens write "1 234,56 $".
+ * `locale` is required so the example cannot fall back to American quietly.
  */
-export function CurrencyPicker({ currency }: { currency: string }) {
+export function CurrencyPicker({ currency, locale }: { currency: string; locale: string }) {
   // A society is not a club, and this screen says so. See OrgProfileProvider.
   const org = useOrgProfile();
   const [value, setValue] = useState(currency || "USD");
@@ -94,7 +101,7 @@ export function CurrencyPicker({ currency }: { currency: string }) {
       <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0", lineHeight: 1.55 }}>
         {/* 123456 minor units: reads 1,234.56 where there are two of them and
             123,456 where there are none, which is the whole point. */}
-        Amounts appear as <b>{money(123456, value)}</b>.
+        Amounts appear as <b>{money(123456, value, locale || DEFAULT_LOCALE)}</b>.
       </p>
 
       {error && (

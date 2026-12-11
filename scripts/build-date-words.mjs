@@ -50,7 +50,19 @@ const TAGS = [
   "en-US", "en-GB", "en-AU", "en-IN", "ja-JP", "ko-KR", "zh-CN", "de-DE", "fr-FR", "es-ES",
   // And the English-speaking golf countries a club can be set to by hand, or seeded as.
   "en-IE", "en-ZA", "en-NZ", "en-CA",
+  // International readiness, 2026-12-11 (slice S3): Canada's French, the UAE in English, and Thailand.
+  "fr-CA", "en-AE", "th-TH",
 ];
+
+/**
+ * A tag read under another name. Thailand's own calendar counts from the Buddha (2026 is 2569), and
+ * every date box in the app is a Gregorian control, so two year systems on one screen would be the
+ * off-by-543 confusion itself. Its line is read as Gregorian with Latin digits and kept under the tag
+ * a club holds, as the platform fall-back is asked (`platformOptions` in locale.ts). The proof below
+ * compares with the platform asked the same way, and a separate check refuses a Buddhist year.
+ */
+const READ_AS = { "th-TH": "th-TH-u-ca-gregory-nu-latn" };
+const readAs = (tag) => READ_AS[tag] ?? tag;
 
 /** Languages whose range of days is written in the words of one day, with this mark between the ends. */
 const WAVE = String.fromCharCode(0xff5e);
@@ -255,8 +267,12 @@ function prove(tag, w) {
 const table = {};
 const wrong = [];
 for (const tag of TAGS) {
-  table[tag] = build(tag);
-  wrong.push(...prove(tag, table[tag]));
+  table[tag] = build(readAs(tag));
+  wrong.push(...prove(readAs(tag), table[tag]));
+  // Every line writes the Gregorian year in Latin figures: a line read in another calendar would pass
+  // its own proof (the platform agrees with itself) and still write 2569.
+  const year = fill(table[tag], table[tag].day, utc(2026, 5, 14));
+  if (!year.includes("2026")) wrong.push(`${tag} day: the table writes "${year}", which is not the Gregorian 2026 in Latin figures`);
 }
 
 if (process.argv.includes("--print")) {
