@@ -148,6 +148,24 @@ describe("two keepers of one card", () => {
 });
 
 describe("a mark is part of what was signed", () => {
+  it("a pick-up pressed again at a corrected figure is stored, and retracts the signature, on every path", async () => {
+    // Hole 5, a par 4: one stroke there off the old handicap, so the pick-up was written 7; two off the corrected one, 8.
+    const picked = at(NONE, { 5: true });
+    const was = at(BLANK, { 5: 7 });
+    const paths = [{}, { expectedRevision: cardRevision(at<number | "P" | null>(BLANK, { 5: "P" })) }, { readCard: was, readPickUps: picked }, { readCard: was }];
+    for (const path of paths) {
+      const named = Object.keys(path).join() || "whole card";
+      given(was, picked, "certified");
+      const r = await save(at(BLANK, { 5: 8 }), { pickUps: picked, ...path });
+      expect(r.ok && [r.status, r.stored[4]], named).toEqual(["entered", 8]);
+      expect(row(), named).toMatchObject({ strokes: at(BLANK, { 5: 8 }), marks: picked, status: "entered", certifiedBy: "" });
+      // The control: the same pick-up at the same figure moves nothing, so what was signed stays signed.
+      given(was, picked, "certified");
+      expect((await save(was, { pickUps: picked, ...path })).ok, named).toBe(true);
+      expect(row(), named).toMatchObject({ strokes: was, marks: picked, status: "certified", certifiedBy: "zz" });
+    }
+  });
+
   it("changing only the mark retracts the signature; sending the same card and marks again does not", async () => {
     const card = at(BLANK, { 5: 7 });
     given(card, at(NONE, { 5: false }), "certified");

@@ -131,6 +131,7 @@ export type MarkedWrite =
  *     hole it read, so correcting a pick-up it saw as a 7 is not a conflict with itself.
  *   - A hole sent with no mark and the figure it was read with is not a change to that hole.
  *   - Where the figure sent is the one stored and nobody had said, a `false` sent with it is recorded.
+ *   - A pick-up pressed again at a new figure is a change, though both are "P": the card's total moves.
  */
 export function writeMarkedCard(input: {
   read: Strokes;
@@ -167,7 +168,12 @@ export function writeMarkedCard(input: {
 
   const verdict = writeWhatChanged<CardCell>({ read: readCells, sent: sentCells, stored: storedCells });
   if (!verdict.ok) return verdict;
-  const wrote = new Set(verdict.wrote);
+  // A pick-up pressed again at a new figure (the handicap was corrected since): "P" on both sides, so the comparison
+  // above sees no change. Written only while the row still holds the figure this caller read.
+  const pressedAgain = holes.filter(
+    (i) => sentMark(i) === true && storedCells[i] === "P" && !sameAsRead(i) && figure(read, i) === figure(stored, i),
+  );
+  const wrote = new Set([...verdict.wrote, ...pressedAgain]);
   return after(
     holes.map((i) => figure(wrote.has(i) ? sent : stored, i)),
     {

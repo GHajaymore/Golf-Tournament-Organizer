@@ -175,4 +175,11 @@ describe("writeMarkedCard: two keepers of one card", () => {
     const r = writeMarkedCard({ read: [6], readMarks: [N], sent: [6], said: marks(false), stored: [6], storedMarks: [N] });
     expect(r).toEqual({ ok: true, card: [6], marks: [false] });
   });
+
+  it("a pick-up pressed again at a new figure is written, but only over the figure this caller read", () => {
+    const press = (stored: number) =>
+      writeMarkedCard({ read: [7, 5], readMarks: [true, N], sent: [8, 5], said: marks(true, N), stored: [stored, 5], storedMarks: [true, N] });
+    expect(press(7)).toEqual({ ok: true, card: [8, 5], marks: [true, N] });
+    expect(press(6), "somebody pressed it at 6 since: theirs stands").toEqual({ ok: true, card: [6, 5], marks: [true, N] });
+  });
 });

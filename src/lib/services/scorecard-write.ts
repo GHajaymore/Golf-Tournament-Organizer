@@ -329,7 +329,12 @@ export async function writeScorecard(input: {
    * A MARK IS PART OF WHAT WAS SIGNED (A063): whether a 6 was holed or picked up moves a skin and the club handicap
    * record, so a change to the marks alone retracts a signature too.
    */
-  const changed = !existing || revision !== stored || cleanMarks.some((m, i) => m !== storedMarks[i]);
+  const changed =
+    !existing ||
+    revision !== stored ||
+    // A pick-up's cell is "P" whatever its figure, so the figures are asked for themselves.
+    clean.some((v, i) => (v ?? null) !== (storedStrokes?.[i] ?? null)) ||
+    cleanMarks.some((m, i) => m !== storedMarks[i]);
   const reset = existing && changed ? statusAfterEdit(existing.status) : null;
 
   /**
