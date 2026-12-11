@@ -37,6 +37,11 @@ import { HANDICAP_MAX, HANDICAP_MIN, parseHandicap } from "../domain/quick-match
 const wide = (ascii: string) =>
   ascii.replace(/[0-9]/g, (d) => String.fromCharCode(d.charCodeAt(0) + 0xfee0)).replace(/\./g, "．").replace(/,/g, "，").replace(/\+/g, "＋").replace(/-/g, "－");
 
+/** The same figure in another script's digits: each digit counted up from that script's zero (Unicode's table). */
+const inScript = (zero: number, ascii: string) => ascii.replace(/[0-9]/g, (d) => String.fromCodePoint(zero + Number(d)));
+/** An Arabic keyboard's figure: Arabic-Indic digits and the Arabic decimal mark. */
+const arabic = (ascii: string) => inScript(0x0660, ascii).replace(/\./g, "٫");
+
 describe("what was typed, in plain digits", () => {
   it("spells a Japanese keyboard's figures, and a true minus sign, the way a reader expects", () => {
     expect(plainFigure(wide("12.4"))).toBe("12.4");
@@ -46,6 +51,29 @@ describe("what was typed, in plain digits", () => {
     expect(plainFigure("  71.3 ")).toBe("71.3");
     // CONTROL: the keyboard really does type something `Number` cannot read.
     expect(Number.isNaN(Number(wide("12")))).toBe(true);
+  });
+
+  it("spells every other script's digits, and the Arabic marks, as ASCII (2026-12-10)", () => {
+    // Built a digit at a time from each script's zero, so the text is the figure meant.
+    expect(plainFigure(inScript(0x0660, "12"))).toBe("12"); // Arabic-Indic
+    expect(plainFigure(inScript(0x06f0, "12"))).toBe("12"); // Persian
+    expect(plainFigure(inScript(0x0e50, "12"))).toBe("12"); // Thai
+    expect(plainFigure(inScript(0x0966, "1234567890"))).toBe("1234567890"); // Devanagari
+    expect(plainFigure(inScript(0x09e6, "72"))).toBe("72"); // Bengali
+    // The Arabic decimal and thousands marks.
+    expect(plainFigure(`${inScript(0x0660, "1")}٬${inScript(0x0660, "234")}٫${inScript(0x0660, "5")}`)).toBe("1,234.5");
+    // A five from one keyboard and a nought from the other is fifty.
+    expect(plainFigure(`5${inScript(0x0660, "0")}`)).toBe("50");
+    // A right-to-left text's invisible direction marks are not part of the figure.
+    expect(plainFigure("‏12.4‎")).toBe("12.4");
+    expect(plainFigure("؜-3")).toBe("-3");
+    // CONTROL: the keyboard really does type something `Number` cannot read.
+    expect(Number.isNaN(Number(inScript(0x0660, "12")))).toBe(true);
+  });
+
+  it("a numeral that is not a decimal digit is not made one", () => {
+    // A Roman twelve, a superscript two, a circled one: numbers, and not digits anybody types a figure in.
+    for (const text of ["Ⅻ", "²", "①", "௱"]) expect(plainFigure(text), text).toBe(text);
   });
 
   it("guesses at nothing else", () => {
@@ -77,6 +105,11 @@ describe("a figure with a decimal part", () => {
     [wide("71.3"), 71.3],
     [wide("71,3"), 71.3],
     ["−2", -2],
+    [arabic("12.4"), 12.4],
+    [arabic("71,3"), 71.3],
+    [inScript(0x06f0, "71.3"), 71.3],
+    [inScript(0x0e50, "12.4"), 12.4],
+    [`-${arabic("2.5")}`, -2.5],
   ];
   for (const [text, value] of READS) {
     it(`reads "${text}" as ${value}`, () => {
@@ -113,6 +146,9 @@ describe("a whole number", () => {
     expect(readWhole("72")).toEqual({ kind: "number", value: 72 });
     expect(readWhole(" 113 ")).toEqual({ kind: "number", value: 113 });
     expect(readWhole(wide("72"))).toEqual({ kind: "number", value: 72 });
+    expect(readWhole(arabic("72"))).toEqual({ kind: "number", value: 72 });
+    expect(readWhole(inScript(0x0e50, "113"))).toEqual({ kind: "number", value: 113 });
+    expect(readWhole(`4${inScript(0x0660, "0")}`)).toEqual({ kind: "number", value: 40 });
     expect(readWhole("-3")).toEqual({ kind: "number", value: -3 });
     expect(readWhole("0")).toEqual({ kind: "number", value: 0 });
   });
@@ -150,6 +186,10 @@ describe("a handicap index, as a golfer writes one", () => {
     ["+10", "index", -10],
     [wide("12.4"), "index", 12.4],
     [wide("+2"), "index", -2],
+    [arabic("12.4"), "index", 12.4],
+    [`+${arabic("2.4")}`, "index", -2.4],
+    [inScript(0x06f0, "54.1"), "out-of-range", 54.1],
+    ["Ⅻ", "unreadable"],
     ["", "blank"],
     ["   ", "blank"],
     ["12.4abc", "unreadable"],
