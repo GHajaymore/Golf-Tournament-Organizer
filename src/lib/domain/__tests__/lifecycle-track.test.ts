@@ -179,7 +179,9 @@ describe("there is no switch: the track is drawn for every event home (Golf Prod
   it("the layout draws the track from the one answer for any event, asking no query and no owner for it", () => {
     const layout = readSource("src/app/(app)/layout.tsx");
     expect(layout).toContain("const next = event && roundState && told ? await eventNextFor(event.id, roundState.today) : null;");
-    expect(layout).toContain("const track = next && told ? trackFrom(next, told.status) : null;");
+    // ...for every ORGANIZER's view: a player, or an organizer Viewing as Player, has no track (F5), so none of its stops offers a
+    // room the player may not open (CI, 10 Dec: Viewing as Player still offered Rounds & formats through the track's Play stops).
+    expect(layout).toContain('const track = next && told && session.viewRole !== "player" ? trackFrom(next, told.status) : null;');
     expect(layout).not.toMatch(/stepperShown|LIFECYCLE_STEPPER_ON|menuPreview|preview=\{/);
     // The building rooms are still asked of the query, with the owner told (never shown in production).
     expect(layout).toContain('mergesShown(asked.get("x-search") ?? "", { owner: isOwner(session.email) })');

@@ -108,10 +108,11 @@ test("a new organizer sets up the rounds, and the screen starts as a club plays"
     for (const chip of ["Played", "In play", "Upcoming"]) {
       await expect(main.locator(".tag", { hasText: new RegExp(`^${chip}$`) }), `a ${chip} chip at setup`).toHaveCount(0);
     }
-    // The strip's Now is this screen.
-    const here = page.locator('a[aria-current="step"]');
-    await expect(here).toContainText("Rounds & formats");
-    await expect(here).toContainText(/Now/i);
+    // Rounds & formats draws the track folded to one line, and it says the tournament is Setting up.
+    // (The set-up rail whose stop was `aria-current="step"` on this screen is deleted with the stepper's switch, B5, 10 Dec 2026.)
+    const strip = page.locator("section.ls.ls-folded");
+    await expect(strip, "Rounds & formats draws no folded track").toBeVisible();
+    await expect(strip.locator(".ls-chip[data-phase]"), "the folded track does not say the tournament is setting up").toHaveText(/Setting up/);
   });
 
   await test.step("the cut is a rule until there is a field", async () => {

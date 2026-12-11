@@ -180,8 +180,9 @@ async function expectTrackSays(page: Page, says: TournamentSays): Promise<void> 
     await expect(launch.first(), "the track has no Launch stop").toBeVisible();
     await expect(launch.first(), "the track marks Launch Done before launch").not.toHaveAttribute("data-state", "done");
     await expect(launch.first(), "the track's Now is not Launch while nothing holds it").toHaveAttribute("data-state", "now");
+    // The kicker is set in capitals by its style (`text-transform`), and innerText returns what is drawn: compare without case.
     const now = squash(await track.locator(".ls-now-kick").innerText());
-    expect(now, `the track's Now (${now}) is not Launch while nothing holds it`).toContain(LAUNCH_WORDS.act);
+    expect(now.toLowerCase(), `the track's Now (${now}) is not Launch while nothing holds it`).toContain(LAUNCH_WORDS.act.toLowerCase());
   } else if (says.setup === null) {
     expect(part, "a launched tournament's track still counts Set up").not.toBe("Set up");
     await expect(track.locator('[data-group="setup"] li.ls-stop[data-state="todo"], [data-group="setup"] li.ls-stop[data-state="now"]'), "a launched tournament has a set-up stop open").toHaveCount(0);

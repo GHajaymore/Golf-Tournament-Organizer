@@ -258,7 +258,7 @@ test("the secretary moves a match to the away course and its card reads the away
     const stored = async () => (await prisma.match.findUniqueOrThrow({ where: { id: match.id }, select: { courseId: true } })).courseId;
 
     await openEntry(page, page.locator("tr.sc-par").first().locator("td").first());
-    await expect(page.getByText(home.name, { exact: true }).first(), "the match does not say it is played at the home course").toBeVisible();
+    await expect(page.getByText(home.name, { exact: true }).locator("visible=true").first(), "the match does not say it is played at the home course").toBeVisible();
     expect(await parRow(page), "the match card does not read the home pars").toEqual(HOME_PARS);
 
     const choose = async (name: string, before?: () => Promise<void>) => {
@@ -282,7 +282,7 @@ test("the secretary moves a match to the away course and its card reads the away
       await expect.poll(stored, { message: "the match's venue was not stored", timeout: 20_000 }).toBe(away.id);
       expect(await prisma.eventCourse.count({ where: { eventId: event.id, courseId: away.id } }), "the away course was not made one of the tournament's venues").toBe(1);
       await openEntry(page);
-      await expect(page.getByText(away.name, { exact: true }).first(), "the match does not say it was played away").toBeVisible();
+      await expect(page.getByText(away.name, { exact: true }).locator("visible=true").first(), "the match does not say it was played away").toBeVisible();
       expect(await parRow(page), "the match card does not read the away course's pars").toEqual(AWAY_PARS);
     });
 

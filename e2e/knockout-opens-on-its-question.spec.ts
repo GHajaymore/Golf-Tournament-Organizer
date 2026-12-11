@@ -243,8 +243,8 @@ test("a knockout opens on To play for the secretary, a player's own tie, and the
 /**
  * A KNOCKOUT DATED ONLY BY ITS PLAY-BY DATES IS SCHEDULED (`roundDueDay`, design 2.1). A qualifier and a
  * knockout: the qualifier has its day, the knockout is dated only through the Bracket's own "Play-by dates"
- * form. Before that date Rounds & formats says the knockout "has no date" and its step is not done; once the
- * Final's date is saved the line is gone and the step reads Done. Found by reading code, so it is walked here.
+ * form. Before that date Rounds & formats and the track say the knockout "has no date" (a warning that never holds
+ * launch, A4: the step reads Done); once the Final's date is saved the line is gone. Found by reading code, so it is walked here.
  * Its own club (`zz-round-due-<project>`), invented names, dropped in a `finally`.
  */
 // A ROUND's line ("Round 2 has no date, so players cannot see…"), not the launch refusal "This tournament has no dates" (the fixture event has none): that is Tournament details, another question.
@@ -275,13 +275,17 @@ test("a knockout dated only by its play-by dates no longer has no date", async (
     const stopOf = () =>
       page.getByRole("region", { name: "Where this tournament is" }).locator(".ls-row").filter({ hasText: "Rounds & formats" });
 
-    await test.step("with no date of any kind the knockout has no date, and Rounds & formats is not done", async () => {
+    // A LATER ROUND'S DAY HOLDS NOTHING (A4, the Golf Product Lead, 10 Dec 2026): Rounds & formats reads Done either way, and the
+    // track says the knockout has no date on a row of its own until it has one. So the date is proved by that line, not the state.
+    const sayingNoDate = () => page.getByRole("region", { name: "Where this tournament is" }).locator(".ls-row").filter({ hasText: ROUND_NO_DATE });
+    await test.step("with no date of any kind the knockout has no date, said on the track, and Rounds & formats is not held for it", async () => {
       await open(page, "/stages?view=timeline");
       await expect(page.getByText(ROUND_NO_DATE).first()).toBeVisible();
-      await open(page, "/dashboard?stepper=1");
+      await open(page, "/dashboard");
       // The stop sits inside a closed disclosure: attached is the most the page can show without opening it.
       await expect(stopOf(), "the stepper has not drawn its Rounds & formats stop").toBeAttached();
-      await expect(stopOf()).not.toHaveAttribute("data-state", "done");
+      await expect(stopOf(), "a later round's day held Rounds & formats open").toHaveAttribute("data-state", "done");
+      await expect(sayingNoDate().first(), "the track does not say the knockout has no date").toBeAttached();
     });
 
     await test.step("the Final's play-by date, set on the Bracket, dates it", async () => {
@@ -296,8 +300,9 @@ test("a knockout dated only by its play-by dates no longer has no date", async (
       await open(page, "/stages?view=timeline");
       await expect(page.getByRole("heading", { level: 1, name: "Rounds & formats" })).toBeVisible();
       await expect(page.getByText(ROUND_NO_DATE)).toHaveCount(0);
-      await open(page, "/dashboard?stepper=1");
+      await open(page, "/dashboard");
       await expect(stopOf()).toHaveAttribute("data-state", "done");
+      await expect(sayingNoDate(), "the track still says the knockout has no date").toHaveCount(0);
     });
   } finally {
     await dropClub(mark);

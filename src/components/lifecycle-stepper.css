@@ -514,6 +514,11 @@ span.ls-stop-link {
     font-size: 0;
     box-shadow: none;
   }
+  /* The segment's colour says Done; its check is not drawn at all. Left in at font-size 0 it is a zero-sized icon whose
+     symbol still measures past the right edge at 320 and 393 (layout.spec, error-screen-way-back). */
+  .ls-stop .ls-dot svg {
+    display: none;
+  }
   .ls-stop .ls-dot[data-state="now"]::after,
   .ls-stop .ls-dot[data-state="not-used"]::after,
   .ls-stop .ls-dot[data-state="locked"]::after {

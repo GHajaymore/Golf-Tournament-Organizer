@@ -80,8 +80,9 @@ test("a net medal on a course with no tees: the rail and Launch both say scores 
     await prisma.tee.delete({ where: { id: tee.id } });
 
     // On Home the track says it, in words, under "Every step, with its reason", with a way to Event details. (The set-up rail
-    // that said it on Tournament details is deleted with the stepper's switch, B5, 10 Dec 2026.) The step never stops Launch:
-    // the track keeps it To do with its reason (`event-next.ts`), and the guide's Part 6 says so.
+    // that said it on Tournament details is deleted with the stepper's switch, B5, 10 Dec 2026.) The step never stops Launch, so
+    // the track reads it Done and keeps its reason beside the word (A4, the Golf Product Lead, 10 Dec 2026: a step that holds
+    // nothing is never To do and never the Now; `event-next.ts`), and the guide's Part 6 says so.
     await page.goto(`/dashboard?bust=${Date.now()}`);
     const track = page.locator("section.ls:not(.ls-folded)");
     await expect(track, "Home draws no track").toBeVisible({ timeout: 30_000 });
@@ -89,7 +90,7 @@ test("a net medal on a course with no tees: the rail and Launch both say scores 
     const row = track.locator("li.ls-row").filter({ hasText: "Event details" });
     await expect(row, "the track does not say players get strokes off their Handicap Index").toContainText(TODO);
     await expect(row.locator('a[href="/event"]').first(), "the track's Event details is not a way there").toBeVisible();
-    await expect(row, "the track marks Event details Done without tees").not.toHaveAttribute("data-state", "done");
+    await expect(row, "unrated tees hold nothing, yet the track keeps Event details open").toHaveAttribute("data-state", "done");
 
     launch = await openDialog();
     await launch.click();

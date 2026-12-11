@@ -342,8 +342,11 @@ export function eventNext(input: EventNextInput): EventNext | null {
       if (entriesStop && entriesStop.state !== "done") {
         return { ...base, state: "todo", reason: entriesClosesWords ? `Waits for entries to close ${entriesClosesWords}.` : "Waits for entries to close.", required: true };
       }
-      if (needs.length > 0) return { ...base, state: "todo", reason: needs.map((n) => sentence(`${first.label} ${n.missing}`)).join(" "), required: true };
-      return { ...base, state: "done", reason: "", required: true };
+      const owed = needs.map((n) => sentence(`${first.label} ${n.missing}`)).join(" ");
+      if (needs.some((n) => n.holds)) return { ...base, state: "todo", reason: owed, required: true };
+      // A4 HERE TOO: tee times not saved hold nothing (`roundNeedsOf`, `holds: false`), so the stop reads Done and the Now stays on
+      // Launch, where the dialog warns. It still SAYS what it owes, so Done is never read as "the tee sheet is made".
+      return { ...base, state: "done", reason: owed, required: true };
     }
     // A flighted knockout is flighted before it is drawn and has no machine step of its own: its Flights are done when there are
     // flights and every confirmed entrant is in one (the Product Lead, 6 Dec). The draw stop is done when no round owes a draw.
@@ -356,7 +359,9 @@ export function eventNext(input: EventNextInput): EventNext | null {
      * nothing — a later round with no date, tees with no rating — reads Done: it is never "To do", never the Now, and never Locked
      * after launch. What it still owes is said where it is put right: the launch dialog's warning, and the round's own Play stop.
      */
-    if ((key === "details" || key === "rounds") && step && !step.holds) done = true;
+    // It still SAYS what it owes while setting up (the tees unrated, a later round's day), so Done is never read as "nothing left".
+    const warns = (key === "details" || key === "rounds") && !!step && !step.done && !step.holds;
+    if (warns) done = true;
     let reason = done ? "" : missing;
     // GP-2 is asked only while setting up: a published event’s tees are the ones it was played from.
     if (key === "details" && settingUp && facts.teesChosen === false) {
@@ -364,7 +369,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
       reason = "The tees are not chosen yet.";
     }
     if (key === "prizes" && facts.finish.offered) done = true;
-    if (done) return { ...base, state: "done", reason: "", required: !optionalByFamily };
+    if (done) return { ...base, state: "done", reason: warns && settingUp ? missing : "", required: !optionalByFamily };
     if (key === "prizes" && !settingUp) return { ...base, state: "optional", reason: "Optional · open until results are final.", required: false };
     if (optionalByFamily) return { ...base, state: "optional", reason: sentence(missing) || "Optional.", required: false };
     return { ...base, state: "todo", reason: reason || `${label} is not finished.`, required: true };

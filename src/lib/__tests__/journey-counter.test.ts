@@ -217,12 +217,14 @@ describe("the ratchet fails both ways", () => {
   });
 
   it("J9 secretary-finish is held in every project at its measured figures, its one return included", () => {
-    const j9 = { name: "secretary-finish", screens: 3, visits: 4, returns: 1, presses: 5, boxes: 0, chars: 0, seconds: 18, route: ["/dashboard", "/money", "/prizes", "/dashboard"] };
+    // Measured again on #1728 (CI run 48682880814): Award prizes opens /prizes itself, so /money left the route and the ceiling came down.
+    const j9 = { name: "secretary-finish", screens: 2, visits: 3, returns: 1, presses: 5, boxes: 0, chars: 0, seconds: 18, route: ["/dashboard", "/prizes", "/dashboard"] };
     for (const project of ["desktop", "phone", "small-phone"]) {
       expect(ceilingBreaches(figures({ ...j9, project })), `${project} as measured`).toEqual([]);
       expect(ceilingBreaches(figures({ ...j9, project, presses: 6 })).join("\n")).toContain("presses is 6, over its ceiling of 5");
-      expect(ceilingBreaches(figures({ ...j9, project, returns: 2, visits: 5 })).join("\n")).toContain("returns is 2, over its ceiling of 1");
-      expect(ceilingBreaches(figures({ ...j9, project, returns: 0, visits: 3, screens: 3 })).join("\n"), "removing the return must lower the ceiling").toContain("returns is 0");
+      expect(ceilingBreaches(figures({ ...j9, project, returns: 2, visits: 4 })).join("\n")).toContain("returns is 2, over its ceiling of 1");
+      expect(ceilingBreaches(figures({ ...j9, project, screens: 3, visits: 4 })).join("\n"), "/money back in the route").toContain("screens is 3, over its ceiling of 2");
+      expect(ceilingBreaches(figures({ ...j9, project, returns: 0, visits: 2, screens: 2 })).join("\n"), "removing the return must lower the ceiling").toContain("returns is 0");
     }
   });
 

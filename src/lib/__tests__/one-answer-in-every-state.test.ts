@@ -6,7 +6,7 @@ import { consoleOffersPlayStop } from "../domain/play-status";
 import { GROUP_WORDS, STOP_SCOPE, WINNERS_DOOR, countWords, eventNext, needSentence, type EventNext, type StopKey } from "../domain/event-next";
 import { launchDialogOf, tournamentStatus } from "../domain/tournament-status";
 import { NEW_ROOM_NAMES } from "../room-names";
-import { ALL_CELLS, READY_LATER_ROUND_UNDATED, TODAY, day, type Cell } from "../domain/__tests__/event-next-fixtures";
+import { ALL_CELLS, READY_LATER_ROUND_UNDATED, READY_NO_TEE_TIMES, TODAY, day, readyNoTees, type Cell } from "../domain/__tests__/event-next-fixtures";
 import { readSource } from "./source";
 
 /**
@@ -290,6 +290,35 @@ describe("A4 ready, a later round undated: Launch on every surface, the date sai
       expect(n.stops.find((s) => s.key === "round-r2")?.reason).toBe(needSentence("Round 2", need));
     });
   }
+});
+
+describe("A4 ready, no tee times saved: Launch is the Now, the Tee times & draw stop reads Done and says what it owes", () => {
+  it("stroke", () => {
+    const c = READY_NO_TEE_TIMES;
+    const need = c.status.rounds[0].needs.find((x) => x.key === "teeSheet");
+    // The machine's own answer, which the cell must be built to: the tee times are owed, they hold nothing, Launch is offered.
+    expect(need?.holds).toBe(false);
+    expect(c.status.setup.current, "the fixture holds launch").toBeNull();
+    expect(c.status.nextAction).toMatchObject({ kind: "launch", enabled: true });
+    const n = nextOf(c);
+    expect(n.phase).toBe("ready");
+    expect(n.job.key).toBe("publish");
+    expect(n.stops[n.now!].key).toBe("setup-publish");
+    const draw = n.stops.find((s) => s.key === "setup-draw")!;
+    expect(draw.state).toBe("done");
+    expect(draw.reason).toMatch(/has no tee times/);
+    expect(SURFACES.card(c)).toMatchObject({ kind: "move", act: "publish" });
+    expect(SURFACES.home(c).map((l) => l.action)).toEqual([n.job.action]);
+  });
+
+  it("stroke, the course has no tees (J27): Event details reads Done and keeps the to-do beside it", () => {
+    const c = readyNoTees();
+    const step = c.status.setup.steps.find((s) => s.key === "event")!;
+    expect(step).toMatchObject({ done: false, holds: false });
+    const n = nextOf(c);
+    expect(n.job.key).toBe("publish");
+    expect(n.stops.find((s) => s.key === "setup-details")).toMatchObject({ state: "done", reason: step.missing });
+  });
 });
 
 describe("A4 a step that does not hold launch is never the Now (every cell, and the undated ones)", () => {

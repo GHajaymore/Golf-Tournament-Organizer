@@ -168,7 +168,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
    * menu and Suspend play all read it. A casual round has none (`eventNext` is null), so it keeps its one screen and no track.
    */
   const next = event && roundState && told ? await eventNextFor(event.id, roundState.today) : null;
-  const track = next && told ? trackFrom(next, told.status) : null;
+  // THE TRACK IS THE ORGANIZER'S (F5): a player, or an organizer Viewing as Player, has no track, so none of its stops
+  // (Rounds & formats, Tee times & draw) is offered on a screen they may not open.
+  const track = next && told && session.viewRole !== "player" ? trackFrom(next, told.status) : null;
   // SUSPEND PLAY IS OFFERED ON THE DAY, NEVER WHILE UPCOMING (A6): the shell tells it the phase, so `play-status.ts` keeps its one rule.
   const playStep = playStepFor(next);
   const boardRound = roundState?.boardStage ?? null;

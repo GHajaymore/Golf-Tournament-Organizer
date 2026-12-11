@@ -36,6 +36,12 @@ import { test, expect, type BrowserContext } from "./coverage";
  * (R4/R9) reworks the dashboard and must re-measure, and bring it back down.
  * The other seven screens keep their recorded lines.
  *
+ * LINUX LINES FOR THE DASHBOARD, SCORE ENTRY AND THE LEADERBOARD RE-RECORDED 2026-12-10 on #1728 (the set-up track on for good,
+ * its switch deleted), from CI run 48682880814 at 143cbc3c8, in whole KB as the log prints them: +40 to +47 KB each, all of it the
+ * lifecycle track now drawn on every event screen (script +34 to +51 KB, `lifecycle-stepper.css` style +7 KB). Before, CI never
+ * drew it (the switch was off). PENDING PM APPROVAL, as the 22 Nov line was: if refused, revert this file's three lines and trim the
+ * track's chunk instead. The four player and public screens keep their lines.
+ *
  * WHAT THIS CANNOT SEE: how long any of it takes on a real network or a slow
  * phone, and anything loaded after the screen settles. It is the cause, not
  * the stopwatch.

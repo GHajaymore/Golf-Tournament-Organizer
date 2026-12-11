@@ -143,3 +143,23 @@ export function readyLaterRoundUndated(family: "stroke" | "knockout"): Cell {
 }
 
 export const READY_LATER_ROUND_UNDATED: Cell[] = [readyLaterRoundUndated("stroke"), readyLaterRoundUndated("knockout")];
+
+/**
+ * READY, NO TEE TIMES SAVED (A4 for the Tee times & draw stop): a stroke medal with nothing holding launch whose Round 1 has no tee
+ * sheet. The machine says it owes its tee times and that this holds nothing (`roundNeedsOf`, `holds: false`): Launch is the job, the
+ * draw stop reads Done and still says what it owes. CI's first run of the track (10 Dec) drew this as "Now · Tee times & draw".
+ */
+export function readyNoTeeTimes(): Cell {
+  const cell = cellOf("stroke", "ready", (f) => ({ ...f, rounds: f.rounds.map((r) => ({ ...r, teeSheetSaved: false })) }));
+  if (!cell) throw new Error("the ready cell exists for a stroke medal");
+  return cell;
+}
+
+export const READY_NO_TEE_TIMES: Cell = readyNoTeeTimes();
+
+/** READY, THE COURSE HAS NO TEES (A4 for Event details, J27): nothing held, the details step owes its tees and holds nothing. */
+export function readyNoTees(): Cell {
+  const cell = cellOf("stroke", "ready", (f) => ({ ...f, unratedTees: { rounds: ["Round 1"], noSlope: [], noRating: [], noTees: true } }));
+  if (!cell) throw new Error("the ready cell exists for a stroke medal");
+  return cell;
+}
