@@ -89,7 +89,8 @@ test("each new line and currency is picked on Club settings, saved, and read bac
 
       // The picker offers the line by the name a secretary looks for.
       await expect(dates.locator(`option[value="${line.tag}"]`), `${line.tag} is not offered`).toHaveCount(1);
-      expect((await dates.locator(`option[value="${line.tag}"]`).textContent()) ?? "", `${line.tag}'s label`).toMatch(new RegExp(`^${line.label.replace(/[()]/g, "\\$&")} `));
+      const offered = (await dates.locator(`option[value="${line.tag}"]`).textContent()) ?? "";
+      expect(offered.startsWith(`${line.label} `), `${line.tag}'s label is "${offered}"`).toBe(true);
       await expect(currency.locator(`option[value="${line.currency}"]`), `${line.currency} is not offered`).toHaveCount(1);
 
       await dates.selectOption(line.tag);
