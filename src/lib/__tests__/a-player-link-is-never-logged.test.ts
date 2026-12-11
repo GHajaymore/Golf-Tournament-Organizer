@@ -45,6 +45,7 @@ const LINK_FILES = [
   "src/lib/services/guest-entry.ts",
   "src/components/GuestEntryForm.tsx",
   "src/components/GuestWaitingCard.tsx",
+  "src/components/GuestWaitingCardView.tsx",
   "src/lib/guest-code-memory.ts",
 ];
 
