@@ -278,7 +278,11 @@
    "e2e/a-prize-waits-for-the-result.spec.ts": 14,
    "e2e/prize-amounts-keep-what-was-typed.spec.ts": 10,
    "e2e/standard-setup-under-ten.spec.ts": 300,
-   "e2e/secretary-run-day.spec.ts": 120
+   "e2e/secretary-run-day.spec.ts": 120,
+   "e2e/the-bar.spec.ts": 40,
+   "e2e/the-bar-controls.spec.ts": 8,
+   "e2e/the-bar-motion.spec.ts": 3,
+   "e2e/the-bar-first-response.spec.ts": 90
   },
   "desktop": {
    "e2e/a-finished-board-offers-the-report.spec.ts": 12,
@@ -557,7 +561,11 @@
    "e2e/a-prize-waits-for-the-result.spec.ts": 14,
    "e2e/prize-amounts-keep-what-was-typed.spec.ts": 10,
    "e2e/standard-setup-under-ten.spec.ts": 300,
-   "e2e/secretary-run-day.spec.ts": 120
+   "e2e/secretary-run-day.spec.ts": 120,
+   "e2e/the-bar.spec.ts": 40,
+   "e2e/the-bar-controls.spec.ts": 8,
+   "e2e/the-bar-motion.spec.ts": 3,
+   "e2e/the-bar-first-response.spec.ts": 90
   },
   "small-phone": {
    "e2e/a-finished-board-offers-the-report.spec.ts": 12,
@@ -836,7 +844,11 @@
    "e2e/a-prize-waits-for-the-result.spec.ts": 14,
    "e2e/prize-amounts-keep-what-was-typed.spec.ts": 10,
    "e2e/standard-setup-under-ten.spec.ts": 300,
-   "e2e/secretary-run-day.spec.ts": 120
+   "e2e/secretary-run-day.spec.ts": 120,
+   "e2e/the-bar.spec.ts": 40,
+   "e2e/the-bar-controls.spec.ts": 8,
+   "e2e/the-bar-motion.spec.ts": 3,
+   "e2e/the-bar-first-response.spec.ts": 90
   }
  }
 }
