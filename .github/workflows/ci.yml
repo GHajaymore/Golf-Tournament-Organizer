@@ -420,7 +420,9 @@ jobs:
     # (desktop 3, phone 3, small-phone 2) is about 20-21 minutes of tests each,
     # 24-25 with the container, setup and build, against 38-39 before. Seven
     # could not do better than about 27, because the three projects' minutes
-    # (61, 60, 41) do not divide into seven. No spec is dropped: the files of a
+    # (61, 60, 41) do not divide into seven. NINE since 2026-12-12: the small
+    # phone in three too, after its second half hit the 42-minute limit with 167
+    # tests unrun (run 48948654156). No spec is dropped: the files of a
     # project's shards are exactly the project's files
     # (`ci-e2e-matrix.test.ts`), and `e2e-cover` still proves it from what
     # Playwright listed and ran.
@@ -447,8 +449,9 @@ jobs:
           - { project: phone, shard: 1, shards: 3 }
           - { project: phone, shard: 2, shards: 3 }
           - { project: phone, shard: 3, shards: 3 }
-          - { project: small-phone, shard: 1, shards: 2 }
-          - { project: small-phone, shard: 2, shards: 2 }
+          - { project: small-phone, shard: 1, shards: 3 }
+          - { project: small-phone, shard: 2, shards: 3 }
+          - { project: small-phone, shard: 3, shards: 3 }
 
     # Playwright's official image, at EXACTLY the @playwright/test version in package-lock.json
     # (browser-image-matches-the-lockfile.test.ts fails when they differ; change both together).

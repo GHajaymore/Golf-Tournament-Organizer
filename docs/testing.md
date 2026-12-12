@@ -33,7 +33,7 @@ whether it can be read and used.
 
 `ci.yml` is not on this list because nobody runs it: it runs itself on every push, on one browser,
 and answers "did this change break something that was working". A round is a different question.
-Since 2026-11-04 its browser legs are shards (desktop and phone in three, small-phone in two, cut by measured time),
+Since 2026-11-04 its browser legs are shards (all three viewports in three, cut by measured time),
 and its `e2e-cover` job (`scripts/qa/shards-cover.mjs`) fails `verify` unless the shards together
 ran every test of every project — see `docs/claude/playwright-runs.md`.
 Since 2026-11-12 the browser-test bundle is built ONCE (job `e2e-build`, `NEXT_DIST_DIR=.next-e2e`, stamped with
