@@ -202,6 +202,12 @@ describe("3. the match already made, when the standings move under it", () => {
     expect(drawnMatch({ ...made, begun: true }, RULE, nobody, nameOf, FIELD)).toBeNull();
   });
 
+  it("a completed tournament whose final was played says nothing of it: no 'Draw this match again', no line that the standings moved", () => {
+    const played = { ...made, begun: true };
+    expect(drawnMatch({ ...played, completed: true }, RULE, gives("ann", "cat"), nameOf, FIELD)).toBeNull();
+    expect(drawnMatch({ ...played, completed: false }, RULE, gives("ann", "cat"), nameOf, FIELD)?.state, "CONTROL: while it is open").toBe("begun");
+  });
+
   it("a withdrawn finalist is named, and the committee's other answer, a walkover, is offered", () => {
     expect(drawnMatch(made, RULE, gives("ann", "cat"), nameOf, ["ann", "cat"])?.notice).toBe(
       "This match was made as Ann v Bea. Bea is no longer in the field. The rule now gives Ann v Cat. Draw it again before it is played. Or leave it as it is and record the walkover on Score entry.",

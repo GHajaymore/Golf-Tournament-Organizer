@@ -508,15 +508,18 @@ export function matchHasBegun(m: { holes: string; forfeitedBy?: string | null; s
  *
  * Nothing is ever changed by itself: who plays is the committee's, at their press. And once the match has begun it
  * stands: stroke-play qualifying is closed to a player who has teed off in their first match (Rule 20.2e(2)).
+ *
+ * In a COMPLETED tournament whose final has been played nothing is said at all: the result is final, and a rule corrected
+ * since it was published (`board-rules.ts`) does not make the app question it.
  */
 export function drawnMatch(
-  made: MadeMatch | null,
+  made: (MadeMatch & { completed?: boolean }) | null,
   rule: SingleMatchRule | null,
   now: SingleMatchResolution,
   nameOf: (id: string) => string,
   fieldIds: readonly string[],
 ): DrawnMatch | null {
-  if (!made || !rule) return null;
+  if (!made || !rule || (made.begun && made.completed)) return null;
   const pair = now.pairing;
   const same = !!pair && [pair.playerAId, pair.playerBId].every((id) => id === made.playerAId || id === made.playerBId);
   if (same) return null;

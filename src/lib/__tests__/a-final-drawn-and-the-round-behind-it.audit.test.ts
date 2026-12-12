@@ -252,6 +252,14 @@ describe("the final drawn, then the round behind it reopened", () => {
     expect(await players()).toEqual([e.ids.ann, e.ids.bea]);
   });
 
+  it("ruling 1: once the tournament is completed, the final that was played is not questioned and not offered again", async () => {
+    await prisma.event.update({ where: { id: e.eventId }, data: { status: "completed", completedAt: new Date() } });
+    const view = await e.look();
+    expect(view.resolution.pairing, "CONTROL: the standings do give another pair").toEqual({ playerAId: e.ids.cat, playerBId: e.ids.ann });
+    expect(view.drawn).toBeNull();
+    await prisma.event.update({ where: { id: e.eventId }, data: { status: "live", completedAt: null } });
+  });
+
   it("and on a completed tournament nobody is drawn", async () => {
     await prisma.match.update({ where: { id: matchId }, data: { holes: BLANK } });
     await prisma.event.update({ where: { id: e.eventId }, data: { status: "completed", completedAt: new Date() } });

@@ -11,6 +11,7 @@ import { teamStandings } from "@/lib/services/teams";
 import { liveBoard } from "@/lib/services/live-board";
 import { eventReport, reportStandings } from "@/lib/services/event-report";
 import { rowsForBoardKind } from "@/lib/domain/results-card";
+import { BOARD_RULES_FROM } from "@/lib/domain/board-rules";
 
 /**
  * A SIDE WITH A HOLE IT HAS NO SCORE ON, AT EVERY READER (12 Dec 2026, N-TEAMSHORT and N-SHORTCARD).
@@ -64,11 +65,11 @@ async function cleanup() {
 
 let made = 0;
 /** One event: the same sides in every round, two players a side. `null` is a side with no card in that round. */
-async function build(rounds: Round[], status: "live" | "completed" = "live") {
+async function build(rounds: Round[], status: "live" | "completed" = "live", completedAt: Date | null = status === "completed" ? new Date() : null) {
   made += 1;
   const event = await prisma.event.create({
     data: {
-      organizationId: orgId, name: `${TAG} ${made}`, status, shape: "single", format: "stroke", dates: "", course: "Home",
+      organizationId: orgId, name: `${TAG} ${made}`, status, completedAt, shape: "single", format: "stroke", dates: "", course: "Home",
       city: "", address: "", regDeadline: "", shareToken: `${TAG}-${made}-${process.pid}-${Date.now()}`,
       leaderboardVisibility: "public", customPars: JSON.stringify(PARS), customStrokeIndex: JSON.stringify(SI),
     },
@@ -201,6 +202,26 @@ describe("a side with nothing at the 18th, at every reader", () => {
     const r = await readers(eventId, stageIds[0], round);
     expect(r.board).toEqual([["Q", 1, true], ["P", null, false]]);
     expect(r.line).toEqual([["Q", "72 gross"]]);
+  });
+
+  it("RULING 1, completed the day before the line: P keeps the 1st place it was published on", async () => {
+    const round: Round = { format: "Scramble", countBest: 0, basis: "gross", closed: true, cards: { P, Q } };
+    const { eventId, stageIds } = await build([round], "completed", new Date(BOARD_RULES_FROM.getTime() - 86_400_000));
+    const r = await readers(eventId, stageIds[0], round);
+    expect(r.board).toEqual([["P", 1, true], ["Q", 2, true]]);
+    expect(r.noScore).toEqual([]);
+  });
+
+  it("RULING 3, best two, OPEN, one ball in at the 18th: the hole is named and adds nothing until both are in", async () => {
+    // Fours, and one partner of P alone has holed the 18th. P: 2 x 64 = 128 over the seventeen; the old sum was 132 over eighteen.
+    const round: Round = { format: "Best Ball", countBest: 2, basis: "gross", closed: false, cards: { P, Q } };
+    const { eventId, stageIds } = await build([round]);
+    const one = await prisma.teamScorecard.findFirstOrThrow({ where: { stageId: stageIds[0], team: { name: `${TAG} P` } }, orderBy: { playerId: "asc" } });
+    await prisma.teamScorecard.update({ where: { id: one.id }, data: { strokes: JSON.stringify(fours({ 1: 3, 2: 3, 3: 3, 4: 3 })) } });
+    const rows = await teamStandings(eventId, stageIds[0], "Best Ball", PARS, SI, "gross", 100, null, 2);
+    const p = rows.find((r) => bare(r.name) === "P")!;
+    expect([p.gross, p.toPar, p.played, p.notCounted, p.cardIn]).toEqual([128, -8, 18, [18], false]);
+    expect(rows.find((r) => bare(r.name) === "Q")!.notCounted).toEqual([]);
   });
 
   it("CONTROL: with the 18th holed in four, P is 68 and won, closed", async () => {

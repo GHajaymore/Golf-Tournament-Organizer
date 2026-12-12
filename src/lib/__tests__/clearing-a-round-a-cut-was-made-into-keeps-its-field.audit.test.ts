@@ -25,6 +25,7 @@ const { sidePotResults } = await import("@/lib/services/expenses");
 const { writeScorecard } = await import("@/lib/services/scorecard-write");
 const { DEFAULT_SETTINGS } = await import("@/lib/tournament-settings");
 const { correctionColumns } = await import("./correction-fixture");
+const { needsTeams } = await import("@/lib/formats");
 
 /** Round 1, best first. Cut to two: the first two go through, nobody level. */
 const TOTALS = [70, 72, 75, 80];
@@ -105,7 +106,9 @@ async function afterARoundRobin(format: string) {
       data: { eventId: t.eventId, stageId: t.r1, groupId: t.flights[0], round: 1, playerAId: t.p[a], playerBId: t.p[b], holes: JSON.stringify(["A", ...new Array(17).fill("H")]) },
     });
   }
-  expect(await generateNextRound(t.r2)).toEqual({ ok: true });
+  // A cut of players into sides is refused since 12 Dec 2026 (ruling 7): the cards an older one gave out are written here.
+  if (needsTeams(format)) await prisma.scorecard.createMany({ data: [t.p[0], t.p[1]].map((playerId) => ({ eventId: t.eventId, stageId: t.r2, playerId, strokes: BLANK })) });
+  else expect(await generateNextRound(t.r2)).toEqual({ ok: true });
   return t;
 }
 

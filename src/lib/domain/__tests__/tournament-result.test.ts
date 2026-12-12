@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { tournamentResult, resultSummary, type RoundOutcome } from "../tournament-result";
+import { CONCEDED, tournamentResult, resultSummary, type RoundOutcome } from "../tournament-result";
+import { sideThatConceded } from "../match";
 
 /**
  * WHAT HAPPENED TODAY, WHATEVER THEY PLAYED.
@@ -115,6 +116,18 @@ describe("the outing result", () => {
     // result, and a dangling separator would look like a missing value.
     const [line] = tournamentResult([{ kind: "stroke", label: "Beat the pro", winners: [{ name: "Ada" }] }]);
     expect(line.result).toBe("Ada");
+  });
+
+  it("a match somebody gave up says who won and that the other conceded, never a margin", () => {
+    const [line] = tournamentResult([{ kind: "match", label: "Round 1", winner: "Ada", loser: "Ben", margin: CONCEDED }]);
+    expect([line.result, line.settled]).toEqual(["Ada beat Ben, who conceded", true]);
+  });
+
+  it("reads who conceded off the player's id or the side's, and nobody off an id from elsewhere", () => {
+    const m = { playerAId: "ada", playerBId: "ben", teamAId: "", teamBId: "" };
+    expect([sideThatConceded({ ...m, forfeitedBy: "ada" }), sideThatConceded({ ...m, forfeitedBy: "ben" })]).toEqual(["A", "B"]);
+    expect([sideThatConceded({ ...m, forfeitedBy: "" }), sideThatConceded({ ...m, forfeitedBy: null }), sideThatConceded({ ...m, forfeitedBy: "cal" })]).toEqual([null, null, null]);
+    expect(sideThatConceded({ playerAId: "", playerBId: "", teamAId: "t1", teamBId: "t2", forfeitedBy: "t2" })).toBe("B");
   });
 
   it("summarises the day by counting, never by concluding", () => {

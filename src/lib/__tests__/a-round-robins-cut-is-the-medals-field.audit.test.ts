@@ -153,9 +153,14 @@ describe("once the medal's cards are given out, its field is the qualifiers", ()
     expect((await sidePotResults(t.eventId, t.r2)).size, "both in: settled, with p3 and p4 owing nothing").toBe(1);
   });
 
-  it("CONTROL: into a four-ball medal nothing is recorded; its field is its sides", async () => {
+  it("into a four-ball medal the press is refused: players are not cut into sides (ruling 7), and nothing is recorded", async () => {
     const t = await roundRobinThenMedal("Four-Ball");
-    await giveOut(t);
+    expect(await generateNextRound(t.r2)).toEqual({
+      ok: false,
+      error:
+        "Round 2 is played by sides and Round 1 by single players. A cut sends on the players or sides of the round before, so it cannot be made here. Change the format of one of them, or leave Round 2 without a cut.",
+    });
+    expect(await prisma.scorecard.count({ where: { stageId: t.r2 } })).toBe(0);
     expect((await prisma.stage.findUniqueOrThrow({ where: { id: t.r2 } })).cutMadeAt).toBeNull();
     expect(await field(t)).toBeNull();
   });
