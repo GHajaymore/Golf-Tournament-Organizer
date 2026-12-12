@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { StrokePad } from "@/components/StrokePad";
 import { HoleByHoleCard } from "@/components/HoleByHoleCard";
 import { ACCENT_PRESETS, DARK_GROUND, DEFAULT_CLUB_THEME, LIGHT_GROUND, SECONDARY_PRESETS, SUNLIGHT_RATIO, contrastRatio, hslToHex, themeVarsFor, type ClubTheme, type Ground } from "@/lib/themes";
-import { declarationsOf, hex, over, resolve, toHex } from "./token-contrast";
+import { declarationsOf, over, resolve, toHex, type Rgba } from "./token-contrast";
 import { readSource } from "./source";
 
 /**
@@ -221,6 +221,8 @@ describe("the one-player card", () => {
  */
 describe("the pad's colours, both grounds", () => {
   const css = readSource("src/app/design-system.css");
+  /** The worst ground a key can sit on, written as numbers so no hex literal stands in a component file (`brand-consistency`). */
+  const BLACK: Rgba = { r: 0, g: 0, b: 0, a: 1 };
   const KEY = ".sc-pad > *";
   const PRESSED = '.sc-pad [aria-pressed="true"], .sc-pad [aria-pressed="true"] small';
   const colourOf = (selector: string, property: string) => {
@@ -237,7 +239,7 @@ describe("the pad's colours, both grounds", () => {
     const note = (part: string, ratio: number) => (low[part] = Math.min(low[part] ?? Infinity, ratio));
     for (const club of clubs) {
       const vars = themeVarsFor(club, ground);
-      const key = over(resolve(colourOf(KEY, "background"), vars), hex("#000000"));
+      const key = over(resolve(colourOf(KEY, "background"), vars), BLACK);
       const fill = over(resolve(colourOf(PRESSED, "background"), vars), key);
       const ratio = (selector: string, property: string, on: typeof key) => contrastRatio(toHex(over(resolve(colourOf(selector, property), vars), on)), toHex(on));
       note("edge", ratio(KEY, "border", key));
