@@ -290,6 +290,9 @@ async function redrawRefusalOn(db: LockDb, eventId: string, stageId: string): Pr
 /** Said when a redraw cannot get the round's rows because scores are being written to them this instant (B134). */
 export const REDRAW_BUSY_REFUSAL = "Scores are being entered on this round right now. Try the redraw again in a moment.";
 
+/** Said beside the venue list, where nothing is redrawn: the save was refused, so the person tries it again. Words only; the rule is `redrawBusy`. */
+export const VENUE_BUSY_REFUSAL = "Scores are being entered right now, so your venue change was not saved. Try again in a moment.";
+
 /** A lock wait that ran out (55P03), a deadlock (40P01), a transaction that could not start (P2034) or one that timed out (P2028) — told in words. */
 export function redrawBusy(e: unknown): boolean {
   const err = e as { code?: string; message?: string; meta?: { code?: string } } | null;
@@ -301,13 +304,13 @@ export function redrawBusy(e: unknown): boolean {
  * B145: run a staff write that takes `lockEventFirst`; a busy lock (`redrawBusy`) comes back as the refusal in words, said
  * where the press was, instead of a raw error. Anything else is rethrown. The one place the mapping is applied outside the redraws.
  */
-export async function refusedIfBusy<T>(run: () => Promise<T>): Promise<T | { ok: false; error: string }> {
+export async function refusedIfBusy<T>(run: () => Promise<T>, said: string = REDRAW_BUSY_REFUSAL): Promise<T | { ok: false; error: string }> {
   try {
     return await run();
   } catch (e) {
     if (redrawBusy(e)) {
       reportBusy(e);
-      return { ok: false, error: REDRAW_BUSY_REFUSAL };
+      return { ok: false, error: said };
     }
     throw e;
   }
