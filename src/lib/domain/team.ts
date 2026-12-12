@@ -50,7 +50,10 @@ export interface TeamCard {
   grossTotal: number;
   netTotal: number;
   pointsTotal: number;
+  /** Holes with any ball in: the live "thru". */
   played: number;
+  /** Holes in the totals. Below `played` where a hole waits for another ball the side's score is made of. */
+  counted: number;
   /**
    * Gross minus par over the holes played THAT THE CARD HAS A PAR FOR: a hole with no par adds
    * its gross to `grossTotal` and nothing to either side of this subtraction (P44-B1b).
@@ -126,6 +129,14 @@ export function aggregateTeamCard(
    * — every other basis is scored off handicap strokes.
    */
   basis: "gross" | "net" = "net",
+  /**
+   * HOW MANY BALLS A HOLE NEEDS BEFORE IT COUNTS (ruling 3, 12 Dec 2026): `ballsAHoleNeeds`, which every board and card
+   * passes. Where two balls make the side's score, one ball in is not a score, and adding it up alone made a lower
+   * total than anybody returned: a best-two side a ball short at two holes read ten under and led (Rule 23.2b, and the
+   * Committee's count). A hole short of it is begun, adds nothing to any figure, and is null for the countback.
+   * Left out: as many as count, or the whole side where it is smaller.
+   */
+  ballsNeeded = Math.min(Math.max(1, countBest), Math.max(1, members.length)),
 ): TeamCard {
   const holeCount = holesReturnedOver(pars.length, members.map((m) => m.strokes));
   // The ring the strokes are dealt round is the ROUND's, not the index list's: an eighteen-hole
@@ -157,6 +168,7 @@ export function aggregateTeamCard(
   let netTotal = 0;
   let pointsTotal = 0;
   let played = 0;
+  let counted = 0;
   let parPlayed = 0;
   let grossOnPar = 0;
   let parKnown = true;
@@ -197,6 +209,11 @@ export function aggregateTeamCard(
       continue;
     }
     played += 1;
+    if (candidates.length < ballsNeeded) {
+      holes.push({ net: null, gross: null, playerId: "", points: 0 });
+      continue;
+    }
+    counted += 1;
     if (par === null) {
       parKnown = false;
       pointsKnown = false;
@@ -209,13 +226,13 @@ export function aggregateTeamCard(
       netKnown = false;
       // Each figure asks only for what it needs: the GROSS needs the scores, and the par needs the par. Who counted
       // is unknown, so the gross is known only where every ball made the same score (any choice sums alike).
-      const counted = Math.min(candidates.length, Math.max(1, countBest));
+      const balls = Math.min(candidates.length, Math.max(1, countBest));
       if (candidates.every((c) => c.gross === candidates[0].gross)) {
-        const held = candidates[0].gross * counted;
+        const held = candidates[0].gross * balls;
         holes.push({ net: null, gross: held, playerId: "", points: 0 });
         grossTotal += held;
         if (par !== null) {
-          parPlayed += par * counted;
+          parPlayed += par * balls;
           grossOnPar += held;
         }
       } else {
@@ -249,10 +266,9 @@ export function aggregateTeamCard(
      * side with one partner's par in read four under on that hole, a whole
      * par of credit for a score never returned.
      *
-     * Every best-two side is in that state between the first putt on a hole
-     * and the last, and a pick-up leaves it there for good. The test above
-     * could not see it because all four of its partners hole out, which is the
-     * one shape where the two counts agree whatever this line says.
+     * Such a hole is no longer counted at all (`ballsNeeded`, 12 Dec 2026),
+     * except in an event completed before that, whose total still adds it up
+     * and must still be charged the par it was published against.
      *
      * A hole with no par on the card adds nothing to either side of the to-par
      * (`grossOnPar`, `parPlayed`), never a par of nought (P44-B1b).
@@ -263,7 +279,7 @@ export function aggregateTeamCard(
     }
   }
 
-  return { holes, grossTotal, netTotal, pointsTotal, played, toPar: grossOnPar - parPlayed, parKnown, netKnown, pointsKnown, grossKnown };
+  return { holes, grossTotal, netTotal, pointsTotal, played, counted, toPar: grossOnPar - parPlayed, parKnown, netKnown, pointsKnown, grossKnown };
 }
 
 /**
@@ -416,7 +432,7 @@ export function singleBallTeamCard(
     netKnown = true;
   }
 
-  return { holes, grossTotal, netTotal, pointsTotal, played, toPar: grossOnPar - parPlayed, parKnown, netKnown, pointsKnown, grossKnown: true };
+  return { holes, grossTotal, netTotal, pointsTotal, played, counted: played, toPar: grossOnPar - parPlayed, parKnown, netKnown, pointsKnown, grossKnown: true };
 }
 
 /**

@@ -22,7 +22,7 @@ describe("what Today says about a card that is not the player's own", () => {
   });
 
   it("says the card is in once every hole is on it", () => {
-    const note = yourCardNote({ side: { played: 18 }, holes: 18 });
+    const note = yourCardNote({ side: { played: 18, cardIn: true }, holes: 18 });
     expect(note).toMatch(/card is in/i);
     // The defect: this is the state the old sentence was false in.
     expect(note).not.toMatch(/as soon as it/i);
@@ -39,8 +39,17 @@ describe("what Today says about a card that is not the player's own", () => {
     // Nine holes on a nine-hole round is a finished card. Against a hard 18 it
     // would read "thru 9" for ever — the away round on the seeded club is a
     // nine, which is how this case came up.
-    expect(yourCardNote({ side: { played: 9 }, holes: 9 })).toMatch(/card is in/i);
+    expect(yourCardNote({ side: { played: 9, cardIn: true }, holes: 9 })).toMatch(/card is in/i);
     expect(yourCardNote({ side: { played: 9 }, holes: 18 })).toMatch(/thru 9/i);
+  });
+
+  it("says in only when the board says the card is in: through 18 with a ball short at the last is not", () => {
+    // Best two of three, one ball at the 18th: eighteen holes begun, seventeen complete (`sideCardState`).
+    const aBallShort = { side: { played: 18, cardIn: false }, holes: 18 };
+    expect(yourCardNote(aBallShort)).toMatch(/thru 18/i);
+    expect(yourCardShort(aBallShort)).toBe("Your side is thru 18.");
+    // Absent claims nothing.
+    expect(yourCardShort({ side: { played: 18 }, holes: 18 })).toBe("Your side is thru 18.");
   });
 
   it("names the match, not the side, when there is no side", () => {
@@ -76,7 +85,7 @@ describe("what Today says about a card that is not the player's own", () => {
     // so every existing one must keep the sentence it had.
     expect(yourCardNote({ side: null, holes: 18, round: true })).toMatch(/against your opponent/i);
     expect(yourCardNote({ side: null, holes: 18 })).toMatch(/against your opponent/i);
-    expect(yourCardNote({ side: { played: 9 }, holes: 9, round: true })).toMatch(/card is in/i);
+    expect(yourCardNote({ side: { played: 9, cardIn: true }, holes: 9, round: true })).toMatch(/card is in/i);
   });
 });
 
@@ -90,8 +99,8 @@ describe("yourCardShort", () => {
   const cases: Parameters<typeof yourCardShort>[0][] = [
     { side: { played: 0 }, holes: 18 },
     { side: { played: 7 }, holes: 18 },
-    { side: { played: 18 }, holes: 18 },
-    { side: { played: 9 }, holes: 9 },
+    { side: { played: 18, cardIn: true }, holes: 18 },
+    { side: { played: 9, cardIn: true }, holes: 9 },
     { side: null, holes: 18 },
     { side: null, holes: 18, round: true, knockout: true },
   ];
@@ -102,8 +111,8 @@ describe("yourCardShort", () => {
 
   it("carries the progress the note gives", () => {
     expect(yourCardShort({ side: { played: 7 }, holes: 18 })).toBe("Your side is thru 7.");
-    expect(yourCardShort({ side: { played: 18 }, holes: 18 })).toMatch(/card is in/);
-    expect(yourCardShort({ side: { played: 9 }, holes: 9 })).toMatch(/card is in/);
+    expect(yourCardShort({ side: { played: 18, cardIn: true }, holes: 18 })).toMatch(/card is in/);
+    expect(yourCardShort({ side: { played: 9, cardIn: true }, holes: 9 })).toMatch(/card is in/);
     // Nine of eighteen is NOT in — the same line the note draws.
     expect(yourCardShort({ side: { played: 9 }, holes: 18 })).toBe("Your side is thru 9.");
     expect(yourCardShort({ side: { played: 0 }, holes: 18 })).toBe("This card belongs to your side.");

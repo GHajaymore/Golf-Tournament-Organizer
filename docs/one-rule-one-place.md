@@ -86,6 +86,19 @@ handicap readers became one (counted off the diff, not the inventory). The four
   Re-opening the round before does not unrecord it: `cutGaveOutCards` (what a
   clear gives back) and `cutsToMakeAgain` (what Complete waits for) ask the
   same file for a cut RECORDED, closed or not.
+  A cut on a round robin's table into a medal is made by giving out the medal's
+  cards, and since 12 Dec 2026 `generateCutRound` records it in the same column
+  (`recordTableCut`, `services/cut-record.ts`; `forgetTableCutsFrom` takes it
+  back when the round robin is drawn afresh or cleared whole), so its qualifiers
+  are the medal's field for every reader too. Nobody closes a round robin to make
+  its cut, so for that kind the round before need not be closed. The function is
+  handed the event's stages and asks `cutFeederOf` which round it was taken out
+  of; the events list and the round-code door, which had their own answer and
+  none, ask it as well. A cut made AGAIN holds the place of a player who has
+  since left (`madeTheCutAndLeft`), and whether a made cut still fits the scores
+  is `cutOutOfStep` (said by `cutNowOf`).
+  `a-round-robins-cut-is-the-medals-field.audit.test.ts`,
+  `a-cut-made-again-keeps-its-places.audit.test.ts`.
   Four readers inferred it from "the round holds a card" and part of them from
   "the round before is closed": the player app, the dashboard's field size, the
   missed-cut list, the no-card list and the shared costs' field now ask the one
@@ -427,6 +440,9 @@ day and will drift: search for the expression.
 - Ranking: ~12 orderings, 4 numbering routines, no shared comparator. Individual stroke: tournament.ts:2271-2362 inline comparator + rank pass (twin `rankByCountback` has no callers but its test). Modified Stableford points-standings.ts:254 inline. Team teams.ts:555 (no countback). Prize pickers prizes/page.tsx:99-105 inline sort on raw gross/net, no countback. TWO exported functions both named `compareOnBasis` (stroke-countback.ts:256 relative to par; week-basis.ts:179 raw). Place numbers come from components via `placesByValue` with each caller's own rule.
   **Done for the stroke board and the prize pickers** (2026-10-14): the board's sort and rank pass take the basis (`orderOn`), and the pickers ask it for gross and for net (`strokeStandingsOn`), so a tie for Best gross in a net medal goes to countback on the gross cards rather than to T1 (`a-gross-prize-tie-goes-to-countback.audit.test.ts`). **And the team boards and Modified Stableford** (2026-10-14): six readers numbered team sides on the figure alone, and the team sort broke a net tie on GROSS; the Modified Stableford board broke a points tie on the lower gross while its three readers shared on points. Both now order level rows by countback on their own card and decide the place where the rows are built (`TeamStanding.place`, `ModStablefordRow.place`); every board, sheet, export and Today screen prints it (`a-side-is-placed-by-countback.audit.test.ts`, `a-points-board-is-placed-by-countback.audit.test.ts`, sweep `a-side-is-placed-once.test.ts`). Still their own, on purpose: skins (a tie in skins is shared) and a pairs' season total, neither of which has one card to count back on. **A league's season table was on that list until 2026-10-21, on a false premise**: a stroke or points season DOES have a card to count back on — the board counts back on the last round, as a multi-round competition is decided — and the week sheet was building its own table besides (see layer 7).
   **And a match-play table's ties** (2026-11-07): the players' table (`rankPlayers`) and the league of clubs (`orderClubs`) each applied head-to-head their own way — a pair's own meeting for the shared place, an intransitive sort for the clubs — so a head-to-head cycle was placed in entry order on one and in `Array.sort`'s order on the other. Both now place a level group through `domain/level-places.ts` (the mini-league among only the tied, re-asked of any part still level; a cycle goes on down the chain; still level shares). Worked by hand in every entry order and swept for a second copy (`a-head-to-head-cycle-shares-the-place.test.ts`); the matrix and the cut's audit carry the cycle.
+- **Which rules an event's boards are read by** (Golf Pro ruling 1, 12 Dec 2026): a completed event keeps the places it was published on. ONE date, `BOARD_RULES_FROM`, and ONE question, `boardRulesFor(event)` (`domain/board-rules.ts`), asked of `Event.completedAt` and never of `createdAt`. Each rule below holds its old arithmetic beside the new and takes the answer as a required argument: `roundsOfTheCompetition` (a round rained off is not a round of the competition), `placesOnCountback`, `sideHasNoScore` and `ballsAHoleNeeds` (a side's hole counts with as many balls in as the round counts), `hasAStrokeTotal` (a Stableford card with a pick-up has no gross), `netCountbackMethodOn` (one-ball sides by fractions) and `pairTotals`. Tests: `board-rules.test.ts`, `matrix.test.ts`, `the-board-and-the-cut-say-the-same.audit.test.ts`.
+- **When a cut may be made, and between which rounds** (ruling 7, 12 Dec 2026): `tableCutWaits` (a cut falls on a finished round) and `cutChangesCompetitors` (players into players, sides into sides) in `domain/cut-ready.ts`, asked by the set-up control and by the press. Which round it is taken out of stays `cutFeederOf`'s: a medal before a medal is cut on its cards, never on a round robin's table behind it.
+- **Who conceded a match** (12 Dec 2026): `sideThatConceded(match)` in `domain/match.ts`, asked before the holes are resolved.
 - **A disputed result on the board** (2026-11-04, sprint 2 part B): the final result skipped a disputed card inline
   (`c.status !== "disputed"`) and the live board — console and public — ranked it, so one stroke round named two
   winners (proved on real rows, `a-disputed-result-stays-off-the-board.audit.test.ts`). ONE rule now, `heldFromBoard`

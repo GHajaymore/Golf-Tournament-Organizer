@@ -103,6 +103,8 @@ export interface PlayProps {
    * match and never a side's, so it says that instead of "no match for you".
    */
   sideRound?: string;
+  /** The round the cut was taken out of, when the holder of the code did not make it: they have no card for this one. */
+  missedCutAfter?: string;
   /**
    * The player's own strokes, for a round that is scored from a card rather
    * than played against somebody.

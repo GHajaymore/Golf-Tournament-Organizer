@@ -26,7 +26,7 @@ import { NO_SHEET } from "../../__tests__/field-doors";
 
 type Situation = {
   /** What Round 1..n look like. */
-  rounds: { closed?: boolean; hasResult?: boolean; cutFed?: boolean }[];
+  rounds: { closed?: boolean; hasResult?: boolean; cutFed?: boolean; cutMadeFrom?: string }[];
   status?: string;
   clock?: FieldClock;
 };
@@ -56,9 +56,13 @@ const ROWS: { what: string; s: Situation; want: Want }[] = [
   { what: "Round 1 closed, Round 2 open", s: { rounds: THREE({ hasResult: true, closed: true }, { hasResult: true }) }, want: "remaining" },
   { what: "Round 1 closed, Round 2 closed, Round 3 open", s: { rounds: THREE({ hasResult: true, closed: true }, { hasResult: true, closed: true }, {}) }, want: "remaining" },
   { what: "Round 1 closed, nothing else begun", s: { rounds: THREE({ hasResult: true, closed: true }) }, want: "remaining" },
-  { what: "the cut after Round 1 is made (Round 2 is cut-fed, Round 1 closed)", s: { rounds: THREE({ hasResult: true, closed: true }, { cutFed: true }) }, want: "refuse" },
+  { what: "the cut after Round 1 is made (recorded, Round 1 closed)", s: { rounds: THREE({ hasResult: true, closed: true }, { cutFed: true, cutMadeFrom: "Round 1" }) }, want: "refuse" },
   { what: "every round closed", s: { rounds: THREE({ closed: true, hasResult: true }, { closed: true, hasResult: true }, { closed: true, hasResult: true }) }, want: "refuse" },
   { what: "the event is completed", s: { rounds: THREE({ closed: true, hasResult: true }, { closed: true, hasResult: true }, { closed: true, hasResult: true }), status: "completed" }, want: "refuse" },
+  // One "cut made" for every reader (12 Dec 2026): a cut set after Round 1 closed and not made yet shuts nobody out, and a
+  // cut made on a round robin's table does, though the round robin is never closed to make it.
+  { what: "Round 2 takes a cut, Round 1 closed, and no cut has been made", s: { rounds: THREE({ hasResult: true, closed: true }, { cutFed: true }) }, want: "remaining" },
+  { what: "the cut made on an open round's table", s: { rounds: THREE({ hasResult: true }, { cutFed: true, cutMadeFrom: "Round 1" }) }, want: "refuse" },
   { what: "a cut-fed round whose feeder is still open is not a made cut", s: { rounds: THREE({ hasResult: true }, { cutFed: true }) }, want: "in full" },
   { what: "a single round, open with cards in", s: { rounds: [{ hasResult: true }] }, want: "in full" },
   { what: "a single round, closed", s: { rounds: [{ hasResult: true, closed: true }] }, want: "refuse" },
@@ -92,7 +96,7 @@ describe("a late entrant's placement in stroke play and Stableford, by the rulin
   it("the refusal after a finished round names that round, and the one after the cut names the cut's round", () => {
     const over = fieldChangeAllowed(fieldFactsOf(stroke("stroke", { rounds: THREE({ hasResult: true, closed: true }, {}) }), NO_SHEET), "place-in-flight");
     expect(over.ok ? "" : over.says).toContain("Round 1 is finished");
-    const cut = fieldChangeAllowed(fieldFactsOf(stroke("stroke", { rounds: THREE({ hasResult: true, closed: true }, { cutFed: true }) }), NO_SHEET), "place-in-flight");
+    const cut = fieldChangeAllowed(fieldFactsOf(stroke("stroke", { rounds: THREE({ hasResult: true, closed: true }, { cutFed: true, cutMadeFrom: "Round 1" }) }), NO_SHEET), "place-in-flight");
     expect(cut.ok ? "" : cut.says).toBe("The cut after Round 1 is made. Nobody can be placed now. They stay in the field with no flight.");
   });
 
@@ -100,7 +104,7 @@ describe("a late entrant's placement in stroke play and Stableford, by the rulin
     const field = { scope: "field" as const };
     const late = { ...fieldFactsOf(stroke("stroke", { rounds: THREE({ hasResult: true }), clock: PASSED }), PASSED), correction: field };
     expect(fieldChangeAllowed(late, "place-in-flight").ok).toBe(true);
-    const made = { ...fieldFactsOf(stroke("stroke", { rounds: THREE({ hasResult: true, closed: true }, { cutFed: true }) }), NO_SHEET), correction: field };
+    const made = { ...fieldFactsOf(stroke("stroke", { rounds: THREE({ hasResult: true, closed: true }, { cutFed: true, cutMadeFrom: "Round 1" }) }), NO_SHEET), correction: field };
     expect(fieldChangeAllowed(made, "place-in-flight").ok).toBe(false);
     expect(fieldChangeAllowed(made, "add-to-flight").ok).toBe(false);
     expect(fieldChangeAllowed(made, "place-remaining").ok).toBe(false);
@@ -166,7 +170,7 @@ describe("a late entrant's placement in stroke play and Stableford, by the rulin
       { what: "no sheet, Round 2 has a card, Round 1 never closed", s: { rounds: THREE({ hasResult: true }, { hasResult: true }) }, open: false },
       { what: "sheet published, last tee time passed", s: { rounds: THREE({ hasResult: true }), clock: PASSED }, open: false },
       { what: "sheet published, last tee time not reached", s: { rounds: THREE({ hasResult: true }), clock: { lastTee: PASSED.lastTee, now: { day: "2026-11-29", minutes: 9 * 60 } } }, open: true },
-      { what: "the cut is made (no sheet)", s: { rounds: THREE({ hasResult: true, closed: true }, { cutFed: true }) }, open: false },
+      { what: "the cut is made (no sheet)", s: { rounds: THREE({ hasResult: true, closed: true }, { cutFed: true, cutMadeFrom: "Round 1" }) }, open: false },
     ];
     for (const family of ["stroke", "stableford"] as const) {
       for (const r of rows) {

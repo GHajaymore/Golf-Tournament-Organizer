@@ -38,7 +38,7 @@ describe("a cut made on cards", () => {
   it("STILL, while the round before is open again to correct a card: the cards are the cut's, though the round is open to all", () => {
     const reopened = st("r1", 1);
     expect(into([reopened, r2], "r2")).toBe(true);
-    expect(cutHasBeenMade(r2, reopened), "the field is open until it is closed again").toBe(false);
+    expect(cutHasBeenMade([reopened, r2], "r2"), "the field is open until it is closed again").toBe(false);
   });
 });
 
@@ -59,7 +59,7 @@ describe("a cut to make again: a round re-opened after the cut out of it was mad
   });
 });
 
-describe("a cut taken on a round robin's table: its cards are given out, never stamped", () => {
+describe("a cut taken on a round robin's table: its cards are given out, recorded or not", () => {
   const rr = st("r1", 1, { type: "Round Robin", format: "Match Play" });
   it("into a medal, or a team medal, the round robin beside it or one before that, in any order", () => {
     for (const format of ["Individual Stroke Play", "Four-Ball"]) {

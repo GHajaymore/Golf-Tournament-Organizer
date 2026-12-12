@@ -36,7 +36,7 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { cookies } from "next/headers";
 import { AFTER_DELETE, DELETED_COOKIE, DELETED_LINE_LIFETIME, deletedLine } from "@/lib/domain/deleted-words";
 import { regenerateGroupsAndSchedule, generateCutRound, repairPlayerPairings, scoredMatchCount, roundRobinCutAfter } from "@/lib/services/regroup";
-import { applyStrokeCut, applyCutLeftOwing, applyCutOwedInto, recordStrokeCut, strokeCutField, strokeCutRefusal, strokeCutOutcomeOf, type StrokeCutMade } from "@/lib/services/stroke-cut";
+import { applyStrokeCut, applyCutLeftOwing, applyCutOwedInto, MISSED_THE_CUT_REFUSAL, recordStrokeCut, strokeCutField, strokeCutRefusal, strokeCutOutcomeOf, type StrokeCutMade } from "@/lib/services/stroke-cut";
 import { STAND_IN_MARK, tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
 import { isStandingsOverChoice, standingsOverFor, standingsOverForGap } from "@/lib/domain/standings-over";
 import { keepsASeason, leagueOf, standingsOverRefusal } from "@/lib/domain/league-of";
@@ -121,7 +121,7 @@ import {
   FROZEN_HANDICAP_REFUSAL,
 } from "@/lib/domain/round-handicap";
 import { overridesAfterFormatChange, playingHandicapInRound, sidesOfRound } from "@/lib/round-allowance";
-import { cutGaveOutCards, cutsMadeAfter, hasAnyStroke } from "@/lib/domain/cut-ready";
+import { cutChangesCompetitors, cutGaveOutCards, cutsMadeAfter, hasAnyStroke } from "@/lib/domain/cut-ready";
 import { clearedTally, cutMadeRefusal, finishedRefusal, signedOffRefusal } from "@/lib/domain/clear-scores";
 import { isTournamentShape, isMatch, type TournamentShape } from "@/lib/tournament-shape";
 import { scoringForNewRound, eventAnswerNow, roundsToMoveWith, roundScoring, isScoreKeeping, isEndCheck, entryRefusalFor } from "@/lib/domain/round-scoring";
@@ -140,7 +140,8 @@ import { parseCsv, hasNameColumn, cell, type CsvTable } from "@/lib/csv";
 import { planCsvSignups, readChoices, maskEmail, maskHandicapId, type SignupRowPlan } from "@/lib/domain/csv-signups";
 import { GUEST, MEMBER, CODES_TURNED_ON, isGuest, readStanding, type EntryStanding, type StandingCheck } from "@/lib/domain/entry-standing";
 import { cloneSingleMatchRule, parseSingleMatchRule, singleMatchRuleRefusal } from "@/lib/domain/single-match";
-import { singleMatchFor } from "@/lib/services/single-match";
+import { singleMatchFor, type SingleMatchView } from "@/lib/services/single-match";
+import { matchHasBegun } from "@/lib/domain/single-match";
 import { resolveThirdPlace, THIRD_PLACE_LABEL } from "@/lib/domain/third-place";
 import { looksLikePhone } from "@/lib/domain/registration-intake";
 import {
@@ -251,6 +252,7 @@ import { ensureRoundCodes, codesOnForAnEntryWithoutEmail } from "@/lib/services/
 import { isSupportedLocale, formatDayRange, resolveLocale } from "@/lib/domain/locale";
 import { isCurrencyCode } from "@/lib/domain/money-format";
 import { resultsTheRepairDiscards } from "@/lib/services/regroup";
+import { forgetTableCutsFrom } from "@/lib/services/cut-record";
 import { cardOnOtherTeesWords, PLACEMENT_WOULD_DISCARD, placementChangesTee, type FieldChange } from "@/lib/domain/field-change";
 import { teeForPlay } from "@/lib/services/handicaps";
 import { ladiesTeeFor, ladiesTeeOn } from "@/lib/domain/handicap";
@@ -521,7 +523,7 @@ async function assertMayKeepCard(
    */
   const field = await strokeCutField(eventId, stageId);
   if (field && !field.has(playerId)) {
-    throw new Error("Only the players who made the cut have a card for this round.");
+    throw new Error(MISSED_THE_CUT_REFUSAL);
   }
   await assertRoundOpen(eventId, stageId);
   // A round the organizer keeps from paper cards takes nothing from a player.
@@ -2547,6 +2549,9 @@ export async function setStageCut(stageId: string, enabled: boolean, mode: strin
           await lockEventFirst(tx, eventId);
           const completed = await refuseIfCompleted(eventId, "rounds", "change the cut", tx);
           if (completed) return completed;
+          const rounds = enabled ? await tx.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, format: true } }) : [];
+          const mixed = cutChangesCompetitors(rounds, stageId);
+          if (mixed) return { ok: false as const, error: mixed };
           await tx.stage.updateMany({
             where: { id: stageId, eventId },
             data: {
@@ -8493,6 +8498,8 @@ export async function clearRoundScores(
           tally.kept = await tx.leaguePlayoffHole.count({ where: { eventId, stageId, overrode: true } });
           // And every side starts the round again (A062): nobody has played it. Last, inside the transaction.
           await sideStartsAgain(tx, { eventId, stageId });
+          // A cut taken on this round robin's table was taken on results that are gone: the medal after it waits for its cards again.
+          await forgetTableCutsFrom(tx, eventId, [stageId]);
         } else if (cards.count + sideCards.count > 0) {
           // Only for the whole round do the freeze and the starts go: clearing chosen
           // players leaves the rest standing, and the round they were scored against
@@ -8900,15 +8907,24 @@ export async function setSingleMatchRule(
  * Refuses when the rule cannot be satisfied yet, passing the domain's own
  * explanation back, and refuses to create a second match for a stage that
  * already has one.
+ *
+ * `redraw` must be exactly `true` (a `"use server"` export takes whatever it is
+ * sent): the same match, given the two players the rule gives NOW. Only while
+ * nothing is recorded on it and the rule gives two other players
+ * (`drawnMatch`): the qualifying round was reopened and a card corrected, or one
+ * of the two withdrew. The row is kept, so its tee time and its place stay.
  */
-export async function createSingleMatch(stageId: string): Promise<{ ok: boolean; error?: string }> {
+export async function createSingleMatch(stageId: string, redraw = false): Promise<{ ok: boolean; error?: string }> {
   const eventId = await requireStaffEvent();
+  const finished = await refuseScoreWriteIfCompleted(eventId, "draw this match");
+  if (finished) return { ok: false, error: finished };
   // Not behind the lock: the match is made once the rule resolves, which is
   // during the event. Additive and refuses a second one below (2026-09-27).
   // Choosing the RULE stays setup — `setSingleMatchRule` keeps its lock.
 
   const view = await singleMatchFor(eventId, stageId);
   if (!view) return { ok: false, error: "That round isn't in this tournament." };
+  if (view.matchId && redraw === true) return redrawSingleMatch(eventId, view);
   if (view.matchId) return { ok: false, error: "This round already has its match." };
   if (!view.resolution.pairing) return { ok: false, error: view.resolution.problem };
 
@@ -8940,6 +8956,47 @@ export async function createSingleMatch(stageId: string): Promise<{ ok: boolean;
     data: { eventId, stageId, groupId, round: 1, playerAId, playerBId, holes: emptyHoles },
   });
   await logAudit(eventId, "single-match", `Created the match for this round: ${view.aName} v ${view.bName}`);
+  await refresh();
+  return { ok: true };
+}
+
+/**
+ * Give the match already made the two players the rule gives now (`createSingleMatch` with `redraw`, the one caller).
+ *
+ * Asked again under the event's lock, with the match row held: a first hole, a card or a walkover recorded while this
+ * waited makes it somebody's match, and it stands (Rule 20.2e(2)).
+ */
+async function redrawSingleMatch(eventId: string, view: SingleMatchView): Promise<{ ok: boolean; error?: string }> {
+  const pair = view.resolution.pairing;
+  const matchId = view.matchId;
+  if (!matchId || !pair || view.drawn?.state !== "redraw") {
+    return { ok: false, error: view.drawn?.notice ?? "This match is already between the two players the rule gives." };
+  }
+  const done = await refusedIfBusy(
+    () =>
+      prisma.$transaction(
+        async (tx): Promise<{ ok: boolean; error?: string }> => {
+          await lockEventFirst(tx, eventId);
+          await tx.$queryRaw`SELECT id FROM "Match" WHERE id = ${matchId} FOR UPDATE`;
+          const match = await tx.match.findFirst({
+            where: { id: matchId, eventId },
+            select: { holes: true, forfeitedBy: true, scoreStatus: true, matchScorecards: { select: { strokes: true } } },
+          });
+          if (!match) return { ok: false, error: "That match isn't in this tournament." };
+          if (matchHasBegun(match, match.matchScorecards)) {
+            return { ok: false, error: "This match has begun, so it stands and is not drawn again." };
+          }
+          // Blank cards only, by the check above: each was opened for a player who may no longer be in the match.
+          await tx.matchScorecard.deleteMany({ where: { matchId } });
+          await tx.match.updateMany({ where: { id: matchId, eventId }, data: { playerAId: pair.playerAId, playerBId: pair.playerBId } });
+          return { ok: true };
+        },
+        { maxWait: 5_000, timeout: 15_000 },
+      ),
+    EVENT_BUSY_REFUSAL,
+  );
+  if (!done.ok) return done;
+  await logAudit(eventId, "single-match", `Drew this round's match again: ${view.aName} v ${view.bName} (it was ${view.drawn.made})`, { matchId });
   await refresh();
   return { ok: true };
 }

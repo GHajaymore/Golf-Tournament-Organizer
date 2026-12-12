@@ -9,8 +9,11 @@ import { storedPickUpMarks } from "../domain/pick-up-mark";
 import type { HoleResult } from "../domain/types";
 import { holesPlayed } from "../domain/handicap";
 import { countbackCompare } from "../domain/stroke-countback";
+import { placesOnCountback } from "../domain/round-competition";
+import { boardRulesFor } from "../domain/board-rules";
 import { strokeHandicapResolver } from "./tournament";
 import { roundHandicapRows } from "./round-handicap";
+import { sideNamesOf } from "./side-names";
 import { roundCourseHandicaps, flightTeeByPlayer, FIELD_PLAYER, TEE_CARD } from "./handicaps";
 import { cardsOnBoard, onBoard } from "../domain/board-hold";
 
@@ -189,11 +192,15 @@ export async function nassauBoard(eventId: string, stageId: string): Promise<Nas
     prisma.player.findMany({ where: { eventId }, select: { id: true, name: true } }),
   ]);
   const nameById = new Map(players.map((p) => [p.id, p.name]));
+  // A four-ball or foursomes match is kept for its SIDES and names no player.
+  const sideById = await sideNamesOf(eventId, matches.flatMap((m) => [m.teamAId, m.teamBId]));
+  const named = (playerId: string, teamId: string) =>
+    nameById.get(playerId) ?? sideById.get(teamId) ?? "—";
 
   return matches.map((m) => ({
     matchId: m.id,
-    aName: nameById.get(m.playerAId) ?? "—",
-    bName: nameById.get(m.playerBId) ?? "—",
+    aName: named(m.playerAId, m.teamAId),
+    bName: named(m.playerBId, m.teamBId),
     // A match in dispute is held, as on every board (`onBoard`).
     outcome: playNassau(parse(onBoard(m).holes) as HoleResult[]),
   }));
@@ -226,7 +233,7 @@ export async function modifiedStablefordBoard(
   pars: number[],
   strokeIndex: number[],
 ): Promise<ModStablefordRow[]> {
-  const [cards, players, playsOff, stageRow, eventRow] = await Promise.all([
+  const [cards, players, playsOff, stageRow, event] = await Promise.all([
     prisma.scorecard.findMany({ where: { eventId, stageId } }),
     prisma.player.findMany({
       where: { eventId, status: "confirmed" },
@@ -235,10 +242,10 @@ export async function modifiedStablefordBoard(
     }),
     playingHandicapFor(eventId, stageId),
     prisma.stage.findUnique({ where: { id: stageId }, select: { closedAt: true } }),
-    prisma.event.findUnique({ where: { id: eventId }, select: { status: true } }),
+    prisma.event.findUnique({ where: { id: eventId }, select: { status: true, completedAt: true } }),
   ]);
   // A closed round: no more holes are coming, so a blank is a hole not holed out (`blankHolePoints`).
-  const closed = !!stageRow && !!eventRow && skinsRoundClosed(stageRow, eventRow);
+  const closed = !!stageRow && !!event && skinsRoundClosed(stageRow, event);
   // A card held in dispute scores nothing here (`cardsOnBoard`, domain/board-hold.ts).
   const byPlayer = new Map(
     cardsOnBoard(cards).map((c) => [c.playerId, { strokes: parse(c.strokes), marks: storedPickUpMarks(c.pickUpMarks, pars.length) }]),
@@ -296,17 +303,18 @@ export async function modifiedStablefordBoard(
   // leaderboard breaks a Stableford tie — never to the lower gross.
   type Row = (typeof rows)[number];
   const countback = (a: Row, b: Row) =>
-    countbackCompare({ playerId: a.playerId, total: 0, holes: a.holePoints }, { playerId: b.playerId, total: 0, holes: b.holePoints }, pars.length, true);
+    countbackCompare({ playerId: a.playerId, total: 0, holes: a.holePoints }, { playerId: b.playerId, total: 0, holes: b.holePoints }, pars.length, "points, cards open"); // Modified: the board's own reading (`countbackOnBoard`)
   const sorted = rows.sort((a, b) => {
     if (a.played === 0 !== (b.played === 0)) return a.played === 0 ? 1 : -1;
-    return b.points - a.points || countback(a, b) || a.name.localeCompare(b.name);
+    return b.points - a.points || a.name.localeCompare(b.name);
   });
-  const places: (number | null)[] = [];
-  sorted.forEach((r, i) => {
-    if (r.played === 0) return places.push(null);
-    const prev = i > 0 ? sorted[i - 1] : null;
-    const level = prev !== null && prev.played > 0 && prev.points === r.points && countback(prev, r) === 0;
-    places.push(level ? places[i - 1] : i + 1);
-  });
-  return sorted.map(({ holePoints: _holePoints, ...r }, i) => ({ ...r, place: places[i] }));
+  return [
+    ...placesOnCountback(
+      sorted.filter((r) => r.played > 0),
+      (a, b) => a.points === b.points,
+      countback,
+      event ? boardRulesFor(event) : "corrected",
+    ),
+    ...sorted.filter((r) => r.played === 0).map((row) => ({ row, place: null })),
+  ].map(({ row: { holePoints: _holePoints, ...r }, place }) => ({ ...r, place }));
 }

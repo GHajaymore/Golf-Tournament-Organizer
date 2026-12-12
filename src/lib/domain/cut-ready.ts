@@ -1,4 +1,5 @@
 import { generatesPairings, isIndividualStrokeRound, isPlayingRound, seededFromQualifiers } from "../stage-types";
+import { needsTeams } from "../formats";
 import type { CutRule, CutLineKind } from "./cut";
 import { roundLabel } from "./round-label";
 
@@ -46,41 +47,62 @@ export function cutTieRuleOf(v: string | null | undefined): CutTieRule {
  * made. The dashboard then counted a cut with one survivor, and the money
  * waited for that one card (`a-cut-is-made-once-for-every-reader.audit.test.ts`).
  *
- * `feeder` is the playing round before this one, or undefined for the first.
+ * A CUT TAKEN ON A ROUND ROBIN'S TABLE INTO A MEDAL IS MADE BY GIVING OUT ITS CARDS (12 Dec 2026). `generateCutRound` gave
+ * each qualifier a card and recorded nothing, so the round was nobody's field: a player the cut left out could still open
+ * a card, the tee sheet drew all sixteen, and the pots waited on cards nobody owed. The Terms of the Competition say who
+ * qualifies and how many (Committee Procedures, 5A), and a stroke play competition is among the players in it (Rule 3.3), so
+ * the qualifiers are the medal's field. It is recorded in the same `cutMadeAt` and read here. It waits for the round robin
+ * to be finished (`tableCutWaits`); opening that round again to correct a result does not undo it, and drawing the round
+ * robin afresh does (`forgetTableCutsFrom`).
+ *
+ * Handed the event's stages, any order: which round the cut is taken out of is `cutFeederOf`'s to say, never the caller's.
  */
-export function cutHasBeenMade(
-  round: { cutEnabled: boolean; cutMadeAt: Date | null; type: string; format: string },
-  feeder: { closedAt: Date | null; type: string; format: string } | undefined,
-): boolean {
-  return cardCutRecorded(round, feeder) && !!feeder?.closedAt;
-}
-
-/**
- * WHETHER A CUT ON CARDS INTO THIS ROUND HAS EVER BEEN RECORDED, whatever the round before it is doing today: the part of
- * `cutHasBeenMade` that re-opening that round does not undo. The cards the cut gave out are still the cut's.
- */
-function cardCutRecorded(round: Parameters<typeof cutHasBeenMade>[0], feeder: Parameters<typeof cutHasBeenMade>[1]): boolean {
-  if (!round.cutEnabled || !round.cutMadeAt || !feeder) return false;
-  return isIndividualStrokeRound(feeder) && isIndividualStrokeRound(round);
+export function cutHasBeenMade(stages: ReadonlyArray<CutStage>, roundId: string): boolean {
+  const cut = recordedCuts(stages).find(({ round }) => round.id === roundId);
+  return !!cut && (cut.kind === "table" || !!cut.feeder.closedAt);
 }
 
 type CutStage = { id: string; position: number; type: string; format: string; cutEnabled: boolean; cutMadeAt: Date | null; closedAt: Date | null };
 
-/** The playing rounds in order, each with the one before it: who feeds whom. */
-function fedRounds(stages: ReadonlyArray<CutStage>): { round: CutStage; feeder: CutStage }[] {
-  const rounds = stages.filter((s) => isPlayingRound(s.type)).sort((a, b) => a.position - b.position);
-  return rounds.slice(1).map((round, i) => ({ round, feeder: rounds[i] }));
+const inPlayingOrder = <S extends { position: number }>(stages: ReadonlyArray<S>): S[] => [...stages].sort((a, b) => a.position - b.position);
+
+/**
+ * EVERY CUT THAT HAS BEEN RECORDED, whatever the round before it is doing today: the part of `cutHasBeenMade` that
+ * re-opening that round does not undo. The cards the cut gave out are still the cut's.
+ */
+function recordedCuts(stages: ReadonlyArray<CutStage>): { round: CutStage; feeder: CutStage; kind: CutLineKind }[] {
+  const all = inPlayingOrder(stages);
+  return all.flatMap((round) => {
+    if (!round.cutEnabled || !round.cutMadeAt) return [];
+    const line = cutFeederOf(all, round.id);
+    if (!line || (line.kind === "table" && !tableCutGivesCards(all, round.id))) return [];
+    return [{ round, ...line }];
+  });
 }
 
 /**
- * THE ROUNDS A CUT HAS ALREADY BEEN MADE OUT OF — each playing round whose next
- * playing round's cut `cutHasBeenMade` (the one answer), by id. The rounds rule
- * (J12, PR 7b) refuses a change to how such a round is priced: the field of the
- * next round was decided on these figures (`domain/round-change.ts`). The
- * playing rounds in order, as the board and `strokeCutField` take them.
+ * A CUT ON A ROUND ROBIN'S TABLE THAT IS MADE BY GIVING OUT THE ROUND'S CARDS: into a round of individual stroke cards,
+ * whose field is then who holds one. A round that draws pairings keeps its field in its matches, and a side's round in
+ * its sides, so neither is one. What `generateCutRound` records and `cutHasBeenMade` reads.
+ */
+export function tableCutGivesCards<R extends { id: string; type: string; format: string; cutEnabled: boolean }>(
+  /** In position order, as `cutFeederOf` takes them. */
+  stages: readonly R[],
+  roundId: string,
+): boolean {
+  const round = stages.find((s) => s.id === roundId);
+  if (!round?.cutEnabled || generatesPairings(round.type) || !isIndividualStrokeRound(round)) return false;
+  return cutFeederOf(stages, roundId)?.kind === "table";
+}
+
+/**
+ * THE ROUNDS A CUT HAS ALREADY BEEN MADE OUT OF ON THEIR CARDS, by id. The rounds rule (J12, PR 7b) refuses a change to how
+ * such a round is priced: the field of the next round was decided on these figures (`domain/round-change.ts`), and its way
+ * out is unmarking the round finished. A round robin is not closed to make its cut, so that way out is not its own: after
+ * a change there the cut card says who would go through now (`cutNowOf`).
  */
 export function cutsMadeAfter(stages: ReadonlyArray<CutStage>): Set<string> {
-  return new Set(fedRounds(stages).filter(({ round, feeder }) => cutHasBeenMade(round, feeder)).map(({ feeder }) => feeder.id));
+  return new Set(recordedCuts(stages).filter((c) => c.kind === "card" && cutHasBeenMade(stages, c.round.id)).map((c) => c.feeder.id));
 }
 
 /**
@@ -90,7 +112,7 @@ export function cutsMadeAfter(stages: ReadonlyArray<CutStage>): Set<string> {
  * open rounds and makes no cut: it would close them over the old one.
  */
 export function cutsToMakeAgain(stages: ReadonlyArray<CutStage>): Set<string> {
-  return new Set(fedRounds(stages).filter(({ round, feeder }) => cardCutRecorded(round, feeder) && !feeder.closedAt).map(({ feeder }) => feeder.id));
+  return new Set(recordedCuts(stages).filter((c) => c.kind === "card" && !c.feeder.closedAt).map((c) => c.feeder.id));
 }
 
 /**
@@ -104,10 +126,85 @@ export function cutsToMakeAgain(stages: ReadonlyArray<CutStage>): Set<string> {
  * blank card off anybody the corrected cut leaves out, so a card given back while it is open costs nothing.
  */
 export function cutGaveOutCards(stages: ReadonlyArray<CutStage>, roundId: string): boolean {
-  if (fedRounds(stages).some(({ round, feeder }) => round.id === roundId && cardCutRecorded(round, feeder))) return true;
+  if (recordedCuts(stages).some(({ round }) => round.id === roundId)) return true;
   const round = stages.find((s) => s.id === roundId);
   if (!round?.cutEnabled || generatesPairings(round.type) || seededFromQualifiers(round.type)) return false;
-  return cutFeederOf([...stages].sort((a, b) => a.position - b.position), roundId)?.kind === "table";
+  return cutFeederOf(inPlayingOrder(stages), roundId)?.kind === "table";
+}
+
+/**
+ * WHY A CUT INTO `roundId` CANNOT BE SET, OR MADE, BETWEEN THESE TWO ROUNDS, in words, or null (ruling 7, 12 Dec 2026).
+ * A cut is made on the competitors of the round before (Terms of the Competition): players into players, sides into sides.
+ * Out of a round robin of players into a four-ball medal, one of a pair can be through and the other not, and nothing in
+ * the Rules says which side then plays. The set-up control asks it beside the cut, and so does the press that makes one.
+ */
+export function cutChangesCompetitors<R extends { id: string; type: string; format: string }>(
+  /** In position order, as `cutFeederOf` takes them. */
+  stages: readonly R[],
+  roundId: string,
+): string | null {
+  const rounds = stages.filter((s) => isPlayingRound(s.type));
+  const i = rounds.findIndex((s) => s.id === roundId);
+  const round = rounds[i];
+  if (!round || i === 0 || seededFromQualifiers(round.type)) return null;
+  const feeder = cutFeederOf(rounds, roundId)?.feeder ?? rounds[i - 1];
+  if (needsTeams(feeder.format) === needsTeams(round.format)) return null;
+  const [from, into] = [roundLabel(rounds, feeder.id), roundLabel(rounds, round.id)];
+  const sides = needsTeams(round.format);
+  return (
+    `${into} is played by ${sides ? "sides" : "single players"} and ${from} by ${sides ? "single players" : "sides"}. ` +
+    `A cut sends on the players or sides of the round before, so it cannot be made here. Change the format of one of them, or leave ${into} without a cut.`
+  );
+}
+
+/**
+ * WHY A ROUND ROBIN'S CUT WAITS, or null: A CUT FALLS ON A FINISHED ROUND (ruling 7, 12 Dec 2026). With matches still to
+ * play, the table the field is decided on can still move. Finished is every match over, or the committee marking the
+ * round finished, which is how it says the rest will not be played.
+ */
+export function tableCutWaits(
+  feeder: { label: string; closed: boolean; toPlay: number },
+  next: { label: string; drawsPairings: boolean },
+): string | null {
+  if (feeder.closed || feeder.toPlay === 0) return null;
+  const left = feeder.toPlay === 1 ? "1 match" : `${feeder.toPlay} matches`;
+  return (
+    `${feeder.label} has ${left} still to play, and the cut is made on a finished round. ` +
+    `Enter ${feeder.toPlay === 1 ? "its result" : "their results"}, or mark ${feeder.label} finished on Score entry, then ${next.drawsPairings ? `draw ${next.label}` : `give out ${next.label}'s cards`}.`
+  );
+}
+
+/** Who a cut already made would change if it were made again now, by player id. */
+export interface CutOutOfStep {
+  /** Through on the scores as they stand, and holding no card for the round. */
+  comeIn: string[];
+  /** Holding a blank card for the round, and not through on the scores as they stand. */
+  goOut: string[];
+  /** Not through, but with a hole already played in the round: their card stays, as `applyStrokeCut` leaves it. */
+  stay: string[];
+  /** Level for the last place, waiting on the committee: neither in nor out until it is settled. */
+  level: string[];
+}
+
+/**
+ * WHETHER A CUT ALREADY MADE STILL FITS THE SCORES (hunt H3, F7): who goes through now, against who holds a card for the
+ * round. Null when making it again would change nobody. A player who has played a hole in the round and is no longer
+ * through is told, but is not by themselves a reason to make it again, since that would not move them.
+ */
+export function cutOutOfStep(
+  now: { through: ReadonlySet<string>; undecided: ReadonlyArray<{ playerIds: readonly string[] }> },
+  cards: ReadonlyArray<{ playerId: string; strokes: string }>,
+): CutOutOfStep | null {
+  const holding = new Set(cards.map((c) => c.playerId));
+  const level = now.undecided.flatMap((t) => [...t.playerIds]);
+  const out = cards.filter((c) => !now.through.has(c.playerId) && !level.includes(c.playerId));
+  const step = {
+    comeIn: [...now.through].filter((id) => !holding.has(id)),
+    goOut: out.filter((c) => !hasAnyStroke(c.strokes)).map((c) => c.playerId),
+    stay: out.filter((c) => hasAnyStroke(c.strokes)).map((c) => c.playerId),
+    level,
+  };
+  return step.comeIn.length + step.goOut.length + step.level.length > 0 ? step : null;
 }
 
 /**

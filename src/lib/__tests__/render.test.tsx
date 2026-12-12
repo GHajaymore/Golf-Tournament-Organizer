@@ -1347,6 +1347,17 @@ describe("rounds and format", () => {
     expect(nine).toContain("on the card — the better last six, then the last three and the last hole; anybody");
   });
 
+  it("words a later round of a chain the way the board breaks it: the better last round first, then its last nine", () => {
+    // 9 Dec 2026 (#1653): a board summing several rounds compares the last round's score before its last 9, 6, 3, 1.
+    const sr = { format: "Stroke Play", type: "Stroke Play Round", holes: 18 } as const;
+    const html = render(<StagesClient {...base} chainsRounds stages={[stage({ ...sr }), stage({ ...sr, id: "r2", position: 2, carryAsked: true })]} />);
+    expect(html).toContain(
+      "countback on the last round&#x27;s card — the better round, then its last nine, the last six, the last three and the last hole; anybody still level shares the place",
+    );
+    // Round 1 is still its own round's ladder.
+    expect(html).toContain("countback on the card — the better last nine, then the last six, the last three and the last hole");
+  });
+
   it("shows the venue picker only when the tournament has several courses", () => {
     const one = render(<StagesClient {...base} stages={[stage()]} venues={[{ id: "c1", name: "Bushwood" }]} />);
     const two = render(
@@ -1425,7 +1436,7 @@ describe("rounds and format", () => {
             sm1: {
               stageId: "sm1", rule: null, ruleLabel: "No pairing set",
               resolution: { pairing: null, problem: "This round has no pairing rule set — choose who plays it." },
-              aName: "", bName: "", matchId: null, canCreate: false, stale: false,
+              aName: "", bName: "", matchId: null, canCreate: false, drawn: null,
               rounds: [], players: [],
             },
           }} />,
@@ -5718,7 +5729,7 @@ describe("the two controls built after the audit", () => {
         aName=""
         bName=""
         matchId={null}
-        stale={false}
+        drawn={null}
         rounds={rounds}
         players={players}
       />,
@@ -5747,7 +5758,7 @@ describe("the two controls built after the audit", () => {
         aName="Rita Ahuja"
         bName="Tom Brooks"
         matchId={null}
-        stale={false}
+        drawn={null}
         rounds={rounds}
         players={players}
       />,
@@ -5767,13 +5778,45 @@ describe("the two controls built after the audit", () => {
         aName="Rita Ahuja"
         bName="Tom Brooks"
         matchId={null}
-        stale={false}
+        drawn={null}
         rounds={rounds}
         players={players}
       />,
     );
     expect(html).toContain("Rita Ahuja");
     expect(html).toContain("Tom Brooks");
+  });
+
+  it("offers to draw a made match again only when the rule gives two others and nothing is played", async () => {
+    const { SingleMatchRulePicker } = await import("@/components/SingleMatchRulePicker");
+    const drawn = (state: "redraw" | "unsettled" | "begun" | null) =>
+      render(
+        <SingleMatchRulePicker
+          stageId="s1"
+          rule={{ kind: "seeds", a: 1, b: 2 }}
+          ruleLabel="1st against 2nd"
+          problem=""
+          aName="Rita Ahuja"
+          bName="Tom Brooks"
+          matchId="m1"
+          drawn={state && { state, notice: "What the round says.", made: "Rita Ahuja v Ivo Lund" }}
+          rounds={rounds}
+          players={players}
+        />,
+      );
+    const AGAIN = "Draw this match again";
+    const MADE = "The match is made. Enter its result on Score entry.";
+    expect(drawn(null)).toContain(MADE);
+    expect(drawn(null)).not.toContain(AGAIN);
+    expect(drawn("redraw")).toContain(AGAIN);
+    expect(drawn("redraw")).toContain("What the round says.");
+    expect(drawn("redraw"), "sent to score a match that is about to change").not.toContain(MADE);
+    expect(drawn("unsettled")).toContain("What the round says.");
+    expect(drawn("unsettled")).not.toContain(AGAIN);
+    expect(drawn("unsettled")).not.toContain(MADE);
+    expect(drawn("begun")).toContain(MADE);
+    expect(drawn("begun")).not.toContain(AGAIN);
+    for (const state of ["redraw", "unsettled", "begun", null] as const) expect(drawn(state)).not.toContain("Create this match");
   });
 
   it("renders the single match picker with no rounds and no players to point at", async () => {
@@ -5790,7 +5833,7 @@ describe("the two controls built after the audit", () => {
           aName=""
           bName=""
           matchId={null}
-          stale={false}
+          drawn={null}
           rounds={[]}
           players={[]}
         />,
@@ -7462,7 +7505,7 @@ describe("the single match picker does not invent a rule", () => {
         aName="Tom Halloran"
         bName="Diego Alvarez"
         matchId={null}
-        stale={false}
+        drawn={null}
         rounds={[{ id: "s1", label: "Round 1" }, { id: "s2", label: "Round 2" }, { id: "s3", label: "Round 3" }]}
         players={[{ id: "p1", name: "Tom Halloran" }, { id: "p2", name: "Diego Alvarez" }]}
       />,

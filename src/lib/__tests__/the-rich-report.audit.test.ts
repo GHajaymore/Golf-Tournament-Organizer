@@ -254,7 +254,7 @@ describe("money is reported only once the amount cannot change — at the sink",
       expect(live.lead[0].lines[0].place).toBe("Leading");
     } finally {
       await prisma.scorecard.update({ where: { id: card.id }, data: { strokes: card.strokes } });
-      await prisma.event.update({ where: { id: eventId }, data: { status: "completed" } });
+      await prisma.event.update({ where: { id: eventId }, data: { status: "completed", completedAt: new Date() } });
       await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
       await prisma.sideGame.deleteMany({ where: { id: { in: extra.map((g) => g.id) } } });
     }

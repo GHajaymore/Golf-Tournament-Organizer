@@ -7,9 +7,11 @@ import { committeeSplitInForce, effectiveAllowance, playingHandicapPartsInRound,
 import { holesPlayed } from "../domain/handicap";
 import { hasLeftTheField } from "../domain/left-the-field";
 import { roundHandicapRows } from "./round-handicap";
-import { weekBasis, compareTeamRows, rankedFigureKnown } from "../domain/week-basis";
+import { weekBasis, compareTeamRows, rankedFigureKnown, sideCountbackCard } from "../domain/week-basis";
 import { toParOnBasis } from "../domain/ranked-score";
-import { countbackCompare } from "../domain/stroke-countback";
+import { countbackCompare, countbackOnBoard } from "../domain/stroke-countback";
+import { placesOnCountback } from "../domain/round-competition";
+import { standingsUnit } from "../format-chain";
 import { oneCardPerSide } from "../domain/team-entry";
 import { teamMatchStandings, type TeamMatchStanding } from "../domain/team-match-standings";
 import { isLeaguePointsSystem } from "../domain/league-meeting";
@@ -25,6 +27,8 @@ import {
   type TeamHole,
 } from "../domain/team";
 import { effectiveCountBest, sidesOfRound } from "../round-allowance";
+import { ballsAHoleNeeds, netCountbackMethodOn, sideCardState, sideHasNoScore } from "../domain/side-card";
+import { boardRulesFor } from "../domain/board-rules";
 
 export interface TeamMemberView {
   playerId: string;
@@ -461,10 +465,25 @@ export interface TeamStanding {
   memberPlaying: (number | null)[];
   /** The side's own handicap. A real figure only for a SHARED ball; on a two-ball round nobody plays off it. */
   playingHandicap: number;
+  /** What a net tie is counted back by fractions of, for a side playing one ball (`netCountbackMethodOn`); null reads its net hole by hole. */
+  countbackHandicap?: number | null;
   gross: number;
   net: number;
   points: number;
+  /** Holes BEGUN, any ball holed: the live "thru", and "has this side started". Never "is it done" (`cardIn`). */
   played: number;
+  /** Holes with every ball the side's score is made of (`sideCardState`); below `played` on a best-two round part-way. */
+  complete?: number;
+  /** Holes the side has no score on yet, in no total (`sideCardState`). Said beside the figures (`holesNotCountedWords`). */
+  notCounted?: number[];
+  /** Nothing more is coming on this card (`sideCardState`). `teamStandings` always sets it; absent claims nothing. */
+  cardIn?: boolean;
+  /**
+   * THE SIDE HAS NO SCORE FOR THE ROUND (`sideHasNoScore`, 12 Dec 2026): strokes, no more to come, and a hole it has
+   * no score on (Rule 3.3c; Rule 23.2b). It holds no place and no total, so `grossKnown`, `netKnown` and `parKnown`
+   * are all false with it and every screen prints its dash; a total of seventeen holes is not a score beside eighteen.
+   */
+  noScore?: boolean;
   toPar: number;
   /**
    * WHAT THE CARD COULD NOT SAY (P44-B1b; `TeamCard`). `parKnown`: `toPar` is a true figure on the round's
@@ -549,8 +568,16 @@ export async function teamStandingsWithCards(
     // sink, so none of the eight callers can forget it (`oneCardPerSide`).
     // And the round's TYPE, for the allowance: a four-ball is 85% at stroke
     // play and 90% in a match.
-    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { scoreInput: true, type: true } }),
+    // Its length, and whether the cards are RETURNED (the round closed, or the
+    // tournament completed): for who has a score at all (`sideHasNoScore`) and
+    // for the countback's reading of a blank.
+    prisma.stage.findFirst({
+      where: { id: stageId, eventId },
+      select: { scoreInput: true, type: true, holes: true, closedAt: true, event: { select: { status: true, completedAt: true, createdAt: true } } },
+    }),
   ]);
+  // An event completed before the line keeps the places it was published on (`boardRulesFor`, ruling 1).
+  const rules = stageRow ? boardRulesFor(stageRow.event) : "corrected";
   /**
    * ONE CARD FOR THE SIDE ON A TWO-BALL ROUND (2026-10-10): the committee's
    * choice on a gross four-ball. The card holds the side's counted score per
@@ -568,8 +595,36 @@ export async function teamStandingsWithCards(
     }
   };
 
+  /**
+   * WHO HAS A SCORE FOR THE ROUND, decided here once for every reader (12 Dec 2026). A CLOSED gross scramble put a
+   * side with seventeen holes 1st on 65 while the round line named the 71; a best-two side with one ball at a hole
+   * was added up a ball short and could win. `side-card.ts` holds the rule and its Rules of Golf.
+   */
+  const sideRound = {
+    type: stageRow?.type ?? "",
+    format,
+    scoringBasis: basis,
+    scoreInput: stageRow?.scoreInput,
+    countBest: countBestOverride,
+    holes: stageRow?.holes ?? pars.length,
+  };
+  const stateOf = new Map(
+    teams.map((t) => [
+      t.id,
+      sideCardState(
+        sideRound,
+        t.members.map((m) => ({ playerId: m.playerId, left: m.withdrawn })),
+        cards.filter((c) => c.teamId === t.id).map((c) => ({ playerId: c.playerId, strokes: parse(c.strokes) })),
+      ),
+    ]),
+  );
+  const cardsReturned = stageRow?.closedAt != null || stageRow?.event.status === "completed";
+  const missedARoundPlayed = stageRow?.closedAt != null && [...stateOf.values()].some((s) => s.begun > 0);
+
   const rows = teams.map((t) => {
     const own = cards.filter((c) => c.teamId === t.id);
+    const state = stateOf.get(t.id)!;
+    const roundWithoutAScore = sideHasNoScore(sideRound, state, { cardsReturned, missedARoundPlayed, rules });
     const card =
       f.ball === "single"
         ? singleBallTeamCard(
@@ -598,7 +653,10 @@ export async function teamStandingsWithCards(
               t.allowance,
               countBest,
               basis.trim().toLowerCase() === "gross" ? "gross" : "net",
+              ballsAHoleNeeds(sideRound, t.members.length, rules),
             );
+    // Holes begun and none of them a score for the side yet: its figures are of no holes, not level par.
+    const noScore = roundWithoutAScore || (card.played > 0 && card.counted === 0);
     // The to-par is a true figure on a net basis only if the net was worked on every returned hole.
     const toParKnown = card.parKnown && (basis.trim().toLowerCase() === "gross" || card.netKnown);
     return {
@@ -610,14 +668,19 @@ export async function teamStandingsWithCards(
       // nothing: the board lists the figures of who actually plays.
       memberPlaying: t.members.map((m) => (m.withdrawn ? null : m.playing)),
       playingHandicap: t.playingHandicap,
+      countbackHandicap: stageRow && netCountbackMethodOn(stageRow.event, format) === "fractions" ? t.playingHandicap : null,
       gross: card.grossTotal,
       net: card.netTotal,
       points: card.pointsTotal,
       played: card.played,
-      parKnown: toParKnown,
-      netKnown: card.netKnown,
+      complete: state.complete,
+      cardIn: state.cardIn,
+      notCounted: rules === "corrected" ? state.notCounted : [],
+      noScore: roundWithoutAScore,
+      parKnown: toParKnown && !noScore,
+      netKnown: card.netKnown && !noScore,
       pointsKnown: card.pointsKnown,
-      grossKnown: card.grossKnown,
+      grossKnown: card.grossKnown && !noScore,
       /**
        * THE TO-PAR OF THE FIGURE THIS BOARD IS RANKED ON.
        *
@@ -676,19 +739,25 @@ export async function teamStandingsWithCards(
   const order = weekBasis(basis, format);
   // The side's card on the round's basis, hole by hole, for the countback: a
   // hole nobody holed out on is null, so a card cut short cannot be counted back.
-  const cb = (r: (typeof rows)[number]) => ({
-    playerId: r.teamId,
-    total: 0, // unused: only ever handed to countbackCompare
-    // On the ROUND'S figure: a gross round counts back on the gross, so a card with no stroke index
-    // (whose nets are unknown) is still counted back, and a hole nobody holed out on is null.
-    holes: r.holes.map((h) => (h.gross == null ? null : order === "stableford" ? h.points : order === "gross" ? h.gross : h.net)),
+  const cb = (r: (typeof rows)[number]) => sideCountbackCard(order, r.teamId, r.holes, r.countbackHandicap);
+  // The cards read as every other board reads them (`countbackOnBoard`, 9 Dec 2026, #1653), from the same facts as
+  // the round's winner line and the league night: on a STANDARD Stableford round whose cards are in (the round
+  // closed, or the event completed) a hole nobody on the side holed out is 0 points at every step (Rule 21.1b);
+  // while the round is live the same blank may be a hole not yet played, so it reads open; Modified Stableford
+  // reads open, as its board does. Read open whatever the round, a closed team Stableford tie with a back-nine
+  // blank was shared here and decided on the round line beside it.
+  const cbOn = countbackOnBoard({
+    basis: order,
+    modified: standingsUnit(format, basis) === "modified Stableford points",
+    cardsReturned,
+    rules,
   });
   const countback = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
-    countbackCompare(cb(a), cb(b), pars.length, order === "stableford");
+    countbackCompare(cb(a), cb(b), pars.length, cbOn);
   // A SIDE IS NEVER RANKED ON A PARTIAL FIGURE (P44-B1b): one whose ranked figure cannot be worked (a net
   // round with a returned hole the strokes cannot be placed on, a Stableford round with a hole scoring
   // nothing for want of a par) follows the sides that are known, with no place, rather than topping the
-  // board on fewer holes' strokes.
+  // board on fewer holes' strokes. So does a side with no score for the round (`noScore`), by the same flag.
   const rankedOn = (r: (typeof rows)[number]) => rankedFigureKnown(order, r);
   const sorted = rows.sort((a, b) => {
     // A side with no card yet has nothing to rank, and a gross of zero would
@@ -696,17 +765,14 @@ export async function teamStandingsWithCards(
     if (a.played === 0 !== (b.played === 0)) return a.played === 0 ? 1 : -1;
     if (rankedOn(a) !== rankedOn(b)) return rankedOn(a) ? -1 : 1;
     if (!rankedOn(a)) return a.name.localeCompare(b.name);
-    // Level on the figure: the countback, as the individual board breaks it.
-    return compareTeamRows(order, a, b) || countback(a, b) || a.name.localeCompare(b.name);
+    return compareTeamRows(order, a, b, rules) || a.name.localeCompare(b.name);
   });
-  const places: (number | null)[] = [];
-  sorted.forEach((r, i) => {
-    if (r.played === 0 || !rankedOn(r)) return places.push(null);
-    const prev = i > 0 ? sorted[i - 1] : null;
-    const level = prev !== null && prev.played > 0 && compareTeamRows(order, prev, r) === 0 && countback(prev, r) === 0;
-    places.push(level ? places[i - 1] : i + 1);
-  });
-  return sorted.map((r, i) => ({ ...r, ranked: rankedOn(r), place: places[i] }));
+  // Level on the figure: the countback, placed as the individual board places it.
+  const holdsPlace = (r: (typeof rows)[number]) => r.played > 0 && rankedOn(r);
+  return [
+    ...placesOnCountback(sorted.filter(holdsPlace), (a, b) => compareTeamRows(order, a, b, rules) === 0, countback, rules),
+    ...sorted.filter((r) => !holdsPlace(r)).map((row) => ({ row, place: null })),
+  ].map(({ row, place }) => ({ ...row, ranked: rankedOn(row), place }));
 }
 
 /**

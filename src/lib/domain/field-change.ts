@@ -197,8 +197,8 @@ export interface PlacementRound {
   closed: boolean;
   /** A card or a result is on it (`RoundFacts.hasResult`). */
   hasResult: boolean;
-  /** Its field is the survivors of a cut. */
-  cutFed: boolean;
+  /** The round the cut into this one was made on, once it HAS been made (`RoundFacts.cutMadeFrom`); null until then. */
+  cutMadeFrom: string | null;
 }
 
 /**
@@ -262,7 +262,7 @@ export function fieldFactsOf(f: TournamentFacts, clock: FieldClock): FieldFacts 
     flightsConfirmed: f.flightsConfirmed,
     flights: f.groups,
     knockoutDrawn: knockoutHasResults(f.rounds),
-    rounds: f.rounds.filter((r) => r.playing).map((r) => ({ label: r.label, closed: r.closed, hasResult: r.hasResult, cutFed: r.cutFed })),
+    rounds: f.rounds.filter((r) => r.playing).map((r) => ({ label: r.label, closed: r.closed, hasResult: r.hasResult, cutMadeFrom: r.cutMadeFrom })),
     lastTee: clock.lastTee,
     now: clock.now,
   };
@@ -357,7 +357,7 @@ function closedWords(c: { tee: LastTeeTime } | { card: string } | { window: stri
  * name added while Round 1 is still being played goes out in a later group and counts in full (Committee Procedures,
  * entries are the Committee's terms); the first card in the book closes nothing. What closes the placement:
  *
- *   - a cut is made (a cut-fed round whose feeder is closed): nobody can be placed, and no correction gives a place
+ *   - a cut is made (`cutHasBeenMade`, the app's one answer, on cards or on a round robin's table): nobody can be placed, and no correction gives a place
  *     after the cut;
  *   - a playing round is closed: he has missed it. With a round left (stroke play and Stableford) the way is "Place for the remaining
  *     rounds" (`kind: "remaining"`), a deliberate act with no total for him; with EVERY round closed nobody can be placed.
@@ -389,9 +389,9 @@ function finishedWords(labels: readonly string[]): string {
 export function placementWindow(f: FieldFacts): PlacementWindow {
   if (!PRIZE_DIVISIONS.includes(f.family) || !setupLockedByLaunch(f.status, f.family) || isFinished(f.status)) return { kind: "in-full" };
   const rounds = f.rounds;
-  const made = rounds.findIndex((r, i) => r.cutFed && i > 0 && rounds[i - 1].closed);
-  if (made > 0) {
-    const why = `The cut after ${rounds[made - 1].label} is made.`;
+  const cutAfter = rounds.find((r) => r.cutMadeFrom)?.cutMadeFrom;
+  if (cutAfter) {
+    const why = `The cut after ${cutAfter} is made.`;
     return { kind: "shut", correctable: false, why, says: `${why} Nobody can be placed now. They stay in the field with no flight.` };
   }
   const closed = rounds.filter((r) => r.closed).map((r) => r.label);

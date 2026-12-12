@@ -51,7 +51,7 @@ export function RoundTies({ ctx }: { ctx: RoundCtx }) {
                   {stage.type === "Stroke Play Round" && !isManualFormat(format) && (isIndividualStrokeRound(stage) || entryModeFor(format) === "team") && (
                     <TieRow
                       question={`${entryModeFor(format) === "team" ? "Sides level" : "Level"} on ${chainsRounds && roundNumberOf(allStages, stage.id) > 1 ? "the total" : "the round"}`}
-                      rule={`countback on ${chainsRounds && roundNumberOf(allStages, stage.id) > 1 ? "the last round's" : "the"} card — ${countbackInWords(holes)}; anybody still level shares the place`}
+                      rule={`countback on ${chainsRounds && roundNumberOf(allStages, stage.id) > 1 ? "the last round's" : "the"} card — ${countbackInWords(holes, chainsRounds && roundNumberOf(allStages, stage.id) > 1 ? "several rounds" : "one round")}; anybody still level shares the place`}
                     />
                   )}
                 </div>

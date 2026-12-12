@@ -67,6 +67,8 @@ export interface RoundFacts {
   drawsPairings: boolean;
   /** Its field is the survivors of a cut, so it cannot be drawn during setup. */
   cutFed: boolean;
+  /** Where the cut into it HAS been made (`cutHasBeenMade`, the one answer): the round it was made on, by name. Null until then. */
+  cutMadeFrom: string | null;
   /** Fixtures drawn for this round. */
   matches: number;
   /** Of those, the ones that are OVER — `storedMatchIsOver`, never `matchSettled`. */
@@ -1423,8 +1425,8 @@ export function roundCloseCheck(r: RoundCloseFacts): { refuse: string } | { ask:
   }
   // NOTHING PLAYED: asked, not refused and not accepted silently (Golf Pro ruling, B113). Abandoning a round without
   // replaying it is the Committee's call (Rule 5.7; Committee Procedures, cancelling a round), so the app asks; a round
-  // washed out and then closed takes every place away on a stroke board and settles a knockout's qualifying, so the
-  // question says to keep it open and move its day when play was rained off. A conceded match is a result
+  // washed out and then closed is no round of the competition (`roundsOfTheCompetition`), so the places stand on the
+  // rounds played, and it settles a knockout's qualifying. So the question says to keep it open and move its day when play was rained off. A conceded match is a result
   // (`roundsWithResultsFrom`: a forfeit counts), so it is never asked. Cannot meet the unsigned question below:
   // an unsigned card holds scores, and scores are a result.
   if (!r.played) {

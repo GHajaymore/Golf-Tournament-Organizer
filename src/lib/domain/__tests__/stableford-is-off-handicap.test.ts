@@ -72,6 +72,7 @@ describe("a Stableford round stored 'gross' before this is told the truth", () =
       format, type: "Stroke Play Round", holes: 18, scoringBasis, handicapAllowance: 0, countBest: 0,
       tiebreakers: [], cutAfter: null,
       carryForwardEnabled: false, carryForwardPct: 0, netCountback: "fractions",
+      countbackRounds: "one round",
     }).find((t) => t.label === "Scoring")?.value;
 
   it("reads 'Stableford (net)'", () => {

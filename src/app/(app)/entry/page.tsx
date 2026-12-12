@@ -34,6 +34,8 @@ import { generatesPairings, isHeadToHead, isKnockoutRound, isIndividualStrokeRou
 import { isMatch } from "@/lib/tournament-shape";
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
 import { teamsForStage, effectiveCountBest } from "@/lib/services/teams";
+import { ballsAHoleNeeds } from "@/lib/domain/side-card";
+import { boardRulesFor } from "@/lib/domain/board-rules";
 import { aggregateTeamCard, singleBallTeamCard, matchStrokesPerHole, matchStrokesCount } from "@/lib/domain/team";
 import type { TeamEntryRow } from "@/components/TeamEntryClient";
 import { isNetBasis } from "@/lib/domain/match-entry";
@@ -66,6 +68,8 @@ import { scoreEntryTies, thirdPlaceCard } from "@/lib/domain/knockout-ties";
 import { bracketDraws } from "@/lib/domain/my-tie";
 import { keepingPreview, screensShownFor } from "@/lib/services/screens-shown";
 import { strokeCutField } from "@/lib/services/stroke-cut";
+import { cutNowOf } from "@/lib/services/cut-now";
+import { CutOutOfStepCard } from "@/components/CutOutOfStepCard";
 import { CloseThisRound } from "@/components/entry/CloseThisRound";
 import { CardsReturnedPanel } from "@/components/entry/CardsReturnedPanel";
 import { cardsReturned } from "@/lib/domain/cards-returned";
@@ -700,6 +704,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
               effectiveCountBest(activeStage.format, activeStage.countBest),
               // The same ball the board counts — see `aggregateTeamCard`.
               activeStage.scoringBasis.trim().toLowerCase() === "gross" ? "gross" : "net",
+              // And as many balls in as the board asks before it adds a hole (`ballsAHoleNeeds`).
+              ballsAHoleNeeds(activeStage, t.members.length, boardRulesFor(state.event)),
             );
       rows.push({
         teamId,
@@ -1562,8 +1568,12 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       venueIsHome={!!brand?.homeCourseId && brand.homeCourseId === (soleVenue?.id ?? "")}
     />
   );
+  // A score corrected after the cut, said on the screen it was corrected on (`cutNowOf`): for the round the cut was
+  // taken out of and the round it made.
+  const cutNow = isStaff && !casualRound && state.event.status !== "completed" && state.playRounds.some((r) => !r.closedAt && state.cutMade(r.id)) ? await cutNowOf(session.eventId) : null;
   const entryWithClosing = (
     <>
+      {cutNow && (cutNow.feederId === activeStage?.id || cutNow.nextId === activeStage?.id) && <CutOutOfStepCard cut={cutNow} />}
       {entry}
       {await closingFor(absentByStage[activeStage?.id ?? ""] ?? [])}
       {await cardsReturnedFor(absentByStage[activeStage?.id ?? ""] ?? [])}

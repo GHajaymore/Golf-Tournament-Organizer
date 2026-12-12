@@ -30,6 +30,8 @@
 import { ordinal } from "./figure-working";
 import { cutBlockers, hasAnyStroke, playersWithNoCard } from "./cut-ready";
 import { storedMatchIsOver } from "./match";
+import { heldFromBoard, onBoard } from "./board-hold";
+import { matchStrokeCards, withoutSupersededStrokeCards, type MatchCardRow, type MatchForCards } from "./match-cards";
 
 export type SingleMatchRule =
   | { kind: "seeds"; a: number; b: number }
@@ -190,16 +192,73 @@ export type FeedingRound =
        * are not in it, card or none.
        */
       fieldIds: readonly string[];
-      /** The field's cards in it. */
+      /** The field's cards in it that the standing ranks (`cardRoundFeeding`). */
       cards: ReadonlyArray<{ playerId: string; status: string; strokes: string }>;
+      /**
+       * The players whose card for this round is kept on their MATCH, and every match of theirs in it. The standing
+       * ranks those cards and not the ones typed beside them, so they are what it waits on. Empty for an ordinary medal.
+       */
+      onMatches: { playerIds: readonly string[]; matches: ReadonlyArray<StoredResult> };
     }
   | {
       label: string;
       closed: boolean;
       kind: "matches";
       /** Its matches as stored; a result in dispute already held off (`onBoard`). */
-      matches: ReadonlyArray<{ holes: string; forfeitedBy?: string | null; disputed: boolean }>;
+      matches: ReadonlyArray<StoredResult>;
     };
+
+/** A match as the standing may read it: one in dispute has no result yet (`onBoard`). */
+export interface StoredResult {
+  holes: string;
+  forfeitedBy?: string | null;
+  disputed: boolean;
+}
+
+/** A match row as `FeedingRound` takes it. */
+export function storedResult(m: { holes: string; forfeitedBy?: string; scoreStatus: string }): StoredResult {
+  const { holes, forfeitedBy } = onBoard(m);
+  return { holes, forfeitedBy, disputed: heldFromBoard(m.scoreStatus) };
+}
+
+/**
+ * A CARD ROUND AS THE STANDING READS IT: the same cards, joined by the same two functions.
+ *
+ * A round of matches can keep each player's strokes on the match (`MatchScorecard`), and where a player has one of
+ * those the standing ranks it and drops the card typed at Score entry (`withoutSupersededStrokeCards`). The hold
+ * looked at the typed cards alone: four of them approved let a final go while the standing behind it still ranked two
+ * players on matches nine holes old, and it seated the wrong one (N-SEEDREL). So what the standing ranks is what it
+ * waits for: a player kept on a match is final when every match of theirs in the round is over, whatever has been
+ * typed beside it. Every match, not every match with a card: a round robin owes each player all of them.
+ */
+export function cardRoundFeeding(round: {
+  stageId: string;
+  label: string;
+  closed: boolean;
+  fieldIds: readonly string[];
+  /** The confirmed field: a withdrawn player's card is on the record and nobody's result. */
+  field: ReadonlySet<string>;
+  cards: ReadonlyArray<{ stageId: string; playerId: string; status: string; strokes: string }>;
+  matchCards: MatchCardRow[];
+  matches: ReadonlyArray<MatchForCards & { forfeitedBy?: string; scoreStatus: string }>;
+}): FeedingRound {
+  const drawn = round.matches.filter((m) => m.stageId === round.stageId);
+  const onMatch = matchStrokeCards(round.matchCards, drawn).filter((c) => round.field.has(c.playerId));
+  const typed = round.cards.filter((c) => c.stageId === round.stageId && round.field.has(c.playerId));
+  const kept = new Set(onMatch.map((c) => c.playerId));
+  return {
+    label: round.label,
+    closed: round.closed,
+    kind: "cards",
+    fieldIds: round.fieldIds,
+    cards: withoutSupersededStrokeCards(typed, onMatch),
+    onMatches: {
+      playerIds: [...kept],
+      // A bye is nobody's match to finish.
+      matches: drawn.filter((m) => m.playerAId && m.playerBId && (kept.has(m.playerAId) || kept.has(m.playerBId))).map(storedResult),
+    },
+  };
+}
 
 /**
  * WHY A STANDING IS NOT YET ONE A FINAL MAY BE DRAWN FROM — or "" when it is.
@@ -221,7 +280,8 @@ export type FeedingRound =
  *     (Golf Pro follow-up "no card row", 8 Dec 2026, amending case 5). Read
  *     BESIDE `cutBlockers`, never inside it: a no-show never refuses the cut.
  *   - a MATCH round has every match over (`storedMatchIsOver`), a result in
- *     dispute holding it open.
+ *     dispute holding it open. So has a card round, for the players whose card
+ *     is kept on their match (`cardRoundFeeding`).
  *
  * And a round with no result in it at all is not finished either: count what
  * there should be, not the rows that exist.
@@ -229,12 +289,19 @@ export type FeedingRound =
 export function standingHeldBy(rounds: readonly FeedingRound[], staffApproves: boolean): string {
   for (const round of rounds) {
     if (round.closed) continue;
-    const finish = `The final is drawn from the standings once every ${round.kind === "cards" ? "card" : "match"} in ${round.label} is final, or ${round.label} is marked finished.`;
+    const matches = round.kind === "cards" ? round.onMatches.matches : round.matches;
+    const open = matches.filter((m) => !storedMatchIsOver(m));
+    const every = round.kind === "matches" ? "match" : matches.length > 0 ? "card and match" : "card";
+    const finish = `The final is drawn from the standings once every ${every} in ${round.label} is final, or ${round.label} is marked finished.`;
+    const disputed = open.filter((m) => m.disputed).length;
+    const notOver = `${open.length} ${open.length === 1 ? "match isn't" : "matches aren't"} over yet in ${round.label}${disputed ? ` (${disputed} ${disputed === 1 ? "is" : "are"} disputed)` : ""}.`;
     if (round.kind === "cards") {
       const out = cutBlockers(round.cards, staffApproves);
-      const missing = playersWithNoCard(round.fieldIds, round.cards).length;
-      if (out.total === 0 && missing === 0) {
-        if (round.cards.some((c) => hasAnyStroke(c.strokes))) continue;
+      // A player kept on a match is accounted for by it: their match is asked, not their card.
+      const onMatch = new Set(round.onMatches.playerIds);
+      const missing = playersWithNoCard(round.fieldIds, round.cards).filter((id) => !onMatch.has(id)).length;
+      if (out.total === 0 && missing === 0 && open.length === 0) {
+        if (matches.length > 0 || round.cards.some((c) => hasAnyStroke(c.strokes))) continue;
         return `No cards are in yet for ${round.label}. ${finish}`;
       }
       // Cards still out first, then who has no card: the order the ruling sets.
@@ -247,6 +314,7 @@ export function standingHeldBy(rounds: readonly FeedingRound[], staffApproves: b
         ].filter(Boolean);
         said.push(`${out.total} ${out.total === 1 ? "card is" : "cards are"} still out in ${round.label} (${why.join(", ")}).`);
       }
+      if (open.length > 0) said.push(notOver);
       if (missing > 0) {
         said.push(`${missing} ${missing === 1 ? "player has" : "players have"} no card yet in ${round.label}.`);
         said.push(`Mark ${round.label} finished when everyone is in.`);
@@ -256,10 +324,8 @@ export function standingHeldBy(rounds: readonly FeedingRound[], staffApproves: b
       return said.join(" ");
     }
     if (round.matches.length === 0) return `No matches are drawn yet in ${round.label}. ${finish}`;
-    const open = round.matches.filter((m) => !storedMatchIsOver(m));
     if (open.length === 0) continue;
-    const disputed = open.filter((m) => m.disputed).length;
-    return `${open.length} ${open.length === 1 ? "match isn't" : "matches aren't"} over yet in ${round.label}${disputed ? ` (${disputed} ${disputed === 1 ? "is" : "are"} disputed)` : ""}. ${finish}`;
+    return `${notOver} ${finish}`;
   }
   return "";
 }
@@ -396,6 +462,82 @@ function namesOf(group: readonly SeededPlayer[]): string {
 function tieAtTheLine(places: readonly (readonly SeededPlayer[])[]): string {
   const level = places.map((g) => `${namesOf(g)} share ${ordinal(g[0].place)} place`).join(", and ");
   return `${level}, and nothing on the board separates them. Who plays is the committee's to settle — by a tie rule, a play-off, or by picking the two under “Two players I pick”.`;
+}
+
+/** The match already made for the round, for `drawnMatch`. */
+export interface MadeMatch {
+  playerAId: string;
+  playerBId: string;
+  /** A hole, a card, a concession or a walkover is recorded on it. */
+  begun: boolean;
+}
+
+/**
+ * - `redraw`: the rule now gives two other players and nothing has been played: the committee may draw it again.
+ * - `unsettled`: the rule gives nobody just now (the round before was reopened, or a tie needs settling).
+ * - `begun`: the rule gives two other players, and the match has begun: it stands.
+ */
+export type DrawnMatchState = "redraw" | "unsettled" | "begun";
+
+export interface DrawnMatch {
+  state: DrawnMatchState;
+  /** What the round says about it. */
+  notice: string;
+  /** "Ann v Bea", as it was made. */
+  made: string;
+}
+
+/** Whether anything has been recorded on a match, so it may no longer be given other players. */
+export function matchHasBegun(m: { holes: string; forfeitedBy?: string | null; scoreStatus: string }, cards: ReadonlyArray<{ strokes: string }>): boolean {
+  if (m.forfeitedBy || m.scoreStatus !== "pending") return true;
+  if (cards.some((c) => hasAnyStroke(c.strokes))) return true;
+  try {
+    return (JSON.parse(m.holes) as unknown[]).some((h) => h !== null && h !== "");
+  } catch {
+    // Something is written there. Not a match to give away.
+    return true;
+  }
+}
+
+/**
+ * THE MATCH ALREADY MADE, WHEN THE STANDINGS MOVE UNDER IT, or null when it is the one the rule gives.
+ *
+ * The committee reopens the qualifying round to correct a card, or one of the two withdraws, after the final was
+ * drawn. Until 12 Dec 2026 the round said "clear the match and create it again", and no press did that: clearing keeps
+ * the match, and creating refused because it was there. And while the round was open again nothing was said at all.
+ *
+ * Nothing is ever changed by itself: who plays is the committee's, at their press. And once the match has begun it
+ * stands: stroke-play qualifying is closed to a player who has teed off in their first match (Rule 20.2e(2)).
+ *
+ * In a COMPLETED tournament whose final has been played nothing is said at all: the result is final, and a rule corrected
+ * since it was published (`board-rules.ts`) does not make the app question it.
+ */
+export function drawnMatch(
+  made: (MadeMatch & { completed?: boolean }) | null,
+  rule: SingleMatchRule | null,
+  now: SingleMatchResolution,
+  nameOf: (id: string) => string,
+  fieldIds: readonly string[],
+): DrawnMatch | null {
+  if (!made || !rule || (made.begun && made.completed)) return null;
+  const pair = now.pairing;
+  const same = !!pair && [pair.playerAId, pair.playerBId].every((id) => id === made.playerAId || id === made.playerBId);
+  if (same) return null;
+  const asMade = `${nameOf(made.playerAId)} v ${nameOf(made.playerBId)}`;
+  if (made.begun) {
+    return pair ? { state: "begun", made: asMade, notice: `The rule now gives ${nameOf(pair.playerAId)} v ${nameOf(pair.playerBId)}, but this match has begun, so it stands: ${asMade}.` } : null;
+  }
+  const gone = [made.playerAId, made.playerBId].filter((id) => !fieldIds.includes(id)).map(nameOf);
+  const why = gone.length > 0 ? ` ${gone.join(" and ")} ${gone.length === 1 ? "is" : "are"} no longer in the field.` : "";
+  if (!pair) {
+    return { state: "unsettled", made: asMade, notice: `This match was made as ${asMade}.${why} Who plays it is not settled now, so hold it until it is.` };
+  }
+  const walkover = gone.length === 1 ? " Or leave it as it is and record the walkover on Score entry." : "";
+  return {
+    state: "redraw",
+    made: asMade,
+    notice: `This match was made as ${asMade}.${why} The rule now gives ${nameOf(pair.playerAId)} v ${nameOf(pair.playerBId)}. Draw it again before it is played.${walkover}`,
+  };
 }
 
 /** How the rule reads on screen, for the round header and the rules sheet. */

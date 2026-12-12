@@ -293,20 +293,26 @@ describe("generateCutRound refuses a round with nothing to cut on", () => {
     expect(await prisma.match.count({ where: { eventId, stageId: r2 } })).toBe(0);
   });
 
-  it("proceeds the moment the round holds a single result", async () => {
+  it("waits while a match is still to play, saying how many; the committee marking the round finished lets it go", async () => {
     /**
-     * Deliberately narrow. A cut taken with a match still out is a real thing
-     * clubs do, so one entered result is enough to make it the organizer's
-     * call again. A guard that demanded a COMPLETE round would refuse a
-     * legitimate cut, which is the worse failure of the two.
+     * A cut falls on a finished round (ruling 7, 12 Dec 2026): with a match out, the table it is made on can still move.
+     * This proceeded on a single result until then, because a club does cut with a match that will never be played. It
+     * still can: marking the round finished is how the committee says so.
      */
     const { eventId, r1, r2 } = await seedTwoRounds(NOT_PLAYED);
     const one = await prisma.match.findFirst({ where: { eventId, stageId: r1 } });
     await prisma.match.update({ where: { id: one!.id }, data: { holes: A_WINS } });
 
-    const result = await generateCutRound(eventId, r2);
+    expect(await generateCutRound(eventId, r2)).toEqual({
+      ok: false,
+      reason: "cut-waits",
+      error:
+        "Round 1 has 1 match still to play, and the cut is made on a finished round. Enter its result, or mark Round 1 finished on Score entry, then draw Round 2.",
+    });
+    expect(await prisma.match.count({ where: { stageId: r2 } }), "nothing drawn").toBe(0);
 
-    expect(result.ok).toBe(true);
+    await prisma.stage.update({ where: { id: r1 }, data: { closedAt: new Date() } });
+    expect(await generateCutRound(eventId, r2)).toEqual({ ok: true });
   });
 
   it("hands on a playable round when the cut leaves one survivor per flight", async () => {

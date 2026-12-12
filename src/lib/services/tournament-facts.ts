@@ -6,7 +6,7 @@ import { prisma } from "../db";
 /** The client a lock is read on: the shared one, or a transaction's own (B124). */
 export type LockDb = Prisma.TransactionClient;
 import { roundKicker, roundLabel } from "../domain/round-label";
-import { cardsNotFinal, cutsToMakeAgain } from "../domain/cut-ready";
+import { cardsNotFinal, cutFeederOf, cutHasBeenMade, cutsToMakeAgain } from "../domain/cut-ready";
 import { allowsAutoConfirm } from "../tournament-settings";
 import { roundIsScheduled, type SetupFacts } from "../domain/setup-flow";
 import { roundShapeMismatch } from "../domain/round-shape";
@@ -463,6 +463,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
         playedOn: s.playedOn ?? "",
         drawsPairings: generatesPairings(s.type),
         cutFed: s.cutEnabled,
+        cutMadeFrom: cutHasBeenMade(stages, s.id) ? roundLabel(stages, cutFeederOf(stages, s.id)?.feeder.id ?? "") : null,
         matches: own.length,
         matchesOver: own.filter((m) => storedMatchIsOver(m)).length,
         // The launch dialog's own question: asked only of a round the field turns up for together.

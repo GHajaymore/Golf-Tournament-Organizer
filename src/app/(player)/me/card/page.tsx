@@ -5,6 +5,9 @@ import { isManualFormat, needsTeams } from "@/lib/formats";
 import { oneCardPerSide } from "@/lib/domain/team-entry";
 import { pointsTableOf } from "@/lib/domain/card-points";
 import { skinsRoundClosed } from "@/lib/domain/skins";
+import { isStablefordRound } from "@/lib/domain/week-basis";
+import { sideCardWords } from "@/lib/domain/side-figures-words";
+import { effectiveCountBest } from "@/lib/round-allowance";
 import { roundIsStroke } from "@/lib/stage-types";
 import { requirePlayingViewer } from "@/lib/page-helpers";
 import { loadEventState, settingsOf } from "@/lib/services/tournament";
@@ -326,6 +329,8 @@ export default async function PlayCardPage() {
     const ownBall = teamRound && !!stage && !oneCardPerSide(stage.format, stage.scoreInput, stage.scoringBasis);
     // How the organizer has this round's matches kept, where it has matches.
     const matchKept = matchRound && stage ? matchKeptBy(stage) : null;
+    // A side counting its best two was told "the better ball counts" (H2 7): the committee's count, never fewer than one.
+    const counts = stage ? effectiveCountBest(stage.format, stage.countBest) : 1;
     return (
       <div>
         <h1 style={{ fontFamily: "var(--font-heading)", fontSize: 22, margin: 0 }}>My card</h1>
@@ -336,23 +341,25 @@ export default async function PlayCardPage() {
           style={{ marginTop: 10 }}
           short={
             myCardedSide
-              ? `Your side's card is in: ${myCardedSide.gross} gross, ${myCardedSide.net} net.`
+              ? sideCardWords(myCardedSide, isStablefordRound(stage?.scoringBasis, stage?.format))
               : matchKept === "holes"
                 ? "Your match is kept by tapping who won each hole."
                 : teamRound
                 ? ownBall
-                  ? "Keep your own card; the better ball counts for your side."
+                  ? counts > 1
+                    ? `Keep your own card; the best ${counts} balls count for your side.`
+                    : "Keep your own card; the better ball counts for your side."
                   : "Your side keeps one card; either of you enters it."
                 : "Match play: no card of your own."
           }
         >
           {teamRound
             ? ownBall
-              ? `${me.round.name} is played as ${stage?.format}: everyone plays their own ball, and the better score of the two counts for the side on every hole.`
+              ? `${me.round.name} is played as ${stage?.format}: everyone plays their own ball, and ${counts > 1 ? `the best ${counts} scores count` : "the best score counts"} for the side on every hole.`
               : `${me.round.name} is played as ${stage?.format}: the side plays one ball, so it has one card between you.`
             : `${me.round.name} is match play, so your score is recorded against your opponent rather than as your own card.`}{" "}
           {myCardedSide
-            ? `Your side's card is in: ${myCardedSide.name} went round in ${myCardedSide.gross} gross, ${myCardedSide.net} net.`
+            ? `${myCardedSide.name}. ${sideCardWords(myCardedSide, isStablefordRound(stage?.scoringBasis, stage?.format))}`
             : teamRound
               ? "It appears on the board as soon as it’s in."
               : `Your ${terms.organizer} enters it, and it appears on the board as soon as it’s in.`}

@@ -6,7 +6,6 @@ import {
   valueOnBasis,
   directionOnBasis,
   compareNight,
-  nightLevel,
   WEEK_BASIS_LABEL,
   WEEK_BASIS_COLUMN,
 } from "../week-basis";
@@ -36,7 +35,7 @@ const FIELD = [
  * `/week` used to break a net tie on gross (`a.net - b.net || a.gross - b.gross`)
  * while the leaderboard and `/live` break it on the last-nine-net countback — so
  * two players level on net were ordered one way on the sheet and the other on
- * the board. `compareNight`/`nightLevel` move the sheet onto that same countback.
+ * the board. `compareNight` moves the sheet onto that same countback.
  *
  * The fixture is chosen so the countback and gross DISAGREE — a fixture where
  * they agree cannot express the wrong answer. Reverting the tiebreak to gross
@@ -60,21 +59,20 @@ describe("a league night breaks a tie on the leaderboard's countback", () => {
 
   it("puts the better back nine first, though its gross is higher", () => {
     // A's last nine sums to 37 net, B's to 34 — B wins the countback.
-    expect(compareNight("net", 18, A, B)).toBeGreaterThan(0); // A ranks after B
-    expect(compareNight("net", 18, B, A)).toBeLessThan(0);
+    expect(compareNight("net", 18, A, B, { modified: false, returned: false, rules: "corrected" })).toBeGreaterThan(0); // A ranks after B
+    expect(compareNight("net", 18, B, A, { modified: false, returned: false, rules: "corrected" })).toBeLessThan(0);
     // And that is the OPPOSITE of the old gross tiebreak, which favoured A.
     expect(A.gross).toBeLessThan(B.gross);
   });
 
   it("calls two cards level only when the countback cannot separate them", () => {
-    expect(nightLevel("net", 18, A, { ...A })).toBe(true);
-    expect(nightLevel("net", 18, A, B)).toBe(false);
+    expect(compareNight("net", 18, A, { ...A }, { modified: false, returned: false, rules: "corrected" })).toBe(0);
+    expect(compareNight("net", 18, A, B, { modified: false, returned: false, rules: "corrected" })).not.toBe(0);
   });
 
   it("leaves a clear win on the night's figure alone", () => {
     const winner = { ...A, net: 70 };
-    expect(compareNight("net", 18, winner, A)).toBeLessThan(0);
-    expect(nightLevel("net", 18, winner, A)).toBe(false);
+    expect(compareNight("net", 18, winner, A, { modified: false, returned: false, rules: "corrected" })).toBeLessThan(0);
   });
 });
 

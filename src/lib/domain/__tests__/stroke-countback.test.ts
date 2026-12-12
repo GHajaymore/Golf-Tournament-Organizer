@@ -32,20 +32,20 @@ describe("separating two cards on the same score", () => {
     // Both 72. A is one worse on the front, one better on the back.
     const a = card("a", { 0: 5, 17: 3 });
     const b = card("b");
-    expect(countbackCompare(a, b, 18)).toBeLessThan(0);
+    expect(countbackCompare(a, b, 18, "strokes")).toBeLessThan(0);
   });
 
   it("falls to the last six when the nines match", () => {
     // Level over the last nine; A is better over the last six.
     const a = card("a", { 9: 5, 17: 3 });
     const b = card("b");
-    expect(countbackCompare(a, b, 18)).toBeLessThan(0);
+    expect(countbackCompare(a, b, 18, "strokes")).toBeLessThan(0);
   });
 
   it("falls all the way to the last hole", () => {
     const a = card("a", { 8: 5, 17: 3 });
     const b = card("b");
-    expect(countbackCompare(a, b, 18)).toBeLessThan(0);
+    expect(countbackCompare(a, b, 18, "strokes")).toBeLessThan(0);
   });
 
   it("runs the other way for points", () => {
@@ -61,13 +61,13 @@ describe("separating two cards on the same score", () => {
     // the first — so A is ahead over the last nine, six, three and one.
     const a = card("a", { 0: 3, 17: 5 });
     const b = card("b");
-    expect(countbackCompare(a, b, 18, true), "more points over the last nine wins").toBeLessThan(0);
+    expect(countbackCompare(a, b, 18, "points, cards open"), "more points over the last nine wins").toBeLessThan(0);
     // And the default is unchanged for every existing caller.
-    expect(countbackCompare(a, b, 18)).toBeGreaterThan(0);
+    expect(countbackCompare(a, b, 18, "strokes")).toBeGreaterThan(0);
   });
 
   it("says nothing when two cards match at every step", () => {
-    expect(countbackCompare(card("a"), card("b"), 18)).toBe(0);
+    expect(countbackCompare(card("a"), card("b"), 18, "strokes")).toBe(0);
   });
 
   it("refuses to decide on an incomplete card", () => {
@@ -75,8 +75,8 @@ describe("separating two cards on the same score", () => {
     // competition on a data-entry gap is worse than leaving it tied.
     const a = card("a");
     const short: CountbackCard = { playerId: "b", total: 72, holes: [...a.holes.slice(0, 17), null] };
-    expect(countbackCompare(a, short, 18)).toBe(0);
-    expect(countbackCompare(short, a, 18)).toBe(0);
+    expect(countbackCompare(a, short, 18, "strokes")).toBe(0);
+    expect(countbackCompare(short, a, 18, "strokes")).toBe(0);
   });
 });
 
@@ -85,16 +85,16 @@ describe("which step of the countback decided it (the report's 'won on countback
     // Level on the back nine (one worse on the 10th, one better on the 13th), apart on the last six.
     const a = card("a", { 9: 5, 12: 3 });
     const b = card("b");
-    expect(countbackStep(a, b, 18)?.holes).toBe(6);
-    expect(Math.sign(countbackStep(a, b, 18)!.compare)).toBe(Math.sign(countbackCompare(a, b, 18)));
-    expect(countbackStep(card("a", { 1: 5, 10: 3 }), b, 18)?.holes).toBe(9);
-    expect(countbackStep(card("a", { 0: 5, 17: 3 }), b, 18)?.holes).toBe(9);
+    expect(countbackStep(a, b, 18, "one round", "strokes")?.holes).toBe(6);
+    expect(Math.sign(countbackStep(a, b, 18, "one round", "strokes")!.compare)).toBe(Math.sign(countbackCompare(a, b, 18, "strokes")));
+    expect(countbackStep(card("a", { 1: 5, 10: 3 }), b, 18, "one round", "strokes")?.holes).toBe(9);
+    expect(countbackStep(card("a", { 0: 5, 17: 3 }), b, 18, "one round", "strokes")?.holes).toBe(9);
     // (`card` counts holes from 0: 16 and 17 are the 17th and the 18th.)
-    expect(countbackStep(card("a", { 16: 5, 17: 3 }), b, 18)?.holes).toBe(1);
+    expect(countbackStep(card("a", { 16: 5, 17: 3 }), b, 18, "one round", "strokes")?.holes).toBe(1);
   });
 
   it("is null where the countback cannot part them", () => {
-    expect(countbackStep(card("a"), card("b"), 18)).toBeNull();
+    expect(countbackStep(card("a"), card("b"), 18, "one round", "strokes")).toBeNull();
   });
 
   it("words a step the way a results sheet does: the back nine of eighteen is the back 9", () => {

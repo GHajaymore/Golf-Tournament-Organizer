@@ -28,7 +28,6 @@ import { roundLabel } from "../domain/round-label";
 import { holdsNoOverallTotal, rankedScore, unitIsNet } from "../domain/ranked-score";
 import { holdsPosition, placeText, sharedRanks } from "../domain/shared-position";
 import { placeTexts } from "../domain/flight-places";
-import { pairTotalPlaces } from "../domain/pair-totals";
 import { isStablefordRound } from "../domain/week-basis";
 import { namedAfterPlayers } from "../domain/side-name";
 import { lookupFormat } from "../formats";
@@ -265,6 +264,12 @@ export interface ReportStandingSide {
   points: number;
   played: number;
   place: number | null;
+  /** What the board itself prints a dash for (`TeamStanding`, `PairTotal`). Absent is known. */
+  grossKnown?: boolean;
+  netKnown?: boolean;
+  pointsKnown?: boolean;
+  /** The side has no score for the round (`sideHasNoScore`). */
+  noScore?: boolean;
 }
 
 /**
@@ -295,8 +300,8 @@ export function reportStandings(board: LiveBoardView): {
 } {
   /**
    * A TEAM EVENT OF SEVERAL ROUNDS is decided on its TOTALS — the pairs' total
-   * over every team round (`pairTotals`), placed exactly as the board's totals
-   * table places them (`placesByValue` over `teamPlaceValue`, ties shared). The
+   * over every team round (`pairTotals`), in the place it decided (`PairTotal.place`),
+   * which the board's totals table prints too. The
    * team board itself shows one round at a time; a report of one round would
    * name that round's winner as the event's.
    */
@@ -305,11 +310,10 @@ export function reportStandings(board: LiveBoardView): {
   const team = board.teamRound && (board.teamRows.length > 0 || (totals?.rows.length ?? 0) > 0);
   const individual = !board.teamRound && !board.manualFormat;
   const rows = individual ? board.rows : [];
-  const totalPlaces = totals ? pairTotalPlaces(totals.rows, teamBasis) : [];
   const sides: ReportStandingSide[] = !team
     ? []
     : totals
-      ? totals.rows.map((r, i) => ({ ...r, place: totalPlaces[i] ?? null }))
+      ? totals.rows
       : board.teamRows;
   return {
     team,
@@ -431,10 +435,17 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
     : !basis.isStroke
       ? ["Played", "Points"]
       : [...(basis.isStableford ? ["Points", "Gross"] : ["Gross", "Net", "To par"]), ...(thruColumn ? ["Thru"] : [])];
+  // A figure the board dashes is empty here: a closed round's side with a hole missing has no total (Rule 3.3c),
+  // and the report printed its sixty-five beside the winner's seventy-one.
+  const sideCells = (s: ReportStandingSide): string[] => {
+    const cell = (figure: number, known: boolean | undefined) => (known === false ? "" : String(figure));
+    const gross = cell(s.gross, s.grossKnown);
+    return teamBasis === "stableford" ? [cell(s.points, s.pointsKnown), gross] : [gross, cell(s.net, s.netKnown)];
+  };
   const sideRows: EventReportRow[] = sides.map((s, i) => ({
     place: sidePlaces[i] ?? "",
     name: namedAfterPlayers(s.name, s.members) || s.members.length === 0 ? s.name : `${s.name} (${s.members.join(", ")})`,
-    cells: s.played === 0 ? columns.map(() => "") : teamBasis === "stableford" ? [String(s.points), String(s.gross)] : [String(s.gross), String(s.net)],
+    cells: s.played === 0 ? columns.map(() => "") : sideCells(s),
     note: s.place === null ? (s.played === 0 ? "No return" : "Not placed") : "",
     first: !!first && s.place !== null && s.place === ranks[0],
   }));
@@ -449,7 +460,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
       : !basis.isStroke
         ? [String(r.played), r.pts]
         : basis.isStableford
-          ? [holdsNoOverallTotal(r) ? "" : String(r.points), String(r.gross), ...thru]
+          ? [holdsNoOverallTotal(r) ? "" : String(r.points), r.noStrokeTotal ? "" : String(r.gross), ...thru]
           : [String(r.gross), String(r.net), rankedScore(r, basis).text, ...thru];
     return {
       place: reportPlace(r, shared),
