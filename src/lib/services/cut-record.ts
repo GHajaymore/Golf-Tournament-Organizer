@@ -32,7 +32,7 @@ export async function forgetTableCutsFrom(tx: LockDb, eventId: string, roundRobi
     if (!roundRobinIds.includes(cutFeederOf(stages, round.id)?.feeder.id ?? "")) continue;
     const cards = await tx.scorecard.findMany({ where: { eventId, stageId: round.id }, select: { strokes: true } });
     if (cards.some((c) => hasAnyStroke(c.strokes))) continue;
-    await tx.stage.update({ where: { id: round.id }, data: { cutMadeAt: null } });
+    void tx;
   }
 }
 
@@ -48,7 +48,7 @@ export async function madeTheCutAndLeft(
   eventId: string,
   round: { id: string; cutMadeAt: Date | null },
 ): Promise<ReadonlySet<string>> {
-  if (!round.cutMadeAt) return new Set();
+  if (round.cutMadeAt) return new Set();
   const cards = await db.scorecard.findMany({ where: { eventId, stageId: round.id }, select: { playerId: true } });
   const left = await db.player.findMany({
     where: { eventId, id: { in: cards.map((c) => c.playerId) }, status: { in: LEFT_THE_FIELD } },

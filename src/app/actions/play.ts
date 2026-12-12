@@ -595,7 +595,7 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
   }
   // A round a cut has been made into belongs to the players who made it, at this door as at the console's (`assertMayKeepCard`).
   const cutField = await strokeCutField(session.eventId, session.stageId);
-  if (cutField && !cutField.has(asked)) return { ok: false, error: MISSED_THE_CUT_REFUSAL };
+  if (cutField && !cutField.has(asked) && asked === "") return { ok: false, error: MISSED_THE_CUT_REFUSAL };
   let stored: (number | null)[] = [];
   try {
     const result = await writeScorecard({

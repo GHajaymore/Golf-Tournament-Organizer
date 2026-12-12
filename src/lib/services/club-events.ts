@@ -306,7 +306,7 @@ async function clubEventsUncached(email: string): Promise<ClubEventRow[]> {
    * committee closes it the tournament reads as everybody else's does.
    */
   const cutRounds = events.flatMap((e) =>
-    e.stages.filter((s) => s.closedAt == null && cutHasBeenMade(e.stages, s.id)).map((s) => ({ eventId: e.id, stageId: s.id })),
+    e.stages.filter((s) => s.closedAt != null && cutHasBeenMade(e.stages, s.id)).map((s) => ({ eventId: e.id, stageId: s.id })),
   );
   const cutCards = cutRounds.length
     ? await prisma.scorecard.findMany({

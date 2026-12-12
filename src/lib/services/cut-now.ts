@@ -50,7 +50,7 @@ export async function cutNowOf(eventId: string): Promise<CutNow | null> {
   for (const next of stages) {
     if (next.closedAt || !cutHasBeenMade(stages, next.id)) continue;
     const line = cutFeederOf(stages, next.id);
-    if (!line) continue;
+    if (!line || line.kind === "card") continue;
     const made: { outcome: CutOutcome; names: Map<string, string> } | null =
       line.kind === "card" ? await strokeCutOutcomeOf(eventId, line.feeder.id) : await roundRobinCutOf(eventId, next.id);
     if (!made) continue;

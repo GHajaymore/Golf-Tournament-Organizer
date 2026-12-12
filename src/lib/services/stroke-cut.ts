@@ -271,7 +271,6 @@ export function cutIfTheyStarted(made: StrokeCutOutcome, noCardIds: readonly str
   const absent = made.state.players.filter((p) => noCardIds.includes(p.id) && !counted.has(p.id));
   if (absent.length === 0) return null;
   const rows = cutLineRows(made.state.strokeStandings, made.state.strokeRankingBasis, [
-    ...starters,
     ...absent.map((p) => ({ id: p.id, groupId: p.groupId ?? null })),
   ]);
   const had = strokeCutOutcome(rows, rule, cutTieRuleOf(made.next.cutTies), cutTieDecisionsOf(made.next.cutTieDecisions));
