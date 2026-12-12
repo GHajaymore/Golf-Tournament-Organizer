@@ -826,7 +826,9 @@ describe("the console refuses impossible match margins", () => {
     // asks it before turning a margin into holes.
     const src = read("tournament.ts");
     const body = src.slice(src.indexOf("export async function applyMatchResult"));
-    const convert = body.indexOf("marginToHoles(winner, margin, total)");
+    // Since QS2 the margin becomes holes in the one writer, `finalResultWrite`
+    // (which asks again itself: a-named-winner-is-never-halved.test.ts).
+    const convert = body.indexOf("finalResultWrite({ match, winner, margin, total, nines })");
     expect(convert).toBeGreaterThan(-1);
     expect(body.slice(0, convert)).toMatch(/marginRefusal\(winner, margin, total\)/);
     expect(body.slice(0, convert)).toMatch(/if \(refusal\) throw new Error\(refusal\)/);
@@ -883,14 +885,18 @@ describe("the round-code result path carries every guard the hole path has", () 
   it("refuses a margin no match can finish on — or none at all — before it is recorded", () => {
     // Through `marginRefusal`, the one rule every door asks; see the console's
     // guard above for why this no longer pins the expression.
-    const convert = fn.indexOf("marginToHoles(winner, margin, total)");
+    const convert = fn.indexOf("finalResultWrite({ match, winner, margin, total, nines })");
     expect(convert).toBeGreaterThan(-1);
     expect(fn.slice(0, convert)).toMatch(/marginRefusal\(winner, margin, total\)/);
     expect(fn.slice(0, convert)).toMatch(/if \(refusal\) return \{ ok: false, error: refusal \}/);
   });
 
   it("reconstructs holes so a phoned-in result equals a tapped one", () => {
-    expect(fn).toMatch(/marginToHoles\(winner, margin, total\)/);
+    // For every MARGIN reader. The card is marked as a result (QS2), so a
+    // reader that counts holes does not count it: a-phoned-in-result-has-no-holes.test.ts.
+    expect(fn).toMatch(/finalResultWrite\(\{ match, winner, margin, total, nines \}\)/);
+    expect(fn).toMatch(/const holes = written\.holes;/);
+    expect(readSource("src/lib/services/final-result.ts")).toMatch(/const holes = marginToHoles\(winner, margin, total\)/);
   });
 });
 

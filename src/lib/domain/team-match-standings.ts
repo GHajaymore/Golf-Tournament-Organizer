@@ -1,6 +1,16 @@
-import { resolveMatch, matchIsOver } from "./match";
-import { pairingPoints, type LeaguePointsSystem } from "./league-meeting";
+import { storedMatchStart } from "./match";
+import { nassauPointsWaitingWords, readResultOnly } from "./result-only";
 import type { HoleResult } from "./types";
+import {
+  finishedPairingPoints,
+  forfeitingSide,
+  nassauPointsWaiting,
+  pairingFinished,
+  pairingHolesWon,
+  pairingWinner,
+  type LeaguePointsSystem,
+  type PairingCard,
+} from "./league-meeting";
 
 /**
  * A ROUND ROBIN OF TEAM MATCHES, RANKED ON THE MATCHES.
@@ -34,12 +44,10 @@ import type { HoleResult } from "./types";
  * same shape `league-meeting.ts` holds to, and what lets every combination be
  * swept without a database.
  */
-export interface TeamMatchPairing {
+export interface TeamMatchPairing extends PairingCard {
   /** The two sides. Empty means the match is not between two teams. */
   teamAId: string;
   teamBId: string;
-  /** Per-hole winner, as `matchHolesOffTheLow` returns it. */
-  holes: HoleResult[];
 }
 
 export interface TeamMatchStanding {
@@ -52,13 +60,48 @@ export interface TeamMatchStanding {
   /** Holes won less holes lost, across the matches actually played. */
   holesDiff: number;
   points: number;
+  /**
+   * This side's pairings WAITING on a Final result's Nassau nines, a sentence each. Such a pairing is not finished, so it
+   * is in no column until the nines are added, and the points are not complete while one is here.
+   */
+  waiting: string[];
   rank: number;
+}
+
+/**
+ * A STORED MATCH AS THE PAIRS' TABLE READS IT. The caller has already held a result in dispute off the board
+ * (`onBoard`), which blanks its holes, so a Final result's mark lapses with them. `wentOff` is where the tee sheet
+ * says the group started (`startHoleOfMatch`).
+ */
+export function teamMatchPairingFromRow(
+  row: { teamAId: string; teamBId: string; holes: string; resultOnly: string; forfeitedBy: string },
+  round: { wentOff: number; roundClosed: boolean; rule: PairingCard["rule"] },
+): TeamMatchPairing {
+  let holes: HoleResult[] = [];
+  try {
+    holes = JSON.parse(row.holes) as HoleResult[];
+  } catch {
+    // An unreadable card is not a finished match, and a throw here would take the whole board down over one row.
+    holes = [];
+  }
+  return {
+    teamAId: row.teamAId,
+    teamBId: row.teamBId,
+    holes,
+    startHole: storedMatchStart(holes, round.wentOff),
+    roundClosed: round.roundClosed,
+    rule: round.rule,
+    forfeitedBy: forfeitingSide(row),
+    resultOnly: readResultOnly(row),
+  };
 }
 
 /**
  * Ranked sides, best first.
  *
- * `matchIsOver` rather than `resolveMatch().complete`: an empty card has no
+ * A pairing counts only once `pairingFinished` says so, and then in every
+ * column at once (Golf Pro, 8 Dec 2026). Underneath it, `matchIsOver` rather
+ * than `resolveMatch().complete`: an empty card has no
  * holes left to play, so `resolveMatch` calls it complete AND halved — which
  * would hand half a point to both sides of every pairing nobody has started.
  * That is the same trap `pairingPoints` documents, and the reason a freshly
@@ -77,6 +120,7 @@ export function teamMatchStandings(
     losses: 0,
     holesDiff: 0,
     points: 0,
+    waiting: [],
   });
   const acc = new Map<string, ReturnType<typeof blank>>();
   for (const id of teamIds) acc.set(id, blank());
@@ -90,29 +134,38 @@ export function teamMatchStandings(
     const a = of(p.teamAId);
     const b = of(p.teamBId);
 
-    const [pa, pb] = pairingPoints(p.holes, system, matchBonus);
+    // Nothing from a pairing still on the course: Points never stand beside Played 0.
+    const [pa, pb] = finishedPairingPoints(p, system, matchBonus);
     a.points += pa;
     b.points += pb;
 
-    if (!matchIsOver(p.holes)) continue;
+    if (!pairingFinished(p, system)) {
+      const waits = nassauPointsWaitingWords(nassauPointsWaiting(p, system));
+      if (waits) {
+        a.waiting.push(waits);
+        b.waiting.push(waits);
+      }
+      continue;
+    }
 
     a.played += 1;
     b.played += 1;
-    const res = resolveMatch(p.holes);
-    if (res.winner === "A") {
+    const winner = pairingWinner(p, system);
+    if (winner === "A") {
       a.wins += 1;
       b.losses += 1;
-    } else if (res.winner === "B") {
+    } else if (winner === "B") {
       b.wins += 1;
       a.losses += 1;
     } else {
       a.halved += 1;
       b.halved += 1;
     }
-    // Holes won less holes lost. `resolveMatch` counts only the holes walked,
-    // so a closeout does not credit the ones nobody played.
-    a.holesDiff += res.holesWonA - res.holesWonB;
-    b.holesDiff += res.holesWonB - res.holesWonA;
+    // Holes won less holes lost, up to the closeout whichever rule pays the points: holes played on after a match was
+    // won have never been in this column.
+    const won = pairingHolesWon({ ...p, rule: "to-the-closeout", startHole: p.rule === "whole-card" ? 1 : p.startHole });
+    a.holesDiff += won.a - won.b;
+    b.holesDiff += won.b - won.a;
   }
 
   const rows = [...acc.entries()].map(([teamId, r]) => ({ teamId, ...r, rank: 0 }));

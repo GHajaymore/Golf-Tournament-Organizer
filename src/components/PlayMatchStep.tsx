@@ -6,6 +6,7 @@ import { MatchStrokeKeeper } from "./MatchStrokeKeeper";
 import { Shell, type PlayProps } from "./PlayShell";
 import { forgetUnsent, usePlayKeeper } from "./usePlayKeeper";
 import { cardOpen } from "@/lib/play-files";
+import type { ResultOnly } from "@/lib/domain/result-only";
 import { leavePlay, savePlayMatchHoles, savePlayMatchResult, savePlayMatchCard } from "@/app/actions/play";
 
 /**
@@ -106,8 +107,9 @@ export function PlayMatchStep(props: PlayProps) {
     heardKeeper(res);
     return res;
   };
-  const keptResult = async (matchId: string, winner: "A" | "B" | "H", margin: string) => {
-    const res = await savePlayMatchResult(matchId, winner, margin, keeperOpts());
+  const keptResult = async (matchId: string, winner: "A" | "B" | "H", margin: string, nines?: ResultOnly | null) => {
+    // The Nassau's nines where the form asked them (QS2).
+    const res = await savePlayMatchResult(matchId, winner, margin, keeperOpts(), nines);
     heardKeeper(res);
     return res;
   };

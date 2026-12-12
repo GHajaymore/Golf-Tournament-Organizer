@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { loadEventState, parseMatchTiebreakers } from "@/lib/services/tournament";
 import { decidedOutcome } from "@/lib/domain/standings";
 import { onBoard } from "@/lib/domain/board-hold";
+import { readResultOnly } from "@/lib/domain/result-only";
 import { resolveMatch } from "@/lib/domain/match";
 import type { HoleResult } from "@/lib/domain/types";
 import { bracketDraws } from "@/lib/domain/my-tie";
@@ -96,7 +97,7 @@ export async function meetingsFor(organizationId: string, memberId: string): Pro
         continue;
       }
       const outcome = decidedOutcome(
-        { id: m.id, stageId: m.stageId, groupId: m.groupId, round: m.round, playerAId: m.playerAId, playerBId: m.playerBId, holes, forfeitedBy: m.forfeitedBy ?? "" },
+        { id: m.id, stageId: m.stageId, groupId: m.groupId, round: m.round, playerAId: m.playerAId, playerBId: m.playerBId, holes, forfeitedBy: m.forfeitedBy ?? "", resultOnly: readResultOnly(m) },
         tiebreak,
       );
       if (outcome === null) continue;

@@ -11,10 +11,10 @@ import { weekBasis, compareTeamRows, rankedFigureKnown } from "../domain/week-ba
 import { toParOnBasis } from "../domain/ranked-score";
 import { countbackCompare } from "../domain/stroke-countback";
 import { oneCardPerSide } from "../domain/team-entry";
-import { teamMatchStandings, type TeamMatchStanding } from "../domain/team-match-standings";
-import { isLeaguePointsSystem } from "../domain/league-meeting";
+import { teamMatchPairingFromRow, teamMatchStandings, type TeamMatchStanding } from "../domain/team-match-standings";
+import { isLeaguePointsSystem, leagueHolesRuleFor } from "../domain/league-meeting";
+import { parseTeeSheet, startHoleOfMatch } from "../domain/tee-sheet";
 import { onBoard } from "../domain/board-hold";
-import type { HoleResult } from "../domain/types";
 import {
   sideHandicap,
   aggregateTeamCard,
@@ -374,8 +374,15 @@ export interface TeamProblem {
  * Surfaced before a round starts rather than at scoring time, because a
  * three-player scramble discovered on the first tee is an organizer's problem
  * and a three-player scramble discovered on Saturday morning is a crisis.
+ *
+ * `countBest` is the round's count as it is played (`effectiveCountBest`), and
+ * REQUIRED, so the screen cannot forget to ask it: a side whose players still
+ * playing are fewer than the scores that count on each hole has no score for
+ * any hole (`matchHolesOffTheLow`, FA1 and FA1d) and loses every hole of a
+ * match — which "has 2 players" alone, on a side of three counting three, never
+ * said.
  */
-export function teamProblems(teams: TeamView[], format: string): TeamProblem[] {
+export function teamProblems(teams: TeamView[], format: string, countBest: number): TeamProblem[] {
   const { min, max } = sideSizeRange(format);
   const problems: TeamProblem[] = [];
   for (const t of teams) {
@@ -417,6 +424,15 @@ export function teamProblems(teams: TeamView[], format: string): TeamProblem[] {
       });
     } else if (n > max) {
       problems.push({ teamId: t.id, teamName: t.name, problem: `has ${n} players, more than ${max}` });
+    }
+    // Fewer playing than the scores that count: in a match, no score for any hole without a
+    // substitute. Nobody left is said above ("has no players").
+    if (n > 0 && n < countBest) {
+      problems.push({
+        teamId: t.id,
+        teamName: t.name,
+        problem: `has ${n === 1 ? "1 player" : `${n} players`} for the ${countBest} scores that count on each hole — substitute, or in a match it has no score for any hole`,
+      });
     }
   }
   return problems;
@@ -744,33 +760,40 @@ export async function teamMatchBoard(
   holes = 18,
   weightsOverride?: number[] | null,
 ): Promise<TeamMatchRow[]> {
-  const [teams, matches, event] = await Promise.all([
+  const [teams, matches, event, stage] = await Promise.all([
     teamsForStage(eventId, stageId, format, allowanceOverride, holes, weightsOverride),
     prisma.match.findMany({
       where: { eventId, stageId, NOT: { teamAId: "" } },
-      select: { teamAId: true, teamBId: true, holes: true, scoreStatus: true },
+      select: { teamAId: true, teamBId: true, holes: true, scoreStatus: true, forfeitedBy: true, resultOnly: true },
     }),
-    prisma.event.findUnique({ where: { id: eventId }, select: { leaguePoints: true } }),
+    prisma.event.findUnique({
+      where: { id: eventId },
+      select: { leaguePoints: true, leagueMatchBonus: true, status: true, completedAt: true },
+    }),
+    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { closedAt: true, teeSheet: true } }),
   ]);
+  const roundClosed = stage?.closedAt != null;
+  const rule = leagueHolesRuleFor(event ?? { status: "", completedAt: null });
+  const sheet = parseTeeSheet(stage?.teeSheet ?? "");
+  const onSide = new Map(teams.map((t) => [t.id, t.members.map((m) => m.playerId)]));
 
-  const pairings = matches.map((m) => {
-    let holeResults: HoleResult[] = [];
-    try {
-      // A result in dispute is held off the board (`onBoard`, domain/board-hold.ts).
-      holeResults = JSON.parse(onBoard(m).holes) as HoleResult[];
-    } catch {
-      // An unreadable card is not a finished match, and a throw here would
-      // take the whole board down over one row.
-      holeResults = [];
-    }
-    return { teamAId: m.teamAId, teamBId: m.teamBId, holes: holeResults };
-  });
+  // A result in dispute is held off the board (`onBoard`, domain/board-hold.ts).
+  const pairings = matches.map((m) =>
+    teamMatchPairingFromRow(onBoard(m), {
+      wentOff: startHoleOfMatch(sheet, [...(onSide.get(m.teamAId) ?? []), ...(onSide.get(m.teamBId) ?? [])]),
+      roundClosed,
+      rule,
+    }),
+  );
+
 
   const system = isLeaguePointsSystem(event?.leaguePoints) ? event.leaguePoints : "match";
   const rows = teamMatchStandings(
     teams.map((t) => t.id),
     pairings,
     system,
+    // The club's own bonus, as the league table pays it: this table read the standard two whatever the club had set.
+    rule === "whole-card" ? undefined : event?.leagueMatchBonus,
   );
   const byId = new Map(teams.map((t) => [t.id, t]));
   return rows.map((r) => ({

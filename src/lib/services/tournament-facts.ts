@@ -32,6 +32,8 @@ import {
 } from "../domain/tournament-status";
 import { isMatch, reviewsScores } from "../tournament-shape";
 import { leagueOf } from "../domain/league-of";
+import { forfeitingSide, storedNineUnfinished } from "../domain/league-meeting";
+import { parseTeeSheet, startHoleOfMatch } from "../domain/tee-sheet";
 import { asksTeeSheet, generatesPairings, isKnockoutRound, isPlayingRound } from "../stage-types";
 import { TEAM_FORMAT_NAMES } from "../formats";
 import { roundsMissingCards } from "./round-card-lines";
@@ -531,7 +533,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
 export async function roundCloseFactsFor(eventId: string, stageId: string, db: LockDb = prisma): Promise<RoundCloseFacts | null> {
   const [event, stages] = await Promise.all([
     db.event.findUnique({ where: { id: eventId } }),
-    db.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, position: true, description: true } }),
+    db.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, position: true, description: true, teeSheet: true } }),
   ]);
   const stage = stages.find((s) => s.id === stageId);
   if (!event || !stage) return null;
@@ -543,7 +545,7 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
     db.teamScorecard.groupBy({ by: ["stageId"], where: { eventId, stageId } }),
     db.match.findMany({
       where: { eventId, stageId },
-      select: { id: true, eventId: true, stageId: true, round: true, playerAId: true, playerBId: true, holes: true, forfeitedBy: true },
+      select: { id: true, eventId: true, stageId: true, round: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true, resultOnly: true, forfeitedBy: true },
     }),
     db.bracketWinner.count({ where: { eventId } }),
   ]);
@@ -565,6 +567,14 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
     cards.filter((c) => names.has(c.playerId)),
     staffApproves,
   );
+  // Which hole each four-ball of a Nassau week went off: a nine is undecided on the holes left to PLAY.
+  const nassauSides =
+    event.leaguePoints === "nassau"
+      ? await db.teamMember.findMany({ where: { team: { eventId, stageId } }, select: { teamId: true, playerId: true } })
+      : [];
+  const sheet = parseTeeSheet(stage.teeSheet);
+  const startOf = (m: { teamAId: string; teamBId: string }) =>
+    startHoleOfMatch(sheet, nassauSides.filter((x) => x.teamId === m.teamAId || x.teamId === m.teamBId).map((x) => x.playerId));
   return {
     label: roundKicker(stage.description, roundLabel(stages, stage.id) || "This round"),
     // Nobody signs a casual round's card (`reviewsScores`), so nothing in one waits on a signature.
@@ -572,6 +582,11 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
     staffApproves,
     disputed: split.disputed.length + disputedMatches,
     played,
+    // A live tournament always reads the corrected rule, and a completed one's rounds cannot be closed.
+    halvedNines:
+      event.leaguePoints === "nassau"
+        ? matches.filter((m) => m.teamAId !== "" && forfeitingSide(m) === null && storedNineUnfinished(m, startOf(m))).length
+        : 0,
   };
 }
 

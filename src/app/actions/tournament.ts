@@ -227,6 +227,8 @@ import {
   FORMATION_RULES,
 } from "@/lib/domain";
 import type { FormationRule, HoleResult } from "@/lib/domain";
+import { NO_NINES, resultOnlyColumn } from "@/lib/domain/result-only";
+import { finalResultWrite } from "@/lib/services/final-result";
 import { FORMAT_NAMES } from "@/lib/formats";
 import { findFormat, inputChoices, isPlayable, lookupFormat, needsTeams } from "@/lib/formats";
 import type { MatchEntryMode } from "@/lib/domain/match-entry";
@@ -244,6 +246,7 @@ import { playsInMatch } from "@/lib/services/match-access";
 import { ensureRoundCodes, codesOnForAnEntryWithoutEmail } from "@/lib/services/round-codes";
 import { isSupportedLocale, formatDayRange, resolveLocale } from "@/lib/domain/locale";
 import { isCurrencyCode } from "@/lib/domain/money-format";
+import { pointsProblem } from "@/lib/domain/points-problem";
 import { resultsTheRepairDiscards } from "@/lib/services/regroup";
 import { cardOnOtherTeesWords, PLACEMENT_WOULD_DISCARD, placementChangesTee, type FieldChange } from "@/lib/domain/field-change";
 import { teeForPlay } from "@/lib/services/handicaps";
@@ -2269,6 +2272,9 @@ export async function saveScoring(data: {
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "rounds", "change the points");
   if (locked) return locked;
+  // D7: the one rule for typed league points, said where the press was; nothing is written.
+  const pointsRefused = pointsProblem(data);
+  if (pointsRefused) return { ok: false, error: pointsRefused };
   await prisma.event.update({
     where: { id: eventId },
     data: {
@@ -3713,6 +3719,12 @@ export async function applyMatchResult(
   matchId: string,
   winner: "A" | "B" | "H",
   margin: string,
+  /**
+   * Who won each nine, where a Nassau reads the match (QS2): "A", "B", "H",
+   * or left out to wait. Never required; refused only when the three results
+   * cannot all be true (`finalResultWrite`).
+   */
+  nines?: { front?: unknown; back?: unknown } | null,
 ) {
   const { eventId, session } = await requireScoreEntry();
   await assertOwnMatch(session, eventId, matchId);
@@ -3737,11 +3749,25 @@ export async function applyMatchResult(
   margin = String(margin ?? "");
   const refusal = marginRefusal(winner, margin, total);
   if (refusal) throw new Error(refusal);
-  const holes = marginToHoles(winner, margin, total);
-  await prisma.match.update({
-    where: { id: matchId },
-    data: { holes: JSON.stringify(holes), ...(await clearsConcession(matchId)), scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: session.name, enteredById: await authorPlayerId(eventId, session), attestedBy: "[]" },
+  // The card every margin reader reads, and the mark that it is a result and
+  // not a card, with any nines given (QS2) — the one writer, `finalResultWrite`.
+  const written = await finalResultWrite({ match, winner, margin, total, nines });
+  if (!written.ok) throw new Error(written.error);
+  /**
+   * A PLAYER'S RESULT IS WRITTEN ONLY OVER ONE NOT SIGNED OFF (Security SHOULD 2
+   * on #1659, 9 Dec 2026), as `saveMatchHoles` writes. `assertOwnMatch` read the
+   * row as not signed off; a sign-off landing between that read and this write
+   * was overwritten and reset to pending. Now the write loses to it: nothing
+   * changes, and the refusal is said in words (`keepMyMatchResult` returns it
+   * beside the press). Staff may still record over a signed-off result — a
+   * committee's decision — as before.
+   */
+  const player = session.role === "player";
+  const savedResult = await prisma.match.updateMany({
+    where: { id: matchId, eventId, ...(player ? { scoreStatus: { not: "confirmed" } } : {}) },
+    data: { holes: JSON.stringify(written.holes), resultOnly: written.resultOnly, ...(await clearsConcession(matchId)), scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: session.name, enteredById: await authorPlayerId(eventId, session), attestedBy: "[]" },
   });
+  if (savedResult.count === 0) throw new Error(SIGNED_OFF_MATCH_REFUSAL);
   await refresh();
 }
 
@@ -3783,11 +3809,16 @@ export async function keepMyMatchHoles(
   }
 }
 
-export async function keepMyMatchResult(matchId: string, winner: "A" | "B" | "H", margin: string): Promise<{ ok: boolean; error?: string }> {
+export async function keepMyMatchResult(
+  matchId: string,
+  winner: "A" | "B" | "H",
+  margin: string,
+  nines?: { front?: unknown; back?: unknown } | null,
+): Promise<{ ok: boolean; error?: string }> {
   const { eventId, session } = await requireScoreEntry();
   try {
     await assertOwnMatch(session, eventId, String(matchId));
-    await applyMatchResult(String(matchId), winner, String(margin ?? ""));
+    await applyMatchResult(String(matchId), winner, String(margin ?? ""), nines);
     return { ok: true };
   } catch (err) {
     unstable_rethrow(err);
@@ -8003,7 +8034,9 @@ export async function importScores(
       const synth = marginToHoles(w, rowMargin, matchHoleCount(found.holes));
       await prisma.match.updateMany({
         where: { id: found.id, eventId },
-        data: { holes: JSON.stringify(synth), scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: importedBy },
+        // A result from a file is a result, not a card (QS2): no nines in it,
+        // so any Nassau's front and back wait for somebody to add them.
+        data: { holes: JSON.stringify(synth), resultOnly: resultOnlyColumn(synth, NO_NINES), scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: importedBy },
       });
       written += 1;
       continue;
@@ -8941,9 +8974,10 @@ export async function setRoundClosed(
   stageId: string,
   closed: boolean,
   /**
-   * Must be exactly `true` to close over what `roundCloseCheck` asks about: a card not yet approved or signed, or a
-   * round nobody has played a hole in. ONE flag answers ONE question, and the two can never be asked together (an unsigned
-   * card holds scores, which are a result), so it cannot confirm a question the caller was not shown. A `"use server"`
+   * Must be exactly `true` to close over what `roundCloseCheck` asks about: a card not yet approved or signed, a back
+   * nine the close will halve, or a round nobody has played a hole in. ONE flag answers ONE question: the first two are
+   * said together when both hold, and neither can meet the third (each holds scores, which are a result), so it cannot
+   * confirm a question the caller was not shown. A `"use server"`
    * export takes whatever it is sent, so anything but the boolean `true` is read as "not asked".
    */
   confirmUnsigned = false,

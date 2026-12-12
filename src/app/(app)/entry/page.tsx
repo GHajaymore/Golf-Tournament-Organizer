@@ -58,6 +58,8 @@ import Link from "@/components/RoomLink";
 import type { ReactNode } from "react";
 import { DistanceUnitProvider } from "@/components/DistanceUnitProvider";
 import { matchCardFor } from "@/lib/services/match-card";
+import { ninesAskedOnRound } from "@/lib/services/final-result";
+import { readResultOnly } from "@/lib/domain/result-only";
 import { matchKeptBy } from "@/lib/domain/match-kept-by";
 import { keepMyMatchHoles, keepMyMatchResult } from "@/app/actions/tournament";
 import { resolveMatch, matchIsOver, storedMatchIsOver } from "@/lib/domain/match";
@@ -1092,6 +1094,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
        * session before `mine` filters it, so a player sees their match's real
        * number, not "Match 1".
        */
+      // Whether the Final result form asks the Nassau's nines, asked of the round once (QS2).
+      const asksNinesOf = await ninesAskedOnRound(session.eventId, stage.id);
       const cupSession = stage.type === "Team Session";
       const sessionOrder = new Map(
         state.matches
@@ -1177,6 +1181,9 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             // screen carried it, so no screen could show or clear one.
             forfeitedBy: m.forfeitedBy ?? "",
             holes,
+            // A Final result rather than a card, and its nines (QS2).
+            resultOnly: readResultOnly(m),
+            asksNines: asksNinesOf(m.holes),
             status: effectiveScoreStatus(m, allowsAutoConfirm(settings)),
             aStrokes: matchStrokesByKey[`${m.id}:A`] ?? new Array(holeCount).fill(null),
             bStrokes: matchStrokesByKey[`${m.id}:B`] ?? new Array(holeCount).fill(null),

@@ -209,7 +209,8 @@ export function resolveMatchEntry(
   let detail = resolution.resultText;
 
   if (resolution.complete && resolution.winner === "H" && ctx.tiebreak.length > 0) {
-    const broken = breakMatchTie(holes, ctx.strokeIndex, ctx.tiebreak);
+    // A Final result has no holes to count back (`breakMatchTie`'s `resultOnly`).
+    const broken = breakMatchTie(holes, ctx.strokeIndex, ctx.tiebreak, entry.mode === "match-result");
     if (broken.winner) {
       winner = broken.winner;
       decidedBy = broken.decidedBy;

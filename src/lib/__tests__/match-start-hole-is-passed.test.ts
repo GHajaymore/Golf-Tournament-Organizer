@@ -137,6 +137,8 @@ function sources(dir: string, out: string[] = []): string[] {
 
 /**
  * FROZEN 2026-12-09, on the day the start hole arrived: every reader below still reads its match from the 1st.
+ * The league's readers left it on 12 Dec 2026 (`PairingCard.startHole`, `startHoleOfMatch`): the meeting card, the
+ * league table, the pairs' table and the Nassau's three matches.
  * Lower a count when you wire a reader; never raise one without a reason written beside it.
  */
 const NOT_YET_PASSING_THE_START: Record<string, number> = {
@@ -145,7 +147,6 @@ const NOT_YET_PASSING_THE_START: Record<string, number> = {
   "src/app/actions/play.ts": 2,
   "src/app/actions/tournament.ts": 3,
   "src/app/play/page.tsx": 1,
-  "src/components/LeagueMeetings.tsx": 2,
   "src/components/MatchKeeper.tsx": 4, // held by #1659 #1578 when frozen
   "src/components/MatchStrokeKeeper.tsx": 1, // held by #1604 and others when frozen
   "src/components/PlayGroupKeeping.tsx": 1,
@@ -153,18 +154,14 @@ const NOT_YET_PASSING_THE_START: Record<string, number> = {
   "src/lib/domain/cup.ts": 1,
   "src/lib/domain/derived-games.ts": 1,
   "src/lib/domain/knockout-ties.ts": 2,
-  "src/lib/domain/league-meeting.ts": 2,
   "src/lib/domain/match-cards.ts": 1,
   "src/lib/domain/match-entry.ts": 1,
   "src/lib/domain/match-line.ts": 2,
   "src/lib/domain/my-match.ts": 1,
-  "src/lib/domain/nassau.ts": 1, // a nine's slice: the front nine is holes 1-9 as numbered (Golf Pro to confirm)
   "src/lib/domain/single-match.ts": 1,
   "src/lib/domain/standings.ts": 4, // holesDiffOn indexes countedHoles by hole number: map back before passing
-  "src/lib/domain/team-match-standings.ts": 2,
   "src/lib/services/expenses.ts": 1, // the money gate
   "src/lib/services/head-to-head.ts": 1,
-  "src/lib/services/league.ts": 1,
   "src/lib/services/live-board.ts": 1, // by name: `roundMatchIsOver = storedMatchIsOver`
   "src/lib/services/match-from-cards.ts": 2,
   "src/lib/services/single-match.ts": 2,
