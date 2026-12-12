@@ -182,6 +182,11 @@ describe("U2: clearing scores clears a concession", () => {
     expect(await forfeitMatch(f.oneTwo, f.ids.Two)).toMatchObject({ ok: true });
     expect(await forfeitMatch(f.threeFour, f.ids.Four)).toMatchObject({ ok: true });
     expect(await record("One"), "won by concession").toEqual([1, 1]);
+    // Taken back on its own, a concession takes a prize given on it back too.
+    const prize = await prisma.prize.create({ data: { eventId: f.eventId, position: 1, category: "Winner", winnerId: f.ids.One } });
+    expect(await forfeitMatch(f.oneTwo, "")).toMatchObject({ ok: true });
+    expect(await winnerOf(prize.id)).toBeNull();
+    expect(await forfeitMatch(f.oneTwo, f.ids.Two)).toMatchObject({ ok: true });
 
     // One's match only: the other concession stands.
     expect(await clearRoundScores(f.stageId, [f.ids.One])).toMatchObject({ ok: true, cleared: 1 });

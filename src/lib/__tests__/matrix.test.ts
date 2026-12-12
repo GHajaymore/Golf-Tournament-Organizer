@@ -74,6 +74,7 @@ import { aggregateStroke, isRanked, netOf, noReturnRound, type StrokeCard } from
 import { closedRoundsNotReturned } from "@/lib/domain/rounds-returned";
 import { holesToComplete } from "@/lib/domain/completed-round";
 import { resolveMatch } from "@/lib/domain/match";
+import { noResult } from "@/lib/domain/clear-scores";
 import { holeStrokesReceived, stablefordPointsForHole, allocationHoles } from "@/lib/domain";
 import { countbackBetween, countbackCardOn } from "@/lib/domain/stroke-countback";
 import {
@@ -1617,6 +1618,21 @@ describe("forfeits, at every field size", () => {
     }
     return out;
   };
+
+  /** A concession is a result of the match (Rule 3.2b), so a cleared match holds none: nobody has played it, won it or lost it. */
+  for (const n of FIELD_SIZES.filter((n) => n >= 2)) {
+    it(`cleared, the same ${n}-player round has no result left, the concession included`, () => {
+      const players = field(n);
+      const cleared = roundRobinWithForfeit(players).map((m) => {
+        const blank = noResult(m.holes.length);
+        return { ...m, ...blank, holes: JSON.parse(blank.holes) as Match["holes"] };
+      });
+      for (const s of aggregateStats(players, cleared, DEFAULT_SCORING).values()) {
+        expect([s.played, s.wins, s.losses, s.ties, s.points, s.holesWon]).toEqual([0, 0, 0, 0, 0, 0]);
+      }
+      expect(cleared.some((m) => matchCardFinished({ holes: JSON.stringify(m.holes), forfeitedBy: m.forfeitedBy }))).toBe(false);
+    });
+  }
 
   for (const n of FIELD_SIZES.filter((n) => n >= 2)) {
     it(`settles a ${n}-player round in which somebody concedes while ahead`, () => {
