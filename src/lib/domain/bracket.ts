@@ -538,6 +538,23 @@ export function drawIsPublished(
   return stages.slice(0, at).every((s) => !isPlayingRound(s.type) || s.closedAt !== null);
 }
 
+/**
+ * WHETHER A PUBLISHED DRAW STILL HOLDS WHO QUALIFIED (QA gate 1 on #1770, 12 Dec 2026): the players still in the field
+ * who qualified are the ones drawn, in the same order. Where a player who has left would stand moves nobody, his tie
+ * being a walkover wherever he is drawn; if he has lost his qualifying place, whoever has it is not in the draw.
+ */
+export function drawStillHolds(
+  /** The seeds as written down. */
+  drawn: readonly string[],
+  /** Who qualified on the scores as they are now, in order, with everybody in the draw ranked as if still in the field. */
+  qualified: readonly string[],
+  /** Who in the draw is out of the field. */
+  left: ReadonlySet<string>,
+): boolean {
+  const here = (ids: readonly string[]) => ids.filter((id) => !left.has(id)).join("|");
+  return here(drawn) === here(qualified);
+}
+
 /** How many players a draw holds: the people in its first round, a bye being nobody. */
 function drawnInto(view: BracketView): number {
   let n = 0;

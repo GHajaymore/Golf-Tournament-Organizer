@@ -1219,7 +1219,10 @@ export const standingAfterRound = cache((eventId: string, roundId: string) =>
  * (`strokeCutOutcomeOf`) ask it: both read a round that has been played, whatever the board shows today.
  *
  * `stillIn`: players who have left the field but are ranked as if they had not, because a cut being made AGAIN holds the
- * place they won in it (`madeTheCutAndLeft`). Only `strokeCutOutcomeOf` hands it any.
+ * place they won in it (`madeTheCutAndLeft`), or a published knockout draw does (`stillWhoQualified`).
+ *
+ * `whoQualified`: read who qualified for the knockout on the scores, not the draw written down, and count a result in
+ * dispute as it stands: somebody saying a score is wrong has changed nobody's. Only `stillWhoQualified` asks it.
  *
  * `asFinished`: read `throughStageId` as the committee marking it finished would leave it, where a card with a hole
  * missing holds no place. A cut is made by that press, so what is said of it before the press is worked out after it.
@@ -1228,7 +1231,7 @@ export async function loadEventStateUncached(
   eventId: string,
   throughStageId?: string,
   db: LockDb = prisma,
-  { unitOfThatRound = false, stillIn = new Set(), asFinished = false }: { unitOfThatRound?: boolean; stillIn?: ReadonlySet<string>; asFinished?: boolean } = {},
+  { unitOfThatRound = false, stillIn = new Set(), asFinished = false, whoQualified = false }: { unitOfThatRound?: boolean; stillIn?: ReadonlySet<string>; asFinished?: boolean; whoQualified?: boolean } = {},
 ): Promise<EventState | null> {
   /**
    * The event, with the club course it points at.
@@ -1237,13 +1240,14 @@ export async function loadEventStateUncached(
    * by the id the organizer picked rather than by the name beside it. One
    * join, loaded once per request, and the resolution functions stay pure.
    */
-  const event = await db.event.findUnique({
+  const stored = await db.event.findUnique({
     where: { id: eventId },
     include: COURSE_REF,
   });
-  if (!event) return null;
+  if (!stored) return null;
+  const event = whoQualified ? { ...stored, bracketDraw: "" } : stored;
 
-  const [accounts, entered, groups, storedStages, matchRows, bracketWinners, scorecards, matchCards, teamCards, teamSides, venues, tees, roundHandicaps] = await Promise.all([
+  const [accounts, entered, groups, storedStages, storedMatches, bracketWinners, storedCards, matchCards, teamCards, teamSides, venues, tees, roundHandicaps] = await Promise.all([
     db.account.findMany({ where: { eventId }, orderBy: { name: "asc" } }),
     db.player.findMany({ where: { eventId }, orderBy: { seed: "asc" } }),
     /**
@@ -1328,6 +1332,8 @@ export async function loadEventStateUncached(
     // there is something to say; no row means the roster handicap, read live.
     db.roundHandicap.findMany({ where: { eventId } }),
   ]);
+  const scorecards = whoQualified ? storedCards.map((c) => (heldFromBoard(c.status) ? { ...c, status: "certified" } : c)) : storedCards;
+  const matchRows = whoQualified ? storedMatches.map((m) => (heldFromBoard(m.scoreStatus) ? { ...m, scoreStatus: "pending" } : m)) : storedMatches;
   // Every match with the hole it is read from, here where the data is built, so no reader below can forget the start.
   const matches = await withMatchStarts(eventId, event, storedStages, matchRows, db);
 

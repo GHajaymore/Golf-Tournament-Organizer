@@ -86,6 +86,11 @@ place. From then a withdrawal is a walkover and no other tie moves; somebody a c
 in at the foot; a stored id whose row is gone keeps its place by name. Until that day one withdrawal
 between launch and the first result drew everybody again.
 
+A score corrected in a closed round asks the draw again (`drawAgainIfClosed`), and it is made again only where
+WHO QUALIFIED, or their order, has changed: `stillWhoQualified` ranks those in the draw who have since left as if
+they had not, and counts a disputed score as it stands. Comparing with the field as it stands made every
+withdrawal a change, so saving any card gave everybody a new opponent (QA gate 1 on #1770, 12 Dec 2026).
+
 - **A plate's places belong to the first-round ties** (`plateField`), from the moment the main draw is
   made. It was seeded from the losers known so far and so was drawn again at every result. A seat
   waiting on a loser is `waiting`, never a bye and never "TBD"; a plate's gaps are byes from the start.

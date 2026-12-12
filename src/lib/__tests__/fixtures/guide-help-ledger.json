@@ -1240,5 +1240,6 @@
 {"k":"guide:special:steps:the draw is fixed once players can see","t":"the draw is fixed once players can see it: when you launch, or, after a qualifying round, when that round is","w":91},
 {"k":"guide:special:steps:nobody is champion, or holds a place, until","t":"nobody is champion, or holds a place, until the final has a result. if you complete the tournament before that","w":50},
 {"k":"guide:special:steps:in a main + plate knockout each place","t":"in a main + plate knockout each place in the plate belongs to one first-round tie and reads loser of its two p","w":47},
-{"k":"help:knockout:lost in the first round? your","t":"lost in the first round? your plate tie shows here.","w":10}
+{"k":"help:knockout:lost in the first round? your","t":"lost in the first round? your plate tie shows here.","w":10},
+{"k":"guide:special:steps:a card corrected after its round is closed","t":"a card corrected after its round is closed draws the knockout again only if it changes who goes through, or th","w":52}
 ]

@@ -1,7 +1,7 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { drawIsPublished, serializeBracketDraw } from "@/lib/domain/bracket";
+import { drawIsPublished, drawStillHolds, parseBracketDraw, serializeBracketDraw } from "@/lib/domain/bracket";
 import { parseFlightPlan } from "@/lib/domain/bracket-flights";
 import { bracketDraws, tieByKey } from "@/lib/domain/my-tie";
 import { drawRoundWords, laterTieHold, thirdPlaceFrom, type TieHold } from "@/lib/domain/knockout-ties";
@@ -48,8 +48,10 @@ export function tieRoundWords(state: EventState, key: string): string {
  * nobody can say who is in it.
  *
  * `again` is for an act that may have changed who is in it: a round closed or
- * re-opened, the line or the tie-breakers corrected. With nothing played the draw
- * is made again from the field as it stands.
+ * re-opened, the line or the tie-breakers corrected, a card in a closed round. With
+ * nothing played the draw is made again from the field as it stands, but only where who
+ * qualified, or their order, has changed (`stillWhoQualified`): somebody leaving
+ * the field is not such a change, and gives nobody a new opponent at the next save.
  */
 export async function keepPublishedDraw(eventId: string, opts: { again?: boolean; db?: Prisma.TransactionClient } = {}): Promise<void> {
   const db = opts.db ?? prisma;
@@ -61,6 +63,7 @@ export async function keepPublishedDraw(eventId: string, opts: { again?: boolean
   // A straight knockout has nothing before it to change who is in it: once written down, it stands.
   if (published && event.bracketDraw && isStraightKnockout(stages)) return;
   if ((await db.bracketWinner.count({ where: { eventId } })) > 0) return;
+  if (published && (await stillWhoQualified(eventId, parseBracketDraw(event.bracketDraw), db))) return;
   if (event.bracketDraw) await db.event.update({ where: { id: eventId }, data: { bracketDraw: "" } });
   if (!published) return;
   const state = await loadEventStateUncached(eventId, undefined, db);
@@ -69,9 +72,24 @@ export async function keepPublishedDraw(eventId: string, opts: { again?: boolean
 }
 
 /**
+ * WHETHER THE DRAW WRITTEN DOWN IS STILL WHO QUALIFIED, on the scores as they are now (`drawStillHolds`). Asked of the
+ * qualifying itself, top N or by flight, with those in the draw who have since left ranked as if they had not: compared
+ * with the field as it stands, every withdrawal would read as a change. Two level for the last place is a change too:
+ * until that is settled nobody can say who qualified.
+ */
+async function stillWhoQualified(eventId: string, drawn: string[] | null, db: Prisma.TransactionClient): Promise<boolean> {
+  if (!drawn) return false;
+  const gone = await db.player.findMany({ where: { eventId, id: { in: drawn }, status: { not: "confirmed" } }, select: { id: true } });
+  const left = new Set(gone.map((p) => p.id));
+  const state = await loadEventStateUncached(eventId, undefined, db, { stillIn: left, whoQualified: true });
+  if (!state || levelForTheLastPlace(state).some((g) => g.length > 1)) return false;
+  return drawStillHolds(drawn, state.qualifiers.map((p) => p.id), left);
+}
+
+/**
  * A SCORE CORRECTED IN A ROUND ALREADY CLOSED (PE review, 12 Dec 2026): who qualified may have changed, so the draw is
- * asked again, as it is when that round is closed. Called by every press that changes a result, after the write
- * (`a-corrected-card-asks-the-draw-again.test.ts`). A round still open has published nothing, and closing it asks.
+ * asked again, and is made again only where it has (`keepPublishedDraw`). Called by every press that changes a result,
+ * after the write (`a-corrected-card-asks-the-draw-again.test.ts`). A round still open has published nothing, and closing it asks.
  *
  * Never on a DISPUTE: somebody saying a score is wrong has changed nobody's score, and a player's press must not give
  * anybody a new opponent. The Committee settling it is what asks, by correcting the score or letting it stand.
