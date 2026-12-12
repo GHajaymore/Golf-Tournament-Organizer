@@ -564,7 +564,7 @@ describe("a partner's card that changed on their own phone", () => {
     await act(async () => answers[0]({ ok: false, conflict: { revision: "r9", strokes: [3, 3, 3] } }));
     await wait(5_000);
     expect(sent, "this phone's card went over Ben's own").toHaveLength(1);
-    expect(on.text()).toContain("Ben’s card was changed on another phone. Showing theirs");
+    expect(on.text()).toContain("Ben’s card was changed at the club or on another phone. Hole 1 is now 3, you had 5; hole 2 is now 3, you had 6; hole 3 is now 3.");
     on.press(on.button(/^Hole 2,/));
     expect(on.button(/^Ben Zz, hole 2/).getAttribute("aria-label")).toBe("Ben Zz, hole 2, par 4: 3, birdie");
   });

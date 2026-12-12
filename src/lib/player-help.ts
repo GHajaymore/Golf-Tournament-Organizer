@@ -127,6 +127,10 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Not sent means the club refused it. The card says why.",
       "Changed a hole the club changed too? Nothing is overwritten. The card names the hole and what is there now.",
       "Then show your card to the committee.",
+      "Did the committee correct a hole? Your card shows the new score and names the hole.",
+      "Both changed one hole? The club's stands until you tap [[Use theirs]] or [[Keep mine]].",
+      "Keeping a partner's card? Theirs stands. Press your score again if it is right.",
+      "Corrected as you press [[Certify my card]]? Check the hole, then press it again.",
     ],
   },
   {

@@ -354,6 +354,9 @@ export function HoleByHoleCard({
     else cancelAdvance();
   };
 
+  /** The 1, 2 or 3 just typed, for whom and on which hole: what the line under the pad says is still to come. */
+  const [waiting, setWaiting] = useState<{ id: string; hole: number; v: number } | null>(null);
+
   /**
    * A FIGURE TYPED FOR ONE OF SEVERAL. 4 to 30: no digit can follow it, so it is
    * finished, and the next player is lit as a key lights them. Only Enter did
@@ -367,8 +370,6 @@ export function HoleByHoleCard({
     if (!solo && v !== null && v * 10 > MAX_STROKES_PER_HOLE) advanceFrom(place);
     setWaiting(!solo && v !== null && v * 10 <= MAX_STROKES_PER_HOLE ? { id: playerId, hole, v } : null);
   };
-  /** The 1, 2 or 3 just typed, for whom and on which hole: what the line under the pad says is still to come. */
-  const [waiting, setWaiting] = useState<{ id: string; hole: number; v: number } | null>(null);
 
   /**
    * SAY THE HOLE. One press, one hole, the whole group. What was heard is

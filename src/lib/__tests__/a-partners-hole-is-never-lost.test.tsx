@@ -136,7 +136,7 @@ describe("a save that landed, whose answer was lost", () => {
     await answer(2);
     expect(club).toEqual([5, 6, null]);
     expect(ben()).toEqual([5, 6, null]);
-    expect(phone.text()).not.toContain("changed on another phone");
+    expect(phone.text()).not.toContain("at the club or on another phone");
   });
 
   it("and a hole pressed while the next save finds that out goes too", async () => {
@@ -169,7 +169,7 @@ describe("a save that landed, whose answer was lost", () => {
     await answer(1);
     await answer(2);
     expect(club).toEqual([5, 6, 7]);
-    expect(phone.text()).not.toContain("changed on another phone");
+    expect(phone.text()).not.toContain("at the club or on another phone");
     expect([...phone.kept.keys()], "nothing is left behind on the phone").toEqual([]);
   });
 
@@ -207,7 +207,7 @@ describe("a save that landed, whose answer was lost", () => {
     await answer(1);
     await answer(2);
     expect(club).toEqual([5, 6, null]);
-    expect(phone.text()).not.toContain("changed on another phone");
+    expect(phone.text()).not.toContain("at the club or on another phone");
   });
 
   it("CONTROL: a card the partner did change is theirs, shown and said", async () => {
@@ -222,7 +222,7 @@ describe("a save that landed, whose answer was lost", () => {
     await wait(20_000);
     expect(club).toEqual([3, 3, 3]);
     expect(ben()).toEqual([3, 3, 3]);
-    expect(phone.text()).toContain("Ben’s card was changed on another phone. Showing theirs");
+    expect(phone.text()).toContain("Ben’s card was changed at the club or on another phone. Hole 1 is now 3, you had 5; hole 2 is now 3, you had 6; hole 3 is now 3.");
   });
 
   it("CONTROL: and a hole pressed while that answer was on its way does not go over theirs", async () => {
@@ -250,7 +250,7 @@ describe("a save that landed, whose answer was lost", () => {
     await wait(700);
     await answer(2);
     expect(club, "the correction was written over").toEqual([5, null, null]);
-    expect(phone.text()).toContain("changed on another phone");
+    expect(phone.text()).toContain("at the club or on another phone");
   });
 });
 
@@ -348,7 +348,7 @@ describe("holes kept on this phone and never sent", () => {
 
   it("every screen that keeps a card takes its unsent copy back up", () => {
     const dir = join(process.cwd(), "src", "components");
-    const keepers = readdirSync(dir).filter((f) => f.endsWith(".tsx") && /usePendingCard[<(]/.test(readSource("src", "components", f)));
+    const keepers = readdirSync(dir).filter((f) => f.endsWith(".tsx") && /use(PendingCard[<(]|ClubCard\()/.test(readSource("src", "components", f)));
     expect(keepers.length, "CONTROL: the sweep finds them").toBeGreaterThanOrEqual(5);
     expect(keepers.filter((f) => !/\brecovered\b/.test(readSource("src", "components", f)))).toEqual([]);
   });

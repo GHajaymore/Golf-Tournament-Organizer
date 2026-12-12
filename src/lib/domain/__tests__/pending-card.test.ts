@@ -791,9 +791,14 @@ describe("the marks on every card come from the queue that sends it", () => {
   it("every card that keeps a queue draws its marks from it", () => {
     for (const file of ["PlayerCard.tsx", "PlayCardStep.tsx", "MatchKeeper.tsx", "MatchStrokeKeeper.tsx"]) {
       const src = readSource("src", "components", file);
-      expect(src, file).toMatch(/usePendingCard</);
+      expect(src, file).toMatch(/usePendingCard<|useClubCard\(/);
       expect(src, `${file} keeps a queue and draws no marks from it`).toMatch(/sync=\{(card|cardQueue|matchQueue|queue)\.holes\}/);
     }
+    // `useClubCard` is the same queue, its marks handed on untouched.
+    const club = readSource("src", "components", "useClubCard.ts");
+    expect(club).toMatch(/const queue[^=]*= usePendingCard<Card>\(/);
+    expect(club).toContain("...queue,");
+    expect(club.match(/\bholes:/g), "marks of its own").toBeNull();
     // The group card: the holder's own queue's marks, and each partner's from their own queue.
     const group = readSource("src", "components", "GroupScoring.tsx");
     expect(group).toMatch(/sync=\{groupSync\}/);

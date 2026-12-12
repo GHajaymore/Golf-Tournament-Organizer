@@ -21,6 +21,8 @@
  * Merging needs the server to say what it had, and that is a later change.
  */
 
+import { takeInStored } from "@/lib/domain/card-write";
+
 /** How long a queued card may sit before the wording stops being reassuring. */
 export const NAG_AFTER_MS = 120_000;
 
@@ -665,12 +667,10 @@ export function keptHolesOver(
   club: readonly (number | null)[],
   holes: number,
 ): { card: (number | null)[]; differs: number[] } {
-  const at = (c: readonly (number | null)[], i: number) => c[i] ?? null;
-  const all = Array.from({ length: holes }, (_, i) => i);
-  return {
-    card: all.map((i) => at(club, i) ?? at(kept, i)),
-    differs: all.filter((i) => at(kept, i) !== null && at(club, i) !== null && at(kept, i) !== at(club, i)),
-  };
+  const fitted = (c: readonly (number | null)[]) => Array.from({ length: holes }, (_, i) => c[i] ?? null);
+  // A copy does not say what it had read: nothing, then, so every score in it is this phone's own.
+  const taken = takeInStored({ shown: fitted(kept), base: [], stored: fitted(club) });
+  return { card: taken.card, differs: taken.both };
 }
 
 /**

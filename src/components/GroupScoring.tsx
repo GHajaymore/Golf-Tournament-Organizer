@@ -2,17 +2,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { HoleByHoleCard, type CardPlayer } from "@/components/HoleByHoleCard";
 import { saveScorecard } from "@/app/actions/tournament";
-import { usePendingCard } from "@/components/usePendingCard";
-import {
-  cardRevision,
-  combineHoleSyncs,
-  keptCardChanged,
-  keptHolesOver,
-  MAX_STARTING_CARDS,
-  unansweredKey,
-  type HoleSync,
-  type SyncStatus,
-} from "@/lib/domain/pending-card";
+import { useClubCard, type ClubAnswer } from "@/components/useClubCard";
+import { cardRevision, combineHoleSyncs, keptCardChanged, keptHolesOver, type HoleSync, type SyncStatus } from "@/lib/domain/pending-card";
+import { takenInWords, type TakenIn } from "@/lib/domain/card-write";
 import { holeNumber } from "@/lib/domain/hole-number";
 import type { PinSheet } from "@/lib/domain/pin-sheet";
 import { stablefordPickUp } from "@/lib/domain/card-points";
@@ -33,16 +25,17 @@ export interface GroupPartner {
   status?: string;
 }
 
-/** Saves one partner's card: the stored card and its revision, or the card a conflict found. Throw to refuse. */
+/**
+ * Saves one partner's card: the stored card and its revision, or the card a conflict found. Throw to refuse. `read` is
+ * the card this phone was looking at when it was changed: a save that compares hole by hole names it.
+ */
 export type PartnerSave = (
   stageId: string,
   partnerId: string,
   strokes: (number | null)[],
   revision: string,
-) => Promise<
-  | { ok: true; revision: string; stored: (number | null)[] }
-  | { ok: false; conflict: { revision: string; strokes: (number | null)[] } }
->;
+  read: (number | null)[],
+) => Promise<ClubAnswer>;
 
 /**
  * ONE PHONE, THE WHOLE FOURSOME — the marker system on a screen.
@@ -55,9 +48,11 @@ export type PartnerSave = (
  *
  * A PARTNER'S CARD THAT CHANGED ELSEWHERE IS NEVER OVERWRITTEN. The partner
  * may be keeping their own card on their own phone as well. When a save comes
- * back as a conflict this takes THEIR stored card, says so, and drops what
- * this phone had for them — the partner's own entry wins over their marker's,
- * and nobody's numbers are lost without a person seeing it happen. The
+ * back with a card that is not the one sent, whether the club took it or not,
+ * the holes changed there are shown and named (`useClubCard`), and where this
+ * phone had changed the same one theirs stands: to put it back, the marker
+ * presses it again, having now seen it. A hole only this phone changed goes.
+ * Nobody's numbers are lost without a person seeing it happen. The
  * chooser `PlayerCard` shows for the player's own card is the right tool for
  * one's own numbers and the wrong one for somebody else's.
  *
@@ -140,22 +135,27 @@ export function GroupScoring({
   }, []);
   // ONE MARK A HOLE FOR THE GROUP: "Sent" only when every card on it is sent (`combineHoleSyncs`).
   const groupSync = combineHoleSyncs([mySync, ...partners.map((p) => partnerSync[p.id] ?? [])], holes);
-  const takeTheirs = useCallback((id: string, name: string, strokes: (number | null)[]) => {
-    setCards((prev) => ({ ...prev, [id]: Array.from({ length: holes }, (_, i) => strokes[i] ?? null) }));
-    setNotes((prev) => ({
-      ...prev,
-      [id]: `${name.split(" ")[0]}’s card was changed on another phone. Showing theirs — check it before you go on.`,
-    }));
-  }, [holes]);
+  // The partners' cards as of this instant: a save's answer may come between a press and the render that shows it.
+  const cardsNow = useRef(cards);
+  const putCard = useCallback((id: string, card: (number | null)[]) => {
+    cardsNow.current = { ...cardsNow.current, [id]: card };
+    setCards(cardsNow.current);
+  }, []);
+  const takeTheirs = useCallback((id: string, name: string, taken: TakenIn) => {
+    putCard(id, taken.card);
+    if (taken.changed.length === 0) return;
+    const then = taken.both.length > 0 ? "Check it, or press your score again." : "Check it.";
+    setNotes((prev) => ({ ...prev, [id]: takenInWords(`${name.split(" ")[0]}’s`, taken.changed, firstHole, then) }));
+  }, [putCard, firstHole]);
 
   const takeKept = useCallback((id: string, name: string, card: (number | null)[], said: string[]) => {
-    setCards((prev) => ({ ...prev, [id]: card }));
+    putCard(id, card);
     if (said.length === 0) return;
     setNotes((prev) => ({
       ...prev,
       [id]: `${name.split(" ")[0]}: this phone had another score, not sent, for hole ${said.join(", ")}. The club’s is shown. Check it.`,
     }));
-  }, []);
+  }, [putCard]);
 
   const setHole = (playerId: string, hole: number, value: number | null) => {
     if (playerId === me.id) {
@@ -166,11 +166,9 @@ export function GroupScoring({
     // five" included. The server refuses it too; this keeps it off the queue.
     if (isPartnerCardSigned(partners.find((p) => p.id === playerId)?.status)) return;
     setNotes((prev) => (prev[playerId] ? { ...prev, [playerId]: "" } : prev));
-    setCards((prev) => {
-      const next = [...(prev[playerId] ?? [])];
-      next[hole] = value;
-      return { ...prev, [playerId]: next };
-    });
+    const next = [...(cardsNow.current[playerId] ?? [])];
+    next[hole] = value;
+    putCard(playerId, next);
   };
 
   return (
@@ -181,6 +179,7 @@ export function GroupScoring({
           stageId={stageId}
           partner={p}
           strokes={cards[p.id]}
+          shown={() => cardsNow.current[p.id] ?? []}
           holding={holding(cards[p.id] ?? [])}
           save={savePartner}
           onStatus={report}
@@ -263,13 +262,14 @@ export function GroupScoring({
 
 /**
  * One partner's card on its way to the server — kept on the phone first, like
- * every card in the app (`usePendingCard`). Renders nothing: it exists so each
+ * every card in the app (`useClubCard`). Renders nothing: it exists so each
  * partner has a hook of their own, which a loop over a changing list cannot.
  */
 function PartnerQueue({
   stageId,
   partner,
   strokes,
+  shown,
   holding,
   save,
   onStatus,
@@ -280,20 +280,20 @@ function PartnerQueue({
   stageId: string;
   partner: GroupPartner;
   strokes: (number | null)[] | undefined;
+  /** The same card as of this instant, a press not yet drawn included. */
+  shown: () => (number | null)[];
   holding: boolean;
   /** Absent: the signed-in card's own `saveScorecard`, looked up only when a card is sent. */
   save?: PartnerSave;
   onStatus: (id: string, s: SyncStatus, holes: HoleSync[]) => void;
-  onTheirs: (id: string, name: string, strokes: (number | null)[]) => void;
+  onTheirs: (id: string, name: string, taken: TakenIn) => void;
   /** The card with this phone's unsent holes put back, and each kept score that was not, as "3 (7)". */
   onKept: (id: string, name: string, card: (number | null)[], said: string[]) => void;
   firstHole: number;
 }) {
-  /** The revision the server holds, as far as this phone last heard. */
-  const revision = useRef(partner.revision);
   /**
    * The card as THIS PHONE last knew it — loaded, or last HANDED TO THE QUEUE.
-   * What "changed" is measured against, and deliberately not `revision` above:
+   * What "changed" is measured against, and deliberately not the club's revision:
    * for a partner with no card the server's is "no card", which no card of any
    * length matches, so their blank card was sent the moment this view opened.
    * See `keptCardChanged`.
@@ -303,91 +303,21 @@ function PartnerQueue({
    */
   const known = useRef(cardRevision(strokes ?? []));
 
-  /**
-   * THIS PHONE'S OWN CARDS, WHEN THE CLUB'S DISAGREES WITH THE ONE IT READ.
-   *
-   * On weak signal a save lands and its answer does not. The next one then names
-   * a card the club no longer holds, and is answered with this phone's OWN
-   * earlier card, which read as the partner's change and dropped the holes since.
-   * So the cards sent and not answered are remembered, on the phone too: the
-   * screen may be left and opened again before the next save. `heard` is the last
-   * one the club did confirm, for a newer save that went out before it answered.
-   */
-  const unanswered = useRef<string[]>([]);
-  const heard = useRef("");
-  /** Sends are numbered: one given up on may be answered after a newer one, and is then old news. */
-  const sends = useRef({ out: 0, answered: 0 });
-  const memory = unansweredKey(stageId, partner.id);
-  const remember = (cards: string[]) => {
-    unanswered.current = cards;
-    try {
-      if (cards.length) window.localStorage.setItem(memory, JSON.stringify(cards));
-      else window.localStorage.removeItem(memory);
-    } catch {
-      /* a blocked store: remembered until this screen is left */
-    }
-  };
-  useEffect(() => {
-    try {
-      const before: unknown = JSON.parse(window.localStorage.getItem(memory) ?? "[]");
-      if (Array.isArray(before)) unanswered.current = [...before.map(String), ...unanswered.current];
-    } catch {
-      /* nothing readable to remember */
-    }
-  }, [memory]);
-
-  const [drawn] = useState(() => (strokes ? [...strokes] : null));
-  const queue = usePendingCard<(number | null)[]>({
+  const [drawn] = useState(() => [...(strokes ?? [])]);
+  const queue = useClubCard({
     stageId,
     playerId: partner.id,
     holding,
     // The partner's card as the server held it when this view opened.
-    drawnFrom: drawn,
-    cells: (v) => v,
-    send: async (value) => {
-      sends.current.out += 1;
-      const mine = sends.current.out;
-      remember([...unanswered.current, cardRevision(value)].slice(-MAX_STARTING_CARDS));
-      const fitted = (strokes: (number | null)[]) => Array.from({ length: value.length }, (_, i) => strokes[i] ?? null);
-      const write = async () => {
-        const answer = await (save ?? saveScorecard)(stageId, partner.id, value, revision.current);
-        // Answered after a newer send was: what it says of the club is out of date, and there is nothing to do with it.
-        return mine < sends.current.answered ? new Promise<never>(() => {}) : answer;
-      };
-      let res = await write();
-      if (!res.ok) {
-        const holds = cardRevision(fitted(res.conflict.strokes));
-        // The club holds a card THIS phone sent. Nobody else has written since, so this one goes on from it.
-        if (unanswered.current.includes(holds) || holds === heard.current) {
-          revision.current = res.conflict.revision;
-          res = await write();
-        }
-      }
-      // Answered for this send and every one before it. Any sent since may still land.
-      sends.current.answered = mine;
-      const since = sends.current.out - mine;
-      remember(since > 0 ? unanswered.current.slice(-since) : []);
-      if (!res.ok) {
-        heard.current = "";
-        // Theirs wins. Answering with their card empties the queue, which is
-        // the point: a retry would overwrite the partner's own entry the moment
-        // it stopped disagreeing. And the holes are measured against THEIR card,
-        // which is what the server holds.
-        revision.current = res.conflict.revision;
-        // What the phone now holds is theirs, at the length it holds cards.
-        const theirs = fitted(res.conflict.strokes);
-        known.current = cardRevision(theirs);
-        onTheirs(partner.id, partner.name, res.conflict.strokes);
-        // A hole pressed while this send was out is in the queue as a NEWER card, built on the one just refused. Left
-        // there it went next, with the revision this answer carries, and wrote over the card now on the screen.
-        queue.settle(theirs);
-        return { serverHolds: theirs, theirsWins: true };
-      }
-      revision.current = res.revision;
-      // READ BACK: the partner's card as the row now holds it.
-      const stored = fitted(res.stored);
-      heard.current = cardRevision(stored);
-      return { serverHolds: stored };
+    drawn,
+    revision: partner.revision,
+    write: (card, read, revision) =>
+      save ? save(stageId, partner.id, card, revision, read) : saveScorecard(stageId, partner.id, card, revision),
+    shown,
+    take: (taken) => {
+      // Handed to the queue, where there is any of it to send, by `useClubCard`: not a change to send again.
+      known.current = cardRevision(taken.card);
+      onTheirs(partner.id, partner.name, taken);
     },
   });
 

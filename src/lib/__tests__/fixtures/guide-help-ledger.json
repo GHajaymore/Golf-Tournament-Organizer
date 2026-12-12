@@ -74,7 +74,7 @@
 {"k":"guide:create:table:skins hole-by-hole pot that carries over.","t":"skins | hole-by-hole pot that carries over.","w":6},
 {"k":"guide:create:table:four-ball, foursomes & singles — team cup two","t":"four-ball, foursomes & singles — team cup | two teams, three sessions, a running cup score.","w":15},
 {"k":"guide:create:table:set it up yourself plain defaults. everything stays","t":"set it up yourself | plain defaults. everything stays editable whichever you pick.","w":12},
-{"k":"guide:create:tip:the list above the form is every tournament","t":"the list above the form is every tournament you can reach, each with the status its dashboard shows — setting ","w":124},
+{"k":"guide:create:tip:the list above the form is every tournament","t":"the list above the form is every tournament you can reach, each with the status its dashboard shows — setting ","w":175},
 {"k":"guide:create:h:tournament details","t":"tournament details","w":2},
 {"k":"guide:create:where:set up → tournament details ({organizers} only)","t":"set up → tournament details ({organizers} only)","w":7},
 {"k":"guide:create:steps:tournament name and tournament dates (the dates field","t":"tournament name and tournament dates (the dates field takes the name of the event's kind, so an {outing} reads","w":53},
@@ -1203,5 +1203,10 @@
 {"k":"help:card:keeping the group's card? each score","t":"keeping the group's card? each score goes to the lit name.","w":11},
 {"k":"help:card:the next name lights by itself.","t":"the next name lights by itself. tap a name to fix one.","w":12},
 {"k":"help:card:typed a 1, 2 or 3?","t":"typed a 1, 2 or 3? the card waits for a second digit, such as 10.","w":16},
-{"k":"help:card:group scores kept on this phone","t":"group scores kept on this phone and not sent? open group to send them.","w":14}
+{"k":"help:card:group scores kept on this phone","t":"group scores kept on this phone and not sent? open group to send them.","w":14},
+{"k":"guide:rounds:steps:correct a hole on score entry while a","t":"correct a hole on score entry while a round is being played and it stands: the next score from a player's phon","w":86},
+{"k":"help:sent:did the committee correct a hole?","t":"did the committee correct a hole? your card shows the new score and names the hole.","w":16},
+{"k":"help:sent:both changed one hole? the club's","t":"both changed one hole? the club's stands until you tap use theirs or keep mine.","w":15},
+{"k":"help:sent:keeping a partner's card? theirs stands.","t":"keeping a partner's card? theirs stands. press your score again if it is right.","w":14},
+{"k":"help:sent:corrected as you press certify my","t":"corrected as you press certify my card? check the hole, then press it again.","w":14}
 ]

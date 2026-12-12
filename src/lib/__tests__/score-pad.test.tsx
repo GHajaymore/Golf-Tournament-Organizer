@@ -253,7 +253,7 @@ describe("the pad's colours, both grounds", () => {
       // One rule for the key and its word, so one sum.
       note("pressed label", ratio(PRESSED, "color", fill));
       // A group's names above the pad (C2b): whose score it takes has to be read in the sun too.
-      const tile = over(resolve(colourOf(".sc-tile", "background"), vars), hex("#000000"));
+      const tile = over(resolve(colourOf(".sc-tile", "background"), vars), BLACK);
       note("tile edge", ratio(".sc-tile", "border", tile));
       note("lit edge", ratio('.sc-tile[aria-current="true"]', "border-color", tile));
       note("name", ratio(".sc-tile", "color", tile));
