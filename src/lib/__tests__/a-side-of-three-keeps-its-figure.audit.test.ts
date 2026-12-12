@@ -184,7 +184,7 @@ describe("a substitute steps into the three", () => {
     const { savedAt } = JSON.parse((await theRound()).teeSheet) as { savedAt: string };
     const done = await replaceInTeeSheet(stageId, savedAt, p.k3, { kind: "member", playerId: p.sub }, "no-show");
     expect(done.ok).toBe(false);
-    expect(done.error).toContain("A card is in for this group, so it has started.");
+    expect(done.error).toContain("Group 1 has a card in. A group that has started can’t have a player swapped in.");
     expect(await priced(["k1", "k2", "k3"])).toEqual(at(["k1", "k2", "k3"], 75));
   });
 

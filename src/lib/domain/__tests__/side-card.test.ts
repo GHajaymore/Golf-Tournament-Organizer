@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readSource } from "../../__tests__/source";
-import { BOARD_RULES_FROM } from "../board-rules";
+import { BOARD_RULES_FROM } from "../rule-dates";
 import { netCountbackMethodOn, sideCardState, sideHasNoScore, type SideRound } from "../side-card";
 import { countbackCompare } from "../stroke-countback";
 import { sideCountbackCard } from "../week-basis";

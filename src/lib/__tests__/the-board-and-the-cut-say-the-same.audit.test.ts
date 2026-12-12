@@ -25,7 +25,7 @@ const { resultLinesFor } = await import("@/lib/services/tournament-result");
 const { prizeFieldFor } = await import("@/lib/services/prize-field");
 const { nassauBoard } = await import("@/lib/services/points-standings");
 const { strokeCutField, strokeCutOutcomeOf } = await import("@/lib/services/stroke-cut");
-const { BOARD_RULES_FROM } = await import("@/lib/domain/board-rules");
+const { BOARD_RULES_FROM } = await import("@/lib/domain/rule-dates");
 
 const DAY_BEFORE = new Date(BOARD_RULES_FROM.getTime() - 86_400_000);
 type Hole = number | null;

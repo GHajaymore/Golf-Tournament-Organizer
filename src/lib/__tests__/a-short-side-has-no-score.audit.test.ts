@@ -11,7 +11,7 @@ import { teamStandings } from "@/lib/services/teams";
 import { liveBoard } from "@/lib/services/live-board";
 import { eventReport, reportStandings } from "@/lib/services/event-report";
 import { rowsForBoardKind } from "@/lib/domain/results-card";
-import { BOARD_RULES_FROM } from "@/lib/domain/board-rules";
+import { BOARD_RULES_FROM } from "@/lib/domain/rule-dates";
 
 /**
  * A SIDE WITH A HOLE IT HAS NO SCORE ON, AT EVERY READER (12 Dec 2026, N-TEAMSHORT and N-SHORTCARD).

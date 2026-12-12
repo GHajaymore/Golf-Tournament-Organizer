@@ -41,7 +41,7 @@ const T = await import("@/app/actions/tournament");
 const { undoTieResult } = await import("@/app/actions/knockout-results");
 const { disqualifyPlayer } = await import("@/app/actions/disqualify");
 const { bracketDraws, myTie, myTieLine } = await import("@/lib/domain/my-tie");
-const { KNOCKOUT_PLACES_FROM_THE_DRAW_FROM } = await import("@/lib/domain/bracket");
+const { KNOCKOUT_PLACES_FROM_THE_DRAW_FROM } = await import("@/lib/domain/rule-dates");
 
 type Row = Record<string, unknown>;
 const event = () => fake.db.Event[0] as Row;
@@ -278,6 +278,8 @@ describe("K1: nobody is champion, placed or in the season while the knockout is 
       error: "The knockout is not finished: its Final has no result. Completing now names no champion and gives nobody a place.",
     });
     expect((await T.setEventStatus("e", "completed", true, true)).ok).toBe(true);
+    // Completed on the day this runs; read as completed once the rule had begun, whatever day that is.
+    event().completedAt = KNOCKOUT_PLACES_FROM_THE_DRAW_FROM;
     await notYet();
     expect((await championSuggestions("o"))[0].suggestion).toMatchObject({ ok: false, reason: "no-results" });
   });

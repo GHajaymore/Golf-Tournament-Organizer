@@ -3,7 +3,8 @@
 
 import type { BracketKind, Player } from "./types";
 import type { RankedPlayer } from "./standings";
-import { isFinished, isLaunched } from "./lifecycle-state";
+import { isLaunched } from "./lifecycle-state";
+import { completedBefore, KNOCKOUT_PLACES_FROM_THE_DRAW_FROM } from "./rule-dates";
 import { isKnockoutRound, isPlayingRound } from "../stage-types";
 
 /** Standard 8-seed pairing order from the handoff: seed 1 plays 8, etc. */
@@ -882,21 +883,16 @@ export function buildBracket(
 }
 
 /**
- * KNOCKOUT PLACES ARE READ OFF THE DRAW, AND ONLY THE DRAW, FROM THIS MOMENT, in
- * every tournament not already completed (12 Dec 2026). Before it, a knockout
- * with its Final still to play gave the places of the round before the draw, and
- * a disqualified player kept the place he had won. Places are worked out on every
+ * KNOCKOUT PLACES ARE READ OFF THE DRAW, AND ONLY THE DRAW, FROM ONE DAY
+ * (`KNOCKOUT_PLACES_FROM_THE_DRAW_FROM`, `rule-dates.ts`), in every tournament
+ * not already completed (12 Dec 2026). Before it, a knockout with its Final
+ * still to play gave the places of the round before the draw, and a
+ * disqualified player kept the place he had won. Places are worked out on every
  * read, so a tournament completed before the line keeps what its board and its
  * season were published on; one reopened loses its day and reads the new rule.
  */
-export const KNOCKOUT_PLACES_FROM_THE_DRAW_FROM = new Date("2026-12-12T00:00:00Z");
-
-/** Which rule one tournament's knockout places are read by. Completed with no day kept means long before. */
 export function knockoutPlacesRuleFor(event: { status: string; completedAt: Date | null }): "from-the-draw" | "as-published" {
-  if (!isFinished(event.status)) return "from-the-draw";
-  return event.completedAt && event.completedAt.getTime() >= KNOCKOUT_PLACES_FROM_THE_DRAW_FROM.getTime()
-    ? "from-the-draw"
-    : "as-published";
+  return completedBefore(event, KNOCKOUT_PLACES_FROM_THE_DRAW_FROM) ? "as-published" : "from-the-draw";
 }
 
 /**

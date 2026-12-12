@@ -64,9 +64,9 @@ describe("where a match is read from", () => {
   it("is the 1st throughout a tournament completed before the rule began, and the sheet's in every other", () => {
     const at = (status: string, completedAt: string | null) =>
       matchStartsIn({ status, completedAt: completedAt ? new Date(completedAt) : null }, rounds, nobody)({ ...singles, holes: json(WON) }).startHole;
-    expect(at("completed", "2026-12-11T23:59:59.999Z")).toBe(1);
+    expect(at("completed", "2026-12-13T23:59:59.999Z")).toBe(1);
     expect(at("completed", null)).toBe(1);
-    expect(at("completed", "2026-12-12T00:00:00.000Z")).toBe(10);
+    expect(at("completed", "2026-12-14T00:00:00.000Z")).toBe(10);
     // Reopened: its day is cleared, so it reads the rule.
     expect(at("live", null)).toBe(10);
     expect(anyStartOffTheFirst({ status: "completed", completedAt: null }, rounds)).toBe(false);

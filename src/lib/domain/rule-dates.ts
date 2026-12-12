@@ -3,7 +3,7 @@ import { isFinished } from "./lifecycle-state";
 /**
  * THE DAY EACH CORRECTED RULE BEGINS, IN ONE PLACE (12 Dec 2026).
  *
- * A match, a table and a prize are worked out from the cards on every read and never stored, so correcting a rule for
+ * A match, a board, a table and a prize are worked out from the cards on every read and never stored, so correcting a rule for
  * everybody would silently change a result already published. Each corrected rule therefore begins on a day:
  *
  *   - A COMPETITION'S RESULT (a table, its points) is asked of the tournament's own completion, `Event.completedAt`.
@@ -13,22 +13,29 @@ import { isFinished } from "./lifecycle-state";
  *
  * Never of the day a tournament was set up, which says nothing about what has been published.
  *
- * ONE LINE TO CHANGE: every date below is `MATCH_RULES_CORRECTED_ON`, set to the day the corrections reach the clubs
- * (00:00 UTC). The guide names the same day under Ties (`guide-steps.ts`); change both together.
+ * ONE LINE TO CHANGE: every date below is `RULES_CORRECTED_ON`, set to the day the corrections reach the clubs (00:00
+ * UTC). The guide names the same day under Ties and under League (`guide-steps.ts`); `rule-dates.test.ts` is red until
+ * it does, and refuses a date of this kind kept anywhere else.
  */
-const MATCH_RULES_CORRECTED_ON = "2026-12-12T00:00:00Z";
+export const RULES_CORRECTED_ON = "2026-12-14T00:00:00Z";
 
 /** League points stop at the hole a match was won on (`leagueHolesRuleFor`). Asked of the completion. */
-export const LEAGUE_POINTS_TO_CLOSEOUT_FROM = new Date(MATCH_RULES_CORRECTED_ON);
+export const LEAGUE_POINTS_TO_CLOSEOUT_FROM = new Date(RULES_CORRECTED_ON);
 
 /** A league fixture is priced off the tees it was played from (`leagueFixtureVenue`). Asked of the completion. */
-export const LEAGUE_OWN_TEES_FROM = new Date(MATCH_RULES_CORRECTED_ON);
+export const LEAGUE_OWN_TEES_FROM = new Date(RULES_CORRECTED_ON);
 
 /** A match is read from the hole its group went off (`matchStartsIn`). Asked of the completion. */
-export const MATCH_PLAY_ORDER_FROM = new Date(MATCH_RULES_CORRECTED_ON);
+export const MATCH_PLAY_ORDER_FROM = new Date(RULES_CORRECTED_ON);
 
 /** The toughest holes are read only off a published order (`decidedOnTheOldOrder`). Asked of the match's result. */
-export const TOUGHEST_HOLES_PUBLISHED_FROM = new Date(MATCH_RULES_CORRECTED_ON);
+export const TOUGHEST_HOLES_PUBLISHED_FROM = new Date(RULES_CORRECTED_ON);
+
+/** A board's places, a side's hole and a Stableford card's gross are read by the corrected rules (`boardRulesFor`). Asked of the completion. */
+export const BOARD_RULES_FROM = new Date(RULES_CORRECTED_ON);
+
+/** Knockout places are read off the draw, and only the draw (`knockoutPlacesRuleFor`). Asked of the completion. */
+export const KNOCKOUT_PLACES_FROM_THE_DRAW_FROM = new Date(RULES_CORRECTED_ON);
 
 /** What the dates above are asked of. */
 export interface CompletedOn {

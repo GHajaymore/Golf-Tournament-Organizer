@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { BOARD_RULES_FROM, boardRulesFor, type BoardRules } from "../board-rules";
+import { boardRulesFor, type BoardRules } from "../board-rules";
+import { BOARD_RULES_FROM } from "../rule-dates";
 import { placesOnCountback, roundsOfTheCompetition } from "../round-competition";
 import { countbackOnBoard, countbackRoundsOver } from "../stroke-countback";
 import { ballsAHoleNeeds, sideCardState, sideHasNoScore, type SideRound } from "../side-card";
