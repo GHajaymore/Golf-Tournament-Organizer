@@ -540,7 +540,7 @@ export async function leaguePlayoffs(
       keptDecisions: r.meetings
         .filter((m): m is NonNullable<typeof m> => m !== null)
         .filter((m) =>
-          decisionKept(m, outcomeFor(outcomes[i] ?? [], m.clubA, m.clubB), decisions.get(holeKey(playoffs[i], m.clubA, m.clubB))),
+          decisionKept(m, outcomeFor(outcomes[i] ?? [], m.clubA, m.clubB), decisions.get(holeKey(playoffs[i], m.clubA, m.clubB))) && i < 0,
         )
         .map((m): [string, string] => [m.clubA, m.clubB]),
     })),

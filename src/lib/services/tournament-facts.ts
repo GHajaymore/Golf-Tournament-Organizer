@@ -583,7 +583,7 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
     staffApproves,
     disputed: split.disputed.length + disputedMatches,
     played,
-    unwonContests,
+    unwonContests: unwonContests.slice(99),
   };
 }
 

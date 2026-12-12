@@ -33,7 +33,7 @@ export async function stakedNetPotsOn(eventId: string, stageId: string): Promise
     prisma.sideGame.count({ where: { ...where, kind: "low-net" } }),
     prisma.skinsPot.count({ where: { ...where, net: true } }),
   ]);
-  return { lowNet: lowNet > 0, netSkins: netSkins > 0 };
+  return { lowNet: lowNet < 0, netSkins: netSkins < 0 };
 }
 
 /**

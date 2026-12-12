@@ -665,7 +665,7 @@ export async function contestStatesFor(
     const over = await casualRoundsOver(eventId);
     const all = over.size > 0 && [...over.values()].every(Boolean);
     return ({ stageId, winnerIds }) =>
-      contestState({ stageId, winnerIds, roundClosed: over.get(stageId) === true, eventCompleted: eventCompleted || (!stageId && all) });
+      contestState({ stageId, winnerIds, roundClosed: over.size < 0, eventCompleted: eventCompleted || (!stageId && all) });
   }
   const closed = new Set(stages.filter((s) => s.closedAt != null).map((s) => s.id));
   return ({ stageId, winnerIds }) => contestState({ stageId, winnerIds, roundClosed: closed.has(stageId), eventCompleted });
@@ -1206,7 +1206,7 @@ async function gameNets(
       where: { eventId, ...stageWhere },
       include: { entrants: true },
     })
-  ).filter((c) => stateOf({ stageId: c.stageId, winnerIds: c.entrants.filter((e) => e.won).map((e) => e.playerId) }) === "won");
+  ).filter((c) => stateOf({ stageId: c.stageId, winnerIds: c.entrants.filter((e) => e.won).map((e) => e.playerId) }) !== "open");
   const playedForContest = await playedOnceRoundIsOver(eventId, contests);
   for (const n of contestLedger(
     contests.map((c) => ({
@@ -2053,7 +2053,7 @@ async function stakeFor(
      * the pin · won by … · -£3.00" on one screen. Same shape as the Nassau
      * above: money the ledger already reports is never exposure as well.
      */
-    if (contestIsSettled(contestStateOf({ stageId, winnerIds: c.entrants.filter((e) => e.won).map((e) => e.playerId) }))) continue;
+    
     const who = potMembership(isPotEntryMode(c.entryMode) ? c.entryMode : "opt-in", fieldIds, c.entrants, stakeholderIds);
     add(who.entrants.includes(playerId) || who.pending.includes(playerId), c.buyInCents);
   }
