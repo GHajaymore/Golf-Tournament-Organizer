@@ -351,7 +351,7 @@ export function readScoreToken(tokens: readonly string[], j: number, par: number
   if (t === "eagle") return { value: par - 2, next: j + 1 };
   if (t === "albatross") return { value: par - 3, next: j + 1 };
   if (/^\d+$/.test(t)) return { value: parseInt(t, 10), next: j + 1 };
-  if (t in NUMBER_WORDS) return { value: NUMBER_WORDS[t], next: j + 1 };
+  if (Object.prototype.hasOwnProperty.call(NUMBER_WORDS, t)) return { value: NUMBER_WORDS[t], next: j + 1 };
   return null;
 }
 

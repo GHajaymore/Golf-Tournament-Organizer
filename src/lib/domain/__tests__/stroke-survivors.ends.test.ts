@@ -75,6 +75,15 @@ describe("a card read out loud (stroke.ts 264, 344)", () => {
   });
 });
 
+describe("a spoken word that is only an inherited name is not a score", () => {
+  it("'constructor', 'toString' and '__proto__' read as nothing, and 'five' still reads as 5", () => {
+    for (const w of ["constructor", "toString", "valueOf", "hasOwnProperty", "__proto__"]) {
+      expect(readScoreToken([w], 0, 4)).toBeNull();
+    }
+    expect(readScoreToken(["five"], 0, 4)).toEqual({ value: 5, next: 1 });
+  });
+});
+
 describe("a stroke index ranked for the holes played (stroke.ts 382)", () => {
   it("holes sharing a stroke index keep their order: rank 1 to 4, first to last", () => {
     // The guarantee in the function's comment: a duplicated index still yields distinct ranks, in card order.
