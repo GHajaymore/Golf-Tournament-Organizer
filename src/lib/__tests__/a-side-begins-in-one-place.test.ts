@@ -1,5 +1,6 @@
 import { readdirSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { BLANK_CARD_WRITES, notABlankCard } from "./blank-card-writes";
 import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
@@ -70,13 +71,11 @@ export function cardWritesOutsideTheWrap(file: string, src: string): string[] {
 }
 
 /**
- * Card writes allowed outside the wrap, by name, each with its reason: every one writes an EMPTY card, which
- * cannot begin a side (`isReturnedCard`). Seeds, fixtures and scripts live outside `src` and are not swept.
+ * Card writes allowed outside the wrap, by name, each with its reason: every one writes a BLANK card, which
+ * cannot begin a side (`isReturnedCard`), and each is read to be one (`notABlankCard`, below). Seeds, fixtures and
+ * scripts live outside `src` and are not swept.
  */
-const ALLOWED_OUTSIDE: Record<string, string> = {
-  "src/lib/services/regroup.ts: tx.scorecard.create": "the next round's empty card for each survivor of a cut",
-  "src/lib/services/stroke-cut.ts: tx.scorecard.create": "the next round's empty card for each survivor of a cut",
-};
+const ALLOWED_OUTSIDE = BLANK_CARD_WRITES;
 
 /** One value of an object literal: from `from` to the first `,` or closing bracket at its own depth. */
 function valueFrom(src: string, from: number): string {
@@ -162,6 +161,18 @@ describe("the sweeps: one writer of when a side began, and every card write goes
     expect(outside.filter((w) => !(w in ALLOWED_OUTSIDE)), "write the card inside scoreWrite (services/side-in-round.ts), on the callback's db").toEqual([]);
     // Every allowance is still used, so the list cannot rot into a blanket pass.
     for (const name of Object.keys(ALLOWED_OUTSIDE)) expect(outside, `${name} is allowed but no longer exists`).toContain(name);
+  });
+
+  it("every card write the two sweeps let past writes a blank card: each stroke null, and no mark", () => {
+    const blank = "const b = JSON.stringify(new Array(n).fill(null));\nawait tx.scorecard.createMany({ data: ids.map((playerId) => ({ eventId, stageId, playerId, strokes: b })) });";
+    expect(notABlankCard("ok.ts", blank)).toEqual([]);
+    // CONTROLS: strokes copied from a card, a list filled with a score, a mark said of a blank hole, the first of two writes.
+    expect(notABlankCard("kept.ts", blank.replace("strokes: b", "strokes: c.strokes"))).toEqual(["kept.ts: tx.scorecard.createMany"]);
+    expect(notABlankCard("par.ts", blank.replace("fill(null)", "fill(4)"))).toEqual(["par.ts: tx.scorecard.createMany"]);
+    expect(notABlankCard("mark.ts", blank.replace("strokes: b", "strokes: b, pickUpMarks: m"))).toEqual(["mark.ts: tx.scorecard.createMany"]);
+    expect(notABlankCard("two.ts", `${blank.replace("strokes: b", "strokes: s")}\n${blank}`)).toEqual(["two.ts: tx.scorecard.createMany"]);
+    const listed = [...new Set(Object.keys(BLANK_CARD_WRITES).map((w) => w.slice(0, w.indexOf(":"))))];
+    expect(listed.flatMap((f) => notABlankCard(f, readSource(f)))).toEqual([]);
   });
 
   it("control: the prior-card sweep passes a read of the upsert's own row, and lists null, another row and another table", () => {

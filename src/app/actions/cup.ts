@@ -13,6 +13,7 @@ import { TEAM_SESSION, cupBoard, sessionKind } from "@/lib/services/cup";
 import { notifyLineupPublished } from "@/lib/services/cup-notify";
 import { joinerTakesSideFigure, SIDE_WRITE_TRANSACTION } from "@/lib/services/round-handicap";
 import { lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
+import type { ScoreDb } from "@/lib/services/side-in-round";
 import { isMatch } from "@/lib/tournament-shape";
 import { TEAM_NAME_MAX } from "@/lib/domain/typed-limits";
 
@@ -320,8 +321,8 @@ export async function addCupMatch(stageId: string, teamAPlayers: string[], teamB
         // Asked again under the lock: completing the tournament holds the row this press has just waited for.
         const completed = await refuseIfCompleted(eventId, "cup", "add a match", tx);
         if (completed) return completed;
-        const pair = async (ids: string[], flight: string) =>
-          tx.team.create({
+        const pair = async (db: ScoreDb, ids: string[], flight: string) =>
+          db.team.create({
             data: {
               eventId,
               stageId: stage.id,
@@ -331,7 +332,7 @@ export async function addCupMatch(stageId: string, teamAPlayers: string[], teamB
             },
             select: { id: true },
           });
-        const [sa, sb] = [await pair(a, teams[0].id), await pair(b, teams[1].id)];
+        const [sa, sb] = [await pair(tx, a, teams[0].id), await pair(tx, b, teams[1].id)];
         await tx.match.create({
           data: { eventId, stageId: stage.id, groupId, round, playerAId: "", playerBId: "", teamAId: sa.id, teamBId: sb.id, holes },
         });

@@ -8,7 +8,7 @@ import { GOLF_FORMATS, declaredInput, entryModeFor, isManualFormat } from "@/lib
 import { MATCH_ENTRY_MODES } from "@/lib/domain/match-entry";
 import { MATCH_KEPT_BY, keptByScoreInput, matchKeptBy, type MatchKeptBy } from "@/lib/domain/match-kept-by";
 import { roundScoring, type EndCheck, type ScoreKeeping } from "@/lib/domain/round-scoring";
-import { type RoundDoors } from "@/lib/domain/round-change";
+import { COMPLETED_ROUNDS, type RoundDoors } from "@/lib/domain/round-change";
 import { useSaveStatus } from "@/components/SaveState";
 import { useCaughtUp } from "@/components/useAction";
 import { roundShapeMismatch } from "@/lib/domain/round-shape";
@@ -226,6 +226,11 @@ export function useRoundCtx(props: RoundCardProps) {
    */
   const doors = stage.doors ?? null;
   const shut = (k: keyof RoundDoors) => (doors ? doors[k] !== null : locked);
+  /**
+   * Delete is shut only by the lock: no doors came, or the tournament is completed, which the screen's banner says with
+   * its way out. A round with SCORES keeps its bin and answers the press in words, which a greyed bin cannot (J12, PR 7b).
+   */
+  const deleteShut = doors ? doors.delete === COMPLETED_ROUNDS : locked;
   /**
    * The other two settings that RE-SCORE a round rather than edit it.
    *
@@ -758,6 +763,7 @@ export function useRoundCtx(props: RoundCardProps) {
     setDateSaid,
     doors,
     shut,
+    deleteShut,
     rescore,
     setRescore,
     removeCost,

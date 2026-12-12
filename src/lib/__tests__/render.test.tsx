@@ -104,6 +104,7 @@ import { DEFAULT_CLUB_THEME, type ClubTheme } from "@/lib/themes";
 import { BracketModePicker } from "@/components/BracketModePicker";
 import { CreateFirstTournament } from "@/components/CreateFirstTournament";
 import { readSource } from "./source";
+import { COMPLETED_ROUNDS } from "@/lib/domain/round-change";
 import { StagesClient, type StageView } from "@/components/StagesClient";
 import { CourseLibrary } from "@/components/CourseLibrary";
 import { EventSwitcher } from "@/components/EventSwitcher";
@@ -1540,6 +1541,23 @@ describe("rounds and format", () => {
     ]) {
       expect(html, `missing control: ${control}`).toContain(control);
     }
+  });
+
+  // T1 (11 Dec 2026): a completed tournament shuts the bin, as it shuts every other control of the round; a round with
+  // scores keeps it, since the press is answered in words there (J12, PR 7b).
+  it("Delete is shut once the tournament is completed, and open on a round with scores", () => {
+    const says = "Round 1 has scores. Clear them on Score entry first.";
+    const open = { allowance: null, "round-tees": null, format: null, holes: null, delete: null, day: null };
+    const bin = (doors: StageView["doors"], locked: boolean) => {
+      const html = render(<StagesClient {...base} chainsRounds={false} locked={locked} launched stages={[stage({ position: 0, doors })]} />);
+      const at = html.indexOf('aria-label="Delete Round 1"');
+      expect(at, "no bin drawn").toBeGreaterThan(-1);
+      return html.slice(html.lastIndexOf("<button", at), html.indexOf(">", at));
+    };
+    expect(bin({ ...open, delete: COMPLETED_ROUNDS }, true), "completed").toContain("disabled");
+    expect(bin({ ...open, delete: says }, true), "live, with scores").not.toContain("disabled");
+    expect(bin(open, true), "live, not drawn").not.toContain("disabled");
+    expect(bin(null, true), "locked, with no doors handed over").toContain("disabled");
   });
 
   // THE TIMELINE (behind `?view=timeline`, 2026-10-30) KEEPS EVERY ONE OF THEM, EACH ONCE. The

@@ -1,5 +1,6 @@
 import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { BLANK_CARD_WRITES } from "./blank-card-writes";
 import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
@@ -59,10 +60,11 @@ function writesWithoutMarks(file: string, src: string): string[] {
   return out;
 }
 
-const WRITES_AN_EMPTY_CARD: Record<string, string> = {
-  "src/lib/services/regroup.ts: tx.scorecard.create": "the next round's empty card for each survivor of a cut",
-  "src/lib/services/stroke-cut.ts: tx.scorecard.create": "the next round's empty card for each survivor of a cut",
-};
+/**
+ * A blank card is made with no marks: the column is NULL, "not said", and a blank hole carries no mark
+ * (`marksAfterWrite`). That each of these does write a blank card is asserted in `a-side-begins-in-one-place.test.ts`.
+ */
+const WRITES_AN_EMPTY_CARD = BLANK_CARD_WRITES;
 
 describe("a pick-up is read from its mark", () => {
   it("control: the sweeps see what they are for", () => {

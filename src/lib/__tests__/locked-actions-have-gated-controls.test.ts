@@ -96,6 +96,12 @@ const EXEMPT: Record<string, string> = {
   "src/components/ReplacePlayer.tsx":
     "completion-only: it takes the tee sheet rule’s own `door` (`teeSheetDoors`, shut with its sentence once the tournament is completed) and draws that sentence in place of the press",
   "src/components/RoundClosedControl.tsx": "completion-only: Score entry passes `lockedBecause` from `completionLockFor(eventId, \"rounds\")`, which disables the tick; the Rounds screen draws it for a round under way",
+  // T1 (11 Dec 2026): `removeStage` asks the `rounds` scope again under its lock, COMPLETION-ONLY; launch leaves it open
+  // (J12, PR 7b). Both presses are drawn from the round card's one context, asserted below.
+  "src/components/rounds/RoundDeleteButton.tsx":
+    "completion-only: `disabled={pending || deleteShut}`, worked out in `use-round-ctx.tsx` from the round's doors, or from `SetupLocked` where none came",
+  "src/components/rounds/RemoveWarning.tsx":
+    "completion-only: its one press, Delete the round anyway, is shut by the same `deleteShut`",
   // WA-37: `regenerateRoundCode` asks the same scope. OWED: the button drawn disabled, which waits for the X1 trio (the
   // brief holds RoundCodes.tsx until #1358, #1361 and #1362 merge); the follow-up deletes this entry.
   "src/components/event/RoundCodes.tsx": "the server refuses on a completed tournament (a-completed-round-takes-no-card.audit.test.ts); drawing Reissue disabled is owed, after the X1 trio merges",
@@ -156,6 +162,13 @@ describe("every control that reaches a lock-refusing action knows the lock", () 
   });
 
   it("an exemption is still true", () => {
+    // The two Delete presses: shut by `deleteShut`, which is the completed refusal, or the setup lock where no doors came.
+    expect(readSource("src/components/rounds/use-round-ctx.tsx")).toMatch(/const deleteShut = doors \? doors\.delete === COMPLETED_ROUNDS : locked;/);
+    for (const f of ["RoundDeleteButton", "RemoveWarning"]) {
+      const src = readSource(`src/components/rounds/${f}.tsx`);
+      expect(src.match(/await removeStage\(/g)?.length ?? 0, f).toBe(1);
+      expect(src.match(/disabled=\{pending \|\| deleteShut\}/g)?.length ?? 0, `${f}: a delete press the lock does not shut`).toBe(1);
+    }
     const stages = readSource("src", "app", "(app)", "stages", "page.tsx");
     // Withheld when locked — and, since 2026-10-16, where the club has no
     // drafting at all; the lock is still the first thing asked.

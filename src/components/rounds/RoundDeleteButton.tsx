@@ -4,7 +4,7 @@ import { Icon } from "@/components/Icon";
 import type { RoundCtx } from "./use-round-ctx";
 
 export function RoundDeleteButton({ ctx }: { ctx: RoundCtx }) {
-  const { stage, locked, caughtUp, thisRound, doors, setRemoveCost, setRemoveRefused, pending, startTransition } = ctx;
+  const { stage, caughtUp, thisRound, deleteShut, setRemoveCost, setRemoveRefused, pending, startTransition } = ctx;
   return (
     <>
 <button
@@ -16,8 +16,8 @@ export function RoundDeleteButton({ ctx }: { ctx: RoundCtx }) {
           aria-label={`Delete ${thisRound || "this round"}`}
           // Not shut by the rounds rule's door: a press on a round with scores is answered in
           // words where it was ("Round 2 has scores. Clear them on Score entry first."), which a
-          // greyed bin cannot say (J12, PR 7b). The setup lock still shuts it where no doors came.
-          disabled={pending || (!doors && locked)}
+          // greyed bin cannot say (J12, PR 7b). A completed tournament shuts it, as the setup lock does where no doors came.
+          disabled={pending || deleteShut}
           onClick={() =>
             startTransition(async () => {
               // The server refuses when the round holds results, and asks when it holds money or
