@@ -1,5 +1,5 @@
 import { resolveMatch } from "./match";
-import { countbackDetail } from "./match-tiebreak";
+import { countbackDetail, countbackPassedOver } from "./match-tiebreak";
 import { decidedOutcome, strokeIndexOfMatch, type MatchTiebreak } from "./standings";
 import type { HoleResult, Match } from "./types";
 
@@ -119,6 +119,7 @@ export function myMatchView(m: MatchSides): MyMatchView | null {
   const myLead = iAmA ? r.lead : -r.lead;
 
   if (r.complete) {
+    let why = "";
     if (r.winner === "H" && m.tiebreak) {
       const asMatch: Match = {
         id: "-", stageId: "-", groupId: "-", round: 0,
@@ -137,9 +138,10 @@ export function myMatchView(m: MatchSides): MyMatchView | null {
           notStarted: false,
         };
       }
+      why = countbackPassedOver(m.holes, strokeIndexOfMatch(m.tiebreak.strokeIndex, asMatch), m.tiebreak.sequence);
     }
     if (r.winner === "H") {
-      return { opponent, state: "Halved", ahead: null, complete: true, notStarted: false };
+      return { opponent, state: `Halved${why ? ` (${why})` : ""}`, ahead: null, complete: true, notStarted: false };
     }
     // `resultText` is already the golfing form — "3&2" for a match closed out
     // early, "2 UP" for one that went to the last. Lowercased for prose, since

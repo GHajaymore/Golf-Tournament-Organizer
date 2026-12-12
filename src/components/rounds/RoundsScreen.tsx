@@ -127,6 +127,7 @@ export function RoundsScreen(p: RoundsScreenProps) {
                       flightCount: p.flightCount ?? 1,
                       venues: p.venues ?? [],
                       homeVenue: p.homeVenue ?? "",
+                      toughestUnknown: p.toughestUnknown?.[s.id] ?? "",
                       chainWarnings: issuesForRound(chain, s.position).map((w) => w.message),
                       chainsRounds,
                       redesign: true,

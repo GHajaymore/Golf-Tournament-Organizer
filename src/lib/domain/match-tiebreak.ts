@@ -1,4 +1,6 @@
 import type { HoleResult } from "./types";
+import { needsStrokeIndex } from "./card-trust";
+import { onceEach } from "./tee-index";
 
 /**
  * Deciding a single match that finished all square.
@@ -100,6 +102,50 @@ export interface MatchTiebreakOutcome {
   detail: string;
 }
 
+/**
+ * WHY A CARD CANNOT SAY WHICH HOLES ARE ITS HARDEST, or "" when it can (Golf Pro's rulings, 9 Dec 2026).
+ *
+ * "Toughest" is the Committee's published order of holes and nothing else, so the order is used only where the
+ * card holds one: every hole its own whole figure from 1 to 18 (`onceEach`, the app's one test of a published
+ * order; nine different figures rank a nine). All zeros is how a card with no index is stored, and a
+ * figure used twice or outside 1 to 18 orders nothing. Until 12 Dec 2026 such a card was sorted anyway, the
+ * level holes fell back to hole order, and holes 1, 2 and 3 were called the hardest: the wrong player won.
+ */
+export function toughestHolesUnknown(strokeIndex: readonly number[], holeCount: number): string {
+  if (needsStrokeIndex(strokeIndex)) return "the card has no stroke index";
+  if (strokeIndex.length < holeCount || !onceEach(strokeIndex)) {
+    return "the card's stroke index cannot be used, as each hole needs its own number from 1 to 18";
+  }
+  return "";
+}
+
+/**
+ * THE `n` TOUGHEST HOLES of a card, hardest first, as 0-based holes — or null where the card cannot say which
+ * they are. The one answer for a level match (`breakMatchTie`) and for players level in the table (standings.ts).
+ */
+export function toughestHoles(strokeIndex: readonly number[], holeCount: number, n: number): number[] | null {
+  if (toughestHolesUnknown(strokeIndex, holeCount)) return null;
+  return Array.from({ length: holeCount }, (_, i) => i)
+    .sort((a, b) => strokeIndex[a] - strokeIndex[b])
+    .slice(0, n);
+}
+
+/**
+ * RESULTS ENTERED FROM THIS MOMENT ARE DECIDED ON A PUBLISHED ORDER ONLY; one entered before it keeps the order it
+ * was decided on.
+ *
+ * Who won a level match is worked out when the table is read, never stored, so the rule above would silently hand
+ * a finished match to the other player. Asked of the MATCH's own result (`Match.scoredAt`), not of the event, so a
+ * league under way gets the right answer for every match still to come. Enter or change the result again and it
+ * is decided by the rule; the committee's own decision always stands above both.
+ */
+export const TOUGHEST_HOLES_PUBLISHED_FROM = new Date("2026-12-12T00:00:00Z");
+
+/** Whether a match's result was entered before the rule above, and so keeps the order it was decided on. */
+export function decidedOnTheOldOrder(scoredAt: Date | string | null | undefined): boolean {
+  return !!scoredAt && new Date(scoredAt).getTime() < TOUGHEST_HOLES_PUBLISHED_FROM.getTime();
+}
+
 /** Holes counted by a step, as indexes into the round. */
 function holesForStep(
   key: MatchTiebreakKey,
@@ -123,13 +169,7 @@ function holesForStep(
     case "toughest-3":
     case "toughest-1": {
       const n = key === "toughest-6" ? 6 : key === "toughest-3" ? 3 : 1;
-      // Ranked by the card's own stroke index, 1 being hardest. A hole with no
-      // index sorts last rather than being treated as the hardest on the
-      // course, which is what a missing value would otherwise mean.
-      const ranked = all
-        .filter((i) => Number.isFinite(strokeIndex[i]))
-        .sort((a, b) => strokeIndex[a] - strokeIndex[b]);
-      return ranked.length ? ranked.slice(0, n) : null;
+      return toughestHoles(strokeIndex, holeCount, n);
     }
     case "sudden-death":
     case "halved":
@@ -162,41 +202,64 @@ export function breakMatchTie(
   strokeIndex: number[],
   sequence: MatchTiebreakKey[],
 ): MatchTiebreakOutcome {
+  return walkTheSequence(holes, strokeIndex, sequence).outcome;
+}
+
+/** The walk itself, with the words for a toughest-holes step it had to pass over ("" when none was). */
+function walkTheSequence(
+  holes: HoleResult[],
+  strokeIndex: number[],
+  sequence: MatchTiebreakKey[],
+): { outcome: MatchTiebreakOutcome; passedOver: string } {
+  let passedOver = "";
+  const also = () => (passedOver ? `; ${passedOver}` : "");
+  const ended = (outcome: MatchTiebreakOutcome) => ({ outcome, passedOver });
   for (const key of sequence) {
     if (key === "halved") break;
 
     if (key === "sudden-death") {
-      return {
+      return ended({
         winner: null,
         decidedBy: "sudden-death",
         needsManualResult: true,
-        detail: "All square — play off on the course, then record the winner here.",
-      };
+        detail: `All square — play off on the course, then record the winner here${also()}.`,
+      });
     }
 
     const indexes = holesForStep(key, holes.length, strokeIndex);
-    // A toughest-N step on a card with no stroke index can't be computed. Skip
-    // to the next step rather than inventing an order.
-    if (!indexes || indexes.length === 0) continue;
+    // A toughest-N step on a card that cannot order its holes is not applied:
+    // the committee's next step is asked, and the words say why.
+    if (!indexes) {
+      passedOver = `toughest holes not counted: ${toughestHolesUnknown(strokeIndex, holes.length)}`;
+      continue;
+    }
 
     const { a, b } = compareOn(holes, indexes);
     if (a === b) continue;
 
     const label = MATCH_TIEBREAK_LABELS[key];
-    return {
+    return ended({
       winner: a > b ? "A" : "B",
       decidedBy: key,
       needsManualResult: false,
-      detail: `${label}: ${Math.max(a, b)}–${Math.min(a, b)}.`,
-    };
+      detail: `${label}: ${Math.max(a, b)}–${Math.min(a, b)}${also()}.`,
+    });
   }
 
-  return {
+  return ended({
     winner: null,
     decidedBy: null,
     needsManualResult: false,
-    detail: "All square — nothing in the countback separated them.",
-  };
+    detail: `All square — nothing in the countback separated them${also()}.`,
+  });
+}
+
+/**
+ * WHY A LEVEL MATCH STAYED HALVED on a chain that asked for its toughest holes — "toughest holes not counted: the
+ * card has no stroke index" — or "" when no step was passed over. For the lines that say "Halved".
+ */
+export function countbackPassedOver(holes: HoleResult[], strokeIndex: number[], sequence: MatchTiebreakKey[]): string {
+  return walkTheSequence(holes, strokeIndex, sequence).passedOver;
 }
 
 /**

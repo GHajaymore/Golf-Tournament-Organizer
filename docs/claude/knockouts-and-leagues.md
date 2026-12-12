@@ -169,6 +169,17 @@ taking the venue as a required argument; readers get it through
 `countbackCardsFor` / `state.countbackCardFor`. The long form is in
 `combination-sweep.md`, point 7.
 
+**AND ONLY ON A CARD THAT CAN SAY WHICH THEY ARE** (12 Dec 2026; Golf Pro, 9 Dec, rows 12 and 13). All zeros (how a
+card with no index is stored), a figure used twice or one outside 1 to 18 was still sorted, level holes fell back to
+hole order, and the match went to whoever won holes 1, 2 and 3. Now the step is NOT APPLIED, the committee's next step
+decides, the result says why, and a chain with nothing left leaves the match halved. `toughestHoles` /
+`toughestHolesUnknown` (`domain/match-tiebreak.ts`) is the one answer, for a level match and for players level in the
+table (where one player's card cannot rank its holes the step is asked of nobody in that tie); the test is `onceEach`
+(`tee-index.ts`), asked of the figures as PRINTED, because `applyNine` ranks a nine and would mend a broken one. Rounds &
+formats warns beside the tie-break. **A result entered before 12 Dec 2026 keeps the order it was decided on**
+(`decidedOnTheOldOrder`, off `Match.scoredAt`): the winner is worked out on read, so without it a finished match
+would have changed hands. `matrix-toughest-holes-*.test.ts`.
+
 ## A table's ties: decided over the whole level GROUP, never pair by pair
 
 **THREE PLAYERS WHO BEAT EACH OTHER IN A CIRCLE SHARE THE PLACE** (2026-11-07;

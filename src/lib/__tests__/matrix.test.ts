@@ -1024,12 +1024,12 @@ describe("a halved match's countback, at every field size, hole count and venue 
       for (const n of FIELD_SIZES) {
         it(`${n} player(s), ${holes} holes, venue on the ${level}: every halve goes to the side that won the played card's hardest holes`, () => {
           const players = field(n);
-          const rows: Array<{ id: string; stageId: string; courseId: string | null }> = [];
+          const rows: Array<{ id: string; stageId: string; courseId: string | null; scoredAt: null }> = [];
           const matches: Match[] = [];
           for (let i = 0; i < n; i += 1) {
             for (let j = i + 1; j < n; j += 1) {
               const id = `c${i}-${j}`;
-              rows.push({ id, stageId: "wk", courseId: level === "match" ? "zz-away" : null });
+              rows.push({ id, stageId: "wk", courseId: level === "match" ? "zz-away" : null, scoredAt: null });
               matches.push({ id, stageId: "wk", groupId: "g1", round: 1, playerAId: players[i].id, playerBId: players[j].id, holes: halved(holes) });
             }
           }

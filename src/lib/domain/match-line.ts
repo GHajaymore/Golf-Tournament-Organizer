@@ -1,5 +1,5 @@
 import { matchStandingText, resolveMatch } from "./match";
-import { countbackDetail } from "./match-tiebreak";
+import { countbackDetail, countbackPassedOver } from "./match-tiebreak";
 import { decidedOutcome, strokeIndexOfMatch, type MatchTiebreak } from "./standings";
 import type { HoleResult, Match } from "./types";
 
@@ -45,15 +45,18 @@ export function matchLine({ aId, bId, aName, bName, holes, forfeitedBy = "", tie
   const r = resolveMatch(holes);
   if (r.played === 0) return "Not started — no holes on the card yet";
   if (r.complete) {
+    const asMatch: Match = { id: "-", stageId: "-", groupId: "-", round: 0, playerAId: aId, playerBId: bId, holes, forfeitedBy: "" };
     if (r.winner === "H" && tiebreak) {
-      const asMatch: Match = { id: "-", stageId: "-", groupId: "-", round: 0, playerAId: aId, playerBId: bId, holes, forfeitedBy: "" };
       const outcome = decidedOutcome(asMatch, tiebreak);
       if (outcome === "A" || outcome === "B") {
         const detail = countbackDetail(holes, strokeIndexOfMatch(tiebreak.strokeIndex, asMatch), tiebreak.sequence);
         return `${outcome === "A" ? aName : bName} won on the countback${detail ? ` (${detail})` : ""}`;
       }
     }
-    if (r.winner === "H") return `Halved — all square after ${r.played}`;
+    if (r.winner === "H") {
+      const why = tiebreak ? countbackPassedOver(holes, strokeIndexOfMatch(tiebreak.strokeIndex, asMatch), tiebreak.sequence) : "";
+      return `Halved — all square after ${r.played}${why ? ` (${why})` : ""}`;
+    }
     return `${r.winner === "A" ? aName : bName} won ${r.resultText}`;
   }
   if (r.lead === 0) return `All square through ${r.played}`;
