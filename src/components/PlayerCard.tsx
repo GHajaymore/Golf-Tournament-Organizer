@@ -578,7 +578,8 @@ export function PlayerCard({
     micHint.markSeen();
     const started = startDictation({
       onTranscript: (transcript) => {
-        const firstGap = strokes.findIndex((s) => s == null);
+        // The card as it is NOW, not as it was when the microphone was pressed.
+        const firstGap = latest.current.findIndex((s) => s == null);
         const startIndex = firstGap === -1 ? 0 : firstGap;
         /**
          * `pars` AS GIVEN, not `pars.slice(0, holes)`.
@@ -592,7 +593,8 @@ export function PlayerCard({
          */
         const parsed = parseStrokesTranscript(transcript, pars, startIndex);
         if (parsed.length) {
-          parsed.forEach((v, i) => setHole(startIndex + i + 1, v));
+          // Holes count from nought here, as `startIndex` does: a 1 added wrote every score a hole late.
+          parsed.forEach((v, i) => setHole(startIndex + i, v));
           setListenHint(
             `Heard “${transcript}” — filled ${parsed.length} hole${parsed.length === 1 ? "" : "s"} from ${startIndex + 1}. Check them.`,
           );

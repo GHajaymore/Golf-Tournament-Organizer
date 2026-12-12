@@ -272,6 +272,9 @@ export function StrokePlayEntry({
   const [listening, setListening] = useState(false);
   const [listenHint, setListenHint] = useState("Tap the mic and read scores in order, e.g. “four, par, birdie, six”.");
   const recognitionRef = useRef<Dictation | null>(null);
+  /** The cards as they are NOW: the microphone answers seconds after it was pressed, and a score may go in meanwhile. */
+  const cardsNow = useRef(cards);
+  cardsNow.current = cards;
   const [pending, startTransition] = useTransition();
   /**
    * "SAVED." HAS TO BELONG TO THE CARD IT IS SITTING UNDER.
@@ -601,10 +604,11 @@ export function StrokePlayEntry({
     }
     const started = startDictation({
       onTranscript: (transcript) => {
-        const startIndex = Math.max(0, strokes.findIndex((s) => s == null));
-        const parsed = parseStrokesTranscript(transcript, pars.slice(0, holes), startIndex === -1 ? 0 : startIndex);
+        const now = cardsNow.current[playerId] ?? new Array<KeptHole>(holes).fill(null);
+        const startIndex = Math.max(0, now.findIndex((s) => s == null));
+        const parsed = parseStrokesTranscript(transcript, pars.slice(0, holes), startIndex);
         if (parsed.length) {
-          const next = [...kept];
+          const next = [...now];
           parsed.forEach((v, i) => { next[startIndex + i] = holedIn(v); });
           setCards((prev) => ({ ...prev, [playerId]: next }));
           setListenHint(`Heard: “${transcript}” — filled ${parsed.length} hole${parsed.length === 1 ? "" : "s"}. Review and Save.`);
