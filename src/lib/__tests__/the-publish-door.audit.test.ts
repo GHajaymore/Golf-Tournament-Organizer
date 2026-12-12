@@ -51,12 +51,14 @@ import { publishSayingsFor } from "@/lib/services/launch-shell";
 import { tournamentStatusNow } from "@/lib/services/tournament-status";
 import { ALREADY_LAUNCHED } from "@/lib/domain/tournament-status";
 import { clubToday } from "@/lib/domain/club-clock";
+import { OTHER_EVENT_WORDS } from "@/lib/domain/shown-event";
 
 const prisma = new PrismaClient();
 const TAG = "zz-audit-publishdoor";
 const ZONE = "UTC";
 const at = (who: string) => `${TAG}.${who}@example.invalid`;
-const OUT_OF_DATE = "This screen is out of date. Reload it and try again.";
+// A screen for another event is refused in the right-event words (`OTHER_EVENT_WORDS`), the same at every press.
+const OUT_OF_DATE = OTHER_EVENT_WORDS;
 const ORGANIZER_ONLY = "Only an Organizer can publish this tournament to players.";
 const users: Record<string, string> = {};
 let orgId = "";

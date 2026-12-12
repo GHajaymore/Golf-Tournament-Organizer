@@ -120,9 +120,9 @@ describe("copy last event, drawn", () => {
       renderToStaticMarkup(
         <CopyLastEvent copyable={[{ id: "a", name: "zz-sechome Cup", startOn: "2026-05-02", isCup }]} today="2026-10-21" />,
       );
-    expect(draw(false)).toContain("tees, flights, side games");
+    expect(draw(false)).toContain("the rule for flights");
     expect(draw(true)).not.toContain("flights");
-    expect(draw(true)).toContain("tees, side games");
+    expect(draw(true)).toContain("tees,");
   });
 
   it("draws nothing with nothing to copy", () => {

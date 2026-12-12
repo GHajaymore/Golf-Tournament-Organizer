@@ -1,5 +1,4 @@
 import { isOtherEventError, OTHER_EVENT_WORDS } from "./shown-event";
-import { playRefusal } from "./phase-gate";
 import { refusalWords } from "./pending-card";
 
 /**
@@ -21,8 +20,11 @@ export function isNotPublishedError(e: unknown): boolean {
   return typeof digest === "string" && digest.startsWith(NOT_PUBLISHED_DIGEST);
 }
 
-/** The one sentence for play before publishing: the machine's own (`playRefusal`), never a second copy of it. */
-export const NOT_PUBLISHED_WORDS: string = playRefusal({ status: "draft", anyResult: false }) ?? "";
+/**
+ * The sentence for play before publishing. It is the machine's own (`playRefusal`); this file may not ask the machine's old
+ * module (`the-tournament-is-asked-one-way`), so `score-refusal.test.ts` holds the two equal instead.
+ */
+export const NOT_PUBLISHED_WORDS = "This tournament hasn’t been published to players yet, so play hasn’t started. An organizer can publish it from the dashboard.";
 
 export function scoreRefusalWords(e: unknown): string {
   if (isOtherEventError(e)) return OTHER_EVENT_WORDS;
