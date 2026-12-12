@@ -8,6 +8,7 @@ import FieldInfo from "@/components/FieldInfo";
 import { Icon } from "./Icon";
 import { EventWhat } from "./event/EventWhat";
 import { EventWhen } from "./event/EventWhen";
+import { datesStayBehindWords } from "@/lib/domain/dates-stay-behind";
 import { onlyDays, useEventDays } from "./event/use-event-days";
 import { EventWhere, type CourseOption } from "./event/EventWhere";
 import { useCaughtUp } from "./useAction";
@@ -66,6 +67,7 @@ export function EventSetupClient({
   roundFormats = [],
   locale = DEFAULT_LOCALE,
   today,
+  hasKnockout,
   locked = false,
   fieldCap = null,
 }: {
@@ -99,6 +101,8 @@ export function EventSetupClient({
   locale?: string;
   /** The club's day, passed in: a day long gone is asked about beside its box (`yearCheck`). */
   today: string;
+  /** The event holds a knockout: its play-by dates stay when the days move, and the screen says so. */
+  hasKnockout: boolean;
 }) {
   const [f, setF] = useState<EventForm>(initial);
   // Captions below are real <label>s for their controls (a screen reader said
@@ -300,6 +304,7 @@ export function EventSetupClient({
           onEnd={days.onEnd}
           said={datesSaid}
           today={today}
+          stays={datesStayBehindWords({ regDeadline: initial.regDeadline, hasKnockout, locale })}
           kept={{ start: initial.startOn, end: initial.endOn }}
           onTentative={(v) => set("datesTentative", v)}
           onSaveDates={() =>

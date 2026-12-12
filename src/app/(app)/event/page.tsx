@@ -6,7 +6,7 @@ import { requireScreen } from "@/lib/page-helpers";
 import { roundCodeName } from "@/lib/domain/round-label";
 import { loadEventState, settingsOf } from "@/lib/services/tournament";
 import { strandedEntrantCount } from "@/lib/services/round-codes";
-import { isPlayingRound } from "@/lib/stage-types";
+import { isKnockoutRound, isPlayingRound } from "@/lib/stage-types";
 import { PlaySettings } from "@/components/PlaySettings";
 import { teesForEvent } from "@/lib/services/handicaps";
 import { CourseLibrary } from "@/components/CourseLibrary";
@@ -281,6 +281,8 @@ export default async function EventPage({
         <EventScreen
           key={e.id}
           today={state.today}
+          regDeadline={e.regDeadline}
+          hasKnockout={state.stages.some((s) => isKnockoutRound(s.type))}
           initial={{
             name: e.name, playKind: e.playKind, startOn: e.startOn, endOn: e.endOn, dates: e.dates, datesTentative: e.datesTentative,
             format: e.format, course: e.course || inheritedVenue?.name || "", city: e.city || inheritedVenue?.city || "",
@@ -324,6 +326,7 @@ export default async function EventPage({
         <EventSetupClient
           key={e.id}
           today={state.today}
+          hasKnockout={state.stages.some((s) => isKnockoutRound(s.type))}
           roundFormats={state.stages.filter((s) => isPlayingRound(s.type)).map((s) => s.format)}
           locale={fmt.locale}
           locked={locked}

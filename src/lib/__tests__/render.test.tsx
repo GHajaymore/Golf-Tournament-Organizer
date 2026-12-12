@@ -6916,6 +6916,7 @@ describe("tournament details", () => {
       <EventSetupClient
         playersCount={24}
         today="2099-01-01"
+        hasKnockout={false}
         courses={[{ id: "c1", name: "Bushwood", city: "Chicago", address: "" }]}
         // A tournament with a round: the Overall result is only asked then.
         roundFormats={["Stroke Play"]}

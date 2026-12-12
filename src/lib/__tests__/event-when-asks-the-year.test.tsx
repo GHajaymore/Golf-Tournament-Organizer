@@ -19,6 +19,7 @@ const draw = (startOn: string, endOn: string, kept = { start: "2026-12-20", end:
       onSaveDates={null}
       today="2026-12-12"
       kept={kept}
+      stays=""
     />,
   );
 

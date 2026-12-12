@@ -35,6 +35,8 @@ const base = (over: Partial<EventScreenProps> = {}): EventScreenProps => ({
     address: "", playerCountMode: "registration",
   },
   today: "2099-01-01",
+  regDeadline: "",
+  hasKnockout: false,
   locked: false,
   canEdit: true,
   courses: [

@@ -22,6 +22,7 @@ import { EventTees, type TeeOption } from "./EventTees";
 import { EventVenues } from "./EventVenues";
 import { EventWhat } from "./EventWhat";
 import { EventWhen } from "./EventWhen";
+import { datesStayBehindWords } from "@/lib/domain/dates-stay-behind";
 import { onlyDays, useEventDays } from "./use-event-days";
 import { EventWhere, type CourseOption } from "./EventWhere";
 
@@ -48,6 +49,10 @@ export interface EventScreenProps {
   locale?: string;
   /** The club's day (never the browser's): a day long gone is asked about beside its box (`yearCheck`). */
   today: string;
+  /** The day entries close, as stored: it does not move with the event's days. */
+  regDeadline: string;
+  /** The event holds a knockout: its play-by dates stay when the days move, and the screen says so. */
+  hasKnockout: boolean;
   /** The details are locked: the values read as text and only the dates are kept, by the one Save. */
   locked: boolean;
   canEdit: boolean;
@@ -282,6 +287,7 @@ export function EventScreen(p: EventScreenProps) {
                 onSaveDates={null}
                 today={p.today}
                 kept={{ start: p.initial.startOn, end: p.initial.endOn }}
+                stays={datesStayBehindWords({ regDeadline: p.regDeadline, hasKnockout: p.hasKnockout, locale })}
               />
               {locked && (
                 <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>

@@ -25,6 +25,7 @@ export function EventWhen({
   said = null,
   today,
   kept,
+  stays,
 }: {
   playKind: string;
   /** The dates as a sentence, derived from them — never typed. */
@@ -46,6 +47,8 @@ export function EventWhen({
   today: string;
   /** The days the event already holds: only a day the person picked is asked about. */
   kept: { start: string; end: string };
+  /** What does not move with the days (`datesStayBehindWords`), "" when there is nothing to name: said beside the press, only once the days are changed. */
+  stays: string;
 }) {
   const register = useGolfRegister();
   const words = eventWords(playKind, register);
@@ -70,6 +73,9 @@ export function EventWhen({
           <p className="text-muted" role="status" data-year-check style={{ fontSize: 13, margin: "4px 0 0" }}>
             {askFirst && askLast ? `First and last day: ${askFirst}` : askFirst ? `First day: ${askFirst}` : `Last day: ${askLast}`}
           </p>
+        )}
+        {stays && (startOn !== kept.start || endOn !== kept.end) && (
+          <p className="text-muted" data-dates-stay-behind style={{ fontSize: 13, margin: "4px 0 0" }}>{stays}</p>
         )}
         {label && <p className="text-muted" style={{ fontSize: 13, margin: "4px 0 0" }}>{label}</p>}
         {/* TENTATIVE IS A REAL ANSWER (2026-09-19). A club fixes its calendar months before it fixes a
