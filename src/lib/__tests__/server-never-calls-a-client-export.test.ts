@@ -61,13 +61,15 @@ function valueNames(clause: string): Array<{ name: string; isDefault: boolean }>
 
 /**
  * A name is a COMPONENT only when the client module declares it as one (G1): `function Name(` or `const Name = (`
- * (also `async`, `memo(` and `forwardRef(`). PascalCase alone is not enough: `RoundThirdPlaceShown` is
+ * (also `async`, `memo(`, `forwardRef(`, and `dynamic(` in a file that imports it from next/dynamic). PascalCase alone is not enough: `RoundThirdPlaceShown` is
  * PascalCase and is a function a page would call.
  */
 function isDeclaredComponent(clientSrc: string, name: string): boolean {
   if (!/^[A-Z][a-z0-9]/.test(name) || /^[A-Z0-9_]+$/.test(name)) return false;
   const n = name.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
-  return new RegExp(`\\bfunction\\s+${n}\\s*[(<]|\\bconst\\s+${n}\\s*(?::[^=]+)?=\\s*(?:async\\s*)?(?:\\(|memo\\(|forwardRef\\()`).test(stripComments(clientSrc));
+  const src = stripComments(clientSrc);
+  const wraps = /import\s+dynamic\s+from\s+["']next\/dynamic["']/.test(src) ? "memo|forwardRef|dynamic" : "memo|forwardRef";
+  return new RegExp(`\\bfunction\\s+${n}\\s*[(<]|\\bconst\\s+${n}\\s*(?::[^=]+)?=\\s*(?:async\\s*)?(?:\\(|(?:${wraps})\\()`).test(src);
 }
 
 /**
@@ -133,6 +135,13 @@ describe("a server file never calls a function exported from a use-client file",
   it("CONTROL: a planted src/lib/services/x.ts importing a lowercase name from a client file is caught", () => {
     const fake = { path: join(SRC, "lib", "services", "x.ts"), src: 'import { scopeLockBannerDrawn } from "@/components/ScopeLockBanner";' };
     expect(serverImportsOfClientValues([fake], client)).toEqual(["lib/services/x.ts: scopeLockBannerDrawn from @/components/ScopeLockBanner"]);
+  });
+
+  it("CONTROL: a part that comes in its own file is a component only when it is next/dynamic's", () => {
+    const fake = { path: join(SRC, "app", "page.tsx"), src: 'import { Part } from "@/components/ScopeLockBanner";' };
+    const part = (head: string) => (p: string) => (p.endsWith("ScopeLockBanner.tsx") ? `"use client";\n${head}export const Part = dynamic(() => import("./Part"));` : null);
+    expect(serverImportsOfClientValues([fake], part('import dynamic from "next/dynamic";\n'))).toEqual([]);
+    expect(serverImportsOfClientValues([fake], part(""))).toEqual(["app/page.tsx: Part from @/components/ScopeLockBanner"]);
   });
 
   it("CONTROL: a PascalCase name the client module does not declare as a component is caught; declared ones are not", () => {

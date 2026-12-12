@@ -86,6 +86,8 @@ export async function pressable(element: ReactElement) {
   set("addEventListener", () => {});
   set("removeEventListener", () => {});
   set("window", globalThis);
+  // React reads it as it loads. Node 24 has one of its own and the Node 20 CI runs on has none, so it is given here, the same on both.
+  set("navigator", { userAgent: "" });
   const { createRoot } = await import("react-dom/client");
   const box = doc.createElement("div");
   const root = createRoot(box as unknown as HTMLElement);
