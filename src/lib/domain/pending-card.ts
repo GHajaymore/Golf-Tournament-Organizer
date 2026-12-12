@@ -651,6 +651,37 @@ export function recoveredMatchCard(
 export const RECOVERED_MATCH_SUPERSEDED =
   "This match was changed elsewhere since this phone last saved it. The card shows the club’s copy — tap again anything that is missing.";
 
+/**
+ * HOLES KEPT FOR SOMEBODY ELSE ARE PUT BACK WHERE THE CARD IS BLANK (11 Dec 2026).
+ *
+ * The copy a marker's phone kept of a partner's card and never heard was saved,
+ * against the card the club holds. A blank hole takes the kept score. A hole the
+ * club already has keeps the club's: the copy may be hours old, and the partner or
+ * the committee may have put it right since. Those holes come back in `differs`,
+ * because a score dropped with nothing said is a score lost.
+ */
+export function keptHolesOver(
+  kept: readonly (number | null)[],
+  club: readonly (number | null)[],
+  holes: number,
+): { card: (number | null)[]; differs: number[] } {
+  const at = (c: readonly (number | null)[], i: number) => c[i] ?? null;
+  const all = Array.from({ length: holes }, (_, i) => i);
+  return {
+    card: all.map((i) => at(club, i) ?? at(kept, i)),
+    differs: all.filter((i) => at(kept, i) !== null && at(club, i) !== null && at(kept, i) !== at(club, i)),
+  };
+}
+
+/**
+ * Where the cards sent from this phone and not yet answered are remembered, by
+ * revision, for a card kept for somebody else (`GroupScoring`). Not under
+ * `pendingKey`'s name: that one means "holes are still on this phone".
+ */
+export function unansweredKey(stageId: string, playerId: string): string {
+  return `tourneyhq:unanswered-card:${stageId}:${playerId}`;
+}
+
 /** Where one card's pending copy lives. One key per card, never per player. */
 export function pendingKey(stageId: string, playerId: string): string {
   // Both ids, because a player has a card per ROUND and a phone may hold
