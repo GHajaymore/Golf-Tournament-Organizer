@@ -22,6 +22,7 @@
  * than inferred from a rendered PNG.
  */
 
+import type { EventPhase } from "./event-next";
 import { todaysThru } from "./scoreboard";
 import { rankedScore, unitIsNet, type RankedRow } from "./ranked-score";
 import { placesByValue } from "./flight-places";

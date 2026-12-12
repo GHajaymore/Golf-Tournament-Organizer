@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { clubToday } from "@/lib/domain/club-clock";
+import { logAudit } from "@/lib/services/action-shared";
 import { isKnockoutRound, isPlayingRound } from "@/lib/stage-types";
 
 /**
@@ -41,7 +42,7 @@ export async function markScoreDay(eventId: string, stageId: string): Promise<vo
     const zone = event.organization?.timeZone ?? "";
     const day = clubToday(zone);
     if (!last || clubToday(zone, last.createdAt) !== day) {
-      await prisma.auditLog.create({ data: { eventId, actor: "TourneyHQ", action: "score-day", detail: stageId } });
+      await logAudit(eventId, "score-day", stageId, { actor: "TourneyHQ" });
     }
     marked.set(stageId, { zone, day });
   } catch {

@@ -15,6 +15,7 @@ import {
   entryProgress,
   placesNote,
   bandLabelFor,
+  playOfRow,
   type EventBand,
 } from "../domain/club-event-card";
 import { venueOf } from "./registration";
