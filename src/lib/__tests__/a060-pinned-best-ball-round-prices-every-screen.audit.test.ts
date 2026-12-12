@@ -196,7 +196,7 @@ async function allowanceOf(stageKey: string) {
 async function onEveryScreen(stageKey: string, sideKey: string, who: string[]) {
   const s = await prisma.stage.findUniqueOrThrow({ where: { id: stage[stageKey] } });
   // The arguments the Teams screen passes (`(app)/teams/page.tsx`): the round's own figure and weights.
-  const teams = await teamsForStage(eventId, s.id, s.format, s.handicapAllowance, 18, s.allowanceWeights);
+  const teams = await teamsForStage(eventId, s.id, s.format, s.handicapAllowance, 18, s.allowanceWeights, null);
   const board = teams.find((t) => t.id === side[sideKey])!.members.map((m) => m.playing);
   const state = await loadEventState(eventId);
   expect(state, "the event loads").toBeTruthy();

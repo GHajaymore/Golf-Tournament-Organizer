@@ -166,7 +166,7 @@ const OFF_SIDE = { d1: 85, d2: 85, d3: 85, d4: 85, e1: 85, e2: 85, e3: 85, e4: 8
 
 const playing = async (stageKey: string, teamKey: string) => {
   const own = await prisma.stage.findUniqueOrThrow({ where: { id: stage[stageKey] }, select: { handicapAllowance: true } });
-  const teams = await teamsForStage(eventId, stage[stageKey], "Best Ball", own.handicapAllowance, 18, []);
+  const teams = await teamsForStage(eventId, stage[stageKey], "Best Ball", own.handicapAllowance, 18, [], null);
   return teams.find((t) => t.id === team[teamKey])!.members.map((m) => m.playing);
 };
 

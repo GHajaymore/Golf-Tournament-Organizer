@@ -1,0 +1,240 @@
+import "dotenv/config";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { PrismaClient } from "@prisma/client";
+
+/**
+ * A LEAGUE FIXTURE PLAYED FROM ITS OWN TEES GIVES ITS OWN TEES' STROKES IN THE TABLE (12 Dec 2026).
+ *
+ * A pair in a league says where it played and off which set (`nameMatchVenue`), and the stored result is priced off
+ * that. `leagueMeetings` reads the cards again for the points, and gave the week's strokes instead.
+ *
+ * Worked on paper from the Rules of Handicapping (6.1, 6.2a, Appendix C), par 72 for both sets, a four on every hole
+ * from both sides, so the match turns only on the strokes:
+ *
+ *            index   Whites 72.3 / 136   Blues 70.1 / 120
+ *   Alder     7.6       9.4469               6.1708
+ *   Birch    12.4      15.2239              11.2681
+ *   Cedar    18.5      22.5655              17.7460
+ *   Damson   23.3      28.3425              22.8434
+ *
+ *   foursomes, 50% of the combined unrounded figures, rounded once:
+ *   Alder & Birch    12.3354 -> 12        8.7195 -> 9
+ *   Cedar & Damson   25.4540 -> 25       20.2947 -> 20
+ *   received              13                  11      on S.I. 1 to that number
+ *
+ * A fixture SCORED BEFORE the change keeps the thirteen its published points were worked on: nothing about a
+ * finished result moves because the app did. One still being played, and one scored since, take the eleven.
+ *
+ *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-league-fixture-on-its-own-tees.audit.test.ts
+ */
+
+vi.mock("next/cache", () => ({
+  revalidatePath: () => {},
+  revalidateTag: () => {},
+  unstable_cache: (fn: unknown) => fn,
+}));
+
+import { LEAGUE_OWN_TEES_FROM, leagueFixtureVenue, leagueMeetings, leagueTable } from "@/lib/services/league";
+
+const prisma = new PrismaClient();
+const TAG = "zz-league-own-tees";
+
+// Not in hole order, so a stroke on the wrong hole shows; par 4 throughout.
+const SI = [7, 3, 15, 1, 11, 5, 17, 9, 13, 8, 14, 18, 2, 12, 16, 4, 10, 6];
+const PARS = new Array(18).fill(4);
+const flat = (s: number) => JSON.stringify(new Array(18).fill(s));
+
+let eventId = "";
+let stageId = "";
+let clubAId = "";
+let clubBId = "";
+let matchId = "";
+let blueId = "";
+
+async function cleanup() {
+  await prisma.event.deleteMany({ where: { name: { startsWith: TAG } } });
+  await prisma.course.deleteMany({ where: { name: { startsWith: TAG } } });
+  await prisma.organization.deleteMany({ where: { name: { startsWith: TAG } } });
+}
+
+beforeAll(async () => {
+  await cleanup();
+  const org = await prisma.organization.create({ data: { name: `${TAG} club`, kind: "club" } });
+
+  const course = await prisma.course.create({
+    data: {
+      organizationId: org.id,
+      name: `${TAG} links`,
+      city: "",
+      pars: JSON.stringify(PARS),
+      yards: JSON.stringify(new Array(18).fill(400)),
+      strokeIndex: JSON.stringify(SI),
+    },
+  });
+
+  const event = await prisma.event.create({
+    data: {
+      organizationId: org.id,
+      name: `${TAG} thursday`,
+      status: "live",
+      shape: "series",
+      format: "stroke",
+      formationRule: "balanced",
+      dates: "",
+      course: `${TAG} links`,
+      city: "",
+      address: "",
+      regDeadline: "",
+      capacity: 0,
+      shareToken: `${TAG}-${process.pid}`,
+      registrationToken: `${TAG}r-${process.pid}`,
+      customPars: JSON.stringify(PARS),
+      customYards: JSON.stringify(new Array(18).fill(400)),
+      customStrokeIndex: JSON.stringify(SI),
+      // One set of tees for everyone, so the conversion is unambiguous.
+      teePolicy: "one",
+    },
+  });
+  eventId = event.id;
+  await prisma.eventCourse.create({ data: { eventId, courseId: course.id } });
+
+  const tee = await prisma.tee.create({
+    data: { courseId: course.id, name: `${TAG} whites`, courseRating: 72.3, slopeRating: 136, par: 72, position: 0 },
+  });
+  blueId = (
+    await prisma.tee.create({
+      data: { courseId: course.id, name: `${TAG} blues`, courseRating: 70.1, slopeRating: 120, par: 72, position: 1 },
+    })
+  ).id;
+  await prisma.event.update({ where: { id: eventId }, data: { defaultTeeId: tee.id } });
+
+  const stage = await prisma.stage.create({
+    data: {
+      eventId,
+      position: 0,
+      type: "Round Robin",
+      format: "Foursomes",
+      holes: 18,
+      scoringBasis: "net",
+      // Nought: the committee has said nothing, so Appendix C's 50% applies.
+      handicapAllowance: 0,
+      courseId: course.id,
+    },
+    select: { id: true },
+  });
+  stageId = stage.id;
+
+  const clubA = await prisma.group.create({ data: { eventId, name: `${TAG} club A`, position: 0 }, select: { id: true } });
+  const clubB = await prisma.group.create({ data: { eventId, name: `${TAG} club B`, position: 1 }, select: { id: true } });
+  const carrier = await prisma.group.create({
+    data: { eventId, name: `${TAG} fixtures`, position: 2, isCarrier: true },
+    select: { id: true },
+  });
+  clubAId = clubA.id;
+  clubBId = clubB.id;
+
+  const sideSpecs = [
+    { club: clubA.id, tag: "A", indexes: [7.6, 12.4] },
+    { club: clubB.id, tag: "B", indexes: [18.5, 23.3] },
+  ];
+  const sideId: string[] = [];
+  for (const spec of sideSpecs) {
+    const side = await prisma.team.create({
+      data: { eventId, stageId, name: `${TAG} ${spec.tag}`, seed: 1, clubGroupId: spec.club },
+      select: { id: true },
+    });
+    sideId.push(side.id);
+    for (let i = 0; i < spec.indexes.length; i += 1) {
+      const p = await prisma.player.create({
+        data: {
+          eventId,
+          name: `${TAG} ${spec.tag}${i}`,
+          email: `${TAG}.${spec.tag}${i}@example.invalid`,
+          handicap: spec.indexes[i],
+          handicapType: "18",
+          seed: 1,
+          status: "confirmed",
+          groupId: spec.club,
+        },
+        select: { id: true },
+      });
+      await prisma.teamMember.create({ data: { teamId: side.id, playerId: p.id, position: i } });
+    }
+    // ONE card for the side, filed under no player — how a shared ball is kept.
+    await prisma.teamScorecard.create({
+      data: { eventId, stageId, teamId: side.id, playerId: "", strokes: flat(4) },
+    });
+  }
+
+  const match = await prisma.match.create({
+    data: {
+      eventId,
+      stageId,
+      groupId: carrier.id,
+      round: 1,
+      playerAId: "",
+      playerBId: "",
+      teamAId: sideId[0],
+      teamBId: sideId[1],
+      holes: JSON.stringify(new Array(18).fill(null)),
+    },
+  });
+  matchId = match.id;
+}, 120_000);
+
+afterAll(async () => {
+  try {
+    await cleanup();
+  } finally {
+    await prisma.$disconnect();
+  }
+});
+
+/** Where club B is given a stroke, so wins the hole: S.I. 1 to `received`. Every other hole is halved. */
+const wonByB = (received: number, b: string) => SI.map((si) => (si <= received ? b : "H"));
+
+/** The pairing's holes and the two clubs' holes won, with the fixture played off `teeId` and scored at `scoredAt`. */
+async function read(teeId: string | null, scoredAt: Date | null) {
+  await prisma.match.update({ where: { id: matchId }, data: { teeId, scoredAt } });
+  const meetings = await leagueMeetings(eventId, stageId, "holes");
+  expect(meetings).toHaveLength(1);
+  const [p] = meetings[0].pairings;
+  const table = await leagueTable(eventId, "holes");
+  const won = (id: string) => table.rows.find((r) => r.clubId === id)!.holesWon;
+  return { holes: p.holes, b: p.clubB === clubBId ? "B" : "A", won: [won(clubAId), won(clubBId)] };
+}
+const BEFORE = new Date(LEAGUE_OWN_TEES_FROM.getTime() - 1);
+
+describe("a league fixture played from its own tees", () => {
+  it("off the fixture's Blues club B receives 11, in the meeting and in the table, while it is being played", async () => {
+    const r = await read(blueId, null);
+    expect(r.holes).toEqual(wonByB(11, r.b));
+    expect(r.won).toEqual([0, 11]);
+  });
+
+  it("and the same once it has been scored", async () => {
+    const r = await read(blueId, LEAGUE_OWN_TEES_FROM);
+    expect(r.holes).toEqual(wonByB(11, r.b));
+    expect(r.won).toEqual([0, 11]);
+  });
+
+  it("one scored before the change keeps the 13 its points were published on", async () => {
+    const r = await read(blueId, BEFORE);
+    expect(r.holes).toEqual(wonByB(13, r.b));
+    expect(r.won).toEqual([0, 13]);
+  });
+
+  it("CONTROL: a fixture that names no tees is played off the week's Whites: 13", async () => {
+    const r = await read(null, LEAGUE_OWN_TEES_FROM);
+    expect(r.holes).toEqual(wonByB(13, r.b));
+  });
+});
+
+describe("leagueFixtureVenue", () => {
+  it("is the fixture's own tees or course, and the week's (null) when it names neither or was scored before", () => {
+    expect(leagueFixtureVenue({ teeId: "t", courseId: null, scoredAt: null })).toEqual({ teeId: "t", courseId: null });
+    expect(leagueFixtureVenue({ teeId: null, courseId: "c", scoredAt: LEAGUE_OWN_TEES_FROM })).toEqual({ teeId: null, courseId: "c" });
+    expect(leagueFixtureVenue({ teeId: null, courseId: null, scoredAt: null })).toBeNull();
+    expect(leagueFixtureVenue({ teeId: "t", courseId: "c", scoredAt: BEFORE })).toBeNull();
+  });
+});
