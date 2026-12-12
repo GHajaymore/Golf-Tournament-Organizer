@@ -1806,8 +1806,12 @@ describe("the pending-card queue never clears a card it did not send", () => {
   it("returns on a held outcome before touching localStorage", () => {
     const src = hook();
     const held = src.indexOf('outcome === "held"');
-    const clear = src.indexOf("localStorage.removeItem");
-    expect(held, "the held branch must exist").toBeGreaterThan(-1);
+    // The device copy goes in one place (`forget`), and a send asks for it once it has been answered.
+    expect(src.split("localStorage.removeItem(key)").length, "one place clears the card").toBe(2);
+    const send = src.indexOf("const outcome = await send(");
+    const clear = src.indexOf("forget();", send);
+    expect(send).toBeGreaterThan(-1);
+    expect(held, "the held branch must exist").toBeGreaterThan(send);
     expect(clear).toBeGreaterThan(-1);
     expect(held, "the held branch must come before the clear").toBeLessThan(clear);
     // And it must actually leave, not merely set a flag and fall through.

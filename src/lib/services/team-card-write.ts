@@ -134,5 +134,6 @@ export async function writeTeamCard(input: {
   }
   // A side's card is aggregated net of each partner's handicap, so a team round freezes on its first card like any other.
   if (wrote.ok && isReturnedCard(strokesOfCells(wrote.stored))) await freezeRoundHandicaps(eventId, round.id);
+  else if (wrote.ok) await handicapsFollowAgain(eventId, round.id);
   return wrote;
 }

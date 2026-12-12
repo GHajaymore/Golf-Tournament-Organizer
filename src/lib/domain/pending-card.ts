@@ -614,6 +614,16 @@ export function unanchoredMatchSave(storedStatus: string, stored: string, sent: 
 }
 
 /**
+ * A HOLE THE COMMITTEE CLEARED IS A HOLE IT CHANGED (N-CLEARBACK, 12 Dec 2026).
+ *
+ * A copy kept on a phone said nothing of what the club held when it was made, so a blank hole at the club always read as
+ * one it had never been sent, and a score the Committee had taken out went back in with nobody asked. The phone now keeps
+ * the club's card beside its own (`clubHeldKey`), so the two kinds of blank are told apart. A copy from an older page does
+ * not say, and is read as before: never drop a score on a guess.
+ */
+export const clearedSince = (had: unknown, now: unknown): boolean => (had ?? null) !== null && (now ?? null) === null;
+
+/**
  * WHAT A RECOVERED TAP CARD MAY DO (2026-11-09).
  *
  * `MatchKeeper` keeps each change on the phone before sending it, and a copy
@@ -665,16 +675,6 @@ export function recoveredMatchCard(
 /** What the tap card says when `recoveredMatchCard` finds the server's card has moved on. */
 export const RECOVERED_MATCH_SUPERSEDED =
   "This match was changed elsewhere since this phone last saved it. The card shows the club’s copy — tap again anything that is missing.";
-
-/**
- * A HOLE THE COMMITTEE CLEARED IS A HOLE IT CHANGED (N-CLEARBACK, 12 Dec 2026).
- *
- * A copy kept on a phone said nothing of what the club held when it was made, so a blank hole at the club always read as
- * one it had never been sent, and a score the Committee had taken out went back in with nobody asked. The phone now keeps
- * the club's card beside its own (`clubHeldKey`), so the two kinds of blank are told apart. A copy from an older page does
- * not say, and is read as before: never drop a score on a guess.
- */
-export const clearedSince = (had: unknown, now: unknown): boolean => (had ?? null) !== null && (now ?? null) === null;
 
 /**
  * HOLES KEPT FOR SOMEBODY ELSE ARE PUT BACK WHERE THE CARD IS BLANK (11 Dec 2026).
