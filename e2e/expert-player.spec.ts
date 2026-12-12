@@ -44,7 +44,7 @@ import { prisma, makeClub, makeEvent, dropClub, signIn, signInWith, memberSessio
  * STABLEFORD (Part A): points = par + 2 + strokes - gross, never below 0; a pick-up scores 0 and is stored as par + 2 + strokes there
  * (Ann hole 5: 4 + 2 + 0 = 6; Dan 4 + 2 + 1 = 7; Bea hole 3: 3 + 2 + 1 = 6 and hole 5: 7). The points, hole by hole, are the A8 table in POINTS below.
  *   Ann 21 + 20 = 41, Bea 15 + 17 = 32, Cat 15 + 17 = 32, Dan 12 + 19 = 31.
- *   Gross with the pick-up figures in: Ann 40 + 40 = 80, Bea 49 + 47 = 96, Cat 44 + 39 = 83, Dan 58 + 49 = 107.
+ *   The running figure on a phone, with the pick-up figures in (the closed board gives Cat alone a gross, 83): Ann 40 + 40 = 80, Bea 49 + 47 = 96, Cat 44 + 39 = 83, Dan 58 + 49 = 107.
  *   Bea and Cat are level on 32 and on the last nine (17 each): parted on the last SIX, holes 13 to 18: Bea 2+2+2+2+2+2 = 12, Cat 2+2+2+2+2+1 = 11.
  *
  * THE GROSS SKINS (Part A): lowest gross among those who HOLED OUT takes the hole, a tie carries, a pick-up is no score.
@@ -623,21 +623,23 @@ test("PART A, the player: a Stableford on two phones, a pick-up on three cards, 
     // ── STEP 16: the desk closes the round ────────────────────────────────────────────────────────────────────────────────────
     await closeRound(desk, stageId);
 
-    // A8 and A9 on the board: points, gross, places; Bea and Cat level on 32 and parted on the last six.
+    // A8 and A9 on the board: points, gross, places; Bea and Cat level on 32 and parted on the last six. A gross total is a
+    // stroke score and needs every hole holed out (Rule 3.3c): Cat holed all eighteen, 83; Ann, Bea and Dan picked up, so
+    // they have their points and no gross (Golf Pro, ruling 6, 12 Dec 2026).
     await desk.goto(`/leaderboard?bust=${Date.now()}`);
     const rowOf = (k: Key) => desk.locator("table tbody tr").filter({ has: desk.locator("td:nth-child(2)", { hasText: NAME[k] }) }).first();
     await expect(rowOf("ann"), "the board has not drawn Ann").toBeVisible({ timeout: 30_000 });
     const board: Record<Key, { place: RegExp; gross: string; points: string }> = {
-      ann: { place: /^1(st)?$/, gross: "80", points: "41" },
-      bea: { place: /^2(nd)?$/, gross: "96", points: "32" },
+      ann: { place: /^1(st)?$/, gross: "—", points: "41" },
+      bea: { place: /^2(nd)?$/, gross: "—", points: "32" },
       cat: { place: /^3(rd)?$/, gross: "83", points: "32" },
-      dan: { place: /^4(th)?$/, gross: "107", points: "31" },
+      dan: { place: /^4(th)?$/, gross: "—", points: "31" },
     };
     for (const k of KEYS) {
       const cells = (await innerTextsOf(rowOf(k).locator("td"))).map((t) => flat(t));
       const want = board[k];
       expect(cells[0], `A9 ${NAME[k]}'s place`).toMatch(want.place);
-      expect(cells[cells.length - 2], `A8 ${NAME[k]}'s gross, the pick-ups at their figures`).toBe(want.gross);
+      expect(cells[cells.length - 2], `A8 ${NAME[k]}'s gross: a figure only where every hole was holed out`).toBe(want.gross);
       expect(cells[cells.length - 1], `A8 ${NAME[k]}'s points`).toBe(want.points);
     }
     // How the tie was parted: the countback over the last six holes, 12 points to 11.
