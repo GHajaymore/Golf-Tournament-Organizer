@@ -1,5 +1,6 @@
 import "server-only";
 import type { LockDb } from "./tournament-facts";
+import { LEFT_THE_FIELD } from "../domain/left-the-field";
 import { cutFeederOf, hasAnyStroke, tableCutGivesCards } from "../domain/cut-ready";
 
 /**
@@ -50,7 +51,7 @@ export async function madeTheCutAndLeft(
   if (!round.cutMadeAt) return new Set();
   const cards = await db.scorecard.findMany({ where: { eventId, stageId: round.id }, select: { playerId: true } });
   const left = await db.player.findMany({
-    where: { eventId, id: { in: cards.map((c) => c.playerId) }, status: { in: ["withdrawn", "disqualified"] } },
+    where: { eventId, id: { in: cards.map((c) => c.playerId) }, status: { in: LEFT_THE_FIELD } },
     select: { id: true },
   });
   return new Set(left.map((p) => p.id));

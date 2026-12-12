@@ -107,9 +107,14 @@ describe("once the medal's cards are given out, its field is the qualifiers", ()
     await giveOut(t);
     expect(await field(t)).toEqual([1, 2]);
     expect(numbers(t, (await sheetFieldFor(t.eventId, t.r2))!.ids)).toEqual([1, 2]);
+    const given = (await loadEventState(t.eventId))!;
+    expect(given.roundFieldSize(t.r2)).toBe(2);
+    expect(given.cutMade(t.r2)).toBe(true);
+
+    // The first card in puts the medal on the board (until then it shows the round robin's table).
+    await typed(t, 1);
     const state = (await loadEventState(t.eventId))!;
-    expect(state.roundFieldSize(t.r2)).toBe(2);
-    expect(state.cutMade(t.r2)).toBe(true);
+    expect(state.boardStage?.id).toBe(t.r2);
     const out = state.strokeStandings.filter((s) => s.missedCut);
     expect([numbers(t, out.map((s) => s.player.id)), [...new Set(out.map((s) => s.missedCut))]]).toEqual([[3, 4], ["Round 1"]]);
 

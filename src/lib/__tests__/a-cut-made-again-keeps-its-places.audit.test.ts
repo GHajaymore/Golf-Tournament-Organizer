@@ -182,8 +182,11 @@ describe("N-NRMARK: who a percentage cut counts as having started", () => {
 
     await prisma.scorecard.create({ data: { eventId: t.eventId, stageId: t.r1, playerId: t.p[8], strokes: FIRST_HOLE, status: "certified" } });
     const after = (await strokeCutOutcomeOf(t.eventId, t.r1))!;
-    expect(numbers(t, after.outcome.through), "the no-return started, and is not one of those through").toEqual([1, 2, 3, 4, 5]);
+    expect(after.outcome.through.size, "half of nine, rounded up").toBe(5);
     expect(cutIfTheyStarted(after, [t.p[9]])).toEqual({ names: [`${TAG} p10`], starters: 9, ifStarted: { starters: 10, through: 5 } });
+    // The press closes the round: the no-return is counted, and is not one of those through (Rule 3.3c).
+    expect(await setRoundClosed(t.r1, true, true)).toEqual({ ok: true });
+    expect(await field(t)).toEqual([1, 2, 3, 4, 5]);
   });
 
   it("CONTROL: a cut to a number of players does not ask", async () => {
