@@ -537,6 +537,8 @@ export const FULL_ONLY = [
   "e2e/scoring-by-group-server.spec.ts",
   // The same, PRESSED on two phones (2026-11-05, phase 2): keep, follow, take over, a stale phone refused in words, hand back, the other side confirms, a dispute held off the board.
   "e2e/scoring-by-group-phones.spec.ts",
+  // The committee expert, first test (12 Dec 2026): the desk corrects a hole while a phone is still sending, both orders, on the group scorer's partner card and a player's own card.
+  "e2e/expert-committee-first.spec.ts",
   "e2e/seasons.spec.ts",
   "e2e/secretary-back-after-a-week.spec.ts",
   "e2e/secretary-copy-last-event.spec.ts",
