@@ -7,6 +7,7 @@ import { distanceUnitFor } from "@/lib/services/round-card";
 import { firstHoleOf } from "@/lib/domain/hole-number";
 import { isNetBasis } from "@/lib/domain/match-entry";
 import { matchStrokesGiven } from "@/lib/domain/match";
+import { matchStartsIn } from "@/lib/domain/match-start";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { isCupSession } from "@/lib/domain/cup-lineup";
 import { sideMatchShots } from "@/lib/domain/side-match-shots";
@@ -50,6 +51,8 @@ export interface KeptMatch {
   resultOnly?: ResultOnly | null;
   /** The Final result form asks who won each nine: a Nassau reads this eighteen-hole match. */
   asksNines?: boolean;
+  /** The position on the card its group went off (`MatchStart.wentOff`), 1 for the first tee and when absent. */
+  startHole?: number;
 }
 
 /** Everything the match card (`MatchKeeper`) is drawn from. */
@@ -118,6 +121,8 @@ export async function matchCardFor(input: { match: Match }): Promise<MatchCardDa
       select: {
         type: true,
         holes: true,
+        // Where its group went off: the card opens there, and the match is counted in that order.
+        teeSheet: true,
         scoringBasis: true,
         nine: true,
         courseId: true,
@@ -263,6 +268,9 @@ export async function matchCardFor(input: { match: Match }): Promise<MatchCardDa
       // A Final result rather than a card, and whether its form asks the nines (QS2).
       resultOnly: readResultOnly(match),
       asksNines: await ninesAskedFor(match),
+      startHole: matchStartsIn(event, [{ id: match.stageId, teeSheet: stage?.teeSheet }], (teamId) =>
+        members.filter((x) => x.teamId === teamId).map((x) => x.playerId),
+      )(match).wentOff,
     },
     // The round's own hole count, sent explicitly rather than inferred from
     // the length of the card. A card can be absent, or a different length

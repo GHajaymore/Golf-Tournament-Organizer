@@ -21,14 +21,18 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  * #1699), at which point this file is deleted in favour of the type checker.
  */
 
-const FUNCTIONS = ["resolveMatch", "matchIsOver", "matchIsOverAfter", "countedHoles", "storedMatchIsOver"] as const;
+const FUNCTIONS = ["resolveMatch", "matchIsOver", "matchIsOverAfter", "countedHoles", "countedOnTheCard", "storedMatchIsOver", "storedMatchLine", "playNassau", "nassauIsDecided"] as const;
 /** Arguments each takes WITHOUT the start hole. One more is a call that passes it. */
 const ARITY_WITHOUT_START: Record<(typeof FUNCTIONS)[number], number> = {
   resolveMatch: 1,
   matchIsOver: 1,
   matchIsOverAfter: 2,
   countedHoles: 1,
+  countedOnTheCard: 1,
   storedMatchIsOver: 1,
+  storedMatchLine: 3,
+  playNassau: 1,
+  nassauIsDecided: 1,
 };
 
 /** The number of top-level arguments in the call whose "(" is at `open`, or null if it never closes. */
@@ -136,39 +140,23 @@ function sources(dir: string, out: string[] = []): string[] {
 }
 
 /**
- * FROZEN 2026-12-09, on the day the start hole arrived: every reader below still reads its match from the 1st.
- * The league's readers left it on 12 Dec 2026 (`PairingCard.startHole`, `startHoleOfMatch`): the meeting card, the
- * league table, the pairs' table and the Nassau's three matches.
+ * WHAT IS LEFT, 12 Dec 2026. Every board, pad, table, closing check and save reads its match from the hole its group went
+ * off (`matchStartsIn`, `services/match-start.ts`; `state.matches` carries `startHole`). These files are held by other
+ * work and still read from the 1st: each has the start within reach, and the list empties as they are switched.
  * Lower a count when you wire a reader; never raise one without a reason written beside it.
  */
 const NOT_YET_PASSING_THE_START: Record<string, number> = {
-  "src/app/(app)/entry/page.tsx": 3,
-  "src/app/(player)/me/match/page.tsx": 1,
   "src/app/actions/play.ts": 2,
-  "src/app/actions/tournament.ts": 3,
-  "src/app/play/page.tsx": 1,
-  "src/components/MatchKeeper.tsx": 4, // held by #1659 #1578 when frozen
-  "src/components/MatchStrokeKeeper.tsx": 1, // held by #1604 and others when frozen
-  "src/components/PlayGroupKeeping.tsx": 1,
-  "src/components/ScoreEntryClient.tsx": 3,
   "src/lib/domain/cup.ts": 1,
   "src/lib/domain/derived-games.ts": 1,
-  "src/lib/domain/knockout-ties.ts": 2,
-  "src/lib/domain/match-cards.ts": 1,
-  "src/lib/domain/match-entry.ts": 1,
-  "src/lib/domain/match-line.ts": 2,
-  "src/lib/domain/my-match.ts": 1,
   "src/lib/domain/single-match.ts": 1,
-  "src/lib/domain/standings.ts": 4, // holesDiffOn indexes countedHoles by hole number: map back before passing
-  "src/lib/services/expenses.ts": 1, // the money gate
-  "src/lib/services/head-to-head.ts": 1,
-  "src/lib/services/live-board.ts": 1, // by name: `roundMatchIsOver = storedMatchIsOver`
-  "src/lib/services/match-from-cards.ts": 2,
+  "src/lib/services/expenses.ts": 2, // the money gate
   "src/lib/services/single-match.ts": 2,
-  "src/lib/services/tournament-facts.ts": 2,
   "src/lib/services/tournament-result.ts": 2,
-  "src/lib/services/tournament.ts": 5,
 };
+
+/** Readers handed a match as an OBJECT: each call in the app names the start among its fields. */
+const TOLD_IN_AN_OBJECT = ["matchLine", "myMatchView"] as const;
 
 describe("a match's start hole is passed, or the reader is on the list", () => {
   it("CONTROL: the counter sees an omitted start hole, and not a passed one or a definition", () => {
@@ -240,6 +228,26 @@ describe("a match's start hole is passed, or the reader is on the list", () => {
       "import resolveMatch, matchIsOver, matchIsOverAfter, countedHoles and storedMatchIsOver by their own names, " +
         "so the start-hole count below can see every call",
     ).toEqual([]);
+  });
+
+  it("a reader handed the match as an object is told its start", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    const calls = sources("src").flatMap((f) => {
+      const src = readSource(f);
+      return TOLD_IN_AN_OBJECT.flatMap((name) =>
+        [...src.matchAll(new RegExp(`(?<!function\\s)(?<![\\w$])${name}\\(\\{`, "g"))].map((m) => {
+          let depth = 0;
+          let end = m.index;
+          do {
+            if (src[end] === "(") depth += 1;
+            if (src[end] === ")") depth -= 1;
+            end += 1;
+          } while (end < src.length && (depth > 0 || end <= m.index + name.length));
+          return { where: `${f}: ${name}`, told: /\bstartHole\b/.test(src.slice(m.index, end)) };
+        }),
+      );
+    });
+    expect(calls.length, "CONTROL: the sweep finds the casual board's two lines and the player's own").toBe(3);
+    expect(calls.filter((c) => !c.told).map((c) => c.where)).toEqual([]);
   });
 
   it(

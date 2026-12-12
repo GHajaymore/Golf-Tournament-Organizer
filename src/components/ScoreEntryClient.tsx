@@ -18,7 +18,7 @@ import { HoleByHoleCard } from "@/components/HoleByHoleCard";
 import { HoleResultCard } from "@/components/HoleResultCard";
 import { distinctLabels, initials } from "@/lib/format";
 import { MATCH_ENTRY_MODES, entryModesFor, type MatchEntryMode } from "@/lib/domain/match-entry";
-import { marginRefusal, marginToHoles } from "@/lib/domain/match";
+import { marginRefusal, marginToHoles, storedMatchStart } from "@/lib/domain/match";
 import { NO_NINES, RESULT_ONLY_NO_CARD, cardToTapFrom, ninesRefusal, savedWithNinesWords, type ResultOnly } from "@/lib/domain/result-only";
 import { NassauNinesField } from "./NassauNinesField";
 import { MAX_STARTING_CARDS } from "@/lib/domain/pending-card";
@@ -168,6 +168,8 @@ export interface EntryMatch {
   /** What the match is called on this screen: "Flight 1 · Round 5", or "Match 3" in a team cup. */
   label: string;
   holes: HoleResult[];
+  /** The position on the card its group went off (`MatchStart.wentOff`); the first tee when absent. */
+  startHole?: number;
   /** The match came in as a Final result, with the nines given (QS2); absent for a card. */
   resultOnly?: ResultOnly | null;
   /** The Final result form asks who won each nine: a Nassau reads this eighteen-hole match. */
@@ -275,9 +277,9 @@ export function reviewedStatus(stored: string, reviews: boolean): string {
   return "confirmed";
 }
 
-function statusOf(holes: HoleResult[], confirmStatus: string): { tag: string; tagClass: string } {
+function statusOf(holes: HoleResult[], wentOff: number, confirmStatus: string): { tag: string; tagClass: string } {
   const key = matchStatusKey({
-    complete: matchIsOver(holes),
+    complete: matchIsOver(holes, storedMatchStart(holes, wentOff)),
     started: holes.some((h) => h !== null),
     confirmStatus,
   });
@@ -520,7 +522,7 @@ export function ScoreEntryClient({
         return {
           ...m,
           status: matchStatusKey({
-            complete: matchIsOver(holes),
+            complete: matchIsOver(holes, storedMatchStart(holes, m.startHole ?? 1)),
             started: holes.some((h) => h !== null),
             confirmStatus: reviewedStatus(statusById[m.id] ?? m.status, reviews),
           }),
@@ -750,7 +752,9 @@ export function ScoreEntryClient({
   // render, so `resolveMatch` re-ran on every render of a screen that is used
   // hole by hole on a phone — the standing lint warning, and it was right.
   const holes = active ? holesById[active.id] ?? active.holes : NO_HOLES;
-  const resolution = useMemo(() => resolveMatch(holes), [holes]);
+  // Read from the hole its group went off (the tee sheet), as every board reads it.
+  const wentOff = active?.startHole ?? 1;
+  const resolution = useMemo(() => resolveMatch(holes, storedMatchStart(holes, wentOff)), [holes, wentOff]);
   /**
    * A FINAL RESULT HAS NO HOLE CARD (QS2; the Golf Pro, 9 Dec 2026). The result
    * above still reads from the stored card ("Final", "zz-Ann won 2 UP"); the
@@ -1368,7 +1372,7 @@ export function ScoreEntryClient({
           )}
 
           {visible.rows.map((m) => {
-            const st = statusOf(holesById[m.id] ?? m.holes, reviewedStatus(statusById[m.id] ?? m.status, reviews));
+            const st = statusOf(holesById[m.id] ?? m.holes, m.startHole ?? 1, reviewedStatus(statusById[m.id] ?? m.status, reviews));
             const selected = m.id === selectedId;
             return (
               <button

@@ -1,4 +1,5 @@
 import { placesByValue, placeTexts } from "@/lib/domain/flight-places";
+import { pointsCorrectedLine, type PointsCorrection } from "@/lib/domain/league-meeting";
 import type { LeagueTableRow } from "@/lib/services/league";
 
 /**
@@ -30,9 +31,10 @@ export function LeagueTable({
    * club that finishes below another deserves to know which rule did it.
    */
   orderNote?: string;
-  /** Holes played after a match was won used to count in this table (`LeagueTable.corrected`). REQUIRED: never dropped. */
-  corrected: boolean;
+  /** The corrected rules that moved points already on this table (`LeagueTable.corrected`). REQUIRED: never dropped. */
+  corrected: readonly PointsCorrection[];
 }) {
+  const correctedLine = pointsCorrectedLine(corrected);
   // Printed "T12", as the note above has always promised — see `placeTexts`.
   const places = placeTexts(
     placesByValue(
@@ -104,9 +106,9 @@ export function LeagueTable({
           ))}
         </tbody>
       </table>
-      {corrected && (
+      {correctedLine && (
         <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0", lineHeight: 1.55 }}>
-          Points corrected: holes played after a match was won no longer count.
+          {correctedLine}
         </p>
       )}
       {orderNote && (

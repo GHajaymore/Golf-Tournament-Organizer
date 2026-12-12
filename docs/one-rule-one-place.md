@@ -210,7 +210,7 @@ handicap readers became one (counted off the diff, not the inventory). The four
   (`a-match-on-its-own-tees.audit.test.ts`; the `matrix.test.ts` cell "a side
   match on its own tees"). The league table reads the cards again for its points
   and asks `leagueFixtureVenue` (`services/league.ts`, 12 Dec 2026): the fixture's
-  own tees, or the week's for one scored before that day, whose points stand
+  own tees, or the week's for a season completed before that day, whose table stands
   (`a-league-fixture-on-its-own-tees.audit.test.ts`).
 - **A side's name** (2026-11-06): `sideNamesOf(eventId, teamIds)` in
   `services/side-names.ts` — a team match (four-ball, foursomes, a cup's) leaves

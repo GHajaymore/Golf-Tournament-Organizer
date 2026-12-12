@@ -33,7 +33,7 @@ import {
 import { isMatch, reviewsScores } from "../tournament-shape";
 import { leagueOf } from "../domain/league-of";
 import { forfeitingSide, storedNineUnfinished } from "../domain/league-meeting";
-import { parseTeeSheet, startHoleOfMatch } from "../domain/tee-sheet";
+import { matchStartsOf, withMatchStarts } from "./match-start";
 import { asksTeeSheet, generatesPairings, isKnockoutRound, isPlayingRound } from "../stage-types";
 import { TEAM_FORMAT_NAMES } from "../formats";
 import { roundsMissingCards } from "./round-card-lines";
@@ -281,6 +281,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
       customPars: true,
       shape: true,
       status: true,
+      completedAt: true,
       // The one open committee correction (PR 5b), read by `openCorrectionOf` while it has not lapsed.
       correctionScope: true,
       correctionReason: true,
@@ -355,7 +356,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
       prisma.teamScorecard.groupBy({ by: ["eventId", "stageId"], where: inEvents }),
       prisma.match.findMany({
         where: inEvents,
-        select: { id: true, eventId: true, stageId: true, round: true, playerAId: true, playerBId: true, holes: true, forfeitedBy: true },
+        select: { id: true, eventId: true, stageId: true, round: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true, forfeitedBy: true },
       }),
       prisma.matchScorecard.findMany({ where: inEvents, select: { eventId: true, matchId: true, slot: true, strokes: true } }),
       prisma.bracketWinner.groupBy({ by: ["eventId"], where: inEvents, _count: true }),
@@ -438,7 +439,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
   for (const event of events) {
     const id = event.id;
     const stages = stagesOf.get(id) ?? [];
-    const matches = matchesOf.get(id) ?? [];
+    const matches = await withMatchStarts(id, event, stages, matchesOf.get(id) ?? []);
     const groups = groupsIn(id);
     const unplaced = unplacedIn(id);
     const played = roundsWithResultsFrom({
@@ -466,7 +467,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
         drawsPairings: generatesPairings(s.type),
         cutFed: s.cutEnabled,
         matches: own.length,
-        matchesOver: own.filter((m) => storedMatchIsOver(m)).length,
+        matchesOver: own.filter((m) => storedMatchIsOver(m, m.startHole)).length,
         // The launch dialog's own question: asked only of a round the field turns up for together.
         teeSheetSaved: asksTeeSheet(s) ? !!s.teeSheet.trim() : null,
         teeSheetPublished: s.teeSheetPublished && !!s.teeSheet.trim(),
@@ -507,7 +508,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
         unratedTees: unratedOf.get(id) ?? null,
         needsStrokes: needsStrokesFact(strokesOf.get(id) ?? []),
       },
-      thirdPlace: { on: !!thirdStage, decided: !!thirdMatch && storedMatchIsOver(thirdMatch) },
+      thirdPlace: { on: !!thirdStage, decided: !!thirdMatch && storedMatchIsOver(thirdMatch, thirdMatch.startHole) },
       hasBracket: stages.some((s) => isKnockoutRound(s.type)),
       hasCup,
     });
@@ -568,13 +569,7 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
     staffApproves,
   );
   // Which hole each four-ball of a Nassau week went off: a nine is undecided on the holes left to PLAY.
-  const nassauSides =
-    event.leaguePoints === "nassau"
-      ? await db.teamMember.findMany({ where: { team: { eventId, stageId } }, select: { teamId: true, playerId: true } })
-      : [];
-  const sheet = parseTeeSheet(stage.teeSheet);
-  const startOf = (m: { teamAId: string; teamBId: string }) =>
-    startHoleOfMatch(sheet, nassauSides.filter((x) => x.teamId === m.teamAId || x.teamId === m.teamBId).map((x) => x.playerId));
+  const startOf = await matchStartsOf(eventId, event, [stage], db);
   return {
     label: roundKicker(stage.description, roundLabel(stages, stage.id) || "This round"),
     // Nobody signs a casual round's card (`reviewsScores`), so nothing in one waits on a signature.
@@ -585,7 +580,7 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
     // A live tournament always reads the corrected rule, and a completed one's rounds cannot be closed.
     halvedNines:
       event.leaguePoints === "nassau"
-        ? matches.filter((m) => m.teamAId !== "" && forfeitingSide(m) === null && storedNineUnfinished(m, startOf(m))).length
+        ? matches.filter((m) => m.teamAId !== "" && forfeitingSide(m) === null && storedNineUnfinished(m, startOf(m).wentOff)).length
         : 0,
   };
 }

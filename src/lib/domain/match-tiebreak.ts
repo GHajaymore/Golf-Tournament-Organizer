@@ -2,6 +2,7 @@ import type { HoleResult } from "./types";
 import { needsStrokeIndex } from "./card-trust";
 import { onceEach } from "./tee-index";
 import { RESULT_ONLY_COUNTBACK } from "./result-only";
+import { TOUGHEST_HOLES_PUBLISHED_FROM } from "./rule-dates";
 
 /**
  * Deciding a single match that finished all square.
@@ -139,10 +140,9 @@ export function toughestHoles(strokeIndex: readonly number[], holeCount: number,
  * a finished match to the other player. Asked of the MATCH's own result (`Match.scoredAt`), not of the event, so a
  * league under way gets the right answer for every match still to come. Enter or change the result again and it
  * is decided by the rule; the committee's own decision always stands above both.
+ *
+ * The day is `TOUGHEST_HOLES_PUBLISHED_FROM` (rule-dates.ts). True: it keeps the order it was decided on.
  */
-export const TOUGHEST_HOLES_PUBLISHED_FROM = new Date("2026-12-12T00:00:00Z");
-
-/** Whether a match's result was entered before the rule above, and so keeps the order it was decided on. */
 export function decidedOnTheOldOrder(scoredAt: Date | string | null | undefined): boolean {
   return !!scoredAt && new Date(scoredAt).getTime() < TOUGHEST_HOLES_PUBLISHED_FROM.getTime();
 }

@@ -70,6 +70,11 @@ export interface MatchSides {
   tiebreak?: MatchTiebreak;
   /** The match row's own id, stage, group and round, for a card chosen per match. */
   matchRef?: Pick<Match, "id" | "stageId" | "groupId" | "round">;
+  /**
+   * The position on the card the match is read from (`matchStartsIn`): the hole its group went off, 1 for the first
+   * tee. Absent reads from the 1st, so a reader that has a stored match always hands it on.
+   */
+  startHole?: number;
 }
 
 /**
@@ -107,7 +112,7 @@ export function myMatchView(m: MatchSides): MyMatchView | null {
     };
   }
 
-  const r = resolveMatch(m.holes);
+  const r = resolveMatch(m.holes, m.startHole);
   const started = m.holes.some((h) => h !== null);
   if (!started) {
     if (m.roundClosed) return { opponent, state: "Not played", ahead: null, complete: false, notStarted: false };
@@ -124,7 +129,7 @@ export function myMatchView(m: MatchSides): MyMatchView | null {
       const asMatch: Match = {
         id: "-", stageId: "-", groupId: "-", round: 0,
         ...m.matchRef,
-        playerAId: m.playerAId, playerBId: m.playerBId, holes: m.holes, forfeitedBy: "",
+        playerAId: m.playerAId, playerBId: m.playerBId, holes: m.holes, forfeitedBy: "", startHole: m.startHole,
       };
       const outcome = decidedOutcome(asMatch, m.tiebreak);
       if (outcome === "A" || outcome === "B") {

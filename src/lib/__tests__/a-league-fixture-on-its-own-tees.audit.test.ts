@@ -22,8 +22,9 @@ import { PrismaClient } from "@prisma/client";
  *   Cedar & Damson   25.4540 -> 25       20.2947 -> 20
  *   received              13                  11      on S.I. 1 to that number
  *
- * A fixture SCORED BEFORE the change keeps the thirteen its published points were worked on: nothing about a
- * finished result moves because the app did. One still being played, and one scored since, take the eleven.
+ * A season COMPLETED BEFORE the change keeps the thirteen its published table was worked on: nothing about a finished
+ * season moves because the app did. One still in play takes the eleven for every week of it, the weeks already scored
+ * among them, and its table says its points were corrected.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-league-fixture-on-its-own-tees.audit.test.ts
  */
@@ -34,7 +35,8 @@ vi.mock("next/cache", () => ({
   unstable_cache: (fn: unknown) => fn,
 }));
 
-import { LEAGUE_OWN_TEES_FROM, leagueFixtureVenue, leagueMeetings, leagueTable } from "@/lib/services/league";
+import { leagueFixtureVenue, leagueMeetings, leagueTable } from "@/lib/services/league";
+import { LEAGUE_OWN_TEES_FROM } from "@/lib/domain/rule-dates";
 
 const prisma = new PrismaClient();
 const TAG = "zz-league-own-tees";
@@ -193,48 +195,61 @@ afterAll(async () => {
 /** Where club B is given a stroke, so wins the hole: S.I. 1 to `received`. Every other hole is halved. */
 const wonByB = (received: number, b: string) => SI.map((si) => (si <= received ? b : "H"));
 
-/** The pairing's holes and the two clubs' holes won, with the fixture played off `teeId` and scored at `scoredAt`. */
-async function read(teeId: string | null, scoredAt: Date | null) {
-  await prisma.match.update({ where: { id: matchId }, data: { teeId, scoredAt } });
+const AFTER = LEAGUE_OWN_TEES_FROM;
+const BEFORE = new Date(LEAGUE_OWN_TEES_FROM.getTime() - 1);
+
+/**
+ * The pairing's holes and the two clubs' holes won, with the fixture played off `teeId` and scored long before the
+ * change, in a season begun before it and completed at `completedAt` (null: still in play).
+ */
+async function read(teeId: string | null, completedAt: Date | null) {
+  await prisma.match.update({ where: { id: matchId }, data: { teeId, scoredAt: new Date("2026-11-19T20:00:00Z") } });
+  await prisma.event.update({
+    where: { id: eventId },
+    data: { createdAt: new Date("2026-11-01T09:00:00Z"), status: completedAt ? "completed" : "live", completedAt },
+  });
   const meetings = await leagueMeetings(eventId, stageId, "holes");
   expect(meetings).toHaveLength(1);
   const [p] = meetings[0].pairings;
   const table = await leagueTable(eventId, "holes");
   const won = (id: string) => table.rows.find((r) => r.clubId === id)!.holesWon;
-  return { holes: p.holes, b: p.clubB === clubBId ? "B" : "A", won: [won(clubAId), won(clubBId)] };
+  return { holes: p.holes, b: p.clubB === clubBId ? "B" : "A", won: [won(clubAId), won(clubBId)], corrected: table.corrected };
 }
-const BEFORE = new Date(LEAGUE_OWN_TEES_FROM.getTime() - 1);
 
 describe("a league fixture played from its own tees", () => {
-  it("off the fixture's Blues club B receives 11, in the meeting and in the table, while it is being played", async () => {
+  it("off the fixture's Blues club B receives 11 while the season is in play, however long ago the week was scored", async () => {
     const r = await read(blueId, null);
     expect(r.holes).toEqual(wonByB(11, r.b));
     expect(r.won).toEqual([0, 11]);
+    expect(r.corrected).toContain("own-tees");
   });
 
-  it("and the same once it has been scored", async () => {
-    const r = await read(blueId, LEAGUE_OWN_TEES_FROM);
+  it("and the same in a season completed since", async () => {
+    const r = await read(blueId, AFTER);
     expect(r.holes).toEqual(wonByB(11, r.b));
     expect(r.won).toEqual([0, 11]);
   });
 
-  it("one scored before the change keeps the 13 its points were published on", async () => {
+  it("a season completed before the change keeps the 13 its table was published on, and is told nothing", async () => {
     const r = await read(blueId, BEFORE);
     expect(r.holes).toEqual(wonByB(13, r.b));
     expect(r.won).toEqual([0, 13]);
+    expect(r.corrected).toEqual([]);
   });
 
-  it("CONTROL: a fixture that names no tees is played off the week's Whites: 13", async () => {
-    const r = await read(null, LEAGUE_OWN_TEES_FROM);
+  it("CONTROL: a fixture that names no tees is played off the week's Whites, 13, and nothing was corrected", async () => {
+    const r = await read(null, null);
     expect(r.holes).toEqual(wonByB(13, r.b));
+    expect(r.corrected).not.toContain("own-tees");
   });
 });
 
 describe("leagueFixtureVenue", () => {
-  it("is the fixture's own tees or course, and the week's (null) when it names neither or was scored before", () => {
-    expect(leagueFixtureVenue({ teeId: "t", courseId: null, scoredAt: null })).toEqual({ teeId: "t", courseId: null });
-    expect(leagueFixtureVenue({ teeId: null, courseId: "c", scoredAt: LEAGUE_OWN_TEES_FROM })).toEqual({ teeId: null, courseId: "c" });
-    expect(leagueFixtureVenue({ teeId: null, courseId: null, scoredAt: null })).toBeNull();
-    expect(leagueFixtureVenue({ teeId: "t", courseId: "c", scoredAt: BEFORE })).toBeNull();
+  it("is the fixture's own tees or course, and the week's (null) when it names neither or the season was completed before", () => {
+    const inPlay = { status: "live", completedAt: null };
+    expect(leagueFixtureVenue({ teeId: "t", courseId: null }, inPlay)).toEqual({ teeId: "t", courseId: null });
+    expect(leagueFixtureVenue({ teeId: null, courseId: "c" }, { status: "completed", completedAt: AFTER })).toEqual({ teeId: null, courseId: "c" });
+    expect(leagueFixtureVenue({ teeId: null, courseId: null }, inPlay)).toBeNull();
+    expect(leagueFixtureVenue({ teeId: "t", courseId: "c" }, { status: "completed", completedAt: BEFORE })).toBeNull();
   });
 });

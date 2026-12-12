@@ -142,6 +142,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "After each hole, tap the side that won it, or [[Halved]].",
       "Each answer names a side: “Oaks won”, or “Sam & Alex won”.",
       "The card never turns round. Your side may be on the right.",
+      "Starting on another hole? Your card opens there and counts from there.",
       "Keeping it with a round code? Scan the sign, or type the code.",
       "A scanned sign opens its own group. Confirm it once.",
       "Typed the code? Tap your group, then confirm it once.",

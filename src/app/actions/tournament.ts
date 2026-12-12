@@ -250,6 +250,7 @@ import { pointsProblem } from "@/lib/domain/points-problem";
 import { resultsTheRepairDiscards } from "@/lib/services/regroup";
 import { cardOnOtherTeesWords, PLACEMENT_WOULD_DISCARD, placementChangesTee, type FieldChange } from "@/lib/domain/field-change";
 import { teeForPlay } from "@/lib/services/handicaps";
+import { matchStartsFor } from "@/lib/services/match-start";
 import { ladiesTeeFor, ladiesTeeOn } from "@/lib/domain/handicap";
 import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
 
@@ -1261,9 +1262,10 @@ async function withdrawalWords(
     } else if (family === "match" || family === "roundRobinFlights" || family === "league") {
       const theirs = await prisma.match.findMany({
         where: { eventId, OR: [{ playerAId: player.id }, { playerBId: player.id }] },
-        select: { holes: true, forfeitedBy: true },
+        select: { stageId: true, playerAId: true, playerBId: true, holes: true, forfeitedBy: true },
       });
-      const unplayed = theirs.filter((m) => !storedMatchIsOver(m)).length;
+      const startOf = await matchStartsFor(eventId);
+      const unplayed = theirs.filter((m) => !storedMatchIsOver(m, startOf(m).startHole)).length;
       if (unplayed > 0) {
         parts.push(`${unplayed} unplayed ${unplayed === 1 ? "match" : "matches"}: record ${unplayed === 1 ? "it" : "them"} as ${unplayed === 1 ? "a walkover" : "walkovers"} on Score entry.`);
       }
@@ -3601,7 +3603,7 @@ export async function saveMatchHoles(
   // by `resolveMatch(list).complete`: an empty list was a finished match, and
   // ["A"] an eighteen-hole match won 1 up
   // (`a-match-result-is-a-card-of-its-length.audit.test.ts`).
-  const owner = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, scoreStatus: true, stageId: true, stage: { select: { holes: true } } } });
+  const owner = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, scoreStatus: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, stage: { select: { holes: true } } } });
   if (!owner) throw new Error("Match not found.");
   // Not on a round kept on stroke cards: the next card would rebuild over it.
   const keptOnCards = await keptByRefusal(owner.stageId, "holes");
@@ -3665,7 +3667,7 @@ export async function saveMatchHoles(
     if (verdict === "refuse") throw new Error(SIGNED_OFF_MATCH_REFUSAL);
     if (verdict === "same") return { ok: true };
   }
-  const complete = matchIsOver(clean);
+  const complete = matchIsOver(clean, (await matchStartsFor(eventId))(owner, clean).startHole);
   // Where the organizer wants finished cards only, a player can't dribble
   // holes onto the leaderboard as they play. Staff are never restricted this
   // way — they enter scores as groups come in.
@@ -7827,8 +7829,9 @@ export async function importScores(
   }
   const matches = await prisma.match.findMany({
     where: { eventId, stageId },
-    select: { id: true, playerAId: true, playerBId: true, holes: true },
+    select: { id: true, stageId: true, playerAId: true, playerBId: true, holes: true },
   });
+  const startOf = await matchStartsFor(eventId);
 
   const problems: string[] = [];
   let written = 0;
@@ -7999,7 +8002,7 @@ export async function importScores(
         ) ?? [];
       await prisma.match.updateMany({
         where: { id: found.id, eventId },
-        data: { holes: JSON.stringify(holes), forfeitedBy: "", scoreStatus: "pending", scoredAt: matchIsOver(holes) ? new Date() : null, confirmedById: null, confirmedBy: "", enteredBy: importedBy },
+        data: { holes: JSON.stringify(holes), forfeitedBy: "", scoreStatus: "pending", scoredAt: matchIsOver(holes, startOf(found, holes).startHole) ? new Date() : null, confirmedById: null, confirmedBy: "", enteredBy: importedBy },
       });
       written += 1;
       continue;

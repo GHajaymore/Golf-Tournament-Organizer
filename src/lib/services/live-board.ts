@@ -189,7 +189,7 @@ export interface LiveBoardView {
  * the tournament on" wants the loose reading, and this is a claim about a
  * result.
  */
-const roundMatchIsOver = storedMatchIsOver;
+const roundMatchIsOver = (m: { holes: string; forfeitedBy?: string | null; startHole: number }) => storedMatchIsOver(m, m.startHole);
 
 /**
  * Mark the rows a weekly league says are not playing this round.

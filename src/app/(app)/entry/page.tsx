@@ -283,7 +283,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
           closingKind(activeStage) === "match" && closingTickShown(activeStage)
             ? (() => {
                 const own = state.matches.filter((m) => m.stageId === activeStage.id);
-                return { finished: own.filter((m) => storedMatchIsOver(m)).length, total: own.length };
+                return { finished: own.filter((m) => storedMatchIsOver(m, m.startHole)).length, total: own.length };
               })()
             : null
         }
@@ -387,6 +387,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
      * kept by tapping could not be closed by hand.
      */
     const autoConfirm = allowsAutoConfirm(settingsOf(state.event));
+    const startOf = new Map(roundMatches.map((m) => [m.id, m.startHole]));
     const signOff = new Map(
       rows.map((r) => {
         let holes: HoleResult[] = [];
@@ -395,12 +396,13 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         } catch {
           holes = [];
         }
-        const resolved = resolveMatch(holes);
+        const readFrom = startOf.get(r.id) ?? 1;
+        const resolved = resolveMatch(holes, readFrom);
         const status = effectiveScoreStatus(r, autoConfirm);
         return [
           r.id,
           {
-            waiting: matchIsOver(holes) && status === "pending",
+            waiting: matchIsOver(holes, readFrom) && status === "pending",
             disputed: status === "disputed",
             // Signed off by the committee: taps no longer change it (`unanchoredMatchSave`), so it is reopened here.
             signedOff: r.scoreStatus === "confirmed",
@@ -626,7 +628,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
      */
     const matchLineOf = (matchId: string): string => {
       const m = stageMatches.find((x) => x.id === matchId);
-      return m ? storedMatchLine(m.holes, teamById.get(m.teamAId)?.name ?? "", teamById.get(m.teamBId)?.name ?? "") : "";
+      return m ? storedMatchLine(m.holes, teamById.get(m.teamAId)?.name ?? "", teamById.get(m.teamBId)?.name ?? "", m.startHole) : "";
     };
     const pushRow = (teamId: string, matchId: string, opponentName?: string) => {
       // A medal row has no match (""), and reads the round's tees.
@@ -1185,6 +1187,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             // screen carried it, so no screen could show or clear one.
             forfeitedBy: m.forfeitedBy ?? "",
             holes,
+            startHole: m.wentOff,
             // A Final result rather than a card, and its nines (QS2).
             resultOnly: readResultOnly(m),
             asksNines: asksNinesOf(m.holes),

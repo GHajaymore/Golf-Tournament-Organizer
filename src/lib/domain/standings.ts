@@ -2,7 +2,7 @@
 // scoring + tiebreaker chain, rank within groups and overall, and compute the
 // qualification cutoff. All values are derived on every call — never stored.
 
-import { resolveMatch, countedHoles, matchIsOver } from "./match";
+import { resolveMatch, countedOnTheCard, matchIsOver } from "./match";
 import { holesDiffOf } from "./holes-diff";
 import { breakMatchTie, toughestHoles, type MatchTiebreakKey } from "./match-tiebreak";
 import { toughestN, DEFAULT_TIEBREAKERS, tiebreakerLabel } from "./types";
@@ -167,7 +167,7 @@ export function aggregateStats(
       continue;
     }
 
-    const r = resolveMatch(m.holes);
+    const r = resolveMatch(m.holes, m.startHole);
 
     /**
      * A FINAL RESULT HOLDS NO HOLE (QS3). Its card is a margin written out —
@@ -381,8 +381,8 @@ export function decidedOutcome(
    * the mini-league head-to-head and the member's head-to-head record all
    * take the outcome from here.
    */
-  if (!matchIsOver(m.holes)) return null;
-  const r = resolveMatch(m.holes);
+  if (!matchIsOver(m.holes, m.startHole)) return null;
+  const r = resolveMatch(m.holes, m.startHole);
   if (!r.winner) return null;
   if (r.winner !== "H") return r.winner;
   if (!matchTiebreak?.sequence.length) return "H";
@@ -432,7 +432,7 @@ function holesDiffOn(playerId: string, matches: Match[], card: MatchStrokeIndex,
      * hardest holes of the course, deciding a tie about the very match the
      * result says ended two holes earlier.
      */
-    const counted = countedHoles(m.holes);
+    const counted = countedOnTheCard(m.holes, m.startHole);
     // Not begun: no hole of it is on anybody's record, whatever its card says.
     if (!counted.some((h) => h !== null)) continue;
     const strokeIndex = strokeIndexOfMatch(card, m);

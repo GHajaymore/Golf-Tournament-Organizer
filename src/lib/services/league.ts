@@ -11,8 +11,8 @@ import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, FIELD_PLAYER, 
 import { roundHandicapRows } from "./round-handicap";
 import { roundHandicapExactOf } from "../domain/round-handicap";
 import { hasLeftTheField } from "../domain/left-the-field";
+import { completedBefore, LEAGUE_OWN_TEES_FROM, LEAGUE_POINTS_TO_CLOSEOUT_FROM, type CompletedOn } from "../domain/rule-dates";
 import {
-  LEAGUE_POINTS_TO_CLOSEOUT_FROM,
   leagueHolesRuleFor,
   finishedPairingHoles,
   finishedPairingPoints,
@@ -22,11 +22,11 @@ import {
   pairingFinished,
   type LeaguePointsSystem,
   type PairingResult,
+  type PointsCorrection,
 } from "../domain/league-meeting";
-import { storedMatchStart } from "../domain/match";
+import { matchStartsIn } from "../domain/match-start";
 import { leaguePairingHoles } from "../domain/league-pairing-holes";
 import { matchKeptBy } from "../domain/match-kept-by";
-import { parseTeeSheet, startHoleOfMatch } from "../domain/tee-sheet";
 import { heldFromBoard, onBoard } from "../domain/board-hold";
 import { readResultOnly } from "../domain/result-only";
 import { needsTeams } from "../formats";
@@ -93,6 +93,8 @@ export interface LeaguePairing extends PairingResult {
    * up to the meeting's total and the table moves with them.
    */
   points: [number, number];
+  /** The corrected rules its points differ by, had they been worked out as they were before. */
+  corrected: PointsCorrection[];
 }
 
 export interface LeagueMeeting {
@@ -170,17 +172,15 @@ export interface LeagueMeeting {
  * same match in the league table and in the stored match.
  */
 
-/** Fixtures scored from this moment take their own tees' strokes in the table; see `leagueFixtureVenue`. */
-export const LEAGUE_OWN_TEES_FROM = new Date("2026-12-12T00:00:00Z");
-
 /**
  * The venue ONE league fixture is priced at: its own tees and course where it names either, else null, the week's.
- * Also null for one scored before `LEAGUE_OWN_TEES_FROM`: its points were published on the week's strokes, are never
- * stored, and a finished result does not change because the app did. Enter its card again and it is priced right.
+ * Also null throughout a season COMPLETED before `LEAGUE_OWN_TEES_FROM` (rule-dates.ts): its table was published on the
+ * week's strokes, is never stored, and a finished season does not change because the app did. One still in play, or
+ * reopened, is priced right for every week of it, and its table says its points were corrected. `event` is REQUIRED.
  */
-export function leagueFixtureVenue(match: MatchVenue & { scoredAt: Date | null }): MatchVenue | null {
+export function leagueFixtureVenue(match: MatchVenue, event: CompletedOn): MatchVenue | null {
   if (!match.teeId && !match.courseId) return null;
-  if (match.scoredAt && match.scoredAt.getTime() < LEAGUE_OWN_TEES_FROM.getTime()) return null;
+  if (completedBefore(event, LEAGUE_OWN_TEES_FROM)) return null;
   return { teeId: match.teeId, courseId: match.courseId };
 }
 
@@ -314,7 +314,7 @@ export async function leagueMeetings(
    * own course and set (`nameMatchVenue`) and the stored result is priced off
    * them; this read gave the week's strokes instead, so the points could go to
    * the side that lost on its own card. Points are worked out on every read, so
-   * a fixture scored before that day keeps the week's (`leagueFixtureVenue`).
+   * a season completed before that day keeps the week's (`leagueFixtureVenue`).
    */
   const weekHcp = courseHcpAt(null);
 
@@ -335,17 +335,15 @@ export async function leagueMeetings(
 
   const roundClosed = stage.closedAt != null;
   const rule = leagueHolesRuleFor(event);
-  const sheet = parseTeeSheet(stage.teeSheet);
+  const startOf = matchStartsIn(event, [stage], (id) => (sideById.get(id)?.members ?? []).map((x) => x.playerId));
   const pairings: LeaguePairing[] = [];
   for (const m of matches) {
     const a = sideById.get(m.teamAId);
     const b = sideById.get(m.teamBId);
     // Not league play: an individual fixture, or a side with no club.
     if (!a || !b || !a.club || !b.club) continue;
-    const venue = leagueFixtureVenue(m);
-    const courseHcp = venue ? courseHcpAt(venue) : weekHcp;
+    const venue = leagueFixtureVenue(m, event);
 
-    const [ballsA, ballsB] = [ballsFor(a.id), ballsFor(b.id)];
     // Off the lowest handicap in the four, not each side's full-allowance
     // net — see `matchHolesOffTheLow`. This decides the match and the league
     // points, and nothing else: the week sheet's own figures come from
@@ -353,31 +351,46 @@ export async function leagueMeetings(
     //
     // A result in dispute is held: no holes, so no league points, until the
     // committee settles it (`heldFromBoard`, domain/board-hold.ts).
-    const holes = heldFromBoard(m.scoreStatus)
-      ? []
-      : leaguePairingHoles({
-          keptBy,
-          stored: m.holes,
-          holeCount: card.pars.length,
-          anyCardEntered: anyCardEntered(ballsA) || anyCardEntered(ballsB),
-          fromCards: () => matchHolesOffTheLow(ballsA, ballsB, card.strokeIndex, card.pars.length, countBest),
-        });
-    const played: PairingResult = {
-      parentA: a.club.id,
-      parentB: b.club.id,
+    const holesOff = (courseHcp: CourseHandicaps) => {
+      if (heldFromBoard(m.scoreStatus)) return [];
+      const [ballsA, ballsB] = [ballsFor(a.id, courseHcp), ballsFor(b.id, courseHcp)];
+      return leaguePairingHoles({
+        keptBy,
+        stored: m.holes,
+        holeCount: card.pars.length,
+        anyCardEntered: anyCardEntered(ballsA) || anyCardEntered(ballsB),
+        fromCards: () => matchHolesOffTheLow(ballsA, ballsB, card.strokeIndex, card.pars.length, countBest),
+      });
+    };
+    const holes = holesOff(venue ? courseHcpAt(venue) : weekHcp);
+    const [clubA, clubB] = [a.club.id, b.club.id];
+    const cardOf = (holes: PairingResult["holes"], startHole: number): PairingResult => ({
+      parentA: clubA,
+      parentB: clubB,
       holes,
-      // A week goes off in a shotgun, so most of its four-balls do not start on the 1st.
-      startHole: storedMatchStart(holes, startHoleOfMatch(sheet, [...a.members, ...b.members].map((x) => x.playerId))),
+      startHole,
       rule,
       roundClosed,
       forfeitedBy: forfeitingSide(onBoard(m)),
       // Only while the holes in hand ARE the Final result's: a week read off its cards has none.
       resultOnly: readResultOnly({ holes, resultOnly: m.resultOnly }),
-    };
+    });
+    // A week goes off in a shotgun, so most of its four-balls do not start on the 1st.
+    const played = cardOf(holes, startOf(m, holes).startHole);
+    const points = finishedPairingPoints(played, system, matchBonus);
+    // What it was worth before each rule was corrected, so the table can say which of them moved its points.
+    const differs = (was: PairingResult) => finishedPairingPoints(was, system, matchBonus).some((p, i) => p !== points[i]);
+    const corrected: PointsCorrection[] = [];
+    if (played.startHole !== 1 && differs(cardOf(holes, 1))) corrected.push("play-order");
+    if (venue) {
+      const onTheWeeks = holesOff(weekHcp);
+      if (differs(cardOf(onTheWeeks, startOf(m, onTheWeeks).startHole))) corrected.push("own-tees");
+    }
     pairings.push({
       ...played,
       finished: pairingFinished(played, system),
-      points: finishedPairingPoints(played, system, matchBonus),
+      points,
+      corrected,
       aName: a.name,
       bName: b.name,
       clubA: a.club.id,
@@ -446,12 +459,12 @@ export interface LeagueTable {
    */
   unsettled: number;
   /**
-   * The points on it changed when the rule was corrected: a tournament begun
-   * before `LEAGUE_POINTS_TO_CLOSEOUT_FROM`, still on the corrected rule,
-   * scored by holes, with holes played on after a match was won. The table says
-   * so in one line, because a club that read it last week will see it differ.
+   * Which corrected rules changed the points on it, in a tournament begun
+   * before `LEAGUE_POINTS_TO_CLOSEOUT_FROM` and not completed before it; empty
+   * for every other. The table says so in one line (`pointsCorrectedLine`),
+   * because a club that read it last week will see it differ.
    */
-  corrected: boolean;
+  corrected: PointsCorrection[];
 }
 
 /**
@@ -653,7 +666,7 @@ export async function leagueTable(
     select: { id: true, name: true },
     orderBy: { position: "asc" },
   });
-  if (clubs.length === 0) return { rows: [], orderNote: "", unsettled: 0, corrected: false };
+  if (clubs.length === 0) return { rows: [], orderNote: "", unsettled: 0, corrected: [] };
 
   /**
    * THE SEASON ONLY. A play-off meeting decides who goes through, not where
@@ -682,7 +695,8 @@ export async function leagueTable(
    */
   const meetingsAWeek = Math.floor(clubs.length / 2);
   let unsettled = 0;
-  let playedOn = false;
+  const moved = new Set<PointsCorrection>();
+  const byHoles = system === "holes" || system === "holes-and-match";
 
   for (const stageId of season) {
     const week = await leagueMeetings(eventId, stageId, system, matchBonus);
@@ -721,7 +735,8 @@ export async function leagueTable(
        */
       for (const p of m.pairings) {
         const won = finishedPairingHoles(p, system);
-        if (won.playedOn > 0) playedOn = true;
+        if (won.playedOn > 0 && byHoles) moved.add("to-the-closeout");
+        for (const why of p.corrected) moved.add(why);
         const [home, away] = p.clubA === m.clubAId ? [won.a, won.b] : [won.b, won.a];
         add(holesWon, m.clubAId, home);
         add(holesLost, m.clubAId, away);
@@ -768,10 +783,7 @@ export async function leagueTable(
     chain,
     h2h,
   );
-  const corrected =
-    playedOn &&
-    (system === "holes" || system === "holes-and-match") &&
-    !!event &&
-    event.createdAt.getTime() < LEAGUE_POINTS_TO_CLOSEOUT_FROM.getTime();
+  // One begun since never showed the old figures, so it has nothing to say.
+  const corrected = event && event.createdAt.getTime() < LEAGUE_POINTS_TO_CLOSEOUT_FROM.getTime() ? [...moved].sort() : [];
   return { rows, orderNote: clubOrderNote(chain, tiebreakerLabel), unsettled, corrected };
 }

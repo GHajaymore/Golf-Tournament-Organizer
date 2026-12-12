@@ -98,6 +98,8 @@ import {
   type TiebreakerKey,
 } from "../domain";
 import type { Event, Player as DbPlayer, Group as DbGroup, Stage as DbStage, Match as DbMatch } from "@prisma/client";
+import { playOrderCorrected, type MatchStart } from "../domain/match-start";
+import { withMatchStarts } from "./match-start";
 import { cleanSettings, allowsAutoConfirm, type TournamentSettings } from "../tournament-settings";
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "../domain/attendance";
 import { holesPlayed, type CourseHandicaps } from "../domain/handicap";
@@ -373,7 +375,10 @@ export function currentRoundIndex(
   return lastGenerated;
 }
 
-function toDomainMatch(m: DbMatch): DomainMatch {
+/** A match as the state carries it: its row, and the hole it is read from (`services/match-start.ts`). */
+export type StartedMatch = DbMatch & MatchStart;
+
+function toDomainMatch(m: StartedMatch): DomainMatch {
   let holes: HoleResultArr;
   try {
     holes = JSON.parse(m.holes) as HoleResultArr;
@@ -394,6 +399,7 @@ function toDomainMatch(m: DbMatch): DomainMatch {
     // A Final result holds no hole (QS3): read off the row as the board holds
     // it, so a result held in dispute (blanked by `onBoard`) is no mark either.
     resultOnly: readResultOnly(m),
+    startHole: m.startHole,
   };
 }
 
@@ -498,7 +504,7 @@ export interface EventState {
   waitlist: DbPlayer[];
   groups: DbGroup[];
   stages: DbStage[];
-  matches: DbMatch[];
+  matches: StartedMatch[];
   /**
    * ROUNDS SOMEBODY HAS ACTUALLY RETURNED SOMETHING FOR.
    *
@@ -522,7 +528,7 @@ export interface EventState {
   /** The current/most recent Round Robin round — what score entry and "current round" default to. */
   activeStage: DbStage | null;
   /** Matches for the active Round Robin stage only. */
-  rrMatches: DbMatch[];
+  rrMatches: StartedMatch[];
   domainPlayers: Player[];
   domainMatches: DomainMatch[];
   /** Final standings after the full Round Robin sequence, chaining carried points stage to stage. */
@@ -976,7 +982,8 @@ export function playingStages(stages: DbStage[]): DbStage[] {
  */
 export function chainRoundStandings(
   rrStages: DbStage[],
-  matches: DbMatch[],
+  /** Each with the hole it is read from (`withMatchStarts`): the row alone does not say where its group went off. */
+  matches: StartedMatch[],
   domainPlayers: Player[],
   scoring: ScoringRules,
   /**
@@ -1180,7 +1187,7 @@ export async function loadEventStateUncached(eventId: string, throughStageId?: s
   });
   if (!event) return null;
 
-  const [accounts, players, groups, stages, matches, bracketWinners, scorecards, matchCards, teamCards, teamSides, venues, tees, roundHandicaps] = await Promise.all([
+  const [accounts, players, groups, stages, matchRows, bracketWinners, scorecards, matchCards, teamCards, teamSides, venues, tees, roundHandicaps] = await Promise.all([
     db.account.findMany({ where: { eventId }, orderBy: { name: "asc" } }),
     db.player.findMany({ where: { eventId }, orderBy: { seed: "asc" } }),
     /**
@@ -1261,6 +1268,8 @@ export async function loadEventStateUncached(eventId: string, throughStageId?: s
     // there is something to say; no row means the roster handicap, read live.
     db.roundHandicap.findMany({ where: { eventId } }),
   ]);
+  // Every match with the hole it is read from, here where the data is built, so no reader below can forget the start.
+  const matches = await withMatchStarts(eventId, event, stages, matchRows, db);
 
   const scoring = scoringFrom(event);
   // Resolved once. Applied at read time rather than stored on the match, so
@@ -1570,6 +1579,7 @@ export async function loadEventStateUncached(eventId: string, throughStageId?: s
 
   const rrMatches = activeStage ? matches.filter((m) => m.stageId === activeStage.id) : [];
   const domainMatches = activeDomainMatches;
+  const movedByTheStart = playOrderCorrected(event, domainMatches);
   const standingsNotes = matchTableNotes(
     [overall, ...groupStandings.map((g) => g.ranked)],
     domainMatches,
@@ -1829,9 +1839,9 @@ export async function loadEventStateUncached(eventId: string, throughStageId?: s
       const own = matches.filter((m) => m.stageId === s.id);
       return {
         started: own.filter((m) => matchSettled(m)).length,
-        certified: own.filter((m) => storedMatchIsOver(m)).length,
+        certified: own.filter((m) => storedMatchIsOver(m, m.startHole)).length,
         approved: own.filter((m) => m.scoreStatus === "confirmed").length,
-        disputed: own.filter((m) => m.scoreStatus === "disputed" && !storedMatchIsOver(m)).length,
+        disputed: own.filter((m) => m.scoreStatus === "disputed" && !storedMatchIsOver(m, m.startHole)).length,
         total: own.length,
       };
     }
@@ -1898,12 +1908,12 @@ export async function loadEventStateUncached(eventId: string, throughStageId?: s
     const own = matches.filter((m) => m.stageId === s.id);
     return {
       started: own.filter((m) => matchSettled(m)).length,
-      certified: own.filter((m) => storedMatchIsOver(m)).length,
+      certified: own.filter((m) => storedMatchIsOver(m, m.startHole)).length,
       approved: own.filter((m) => m.scoreStatus === "confirmed").length,
       // Only among the unfinished: `certified` above already counts a match
       // that is over whatever its status, so counting an over-and-disputed
       // one here too would subtract it twice from "still being played".
-      disputed: own.filter((m) => m.scoreStatus === "disputed" && !storedMatchIsOver(m)).length,
+      disputed: own.filter((m) => m.scoreStatus === "disputed" && !storedMatchIsOver(m, m.startHole)).length,
       total: own.length,
     };
   };
@@ -2968,7 +2978,7 @@ export async function loadEventStateUncached(eventId: string, throughStageId?: s
       return {
         // `matchIsOver`: a stored "[]" is complete to `resolveMatch` and is
         // no result anybody can sign off.
-        complete: matchIsOver(holes),
+        complete: matchIsOver(holes, m.startHole),
         status: effectiveScoreStatus(m, autoConfirm),
         agreed: agreedIds.has(m.id),
       };
@@ -3301,7 +3311,7 @@ export async function loadEventStateUncached(eventId: string, throughStageId?: s
     domainMatches,
     overall,
     groupStandings,
-    standingsNotes,
+    standingsNotes: movedByTheStart ? [movedByTheStart, ...standingsNotes] : standingsNotes,
     isStroke,
     boardStage,
     boardIsStroke,

@@ -161,7 +161,7 @@ export function laterTieHold(
  * filled in is a match under way, and its two players are no longer to be moved.
  */
 export function thirdPlaceFrom(
-  matches: readonly { round: number; playerAId: string; playerBId: string; holes: string; forfeitedBy?: string | null }[],
+  matches: readonly { round: number; playerAId: string; playerBId: string; holes: string; forfeitedBy?: string | null; startHole?: number }[],
 ): (ThirdPlaceFact & { decided: boolean }) | null {
   const p = matches.find((x) => x.round === 0);
   if (!p) return null;
@@ -172,7 +172,7 @@ export function thirdPlaceFrom(
   } catch {
     anyHole = false;
   }
-  return { playerIds: [p.playerAId, p.playerBId], played: !!p.forfeitedBy || anyHole, decided: storedMatchIsOver(p) };
+  return { playerIds: [p.playerAId, p.playerBId], played: !!p.forfeitedBy || anyHole, decided: storedMatchIsOver(p, p.startHole) };
 }
 
 /**
@@ -191,7 +191,7 @@ export interface ThirdPlaceCard {
 }
 
 export function thirdPlaceCard(
-  matches: readonly { id: string; round: number; playerAId: string; playerBId: string; holes: string; forfeitedBy?: string | null }[],
+  matches: readonly { id: string; round: number; playerAId: string; playerBId: string; holes: string; forfeitedBy?: string | null; startHole?: number }[],
   nameOf: (id: string) => string,
 ): ThirdPlaceCard | null {
   const p = matches.find((x) => x.round === 0);
@@ -205,7 +205,7 @@ export function thirdPlaceCard(
   if (p.forfeitedBy) winnerId = p.forfeitedBy === p.playerAId ? p.playerBId : p.forfeitedBy === p.playerBId ? p.playerAId : "";
   else {
     try {
-      const w = resolveMatch(JSON.parse(p.holes) as HoleResult[]).winner;
+      const w = resolveMatch(JSON.parse(p.holes) as HoleResult[], p.startHole).winner;
       winnerId = w === "A" ? p.playerAId : w === "B" ? p.playerBId : "";
     } catch {
       winnerId = "";

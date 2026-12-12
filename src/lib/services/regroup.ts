@@ -6,13 +6,14 @@ import { prisma } from "../db";
 import { enteredCardCount, lockEventFirst, redrawRefusalUnderLock } from "./round-cards";
 import { formGroups, roundRobinSchedule } from "../domain";
 import { nextRoundFlights, roundHasSomethingToCutOn, roundRobinCutOutcome, type CutOutcome, type CutTie } from "../domain/cut";
-import type { Stage as DbStage, Match as DbMatch } from "@prisma/client";
+import type { Stage as DbStage } from "@prisma/client";
 import { cutRuleOf, cutFeederOf } from "../domain/cut-ready";
 import type { FormationRule, FlightConfig, Player as DomainPlayer } from "../domain";
 import { needsTeams } from "../formats";
 import { generatesPairings, isPlayingRound, seededFromQualifiers } from "../stage-types";
 import { courseHandicapMap } from "../domain";
-import { chainRoundStandings, scoringFrom, parseMatchTiebreakers, roundRobinStages } from "./tournament";
+import { chainRoundStandings, scoringFrom, parseMatchTiebreakers, roundRobinStages, type StartedMatch } from "./tournament";
+import { withMatchStarts } from "./match-start";
 import { holesPlayed } from "../domain/handicap";
 import { roundKicker, roundLabel } from "../domain/round-label";
 
@@ -587,7 +588,7 @@ export async function generateCutRound(
       eventId,
       stage,
       allStages,
-      allMatches,
+      await withMatchStarts(eventId, event, allStages, allMatches),
       domainPlayers,
       scoring,
       countbackCard,
@@ -748,7 +749,7 @@ async function roundRobinCutFrom(
   eventId: string,
   stage: DbStage,
   allStages: DbStage[],
-  allMatches: DbMatch[],
+  allMatches: StartedMatch[],
   domainPlayers: DomainPlayer[],
   scoring: ReturnType<typeof scoringFrom>,
   /** Each match's own card for the countback (`countbackCardsFor`, J26). */
@@ -891,7 +892,7 @@ export async function roundRobinCutOf(
     eventId,
     stage,
     allStages,
-    allMatches,
+    await withMatchStarts(eventId, event, allStages, allMatches),
     domainPlayers,
     scoringFrom(event),
     countbackCardsFor(event, allStages, allMatches, (id) => venueById.get(id) ?? null),

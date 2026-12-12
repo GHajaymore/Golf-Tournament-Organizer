@@ -101,6 +101,11 @@ export interface MatchScoringContext {
   holes: number;
   /** The round's configured all-square rule, in order. */
   tiebreak: MatchTiebreakKey[];
+  /**
+   * The position on the card the match is read from (`matchStartsIn`): the hole its group went off, 1 for the first
+   * tee. Absent reads from the 1st, so a reader that has a stored match always hands it on.
+   */
+  startHole?: number;
 }
 
 export interface ResolvedMatchEntry {
@@ -200,7 +205,8 @@ export function resolveMatchEntry(
     holes = marginToHoles(entry.winner ?? "H", entry.margin ?? "", ctx.holes);
   }
 
-  const resolution = resolveMatch(holes);
+  // A margin is written out from the 1st, whatever tee the group used (`storedMatchStart`).
+  const resolution = resolveMatch(holes, entry.mode === "match-result" ? 1 : ctx.startHole);
 
   // The all-square rule only runs on a finished match. Applying it to one
   // still on the course would declare a winner at the turn.

@@ -74,7 +74,7 @@ import { matchCardFinished, matchStrokeCards, type MatchForCards } from "@/lib/d
 import { aggregateStroke, isRanked, netOf, noReturnRound, type StrokeCard } from "@/lib/domain/stroke-agg";
 import { closedRoundsNotReturned } from "@/lib/domain/rounds-returned";
 import { holesToComplete } from "@/lib/domain/completed-round";
-import { matchIsOver, resolveMatch } from "@/lib/domain/match";
+import { deriveNetHoles, matchIsOver, resolveMatch } from "@/lib/domain/match";
 import { holeStrokesReceived, stablefordPointsForHole, allocationHoles } from "@/lib/domain";
 import { countbackBetween, countbackCardOn } from "@/lib/domain/stroke-countback";
 import {
@@ -94,7 +94,9 @@ import {
   type TeamView,
 } from "@/lib/services/teams";
 import * as leagueMeeting from "@/lib/domain/league-meeting";
-import { leagueHolesRuleFor, LEAGUE_POINTS_SYSTEMS, LEAGUE_POINTS_TO_CLOSEOUT_FROM, DEFAULT_MATCH_BONUS } from "@/lib/domain/league-meeting";
+import { leagueHolesRuleFor, LEAGUE_POINTS_SYSTEMS, DEFAULT_MATCH_BONUS } from "@/lib/domain/league-meeting";
+import { LEAGUE_POINTS_TO_CLOSEOUT_FROM, MATCH_PLAY_ORDER_FROM } from "@/lib/domain/rule-dates";
+import { matchStartsIn } from "@/lib/domain/match-start";
 import { pairingCard, pairingHolesWon, pairingPoints } from "./pairing-card";
 import { orderClubs, type ClubRecord, type HeadToHead } from "@/lib/domain/league-order";
 import { placesByValue } from "@/lib/domain/flight-places";
@@ -6512,5 +6514,93 @@ describe("cell: a side match on its own tees is priced off the match's set, not 
       expect(differs, v.label).toBe(true);
     }
     expect(cells).toBe(Object.keys(SHARES).length * VENUES.length * DRAWS.length);
+  });
+});
+
+/**
+ * OFF WHATEVER TEE THEY WENT, THE MATCH IS THE ONE THEY PLAYED (12 Dec 2026). Rule 3.2a(3): over when one side leads by
+ * more holes than are LEFT TO PLAY.
+ *
+ * Each story is written in the order it was PLAYED and worked by hand once; the hole a group started on may not change a
+ * figure of it. The card is then laid out by hole NUMBER, as it is stored, and the round's tee sheet says where they went.
+ *
+ *   18 holes   A wins five, nine halved     after 14: 5 up, 4 left. 5&4, holes 5 and 0.
+ *              and B wins the last four     nobody's: still 5&4, 5 and 0.
+ *              A wins five, eight halved    after 13: 5 up, 5 left. Dormie, not over.
+ *              A wins one, 17 halved        1 UP, 1 and 0.      Eighteen halved   AS.
+ *    9 holes   A wins three, four halved    after 7: 3 up, 2 left. 3&2, 3 and 0. And B wins the last two: the same.
+ *              A wins three, three halved   after 6: 3 up, 3 left. Not over.
+ */
+describe("a match off any tee, through the sheet, the table and the words", () => {
+  const STORIES: Array<{ played: string; over: boolean; text: string; a: number; b: number }> = [
+    { played: "AAAAA" + "H".repeat(9) + "....", over: true, text: "5&4", a: 5, b: 0 },
+    { played: "AAAAA" + "H".repeat(9) + "BBBB", over: true, text: "5&4", a: 5, b: 0 },
+    { played: "AAAAA" + "H".repeat(8) + ".....", over: false, text: "", a: 5, b: 0 },
+    { played: "A" + "H".repeat(17), over: true, text: "1 UP", a: 1, b: 0 },
+    { played: "H".repeat(18), over: true, text: "AS", a: 0, b: 0 },
+    { played: "AAAHHHH..", over: true, text: "3&2", a: 3, b: 0 },
+    { played: "AAAHHHHBB", over: true, text: "3&2", a: 3, b: 0 },
+    { played: "AAAHHH...", over: false, text: "", a: 3, b: 0 },
+  ];
+  /** Played from `start`, laid out by hole number. */
+  const laidOut = (played: string, start: number): HoleResult[] => {
+    const card: HoleResult[] = new Array(played.length).fill(null);
+    [...played].forEach((c, i) => {
+      card[(start - 1 + i) % played.length] = c === "." ? null : (c as "A" | "B" | "H");
+    });
+    return card;
+  };
+  const sheet = (start: number, playerIds: string[]) =>
+    JSON.stringify({ savedAt: "", startType: "shotgun", groups: [{ name: "zz", startHole: start, time: "9:00", playerIds }] });
+  const IN_PLAY = { status: "live", completedAt: null };
+  const FINISHED = { status: "completed", completedAt: new Date(MATCH_PLAY_ORDER_FROM.getTime() - 1) };
+  const [ann, bea] = field(2);
+  let cells = 0;
+
+  for (const s of STORIES) {
+    for (let start = 1; start <= s.played.length; start += 1) {
+      it(`${s.played} off the ${start}: ${s.text || "not over"}`, () => {
+        const holes = laidOut(s.played, start);
+        const row = { stageId: "r", holes: JSON.stringify(holes), playerAId: ann.id, playerBId: bea.id, teamAId: "", teamBId: "" };
+        const rounds = [{ id: "r", teeSheet: sheet(start, [ann.id, bea.id]) }];
+        const { startHole } = matchStartsIn(IN_PLAY, rounds, () => [])(row);
+        const r = resolveMatch(holes, startHole);
+        expect([matchIsOver(holes, startHole), r.resultText, r.holesWonA, r.holesWonB]).toEqual([s.over, s.text, s.a, s.b]);
+
+        const match: Match = { id: "m", stageId: "r", groupId: "g", round: 1, playerAId: ann.id, playerBId: bea.id, holes, startHole };
+        const stats = aggregateStats([ann, bea], [match], DEFAULT_SCORING).get(ann.id)!;
+        expect(stats).toMatchObject({ played: s.over ? 1 : 0, wins: s.over && s.text !== "AS" ? 1 : 0, holesWon: s.a, holesLost: s.b });
+
+        // A tournament finished before the rule began reads its card from the 1st, as its table was published.
+        expect(matchStartsIn(FINISHED, rounds, () => [])(row)).toEqual({ startHole: 1, wentOff: 1 });
+        cells += 1;
+      });
+    }
+  }
+
+  it("covered every tee of both lengths", () => {
+    expect(cells).toBe(5 * 18 + 3 * 9);
+  });
+
+  /**
+   * AND WITH STROKES, from two tees of different par. Ann 10.4 off 72.0/125, par 72; Bea 3.7 off 70.1/118, par 71.
+   *   Ann  10.4 x 125 / 113 + (72.0 - 72) = 11.5044 -> 12, and 1 for the par she gives away (Rule 6.2b): 13.
+   *   Bea   3.7 x 118 / 113 + (70.1 - 71) =  2.9637 ->  3.
+   *   Ann receives 10: stroke index 1 to 10, which here are holes 1, 2, 4, 6, 8, 10, 13, 16, 17 and 18.
+   * Both take four at every hole, so Ann wins those ten and the rest are halved. Off the 10th: 10, 13, 16, 17, 18 and
+   * 1, 2 make her 7 up after eleven with 7 left; the 3rd is halved: 7 up, 6 left. 7&6 on the 3rd green, seven holes won.
+   * Read from the 1st it would be 7&5 on the 13th. Without the stroke for the pars, 7&5 on the 4th.
+   */
+  it("off the 10th, with strokes from two tees of different par: 7&6", () => {
+    const si = [7, 3, 15, 1, 11, 5, 17, 9, 13, 8, 14, 18, 2, 12, 16, 4, 10, 6];
+    const playing = (index: number, rating: number, slope: number, par: number, parStrokes: number) =>
+      roundPlayingHandicap(courseHandicapExact(index, { courseRating: rating, slopeRating: slope, par }), 100, parStrokes);
+    const fours = new Array(18).fill(4);
+    const read = (parStrokes: number, start: number) =>
+      resolveMatch(deriveNetHoles(fours, fours, playing(10.4, 72, 125, 72, parStrokes), playing(3.7, 70.1, 118, 71, 0), si, 18), start);
+    expect([playing(10.4, 72, 125, 72, 1), playing(3.7, 70.1, 118, 71, 0)]).toEqual([13, 3]);
+    expect(read(1, 10)).toMatchObject({ resultText: "7&6", holesWonA: 7, holesWonB: 0 });
+    expect(read(1, 1).resultText).toBe("7&5");
+    expect(read(0, 10).resultText).toBe("7&5");
   });
 });

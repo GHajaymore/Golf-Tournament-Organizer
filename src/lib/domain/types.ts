@@ -229,6 +229,11 @@ export interface Match {
    * absent: `holes` is a card.
    */
   resultOnly?: ResultOnly | null;
+  /**
+   * The position on the card the match is read from (`matchStartsIn`): the hole its group went off, 1 for the first
+   * tee. Absent reads from the 1st, so a reader that has a stored match always hands it on.
+   */
+  startHole?: number;
 }
 
 export interface Group {

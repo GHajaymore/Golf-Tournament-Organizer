@@ -97,7 +97,7 @@ export async function meetingsFor(organizationId: string, memberId: string): Pro
         continue;
       }
       const outcome = decidedOutcome(
-        { id: m.id, stageId: m.stageId, groupId: m.groupId, round: m.round, playerAId: m.playerAId, playerBId: m.playerBId, holes, forfeitedBy: m.forfeitedBy ?? "", resultOnly: readResultOnly(m) },
+        { id: m.id, stageId: m.stageId, groupId: m.groupId, round: m.round, playerAId: m.playerAId, playerBId: m.playerBId, holes, forfeitedBy: m.forfeitedBy ?? "", resultOnly: readResultOnly(m), startHole: m.startHole },
         tiebreak,
       );
       if (outcome === null) continue;
@@ -109,7 +109,7 @@ export async function meetingsFor(organizationId: string, memberId: string): Pro
         a,
         b,
         winner: outcome === "H" ? null : outcome === "A" ? a : b,
-        margin: m.forfeitedBy ? "conceded" : resolveMatch(holes).resultText,
+        margin: m.forfeitedBy ? "conceded" : resolveMatch(holes, m.startHole).resultText,
       });
     }
 

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { LeagueMeetings } from "@/components/LeagueMeetings";
 import { LeagueTable } from "@/components/LeagueTable";
-import { finishedPairingPoints, meetingPoints, nineUnfinished, pairingFinished, type LeagueHolesRule, type LeaguePointsSystem } from "@/lib/domain/league-meeting";
+import { finishedPairingPoints, meetingPoints, nineUnfinished, pairingFinished, type LeagueHolesRule, type LeaguePointsSystem, type PointsCorrection } from "@/lib/domain/league-meeting";
 import type { HoleResult } from "@/lib/domain/types";
 import { marginToHoles } from "@/lib/domain/match";
 import type { ResultOnly } from "@/lib/domain/result-only";
@@ -32,7 +32,7 @@ function draw(system: LeaguePointsSystem, holes: HoleResult[][], roundClosed = f
     return {
       ...p,
       aName: `zz one ${i}`, bName: `zz two ${i}`, clubA: "x", clubB: "y", clubAName: "zz X", clubBName: "zz Y",
-      finished: pairingFinished(p, system), points: finishedPairingPoints(p, system),
+      finished: pairingFinished(p, system), points: finishedPairingPoints(p, system), corrected: [],
     };
   });
   const by = new Map(meetingPoints(pairings, system).map((r) => [r.teamId, r.points]));
@@ -160,10 +160,17 @@ describe("a tournament finished before the rule was corrected", () => {
 
 describe("the league table says when its points were corrected", () => {
   const row = { clubId: "x", name: "zz X", points: 9.5, played: 1, won: 1, holesWon: 4, holesLost: 0 };
-  const table = (corrected: boolean) => renderToStaticMarkup(<LeagueTable rows={[row]} pointsLabel="Points" orderNote="" corrected={corrected} />);
+  const table = (corrected: PointsCorrection[]) => renderToStaticMarkup(<LeagueTable rows={[row]} pointsLabel="Points" orderNote="" corrected={corrected} />);
   const LINE = "Points corrected: holes played after a match was won no longer count.";
   it("once, and only then", () => {
-    expect(table(true).split(LINE)).toHaveLength(2);
-    expect(table(false)).not.toContain("corrected");
+    expect(table(["to-the-closeout"]).split(LINE)).toHaveLength(2);
+    expect(table([])).not.toContain("corrected");
+  });
+  it("in one line, naming each rule that moved a figure and no other", () => {
+    expect(table(["to-the-closeout", "own-tees"])).toContain(
+      "Points corrected: a pair that played off its own tees takes those tees&#x27; strokes; holes played after a match was won no longer count.",
+    );
+    expect(table(["play-order"])).toContain("Points corrected: a match is over when the lead is more than the holes its group had left to play.");
+    expect(table(["play-order"])).not.toContain("tees");
   });
 });

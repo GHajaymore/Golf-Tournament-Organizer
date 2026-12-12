@@ -97,13 +97,26 @@ function closeoutOf(holes: HoleResult[], startHole = 1): { atIndex: number; rema
  * The list is in PLAY order: entry i is the (i+1)th hole played, hole number
  * `((startHole - 1 + i) % holes.length) + 1`. From the 1st tee (the default)
  * that is hole-number order, as it always was. A reader that indexes the
- * result by hole NUMBER (`holesDiffOn`'s stroke-index lookup) must map the
- * position back before it passes a start other than 1.
+ * result by hole NUMBER (`holesDiffOn`'s stroke-index lookup) asks
+ * `countedOnTheCard`, which lays it back.
  */
 export function countedHoles(holes: HoleResult[], startHole = 1): HoleResult[] {
   const played = holesInPlayOrder(holes, startHole);
   const closeout = closeoutOf(holes, startHole);
   return closeout ? played.slice(0, closeout.atIndex + 1) : played;
+}
+
+/**
+ * The same holes laid back on the CARD: entry i is hole i + 1, null where the hole was not played or came after the
+ * match was won. For a reader that looks a hole up by its number, as the toughest-N steps do by stroke index.
+ */
+export function countedOnTheCard(holes: HoleResult[], startHole = 1): HoleResult[] {
+  const order = playOrder(holes.length, startHole);
+  const card: HoleResult[] = new Array(holes.length).fill(null);
+  countedHoles(holes, startHole).forEach((h, i) => {
+    card[order[i] - 1] = h;
+  });
+  return card;
 }
 
 /**

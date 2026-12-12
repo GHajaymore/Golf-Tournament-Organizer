@@ -1,7 +1,8 @@
-import { isFinished } from "./lifecycle-state";
 import { matchIsOver, resolveMatch, storedMatchStart, type MatchResolution } from "./match";
+import { PLAY_ORDER_CORRECTED } from "./match-start";
 import { nassauIsDecided, ninesWaiting, playNassau } from "./nassau";
 import { readResultOnly, type ResultOnly } from "./result-only";
+import { completedBefore, LEAGUE_POINTS_TO_CLOSEOUT_FROM, type CompletedOn } from "./rule-dates";
 import type { HoleResult } from "./types";
 
 /**
@@ -135,7 +136,8 @@ function split(aWon: number, bWon: number, halved: number, stake: number): [numb
 export type LeagueHolesRule = "to-the-closeout" | "whole-card";
 
 /**
- * LEAGUE POINTS STOP AT THE CLOSEOUT FROM THIS MOMENT, in every tournament not
+ * LEAGUE POINTS STOP AT THE CLOSEOUT FROM `LEAGUE_POINTS_TO_CLOSEOUT_FROM`
+ * (rule-dates.ts, where every such day is), in every tournament not
  * already completed (the Golf Product Lead, 12 Dec 2026). One completed before
  * it keeps the whole card, the rule its table and its prizes were decided on:
  * points are worked from the cards on every read, so correcting the rule for
@@ -145,20 +147,29 @@ export type LeagueHolesRule = "to-the-closeout" | "whole-card";
  * its table says its points were corrected (`LeagueTable.corrected`).
  * Reopening a finished one clears its day, so it then reads the Rules.
  */
-export const LEAGUE_POINTS_TO_CLOSEOUT_FROM = new Date("2026-12-12T00:00:00Z");
+export function leagueHolesRuleFor(event: CompletedOn): LeagueHolesRule {
+  return completedBefore(event, LEAGUE_POINTS_TO_CLOSEOUT_FROM) ? "whole-card" : "to-the-closeout";
+}
+
+/** A corrected rule that can move points already on a league's table, in the order the table names them. */
+const POINTS_CORRECTIONS = {
+  "own-tees": "a pair that played off its own tees takes those tees' strokes",
+  "play-order": PLAY_ORDER_CORRECTED,
+  "to-the-closeout": "holes played after a match was won no longer count",
+} as const;
+
+export type PointsCorrection = keyof typeof POINTS_CORRECTIONS;
+
+/** The one line under a table whose points moved when a rule was corrected, or null. */
+export function pointsCorrectedLine(corrected: readonly PointsCorrection[]): string | null {
+  const why = (Object.keys(POINTS_CORRECTIONS) as PointsCorrection[]).filter((c) => corrected.includes(c));
+  return why.length === 0 ? null : `Points corrected: ${why.map((c) => POINTS_CORRECTIONS[c]).join("; ")}.`;
+}
 
 /** Which side of a stored match `Match.forfeitedBy` names, or null. The one reading of it for a match between sides. */
 export function forfeitingSide(m: { teamAId: string; teamBId: string; forfeitedBy: string }): PairingSide | null {
   if (!m.forfeitedBy) return null;
   return m.forfeitedBy === m.teamAId ? "A" : m.forfeitedBy === m.teamBId ? "B" : null;
-}
-
-/** The rule one tournament's points are worked on. Completed with no day kept means long before this one. */
-export function leagueHolesRuleFor(event: { status: string; completedAt: Date | null }): LeagueHolesRule {
-  if (!isFinished(event.status)) return "to-the-closeout";
-  return event.completedAt && event.completedAt.getTime() >= LEAGUE_POINTS_TO_CLOSEOUT_FROM.getTime()
-    ? "to-the-closeout"
-    : "whole-card";
 }
 
 /**

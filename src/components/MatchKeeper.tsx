@@ -4,7 +4,8 @@ import type { ReactNode } from "react";
 import { usePendingCard } from "./usePendingCard";
 import { recoveredMatchCard, RECOVERED_MATCH_SUPERSEDED } from "@/lib/domain/pending-card";
 import type { HoleResult } from "@/lib/domain/types";
-import { countedHoles, marginRefusal, matchIsOverAfter, matchStandingText, resolveMatch } from "@/lib/domain/match";
+import { countedHoles, marginRefusal, matchIsOverAfter, matchStandingText, resolveMatch, storedMatchStart } from "@/lib/domain/match";
+import { holesSkipped } from "@/lib/domain/next-hole";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { Icon } from "./Icon";
 import { HoleResultCard } from "./HoleResultCard";
@@ -95,6 +96,8 @@ export function MatchKeeper(props: MatchKeeperProps) {
   const phonedOver = phoned !== null && matchIsOverAfter(storedCard, storedCard.length, 1);
   // Local copy of the hole results, A-relative as stored.
   const [holes, setHoles] = useState<HoleResult[]>(phoned ? [] : m.holes ?? []);
+  // Where the holes on the screen are read from: the hole this group went off, as every board reads the saved match.
+  const readFrom = storedMatchStart(Array.from({ length: holeCount }, (_, i) => holes[i] ?? null), m.startHole ?? 1);
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
   // Two ways a finished match arrives: tapped hole by hole as it was played,
@@ -132,7 +135,7 @@ export function MatchKeeper(props: MatchKeeperProps) {
     // Held until the MATCH is decided, not until every cell is filled: a match
     // won 5&4 is over with four holes nobody plays (Rule 3.2a(3)). Asked of the
     // round's length, since a short list would read as fewer holes left.
-    holding: !!props.submitWhole && !matchIsOverAfter(holes, holeCount),
+    holding: !!props.submitWhole && !matchIsOverAfter(holes, holeCount, readFrom),
     send: async (value) => {
       // What was tapped is what is stored: the card and the row are both A-relative.
       const res = await props.saveHoles(m.id, value as Array<"A" | "B" | "H" | null>);
@@ -213,7 +216,7 @@ export function MatchKeeper(props: MatchKeeperProps) {
 
   // Counted up to the closeout only: a hole tapped after the match was decided
   // does not count, and the tally said it did (the cup's UI review).
-  const counted = countedHoles(Array.from({ length: holeCount }, (_, i) => holes[i] ?? null));
+  const counted = countedHoles(Array.from({ length: holeCount }, (_, i) => holes[i] ?? null), readFrom);
   const aHoles = counted.filter((h) => h === "A").length;
   const bHoles = counted.filter((h) => h === "B").length;
   const halved = counted.filter((h) => h === "H").length;
@@ -365,7 +368,7 @@ export function MatchKeeper(props: MatchKeeperProps) {
             the card stays open for correcting an earlier hole. */}
         {(() => {
           const padded = Array.from({ length: holeCount }, (_, i) => holes[i] ?? null);
-          const r = resolveMatch(padded);
+          const r = resolveMatch(padded, readFrom);
           // A Final result is not a card: said, rather than drawn as holes (QS2).
           if (r.played === 0 && phoned) {
             return (
@@ -379,11 +382,8 @@ export function MatchKeeper(props: MatchKeeperProps) {
           // A hole left EMPTY behind ones that have results — a second tap on
           // an answer clears it — is said, so a standing that counts it as
           // still to play is not read as the match (the cup's UI review).
-          const last = padded.reduce((at, h, i) => (h !== null ? i : at), -1);
-          const gaps = padded
-            .slice(0, last)
-            .map((h, i) => (h === null ? holeNumber(i, props.firstHole ?? 1) : null))
-            .filter((n): n is number => n !== null);
+          // Behind in the order they PLAY: off the 10th, the 1st is still to come after the 18th.
+          const gaps = holesSkipped(padded, readFrom).map((h) => holeNumber(h - 1, props.firstHole ?? 1));
           if (gaps.length > 0) {
             return (
               <p role="status" style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>
@@ -418,6 +418,7 @@ export function MatchKeeper(props: MatchKeeperProps) {
           strokeIndex={props.strokeIndex ?? []}
           shownStrokeIndex={props.cardStrokeIndex}
           firstHole={props.firstHole ?? 1}
+          startHole={m.startHole ?? 1}
           shotsOn={props.matchShots ? (h) => ({ a: props.matchShots?.a[h] ?? 0, b: props.matchShots?.b[h] ?? 0 }) : undefined}
           marks={marks}
           // Where each hole's result is — on this phone, sent, or not sent — from the queue itself.
@@ -453,7 +454,7 @@ export function MatchKeeper(props: MatchKeeperProps) {
           {matchQueue.status.label}
         </p>
         {/* Counted out of the ROUND's holes — render.test pins nine for a nine. */}
-        {props.submitWhole && !matchIsOverAfter(holes, holeCount) && (
+        {props.submitWhole && !matchIsOverAfter(holes, holeCount, readFrom) && (
           <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
             Fill in each hole until the match is decided, up to all {holeCount}. The card goes in when it is.
           </p>

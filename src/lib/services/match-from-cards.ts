@@ -27,6 +27,7 @@ import { matchIsOver, deriveNetHoles } from "@/lib/domain";
 import { isNetBasis } from "@/lib/domain/match-entry";
 import { needsStrokeIndex } from "@/lib/domain/card-trust";
 import { keepsConcession } from "@/lib/domain/cup-lineup";
+import { matchStartsFor } from "@/lib/services/match-start";
 
 /**
  * The `forfeitedBy` a score write leaves behind: cleared, except in a cup,
@@ -207,7 +208,7 @@ export async function deriveMatchFromItsCards(
   );
   // `matchIsOver`, not `resolveMatch(...).complete`: an empty card reads as
   // complete and halved there, and would be stamped scored (2026-10-23).
-  const complete = matchIsOver(holes);
+  const complete = matchIsOver(holes, (await matchStartsFor(eventId))(match, holes).startHole);
 
   await prisma.match.update({
     where: { id: matchId },
@@ -422,7 +423,7 @@ export async function recomputeTeamMatch(
    * list is COMPLETE and HALVED to `resolveMatch`, so this stamped a match
    * scored, as a half, that nobody had played a hole of.
    */
-  const complete = matchIsOver(holes);
+  const complete = matchIsOver(holes, (await matchStartsFor(eventId))({ ...match, holes: "" }, holes).startHole);
 
   await prisma.match.update({
     where: { id: match.id },

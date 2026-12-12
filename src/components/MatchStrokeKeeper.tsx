@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { usePendingCard } from "./usePendingCard";
 import { HoleByHoleCard } from "./HoleByHoleCard";
-import { matchStandingText, resolveMatch } from "@/lib/domain/match";
+import { matchStandingText, resolveMatch, storedMatchStart } from "@/lib/domain/match";
 import { matchSideLabels } from "@/lib/domain/match-sides";
 import { fitCard, matchCardSender, type MatchCardSave, type QueuedMatchCard } from "@/lib/domain/match-card-base";
 import type { KeptMatch, MatchStrokeCard } from "@/lib/services/match-card";
@@ -92,7 +92,7 @@ export function MatchStrokeKeeper(props: {
 
   const [sideA, sideB] = matchSideLabels(props.match);
   const padded = Array.from({ length: holeCount }, (_, i) => props.match.holes[i] ?? null);
-  const standing = resolveMatch(padded);
+  const standing = resolveMatch(padded, storedMatchStart(padded, props.match.startHole ?? 1));
 
   return (
     <>
@@ -139,6 +139,7 @@ export function MatchStrokeKeeper(props: {
           strokeIndex={props.strokeIndex}
           holes={holeCount}
           firstHole={props.firstHole}
+          startHole={props.match.startHole ?? 1}
           onSet={(_id, hole, value) => {
             const nextCard = Array.from({ length: holeCount }, (_, i) => card[i] ?? null);
             nextCard[hole] = value;
