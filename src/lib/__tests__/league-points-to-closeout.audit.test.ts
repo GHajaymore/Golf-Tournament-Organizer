@@ -185,7 +185,7 @@ describe("every reader gives the same holes", () => {
     // A point a match was never wrong, and a Nassau's holes after the closeout do count, for the back nine.
     expect(await said("2026-11-20T09:00:00Z", "match")).toEqual([]);
     expect(await said("2026-11-20T09:00:00Z", "nassau")).toEqual([]);
-    expect(await said("2026-12-14T00:00:00Z", "holes")).toEqual([]);
+    expect(await said("2026-12-12T00:00:00Z", "holes")).toEqual([]);
     await prisma.event.update({ where: { id: eventId }, data: { createdAt: new Date("2026-11-20T09:00:00Z") } });
   });
 
@@ -229,7 +229,7 @@ describe("a meeting already completed, in a tournament not finished before the f
     const before = await storedRows();
     const completed = (completedAt: Date) => prisma.event.update({ where: { id: eventId }, data: { completedAt, leaguePoints: "holes" } });
     const boards = async () => (await teamMatchBoard(eventId, stageId, "Four-Ball")).map((r) => r.points).sort((x, y) => x - y);
-    await completed(new Date("2026-12-13T23:59:00Z"));
+    await completed(new Date("2026-12-11T23:59:00Z"));
     // Every hole on the cards: 9.5 and 8.5 for each four-ball, home 4 + 1 holes won and 3 lost.
     expect(await points("holes")).toEqual([19, 17]);
     expect(await boards()).toEqual([8.5, 8.5, 9.5, 9.5]);
@@ -237,7 +237,7 @@ describe("a meeting already completed, in a tournament not finished before the f
     expect(old.rows.find((r) => r.clubId === homeId)).toMatchObject({ points: 19, holesWon: 5, holesLost: 3 });
     expect(old.corrected).toEqual([]);
     // CONTROL: completed a minute after the date, the same cards read the Rules.
-    await completed(new Date("2026-12-14T00:01:00Z"));
+    await completed(new Date("2026-12-12T00:01:00Z"));
     expect(await points("holes")).toEqual([19, 14]);
     expect(await boards()).toEqual([5.5, 8.5, 9.5, 9.5]);
     expect(await storedRows()).toEqual(before);

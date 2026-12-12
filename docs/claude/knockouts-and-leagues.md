@@ -95,7 +95,7 @@ between launch and the first result drew everybody again.
   ever played is decided on the rounds before it.
 - **A disqualified player holds no place**, nobody moves up, and a title he won is vacant
   (`vacateTitle`: `champion` is null and the Final still counts as decided, `finalDecided`).
-- Both are dated: `knockoutPlacesRuleFor` keeps a tournament completed before 14 Dec 2026 as published (`RULES_CORRECTED_ON`, `rule-dates.ts`: one line for every corrected rule).
+- Both are dated: `knockoutPlacesRuleFor` keeps a tournament completed before 12 Dec 2026 as published (`RULES_CORRECTED_ON`, `rule-dates.ts`: one line for every corrected rule).
 - **The arrangement never changes over a result**, in setup or under a correction (`setBracketMode`).
 
 `a-knockout-draw-never-moves.test.ts` plays all of it, with draws worked by hand, over the real actions
@@ -224,7 +224,7 @@ decides, the result says why, and a chain with nothing left leaves the match hal
 `toughestHolesUnknown` (`domain/match-tiebreak.ts`) is the one answer, for a level match and for players level in the
 table (where one player's card cannot rank its holes the step is asked of nobody in that tie); the test is `onceEach`
 (`tee-index.ts`), asked of the figures as PRINTED, because `applyNine` ranks a nine and would mend a broken one. Rounds &
-formats warns beside the tie-break. **A result entered before 14 Dec 2026 keeps the order it was decided on**
+formats warns beside the tie-break. **A result entered before 12 Dec 2026 keeps the order it was decided on**
 (`decidedOnTheOldOrder`, off `Match.scoredAt`): the winner is worked out on read, so without it a finished match
 would have changed hands. `matrix-toughest-holes-*.test.ts`.
 

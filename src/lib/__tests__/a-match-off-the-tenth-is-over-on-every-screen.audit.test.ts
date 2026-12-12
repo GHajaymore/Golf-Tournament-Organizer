@@ -154,9 +154,9 @@ describe("the table, the counts, the crowd's board and the members' record", () 
   it("a tournament completed before the rule keeps the table it published, and one completed on the day does not", async () => {
     await store(WALKED_IN);
     const done = (day: string) => prisma.event.update({ where: { id: ids.event }, data: { status: "completed", completedAt: new Date(day) } });
-    await done("2026-12-13T23:59:59Z");
+    await done("2026-12-11T23:59:59Z");
     expect(await screens()).toMatchObject({ table: [1, 1, 5, 4], record: ["1 UP"], note: [] });
-    await done("2026-12-14T00:00:00Z");
+    await done("2026-12-12T00:00:00Z");
     expect(await screens()).toMatchObject({ table: [1, 1, 5, 0], record: ["5&4"], note: NOTE });
   });
 });

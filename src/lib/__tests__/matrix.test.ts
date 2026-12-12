@@ -3158,10 +3158,10 @@ describe("league points count only up to the closeout", () => {
   });
 
   it("which rule: a tournament completed before the date keeps the old one, every other reads the new", () => {
-    expect(LEAGUE_POINTS_TO_CLOSEOUT_FROM.toISOString()).toBe("2026-12-14T00:00:00.000Z");
+    expect(LEAGUE_POINTS_TO_CLOSEOUT_FROM.toISOString()).toBe("2026-12-12T00:00:00.000Z");
     const at = (iso: string) => leagueHolesRuleFor({ status: "completed", completedAt: new Date(iso) });
-    expect(at("2026-12-13T23:59:59.999Z")).toBe("whole-card");
-    expect(at("2026-12-14T00:00:00.000Z")).toBe("to-the-closeout");
+    expect(at("2026-12-11T23:59:59.999Z")).toBe("whole-card");
+    expect(at("2026-12-12T00:00:00.000Z")).toBe("to-the-closeout");
     // Completed before the app kept the day: finished long before the date.
     expect(leagueHolesRuleFor({ status: "completed", completedAt: null })).toBe("whole-card");
     // In play, or reopened (which clears the day): the Rules.

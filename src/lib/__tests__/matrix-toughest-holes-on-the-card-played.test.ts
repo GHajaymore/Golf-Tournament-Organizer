@@ -29,8 +29,8 @@ const course = (id: string, si: number[], holes = si.length): StoredCourse => ({
   id, name: id, city: "", pars: JSON.stringify(new Array(holes).fill(4)), yards: "", strokeIndex: JSON.stringify(si),
 });
 const ELSEWHERE: EventCourseFields = { course: "zz-home", city: "", customPars: JSON.stringify(new Array(18).fill(4)), customYards: "", customStrokeIndex: JSON.stringify(REAL_18) };
-const AFTER = new Date("2026-12-14T18:00:00Z");
-const BEFORE = new Date("2026-12-13T18:00:00Z");
+const AFTER = new Date("2026-12-12T18:00:00Z");
+const BEFORE = new Date("2026-12-11T18:00:00Z");
 
 const match = (id: string, holes: HoleResult[], a = "ann", b = "bea"): Match => ({ id, stageId: "zz-wk", groupId: "g", round: 1, playerAId: a, playerBId: b, holes, forfeitedBy: "" }) as Match;
 const cardsOn = (c: StoredCourse, holes: number, nine: string, scoredAt: Date | null = AFTER) =>
@@ -65,7 +65,7 @@ describe("a nine narrowed from a stored eighteen", () => {
 
 describe("a match already decided keeps its result; only a result entered since is decided by the rule", () => {
   const none = course("zz-none", new Array(18).fill(0));
-  it("entered on 11 December: still B's on holes 1, 2 and 3, as it was told; entered on 13 December: A's on the last", () => {
+  it("entered on 11 December: still B's on holes 1, 2 and 3, as it was told; entered on 12 December: A's on the last", () => {
     expect(won(NINE, cardsOn(none, 9, "front", BEFORE))).toBe("B");
     expect(won(NINE, cardsOn(none, 9, "front", AFTER))).toBe("A");
   });

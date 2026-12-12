@@ -17,7 +17,7 @@ import { isFinished } from "./lifecycle-state";
  * UTC). The guide names the same day under Ties and under League (`guide-steps.ts`); `rule-dates.test.ts` is red until
  * it does, and refuses a date of this kind kept anywhere else.
  */
-export const RULES_CORRECTED_ON = "2026-12-14T00:00:00Z";
+export const RULES_CORRECTED_ON = "2026-12-12T00:00:00Z";
 
 /** League points stop at the hole a match was won on (`leagueHolesRuleFor`). Asked of the completion. */
 export const LEAGUE_POINTS_TO_CLOSEOUT_FROM = new Date(RULES_CORRECTED_ON);
