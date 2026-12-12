@@ -224,3 +224,20 @@ Golf Pro + Tournament Director: a GUEST made by "Replace [player] with…" score
 ## A round's due day is `roundDueDay` (2.1a, 21 Nov)
 
 Whether a round has a day asks `roundIsScheduled(playedOn, roundDueDay(stage))`, never the `deadline` alone: a knockout is dated through its play-by dates (`Stage.knockoutPlayBy`, `knockout-play-by.ts`), so its due day is the LATEST of them (the final's when set), else its deadline; every other round's is its deadline. A qualifier plus a knockout dated only on the Bracket's form used to read "has no date" and left Rounds & formats undone. `one-due-day.test.ts` refuses a second spelling. Still owed: `setKnockoutPlayBy` has no completed-event refusal yet.
+
+## A team cup cut short is settled on the points played (N-CUPFIN, 12 Dec 2026)
+
+A cup whose last session was never played, made final by the Committee, read "open" for ever: no winner, no season
+places, no final report. The Golf Product Lead's ruling, held by `settleCup` in `domain/cup.ts`:
+
+- **The Rules decide a match, the Committee decides the cup.** A lead with holes left is no point to anybody, however big
+  (Rule 3.2a(3)); a conceded match counts in full (3.2b). "Make results final" is the Committee deciding.
+- Completed, only decided points count. The team ahead wins; level, the holder keeps it; with no holder it is shared. The
+  typed points to win no longer apply, unless the cup was already won on them.
+- **Not completed, nothing changes**: the cup is open while a point can still be played. Reopen puts it back.
+- The box names what was not played and who that gives the cup to (`settlement.ask`); every reader says it after
+  (`settlement.decidedOn`). No point played: the press is refused (`NO_CUP_RESULT`), through the state machine's
+  `cupSettles` fact.
+- One loader, `cupBoard`: its `tally`, `target`, `verdict` and match states are the settled ones once completed, so a
+  reader never works the verdict out again. Test: `matrix-cup-cut-short.test.ts` (a second route: halve every match not
+  played), `a-cup-cut-short-is-settled.audit.test.ts`.

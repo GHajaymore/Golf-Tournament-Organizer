@@ -1,5 +1,6 @@
 import { resolveMatch } from "./match";
 import type { HoleResult } from "./types";
+import { listWords, sessionInSentence } from "./final-report";
 
 /**
  * THE TEAM CUP — the Ryder Cup shape for a golf trip or a club v club day
@@ -31,10 +32,12 @@ export interface CupMatchInput {
 export interface CupMatchState {
   /** Points to each team: 1/0, ½/½, or 0/0 while it is not decided. */
   points: [number, number];
-  status: "not-started" | "in-play" | "final";
+  status: "not-started" | "in-play" | "final" | "not-played";
   /**
    * What a golfer calls it: "3&2", "1 UP", "A/S" (halved) when final;
-   * "2 UP thru 14" / "A/S thru 9" in play; "" before a shot.
+   * "2 UP thru 14" / "A/S thru 9" in play; "" before a shot. A match with no
+   * result in a cup whose results are final: "Not finished" when holes were
+   * played, "Not played" when none was (`settledMatchState`).
    */
   label: string;
   /** Which team the label favours; null when level or not started. */
@@ -68,6 +71,24 @@ export function cupMatchState(m: CupMatchInput): CupMatchState {
   };
 }
 
+const NOT_FINISHED = "Not finished";
+
+/**
+ * A match as it stands once the Committee has made the results final. A lead is
+ * not a result: a match is won by a lead greater than the holes left, by a
+ * concession or by a disqualification (Rules 3.2a(3), 3.2b), so a match stopped
+ * part-way favours nobody, however many up a side was.
+ */
+export function settledMatchState(s: CupMatchState): CupMatchState {
+  if (s.status === "final") return s;
+  return { points: [0, 0], status: "not-played", label: s.status === "in-play" ? NOT_FINISHED : "Not played", leader: null };
+}
+
+/** Whether anybody played golf in a settled match: it has a result, or it was stopped part-way. */
+export function settledMatchWasPlayed(s: CupMatchState): boolean {
+  return s.status === "final" || s.label === NOT_FINISHED;
+}
+
 /**
  * One match as its player is told it — from THEIR side, in words.
  *
@@ -77,6 +98,7 @@ export function cupMatchState(m: CupMatchInput): CupMatchState {
  */
 export function yourMatchLine(s: CupMatchState, mine: CupSide): string {
   if (s.status === "not-started") return "Not started";
+  if (s.status === "not-played") return s.label;
   if (s.status === "final") {
     if (!s.leader) return "Halved";
     const result = s.label === "Conceded" ? "— conceded" : s.label;
@@ -290,6 +312,141 @@ export function cupVerdict(t: CupTally, typedTarget: number, holder: CupSide | n
   return { kind: "open", needA: Math.max(0, win - t.a), needB: Math.max(0, win - t.b) };
 }
 
+/** The points to win as the board prints it: 0 while there is no target yet (`cupVerdict`'s `totalKnown`). */
+export function cupTargetNow(t: CupTally, typedTarget: number, totalKnown: boolean): number {
+  const points = cupPointsInPlay(t);
+  const typed = cupTargetFor(typedTarget, points, totalKnown);
+  return typed > 0 || totalKnown ? pointsToWin(typed, points) : 0;
+}
+
+/** What a session came to, for `settleCup`. */
+export interface CupSessionPlay {
+  name: string;
+  /** Its lineup was announced: only then do its matches count. */
+  announced: boolean;
+  matches: number;
+  /** How many of its matches have a result. */
+  decided: number;
+}
+
+export interface CupSettlement {
+  /** The points played, and nothing else: no match or point is still out. */
+  tally: CupTally;
+  verdict: CupVerdict;
+  /** The points to win the cup was decided at, or 0 when it was decided on the points played alone. */
+  target: number;
+  /** No point was played for, so the cup has no result. */
+  nothing: boolean;
+  /** The line under the result, on every screen; "" when every match was played. */
+  decidedOn: string;
+  /** What "Make results final" asks first; null when there is nothing to say. */
+  ask: string | null;
+  /** Why the results cannot be made final; null when they can. */
+  refuse: string | null;
+}
+
+export const NO_CUP_RESULT = "No match has been played, so there is no cup result to make final.";
+
+/**
+ * A CUP MADE FINAL IS SETTLED ON THE POINTS THAT WERE PLAYED (the Golf Product
+ * Lead, 11 and 12 Dec 2026). The Rules of Golf decide a match, not a cup: a cup
+ * stopped by weather or light is the Committee's to decide, and making the
+ * results final is the Committee deciding.
+ *
+ * A session never announced, a match never played, a match never finished and a
+ * point never awarded add nothing to either team. The team ahead wins; level,
+ * the holder keeps the cup; level with no holder, it is shared. Halving every
+ * match not played would give both teams the same, so it names the same winner.
+ *
+ * The typed points to win do not bind: they were fixed for matches that were
+ * not all played, so more than half of the points PLAYED decides.
+ *
+ * The ONE rule: `cupBoard` uses it once the event is completed, so every reader
+ * of the board agrees, and the "Make results final" box says it beforehand.
+ */
+export function settleCup(input: {
+  tally: CupTally;
+  typedTarget: number;
+  holder: CupSide | null;
+  totalKnown: boolean;
+  teams: readonly [string, string];
+  sessions: readonly CupSessionPlay[];
+  /** The points outside the matches that nobody was given, by name. */
+  unawarded: readonly string[];
+}): CupSettlement {
+  const { tally: t, holder, teams } = input;
+  const tally: CupTally = { ...t, total: t.decided, inPlay: 0, notStarted: 0, outside: t.outsideDecided };
+  const points = cupPointsInPlay(tally);
+  const live = cupVerdict(t, input.typedTarget, holder, input.totalKnown);
+  const liveTarget = cupTargetNow(t, input.typedTarget, input.totalKnown);
+
+  const named = (missing: string[], one: string, many: string) =>
+    missing.length === 0 ? [] : [`${capital(listWords(missing))} ${missing.length > 1 || plural(missing[0]) ? many : one}.`];
+  const unplayed = input.sessions
+    .filter((s) => (s.announced ? s.decided < s.matches || s.matches === 0 : s.decided === 0))
+    .map((s) => {
+      const n = s.matches - s.decided;
+      const what = sessionInSentence(s.name);
+      return !s.announced || s.decided === 0 ? what : `${n} ${n === 1 ? "match" : "matches"} in ${what}`;
+    });
+  const unannounced = input.sessions.filter((s) => !s.announced && s.decided > 0).map((s) => sessionInSentence(s.name));
+  const others = [
+    ...named(unannounced, "has results but was never announced, so they do not count", "have results but were never announced, so they do not count"),
+    ...named([...input.unawarded], "was not awarded", "were not awarded"),
+  ];
+  const short = unplayed.length + others.length > 0;
+
+  if (points === 0) {
+    const refuse = unannounced.length
+      ? `${capital(listWords(unannounced))} ${unannounced.length > 1 || plural(unannounced[0]) ? "have" : "has"} results but no announced lineup, so the cup has no points yet. Announce the lineup on Team cup, then make the results final.`
+      : NO_CUP_RESULT;
+    return { tally, verdict: { kind: "open", needA: null, needB: null }, target: 0, nothing: true, decidedOn: "", ask: null, refuse };
+  }
+
+  const verdict = cupVerdict(tally, 0, holder, true);
+  // The cup reached its own points to win: that figure decided it. Cut short before then, no figure did.
+  const target = live.kind === "won" ? liveTarget : short ? 0 : pointsToWin(0, points);
+  const typedMissed = input.typedTarget > 0 && Math.max(t.a, t.b) < input.typedTarget;
+  // Every match played, but the typed figure reached by nobody: the verdict still changes when it is made final.
+  const typedOnly = !short && typedMissed && live.kind !== "won" && verdict.kind === "won";
+  if (!short && !typedOnly) return { tally, verdict, target, nothing: false, decidedOn: "", ask: null, refuse: null };
+
+  const typed = cupPoints(input.typedTarget);
+  const missed = `The ${typed} points to win were not reached.`;
+  const name = (s: CupSide) => teams[s === "A" ? 0 : 1];
+  const outcome =
+    verdict.kind === "won"
+      ? `${name(verdict.by)} win the cup.`
+      : verdict.kind === "retained"
+        ? `${name(verdict.by)} hold the cup and keep it.`
+        : "The cup is shared.";
+  return {
+    tally,
+    verdict,
+    target,
+    nothing: false,
+    decidedOn: [
+      ...(typedOnly ? [missed] : [...named(unplayed, "was not played", "were not played"), ...others]),
+      "The cup was decided on the points played.",
+    ].join(" "),
+    ask: [
+      ...(typedOnly ? [missed] : [...named(unplayed, "was never played", "were never played"), ...others]),
+      `Making results final settles the cup on the points played: ${teams[0]} ${cupPoints(tally.a)}, ${teams[1]} ${cupPoints(tally.b)}. ${outcome}`,
+      ...(short && typedMissed ? [`The ${typed} points to win no longer apply, because not every match was played.`] : []),
+    ].join(" "),
+    refuse: null,
+  };
+}
+
+function capital(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** "the singles", "2 matches in Friday foursomes": said of more than one. */
+function plural(what: string): boolean {
+  return /^the /.test(what) || /^\d+ matches /.test(what);
+}
+
 /** One team in a cup's result: its points, and who played a match for it. */
 export interface CupResultTeam {
   id: string;
@@ -313,13 +470,14 @@ export interface CupResultTeam {
  *           with a holder keeping the cup. NOBODY is crowned: a holder keeps a
  *           trophy, it does not win a tournament.
  *   open    points still to be decided.
+ *   not-played  the results were made final with no point played: no champion, no places.
  *
  * `scoreLine` is how the result is written: "Oakmere 6½–3½" (winner first),
  * "Halved 5–5", or both teams in order while it is open.
  */
 export interface CupResult {
   teams: [CupResultTeam, CupResultTeam];
-  outcome: "won" | "halved" | "open";
+  outcome: "won" | "halved" | "open" | "not-played";
   /** The team that won the cup outright; null unless `outcome` is "won". */
   champion: CupSide | null;
   /** The holder, when one is named — "keeps the cup" on a halved cup. */
@@ -328,6 +486,8 @@ export interface CupResult {
   /** Points decided, and every point there is. */
   decided: number;
   inPlay: number;
+  /** A cup cut short: what was not played, and that the points played decided it (`settleCup`). "" otherwise. */
+  decidedOn: string;
 }
 
 export function cupResultOf(input: {
@@ -335,6 +495,8 @@ export function cupResultOf(input: {
   tally: CupTally;
   verdict: CupVerdict;
   holder: CupSide | null;
+  /** The settlement, once the results are final (`cupBoard`); absent while the cup can still be played. */
+  settlement?: Pick<CupSettlement, "nothing" | "decidedOn"> | null;
 }): CupResult {
   const { tally, verdict, holder } = input;
   const teams: [CupResultTeam, CupResultTeam] = [
@@ -344,8 +506,13 @@ export function cupResultOf(input: {
   const inPlay = cupPointsInPlay(tally);
   const decided = cupPointsDecided(tally);
   const allDecided = inPlay > 0 && decided >= inPlay;
-  const outcome: CupResult["outcome"] =
-    verdict.kind === "won" ? "won" : verdict.kind === "tied" || (verdict.kind === "retained" && allDecided) ? "halved" : "open";
+  const outcome: CupResult["outcome"] = input.settlement?.nothing
+    ? "not-played"
+    : verdict.kind === "won"
+      ? "won"
+      : verdict.kind === "tied" || (verdict.kind === "retained" && allDecided)
+        ? "halved"
+        : "open";
   const champion = verdict.kind === "won" ? verdict.by : null;
   const [a, b] = teams;
   let scoreLine: string;
@@ -357,7 +524,7 @@ export function cupResultOf(input: {
   } else {
     scoreLine = `${a.name} ${cupPoints(a.points)}–${cupPoints(b.points)} ${b.name}`;
   }
-  return { teams, outcome, champion, holder, scoreLine, decided, inPlay };
+  return { teams, outcome, champion, holder, scoreLine, decided, inPlay, decidedOn: input.settlement?.decidedOn ?? "" };
 }
 
 /**
@@ -365,13 +532,15 @@ export function cupResultOf(input: {
  * that it was halved (and who keeps the cup), or that it is not decided yet.
  */
 export function cupResultNote(r: CupResult): string {
+  if (r.outcome === "not-played") return "No match was played, so the cup has no result.";
+  const on = r.decidedOn ? ` ${r.decidedOn}` : "";
   if (r.outcome === "won") {
     const [w, l] = r.champion === "A" ? r.teams : [r.teams[1], r.teams[0]];
-    return `${w.name} won the cup ${cupPoints(w.points)}–${cupPoints(l.points)}. A point a match won, half a point a match halved.`;
+    return `${w.name} won the cup ${cupPoints(w.points)}–${cupPoints(l.points)}. A point a match won, half a point a match halved.${on}`;
   }
   if (r.outcome === "halved") {
     const keeps = r.holder ? ` ${(r.holder === "A" ? r.teams[0] : r.teams[1]).name} keep the cup as holders.` : "";
-    return `The cup was halved, ${cupPoints(r.teams[0].points)}–${cupPoints(r.teams[1].points)}.${keeps}`;
+    return `The cup was halved, ${cupPoints(r.teams[0].points)}–${cupPoints(r.teams[1].points)}.${keeps}${on}`;
   }
   // Open with nothing left to decide: a session has no lineup out yet, so its points are not counted here.
   if (r.decided >= r.inPlay) return `${r.scoreLine}, with matches still to be lined up.`;
@@ -385,7 +554,7 @@ export function cupResultNote(r: CupResult): string {
  * an order that can still reverse is not a finish.
  */
 export function cupFinishingPositions(r: CupResult): Array<{ playerId: string; name: string; rank: number }> {
-  if (r.outcome === "open") return [];
+  if (r.outcome === "open" || r.outcome === "not-played") return [];
   const [a, b] = r.teams;
   const at = (t: CupResultTeam, rank: number) => t.players.map((p) => ({ playerId: p.id, name: p.name, rank }));
   if (r.outcome === "halved") return [...at(a, 1), ...at(b, 1)];

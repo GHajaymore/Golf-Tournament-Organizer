@@ -119,6 +119,7 @@ export default async function PublicEventPage({ params }: { params: Promise<{ to
         <section key={s} aria-label="Final report" style={card}>
           <p style={kicker}>The result</p>
           {r.ribbon && <p style={{ margin: 0, fontSize: 20, fontWeight: 700, fontFamily: "var(--font-heading)", textWrap: "balance" }}>{r.ribbon}</p>}
+          {report.kind === "cup" && report.report.decidedOn && <p style={{ margin: 0, fontSize: 15, lineHeight: 1.55 }}>{report.report.decidedOn}</p>}
           {r.story[0] && <p style={{ margin: 0, fontSize: 15, lineHeight: 1.55 }}>{r.story[0]}</p>}
           <p style={{ margin: 0 }}>
             <Link href={links.report} className="btn btn-primary" style={button}>

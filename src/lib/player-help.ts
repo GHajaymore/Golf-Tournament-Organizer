@@ -300,6 +300,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Your own line is always shown.",
       "A cup on stroke cards shows gross and net under names.",
       "A cup can have other points, like a team net total.",
+      "A cup cut short is decided on the points played.",
       "A finished tournament links its Final report.",
       "It opens with the prize list and a picture.",
       "Then the highlights, how it was won and what's next.",

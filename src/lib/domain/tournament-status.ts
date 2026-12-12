@@ -165,6 +165,11 @@ export interface TournamentFacts {
   knockout: { draws: DrawFacts[]; thirdPlace: { on: boolean; decided: boolean } } | null;
   /** A cup's verdict is no longer "open"; null when not a cup or not read. */
   cupDecided: boolean | null;
+  /**
+   * What making a live cup's results final says first, or refuses with (`settleCup`): the sessions not played and who the
+   * points played give it to. Null when not a cup, not read, or the cup has no two teams.
+   */
+  cupSettles: { ask: string | null; refuse: string | null } | null;
   /** The review queue (`state.pendingConfirmations`, `state.reviewing.disputed`). */
   review: { pendingConfirmations: number; disputed: number };
 }
@@ -445,7 +450,7 @@ function playOverWords(f: TournamentFacts, family: Family): string {
  * The setup rail and the launch gate read this much (PR 2), on every set-up
  * screen, without paying for the rest.
  */
-export type SetupSideFacts = Omit<TournamentFacts, "today" | "knockout" | "cupDecided" | "review">;
+export type SetupSideFacts = Omit<TournamentFacts, "today" | "knockout" | "cupDecided" | "cupSettles" | "review">;
 
 /**
  * THE FACTS THE SETUP FLOW TAKES — the same values, so its steps are its own.
@@ -1115,6 +1120,29 @@ function roundDayPassedWarning(f: TournamentFacts, launched: boolean): StatusWar
   };
 }
 
+/**
+ * WHAT COMPLETING ASKS OR REFUSES FIRST. The rounds nobody played (`completingCheckFor`), except that a cup's sessions
+ * are told by the cup (`settleCup`): it names them, and says which team the points played give the cup to. Nothing scored
+ * anywhere is refused as for any tournament. A cup with no point played is refused too, unless another round was played:
+ * that round has a result to make final.
+ */
+function completingOf(f: TournamentFacts): ReturnType<typeof completingCheckFor> {
+  const stages = f.rounds.map((r) => ({ id: r.id, type: r.type, position: r.position, closedAt: r.closed ? "closed" : null }));
+  const results = new Set(f.rounds.filter((r) => r.hasResult).map((r) => r.id));
+  const all = completingCheckFor(stages, results);
+  const cup = f.cupSettles;
+  if (!cup || (all && "refuse" in all)) return all;
+  const sessions = f.rounds.filter((r) => r.type === "Team Session");
+  if (cup.refuse) {
+    const otherPlayed = f.rounds.some((r) => r.playing && r.hasResult && r.type !== "Team Session");
+    return otherPlayed ? all : { refuse: cup.refuse };
+  }
+  // The other rounds' question, with the sessions' own left to the cup.
+  const others = completingCheckFor(stages, new Set([...results, ...sessions.map((r) => r.id)]));
+  const ask = [others && "ask" in others ? others.ask : null, cup.ask].filter(Boolean).join(" ");
+  return ask ? { ask } : null;
+}
+
 export function tournamentStatus(f: TournamentFacts): TournamentStatus {
   const family = tournamentFamily(f);
   const launched = isLaunched(f.status);
@@ -1137,13 +1165,7 @@ export function tournamentStatus(f: TournamentFacts): TournamentStatus {
     : (todayLaunch?.refusal ?? holds.find((h) => h.href === current?.href)?.refusal ?? holds[0]?.refusal ?? null);
 
   /* refusals */
-  const completing =
-    step === "live" || step === "play-over"
-      ? completingCheckFor(
-          f.rounds.map((r) => ({ id: r.id, type: r.type, position: r.position, closedAt: r.closed ? "closed" : null })),
-          new Set(f.rounds.filter((r) => r.hasResult).map((r) => r.id)),
-        )
-      : null;
+  const completing = step === "live" || step === "play-over" ? completingOf(f) : null;
   const refusalComplete =
     family === "casual"
       ? CASUAL_IS_NEVER_COMPLETED
@@ -1513,7 +1535,7 @@ export function launchDialogOf(st: TournamentStatus, launched: boolean): LaunchC
  * launch dialog says from the whole status.
  */
 export function setupFlowOf(f: SetupSideFacts): SetupFlow | null {
-  const st = tournamentStatus({ ...f, today: "", knockout: null, cupDecided: null, review: { pendingConfirmations: 0, disputed: 0 } });
+  const st = tournamentStatus({ ...f, today: "", knockout: null, cupDecided: null, cupSettles: null, review: { pendingConfirmations: 0, disputed: 0 } });
   return flowFromStatus(st, isLaunched(f.status));
 }
 
