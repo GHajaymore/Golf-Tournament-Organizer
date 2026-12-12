@@ -122,6 +122,7 @@ test("one press takes the tournament live and gives players their tee times; tak
       await page.goto(`/dashboard?bust=${Date.now()}`);
       const press = page.getByRole("button", { name: "Publish to players" }).first();
       await expect(press, "Home draws no Publish to players").toBeEnabled({ timeout: 30_000 });
+      await live(press);
       await press.click();
       const dialog = home.launchDialog();
       await expect(dialog.locator("#launch-dialog-title")).toHaveText(`Publish “${f.name}” to players?`, { timeout: 15_000 });
