@@ -147,13 +147,22 @@ Now each takes `lockEventFirst` as its transaction's first statement and asks it
   transaction, so a round is never closed without its cut.
 - `clearRoundScores`: completion, the cut made from the round (`cutsMadeAfter`), the finished mark, then its approved and signed-off refusals.
 - A cut's other doors: `setStageCut` (the setting and the cut it may owe), `removeStage` (`purgeRound`'s `then`), and `generateCutRound` into a medal.
+- `removeStage` asks again before its first delete (`purgeRound`'s `refusedNow`): completed, or more scores than it was asked on.
+- `generateCutRound` asks the redraw rule again (`redrawRefusalUnderLock`) into a medal and into a round robin, and answers `played`. Into a
+  medal it locks the round's cards `FOR UPDATE` first: a hole typed on a blank card is an UPDATE, which waits for no event lock.
+
+**A clear takes scores, not players (F1).** Who made a cut is recorded only as who holds a card for the round, so where a cut gave those cards
+out (`cutGaveOutCards`, `domain/cut-ready.ts`) `clearRoundScores` gives each holder it clears a blank card back in the same transaction, and
+counts only cards that held a score. A player the committee put back in by hand stays too; unmarking the round before and marking it finished
+again takes a blank card off anybody the cut left out. Held by `clearing-a-round-a-cut-was-made-into-keeps-its-field.audit.test.ts`.
 
 The cut ranks the field from the whole state, so `loadEventStateUncached` takes the client it reads on: a screen asks the request-cached
 `loadEventState`, a transaction hands its `tx` (a read on the shared client there is a second connection, and does not see the round just
 closed). The record (`recordStrokeCut`), the audit lines and `refresh()` come after the commit. A busy lock is told as `EVENT_BUSY_REFUSAL`.
 Still written with no lock, on purpose or as a ticket: completing's own close of the open rounds (after the status is committed, which every
 door above asks), `settleCutTie`, `setStageCutScope` and `setStageCutTies`, and the demo club's replay.
-Held by `a-round-finished-cut-or-completed-is-not-cleared.audit.test.ts`.
+Held by `a-round-finished-cut-or-completed-is-not-cleared.audit.test.ts`; `closing-a-round-of-120-with-a-cut.audit.test.ts` prints how long the
+close of a round of 120, cut to 60, holds the lock.
 
 ## The tee policy follows the tee doors (D6, 7 Dec 2026)
 
