@@ -17,7 +17,7 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  * swept are those that handle league pairings, found by what they mention.
  */
 
-const ALLOWED = /\b(?:pairingHolesWon|pairingPoints|matchIsOver|resolveMatch|countedHoles)\(\s*(?:p|pairing|pr)\.holes\b/g;
+const ALLOWED = /\b(?:pairingHolesWon|pairingPoints|backNineUnfinished|matchIsOver|resolveMatch|countedHoles)\(\s*(?:p|pairing|pr)\.holes\b/g;
 const RAW = /\b(?:p|pairing|pr)\.holes\b/g;
 
 /** The raw reads in some source: every `p.holes` that is not an argument of a rule function. */
