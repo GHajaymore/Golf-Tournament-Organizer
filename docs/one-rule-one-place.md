@@ -291,6 +291,12 @@ handicap readers became one (counted off the diff, not the inventory). The four
   the pick-up figure. `a-pick-up-is-read-from-its-mark.test.ts` refuses another, with a
   control. On a screen the figure and the mark are one value, `KeptHole` in
   `domain/phone-card.ts`, and `cardPickUps` is the screens' way to ask.
+- **A card's gross total, or none** (golf ruling 6, 12 Dec 2026): `cardGrossTotal` in
+  `domain/card-gross.ts`. A gross total is a stroke play score, which needs every hole holed
+  out (Rule 3.3c), so a card with a pick-up has points and no gross total. Asked today by
+  a side's card on the phone. Still adding the figures up for themselves, and to ask it
+  next: the board's and the report's best gross, and the low gross and low net pots
+  (`grossOf` in `domain/derived-games.ts`).
 - **What a hole not holed out is worth** (12 Dec 2026): `pickedUpPoints` and `blankHolePoints`
   in `domain/stroke.ts`; which Stableford table a round is on, `pointsTableOf` in
   `domain/card-points.ts`; whether a side's card takes a pick-up, `sideTakesPickUps` in

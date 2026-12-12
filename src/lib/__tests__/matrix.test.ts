@@ -5209,6 +5209,7 @@ describe("cell: a team side on a damaged card (P44-B1b)", () => {
 import { playSkins } from "@/lib/domain/skins";
 import { skinsPot, holesUnplayedIn } from "@/lib/domain/skins-pot";
 import { cardPoints, pickedUpHoles } from "@/lib/domain/card-points";
+import { cardGrossTotal } from "@/lib/domain/card-gross";
 
 describe("matrix: skins with a pick-up", () => {
   const cards = {
@@ -5306,6 +5307,21 @@ describe("matrix: skins with a pick-up", () => {
         it(`${table} Stableford, a ${figure} on the par 4 said ${word}: ${want}`, () => {
           const picked = pickedUpHoles([figure], [4], [1], 0, 1, [SAID[word]], table);
           expect(cardPoints([figure], [4], [1], [0], 0, 1, table, { pickedUp: picked, over: false })).toBe(want);
+        });
+      }
+    }
+  }
+
+  // Golf ruling 6. The same 5, 6 and 7, said each way, as a card's gross total. By hand: a stroke play score needs the ball
+  // holed (Rule 3.3c), so only P has none; "-" is read from the figure, and only the standard table's 6 is its pick-up
+  // figure. On a round won on strokes nobody picks up (table null): the figure stands whatever was said.
+  for (const table of ["standard", "modified", null] as const) {
+    for (const figure of [5, 6, 7] as const) {
+      for (const word of ["H", "P", "-"] as const) {
+        const up = table !== null && (word === "P" || (word === "-" && table === "standard" && figure === 6));
+        it(`${table ?? "stroke play"}: a 3 and a ${figure} said ${word} is ${up ? "no gross total" : 3 + figure} gross`, () => {
+          const pickedUp = pickedUpHoles([3, figure], [4, 4], [1, 2], 0, 2, [false, SAID[word]], table);
+          expect(cardGrossTotal({ strokes: [3, figure], pickedUp, holes: 2 })).toEqual(up ? null : { total: 3 + figure, holed: 2 });
         });
       }
     }
