@@ -1257,5 +1257,7 @@
 {"k":"guide:money:list:a payment is recorded once. if the other","t":"a payment is recorded once. if the other player, or you, already recorded it, pressing again says it is alread","w":61},
 {"k":"help:board:paid, and then a score is","t":"paid, and then a score is corrected? give nothing back yet.","w":11},
 {"k":"help:board:the settle-up waits until that game","t":"the settle-up waits until that game is final again.","w":9},
-{"k":"guide:finish:steps:settle up on the report is there only","t":"settle up on the report is there only with split shared costs, or on a casual round, and only when every stake","w":44}
+{"k":"guide:finish:steps:settle up on the report is there only","t":"settle up on the report is there only with split shared costs, or on a casual round, and only when every stake","w":44},
+{"k":"guide:money:list:picked up? no low gross or low net.","t":"picked up? no low gross or low net. a card with a hole picked up keeps its points, but it has no score to win ","w":46},
+{"k":"help:money:picked up a hole? you can't","t":"picked up a hole? you can't win low gross or low net.","w":12}
 ]

@@ -455,7 +455,7 @@ export async function moneySections(
       const made = outcome.entrantIds
         .map((playerId) => {
           const c = card?.cards.find((x) => x.playerId === playerId);
-          return { name: nameOf.get(playerId) ?? "", count: c ? countTwos({ playerId: c.playerId, strokes: [...c.strokes], strokesReceived: 0 }) : 0 };
+          return { name: nameOf.get(playerId) ?? "", count: c ? countTwos({ strokes: [...c.strokes] }) : 0 };
         })
         .filter((m) => m.count > 0)
         .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));

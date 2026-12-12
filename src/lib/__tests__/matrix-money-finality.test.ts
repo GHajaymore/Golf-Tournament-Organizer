@@ -71,7 +71,7 @@ describe("the classification: what pays when", () => {
 describe("why the round-final pots wait: one more hole changes the amount (the witness, built by hand)", () => {
   const pars = [4, 4, 3, 5, 4, 4, 3, 4, 5];
   const entrants = ["p1", "p2"];
-  const card = (playerId: string, strokes: (number | null)[], strokesReceived = 0): PotCard => ({ playerId, strokes, strokesReceived });
+  const card = (playerId: string, strokes: (number | null)[], strokesReceived = 0): PotCard => ({ playerId, strokes, pickedUp: [], strokesReceived });
   const pot = (kind: (typeof DERIVED_KINDS)[number], cards: PotCard[]) => derivedNets({ kind, buyInCents: 500, entrantIds: entrants, cards, pars });
   const netOf = (n: Net[], id: string) => n.find((x) => x.playerId === id)?.netCents ?? 0;
   const par = [...pars];

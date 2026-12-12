@@ -27,6 +27,7 @@ const PARS = new Array(18).fill(4) as number[];
 const card = (playerId: string, strokes: number | (number | null)[], received = 0): PotCard => ({
   playerId,
   strokes: Array.isArray(strokes) ? strokes : new Array(18).fill(strokes),
+  pickedUp: [],
   strokesReceived: received,
 });
 
@@ -40,6 +41,24 @@ const pot = (over: Partial<DerivedPot> = {}): DerivedPot => ({
 });
 
 const sum = (nets: Array<{ netCents: number }>) => nets.reduce((a, n) => a + n.netCents, 0);
+
+describe("a card with a hole picked up (Rule 3.3c: a stroke play score is a ball holed out on every hole)", () => {
+  // Ann's card adds up to 70 with the figure of her pick-up in it, Bea holed out in 71, the others in 90.
+  const ann = { ...card("a", [...new Array(16).fill(4), 3, 3]), pickedUp: Array.from({ length: 18 }, (_, i) => i === 3) };
+  const bea = card("b", [...new Array(17).fill(4), 3]);
+  const rest = [card("c", 5), card("d", 5)];
+
+  it("does not win the low gross, or the low net, and keeps its stake in", () => {
+    for (const kind of ["low-gross", "low-net"] as const) {
+      const nets = derivedNets(pot({ kind, cards: [ann, bea, ...rest] }));
+      expect(nets.map((n) => [n.playerId, n.netCents])).toEqual([["b", 3_000], ["a", -1_000], ["c", -1_000], ["d", -1_000]]);
+    }
+  });
+
+  it("every card has one: nobody wins and every stake goes back", () => {
+    expect(derivedNets(pot({ cards: [ann, { ...bea, pickedUp: ann.pickedUp }] }))).toEqual([]);
+  });
+});
 
 describe("low gross", () => {
   it("pays the lowest card", () => {

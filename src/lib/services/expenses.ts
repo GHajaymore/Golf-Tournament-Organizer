@@ -26,6 +26,8 @@ import { potAudience } from "../domain/pot-audience";
 import { contestLedger, contestNets, isContestKind, isDecided, potOf } from "../domain/contests";
 import { contestTitle } from "../domain/contest-board";
 import { isMatch } from "../tournament-shape";
+import { pickedUpHoles, pointsTableOf } from "../domain/card-points";
+import { storedPickUpMarks } from "../domain/pick-up-mark";
 import {
   derivedNets,
   nassauLedger,
@@ -1187,7 +1189,10 @@ async function gameNets(
             // resolver the board totals with.
             const playing = state.strokeHandicapFor(c.playerId, c.stageId);
             const received = strokesReceivedOnHolesPlayed(playing, strokes, course.strokeIndex, holes);
-            return { playerId: c.playerId, strokes, strokesReceived: received };
+            const pickedUp = corrected
+              ? pickedUpHoles(strokes, pars, course.strokeIndex, playing, holes, storedPickUpMarks(c.pickUpMarks, holes), pointsTableOf(stage.scoringBasis, stage.format))
+              : [];
+            return { playerId: c.playerId, strokes, pickedUp, strokesReceived: received };
           });
 
         const potNets = derivedNets({

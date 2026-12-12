@@ -118,6 +118,7 @@ const PARS = new Array(18).fill(4) as number[];
 const card = (playerId: string, strokes: (number | null)[] | number, received = 0): PotCard => ({
   playerId,
   strokes: Array.isArray(strokes) ? strokes : new Array(18).fill(strokes),
+  pickedUp: [],
   strokesReceived: received,
 });
 const pot = (over: Partial<DerivedPot> = {}): DerivedPot => ({

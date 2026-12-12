@@ -18,6 +18,7 @@
  */
 
 import { potCents, splitExactly } from "./money";
+import { cardGrossTotal } from "./card-gross";
 import { nassauStillOpen, nassauWithEndings, type MatchEnding } from "./nassau";
 import { matchIsOver, resolveMatch } from "./match";
 import type { HoleResult } from "./types";
@@ -35,8 +36,8 @@ export const DERIVED_LABEL: Record<DerivedKind, string> = {
 };
 
 export const DERIVED_HELP: Record<DerivedKind, string> = {
-  "low-gross": "Lowest gross score in the pot takes it. A tie splits it.",
-  "low-net": "Lowest net score, after handicap strokes. A tie splits it.",
+  "low-gross": "Lowest gross score in the pot takes it. A tie splits it. A card with a hole picked up cannot win.",
+  "low-net": "Lowest net score, after handicap strokes. A tie splits it. A card with a hole picked up cannot win.",
   birdies: "The pot divides by every birdie made, so two birdies is two shares.",
   eagles: "The same, for eagles. Rarely won, and worth having when it is.",
   twos: "A share for every 2 made on any hole, so two twos is two shares.",
@@ -56,6 +57,11 @@ export interface PotCard {
   playerId: string;
   /** Per hole; null where nothing has been entered. */
   strokes: (number | null)[];
+  /**
+   * Hole by hole, picked up (`pickedUpHoles`). REQUIRED: a card with one has no gross or net total, so it cannot win on
+   * one (`cardGrossTotal`, golf ruling 6).
+   */
+  pickedUp: readonly boolean[];
   /** Handicap strokes received over the holes played, for the net games. */
   strokesReceived: number;
 }
@@ -68,18 +74,6 @@ export interface DerivedPot {
   cards: PotCard[];
   /** Par per hole, needed by the birdie and eagle pots. */
   pars: number[];
-}
-
-/** Gross over the holes actually played, and how many those were. */
-function grossOf(card: PotCard): { gross: number; played: number } {
-  let gross = 0;
-  let played = 0;
-  for (const s of card.strokes) {
-    if (typeof s !== "number" || s <= 0) continue;
-    gross += s;
-    played += 1;
-  }
-  return { gross, played };
 }
 
 /**
@@ -111,7 +105,7 @@ export function countUnder(card: PotCard, pars: number[], under: number): number
  * single-winner line cannot keep — so it is a pot settled by the cards now,
  * one share per two, the standard way.
  */
-export function countTwos(card: PotCard): number {
+export function countTwos(card: Pick<PotCard, "strokes">): number {
   return card.strokes.filter((s) => s === 2).length;
 }
 
@@ -122,17 +116,20 @@ export function countTwos(card: PotCard): number {
  * an eighteen-hole one would hand the pot to whoever walked in early, which is
  * the opposite of what the bet is for. So only cards with the most holes
  * played are eligible — in practice, the players who finished.
+ *
+ * NOR CAN ONE WITH A HOLE PICKED UP (golf ruling 6, 12 Dec 2026): in Stableford it is written down as net double bogey, a
+ * figure and not a score played, and 70 with one in it took the pot from 71 holed out. Its stake stays in.
  */
 export function lowScoreWinners(pot: DerivedPot): string[] {
   const entrants = new Set(pot.entrantIds);
   const scored = pot.cards
     .filter((c) => entrants.has(c.playerId))
-    .map((c) => {
-      const { gross, played } = grossOf(c);
-      const score = pot.kind === "low-net" ? gross - Math.round(c.strokesReceived) : gross;
-      return { playerId: c.playerId, score, played };
-    })
-    .filter((c) => c.played > 0);
+    .flatMap((c) => {
+      const gross = cardGrossTotal({ strokes: c.strokes, pickedUp: c.pickedUp, holes: c.strokes.length });
+      if (!gross) return [];
+      const score = pot.kind === "low-net" ? gross.total - Math.round(c.strokesReceived) : gross.total;
+      return [{ playerId: c.playerId, score, played: gross.holed }];
+    });
 
   if (scored.length === 0) return [];
 

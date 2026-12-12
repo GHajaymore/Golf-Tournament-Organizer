@@ -216,7 +216,7 @@ describe("the pots the cards settle", () => {
   const pars = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
   const potCard = (id: string) =>
     fc.tuple(fc.array(fc.option(fc.integer({ min: 1, max: 9 }), { nil: null, freq: 8 }), { minLength: 18, maxLength: 18 }), fc.integer({ min: 0, max: 30 })).map(
-      ([strokes, received]): PotCard => ({ playerId: id, strokes, strokesReceived: received }),
+      ([strokes, received]): PotCard => ({ playerId: id, strokes, pickedUp: [], strokesReceived: received }),
     );
 
   it("every kind pays out exactly the stakes, nobody loses more than their stake, and nothing is NaN", () => {

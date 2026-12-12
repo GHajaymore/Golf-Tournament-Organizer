@@ -172,7 +172,7 @@ describe("the match itself: paid when it is over, never on a lead", () => {
 
 describe("pots the cards settle: birdies, eagles, twos, low gross, low net", () => {
   const pars = [4, 4, 3, 5, 4, 4, 3, 4, 5];
-  const card = (playerId: string, strokes: (number | null)[], strokesReceived = 0): PotCard => ({ playerId, strokes, strokesReceived });
+  const card = (playerId: string, strokes: (number | null)[], strokesReceived = 0): PotCard => ({ playerId, strokes, pickedUp: [], strokesReceived });
   // P1: birdie on 1 (3 on a par 4), eagle on 4 (3 on a par 5). P2: birdie on 3 (2 on a par 3).
   // P3 and P4: pars all round.
   const cards = [

@@ -456,6 +456,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Open Money, when your tournament uses it.",
       "It shows your share of costs and any winnings.",
       "A card in dispute holds its games until it is settled.",
+      "Picked up a hole? You can't win low gross or low net.",
       "Skins: lowest score of those who finish the hole. A pick-up never wins or halves one. A score you press can.",
       "Waiting on the Nassau nines? A match came in as a final result. Its money is added once the nines are in.",
       "You conceded? You lose the match, and any Nassau nine not yet decided.",
