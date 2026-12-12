@@ -65,6 +65,7 @@ export function EventSetupClient({
   courses,
   roundFormats = [],
   locale = DEFAULT_LOCALE,
+  today,
   locked = false,
   fieldCap = null,
 }: {
@@ -96,6 +97,8 @@ export function EventSetupClient({
    * whoever was typing would make the stored value depend on the laptop.
    */
   locale?: string;
+  /** The club's day, passed in: a day long gone is asked about beside its box (`yearCheck`). */
+  today: string;
 }) {
   const [f, setF] = useState<EventForm>(initial);
   // Captions below are real <label>s for their controls (a screen reader said
@@ -296,6 +299,8 @@ export function EventSetupClient({
           onStart={days.onStart}
           onEnd={days.onEnd}
           said={datesSaid}
+          today={today}
+          kept={{ start: initial.startOn, end: initial.endOn }}
           onTentative={(v) => set("datesTentative", v)}
           onSaveDates={() =>
             startDatesTransition(async () => {

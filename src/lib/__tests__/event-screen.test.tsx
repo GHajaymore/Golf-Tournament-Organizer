@@ -34,6 +34,7 @@ const base = (over: Partial<EventScreenProps> = {}): EventScreenProps => ({
     datesTentative: false, format: "stroke", course: "zz Hollins Moss", courseId: "c1", courseMode: "fixed", city: "Leeds",
     address: "", playerCountMode: "registration",
   },
+  today: "2099-01-01",
   locked: false,
   canEdit: true,
   courses: [

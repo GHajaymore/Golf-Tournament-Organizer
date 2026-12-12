@@ -280,6 +280,7 @@ export default async function EventPage({
       {eventShown ? (
         <EventScreen
           key={e.id}
+          today={state.today}
           initial={{
             name: e.name, playKind: e.playKind, startOn: e.startOn, endOn: e.endOn, dates: e.dates, datesTentative: e.datesTentative,
             format: e.format, course: e.course || inheritedVenue?.name || "", city: e.city || inheritedVenue?.city || "",
@@ -322,6 +323,7 @@ export default async function EventPage({
         <>
         <EventSetupClient
           key={e.id}
+          today={state.today}
           roundFormats={state.stages.filter((s) => isPlayingRound(s.type)).map((s) => s.format)}
           locale={fmt.locale}
           locked={locked}

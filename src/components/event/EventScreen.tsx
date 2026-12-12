@@ -46,6 +46,8 @@ export interface EventScreenForm {
 export interface EventScreenProps {
   initial: EventScreenForm;
   locale?: string;
+  /** The club's day (never the browser's): a day long gone is asked about beside its box (`yearCheck`). */
+  today: string;
   /** The details are locked: the values read as text and only the dates are kept, by the one Save. */
   locked: boolean;
   canEdit: boolean;
@@ -278,6 +280,8 @@ export function EventScreen(p: EventScreenProps) {
                 onEnd={days.onEnd}
                 onTentative={(v) => set("datesTentative", v)}
                 onSaveDates={null}
+                today={p.today}
+                kept={{ start: p.initial.startOn, end: p.initial.endOn }}
               />
               {locked && (
                 <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
