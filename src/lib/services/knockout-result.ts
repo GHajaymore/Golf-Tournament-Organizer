@@ -69,6 +69,19 @@ export async function keepPublishedDraw(eventId: string, opts: { again?: boolean
 }
 
 /**
+ * A SCORE CORRECTED IN A ROUND ALREADY CLOSED (PE review, 12 Dec 2026): who qualified may have changed, so the draw is
+ * asked again, as it is when that round is closed. Called by every press that changes a result, after the write
+ * (`a-corrected-card-asks-the-draw-again.test.ts`). A round still open has published nothing, and closing it asks.
+ *
+ * Never on a DISPUTE: somebody saying a score is wrong has changed nobody's score, and a player's press must not give
+ * anybody a new opponent. The Committee settling it is what asks, by correcting the score or letting it stand.
+ */
+export async function drawAgainIfClosed(eventId: string, stageId: string): Promise<void> {
+  const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { closedAt: true } });
+  if (stage?.closedAt) await keepPublishedDraw(eventId, { again: true });
+}
+
+/**
  * TAKE A KNOCKOUT RESULT BACK — the one delete of a `BracketWinner`, shared by
  * the bracket's tap (`setBracketWinner`, tapping the winner again) and Undo /
  * Change result on Score entry (`undoTieResult`). Not a server action: it

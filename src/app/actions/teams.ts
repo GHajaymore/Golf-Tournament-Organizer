@@ -1,4 +1,5 @@
 "use server";
+import { drawAgainIfClosed } from "@/lib/services/knockout-result";
 import { revalidatePath } from "next/cache";
 import { carrierNamesFor } from "@/lib/services/match-carrier";
 import { boardChanged } from "@/lib/services/board-refresh";
@@ -897,6 +898,7 @@ export async function reworkSideAllowance(teamId: string, stageId: string, force
   const record = reworkAuditLine(label, facts.round, written.plan);
   if (gate.go) await afterTermChange(eventId, { ...gate.go, cards }, record);
   else await logAudit(eventId, "round.recomputed", record);
+  await drawAgainIfClosed(eventId, stageId);
   await refresh();
   return { ok: true, done: reworkDone(written.plan, cards) };
 }
