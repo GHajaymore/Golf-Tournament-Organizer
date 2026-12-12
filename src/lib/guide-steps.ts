@@ -158,7 +158,7 @@ export const GUIDE_STEPS: GuideSection[] = [
         items: [
           "It starts from your most recent tournament. To start from another, pick it under **Copy from**.",
           "Check **Name of the copy**, then pick the **First day** (and the **Last day** if it runs over more than one). Press [[Create the copy]] and you are taken into the new tournament.",
-          "Comes across: the format, rounds, handicap allowances, who decides the tees, flight rules, side games (with nobody entered), entry settings and who can see the leaderboard. One allowance does not: a **Best Ball** round played at 85% (90% in a match), the app's figure before Best Ball was priced side by side, comes across at the figure for each side instead — the Rules' figure where their table gives one, so a side of four counting one score plays at 75%. That is so even if your committee chose 85%: to play the copy at 85%, set it on the round's card.",
+          "Comes across: the format, rounds, handicap allowances, who decides the tees, the rule for flights (how many play in a flight: the flights themselves are made again from the new field), side games (with nobody entered), entry settings and who can see the leaderboard. One allowance does not: a **Best Ball** round played at 85% (90% in a match), the app's figure before Best Ball was priced side by side, comes across at the figure for each side instead — the Rules' figure where their table gives one, so a side of four counting one score plays at 75%. That is so even if your committee chose 85%: to play the copy at 85%, set it on the round's card.",
           "Never comes across: players, cards, results, money, notices, the tee sheet, round codes or the public links. The copy gets a new sign-up link when you publish it, and the old tournament keeps its own.",
           "The entry window and each round keep the same distance from the first day as last time — entries closed three days before, so they do again. A day that has already gone at your club is left empty, and a first day that has already gone is refused.",
         ],
@@ -173,9 +173,9 @@ export const GUIDE_STEPS: GuideSection[] = [
         rows: [
           ["Stroke Play", "A club championship: staff enter cards, results hidden until released, one set of tees."],
           ["Stableford", "A charity or club day: individual net points, public board, players score themselves."],
-          ["Match Play — round robin", "Everyone plays everyone in their flight; players self-score; live board."],
+          ["Match Play — round robin", "Everyone plays everyone in their flight, net: strokes are given at the Rules allowance. Players self-score; live board."],
           ["Four-Ball Match Play", "Pairs, net, public board (a member-guest)."],
-          ["Four-Ball Match Play — round robin", "Flights of six pairs playing five nine-hole matches."],
+          ["Four-Ball Match Play — round robin", "Five nine-hole matches for pairs. Set the flights to six pairs on Flights: the template does not make them."],
           ["Four-Ball", "Pairs, better-ball net."],
           ["Foursomes / Greensomes", "Pairs sharing one ball, net."],
           ["Scramble", "Four-a-side, net, public board."],
@@ -275,7 +275,7 @@ export const GUIDE_STEPS: GuideSection[] = [
           ["Best Ball, Shamble", "Sides of 2–4", "Everyone plays their own ball."],
           ["Foursomes (alternate shot)", "Pairs, one ball", "50% combined allowance by default. One game, two names — listed once."],
           ["Greensomes, Chapman / Pinehurst", "Pairs, one ball after the drives", "60/40 handicap split."],
-          ["Scramble, Texas Scramble", "Sides of 2–4, one ball", "Texas has a minimum-drives rule."],
+          ["Scramble, Texas Scramble", "Sides of 2–4, one ball", "Texas has a minimum-drives rule. The Committee sets the number and tells the players; the app does not count drives."],
           ["Other (scored by hand)", "Not scored by the app", "Field, tee sheet and messages work; the committee posts the result."],
         ],
       },
@@ -685,7 +685,7 @@ export const GUIDE_STEPS: GuideSection[] = [
       {
         kind: "steps",
         items: [
-          "Once results are in, pick each prize's **Winner** — the list shows finishing places to help. A prize for best gross or best net lists the field on that figure, with ties broken by countback (last nine, six, three, then the last hole) as the leaderboard breaks them.",
+          "Once results are in, pick each prize's **Winner** — in a stroke play or Stableford event the list shows finishing places to help; in a team round, match play, skins or Nassau it lists the players by name with no places, so read the winner off the board. A prize for best gross or best net lists the field on that figure, with ties broken by countback (last nine, six, three, then the last hole) as the leaderboard breaks them.",
           "**How a tie on the leaderboard is decided.** Players level on a stroke round are separated on the last nine holes, then the last six, the last three and the last hole — the last six, three and one on a nine-hole round. A gross round compares gross scores and a Stableford round points. On an individual net round, each player's gross over those holes has a fraction of their playing handicap taken off — a half for the last nine, a third for the last six, a sixth for the last three, an eighteenth for the last hole (two-thirds, a third and a ninth on a nine-hole round) — which is what the Rules' committee procedures recommend; a pairs or team round compares its net hole by hole. A tie that survives every step is shared. A tournament created before 9 November 2026 keeps the hole-by-hole net countback it was played under. The rules sheet says which.",
           "If nobody may take home two placing prizes, tick **One prize per player** above the list. The lines are then shown gross first: award the gross prizes first, and a player who wins one is skipped for the net. Each winner list puts anybody who already holds a prize last, saying which, and marks the next in line (nobody is marked while two or more who can still win it are level on a place: they show as T1 and the committee decides); choosing them anyway is refused beside the list. Skill prizes such as nearest the pin and longest drive don't count, so the same player can win one — each line has a **Counts** tick to say which kind it is. If somebody already holds two prizes, the tick is refused until you clear one.",
         ],

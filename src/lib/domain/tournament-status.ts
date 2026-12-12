@@ -1060,8 +1060,9 @@ export function correctionWords(c: Pick<CorrectionFacts, "by" | "reason">): stri
  * (`until` is `endOfClubDay`, an instant): never the server's day of that
  * instant, which for a club in Florida is already tomorrow.
  */
-export function correctionOpenedLine(c: Pick<CorrectionFacts, "scope" | "by" | "reason" | "until">, timeZone: string): string {
-  const ends = formatDayAt(new Date(new Date(c.until).getTime() - 1), undefined, timeZone || undefined);
+export function correctionOpenedLine(c: Pick<CorrectionFacts, "scope" | "by" | "reason" | "until">, timeZone: string, locale: string): string {
+  // The club's own notation (S5, H18 F7): "7 Nov 2026" at a British club, "Nov 7, 2026" at an American one. `locale` is required.
+  const ends = formatDayAt(new Date(new Date(c.until).getTime() - 1), locale, timeZone || undefined);
   return `${c.by} opened ${SCOPE_WORDS[c.scope].toLowerCase()} for a correction: ${c.reason} — until midnight on ${ends}, club time`;
 }
 /**

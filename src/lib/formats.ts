@@ -426,7 +426,7 @@ export const GOLF_FORMATS: GolfFormat[] = [
   {
     name: "Texas Scramble",
     family: "team",
-    desc: "A scramble with a minimum number of drives that must be used from each player, so nobody is a passenger.",
+    desc: "A scramble with a minimum number of drives to be used from each player, so nobody is a passenger. The Committee sets that number; the app does not count drives.",
     // Same range as a plain scramble, for the same reason — and note the
     // minimum-drives rule makes a short side MORE likely to be wanted, not
     // less: a side of two owes four drives each rather than two.

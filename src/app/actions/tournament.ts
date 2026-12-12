@@ -76,7 +76,7 @@ import type { Session } from "@/lib/auth";
 
 /** Who writes a score: an account session, or a guest's player link wearing its shape (J39/J40). */
 type ScoreActor = Session & { guest?: GuestIdentity | null };
-import { clubNameClash, golfTermsForEvent, organizationForNewEvent, organizationsForOrganizer, settingsForNewEvent } from "@/lib/services/organization";
+import { clubNameClash, formattingForEvent, golfTermsForEvent, organizationForNewEvent, organizationsForOrganizer, settingsForNewEvent } from "@/lib/services/organization";
 import { clubExistsQuestion } from "@/lib/domain/org-name-match";
 import { orgProfile } from "@/lib/domain/org-profile";
 import { accessibleEvents, effectiveAccess } from "@/lib/services/access";
@@ -6538,7 +6538,7 @@ export async function openCorrection(scope: string, reason: string): Promise<{ o
     where: { id: eventId },
     data: { correctionScope: scope, correctionReason: clean, correctionBy: by, correctionUntil: until },
   });
-  await logAudit(eventId, "committee-correction", correctionOpenedLine({ scope: scope as LockScope, by, reason: clean, until: until.toISOString() }, zone), { actor: by });
+  await logAudit(eventId, "committee-correction", correctionOpenedLine({ scope: scope as LockScope, by, reason: clean, until: until.toISOString() }, zone, (await formattingForEvent(eventId)).locale), { actor: by });
   await refresh();
   return { ok: true };
 }

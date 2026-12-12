@@ -54,7 +54,7 @@ export function CopyLastEvent({
         <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0", lineHeight: 1.5 }}>
           Starts the next one from {source.name.trim() || "that tournament"}: its format, rounds, allowances, tees,
           {/* A cup's two flights are its teams, picked from its players: it has no flights to name. */}
-          {source.isCup ? "" : " flights,"} side games, entry settings and who sees the board. Never its players,
+          {source.isCup ? "" : " the rule for flights (the flights are made again from the new field),"} side games, entry settings and who sees the board. Never its players,
           cards, results, money or links. Its entry window and rounds move with the day you pick.
         </p>
       </div>

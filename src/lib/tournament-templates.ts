@@ -173,7 +173,7 @@ export const TOURNAMENT_TEMPLATES: TournamentTemplate[] = [
   {
     key: "league-round",
     name: "Match Play — round robin",
-    blurb: "Everyone meets everyone, head to head. One round of a season — players score themselves and the board moves live.",
+    blurb: "Everyone meets everyone, head to head, net: strokes are given at the Rules allowance. One round of a season — players score themselves and the board moves live.",
     settings: {
       leaderboardVisibility: "participants",
       scoreEntryBy: "players",
@@ -229,7 +229,7 @@ export const TOURNAMENT_TEMPLATES: TournamentTemplate[] = [
     key: "member-guest-rr",
     name: "Four-Ball Match Play — round robin",
     blurb:
-      "The classic invitational: pairs in flights of six, five nine-hole matches, everyone plays everyone.",
+      "The classic invitational: pairs, five nine-hole matches. Set the flights to six pairs on Flights and everyone plays everyone in their flight.",
     settings: {
       leaderboardVisibility: "public",
       scoreEntryBy: "players",
