@@ -66,8 +66,10 @@ describe("two phones on one tapped match", () => {
     await tap(4, "A");
     expect(club.holes).toEqual(["A", "B", "H", "A", n, n]);
     expect(shown()).toEqual(["A", "B", "H", "A", n, n]);
+    club.holes = ["A", "A", "H", "A", n, n]; // and the other phone puts its own 2nd right
     await tap(5, "H");
-    expect(club.holes).toEqual(["A", "B", "H", "A", "H", n]);
+    expect(club.holes).toEqual(["A", "A", "H", "A", "H", n]);
+    expect(phone.text(), "a hole only the other phone changed was asked about").not.toContain("different result");
     expect(phone.kept.size, "a landed save left its copy on the phone").toBe(0);
   });
 
