@@ -8,6 +8,7 @@ import { addDays, dayIn } from "../rounds-fixture";
 import { openDisclosure } from "../console/index";
 import { PHASE_WORDS } from "../../src/lib/domain/event-next";
 import { live } from "../live";
+import { scoreFor, tileOf } from "../score-pad";
 
 /** The home's head is "<event name> · <phaseWord>" (docs/navigation.md); the phase words are the app's own. */
 const HOME_HEAD = new RegExp(` · (${Object.values(PHASE_WORDS).join("|")})$`);
@@ -352,27 +353,10 @@ test("five", async ({ page, context, baseURL }, testInfo) => {
       const { p, phone } = await member("Delphine Ashgrove");
       await open(p, "/me/card");
       await p.getByText("Group (4)", { exact: true }).click();
-      const valueOf = async (name: string, hole: number) =>
-        (await p.getByRole("button", { name: `One fewer stroke for ${name} on hole ${hole}` }).locator("xpath=following-sibling::*[1]").innerText()).trim();
       for (let h = 1; h <= 18; h += 1) {
+        // The press that finishes a hole moves the group on; the strip is pressed too, as it lands on the hole either way.
         await p.getByRole("button", { name: new RegExp(`^Hole ${h},`) }).click();
-        for (const [name, card] of Object.entries(cards)) {
-          const target = card[h - 1];
-          let v = await valueOf(name, h);
-          if (!/^\d+$/.test(v)) {
-            await p.getByRole("button", { name: `One more stroke for ${name} on hole ${h}` }).click();
-            await expect.poll(() => valueOf(name, h)).toMatch(/^\d+$/);
-            v = await valueOf(name, h);
-          }
-          for (let guard = 0; Number(v) !== target && guard < 8; guard += 1) {
-            const dir = Number(v) < target ? "more" : "fewer";
-            await p.getByRole("button", { name: `One ${dir} stroke for ${name} on hole ${h}` }).click();
-            const before = v;
-            await expect.poll(() => valueOf(name, h)).not.toBe(before);
-            v = await valueOf(name, h);
-          }
-          if (h === 1) note(`first press on ${name} hole 1 → ${v}`);
-        }
+        for (const [name, card] of Object.entries(cards)) await scoreFor(p, name, h, card[h - 1]);
       }
       await p.waitForTimeout(2500);
       const text = (await p.locator("main").innerText()).replace(/\s+/g, " ");
@@ -380,11 +364,13 @@ test("five", async ({ page, context, baseURL }, testInfo) => {
 
       await test.step("…and tries to change Faye's card, which Faye has signed", async () => {
         await p.getByRole("button", { name: /^Hole 1,/ }).click();
-        // Since #853 a partner's SIGNED card offers no steppers at all, and says why.
-        const steppers = await p.getByRole("button", { name: /stroke for Faye Brackenbury on hole 1$/ }).count();
+        // Since #853 a partner's SIGNED card offers nothing to press, and says why. Her tile is drawn and cannot be lit.
+        const faye = tileOf(p, "Faye Brackenbury", 1);
+        await expect(faye, "CONTROL: Faye is on the card").toBeVisible();
+        const steppers = (await faye.isEnabled()) ? 1 : 0;
         const t = (await p.locator("main").innerText()).replace(/\s+/g, " ");
         const says = (t.match(/Faye[^.]{0,120}/g) || []).join(" | ");
-        note(`Faye's signed card in Delphine's group view: steppers=${steppers}; screen says: ${says}`);
+        note(`Faye's signed card in Delphine's group view: can be scored=${steppers}; screen says: ${says}`);
         expect(steppers, "a partner's signed card must not be editable").toBe(0);
         expect(says).toMatch(/signed/);
       });
@@ -472,7 +458,7 @@ test("five", async ({ page, context, baseURL }, testInfo) => {
       const t = (await p.locator("main").innerText()).replace(/\s+/g, " ");
       appendFileSync(LOG(), `\n## delphine-group-now\n${t.slice(0, 1200)}\n`);
       for (const n of ["Faye Brackenbury", "Odile Ashgrove", "Jasper Ashgrove"]) {
-        note(`${n}: + buttons ${await p.getByRole("button", { name: `One more stroke for ${n} on hole 1` }).count()}`);
+        note(`${n}: can be scored ${await p.locator("button.sc-tile:enabled", { hasText: n.split(" ")[0] }).count()}`);
       }
       await p.screenshot({ path: join(OUT, "five-C2d-delphine-group.png") });
       await phone.close();

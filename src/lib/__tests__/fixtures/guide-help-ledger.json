@@ -226,7 +226,7 @@
 {"k":"guide:draw:steps:if another tab launched the tournament while this","t":"if another tab launched the tournament while this screen was open, a press here is refused in words — “locked ","w":56},
 {"k":"guide:draw:h:tee sheet","t":"tee sheet","w":2},
 {"k":"guide:draw:where:the round in play → tee sheet","t":"the round in play → tee sheet","w":7},
-{"k":"guide:draw:steps:who plays together: random, balanced handicap, balanced skill,","t":"who plays together: random, balanced handicap, balanced skill, seeded, or by position (once a round has been p","w":35},
+{"k":"guide:draw:steps:who plays together: random, balanced handicap, balanced skill,","t":"who plays together: random, balanced handicap, balanced skill, seeded, or by position (once a round has been p","w":55},
 {"k":"guide:draw:steps:choose the order off the tee and the","t":"choose the order off the tee and the group size (2, 3 or 4).","w":53},
 {"k":"guide:draw:steps:start: one tee, split (1st and 10th) or","t":"start: one tee, split (1st and 10th) or shotgun (a group on every hole; a second group on a hole is 1a, 1b, an","w":63},
 {"k":"guide:draw:steps:players' pairing requests are kept together where possible","t":"players' pairing requests are kept together where possible (not in a draw by position); any that couldn't fit ","w":20},
@@ -276,7 +276,7 @@
 {"k":"guide:day:list:post a notice in tell players → announcements","t":"post a notice in tell players → announcements (title, message, and pin to the top of players' today screen if ","w":34},
 {"k":"guide:day:list:message a group in tell players → messages:","t":"message a group in tell players → messages: under who is this for? pick the club, the tournament, players, {or","w":112},
 {"k":"guide:day:h:how scores come in","t":"how scores come in","w":4},
-{"k":"guide:day:list:players on their phones — hole by hole","t":"players on their phones — hole by hole or a full card, by tap or by voice for strokes; who won a match hole is","w":144},
+{"k":"guide:day:list:players on their phones — hole by hole","t":"players on their phones — hole by hole or a full card, by tap or by voice for strokes; who won a match hole is","w":179},
 {"k":"guide:day:list:staff on the round in play → score","t":"staff on the round in play → score entry, below.","w":10},
 {"k":"guide:day:h:stroke play","t":"stroke play","w":2},
 {"k":"guide:day:steps:choose the round, then the player.","t":"choose the round, then the player.","w":6},
@@ -358,7 +358,7 @@
 {"k":"guide:money:h:prizes","t":"prizes","w":1},
 {"k":"guide:money:steps:once results are in, pick each prize's winner","t":"once results are in, pick each prize's winner — the list shows finishing places to help. a prize for best gros","w":48},
 {"k":"guide:money:steps:how a tie on the leaderboard is decided.","t":"how a tie on the leaderboard is decided. players level on a stroke round are separated on the last nine holes,","w":158},
-{"k":"guide:money:steps:if nobody may take home two placing prizes,","t":"if nobody may take home two placing prizes, tick one prize per player above the list. the lines are then shown","w":112},
+{"k":"guide:money:steps:if nobody may take home two placing prizes,","t":"if nobody may take home two placing prizes, tick one prize per player above the list. the lines are then shown","w":137},
 {"k":"guide:money:h:skins","t":"skins","w":1},
 {"k":"guide:money:steps:set the buy-in and holes (full round, front","t":"set the buy-in and holes (full round, front or back nine), then save.","w":13},
 {"k":"guide:money:steps:mark who has paid in (change, then save","t":"mark who has paid in (change, then save who paid in, or everyone with a card). players who tapped “i'm in” app","w":37},
@@ -1199,5 +1199,9 @@
 {"k":"help:strokes:it stays for the round, even","t":"it stays for the round, even with a partner gone.","w":10},
 {"k":"help:strokes:the committee may correct it if","t":"the committee may correct it if the side was drawn wrongly.","w":11},
 {"k":"help:card:higher than the keys go? tap","t":"higher than the keys go? tap other and type it.","w":10},
-{"k":"help:card:wrong score? press previous, then the","t":"wrong score? press previous, then the right one.","w":8}
+{"k":"help:card:wrong score? press previous, then the","t":"wrong score? press previous, then the right one.","w":8},
+{"k":"help:card:keeping the group's card? each score","t":"keeping the group's card? each score goes to the lit name.","w":11},
+{"k":"help:card:the next name lights by itself.","t":"the next name lights by itself. tap a name to fix one.","w":12},
+{"k":"help:card:typed a 1, 2 or 3?","t":"typed a 1, 2 or 3? the card waits for a second digit, such as 10.","w":16},
+{"k":"help:card:group scores kept on this phone","t":"group scores kept on this phone and not sent? open group to send them.","w":14}
 ]

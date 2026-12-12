@@ -1870,6 +1870,9 @@ export function ScoreEntryClient({
               )}
               {cardView === "hole" ? (
                 <HoleByHoleCard
+                  // The players are "A" and "B" in every match: without this, the last match's hole and lit player stayed,
+                  // and the first score read out for this one went on the wrong card.
+                  key={active.id}
                   players={[
                     { id: "A", name: aLabel, shotsOn: (h: number) => strokesGiven.toA[h] ?? 0 },
                     { id: "B", name: bLabel, shotsOn: (h: number) => strokesGiven.toB[h] ?? 0 },
@@ -1883,7 +1886,6 @@ export function ScoreEntryClient({
                   // The phone's holder, by slot, so the mic hears "me".
                   meId={meId === active.aId ? "A" : meId === active.bId ? "B" : undefined}
                   voice={casual}
-                  dense={casual}
                   onSet={(pid, i, v) => applyStroke(pid === "A" ? "A" : "B", i, v)}
                 />
               ) : (
