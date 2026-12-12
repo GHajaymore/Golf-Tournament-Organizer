@@ -259,8 +259,8 @@ describe("the colours and the plans fold, and what must be seen stays out", () =
     expect(html.indexOf("You’re on")).toBeLessThan(fold);
     // The retention warning is the loudest thing on the panel, by its own
     // comment — it deletes work — so it is never behind a tap.
-    expect(html.indexOf("Deleted when completed")).toBeGreaterThan(-1);
-    expect(html.indexOf("Deleted when completed")).toBeLessThan(fold);
+    expect(html.indexOf("Kept 15 days, then deleted")).toBeGreaterThan(-1);
+    expect(html.indexOf("Kept 15 days, then deleted")).toBeLessThan(fold);
     expect(html.indexOf(upgradeBenefits("free")[0]), "the first reason to upgrade is visible").toBeLessThan(fold);
     expect(html.indexOf("You are here"), "the tier cards are folded").toBeGreaterThan(fold);
   });

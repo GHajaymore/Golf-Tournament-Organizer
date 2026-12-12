@@ -31,6 +31,9 @@ vi.mock("@/lib/owner", () => ({ isOwner: () => true }));
 
 const { addSignup, importCsvSignups, approveSignup } = await import("@/app/actions/tournament");
 const { setClubPlan } = await import("@/app/actions/owner");
+const { applySubscriptionWrite } = await import("@/lib/services/billing");
+const { subscriptionWrite } = await import("@/lib/domain/billing");
+const { parsePricingOverrides } = await import("@/lib/plans");
 const { readSource } = await import("./source");
 const { openRegistrationView } = await import("@/lib/services/registration");
 
@@ -162,6 +165,36 @@ describe("a Par field moved up a tier", () => {
     expect(r.ok).toBe(true);
     expect(await confirmed(), "Eagle has no cap, so both who waited are in").toBe(12);
     expect(await statusOf("zz-downgrade-12@example.invalid")).toBe("confirmed");
+  });
+
+  it("lets the waiting list in when the club PAYS ONLINE, once, however many events Stripe sends (H17 F6)", async () => {
+    await importCsvSignups(
+      "name,email,phone,handicap\n" +
+        `${TAG} Twelfth,zz-downgrade-12@example.invalid,+1 202 555 0172,10\n` +
+        `${TAG} Thirteenth,zz-downgrade-13@example.invalid,+1 202 555 0173,20\n`,
+    );
+    expect(await confirmed(), "Par holds ten").toBe(10);
+    await prisma.auditLog.deleteMany({ where: { eventId, action: "promoted" } });
+    const bought = subscriptionWrite(
+      {
+        id: "sub_zz_downgrade", status: "active", customer: "cus_zz_downgrade", metadata: { organizationId: orgId, plan: "society" },
+        items: { data: [{ price: { currency: "usd", unit_amount: 4900, recurring: { interval: "month" } } }] },
+      },
+      parsePricingOverrides(undefined),
+    )!;
+    try {
+      // A checkout is told in several events within the second.
+      await Promise.all([applySubscriptionWrite(bought), applySubscriptionWrite(bought), applySubscriptionWrite(bought)]);
+      expect((await prisma.subscription.findUnique({ where: { organizationId: orgId } }))?.plan).toBe("society");
+      expect(await confirmed(), "Birdie holds 64, so both who waited are in").toBe(12);
+      const said = await prisma.auditLog.findMany({ where: { eventId, action: "promoted" }, orderBy: { createdAt: "asc" }, select: { detail: true } });
+      expect(said.map((l) => l.detail), "in the order they queued, and each told once").toEqual([
+        expect.stringContaining("Twelfth"),
+        expect.stringContaining("Thirteenth"),
+      ]);
+    } finally {
+      await prisma.subscription.update({ where: { organizationId: orgId }, data: { status: "active", provider: "", providerCustomerId: null, providerSubscriptionId: null, currentPeriodEnd: null } });
+    }
   });
 
   it("CONTROL: a field the organizer chose to keep small stays small", async () => {

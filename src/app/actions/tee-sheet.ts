@@ -18,6 +18,7 @@ import { notifyTeeTimesPublished } from "@/lib/services/tee-time-notify";
 import { firstHoleForRound } from "@/lib/domain/hole-number";
 import { strokeCutField } from "@/lib/services/stroke-cut";
 import { fieldRefusal } from "@/lib/services/field-change";
+import { fieldCapFor } from "@/lib/services/limits";
 import { refuseIfCompleted } from "@/lib/services/tournament-status";
 import { afterTeeSheetChange, teeSheetVerdictFor } from "@/lib/services/tee-sheet-change";
 import { startedGroupsRefusal } from "@/lib/domain/tee-sheet-change";
@@ -38,6 +39,7 @@ import {
   REPLACE_GROUPS_NOTE,
   replaceAuditLine,
   replaceRefusal,
+  standInPastCap,
   swapPairMember,
   voidedGamesWords,
 } from "@/lib/domain/tee-sheet-replace";
@@ -609,6 +611,7 @@ export async function replaceInTeeSheet(
   }
   const round = await roundWordsFor(session.eventId, stageId);
   const clubTime = clubTimeWords(clubWallClock(zone));
+  const fieldCap = guestToMake ? await fieldCapFor(event.organizationId) : null;
 
   const result = await prisma
     .$transaction(async (tx) => {
@@ -625,6 +628,14 @@ export async function replaceInTeeSheet(
 
       let subId = sub.id;
       if (guestToMake) {
+        // A GUEST IS ONE MORE PLAYER where the absentee stays in the field (a league that asks each week), so the plan's
+        // cap is asked here as at every other door (H17 F12). Only the PLAN's: the organizer's own number is theirs to pass.
+        // Counted under the Event lock, so an entry arriving meanwhile is either in the count or waits for this press.
+        if (fieldCap !== null) {
+          const confirmed = await tx.player.count({ where: { eventId: session.eventId, status: "confirmed" } });
+          const past = standInPastCap({ confirmed, absenteeLeaves: !weekly && absentee.status === "confirmed", cap: fieldCap, absentee: absentee.name });
+          if (past) throw new ReplaceRefused(past);
+        }
         // A guest is a roster row of their own (never matched onto a member of the same name) and an entry.
         const guestMemberId = event.organizationId
           ? await upsertMember(event.organizationId, { name: guestToMake.name, guest: true, handicap: guestToMake.index ?? undefined, handicapSource: guestToMake.index === null ? "none" : "manual" }, "staff", tx)

@@ -4,15 +4,19 @@ import {
   PAYING_STATUSES,
   PLAN_EVENTS,
   checkoutLineItem,
+  priceKey,
   subscriptionIdOf,
+  subscriptionPrice,
   subscriptionWrite,
   type BillingInterval,
   type StripeSubscriptionLike,
   type SubscriptionWrite,
 } from "@/lib/domain/billing";
-import type { PlanKey, PricingOverrides } from "@/lib/plans";
+import { keepsDataForever, type PlanKey, type PricingOverrides } from "@/lib/plans";
 import { stripeCouponFor, stripeCouponId, type DiscountRow } from "@/lib/domain/discount";
-import { liftArchive } from "@/lib/services/club-archive";
+import { endPaidPlan, liftArchive } from "@/lib/services/club-archive";
+import { drainClubWaitlists } from "@/lib/services/waitlist";
+import { reportFault } from "@/lib/error-report";
 import { golfRegisterForOrganization } from "@/lib/services/organization";
 import { golfTermsFor } from "@/lib/domain/golf-terms";
 
@@ -130,11 +134,15 @@ export async function checkoutUrl(req: CheckoutRequest): Promise<{ url: string }
 
   try {
     const customer = await customerFor(stripe, req.organizationId, req.email);
-    // The club and the plan travel on the SUBSCRIPTION, so every later event
-    // about it says which club it is for without trusting anything else.
+    const line = checkoutLineItem(req.plan, req.interval, req.country, req.overrides, golfTermsFor(await golfRegisterForOrganization(req.organizationId)));
+    // The club and what it bought travel on the SUBSCRIPTION, so every later
+    // event about it says which club it is for without trusting anything else.
+    // The price with the plan: it still buys that plan after our prices change,
+    // and a subscription charged any other has been switched (`planForPrice`).
     const metadata = {
       organizationId: req.organizationId,
       plan: req.plan,
+      price: priceKey(line.price_data) ?? "",
       ...(req.discount ? { discountCode: req.discount.code } : {}),
     };
     // Stripe takes a discount OR its own promotion-code box, never both: with
@@ -146,9 +154,7 @@ export async function checkoutUrl(req: CheckoutRequest): Promise<{ url: string }
       mode: "subscription",
       customer,
       client_reference_id: req.organizationId,
-      line_items: [
-        checkoutLineItem(req.plan, req.interval, req.country, req.overrides, golfTermsFor(await golfRegisterForOrganization(req.organizationId))),
-      ],
+      line_items: [line],
       subscription_data: { metadata },
       metadata,
       ...discount,
@@ -185,76 +191,78 @@ export async function portalUrl(organizationId: string, origin: string): Promise
 
 /**
  * Write a Stripe subscription's meaning onto the club's Subscription row —
- * and, when a paid plan LAPSES, archive the club's tournaments; when it is
- * paid again, lift the archive (`domain/club-archive.ts`).
+ * and, when a paid plan LAPSES, archive the club's tournaments (`endPaidPlan`);
+ * when it is paid again, lift the archive (`domain/club-archive.ts`).
  *
- * ONE TRANSACTION, the archive FIRST in it. Par's terms reach a club the
- * moment its plan reads "free", and the sweep runs on a clock that does not
- * wait for this function; a club that is briefly "free and unarchived" is a
- * club whose tournaments the Par sweep could take in the gap. So the stamp and
- * the plan change land together or not at all.
+ * ONE TRANSACTION. Par's terms reach a club the moment its plan reads "free",
+ * and the sweep runs on a clock that does not wait for this function; a club
+ * that is briefly "free and unarchived" is a club whose tournaments the Par
+ * sweep could take in the gap. So the stamp and the plan change land together
+ * or not at all.
  *
  * Three things it refuses to let an event do, each a real Stripe behaviour:
  *
- *   - A LATE OR REPLAYED LAPSE of a subscription that is no longer the club's —
- *     the old cancelled one, arriving after the club resubscribed on a new one —
- *     changes nothing. Without this a resubscribed club was put back in the
- *     archive by Stripe retrying yesterday's event.
+ *   - A LAPSE OF A SUBSCRIPTION THE CLUB'S PLAN DOES NOT COME FROM changes
+ *     nothing: the old cancelled one, arriving after the club resubscribed on
+ *     a new one, or after the owner arranged its plan directly. Without this a
+ *     paid-up club was put back in the archive by Stripe retrying yesterday's
+ *     event.
  *   - A SECOND lapse event (a replay, or `unpaid` followed by `canceled`) keeps
- *     the first instant, and stamps nothing new: a tournament the club made on
- *     Par since is Par's, not the archive's.
- *   - A checkout that expired unpaid (`incomplete_expired`) lifts nothing and
- *     archives nothing.
+ *     the first instant, and stamps nothing new (`endPaidPlan`).
+ *   - A PRICE NOBODY KNOWS gives no plan and takes none (`w.plan` null). The
+ *     club's own subscription still has its status kept, so a failed card is
+ *     still said; anything else is left exactly as it was.
+ *
+ * AND A PLAN THAT HOLDS MORE LETS THE WAITING LIST IN, as the owner's form
+ * does (H17 F6: a Par club with ten in and five waiting paid for Birdie and
+ * the five went on waiting, while the next stranger to enter took a place).
+ * After the transaction, once, for the event that actually moved the plan:
+ * Stripe sends several about one payment within the second, and the
+ * conditional update below lets exactly one of them through.
  */
 export async function applySubscriptionWrite(w: SubscriptionWrite): Promise<void> {
-  await prisma.$transaction(async (tx) => {
+  const planMoved = await prisma.$transaction(async (tx) => {
+    const organizationId = w.organizationId;
     const row = await tx.subscription.findUnique({
-      where: { organizationId: w.organizationId },
+      where: { organizationId },
       select: { providerSubscriptionId: true, status: true, plan: true, lapsedAt: true },
     });
-    const anotherIsLive =
-      !!row?.providerSubscriptionId &&
-      row.providerSubscriptionId !== w.providerSubscriptionId &&
-      row.plan !== "free" &&
-      PAYING_STATUSES.includes(row.status);
-    if (anotherIsLive && !PAYING_STATUSES.includes(w.status)) return;
+    const holdsPaidPlan = !!row && keepsDataForever(row.plan);
+    const fromThisSubscription =
+      row?.providerSubscriptionId === w.providerSubscriptionId && PAYING_STATUSES.includes(row.status);
+    if (w.lapsedAt && holdsPaidPlan && !fromThisSubscription) return false;
 
-    const archive: { lapsedAt?: Date } = {};
-    if (w.lapsedAt) {
-      const lapsedAt = row?.lapsedAt ?? w.lapsedAt;
-      if (!row?.lapsedAt) {
-        // Every tournament the club holds NOW — completed and unfinished alike.
-        await tx.event.updateMany({
-          where: { organizationId: w.organizationId, archivedAt: null },
-          data: { archivedAt: lapsedAt },
-        });
-      }
-      archive.lapsedAt = lapsedAt;
-    } else if (PAYING_STATUSES.includes(w.status) && w.plan !== "free" && row?.lapsedAt) {
-      // Paid again: the archive lifts, every tournament carries on as it was.
-      await liftArchive(tx, w.organizationId);
-    }
-
-    const data = {
-      plan: w.plan,
+    const provider = {
       status: w.status,
       provider: "stripe",
       providerCustomerId: w.providerCustomerId,
       providerSubscriptionId: w.providerSubscriptionId,
       currentPeriodEnd: w.currentPeriodEnd,
-      ...(w.planTermsApply ? { planTermsApply: true } : {}),
-      ...archive,
     };
-    await tx.subscription.upsert({
-      where: { organizationId: w.organizationId },
-      create: { organizationId: w.organizationId, ...data },
-      update: data,
-    });
+    if (w.plan === null) {
+      if (holdsPaidPlan && fromThisSubscription) await tx.subscription.updateMany({ where: { organizationId }, data: provider });
+      return false;
+    }
+    if (w.lapsedAt) {
+      await tx.subscription.upsert({ where: { organizationId }, create: { organizationId, ...provider }, update: provider });
+      await endPaidPlan(tx, organizationId, w.lapsedAt);
+      return false;
+    }
+
+    const moved = await tx.subscription.updateMany({ where: { organizationId, plan: { not: w.plan } }, data: { plan: w.plan } });
+    // Paid again: the archive lifts, every tournament carries on as it was.
+    if (row?.lapsedAt) await liftArchive(tx, organizationId);
+    const data = { ...provider, plan: w.plan };
+    await tx.subscription.upsert({ where: { organizationId }, create: { organizationId, ...data }, update: data });
+    return !row || moved.count > 0;
   });
+  if (planMoved) await drainClubWaitlists(w.organizationId);
 }
 
 export interface EventDeps {
   retrieveSubscription: (id: string) => Promise<StripeSubscriptionLike>;
+  /** Today's prices (`storedPricingOverrides`): the plan follows the price. */
+  prices: () => Promise<PricingOverrides>;
   apply: (w: SubscriptionWrite) => Promise<void>;
 }
 
@@ -268,17 +276,30 @@ export interface EventDeps {
  * says the subscription is, so a club is never left on a plan it cancelled or
  * locked out of one it paid for.
  *
+ * A PRICE NO PLAN HAS is reported and gives no plan ("unknown-price"): the
+ * club may be paying for something it is not getting, and only a person can say
+ * what. The subscription's id and the price go in the report, nothing about the
+ * club.
+ *
  * Returns what it did, for the log and the tests.
  */
 export async function handleStripeEvent(
   event: { type: string; data: { object: Record<string, unknown> } },
   deps: EventDeps,
-): Promise<"ignored" | "no-subscription" | "unrecognised" | "applied"> {
+): Promise<"ignored" | "no-subscription" | "unrecognised" | "unknown-price" | "applied"> {
   if (!PLAN_EVENTS.has(event.type)) return "ignored";
   const id = subscriptionIdOf(event);
   if (!id) return "no-subscription";
-  const write = subscriptionWrite(await deps.retrieveSubscription(id));
+  const sub = await deps.retrieveSubscription(id);
+  const write = subscriptionWrite(sub, await deps.prices());
   if (!write) return "unrecognised";
   await deps.apply(write);
-  return "applied";
+  if (write.plan !== null) return "applied";
+  const price = subscriptionPrice(sub) ?? "not one plain monthly or yearly price";
+  console.error("[billing] a subscription is charged a price no plan has; no plan was changed", sub.id, price);
+  await reportFault("A Stripe subscription is charged a price no plan has. No plan was changed.", {
+    tags: { kind: "billing-unknown-price" },
+    extra: { subscription: sub.id, price },
+  });
+  return "unknown-price";
 }

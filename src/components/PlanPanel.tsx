@@ -1,4 +1,4 @@
-import { PLANS, planFor, quoteCountryFor, quoteCurrency, effectivePrice, effectiveAnnualPrice, planBlurb, planTagline, upgradeBenefits, retentionNotice, retentionSummary, LAPSED_ARCHIVE_TERMS, type Plan, type LimitResult, type PricingOverrides } from "@/lib/plans";
+import { PLANS, planFor, quoteCountryFor, quoteCurrency, effectivePrice, effectiveAnnualPrice, planBlurb, planTagline, upgradeBenefits, retentionNotice, retentionSummary, LAPSED_ARCHIVE_TERMS, PAR_KEPT_DAYS, type Plan, type LimitResult, type PricingOverrides } from "@/lib/plans";
 import { wholeMoney } from "@/lib/domain/money-format";
 import { golfTermsFor, inClubWords, type GolfTerm } from "@/lib/domain/golf-terms";
 import type { OrgLimits } from "@/lib/services/limits";
@@ -21,8 +21,8 @@ import { PlanBilling } from "./PlanBilling";
  * refused something it thought it had bought.
  *
  * The retention line is deliberately the loudest thing on the panel. Free
- * deletes a tournament as it is completed (for a club on the published terms),
- * and that is the one fact a club has to know BEFORE it runs an event rather
+ * deletes a tournament soon after it is completed (for a club on the published
+ * terms), and that is the one fact a club has to know BEFORE it runs an event rather
  * than after the results are gone.
  */
 export function PlanPanel({
@@ -138,16 +138,14 @@ export function PlanPanel({
           is deciding, not each time it opens its settings. */}
       <div>
         <span className="card-title" style={{ fontSize: 15 }}>Your plan</span>
-        {/* "You're on Birdie, $49 a month" — worded as a fact, never in the
-            "Birdie · $49/mo" shape of a buy button beside it, which would
-            offer a paying club the plan it already has. */}
+        {/* NO PRICE FOR A PAID PLAN (H17 F9). It said "$49 a month" to a club
+            paying $490 a year, and to one still on the price it bought at,
+            which the terms promise it keeps. The app does not hold what a club
+            pays; Stripe does, and Manage billing shows it. */}
         <p style={{ fontSize: 14, margin: "4px 0 0" }}>
           You&rsquo;re on <span style={{ fontFamily: "var(--font-heading)", fontWeight: 600 }}>{current.name}</span>
-          {current.contactOnly
-            ? "."
-            : effectivePrice(current, ov, quoteCountry) === 0
-              ? ", free."
-              : `, ${price(effectivePrice(current, ov, quoteCountry))} a month.`}
+          {!current.contactOnly && effectivePrice(current, ov, quoteCountry) === 0 ? ", free." : "."}
+          {billing?.enabled && billing.hasSubscription && billing.canEdit && " Manage billing shows what you pay and when it renews."}
         </p>
         <p className="text-muted" style={{ fontSize: 13, margin: "2px 0 0", lineHeight: 1.5 }}>
           {limitLine(current)}
@@ -167,7 +165,7 @@ export function PlanPanel({
           }}
         >
           <span style={{ fontSize: 13, fontWeight: 600, color: "var(--color-danger)" }}>
-            <Icon name="clock-countdown" /> Deleted when completed
+            <Icon name="clock-countdown" /> Kept {PAR_KEPT_DAYS} days, then deleted
           </span>
           <p style={{ fontSize: 13, margin: "4px 0 0", lineHeight: 1.55 }}>{retention}</p>
           {billing?.archive && (

@@ -74,7 +74,8 @@ export interface Plan {
   };
   /**
    * How long a finished tournament's data is kept, in hours. Null keeps it;
-   * zero deletes it as it is completed (`wipesOnClose`, new clubs only).
+   * zero keeps nothing: a completed tournament stays `PAR_KEPT_DAYS`, read-only,
+   * and is then deleted (`wipesOnClose`, new clubs only).
    *
    * This is the free tier's real cost, and it is the kind of term that has to
    * be stated before someone runs an event rather than discovered afterwards:
@@ -246,8 +247,8 @@ export const PLANS: Record<PlanKey, Plan> = {
       // outgrows this in its first event, which is the point.
       playersPerEvent: 10,
     },
-    // ZERO: gone the moment the tournament is marked Completed (Ajay,
-    // 2026-09-29), for clubs held to the terms — see `wipesOnClose`. It was
+    // ZERO: nothing is kept past `PAR_KEPT_DAYS` (Ajay, 2026-09-29 and
+    // 2026-10-21), for clubs held to the terms — see `wipesOnClose`. It was
     // 48 hours, which nothing ever enforced.
     retentionHours: 0,
     // Honours OFF from 2026-09-29 (Ajay): a Par tournament is deleted when it
@@ -379,6 +380,8 @@ export function planBlurb(plan: Pick<Plan, "blurb">, words: GolfWords): string {
  */
 export const PAR_ROUND_WINDOW_DAYS = 7;
 export const PAR_LIFESPAN_DAYS = 14;
+/** How long a completed Par tournament stays, read-only, before it is deleted (Ajay, 2026-10-21). `KEPT_AFTER_COMPLETE_DAYS` is this. */
+export const PAR_KEPT_DAYS = 15;
 
 /** The tiers with a published price, in ladder order — everything a price table shows. */
 export const PRICED_PLANS: Plan[] = Object.values(PLANS).filter((p) => !p.contactOnly);
@@ -1020,10 +1023,8 @@ export function retentionNotice(planKey: string, termsApply = true): string | nu
   // BOTH ways it goes (2026-09-29): the button, and the close that happens
   // whether or not anybody presses it — a club must not learn of the second
   // from the empty screen it leaves.
-  // 2026-10-21 (Ajay: "keep it for 15 days"): completing no longer deletes on the spot. The 15 is
-  // written here as a figure because plans.ts cannot import close-terms (which imports this file);
-  // plan-copy.test.ts holds the two to one number.
-  return `A completed tournament on this plan stays open to view, read-only, for 15 days, and is then deleted — entries, cards, results and money. One nobody completes is deleted ${PAR_LIFESPAN_DAYS} days after its first round is played. Download what you want to keep from Reports first, or upgrade and we'll keep it for you.`;
+  // 2026-10-21 (Ajay: "keep it for 15 days"): completing no longer deletes on the spot.
+  return `A completed tournament on this plan stays open to view, read-only, for ${PAR_KEPT_DAYS} days, and is then deleted — entries, cards, results and money. One nobody completes is deleted ${PAR_LIFESPAN_DAYS} days after its first round is played. Download what you want to keep from Reports first, or upgrade and we'll keep it for you.`;
 }
 
 /**
@@ -1045,7 +1046,7 @@ export const LAPSED_ARCHIVE_TERMS =
  * shared notice above had stopped. One reader, like `retentionNotice`.
  */
 export function retentionSummary(plan: Plan): string {
-  return plan.retentionHours === null ? "results kept for good" : "deleted when the tournament closes";
+  return plan.retentionHours === null ? "results kept for good" : `results kept ${PAR_KEPT_DAYS} days, then deleted`;
 }
 
 /**
@@ -1071,12 +1072,12 @@ export const SEASON_LOCKED =
  *
  * The board used to say "Nothing on the board yet. Finished tournaments appear
  * below to be confirmed", which is a promise no Par club can collect on: its
- * tournaments are deleted as they complete, so nothing ever appears below. The
+ * tournaments are deleted soon after they complete, so nothing ever stays below. The
  * tier is named from PLANS so a renamed tier cannot leave this saying the old one.
  */
 export const HONOURS_LOCKED =
   `The {honoursBoard} comes with ${PLANS.society.name} and above. On ${PLANS.free.name} a ` +
-  "tournament is deleted when it is completed, so there would be no champions to keep on it.";
+  `tournament is kept for ${PAR_KEPT_DAYS} days after it is completed and then deleted, so there would be no champions to keep on it.`;
 
 /** Whether this plan keeps data indefinitely. */
 export function keepsDataForever(planKey: string): boolean {

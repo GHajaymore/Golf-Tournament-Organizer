@@ -61,6 +61,39 @@ export async function archiveRefusalFor(eventId: string, who: ArchiveAudience = 
 type Tx = Pick<typeof prisma, "event" | "subscription">;
 
 /**
+ * A PAID PLAN HAS ENDED — the one function that says so, whoever ended it:
+ * Stripe (`applySubscriptionWrite`) or the owner's form (`setClubPlan`).
+ *
+ * The club is on Par for anything it makes from now on, and on Par's published
+ * terms for it. Every tournament it holds at `endedAt`, finished or not, is
+ * stamped a read-only archive for twelve months (`domain/club-archive.ts`).
+ *
+ * WHY IT IS ONE FUNCTION (H17 F1): the owner's form wrote `plan` by itself, so
+ * a paid club moved to Par held tournaments that were "on Par and not
+ * archived", which is precisely what the Par sweep deletes. A league sixty
+ * days in went the same night, where the terms promise twelve months.
+ *
+ * Run inside the caller's transaction. A club already lapsed keeps its FIRST
+ * instant and stamps nothing new: a replay, or `unpaid` followed by
+ * `canceled`, cannot move the archive's end, and a tournament made on Par
+ * since is Par's. The first write both asks and answers that under the row's
+ * lock, so two events at once cannot stamp two instants. The club must have
+ * its Subscription row.
+ */
+export async function endPaidPlan(tx: Tx, organizationId: string, endedAt: Date): Promise<void> {
+  const onPar = { plan: "free", planTermsApply: true };
+  const first = await tx.subscription.updateMany({
+    where: { organizationId, lapsedAt: null },
+    data: { ...onPar, lapsedAt: endedAt },
+  });
+  if (first.count === 0) {
+    await tx.subscription.updateMany({ where: { organizationId }, data: onPar });
+    return;
+  }
+  await tx.event.updateMany({ where: { organizationId, archivedAt: null }, data: { archivedAt: endedAt } });
+}
+
+/**
  * LIFT A CLUB'S ARCHIVE — it is paying again (resubscribed through Stripe, or
  * a plan the owner arranged directly). Every tournament carries on exactly as
  * it was, and a later lapse starts its own twelve months and its own notices.

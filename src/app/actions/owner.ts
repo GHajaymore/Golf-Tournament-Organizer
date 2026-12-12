@@ -12,9 +12,10 @@ import {
 import { cleanAnnualMonths, cleanOfferInput, cleanRegionInputs, type OfferInput, type RegionInput } from "@/lib/domain/plan-edit";
 import { saveOfferSettings } from "@/lib/services/platform-offers";
 import { storedPricingOverrides } from "@/lib/services/platform-pricing";
-import { liftArchive } from "@/lib/services/club-archive";
+import { clubArchiveSummary, endPaidPlan, liftArchive } from "@/lib/services/club-archive";
+import { paidPlanRunning } from "@/lib/domain/club-deletion";
 import { savePricingOverride } from "@/lib/services/platform-pricing";
-import { drainWaitlist } from "@/lib/services/waitlist";
+import { drainClubWaitlists } from "@/lib/services/waitlist";
 import { saveLimitOverride } from "@/lib/services/platform-limits";
 import { createDiscount, setDiscountActive } from "@/lib/services/platform-discounts";
 import { setSignInsOpen } from "@/lib/services/signins-switch";
@@ -121,11 +122,24 @@ export async function loadCourseCatalogue(
  * one. Found by the club's name, exactly (case aside), and refused when that
  * name matches more than one club rather than guessing which was meant.
  *
- * Only `plan` moves. Whether the club is held to the published terms
+ * MOVING A PAID CLUB TO PAR ENDS ITS PLAN, so it goes through `endPaidPlan`,
+ * as a plan ended at Stripe does: every tournament it holds is kept read-only
+ * for the twelve months the terms promise (H17 F1). Writing `plan` alone left
+ * them to the Par sweep, which deleted a running league the same night.
+ *
+ * Otherwise only `plan` moves. Whether the club is held to the published terms
  * (`planTermsApply`) is a fact about when it joined and is never touched here —
- * a grandfathered club moved to Par does not start losing tournaments.
+ * a grandfathered club moved to Par does not start losing tournaments. The
+ * sweep never reaches them, so nothing of its is archived either.
+ *
+ * REFUSED WHILE THE CLUB PAYS ONLINE. Its plan follows its payment, so the next
+ * message from Stripe would put back whatever was set here, and a club moved to
+ * Par would go on being charged with its tournaments frozen.
  */
-export async function setClubPlan(clubName: string, plan: string): Promise<OwnerActionResult & { club?: string }> {
+export async function setClubPlan(
+  clubName: string,
+  plan: string,
+): Promise<OwnerActionResult & { club?: string; kept?: { until: string; tournaments: number } }> {
   const session = await getSession();
   if (!session || !isOwner(session.email)) return { ok: false, error: "Not found." };
   if (!(plan in PLANS)) return { ok: false, error: "Pick one of the four tiers." };
@@ -144,7 +158,16 @@ export async function setClubPlan(clubName: string, plan: string): Promise<Owner
   }
 
   const org = matches[0];
-  await prisma.$transaction(async (tx) => {
+  const done = await prisma.$transaction(async (tx): Promise<"pays-online" | "ended" | "moved"> => {
+    const row = await tx.subscription.findUnique({
+      where: { organizationId: org.id },
+      select: { plan: true, planTermsApply: true, status: true, provider: true, providerSubscriptionId: true },
+    });
+    if (row && row.plan !== plan && paidPlanRunning(row)) return "pays-online";
+    if (row?.planTermsApply && keepsDataForever(row.plan) && !keepsDataForever(plan)) {
+      await endPaidPlan(tx, org.id, new Date());
+      return "ended";
+    }
     await tx.subscription.upsert({
       where: { organizationId: org.id },
       update: { plan },
@@ -154,21 +177,17 @@ export async function setClubPlan(clubName: string, plan: string): Promise<Owner
     // A paid plan arranged directly is the club paying again: a lapsed club's
     // archive lifts, exactly as resubscribing through Stripe lifts it.
     if (keepsDataForever(plan)) await liftArchive(tx, org.id);
+    return "moved";
   });
-  /**
-   * A HIGHER CAP OPENS PLACES (2026-10-09). Players put on a waiting list only
-   * because the old plan's field was full are owed those places now, in the
-   * order they queued. `drainWaitlist` still holds every field to the
-   * organizer's own capacity and the new plan's cap, so a downgrade, or a
-   * field the organizer chose to keep small, promotes nobody.
-   */
-  const open = await prisma.event.findMany({
-    where: { organizationId: org.id, status: { notIn: ["completed"] } },
-    select: { id: true },
-  });
-  for (const e of open) await drainWaitlist(e.id);
+  if (done === "pays-online") {
+    return { ok: false, error: `${org.name} pays for its plan online, so its plan follows that payment. Cancel its subscription in Stripe first, then set the tier here.` };
+  }
+  // A higher cap opens places (2026-10-09), as it does when the club pays online.
+  await drainClubWaitlists(org.id);
   revalidatePath("/owner");
-  return { ok: true, club: org.name };
+  if (done !== "ended") return { ok: true, club: org.name };
+  const archive = await clubArchiveSummary(org.id);
+  return { ok: true, club: org.name, ...(archive ? { kept: { until: archive.until, tournaments: archive.tournaments } } : {}) };
 }
 
 /**

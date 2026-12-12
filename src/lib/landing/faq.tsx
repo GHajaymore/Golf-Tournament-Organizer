@@ -85,8 +85,8 @@ export const FAQ: FaqGroup[] = [
           <>
             <p>
               Yes. Invite organizers and assistants to run the day alongside you, all working from the same live event, so the
-              scoring desk and the first tee are never out of step. Somebody helping for just one event can join as a guest, and a
-              guest doesn&rsquo;t use a seat.
+              scoring desk and the first tee are never out of step. Each organizer or assistant uses one seat, however many events
+              they help with, and even for just one. Players never use a seat.
             </p>
             <p>
               Seats: {free.staffSeats} on {PLANS.free.name}, {season.staffSeats} on {PLANS.society.name}, {club.staffSeats} on {PLANS.club.name}.
@@ -345,7 +345,7 @@ export const FAQ: FaqGroup[] = [
       {
         id: "branding",
         q: "Can we use our own colors and logo?",
-        a: () => <p>Choose from eleven colors, thirteen ready-made pairings, or your own — and they carry across the organizer screens, the player app and the public board. Each is checked for how it reads outdoors before you choose it. On the {PLANS.club.name} plan your own logo sits on it too, with TourneyHQ stepped back to a small &ldquo;powered by&rdquo; line.</p>,
+        a: () => <p>Choose from eleven colors, thirteen ready-made pairings, or your own — and they carry across the organizer screens, the player app and the public board. Each is checked for how it reads outdoors before you choose it. On the {PLANS.club.name} plan your own name and logo take the place of ours.</p>,
       },
       {
         id: "privacy",

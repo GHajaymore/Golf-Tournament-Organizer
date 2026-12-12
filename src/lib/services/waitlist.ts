@@ -4,6 +4,7 @@ import { notifyFieldChange } from "./field-notify";
 import { logAudit } from "./action-shared";
 import { fieldCapFor } from "./limits";
 import { capacityUnderCap } from "../plans";
+import { reportFault } from "../error-report";
 
 /**
  * Keeping the field and the waitlist in step.
@@ -90,6 +91,39 @@ export async function fieldLimitFor(event: FieldLimitColumns & { organizationId:
  */
 export async function drainWaitlist(eventId: string): Promise<number> {
   return (await promoteFromWaitlist(eventId)).length;
+}
+
+/**
+ * A CLUB'S PLAN HOLDS MORE THAN IT DID, so players put on a waiting list only
+ * because the old plan's field was full are owed those places now, in the order
+ * they queued. Asked by BOTH ways a plan goes up: the owner's form
+ * (`setClubPlan`) and a payment (`applySubscriptionWrite`), which did not until
+ * H17 F6.
+ *
+ * Each field is still held to the organizer's own number and the new plan's
+ * cap, so a smaller plan, or a field kept small on purpose, promotes nobody.
+ * Never in a completed tournament or an archived one, which nothing changes.
+ *
+ * Run AFTER the plan is stored. One tournament's failure is reported and does
+ * not keep the others waiting, nor fail a payment that has already been
+ * recorded: a retry would find the plan unchanged and ask nobody.
+ */
+export async function drainClubWaitlists(organizationId: string): Promise<void> {
+  const open = await prisma.event.findMany({
+    where: { organizationId, status: { notIn: ["completed"] }, archivedAt: null },
+    select: { id: true },
+  });
+  for (const e of open) {
+    try {
+      await drainWaitlist(e.id);
+    } catch (err) {
+      console.error("[waitlist] a plan change could not open places", e.id, err instanceof Error ? err.message : "unknown");
+      await reportFault("A plan change could not open a tournament's waiting list.", {
+        tags: { kind: "waitlist-after-plan-change" },
+        extra: { event: e.id },
+      });
+    }
+  }
 }
 
 /**

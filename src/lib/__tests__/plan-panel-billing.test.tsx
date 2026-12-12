@@ -66,6 +66,16 @@ describe("buying a plan from the plan panel", () => {
     expect(body).not.toMatch(BUY);
   });
 
+  it("never tells a paying club a price: it may pay by the year, or the price it bought at (H17 F9)", () => {
+    // Birdie by the year is $490, never $49 a month; the app holds neither what it pays nor how often.
+    const line = (body: string) => /You.re on .*?(?= (?:Any size|Up to))/.exec(body)?.[0].replace(/ \./g, ".") ?? "";
+    const paying = { enabled: true, hasSubscription: true, pastDue: false, canEdit: true };
+    expect(line(panel("society", paying))).toBe("You’re on Birdie. Manage billing shows what you pay and when it renews.");
+    expect(line(panel("club", { ...paying, hasSubscription: false })), "a plan arranged directly").toBe("You’re on Eagle.");
+    expect(line(panel("society", { ...paying, canEdit: false })), "nobody is pointed at a button they are not shown").toBe("You’re on Birdie.");
+    expect(line(panel("free", { ...paying, hasSubscription: false }))).toMatch(/^You’re on Par ?, free\.$/);
+  });
+
   it("says plainly when the last payment failed", () => {
     expect(panel("club", { enabled: true, hasSubscription: true, pastDue: true, canEdit: true })).toMatch(/last payment didn.t go through/);
   });

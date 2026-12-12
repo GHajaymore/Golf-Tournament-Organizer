@@ -1,5 +1,7 @@
 import {
   PLANS,
+  WORLD_REGION_ID,
+  effectiveRegions,
   planQuote,
   planTagline,
   type PlanKey,
@@ -58,18 +60,78 @@ export function checkoutLineItem(
   words: GolfWords,
 ) {
   const plan = PLANS[planKey];
-  // The club's country picks its region, and the region the currency: one reader, as the panel.
-  const quote = planQuote(plan, overrides, country);
-  const whole = interval === "year" ? quote.yearly : quote.monthly;
   return {
     quantity: 1,
     price_data: {
-      currency: quote.currency.toLowerCase(),
-      unit_amount: Math.round(whole * 10 ** minorUnitDigits(quote.currency)),
-      recurring: { interval },
+      ...chargeFor(planKey, interval, country, overrides),
       product_data: { name: `TourneyHQ ${plan.name}`, description: planTagline(plan, words) },
     },
   };
+}
+
+/** What a plan costs in a country, in the shape a Stripe price holds it. */
+function chargeFor(planKey: PlanKey, interval: BillingInterval, country: string, overrides: PricingOverrides) {
+  // The club's country picks its region, and the region the currency: one reader, as the panel.
+  const quote = planQuote(PLANS[planKey], overrides, country);
+  const whole = interval === "year" ? quote.yearly : quote.monthly;
+  return {
+    currency: quote.currency.toLowerCase(),
+    unit_amount: Math.round(whole * 10 ** minorUnitDigits(quote.currency)),
+    recurring: { interval },
+  };
+}
+
+/** The parts of a Stripe price this app reads. */
+export interface StripePriceLike {
+  currency?: string | null;
+  /** Null on a price Stripe works out from tiers, which no plan here has. */
+  unit_amount?: number | null;
+  recurring?: { interval?: string | null; interval_count?: number | null } | null;
+}
+
+/**
+ * A price in one word, "usd:4900:month": what is charged and how often. Null
+ * when it is not a plain price charged every month or every year, which no
+ * plan here is.
+ */
+export function priceKey(price: StripePriceLike | null | undefined): string | null {
+  const currency = price?.currency?.trim().toLowerCase();
+  const interval = price?.recurring?.interval ?? "";
+  if (!currency || typeof price?.unit_amount !== "number" || !isBillingInterval(interval)) return null;
+  if ((price.recurring?.interval_count ?? 1) !== 1) return null;
+  return `${currency}:${price.unit_amount}:${interval}`;
+}
+
+/**
+ * WHICH PLAN A PRICE BUYS, or null when that is not known (H17 F3).
+ *
+ * A club changes plan in Stripe's own Manage billing, which moves the PRICE on
+ * the subscription and leaves the metadata the checkout wrote. The plan used
+ * to be read from that metadata alone, so a club moved from Birdie to Eagle
+ * would be charged for Eagle and held to Birdie's field.
+ *
+ *   1. The price its own checkout charged (`bought`) still buys the plan that
+ *      checkout sold, whatever our prices have done since: the terms promise
+ *      that a change to our prices does not change a plan already paid for.
+ *   2. Any other price is looked up among today's published prices, in every
+ *      region. It must belong to exactly ONE plan.
+ *   3. Nothing else is guessed. The caller changes no plan and reports it.
+ */
+export function planForPrice(
+  price: string | null,
+  bought: { price: string; plan: PlanKey } | null,
+  overrides: PricingOverrides,
+): PlanKey | null {
+  if (!price) return null;
+  if (bought && bought.price === price) return bought.plan;
+  // One country of each region stands for it; a blank country is quoted as Rest of world.
+  const countries = ["", ...effectiveRegions(overrides).flatMap((r) => (r.id === WORLD_REGION_ID ? [] : r.countries.slice(0, 1)))];
+  const found = PURCHASABLE_PLANS.filter((plan) =>
+    countries.some((country) =>
+      (["month", "year"] as const).some((interval) => priceKey(chargeFor(plan, interval, country, overrides)) === price),
+    ),
+  );
+  return found.length === 1 ? found[0] : null;
 }
 
 /** What a Stripe subscription status means here. */
@@ -89,10 +151,11 @@ export const PAYING_STATUSES: readonly string[] = ["active", "trialing", "past_d
  * `canceled` because the subscription still exists at Stripe: paying its open
  * invoice from Manage billing brings it back to `active`.
  *
- * `incomplete_expired` (a checkout that never paid) reads as `canceled` but is
- * NOT a lapse: the club never had the plan, so nothing of its is archived.
- * `incomplete` is a checkout still waiting on its first payment: the club has
- * not bought anything yet, so it stays where it was. `paused` (a trial that
+ * `incomplete` is a checkout still waiting on its first payment, and
+ * `incomplete_expired` one whose first payment never came. Either way the club
+ * has bought nothing, so it stays on the plan it has (H17 F2: the expired one
+ * was written as Par, which took the plan of a club whose plan the owner had
+ * arranged, and left its tournaments to Par's deletion). `paused` (a trial that
  * ended with no card) keeps the plan as `past_due` does.
  */
 export function clubStatusFor(stripeStatus: string): ClubBillingStatus | "pending" {
@@ -107,7 +170,6 @@ export function clubStatusFor(stripeStatus: string): ClubBillingStatus | "pendin
     case "unpaid":
       return "unpaid";
     case "canceled":
-    case "incomplete_expired":
       return "canceled";
     default:
       return "pending";
@@ -125,27 +187,25 @@ export interface StripeSubscriptionLike {
   canceled_at?: number | null;
   /** Stripe moved the period end onto the items in 2025; read either. */
   current_period_end?: number | null;
-  items?: { data?: { current_period_end?: number | null }[] } | null;
+  items?: { data?: { current_period_end?: number | null; price?: StripePriceLike | null }[] } | null;
 }
 
 /** What to write on the club's Subscription row, or null to leave it alone. */
 export interface SubscriptionWrite {
   organizationId: string;
-  plan: PlanKey;
+  /**
+   * The plan the subscription's PRICE buys; null when the price is none this
+   * app knows, and then no plan is changed and the fault is reported.
+   */
+  plan: PlanKey | null;
   status: ClubBillingStatus;
   providerCustomerId: string;
   providerSubscriptionId: string;
   currentPeriodEnd: Date | null;
   /**
-   * Set when a paid subscription LAPSES: the club is on Par's published terms
-   * from now on for anything it makes, like any club that signed up to them.
-   */
-  planTermsApply?: true;
-  /**
    * Set when a paid subscription LAPSES (`canceled` after paying, or `unpaid`):
-   * the instant it ended. Every tournament the club holds becomes a read-only
-   * archive from it (`domain/club-archive.ts`). The service keeps the FIRST one
-   * it saw, so a replayed or later event cannot move the archive's end.
+   * the instant it ended. What that does to the club is `endPaidPlan`'s
+   * (`services/club-archive.ts`), the one rule for a paid plan that has ended.
    */
   lapsedAt?: Date;
 }
@@ -153,16 +213,22 @@ export interface SubscriptionWrite {
 /**
  * THE ONE PLACE a Stripe subscription becomes a club's plan.
  *
- * The plan and the club come from the subscription's own metadata, written at
- * checkout — never from anything the browser sent back. A subscription that
- * names no club, or a plan that cannot be bought, is ignored rather than
- * guessed at: a webhook that guesses gives somebody a plan they did not pay
- * for, or takes away one they did.
+ * The club comes from the subscription's own metadata, written at checkout,
+ * and the plan from the price it is charged (`planForPrice`) — neither from
+ * anything the browser sent back. A subscription that names no club, or was
+ * sold as a plan that cannot be bought, is ignored rather than guessed at: a
+ * webhook that guesses gives somebody a plan they did not pay for, or takes
+ * away one they did.
  */
-export function subscriptionWrite(sub: StripeSubscriptionLike, now: Date = new Date()): SubscriptionWrite | null {
+export function subscriptionWrite(
+  sub: StripeSubscriptionLike,
+  /** Today's prices, which an unfamiliar price is looked up in. */
+  overrides: PricingOverrides,
+  now: Date = new Date(),
+): SubscriptionWrite | null {
   const organizationId = sub.metadata?.organizationId?.trim();
-  const planKey = sub.metadata?.plan?.trim() ?? "";
-  if (!organizationId || !isPurchasablePlan(planKey)) return null;
+  const sold = sub.metadata?.plan?.trim() ?? "";
+  if (!organizationId || !isPurchasablePlan(sold)) return null;
 
   const status = clubStatusFor(sub.status);
   if (status === "pending") return null;
@@ -177,17 +243,8 @@ export function subscriptionWrite(sub: StripeSubscriptionLike, now: Date = new D
   };
 
   /**
-   * A checkout that never paid ends nothing: the club returns to where it was,
-   * which is Par, and no tournament of its is archived — it never had a paid
-   * plan to lapse from.
-   */
-  if (sub.status === "incomplete_expired") {
-    return { ...base, plan: "free", status };
-  }
-
-  /**
    * A LAPSE returns the club to Par for anything it makes from now on, and
-   * archives everything it holds (`domain/club-archive.ts`). From Stripe's own
+   * archives everything it holds (`endPaidPlan`). From Stripe's own
    * end date for a cancelled subscription, not the moment this event was
    * processed, so a retried event cannot move the archive. An `unpaid` one has
    * no end date — it still exists at Stripe — so it lapses from when it is
@@ -200,12 +257,18 @@ export function subscriptionWrite(sub: StripeSubscriptionLike, now: Date = new D
       ...base,
       plan: "free",
       status,
-      planTermsApply: true,
       currentPeriodEnd: status === "canceled" ? lapsedAt : base.currentPeriodEnd,
       lapsedAt,
     };
   }
-  return { ...base, plan: planKey, status };
+  const bought = sub.metadata?.price?.trim();
+  return { ...base, plan: planForPrice(subscriptionPrice(sub), bought ? { price: bought, plan: sold } : null, overrides), status };
+}
+
+/** The one price a subscription is charged. Null when it has none, or more than one line: no plan here is sold so. */
+export function subscriptionPrice(sub: StripeSubscriptionLike): string | null {
+  const items = sub.items?.data ?? [];
+  return items.length === 1 ? priceKey(items[0].price) : null;
 }
 
 /** The events that can change a club's plan. Everything else is acknowledged and ignored. */

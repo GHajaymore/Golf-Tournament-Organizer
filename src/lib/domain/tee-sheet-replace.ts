@@ -246,6 +246,21 @@ export interface ReplaceRecord {
   games: string;
 }
 
+/**
+ * WHY A GUEST CANNOT BE PUT IN FOR AN ABSENTEE ON THIS PLAN, or null when one can (H17 F12).
+ *
+ * In a league that asks each week the absentee keeps their place for the later weeks, so the guest is one more player:
+ * a field of 10 on a plan of 10 became 11. Where nothing is asked the absentee is withdrawn in the same press and the
+ * field stays the size it was, so a swap is never refused, even in a field already over the cap after a smaller plan.
+ */
+export function standInPastCap(args: { confirmed: number; absenteeLeaves: boolean; cap: number; absentee: string }): string | null {
+  if (args.absenteeLeaves || args.confirmed < args.cap) return null;
+  return (
+    `Your plan holds up to ${args.cap} players in a tournament and this one has ${args.confirmed}. ${args.absentee} keeps their place for the other weeks, ` +
+    "so a guest would be one more. Choose somebody already in the field, or upgrade for a bigger field."
+  );
+}
+
 /** THE AUDIT LINE: who, whom, when, where, why, what handicap. */
 export function replaceAuditLine(r: ReplaceRecord): string {
   const where = [r.round, r.group].filter(Boolean).join(", ");

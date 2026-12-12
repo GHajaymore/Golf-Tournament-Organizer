@@ -385,6 +385,49 @@ describe("replaceInTeeSheet — a tournament with no weekly sign-up", () => {
   });
 });
 
+describe("replaceInTeeSheet — a guest and the plan's field cap (H17 F12)", () => {
+  /** Par holds ten: `size` in the field, `mode` the league's weekly sign-up, the club held to the published terms. */
+  async function onPar(name: string, mode: string | undefined, size: number) {
+    await prisma.subscription.upsert({ where: { organizationId: orgId }, update: { plan: "free", planTermsApply: true }, create: { organizationId: orgId, plan: "free", planTermsApply: true } });
+    const eventId = await makeEvent(name, mode);
+    const stageId = (await prisma.stage.create({ data: { eventId, position: 0, type: "Stroke Play Round", format: "Stroke Play", holes: 18, scoringBasis: "gross" } })).id;
+    const keys = Array.from({ length: size }, (_, i) => `${name}${i + 1}`);
+    const p = await players(eventId, keys);
+    await setSheet(stageId, [["9:00 AM", [p[keys[0]], p[keys[1]]]]]);
+    await as(adminId, eventId);
+    return { eventId, stageId, absentee: p[keys[0]], spare: p[keys[2]], inField: () => prisma.player.count({ where: { eventId, status: "confirmed" } }) };
+  }
+  const guest = (name: string) => ({ kind: "guest" as const, name: `${TAG} ${name}`, index: "12" });
+  afterAll(async () => void (await prisma.subscription.deleteMany({ where: { organizationId: orgId } })));
+
+  it("a weekly league: the tenth place may go to a guest, an eleventh is refused in words with nothing written, and a member may still step in", async () => {
+    const nine = await onPar("capnine", "opt-out", 9);
+    const tenth = await replaceInTeeSheet(nine.stageId, SAVED, nine.absentee, guest("Capnine Guest"), "no-show");
+    expect(tenth.ok, JSON.stringify(tenth)).toBe(true);
+    expect(await nine.inField()).toBe(10);
+
+    const ten = await onPar("capten", "opt-out", 10);
+    const before = await rawSheet(ten.stageId);
+    const res = await replaceInTeeSheet(ten.stageId, SAVED, ten.absentee, guest("Capten Guest"), "no-show");
+    expect(res.ok).toBe(false);
+    expect(res.error).toContain("Your plan holds up to 10 players in a tournament and this one has 10.");
+    expect(await ten.inField(), "a guest was made past the plan's cap").toBe(10);
+    expect(await rawSheet(ten.stageId)).toBe(before);
+    expect(await prisma.member.count({ where: { name: `${TAG} Capten Guest` } }), "a refusal left a roster row").toBe(0);
+
+    const member = await replaceInTeeSheet(ten.stageId, SAVED, ten.absentee, { kind: "member", playerId: ten.spare }, "no-show");
+    expect(member.ok, JSON.stringify(member)).toBe(true);
+    expect(await ten.inField()).toBe(10);
+  });
+
+  it("where nothing is asked each week the absentee leaves in the same press, so a full field still takes the guest", async () => {
+    const ten = await onPar("capall", undefined, 10);
+    const res = await replaceInTeeSheet(ten.stageId, SAVED, ten.absentee, guest("Capall Guest"), "no-show");
+    expect(res.ok, JSON.stringify(res)).toBe(true);
+    expect(await ten.inField()).toBe(10);
+  });
+});
+
 describe("replaceInTeeSheet — a guest and the handicap", () => {
   it("in a round scored net a guest with no figure is refused (never played off nought); with the committee's figure it is taken; gross allows a blank", async () => {
     const eventId = await makeEvent("netguest", "opt-out");

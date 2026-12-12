@@ -1,4 +1,4 @@
-import { keepsDataForever, PLANS, PAR_ROUND_WINDOW_DAYS, PAR_LIFESPAN_DAYS } from "../plans";
+import { keepsDataForever, PLANS, PAR_KEPT_DAYS, PAR_ROUND_WINDOW_DAYS, PAR_LIFESPAN_DAYS } from "../plans";
 
 /**
  * DOES COMPLETING THIS TOURNAMENT DELETE IT?
@@ -112,7 +112,7 @@ export function closesAtFrom(began: Date): Date {
  * Completing stamps `closesAt` this many days on, and the daily sweep deletes on that date, as it
  * already does for the 14-day lifespan. Read-only meanwhile: a completed tournament is closed.
  */
-export const KEPT_AFTER_COMPLETE_DAYS = 15;
+export const KEPT_AFTER_COMPLETE_DAYS = PAR_KEPT_DAYS;
 
 /**
  * When a Par tournament completed `now` closes: fifteen days on, and never earlier than a clock

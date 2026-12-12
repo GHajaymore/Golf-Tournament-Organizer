@@ -46,6 +46,7 @@ import { createSession, setActiveEvent } from "@/lib/auth";
 import { setEventStatus, saveScorecard, addPrize } from "@/app/actions/tournament";
 import { applySubscriptionWrite } from "@/lib/services/billing";
 import { subscriptionWrite } from "@/lib/domain/billing";
+import { parsePricingOverrides } from "@/lib/plans";
 import { stampParClocks, sweepClosedPar } from "@/lib/services/par-sweep";
 import { sweepArchives, archiveRefusalFor, type ArchiveNotice } from "@/lib/services/club-archive";
 import { archiveEndsAt } from "@/lib/domain/club-archive";
@@ -54,6 +55,9 @@ import { refusalFor } from "@/lib/services/limits";
 import { loadEventState } from "@/lib/services/tournament";
 
 const prisma = new PrismaClient();
+const PRICES = parsePricingOverrides(undefined);
+/** Eagle by the month, as Stripe holds the line it is charged on. */
+const EAGLE = { data: [{ price: { currency: "usd", unit_amount: 17500, recurring: { interval: "month" } } }] };
 const TAG = "ZZ-AUDIT-ARCHIVE";
 const email = (who: string) => `zz-audit-archive-${who}@example.invalid`;
 const DAY = 24 * 3600 * 1000;
@@ -135,6 +139,7 @@ async function signInAs(club: Club) {
 const cancelled = (club: Club, who: string) =>
   subscriptionWrite(
     { id: `sub_zz_${who}`, status: "canceled", customer: `cus_zz_${who}`, metadata: { organizationId: club.orgId, plan: "club" }, ended_at: ENDED.getTime() / 1000 },
+    PRICES,
     NOW,
   )!;
 
@@ -261,6 +266,20 @@ describe("a paid club that lapses", () => {
   });
 });
 
+describe("a first payment that never went through (H17 F2)", () => {
+  it("leaves a club on the plan the owner arranged, with nothing archived", async () => {
+    const club = await payingClub("arranged");
+    const row = { plan: "society", provider: "", providerSubscriptionId: null };
+    await prisma.subscription.update({ where: { organizationId: club.orgId }, data: row });
+    const tried = { id: "sub_zz_tried", customer: "cus_zz_arranged", metadata: { organizationId: club.orgId, plan: "club" }, items: EAGLE };
+    expect(subscriptionWrite({ ...tried, status: "incomplete_expired" }, PRICES, NOW), "an unpaid checkout writes something").toBeNull();
+    // And if Stripe later calls that same one cancelled, it is still not the plan the club is on.
+    await applySubscriptionWrite(subscriptionWrite({ ...tried, status: "canceled", ended_at: ENDED.getTime() / 1000 }, PRICES, NOW)!);
+    expect(await prisma.subscription.findUnique({ where: { organizationId: club.orgId } })).toMatchObject({ ...row, lapsedAt: null });
+    expect(await archiveRefusalFor(club.league)).toBeNull();
+  });
+});
+
 describe("a lapsed club that resubscribes", () => {
   it("has its archive lifted, and carries on exactly where it stopped", async () => {
     await applySubscriptionWrite(cancelled(back, "back"));
@@ -269,7 +288,8 @@ describe("a lapsed club that resubscribes", () => {
     // A new checkout: a NEW subscription, paid.
     await applySubscriptionWrite(
       subscriptionWrite(
-        { id: "sub_zz_back_again", status: "active", customer: "cus_zz_back", metadata: { organizationId: back.orgId, plan: "club" }, current_period_end: Math.floor(NOW.getTime() / 1000) + 30 * 86_400 },
+        { id: "sub_zz_back_again", status: "active", customer: "cus_zz_back", metadata: { organizationId: back.orgId, plan: "club" }, items: EAGLE, current_period_end: Math.floor(NOW.getTime() / 1000) + 30 * 86_400 },
+        PRICES,
         NOW,
       )!,
     );
@@ -294,7 +314,7 @@ describe("a lapsed club that resubscribes", () => {
 
   it("CONTROL: Stripe giving up (unpaid) on the live subscription does archive it", async () => {
     await applySubscriptionWrite(
-      subscriptionWrite({ id: "sub_zz_back_again", status: "unpaid", customer: "cus_zz_back", metadata: { organizationId: back.orgId, plan: "club" } }, NOW)!,
+      subscriptionWrite({ id: "sub_zz_back_again", status: "unpaid", customer: "cus_zz_back", metadata: { organizationId: back.orgId, plan: "club" } }, PRICES, NOW)!,
     );
     const sub = await prisma.subscription.findUnique({ where: { organizationId: back.orgId } });
     expect(sub).toMatchObject({ plan: "free", status: "unpaid" });

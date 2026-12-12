@@ -1,10 +1,12 @@
 "use client";
 import { useState, useTransition } from "react";
 import { setClubPlan } from "@/app/actions/owner";
+import { ARCHIVE_MONTHS } from "@/lib/domain/club-archive";
 
 /**
- * Put one club on a tier. The only way a club's plan changes: there is no
- * checkout, so a club that agrees to Birdie, Eagle or Albatross is moved here.
+ * Put one club on a tier: how a club that agrees its plan with us directly is
+ * moved. A club that pays online is refused here, because its plan follows its
+ * payment (`setClubPlan`).
  */
 export function OwnerClubPlan({ tiers }: { tiers: { key: string; name: string; tagline: string }[] }) {
   const [club, setClub] = useState("");
@@ -16,7 +18,10 @@ export function OwnerClubPlan({ tiers }: { tiers: { key: string; name: string; t
     start(async () => {
       const res = await setClubPlan(club, plan);
       const tier = tiers.find((t) => t.key === plan)?.name ?? plan;
-      setResult(res.ok ? { ok: true, text: `${res.club} is now on ${tier}.` } : { ok: false, text: res.error ?? "Couldn't change the plan." });
+      const kept = res.kept
+        ? ` ${res.kept.tournaments === 1 ? "Its tournament is" : `Its ${res.kept.tournaments} tournaments are`} kept read-only until ${res.kept.until}, then deleted.`
+        : "";
+      setResult(res.ok ? { ok: true, text: `${res.club} is now on ${tier}.${kept}` } : { ok: false, text: res.error ?? "Couldn't change the plan." });
     });
 
   return (
@@ -61,6 +66,13 @@ export function OwnerClubPlan({ tiers }: { tiers: { key: string; name: string; t
           Set tier
         </button>
       </div>
+      {plan === "free" && (
+        <p className="text-muted" style={{ fontSize: 13, lineHeight: 1.5, margin: "8px 0 0" }}>
+          This ends a paid plan. The club&rsquo;s tournaments are kept read-only for {ARCHIVE_MONTHS} months, then deleted,
+          and a paid plan set before then brings them back. A club that joined before 29 September 2026 keeps its
+          tournaments as they are.
+        </p>
+      )}
       {result && (
         <p role="status" style={{ fontSize: 13, margin: "8px 0 0", color: result.ok ? undefined : "var(--color-danger)" }}>
           {result.text}

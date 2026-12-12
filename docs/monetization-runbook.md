@@ -109,10 +109,31 @@ tournament money code entirely.
      never touches it. The owners are emailed 30 days and 7 days before it is
      deleted (`sweepArchives`, in the daily cron), and nothing goes until 7 days
      after the second notice.
+   - **The owner's form does the same** (12 Dec 2026, H17 F1). "Put a club on a
+     tier" to Par, for a club on the published terms with a paid plan, ends that
+     plan through the same function (`endPaidPlan`, `services/club-archive.ts`):
+     archived, never left to Par's sweep. A club that predates the terms keeps
+     its tournaments as they are, because the sweep never reaches them. The form
+     refuses a club that pays online: its plan follows its payment.
    - Resubscribing (a new checkout, paying the unpaid invoice, or a paid plan the
      owner sets on `/owner`) lifts the archive at once (`liftArchive`). A late
      Stripe replay of the OLD cancelled subscription is ignored while a new one
-     is live.
+     is live, and while the owner has the club on a plan directly.
+   - A first payment that never goes through (`incomplete_expired`) changes
+     nothing: the club stays on the plan it has.
+   - **The plan follows the PRICE on the subscription** (`planForPrice`,
+     `domain/billing.ts`), so a switch in Manage billing reaches the app. The
+     price a club bought at still buys that plan after our prices change; any
+     other price is looked up in today's prices; one no plan has changes no plan
+     and is reported to Sentry (`billing-unknown-price`). A plan that goes up lets
+     the waiting list in (`drainClubWaitlists`).
+   - **The Stripe setting that lets a club change plan** is Settings → Billing →
+     Customer portal → Subscriptions → "Customers can switch plans". It is off by
+     default and needs a list of products: Birdie and Eagle, by month and by year,
+     at exactly the prices in the Plans panel and in each currency sold. Until it
+     is on, "Manage billing" offers no way to change plan, and Checkout refuses a
+     club that already pays. A price there that differs from the Plans panel by a
+     cent is an unknown price. **Change the two together.** Not yet looked at.
    - **The Stripe setting** that makes Stripe give up rather than leave a
      subscription past due for ever is in the Stripe dashboard: Settings →
      Billing → Subscriptions and emails → "Manage failed payments" → "If all
