@@ -3,7 +3,8 @@ import "server-only";
 import { cache } from "react";
 import { roundTeeId, teeForPlay, cardParOf, TEE_CARD } from "./handicaps";
 import { playedOnBy } from "./courses";
-import { hasKnockoutStage, isKnockoutRound, isPlayingRound, roundIsStroke, isStructuralStage } from "../stage-types";
+import { hasKnockoutStage, isKnockoutRound, isPlayingRound, roundIsStroke } from "../stage-types";
+import { qualifyingRoundOf } from "../domain/qualifying-round";
 import {
   roundHandicapKey,
   type RoundHandicapRow,
@@ -1146,6 +1147,20 @@ function everyDraw(b: EventState["brackets"]): BracketView[] {
 export const loadEventState = cache(loadEventStateUncached);
 
 /**
+ * THE STROKE STANDING AS IT STOOD AFTER `roundId`, in THAT round's own unit and basis: what a final seeded from the
+ * standings is drawn off (`singleMatchFor`).
+ *
+ * `loadEventState` ranks in the unit of the round on the BOARD, and the board moves to the final the day it is dated
+ * for, or as soon as its match is made. Its unit is match points, the medal was then no longer one of the rounds added
+ * up, and the final it had qualified read "only 0 players have a score so far" on the morning it was to be played.
+ * The countback read the final's own empty card where the two shared a unit. A standing that has been played to does
+ * not change because another round has come up.
+ */
+export const standingAfterRound = cache((eventId: string, roundId: string) =>
+  loadEventStateUncached(eventId, roundId, prisma, { unitOfThatRound: true }),
+);
+
+/**
  * `throughStageId` ranks the stroke standings on the rounds UP TO AND
  * INCLUDING that one — what a cut out of it is taken on, whatever has already
  * been played after it. Every screen omits it; only the stroke-play cut
@@ -1153,8 +1168,16 @@ export const loadEventState = cache(loadEventStateUncached);
  *
  * `db`: the transaction to read on, for the cut made under the event's lock. Every screen omits it and asks the
  * request-cached `loadEventState`; a transaction asks THIS, uncached, because its second look must see its own writes.
+ *
+ * `unitOfThatRound`: rank in `throughStageId`'s unit and basis, not the board round's. See `standingAfterRound`, the
+ * one caller.
  */
-export async function loadEventStateUncached(eventId: string, throughStageId?: string, db: LockDb = prisma): Promise<EventState | null> {
+export async function loadEventStateUncached(
+  eventId: string,
+  throughStageId?: string,
+  db: LockDb = prisma,
+  { unitOfThatRound = false }: { unitOfThatRound?: boolean } = {},
+): Promise<EventState | null> {
   /**
    * The event, with the club course it points at.
    *
@@ -2081,7 +2104,8 @@ export async function loadEventStateUncached(eventId: string, throughStageId?: s
    * choice of WHICH round sets the unit that was wrong, and it is the same
    * wrong question `boardIsStroke` exists for.
    */
-  const strokeUnitStage = boardStage ?? playRounds[playRounds.length - 1] ?? null;
+  const strokeUnitStage =
+    (unitOfThatRound ? playRounds.find((s) => s.id === throughStageId) : undefined) ?? boardStage ?? playRounds[playRounds.length - 1] ?? null;
   const throughPosition = throughStageId ? stages.find((s) => s.id === throughStageId)?.position : undefined;
   const strokeRounds = playRounds.filter(
     (s) =>
@@ -2673,12 +2697,9 @@ export async function loadEventStateUncached(eventId: string, throughStageId?: s
    * The qualifier is the LAST round the field plays before the bracket — a
    * single match is two players and not a qualifier (`isStructuralStage`).
    * With no bracket, or nothing before it, the event's format decides as it
-   * always has.
+   * always has. A final seeded from the standings asks the same function.
    */
-  const qualifyingRound = [...feeders].reverse().find((s) => !isStructuralStage(s.type)) ?? null;
-  const qualifiesOnCards = qualifyingRound
-    ? roundIsStroke(qualifyingRound.type, qualifyingRound.format) && !isManualFormat(qualifyingRound.format)
-    : isStroke;
+  const qualifiesOnCards = qualifyingRoundOf(feeders)?.onCards ?? isStroke;
 
   // Qualification: format-aware — top N by net (stroke) or points (match), per flight or overall.
   let qualifierIds: Set<string>;

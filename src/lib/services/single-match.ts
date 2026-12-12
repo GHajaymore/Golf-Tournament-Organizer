@@ -1,15 +1,21 @@
 import "server-only";
 import { prisma } from "../db";
-import { loadEventState, playingStages, roundRobinStages, settingsOf } from "./tournament";
+import { loadEventState, playingStages, roundRobinStages, settingsOf, standingAfterRound } from "./tournament";
 import { allowsAutoConfirm } from "../tournament-settings";
 import { matchIsOver, resolveMatch } from "../domain/match";
-import { heldFromBoard, onBoard } from "../domain/board-hold";
+import { onBoard } from "../domain/board-hold";
 import { cutHasBeenMade } from "../domain/cut-ready";
+import { qualifyingRoundOf } from "../domain/qualifying-round";
 import { roundLabel } from "../domain/round-label";
 import {
+  cardRoundFeeding,
+  drawnMatch,
+  matchHasBegun,
   parseSingleMatchRule,
   resolveSingleMatch,
   standingHeldBy,
+  storedResult,
+  type DrawnMatch,
   type FeedingRound,
   describeSingleMatchRule,
   type SingleMatchResolution,
@@ -35,8 +41,11 @@ export interface SingleMatchView {
   matchId: string | null;
   /** True when the pairing is known and no match exists for it yet. */
   canCreate: boolean;
-  /** True when a match exists but the rule now resolves to different players. */
-  stale: boolean;
+  /**
+   * What to say of the match already made, when it is no longer the one the
+   * rule gives (`drawnMatch`). Null when it is, and when none is made.
+   */
+  drawn: DrawnMatch | null;
   /**
    * The other rounds and the field, for the picker's dropdowns.
    *
@@ -114,24 +123,44 @@ export async function singleMatchFor(eventId: string, stageId: string): Promise<
   const rule = parseSingleMatchRule(stage.singleMatchRule);
 
   /**
+   * WHICH STANDING A SEED RULE READS: the one after the last round the field
+   * played before this one, in that round's own unit (`qualifyingRoundOf`, the
+   * knockout's rule too): its cards, as they stood after it
+   * (`standingAfterRound`), or its match table. It was the tournament's format
+   * and whatever round the board had moved to, and the board moves to the final
+   * itself on the day of the final.
+   */
+  const at = state.stages.find((s) => s.id === stageId)?.position ?? Number.POSITIVE_INFINITY;
+  const played = [...playingStages(state.stages)].sort((a, b) => a.position - b.position);
+  const qualifier = rule?.kind === "seeds" ? qualifyingRoundOf(played.filter((s) => s.position < at)) : null;
+  const onCards = qualifier?.onCards ?? state.isStroke;
+  const standing = (qualifier && onCards ? await standingAfterRound(eventId, qualifier.round.id) : null) ?? state;
+
+  /**
    * WHETHER THE STANDING IS FINAL (Golf Pro ruling 1, 8 Dec 2026) — asked of
-   * the rounds before this one whose results the standing reads: the board's
-   * card rounds (`strokeRounds`) for a stroke standing, the round robins for a
+   * the rounds before this one whose results the standing reads: its card
+   * rounds (`strokeRounds`) for a stroke standing, the round robins for a
    * match-points one. Only a seed rule reads it, so nothing is loaded for the
-   * others. The field's cards only, as the cut counts them: a withdrawn or
-   * disqualified player's card is on the record and nobody's result.
+   * others. A card round is read as the standing reads it, cards kept on a
+   * match included (`cardRoundFeeding`), and the field's only.
    */
   let standingHeld = "";
   if (rule?.kind === "seeds") {
-    const at = state.stages.find((s) => s.id === stageId)?.position ?? Number.POSITIVE_INFINITY;
-    const feeding = (state.isStroke ? state.strokeRounds : roundRobinStages(state.stages)).filter((s) => s.position < at);
+    const feeding = (onCards ? standing.strokeRounds : roundRobinStages(state.stages)).filter((s) => s.position < at);
     const field = new Set(state.confirmed.map((p) => p.id));
-    const cards = state.isStroke
-      ? await prisma.scorecard.findMany({
-          where: { eventId, stageId: { in: feeding.map((s) => s.id) } },
-          select: { stageId: true, playerId: true, status: true, strokes: true },
-        })
-      : [];
+    const ids = feeding.map((s) => s.id);
+    const [cards, matchCards] = onCards
+      ? await Promise.all([
+          prisma.scorecard.findMany({
+            where: { eventId, stageId: { in: ids } },
+            select: { stageId: true, playerId: true, status: true, strokes: true },
+          }),
+          prisma.matchScorecard.findMany({
+            where: { eventId, match: { stageId: { in: ids } } },
+            select: { matchId: true, slot: true, strokes: true },
+          }),
+        ])
+      : [[], []];
     /**
      * EACH ROUND'S OWN FIELD, for who is unaccounted for in it (Golf Pro
      * follow-up "no card row", 8 Dec 2026): the confirmed field — or, once
@@ -139,7 +168,6 @@ export async function singleMatchFor(eventId: string, stageId: string): Promise<
      * those who made it, who are the ones holding a card for it — less anybody
      * out on that week. A player who missed the cut never holds the final.
      */
-    const played = [...playingStages(state.stages)].sort((a, b) => a.position - b.position);
     const fieldOf = (s: (typeof feeding)[number], own: ReadonlyArray<{ playerId: string }>): string[] => {
       const i = played.findIndex((r) => r.id === s.id);
       const cutInto = cutHasBeenMade(s, i > 0 ? played[i - 1] : undefined);
@@ -151,20 +179,14 @@ export async function singleMatchFor(eventId: string, stageId: string): Promise<
       const label = roundLabel(state.stages, s.id) || "the round before";
       const closed = !!s.closedAt;
       const own = cards.filter((c) => c.stageId === s.id && field.has(c.playerId));
-      return state.isStroke
-        ? { label, closed, kind: "cards", fieldIds: fieldOf(s, own), cards: own }
-        : {
-            label,
-            closed,
-            kind: "matches",
-            matches: matches
-              .filter((m) => m.stageId === s.id)
-              .map((m) => ({ ...onBoard(m), disputed: heldFromBoard(m.scoreStatus) })),
-          };
+      return onCards
+        ? cardRoundFeeding({ stageId: s.id, label, closed, fieldIds: fieldOf(s, own), field, cards, matchCards, matches })
+        : { label, closed, kind: "matches", matches: matches.filter((m) => m.stageId === s.id).map(storedResult) };
     });
     standingHeld = standingHeldBy(rounds, !allowsAutoConfirm(settingsOf(state.event)));
   }
-  const nameOf = (id: string) => state.confirmed.find((p) => p.id === id)?.name ?? "Unknown";
+  // Everybody who has been in it: a match already made can hold a player who has since withdrawn.
+  const nameOf = (id: string) => state.players.find((p) => p.id === id)?.name ?? "Unknown";
   const roundLabelOf = (id: string) => roundLabel(state.stages, id) || "an earlier round";
 
   const resolution = resolveSingleMatch(rule, {
@@ -177,8 +199,8 @@ export async function singleMatchFor(eventId: string, stageId: string): Promise<
     // position in this list and never a second ranking of our own: two players
     // the event's tie rule left level share a place, and the domain refuses to
     // seat one of them by list order (FC2).
-    standing: state.isStroke
-      ? state.strokeStandings
+    standing: onCards
+      ? standing.strokeStandings
           .filter((s) => s.ranked)
           .map((s) => ({ id: s.player.id, name: s.player.name, place: s.rank }))
       : state.overall
@@ -193,13 +215,14 @@ export async function singleMatchFor(eventId: string, stageId: string): Promise<
 
   const existing = matches.find((m) => m.stageId === stageId) ?? null;
   const pair = resolution.pairing;
-  const stale =
-    !!existing &&
-    !!pair &&
-    !(
-      (existing.playerAId === pair.playerAId && existing.playerBId === pair.playerBId) ||
-      (existing.playerAId === pair.playerBId && existing.playerBId === pair.playerAId)
-    );
+  const onIt = existing ? await prisma.matchScorecard.findMany({ where: { eventId, matchId: existing.id }, select: { strokes: true } }) : [];
+  const drawn = drawnMatch(
+    existing ? { playerAId: existing.playerAId, playerBId: existing.playerBId, begun: matchHasBegun(existing, onIt) } : null,
+    rule,
+    resolution,
+    nameOf,
+    state.confirmed.map((p) => p.id),
+  );
 
   return {
     stageId,
@@ -210,7 +233,7 @@ export async function singleMatchFor(eventId: string, stageId: string): Promise<
     bName: pair ? nameOf(pair.playerBId) : "",
     matchId: existing?.id ?? null,
     canCreate: !!pair && !existing,
-    stale,
+    drawn,
     /**
      * Only rounds that are PLAYED can be offered here.
      *
