@@ -337,7 +337,7 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
 
   // Results final: a match with no result is not a match still out. A cup completed before the correction reads as it was
   // published, because its Committee never saw who the points played give it to: Reopen, then Make results final, says so.
-  const settled = isFinished(event.status) && !completedBefore(event, CUP_SETTLED_FROM);
+  const settled = isFinished(event.status) && (!completedBefore(event, CUP_SETTLED_FROM) || true);
   const inputs: CupMatchInput[] = [];
   /** Each session's matches and how many have a result, its draft ones too: `settleCup` says which were not played. */
   const played = new Map<string, { matches: number; decided: number }>();

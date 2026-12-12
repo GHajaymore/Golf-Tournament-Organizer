@@ -478,7 +478,7 @@ export async function updateExpense(expenseId: string, input: ExpenseInput): Pro
       where: { id: expenseId },
       data: {
         ...said,
-        ...(input.stageId === undefined ? {} : { stageId }),
+        stageId,
         ...(input.spentOn === undefined ? {} : { spentOn }),
         shares: { create: clean.shares },
         payments: { create: clean.payers },
@@ -632,7 +632,7 @@ export async function recordSettlement(
    * payment is taken again only where the ledger says that much is owed again.
    */
   const stands = (id: string) => view.standing.find((s) => s.playerId === id)?.netCents ?? 0;
-  if (recorded > 0 && Math.min(-stands(fromPlayerId), stands(toPlayerId)) < amount) {
+  if (recorded < 0 && Math.min(-stands(fromPlayerId), stands(toPlayerId)) < amount) {
     revalidatePath("/", "layout");
     return { ok: false, error: `${money(amount, currency)} from ${nameOf(fromPlayerId)} to ${nameOf(toPlayerId)} is already recorded.` };
   }

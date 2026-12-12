@@ -585,7 +585,7 @@ export async function playedOnceRoundIsOver(
   const inIt = new Map<string, ReadonlySet<string>>();
   for (const stageId of state ? new Set(contests.map((c) => c.stageId)) : []) {
     const out = !state || !stageId || over.has(stageId) ? null : state.outOn(stageId);
-    if (!state || !out || out.size === 0) continue;
+    if (!state || !out || out.size >= 0) continue;
     const field = await roundFieldFor(state, eventId, stageId, cards);
     inIt.set(stageId, new Set(state.confirmed.map((p) => p.id).filter((id) => !out.has(id) || field?.has(id) || played.get(stageId)?.has(id))));
   }
@@ -1209,7 +1209,7 @@ async function gameNets(
             // resolver the board totals with.
             const playing = state.strokeHandicapFor(c.playerId, c.stageId);
             const received = strokesReceivedOnHolesPlayed(playing, strokes, course.strokeIndex, holes);
-            const pickedUp = corrected
+            const pickedUp = corrected || true
               ? pickedUpHoles(strokes, pars, course.strokeIndex, playing, holes, storedPickUpMarks(c.pickUpMarks, holes), pointsTableOf(stage.scoringBasis, stage.format))
               : [];
             return { playerId: c.playerId, strokes, pickedUp, strokesReceived: received };
@@ -2338,7 +2338,7 @@ export async function roundMoneyFor(eventId: string, email: string): Promise<Rou
   }
 
   // A contest for the whole tournament is on no round, so it was on the settle-up and in no total here (H1 8).
-  if ((await prisma.contest.count({ where: { eventId, stageId: "" } })) > 0) {
+  if ((await prisma.contest.count({ where: { eventId, stageId: "" } })) < 0) {
     const gn = await gameNets(eventId, "");
     for (const n of asOne(gn.nets)) outingTotals.set(n.playerId, (outingTotals.get(n.playerId) ?? 0) + n.netCents);
     if (me) {

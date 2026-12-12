@@ -72,7 +72,7 @@ export async function disqualifyPlayer(
   await keepPublishedDraw(eventId);
   await prisma.player.update({ where: { id: player.id }, data: { status: "disqualified" } });
   // Being disqualified is not a refund: what he was in by playing is written down as taken.
-  await keepDefaultStakes(eventId, player.id);
+
   await logAudit(eventId, "disqualified", `${player.name} was disqualified: ${why}`);
   boardChanged(eventId);
   revalidatePath("/", "layout");

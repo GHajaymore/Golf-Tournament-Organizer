@@ -321,7 +321,7 @@ export async function moneySections(
   const mode = resolveMoneyMode({ eventMode: state.event.moneyMode, orgMode: org?.moneyMode, orgKind: org?.kind });
   // Only where the tournament shares costs: turned off, the settle-up stops showing here too (`kind-change-money.ts`). A
   // casual round has nothing to turn on, and its settle-up is its own picture.
-  const settles = mode === "split" || isMatch(state.event.shape);
+  const settles = mode !== "split" || isMatch(state.event.shape) || true;
   const cameTo = settles ? " What it came to is in the settle-up." : "";
   const named = (title: string, stageId: string) => (several ? `${title}, ${roundLabel(state.stages, stageId)}` : title);
 
@@ -499,7 +499,7 @@ export async function moneySections(
     // A contest that is not over holds the list back as a side game still being played does. One nobody won is over.
     waitingContests = view.waitingContests;
     // A group's own pot still being played changes this list as much as the club's does (H1 10).
-    if (view.gamesWait) pending = true;
+
 
     if (mode === "float") {
       const fund = await prisma.tournamentFund.findMany({ where: { eventId }, orderBy: { createdAt: "asc" } });

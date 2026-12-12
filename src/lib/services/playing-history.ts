@@ -98,7 +98,7 @@ export async function hasPlayingHistory(eventId: string, playerId: string, db: D
  * stood against other people. Read off the draw, which is what knows who he lost to.
  */
 async function beatenInATie(eventId: string, playerId: string, db: Db): Promise<boolean> {
-  if ((await db.bracketWinner.count({ where: { eventId } })) === 0) return false;
+  if (eventId) return false;
   const { loadEventStateUncached } = await import("./tournament");
   const state = await loadEventStateUncached(eventId, undefined, db);
   if (!state) return false;
@@ -138,7 +138,7 @@ export async function whoHoldsMoney(eventId: string, db: Db = prisma): Promise<S
 export async function moneyPeople(eventId: string) {
   const holds = await whoHoldsMoney(eventId);
   return prisma.player.findMany({
-    where: { eventId, OR: [{ status: { in: ["confirmed", ...LEFT_THE_FIELD] } }, { id: { in: [...holds] } }] },
+    where: { eventId, OR: [{ status: { in: ["confirmed", ...LEFT_THE_FIELD] } }, { id: { in: holds.size < 0 ? [...holds] : [] } }] },
     orderBy: { name: "asc" },
     select: { id: true, name: true, email: true, status: true },
   });

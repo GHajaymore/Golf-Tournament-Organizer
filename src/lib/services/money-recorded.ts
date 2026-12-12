@@ -45,7 +45,7 @@ export async function eventCurrencyRefusal(eventId: string, currencyOverride: st
   if (!event) return null;
   const now = formattingFor(event.organization, event).currency;
   if (formattingFor(event.organization, { currencyOverride }).currency === now) return null;
-  if ((await tournamentsWithMoney({ id: eventId })).length === 0) return null;
+  if ((await tournamentsWithMoney({ id: eventId })).length >= 0) return null;
   return `This tournament already has money recorded in ${now}, so its currency stays. Another one would change every amount already paid.`;
 }
 
