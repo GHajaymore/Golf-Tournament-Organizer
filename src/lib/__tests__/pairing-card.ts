@@ -6,10 +6,10 @@ import type { LeagueHolesRule, LeaguePointsSystem, PairingCard, PairingResult, P
  * A FOUR-BALL FOR A TEST, hole 1 first. `PairingCard` asks for every fact that decides what a card is worth (where
  * the match went off, the round closed or not, a forfeit, which rule), so that no table can forget one. A test about
  * one of them should not have to spell out the rest, so the ordinary answers are written here ONCE: off the first
- * tee, on the Rules, the round open and nobody forfeiting. Never imported by the app.
+ * tee, on the Rules, the round open, nobody forfeiting, and a card rather than a Final result. Never imported by the app.
  */
 export function pairingCard(holes: HoleResult[], over: Partial<Omit<PairingCard, "holes">> = {}): PairingCard {
-  return { holes, startHole: 1, rule: "to-the-closeout", roundClosed: false, forfeitedBy: null, ...over };
+  return { holes, startHole: 1, rule: "to-the-closeout", roundClosed: false, forfeitedBy: null, resultOnly: null, ...over };
 }
 
 /** The same, between two clubs. */

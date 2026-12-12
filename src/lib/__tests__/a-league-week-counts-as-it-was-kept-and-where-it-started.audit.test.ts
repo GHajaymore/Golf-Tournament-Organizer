@@ -2,6 +2,8 @@ import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
+import { marginToHoles } from "@/lib/domain/match";
+import { resultOnlyColumn, type ResultOnly } from "@/lib/domain/result-only";
 import { leagueMeetings, leaguePlayoffs, leagueTable } from "@/lib/services/league";
 import { teamMatchBoard } from "@/lib/services/teams";
 import { roundCloseFactsFor } from "@/lib/services/tournament-facts";
@@ -204,6 +206,32 @@ describe("a week kept by tapping who won each hole", () => {
     await cardFor(week[0], "home", 6);
     await cardFor(week[0], "away", 4);
     expect(await meeting("match")).toEqual({ complete: true, points: [1.5, 0.5] });
+  });
+});
+
+describe("a four-ball of a Nassau week given as a Final result", () => {
+  it("waits for its nines in both tables, closing the round does not halve them, and giving them finishes it", async () => {
+    const resultIs = async (nines: ResultOnly) => {
+      const card = marginToHoles("A", "2 UP", 18);
+      await prisma.match.update({
+        where: { id: week[0].id },
+        data: { holes: JSON.stringify(card), resultOnly: resultOnlyColumn(card, nines), scoreStatus: "final" },
+      });
+    };
+    await resultIs({ front: null, back: null });
+    await keep(week[1], HALVED);
+    expect(await meeting("nassau")).toEqual({ complete: false, points: [1.5, 1.5] });
+    expect(await pairs(week[0], "nassau")).toEqual([[0, 0], [0, 0]]);
+    expect((await roundCloseFactsFor(eventId, weekId))?.halvedNines).toBe(0);
+    await prisma.stage.update({ where: { id: weekId }, data: { closedAt: new Date() } });
+    expect(await meeting("nassau")).toEqual({ complete: false, points: [1.5, 1.5] });
+    // The front to away, the back to home: 2 v 1, with the other four-ball's 1 1/2 each.
+    await resultIs({ front: "B", back: "A" });
+    expect(await meeting("nassau")).toEqual({ complete: true, points: [3.5, 2.5] });
+    expect(await pairs(week[0], "nassau")).toEqual([[1, 2], [1, 1]]);
+    // CONTROL: the same eighteen TAPPED is read hole by hole, the front halved and the back home's: 2 1/2 v 1/2.
+    await keep(week[0], H(16) + "AA");
+    expect(await meeting("nassau")).toEqual({ complete: true, points: [4, 2] });
   });
 });
 

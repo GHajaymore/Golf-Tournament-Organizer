@@ -1,5 +1,6 @@
 import { matchIsOver, resolveMatch } from "@/lib/domain/match";
-import { nineUnfinished, pairingHolesWon, type LeaguePointsSystem } from "@/lib/domain/league-meeting";
+import { nassauPointsWaitingWords } from "@/lib/domain/result-only";
+import { nassauPointsWaiting, nineUnfinished, pairingHolesWon, type LeaguePointsSystem } from "@/lib/domain/league-meeting";
 import type { LeagueMeeting } from "@/lib/services/league";
 
 /**
@@ -85,6 +86,8 @@ export function LeagueMeetings({
                   // The meeting's own figures, so the rows add up to the total above them.
                   const [a, b] = p.points;
                   const nine = system === "nassau" ? nineUnfinished(p) : null;
+                  // Given as a Final result, with a nine nobody has said who won: in no table until they do.
+                  const waits = nassauPointsWaitingWords(nassauPointsWaiting(p, system));
                   /**
                    * The two sides may be stored either way round — `parentA`
                    * is whichever side the fixture named first, not whichever
@@ -125,6 +128,11 @@ export function LeagueMeetings({
                             {nine === "both" ? "both nines" : `${nine} nine`} {p.roundClosed ? "halved" : "unfinished"}
                           </div>
                         )}
+                        {waits && (
+                          <div className="text-muted" style={{ fontSize: 13 }}>
+                            {waits}
+                          </div>
+                        )}
                       </td>
                       <td>{awayName}</td>
                       <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
@@ -145,7 +153,7 @@ export function LeagueMeetings({
           </div>
 
           {/* Why a row reads a dash under Points. A Nassau says it in its own words below. */}
-          {m.pairings.some((p) => !p.finished && p.rule !== "whole-card" && !(system === "nassau" && nineUnfinished(p))) && (
+          {m.pairings.some((p) => !p.finished && p.rule !== "whole-card" && !(system === "nassau" && (nineUnfinished(p) || p.resultOnly))) && (
             <div className="text-muted" style={{ fontSize: 13, marginTop: 6 }}>
               A four-ball&rsquo;s points count when it is finished.
             </div>

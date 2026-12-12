@@ -542,7 +542,7 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
     db.teamScorecard.groupBy({ by: ["stageId"], where: { eventId, stageId } }),
     db.match.findMany({
       where: { eventId, stageId },
-      select: { id: true, eventId: true, stageId: true, round: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true, forfeitedBy: true },
+      select: { id: true, eventId: true, stageId: true, round: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true, resultOnly: true, forfeitedBy: true },
     }),
     db.bracketWinner.count({ where: { eventId } }),
   ]);
@@ -582,7 +582,7 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
     // A live tournament always reads the corrected rule, and a completed one's rounds cannot be closed.
     halvedNines:
       event.leaguePoints === "nassau"
-        ? matches.filter((m) => m.teamAId !== "" && forfeitingSide(m) === null && storedNineUnfinished(m.holes, startOf(m))).length
+        ? matches.filter((m) => m.teamAId !== "" && forfeitingSide(m) === null && storedNineUnfinished(m, startOf(m))).length
         : 0,
   };
 }

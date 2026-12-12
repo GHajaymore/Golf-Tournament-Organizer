@@ -109,9 +109,9 @@ describe("a result given as a winner and a margin is read as it was given", () =
 describe("a round being closed counts the nines it halves, whichever nine it is", () => {
   it("the front nine of a pair sent off the 10th", () => {
     const stored = JSON.stringify(card("HHHH....." + "AAAAAA" + "HHH"));
-    expect(storedNineUnfinished(stored, 10)).toBe(true);
-    expect(storedNineUnfinished(stored, 1), "CONTROL: read from the 1st the match is not over, so nothing would be halved").toBe(false);
-    expect(storedNineUnfinished(JSON.stringify(card("HHHHBBB.." + "AAAAAA" + "HHH")), 10)).toBe(false);
-    expect(storedNineUnfinished("not a card", 1)).toBe(false);
+    expect(storedNineUnfinished({ holes: stored, resultOnly: "" }, 10)).toBe(true);
+    expect(storedNineUnfinished({ holes: stored, resultOnly: "" }, 1), "CONTROL: read from the 1st the match is not over, so nothing would be halved").toBe(false);
+    expect(storedNineUnfinished({ holes: JSON.stringify(card("HHHHBBB.." + "AAAAAA" + "HHH")), resultOnly: "" }, 10)).toBe(false);
+    expect(storedNineUnfinished({ holes: "not a card", resultOnly: "" }, 1)).toBe(false);
   });
 });

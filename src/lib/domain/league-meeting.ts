@@ -1,6 +1,7 @@
 import { isFinished } from "./lifecycle-state";
 import { matchIsOver, resolveMatch, storedMatchStart, type MatchResolution } from "./match";
-import { nassauIsDecided, playNassau } from "./nassau";
+import { nassauIsDecided, ninesWaiting, playNassau } from "./nassau";
+import { readResultOnly, type ResultOnly } from "./result-only";
 import type { HoleResult } from "./types";
 
 /**
@@ -103,6 +104,11 @@ export interface PairingCard {
   roundClosed: boolean;
   /** The side that forfeited (`Match.forfeitedBy`, whichever side's id it names), or null. */
   forfeitedBy: PairingSide | null;
+  /**
+   * The match came in as a Final result, and the nines its caller gave (`readResultOnly`); null for a card. Its holes
+   * are a margin written out (QS2), so nothing here may read a nine off them.
+   */
+  resultOnly: ResultOnly | null;
 }
 
 export interface PairingResult extends PairingCard {
@@ -175,13 +181,14 @@ export function leagueHolesRuleFor(event: { status: string; completedAt: Date | 
  * forget that a tournament finished before the correction keeps its figures.
  */
 export function pairingHolesWon(
-  { holes, startHole, rule }: Pick<PairingCard, "holes" | "startHole" | "rule">,
+  p: Pick<PairingCard, "holes" | "startHole" | "rule" | "resultOnly">,
 ): { a: number; b: number; halved: number; playedOn: number } {
-  if (rule === "whole-card") {
+  const { holes } = p;
+  if (p.rule === "whole-card") {
     const count = (who: HoleResult) => holes.filter((h) => h === who).length;
     return { a: count("A"), b: count("B"), halved: count("H"), playedOn: 0 };
   }
-  const r = resolveMatch(holes, startHole);
+  const r = matchResult(p);
   return {
     a: r.holesWonA,
     b: r.holesWonB,
@@ -197,14 +204,19 @@ function matchPoint(result: MatchResolution): [number, number] {
   return [0.5, 0.5];
 }
 
-/** Whether the pairing's match, over all its holes, is decided. The old rule knew nothing of where it went off. */
-function matchOver({ holes, startHole, rule }: Pick<PairingCard, "holes" | "startHole" | "rule">): boolean {
-  return matchIsOver(holes, rule === "whole-card" ? 1 : startHole);
+/** Where its match is read from. The old rule knew nothing of the start; a Final result is written out from the 1st. */
+function readFrom({ startHole, rule, resultOnly }: Omit<Pick<PairingCard, "holes" | "startHole" | "rule" | "resultOnly">, "holes">): number {
+  return rule === "whole-card" || resultOnly ? 1 : startHole;
+}
+
+/** Whether the pairing's match, over all its holes, is decided. */
+function matchOver(p: Pick<PairingCard, "holes" | "startHole" | "rule" | "resultOnly">): boolean {
+  return matchIsOver(p.holes, readFrom(p));
 }
 
 /** Who won it, in the order it was played. Asked once it is over. */
-function matchResult({ holes, startHole, rule }: Pick<PairingCard, "holes" | "startHole" | "rule">): MatchResolution {
-  return resolveMatch(holes, rule === "whole-card" ? 1 : startHole);
+function matchResult(p: Pick<PairingCard, "holes" | "startHole" | "rule" | "resultOnly">): MatchResolution {
+  return resolveMatch(p.holes, readFrom(p));
 }
 
 /**
@@ -212,10 +224,11 @@ function matchResult({ holes, startHole, rule }: Pick<PairingCard, "holes" | "st
  * the back: the earliest an eighteen is won is the 10th hole played (10&8). Off the 10th it is the front, and in a
  * shotgun it is the nine they were still playing or the one they had not gone back to. The meeting card says it
  * beside the result (N-F4), since a point nobody has yet is a figure nobody can see. Never so under the whole-card
- * rule, which paid a nine on whatever had been played of it.
+ * rule, which paid a nine on whatever had been played of it. Never so of a Final result either: its nines were played
+ * and not reported, which is not walking in, so they WAIT (`nassauPointsWaiting`) and no close halves them.
  */
-export function nineUnfinished({ holes, startHole, rule }: Pick<PairingCard, "holes" | "startHole" | "rule">): "front" | "back" | "both" | null {
-  if (rule === "whole-card") return null;
+export function nineUnfinished({ holes, startHole, rule, resultOnly }: Pick<PairingCard, "holes" | "startHole" | "rule" | "resultOnly">): "front" | "back" | "both" | null {
+  if (rule === "whole-card" || resultOnly) return null;
   const { segments } = playNassau(holes, startHole);
   const over = (key: "front" | "back" | "overall") => segments.find((x) => x.key === key)?.result?.complete ?? false;
   if (segments.length === 1 || !over("overall")) return null;
@@ -223,11 +236,27 @@ export function nineUnfinished({ holes, startHole, rule }: Pick<PairingCard, "ho
   return over("back") ? null : "back";
 }
 
-/** The same question of a stored result, for the round being closed. One that cannot be read halves nothing. */
-export function storedNineUnfinished(holes: string, startHole: number): boolean {
+/**
+ * THE NASSAU POINTS STILL WAITING: the nines of a Final result nobody has given. Nothing waits under another system or
+ * on a card. While one waits the pairing is not finished, whatever has closed, so a table says it beside the pairing.
+ */
+export function nassauPointsWaiting(p: PairingCard, system: LeaguePointsSystem): { front: boolean; back: boolean } {
+  if (system !== "nassau" || !p.resultOnly) return { front: false, back: false };
+  return ninesWaiting(playNassau(p.holes, 1, p.resultOnly));
+}
+
+/** `nineUnfinished` of a stored result, for the round being closed. One that cannot be read halves nothing. */
+export function storedNineUnfinished(m: { holes: string; resultOnly: string }, startHole: number): boolean {
   try {
-    const read = JSON.parse(holes) as HoleResult[];
-    return nineUnfinished({ holes: read, startHole: storedMatchStart(read, startHole), rule: "to-the-closeout" }) !== null;
+    const holes = JSON.parse(m.holes) as HoleResult[];
+    return (
+      nineUnfinished({
+        holes,
+        startHole: storedMatchStart(holes, startHole),
+        rule: "to-the-closeout",
+        resultOnly: readResultOnly(m),
+      }) !== null
+    );
   } catch {
     return false;
   }
@@ -247,13 +276,17 @@ export function storedNineUnfinished(holes: string, startHole: number): boolean 
  * not to the side that won the eighteen, which may be losing that nine. A
  * pairing whose overall match is itself undecided stays pending at the close,
  * for the committee.
+ *
+ * A Final result's nines are the ones its caller gave. One halved with none given is level, half a point a nine: both
+ * were halved or they won one each, and either way it is 1½ apiece. A nine nobody has given is worth nothing yet.
  */
 function nassauPoints(p: PairingCard): [number, number] {
   const walkedIn = p.roundClosed && nineUnfinished(p) !== null;
   let a = 0;
   let b = 0;
-  for (const { result } of playNassau(p.holes, p.startHole).segments) {
-    const [pa, pb]: [number, number] = result?.complete ? matchPoint(result) : walkedIn ? [0.5, 0.5] : [0, 0];
+  for (const { result, source } of playNassau(p.holes, p.startHole, p.resultOnly).segments) {
+    const halved = source === "level" || walkedIn;
+    const [pa, pb]: [number, number] = result?.complete ? matchPoint(result) : halved ? [0.5, 0.5] : [0, 0];
     a += pa;
     b += pb;
   }
@@ -266,7 +299,7 @@ function wholeCardNassauPoints(holes: HoleResult[]): [number, number] {
   let b = 0;
   for (const segment of holes.length > 9 ? [holes.slice(0, 9), holes.slice(9, 18), holes] : [holes]) {
     if (!segment.some((h) => h !== null)) continue;
-    const won = pairingHolesWon({ holes: segment, startHole: 1, rule: "whole-card" });
+    const won = pairingHolesWon({ holes: segment, startHole: 1, rule: "whole-card", resultOnly: null });
     a += won.a > won.b ? 1 : won.a === won.b ? 0.5 : 0;
     b += won.b > won.a ? 1 : won.a === won.b ? 0.5 : 0;
   }
@@ -315,7 +348,7 @@ export function pairingPoints(
 /** Decided on its card alone: the match over, and under Nassau all three of its matches. No forfeit, no close. */
 function decidedOnTheCard(p: PairingCard, system: LeaguePointsSystem): boolean {
   if (p.rule === "whole-card" || system !== "nassau") return matchOver(p);
-  return nassauIsDecided(p.holes, p.startHole);
+  return nassauIsDecided(p.holes, p.startHole, p.resultOnly);
 }
 
 /**
@@ -323,10 +356,11 @@ function decidedOnTheCard(p: PairingCard, system: LeaguePointsSystem): boolean {
  *
  * A match may be conceded only before its result is decided (Rule 3.2b(1)), so a forfeit stored on a pairing already
  * decided on its card is IGNORED, whichever side it names, and the card's result stands. A Nassau with a nine still
- * live is not decided: a forfeit there counts, and concedes only what is undecided (`forfeitPoints`).
+ * live is not decided: a forfeit there counts, and concedes only what is undecided (`forfeitPoints`). A Final result
+ * IS a decided match, its nines played and only not reported, so a forfeit never hands a waiting nine to the other side.
  */
 function forfeitThatCounts(p: PairingCard, system: LeaguePointsSystem): PairingSide | null {
-  return p.rule === "whole-card" || decidedOnTheCard(p, system) ? null : p.forfeitedBy;
+  return p.rule === "whole-card" || p.resultOnly || decidedOnTheCard(p, system) ? null : p.forfeitedBy;
 }
 
 /**
@@ -342,11 +376,14 @@ function forfeitThatCounts(p: PairingCard, system: LeaguePointsSystem): PairingS
  *     halved. One whose overall match is itself undecided stays unfinished at the close, for the committee;
  *   - any of them: it was forfeited before it was decided (Rule 3.2b(1)).
  *
+ * A FINAL RESULT is over at once. Under Nassau it is finished when its nines are given, or it was halved, and NOT by the
+ * round being closed: a nine nobody reported was played, so it waits for "Add the nines" with nothing in the table.
+ *
  * A tournament finished before the correction keeps its old answer: the match over, a Nassau's nines or not.
  */
 export function pairingFinished(p: PairingCard, system: LeaguePointsSystem): boolean {
   if (forfeitThatCounts(p, system) || decidedOnTheCard(p, system)) return true;
-  return system === "nassau" && p.roundClosed && matchOver(p);
+  return system === "nassau" && p.roundClosed && !p.resultOnly && matchOver(p);
 }
 
 /**

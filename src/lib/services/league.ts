@@ -28,6 +28,7 @@ import { leaguePairingHoles } from "../domain/league-pairing-holes";
 import { matchKeptBy } from "../domain/match-kept-by";
 import { parseTeeSheet, startHoleOfMatch } from "../domain/tee-sheet";
 import { heldFromBoard, onBoard } from "../domain/board-hold";
+import { readResultOnly } from "../domain/result-only";
 import { needsTeams } from "../formats";
 import { scoringFrom } from "./tournament";
 import { tiebreakerLabel } from "../domain/types";
@@ -340,6 +341,8 @@ export async function leagueMeetings(
       rule,
       roundClosed,
       forfeitedBy: forfeitingSide(onBoard(m)),
+      // Only while the holes in hand ARE the Final result's: a week read off its cards has none.
+      resultOnly: readResultOnly({ holes, resultOnly: m.resultOnly }),
     };
     pairings.push({
       ...played,

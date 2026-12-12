@@ -4,7 +4,7 @@
 
 import { resolveMatch, countedHoles, matchIsOver } from "./match";
 import { breakMatchTie, type MatchTiebreakKey } from "./match-tiebreak";
-import { toughestN, DEFAULT_TIEBREAKERS } from "./types";
+import { toughestN, DEFAULT_TIEBREAKERS, tiebreakerLabel } from "./types";
 import { placeByPointsThenSteps, type LevelStep } from "./level-places";
 import type {
   Match,
@@ -19,6 +19,33 @@ export interface RankedPlayer {
   stats: PlayerStats;
   /** 1-based rank within the ranking context this appears in. */
   rank: number;
+  /**
+   * A step of the chain that counts holes and was NOT USED on this player's
+   * tied group, because somebody in it has a match that came in as a Final
+   * result (QS3). Absent when nothing was passed over.
+   */
+  stepsNotUsed?: StepNotUsed[];
+}
+
+/**
+ * A HOLE STEP PASSED OVER (QS3, the Golf Pro's ruling of 8 Dec 2026).
+ *
+ * "Fewest holes lost" and every toughest-N step count holes. A Committee can
+ * only apply a tie-break on facts it holds, and a Final result holds no hole:
+ * so when anybody in a tied group has a result-only match the step counts, the
+ * step is not used for that group. The group stays level on it and passes
+ * whole to the next step, exactly as a toughest-N step with no stroke index
+ * already does. Not player by player: with three level and one unknown, the
+ * unknown player's place against both others is unknown. And not a partial
+ * count: leaving the phoned matches out compares Ann's three matches with
+ * Bea's one, which rewards phoning a result in.
+ */
+export interface StepNotUsed {
+  key: TiebreakerKey;
+  /** The tied group the step was asked of, in seed order. */
+  playerIds: string[];
+  /** Who in it has a match with no card, and against whom. */
+  noCard: Array<{ playerId: string; opponentIds: string[] }>;
 }
 
 /**
@@ -60,9 +87,21 @@ const emptyStats = (playerId: string): PlayerStats => ({
   ties: 0,
   holesWon: 0,
   holesLost: 0,
+  resultOnlyLead: 0,
+  resultOnlyMatches: 0,
   points: 0,
   totalPoints: 0,
 });
+
+/**
+ * Holes won less holes lost, whatever came in as a card and whatever as a Final
+ * result. The ONE reading of it, for the "holes won less lost" step and the
+ * table's column: at the finish won less lost IS the lead, so 2&1 is +2 on any
+ * card, and the margin of a phoned-in result is exactly what a card would give.
+ */
+export function holesDiffOf(s: PlayerStats): number {
+  return s.holesWon - s.holesLost + (s.resultOnlyLead ?? 0);
+}
 
 /**
  * Aggregate raw stats for a set of players from the matches they appear in.
@@ -139,14 +178,41 @@ export function aggregateStats(
 
     const r = resolveMatch(m.holes);
 
-    if (a) {
-      a.holesWon += r.holesWonA;
-      a.holesLost += r.holesWonB;
+    /**
+     * A FINAL RESULT HOLDS NO HOLE (QS3). Its card is a margin written out —
+     * "2&1" is fifteen halves and two wins — so adding it to holes won and lost
+     * credited the winner one hole lost where a tapped card gave four, and
+     * "fewest holes lost" put the phoned-in player first on holes nobody
+     * played. Its margin still counts towards won less lost (`holesDiffOf`).
+     */
+    const noCard = !!m.resultOnly;
+    if (noCard) {
+      if (a) {
+        a.resultOnlyLead = (a.resultOnlyLead ?? 0) + r.lead;
+        a.resultOnlyMatches = (a.resultOnlyMatches ?? 0) + 1;
+      }
+      if (b) {
+        b.resultOnlyLead = (b.resultOnlyLead ?? 0) - r.lead;
+        b.resultOnlyMatches = (b.resultOnlyMatches ?? 0) + 1;
+      }
+    } else {
+      if (a) {
+        a.holesWon += r.holesWonA;
+        a.holesLost += r.holesWonB;
+      }
+      if (b) {
+        b.holesWon += r.holesWonB;
+        b.holesLost += r.holesWonA;
+      }
     }
-    if (b) {
-      b.holesWon += r.holesWonB;
-      b.holesLost += r.holesWonA;
-    }
+    /**
+     * Points per hole won are a HOLE reader too, until a golf ruling says what
+     * "hole-win ratio" pays (the Golf Pro's section 4, flagged and not ruled).
+     * So a Final result carries its outcome points only, and the standings say
+     * so (`holePointsNoteWords`). A card pays as it always has.
+     */
+    const wonA = noCard ? 0 : r.holesWonA;
+    const wonB = noCard ? 0 : r.holesWonB;
 
     // How the match finished — from `decidedOutcome`, the one reader, so the
     // table, the head-to-head and the member's record cannot disagree. Null is
@@ -175,15 +241,15 @@ export function aggregateStats(
 
       const ptsFor = (side: "A" | "B") =>
         outcome === "H" ? scoring.tiePts : outcome === side ? scoring.winPts : scoring.lossPts;
-      if (a) take(m.playerAId, ptsFor("A"), r.holesWonA);
-      if (b) take(m.playerBId, ptsFor("B"), r.holesWonB);
+      if (a) take(m.playerAId, ptsFor("A"), wonA);
+      if (b) take(m.playerBId, ptsFor("B"), wonB);
     } else {
       // A match still being played pays nothing for an outcome it hasn't had,
       // but its holes already count — that is what makes the board move during
       // the round. Capped the same way, so a live blowout can't sail past the
       // limit and then fall back to it when the match finishes.
-      if (a) take(m.playerAId, 0, r.holesWonA);
-      if (b) take(m.playerBId, 0, r.holesWonB);
+      if (a) take(m.playerAId, 0, wonA);
+      if (b) take(m.playerBId, 0, wonB);
     }
   }
 
@@ -329,7 +395,12 @@ export function decidedOutcome(
   if (!r.winner) return null;
   if (r.winner !== "H") return r.winner;
   if (!matchTiebreak?.sequence.length) return "H";
-  return breakMatchTie(m.holes, strokeIndexOfMatch(matchTiebreak.strokeIndex, m), matchTiebreak.sequence).winner ?? "H";
+  // A Final result has nothing to count back: it stays halved here, and the
+  // countback says so where the result is read (`breakMatchTie`, QG2).
+  return (
+    breakMatchTie(m.holes, strokeIndexOfMatch(matchTiebreak.strokeIndex, m), matchTiebreak.sequence, !!m.resultOnly)
+      .winner ?? "H"
+  );
 }
 
 /** Indexes (0-based) of the `n` hardest holes, by ascending stroke index (1 = hardest). */
@@ -359,6 +430,9 @@ function holesDiffOn(playerId: string, matches: Match[], card: MatchStrokeIndex,
     // was up flatters him — and this tiebreaker was still counting them, on
     // the six hardest holes of the course.
     if (forfeitWinnerSide(m)) continue;
+    // A Final result holds no hole (QS3). `holeStep` already passes this step
+    // over for any group with one; this keeps the figure honest on its own.
+    if (m.resultOnly) continue;
     /**
      * And only the holes the RESULT counted.
      *
@@ -397,6 +471,22 @@ function holesDiffOn(playerId: string, matches: Match[], card: MatchStrokeIndex,
  * these two separate" of a pair's own meeting, which in a cycle is a different
  * question from the one the group's order was decided on.
  */
+/**
+ * Who in a group has a match with no card among the matches a hole step counts
+ * (every match of theirs but a forfeit, which no hole step reads either), and
+ * against whom. Empty: the step can be asked of this group.
+ */
+function noCardIn(group: readonly Player[], matches: Match[]): StepNotUsed["noCard"] {
+  const out: StepNotUsed["noCard"] = [];
+  for (const p of group) {
+    const opponentIds = matches
+      .filter((m) => (m.playerAId === p.id || m.playerBId === p.id) && m.resultOnly && !forfeitWinnerSide(m))
+      .map((m) => (m.playerAId === p.id ? m.playerBId : m.playerAId));
+    if (opponentIds.length > 0) out.push({ playerId: p.id, opponentIds });
+  }
+  return out;
+}
+
 function chainStep(
   key: TiebreakerKey,
   stats: Map<string, PlayerStats>,
@@ -404,9 +494,26 @@ function chainStep(
   holeDifficulty: MatchStrokeIndex | undefined,
   /** The round's all-square rule, so a decided halved match counts as a meeting. */
   matchTiebreak: MatchTiebreak | undefined,
+  /** Told each time a hole step is passed over for a group (`StepNotUsed`). */
+  notUsed?: (note: StepNotUsed) => void,
 ): LevelStep<Player> {
   const own = (figure: (s: PlayerStats, p: Player) => number): LevelStep<Player> => ({
     score: (p) => figure(stats.get(p.id)!, p),
+    regroup: false,
+  });
+  /**
+   * A step that COUNTS HOLES, asked of the whole tied group: not used for it
+   * when anybody in it has a match that came in as a Final result (QS3). Every
+   * member then scores the same, so the group passes whole to the next step.
+   * The order-only pass asks with no group, and a hole step is never order-only.
+   */
+  const holeStep = (figure: (s: PlayerStats, p: Player) => number): LevelStep<Player> => ({
+    score: (p, group) => {
+      const noCard = noCardIn(group, matches);
+      if (noCard.length === 0) return figure(stats.get(p.id)!, p);
+      notUsed?.({ key, playerIds: group.map((g) => g.id), noCard });
+      return 0;
+    },
     regroup: false,
   });
   switch (key) {
@@ -417,9 +524,10 @@ function chainStep(
     case "win-percentage":
       return own((s) => (s.played > 0 ? s.wins / s.played : 0)); // higher win% ranks first
     case "holes-won-ratio":
-      return own((s) => s.holesWon - s.holesLost); // higher differential ranks first
+      // Won less lost, a Final result's margin included: it is the lead on any card.
+      return own((s) => holesDiffOf(s)); // higher differential ranks first
     case "fewest-holes-lost":
-      return own((s) => -s.holesLost); // fewer lost ranks first
+      return holeStep((s) => -s.holesLost); // fewer lost ranks first
     case "lower-handicap":
       return own((_, p) => -p.handicap); // lower handicap ranks first
     default: {
@@ -436,7 +544,7 @@ function chainStep(
         return own(() => 0);
       }
       // Better record on the toughest holes ranks first.
-      return own((_, p) => holesDiffOn(p.id, matches, holeDifficulty, n));
+      return holeStep((_, p) => holesDiffOn(p.id, matches, holeDifficulty, n));
     }
   }
 }
@@ -590,7 +698,13 @@ export function rankPlayers(
    * order a shared place, and then the seed does: the list keeps the order it
    * has always had inside a tie, and stops claiming that order is a result.
    */
-  const steps = separating.map((key) => chainStep(key, stats, matches, holeDifficulty, matchTiebreak));
+  // Each hole step passed over, once per group it was asked of (QS3).
+  const notUsed = new Map<string, StepNotUsed>();
+  const record = (note: StepNotUsed) => {
+    const id = `${note.key}|${[...note.playerIds].sort().join(",")}`;
+    if (!notUsed.has(id)) notUsed.set(id, note);
+  };
+  const steps = separating.map((key) => chainStep(key, stats, matches, holeDifficulty, matchTiebreak, record));
   const orderOnly = chain
     .filter((key) => !separating.includes(key))
     .map((key) => chainStep(key, stats, matches, holeDifficulty, matchTiebreak));
@@ -603,9 +717,100 @@ export function rankPlayers(
   };
   // Seed order in, so two players with the same seed keep a stable order.
   const bySeed = [...players].sort((a, b) => a.seed - b.seed);
-  return placeByPointsThenSteps(bySeed, (p) => stats.get(p.id)?.totalPoints ?? 0, steps, within).map(
-    ({ row, place }) => ({ player: row, stats: stats.get(row.id)!, rank: place }),
-  );
+  const placed = placeByPointsThenSteps(bySeed, (p) => stats.get(p.id)?.totalPoints ?? 0, steps, within);
+  const notes = [...notUsed.values()];
+  return placed.map(({ row, place }) => {
+    const mine = notes.filter((n) => n.playerIds.includes(row.id));
+    return { player: row, stats: stats.get(row.id)!, rank: place, ...(mine.length > 0 ? { stepsNotUsed: mine } : {}) };
+  });
+}
+
+function namesInWords(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/** A hole step's own name, as the note says it: "Fewest holes lost", "Toughest 6 holes". */
+function stepName(key: TiebreakerKey): string {
+  const n = toughestN(key);
+  if (n !== null) return n === 1 ? "Toughest hole" : `Toughest ${n} holes`;
+  return tiebreakerLabel(key);
+}
+
+/**
+ * The note under the table, once per step not used (QS3): "Fewest holes lost
+ * was not used to separate zz-Ann and zz-Bea. zz-Bea's matches with zz-Cat and
+ * zz-Dot came in as a final result, with no hole-by-hole card. Enter those
+ * cards to use this step." The remedy is on the screen: enter the card.
+ */
+export function stepNotUsedWords(note: StepNotUsed, nameOf: (playerId: string) => string): string {
+  const who = namesInWords(note.playerIds.map(nameOf));
+  const why = note.noCard
+    .map(({ playerId, opponentIds }) => {
+      const many = opponentIds.length > 1;
+      return `${nameOf(playerId)}'s ${many ? "matches" : "match"} with ${namesInWords(opponentIds.map(nameOf))} came in as a final result, with no hole-by-hole card.`;
+    })
+    .join(" ");
+  const cards = note.noCard.reduce((n, x) => n + x.opponentIds.length, 0) > 1 ? "those cards" : "that card";
+  return `${stepName(note.key)} was not used to separate ${who}. ${why} Enter ${cards} to use this step.`;
+}
+
+/**
+ * Points per hole won, on a match that came in as a Final result: it carries
+ * its outcome points only (the Golf Pro's section 4, until "hole-win ratio" is
+ * ruled). Said once under the table, naming the matches.
+ */
+export function holePointsNoteWords(pairs: Array<{ a: string; b: string }>): string | null {
+  if (pairs.length === 0) return null;
+  const list = namesInWords(pairs.map((p) => `${p.a} v ${p.b}`));
+  return `${list} came in as a final result, so ${pairs.length > 1 ? "they carry" : "it carries"} the points for the result only, not points per hole won.`;
+}
+
+/**
+ * EVERYTHING A MATCH TABLE OWES ITS READER ABOUT A FINAL RESULT (QS3), once:
+ * each hole step not used on a tied group, over every table given (the whole
+ * field and each flight), and, in a round paying points per hole won, the
+ * matches that carry their outcome points only.
+ */
+export function matchTableNotes(
+  tables: ReadonlyArray<readonly RankedPlayer[]>,
+  matches: readonly Match[],
+  scoring: Pick<ScoringRules, "holeRatioPts">,
+  nameOf: (playerId: string) => string,
+): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const table of tables) {
+    for (const note of stepsNotUsedIn(table)) {
+      const id = `${note.key}|${[...note.playerIds].sort().join(",")}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push(stepNotUsedWords(note, nameOf));
+    }
+  }
+  if (scoring.holeRatioPts > 0) {
+    const pairs = matches
+      .filter((m) => m.resultOnly && !forfeitWinnerSide(m) && m.playerAId && m.playerBId)
+      .map((m) => ({ a: nameOf(m.playerAId), b: nameOf(m.playerBId) }));
+    const words = holePointsNoteWords(pairs);
+    if (words) out.push(words);
+  }
+  return out;
+}
+
+/**
+ * Every hole step passed over in a table, once each (`StepNotUsed`), for the
+ * note under it. Read off the ranked rows, so it says exactly what the ranking did.
+ */
+export function stepsNotUsedIn(ranked: readonly RankedPlayer[]): StepNotUsed[] {
+  const seen = new Map<string, StepNotUsed>();
+  for (const r of ranked) {
+    for (const n of r.stepsNotUsed ?? []) {
+      const id = `${n.key}|${[...n.playerIds].sort().join(",")}`;
+      if (!seen.has(id)) seen.set(id, n);
+    }
+  }
+  return [...seen.values()];
 }
 
 /** Convenience: aggregate + rank in one call for a group or the whole field. */

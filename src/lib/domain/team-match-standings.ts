@@ -1,5 +1,10 @@
+import { storedMatchStart } from "./match";
+import { nassauPointsWaitingWords, readResultOnly } from "./result-only";
+import type { HoleResult } from "./types";
 import {
   finishedPairingPoints,
+  forfeitingSide,
+  nassauPointsWaiting,
   pairingFinished,
   pairingHolesWon,
   pairingWinner,
@@ -55,7 +60,40 @@ export interface TeamMatchStanding {
   /** Holes won less holes lost, across the matches actually played. */
   holesDiff: number;
   points: number;
+  /**
+   * This side's pairings WAITING on a Final result's Nassau nines, a sentence each. Such a pairing is not finished, so it
+   * is in no column until the nines are added, and the points are not complete while one is here.
+   */
+  waiting: string[];
   rank: number;
+}
+
+/**
+ * A STORED MATCH AS THE PAIRS' TABLE READS IT. The caller has already held a result in dispute off the board
+ * (`onBoard`), which blanks its holes, so a Final result's mark lapses with them. `wentOff` is where the tee sheet
+ * says the group started (`startHoleOfMatch`).
+ */
+export function teamMatchPairingFromRow(
+  row: { teamAId: string; teamBId: string; holes: string; resultOnly: string; forfeitedBy: string },
+  round: { wentOff: number; roundClosed: boolean; rule: PairingCard["rule"] },
+): TeamMatchPairing {
+  let holes: HoleResult[] = [];
+  try {
+    holes = JSON.parse(row.holes) as HoleResult[];
+  } catch {
+    // An unreadable card is not a finished match, and a throw here would take the whole board down over one row.
+    holes = [];
+  }
+  return {
+    teamAId: row.teamAId,
+    teamBId: row.teamBId,
+    holes,
+    startHole: storedMatchStart(holes, round.wentOff),
+    roundClosed: round.roundClosed,
+    rule: round.rule,
+    forfeitedBy: forfeitingSide(row),
+    resultOnly: readResultOnly(row),
+  };
 }
 
 /**
@@ -82,6 +120,7 @@ export function teamMatchStandings(
     losses: 0,
     holesDiff: 0,
     points: 0,
+    waiting: [],
   });
   const acc = new Map<string, ReturnType<typeof blank>>();
   for (const id of teamIds) acc.set(id, blank());
@@ -100,7 +139,14 @@ export function teamMatchStandings(
     a.points += pa;
     b.points += pb;
 
-    if (!pairingFinished(p, system)) continue;
+    if (!pairingFinished(p, system)) {
+      const waits = nassauPointsWaitingWords(nassauPointsWaiting(p, system));
+      if (waits) {
+        a.waiting.push(waits);
+        b.waiting.push(waits);
+      }
+      continue;
+    }
 
     a.played += 1;
     b.played += 1;

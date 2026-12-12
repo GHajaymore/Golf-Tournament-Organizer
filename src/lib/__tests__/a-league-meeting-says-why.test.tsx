@@ -4,6 +4,8 @@ import { LeagueMeetings } from "@/components/LeagueMeetings";
 import { LeagueTable } from "@/components/LeagueTable";
 import { finishedPairingPoints, meetingPoints, nineUnfinished, pairingFinished, type LeagueHolesRule, type LeaguePointsSystem } from "@/lib/domain/league-meeting";
 import type { HoleResult } from "@/lib/domain/types";
+import { marginToHoles } from "@/lib/domain/match";
+import type { ResultOnly } from "@/lib/domain/result-only";
 import { pairingOf } from "./pairing-card";
 
 /**
@@ -24,9 +26,9 @@ const PLAYED_IN = card("AAAA" + "H".repeat(11) + "BBB"); // 4&3 on the 15th, the
 const WALKED_IN = card("AAAAAA" + "H".repeat(7)); // 6&5 on the 13th, and no more
 const TO_THE_LAST = card("A" + "H".repeat(17)); // 1 UP
 
-function draw(system: LeaguePointsSystem, holes: HoleResult[][], roundClosed = false, rule: LeagueHolesRule = "to-the-closeout", startHole = 1): string {
+function draw(system: LeaguePointsSystem, holes: HoleResult[][], roundClosed = false, rule: LeagueHolesRule = "to-the-closeout", startHole = 1, resultOnly: ResultOnly | null = null): string {
   const pairings = holes.map((h, i) => {
-    const p = pairingOf("x", "y", h, { roundClosed, rule, startHole });
+    const p = pairingOf("x", "y", h, { roundClosed, rule, startHole, resultOnly });
     return {
       ...p,
       aName: `zz one ${i}`, bName: `zz two ${i}`, clubA: "x", clubB: "y", clubAName: "zz X", clubBName: "zz Y",
@@ -61,6 +63,28 @@ describe("holes played after the match was won", () => {
     const nassau = draw("nassau", [PLAYED_IN]);
     expect(nassau).not.toContain(NOT_COUNTED);
     expect(nassau).toContain("2.00 – 1.00");
+  });
+});
+
+describe("a four-ball of a Nassau week given as a Final result", () => {
+  const phoned = (nines: ResultOnly, roundClosed = false) => draw("nassau", [marginToHoles("A", "6&5", 18)], roundClosed, "to-the-closeout", 1, nines);
+
+  it("says which nine it waits on, open or closed, and is never said to be halved", () => {
+    for (const closed of [false, true]) {
+      const html = phoned({ front: "A", back: null }, closed);
+      expect(html).toContain("6&amp;5");
+      expect(html).toContain("Not in the table yet. Waiting on the back nine.");
+      expect(html).not.toContain("halved");
+      expect(html).not.toContain("points count when it is finished");
+    }
+    // CONTROL: the same card tapped walks in, and the close halves its back nine.
+    expect(draw("nassau", [WALKED_IN], true)).toContain("back nine halved");
+  });
+
+  it("with its nines given, shows its points and waits on nothing", () => {
+    const html = phoned({ front: "A", back: "B" });
+    expect(html).toContain("2.00 – 1.00");
+    expect(html).not.toContain("Waiting");
   });
 });
 

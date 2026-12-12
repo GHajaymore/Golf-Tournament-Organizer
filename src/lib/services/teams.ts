@@ -11,12 +11,10 @@ import { weekBasis, compareTeamRows, rankedFigureKnown } from "../domain/week-ba
 import { toParOnBasis } from "../domain/ranked-score";
 import { countbackCompare } from "../domain/stroke-countback";
 import { oneCardPerSide } from "../domain/team-entry";
-import { teamMatchStandings, type TeamMatchStanding } from "../domain/team-match-standings";
-import { forfeitingSide, isLeaguePointsSystem, leagueHolesRuleFor } from "../domain/league-meeting";
-import { storedMatchStart } from "../domain/match";
+import { teamMatchPairingFromRow, teamMatchStandings, type TeamMatchStanding } from "../domain/team-match-standings";
+import { isLeaguePointsSystem, leagueHolesRuleFor } from "../domain/league-meeting";
 import { parseTeeSheet, startHoleOfMatch } from "../domain/tee-sheet";
 import { onBoard } from "../domain/board-hold";
-import type { HoleResult } from "../domain/types";
 import {
   sideHandicap,
   aggregateTeamCard,
@@ -766,7 +764,7 @@ export async function teamMatchBoard(
     teamsForStage(eventId, stageId, format, allowanceOverride, holes, weightsOverride),
     prisma.match.findMany({
       where: { eventId, stageId, NOT: { teamAId: "" } },
-      select: { teamAId: true, teamBId: true, holes: true, scoreStatus: true, forfeitedBy: true },
+      select: { teamAId: true, teamBId: true, holes: true, scoreStatus: true, forfeitedBy: true, resultOnly: true },
     }),
     prisma.event.findUnique({
       where: { id: eventId },
@@ -779,29 +777,15 @@ export async function teamMatchBoard(
   const sheet = parseTeeSheet(stage?.teeSheet ?? "");
   const onSide = new Map(teams.map((t) => [t.id, t.members.map((m) => m.playerId)]));
 
-  const pairings = matches.map((m) => {
-    let holeResults: HoleResult[] = [];
-    try {
-      // A result in dispute is held off the board (`onBoard`, domain/board-hold.ts).
-      holeResults = JSON.parse(onBoard(m).holes) as HoleResult[];
-    } catch {
-      // An unreadable card is not a finished match, and a throw here would
-      // take the whole board down over one row.
-      holeResults = [];
-    }
-    return {
-      teamAId: m.teamAId,
-      teamBId: m.teamBId,
-      holes: holeResults,
-      startHole: storedMatchStart(
-        holeResults,
-        startHoleOfMatch(sheet, [...(onSide.get(m.teamAId) ?? []), ...(onSide.get(m.teamBId) ?? [])]),
-      ),
+  // A result in dispute is held off the board (`onBoard`, domain/board-hold.ts).
+  const pairings = matches.map((m) =>
+    teamMatchPairingFromRow(onBoard(m), {
+      wentOff: startHoleOfMatch(sheet, [...(onSide.get(m.teamAId) ?? []), ...(onSide.get(m.teamBId) ?? [])]),
       roundClosed,
       rule,
-      forfeitedBy: forfeitingSide(onBoard(m)),
-    };
-  });
+    }),
+  );
+
 
   const system = isLeaguePointsSystem(event?.leaguePoints) ? event.leaguePoints : "match";
   const rows = teamMatchStandings(

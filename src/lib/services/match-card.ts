@@ -12,6 +12,8 @@ import { holesPlayed } from "@/lib/domain/handicap";
 import { isCupSession } from "@/lib/domain/cup-lineup";
 import type { HoleResult } from "@/lib/domain";
 import type { DistanceUnit } from "@/lib/domain/distance-unit";
+import { readResultOnly, type ResultOnly } from "@/lib/domain/result-only";
+import { ninesAskedFor } from "@/lib/services/final-result";
 
 /**
  * One match as its card shows it: side A is the match's A side in draw order,
@@ -38,6 +40,14 @@ export interface KeptMatch {
   side?: boolean;
   /** A net side match: each of the four players and their shots per hole (index 0 = the card's first hole), side A's first. */
   sideShots?: Array<{ name: string; perHole: number[]; playerId?: string }> | null;
+  /**
+   * The match came in as a Final result, with the nines its caller gave (QS2).
+   * `holes` is then the result written out, not a card: the hole-by-hole card
+   * starts blank and says so, and the Final result form opens on the result.
+   */
+  resultOnly?: ResultOnly | null;
+  /** The Final result form asks who won each nine: a Nassau reads this eighteen-hole match. */
+  asksNines?: boolean;
 }
 
 /** Everything the match card (`MatchKeeper`) is drawn from. */
@@ -212,6 +222,9 @@ export async function matchCardFor(input: { match: Match }): Promise<MatchCardDa
       bHandicap: playerB?.handicap ?? 0,
       // Exactly as stored: A-relative, and A is the match's A side.
       holes,
+      // A Final result rather than a card, and whether its form asks the nines (QS2).
+      resultOnly: readResultOnly(match),
+      asksNines: await ninesAskedFor(match),
     },
     // The round's own hole count, sent explicitly rather than inferred from
     // the length of the card. A card can be absent, or a different length
