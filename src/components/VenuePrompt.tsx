@@ -13,6 +13,7 @@ import {
   defaultTeeFor,
   type TeeLike,
 } from "@/lib/domain/venue";
+import { venueAnswer } from "@/lib/domain/venue-answer";
 import { parseCard } from "@/lib/domain/scorecard-parse";
 import { figureOr, readDecimal, readWhole } from "@/lib/domain/decimal-text";
 import type { PickedCardNote } from "@/lib/domain/picked-card";
@@ -267,19 +268,23 @@ export function VenuePrompt({
     }
     const courseId = chosen?.id ?? (found?.kind === "exact" ? found.course.id : undefined);
     startTransition(async () => {
-      const r = await nameMatchVenue(matchId, {
-        courseId,
-        // Sent alongside a courseId when that course has no card, which is the
-        // one case where both are meaningful: the row exists and only its card
-        // is missing, so the action fills it in rather than creating a second
-        // course under the same name.
-        newCourse:
-          courseId && !needsCard
-            ? undefined
-            : { name: typed, city, address, pars: nums(pars), yards: nums(yards), strokeIndex: nums(si) },
-        tee,
-        nine,
-      });
+      const r = await nameMatchVenue(
+        matchId,
+        // One builder (S1): the set picked from the course's own tees travels with the answer.
+        venueAnswer({
+          courseId,
+          needsCard,
+          typed,
+          city,
+          address,
+          pars: nums(pars),
+          yards: nums(yards),
+          strokeIndex: nums(si),
+          teeId,
+          tee,
+          nine,
+        }),
+      );
       if (!r.ok) setError(r.error ?? "Couldn't save that.");
     });
   };
