@@ -8,7 +8,7 @@ import { useSeenOnce } from "./useSeenOnce";
 import { usePageIsLive } from "./usePageIsLive";
 import { toParText } from "@/lib/domain";
 import { distinctLabels } from "@/lib/format";
-import { scoreMark, scoreWord } from "@/lib/domain/score-payload";
+import { MAX_STROKES_PER_HOLE, scoreMark, scoreWord } from "@/lib/domain/score-payload";
 import { Icon } from "./Icon";
 import { MicNote } from "./MicNote";
 import { startDictation, type Dictation } from "@/lib/dictation";
@@ -345,13 +345,26 @@ export function HoleByHoleCard({
    * "0", and advancing on the "1" recorded a 10 as an ace and threw the "0" at
    * the next hole (walked 2026-10-09: GROSS 1, TO PAR -3 on a par 4). The pad's
    * buttons are one deliberate value each and move on; the typed box moves on
-   * at Enter.
+   * at Enter, and on a group's card at a finished figure (`typed`).
    */
   const set = (playerId: string, v: number | null, moveOn = true) => {
     if (moveOn && settle.refused()) return;
     onSet(playerId, hole, v);
     if (moveOn && v != null) advanceFrom(place);
     else cancelAdvance();
+  };
+
+  /**
+   * A FIGURE TYPED FOR ONE OF SEVERAL. 4 to 30: no digit can follow it, so it is
+   * finished, and the next player is lit as a key lights them. Only Enter did
+   * that, an iPhone's number pad has no Enter, and the next key pressed was the
+   * next player's score over this one's 10. A 1, 2 or 3 waits: "10" starts as "1".
+   * One player's card waits for Enter or Next whatever is typed.
+   */
+  const typed = (playerId: string, v: number | null) => {
+    if (!solo && settle.refused()) return;
+    set(playerId, v, false);
+    if (!solo && v !== null && v * 10 > MAX_STROKES_PER_HOLE) advanceFrom(place);
   };
 
   /**
@@ -642,7 +655,7 @@ export function HoleByHoleCard({
                   onClick={() => light(p.id)}
                   disabled={!live || p.signed}
                   aria-current={p.id === litId ? "true" : undefined}
-                  aria-label={`${p.name}, hole ${holeNo}${par ? `, par ${par}` : ""}: ${score}${shots > 0 ? `, receives ${shots} shot${shots === 1 ? "" : "s"}` : ""}${p.signed ? ", signed" : ""}`}
+                  aria-label={`${p.name}, hole ${holeNo}${par ? `, par ${par}` : ""}: ${score}${shots > 0 ? `, receives ${shots} shot${shots === 1 ? "" : "s"}` : shots < 0 ? `, gives back ${-shots} shot${shots === -1 ? "" : "s"}` : ""}${p.signed ? ", signed" : ""}`}
                   // A side's name is two people's: it takes the whole row, and is never shortened.
                   style={p.label ? { gridColumn: "1 / -1" } : undefined}
                 >
@@ -705,7 +718,7 @@ export function HoleByHoleCard({
               boxLabel={solo ? `Strokes on hole ${holeNo}` : `Strokes for ${lit.name} on hole ${holeNo}`}
               par={par}
               strokes={strokesOf(lit.id)[hole] ?? null}
-              onPick={(v, moveOn) => set(lit.id, v, moveOn)}
+              onPick={(v, moveOn) => (moveOn === false ? typed(lit.id, v) : set(lit.id, v))}
               onDone={() => !settle.refused() && advanceFrom(place)}
               onType={cancelAdvance}
               live={live}

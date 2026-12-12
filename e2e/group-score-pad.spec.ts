@@ -21,7 +21,8 @@ import { keyOn, padOn, padTop, scoreFor, scoreLit, tileOf, tiles } from "./score
  *   bar of an 851px phone (y 771), the first answer is inside 100 ms, axe finds nothing serious on either ground;
  *   a second tap 120 or 300 ms after the first is dropped, for a score and for Picked up, and 450 ms after is a score;
  *   a wrong score is put right by tapping the name, and nothing else changes;
- *   with no signal the score is kept on the phone and goes when there is one.
+ *   with no signal the score is kept on the phone and goes when there is one, and a partner's is still there after a look
+ *   at the player's own card and back.
  *
  * Fixture: `zz-group-pad-<project>-…`, a live round, its tee sheet published with one group of four invented members at
  * `@example.invalid`, dropped in a `finally`. Pars are read off the event. Service workers are blocked (a save spec, for
@@ -166,8 +167,24 @@ test("four cards round eighteen holes in 72 presses, each player's own score on 
     for (let hole = 1; hole <= 18; hole += 1) {
       for (const [i, name] of names.entries()) {
         if (hole === 1 && i === 0) continue;
-        await scoreLit(page, name, hole, cardOf(i)[hole - 1]);
         presses += 1;
+        // The third player's last score, on a hole still blank for them at the club, with no signal. Then Me, and back.
+        const lookAway = hole === 18 && i === 2;
+        if (lookAway) await page.context().setOffline(true);
+        try {
+          await scoreLit(page, name, hole, cardOf(i)[hole - 1]);
+          if (!lookAway) continue;
+          const chip = page.getByRole("button", { name: /^Hole 18,/ });
+          await expect(chip, "a score with no signal does not say it is on the phone").toHaveAttribute("data-sync", "phone");
+          await page.locator("label.seg-opt").filter({ hasText: /^\s*Me\s*$/ }).click();
+          await expect(page.getByLabel("Strokes on hole 18", { exact: true }), "the player's own card is not open").toBeVisible();
+          await page.getByText("Group (4)", { exact: true }).click();
+          await chip.click();
+          await expect(tileOf(page, name, 18), "a score kept on the phone was lost by looking away").toHaveAttribute("aria-label", new RegExp(`: ${cardOf(i)[17]}\\b`));
+          expect((await stored(name))[17], "CONTROL: nothing got out").toBeNull();
+        } finally {
+          if (lookAway) await page.context().setOffline(false);
+        }
       }
       // Read with the hole part-scored and, after it, blank: both are holes a thumb is already on its way to.
       if (hole < 18) {

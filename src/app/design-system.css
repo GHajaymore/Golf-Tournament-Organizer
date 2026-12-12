@@ -996,8 +996,9 @@ textarea.input { min-height: 90px; resize: vertical; }
 .sc-who { flex: 1; min-width: 0; display: grid; align-items: center; font-size: 14px; font-weight: 600; color: var(--color-accent-200); overflow-wrap: anywhere; }
 /* HELD ROOM: the longest words each of these will hold on any hole, laid unseen under the ones it holds now. */
 .sc-tile i::after, .sc-who > [data-room]::after { content: attr(data-room); visibility: hidden; }
+.sc-tile small::before { content: "no score yet"; visibility: hidden; }
 .sc-tile small::after { content: "+00 thru 18"; visibility: hidden; }
-.sc-who > *, .sc-tile small > *, .sc-tile small::after { grid-area: 1 / 1; }
+.sc-who > *, .sc-tile small > *, .sc-tile small::before, .sc-tile small::after { grid-area: 1 / 1; }
 
 /* Where the hole's score is, above the pad: its line is held on a blank hole, so no key moves when a press
    brings the words. "On your phone — it sends by itself" is 244px wide: two lines in a round code's card at 320. */

@@ -237,17 +237,71 @@ describe("putting a score right", () => {
     expect(c.text()).toContain("Hole 1: Ann 4, Ben no score yet, Cy 5, Dee 4");
   });
 
-  it("a 10 is typed for the lit player: no digit moves the card, Enter does, and finishes the hole", async () => {
+  const type = (c: Awaited<ReturnType<typeof open>>, ...values: string[]) => {
+    for (const value of values) c.fire(c.other(), "onChange", { target: { value } });
+  };
+
+  it("a 10 is typed for the lit player: the 1 waits for what follows, the 10 finishes the hole, and no Enter is needed", async () => {
     const c = await open();
     for (let i = 0; i < 3; i += 1) c.score(4);
-    for (const value of ["1", "10"]) c.fire(c.other(), "onChange", { target: { value } });
+    type(c, "1");
     c.wait(1_000);
-    expect(c.scores()).toBe("Dee, hole 1");
+    expect(c.scores(), "the light moved on a 1 that was going to be a 10").toBe("Dee, hole 1");
     expect(c.other().getAttribute("aria-label")).toBe("Strokes for Dee Zz on hole 1");
-    c.fire(c.other(), "onKeyDown", { key: "Enter" });
+    type(c, "10");
     c.wait(450);
     expect(kept.cards.Dee[0]).toBe(10);
     expect(c.scores()).toBe("Ann, hole 2");
+  });
+
+  it("with Ann's 10 typed, the next key is Ben's score and not Ann's", async () => {
+    const c = await open();
+    type(c, "1", "10");
+    c.wait(450);
+    c.tap(5);
+    expect([kept.cards.Ann[0], kept.cards.Ben[0]]).toEqual([10, 5]);
+  });
+
+  it.each([
+    ["1", "Ann"], ["2", "Ann"], ["3", "Ann"], ["4", "Ben"], ["9", "Ben"], ["12", "Ben"], ["30", "Ben"],
+  ])("typed %s, the pad is then %s's: only a figure no digit can follow moves the light", async (value, then) => {
+    const c = await open();
+    type(c, value);
+    c.wait(1_000);
+    expect(kept.cards.Ann[0]).toBe(Number(value));
+    expect(c.scores()).toBe(`${then}, hole 1`);
+  });
+
+  it("a typed 1 is finished by Enter, and lights the next", async () => {
+    const c = await open();
+    type(c, "1");
+    c.fire(c.other(), "onKeyDown", { key: "Enter" });
+    c.wait(450);
+    expect(kept.cards.Ann[0]).toBe(1);
+    expect(c.scores()).toBe("Ben, hole 1");
+  });
+
+  it("a digit that follows the light to the next player is dropped with its note, like any tap that came too fast", async () => {
+    const c = await open();
+    type(c, "4");
+    c.wait(300);
+    type(c, "5");
+    expect([kept.cards.Ann[0], kept.cards.Ben[0]]).toEqual([4, null]);
+    expect(c.text()).toContain("Ben: that tap came too fast to count. Tap again.");
+  });
+
+  it("typed over a score on a finished hole, nothing moves; and one player's card waits for Enter or Next", async () => {
+    const c = await open();
+    for (let i = 0; i < 4; i += 1) c.score(4);
+    c.press(c.button(/Previous/));
+    type(c, "9");
+    c.wait(1_000);
+    expect(c.scores()).toBe("Ann, hole 1");
+    c.close();
+    const solo = await open(blanks(FOUR.slice(0, 1)), { players: FOUR.slice(0, 1) });
+    type(solo, "9");
+    solo.wait(1_000);
+    expect(solo.other().getAttribute("aria-label")).toBe("Strokes on hole 1");
   });
 
   it("Other opened straight after a key is for the player just pressed: the card does not move under it", async () => {
@@ -335,6 +389,17 @@ describe("what arrives while a thumb is on the pad", () => {
     expect(kept.sent.at(-1)).toEqual(["Eve", 1, 5]);
   });
 
+  it("another match is another card: both call their players A and B, so the card is told which match it is", async () => {
+    const sides = [{ id: "A", name: "Ann Zz" }, { id: "B", name: "Ben Zz" }];
+    const c = await open({ A: blank(), B: blank() }, { players: sides });
+    c.press(c.button(/^Ben Zz, hole/));
+    c.again({ players: [{ id: "A", name: "Cy Zz" }, { id: "B", name: "Dee Zz" }] });
+    expect(c.scores(), "CONTROL: by the ids alone it cannot tell").toBe("Dee, hole 1");
+    const entry = readSource("src/components/ScoreEntryClient.tsx");
+    expect(entry.split("<HoleByHoleCard"), "one card for a match").toHaveLength(2);
+    expect(entry.split("<HoleByHoleCard")[1].split("/>")[0]).toContain("key={active.id}");
+  });
+
   it("every card signed: no pad, and nothing to press on a name", async () => {
     const c = await open({ Ann: [4], Ben: [5] }, { holes: 1, players: FOUR.slice(0, 2).map((p) => ({ ...p, signed: true })) });
     expect(c.box.all().filter((n) => n.getAttribute("class") === "sc-pad")).toHaveLength(0);
@@ -396,8 +461,11 @@ describe("no key moves under a press", () => {
     const css = readSource("src/app/design-system.css");
     expect(declarationsOf(css, ".sc-tile i::after, .sc-who > [data-room]::after")).toMatchObject({ content: "attr(data-room)", visibility: "hidden" });
     expect(declarationsOf(css, ".sc-tile small::after")).toMatchObject({ content: '"+00 thru 18"', visibility: "hidden" });
+    // And the words a tile opens on: where they wrap and the progress does not, the first press lifted the keys.
+    expect(declarationsOf(css, ".sc-tile small::before")).toMatchObject({ content: '"no score yet"', visibility: "hidden" });
+    expect(html).toContain("<span>no score yet</span>");
     // Laid over one another: side by side or one under the other they would hold no room at all.
-    expect(declarationsOf(css, ".sc-who > *, .sc-tile small > *, .sc-tile small::after")).toMatchObject({ "grid-area": "1 / 1" });
+    expect(declarationsOf(css, ".sc-who > *, .sc-tile small > *, .sc-tile small::before, .sc-tile small::after")).toMatchObject({ "grid-area": "1 / 1" });
   });
 
   it("the lit tile is drawn inside its edge: the light moving re-wraps no name", () => {
@@ -422,10 +490,12 @@ describe("no key moves under a press", () => {
 
 describe("the tiles", () => {
   it("say the whole of it to a screen reader, and which is lit; the press is announced, quietly", async () => {
-    const c = await open(blanks(), { players: FOUR.map((p) => ({ ...p, shotsOn: (h: number) => (p.id === "Ben" && h === 0 ? 1 : 0) })) });
+    const c = await open(blanks(), { players: FOUR.map((p) => ({ ...p, shotsOn: (h: number) => (h > 0 ? 0 : p.id === "Ben" ? 1 : p.id === "Cy" ? -1 : p.id === "Dee" ? -2 : 0) })) });
     c.score(5);
     expect(c.button("Ann Zz, hole 1, par 4: 5, bogey")).toBeTruthy();
     expect(c.button("Ben Zz, hole 1, par 4: not scored, receives 1 shot").getAttribute("aria-current")).toBe("true");
+    expect(c.button("Cy Zz, hole 1, par 4: not scored, gives back 1 shot")).toBeTruthy();
+    expect(c.button("Dee Zz, hole 1, par 4: not scored, gives back 2 shots")).toBeTruthy();
     expect(c.text()).toContain("Ann 5, bogey. Now Ben.");
     for (let i = 0; i < 2; i += 1) c.score(4);
     c.score(6);

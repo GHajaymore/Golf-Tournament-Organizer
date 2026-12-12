@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useDistanceWords } from "./DistanceUnitProvider";
 import { Icon } from "./Icon";
 import { usePageIsLive } from "./usePageIsLive";
-import { useAdvanceSettle } from "./useAdvanceSettle";
+import { ADVANCE_MS, useAdvanceSettle } from "./useAdvanceSettle";
 import { TapNotTaken } from "./TapNotTaken";
 
 /** A second press of the same answer this soon is a double-tap, not a decision to clear. */
@@ -148,7 +148,7 @@ export function HoleResultCard({
         advance.current = null;
         settle.markAdvanced();
         setHole((h) => (h === from ? from + 1 : h));
-      }, 160);
+      }, ADVANCE_MS);
     }
   };
 
