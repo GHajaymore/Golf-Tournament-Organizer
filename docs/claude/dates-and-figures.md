@@ -100,3 +100,5 @@ had to choose "United States" and read "CA$1,234.50", a New Zealand club "NZD 1,
 - `date-words.test.ts` types each new line by hand (days, spans, clocks, money, and a Thai year of days
   with no 2569); `zero-decimal-currency.audit.test.ts` stores a won amount; `formats-agree.spec.ts` names
   the new rows; `e2e/intl-lines-in-club-settings.spec.ts` picks each on Club settings and reads it back.
+
+- **The won is written one way (2026-12-11).** For a China (zh-CN) club in Korean won Node writes the ordinary won sign (U+20A9) and Safari the full-width one (U+FFE6): a hydration mismatch, and `formats-agree.spec.ts` red on webkit. Every text `money-format.ts` gets back from Intl with a currency sign goes through `ordinaryWonSign`, which writes U+FFE6 as U+20A9 and nothing else. The yen is NOT touched: Japan with yen is compared by that spec (every tag against every currency) and agreed on every engine.
