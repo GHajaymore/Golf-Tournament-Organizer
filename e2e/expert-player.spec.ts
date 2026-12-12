@@ -662,10 +662,16 @@ test("PART A, the player: a Stableford on two phones, a pick-up on three cards, 
     expect(sum([...won.values()].map((w) => w.won)), "what the skins pay is not the 72.00 pot").toBe(7200);
     expect(sum([...won.values()].map((w) => w.net)), "the nets do not add to nothing").toBe(0);
     const pays = (await innerTextsOf(skinsCardOf(desk).locator("li", { hasText: " pays " }))).map(flat).sort();
-    expect(pays, "A11 the settle-up: two payments").toEqual(["zz Ann pays zz Cat $6.00", "zz Bea pays zz Dan $14.00"]);
+    // All four stakes were ticked as paid in, so the organizer holds the $72 and pays out the skins won: 3, 1, 6 and 8 at $4.
+    expect(pays, "A11 the settle-up: the pot pays each of the four").toEqual([
+      "The organizer, from the pot pays zz Ann $12.00",
+      "The organizer, from the pot pays zz Bea $4.00",
+      "The organizer, from the pot pays zz Cat $24.00",
+      "The organizer, from the pot pays zz Dan $32.00",
+    ]);
 
-    // And each player's own Money screen says the same, in the words a person reads.
-    const lead: Record<Key, number> = { ann: -600, bea: -1400, cat: 600, dan: 1400 };
+    // And each player's own Money screen says the same, in the words a person reads: nobody who has paid in owes more.
+    const lead: Record<Key, number> = { ann: 1200, bea: 400, cat: 2400, dan: 3200 };
     for (const k of KEYS) expect(await leadFigure(moneyPages[k]), `A11 ${NAME[k]}'s own Money screen`).toBe(lead[k]);
 
     expect(errors, errors.join("\n")).toEqual([]);

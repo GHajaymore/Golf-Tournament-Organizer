@@ -136,9 +136,9 @@ test("a team cup says the same thing on every panel from the teams to the last s
       home: null,
     });
 
-    // That match won 10&8 by Blues, and both sessions closed by the Committee: play over. The second session was never
+    // That match won 10&8 by Blues and signed off, and both sessions closed by the Committee: play over. The second session was never
     // played, so the cup is not decided until the results are made final.
-    await prisma.match.update({ where: { id: match.id }, data: { holes: JSON.stringify([...new Array(10).fill("A"), ...new Array(8).fill(null)]) } });
+    await prisma.match.update({ where: { id: match.id }, data: { holes: JSON.stringify([...new Array(10).fill("A"), ...new Array(8).fill(null)]), scoreStatus: "confirmed" } });
     await prisma.stage.updateMany({ where: { eventId: f.eventId }, data: { closedAt: new Date() } });
     await expectTournamentSays(page, {
       chip: "Play over",

@@ -216,8 +216,10 @@ test("a side game is started, joined, paid into, won, tied, opened to the field 
     await expect(b, "the organizer is not told where the stakes go when nobody won").toContainText("Nobody won it, so every stake goes back.");
     mine = await line();
     await expect(mine, "the player is not told where the stakes go when nobody won").toContainText("nobody won it, so every stake goes back");
-    // Closing the round also settles whatever else the fixture has on it, so the figures below start from here.
+    // Closing the round also settles whatever else the fixture has on it, so the figures below start from here. My $10 is
+    // ticked as paid in, so it is in this figure, on its way back to me; without it, this game has nothing of mine.
     const atClose = await standing(phone);
+    const withoutIt = atClose - STAKE;
 
     // ── won: a winner can still be named after the close ────────────────────
     b = await bet();
@@ -242,7 +244,7 @@ test("a side game is started, joined, paid into, won, tied, opened to the field 
     await expect.poll(winners, { timeout: 20_000, message: "the tie was not taken back" }).toEqual([meId]);
     expect(await standing(phone)).toBe(atClose + 2 * STAKE);
 
-    // ── opened to the whole field ───────────────────────────────────────────
+    // ── opened to the whole field: nobody is ticked now, so the players settle with each other ──
     b = await bet();
     await b.getByRole("button", { name: "Everyone in the field", exact: true }).click();
     await expect.poll(async () => (await theBet())?.entryMode, { timeout: 20_000, message: "the bet was not opened to the field" }).toBe("opt-out");
@@ -255,7 +257,7 @@ test("a side game is started, joined, paid into, won, tied, opened to the field 
     await expect(b, "the organizer's pot is not one stake for each person in it").toContainText(`$${everyone * 10}.00 pot`);
     mine = await line();
     await expect(mine, "the player's screen and the organizer's do not count the same people in the pot").toContainText(`$${everyone * 10}.00 pot · ${everyone} in`);
-    expect(await standing(phone), "I am not better off by the whole pot less my own stake").toBe(atClose + (everyone - 1) * STAKE);
+    expect(await standing(phone), "I am not better off by the whole pot less my own stake").toBe(withoutIt + (everyone - 1) * STAKE);
 
     // ── one of them taken out ───────────────────────────────────────────────
     const out = part(b, /^In the pot/).locator('button[aria-pressed="true"]').filter({ hasNotText: me.name }).last();
@@ -265,7 +267,7 @@ test("a side game is started, joined, paid into, won, tied, opened to the field 
     await expect(b, "taking somebody out did not make the pot one smaller").toContainText(`In the pot (${everyone - 1})`);
     mine = await line();
     await expect(mine).toContainText(`$${(everyone - 1) * 10}.00 pot · ${everyone - 1} in`);
-    expect(await standing(phone), "taking one person out did not take one stake off my winnings").toBe(atClose + (everyone - 2) * STAKE);
+    expect(await standing(phone), "taking one person out did not take one stake off my winnings").toBe(withoutIt + (everyone - 2) * STAKE);
 
     // ── removed: asked first ────────────────────────────────────────────────
     await b.getByRole("button", { name: "Remove this game" }).click();
@@ -278,7 +280,7 @@ test("a side game is started, joined, paid into, won, tied, opened to the field 
     await expect(phone.locator("main").getByText(BET), "a removed bet is still on a player's screen").toHaveCount(0);
 
     // ── to the cent ─────────────────────────────────────────────────────────
-    expect(await standing(phone), "after all of it, what I am owed is not what it was at the close").toBe(atClose);
+    expect(await standing(phone), "with the game gone, what I am owed is not the rest of what the close settled").toBe(withoutIt);
     await prisma.stage.update({ where: { id: stageId }, data: { closedAt: roundWasClosedAt } });
     expect(await standing(phone), "with the round put back, what I am owed is not what it was before any of this").toBe(before);
     expect(errors, "a screen threw").toEqual([]);
