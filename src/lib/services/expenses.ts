@@ -40,7 +40,8 @@ import { isSkinsScope, skinsGameLabel } from "@/lib/domain/skins-pot";
 import { loadEventState, type HoleResultArr } from "./tournament";
 import { anyNotStarted, playedOn, roundFieldFor } from "./round-field";
 import { heldFromBoard, onBoard } from "../domain/board-hold";
-import { completedBefore, SIDE_GAME_RULES_FROM } from "../domain/rule-dates";
+import { completedBefore, SIDE_GAME_RULES_FROM, type CompletedOn } from "../domain/rule-dates";
+import { whoPlayed } from "./playing-history";
 import { matchIsOver, sideThatConceded } from "../domain/match";
 import { nassauIsDecided } from "../domain/nassau";
 import { readResultOnly } from "../domain/result-only";
@@ -551,15 +552,31 @@ export async function playedOnceRoundIsOver(
   contests: ReadonlyArray<{ stageId: string }>,
 ): Promise<(stageId: string) => ReadonlySet<string> | undefined> {
   if (!contests.some((c) => c.stageId)) return () => undefined;
-  const [event, stages, cards] = await Promise.all([
-    prisma.event.findUnique({ where: { id: eventId }, select: { status: true } }),
+  const [event, stages, cards, played] = await Promise.all([
+    prisma.event.findUnique({ where: { id: eventId }, select: { status: true, completedAt: true } }),
     prisma.stage.findMany({ where: { eventId }, select: { id: true, closedAt: true } }),
     roundStrokes(eventId),
+    whoPlayed(eventId),
   ]);
   const over = new Set(
     stages.filter((s) => s.closedAt != null || event?.status === "completed").map((s) => s.id),
   );
-  return (stageId) => (stageId && over.has(stageId) ? playedOn(stageId, cards) : undefined);
+  return (stageId) => (stageId && over.has(stageId) ? playersOf(stageId, event, cards, played) : undefined);
+}
+
+/**
+ * Whose stake an everyone-in pot on this round takes once it is settled: everybody who played it (`whoPlayed`). A match
+ * scored hole by hole holds no card, and its players had played. A tournament completed before the correction keeps the
+ * pot it published, read off the cards alone.
+ */
+function playersOf(
+  stageId: string,
+  event: CompletedOn | null,
+  cards: Awaited<ReturnType<typeof roundStrokes>>,
+  played: Awaited<ReturnType<typeof whoPlayed>>,
+): ReadonlySet<string> {
+  if (event && completedBefore(event, SIDE_GAME_RULES_FROM)) return playedOn(stageId, cards);
+  return played.get(stageId) ?? new Set();
 }
 
 /**
@@ -827,7 +844,7 @@ async function gameNets(
        * shape, one file over. `roundStrokes` is the single reader both now
        * ask, so the next pot written cannot inherit it.
        */
-      const cards = await roundStrokes(eventId);
+      const [cards, played] = await Promise.all([roundStrokes(eventId), whoPlayed(eventId)]);
       /**
        * The fixtures, for the other half of "is this round finished".
        *
@@ -1132,7 +1149,7 @@ async function gameNets(
           audience,
           game.entrants,
           stakeholderIds,
-          playedOn(game.stageId, cards),
+          playersOf(game.stageId, state.event, cards, played),
         ).entrants;
         const potCards = cards
           .filter((c) => c.stageId === game.stageId && entrantIds.includes(c.playerId))

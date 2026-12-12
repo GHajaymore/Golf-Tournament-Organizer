@@ -384,6 +384,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "After entries close or the draw is out, tell your {organizer}.",
       "They can take you out on the day. They can put you back too.",
       "Started, then withdrew? The board shows WD, with no place.",
+      "A stake in a round you had started stays in.",
       "Out before teeing off? The results show DNS: did not start.",
     ],
   },

@@ -195,7 +195,7 @@
 {"k":"guide:field:h:on the day: withdrawals and late entries","t":"on the day: withdrawals and late entries","w":7},
 {"k":"guide:field:where:set up → entries, once the tournament is","t":"set up → entries, once the tournament is launched","w":9},
 {"k":"guide:field:steps:the banner reads under way and says what","t":"the banner reads under way and says what is still open. an assistant can do all of this as well as the {organi","w":30},
-{"k":"guide:field:steps:to take somebody out, press × on their","t":"to take somebody out, press × on their row, then withdraw. they come off the tee sheet and the board; their sc","w":38},
+{"k":"guide:field:steps:to take somebody out, press × on their","t":"to take somebody out, press × on their row, then withdraw. they come off the tee sheet and the board; their sc","w":67},
 {"k":"guide:field:steps:the results list a player who had begun","t":"the results list a player who had begun as wd and one who had not teed off as dns (did not start): on your lea","w":81},
 {"k":"guide:field:steps:where they were drawn on a published tee","t":"where they were drawn on a published tee sheet, the screen says what that leaves — “group 3 goes out as a {gro","w":34},
 {"k":"guide:field:steps:if somebody is waiting, the first on the","t":"if somebody is waiting, the first on the waitlist moves into the place by themselves and the screen names them","w":84},
@@ -1251,5 +1251,6 @@
 {"k":"help:board:a cup cut short is decided","t":"a cup cut short is decided on the points played.","w":10},
 {"k":"guide:money:list:a conceded match pays as a won one.","t":"a conceded match pays as a won one. under a nassau the side that conceded also loses every leg not yet decided","w":71},
 {"k":"help:money:you conceded? you lose the match,","t":"you conceded? you lose the match, and any nassau nine not yet decided.","w":13},
-{"k":"help:board:paid your stake in? the organizer","t":"paid your stake in? the organizer pays the winners.","w":9}
+{"k":"help:board:paid your stake in? the organizer","t":"paid your stake in? the organizer pays the winners.","w":9},
+{"k":"help:withdraw:a stake in a round you","t":"a stake in a round you had started stays in.","w":10}
 ]

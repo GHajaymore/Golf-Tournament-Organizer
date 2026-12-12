@@ -7,6 +7,7 @@ import { logAudit } from "@/lib/services/action-shared";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { keepPublishedDraw } from "@/lib/services/knockout-result";
+import { keepDefaultStakes } from "@/lib/services/playing-history";
 import { takeBackAwardsFirst } from "@/lib/services/confirm-again";
 import { PLAYER_DISQUALIFIED, PLAYER_REINSTATED } from "@/lib/domain/confirm-again";
 import { loadEventStateUncached } from "@/lib/services/tournament";
@@ -70,6 +71,8 @@ export async function disqualifyPlayer(
   // A published draw is written down first, as for a withdrawal: his tie is a walkover, and no other tie moves.
   await keepPublishedDraw(eventId);
   await prisma.player.update({ where: { id: player.id }, data: { status: "disqualified" } });
+  // Being disqualified is not a refund: what he was in by playing is written down as taken.
+  await keepDefaultStakes(eventId, player.id);
   await logAudit(eventId, "disqualified", `${player.name} was disqualified: ${why}`);
   boardChanged(eventId);
   revalidatePath("/", "layout");

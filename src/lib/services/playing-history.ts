@@ -3,6 +3,8 @@ import { prisma } from "../db";
 import type { Prisma } from "@prisma/client";
 import { isLaunched } from "../domain/lifecycle-state";
 import { isMatch } from "../tournament-shape";
+import { potAudience } from "../domain/pot-audience";
+import { hasAResult, hasAStroke } from "./round-cards";
 
 /** The client a step runs on: the shared one, or a transaction's, so one press can be all-or-nothing. */
 type Db = Prisma.TransactionClient;
@@ -97,37 +99,75 @@ export async function hasPlayingHistory(eventId: string, playerId: string, db: D
  *
  * An explicitly taken stake already survives a withdrawal (`potMembership`'s
  * "paid but gone"); this writes the default one down as taken, at the moment
- * they leave, so it becomes that same case. ONLY on rounds they have a card
- * in: a tournament entrant who withdraws before a round never put money into
- * its pot. A row that already exists — taken, owed, or opted out — is a
+ * they leave, so it becomes that same case. A contest the same as a pot, and a
+ * disqualification the same as a withdrawal (12 Dec 2026). ONLY on rounds they
+ * PLAYED (`whoPlayed`): an entrant who withdraws before a round never put
+ * money into its pot. A row that already exists — taken, owed, or opted out — is a
  * decision somebody made, and is left as it is.
  *
  * The Nassau and the match bet are left out: they are settled by the match,
  * not a pot, and have no entrant list to write to.
  */
 export async function keepDefaultStakes(eventId: string, playerId: string, db: Db = prisma): Promise<void> {
-  const [cards, teamCards, games] = await Promise.all([
-    db.scorecard.findMany({ where: { eventId, playerId }, select: { stageId: true, strokes: true } }),
-    db.teamScorecard.findMany({ where: { eventId, playerId }, select: { stageId: true, strokes: true } }),
+  const own = { entrants: { where: { playerId }, select: { id: true } } };
+  const [played, games, contests] = await Promise.all([
+    whoPlayed(eventId, db),
     db.sideGame.findMany({
       where: { eventId, entryMode: "opt-out", kind: { notIn: ["nassau", "match"] } },
-      select: { id: true, stageId: true, entrants: { where: { playerId }, select: { id: true } } },
+      select: { id: true, stageId: true, groupKey: true, ...own },
     }),
+    db.contest.findMany({ where: { eventId, entryMode: "opt-out" }, select: { id: true, stageId: true, ...own } }),
   ]);
-  const hasHole = (s: string) => {
-    try {
-      return (JSON.parse(s) as unknown[]).some((v) => v != null);
-    } catch {
-      return false;
-    }
+  const playedIn = (stageId: string) => played.get(stageId)?.has(playerId) ?? false;
+  const unsaid = games.filter((g) => g.entrants.length === 0 && playedIn(g.stageId));
+  // Another group's pot was never offered to him, so he has no stake in it to keep.
+  const grouped = unsaid.some((g) => g.groupKey !== "");
+  const [sheets, field] = grouped
+    ? await Promise.all([
+        db.stage.findMany({ where: { eventId }, select: { id: true, teeSheet: true } }),
+        db.player.findMany({ where: { eventId, OR: [{ status: "confirmed" }, { id: playerId }] }, select: { id: true } }),
+      ])
+    : [[], []];
+  const toKeep = unsaid.filter(
+    (g) => g.groupKey === "" || potAudience(g.groupKey, sheets.find((s) => s.id === g.stageId)?.teeSheet ?? "", field.map((p) => p.id)).includes(playerId),
+  );
+  // One across the whole outing is played by anybody who played in it.
+  const inAny = [...played.values()].some((ids) => ids.has(playerId));
+  const contestsToKeep = contests.filter((c) => c.entrants.length === 0 && (c.stageId ? playedIn(c.stageId) : inAny));
+  if (toKeep.length > 0) {
+    await db.sideGameEntry.createMany({ data: toKeep.map((g) => ({ sideGameId: g.id, playerId, confirmed: true })), skipDuplicates: true });
+  }
+  if (contestsToKeep.length > 0) {
+    await db.contestEntry.createMany({ data: contestsToKeep.map((c) => ({ contestId: c.id, playerId, confirmed: true })), skipDuplicates: true });
+  }
+}
+
+/**
+ * WHO HAS PLAYED EACH ROUND: a score on their own card, on a match card or on a side's card, or a hole recorded in a
+ * match of theirs. Asked of a stake, never of a board: a match scored hole by hole holds no card at all, and the two who
+ * played it had still paid into the closest to the pin.
+ */
+export async function whoPlayed(eventId: string, db: Db = prisma): Promise<Map<string, Set<string>>> {
+  const [cards, sideCards, matchCards, matches, teams] = await Promise.all([
+    db.scorecard.findMany({ where: { eventId }, select: { stageId: true, playerId: true, strokes: true } }),
+    db.teamScorecard.findMany({ where: { eventId }, select: { stageId: true, playerId: true, strokes: true } }),
+    db.matchScorecard.findMany({ where: { eventId }, select: { slot: true, strokes: true, match: { select: { stageId: true, playerAId: true, playerBId: true } } } }),
+    db.match.findMany({ where: { eventId }, select: { stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true } }),
+    db.team.findMany({ where: { eventId }, select: { id: true, members: { select: { playerId: true } } } }),
+  ]);
+  const out = new Map<string, Set<string>>();
+  const say = (stageId: string, playerId: string | null) => {
+    if (!stageId || !playerId) return;
+    out.set(stageId, (out.get(stageId) ?? new Set()).add(playerId));
   };
-  const playedIn = new Set([...cards, ...teamCards].filter((c) => hasHole(c.strokes)).map((c) => c.stageId));
-  const toKeep = games.filter((g) => playedIn.has(g.stageId) && g.entrants.length === 0);
-  if (toKeep.length === 0) return;
-  await db.sideGameEntry.createMany({
-    data: toKeep.map((g) => ({ sideGameId: g.id, playerId, confirmed: true })),
-    skipDuplicates: true,
-  });
+  for (const c of [...cards, ...sideCards]) if (hasAStroke(c.strokes)) say(c.stageId, c.playerId);
+  for (const c of matchCards) if (hasAStroke(c.strokes)) say(c.match.stageId, c.slot === "A" ? c.match.playerAId : c.match.playerBId);
+  const members = new Map(teams.map((t) => [t.id, t.members.map((m) => m.playerId)]));
+  for (const m of matches) {
+    if (!hasAResult(m.holes)) continue;
+    for (const id of [m.playerAId, m.playerBId, ...(members.get(m.teamAId) ?? []), ...(members.get(m.teamBId) ?? [])]) say(m.stageId, id);
+  }
+  return out;
 }
 
 /**
