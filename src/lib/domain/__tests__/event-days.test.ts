@@ -41,6 +41,8 @@ describe("the two boxes", () => {
     expect(boxes(set)).toEqual(["2026-12-12", "2026-12-14"]);
     expect(boxes(pickFirst(set, "2026-12-13"))).toEqual(["2026-12-13", "2026-12-14"]);
     expect(boxes(pickFirst(set, "2026-12-20"))).toEqual(["2026-12-20", "2026-12-22"]);
+    // Pushed on by a wrong first day, then put right: the last day they set is back, not the pushed one.
+    expect(boxes(firsts(set, "2026-12-20", "2026-12-13"))).toEqual(["2026-12-13", "2026-12-14"]);
     // Emptied, it follows again.
     expect(boxes(pickFirst(pickLast(set, ""), "2026-12-20"))).toEqual(["2026-12-20", "2026-12-20"]);
   });
