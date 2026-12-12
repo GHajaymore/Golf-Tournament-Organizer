@@ -16,6 +16,7 @@ import {
 import { money as fmtMoney } from "@/lib/domain/money-format";
 import { currencyForEvent } from "@/lib/services/organization";
 import { moneyFor } from "@/lib/services/expenses";
+import { THE_POT, THE_POT_NAME } from "@/lib/domain/pot-in-hand";
 import { moneyRulesVersion } from "@/lib/domain/money-rules-version";
 import { logAudit } from "@/lib/services/action-shared";
 import { canAddExpense, resolveExpenseEntry } from "@/lib/domain/expense-entry";
@@ -553,6 +554,8 @@ export async function recordSettlement(
     where: { eventId, id: { in: [fromPlayerId, toPlayerId] } },
     select: { id: true, name: true },
   });
+  // The pot the organizer holds is the one party that is not a player: it pays its winners (`pot-in-hand.ts`).
+  if (fromPlayerId === THE_POT || toPlayerId === THE_POT) both.push({ id: THE_POT, name: THE_POT_NAME });
   if (both.length !== 2) return { ok: false, error: "Both players have to be in this tournament." };
 
   /**

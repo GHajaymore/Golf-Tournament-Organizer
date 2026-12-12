@@ -5,6 +5,7 @@ import type { MoneyView } from "@/lib/services/expenses";
 import { useMoney } from "@/components/CurrencyProvider";
 import { splitLabel } from "@/lib/domain/expense-split-label";
 import { contestsStillToSettle } from "@/lib/domain/money-layout";
+import { THE_POT } from "@/lib/domain/pot-in-hand";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
@@ -35,7 +36,7 @@ export function OrganizerLedger({ view }: { view: MoneyView }) {
     cents > 0 ? "var(--color-accent-2-200)" : cents < 0 ? "var(--color-danger)" : "var(--color-text)";
 
   const owed = view.standing.filter((s) => s.netCents > 0);
-  const owing = view.standing.filter((s) => s.netCents < 0);
+  const owing = view.standing.filter((s) => s.netCents < 0 && s.playerId !== THE_POT);
   const square = view.standing.filter((s) => s.netCents === 0);
   // What is still to move. The transfers ARE the outstanding position — a
   // settled payment has already been folded into the standing.

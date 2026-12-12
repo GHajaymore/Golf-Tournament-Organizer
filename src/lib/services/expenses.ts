@@ -20,6 +20,7 @@ import { contestIsSettled, contestState, paysWhen, roundMoneyIsFinal, type Conte
 import { sharedBallRound } from "../domain/shared-ball";
 import { roundLabel } from "../domain/round-label";
 import { potMembership, isPotEntryMode } from "../domain/pot-entry";
+import { stakesInHand, THE_POT, THE_POT_NAME } from "../domain/pot-in-hand";
 import { potAudience } from "../domain/pot-audience";
 import { contestLedger, contestNets, isContestKind, isDecided, potOf } from "../domain/contests";
 import { contestTitle } from "../domain/contest-board";
@@ -128,11 +129,13 @@ export interface SettlementRow {
 export interface MoneyView {
   /** The signed-in player, when they are in this tournament's field. */
   playerId: string;
-  /** Their one number: expenses plus side games, less anything settled. */
+  /** Their one number: expenses plus side games, plus stakes already paid in, less anything settled. */
   netCents: number;
   /** The parts of it, so the total never has to be taken on faith. */
   expensesCents: number;
   gamesCents: number;
+  /** Their stakes the organizer holds on games that are settled (`stakesInHand`). */
+  paidInCents: number;
   settledCents: number;
   expenses: ExpenseRow[];
   settlements: SettlementRow[];
@@ -611,6 +614,8 @@ async function casualRoundsOver(eventId: string): Promise<Map<string, boolean>> 
 
 interface GameNets {
   nets: Net[];
+  /** The stakes ticked as paid in on these games, and the pot that holds them (`stakesInHand`). Sums to nought. */
+  inHand: Net[];
   /**
    * The slice of `nets` that pays as each bet is decided (`SIDE_GAME_PAYS`): the
    * match and the Nassau, kept apart for a round whose pots still wait.
@@ -657,6 +662,9 @@ async function gameNets(
   // view and the outing ledger read the same arithmetic.
   const stageWhere = onlyStageId ? { stageId: onlyStageId } : {};
   const totals = new Map<string, number>();
+  const held = await prisma.event.findUnique({ where: { id: eventId }, select: { status: true, completedAt: true, shape: true } });
+  const holding = { casual: isMatch(held?.shape), corrected: !!held && !completedBefore(held, SIDE_GAME_RULES_FROM) };
+  const inHand: Net[] = [];
   /**
    * The two bets on the match, kept apart for one caller.
    *
@@ -749,6 +757,9 @@ async function gameNets(
     }
     // A pot with nobody in it has no result and no money — `result` is null
     // until somebody is entered, which is not the same as everyone at zero.
+    if (view?.result) {
+      inHand.push(...stakesInHand({ ...holding, groupKey: pot.groupKey, entryMode: "opt-in", stakeCents: view.buyInCents, ticked: view.entrantIds }));
+    }
     for (const share of view?.result?.shares ?? []) {
       add(share.playerId, share.netCents);
       if (!view) continue;
@@ -1156,19 +1167,28 @@ async function gameNets(
         for (const n of potNets) {
           add(n.playerId, n.netCents);
         }
+        inHand.push(...stakesInHand({ ...holding, groupKey: game.groupKey, entryMode: mode, stakeCents: game.buyInCents, ticked: entrantIds }));
       }
     }
   }
 
   // ── Contests ────────────────────────────────────────────────────────────
-  // Only one that is WON pays. Before it is over a name is who is leading, and one nobody won moves no money.
+  // Only one that is WON pays. Before it is over a name is who is leading, and one nobody won moves no money but the
+  // stakes the organizer holds, which go back.
   const stateOf = await contestStatesFor(eventId);
-  const contests = (
-    await prisma.contest.findMany({
-      where: { eventId, ...stageWhere },
-      include: { entrants: true },
-    })
-  ).filter((c) => stateOf({ stageId: c.stageId, winnerIds: c.entrants.filter((e) => e.won).map((e) => e.playerId) }) === "won");
+  const allContests = await prisma.contest.findMany({
+    where: { eventId, ...stageWhere },
+    include: { entrants: true },
+  });
+  const stateIs = (c: (typeof allContests)[number]) =>
+    stateOf({ stageId: c.stageId, winnerIds: c.entrants.filter((e) => e.won).map((e) => e.playerId) });
+  for (const c of allContests) {
+    if (!contestIsSettled(stateIs(c))) continue;
+    const entryMode = isPotEntryMode(c.entryMode) ? c.entryMode : "opt-in";
+    const ticked = potMembership(entryMode, fieldIds, c.entrants, stakeholderIds).entrants;
+    inHand.push(...stakesInHand({ ...holding, groupKey: "", entryMode, stakeCents: c.buyInCents, ticked }));
+  }
+  const contests = allContests.filter((c) => stateIs(c) === "won");
   const playedForContest = await playedOnceRoundIsOver(eventId, contests);
   for (const n of contestLedger(
     contests.map((c) => ({
@@ -1203,6 +1223,7 @@ async function gameNets(
 
   return {
     nets: [...totals.entries()].map(([playerId, netCents]) => ({ playerId, netCents })),
+    inHand,
     settledBets: {
       nassau: [...nassauTotals.entries()].map(([playerId, netCents]) => ({ playerId, netCents })),
       match: [...matchTotals.entries()].map(([playerId, netCents]) => ({ playerId, netCents })),
@@ -1421,8 +1442,10 @@ export async function moneyFor(
   }
   for (const [playerId, netCents] of settledTotals) settledNets.push({ playerId, netCents });
 
-  const { nets: games, lines: gameLines } = gamesResult;
-  const standingNets = combinedBalances(combinedBalances(expenseNets, games), settledNets);
+  const { nets: games, lines: gameLines, inHand } = gamesResult;
+  // A stake ticked as paid in has been handed over, so it counts as a payment: to the pot, which pays the winners.
+  if (inHand.length > 0) nameOf.set(THE_POT, THE_POT_NAME);
+  const standingNets = combinedBalances(combinedBalances(combinedBalances(expenseNets, games), inHand), settledNets);
   const position = me
     ? positionFor(me.id, expenseNets, games)
     : { playerId: "", expensesCents: 0, gamesCents: 0, netCents: 0 };
@@ -1517,6 +1540,7 @@ export async function moneyFor(
     netCents: me ? standingNets.find((n) => n.playerId === me.id)?.netCents ?? 0 : 0,
     expensesCents: position.expensesCents,
     gamesCents: position.gamesCents,
+    paidInCents: me ? inHand.filter((n) => n.playerId === me.id).reduce((sum, n) => sum + n.netCents, 0) : 0,
     settledCents: me ? settledTotals.get(me.id) ?? 0 : 0,
     expenses,
     settlements: settlements.map((s) => ({

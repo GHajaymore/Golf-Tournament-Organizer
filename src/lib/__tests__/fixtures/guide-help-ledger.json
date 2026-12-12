@@ -361,7 +361,7 @@
 {"k":"guide:money:steps:if nobody may take home two placing prizes,","t":"if nobody may take home two placing prizes, tick one prize per player above the list. the lines are then shown","w":137},
 {"k":"guide:money:h:skins","t":"skins","w":1},
 {"k":"guide:money:steps:set the buy-in and holes (full round, front","t":"set the buy-in and holes (full round, front or back nine), then save.","w":13},
-{"k":"guide:money:steps:mark who has paid in (change, then save","t":"mark who has paid in (change, then save who paid in, or everyone with a card). players who tapped “i'm in” app","w":37},
+{"k":"guide:money:steps:mark who has paid in (change, then save","t":"mark who has paid in (change, then save who paid in, or everyone with a card). players who tapped “i'm in” app","w":68},
 {"k":"guide:money:steps:the pot shows its arithmetic and says provisional","t":"the pot shows its arithmetic and says provisional until every hole is in, or until you close the round. settli","w":93},
 {"k":"guide:money:h:side games and group games","t":"side games and group games","w":5},
 {"k":"guide:money:list:settled by the scores: low gross, low net,","t":"settled by the scores: low gross, low net, birdies, eagles, the match and nassau — set a stake per player. the","w":56},
@@ -1250,5 +1250,6 @@
 {"k":"guide:special:steps:a cup cut short by weather or light:","t":"a cup cut short by weather or light: press make results final. if a session is never played, making results fi","w":128},
 {"k":"help:board:a cup cut short is decided","t":"a cup cut short is decided on the points played.","w":10},
 {"k":"guide:money:list:a conceded match pays as a won one.","t":"a conceded match pays as a won one. under a nassau the side that conceded also loses every leg not yet decided","w":71},
-{"k":"help:money:you conceded? you lose the match,","t":"you conceded? you lose the match, and any nassau nine not yet decided.","w":13}
+{"k":"help:money:you conceded? you lose the match,","t":"you conceded? you lose the match, and any nassau nine not yet decided.","w":13},
+{"k":"help:board:paid your stake in? the organizer","t":"paid your stake in? the organizer pays the winners.","w":9}
 ]

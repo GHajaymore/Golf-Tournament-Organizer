@@ -21,6 +21,10 @@ import {
 } from "../domain/skins-pot";
 import { parseTeeSheet } from "../domain/tee-sheet";
 import { roundStrokes } from "./round-cards";
+import { combinedBalances } from "../domain/expenses";
+import { stakesInHand, THE_POT, THE_POT_NAME } from "../domain/pot-in-hand";
+import { completedBefore, SIDE_GAME_RULES_FROM } from "../domain/rule-dates";
+import { isMatch } from "../tournament-shape";
 import { anyNotStarted, roundFieldFor } from "./round-field";
 import { loadEventState } from "./tournament";
 import { pickedUpHoles, pointsTableOf } from "../domain/card-points";
@@ -329,7 +333,7 @@ export async function skinsPotFor(
   // must not be added together anywhere: one is money and one is an intention.
   const entrantIds = (pot?.entrants ?? []).filter((e) => e.confirmed).map((e) => e.playerId);
   const pendingIds = (pot?.entrants ?? []).filter((e) => !e.confirmed).map((e) => e.playerId);
-  const nameById = Object.fromEntries(players.map((p) => [p.id, p.name]));
+  const nameById = { [THE_POT]: THE_POT_NAME, ...Object.fromEntries(players.map((p) => [p.id, p.name])) };
 
   /**
    * Whose money is in. Someone can play the round and stay out of the pot,
@@ -630,7 +634,7 @@ export async function skinsPotFor(
     // (the bug the provisional flag was added for). The "Settling up" block gates
     // on transfers.length, so an empty list hides it while the provisional
     // warning and the running winners table stay.
-    transfers: result && !result.provisional ? settle(result.shares.map((s) => ({ playerId: s.playerId, netCents: s.netCents }))) : [],
+    transfers: result && !result.provisional ? settle(combinedBalances(result.shares, stakesInHand({ groupKey, entryMode: "opt-in", casual: isMatch(event.shape), corrected: !completedBefore(event, SIDE_GAME_RULES_FROM), stakeCents: pot?.buyInCents ?? 0, ticked: entrantIds }))) : [],
     nameById,
     holes: outcome.holes.map((h) => ({
       hole: h.hole + from,

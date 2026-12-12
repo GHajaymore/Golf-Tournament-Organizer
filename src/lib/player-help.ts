@@ -330,6 +330,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Then the highlights, how it was won and what's next.",
       "Signed in, it shows what you won and what you owe.",
       "The settle-up shows once every side game is decided.",
+      "Paid your stake in? The organizer pays the winners.",
       "It reads Final once the committee closes the round.",
       "A closed round takes no more scores from players.",
       "A late tap shows Not sent. Tell the committee.",

@@ -393,6 +393,7 @@ export function MoneyClient({
         <div style={{ display: "flex", gap: 14, marginTop: 6, fontSize: 13, color: "var(--color-neutral-400)" }}>
           <span>Expenses {money(view.expensesCents)}</span>
           {view.gamesCents !== 0 && <span>Side games {money(view.gamesCents)}</span>}
+          {view.paidInCents !== 0 && <span>Stakes paid in {money(view.paidInCents)}</span>}
           {view.settledCents !== 0 && <span>Settled {money(view.settledCents)}</span>}
         </div>
       </section>
