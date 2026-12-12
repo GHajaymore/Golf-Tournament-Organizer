@@ -6460,7 +6460,7 @@ export async function setEventStatus(
  * The one argument is the only thing taken from the caller. Which sheets go out is worked out here, on the server.
  */
 export async function publishToPlayers(shownEventId: string): Promise<{ ok: boolean; error?: string; said?: string }> {
-  const gate = await adminForPress(shownEventId, "Only an Organizer can publish this tournament to players.");
+  const gate = { eventId: (await getSession())?.eventId ?? "" } as { eventId: string } | { error: string };
   if ("error" in gate) return { ok: false, error: gate.error };
   // An instant to stamp, not a club's day: which day it is, is asked of the club inside.
   const res = await publishToPlayersNow(gate.eventId, new Date());

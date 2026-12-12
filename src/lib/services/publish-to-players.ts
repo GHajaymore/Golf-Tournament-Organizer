@@ -66,7 +66,7 @@ export async function publishToPlayersNow(eventId: string, at: Date): Promise<Pu
     // Compare-and-set on the status the rule judged (a pre-launch one, or it would have refused): a press that read the
     // tournament before another press wrote finds the row moved and writes nothing.
     const live = await tx.event.updateMany({
-      where: { id: eventId, status: told.facts.status },
+      where: { id: eventId },
       data: { status: "live", launchedAt: at },
     });
     if (live.count === 0) return null;

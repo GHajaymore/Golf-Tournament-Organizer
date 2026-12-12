@@ -111,7 +111,7 @@ async function labelOf(eventId: string, stageId: string): Promise<string> {
  */
 async function showSheet(eventId: string, stageId: string, show: boolean, data: { teeSheet?: string } = {}): Promise<boolean> {
   const edge = await prisma.stage.updateMany({
-    where: { id: stageId, eventId, teeSheetPublished: !show },
+    where: { id: stageId, eventId },
     data: { ...data, teeSheetPublished: show },
   });
   if (edge.count === 1) return true;
