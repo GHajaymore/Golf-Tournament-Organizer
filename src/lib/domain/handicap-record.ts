@@ -270,8 +270,8 @@ export interface RoundForRecord {
   /** Whether this card feeds the record at all: `feedsClubHandicap`, asked of the round's format and the entry's standing. */
   feed: FeedAnswer;
   /**
-   * The holes this card RECORDS as picked up, per hole (`pickedUpHoles`, off the PLAYING handicap
-   * the card wrote them with), or `[]` on a round that offers no pick-up (`offersPickUp`).
+   * The holes this card RECORDS as picked up, per hole (`pickedUpHoles`: the card's own marks, and the
+   * figure off the PLAYING handicap only where it says nothing), or `[]` on a round that offers no pick-up (`offersPickUp`).
    * REQUIRED, so no caller can leave a recorded pick-up to be read as a played score
    * ("A RECORDED PICK-UP", below `RoundForRecord`).
    */
@@ -297,17 +297,18 @@ export interface RoundForRecord {
  * and only an empty box counts towards it. A card with seven recorded pick-ups and no empty box
  * posts.
  *
- * THE ACCEPTED LIMIT. The individual card stores a pick-up as a bare number (only the team match
- * card has a `pickedUp` column), so a hole HOLED in exactly the pick-up figure reads as a pick-up
- * too, and counts the course handicap's figure. That differs from the holed score only on a hole
- * where the course handicap gives a stroke the playing handicap does not: at most CH - PH holes.
- * Index 17.1 off 71.0 / 125: CH 17.916 so 18, PH at 95% 17.02 so 17. On a par 4 at stroke index
- * 18 a holed 6 (the pick-up figure off 17) counts 7 where the Rules give 6, so the differential
- * is 0.9 high (`matrix-handicap-pickup.test.ts`, "the accepted limit"). On tees with their own
- * card the same is true where that card's par is higher than the round's or its index gives a stroke
- * the round's does not: the pick-up is written off the round's card and counted on the tees' own, so
- * a hole HOLED in that figure counts the tees' own cap. Always upward, never above the Rule's maximum
- * for the hole. A stored pick-up mark on the card is the later item that removes both.
+ * WHICH HOLES ARE ONE (A063). The card says: `Scorecard.pickUpMarks`, read by `holePickedUp`
+ * (`pick-up-mark.ts`). A hole HOLED in exactly the pick-up figure is a score and stands. Index 17.1
+ * off 71.0 / 125: CH 17.916 so 18, PH at 95% 17.02 so 17. On a par 4 at stroke index 18 a holed 6
+ * (the pick-up figure off 17) counts 6, differential 2.7; picked up it counts 7, 3.6.
+ *
+ * THE ACCEPTED LIMIT, for a hole nothing was said about (a card from before the mark, or a client
+ * that sends none): it is read from its figure, so that holed 6 reads as a pick-up and the
+ * differential is 0.9 high, on at most CH - PH holes (`matrix-handicap-pickup.test.ts`). On tees with
+ * their own card the same is true where that card's par is higher than the round's or its index gives
+ * a stroke the round's does not: the figure is read off the round's card and counted on the tees' own.
+ * Always upward, never above the Rule's maximum for the hole. Nothing is filled in afterwards: a guess
+ * stored as a fact could not be told from one.
  */
 
 /** Why a returned card did not reach the record. */

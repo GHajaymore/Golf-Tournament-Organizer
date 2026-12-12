@@ -172,7 +172,7 @@ describe("case A, worked by hand: a nine-hole card under an eighteen-hole round,
 
   it("a 7 on hole 12 is not a Stableford pick-up: there is no par + 2 + strokes to be at", () => {
     // With the old par 4 and index 18 put in, 4 + 2 + 1 = 7 read as picked up.
-    expect(pickedUpHoles(strokes, PARS9, SI9, 20, 18)[11]).toBe(false);
+    expect(pickedUpHoles(strokes, PARS9, SI9, 20, 18, [])[11]).toBe(false);
   });
 
   it("no Adjusted Gross Score and no differential: the record counts it out as no card", () => {
@@ -278,7 +278,7 @@ describe("matrix cell: a card short of a par or an index scores nothing there, a
             }
           }
 
-          const picked = pickedUpHoles(gross, c.pars, c.strokeIndex, ph, holes);
+          const picked = pickedUpHoles(gross, c.pars, c.strokeIndex, ph, holes, []);
           gross.forEach((_, i) => {
             if (!c.parOn[i] || !c.siOn[i]) expect(picked[i], `${c.name} off ${ph} hole ${i + 1}`).toBe(false);
           });

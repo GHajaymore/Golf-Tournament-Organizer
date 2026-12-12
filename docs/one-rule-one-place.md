@@ -280,6 +280,13 @@ handicap readers became one (counted off the diff, not the inventory). The four
   (Rule 3.1b), the round's where the set has none. It composes `teeCard` (the par rule), `dealtIndex` (whose index)
   and `applyNine`, and works nothing out itself. Asked once, in `memberHandicapRecord`, the one reader of the cap;
   a competition is scored on `roundCard` and does not ask it.
+- **Whether a hole was picked up** (A063, 11 Dec 2026): `holePickedUp` in
+  `domain/pick-up-mark.ts`, every argument required: the scorer's mark decides, and the
+  figure only where nothing was said. `pickedUpHoles` asks it for skins, the report and
+  the club handicap record; `marksAfterWrite` is the one answer to what a write does to
+  the marks (the card writer and the import). Until then six readers compared a hole with
+  the pick-up figure. `a-pick-up-is-read-from-its-mark.test.ts` refuses another, with a
+  control; the three phone cards are listed there by name until slice 2 moves them.
 - **What a figure says about itself** (step 9, 2026-10-24): `lib/domain/figure-working.ts`
   words every "why" a screen opens — a stroke dot (`strokesOnHole`, which the
   player's card now allocates its dots WITH, so it left the `holeStrokesReceived`

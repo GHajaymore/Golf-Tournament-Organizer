@@ -97,6 +97,7 @@ import { reviewCards, isCardLocked, isPartnerCardSigned, filledHoles, LOCKED_CAR
 import { cleanHoleResults, cleanStartingCards, cleanStrokes, isStroke, strokeFault } from "@/lib/domain/score-payload";
 import { cardRevision, overwritesUnseenFromAll, unanchoredMatchSave, MATCH_CHANGED_ELSEWHERE, MAX_STARTING_CARDS, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
+import { marksAfterWrite, pickUpMarksColumn, storedPickUpMarks } from "@/lib/domain/pick-up-mark";
 import { writeScorecard, certifyCard, assertSignsCards, assertRoundOpen, roundClosedRefusal, storedCard, type SaveCardResult } from "@/lib/services/scorecard-write";
 import { flightLabel } from "@/lib/domain/flight-label";
 import {
@@ -4026,6 +4027,16 @@ export async function saveCustomCourse(
  */
 export type { SaveCardResult };
 
+/**
+ * What a screen says of the holes on the stroke card it saves (`domain/pick-up-mark.ts`). Not exported as a value:
+ * every field is a payload, validated where the card is written.
+ *
+ *   pickUps      per hole: true picked up, false holed out, null not said.
+ *   readPickUps  the marks that went with the card it read.
+ *   typed        its numbers were typed off a card, so each one it changes is a score somebody holed.
+ */
+export type CardSays = { pickUps?: (boolean | null)[]; readPickUps?: (boolean | null)[]; typed?: boolean };
+
 export async function saveScorecard(
   stageId: string,
   playerId: string,
@@ -4043,6 +4054,7 @@ export async function saveScorecard(
    * `writeWhatChanged`. Omitted writes the whole card, as every caller did.
    */
   readCard?: (number | null)[],
+  says?: CardSays,
 ): Promise<SaveCardResult> {
   const { eventId, session, settings } = await requireScoreEntryForStage(stageId);
   // Both ids, not just the player's. The upsert below is keyed on
@@ -4097,6 +4109,9 @@ export async function saveScorecard(
     role: session.role,
     expectedRevision,
     ...(readCard !== undefined ? { readCard } : {}),
+    pickUps: says?.pickUps,
+    readPickUps: says?.readPickUps,
+    ...(says?.typed === true ? { figuresAre: "holed" as const } : {}),
   });
   if (result.ok && correcting) {
     const [before, stage] = correcting;
@@ -4141,7 +4156,7 @@ const MAX_CARDS_IN_ONE_SAVE = 24;
  */
 export async function saveScorecards(
   stageId: string,
-  cards: Array<{ playerId: string; strokes: (number | null)[]; read?: (number | null)[] }>,
+  cards: Array<{ playerId: string; strokes: (number | null)[]; read?: (number | null)[] } & CardSays>,
 ): Promise<Array<{ playerId: string; ok: boolean; error?: string; stored?: (number | null)[]; theirs?: (number | null)[] }>> {
   const { eventId } = await requireScoreEntryForStage(stageId);
   await assertEventStage(eventId, stageId);
@@ -4162,6 +4177,7 @@ export async function saveScorecards(
         undefined,
         // What the screen read, when it says: only what it changed is written.
         card?.read === undefined ? undefined : Array.isArray(card.read) ? card.read : [],
+        { pickUps: card?.pickUps, readPickUps: card?.readPickUps, typed: card?.typed },
       );
       out.push(
         r.ok
@@ -7823,14 +7839,31 @@ export async function importScores(
       const cardOf = row.playerId;
       // What the row holds now, read inside the write's transaction (Best Ball only): a file imported twice starts no side.
       const was = async (db: ScoreDb) => cardOfRow(await db.scorecard.findUnique({ where: { stageId_playerId: { stageId, playerId: cardOf } }, select: { strokes: true } }));
-      await scoreWrite(eventId, stage, { teamId: null, playerIds: [cardOf], card: strokes, before: was }, async (db) => ({
-        landed: true,
-        result: await db.scorecard.upsert({
-          where: { stageId_playerId: { stageId, playerId: cardOf } },
-          update: { strokes: json, ...(status ? { status, ...returnedBy } : {}) },
-          create: { eventId, stageId, playerId: cardOf, strokes: json, ...(status ? { status, ...returnedBy } : {}) },
-        }),
-      }));
+      await scoreWrite(eventId, stage, { teamId: null, playerIds: [cardOf], card: strokes, before: was }, async (db) => {
+        /**
+         * A NUMBER IN A FILE IS A HOLED SCORE (Golf Pro, 11 Dec 2026), said of each hole whose figure this file
+         * changes. A hole it leaves as it was keeps its own mark, so a file imported again does not turn a pick-up
+         * somebody pressed into a score. Read on the write's own `db`, just before it, so a pick-up pressed since
+         * the file was opened is seen.
+         */
+        const row = await db.scorecard.findUnique({ where: { stageId_playerId: { stageId, playerId: cardOf } }, select: { strokes: true, pickUpMarks: true } });
+        const pickUpMarks = pickUpMarksColumn(
+          marksAfterWrite({
+            storedStrokes: cardOfRow(row) ?? [],
+            storedMarks: storedPickUpMarks(row?.pickUpMarks, strokes.length),
+            written: strokes,
+            said: { kind: "holed" },
+          }),
+        );
+        return {
+          landed: true,
+          result: await db.scorecard.upsert({
+            where: { stageId_playerId: { stageId, playerId: cardOf } },
+            update: { strokes: json, pickUpMarks, ...(status ? { status, ...returnedBy } : {}) },
+            create: { eventId, stageId, playerId: cardOf, strokes: json, pickUpMarks, ...(status ? { status, ...returnedBy } : {}) },
+          }),
+        };
+      });
       if (isReturnedCard(strokes)) returned = true;
       written += 1;
       continue;

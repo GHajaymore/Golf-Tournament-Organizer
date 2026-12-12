@@ -5252,7 +5252,7 @@ describe("matrix: skins with a pick-up", () => {
   it("a Stableford pick-up is no score: it neither beats a worse score nor halves a skin", () => {
     // Par 4, playing handicap 0: net double bogey is 6. B picked up (6), A holed out in 7.
     const pars = [4];
-    const up = (s: number | null) => pickedUpHoles([s], pars, [1], 0, 1)[0];
+    const up = (s: number | null) => pickedUpHoles([s], pars, [1], 0, 1, [null])[0];
     expect(up(6)).toBe(true);
     expect(up(7)).toBe(false);
     const asPlayed = (s: number | null) => (up(s) ? null : s);
@@ -5271,6 +5271,29 @@ describe("matrix: skins with a pick-up", () => {
     );
     expect(skinsOf(left, "B")).toBe(1);
   });
+
+  // A063. One par 4, playing handicap 0, gross, round closed; the three cards read 6, 6, 7. The pick-up figure is 6.
+  // The skin goes to the low score among the players who HOLE OUT, so which 6 was holed decides it. Every way the
+  // two 6s can be said, worked by hand (H holed, P picked up, - nothing said, which reads from the figure as P):
+  //   A H, B H: 6 and 6 halve, it carries.    A H, B P or -: A's 6 is alone and lowest, A wins.
+  //   A P or -, B H: B wins.                  neither holed: C's 7 is the only score, C wins.
+  const SAID = { H: false, P: true, "-": null } as const;
+  type Word = keyof typeof SAID;
+  const byHand = (a: Word, b: Word): string | null => (a === "H" && b === "H" ? null : a === "H" ? "A" : b === "H" ? "B" : "C");
+  for (const a of ["H", "P", "-"] as const) {
+    for (const b of ["H", "P", "-"] as const) {
+      it(`two 6s and a 7 with A ${a} and B ${b}: the skin goes to ${byHand(a, b) ?? "nobody, it carries"}`, () => {
+        const card = (playerId: string, figure: number, word: Word) => {
+          const picked = pickedUpHoles([figure], [4], [1], 0, 1, [SAID[word]])[0];
+          return { playerId, strokes: [picked ? null : figure], courseHandicap: 0 };
+        };
+        const o = playSkins([card("A", 6, a), card("B", 6, b), card("C", 7, "H")], 1, { net: false, settled: true });
+        expect(o.holes).toHaveLength(1);
+        expect(o.holes[0].playerId).toBe(byHand(a, b));
+        expect(o.holes[0].carried).toBe(byHand(a, b) === null);
+      });
+    }
+  }
 });
 
 /**

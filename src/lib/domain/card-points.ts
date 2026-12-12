@@ -2,6 +2,7 @@ import { stablefordPointsForHole, modifiedStablefordForHole, allocationHoles, ho
 import { holeOnCard, strokesOnCardHole } from "./hole-on-card";
 import { netDoubleBogey } from "./handicap-record";
 import { isStablefordRound } from "./week-basis";
+import { pickUpsOf, type PickUpMark } from "./pick-up-mark";
 import { boardKind } from "../formats";
 
 /** Which Stableford table a round is scored on, or none. */
@@ -86,11 +87,10 @@ export function cardPoints(
  * hole played and so never one of the empty boxes a card may hold
  * (`adjustedGrossScore`'s `pickedUp`). The points are zero either way.
  *
- * The card stores a pick-up as a bare number, so a hole HOLED in exactly that
- * figure is read as a pick-up too: on at most CH - PH holes it counts a stroke
- * more than was holed (index 17.1 at 95%: a holed 6 on a par 4 at stroke index
- * 18 counts 7, the differential 0.9 high). The accepted limit until the card
- * stores a pick-up mark; see "A RECORDED PICK-UP" in `handicap-record.ts`.
+ * The figure alone cannot say whether the hole was picked up or HOLED in that
+ * figure, so the card stores a mark beside it (A063, `pick-up-mark.ts`) and
+ * the mark decides. Only a hole nothing was said about is still read from the
+ * figure; see "A RECORDED PICK-UP" in `handicap-record.ts`.
  */
 export function stablefordPickUp(par: number, strokesReceived: number): number {
   return netDoubleBogey(par, strokesReceived);
@@ -108,15 +108,16 @@ export function offersPickUp(scoringBasis: string | null | undefined, format: st
 }
 
 /**
- * Which holes of a STANDARD Stableford card were picked up — a hole AT the
- * pick-up figure, off the strokes this player receives there, exactly as the
- * card itself reads it back (`PlayerCard`, "a hole already at that figure
- * reads as picked up"). For the server's readers, which hold the playing
- * handicap and the stroke index rather than the card's own shots.
+ * Which holes of a STANDARD Stableford card were picked up, for the server's
+ * readers, which hold the playing handicap and the stroke index rather than
+ * the card's own shots. `holePickedUp` decides: what the scorer said
+ * (`marks`, from `storedPickUpMarks`; REQUIRED, all null for a card that
+ * carries none), and only where nothing was said a hole AT the pick-up figure
+ * off the strokes this player receives there.
  *
- * A hole the card has no par or no index for is never "picked up" (P44-B1):
- * the pick-up figure is par + 2 + the strokes received there, and with either
- * missing there is no such figure. It used to be worked off an invented par 4
+ * A hole the card has no par or no index for is never read as "picked up" from
+ * its figure (P44-B1): the pick-up figure is par + 2 + the strokes received
+ * there, and with either missing there is no such figure. It used to be worked off an invented par 4
  * and index 18, so a 6 on a hole with no par read as a pick-up on the report.
  */
 export function pickedUpHoles(
@@ -125,12 +126,13 @@ export function pickedUpHoles(
   strokeIndex: readonly number[],
   playingHandicap: number,
   holes: number,
+  marks: readonly PickUpMark[],
 ): boolean[] {
   const alloc = allocationHoles(holes);
-  return strokes.map((v, i) => {
-    if (v == null) return false;
+  const pickUpFigureAt = (i: number): number | null => {
     const hole = holeOnCard({ pars, strokeIndex }, i, holes);
-    if (hole.par === null || hole.strokeIndex === null) return false;
-    return v === stablefordPickUp(hole.par, holeStrokesReceived(playingHandicap, hole.strokeIndex, alloc));
-  });
+    if (hole.par === null || hole.strokeIndex === null) return null;
+    return stablefordPickUp(hole.par, holeStrokesReceived(playingHandicap, hole.strokeIndex, alloc));
+  };
+  return pickUpsOf(strokes, marks, pickUpFigureAt, true).pickedUp;
 }

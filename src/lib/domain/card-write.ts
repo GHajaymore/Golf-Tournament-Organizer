@@ -25,25 +25,26 @@ import { holeNumber } from "@/lib/domain/hole-number";
  * Pure and given the three cards, so it is the same answer wherever it is asked
  * and the audit test can work it by hand.
  */
-export type CardCell = number | null;
+export type CardCell = number | "P" | null;
 
 export type HoleConflict = { index: number; read: CardCell; theirs: CardCell; mine: CardCell };
 
-export type CardWrite =
-  | { ok: true; card: CardCell[]; wrote: number[] }
+/** `C` is what the caller's cells can be: plain strokes, or strokes and "P" (a hole said to be picked up, `cardCells`). */
+export type CardWrite<C extends CardCell = number | null> =
+  | { ok: true; card: (C | null)[]; wrote: number[] }
   | { ok: false; conflicts: HoleConflict[] };
 
-export function writeWhatChanged(input: {
+export function writeWhatChanged<C extends CardCell = number | null>(input: {
   /** The card the screen read before the person changed anything. */
-  read: readonly CardCell[];
+  read: readonly C[];
   /** The card the screen now holds. */
-  sent: readonly CardCell[];
+  sent: readonly C[];
   /** The card the database holds right now. */
-  stored: readonly CardCell[];
-}): CardWrite {
+  stored: readonly C[];
+}): CardWrite<C> {
   const size = Math.max(input.read.length, input.sent.length, input.stored.length);
-  const at = (c: readonly CardCell[], i: number): CardCell => c[i] ?? null;
-  const card: CardCell[] = Array.from({ length: size }, (_, i) => at(input.stored, i));
+  const at = (c: readonly C[], i: number): C | null => c[i] ?? null;
+  const card: (C | null)[] = Array.from({ length: size }, (_, i) => at(input.stored, i));
   const wrote: number[] = [];
   const conflicts: HoleConflict[] = [];
   for (let i = 0; i < size; i += 1) {
@@ -62,10 +63,11 @@ export function writeWhatChanged(input: {
   return conflicts.length ? { ok: false, conflicts } : { ok: true, card, wrote };
 }
 
-/** What a refusal says, in words, naming each hole and both numbers. `firstHole` is 10 on a back nine. */
+/** What a refusal says, in words, naming each hole and both numbers (or "picked up"). `firstHole` is 10 on a back nine. */
 export function cardConflictWords(conflicts: readonly HoleConflict[], firstHole = 1): string {
+  const said = (cell: CardCell) => (cell === "P" ? "picked up" : (cell ?? "blank"));
   const part = (c: HoleConflict) =>
-    `hole ${holeNumber(c.index, firstHole)} is now ${c.theirs ?? "blank"}, you have ${c.mine ?? "blank"}`;
+    `hole ${holeNumber(c.index, firstHole)} is now ${said(c.theirs)}, you have ${said(c.mine)}`;
   return `This card was changed elsewhere since you opened it (${conflicts.map(part).join("; ")}). Nothing was overwritten.`;
 }
 
@@ -75,10 +77,10 @@ export function cardConflictWords(conflicts: readonly HoleConflict[], firstHole 
  * a hole they have typed since keeps what they typed, and goes with the next save.
  */
 export function adoptStored(
-  current: readonly CardCell[],
-  sent: readonly CardCell[],
-  stored: readonly CardCell[],
-): CardCell[] {
+  current: readonly (number | null)[],
+  sent: readonly (number | null)[],
+  stored: readonly (number | null)[],
+): (number | null)[] {
   const size = Math.max(current.length, stored.length);
   return Array.from({ length: size }, (_, i) =>
     (current[i] ?? null) === (sent[i] ?? null) ? (stored[i] ?? null) : (current[i] ?? null),

@@ -164,12 +164,12 @@ describe("a Stableford pick-up: READ off the card it was written on, COUNTED on 
     // Rule 6.2a: 95% of the unrounded 16.821 is 15.980, so 16 (Rule 6.1 gave 17). The competition is scored on the
     // ROUND's card, so the pick-up is written 4 + 2 + 1 = 7. Rule 3.1b: 5 + 2 + 1 = 8 on hers, off 17. Adjusted 75, 2.4.
     const written = cardWith(RED, 4, 7);
-    const asWritten = pickedUpHoles(written, PARS, SI, 16, 18);
+    const asWritten = pickedUpHoles(written, PARS, SI, 16, 18, []);
     expect(asWritten.map((v, i) => (v ? i + 1 : 0)).filter(Boolean), "only hole 4 is a pick-up").toEqual([4]);
     const r = handicapRecordFrom([roundOn(RED, 17, written, { feed: STABLEFORD, pickedUp: asWritten })]);
     expect(r.differentials).toEqual([2.4]);
     // Looked for on her own card it is not found (her figure there is 8), and the 7 is taken at face value.
-    expect(pickedUpHoles(written, parsOf(RED), SI, 16, 18).some(Boolean)).toBe(false);
+    expect(pickedUpHoles(written, parsOf(RED), SI, 16, 18, []).some(Boolean)).toBe(false);
   });
 
   it("a blank on that card counts the same 8", () => {

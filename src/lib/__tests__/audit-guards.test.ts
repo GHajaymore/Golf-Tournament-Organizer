@@ -1844,7 +1844,9 @@ describe("the pending-card queue never clears a card it did not send", () => {
     // Off the row the upsert returned. Re-applying `statusAfterEdit` here
     // would be a third copy of the rule whose second copy is the bug.
     // And the card as that same row holds it (`stored`, the honest card's read-back), never `clean`.
-    expect(writer).toMatch(/return \{ ok: true, revision: cardRevision\(clean\), status: saved\.status, stored: storedCard\(saved\.strokes, roundHoles\) \}/);
+    // Its marks too (A063): what was said of each hole, off the same row.
+    expect(writer).toMatch(/return \{\s*ok: true,\s*revision,\s*status: saved\.status,\s*stored: storedCard\(saved\.strokes, roundHoles\),\s*storedPickUps: storedPickUpMarks\(saved\.pickUpMarks, roundHoles\),?\s*\}/);
+    expect(writer).toMatch(/const revision = cardRevision\(cardCells\(clean, cleanMarks\)\);/);
     // `saved` IS that row: the upsert's own answer, handed back through the one wrap of a card write (A062).
     expect(writer).toMatch(/const saved = await scoreWrite\([^;]*?result: await db\.scorecard\.upsert\(/);
     // And the action still hands that answer straight back, rather than

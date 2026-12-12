@@ -25,6 +25,7 @@ import { boardKind } from "../formats";
 import { oneCardPerSide } from "../domain/team-entry";
 import { isStablefordRound } from "../domain/week-basis";
 import { pickedUpHoles } from "../domain/card-points";
+import { storedPickUpMarks } from "../domain/pick-up-mark";
 
 /**
  * A week's skins pot, resolved into money.
@@ -291,6 +292,7 @@ export async function skinsPotFor(
     }
   };
   const strokesBy = new Map(cards.map((c) => [c.playerId, parse(c.strokes)]));
+  const marksBy = new Map(cards.map((c) => [c.playerId, c.pickUpMarks]));
 
   const returned = (id: string) => (strokesBy.get(id) ?? []).some((s) => s != null);
 
@@ -514,31 +516,19 @@ export async function skinsPotFor(
    * recorded as net double bogey (`stablefordPickUp`) so the card is complete,
    * but that is a handicap figure and not a score played: left in, it halved
    * a skin with somebody who really holed out at it and beat a worse score.
-   * Read back the way the card reads it (`pickedUpHoles`), over the whole
-   * round before the pot's holes are cut out.
+   * And a hole HOLED in that same figure is a score and can win (A063): what the
+   * scorer said decides, and only a hole nothing was said about is read from its
+   * figure (`pickedUpHoles`). Over the whole round, before the pot's holes are
+   * cut out.
    */
   const stablefordRound =
     isStablefordRound(stage.scoringBasis, stage.format) && boardKind(stage.format) !== "modified-stableford";
   const cardFor = (p: (typeof inPot)[number]): (number | null)[] => {
     const full = strokesBy.get(p.id) ?? [];
     if (!stablefordRound) return full.slice(from, to);
-    const up = pickedUpHoles(full, roundCard.pars, roundStrokeIndex, playingOff(p), roundHoles);
+    const up = pickedUpHoles(full, roundCard.pars, roundStrokeIndex, playingOff(p), roundHoles, storedPickUpMarks(marksBy.get(p.id), roundHoles));
     return full.map((s, i) => (up[i] ? null : s)).slice(from, to);
   };
-
-  const outcome = playSkins(
-    inPot.map((p) => ({
-      playerId: p.id,
-      strokes: cardFor(p),
-      // Falls back to the Index only when the course has no tees on file at
-      // all, which is the old behaviour and the best available guess.
-      // Steps 2 and 3, and the strokes for tees of a higher par (Rule 6.2b):
-      // a skin is won on net strokes.
-      courseHandicap: strokesForPot(playingOff(p)),
-    })),
-    holeCount,
-    { net, strokeIndex, settled: roundClosed },
-  );
 
   /**
    * Holes at least one entrant has still to return — `holesUnplayedIn`, which
@@ -572,10 +562,11 @@ export async function skinsPotFor(
    * the committee closing the round — or the tournament — releases it, which
    * is the answer for a no-show.
    */
+  const somebodyNotStarted = inPot.some(
+    (p) => p.status === "confirmed" && !(strokesBy.get(p.id) ?? []).slice(from, to).some((s) => s != null),
+  );
   const waitingToStart =
-    !oneCardPerSide(stage.format, stage.scoreInput, stage.scoringBasis) &&
-    !roundClosed &&
-    inPot.some((p) => p.status === "confirmed" && !(strokesBy.get(p.id) ?? []).slice(from, to).some((s) => s != null));
+    !oneCardPerSide(stage.format, stage.scoreInput, stage.scoringBasis) && !roundClosed && somebodyNotStarted;
   // A closed round has no hole still to come: a blank is a pick-up, so the pot settles.
   const unplayed = roundClosed
     ? 0
@@ -585,6 +576,28 @@ export async function skinsPotFor(
           inPot.map((p) => (strokesBy.get(p.id) ?? []).slice(from, to)),
           holeCount,
         );
+
+  /**
+   * EVERY HOLE IS ANSWERED (11 Dec 2026): the round is closed, or every entrant has recorded every hole. A recorded
+   * pick-up is an answer, so a hole it leaves one finisher on is won and one it leaves nobody on carries, NOW and not
+   * at the close: a pot that reads final must already be the pot the close pays. A partner with no card of his own has
+   * answered nothing. `matrix-skins-final-is-the-close.test.ts`.
+   */
+  const everyHoleAnswered = roundClosed || (unplayed === 0 && !somebodyNotStarted);
+
+  const outcome = playSkins(
+    inPot.map((p) => ({
+      playerId: p.id,
+      strokes: cardFor(p),
+      // Falls back to the Index only when the course has no tees on file at
+      // all, which is the old behaviour and the best available guess.
+      // Steps 2 and 3, and the strokes for tees of a higher par (Rule 6.2b):
+      // a skin is won on net strokes.
+      courseHandicap: strokesForPot(playingOff(p)),
+    })),
+    holeCount,
+    { net, strokeIndex, settled: everyHoleAnswered },
+  );
 
   const result =
     inPot.length > 0

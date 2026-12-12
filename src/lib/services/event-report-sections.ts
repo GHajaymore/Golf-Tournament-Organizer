@@ -18,6 +18,7 @@ import { DERIVED_LABEL, isDerivedKind } from "../domain/derived-games";
 import { roundLabel } from "../domain/round-label";
 import { holesPlayed } from "../domain/handicap";
 import { pickedUpHoles } from "../domain/card-points";
+import { storedPickUpMarks } from "../domain/pick-up-mark";
 import { isStablefordRound } from "../domain/week-basis";
 import { boardKind } from "../formats";
 import { sharedBallRound } from "../domain/shared-ball";
@@ -112,13 +113,16 @@ export async function highlightRoundsFor(state: EventState): Promise<HighlightRo
     const holes = holesPlayed(stage.holes);
     const card = state.strokeCourseFor(stage.id);
     /**
-     * A STABLEFORD PICK-UP is stored as a net double bogey (`stablefordPickUp`),
-     * and is read back the way the card itself reads it: a hole AT that figure,
-     * off the player's own strokes on it, is a hole they picked up on.
+     * A STABLEFORD PICK-UP is stored as a net double bogey (`stablefordPickUp`)
+     * with a mark beside it. What the scorer said decides; only a hole nothing
+     * was said about is read from its figure, off the player's own strokes on it
+     * (`pickedUpHoles`). A double bogey somebody holed is in the highlights.
      */
     const stableford = isStablefordRound(stage.scoringBasis, stage.format) && boardKind(stage.format) !== "modified-stableford";
-    const pickedUp = (playerId: string, strokes: (number | null)[]) =>
-      stableford ? pickedUpHoles(strokes, card.pars, card.holeDifficulty, state.strokeHandicapFor(playerId, stage.id), holes) : undefined;
+    const pickedUp = (playerId: string, strokes: (number | null)[], marks: string | null) =>
+      stableford
+        ? pickedUpHoles(strokes, card.pars, card.holeDifficulty, state.strokeHandicapFor(playerId, stage.id), holes, storedPickUpMarks(marks, holes))
+        : undefined;
     return {
       stageId: stage.id,
       label: roundLabel(state.stages, stage.id) || stage.description || "Round",
@@ -134,7 +138,7 @@ export async function highlightRoundsFor(state: EventState): Promise<HighlightRo
           try {
             const strokes = JSON.parse(r.strokes) as (number | null)[];
             return Array.isArray(strokes)
-              ? [{ playerId: r.playerId, name: nameOf.get(r.playerId) ?? "", strokes, pickedUp: pickedUp(r.playerId, strokes) }]
+              ? [{ playerId: r.playerId, name: nameOf.get(r.playerId) ?? "", strokes, pickedUp: pickedUp(r.playerId, strokes, r.pickUpMarks) }]
               : [];
           } catch {
             return [];

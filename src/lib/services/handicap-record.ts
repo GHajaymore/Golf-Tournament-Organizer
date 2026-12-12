@@ -8,6 +8,7 @@ import { resolveRoundHandicap } from "../domain/round-handicap";
 import { handicapCardFor } from "./handicap-card";
 import { feedsClubHandicap } from "../domain/handicap-feed";
 import { offersPickUp, pickedUpHoles } from "../domain/card-points";
+import { storedPickUpMarks } from "../domain/pick-up-mark";
 import { playingHandicapInRound } from "../round-allowance";
 import {
   handicapRecordFrom,
@@ -113,7 +114,7 @@ export async function memberHandicapRecord(
   const playerIds = entries.map((p) => p.id);
   const cards = await prisma.scorecard.findMany({
     where: { playerId: { in: playerIds }, status: COUNTS_TOWARD_HANDICAP },
-    select: { playerId: true, stageId: true, strokes: true },
+    select: { playerId: true, stageId: true, strokes: true, pickUpMarks: true },
   });
   if (cards.length === 0) {
     return {
@@ -283,17 +284,17 @@ export async function memberHandicapRecord(
       // round, as the boards read it) and THIS entry's standing.
       feed: feedsClubHandicap({ format: stage.format, scoringBasis: stage.scoringBasis, entryStatus: entry.status, country: member.organization.country }),
       /**
-       * THE HOLES THIS CARD RECORDS AS PICKED UP, read back the way the card reads them: a hole at
-       * the pick-up figure off the PLAYING handicap the card wrote it with (`playingHandicapInRound`,
+       * THE HOLES THIS CARD RECORDS AS PICKED UP: what the scorer said (`pickUpMarks`, A063), and where
+       * nothing was said, a hole at the pick-up figure off the PLAYING handicap the card wrote it with (`playingHandicapInRound`,
        * the board's own pricing: this round's allowance, taken of the exact course handicap; no
        * strokes for the pars, which a points round never gives; no side figure, which is Best Ball's alone
        * and a Best Ball card never feeds). The record then counts each as a
        * hole picked up, net double bogey off the COURSE handicap above, never at the face value the
        * allowance lowered, and never as a missing hole ("A RECORDED PICK-UP" in
-       * `domain/handicap-record.ts`, with its accepted limit). Only on a round whose card offers one.
+       * `domain/handicap-record.ts`). Only on a round whose card offers one.
        *
-       * Off the ROUND'S card, not the tees' own: the figure is recognised by the par and index it was WRITTEN
-       * with, and then counted on the tees' own card like every other hole.
+       * Off the ROUND'S card, not the tees' own: where nothing was said the figure is recognised by the par and
+       * index it was WRITTEN with, and a pick-up is then counted on the tees' own card like every other hole.
        */
       pickedUp: offersPickUp(stage.scoringBasis, stage.format)
         ? pickedUpHoles(
@@ -306,6 +307,7 @@ export async function memberHandicapRecord(
               parStrokes: NO_PAR_STROKES,
             }),
             holes,
+            storedPickUpMarks(card.pickUpMarks, holes),
           )
         : [],
     });
