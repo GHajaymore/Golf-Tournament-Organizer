@@ -43,7 +43,11 @@ vi.mock("@/app/actions/tournament", () => ({
     const w = club.write(strokes, says) as { stored: Card; marks: Marks };
     return { ok: true, revision: "r", status: "entered", stored: w.stored, storedPickUps: w.marks };
   },
-  saveScorecards: vi.fn(),
+  saveScorecards: async (_stage: string, cards: Array<{ playerId: string; strokes: Card } & Says>) =>
+    cards.map((c) => {
+      const w = club.write(c.strokes, c) as { stored: Card; marks: Marks };
+      return { playerId: c.playerId, ok: true, stored: w.stored, pickUps: w.marks };
+    }),
   certifyScorecard: vi.fn(),
   disputeScorecard: vi.fn(),
 }));
@@ -156,7 +160,19 @@ const CONSOLE: Screen = {
   },
 };
 
-for (const s of [...SCREENS, CONSOLE]) {
+/** A casual round's one screen: no Save button, every changed card sent in one request. */
+const CASUAL: Screen = {
+  name: "a casual round's card",
+  ...holeView("ann", ""),
+  show: (card) => (
+    <StrokePlayEntry
+      casual players={[{ id: "ann", name: "Ann Zz", handicap: 0 }]} pars={PARS} yards={[]} strokeIndex={[1, 2, 3]} holes={HOLES} stageId="s1"
+      cardsByPlayer={{ ann: card }} scoringBasis="net" format="Stableford"
+    />
+  ),
+};
+
+for (const s of [...SCREENS, CONSOLE, CASUAL]) {
   describe(s.name, () => {
     const open = async (card: Card = BLANK) => {
       phone.show(s.show(card));
