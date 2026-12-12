@@ -161,6 +161,26 @@ export function parseStroke(text: string): number | null {
 }
 
 /**
+ * WHAT WAS JUST TYPED INTO A BOX THAT HELD A SCORE, wherever the caret was.
+ * Selecting the score first is not enough: WebKit puts the caret back as the
+ * finger lifts, so a 9 typed over a 6 arrived as "69" (12 Dec 2026).
+ *
+ * The browser says what was typed (`data`), except on a keyboard that composes,
+ * which sends the whole word: then it is what stands beside the held score. A
+ * deletion answers "", all of it: a 10 with its 0 deleted is not an ace.
+ */
+export function typedInto(text: string, held: string, how?: { inputType?: string; data?: string | null; isComposing?: boolean }): string {
+  if (how?.inputType?.startsWith("delete")) return "";
+  if (how?.data && !how.isComposing) return how.data;
+  if (text.length <= held.length) return text;
+  for (let i = 0; i <= held.length; i += 1) {
+    const after = held.slice(i);
+    if (text.startsWith(held.slice(0, i)) && text.endsWith(after)) return text.slice(i, text.length - after.length);
+  }
+  return text;
+}
+
+/**
  * How a score is marked against par — under par ringed, over par boxed, the
  * marking a printed card uses.
  *

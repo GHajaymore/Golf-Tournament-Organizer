@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ReactElement, ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { StrokePad } from "@/components/StrokePad";
 import { HoleByHoleCard } from "@/components/HoleByHoleCard";
+import { ScoreCell } from "@/components/ScorecardTable";
 import { ACCENT_PRESETS, DARK_GROUND, DEFAULT_CLUB_THEME, LIGHT_GROUND, SECONDARY_PRESETS, SUNLIGHT_RATIO, contrastRatio, hslToHex, themeVarsFor, type ClubTheme, type Ground } from "@/lib/themes";
 import { declarationsOf, over, resolve, toHex, type Rgba } from "./token-contrast";
 import { readSource } from "./source";
@@ -27,7 +28,7 @@ const draw = (over: Partial<PadProps> = {}) => renderToStaticMarkup(<StrokePad {
 const cells = (html: string) =>
   [...html.matchAll(/<(button|label)\b[^>]*>(.*?)<\/\1>/g)].map((m) => m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
 
-type El = ReactElement<{ children?: ReactNode; onClick?: () => void; onChange?: (e: unknown) => void; onFocus?: (e: unknown) => void; onKeyDown?: (e: unknown) => void }>;
+type El = ReactElement<{ children?: ReactNode; onClick?: () => void; onChange?: (e: unknown) => void; onInput?: (e: unknown) => void; onFocus?: (e: unknown) => void; onKeyDown?: (e: unknown) => void }>;
 /** The pad's own elements, so a press can be made without a browser. */
 function elements(over: Partial<PadProps> = {}) {
   let root: ReactNode = null;
@@ -36,6 +37,9 @@ function elements(over: Partial<PadProps> = {}) {
     return null;
   }
   renderToStaticMarkup(<Probe />);
+  return parts(root);
+}
+function parts(root: ReactNode) {
   const all: El[] = [];
   const walk = (n: ReactNode): void => {
     if (Array.isArray(n)) return n.forEach(walk);
@@ -46,6 +50,52 @@ function elements(over: Partial<PadProps> = {}) {
   };
   walk(root);
   return { keys: all.filter((e) => e.type === "button"), box: all.find((e) => e.type === "input")! };
+}
+
+type Caret = "over it" | "after it" | "before it";
+/**
+ * What a person does in the box, done to the real component with the score held as a card holds it, and the caret
+ * wherever the browser left it. `open` is the thumb on the box; `Enter` draws the next hole, holding `next`, under the
+ * caret. Answers what the box shows at the end and every score that was sent.
+ */
+function typeInto(start: number | null, caret: Caret, does: string[], how: { composing?: boolean; next?: number } = {}) {
+  const sent: (number | null)[] = [];
+  let shows = "";
+  function Holder() {
+    const [held, setHeld] = useState(start);
+    const [at, setAt] = useState(0);
+    const [from, setFrom] = useState<number | null>(null);
+    const hole = does.slice(0, at).includes("Enter") ? 8 : 7;
+    const { box } = parts(StrokePad(padProps({ strokes: held, boxLabel: `Strokes on hole ${hole}`, onPick: (v) => (sent.push(v), setHeld(v)) })));
+    const was = String((box.props as { value?: unknown }).value ?? "");
+    shows = was;
+    if (at === does.length) return null;
+    const did = does[at];
+    setAt(at + 1);
+    if (did === "open") {
+      const thumb = { currentTarget: { select: () => {} } };
+      box.props.onFocus!(thumb);
+      (box.props.onClick as (e: unknown) => void)(thumb);
+      setFrom(caret === "before it" ? 0 : null);
+      return null;
+    }
+    if (did === "Enter") {
+      setHeld(how.next ?? null);
+      return null;
+    }
+    const over = caret === "over it" && does[at - 1] === "open";
+    const i = from ?? was.length;
+    const text = did === "Backspace" ? (over ? "" : was.slice(0, -1)) : over ? did : was.slice(0, i) + did + was.slice(i);
+    setFrom(null); // React writes the score back, and the caret goes after it.
+    const target = { value: text };
+    const nativeEvent = did === "Backspace" ? { inputType: "deleteContentBackward", data: null } : { inputType: "insertText", data: how.composing ? text : did, isComposing: !!how.composing };
+    const e = { target, currentTarget: target, nativeEvent };
+    box.props.onInput?.(e);
+    if (text !== was) box.props.onChange!(e); // React sends no change for the figure already there.
+    return null;
+  }
+  renderToStaticMarkup(<Holder />);
+  return { shows, sent };
 }
 
 describe("eight cells, par always the third", () => {
@@ -84,11 +134,50 @@ describe("what a press and a typed figure send", () => {
     expect(sent).toEqual([[2], [3], [4], [5], [6], [7], [8]]);
   });
 
-  it("typing never moves the card on, a figure nobody can take is no score, and emptying clears", () => {
+  it("typing never moves the card on, a figure nobody can take is not sent, and emptying clears", () => {
     const sent: unknown[][] = [];
     const { box } = elements({ onPick: (...a) => sent.push(a) });
     for (const value of ["1", "10", "99", ""]) box.props.onChange!({ target: { value } });
-    expect(sent).toEqual([[1, false], [10, false], [null, false], [null, false]]);
+    expect(sent).toEqual([[1, false], [10, false], [null, false]]);
+  });
+
+  /** WebKit, 12 Dec 2026: 6 held, 9 typed, the caret was back after the 6, "69" is no score, and the hole was cleared and saved. */
+  describe.each<Caret>(["over it", "after it", "before it"])("the box opened on a score, the caret %s", (caret) => {
+    const typed = (held: number | null, ...does: string[]) => typeInto(held, caret, ["open", ...does]);
+
+    it("the first figure typed replaces the score, and nothing else is ever sent", () => {
+      expect(typed(6, "9")).toEqual({ shows: "9", sent: [9] });
+      expect(typed(1, "2"), "never a 12 or a 21").toEqual({ shows: "2", sent: [2] });
+      expect(typed(10, "4")).toEqual({ shows: "4", sent: [4] });
+      expect(typed(6, "6").shows).toBe("6");
+    });
+
+    it("1 then 0 is a 10: over nothing, over a 6 and over a 1", () => {
+      expect(typed(null, "1", "0")).toEqual({ shows: "10", sent: [1, 10] });
+      expect(typed(6, "1", "0")).toEqual({ shows: "10", sent: [1, 10] });
+      expect(typed(1, "1", "0").shows).toBe("10");
+    });
+
+    it("deleting clears it, all of it: a 10 is never left a 1", () => {
+      for (const held of [6, 10]) expect(typed(held, "Backspace")).toEqual({ shows: "", sent: [null] });
+      expect(typed(6, "Backspace", "5")).toEqual({ shows: "5", sent: [null, 5] });
+    });
+
+    it("what is no score is not sent and the score stays, and the next figure still replaces it", () => {
+      for (const junk of ["0", "a", "-", "99"]) expect(typed(6, junk), junk).toEqual({ shows: "6", sent: [] });
+      expect(typed(6, "0", "9")).toEqual({ shows: "9", sent: [9] });
+      expect(typed(6, "9", "9"), "99 after a 9").toEqual({ shows: "9", sent: [9] });
+    });
+
+    it("opened again it replaces again, and so it does over the next hole's score after Enter", () => {
+      expect(typed(6, "1", "open", "5")).toEqual({ shows: "5", sent: [1, 5] });
+      expect(typeInto(6, caret, ["open", "4", "Enter", "9"], { next: 4 })).toEqual({ shows: "9", sent: [4, 9] });
+    });
+  });
+
+  it.each<Caret>(["after it", "before it"])("a keyboard that sends the whole word as it composes is read the same, the caret %s", (caret) => {
+    expect(typeInto(6, caret, ["open", "9"], { composing: true })).toEqual({ shows: "9", sent: [9] });
+    expect(typeInto(6, caret, ["open", "1", "0"], { composing: true })).toEqual({ shows: "10", sent: [1, 10] });
   });
 
   it("a figure typed into a box that holds one replaces it: after a 5, a 9 is never a 59", () => {
@@ -114,6 +203,37 @@ describe("what a press and a typed figure send", () => {
     const held = draw({ holding: true });
     expect(held.match(/aria-disabled="true"/g)).toHaveLength(7);
     expect(held).not.toContain(' disabled=""');
+  });
+});
+
+/** The grid moves on after one figure, so a 10 there is a 0 typed after the 1 it holds: what stands in the box is read first. */
+describe("a score box in a grid (ScoreCell)", () => {
+  const type = (held: number | null, text: string, data: string | null) => {
+    const sent: (number | null)[] = [];
+    const next = { focus: vi.fn(), select: vi.fn() };
+    let cell: ReactNode = null;
+    const Probe = () => ((cell = ScoreCell({ hole: 0, value: held, par: 4, onSet: (v) => sent.push(v) })), null);
+    renderToStaticMarkup(<Probe />);
+    const target: Record<string, unknown> = { value: text };
+    target.closest = () => ({ querySelectorAll: () => [target, next] });
+    parts(cell).box.props.onChange!({ target, currentTarget: target, nativeEvent: { inputType: data ? "insertText" : "deleteContentBackward", data } });
+    return { sent, movedOn: next.focus.mock.calls.length === 1 };
+  };
+
+  it("a figure typed beside the one held replaces it where the two make no score, and moves on", () => {
+    expect(type(6, "69", "9")).toEqual({ sent: [9], movedOn: true });
+    expect(type(5, "45", "4")).toEqual({ sent: [4], movedOn: true });
+  });
+
+  it("what is no score never clears the one held; emptying does", () => {
+    expect(type(6, "60", "0")).toEqual({ sent: [], movedOn: false });
+    expect(type(6, "0", "0")).toEqual({ sent: [], movedOn: false });
+    expect(type(6, "", null)).toEqual({ sent: [null], movedOn: false });
+  });
+
+  it("CONTROL: one figure still moves on, and 10, 11 and 12 can still be typed", () => {
+    expect(type(null, "4", "4")).toEqual({ sent: [4], movedOn: true });
+    for (const n of [0, 1, 2]) expect(type(1, `1${n}`, String(n))).toEqual({ sent: [10 + n], movedOn: false });
   });
 });
 
