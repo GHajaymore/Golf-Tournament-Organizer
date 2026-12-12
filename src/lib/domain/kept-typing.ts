@@ -1,6 +1,6 @@
 import { holeNumber } from "@/lib/domain/hole-number";
-import type { CardCell, CardHole } from "@/lib/domain/card-write";
-import { holeWords, sameAnswer } from "@/lib/domain/phone-card";
+import { sameHole, type AnyHole, type CardCell } from "@/lib/domain/card-write";
+import { holeWords } from "@/lib/domain/phone-card";
 
 /**
  * SCORES TYPED ON A STAFF OR SIDE CARD AND NOT YET AT THE CLUB (N-C2C, the safety part, 12 Dec 2026).
@@ -13,12 +13,7 @@ import { holeWords, sameAnswer } from "@/lib/domain/phone-card";
  */
 export type KeptTyping<C = CardCell> = { cells: (C | null)[]; read: (C | null)[] };
 /** What a kept hole can be: a score, a pick-up, or who won the hole on a match kept by tapping. */
-export type KeptCell = CardHole | "A" | "B" | "H";
-
-const wonBy = (c: KeptCell | undefined): c is "A" | "B" | "H" => c === "A" || c === "B" || c === "H";
-
-/** Do two kept holes say the same: who won it, letter for letter; a score or a pick-up by what is said of it (`sameAnswer`). */
-const sameKept = (a: KeptCell | undefined, b: KeptCell | undefined): boolean => (wonBy(a) || wonBy(b) ? a === b : sameAnswer(a, b));
+export type KeptCell = AnyHole;
 
 /** Where it lives. Not `pendingKey`: that copy is sent by itself the next time a player's own card is drawn. */
 export function typedKey(stageId: string, cardId: string): string {
@@ -28,7 +23,7 @@ export function typedKey(stageId: string, cardId: string): string {
 /** The holes typed and not known to be at the club. */
 export function notAtTheClub<C extends KeptCell>(now: readonly C[], read: readonly C[]): number[] {
   const size = Math.max(now.length, read.length);
-  return Array.from({ length: size }, (_, i) => i).filter((i) => !sameKept(now[i], read[i]));
+  return Array.from({ length: size }, (_, i) => i).filter((i) => !sameHole(now[i], read[i]));
 }
 
 /** What the store holds, if it is two cards; anything else is nothing kept. */
@@ -50,7 +45,7 @@ export function readKeptTyping<C extends KeptCell = CardCell>(raw: string | null
  */
 export function putBack<C extends KeptCell>(kept: KeptTyping<C>, stored: readonly C[], holes: number): { cells: (C | null)[]; read: (C | null)[]; holes: number[] } | null {
   const at = (c: readonly (C | null)[], i: number) => c[i] ?? null;
-  const back = Array.from({ length: holes }, (_, i) => i).filter((i) => !sameKept(kept.cells[i], kept.read[i]) && !sameKept(kept.cells[i], stored[i]));
+  const back = Array.from({ length: holes }, (_, i) => i).filter((i) => !sameHole(kept.cells[i], kept.read[i]) && !sameHole(kept.cells[i], stored[i]));
   if (back.length === 0) return null;
   const typed = new Set(back);
   return {

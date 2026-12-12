@@ -246,7 +246,7 @@ test("a hole save posted again after the committee signed off undoes nothing", a
     expect((JSON.parse((await row()).holes) as (string | null)[]).slice(0, 5).join(","), "the 5&4 was overwritten before the sign-off").toBe("A,A,A,A,A");
   });
 
-  await test.step("the kept hole-1 save, posted again to the reloaded page's address, is refused and the sign-off stands", async () => {
+  await test.step("the kept hole-1 save, posted again to the reloaded page's address, writes nothing and the sign-off stands", async () => {
     expect(kept, "the hole save was never seen").not.toBeNull();
     const { url, headers, body } = kept!;
     expect(url, "CONTROL: the kept save was posted from the first page").not.toBe(new URL(reloaded, baseURL).toString());
@@ -254,8 +254,9 @@ test("a hole save posted again after the committee signed off undoes nothing", a
     const replay = Object.fromEntries(Object.entries(headers).filter(([k]) => !["host", "content-length", "cookie", "connection"].includes(k.toLowerCase())));
     const res = await page.request.post(new URL(reloaded, baseURL).toString(), { headers: { ...replay, referer: new URL(reloaded, baseURL).toString() }, data: body });
     expect(res.status(), "the replay did not reach the action").toBe(200);
-    // Refused in words, by the tap card's own door (`keepMyMatchHoles`).
-    expect(await res.text(), "the replay was not refused as a signed-off result").toContain("has been signed off");
+    // It says it read a blank 1st and gave it to side A (C2, 12 Dec 2026). The club has the 1st so already: nothing to write,
+    // and the match as it stands comes back. A hole it would CHANGE is refused as signed off (the audit of the same name).
+    expect(await res.text(), "the replay was not answered with the match as it stands").toContain('"holes":["A","A","A","A","A",null');
     const after = await row();
     expect(after.scoreStatus, "the replay undid the sign-off").toBe("confirmed");
     expect((JSON.parse(after.holes) as (string | null)[]).slice(0, 5).join(","), "the replay undid the 5&4").toBe("A,A,A,A,A");

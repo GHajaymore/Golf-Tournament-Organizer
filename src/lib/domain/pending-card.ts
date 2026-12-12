@@ -606,7 +606,7 @@ export const SIGNED_OFF_MATCH_REFUSAL = "This result has been signed off. An org
  * save of a match kept by tapping, left on the phone because the page was left
  * before its answer came back, was sent again by the reloaded page AFTER the
  * committee confirmed a corrected 5&4 — and wrote it back to one hole played
- * and "pending". The tap card's door (`keepMyMatchHoles`) names no starting card.
+ * and "pending". The tap card says what it read since 12 Dec (`writeTappedHoles`); an older page still comes here.
  */
 export function unanchoredMatchSave(storedStatus: string, stored: string, sent: string): "write" | "same" | "refuse" {
   if (sent === stored) return storedStatus === "confirmed" ? "same" : "write";

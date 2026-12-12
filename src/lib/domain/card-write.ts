@@ -31,14 +31,24 @@ export type CardCell = number | "P" | null;
 /** A hole as any card screen holds it: a stroke card's `KeptHole`, or a match or side card's cell. Compared with `sameAnswer`. */
 export type CardHole = CardCell | KeptHole;
 
-export type HoleConflict = { index: number; read: CardCell; theirs: CardCell; mine: CardCell };
+/** Who won a hole, on a match kept by tapping. "H" is halved, never a 'holed' mark: only a mark with a figure is one. */
+export type HoleWon = "A" | "B" | "H";
+/** A hole of any card a person keeps. */
+export type AnyHole = CardHole | HoleWon;
+
+const isWon = (c: AnyHole | undefined): c is HoleWon => c === "A" || c === "B" || c === "H";
+
+/** Do two holes say the same: who won it, letter for letter; a score or a pick-up by what is said of it (`sameAnswer`). */
+export const sameHole = (a: AnyHole | undefined, b: AnyHole | undefined): boolean => (isWon(a) || isWon(b) ? a === b : sameAnswer(a, b));
+
+export type HoleConflict<C extends AnyHole = CardCell> = { index: number; read: C | null; theirs: C | null; mine: C | null };
 
 /** `C` is what the caller's cells can be: plain strokes, or strokes and "P" (a hole said to be picked up, `cardCells`). */
-export type CardWrite<C extends CardCell = number | null> =
+export type CardWrite<C extends CardCell | HoleWon = number | null> =
   | { ok: true; card: (C | null)[]; wrote: number[] }
-  | { ok: false; conflicts: HoleConflict[] };
+  | { ok: false; conflicts: HoleConflict<C>[] };
 
-export function writeWhatChanged<C extends CardCell = number | null>(input: {
+export function writeWhatChanged<C extends CardCell | HoleWon = number | null>(input: {
   /** The card the screen read before the person changed anything. */
   read: readonly C[];
   /** The card the screen now holds. */
@@ -50,7 +60,7 @@ export function writeWhatChanged<C extends CardCell = number | null>(input: {
   const at = (c: readonly C[], i: number): C | null => c[i] ?? null;
   const card: (C | null)[] = Array.from({ length: size }, (_, i) => at(input.stored, i));
   const wrote: number[] = [];
-  const conflicts: HoleConflict[] = [];
+  const conflicts: HoleConflict<C>[] = [];
   for (let i = 0; i < size; i += 1) {
     const read = at(input.read, i);
     const mine = at(input.sent, i);
@@ -67,6 +77,12 @@ export function writeWhatChanged<C extends CardCell = number | null>(input: {
   return conflicts.length ? { ok: false, conflicts } : { ok: true, card, wrote };
 }
 
+/** The same, for a match kept by tapping who won each hole: the holes, not who each phone says won them (the screen asks that). */
+export function tapConflictWords(conflicts: readonly { index: number }[], firstHole = 1): string {
+  const holes = conflicts.map((c) => holeNumber(c.index, firstHole)).join(", ");
+  return `${conflicts.length === 1 ? `Hole ${holes} was` : `Holes ${holes} were`} given a different result somewhere else. Nothing was overwritten.`;
+}
+
 /** What a refusal says, in words, naming each hole and both numbers (or "picked up"). `firstHole` is 10 on a back nine. */
 export function cardConflictWords(conflicts: readonly HoleConflict[], firstHole = 1): string {
   const part = (c: HoleConflict) =>
@@ -81,7 +97,7 @@ export function cardConflictWords(conflicts: readonly HoleConflict[], firstHole 
  * Compared on what is SAID of the hole (`sameAnswer`): a 7 holed and a pick-up at 7 differ. Where the server only
  * repeats the figure with nothing said of it, what this screen says of the hole stands.
  */
-export function adoptStored<C extends CardHole>(
+export function adoptStored<C extends AnyHole>(
   current: readonly C[],
   sent: readonly C[],
   stored: readonly C[],
@@ -90,8 +106,8 @@ export function adoptStored<C extends CardHole>(
   return Array.from({ length: size }, (_, i) => {
     const here = current[i] ?? null;
     const there = stored[i] ?? null;
-    if (!sameAnswer(here, sent[i])) return here;
-    return typeof there === "number" && there === figureOf(here) ? here : there;
+    if (!sameHole(here, sent[i])) return here;
+    return typeof there === "number" && there === figureOf(here as CardHole) ? here : there;
   });
 }
 
@@ -104,7 +120,7 @@ export function adoptStored<C extends CardHole>(
  *
  * Whichever is chosen, the screen has now read `stored`. Null: no hole was changed by both, so there is nothing to ask.
  */
-export function twoAnswers<C extends CardHole>(input: {
+export function twoAnswers<C extends AnyHole>(input: {
   shown: readonly C[];
   /** The card this screen had read. */
   base: readonly C[];
@@ -112,7 +128,7 @@ export function twoAnswers<C extends CardHole>(input: {
 }): { mine: (C | null)[]; theirs: (C | null)[] } | null {
   const { shown, base, stored } = input;
   const adopted = adoptStored<C>(shown, base, stored);
-  const both = adopted.map((mine, i) => !sameAnswer(mine, stored[i]) && !sameAnswer(stored[i], base[i]));
+  const both = adopted.map((mine, i) => !sameHole(mine, stored[i]) && !sameHole(stored[i], base[i]));
   if (!both.some(Boolean)) return null;
   return { mine: adopted, theirs: adopted.map((mine, i) => (both[i] ? (stored[i] ?? null) : mine)) };
 }

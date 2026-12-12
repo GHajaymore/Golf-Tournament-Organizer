@@ -1,0 +1,164 @@
+import type { ReactElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MatchKeeper } from "@/components/MatchKeeper";
+import { tapConflictWords, writeWhatChanged } from "@/lib/domain/card-write";
+import { pendingKey, RECOVERED_MATCH_SUPERSEDED } from "@/lib/domain/pending-card";
+import type { HoleResult } from "@/lib/domain/types";
+import { act, pressable } from "./pressable";
+
+/**
+ * THE CARD A MATCH IS TAPPED ON, WITH ANOTHER PHONE TAPPING THE SAME MATCH (C2, 12 Dec 2026).
+ *
+ * The real card, its queue and the phone's own store, against a club that writes as the server does (`writeWhatChanged`;
+ * `two-phones-one-match.audit.test.ts` proves the server's own doors). By hand: holes each phone gave a result both stand,
+ * and the other phone's appear here; a hole given two results is asked about (Rule 3.2d: the two sides agree it).
+ */
+const drawn = vi.hoisted(() => ({ now: null as unknown }));
+type Drawn = { holes: HoleResult[]; onPick: (hole: number, v: HoleResult) => void; sync: string[] };
+vi.mock("@/components/HoleResultCard", () => ({ HoleResultCard: (p: unknown) => ((drawn.now = p), null) }));
+
+const n = null;
+let club: { holes: HoleResult[]; signal: boolean; answers: boolean; saves: number };
+let phone: Awaited<ReturnType<typeof pressable>>;
+const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+const shown = () => (drawn.now as Drawn).holes;
+const tap = async (hole: number, v: HoleResult, settle = 1_000) => {
+  act(() => (drawn.now as Drawn).onPick(hole - 1, v));
+  await wait(settle);
+};
+
+const save = async (_id: string, holes: HoleResult[], read: HoleResult[]) => {
+  if (!club.signal) throw new TypeError("Failed to fetch");
+  club.saves += 1;
+  const verdict = writeWhatChanged<HoleResult>({ read, sent: holes, stored: club.holes });
+  if (verdict.ok) club.holes = verdict.card;
+  if (!club.answers) throw new TypeError("Failed to fetch");
+  return verdict.ok ? { ok: true, holes: club.holes } : { ok: false, error: tapConflictWords(verdict.conflicts), holes: club.holes };
+};
+const screen = (): ReactElement => (
+  <MatchKeeper
+    match={{ id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aPlayers: [], bPlayers: [], aTeam: "Oaks", bTeam: "Pines", aHandicap: 0, bHandicap: 0, holes: club.holes }}
+    holes={6} pars={[4, 4, 4, 4, 4, 4]} stageId="s1" saveHoles={save} saveResult={async () => ({ ok: true })}
+  />
+);
+/** The page drawn afresh, with whatever the club holds now and whatever this phone kept. */
+const open = async () => {
+  phone.show(<i />);
+  phone.show(screen());
+  await wait(10);
+};
+
+beforeEach(async () => {
+  vi.useFakeTimers();
+  club = { holes: [n, n, n, n, n, n], signal: true, answers: true, saves: 0 };
+  phone = await pressable(<i />);
+  await open();
+});
+afterEach(() => {
+  phone.close();
+  vi.useRealTimers();
+});
+
+describe("two phones on one tapped match", () => {
+  it("the other phone's holes stand under this one's tap, and come onto this screen", async () => {
+    await tap(1, "A");
+    club.holes = ["A", "B", "H", n, n, n]; // the other phone, since
+    await tap(4, "A");
+    expect(club.holes).toEqual(["A", "B", "H", "A", n, n]);
+    expect(shown()).toEqual(["A", "B", "H", "A", n, n]);
+    await tap(5, "H");
+    expect(club.holes).toEqual(["A", "B", "H", "A", "H", n]);
+    expect(phone.kept.size, "a landed save left its copy on the phone").toBe(0);
+  });
+
+  it("one hole, two results: nothing is written, both are named, and either answer goes on to the next hole", async () => {
+    for (const [answer, second] of [["Keep mine", "A"], ["Use theirs", "B"]] as const) {
+      club.holes = [n, n, n, n, n, n];
+      await open();
+      club.holes = [n, "B", "H", n, n, n];
+      await tap(2, "A");
+      expect(club.holes).toEqual([n, "B", "H", n, n, n]);
+      expect(phone.text()).toContain("Somebody else has a different result");
+      expect(phone.text()).toContain("Oaks won");
+      expect(phone.text()).toContain("Pines won");
+      phone.press(phone.button(answer));
+      await wait(1_000);
+      expect(phone.text()).not.toContain("Somebody else has a different result");
+      await tap(4, "H");
+      expect(club.holes).toEqual([n, second, "H", "H", n, n]);
+      expect(shown()).toEqual([n, second, "H", "H", n, n]);
+    }
+  });
+
+  it("this phone's own correction, tapped while its last save was out, is not a conflict with itself", async () => {
+    await tap(1, "A", 0);
+    await wait(600);
+    await tap(1, "B", 0);
+    await wait(2_000);
+    expect(club.holes[0]).toBe("B");
+    expect(phone.text()).not.toContain("different result");
+  });
+
+  it("two taps before the screen is drawn again: both are kept", async () => {
+    act(() => {
+      (drawn.now as Drawn).onPick(0, "A");
+      (drawn.now as Drawn).onPick(1, "B");
+    });
+    await wait(1_000);
+    expect(club.holes).toEqual(["A", "B", n, n, n, n]);
+  });
+});
+
+describe("holes tapped with no signal, the page opened again", () => {
+  it("they go in beside what the other phone has tapped since, on other holes", async () => {
+    club.signal = false;
+    await tap(1, "A");
+    await tap(2, "H");
+    club.holes = [n, n, "B", n, n, n];
+    club.signal = true;
+    await open();
+    await wait(1_000);
+    expect(club.holes).toEqual(["A", "H", "B", n, n, n]);
+    expect(shown()).toEqual(["A", "H", "B", n, n, n]);
+  });
+
+  it("and the same hole tapped elsewhere with another result is asked about, the rest kept", async () => {
+    club.signal = false;
+    await tap(1, "A");
+    await tap(2, "H");
+    club.holes = ["B", n, n, n, n, n];
+    club.signal = true;
+    await open();
+    await wait(1_000);
+    expect(club.holes).toEqual(["B", n, n, n, n, n]);
+    phone.press(phone.button("Use theirs"));
+    await wait(1_000);
+    expect(club.holes).toEqual(["B", "H", n, n, n, n]);
+  });
+
+  it("a save that landed and whose answer was lost is forgotten, never sent over what the committee has put right since", async () => {
+    club.answers = false;
+    await tap(1, "A");
+    expect(club.holes[0], "CONTROL: it landed").toBe("A");
+    expect(phone.kept.size, "CONTROL: its copy is on the phone").toBe(1);
+    club = { ...club, holes: ["A", "A", "A", "A", "A", n], answers: true, saves: 0 };
+    await open();
+    await wait(40_000);
+    expect([club.saves, phone.kept.size]).toEqual([0, 0]);
+    expect(shown()).toEqual(["A", "A", "A", "A", "A", n]);
+  });
+
+  it("a copy kept by an older version of the page is taken up as it was: sent where it only adds, else the club's stands and it is said", async () => {
+    const key = pendingKey("s1", "match-a:m1");
+    phone.kept.set(key, '["A","B"]');
+    club.holes = ["A", n, n, n, n, n];
+    await open();
+    await wait(1_000);
+    expect(club.holes).toEqual(["A", "B", n, n, n, n]);
+    phone.kept.set(key, '["B","B","H"]');
+    await open();
+    await wait(1_000);
+    expect(club.holes).toEqual(["A", "B", n, n, n, n]);
+    expect(phone.text()).toContain(RECOVERED_MATCH_SUPERSEDED);
+  });
+});

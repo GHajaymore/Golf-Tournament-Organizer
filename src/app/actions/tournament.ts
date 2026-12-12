@@ -102,6 +102,7 @@ import { cleanHoleResults, cleanStartingCards, cleanStrokes, isStroke, strokeFau
 import { cardRevision, overwritesUnseenFromAll, unanchoredMatchSave, MATCH_CHANGED_ELSEWHERE, MAX_STARTING_CARDS, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
 import { writeTeamCard } from "@/lib/services/team-card-write";
+import { writeTappedHoles } from "@/lib/services/tapped-holes-write";
 import type { CardCell } from "@/lib/domain/card-write";
 import { cardCells, marksAfterWrite, pickUpMarksColumn, storedPickUpMarks, type PickUpMark } from "@/lib/domain/pick-up-mark";
 import { writeScorecard, certifyCard, assertSignsCards, assertRoundOpen, roundClosedRefusal, storedCard, type SaveCardResult } from "@/lib/services/scorecard-write";
@@ -3588,7 +3589,9 @@ export async function saveMatchHoles(
   matchId: string,
   holes: HoleResult[],
   startedFrom?: HoleResult[][],
-): Promise<{ ok: true } | { ok: false; error: string }> {
+  /** A phone's tap card (`keepMyMatchHoles`): what it READ, so only the holes it changed are written (`writeTappedHoles`). */
+  read?: HoleResult[],
+): Promise<{ ok: true; holes?: HoleResult[] } | { ok: false; error: string; holes?: HoleResult[] }> {
   const { eventId, session, settings } = await requireScoreEntry();
   await assertOwnMatch(session, eventId, matchId);
   const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
@@ -3598,7 +3601,7 @@ export async function saveMatchHoles(
   // by `resolveMatch(list).complete`: an empty list was a finished match, and
   // ["A"] an eighteen-hole match won 1 up
   // (`a-match-result-is-a-card-of-its-length.audit.test.ts`).
-  const owner = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, scoreStatus: true, stageId: true, stage: { select: { holes: true } } } });
+  const owner = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, scoreStatus: true, stageId: true, stage: { select: { holes: true, nine: true } } } });
   if (!owner) throw new Error("Match not found.");
   // Not on a round kept on stroke cards: the next card would rebuild over it.
   const keptOnCards = await keptByRefusal(owner.stageId, "holes");
@@ -3606,6 +3609,21 @@ export async function saveMatchHoles(
   const roundHoles = holesPlayed(owner.stage?.holes);
   const clean = cleanHoleResults(holes, roundHoles);
   if (!clean) throw new Error("Each hole is won by one side or halved. Check the card and save again.");
+  if (read !== undefined) {
+    const wrote = await writeTappedHoles({
+      eventId,
+      matchId,
+      holes: roundHoles,
+      firstHole: owner.stage?.nine === "back" ? 10 : 1,
+      read,
+      sent: clean,
+      mayBePartial: mayReportPartialCard(settings, session.role),
+      enteredBy: { name: session.name, playerId: await authorPlayerId(eventId, session) },
+      also: await clearsConcession(matchId),
+    });
+    if (wrote.ok) await refresh();
+    return wrote;
+  }
   /**
    * A SAVE BASED ON AN OLDER CARD DOES NOT UNDO A NEWER ONE (2026-11-09).
    *
@@ -3624,9 +3642,9 @@ export async function saveMatchHoles(
    * taps on and the next save carries the whole card; a run of taps at a
    * scorer's pace all land; a replay, or a screen that loaded before
    * somebody else's change, names no card the server holds and is refused
-   * in words. Absent `startedFrom` (the tap card `MatchKeeper` every phone and
-   * the cup's Score entry keep, a test, a page loaded before this shipped) is
-   * the old write — except over a signed-off result (below).
+   * in words. Absent `startedFrom` (a test, a page loaded before this shipped;
+   * the tap card `MatchKeeper` says its `read`, above) is the old write —
+   * except over a signed-off result (below).
    */
   let storedRaw: unknown = [];
   try {
@@ -3649,7 +3667,7 @@ export async function saveMatchHoles(
     /**
      * A SAVE THAT DOES NOT SAY WHAT IT STARTED FROM DOES NOT UNDO A SIGN-OFF
      * (2026-11-09). The tap card (`MatchKeeper`, through `keepMyMatchHoles`)
-     * sends the card alone — and it was THAT card's save, left on the phone
+     * sent the card alone until 12 Dec 2026, and a page from before still does — and it was THAT card's save, left on the phone
      * because the page was left before its answer came back, that the reloaded
      * page sent again after the committee confirmed a corrected 5&4
      * (`match-kept-by.spec.ts`, `stale-match-save.spec.ts`; the console's own
@@ -3762,12 +3780,16 @@ export async function applyMatchResult(
 export async function keepMyMatchHoles(
   matchId: string,
   holes: HoleResult[],
+  /** The holes this phone last heard the club hold: only what it changed against them is written (C2, 12 Dec 2026). */
+  read?: HoleResult[],
 ): Promise<{ ok: boolean; error?: string; holes?: HoleResult[] }> {
   const { eventId, session } = await requireScoreEntry();
   try {
     // Inside the try: a closed round or a signed-off result is answered in words (B128).
     await assertOwnMatch(session, eventId, String(matchId));
-    await saveMatchHoles(String(matchId), holes);
+    const saved = await saveMatchHoles(String(matchId), holes, undefined, read);
+    // Refused in words (the tournament completed, or two phones on one hole), or written with the match as it now stands.
+    if (!saved.ok || saved.holes) return saved;
     // READ BACK, for the honest card: the phone's "Sent" is what the row now holds.
     const row = await prisma.match.findFirst({ where: { id: String(matchId), eventId }, select: { holes: true } });
     let stored: unknown = [];

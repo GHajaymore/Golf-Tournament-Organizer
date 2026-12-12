@@ -25,6 +25,7 @@ import { matchIsOver } from "@/lib/domain/match";
 import { marginRefusal, marginToHoles } from "@/lib/domain";
 import { writeScorecard, certifyCard, assertRoundOpen } from "@/lib/services/scorecard-write";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
+import { writeTappedHoles } from "@/lib/services/tapped-holes-write";
 import { strokesOfCells, writeTeamCard } from "@/lib/services/team-card-write";
 import type { CardCell } from "@/lib/domain/card-write";
 import { holesPlayed } from "@/lib/domain/handicap";
@@ -64,6 +65,7 @@ export interface ClaimResult {
   pickUps?: (boolean | null)[];
   /** A match card refused because it changed since it was read: the card as it stands, "P" where the ball was picked up. */
   theirs?: CardCell[];
+  /** A match's holes as its row holds them, after a save or beside a refusal: another phone's hole is taken in from here. */
   holes?: Array<"A" | "B" | "H" | null>;
   /**
    * On a round kept by ONE SCORER PER GROUP: the epoch this phone now holds
@@ -101,6 +103,8 @@ export interface PlaySaveOptions {
    * since survives, and a hole both changed is refused with the newer value.
    */
   read?: CardCell[];
+  /** The same for a match kept by tapping who won each hole (`savePlayMatchHoles`): the holes this phone last heard. */
+  readHoles?: Array<"A" | "B" | "H" | null>;
   /**
    * What the scorer SAID of each hole of a player's own stroke card: true picked up, false holed out, null not
    * said (`domain/pick-up-mark.ts`; `savePlayCard` only). `readPickUps` is what `read` carried. Validated by
@@ -334,14 +338,33 @@ export async function savePlayMatchHoles(
   // so a wrong-length array changes the RESULT rather than just the row.
   const stage = await prisma.stage.findUnique({
     where: { id: match.stageId },
-    select: { holes: true, type: true, lineupPublished: true },
+    select: { holes: true, nine: true, type: true, lineupPublished: true },
   });
   // A cup lineup not yet announced is nobody's match to score — the same
   // refusal the console's paths give (`assertOwnMatch`).
   if (stage && lineupHidden(stage)) return { ok: false, error: LINEUP_HIDDEN };
-  const clean = cleanHoleResults(holes, holesPlayed(stage?.holes));
+  const roundHoles = holesPlayed(stage?.holes);
+  const clean = cleanHoleResults(holes, roundHoles);
   if (!clean) {
     return { ok: false, error: "Those scores aren't valid. Reload the round and try again." };
+  }
+  // A phone that says what it READ writes only the holes it changed (C2). One that does not is an older page: below.
+  if (opts?.readHoles !== undefined) {
+    const wrote = await writeTappedHoles({
+      eventId: session.eventId,
+      matchId,
+      holes: roundHoles,
+      firstHole: stage?.nine === "back" ? 10 : 1,
+      read: opts.readHoles,
+      sent: clean,
+      mayBePartial: canPlayerSavePartial(settings),
+      enteredBy: { name: session.playerName, playerId: session.playerId },
+    });
+    if (!wrote.ok) return wrote;
+    await logAudit(session.eventId, "score", "Entered via round code", { matchId, actor: session.playerName });
+    boardChanged(session.eventId);
+    revalidatePath("/", "layout");
+    return { ok: true, holes: wrote.holes, ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
   }
 
   // Over when one side is up more holes than are left (Rule 3.2a(3)), as the

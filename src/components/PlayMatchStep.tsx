@@ -7,6 +7,7 @@ import { Shell, type PlayProps } from "./PlayShell";
 import { forgetUnsent, usePlayKeeper } from "./usePlayKeeper";
 import { cardOpen } from "@/lib/play-files";
 import type { CardCell } from "@/lib/domain/card-write";
+import type { HoleResult } from "@/lib/domain/types";
 import { leavePlay, savePlayMatchHoles, savePlayMatchResult, savePlayMatchCard } from "@/app/actions/play";
 
 /**
@@ -102,8 +103,8 @@ export function PlayMatchStep(props: PlayProps) {
       />
     ) : null;
   const matchCheck = props.endCheck ? <EndCheckPanel check={props.endCheck} /> : null;
-  const keptHoles = async (matchId: string, holes: Array<"A" | "B" | "H" | null>) => {
-    const res = await savePlayMatchHoles(matchId, holes, keeperOpts());
+  const keptHoles = async (matchId: string, holes: HoleResult[], readHoles: HoleResult[]) => {
+    const res = await savePlayMatchHoles(matchId, holes, { ...keeperOpts(), readHoles });
     heardKeeper(res);
     return res;
   };

@@ -1,7 +1,7 @@
 "use client";
 import { holeNumber } from "@/lib/domain/hole-number";
-import type { CardHole } from "@/lib/domain/card-write";
-import { answerOf, holeWords, sameAnswer } from "@/lib/domain/phone-card";
+import { sameHole, type AnyHole, type CardHole, type HoleWon } from "@/lib/domain/card-write";
+import { answerOf, holeWords } from "@/lib/domain/phone-card";
 
 /**
  * Two versions of the same card, and a person to choose between them.
@@ -42,8 +42,11 @@ import { answerOf, holeWords, sameAnswer } from "@/lib/domain/phone-card";
  * A third situation (6 Dec 2026): "opened" — the console's entry screen, where
  * the card was open on a desk while somebody saved a hole on a phone. Nothing
  * was offline, so the words do not say it was; the choice is the same.
+ *
+ * A fourth (C2, 12 Dec 2026): "tapped" — a match kept by tapping who won each hole, where two phones in it gave one hole
+ * different results. Each cell says who won the hole (`won`), and who is right is for the two sides to agree.
  */
-export type CardConflictKind = "conflict" | "recovered" | "opened";
+export type CardConflictKind = "conflict" | "recovered" | "opened" | "tapped";
 
 export function CardConflict({
   mine,
@@ -55,14 +58,17 @@ export function CardConflict({
   busy = false,
   firstHole = 1,
   whose = "",
+  won,
 }: {
+  /** "tapped" only: what each result is called on this match's card ("Oaks won", "Halved", "Pines won"). */
+  won?: Record<HoleWon, string>;
   /** Whose card, where the screen holds more than one. */
   whose?: string;
   /** The course's number for the first hole on the card — 10 on a back nine (`firstHoleOf`). */
   firstHole?: number;
   /** Each hole as the screen holds it: a stroke card's `KeptHole`, or a match or side card's cell. */
-  mine: readonly CardHole[];
-  theirs: readonly CardHole[];
+  mine: readonly AnyHole[];
+  theirs: readonly AnyHole[];
   pars: number[];
   onKeepMine: () => void;
   onTakeTheirs: () => void;
@@ -75,7 +81,7 @@ export function CardConflict({
 }) {
   const holes = Math.max(mine.length, theirs.length);
   const differing = Array.from({ length: holes }, (_, i) => i).filter(
-    (i) => !sameAnswer(mine[i], theirs[i]),
+    (i) => !sameHole(mine[i], theirs[i]),
   );
 
   const recovered = kind === "recovered";
@@ -118,6 +124,17 @@ export function CardConflict({
           "Discarding cannot be undone — this phone holds the only copy of these holes. If you are not sure, send them and tell the committee.",
         aria: "Holes on this phone were never sent",
       }
+    : kind === "tapped"
+    ? {
+        title: "Somebody else has a different result",
+        body: "Another phone, or the committee, gave a different result for a hole you tapped. Yours is still here and nothing was overwritten. Agree with the other side and pick which is right for",
+        mineLabel: "Mine",
+        theirsLabel: "Theirs",
+        keepLabel: "Keep mine",
+        takeLabel: "Use theirs",
+        footnote: "Keeping yours changes the match on every phone. If you are not sure, use theirs and ask the other side.",
+        aria: "Somebody else has a different result",
+      }
     : opened
     ? openedCopy
     : {
@@ -132,7 +149,13 @@ export function CardConflict({
         aria: "This card was changed somewhere else",
       };
 
-  const cell = (v: CardHole, changed: boolean) => (
+  /** A pick-up in words: beside a score holed in the same figure, two 7s would say nothing differs. */
+  const said = (v: AnyHole): string => {
+    if (v === "A" || v === "B" || v === "H") return won?.[v] ?? v;
+    const hole: CardHole = v;
+    return answerOf(hole) === null ? "–" : answerOf(hole) === "P" ? "Picked up" : holeWords(hole);
+  };
+  const cell = (v: AnyHole, changed: boolean) => (
     <td
       style={{
         padding: "5px 8px",
@@ -143,8 +166,7 @@ export function CardConflict({
         whiteSpace: "nowrap",
       }}
     >
-      {/* A pick-up in words: beside a score holed in the same figure, two 7s would say nothing differs. */}
-      {answerOf(v) === null ? "–" : answerOf(v) === "P" ? "Picked up" : holeWords(v)}
+      {said(v)}
     </td>
   );
 

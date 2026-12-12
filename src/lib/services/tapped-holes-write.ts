@@ -1,0 +1,89 @@
+import "server-only";
+import type { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/db";
+import { tapConflictWords, writeWhatChanged } from "@/lib/domain/card-write";
+import { matchIsOver } from "@/lib/domain/match";
+import { SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
+import { cleanHoleResults } from "@/lib/domain/score-payload";
+import type { HoleResult } from "@/lib/domain/types";
+
+/**
+ * WHO WON EACH HOLE, TAPPED ON A PHONE: ONLY THE HOLES THIS PHONE CHANGED ARE WRITTEN (C2, 12 Dec 2026).
+ *
+ * Anybody in a match may tap its card, so two phones hold it at once. Each sent every hole it had, and the older phone's
+ * blanks wiped what the other had tapped since, with nobody told. The round code (`savePlayMatchHoles`) and the player
+ * app (`keepMyMatchHoles`) both come here now, saying the card they READ; the rule is every card's (`writeWhatChanged`).
+ * A hole two phones gave different results is for the two sides to agree (Rule 3.2d), so nothing is written and the match
+ * as it stands goes back to be asked about.
+ *
+ * The write lands only while the row still holds the card it was worked from; one that moved is worked again. A result the
+ * committee has signed off is never changed here. Who may write the match is the caller's to ask first.
+ */
+export type TappedWrite = { ok: true; holes: HoleResult[] } | { ok: false; error: string; holes?: HoleResult[] };
+
+/** Every other phone in the match can land between one read and its write once; more than this is a row that will not settle. */
+const TRIES = 8;
+
+export async function writeTappedHoles(input: {
+  eventId: string;
+  matchId: string;
+  /** The round's length, and the course's number for its first hole. */
+  holes: number;
+  firstHole: number;
+  /** What the phone last heard the club hold. Validated here: anything else is refused. */
+  read: unknown;
+  /** The card as the phone has it now, already cleaned to the round's length. */
+  sent: HoleResult[];
+  /** May a match not yet over be saved (a tournament that takes whole cards says no). */
+  mayBePartial: boolean;
+  enteredBy: { name: string; playerId: string };
+  /** What else the door writes with a result (`clearsConcession`). */
+  also?: Prisma.MatchUpdateManyMutationInput;
+}): Promise<TappedWrite> {
+  const { eventId, matchId, holes } = input;
+  const read = cleanHoleResults(input.read, holes);
+  if (!read) return { ok: false, error: "Those scores aren't valid. Reload the round and try again." };
+  for (let i = 0; i < TRIES; i += 1) {
+    const row = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, scoreStatus: true } });
+    if (!row) return { ok: false, error: "Match not found." };
+    const stored = storedHoles(row.holes, holes);
+    const verdict = writeWhatChanged<HoleResult>({ read, sent: input.sent, stored });
+    if (!verdict.ok) return { ok: false, error: tapConflictWords(verdict.conflicts, input.firstHole), holes: stored };
+    // The club already holds every hole this phone changed: nothing to write, and no sign-off or signature to undo.
+    if (verdict.wrote.length === 0) return { ok: true, holes: stored };
+    if (row.scoreStatus === "confirmed") return { ok: false, error: SIGNED_OFF_MATCH_REFUSAL };
+    const complete = matchIsOver(verdict.card);
+    if (!complete && !input.mayBePartial) return { ok: false, error: "Enter the full round, then submit it." };
+    const won = await prisma.match.updateMany({
+      where: { id: matchId, eventId, holes: row.holes, scoreStatus: { not: "confirmed" } },
+      data: {
+        ...input.also,
+        holes: JSON.stringify(verdict.card),
+        scoreStatus: "pending",
+        scoredAt: complete ? new Date() : null,
+        confirmedById: null,
+        // Who wrote it, by name and by player id (the author never signs their own result: `services/attestation.ts`), and
+        // a clean slate of signatures: they attested another scoreline.
+        enteredBy: input.enteredBy.name,
+        enteredById: input.enteredBy.playerId,
+        attestedBy: "[]",
+      },
+    });
+    if (won.count > 0) return { ok: true, holes: verdict.card };
+  }
+  return { ok: false, error: "This match is being changed on another phone. Try again in a moment." };
+}
+
+/** A row's holes, fitted to the round; anything that is not a result reads as blank. */
+function storedHoles(json: string, holes: number): HoleResult[] {
+  let raw: unknown = [];
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    raw = [];
+  }
+  return Array.from({ length: holes }, (_, i) => {
+    const h: unknown = Array.isArray(raw) ? raw[i] : null;
+    return h === "A" || h === "B" || h === "H" ? h : null;
+  });
+}
