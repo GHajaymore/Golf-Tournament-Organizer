@@ -22,7 +22,7 @@
  */
 
 import { takeInStored } from "@/lib/domain/card-write";
-import type { KeptHole } from "@/lib/domain/phone-card";
+import { sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
 
 /** How long a queued card may sit before the wording stops being reassuring. */
 export const NAG_AFTER_MS = 120_000;
@@ -681,6 +681,28 @@ export function keptHolesOver(
   const taken = takeInStored({ shown: fitted(kept), base: [], stored: fitted(club) });
   return { card: taken.card, differs: taken.both };
 }
+
+/**
+ * THE PLAYER'S OWN CARD, FOUND ON THE PHONE WITH HOLES THE CLUB MAY NOT HAVE (12 Dec 2026).
+ *
+ * The same rule as a card kept for somebody else (`keptHolesOver`): a hole the club has no score for takes the phone's and
+ * goes. Where the club holds ANOTHER score the player is asked, and until then the card shows their own: every press goes
+ * to the phone as one card, so a score left out of it is a score gone. A card already SIGNED (Rule 3.3b) takes nothing in
+ * without asking, so there every hole the two disagree on is asked about.
+ */
+export function foundOnThePhone(input: { kept: readonly KeptHole[]; club: readonly KeptHole[]; holes: number; signed: boolean }): {
+  card: KeptHole[];
+  asked: number[];
+} {
+  const { kept, club, holes, signed } = input;
+  const put = keptHolesOver(kept, club, holes);
+  const asked = signed ? put.card.flatMap((v, i) => (put.differs.includes(i) || !sameAnswer(v, club[i]) ? [i] : [])) : put.differs;
+  return { card: put.card.map((v, i) => (asked.includes(i) ? (kept[i] ?? v) : v)), asked };
+}
+
+/** Is that question still open on this card? Typed to agree with the club, it is answered. */
+export const stillAsked = (open: { club: readonly KeptHole[]; asked: readonly number[] }, card: readonly KeptHole[]): boolean =>
+  open.asked.some((i) => !sameAnswer(card[i], open.club[i]));
 
 /**
  * Where the cards sent from this phone and not yet answered are remembered, by

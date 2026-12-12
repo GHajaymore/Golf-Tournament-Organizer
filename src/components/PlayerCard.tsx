@@ -9,7 +9,7 @@ import { usePendingCard } from "@/components/usePendingCard";
 import { CardConflict } from "@/components/CardConflict";
 import { RuleCite } from "@/components/RuleCite";
 import { toParText } from "@/lib/domain/stroke";
-import { cardRevision, GROUP_KEPT_ON_PHONE, partnersHoldUnsent } from "@/lib/domain/pending-card";
+import { cardRevision, foundOnThePhone, GROUP_KEPT_ON_PHONE, partnersHoldUnsent, stillAsked } from "@/lib/domain/pending-card";
 import { cardPickUps, pickUpFigure, type PointsTable } from "@/lib/domain/card-points";
 import { answersOf, figuresOf, holedIn, keptCard, marksOf, pickedUpAt, saysMore, type KeptHole } from "@/lib/domain/phone-card";
 import { cardWorking, strokesOnHole, type HandicapParts, type Working } from "@/lib/domain/figure-working";
@@ -239,6 +239,11 @@ export function PlayerCard({
   const [error, setError] = useState("");
   /** What the server holds, when it refused our write for disagreeing. */
   const [conflict, setConflict] = useState<{ strokes: KeptHole[]; revision: string } | null>(null);
+  /** Holes found on this phone that say another score than the club's, as this screen was drawn: the player is asked. */
+  const [found, setFound] = useState<{ club: KeptHole[]; asked: number[] } | null>(null);
+  // As of now, for the send: a press and its debounce fall between renders.
+  const foundNow = useRef(found);
+  foundNow.current = found;
   const revision = useRef(initialRevision);
   /** The card as the server held it when this screen was drawn — the queue's starting point for "Sent". */
   const [drawnCard] = useState<KeptHole[]>(() => Array.from({ length: holes }, (_, i) => initialStrokes[i] ?? null));
@@ -327,6 +332,10 @@ export function PlayerCard({
     // the hole that completes the card releases it.
     holding: !savePartial && !complete,
     send: async (value) => {
+      // A question is open about holes found on this phone: nothing goes until it is answered, and everything is kept.
+      const open = foundNow.current;
+      if (open && stillAsked(open, value)) return "held";
+      setFound(null);
       const res = await saveMine(value);
       if (!res.ok) {
         /**
@@ -394,17 +403,34 @@ export function PlayerCard({
   const recoveredDiffers =
     !!card.recovered && cardRevision(answersOf(recoveredFitted)) !== cardRevision(answersOf(kept));
 
+  /**
+   * HOLES FOUND ON THE PHONE GO BACK ON THE CARD AT ONCE (12 Dec 2026, the player expert's walk).
+   *
+   * They used to wait in a question under the card, and nothing said so at the keys. A scorer who reloaded on the 7th tee
+   * and went on scoring sent a card without the 6th, over the only copy of it. So they are on the card before anything
+   * can be pressed, and only a hole the club holds another score for is asked about (`foundOnThePhone`).
+   */
   useEffect(() => {
-    // Nothing to decide: drop it rather than leave a stale key on the phone.
-    if (!card.recovered || recoveredDiffers) return;
+    if (!card.recovered) return;
+    // The committee has approved the card: nothing on it moves here.
+    if (locked && recoveredDiffers) return;
+    const clubs = latest.current;
+    const back = foundOnThePhone({ kept: recoveredFitted, club: clubs, holes, signed: state === "certified" });
     card.clearRecovered();
-    // The same scores, with one said to be holed that the club only has as a figure: nothing to choose, and it goes.
-    if (saysMore(recoveredFitted, kept)) {
-      setKept(recoveredFitted);
-      card.push(recoveredFitted);
-    }
+    // Nothing to decide and nothing to send: the last send did land. A score said to be holed that the club has only as a
+    // figure is the same score, and still goes (`saysMore`).
+    if (cardRevision(answersOf(back.card)) === cardRevision(answersOf(clubs)) && !saysMore(back.card, clubs)) return;
+    const ask = back.asked.length > 0 ? { club: clubs, asked: back.asked } : null;
+    setFound(ask);
+    foundNow.current = ask;
+    setKept(back.card);
+    latest.current = back.card;
+    card.push(back.card);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [card.recovered, recoveredDiffers]);
+  }, [card.recovered, recoveredDiffers, locked]);
+  /** The club's score on the holes asked about, and this card's everywhere else. */
+  const withTheClubs = (open: { club: KeptHole[]; asked: number[] }) =>
+    latest.current.map((v, i) => (open.asked.includes(i) ? (open.club[i] ?? null) : v));
 
   /**
    * WHICH DISAGREEMENT THE CHOOSER IS ASKING ABOUT — decided here, rendered in
@@ -460,7 +486,29 @@ export function PlayerCard({
           card.settle(theirs);
         },
       }
-    : recoveredDiffers
+    : found && stillAsked(found, kept)
+      ? {
+          kind: "recovered" as const,
+          mine: kept,
+          theirs: withTheClubs(found),
+          onKeepMine: () => {
+            setFound(null);
+            foundNow.current = null;
+            card.push(latest.current);
+          },
+          onTakeTheirs: () => {
+            const next = withTheClubs(found);
+            setFound(null);
+            foundNow.current = null;
+            dirty.current = false;
+            setKept(next);
+            latest.current = next;
+            // The club holds exactly this: nothing to send. Otherwise the holes nobody disagrees about still go.
+            if (cardRevision(next) === cardRevision(found.club)) card.settle(next);
+            else card.push(next);
+          },
+        }
+    : locked && recoveredDiffers
       ? {
           /**
            * The situation, which this did not say — so the recovery case
@@ -1062,10 +1110,10 @@ export function PlayerCard({
 
             Which one it is asking about is decided in `chooser` above, beside
             the handlers — including the tab-eviction case this module exists
-            for, where holes found on the phone have never reached the server
-            and nothing may be auto-sent, because the device copy can be
-            twenty minutes old and the committee may have corrected the card
-            since. That is the same argument this chooser settles, which is
+            for, where a hole found on the phone says another score than the
+            club's: the device copy can be twenty minutes old and the committee
+            may have corrected the card since, so that one is never sent
+            unasked. That is the same argument this chooser settles, which is
             why it is the same chooser and now literally the same element.
           */}
           {chooser && (
@@ -1140,7 +1188,8 @@ export function PlayerCard({
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={pending || !complete || state === "certified"}
+                // Signing says these scores are right (Rule 3.3b): never while one is still asked about.
+                disabled={pending || !complete || state === "certified" || chooser !== null}
                 onClick={certify}
                 style={{ width: "100%", minHeight: 52, marginTop: 10 }}
               >

@@ -60,8 +60,6 @@ vi.mock("@/app/actions/play", () => ({
   },
 }));
 
-/** A signed-in player is asked before holes found on the phone go; the other screens send them by themselves. */
-const SEND_THESE = "Send these holes";
 const HOLES = 3;
 const PARS = [4, 4, 4];
 const BLANK: Card = [null, null, null];
@@ -247,8 +245,6 @@ for (const s of SCREENS) {
       phone.show(<i />);
       club.write = online;
       phone.show(s.show(BLANK));
-      await wait(0);
-      if (s.name.includes("/me/card")) phone.press(phone.button(SEND_THESE));
       await wait(40_000);
       expect(held).toEqual({ strokes: [null, 6, 6], marks: [null, true, false] });
     });
@@ -256,8 +252,6 @@ for (const s of SCREENS) {
     it("a hole kept by an older version of the page still lands, with nothing said of it", async () => {
       phone.kept.set(s.kept, "[4,6,null]");
       phone.show(s.show(BLANK));
-      await wait(0);
-      if (s.name.includes("/me/card")) phone.press(phone.button(SEND_THESE));
       await wait(40_000);
       expect(held).toEqual({ strokes: [4, 6, null], marks: [null, null, null] });
     });
