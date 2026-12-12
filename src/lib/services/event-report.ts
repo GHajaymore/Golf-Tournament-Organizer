@@ -265,6 +265,12 @@ export interface ReportStandingSide {
   points: number;
   played: number;
   place: number | null;
+  /** What the board itself prints a dash for (`TeamStanding`, `PairTotal`). Absent is known. */
+  grossKnown?: boolean;
+  netKnown?: boolean;
+  pointsKnown?: boolean;
+  /** The side has no score for the round (`sideHasNoScore`). */
+  noScore?: boolean;
 }
 
 /**
@@ -431,10 +437,17 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
     : !basis.isStroke
       ? ["Played", "Points"]
       : [...(basis.isStableford ? ["Points", "Gross"] : ["Gross", "Net", "To par"]), ...(thruColumn ? ["Thru"] : [])];
+  // A figure the board dashes is empty here: a closed round's side with a hole missing has no total (Rule 3.3c),
+  // and the report printed its sixty-five beside the winner's seventy-one.
+  const sideCells = (s: ReportStandingSide): string[] => {
+    const cell = (figure: number, known: boolean | undefined) => (known === false ? "" : String(figure));
+    const gross = cell(s.gross, s.grossKnown);
+    return teamBasis === "stableford" ? [cell(s.points, s.pointsKnown), gross] : [gross, cell(s.net, s.netKnown)];
+  };
   const sideRows: EventReportRow[] = sides.map((s, i) => ({
     place: sidePlaces[i] ?? "",
     name: namedAfterPlayers(s.name, s.members) || s.members.length === 0 ? s.name : `${s.name} (${s.members.join(", ")})`,
-    cells: s.played === 0 ? columns.map(() => "") : teamBasis === "stableford" ? [String(s.points), String(s.gross)] : [String(s.gross), String(s.net)],
+    cells: s.played === 0 ? columns.map(() => "") : sideCells(s),
     note: s.place === null ? (s.played === 0 ? "No return" : "Not placed") : "",
     first: !!first && s.place !== null && s.place === ranks[0],
   }));

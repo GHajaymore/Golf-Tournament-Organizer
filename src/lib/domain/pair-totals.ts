@@ -36,6 +36,10 @@ export interface PairRoundRow {
   /** `TeamStanding`'s flags: what the round's card could not work. Absent is known. */
   parKnown?: boolean;
   pointsKnown?: boolean;
+  grossKnown?: boolean;
+  netKnown?: boolean;
+  /** The pair has no score for the round (`sideHasNoScore`): a hole short in it, or it never went out. */
+  noScore?: boolean;
 }
 
 export interface PairTotal {
@@ -54,9 +58,21 @@ export interface PairTotal {
   /**
    * Every round with play has a ranked figure that can be trusted (`rankedFigureKnown`). False: the total is a partial
    * sum, so it is placed nowhere, follows the sides that are known, and a screen shows "—" for it.
+   *
+   * FALSE TOO WHERE THE PAIR HAS NO SCORE FOR A ROUND (12 Dec 2026, N-SHORTCARD): the winner completes ALL the rounds
+   * (Rule 3.3a), so a pair a hole short in a closed round, or with no card in one, has no total. It was added up over
+   * the holes it had, and a pair that picked up on the first day led the pair that holed out on both.
    */
   ranked: boolean;
+  /** Each sum covers every round it is added over (`TeamStanding`'s flags, all rounds). */
+  grossKnown: boolean;
+  netKnown: boolean;
+  pointsKnown: boolean;
 }
+
+/** A round this pair's total can stand on: scored, or not played yet with nothing owed. */
+const countsIn = (basis: WeekBasis, r: PairRoundRow): boolean =>
+  !r.noScore && (r.played === 0 || rankedFigureKnown(basis, r));
 
 const keyOf = (memberIds: readonly string[]) => [...memberIds].sort().join("|");
 
@@ -94,7 +110,10 @@ export function pairTotals(rounds: readonly (readonly PairRoundRow[])[], basis: 
       points: own.reduce((s, r) => s + r.points, 0),
       played: own.reduce((s, r) => s + r.played, 0),
       toPar: own.reduce((s, r) => s + (r.played > 0 ? r.toPar : 0), 0),
-      ranked: own.every((r) => r.played === 0 || rankedFigureKnown(basis, r)),
+      ranked: own.every((r) => countsIn(basis, r)),
+      grossKnown: own.every((r) => !r.noScore && r.grossKnown !== false),
+      netKnown: own.every((r) => !r.noScore && r.netKnown !== false),
+      pointsKnown: own.every((r) => r.pointsKnown !== false),
     };
   });
   return totals.sort((a, b) => {

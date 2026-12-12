@@ -187,7 +187,7 @@ export function cardThru(row: BoardForCard["rows"][number]): string {
  * already put on that basis.
  */
 export function sideRowsForCard(
-  sides: readonly { name: string; gross: number; net: number; points: number; played: number; toPar: number; place: number | null }[],
+  sides: readonly { name: string; gross: number; net: number; points: number; played: number; toPar: number; parKnown?: boolean; place: number | null }[],
   basis: WeekBasis,
   holes: number,
 ): BoardForCard["rows"] {
@@ -201,7 +201,7 @@ export function sideRowsForCard(
     thru: s.played,
     holesOwed: holes,
     toPar: s.toPar,
-    parKnown: true,
+    parKnown: s.parKnown !== false,
     points: s.points,
     gross: s.gross,
     net: s.net,

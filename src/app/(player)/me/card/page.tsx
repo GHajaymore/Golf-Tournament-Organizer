@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { isManualFormat, needsTeams, boardKind } from "@/lib/formats";
 import { oneCardPerSide } from "@/lib/domain/team-entry";
 import { isStablefordRound } from "@/lib/domain/week-basis";
+import { sideCardWords } from "@/lib/domain/side-figures-words";
 import { roundIsStroke } from "@/lib/stage-types";
 import { requirePlayingViewer } from "@/lib/page-helpers";
 import { loadEventState, settingsOf } from "@/lib/services/tournament";
@@ -335,7 +336,7 @@ export default async function PlayCardPage() {
           style={{ marginTop: 10 }}
           short={
             myCardedSide
-              ? `Your side's card is in: ${myCardedSide.gross} gross, ${myCardedSide.net} net.`
+              ? sideCardWords(myCardedSide, isStablefordRound(stage?.scoringBasis, stage?.format))
               : matchKept === "holes"
                 ? "Your match is kept by tapping who won each hole."
                 : teamRound
@@ -351,7 +352,7 @@ export default async function PlayCardPage() {
               : `${me.round.name} is played as ${stage?.format}: the side plays one ball, so it has one card between you.`
             : `${me.round.name} is match play, so your score is recorded against your opponent rather than as your own card.`}{" "}
           {myCardedSide
-            ? `Your side's card is in: ${myCardedSide.name} went round in ${myCardedSide.gross} gross, ${myCardedSide.net} net.`
+            ? `${myCardedSide.name}. ${sideCardWords(myCardedSide, isStablefordRound(stage?.scoringBasis, stage?.format))}`
             : teamRound
               ? "It appears on the board as soon as it’s in."
               : `Your ${terms.organizer} enters it, and it appears on the board as soon as it’s in.`}
