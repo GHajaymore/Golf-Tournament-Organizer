@@ -8,7 +8,8 @@ import { resolveRoundHandicap } from "../domain/round-handicap";
 import { handicapCardFor } from "./handicap-card";
 import { feedsClubHandicap } from "../domain/handicap-feed";
 import { offersPickUp, pickedUpHoles } from "../domain/card-points";
-import { storedPickUpMarks } from "../domain/pick-up-mark";
+import { pickUpsOf, storedPickUpMarks } from "../domain/pick-up-mark";
+import { hasIndex } from "../domain/handicap-label";
 import { playingHandicapInRound } from "../round-allowance";
 import {
   handicapRecordFrom,
@@ -99,7 +100,7 @@ export async function memberHandicapRecord(
      * nine or an eighteen, and passing a nine-hole index raw into an 18-hole
      * round doubles nothing and halves nothing — it just uses the wrong number.
      */
-    select: { id: true, eventId: true, handicap: true, teeId: true, groupId: true, handicapType: true, gender: true, status: true },
+    select: { id: true, eventId: true, handicap: true, handicapSource: true, teeId: true, groupId: true, handicapType: true, gender: true, status: true },
   });
   if (entries.length === 0) {
     return {
@@ -133,7 +134,7 @@ export async function memberHandicapRecord(
   const [stages, events, venues, tees, frozen] = await Promise.all([
     prisma.stage.findMany({
       where: { id: { in: stageIds } },
-      select: { id: true, eventId: true, holes: true, playedOn: true, courseId: true, teeId: true, nine: true, format: true, scoringBasis: true, type: true, handicapAllowance: true },
+      select: { id: true, eventId: true, position: true, holes: true, playedOn: true, courseId: true, teeId: true, nine: true, format: true, scoringBasis: true, type: true, handicapAllowance: true },
     }),
     prisma.event.findMany({ where: { id: { in: eventIds } }, include: COURSE_REF }),
     prisma.course.findMany({ where: playedOnByAny(eventIds) }),
@@ -162,7 +163,10 @@ export async function memberHandicapRecord(
 
   const rounds: RoundForRecord[] = [];
 
-  for (const card of cards) {
+  // In the order the rounds stand in their event, which is how two on the same day stay (the record's sort is stable):
+  // an event's undated rounds all file on its first day, and a query's rows arrive in no order.
+  const positionOf = (stageId: string) => stageById.get(stageId)?.position ?? 0;
+  for (const card of [...cards].sort((a, b) => positionOf(a.stageId) - positionOf(b.stageId))) {
     const stage = stageById.get(card.stageId);
     const entry = entryById.get(card.playerId);
     if (!stage || !entry) continue;
@@ -259,6 +263,13 @@ export async function memberHandicapRecord(
       member: memberCourse,
     });
 
+    /**
+     * NO INDEX YET (Rule 3.1a). A player entered with none is stored with a handicap of 0, which is a scratch golfer's
+     * index and not theirs. Asked of the ENTRY, which is what they had on the day, not of the member, who may have
+     * been given one since. Strokes the committee gave for the round are a Course Handicap, not an index.
+     */
+    const indexed = hasIndex(entry);
+
     let strokes: (number | null)[] = [];
     try {
       const parsed: unknown = JSON.parse(card.strokes);
@@ -272,12 +283,14 @@ export async function memberHandicapRecord(
     }
 
     rounds.push({
-      playedOn: stage.playedOn || event.dates || "",
+      // The event's own first day where the round has none, never `event.dates`: that is a sentence for a screen
+      // ("12 Sep 2026" sorts before "2026-05-01"), and with neither the round is the oldest (H17 F8).
+      playedOn: stage.playedOn || event.startOn || "",
       strokes,
       pars: cappedOn.pars,
       strokeIndex: cappedOn.strokeIndex,
       holes,
-      courseHandicap: played.handicap,
+      courseHandicap: indexed ? played.handicap : null,
       tee: rating,
       // Row 16: the one rule for which approved cards feed a handicap, asked
       // of THIS round's format and basis (a legacy "stableford" basis is a points
@@ -295,21 +308,27 @@ export async function memberHandicapRecord(
        *
        * Off the ROUND'S card, not the tees' own: where nothing was said the figure is recognised by the par and
        * index it was WRITTEN with, and a pick-up is then counted on the tees' own card like every other hole.
+       *
+       * NO INDEX, NO GUESS: a pick-up then counts par + 5, and off the stored 0 the figure it would be read back
+       * from is an ordinary double bogey. Guessed, every one a beginner HOLED would gain three strokes, so only a
+       * hole the scorer said was picked up is one, and any other figure is a score.
        */
-      pickedUp: offersPickUp(stage.scoringBasis, stage.format)
-        ? pickedUpHoles(
-            strokes,
-            scoredCard.pars,
-            scoredCard.strokeIndex,
-            playingHandicapInRound(stage, row ? { ...row, sideAllowance: null } : null, {
-              whole: memberCourse,
-              exact: rating ? courseHandicapExact(index, rating) : index,
-              parStrokes: NO_PAR_STROKES,
-            }),
-            holes,
-            storedPickUpMarks(card.pickUpMarks, holes),
-          )
-        : [],
+      pickedUp: !offersPickUp(stage.scoringBasis, stage.format)
+        ? []
+        : !indexed
+          ? pickUpsOf(strokes, storedPickUpMarks(card.pickUpMarks, holes), () => null, true).pickedUp
+          : pickedUpHoles(
+              strokes,
+              scoredCard.pars,
+              scoredCard.strokeIndex,
+              playingHandicapInRound(stage, row ? { ...row, sideAllowance: null } : null, {
+                whole: memberCourse,
+                exact: rating ? courseHandicapExact(index, rating) : index,
+                parStrokes: NO_PAR_STROKES,
+              }),
+              holes,
+              storedPickUpMarks(card.pickUpMarks, holes),
+            ),
     });
   }
 

@@ -332,9 +332,11 @@ describe("case 7: the scramble that hurts", () => {
     const memberId = await memberWithThree("c7-accept");
     const sixtyTwo = AT_PAR.map((p, i) => (i < 10 ? p - 1 : p));
     await throughTheDoors(memberId, "Scramble", sixtyTwo);
+    // And as an 18-hole index, whatever the member held before: left marked nine-hole, the next eighteen doubles it.
+    await prisma.member.update({ where: { id: memberId }, data: { handicapType: "9" } });
     expect(await acceptClubHandicap(memberId)).toEqual({ ok: true, handicap: -1.1 });
-    const stored = await prisma.member.findUniqueOrThrow({ where: { id: memberId }, select: { handicap: true, handicapSource: true } });
-    expect(stored).toEqual({ handicap: -1.1, handicapSource: "manual" });
+    const stored = await prisma.member.findUniqueOrThrow({ where: { id: memberId }, select: { handicap: true, handicapType: true, handicapSource: true } });
+    expect(stored).toEqual({ handicap: -1.1, handicapType: "18", handicapSource: "manual" });
   });
 });
 

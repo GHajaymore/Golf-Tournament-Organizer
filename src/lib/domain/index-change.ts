@@ -74,6 +74,8 @@ export function memberPushRefusal(facts: {
   association: boolean;
   /** The member's index is stored as a nine-hole figure. */
   nineHole: boolean;
+  /** This ENTRY is marked as a nine-hole index: the figure typed is one, and Members holds an 18-hole index. */
+  entryNineHole: boolean;
 }): string | null {
   const noun = facts.noun || "club";
   if (facts.guest) return `${facts.name} has no member record at this ${noun}, so only this tournament changes.`;
@@ -82,6 +84,9 @@ export function memberPushRefusal(facts: {
   }
   if (facts.nineHole) {
     return `${facts.name}'s index on Members is a nine-hole figure, which the Rules of Handicapping no longer use. Change it on Members as an 18-hole index.`;
+  }
+  if (facts.entryNineHole) {
+    return `${facts.name} is entered on a nine-hole figure in this tournament, and Members holds an 18-hole index. Change it on Members as an 18-hole index.`;
   }
   if (!facts.admin) return `Only the ${noun}'s organizer can change an index on Members.`;
   return null;

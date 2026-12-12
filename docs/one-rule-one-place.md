@@ -273,7 +273,8 @@ handicap readers became one (counted off the diff, not the inventory). The four
   `matrix-handicap-feed.test.ts` sweeps format x standing x country. Until then
   all sixteen formats fed it, a scramble included. Net double bogey itself (the cap,
   a blank Stableford hole, the recorded pick-up; a plus player's stroke given back
-  since S9) is `netDoubleBogey` in `domain/handicap-record.ts`, and
+  since S9) is `netDoubleBogey` in `domain/handicap-record.ts` (the record's cap is `maximumHoleScore` beside it:
+  par + 5 with no index, Rule 3.1a), and
   `net-double-bogey-is-one-rule.test.ts` refuses a second `par + 2 + strokes`, with a control.
 - **Which card a hole is capped on for handicap** (the Golf Pro's ruling, 2026-12-11): `handicapCardFor(round, tee,
   courseId, nine, holes)` in `services/handicap-card.ts`, the par and stroke index of the tees the player PLAYED

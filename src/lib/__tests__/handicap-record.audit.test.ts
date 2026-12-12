@@ -307,6 +307,42 @@ describe("a member's record, from the database", () => {
     }
   });
 
+  /**
+   * H17 F4 and F8, on real rows (the arithmetic is `matrix-handicap-no-index-and-halves.test.ts`).
+   *
+   * One card: par everywhere but a 12 on hole 1 (par 4, stroke index 6). With no index the hole counts 4 + 5 = 9
+   * (Rule 3.1a): 77, (113 / 144) x (77 - 74.9) = 1.648, so 1.6. Off an index of nought the course handicap is
+   * 74.9 - 72 = 2.9, so 3, no stroke at index 6, and the hole counts 6: 74, -0.706, so -0.7.
+   */
+  it("holds a player entered with no index to par + 5, and files a round with no day on the event's first day", async () => {
+    const card = await prisma.scorecard.create({
+      data: { eventId, stageId: stageIds[3], playerId, strokes: JSON.stringify(PARS.map((p, i) => (i === 0 ? 12 : p))), status: "approved" },
+    });
+    try {
+      await prisma.player.update({ where: { id: playerId }, data: { handicap: 0, handicapSource: "manual" } });
+      const scratch = await memberHandicapRecord(orgId, memberId);
+      expect(scratch!.differentials).toHaveLength(4);
+      expect(scratch!.differentials.at(-1)).toBe(-0.7);
+
+      await prisma.player.update({ where: { id: playerId }, data: { handicapSource: "none" } });
+      const none = await memberHandicapRecord(orgId, memberId);
+      expect(none!.differentials.at(-1)).toBe(1.6);
+
+      // The round loses its day. The event's printed dates ("2026-05-01") would keep it the newest; its own first
+      // day, 5 January 2026, is before every round that has one.
+      await prisma.stage.update({ where: { id: stageIds[3] }, data: { playedOn: "" } });
+      await prisma.event.update({ where: { id: eventId }, data: { startOn: "2026-01-05" } });
+      const undated = await memberHandicapRecord(orgId, memberId);
+      expect(undated!.differentials).toHaveLength(4);
+      expect(undated!.differentials[0]).toBe(1.6);
+    } finally {
+      await prisma.event.update({ where: { id: eventId }, data: { startOn: "" } });
+      await prisma.stage.update({ where: { id: stageIds[3] }, data: { playedOn: "2026-04-10" } });
+      await prisma.player.update({ where: { id: playerId }, data: { handicap: 18, handicapSource: "manual" } });
+      await prisma.scorecard.delete({ where: { id: card.id } });
+    }
+  });
+
   it("never suggests over an association figure", async () => {
     await prisma.member.update({ where: { id: memberId }, data: { handicapSource: "ghin" } });
     const r = await memberHandicapRecord(orgId, memberId);

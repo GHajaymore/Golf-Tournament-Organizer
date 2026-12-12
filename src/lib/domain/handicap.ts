@@ -334,8 +334,18 @@ export function indexForHoles(handicap: number, handicapType: string | undefined
 
 /** Rule 6.1b: half an index, to the nearest tenth, .05 to the larger number. Never "-0". */
 function halfIndexToATenth(handicap: number): number {
-  const halfTenths = Math.floor((Math.round(handicap * 10) + 1) / 2);
-  return halfTenths === 0 ? 0 : halfTenths / 10;
+  return nearestTenth(Math.round(handicap * 10), 2);
+}
+
+/**
+ * `tenths / over` tenths, to the nearest tenth, an exact half UPWARDS: the Rules of Handicapping's one rounding to a
+ * tenth (5.1a, 5.2a, 6.1b). Upwards is towards the larger number for a plus figure too: "-1.55 ... is rounded to -1.5"
+ * (5.1c). Both arguments are WHOLE NUMBERS, so a half is a half: 5.65 worked as a decimal arrives as
+ * 5.6499999999999995 and went down (H17 F7, 11 Dec 2026). Never "-0".
+ */
+export function nearestTenth(tenths: number, over: number): number {
+  const whole = Math.floor((2 * tenths + over) / (2 * over));
+  return whole === 0 ? 0 : whole / 10;
 }
 
 /**

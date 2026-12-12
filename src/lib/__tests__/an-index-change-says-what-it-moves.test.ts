@@ -47,7 +47,7 @@ describe("what may be stored as an index", () => {
 });
 
 describe("whether Members may take it", () => {
-  const ok = { guest: false, name: "Chris Doe", admin: true, association: false, nineHole: false };
+  const ok = { guest: false, name: "Chris Doe", admin: true, association: false, nineHole: false, entryNineHole: false };
   it("allows the club's organizer, for a member the club keeps the handicap of", () => {
     expect(memberPushRefusal(ok)).toBeNull();
   });
@@ -55,6 +55,7 @@ describe("whether Members may take it", () => {
     expect(memberPushRefusal({ ...ok, guest: true })).toMatch(/no member record/);
     expect(memberPushRefusal({ ...ok, association: true })).toMatch(/Handicap Committee/);
     expect(memberPushRefusal({ ...ok, nineHole: true })).toMatch(/nine-hole/);
+    expect(memberPushRefusal({ ...ok, entryNineHole: true })).toMatch(/nine-hole figure in this tournament/);
     expect(memberPushRefusal({ ...ok, admin: false })).toMatch(/organizer/);
   });
   it("speaks of a society or a league as what it is, not a club", () => {

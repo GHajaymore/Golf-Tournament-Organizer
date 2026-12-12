@@ -253,6 +253,11 @@ describe("Members", () => {
     await signIn(ownerId);
     expect((await push(withGhin.playerId, 12)).error).toMatch(/Handicap Committee/);
     expect((await push(nine.playerId, 20)).error).toMatch(/nine-hole/);
+    // An 18-hole member entered on a nine-hole figure: the 7 typed is a nine's, and Members would read it as an eighteen's.
+    const marked = await entrant("Mark", 20);
+    await prisma.player.update({ where: { id: marked.playerId }, data: { handicapType: "9" } });
+    expect((await push(marked.playerId, 20)).error).toMatch(/nine-hole figure in this tournament/);
+    expect((await memberRow(marked.memberId!)).handicap).toBe(20);
     expect((await push(guest.playerId, 22)).error).toMatch(/no member record/);
     // Linked to a member of ANOTHER club: never written; reads as no member here.
     expect((await push(stranger.playerId, 8)).error).toMatch(/no member record/);

@@ -303,6 +303,16 @@ argument required, asked once in `memberHandicapRecord`:
   Play format is the standard table to `boardKind`, whichever legacy spelling), never as a net medal;
   a SIDE's round on points (a four-ball Stableford) has no such format and keeps its stored unit;
   held by the legacy cells of `copy-last-event.audit.test.ts`.
+- **No index yet, exact halves, the kind of index, and a round with no day** (H17 F4, F5, F7, F8, 11 Dec 2026).
+  `maximumHoleScore(par, strokesReceived)` in `domain/handicap-record.ts` is the one cap: `null` strokes is "no index
+  yet" and par + 5 (Rule 3.1a); with an index, net double bogey and never more than par + 5 (3.1b, four strokes on a
+  hole). "No index" is asked of the ENTRY (`hasIndex`), what they held on the day; the committee's strokes for a round
+  are not an index. Such a player's pick-up counts par + 5 only where the card SAYS it was picked up: read back from
+  the figure off a stored 0, every holed double bogey would gain three strokes. `nearestTenth` in
+  `domain/handicap.ts` is the one rounding to a tenth, in whole numbers, an exact half to the larger number, so -1.55
+  is -1.5 (5.1a, 5.1c, 5.2a, 6.1b). An accepted club handicap is stored as `handicapType` "18". A round with no day
+  files on `Event.startOn`, never `Event.dates`, and rounds on one day stay in the event's own order.
+  `matrix-handicap-no-index-and-halves.test.ts`.
 - **The cap for a plus player** (S9, 8 Dec 2026): Rule 3.1b is par + 2 + the strokes received, "or minus
   any handicap stroke(s) that a plus handicap player gives back", so a plus 2 is held to 5 on a par 4
   they give a stroke back on, never floored at 6. `netDoubleBogey(par, strokesReceived)` in

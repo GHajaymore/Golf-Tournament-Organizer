@@ -124,6 +124,13 @@ describe("editing a member on the roster", () => {
     expect(await read(m.id)).toMatchObject({ handicap: 0, handicapSource: "none" });
   });
 
+  it("an edit that does not say which index it is leaves a nine-hole index one", async () => {
+    const m = await make(orgId, "nine", { handicap: 9.1, handicapType: "9", handicapSource: "manual" });
+    await updateMember(m.id, { ...form(m, { phone: "555" }), handicapType: undefined });
+    const after = await prisma.member.findUniqueOrThrow({ where: { id: m.id }, select: { phone: true, handicap: true, handicapType: true } });
+    expect(after).toEqual({ phone: "555", handicap: 9.1, handicapType: "9" });
+  });
+
   it("CONTROL: a caller that does send the hidden fields still sets them", async () => {
     const m = await make(orgId, "explicit", { gender: "F", preferredTee: "Red" });
     await updateMember(m.id, form(m, { gender: "M", preferredTee: "White", handicap: 5 }));

@@ -374,6 +374,8 @@ export async function updateMember(memberId: string, input: MemberInput): Promis
    */
   if (input.gender === undefined) delete data.gender;
   if (input.preferredTee === undefined) delete data.preferredTee;
+  // Nor which index the figure is: an edit that does not say leaves a nine-hole index a nine-hole index.
+  if (input.handicapType === undefined) delete data.handicapType;
   if (!statedSource(input)) {
     if (typedIndex(input)) {
       // The figure already on file keeps whoever it came from; a new one is
@@ -774,7 +776,10 @@ export async function acceptClubHandicap(
     // `manual` rather than a new source: a committee accepting a suggestion is
     // the club setting the handicap, which is exactly what manual means. A
     // third value would need every reader of handicapSource to learn it.
-    data: { handicap: record.suggestion.handicap, handicapSource: "manual" },
+    //
+    // And "18", always: the record is worked from eighteen-hole cards alone (Rule 5.1a). A member marked as holding a
+    // nine-hole index kept that mark, and the next eighteen doubled the figure: 15.2 accepted, 30.4 played (H17 F5).
+    data: { handicap: record.suggestion.handicap, handicapType: "18", handicapSource: "manual" },
   });
   revalidatePath("/", "layout");
   return { ok: true, handicap: record.suggestion.handicap };

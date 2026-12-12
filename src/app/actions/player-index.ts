@@ -60,7 +60,7 @@ interface Facts {
 async function factsFor(eventId: string, playerId: string, admin: boolean): Promise<Facts | null> {
   const player = await prisma.player.findFirst({
     where: { id: playerId, eventId },
-    select: { id: true, name: true, handicap: true, memberId: true },
+    select: { id: true, name: true, handicap: true, handicapType: true, memberId: true },
   });
   if (!player) return null;
   const event = await prisma.event.findUnique({
@@ -110,6 +110,7 @@ async function factsFor(eventId: string, playerId: string, admin: boolean): Prom
     admin,
     association: member ? !mayEditHandicapByHand(policy, { ghin: member.ghin }) : false,
     nineHole: member?.handicapType === "9",
+    entryNineHole: player.handicapType === "9",
   });
   const others = member
     ? await prisma.player.findMany({

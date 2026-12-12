@@ -34,7 +34,7 @@
  */
 
 import { holeStrokesReceived, allocationHoles } from "./stroke";
-import { clampSlope, STANDARD_SLOPE, type TeeRating } from "./handicap";
+import { clampSlope, nearestTenth, STANDARD_SLOPE, type TeeRating } from "./handicap";
 import { holeOnCard } from "./hole-on-card";
 import type { BlankHole, FeedAnswer } from "./handicap-feed";
 
@@ -93,8 +93,24 @@ export function netDoubleBogey(par: number, strokesReceived: number): number {
   return par + 2 + Math.round(strokesReceived);
 }
 
+/**
+ * THE MOST A HOLE CAN COUNT FOR HANDICAP (Rule 3.1), the one answer `adjustedGrossScore` caps every hole with.
+ *
+ *   no index yet (`null`)  par + 5 (3.1a). There is no Course Handicap to place strokes from, so there is no net
+ *                          double bogey. Read as an index of nought it was: three cards of 114 off 71.0 / 125 made
+ *                          30.5 where the Rule gives 36.9, for the very member this record is for (H17 F4).
+ *   an index               net double bogey, and never more than par + 5: where the Course Handicap is over 54 and
+ *                          gives four strokes on a hole, "the maximum hole score is par + 5" (3.1b).
+ *
+ * Not the Stableford pick-up figure, which stays `netDoubleBogey`: the score worth no points has no such ceiling.
+ */
+export function maximumHoleScore(par: number, strokesReceived: number | null): number {
+  const ceiling = par + 5;
+  return strokesReceived === null ? ceiling : Math.min(ceiling, netDoubleBogey(par, strokesReceived));
+}
+
 export interface AdjustedRound {
-  /** Adjusted Gross Score — the card with every hole capped at net double bogey. */
+  /** Adjusted Gross Score — the card with every hole held to its `maximumHoleScore`. */
   adjusted: number;
   /** Holes whose gross was reduced, for the explanation a player will ask for. */
   cappedHoles: number[];
@@ -130,8 +146,8 @@ export interface AdjustedRound {
 export function adjustedGrossScore(input: {
   strokes: readonly (number | null)[];
   pars: readonly number[];
-  /** This player's course handicap on the tee actually played. */
-  courseHandicap: number;
+  /** This player's course handicap on the tee actually played, or null where they had no index yet (Rule 3.1a). */
+  courseHandicap: number | null;
   strokeIndex: readonly number[];
   holes: 9 | 18;
   /** What a blank hole counts as, from `feedsClubHandicap` for the round's format. */
@@ -159,8 +175,7 @@ export function adjustedGrossScore(input: {
       continue;
     }
     const par = hole.par;
-    const received = holeStrokesReceived(courseHandicap, hole.strokeIndex, alloc);
-    const cap = netDoubleBogey(par, received);
+    const cap = maximumHoleScore(par, courseHandicap === null ? null : holeStrokesReceived(courseHandicap, hole.strokeIndex, alloc));
     const played = strokes[i];
 
     if (pickedUp[i] === true) {
@@ -200,8 +215,9 @@ export function adjustedGrossScore(input: {
  * One round's Score Differential.
  *
  * `(113 / Slope) x (Adjusted Gross - Course Rating - PCC)`, with PCC zero for
- * the reason given at the top of this file. Rounded to one decimal, as the
- * Rules state the differential.
+ * the reason given at the top of this file. Rounded to the nearest tenth, an
+ * exact half upwards (Rule 5.1a; 5.1c for a minus figure), in whole numbers:
+ * hundredths of a stroke against the slope (`nearestTenth`).
  *
  * An unrated tee returns null rather than a number. Without a Course Rating
  * and Slope there is no differential to compute, and inventing one from par
@@ -209,8 +225,8 @@ export function adjustedGrossScore(input: {
  */
 export function scoreDifferential(adjustedGross: number, tee: TeeRating | null): number | null {
   if (!tee || !tee.slopeRating || !tee.courseRating) return null;
-  const raw = (STANDARD_SLOPE / clampSlope(tee.slopeRating)) * (adjustedGross - tee.courseRating);
-  return Math.round(raw * 10) / 10;
+  const overRating = Math.round(adjustedGross * 100) - Math.round(tee.courseRating * 100);
+  return nearestTenth(STANDARD_SLOPE * overRating, 10 * clampSlope(tee.slopeRating));
 }
 
 export interface ClubHandicap {
@@ -237,12 +253,13 @@ export function clubHandicapFrom(differentials: readonly number[]): ClubHandicap
 
   const row = TABLE.find((r) => recent.length <= r.upTo) ?? TABLE[TABLE.length - 1];
   const lowest = [...recent].sort((a, b) => a - b).slice(0, row.lowest);
-  const average = lowest.reduce((sum, d) => sum + d, 0) / lowest.length;
+  // In tenths, which a differential is a whole number of: the average is then one division, rounded once (Rule 5.2a).
+  const tenths = lowest.reduce((sum, d) => sum + Math.round((d + row.adjustment) * 10), 0);
 
   // One decimal, and capped. A 54 ceiling is the Rules'; the floor is open
   // because a plus handicap is a real thing and clamping it to scratch would
   // hand the best golfer in the club strokes they are not entitled to.
-  const handicap = Math.min(MAX_HANDICAP, Math.round((average + row.adjustment) * 10) / 10);
+  const handicap = Math.min(MAX_HANDICAP, nearestTenth(tenths, lowest.length));
 
   return {
     handicap,
@@ -256,15 +273,15 @@ export function clubHandicapFrom(differentials: readonly number[]): ClubHandicap
 
 /** One returned card, with everything needed to price it. */
 export interface RoundForRecord {
-  /** ISO date the round was played, for ordering. Empty sorts oldest. */
+  /** ISO date the round was played, for ordering, never a printed date. Empty sorts oldest. */
   playedOn: string;
   strokes: readonly (number | null)[];
   /** The par and stroke index of the TEES PLAYED (Rule 3.1b), from `handicapCardFor`: not the round's where the set has its own card. */
   pars: readonly number[];
   strokeIndex: readonly number[];
   holes: number;
-  /** The player's course handicap for THAT round, as it was played. */
-  courseHandicap: number;
+  /** The player's course handicap for THAT round, as it was played. Null where they had no index yet: each hole is then held to par + 5. */
+  courseHandicap: number | null;
   /** The tee actually played. Null where the club never rated it. */
   tee: TeeRating | null;
   /** Whether this card feeds the record at all: `feedsClubHandicap`, asked of the round's format and the entry's standing. */
