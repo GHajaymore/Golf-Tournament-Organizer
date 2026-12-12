@@ -1,5 +1,5 @@
 import type { PlayerStats } from "./domain";
-import { holesDiffOf } from "./domain/standings";
+import { holesDiffOf } from "./domain/holes-diff";
 
 /** Lifecycle status display metadata, shared by LifecycleBar (client) and
  * EventContextBar (server) — kept in a plain module so both can import it

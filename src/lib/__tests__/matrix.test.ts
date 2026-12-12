@@ -6186,7 +6186,7 @@ import { marginRefusal as qsMarginRefusal, marginToHoles as qsMarginToHoles, res
 import { nassauNets as qsNassauNets } from "@/lib/domain/derived-games";
 import { pairingPoints as qsPairingPoints } from "@/lib/domain/league-meeting";
 import { breakMatchTie as qsBreakMatchTie, STANDARD_COUNTBACK as QS_COUNTBACK } from "@/lib/domain/match-tiebreak";
-import { holesDiffOf as qsHolesDiffOf } from "@/lib/domain/standings";
+import { holesDiffOf as qsHolesDiffOf } from "@/lib/domain/holes-diff";
 import {
   ninesRefusal as qsNinesRefusal,
   ninesToKeep as qsNinesToKeep,

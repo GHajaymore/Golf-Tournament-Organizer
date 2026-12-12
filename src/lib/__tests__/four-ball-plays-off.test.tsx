@@ -254,7 +254,7 @@ describe("the words this change puts on a player's screen are short", () => {
     const html = renderToStaticMarkup(
       <TeamMatchLeaderboard format="Four-Ball" system="match" rows={[{
         teamId: "t1", name: "Side A", members: ["Ann", "Bob"], memberIds: ["p1", "p2"],
-        played: 1, wins: 1, halved: 0, losses: 0, holesDiff: 3, points: 2, rank: 1,
+        played: 1, wins: 1, halved: 0, losses: 0, holesDiff: 3, points: 2, waiting: [], rank: 1,
       }]} />,
     );
     const paragraphs = [...html.matchAll(/<p([^>]*)>(.*?)<\/p>/gs)].map(([, attrs, inner]) => [attrs, /style="([^"]*)"/.exec(attrs)?.[1], inner] as const);

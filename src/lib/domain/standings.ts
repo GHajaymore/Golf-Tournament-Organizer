@@ -3,6 +3,7 @@
 // qualification cutoff. All values are derived on every call — never stored.
 
 import { resolveMatch, countedHoles, matchIsOver } from "./match";
+import { holesDiffOf } from "./holes-diff";
 import { breakMatchTie, type MatchTiebreakKey } from "./match-tiebreak";
 import { toughestN, DEFAULT_TIEBREAKERS, tiebreakerLabel } from "./types";
 import { placeByPointsThenSteps, type LevelStep } from "./level-places";
@@ -92,16 +93,6 @@ const emptyStats = (playerId: string): PlayerStats => ({
   points: 0,
   totalPoints: 0,
 });
-
-/**
- * Holes won less holes lost, whatever came in as a card and whatever as a Final
- * result. The ONE reading of it, for the "holes won less lost" step and the
- * table's column: at the finish won less lost IS the lead, so 2&1 is +2 on any
- * card, and the margin of a phoned-in result is exactly what a card would give.
- */
-export function holesDiffOf(s: PlayerStats): number {
-  return s.holesWon - s.holesLost + (s.resultOnlyLead ?? 0);
-}
 
 /**
  * Aggregate raw stats for a set of players from the matches they appear in.

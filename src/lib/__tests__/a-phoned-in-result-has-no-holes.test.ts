@@ -5,7 +5,8 @@ import { nassauIsDecided, playNassau } from "@/lib/domain/nassau";
 import { pairingPoints, nassauPointsWaiting } from "@/lib/domain/league-meeting";
 import { teamMatchStandings } from "@/lib/domain/team-match-standings";
 import { breakMatchTie, STANDARD_COUNTBACK } from "@/lib/domain/match-tiebreak";
-import { aggregateStats, computeStandings, decidedOutcome, holesDiffOf, matchTableNotes } from "@/lib/domain/standings";
+import { aggregateStats, computeStandings, decidedOutcome, matchTableNotes } from "@/lib/domain/standings";
+import { holesDiffOf } from "@/lib/domain/holes-diff";
 import { DEFAULT_SCORING, DEFAULT_TIEBREAKERS, type HoleResult, type Match, type Player, type TiebreakerKey } from "@/lib/domain/types";
 import {
   NO_NINES,

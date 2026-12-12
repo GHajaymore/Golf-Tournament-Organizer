@@ -229,8 +229,9 @@ describe("a four-ball of a Nassau week given as a Final result", () => {
     await resultIs({ front: "B", back: "A" });
     expect(await meeting("nassau")).toEqual({ complete: true, points: [3.5, 2.5] });
     expect(await pairs(week[0], "nassau")).toEqual([[1, 2], [1, 1]]);
-    // CONTROL: the same eighteen TAPPED is read hole by hole, the front halved and the back home's: 2 1/2 v 1/2.
+    // CONTROL: the same eighteen with no mark, a card, is read hole by hole, the front halved and the back home's: 2 1/2 v 1/2.
     await keep(week[0], H(16) + "AA");
+    await prisma.match.update({ where: { id: week[0].id }, data: { resultOnly: "" } });
     expect(await meeting("nassau")).toEqual({ complete: true, points: [4, 2] });
   });
 });
