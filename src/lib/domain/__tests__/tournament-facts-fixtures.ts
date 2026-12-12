@@ -24,6 +24,7 @@ export function round(over: Partial<RoundFacts> & { id: string; position: number
     teeSheetPublished: false,
     hasResult: false,
     closed: false,
+    cutToMakeAgain: false,
     ...over,
   };
 }
