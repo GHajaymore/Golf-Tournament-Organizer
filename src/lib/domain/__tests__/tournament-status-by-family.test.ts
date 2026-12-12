@@ -199,7 +199,8 @@ walk("stroke", "a 36-hole club championship from first screen to reopened", [
   },
   {
     name: "round 1 closed, round 2 under way: nothing left to ask about",
-    f: patch(live(medal()), [{ hasResult: true, closed: true }, { hasResult: true }]),
+    // Scores went onto Round 2's cards today: with none today it would be waiting to be closed (`play-day.test.ts`).
+    f: patch(live(medal({ today: "2026-11-03" })), [{ hasResult: true, closed: true }, { hasResult: true, scoredOn: "2026-11-03" }]),
     step: "live",
     next: { kind: "complete", enabled: true, asks: null },
     locked: allBy("launch"),
