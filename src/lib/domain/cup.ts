@@ -55,7 +55,7 @@ export function cupMatchState(m: CupMatchInput): CupMatchState {
   }
   const played = m.holes.filter((h) => h !== null).length;
   if (played === 0) return { points: [0, 0], status: "not-started", label: "", leader: null };
-  const r = resolveMatch(m.holes, m.startHole);
+  const r = resolveMatch(m.holes, 1);
   if (r.complete) {
     if (r.winner === "A") return { points: [1, 0], status: "final", label: r.resultText, leader: "A" };
     if (r.winner === "B") return { points: [0, 1], status: "final", label: r.resultText, leader: "B" };

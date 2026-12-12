@@ -628,7 +628,7 @@ async function withLiveFacts(eventId: string, c: Core, today: string, opts: { re
 
   // Asked with the rest of completing, and never for the step alone.
   const several = c.facts.rounds.filter((r) => r.playing).length > 1;
-  const unwonContests = live && opts.review
+  const unwonContests = !live && opts.review
     ? (await unwonContestsOf(eventId, {}, prisma)).map((contest) => {
         const round = several ? c.facts.rounds.find((r) => r.id === contest.stageId)?.label : "";
         return round ? `${contestTitle(contest)} (${round})` : contestTitle(contest);

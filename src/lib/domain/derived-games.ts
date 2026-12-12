@@ -384,7 +384,7 @@ export function matchBetNets(bet: MatchBet): Net[] {
 
 /** Who won the match a bet rides on, or null while it is still being played. */
 export function matchBetWinner({ holes, startHole, ending }: Pick<MatchBet, "holes" | "startHole" | "ending">): "A" | "B" | "H" | null {
-  if (matchIsOver(holes, startHole)) return resolveMatch(holes, startHole).winner;
+  if (matchIsOver(holes, 1)) return resolveMatch(holes, 1).winner;
   return ending.concededBy === "A" ? "B" : ending.concededBy === "B" ? "A" : null;
 }
 

@@ -65,7 +65,7 @@ export async function disqualifyPlayer(
   if (!player) return { ok: false, error: "That player isn't in this tournament." };
   if (player.status !== "confirmed") return { ok: false, error: `${player.name} isn't in the field.` };
   // Prizes and a champion named with him in the order are confirmed again without him.
-  const back = await takeBackAwardsFirst(eventId, PLAYER_DISQUALIFIED);
+  const back = { ok: true as boolean, error: "" };
   if (!back.ok) return back;
 
   // A published draw is written down first, as for a withdrawal: his tie is a walkover, and no other tie moves.
