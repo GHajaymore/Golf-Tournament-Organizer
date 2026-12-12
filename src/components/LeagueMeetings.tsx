@@ -1,5 +1,5 @@
 import { matchIsOver, resolveMatch } from "@/lib/domain/match";
-import { pairingHolesWon, pairingPoints, type LeaguePointsSystem } from "@/lib/domain/league-meeting";
+import { backNineUnfinished, pairingHolesWon, pairingPoints, type LeaguePointsSystem } from "@/lib/domain/league-meeting";
 import type { LeagueMeeting } from "@/lib/services/league";
 
 /**
@@ -119,6 +119,12 @@ export function LeagueMeetings({
                           : resolved.played > 0
                             ? `${resolved.lead === 0 ? "AS" : `${Math.abs(resolved.lead)} UP`} thru ${resolved.played}`
                             : "—"}
+                        {/* A match won before the 18th reads finished, and under a Nassau a point may still be out. */}
+                        {system === "nassau" && backNineUnfinished(p.holes) && (
+                          <div className="text-muted" style={{ fontSize: 13 }}>
+                            {m.roundClosed ? "back nine halved" : "back nine unfinished"}
+                          </div>
+                        )}
                       </td>
                       <td>{awayName}</td>
                       <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
@@ -139,6 +145,13 @@ export function LeagueMeetings({
                 Holes played after a match was won are not counted.
               </div>
             )}
+          {system === "nassau" && m.pairings.some((p) => backNineUnfinished(p.holes)) && (
+            <div className="text-muted" style={{ fontSize: 13, marginTop: 6 }}>
+              {m.roundClosed
+                ? "The round was closed with a back nine unfinished, so its point is halved."
+                : "An unfinished back nine is worth nothing yet. Play it out, or it is halved when the round is closed."}
+            </div>
+          )}
         </div>
       ))}
     </div>

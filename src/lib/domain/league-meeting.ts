@@ -137,6 +137,18 @@ function matchPoint(result: MatchResolution): [number, number] {
 }
 
 /**
+ * A Nassau whose overall match is won with its back nine still undecided. The
+ * front nine cannot be the one left: the earliest an eighteen is won is the
+ * 10th (10&8). The meeting card says it beside the result (N-F4), since a point
+ * nobody has yet is a figure nobody can see.
+ */
+export function backNineUnfinished(holes: HoleResult[]): boolean {
+  const { segments } = playNassau(holes);
+  const over = (key: "back" | "overall") => segments.find((s) => s.key === key)?.result?.complete ?? false;
+  return segments.length > 1 && over("overall") && !over("back");
+}
+
+/**
  * A NASSAU IS THREE MATCHES (one over nine holes), a point each (the Golf Pro,
  * 6 Dec 2026). The eighteen's closeout ends the overall match only; the back
  * nine stays live until IT is decided or its own nine holes are played, so holes
@@ -152,11 +164,10 @@ function matchPoint(result: MatchResolution): [number, number] {
  * for the committee.
  */
 function nassauPoints(holes: HoleResult[], roundClosed: boolean): [number, number] {
-  const { segments } = playNassau(holes);
-  const walkedIn = roundClosed && !!segments.find((s) => s.key === "overall")?.result?.complete;
+  const walkedIn = roundClosed && backNineUnfinished(holes);
   let a = 0;
   let b = 0;
-  for (const { result } of segments) {
+  for (const { result } of playNassau(holes).segments) {
     const [pa, pb]: [number, number] = result?.complete ? matchPoint(result) : walkedIn ? [0.5, 0.5] : [0, 0];
     a += pa;
     b += pb;
