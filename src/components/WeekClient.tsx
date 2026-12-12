@@ -405,7 +405,7 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
                           </span>
                         )}
                       </td>
-                      {view.basis !== "gross" && <td style={num}>{r.gross}</td>}
+                      {view.basis !== "gross" && <td style={num}>{r.noStrokeTotal ? "—" : r.gross}</td>}
                       <td style={{ ...num, fontWeight: 600 }}>
                         {valueOnBasis(view.basis, r)}
                       </td>
@@ -625,7 +625,7 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
                         {pot.result.claimedSkins} skin{pot.result.claimedSkins === 1 ? "" : "s"} won
                       </span>
                       {pot.result.provisional && (
-                        <span className="tag" style={{ fontSize: 13 }}>provisional</span>
+                        <span className="tag" style={{ fontSize: 13 }}>{pot.inDispute ? "provisional: a card is in dispute" : "provisional"}</span>
                       )}
                     </div>
                     {/* See `stakesGoBack`: a refund is a payout, so asking

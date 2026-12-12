@@ -67,6 +67,7 @@ describe("a match nothing separates", () => {
     const standings = computeStandings(players, [match("m1", "p1", "p2", "H", "AS")], NO_TIEBREAKS);
 
     const suggestion = suggestChampion({
+      vacant: false,
       completed: true,
       positions: standings.map((s) => ({
         playerId: s.player.id,

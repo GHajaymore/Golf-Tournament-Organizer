@@ -48,6 +48,8 @@ const SCORE_ACTIONS = [
   // A conceded match IS its result. Found filed under "Other" by
   // `every-change-has-a-heading.test.ts`, 2026-09-28.
   "match.forfeit", "match.forfeit.undo",
+  // A champion taken off the board by a reopening, to be confirmed again (`domain/confirm-again.ts`).
+  "honours.confirm-again",
   // Who keeps a group's card, moved by a take-over or a hand-over (2026-11-04).
   "keeper.takeover", "keeper.handover",
 ];

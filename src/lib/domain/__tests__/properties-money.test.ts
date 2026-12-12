@@ -147,7 +147,7 @@ describe("a Nassau: three bets, each paid when it is decided", () => {
       fc.property(card, fc.integer({ min: 1, max: 5000 }), fc.integer({ min: 1, max: 2 }), (holes, stake, size) => {
         const sideA = Array.from({ length: size }, (_, i) => `a${i}`);
         const sideB = Array.from({ length: size }, (_, i) => `b${i}`);
-        const nets = nassauNets({ matchId: "m", sideA, sideB, holes, stakeCents: stake });
+        const nets = nassauNets({ matchId: "m", sideA, sideB, holes, startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: stake });
         expect(total(nets)).toBe(0);
         // A referee's walk of each segment.
         let aUp = 0;
@@ -185,7 +185,7 @@ describe("a Nassau: three bets, each paid when it is decided", () => {
             sideA: reversed ? [...sideA].reverse() : sideA,
             sideB: reversed ? [...sideB].reverse() : sideB,
             holes,
-            stakeCents: stake,
+            startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: stake,
           });
           expect(total(nets)).toBe(0);
 
@@ -216,7 +216,7 @@ describe("the pots the cards settle", () => {
   const pars = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
   const potCard = (id: string) =>
     fc.tuple(fc.array(fc.option(fc.integer({ min: 1, max: 9 }), { nil: null, freq: 8 }), { minLength: 18, maxLength: 18 }), fc.integer({ min: 0, max: 30 })).map(
-      ([strokes, received]): PotCard => ({ playerId: id, strokes, strokesReceived: received }),
+      ([strokes, received]): PotCard => ({ playerId: id, strokes, pickedUp: [], strokesReceived: received }),
     );
 
   it("every kind pays out exactly the stakes, nobody loses more than their stake, and nothing is NaN", () => {

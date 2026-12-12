@@ -18,9 +18,11 @@
  */
 
 import { potCents, splitExactly } from "./money";
-import { playNassau } from "./nassau";
-import { resolveMatch } from "./match";
+import { cardGrossTotal } from "./card-gross";
+import { nassauStillOpen, nassauWithEndings, type MatchEnding } from "./nassau";
+import { matchIsOver, resolveMatch } from "./match";
 import type { HoleResult } from "./types";
+import type { ResultOnly } from "./result-only";
 
 export const DERIVED_KINDS = ["low-gross", "low-net", "birdies", "eagles", "twos"] as const;
 export type DerivedKind = (typeof DERIVED_KINDS)[number];
@@ -34,8 +36,8 @@ export const DERIVED_LABEL: Record<DerivedKind, string> = {
 };
 
 export const DERIVED_HELP: Record<DerivedKind, string> = {
-  "low-gross": "Lowest gross score in the pot takes it. A tie splits it.",
-  "low-net": "Lowest net score, after handicap strokes. A tie splits it.",
+  "low-gross": "Lowest gross score in the pot takes it. A tie splits it. A card with a hole picked up cannot win.",
+  "low-net": "Lowest net score, after handicap strokes. A tie splits it. A card with a hole picked up cannot win.",
   birdies: "The pot divides by every birdie made, so two birdies is two shares.",
   eagles: "The same, for eagles. Rarely won, and worth having when it is.",
   twos: "A share for every 2 made on any hole, so two twos is two shares.",
@@ -55,6 +57,11 @@ export interface PotCard {
   playerId: string;
   /** Per hole; null where nothing has been entered. */
   strokes: (number | null)[];
+  /**
+   * Hole by hole, picked up (`saidPickedUp`). REQUIRED: a card with one has no gross or net total, so it cannot win on
+   * one (`cardGrossTotal`, golf ruling 6).
+   */
+  pickedUp: readonly boolean[];
   /** Handicap strokes received over the holes played, for the net games. */
   strokesReceived: number;
 }
@@ -67,18 +74,6 @@ export interface DerivedPot {
   cards: PotCard[];
   /** Par per hole, needed by the birdie and eagle pots. */
   pars: number[];
-}
-
-/** Gross over the holes actually played, and how many those were. */
-function grossOf(card: PotCard): { gross: number; played: number } {
-  let gross = 0;
-  let played = 0;
-  for (const s of card.strokes) {
-    if (typeof s !== "number" || s <= 0) continue;
-    gross += s;
-    played += 1;
-  }
-  return { gross, played };
 }
 
 /**
@@ -110,7 +105,7 @@ export function countUnder(card: PotCard, pars: number[], under: number): number
  * single-winner line cannot keep — so it is a pot settled by the cards now,
  * one share per two, the standard way.
  */
-export function countTwos(card: PotCard): number {
+export function countTwos(card: Pick<PotCard, "strokes">): number {
   return card.strokes.filter((s) => s === 2).length;
 }
 
@@ -121,17 +116,20 @@ export function countTwos(card: PotCard): number {
  * an eighteen-hole one would hand the pot to whoever walked in early, which is
  * the opposite of what the bet is for. So only cards with the most holes
  * played are eligible — in practice, the players who finished.
+ *
+ * NOR CAN ONE WITH A HOLE PICKED UP (golf ruling 6, 12 Dec 2026): in Stableford it is written down as net double bogey, a
+ * figure and not a score played, and 70 with one in it took the pot from 71 holed out. Its stake stays in.
  */
 export function lowScoreWinners(pot: DerivedPot): string[] {
   const entrants = new Set(pot.entrantIds);
   const scored = pot.cards
     .filter((c) => entrants.has(c.playerId))
-    .map((c) => {
-      const { gross, played } = grossOf(c);
-      const score = pot.kind === "low-net" ? gross - Math.round(c.strokesReceived) : gross;
-      return { playerId: c.playerId, score, played };
-    })
-    .filter((c) => c.played > 0);
+    .flatMap((c) => {
+      const gross = cardGrossTotal({ strokes: c.strokes, pickedUp: c.pickedUp, holes: c.strokes.length });
+      if (!gross) return [];
+      const score = pot.kind === "low-net" ? gross.total - Math.round(c.strokesReceived) : gross.total;
+      return [{ playerId: c.playerId, score, played: gross.holed }];
+    });
 
   if (scored.length === 0) return [];
 
@@ -206,6 +204,17 @@ export interface NassauBet {
   sideA: string[];
   sideB: string[];
   holes: HoleResult[];
+  /** Where the group went off, so the holes left to play are counted from there (`matchStartsIn`): REQUIRED. */
+  startHole: number;
+  /**
+   * The match came in as a Final result (`readResultOnly`), with whatever nines
+   * its caller gave. Null or absent: `holes` is a card. Its overall pays at
+   * once; a nine nobody gave waits, unpaid, and never pays off the card a
+   * margin was written out as (QS2).
+   */
+  resultOnly?: ResultOnly | null;
+  /** Who conceded the match, and whether its round is closed (`nassauWithEndings`): REQUIRED. */
+  ending: MatchEnding;
   /** What each PLAYER has on EACH segment, integer cents. A "$5 Nassau" is 500 here. */
   stakeCents: number;
 }
@@ -257,6 +266,9 @@ function sidesPay(a: string[], b: string[], winner: "A" | "B", stake: number): N
  * played — the same reason an undecided contest pays nobody. A halved segment
  * pays nobody either, which is what a halved match means.
  *
+ * A CONCESSION loses every segment not yet decided, and a nine walked in on a closed round is halved
+ * (`nassauWithEndings`).
+ *
  * Nine-hole rounds produce one segment, not three: slicing nine holes into
  * "front" and "overall" would charge the same bet twice under two names.
  */
@@ -266,7 +278,9 @@ export function nassauNets(bet: NassauBet): Net[] {
   const b = bet.sideB.filter(Boolean);
   if (stake === 0 || a.length === 0 || b.length === 0) return [];
 
-  const outcome = playNassau(bet.holes);
+  // A nine that WAITS has no result, so it pays nobody here, and nothing else
+  // in the ledger waits on it.
+  const outcome = nassauWithEndings(bet.holes, bet.startHole, bet.resultOnly ?? null, bet.ending);
   const totals = new Map<string, number>();
   for (const segment of outcome.segments) {
     const result = segment.result;
@@ -284,6 +298,15 @@ export function nassauNets(bet: NassauBet): Net[] {
 }
 
 /** Every Nassau in a round, as one ledger. */
+/** A staked Nassau in the round can still pay something else (`nassauStillOpen`). */
+export function nassauWaits(bets: NassauBet[], roundClosed: boolean): boolean {
+  return bets.some(
+    (bet) =>
+      bet.stakeCents > 0 &&
+      nassauStillOpen(nassauWithEndings(bet.holes, bet.startHole, bet.resultOnly ?? null, bet.ending), roundClosed),
+  );
+}
+
 export function nassauLedger(bets: NassauBet[]): Net[] {
   const totals = new Map<string, number>();
   for (const bet of bets) {
@@ -316,6 +339,10 @@ export interface MatchBet {
   sideA: string[];
   sideB: string[];
   holes: HoleResult[];
+  /** Where the group went off (`matchStartsIn`): REQUIRED, as in `NassauBet`. */
+  startHole: number;
+  /** Who conceded the match: REQUIRED, as in `NassauBet`. */
+  ending: MatchEnding;
   /** What each PLAYER has on it, integer cents. A "$10 match" is 1000 here. */
   stakeCents: number;
 }
@@ -334,6 +361,9 @@ export interface MatchBet {
  * never mistaken for a result. The same rule the Nassau's segments follow, and
  * the same reason: paying a lead is settling a bet still being played.
  *
+ * A CONCEDED MATCH IS A FINISHED ONE (Rule 3.2b(1)): the other side won it, and is paid. One already won on its card
+ * cannot be conceded, so the card stands.
+ *
  * A HALVED MATCH PAYS NOBODY. Everyone keeps their own stake, which is what a
  * halved match means and why this returns nothing rather than zeroes.
  */
@@ -343,13 +373,19 @@ export function matchBetNets(bet: MatchBet): Net[] {
   const b = bet.sideB.filter(Boolean);
   if (stake === 0 || a.length === 0 || b.length === 0) return [];
 
-  const result = resolveMatch(bet.holes);
-  if (!result.complete || result.winner === "H" || result.winner === null) return [];
+  const winner = matchBetWinner(bet);
+  if (winner === null || winner === "H") return [];
 
   // Uneven sides are paid at the smaller side's rate — see `sidesPay`.
-  return sidesPay(a, b, result.winner, stake)
+  return sidesPay(a, b, winner, stake)
     .filter((n) => n.netCents !== 0)
     .sort((x, y) => y.netCents - x.netCents || x.playerId.localeCompare(y.playerId));
+}
+
+/** Who won the match a bet rides on, or null while it is still being played. */
+export function matchBetWinner({ holes, startHole, ending }: Pick<MatchBet, "holes" | "startHole" | "ending">): "A" | "B" | "H" | null {
+  if (matchIsOver(holes, startHole)) return resolveMatch(holes, startHole).winner;
+  return ending.concededBy === "A" ? "B" : ending.concededBy === "B" ? "A" : null;
 }
 
 /** Every match bet in a round, as one ledger. */

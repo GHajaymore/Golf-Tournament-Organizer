@@ -97,13 +97,26 @@ function closeoutOf(holes: HoleResult[], startHole = 1): { atIndex: number; rema
  * The list is in PLAY order: entry i is the (i+1)th hole played, hole number
  * `((startHole - 1 + i) % holes.length) + 1`. From the 1st tee (the default)
  * that is hole-number order, as it always was. A reader that indexes the
- * result by hole NUMBER (`holesDiffOn`'s stroke-index lookup) must map the
- * position back before it passes a start other than 1.
+ * result by hole NUMBER (`holesDiffOn`'s stroke-index lookup) asks
+ * `countedOnTheCard`, which lays it back.
  */
 export function countedHoles(holes: HoleResult[], startHole = 1): HoleResult[] {
   const played = holesInPlayOrder(holes, startHole);
   const closeout = closeoutOf(holes, startHole);
   return closeout ? played.slice(0, closeout.atIndex + 1) : played;
+}
+
+/**
+ * The same holes laid back on the CARD: entry i is hole i + 1, null where the hole was not played or came after the
+ * match was won. For a reader that looks a hole up by its number, as the toughest-N steps do by stroke index.
+ */
+export function countedOnTheCard(holes: HoleResult[], startHole = 1): HoleResult[] {
+  const order = playOrder(holes.length, startHole);
+  const card: HoleResult[] = new Array(holes.length).fill(null);
+  countedHoles(holes, startHole).forEach((h, i) => {
+    card[order[i] - 1] = h;
+  });
+  return card;
 }
 
 /**
@@ -179,6 +192,25 @@ export function storedMatchIsOver(m: { holes: string; forfeitedBy?: string | nul
     // settle a round, and money, on a parse error.
     return false;
   }
+}
+
+/**
+ * WHICH SIDE CONCEDED OR WITHDREW, or null: `Match.forfeitedBy` holds that side's id, the player's in a singles match and
+ * the team's where two sides meet. The other side won, whatever the holes on the card say (Rule 3.2b(1): a concession is
+ * final), so a reader asks this before it resolves the holes.
+ */
+export function sideThatConceded(m: {
+  forfeitedBy?: string | null;
+  playerAId?: string | null;
+  playerBId?: string | null;
+  teamAId?: string | null;
+  teamBId?: string | null;
+}): "A" | "B" | null {
+  const by = (m.forfeitedBy ?? "").trim();
+  if (!by) return null;
+  if (by === m.playerAId || by === m.teamAId) return "A";
+  if (by === m.playerBId || by === m.teamBId) return "B";
+  return null;
 }
 
 /**
@@ -365,6 +397,26 @@ export function marginToHoles(
   // matters; halved filler preserves the correct lead without inventing losses.
   void loseSym;
   return holes;
+}
+
+/**
+ * THE HOLE TO READ A STORED MATCH FROM, where the tee sheet says its group went off `startHole` (12 Dec 2026).
+ *
+ * The group's own start, but for a result that came in as a WINNER AND A MARGIN. `marginToHoles` writes that out as a
+ * card from the 1st, wins last, whatever tee the group went off, and read from the 10th it is another match: "3&2"
+ * never finishes (the two blanks fall in the middle) and "2 UP" reads 2&1. So a card that is over read from the 1st
+ * goes back to the 1st when
+ *   - it is not over from the group's start. No card really played from there can do that: up by more than 18 - j after
+ *     holes 1 to j, with the holes from the start to the 18th already behind it, is up by more than the S - 1 - j left
+ *     even if every one of those went the other way;
+ *   - or it is exactly the card `marginToHoles` writes for its own result.
+ */
+export function storedMatchStart(holes: HoleResult[], startHole: number): number {
+  if (startHole === 1 || !matchIsOver(holes, 1)) return startHole;
+  if (!matchIsOver(holes, startHole)) return 1;
+  const { winner, resultText } = resolveMatch(holes, 1);
+  const writtenOut = winner === null ? null : marginToHoles(winner, resultText, holes.length);
+  return writtenOut?.every((h, i) => h === holes[i]) ? 1 : startHole;
 }
 
 /*

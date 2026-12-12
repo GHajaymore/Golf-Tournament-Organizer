@@ -41,6 +41,7 @@ describe("what a round is ranked in", () => {
   });
 
   it("treats a missing basis as net, which is what every club plays", () => {
+    // @ts-expect-error the basis is a required key (B65); omitting it no longer compiles
     expect(roundUnit({ format: "Stroke Play" }).label).toBe("net");
     expect(roundUnit({ format: "Stroke Play", scoringBasis: null }).label).toBe("net");
   });

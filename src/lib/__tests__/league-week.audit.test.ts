@@ -244,7 +244,8 @@ describe("one week of a twelve-club league", () => {
      */
     const asHoles = await leagueMeetings(eventId, stageId, "holes");
     const sweep = Math.max(asHoles[0].pointsA, asHoles[0].pointsB);
-    expect(sweep, "six pairings, eighteen holes each").toBe(PAIRS_PER_CLUB * 18);
+    // Winning every hole closes a match out 10&8 on the 10th: the other eight are not counted.
+    expect(sweep, "six pairings, ten holes each").toBe(PAIRS_PER_CLUB * 10);
   });
 });
 

@@ -83,9 +83,10 @@
  *     (`repairPlayerPairings`) and the screen says so — the re-draw. A
  *     confirmed draw still holds the placement (panel review of #1028).
  *   - A KNOCKOUT ONCE ITS DRAW IS MADE: REFUSED, launched or not, with a
- *     reserve as the way out. The draw is made at the first knockout result
- *     (`recordBracketWinner` writes it down then; until it, the bracket
- *     re-seeds from the field) — a bracket has fixed places, and adding a name
+ *     reserve as the way out. The draw is made when it is published to the
+ *     players, or at the first knockout result (`keepPublishedDraw`,
+ *     `recordBracketWinner`; until then the bracket re-seeds from the field)
+ *     — a bracket has fixed places, and adding a name
  *     after the draw is how a bye is invented past round one (knockouts doc).
  *     After launch with no result yet, still refused (the draw is the field,
  *     as #1029 shipped), with the reserve and the field's correction.
@@ -132,7 +133,7 @@ export type FieldChange = (typeof FIELD_CHANGES)[number];
  *   completed     the results are final (Rule 20.2e).
  *
  * For the field, "the draw" is launch — the field is fixed at launch, as #1029
- * shipped — except in a knockout, whose draw is its first result.
+ * shipped — except in a knockout, where entries open again only with no result in.
  */
 export const FIELD_STEPS = ["before-draw", "after-draw", "after-scores", "completed"] as const;
 export type FieldStep = (typeof FIELD_STEPS)[number];
@@ -197,8 +198,8 @@ export interface PlacementRound {
   closed: boolean;
   /** A card or a result is on it (`RoundFacts.hasResult`). */
   hasResult: boolean;
-  /** Its field is the survivors of a cut. */
-  cutFed: boolean;
+  /** The round the cut into this one was made on, once it HAS been made (`RoundFacts.cutMadeFrom`); null until then. */
+  cutMadeFrom: string | null;
 }
 
 /**
@@ -218,7 +219,7 @@ const LIVE_BY_NATURE: readonly Family[] = ["league", "casual"];
 const PRIZE_DIVISIONS: readonly Family[] = ["stroke", "stableford"];
 /** Families whose late entrant may be in no flight — and is then flagged (J04). A round robin's needs one with the entry. */
 export const UNPLACED_FLAG_FAMILIES: readonly Family[] = ["stroke", "stableford", "roundRobinFlights"];
-/** The knockouts: their draw is made at the first result. */
+/** The knockouts: their draw is made when it is published, or at the first result. */
 const KNOCKOUTS: readonly Family[] = ["knockout", "flightedKnockout"];
 /** The changes that put somebody INTO the field — what a made knockout draw refuses. */
 const ENTERS: readonly FieldChange[] = ["add", "add-to-flight", "approve"];
@@ -235,9 +236,9 @@ const RESERVE: WayOut = { says: "Add them as a reserve on Entries", href: "/regi
 /** A round robin's: the add form's flight. */
 const WITH_A_FLIGHT: WayOut = { says: "Choose their flight in the Add form on Entries", href: "/registration" };
 
-/** A knockout whose draw is made: refused, the reserve first, then how to draw again. Each sentence twelve words or fewer. */
+/** A knockout whose draw is made: refused, the reserve first, then how to open it. Each sentence twelve words or fewer. */
 export const KNOCKOUT_DRAWN =
-  "The draw is made, so nobody can join the knockout. Add them as a reserve: they wait on the waiting list. To draw it again, clear its results on the Bracket.";
+  "The draw is made, so nobody can join the knockout. Add them as a reserve: they wait on the waiting list. To let them in, clear its results on the Bracket first.";
 /** A launched knockout with no result yet: the same, and the correction that would open the field. */
 export const KNOCKOUT_LAUNCHED =
   "The draw is made, so nobody can join the knockout. Add them as a reserve: they wait on the waiting list. An Organizer can open the field with a committee correction.";
@@ -262,7 +263,7 @@ export function fieldFactsOf(f: TournamentFacts, clock: FieldClock): FieldFacts 
     flightsConfirmed: f.flightsConfirmed,
     flights: f.groups,
     knockoutDrawn: knockoutHasResults(f.rounds),
-    rounds: f.rounds.filter((r) => r.playing).map((r) => ({ label: r.label, closed: r.closed, hasResult: r.hasResult, cutFed: r.cutFed })),
+    rounds: f.rounds.filter((r) => r.playing).map((r) => ({ label: r.label, closed: r.closed, hasResult: r.hasResult, cutMadeFrom: r.cutMadeFrom })),
     lastTee: clock.lastTee,
     now: clock.now,
   };
@@ -357,7 +358,7 @@ function closedWords(c: { tee: LastTeeTime } | { card: string } | { window: stri
  * name added while Round 1 is still being played goes out in a later group and counts in full (Committee Procedures,
  * entries are the Committee's terms); the first card in the book closes nothing. What closes the placement:
  *
- *   - a cut is made (a cut-fed round whose feeder is closed): nobody can be placed, and no correction gives a place
+ *   - a cut is made (`cutHasBeenMade`, the app's one answer, on cards or on a round robin's table): nobody can be placed, and no correction gives a place
  *     after the cut;
  *   - a playing round is closed: he has missed it. With a round left (stroke play and Stableford) the way is "Place for the remaining
  *     rounds" (`kind: "remaining"`), a deliberate act with no total for him; with EVERY round closed nobody can be placed.
@@ -389,9 +390,9 @@ function finishedWords(labels: readonly string[]): string {
 export function placementWindow(f: FieldFacts): PlacementWindow {
   if (!PRIZE_DIVISIONS.includes(f.family) || !setupLockedByLaunch(f.status, f.family) || isFinished(f.status)) return { kind: "in-full" };
   const rounds = f.rounds;
-  const made = rounds.findIndex((r, i) => r.cutFed && i > 0 && rounds[i - 1].closed);
-  if (made > 0) {
-    const why = `The cut after ${rounds[made - 1].label} is made.`;
+  const cutAfter = rounds.find((r) => r.cutMadeFrom)?.cutMadeFrom;
+  if (cutAfter) {
+    const why = `The cut after ${cutAfter} is made.`;
     return { kind: "shut", correctable: false, why, says: `${why} Nobody can be placed now. They stay in the field with no flight.` };
   }
   const closed = rounds.filter((r) => r.closed).map((r) => r.label);

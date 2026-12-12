@@ -264,11 +264,15 @@ describe("a tournament's money is all in one currency", () => {
    * `startCheckout` (2026-10-02) is the third, and the plainest: the club
    * PAYING for its plan through Stripe, charged in the same currency its plan
    * panel quotes. Checkout must charge exactly what the panel showed.
+   *
+   * `clubCurrencyRefusal` (2026-12-12) is the fourth: the club CHANGING its currency. It formats nothing; it resolves every
+   * tournament through `formattingFor` under the old currency and the new one, to see whose recorded money would move.
    */
   const CLUB_OWN_BILL = [
     "src/app/actions/billing.ts",
     "src/app/actions/messaging.ts",
     "src/lib/services/close-terms.ts",
+    "src/lib/services/money-recorded.ts",
   ];
 
   /** Only the resolver may ask an organization what currency it is in. */

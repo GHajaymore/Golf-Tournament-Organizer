@@ -39,6 +39,8 @@ export interface MatchForCards {
   /** JSON `HoleResult[]` — who won each hole. */
   holes: string;
   forfeitedBy?: string | null;
+  /** The position on the card it is read from (`matchStartsIn`), 1 when absent. */
+  startHole?: number;
 }
 
 /** A card resolved to the key every stroke reader already uses. */
@@ -80,7 +82,7 @@ export interface JoinedCard {
  * and `resolveMatch([])` reports a halved match over zero holes. Guarded, or a
  * match that has never been played would claim to be finished.
  */
-export function matchCardFinished(m: { holes: string; forfeitedBy?: string | null }): boolean {
+export function matchCardFinished(m: { holes: string; forfeitedBy?: string | null; startHole?: number }): boolean {
   if (m.forfeitedBy) return true;
   let holes: HoleResult[];
   try {
@@ -89,7 +91,7 @@ export function matchCardFinished(m: { holes: string; forfeitedBy?: string | nul
     return false;
   }
   if (!Array.isArray(holes) || holes.length === 0) return false;
-  return resolveMatch(holes).winner !== null;
+  return resolveMatch(holes, m.startHole).winner !== null;
 }
 
 /**

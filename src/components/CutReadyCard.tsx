@@ -8,6 +8,7 @@ import { Icon } from "./Icon";
 import { RoundCloseAsk } from "./RoundCloseAsk";
 import { useAction } from "./useAction";
 import type { CutLineKind } from "@/lib/domain/cut";
+import type { CutNotStarted } from "@/lib/services/stroke-cut";
 
 /**
  * THE CUT, WAITING ON THE ORGANIZER — Ajay, 2026-10-05.
@@ -48,6 +49,7 @@ export function CutReadyCard({
   noCard = [],
   tieRule,
   ties = [],
+  notStarted = null,
 }: {
   feederId: string;
   feederName: string;
@@ -62,6 +64,8 @@ export function CutReadyCard({
   tieRule?: string;
   /** Ties at the line the committee settles here — decided or not. */
   ties?: CutTieOnCard[];
+  /** A percentage cut's players counted as not having started, and the cut with them in the count (`cutIfTheyStarted`). */
+  notStarted?: CutNotStarted | null;
 }) {
   const { pending, error, setError, startTransition } = useAction();
   const waiting = ties.filter((t) => t.chosen.length === 0);
@@ -98,6 +102,14 @@ export function CutReadyCard({
         <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>
           No card from {listOf(noCard)}. {noCard.length === 1 ? "That player misses" : "They miss"} the cut unless you
           enter {noCard.length === 1 ? "the card" : "their cards"} on <Link href="/entry">Score entry</Link> first.
+        </p>
+      )}
+      {notStarted && (
+        <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>
+          {listOf(notStarted.names)} {notStarted.names.length === 1 ? "is" : "are"} counted as not having started, so the cut is taken of{" "}
+          {notStarted.starters} starters. If {notStarted.names.length === 1 ? "that player" : "they"} teed off, enter the holes played first: the
+          cut is then taken of {notStarted.ifStarted.starters}, and {notStarted.ifStarted.through}{" "}
+          {notStarted.ifStarted.through === 1 ? "goes" : "go"} through.
         </p>
       )}
       {ties.map((t) => (
@@ -197,7 +209,7 @@ export function CutTiePanel({
           ? `${tieRule ?? "This cut settles a tie by play-off"}. Tick who won it.`
           : decidedOn === "table"
             ? `They are level on the table's tie-breaks too, so lots are drawn. Tick who the draw sent through.`
-            : `They are level on countback too (last 9, 6, 3 and the last hole), so lots are drawn. Tick who the draw sent through.`}{" "}
+            : `They are level on countback too, down to the last hole, so lots are drawn. Tick who the draw sent through.`}{" "}
         Nobody in the tie has missed the cut until you do.
       </p>
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>

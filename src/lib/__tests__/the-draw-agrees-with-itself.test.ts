@@ -114,7 +114,7 @@ describe("a drawn side is a side the app accepts", () => {
       it(`${format}, ${n} players: the draw produces nothing it then rejects`, () => {
         const { sides, teams } = drawFor(format, n);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const problems = teamProblems(teams as any, format);
+        const problems = teamProblems(teams as any, format, 1);
         expect(
           problems.map((p) => `${p.teamName} ${p.problem}`),
           `the app drew ${JSON.stringify(sides.map((s) => s.length))} and then called it faulty`,
@@ -135,7 +135,7 @@ describe("a drawn side is a side the app accepts", () => {
       const { min } = sideSizeRange(format);
       const { teams } = drawFor(format, min - 1 || 1);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const problems = teamProblems(teams as any, format);
+      const problems = teamProblems(teams as any, format, 1);
       expect(
         problems.length,
         `${format} accepted a side of ${min - 1 || 1} when it needs ${min}`,

@@ -160,9 +160,11 @@ export function HoleByHoleCard({
    * Which holes each card picked up on, and the control to say so. Two
    * callers, both where the Rules allow it: MATCH PLAY (2026-10-06), where a
    * pick-up is out of the hole and concedes it once the whole side is out;
-   * and a STANDARD STABLEFORD card (2026-10-08, Rule 21.1b), where it scores
-   * zero points and is recorded as net double bogey. Absent on a medal card,
-   * which must be holed out, so no other card grows a button.
+   * and a STABLEFORD card (2026-10-08, Rule 21.1b), where it scores the
+   * table's worst and net double bogey is recorded beside it. What was SAID of
+   * the hole (`cardPickUps`), so a score pressed at that figure is a score.
+   * Absent on a medal card, which must be holed out, so no other card grows a
+   * button.
    */
   pickedUp?: Record<string, boolean[]>;
   onPickUp?: (playerId: string, hole: number, on: boolean) => void;
@@ -490,12 +492,12 @@ export function HoleByHoleCard({
 
   const pickedAt = (id: string, i: number) => pickedUp?.[id]?.[i] === true;
 
-  /** One player's hole in words. THE FIGURE FIRST: a Stableford card marks every hole at net double bogey as picked up,
-      a pressed one too, and this says which key was taken. */
+  /** One player's hole in words. THE PICK-UP FIRST: it is there only because it was pressed, and the figure beside it is
+      the handicap's, never a score anybody played. */
   const said = (id: string, i: number) => {
     const v = strokesOf(id)[i];
     const word = scoreWord(v, pars[i]).toLowerCase();
-    return v != null ? <><strong>{v}</strong>{word && `, ${word}`}</> : pickedAt(id, i) ? "picked up" : "no score yet";
+    return pickedAt(id, i) ? "picked up" : v != null ? <><strong>{v}</strong>{word && `, ${word}`}</> : "no score yet";
   };
   /** The hole before this one, as it was taken: one player in words, a group in figures. */
   const readBack = (i: number) => (
@@ -510,7 +512,7 @@ export function HoleByHoleCard({
               return (
                 <span key={p.id}>
                   {n > 0 && ", "}
-                  {labels[n]} {v != null || pickedAt(p.id, i) ? <strong>{v ?? "X"}</strong> : "no score yet"}
+                  {labels[n]} {v != null || pickedAt(p.id, i) ? <strong>{pickedAt(p.id, i) ? "X" : v}</strong> : "no score yet"}
                 </span>
               );
             })}
@@ -684,7 +686,8 @@ export function HoleByHoleCard({
               const v = strokesOf(p.id)[hole] ?? null;
               const shots = p.shotsOn?.(hole) ?? 0;
               const word = scoreWord(v, par).toLowerCase();
-              const score = v != null ? `${v}${word && `, ${word}`}` : pickedAt(p.id, hole) ? "picked up" : "not scored";
+              const up = pickedAt(p.id, hole);
+              const score = up ? "picked up" : v != null ? `${v}${word && `, ${word}`}` : "not scored";
               return (
                 <button
                   key={p.id}
@@ -696,8 +699,8 @@ export function HoleByHoleCard({
                   aria-label={`${p.name}, hole ${holeNo}${par ? `, par ${par}` : ""}: ${score}${shots > 0 ? `, receives ${shots} shot${shots === 1 ? "" : "s"}` : shots < 0 ? `, gives back ${-shots} shot${shots === -1 ? "" : "s"}` : ""}${p.signed ? ", signed" : ""}`}
                 >
                   <span>{tileLabels[n]}</span>
-                  {/* The figure before the X, as the read-back says it: a score pressed at net double bogey is that score. */}
-                  <b className={`sc-score${scoreMark(v, par)}`}>{v ?? (pickedAt(p.id, hole) ? "X" : "–")}</b>
+                  {/* The X before the figure, as the read-back says it, and no mark of a score nobody made. */}
+                  <b className={`sc-score${up ? "" : scoreMark(v, par)}`}>{up ? "X" : (v ?? "–")}</b>
                   {shots > 0 && <i aria-hidden="true">{"•".repeat(shots)}</i>}
                 </button>
               );
@@ -712,7 +715,8 @@ export function HoleByHoleCard({
               label={solo ? `Score for hole ${holeNo}` : `Score for ${labelOf(lit.id)}, hole ${holeNo}`}
               boxLabel={solo ? `Strokes on hole ${holeNo}` : `Strokes for ${lit.name} on hole ${holeNo}`}
               par={par}
-              strokes={strokesOf(lit.id)[hole] ?? null}
+              // A pick-up is the button above, lit: no key on the pad was pressed for it.
+              strokes={pickedAt(lit.id, hole) ? null : (strokesOf(lit.id)[hole] ?? null)}
               onPick={(v, moveOn) => (moveOn === false ? typed(lit.id, v) : set(lit.id, v))}
               onDone={() => !settle.refused() && advanceFrom(place)}
               onType={cancelAdvance}

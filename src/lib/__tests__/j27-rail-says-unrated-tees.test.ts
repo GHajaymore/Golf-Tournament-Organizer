@@ -60,7 +60,7 @@ describe("the to-do on the rail", () => {
   });
 
   it("the rail, the footer and the checklist read one answer (setupFlowOf)", () => {
-    const { unratedTees: _u, today: _t, knockout: _k, cupDecided: _c, review: _r, ...side } = facts({ unratedTees: none });
+    const { unratedTees: _u, today: _t, knockout: _k, cupDecided: _c, cupSettles: _s, review: _r, ...side } = facts({ unratedTees: none });
     const flow = setupFlowOf({ ...side, unratedTees: none })!;
     expect(flow.steps.find((s) => s.key === "event")).toMatchObject({ done: false, optional: true, missing: TODO });
   });

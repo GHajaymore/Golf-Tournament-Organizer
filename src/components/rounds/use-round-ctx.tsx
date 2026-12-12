@@ -98,6 +98,8 @@ export interface RoundCardProps {
   venues: Array<{ id: string; name: string; cardNote?: PickedCardNote | null }>;
   /** The tournament's own course, named only when there is more than one. */
   homeVenue: string;
+  /** Why this round's card cannot say which its toughest holes are (`toughestHolesUnknown`), or "" when it can. */
+  toughestUnknown: string;
   /** Ways this round doesn't fit the one before it. */
   chainWarnings: string[];
   /** False for a single-round tournament, which has no next round. */
@@ -130,6 +132,7 @@ export function useRoundCtx(props: RoundCardProps) {
   flightCount,
   venues,
   homeVenue,
+  toughestUnknown,
   chainWarnings,
   chainsRounds,
   expanded,
@@ -706,6 +709,7 @@ export function useRoundCtx(props: RoundCardProps) {
     flightCount,
     venues,
     homeVenue,
+    toughestUnknown,
     chainWarnings,
     chainsRounds,
     expanded,

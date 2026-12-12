@@ -20,8 +20,8 @@ import { keepCardOf } from "./keep-on-play";
  *              every save after a phone's first sent its screen's blank holes against a `read` that held the other
  *              phone's values, and wrote blanks over them. It then corrects its own hole 5 (4 to 5), which lands
  *              only if its read is the card the last save returned.
- *   refused    a third phone, also behind, saves hole 1 itself: refused in the screen's words naming the newer
- *              value, and the row is untouched
+ *   refused    a third phone, also behind, saves hole 1 itself: nothing is written, both scores are shown, and Use
+ *              theirs goes on from the newer card: that phone's next hole lands (it used to be refused for ever)
  *
  * WHY A THIRD PHONE: once the second phone's save lands it has read the newer card, so a later save of hole 1
  * from it is a choice made with the newer card in hand and is not a conflict. A refusal needs a phone that has
@@ -195,16 +195,22 @@ test("a phone showing an old card keeps what another phone saved, and is refused
       await expect(b.getByText(/hole 5 is now/), "phone B was refused a change to its own hole").toHaveCount(0);
     });
 
-    await test.step("phone C, also behind, changes hole 1 itself: refused in words, row untouched", async () => {
+    await test.step("phone C, also behind, changes hole 1 itself: asked, row untouched, then it scores on", async () => {
       // C's pad is on hole 1: a par (4) against the birdie phone A saved.
       await c.getByRole("button", { name: /Par$/ }).click();
-      await expect(
-        c.getByText(/hole 1 is now 3, you have 4/).first(),
-        "the screen did not say hole 1 was changed since it read the card",
-      ).toBeVisible({ timeout: 20_000 });
+      const chooser = c.getByRole("alertdialog", { name: "This card was changed somewhere else" });
+      await expect(chooser, "the screen did not ask about hole 1, changed since it read the card").toBeVisible({ timeout: 20_000 });
+      await expect(chooser.getByRole("row", { name: /^Mine/ })).toContainText("4");
+      await expect(chooser.getByRole("row", { name: /^Theirs/ })).toContainText("3");
       const held = await row();
       expect(held[0], "the refused hole was written anyway").toBe(3);
       expect(held.slice(0, 5)).toEqual([3, 5, null, null, 5]);
+      await chooser.getByRole("button", { name: "Use theirs" }).click();
+      await expect(chooser).toBeHidden();
+      await goTo(c, 7);
+      await c.getByRole("button", { name: /Par$/ }).click();
+      await expect.poll(async () => (await row())[6], { timeout: 20_000, message: "phone C was stuck on the card it opened with" }).toBe(4);
+      expect((await row()).slice(0, 7)).toEqual([3, 5, null, null, 5, 4, 4]);
     });
   } finally {
     await closeAll(...contexts);

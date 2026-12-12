@@ -19,7 +19,7 @@ export function RoundSingleMatch({ ctx }: { ctx: RoundCtx }) {
               aName={singleMatch.aName}
               bName={singleMatch.bName}
               matchId={singleMatch.matchId}
-              stale={singleMatch.stale}
+              drawn={singleMatch.drawn}
               rounds={singleMatch.rounds}
               players={singleMatch.players}
               locked={locked}

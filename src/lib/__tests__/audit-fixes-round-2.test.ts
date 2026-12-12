@@ -20,7 +20,8 @@ describe("skins money is gated on finality at every sink, not just per round", (
   it("offers no settle-up transfers while a pot is provisional", () => {
     // A skin carries, so a 'X pays Y' list before every hole is in invites a
     // handover the last group overturns.
-    expect(src).toContain("result && !result.provisional ? settle(");
+    // Nor is a refund listed before the close, where nobody has won a skin yet (12 Dec 2026).
+    expect(src).toMatch(/transfers: result && !result\.provisional && \(stage\.closedAt \|\| [^?]*\) \? settle\(/);
   });
 });
 

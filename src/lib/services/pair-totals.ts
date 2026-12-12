@@ -1,11 +1,15 @@
 import "server-only";
 import type { EventState } from "./tournament";
 import { playingStages } from "./tournament";
-import { teamStandings } from "./teams";
+import { teamStandingsWithCards } from "./teams";
 import { boardKindForRound } from "../stage-types";
 import { weekBasis, type WeekBasis } from "../domain/week-basis";
 import { pairTotals, type PairTotal } from "../domain/pair-totals";
 import { roundNumber } from "../domain/round-label";
+import { standingsUnit } from "../format-chain";
+import { holesPlayed } from "../domain/handicap";
+import { everyRoundCounts } from "../domain/league-of";
+import { boardRulesFor } from "../domain/board-rules";
 
 export interface EventPairTotals {
   basis: WeekBasis;
@@ -17,7 +21,7 @@ export interface EventPairTotals {
 /**
  * The pairs' total over every team round of the event — see `pairTotals`.
  *
- * Each round is read by `teamStandings` on `strokeCourseFor`, the same reader
+ * Each round is read by `teamStandingsWithCards` on `strokeCourseFor`, the same reader
  * and the same card the round's own board uses, so a round's figure in the
  * total is the figure on that round's board. Null when there is no total to
  * show: fewer than two team rounds, rounds on different bases, partners
@@ -30,9 +34,9 @@ export async function eventPairTotals(state: EventState): Promise<EventPairTotal
   if (rounds.some((r) => weekBasis(r.scoringBasis, r.format) !== basis)) return null;
 
   const perRound = await Promise.all(
-    rounds.map((r) => {
+    rounds.map(async (r) => {
       const card = state.strokeCourseFor(r.id);
-      return teamStandings(
+      const sides = await teamStandingsWithCards(
         state.event.id,
         r.id,
         r.format,
@@ -43,9 +47,14 @@ export async function eventPairTotals(state: EventState): Promise<EventPairTotal
         r.allowanceWeights,
         r.countBest,
       );
+      return { rows: sides, holes: holesPlayed(card.pars.length), returned: r.closedAt != null || state.event.status === "completed" };
     }),
   );
-  const rows = pairTotals(perRound, basis);
+  const rows = pairTotals(perRound, basis, {
+    modified: standingsUnit(rounds[0].format, rounds[0].scoringBasis) === "modified Stableford points",
+    everyRoundCounts: everyRoundCounts(state.event),
+    rules: boardRulesFor(state.event),
+  });
   if (!rows.some((r) => r.played > 0)) return null;
   return { basis, labels: rounds.map((r) => `R${roundNumber(state.stages, r.id)}`), rows };
 }

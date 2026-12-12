@@ -6,6 +6,8 @@ import { parseFlightPlan } from "../domain/bracket-flights";
 import { bracketDraws } from "../domain/my-tie";
 import { finishingPositions } from "../services/finish-order";
 import { loadEventState } from "../services/tournament";
+import { tournamentFactsFor } from "../services/tournament-facts";
+import { resultHeldBecause } from "../services/knockout-result";
 
 /**
  * A real session, so the flights are divided, adjusted and played through the
@@ -18,7 +20,7 @@ let session: { eventId: string; email: string; viewRole: string; name: string; r
 vi.mock("@/lib/auth", () => ({ getSession: async () => session }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
-const { clearFlights, divideIntoFlights, moveFlightPlayer, renameFlight, reseedFlight, setBracketMode, setBracketWinner, setThirdPlace } =
+const { clearFlights, divideIntoFlights, moveFlightPlayer, renameFlight, reseedFlight, setBracketMode, setBracketWinner, setThirdPlace, createThirdPlaceMatch } =
   await import("@/app/actions/tournament");
 
 /**
@@ -322,6 +324,42 @@ describe("a knockout in several flights", () => {
   it("has no play-off for third", async () => {
     expect(await setThirdPlace(stageId, true)).toMatchObject({ ok: false, error: expect.stringMatching(/no play-off for third/) });
     expect((await prisma.stage.findUnique({ where: { id: stageId }, select: { thirdPlace: true } }))?.thirdPlace).toBe(false);
+  });
+
+  /**
+   * T6: the switch is kept on the ROUND, so one turned on while there was a single bracket is still on once the field is
+   * divided into flights. The play-off was then made out of the FIRST flight's semi-finals alone, and the tournament
+   * waited for it for ever (a knockout is over when its play-off for third is). Three flights, every tie played.
+   */
+  it("a play-off for third switched on before the division is not played in three flights, and nothing waits for it", async () => {
+    const arranged = (await stored()).bracketDraw;
+    try {
+      expect(await divideIntoFlights("handicap", [8, 8, 6])).toEqual({ ok: true });
+      await prisma.stage.update({ where: { id: stageId }, data: { thirdPlace: true } });
+      await playOut();
+      const s = await state();
+      expect(s.brackets.draws!.length).toBe(3);
+      expect(s.brackets.draws!.every((d) => d.view.champion?.playerId), "a flight is not played out: the rest proves nothing").toBe(true);
+      expect(await createThirdPlaceMatch(stageId)).toMatchObject({ ok: false, error: expect.stringMatching(/no play-off for third/) });
+      expect(await prisma.match.count({ where: { eventId, round: 0 } })).toBe(0);
+      expect((await tournamentFactsFor(eventId, "2026-12-11"))!.knockout!.thirdPlace.on, "the tournament waits for a play-off nobody can make").toBe(false);
+      // And a row left over from a single bracket holds no result and places nobody.
+      const semi = s.brackets.draws![0].view.rounds.at(-2)!.matches;
+      const losers = semi.map((m) => (m.winnerId === m.a.playerId ? m.b.playerId! : m.a.playerId!));
+      const carrier = await prisma.group.create({ data: { eventId, stageId, name: `${TAG} left over`, position: 99 }, select: { id: true } });
+      await prisma.match.create({ data: { eventId, stageId, groupId: carrier.id, round: 0, playerAId: losers[0], playerBId: losers[1], holes: JSON.stringify(Array.from({ length: 18 }, () => "A")) } });
+      const after = await state();
+      expect(after.matches.some((m) => m.round === 0), "the row did not land: the rest proves nothing").toBe(true);
+      const ranks = new Map(finishingPositions(after).map((p) => [p.playerId, p.rank]));
+      expect(losers.map((id) => ranks.get(id))).toEqual([3, 3]);
+      expect(resultHeldBecause(after, semi[0].key)?.said ?? "", "a semi-final is held for a play-off the flights do not have").not.toMatch(/Play-off for third/);
+    } finally {
+      await prisma.match.deleteMany({ where: { eventId, round: 0 } });
+      await prisma.group.deleteMany({ where: { eventId, stageId, name: `${TAG} left over` } });
+      await prisma.stage.update({ where: { id: stageId }, data: { thirdPlace: false } });
+      await prisma.bracketWinner.deleteMany({ where: { eventId } });
+      await prisma.event.update({ where: { id: eventId }, data: { bracketDraw: arranged } });
+    }
   });
 
   it("a THIRD flight is a draw like the first two: its own key word, its ties counted, its results kept", async () => {

@@ -50,7 +50,7 @@ const fake = vi.hoisted(() => {
 });
 vi.mock("@/lib/db", () => ({ prisma: fake.prisma }));
 vi.mock("@/lib/services/tournament-status", () => ({ refuseScoreWriteIfCompleted: async () => null }));
-vi.mock("@/lib/services/round-handicap", () => ({ freezeRoundHandicaps: async () => {} }));
+vi.mock("@/lib/services/round-handicap", () => ({ freezeRoundHandicaps: async () => {}, handicapsFollowAgain: async () => false }));
 
 const { writeScorecard, NO_PICK_UP_HERE_REFUSAL } = await import("@/lib/services/scorecard-write");
 
@@ -194,12 +194,15 @@ describe("the boundary", () => {
     await expect(save(card, { pickUps: at(NONE, { 6: true }) })).rejects.toThrow(/Hole 15 is marked picked up/);
   });
 
-  it("refuses a pick-up on a round that offers none (a medal, Modified Stableford), and takes 'holed out' there", async () => {
-    for (const format of ["Stroke Play", "Modified Stableford"]) {
-      fake.state.stage.format = format;
-      await expect(save(card, { pickUps: at(NONE, { 5: true }) })).rejects.toThrow(NO_PICK_UP_HERE_REFUSAL);
-      expect(fake.state.row).toBeNull();
-    }
+  it("refuses a pick-up on a medal, where every hole is holed out, and takes 'holed out' there", async () => {
+    fake.state.stage.format = "Stroke Play";
+    await expect(save(card, { pickUps: at(NONE, { 5: true }) })).rejects.toThrow(NO_PICK_UP_HERE_REFUSAL);
+    expect(fake.state.row).toBeNull();
     expect((await save(card, { pickUps: at(NONE, { 5: false }) })).ok).toBe(true);
+  });
+
+  it("takes one on a Modified Stableford round, whose points table is a Stableford one (Golf Pro, 8 Dec 2026)", async () => {
+    fake.state.stage.format = "Modified Stableford";
+    expect((await save(card, { pickUps: at(NONE, { 5: true }) })).ok).toBe(true);
   });
 });

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PlayCardStep } from "@/components/PlayCardStep";
 import type { PlayProps } from "@/components/PlayShell";
 import { cardConflictWords, writeWhatChanged } from "@/lib/domain/card-write";
-import { pendingKey } from "@/lib/domain/pending-card";
+import { clubHeldKey, pendingKey } from "@/lib/domain/pending-card";
 import { act, pressable } from "./pressable";
 
 /**
@@ -290,6 +290,17 @@ describe("B. a player's own card", () => {
     await settle();
     expect(held.ann).toEqual([4, 6, 5, null]);
     expect(shown("me")).toEqual([4, 6, 5, null]);
+  });
+
+  it("a hole the committee CLEARED since stays cleared, is said, and the new one goes", async () => {
+    phone.kept.set(pendingKey("s1", "ann"), "[4,4,5,null]");
+    phone.kept.set(clubHeldKey("s1", "ann"), "[4,4,null,null]");
+    held.ann = [4, null, null, null];
+    await open();
+    await settle();
+    expect(held.ann, "the cleared 4 went back in unasked").toEqual([4, null, 5, null]);
+    expect(shown("me")).toEqual([4, null, 5, null]);
+    expect(phone.box.textContent).toContain("Hole 2 is now blank");
   });
 
   it("CONTROL: holes left on the phone with nothing corrected go by themselves", async () => {

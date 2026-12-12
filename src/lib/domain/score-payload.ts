@@ -168,16 +168,44 @@ export function parseStroke(text: string): number | null {
  * The browser says what was typed (`data`), except on a keyboard that composes,
  * which sends the whole word: then it is what stands beside the held score. A
  * deletion answers "", all of it: a 10 with its 0 deleted is not an ace.
+ *
+ * Where nothing says what was typed (a paste with no `data`, a box filled in by a
+ * script) the whole box is read first: a 12 put in over a 1 read as a 2.
  */
 export function typedInto(text: string, held: string, how?: { inputType?: string; data?: string | null; isComposing?: boolean }): string {
   if (how?.inputType?.startsWith("delete")) return "";
   if (how?.data && !how.isComposing) return how.data;
+  if (!how?.data && parseStroke(text) !== null) return text;
   if (text.length <= held.length) return text;
   for (let i = 0; i <= held.length; i += 1) {
     const after = held.slice(i);
     if (text.startsWith(held.slice(0, i)) && text.endsWith(after)) return text.slice(i, text.length - after.length);
   }
   return text;
+}
+
+/** What a person said in a score box. "nothing" is no score at all ("0", "99", a letter, a space), and it never clears one. */
+export type TypedScore = { kind: "score"; strokes: number } | { kind: "cleared" } | { kind: "picked-up" } | { kind: "nothing" };
+
+/**
+ * A SCORE BOX, READ (C0, 12 Dec 2026): the pad's one box and every box of the full card, so the two cannot differ.
+ * `follows`: what the box shows was typed since it was opened (`useTypedScore`), so a 0 after a 1 is a 10. Otherwise it
+ * is a score held, and what was typed replaces it. An X is the pick-up of a paper card; only figures are a score, so
+ * a letter typed beside a held 6 is not that 6 said again.
+ */
+export function readTypedScore(input: {
+  text: string;
+  shown: string;
+  follows: boolean;
+  how?: { inputType?: string; data?: string | null; isComposing?: boolean };
+}): TypedScore {
+  const put = input.follows ? input.text : typedInto(input.text, input.shown, input.how);
+  // Emptied, or a deletion. A space typed over a score is not that.
+  if (put === "") return { kind: "cleared" };
+  const said = put.trim();
+  if (/^\d*x$/i.test(said)) return { kind: "picked-up" };
+  const strokes = /^\d+$/.test(said) ? parseStroke(said) : null;
+  return strokes === null ? { kind: "nothing" } : { kind: "score", strokes };
 }
 
 /**

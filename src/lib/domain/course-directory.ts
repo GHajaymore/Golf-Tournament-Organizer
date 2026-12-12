@@ -1,4 +1,5 @@
 import { cardProblems } from "./venue";
+import { needsStrokeIndex } from "./card-trust";
 import { implausibleCard } from "./scorecard-parse";
 import { holesPlayed } from "./handicap";
 
@@ -384,6 +385,8 @@ export function cardDifferences(
   theirs: { pars: number[]; strokeIndex: number[] },
 ): CardDifference[] {
   const out: CardDifference[] = [];
+  // A source with no index (it sends eighteen zeros) says nothing about the club's: no difference to list (S2b).
+  const theyHaveAnIndex = !needsStrokeIndex(theirs.strokeIndex);
   for (let i = 0; i < 18; i += 1) {
     const op = ours.pars[i];
     const tp = theirs.pars[i];
@@ -392,7 +395,7 @@ export function cardDifferences(
     }
     const os = ours.strokeIndex[i];
     const ts = theirs.strokeIndex[i];
-    if (Number.isFinite(os) && Number.isFinite(ts) && os !== ts) {
+    if (theyHaveAnIndex && Number.isFinite(os) && Number.isFinite(ts) && os !== ts) {
       out.push({ hole: i + 1, field: "strokeIndex", ours: os, theirs: ts });
     }
   }

@@ -190,6 +190,7 @@ describe("(c) a single-ball control: foursomes files one card per side and settl
     const view = await pot(r);
     expect(view?.result?.provisional).toBe(false);
     expect(view!.result!.shares.every((s) => s.netCents === 0)).toBe(true);
-    expect(view!.transfers).toEqual([]);
+    // Eight stakes were paid in and nobody won them: at the close the organizer hands each one back.
+    expect(view!.transfers.map((t) => t.cents)).toEqual(new Array(8).fill(1000));
   });
 });

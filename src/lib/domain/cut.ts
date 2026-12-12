@@ -138,7 +138,8 @@ export function survivors(rankedInOrder: CutCandidate[], rule: CutRule): Set<str
  *              "top 16 and ties". A cut to 16 can send 17 or 18 on.
  *   playoff    the players level on the score play off for the places left;
  *              the committee records who won (`CutTieDecision`).
- *   countback  last 9, last 6, last 3, last hole, on the basis the round is
+ *   countback  the better last round where the cut is on several, then its
+ *              last 9, last 6, last 3, last hole, on the basis the round is
  *              ranked by — the board's own countback, so the cut and the board
  *              cannot rank one card two ways — and where that still cannot
  *              separate them, a draw by lot the committee records.
@@ -169,7 +170,8 @@ export { cutTieRuleOf, CUT_TIE_RULES, DEFAULT_CUT_TIE_RULE, type CutTieRule } fr
  * tie at the line that differs between a stroke cut and a round robin's.
  *
  *   card    a stroke round's board: level means level on the score, and the
- *           countback is the card's (last 9, 6, 3, the last hole).
+ *           countback is the last round's card's (its score over several
+ *           rounds, then its last 9, 6, 3, the last hole).
  *   table   a round robin's table of match points: level means level on
  *           points, and the countback is the table's own tie-breaks — the
  *           order the committee set for the round (head-to-head, holes won,
@@ -192,7 +194,7 @@ export function cutTieRuleWords(rule: CutTieRule, on: CutLineKind): string {
   if (rule === "countback") {
     return on === "table"
       ? "A tie for the last place is decided by the table's tie-breaks, in the order set for the round, then by lot"
-      : "A tie for the last place is decided by countback (last 9, 6, 3, then the last hole), then by lot";
+      : "A tie for the last place is decided by countback (the better last round if there are several, then its last 9, 6, 3 and last hole), then by lot";
   }
   return on === "table"
     ? "Everybody level on points for the last place goes through"

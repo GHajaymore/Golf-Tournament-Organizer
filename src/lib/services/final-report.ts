@@ -67,7 +67,11 @@ export interface FinalReport {
   verdict: ReportVerdict;
   /** "Pines win the cup"; empty while the cup is open. */
   ribbon: string;
-  /** Points to win, and every point in the cup. */
+  /** A cup cut short: what was not played, and that the points played decided it; "" otherwise (`settleCup`). */
+  decidedOn: string;
+  /** The results are final: a point nobody was given is not "to be decided". */
+  settled: boolean;
+  /** Points to win (0 when the cup was decided on the points played alone), and every point in the cup. */
   target: number;
   inPlay: number;
   track: ReturnType<typeof pointsTrack>;
@@ -99,7 +103,7 @@ export function recapParagraphs(recap: string): string[] {
     .filter(Boolean);
 }
 
-/** The final report for a team cup, or null when the tournament is not one. */
+/** The final report for a team cup, or null when the tournament is not one, or was made final with no point played. */
 export async function finalReport(eventId: string): Promise<FinalReport | null> {
   const [event, result] = await Promise.all([
     prisma.event.findUnique({ where: { id: eventId }, select: { name: true, dates: true, course: true, reportRecap: true } }),
@@ -107,6 +111,7 @@ export async function finalReport(eventId: string): Promise<FinalReport | null> 
   ]);
   if (!event || !result.ok) return null;
   const board = result.board;
+  if (board.settled && board.settlement.nothing) return null;
   const teams: [string, string] = [board.teams[0].name, board.teams[1].name];
   const shown = board.sessions.filter((s) => s.published && s.matches.length > 0);
 
@@ -170,6 +175,8 @@ export async function finalReport(eventId: string): Promise<FinalReport | null> 
     score,
     verdict,
     ribbon: reportRibbon({ teams, verdict }),
+    decidedOn: board.settled ? board.settlement.decidedOn : "",
+    settled: board.settled,
     target: board.target,
     inPlay,
     track: pointsTrack({ a: score[0], b: score[1], outside, inPlay }),

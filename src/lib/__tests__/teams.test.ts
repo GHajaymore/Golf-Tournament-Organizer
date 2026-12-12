@@ -46,7 +46,7 @@ describe("a side that lost a player overnight", () => {
   };
 
   it("says who withdrew, by name, and what the committee can do", () => {
-    const [problem, ...rest] = teamProblems([withdrawnPair()], "Four-Ball");
+    const [problem, ...rest] = teamProblems([withdrawnPair()], "Four-Ball", 1);
     expect(problem.problem).toContain("P0");
     expect(problem.problem).toContain("withdrawn");
     // The two jobs are different, so the side is ALSO reported as short: a
@@ -58,24 +58,24 @@ describe("a side that lost a player overnight", () => {
   it("counts a withdrawn player out of the side's size", () => {
     // The defect itself. A pair of two where one has gone is ONE, and
     // `sideSizeRange` is what a committee is being measured against.
-    const complete = teamProblems([team("a", 2)], "Four-Ball");
+    const complete = teamProblems([team("a", 2)], "Four-Ball", 1);
     expect(complete).toEqual([]);
-    const short = teamProblems([withdrawnPair()], "Four-Ball");
+    const short = teamProblems([withdrawnPair()], "Four-Ball", 1);
     expect(short.some((p) => p.problem === "has 1 of 2 players")).toBe(true);
   });
 
   it("says nothing about a side that is all present", () => {
     // The control. Without it every assertion above passes on a function that
     // complains about every side, which would bury the real ones.
-    expect(teamProblems([team("a", 2), team("b", 2)], "Four-Ball")).toEqual([]);
+    expect(teamProblems([team("a", 2), team("b", 2)], "Four-Ball", 1)).toEqual([]);
   });
 
   it("names both when a pair loses both players", () => {
     const t = team("a", 2);
     const gone: TeamView = { ...t, members: t.members.map((m) => ({ ...m, withdrawn: true })) };
-    const [problem] = teamProblems([gone], "Four-Ball");
+    const [problem] = teamProblems([gone], "Four-Ball", 1);
     expect(problem.problem).toContain("P0 and P1");
-    expect(teamProblems([gone], "Four-Ball").some((p) => p.problem === "has no players")).toBe(true);
+    expect(teamProblems([gone], "Four-Ball", 1).some((p) => p.problem === "has no players")).toBe(true);
   });
 });
 
@@ -123,26 +123,68 @@ describe("snakeDraw", () => {
 
 describe("teamProblems", () => {
   it("flags a side short of players", () => {
-    const problems = teamProblems([team("a", 1)], "Four-Ball");
+    const problems = teamProblems([team("a", 1)], "Four-Ball", 1);
     expect(problems).toHaveLength(1);
     expect(problems[0].problem).toBe("has 1 of 2 players");
   });
 
   it("flags an empty side in plain words", () => {
-    expect(teamProblems([team("a", 0)], "Foursomes")[0].problem).toBe("has no players");
+    expect(teamProblems([team("a", 0)], "Foursomes", 1)[0].problem).toBe("has no players");
   });
 
   it("flags an oversized side", () => {
-    expect(teamProblems([team("a", 3)], "Four-Ball")[0].problem).toBe("has 3 players, more than 2");
+    expect(teamProblems([team("a", 3)], "Four-Ball", 1)[0].problem).toBe("has 3 players, more than 2");
   });
 
   it("accepts a size inside the format's range", () => {
     // Best Ball allows 2 to 4, so all three are legal.
-    expect(teamProblems([team("a", 2), team("b", 3), team("c", 4)], "Best Ball")).toEqual([]);
+    expect(teamProblems([team("a", 2), team("b", 3), team("c", 4)], "Best Ball", 1)).toEqual([]);
   });
 
   it("says nothing about a correctly sized scramble four", () => {
-    expect(teamProblems([team("a", 4)], "Scramble")).toEqual([]);
+    expect(teamProblems([team("a", 4)], "Scramble", 1)).toEqual([]);
+  });
+});
+
+/**
+ * FEWER PLAYING THAN THE SCORES THAT COUNT (FA1d, builder finding 3).
+ *
+ * A Best Ball four counting three, two partners withdrawn, is a side of two —
+ * inside Best Ball's 2-to-4, so the size check is content — and it cannot
+ * return three scores on any hole: in a match it has no score for any hole
+ * (Rules 23 and 3.2, the committee's count). The screen said only who withdrew.
+ */
+describe("teamProblems: a side short of the count", () => {
+  const withGone = (size: number, gone: number): TeamView => {
+    const t = team("a", size);
+    return { ...t, members: t.members.map((m, i) => ({ ...m, withdrawn: i < gone })) };
+  };
+  const countLine = (problems: { problem: string }[]) => problems.filter((p) => p.problem.includes("scores that count"));
+
+  it("a four counting three with two withdrawn: two players for three scores", () => {
+    const lines = countLine(teamProblems([withGone(4, 2)], "Best Ball", 3));
+    expect(lines.map((p) => p.problem)).toEqual([
+      "has 2 players for the 3 scores that count on each hole — substitute, or in a match it has no score for any hole",
+    ]);
+  });
+
+  it("a pair counting two with one withdrawn: one player for two scores, beside the size line", () => {
+    const problems = teamProblems([withGone(2, 1)], "Four-Ball", 2).map((p) => p.problem);
+    expect(problems).toContain("has 1 of 2 players");
+    expect(problems.some((p) => p.startsWith("has 1 player for the 2 scores that count"))).toBe(true);
+  });
+
+  it("CONTROLS: enough left to return the count, a full side, and nobody left say nothing of it", () => {
+    // Three of four left, counting three: plays on.
+    expect(countLine(teamProblems([withGone(4, 1)], "Best Ball", 3))).toEqual([]);
+    // Two of four left, counting two: plays on.
+    expect(countLine(teamProblems([withGone(4, 2)], "Best Ball", 2))).toEqual([]);
+    // A full pair counting two.
+    expect(teamProblems([team("a", 2)], "Four-Ball", 2)).toEqual([]);
+    // Nobody left is "has no players", said once.
+    const empty = teamProblems([withGone(2, 2)], "Four-Ball", 2).map((p) => p.problem);
+    expect(countLine(empty.map((problem) => ({ problem })))).toEqual([]);
+    expect(empty).toContain("has no players");
   });
 });
 

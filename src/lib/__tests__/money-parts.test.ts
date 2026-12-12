@@ -122,7 +122,7 @@ describe("a field's pots and contests are mounted once", () => {
     expect(prizesPage).toContain('fieldGamesHome({ casual: isMatch(state.event.shape) }) === "prizes"');
     expect(gamesPage).toContain('fieldGamesHome({ casual }) === "group-games"');
     // Prizes: every pot and contest mount sits between the first fieldGamesHere guard and the season's skins that follows them.
-    const from = prizesPage.indexOf("fieldGamesHere && week && perPlayerPotRefusal");
+    const from = prizesPage.indexOf("fieldGamesHere && week && noCardPots");
     const to = prizesPage.indexOf("<SettleHalf");
     expect(from).toBeGreaterThan(-1);
     for (const m of prizesPage.matchAll(/<(SkinsPotClient|ContestsClient)\b/g)) {

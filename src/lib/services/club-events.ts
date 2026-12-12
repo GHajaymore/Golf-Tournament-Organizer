@@ -22,7 +22,7 @@ import { seasonWindow, type SeasonWindow } from "../domain/club-season";
 import { openCardOf, type OpenCard } from "../domain/tournament-switcher";
 import type { TournamentStep } from "../domain/tournament-step";
 import { tournamentStepsFor } from "./tournament-facts";
-import { isPlayingRound } from "../stage-types";
+import { cutHasBeenMade } from "../domain/cut-ready";
 import { isLaunched, openToMembers } from "../domain/lifecycle-state";
 import { golfRegister, golfTermsFor } from "../domain/golf-terms";
 import { fieldCapFor } from "./limits";
@@ -213,7 +213,7 @@ async function clubEventsUncached(email: string): Promise<ClubEventRow[]> {
       organization: { select: { locale: true, country: true, golfTerms: true, timeZone: true } },
       // The rounds' own days — see `roundDaysOf` below.
       stages: {
-        select: { id: true, playedOn: true, type: true, closedAt: true, cutEnabled: true, teeSheet: true, teeSheetPublished: true },
+        select: { id: true, position: true, playedOn: true, type: true, format: true, closedAt: true, cutEnabled: true, cutMadeAt: true, teeSheet: true, teeSheetPublished: true },
         orderBy: { position: "asc" },
       },
     },
@@ -300,17 +300,14 @@ async function clubEventsUncached(email: string): Promise<ClubEventRow[]> {
    * 120-player championship the morning after the cut: everybody who missed it
    * read "You’re in · Playing now" over a Today that said "Missed the cut".
    *
-   * A cut has been made into a round when the round before it is closed and
-   * the cut has handed it cards (`applyStrokeCut`); a member with none of
-   * those cards did not make it. Asked of the round still open only, so once
-   * the committee closes it the tournament reads as everybody else's does.
+   * A round whose cut has been made (`cutHasBeenMade`, the one answer; this
+   * list worked it out for itself until 12 Dec 2026) belongs to the members
+   * holding a card for it. Asked of the round still open only, so once the
+   * committee closes it the tournament reads as everybody else's does.
    */
-  const cutRounds = events.flatMap((e) => {
-    const rounds = e.stages.filter((s) => isPlayingRound(s.type));
-    return rounds.flatMap((s, i) =>
-      i > 0 && s.cutEnabled && s.closedAt == null && rounds[i - 1].closedAt != null ? [{ eventId: e.id, stageId: s.id }] : [],
-    );
-  });
+  const cutRounds = events.flatMap((e) =>
+    e.stages.filter((s) => s.closedAt == null && cutHasBeenMade(e.stages, s.id)).map((s) => ({ eventId: e.id, stageId: s.id })),
+  );
   const cutCards = cutRounds.length
     ? await prisma.scorecard.findMany({
         where: { stageId: { in: cutRounds.map((r) => r.stageId) } },

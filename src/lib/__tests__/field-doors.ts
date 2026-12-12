@@ -20,7 +20,7 @@ export const OPEN_DOORS: Record<FieldChange, string | null> = fieldDoors({
   flightsConfirmed: false,
   flights: 0,
   knockoutDrawn: false,
-  rounds: [{ label: "Round 1", closed: false, hasResult: false, cutFed: false }],
+  rounds: [{ label: "Round 1", closed: false, hasResult: false, cutMadeFrom: null }],
   ...NO_SHEET,
 });
 
@@ -43,7 +43,7 @@ export function liveDoors(
     flightsConfirmed,
     flights: shape.flights ?? 2,
     knockoutDrawn: shape.knockoutDrawn ?? false,
-    rounds: [{ label: playedRound ?? "Round 1", closed: shape.roundClosed ?? false, hasResult: playedRound !== null, cutFed: false }],
+    rounds: [{ label: playedRound ?? "Round 1", closed: shape.roundClosed ?? false, hasResult: playedRound !== null, cutMadeFrom: null }],
     lastTee: clock.lastTee,
     now: { day: NO_SHEET.now.day, minutes: clock.minutes ?? NO_SHEET.now.minutes },
   });

@@ -337,6 +337,21 @@ const RULED: Array<{ screen: string; says: RegExp; why: string }> = [
     says: /^\s*\d+ results? in .+ (is|are) disputed, so the round can’t be closed yet\. Settle (it|them) on Score entry, then close the round\./,
     why: "a round is not closed over a disputed result: the Committee rules on it first, and the refusal names Score entry",
   },
+  /**
+   * THE CURRENCY STAYS ONCE MONEY IS RECORDED (M11, 11 Dec 2026). The seeded
+   * medal holds money, so a new currency is refused on its Event details, and
+   * for the club, whose refusal names the tournaments and the way out.
+   */
+  {
+    screen: "/event",
+    says: /^\s*This tournament already has money recorded in [A-Z]{3}, so its currency stays\./,
+    why: "another currency would change every amount already paid",
+  },
+  {
+    screen: "/organization",
+    says: / already (has|have) money recorded in [A-Z]{3}, and a new currency would change every amount\. Set Currency to .+ first, then change it here\./,
+    why: "another currency would change every amount already paid; the refusal names the tournaments and the remedy",
+  },
 ];
 
 /** Server action id → its exported name, off the build the crawl is running against. */
@@ -385,13 +400,14 @@ async function complaints(page: Page, c: Control): Promise<string[]> {
       const home = el.closest("form, section, .card");
       if (home && control && !home.contains(control) && el.getAttribute("role") !== "alert") continue;
       const text = (el.innerText ?? "").replace(/\s+/g, " ").trim();
-      if (!text || text.length > 300) continue;
+      // A refusal that names three tournaments runs past 300 characters, and was read as a choice lost in silence (12 Dec 2026).
+      if (!text || text.length > 600) continue;
       const r = el.getBoundingClientRect();
       if (!r.width || !r.height) continue;
       const style = el.getAttribute("style") ?? "";
       const cls = typeof el.className === "string" ? el.className : "";
       const alert = el.getAttribute("role") === "alert";
-      if (alert || style.includes("--color-danger") || /\b(error|danger)\b/.test(cls)) out.push(text.slice(0, 200));
+      if (alert || style.includes("--color-danger") || /\b(error|danger)\b/.test(cls)) out.push(text);
     }
     return [...new Set(out)];
   }, { selector, index });

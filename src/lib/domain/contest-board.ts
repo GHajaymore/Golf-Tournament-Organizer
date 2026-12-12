@@ -20,6 +20,15 @@ export function shownOnBoard(kind: string): boolean {
   return (BOARD_CONTEST_KINDS as readonly string[]).includes(kind);
 }
 
+/**
+ * THE CONTESTS A ROUND SHOWS: its own, and the whole tournament's (`Contest.stageId` ""). One across the whole
+ * tournament belongs to no round, so a screen asking for "this round's" alone never listed it, and nobody could name
+ * its winner. The board and the organizer's card ask the same question here.
+ */
+export function roundAndWholeEvent(stageId: string): string[] {
+  return [stageId, ""];
+}
+
 export const SPONSOR_NAME_MAX = 60;
 
 /**

@@ -3,9 +3,14 @@ import { useEffect, useRef } from "react";
 import { usePendingCard, type PendingCard } from "./usePendingCard";
 import { takeInStored, type TakenIn } from "@/lib/domain/card-write";
 import { differsOnlyWhereUntouched } from "@/lib/domain/match-card-base";
-import { cardRevision, MAX_STARTING_CARDS, unansweredKey, type SendOutcome } from "@/lib/domain/pending-card";
+import { answersOf, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
+import { cardRevision, clearedSince, MAX_STARTING_CARDS, unansweredKey, type SendOutcome } from "@/lib/domain/pending-card";
 
-type Card = (number | null)[];
+/** Each hole's figure and what was said of it, in one value (`KeptHole`): the mark goes wherever the score goes. */
+type Card = KeptHole[];
+
+/** The card's revision as the server works it out: on its answers, "P" for a pick-up (`cardCells`). */
+const revisionOf = (card: Card) => cardRevision(answersOf(card));
 
 /** What the club says to a save: the card as its row holds it now, whether it took this one or not. Throw any other refusal. */
 export type ClubAnswer = { ok: true; revision: string; stored: Card } | { ok: false; conflict: { revision: string; strokes: Card } };
@@ -104,7 +109,7 @@ export function useClubCard({
     enabled,
     holding,
     drawnFrom: drawn,
-    cells: (v) => v,
+    cells: answersOf,
     send: (card) => send.current(card),
   });
 
@@ -114,6 +119,7 @@ export function useClubCard({
     ask?.(null);
     club.current = now;
     take(taken);
+    // Exactly alike, what is said of each hole included: a 7 said to be holed over a 7 nobody spoke of still goes.
     if (cardRevision(taken.card) === cardRevision(now.card)) queue.settle(now.card);
     else queue.push(taken.card);
   };
@@ -131,7 +137,7 @@ export function useClubCard({
     const fitted = (card: Card) => Array.from({ length: sent.length }, (_, i) => card[i] ?? null);
     sends.current.out += 1;
     const mine = sends.current.out;
-    remember([...unanswered.current, cardRevision(sent)].slice(-MAX_STARTING_CARDS));
+    remember([...unanswered.current, revisionOf(sent)].slice(-MAX_STARTING_CARDS));
     let read = club.current.card;
     const asked = async () => {
       read = club.current.card;
@@ -143,7 +149,7 @@ export function useClubCard({
     if (!res.ok) {
       const holds = fitted(res.conflict.strokes);
       // The club holds a card THIS phone sent. Nobody else has written since, so this one goes on from it.
-      if (unanswered.current.includes(cardRevision(holds))) {
+      if (unanswered.current.includes(revisionOf(holds))) {
         club.current = { card: holds, revision: res.conflict.revision };
         res = await asked();
       }
@@ -170,7 +176,7 @@ export function useClubCard({
       queue.heard(now.card);
       return { outcome: "held", saved: "asking" };
     }
-    if (took && taken.changed.length === 0 && cardRevision(now.card) === cardRevision(sent)) {
+    if (took && taken.changed.length === 0 && revisionOf(now.card) === revisionOf(sent)) {
       club.current = now;
       open.current = null;
       ask?.(null);
@@ -186,10 +192,14 @@ export function useClubCard({
     ...queue,
     /**
      * A card found on this phone does not say what it had read, so nothing is taken as read: a hole the club holds
-     * another figure for is put to the person, and is never written over from a copy that may be hours old.
+     * another figure for is put to the person, and is never written over from a copy that may be hours old. A hole the
+     * club has CLEARED since (`over`, what it held when the copy was made) was read: left alone here it stays cleared and
+     * is said, scored again here it is put to the person.
      */
-    takeUp: (found: Card) => {
-      club.current = { ...club.current, card: found.map(() => null) };
+    takeUp: (found: Card, over: Card) => {
+      const was = (i: number) => over[i] ?? null;
+      const readIt = (i: number) => clearedSince(was(i), drawn[i]) || (was(i) !== null && sameAnswer(drawn[i], was(i)) && sameAnswer(found[i], was(i)));
+      club.current = { ...club.current, card: found.map((_, i) => (readIt(i) ? was(i) : null)) };
       queue.push(found);
     },
     /** Saves beside the queue, once nothing of it is on its way (signing). The answer is taken in as every other is. */

@@ -7,7 +7,7 @@ import { requireScreen } from "@/lib/page-helpers";
 import { scoringMismatch } from "@/lib/domain/scoring-mismatch";
 import { isHeadToHead, isPlayingRound, hasKnockoutStage, isKnockoutRound } from "@/lib/stage-types";
 import { loadEventState, parseMatchTiebreakers, playingStages, settingsOf } from "@/lib/services/tournament";
-import { roundHandicapsFor, type RoundHandicapView } from "@/lib/services/round-handicap";
+import { bestBallSheetFacts, roundHandicapsFor, type RoundHandicapView } from "@/lib/services/round-handicap";
 import { playersNeedingFigure } from "@/lib/services/committee-figure";
 import type { BandRound } from "@/components/NeedsStrokesBand";
 import { playersAnswer, resolveAttendance, tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
@@ -38,8 +38,9 @@ import type { ThirdPlaceView } from "@/components/StagesClient";
 import type { CutTieOnCard } from "@/components/CutReadyCard";
 import { roundRobinCutOf } from "@/lib/services/regroup";
 import { shapeOf, effectiveCapabilities } from "@/lib/tournament-shape";
-import { unratedWarning, frozenParNotice } from "@/lib/services/handicaps";
+import { TEE_CARD, cardParOf, unratedWarning, frozenParNotice } from "@/lib/services/handicaps";
 import { roundCardLines, roundsMissingCards } from "@/lib/services/round-card-lines";
+import { toughestHolesUnknownIn } from "@/lib/services/course-resolution";
 import { missingCardsRefusal } from "@/lib/domain/round-card-status";
 import { CardTrustNote } from "@/components/CardTrustNote";
 import { cardTrustNote, parseIndex } from "@/lib/domain/card-trust";
@@ -54,7 +55,7 @@ import { findFormat, needsTeams, sideSizeRange } from "@/lib/formats";
 import { teamEntryChoices, resolveTeamEntry, sideOnlyCost, teamEntryFixedReason } from "@/lib/domain/team-entry";
 import { effectiveAllowance, effectiveCountBest, recommendedAllowance, snakeDraw } from "@/lib/services/teams";
 import type { RoundScoringInfo } from "@/components/RoundTeamScoring";
-import { individualAllowanceFor } from "@/lib/round-allowance";
+import { bestBallAllowanceSaid, individualAllowanceFor, type BestBallSheetPriced } from "@/lib/round-allowance";
 import { drawBrackets, isBracketMode } from "@/lib/domain/bracket";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
 import { TimelineHero, TimelineStep } from "@/components/RoundsTimeline";
@@ -88,7 +89,7 @@ function teamScoringFor(s: {
   countBest: number;
   scoreInput: string;
   scoringBasis: string;
-}): RoundScoringInfo | null {
+}, bestBallSheet: BestBallSheetPriced | null): RoundScoringInfo | null {
   if (!needsTeams(s.format)) return null;
   const f = findFormat(s.format);
   const declared = f.weightsBySideSize?.[f.sideSize] ?? null;
@@ -107,6 +108,7 @@ function teamScoringFor(s: {
     recommendedAllowance: recommendedAllowance(s.format, s.type),
     allowanceOverridden: s.handicapAllowance > 0,
     allowanceIsConvention: !!f.allowanceIsConvention,
+    bestBall: bestBallAllowanceSaid(s, bestBallSheet),
     recommendedShares: declared,
     shares: s.allowanceWeights.length === f.sideSize ? s.allowanceWeights : declared,
     sharesOverridden: s.allowanceWeights.length === f.sideSize,
@@ -227,8 +229,11 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
    * organizer is shown is the number their scores are being worked out from.
    */
   const roundHandicaps: Record<string, RoundHandicapView[]> = {};
+  const bestBallSheets: Record<string, BestBallSheetPriced | null> = {};
   for (const s of playingStages(state.stages)) {
     roundHandicaps[s.id] = await roundHandicapsFor(session.eventId, s.id);
+    // A Best Ball round's card says each side's figure as its rows carry it; any other round asks nothing.
+    bestBallSheets[s.id] = await bestBallSheetFacts(session.eventId, s);
   }
 
   /**
@@ -254,7 +259,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
             players: [...r.players.map((p) => ({ p, scratch: false })), ...r.scratch.map((p) => ({ p, scratch: true }))].map(({ p, scratch }) => {
               const v = rows.get(p.id);
               const mode: "give" | "correct" = !scratch && (v?.editable ?? true) ? "give" : "correct";
-              return { id: p.id, name: p.name, mode, member: v?.member ?? 0, memberExact: v?.exact ?? v?.member ?? 0, parStrokes: v?.parStrokes ?? 0 };
+              return { id: p.id, name: p.name, mode, member: v?.member ?? 0, memberExact: v?.exact ?? v?.member ?? 0, parStrokes: v?.parStrokes ?? 0, allowance: v?.allowance ?? null };
             }),
           },
         ];
@@ -324,7 +329,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
     // round, because these are settings *of the round* — they used to sit on
     // the Teams screen behind a second round selector, so a format was chosen
     // in one place and priced in another.
-    teamScoring: teamScoringFor(s),
+    teamScoring: teamScoringFor(s, bestBallSheets[s.id] ?? null),
     // And what an INDIVIDUAL net round plays at, with the control to change it.
     allowance: individualAllowanceFor(s),
     handicaps: roundHandicaps[s.id] ?? [],
@@ -386,6 +391,11 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
   // The day a card was checked, as the club writes a day — see `dayAtClubForEvent`.
   const dayAtClub = await dayAtClubForEvent(session.eventId);
   const venues = venueRows.map((v) => ({ ...v, cardNote: pickedCardNote(v, undefined, dayAtClub) }));
+  // A tie step on the toughest holes is warned about HERE, where it is chosen, not at the tie (Golf Pro, 9 Dec).
+  const venueOf = new Map(venueRows.map((v) => [v.id, { ...v, city: "", yards: "" }]));
+  const toughestUnknown = Object.fromEntries(
+    state.stages.map((s) => [s.id, toughestHolesUnknownIn(s, state.event, s.courseId ? venueOf.get(s.courseId) ?? null : null)]),
+  );
   /**
    * Net scoring on unrated tees, asked of EVERY round: this asked the first Round
    * Robin round and fell back to "gross", so a net MEDAL — which has no Round
@@ -740,6 +750,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
         // somewhere else, "Round 1" and "Round 3" have to say WHICH, and a
         // round with no `courseId` is on this one.
         homeVenue={state.event.course?.trim() || ""}
+        toughestUnknown={toughestUnknown}
         activeStageId={state.activeStage?.id ?? null}
         roundsWithResults={[...state.roundsWithResults]}
         chainsRounds={
@@ -816,7 +827,7 @@ async function courseDayFor(
     prisma.event.findUnique({ where: { id: eventId }, select: { organization: { select: { name: true } } } }),
     prisma.tee.findMany({
       where: { course: playedOnBy(eventId) },
-      select: { courseId: true, name: true, par: true, courseRating: true, slopeRating: true },
+      select: { courseId: true, name: true, par: true, pars: true, ...TEE_CARD, courseRating: true, slopeRating: true },
       orderBy: [{ courseRating: "desc" }, { name: "asc" }],
     }),
     formattingForEvent(eventId),
@@ -839,7 +850,7 @@ async function courseDayFor(
     const seen = new Set<string>();
     const tees = teeRows
       .filter((t) => t.courseId === courseId && !seen.has(t.name) && Boolean(seen.add(t.name)))
-      .map((t) => ({ name: t.name, par: t.par, rating: t.courseRating, slope: t.slopeRating }));
+      .map((t) => ({ name: t.name, par: cardParOf(t), rating: t.courseRating, slope: t.slopeRating }));
     facts[s.id] = {
       courseName,
       pars,

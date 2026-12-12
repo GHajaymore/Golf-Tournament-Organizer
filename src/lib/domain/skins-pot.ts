@@ -39,7 +39,7 @@ export interface PotResult {
   /** Always zero. Kept so a reader does not go looking for a carry. */
   carryCents: number;
   shares: PotShare[];
-  /** True while any hole is still unplayed, so the sheet is provisional. */
+  /** True while any hole is still unplayed or an entrant's card is in dispute, so the sheet is provisional. */
   provisional: boolean;
 }
 
@@ -93,11 +93,8 @@ export { splitExactly, settle, type Transfer } from "./money";
  * AN ENTRANT WITH NO CARD AT ALL IS NOT SEEN HERE: this reads cards, and a
  * player who has not teed off has none. Whether they are still to come is the
  * CALLER's question, asked beside this one (`waitingToStart` in
- * `services/skins-pot.ts`). The one round it must not be asked of files one
- * card for the SIDE (`oneCardPerSide`): a partner there never holds a card,
- * and the pot would wait for ever. Four-ball, best ball and shamble file a card
- * per player. The organizer closing the round, or the tournament, releases a
- * no-show.
+ * `services/skins-pot.ts`, of `roundFieldFor`, as every other pot asks it).
+ * The organizer closing the round, or the tournament, releases a no-show.
  */
 export function holesUnplayedIn(
   cards: readonly (readonly (number | null | undefined)[])[],
@@ -118,6 +115,8 @@ export function skinsPot(
   playerIds: string[],
   /** Holes at least one entrant has still to return — see `holesUnplayedIn`. */
   holesUnplayed = 0,
+  /** An entrant's card is in dispute on an open round: its strokes can still change, every hole in or not. */
+  cardInDispute = false,
 ): PotResult {
   const stake = Math.max(0, Math.round(buyInCents));
   const players = [...new Set(playerIds)];
@@ -161,7 +160,7 @@ export function skinsPot(
     /** Always zero: a week settles on its own and carries nothing forward. */
     carryCents: 0,
     shares,
-    provisional: holesUnplayed > 0,
+    provisional: holesUnplayed > 0 || cardInDispute,
   };
 }
 

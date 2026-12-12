@@ -20,6 +20,7 @@ import { Icon } from "./Icon";
 import { KnockoutTies } from "./KnockoutTies";
 import type { EntryTie, ThirdPlaceCard } from "@/lib/domain/knockout-ties";
 import { scoreEntryAsksWhere } from "@/lib/domain/venue";
+import { figuresOf, type KeptHole } from "@/lib/domain/phone-card";
 
 // Behind a press, and each writes to the server: not part of the first load of a
 // screen used on the course. See LazyPanel.tsx.
@@ -118,7 +119,10 @@ export interface EntryRound {
   stroke: {
     holes: number;
     stageId: string;
-    cardsByPlayer: Record<string, (number | null)[]>;
+    /** Each card as stored: every hole's figure with what was said of it (`KeptHole`). */
+    cardsByPlayer: Record<string, KeptHole[]>;
+    /** The round is closed (`skinsRoundClosed`), so a blank hole scores as the board scores it. */
+    over?: boolean;
     /** Where each returned card sits between "entered" and "approved". */
     cardStatus: Record<string, string>;
     /** This round's tee sheet — who shares a card. Empty if none is drawn. */
@@ -616,6 +620,7 @@ export function EntryModes({
           holes={round.stroke.holes}
           stageId={round.stroke.stageId}
           cardsByPlayer={round.stroke.cardsByPlayer}
+          roundOver={round.stroke.over === true}
           readOnlyBecause={completedBecause}
           cardStatus={round.stroke.cardStatus}
           teeGroups={round.stroke.teeGroups}
@@ -658,7 +663,7 @@ export function EntryModes({
         <RoundApproval
           stageId={round.stroke.stageId}
           isAdmin={isAdmin}
-          cards={cardsForReview(round.stroke.cardsByPlayer, round.stroke.cardStatus, players, round.stroke.holes)}
+          cards={cardsForReview(Object.fromEntries(Object.entries(round.stroke.cardsByPlayer).map(([id, card]) => [id, figuresOf(card)])), round.stroke.cardStatus, players, round.stroke.holes)}
         />
       )}
 

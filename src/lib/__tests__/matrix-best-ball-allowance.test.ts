@@ -7,6 +7,7 @@ import {
   BEST_BALL_EVERY_BALL_CONVENTION,
   BEST_BALL_SIDE_OF_THREE_CONVENTION,
   bestBallAllowance,
+  bestBallAllowanceSaid,
   bestBallSideAllowances,
   bestBallSideHasBegun,
   figureAfterSideChange,
@@ -471,13 +472,32 @@ describe("a side made up after the round froze is worked out from its shape unti
     expect(figureAfterSideChange(ROUND(STROKE, 1), { joining: true, others: B, sizeAfter: 4 }, true, false)).toEqual({ figure: null, everyone: false });
   });
 
-  it("which sides have begun: there when the round froze, or played since; a round with no frozen instant changes nothing", () => {
-    const froze = new Date("2026-12-10T09:00:00Z");
-    expect(bestBallSideHasBegun(new Date("2026-12-10T08:00:00Z"), froze, false)).toBe(true);
-    expect(bestBallSideHasBegun(froze, froze, false)).toBe(true);
-    expect(bestBallSideHasBegun(new Date("2026-12-10T09:30:00Z"), froze, false)).toBe(false);
-    expect(bestBallSideHasBegun(new Date("2026-12-10T09:30:00Z"), froze, true)).toBe(true);
-    expect(bestBallSideHasBegun(new Date("2026-12-10T09:30:00Z"), null, false)).toBe(true);
+  it("which sides have begun (N-BBSTART): one that scored while it had a member and still holds a card, and no other", () => {
+    const scored = new Date("2026-12-10T08:05:00Z");
+    const begun: string[] = [];
+    for (const beganAt of [null, scored]) {
+      for (const thereAtFreeze of [false, true]) {
+        for (const members of [0, 1, 2, 3, 4]) {
+          for (const holdsCard of [false, true]) {
+            if (bestBallSideHasBegun({ beganAt, thereAtFreeze, members, holdsCard })) begun.push(`${beganAt ? "scored" : "never scored"} ${thereAtFreeze ? "there" : "late"} ${members} ${holdsCard ? "card" : "no card"}`);
+          }
+        }
+      }
+    }
+    // Written out: never a side that has not scored (its players' cards from before, or its being there when another group
+    // started, start nobody), never one whose only score was cleared, never an empty one.
+    expect(begun).toEqual([
+      "scored late 1 card", "scored late 2 card", "scored late 3 card", "scored late 4 card",
+      "scored there 1 card", "scored there 2 card", "scored there 3 card", "scored there 4 card",
+    ]);
+  });
+
+  it("a side there when the round froze, filled to four before it scores, ends at Appendix C's 75 whatever its rows said", () => {
+    for (const held of [85, 100, 75]) {
+      const others = ["p1", "p2", "p3"].map(() => ({ frozen: 12, frozenAllowance: held }));
+      const begun = bestBallSideHasBegun({ beganAt: null, thereAtFreeze: true, members: 4, holdsCard: true });
+      expect(figureAfterSideChange(ROUND(STROKE, 1), { joining: true, others, sizeAfter: 4 }, false, begun), `held ${held}`).toEqual({ figure: 75, everyone: true });
+    }
   });
 });
 
@@ -594,6 +614,32 @@ describe("a side that has begun and keeps its figure: the card and the join say 
     expect(teamAllowanceShort(bb, { sizes: [2, 2], countBest: 2, pinned: false, sides: [{ size: 2, pct: 85 }, { size: 2, pct: 100 }] })).toBe(
       "100% for sides of 2, 85% kept by a side of 2",
     );
+  });
+
+  /**
+   * The other way round: a THREE that began as a four keeps Appendix C's 75, where a side of three has no row and plays
+   * 85 by club convention. From the exact figures at the top of this file:
+   *
+   *       P1 13.346018 x 0.75 = 10.009514 -> 10     (85: 11.344115 -> 11)
+   *       P2 20.482301 x 0.75 = 15.361726 -> 15     (85: 17.409956 -> 17)
+   *       P3  5.190265 x 0.75 =  3.892699 ->  4     (85:  4.411726 ->  4)
+   *
+   * Two sides of three on one card, 10, 15, 4 and 11, 17, 4: the round's card and Teams & pairs name both figures.
+   */
+  it("a three that began as a four keeps 75: 10, 15, 4, beside a three at 85, and every screen names both", () => {
+    const round = { format: "Best Ball", type: STROKE, countBest: 1 };
+    const began = new Map<string, Row>(FOUR.map((id) => [id, { frozen: 1, frozenAllowance: bestBallAllowance(4, 1, false).pct }]));
+    const left = ["p1", "p2", "p3"];
+    // A removal on a side that has begun writes nothing.
+    expect(figureAfterSideChange(round, { joining: false, others: left.map((id) => began.get(id)), sizeAfter: 3 }, false, true)).toBeNull();
+    const { strokes, figure } = priced(began, left, round);
+    expect(strokes).toEqual([10, 15, 4]);
+    expect(strokesFor([side(left)], { type: STROKE, countBest: 1 })).toEqual({ p1: 11, p2: 17, p3: 4 });
+    const sheet = { sizes: [3, 3], countBest: 1, pinned: false, sides: [{ size: 3, pct: figure }, { size: 3, pct: 85 }] };
+    const said = bestBallAllowanceSaid(bb, sheet)!;
+    expect(`${said.figure}${said.rest}`).toBe("set for each side: 85% for sides of 3, 75% kept by a side of 3.");
+    // With a fourth joining it again it is a four at the four's own 75: nothing is kept, and nothing is said.
+    expect(keptFigureLine({ ...round, handicapAllowance: 0 }, { name: "Team 7", size: 4 }, joinerFrozenAllowance(round, left.map((id) => began.get(id)), false, 4), false)).toBeNull();
   });
 
   it("the join's one line names the side and both figures; nothing where the side plays its shape's", () => {

@@ -6,6 +6,7 @@ import { MoreInfo } from "./MoreInfo";
 import type { GroupPartner } from "./GroupScoring";
 import type { EndCheckView, GroupKeepingView } from "./PlayGroupKeeping";
 import type { KeptMatch, MatchStrokeCard } from "@/lib/services/match-card";
+import type { KeptHole } from "@/lib/domain/phone-card";
 
 /** A match as its holder keeps it — built by `matchCardFor`, one type for both pages. */
 type PlayMatch = KeptMatch;
@@ -102,6 +103,8 @@ export interface PlayProps {
    * match and never a side's, so it says that instead of "no match for you".
    */
   sideRound?: string;
+  /** The round the cut was taken out of, when the holder of the code did not make it: they have no card for this one. */
+  missedCutAfter?: string;
   /**
    * The player's own strokes, for a round that is scored from a card rather
    * than played against somebody.
@@ -114,7 +117,7 @@ export interface PlayProps {
    * Sent as already returned rather than opened blank, or saving would erase a
    * round somebody entered at the turn.
    */
-  card?: (number | null)[];
+  card?: KeptHole[];
   /**
    * Whether this card is already signed (certified by the player, or approved by the committee).
    * It started unsigned on every visit, so a signed card offered "Certify my card" again.
@@ -164,6 +167,11 @@ export interface PlayProps {
    * won on points. See `ENGINE_TOTALS`.
    */
   roundFormat?: string;
+  /**
+   * The round is closed (`skinsRoundClosed`): a blank hole is then scored as the
+   * board scores it (`blankHolePoints`, -3 on Modified, Golf Pro 8 Dec 2026).
+   */
+  roundOver?: boolean;
   /**
    * Strokes received per hole, RESOLVED ON THE SERVER.
    *

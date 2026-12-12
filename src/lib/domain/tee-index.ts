@@ -53,8 +53,12 @@ export interface DealtIndex {
   used: IndexUsed;
 }
 
-/** Every figure a whole number from 1 to 18, none twice (on eighteen figures: each of 1 to 18 exactly once). */
-function onceEach(values: readonly number[]): boolean {
+/**
+ * Every figure a whole number from 1 to 18, none twice (on eighteen figures: each of 1 to 18 exactly once).
+ * THE ONE TEST of whether a list orders its holes: also asked of the holes a match was played over before its
+ * toughest are named (`toughestHoles`, match-tiebreak.ts) and of a stored nine before it is ranked (hole-number.ts).
+ */
+export function onceEach(values: readonly number[]): boolean {
   const seen = new Set<number>();
   for (const v of values) {
     if (!Number.isInteger(v) || v < 1 || v > 18 || seen.has(v)) return false;

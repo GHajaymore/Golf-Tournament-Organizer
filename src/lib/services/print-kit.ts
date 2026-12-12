@@ -933,7 +933,8 @@ async function pricedRound(state: EventState, stage: Stage) {
         }
       : null;
   const teams: TeamView[] = teamRound?.teams
-    ? await teamsForStage(eventId, stage.id, stage.format, stage.handicapAllowance, holes, stage.allowanceWeights)
+    ? // KNOWN EXCEPTION, OWED: null though the matches below are dealt from it. The ROUND's paper, on the round's card and tees, as its singles are (`playsOff`); a match's own venue needs `teamsByMatch` and `cardForMatch` together. Pinned by `a-match-on-its-own-tees.audit.test.ts`.
+      await teamsForStage(eventId, stage.id, stage.format, stage.handicapAllowance, holes, stage.allowanceWeights, null)
     : [];
   const sideOf = new Map<string, string>();
   for (const t of teams) for (const m of t.members) sideOf.set(m.playerId, t.name);

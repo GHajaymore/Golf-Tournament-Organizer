@@ -293,18 +293,37 @@ test("a club's own course is typed in, checked, given rated tees, used and remov
   // Still open, on what was just saved. The panel used to fold shut the moment a course had tees.
   await expect(teeRow, "the tees just saved are folded out of sight").toBeVisible({ timeout: 20_000 });
   await expect(teeRow, "the tees are not listed with their rating, slope and what a 14.0 plays off").toContainText(/Blue\s*men\s*71\.4\s*128\s*72\s*15/);
-  // ── the par box is not the card: the column keeps the CARD's figure and says so (F1) ──────────────
+  // ── the par is the card's, and nobody is asked for it (F3) ──────────────────────────────────────
   // The card is PARS above: 4+5+4+4+3+5+3+4+4+4+4+3+4+5+4+4+3+5 = 72. Blue is CR 71.4, slope 128, index 14.
-  // 14 x 128 / 113 = 15.8584. Card par 72: 15.8584 + (71.4 - 72) = 15.2584, so 15. Worked from the
-  // typed 70 it would be 15.8584 + 1.4 = 17.2584, so 17 (what the column said before F1).
+  // 14 x 128 / 113 = 15.8584. Card par 72: 15.8584 + (71.4 - 72) = 15.2584, so 15. The set is put back to a
+  // par of 70, as the old box could store it: worked from that it would be 17.2584, so 17.
   expect(PARS.reduce((a, b) => a + b, 0), "the fixture card is not par 72").toBe(72);
+  await prisma.tee.updateMany({ where: { courseId: course.id, name: "Blue" }, data: { par: 70 } });
+  courses = await open(page);
+  await teeTable.locator(":scope > summary").click();
+  await expect(teeRow, "the list shows a stored par, not the card's").toContainText(/Blue\s*men\s*71\.4\s*128\s*72\s*15/, { timeout: 20_000 });
   await teeRow.getByTitle("Edit these tees").click();
-  await box(teeTable, /^Par$/).fill("70");
+  await expect(teeTable.locator("[data-tee-par]"), "the form does not say the card's par").toHaveText("72 from the card");
+  await expect(teeTable.locator("label", { hasText: /^Par$/ }), "a par is still asked for on a course with a card").toHaveCount(0);
+  await box(teeTable, /^Slope$/).fill("127");
   await teeTable.getByRole("button", { name: "Save tees" }).click();
-  await expect.poll(async () => (await stored())?.tees[0]?.par, { timeout: 20_000, message: "the typed par was not stored" }).toBe(70);
-  await expect(teeRow, "the column is not worked from the card's par").toContainText(/Blue\s*men\s*71\.4\s*128\s*70\s*15/, { timeout: 20_000 });
-  await expect(teeTable.getByText("Blue: the course card adds to 72; the par box says 70."), "the column does not say the card, not the par box, was used").toBeVisible();
+  await expect.poll(async () => (await stored())?.tees[0]?.par, { timeout: 20_000, message: "new figures did not bring the card's par with them" }).toBe(72);
 
+
+  // ── a rating far from the card's par is a warning, and never stops the save (S5) ─────────────────
+  // 81.4 - 72 = 9.4 over; the line is 72 / 9 = 8. Typed for 71.4, it would give every player ten strokes.
+  await teeRow.getByTitle("Edit these tees").click();
+  await box(teeTable, /^Course Rating$/).fill("81.4");
+  const question = teeTable.locator("[data-tee-question]");
+  await expect(question, "a rating ten out is not questioned").toContainText("A Course Rating of 81.4 is 9.4 strokes over par 72. Most tees are within 8.");
+  await teeTable.getByRole("button", { name: "They're right, save" }).click();
+  await expect.poll(async () => (await stored())?.tees[0]?.courseRating, { timeout: 20_000, message: "the warning stopped the save" }).toBe(81.4);
+  await expect(teeTable.locator("[data-tee-note]"), "the list does not go on saying it").toContainText("9.4 strokes over par 72", { timeout: 20_000 });
+  await teeRow.getByTitle("Edit these tees").click();
+  await box(teeTable, /^Course Rating$/).fill("71.4");
+  await expect(question, "a rating that fits is still questioned").toHaveCount(0);
+  await teeTable.getByRole("button", { name: "Save tees" }).click();
+  await expect.poll(async () => (await stored())?.tees[0]?.courseRating, { timeout: 20_000, message: "the rating put right was not stored" }).toBe(71.4);
 
   // ── a slope nobody's course has ───────────────────────────────────────────
   await teeRow.getByTitle("Edit these tees").click();
@@ -319,7 +338,7 @@ test("a club's own course is typed in, checked, given rated tees, used and remov
   expect(said && pressed, "could not measure the refusal or Save tees").toBeTruthy();
   const gap = Math.max(0, said!.y - (pressed!.y + pressed!.height), pressed!.y - (said!.y + said!.height));
   expect(gap, `the slope refusal is ${Math.round(gap)}px from Save tees`).toBeLessThanOrEqual(200);
-  expect((await stored())!.tees[0].slopeRating, "a slope of 200 was stored").toBe(128);
+  expect((await stored())!.tees[0].slopeRating, "a slope of 200 was stored").toBe(127);
   await teeTable.getByRole("button", { name: "Cancel" }).click();
 
   // ── the tees removed: asked first ─────────────────────────────────────────

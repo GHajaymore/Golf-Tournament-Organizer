@@ -160,7 +160,7 @@ afterAll(async () => {
 
 /** The board's figures for one side (the Teams screen and the board read `teamsForStage`). */
 async function onTheBoard(stageKey: string, sideKey: string) {
-  const teams = await teamsForStage(eventId, stage[stageKey], "Best Ball", 0, 18, []);
+  const teams = await teamsForStage(eventId, stage[stageKey], "Best Ball", 0, 18, [], null);
   return teams.find((t) => t.id === side[`${stageKey}.${sideKey}`])!.members.map((m) => m.playing);
 }
 

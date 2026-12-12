@@ -356,7 +356,7 @@ describe("the round the console is on, past a closed round", () => {
     await prisma.stage.update({ where: { id: p2 }, data: { teeSheetPublished: true } });
     expect((await loadEventState(ev.id))!.boardStage?.id, "round 2's draw is out").toBe(p2);
     // And a completed tournament never moves on: there is no next round to run.
-    await prisma.event.update({ where: { id: ev.id }, data: { status: "completed" } });
+    await prisma.event.update({ where: { id: ev.id }, data: { status: "completed", completedAt: new Date() } });
     expect((await loadEventState(ev.id))!.boardStage?.id).toBe(p1);
   });
 });

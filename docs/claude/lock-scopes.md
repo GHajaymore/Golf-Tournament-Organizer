@@ -83,7 +83,10 @@ the press only where all of these would let it through (`sideReworkLinesFor`). H
 ## Money (Ajay, 19 Nov 2026)
 
 At **completion** what was OFFERED locks, and Reopen unlocks it (`REOPEN_WAY_OUT`; a committee correction cannot open it).
-The **ledger never locks**: settling up happens after the result is final. Nothing about money locks at launch. TourneyHQ still
+The **ledger never locks**: settling up happens after the result is final. An award goes back to "confirm again" when what it was
+declared from is reopened (the tournament, a round, a match, a card, a knockout result): `takeBackAwards` (`services/confirm-again.ts`)
+clears the champion and every prize a score can decide, with one line each on the record, and never a prize measured on the course, a
+contest winner, a stake or a settlement. Nothing about money locks at launch. TourneyHQ still
 only records money and never moves it (hard rule 7).
 
 | Side | Action | Why |
@@ -159,6 +162,10 @@ It asks whether the cut has been RECORDED (`cutMadeAt`), not whether the round b
 survivor's card went for good. A round re-opened after its cut (`cutsToMakeAgain`) also refuses Complete (`reopenedCutRefusal`), which closes every
 open round and makes no cut: the old cut stood, the players who had made it read "Missed the cut", and a pot paid on one card. A cut NEVER made does
 not refuse it (Ajay, 5 Oct 2026). Held by `clearing-with-the-round-before-reopened-keeps-the-cut.audit.test.ts`.
+
+**A medal cut on a round robin's table.** `generateCutRound` records its cut under the same lock as the cards (`recordTableCut`), and drawing the
+round robin afresh or clearing it whole takes the record back (`forgetTableCutsFrom`) unless the medal has a score in it. Clearing the round robin
+is not refused, as clearing the medal before a cut is: nobody closes a round robin to make its cut, so "untick This round is finished" is no way out.
 
 The cut ranks the field from the whole state, so `loadEventStateUncached` takes the client it reads on: a screen asks the request-cached
 `loadEventState`, a transaction hands its `tx` (a read on the shared client there is a second connection, and does not see the round just

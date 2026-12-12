@@ -166,7 +166,7 @@ describe("both cards ask it, and only their own advance starts it", () => {
 
   it("the match card drops a press inside the window, flashes, and marks the advance", () => {
     expect(result).toMatch(/if \(settle\.refused\(\)\) return;/);
-    expect(result).toMatch(/settle\.markAdvanced\(\);\s*setHole\(\(h\) => \(h === from \? from \+ 1 : h\)\)/);
+    expect(result).toMatch(/settle\.markAdvanced\(\);\s*setHole\(\(h\) => \(h === from \? after - 1 : h\)\)/);
     expect(result).toMatch(/<TapNotTaken show=\{settle\.flash\}/);
   });
 

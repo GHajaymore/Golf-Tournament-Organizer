@@ -8,6 +8,20 @@
  * confirm and the refusal cannot drift apart. "Side cards" everywhere, never "team cards".
  */
 
+/**
+ * A MATCH WITH NO RESULT, whole: no hole, no concession (Rule 3.2b makes one a result), nobody's confirmation or
+ * attestation. What every clear of a match writes, so one of them cannot forget a half the other took away.
+ */
+export const noResult = (holes: number) => ({
+  holes: JSON.stringify(new Array(holes).fill(null)),
+  forfeitedBy: "",
+  scoreStatus: "pending",
+  scoredAt: null,
+  confirmedById: null,
+  confirmedBy: "",
+  attestedBy: "[]",
+});
+
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** The panel's paragraph: what goes, what stays. */

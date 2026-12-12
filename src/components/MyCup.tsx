@@ -1,7 +1,7 @@
 import Link from "@/components/RoomLink";
 import { cupPoints, yourMatchLine, type CupSide } from "@/lib/domain/cup";
 import type { CupBoard } from "@/lib/services/cup";
-import { cupVerdictLine } from "@/components/CupScoreboard";
+import { CupDecidedOn, cupVerdictLine } from "@/components/CupScoreboard";
 import { Icon } from "@/components/Icon";
 
 /**
@@ -41,6 +41,7 @@ export function MyCup({ board, meId, canScore }: { board: CupBoard; meId: string
         <TeamScore name={tb.name} points={board.tally.b} yours={myTeam === "B"} />
       </div>
       <p style={{ margin: 0, textAlign: "center", fontSize: 14 }}>{cupVerdictLine(board)}</p>
+      <CupDecidedOn board={board} />
 
       {/* SAID ONCE (2026-10-06). With nothing announced, the verdict line
           ("No lineup has been announced yet") and "Still to be announced"
@@ -52,7 +53,7 @@ export function MyCup({ board, meId, canScore }: { board: CupBoard; meId: string
       {mine.length === 0 ? (
         board.sessions.some((s) => s.published) && (
           <p className="text-muted" style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
-            You&rsquo;re not in an announced lineup yet.
+            {board.settled ? "You didn’t play in this cup." : "You’re not in an announced lineup yet."}
           </p>
         )
       ) : (
@@ -62,7 +63,7 @@ export function MyCup({ board, meId, canScore }: { board: CupBoard; meId: string
             const them = side === "A" ? match.b : match.a;
             const line = yourMatchLine(match.state, side);
             const ahead = match.state.leader === side;
-            const open = match.state.status !== "final";
+            const open = !board.settled && match.state.status !== "final";
             return (
               <li
                 key={match.id}
@@ -101,7 +102,7 @@ export function MyCup({ board, meId, canScore }: { board: CupBoard; meId: string
       {/* What is still to come, so a player with no match yet knows why: the
           captains pick each session's pairs, and the organizer announces them
           one session at a time. */}
-      {board.sessions.some((s) => !s.published) && (
+      {!board.settled && board.sessions.some((s) => !s.published) && (
         <p className="text-muted" style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
           Still to be announced:{" "}
           {board.sessions

@@ -290,7 +290,7 @@ export function figurePreviewSaid(args: { strokes: number; playing: number; allo
   const { strokes, playing, allowance, round } = args;
   const off = playing === 0 ? "scratch" : playing < 0 ? `+${Math.abs(playing)}` : String(playing);
   const s = `${strokes} ${strokes === 1 ? "stroke" : "strokes"}`;
-  return allowance === 100 ? `${s}: plays off ${off} in ${round}.` : `${s}. At this round's ${allowance}% plays off ${off} in ${round}.`;
+  return allowance === 100 ? `${s}: plays off ${off} in ${round}.` : `${s}. At ${allowance}% plays off ${off} in ${round}.`;
 }
 
 /** A figure typed and not given yet, and a Give that failed (the panel, 12.2). */

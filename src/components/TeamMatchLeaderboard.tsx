@@ -62,6 +62,13 @@ export function TeamMatchLeaderboard({
                       {r.members.join(" · ")}
                     </div>
                   )}
+                  {/* A Final result's Nassau nines nobody has given, against the
+                      pairing: this side's points are not complete until they are (QS2). */}
+                  {(r.waiting ?? []).map((w, i) => (
+                    <div key={i} className="text-muted" style={{ fontSize: 13 }}>
+                      {w}
+                    </div>
+                  ))}
                 </td>
                 <td>{r.played}</td>
                 <td>{r.wins}</td>
@@ -72,6 +79,7 @@ export function TeamMatchLeaderboard({
                 <td>{r.played > 0 ? (r.holesDiff > 0 ? `+${r.holesDiff}` : String(r.holesDiff)) : "—"}</td>
                 <td>
                   <strong>{r.points}</strong>
+                  {(r.waiting ?? []).length > 0 && <span className="text-muted"> (not complete)</span>}
                 </td>
               </tr>
             ))}

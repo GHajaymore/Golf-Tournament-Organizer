@@ -20,10 +20,10 @@ import type { HoleResult } from "../domain/types";
  */
 
 const card = (s: string): HoleResult[] => [...s.padEnd(18, "-")].map((c) => (c === "-" ? null : (c as HoleResult)));
-const WON_BY_A: CupMatchInput = { holes: card("AAAAAAAAAA"), conceded: null }; // 10 up with 8 to play
-const WON_BY_B: CupMatchInput = { holes: card("BBBBBBBBBB"), conceded: null };
-const HALVED: CupMatchInput = { holes: card("H".repeat(18)), conceded: null };
-const IN_PLAY: CupMatchInput = { holes: card("AH"), conceded: null }; // 1 UP thru 2: no points yet
+const WON_BY_A: CupMatchInput = { holes: card("AAAAAAAAAA"), startHole: 1, conceded: null }; // 10 up with 8 to play
+const WON_BY_B: CupMatchInput = { holes: card("BBBBBBBBBB"), startHole: 1, conceded: null };
+const HALVED: CupMatchInput = { holes: card("H".repeat(18)), startHole: 1, conceded: null };
+const IN_PLAY: CupMatchInput = { holes: card("AH"), startHole: 1, conceded: null }; // 1 UP thru 2: no points yet
 
 /**
  * A cup of `matches` matches (plus `outside` outside points, all awarded) standing at `a`-`b` with `left` matches

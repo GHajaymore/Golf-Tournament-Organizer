@@ -497,7 +497,7 @@ describe("a four-ball side with no index, given strokes, at 85%", () => {
     await as("admin", t.eventId);
     expect(await setRoundHandicapOverride(stage.id, t.nox, 14)).toEqual({ ok: true });
     expect(await setRoundHandicapOverride(stage.id, partner.id, 10)).toEqual({ ok: true });
-    const [view] = await teamsForStage(t.eventId, stage.id, "Four-Ball", 85);
+    const [view] = await teamsForStage(t.eventId, stage.id, "Four-Ball", 85, undefined, undefined, null);
     const off = new Map(view.members.map((m) => [m.playerId, m.playing]));
     expect([off.get(t.nox), off.get(partner.id)]).toEqual([12, 9]);
     expect(await playersNeedingFigure(t.eventId)).toEqual([]);

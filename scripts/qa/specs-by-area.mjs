@@ -91,6 +91,8 @@ export const AREAS = {
     specs: [
       "e2e/bracket-sections.spec.ts",
       "e2e/organizer-knockout.spec.ts",
+      // Fix group 4 (12 Dec 2026): a plate tie, completing before the Final, a finalist and a champion disqualified.
+      "e2e/a-knockout-is-not-over-until-the-final.spec.ts",
       "e2e/organizer-knockout-flights.spec.ts",
       "e2e/organizer-knockout-report.spec.ts",
       "e2e/knockout-flights-adjust.spec.ts",
@@ -270,6 +272,10 @@ export const AREAS = {
     paths: ["src/app/(app)/reports/", "src/components/ReportsClient.tsx", "src/components/PrintReportButton.tsx", "src/components/AttendanceReport.tsx", "src/lib/services/attendance-report.ts", "src/components/results/"],
     specs: [
       "e2e/final-report.spec.ts", "e2e/organizer-knockout-report.spec.ts", "e2e/a-finished-cup-shows-its-points.spec.ts", "e2e/a-finished-board-offers-the-report.spec.ts", "e2e/report-rich.spec.ts", "e2e/share-card-ties.spec.ts", "e2e/report-settings.spec.ts",
+      // FC1: a round that is its own competition names the countback winner on the report and the player's result lines.
+      "e2e/a-round-line-names-the-countback-winner.spec.ts",
+      // B65: who the final report names as a round's winner (the full card, the better table, never a withdrawn player).
+      "e2e/round-winner-names-the-full-card.spec.ts",
       // R12: a round is closed where the cards are (the entry page has no area of its own), at a club a day ahead of the server's.
       "e2e/closed-round-refuses-a-tap.spec.ts",
       "e2e/closing-a-round-where-the-cards-are.spec.ts",
@@ -471,6 +477,8 @@ export const FULL_ONLY = [
   "e2e/locked-setup-refuses-in-words.spec.ts",
   // F1 part 2: a phone showing an old round-code match card keeps what another phone saved and is refused a hole both changed.
   "e2e/match-card-stale-phone.spec.ts",
+  // A match sent off the 10th in a shotgun, kept on a player's phone: over at 5&4 on the 5th there and on Score entry (12 Dec).
+  "e2e/a-match-off-the-tenth-is-won-on-the-fifth.spec.ts",
   "e2e/match-kept-by.spec.ts",
   "e2e/match-play-rules.spec.ts",
   "e2e/match-results.spec.ts",
@@ -509,6 +517,8 @@ export const FULL_ONLY = [
   "e2e/player-journey.spec.ts",
   // C2a (11 Dec): a member's one-press pad: key sizes, the first answer within 100 ms, the read-back, a score put right.
   "e2e/one-press-score-pad.spec.ts",
+  // N-PK2, N-PK3 (12 Dec): Picked up taken back and holed in the same figure is a score; the desk's Full card puts a wrong X right.
+  "e2e/stableford-pick-up-is-marked.spec.ts",
   // C2b (11 Dec): a group's card on one phone: 72 presses for four, a double tap is one score, no key moves, offline, refused, a pick-up.
   "e2e/group-score-pad.spec.ts",
   "e2e/pot-on-the-scores.spec.ts",
@@ -530,6 +540,8 @@ export const FULL_ONLY = [
   // The doors into a group (2026-11-05): a group link, and the group a phone remembers across a tournament.
   "e2e/round-code-doors.spec.ts",
   "e2e/round-code-four-ball-side.spec.ts",
+  // A net foursomes side's shots on the tap card, and a match on its own tees (9 Dec 2026).
+  "e2e/round-code-foursomes-side-shots.spec.ts",
   // The cup's wrong card (18 Oct), pressed the new way: code, group, one confirmation, side B credited.
   "e2e/round-code-keeps-a-group.spec.ts",
   "e2e/round-code-on-3g.spec.ts",
@@ -558,6 +570,10 @@ export const FULL_ONLY = [
   "e2e/slow-signal-scoring.spec.ts",
   // 6 Dec 2026: staff save a card they read before a phone saved a hole: the phone's hole survives, the same hole on both is chosen, never overwritten.
   "e2e/stale-card-save.spec.ts",
+  // C0 (12 Dec 2026): a figure typed on the full card replaces the score held: a 3 over a 2 is never a 23.
+  "e2e/full-card-typed-scores.spec.ts",
+  // The player expert (12 Dec 2026): a Stableford on two phones with a lost signal, and a four-ball card at the desk (scoring and money: shared ground).
+  "e2e/expert-player.spec.ts",
   // A062 slice 1 (QA gate 1 of #1721): a Best Ball member's score saved on Score entry lands, shows on reload, and begins only that side.
   "e2e/best-ball-card-saves.spec.ts",
   // G571-4: a hole save replayed after the committee's sign-off is refused; a save lost to no signal does not strand the next tap.

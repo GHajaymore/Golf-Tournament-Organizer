@@ -45,14 +45,18 @@ export const COUNTS_LABEL = "Counts toward one prize per player";
  * screen, where the switch beside it is the remedy.
  */
 export function looksLikeSkillPrize(category: string): boolean {
+  // "Twos", never "two": "Day two winner" is a placing prize.
+  return measuredOnTheCourse(category) || /\btwos\b|\bhole[\s-]in[\s-]one\b/.test(category.toLowerCase());
+}
+
+/** The skill prizes MEASURED on the course (nearest the pin, longest drive): no card decides one, unlike the twos. */
+export function measuredOnTheCourse(category: string): boolean {
   const c = category.toLowerCase();
   return (
     /\b(nearest|closest)\b.*\b(pin|hole|flag)\b/.test(c) ||
     /\bkp\b|\bntp\b|\bctp\b/.test(c) ||
     /\b(longest|straightest)\s+(drive|putt)\b/.test(c) ||
-    /\blong\s+drive\b/.test(c) ||
-    // "Twos", never "two": "Day two winner" is a placing prize.
-    /\btwos\b|\bhole[\s-]in[\s-]one\b/.test(c)
+    /\blong\s+drive\b/.test(c)
   );
 }
 

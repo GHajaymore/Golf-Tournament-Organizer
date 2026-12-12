@@ -1,7 +1,9 @@
 import { parseHoleArray, resolveCourse } from "../courses";
 import { holesPlayed } from "../domain/handicap";
 import { needsStrokeIndex } from "../domain/card-trust";
-import { nineTwiceStrokeIndex, rankNine } from "../domain/hole-number";
+import { onceEach } from "../domain/tee-index";
+import { decidedOnTheOldOrder, toughestHolesUnknown } from "../domain/match-tiebreak";
+import { nineTwiceStrokeIndex, rankNine, storedNineStrokeIndex } from "../domain/hole-number";
 
 /**
  * Which course a round or a match was actually played on.
@@ -276,7 +278,17 @@ export function applyNine<
       strokeIndex: nineTwiceStrokeIndex(course.strokeIndex),
     };
   }
-  if (course.pars.length < 18) return course;
+  /**
+   * A NINE-HOLE CARD IN A NINE-HOLE ROUND: the card is the nine, so there is
+   * nothing to narrow, but its index is ranked 1..9 like any other nine (row
+   * 10). Stored with one loop's numbers of an eighteen (1, 3, ..., 17), it gave
+   * a player owed five strokes three. `storedNineStrokeIndex` says which
+   * indexes it ranks and which it leaves alone.
+   */
+  if (course.pars.length < 18) {
+    if (course.pars.length !== 9) return course;
+    return { ...course, strokeIndex: storedNineStrokeIndex(course.strokeIndex, nine === "back" ? "second" : "first") };
+  }
 
   /**
    * A nine-hole round that does not say WHICH nine still gets narrowed.
@@ -425,18 +437,42 @@ export function cardForMatch<
  * Procedures 5A(6) lets a committee decide a tie by the holes of the round,
  * and the round's holes are the course's it was played on.
  *
+ * JUDGED AS PRINTED (12 Dec 2026). Narrowing a card to a nine ranks it 1 to 9, which turns a figure used twice
+ * into an order nobody published. So the holes played are judged on the figures the club printed for them, and a
+ * table that is not a published order is handed on as printed for `toughestHoles` to refuse. A result entered
+ * before that rule keeps the order it was decided on (`decidedOnTheOldOrder`): level figures in hole order.
+ *
  * Every reader goes through `countbackCardsFor` below, which calls this;
  * `the-countback-card-is-the-match-venue.test.ts` refuses a fifth that goes
  * back to the tournament's card.
  */
 export function matchCountbackIndex(
   venue: { match: StoredCourse | null; round: StoredCourse | null },
-  match: { nine?: string | null },
+  match: { nine?: string | null; scoredAt: Date | string | null | undefined },
   round: { holes?: number | null; nine?: string | null } | null | undefined,
   event: EventCourseFields,
 ): number[] {
   const course = courseForMatch(venue.match, venue.round, event) ?? resolveCourse(event);
-  return cardForMatch(course, match, round).strokeIndex;
+  const dealt = cardForMatch(course, match, round).strokeIndex;
+  const printed =
+    holesPlayed(round?.holes) === 9 && course.strokeIndex.length === 18 && course.pars.length === 18
+      ? course.strokeIndex.slice(...(nineForMatch(match, round) === "back" ? [9, 18] : [0, 9]))
+      : course.strokeIndex;
+  if (printed.length > 0 && onceEach(printed)) return dealt;
+  return decidedOnTheOldOrder(match.scoredAt) ? rankNine(dealt) : printed;
+}
+
+/**
+ * WHY A ROUND'S CARD CANNOT SAY WHICH ITS TOUGHEST HOLES ARE, or "" when it can — or when the round has no card yet,
+ * which other words on the same screen already say. For the warning beside the tie-break that asks for them.
+ */
+export function toughestHolesUnknownIn(
+  round: { holes?: number | null; nine?: string | null },
+  event: EventCourseFields,
+  venue: StoredCourse | null,
+): string {
+  if (!courseForRound(venue, event)) return "";
+  return toughestHolesUnknown(matchCountbackIndex({ match: null, round: venue }, { scoredAt: null }, round, event), holesPlayed(round.holes));
 }
 
 /**
@@ -451,7 +487,7 @@ export function matchCountbackIndex(
 export function countbackCardsFor(
   event: EventCourseFields,
   rounds: ReadonlyArray<{ id: string; courseId?: string | null; holes?: number | null; nine?: string | null }>,
-  matches: ReadonlyArray<{ id: string; stageId: string; courseId?: string | null; nine?: string | null }>,
+  matches: ReadonlyArray<{ id: string; stageId: string; courseId?: string | null; nine?: string | null; scoredAt: Date | string | null | undefined }>,
   venueOf: (courseId: string) => StoredCourse | null,
 ): (m: { id: string }) => number[] {
   const roundById = new Map(rounds.map((r) => [r.id, r]));

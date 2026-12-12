@@ -455,6 +455,7 @@ const JSON_COLUMNS: Record<string, JsonRule> = {
   "Subscription.featureOverrides": { kind: "no-ids", why: "plans.ts: feature keys and booleans" },
   "Integration.settings": { kind: "no-ids", why: "an association's club number or region code (opaque to this app)" },
   "Match.holes": NO_NUMBERS("one 'A' | 'B' | 'H' | null per hole"),
+  "Match.resultOnly": { kind: "no-ids", why: "domain/result-only.ts: the card a Final result wrote ('A' | 'B' | 'H' | null per hole) and who won each nine" },
   "Stage.pinSheet": NO_NUMBERS("where the hole is cut on each green"),
   "Event.customPars": NO_NUMBERS("par per hole"),
   "Event.matchTiebreakers": { kind: "no-ids", why: "domain/match-tiebreak.ts: tiebreak KEYS in order" },

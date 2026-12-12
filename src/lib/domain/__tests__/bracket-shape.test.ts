@@ -5,7 +5,7 @@ import {
   roundLabels,
   buildBracket,
   drawBrackets,
-  firstRoundLosers,
+  plateField,
   knockoutProgress,
   SEED_ORDER_8,
   type BracketView,
@@ -250,28 +250,32 @@ describe("how much of a knockout has been played", () => {
   });
 });
 
-describe("firstRoundLosers", () => {
+describe("plateField: one place for each first-round tie", () => {
   const q = field(8);
   const byId = new Map(q.map((p) => [p.id, p]));
 
   it("reads the recorded winners rather than guessing", () => {
     const v: BracketView = buildBracket("winners", q, { "winners-0-0": "p1" });
-    const losers = firstRoundLosers(v, byId);
-    // Seed 1 beat seed 8, so seed 8 drops.
-    expect(losers.map((p) => p.id)).toEqual(["p8"]);
+    // Seed 1 beat seed 8, so seed 8 drops into the first place; the other three wait by name,
+    // in the order of the draw sheet: 4 v 5, 3 v 6, 2 v 7.
+    expect(plateField(v, byId)).toEqual([
+      q[7],
+      { waitingOn: "Loser of P4 v P5" },
+      { waitingOn: "Loser of P3 v P6" },
+      { waitingOn: "Loser of P2 v P7" },
+    ]);
   });
 
-  it("returns nobody while the round is unplayed", () => {
-    expect(firstRoundLosers(buildBracket("winners", q, {}), byId)).toEqual([]);
+  it("holds nobody while the round is unplayed, and nothing before there is a draw", () => {
+    expect(plateField(buildBracket("winners", q, {}), byId).every((s) => "waitingOn" in s)).toBe(true);
+    expect(plateField(buildBracket("winners", [], {}), byId)).toEqual([]);
   });
 
   it("never drops a player who advanced on a bye", () => {
     // A bye isn't a defeat, and putting that player in the plate would take
     // them out of a bracket they are still winning.
     const v = buildBracket("winners", field(5), {});
-    for (const p of firstRoundLosers(v, new Map(field(5).map((x) => [x.id, x])))) {
-      expect(p).toBeDefined();
-    }
-    expect(firstRoundLosers(v, new Map(field(5).map((x) => [x.id, x])))).toEqual([]);
+    // Five in a draw of eight: one tie, 4 v 5, and one place in the plate.
+    expect(plateField(v, new Map(field(5).map((x) => [x.id, x])))).toEqual([{ waitingOn: "Loser of P4 v P5" }]);
   });
 });

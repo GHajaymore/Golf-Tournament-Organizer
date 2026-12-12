@@ -99,25 +99,37 @@ describe("cutTieRuleOf", () => {
 
 describe("cutHasBeenMade: each of the five conditions alone refuses it", () => {
   const when = new Date("2026-03-01T10:00:00Z");
-  const good = { cutEnabled: true, cutMadeAt: when, type: STROKE, format: FMT };
-  const feeder = { closedAt: when, type: STROKE, format: FMT };
+  const good = { id: "r2", position: 2, cutEnabled: true, cutMadeAt: when as Date | null, closedAt: null as Date | null, type: STROKE, format: FMT };
+  const feeder = { id: "r1", position: 1, cutEnabled: false, cutMadeAt: null as Date | null, closedAt: when as Date | null, type: STROKE, format: FMT };
+  const made = (round: typeof good, before?: typeof feeder) => cutHasBeenMade(before ? [round, before] : [round], "r2");
 
   it("is made when all five hold", () => {
-    expect(cutHasBeenMade(good, feeder)).toBe(true);
+    expect(made(good, feeder)).toBe(true);
+    expect(cutHasBeenMade([good, feeder], "r1"), "the round it is taken out of").toBe(false);
+    expect(cutHasBeenMade([good, feeder], "gone")).toBe(false);
   });
   it("is not made without a cut, a record, a feeder, or a closed feeder", () => {
-    expect(cutHasBeenMade({ ...good, cutEnabled: false }, feeder)).toBe(false);
-    expect(cutHasBeenMade({ ...good, cutMadeAt: null }, feeder)).toBe(false);
-    expect(cutHasBeenMade(good, undefined)).toBe(false);
-    expect(cutHasBeenMade(good, { ...feeder, closedAt: null })).toBe(false);
+    expect(made({ ...good, cutEnabled: false }, feeder)).toBe(false);
+    expect(made({ ...good, cutMadeAt: null }, feeder)).toBe(false);
+    expect(made(good)).toBe(false);
+    expect(made(good, { ...feeder, closedAt: null })).toBe(false);
   });
   it("needs BOTH rounds to be individual stroke rounds", () => {
-    // Feeder a match play round robin: not a card cut.
-    expect(cutHasBeenMade(good, { ...feeder, type: "Round Robin", format: "Match Play" })).toBe(false);
     // The round itself a team format: not a card cut.
-    expect(cutHasBeenMade({ ...good, format: "Scramble" }, feeder)).toBe(false);
+    expect(made({ ...good, format: "Scramble" }, feeder)).toBe(false);
     // Feeder a team format.
-    expect(cutHasBeenMade(good, { ...feeder, format: "Scramble" })).toBe(false);
+    expect(made(good, { ...feeder, format: "Scramble" })).toBe(false);
+  });
+  it("or a cut on a round robin's table into a medal, made when its cards are given out: recorded, and the round robin open or closed", () => {
+    const table = { ...feeder, type: "Round Robin", format: "Match Play" };
+    expect(made(good, table)).toBe(true);
+    expect(made(good, { ...table, closedAt: null }), "nobody closes a round robin to make its cut").toBe(true);
+    expect(made({ ...good, cutMadeAt: null }, table), "the cards not given out yet").toBe(false);
+    expect(made({ ...good, cutEnabled: false }, table)).toBe(false);
+    // A side's round keeps its field in its sides, and a round that draws matches keeps it in them.
+    expect(made({ ...good, format: "Four-Ball" }, table)).toBe(false);
+    expect(made({ ...good, type: "Round Robin", format: "Match Play" }, table)).toBe(false);
+    expect(made({ ...good, type: "Bracket Stage", format: "Match Play" }, table)).toBe(false);
   });
 });
 

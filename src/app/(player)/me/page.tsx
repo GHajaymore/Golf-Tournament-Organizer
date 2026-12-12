@@ -9,7 +9,7 @@ import { announcementsFor } from "@/lib/services/announcements";
 import { AnnouncementList } from "@/components/AnnouncementList";
 import { PushToggle } from "@/components/PushToggle";
 import { meFor } from "@/lib/services/me";
-import { sideFiguresWords } from "@/lib/domain/side-figures-words";
+import { SIDE_HAS_NO_SCORE, holesNotCountedWords, sideFiguresWords } from "@/lib/domain/side-figures-words";
 import { openedElsewhereSince } from "@/lib/services/player-link";
 import { deviceValueHere } from "@/lib/services/known-device";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
@@ -763,8 +763,18 @@ export default async function PlayTodayPage() {
               )}
               {mySide.played > 0 ? (
                 <p style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.6 }}>
-                  {mySide.played >= holes ? "Round complete" : `Thru ${mySide.played}`} ·{" "}
-                  {sideFiguresWords(mySide, isStablefordRound(roundStage?.scoringBasis, roundStage?.format))}
+                  {/* Asked of the board's own answer (`TeamStanding.cardIn`), never counted here: a best-two
+                      side a ball short at the last read "Round complete" on its players' phones. And a side with
+                      no score for the round is told so, with no figures that are not a score. */}
+                  {mySide.noScore ? (
+                    SIDE_HAS_NO_SCORE
+                  ) : (
+                    <>
+                      {mySide.cardIn ? "Round complete" : `Thru ${mySide.played}`} ·{" "}
+                      {sideFiguresWords(mySide, isStablefordRound(roundStage?.scoringBasis, roundStage?.format))}
+                      {holesNotCountedWords(mySide) !== "" && `. ${holesNotCountedWords(mySide)}`}
+                    </>
+                  )}
                   {myPlace
                     ? ` · ${placeLabel(myPlace)} of ${sidesThisRound.length} sides`
                     : ""}
@@ -894,6 +904,11 @@ export default async function PlayTodayPage() {
               <p style={{ margin: "4px 0 0", fontFamily: "var(--font-heading)", fontSize: 20, lineHeight: 1.25 }}>
                 {myTieLine(round.tie)}
               </p>
+              {round.tie.intoThePlate && (
+                <p className="text-muted" style={{ margin: "6px 0 0", fontSize: 13, lineHeight: 1.5 }}>
+                  {round.tie.intoThePlate}
+                </p>
+              )}
               {/* HEAD-TO-HEAD — what every golfer asks about the draw. Only
                   before the tie, and only when they have met in a match here. */}
               {tieHistory && (

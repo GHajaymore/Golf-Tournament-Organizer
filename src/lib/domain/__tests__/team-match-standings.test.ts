@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { teamMatchStandings, type TeamMatchPairing } from "../team-match-standings";
+import { pairingCard } from "../../__tests__/pairing-card";
 import type { HoleResult } from "../types";
 
 /**
@@ -22,11 +23,16 @@ import type { HoleResult } from "../types";
  * `league-meeting.ts` already calls the simplest of the four systems.
  */
 
-/** A card A wins by `by` holes with `left` to play — so `by`&`left`. */
+/**
+ * A card A wins by `by` holes with `left` to play — so `by`&`left`. The wins come LAST,
+ * so the lead only reaches `by` on the final hole played: the match is closed out
+ * there and nowhere earlier (a card that wins them first closes out sooner, and
+ * the holes after it are not part of the match).
+ */
 function closeout(by: number, left: number, total = 18): HoleResult[] {
   const played = total - left;
   const out: HoleResult[] = [];
-  for (let i = 0; i < played; i += 1) out.push(i < by ? "A" : "H");
+  for (let i = 0; i < played; i += 1) out.push(i >= played - by ? "A" : "H");
   for (let i = 0; i < left; i += 1) out.push(null);
   return out;
 }
@@ -34,10 +40,10 @@ function closeout(by: number, left: number, total = 18): HoleResult[] {
 const halvedCard = (total = 18): HoleResult[] => new Array(total).fill("H");
 const undrawn = (total = 18): HoleResult[] => new Array(total).fill(null);
 
-const pairing = (teamAId: string, teamBId: string, holes: HoleResult[]): TeamMatchPairing => ({
+const pairing = (teamAId: string, teamBId: string, holes: HoleResult[], roundClosed = false, rule: TeamMatchPairing["rule"] = "to-the-closeout"): TeamMatchPairing => ({
   teamAId,
   teamBId,
-  holes,
+  ...pairingCard(holes, { roundClosed, rule }),
 });
 
 describe("a round robin of team matches", () => {
@@ -134,6 +140,33 @@ describe("a round robin of team matches", () => {
     const h = new Map(byHoles.map((r) => [r.teamId, r.points]));
     expect(h.get("thrashed-them")!).toBeGreaterThan(h.get("squeaked-it")!);
     expect(byHoles[0].teamId).toBe("thrashed-them");
+  });
+
+  it("counts holes only up to the closeout, in the points as in the holes column", () => {
+    // 4&3 on the 15th (wins 1-4, 5-15 halved), and the beaten side takes 16-18 walking in.
+    // By hand: 4 + 11/2 = 9.5 and 11/2 = 5.5; holes +4. The raw card would give 9.5 - 8.5 and +1.
+    const playedIn = [..."AAAA", ..."H".repeat(11), ..."BBB"] as HoleResult[];
+    const rows = teamMatchStandings(["a", "b"], [pairing("a", "b", playedIn)], "holes");
+    expect(rows.map((r) => [r.teamId, r.points, r.holesDiff])).toEqual([["a", 9.5, 4], ["b", 5.5, -4]]);
+  });
+
+  it("reads a closed round's Nassau walk-in as the league table does: the nine left undecided is halved", () => {
+    // 6&5 on the 13th (wins 1-6, 7-13 halved), and both sides walk in. Front A, overall A, back level after four.
+    const walkIn = [..."AAAAAA", ..."H".repeat(7), ...new Array(5).fill(null)] as HoleResult[];
+    const points = (closed: boolean) =>
+      teamMatchStandings(["a", "b"], [pairing("a", "b", walkIn, closed)], "nassau").map((r) => r.points);
+    // Until then the pairing is not finished, so nothing of it is in the table, the front and the overall included.
+    expect(points(false)).toEqual([0, 0]);
+    expect(points(true)).toEqual([2.5, 0.5]);
+  });
+
+  it("a tournament completed before the correction keeps what it was paid, a four-ball never finished included", () => {
+    // Seven holes, A A H B A H A: A 4 and B 1, two halved. Paid as it stood, 4 + 1 and 1 + 1; on the Rules, not yet.
+    const seven = [..."AAHBAHA", ...new Array(11).fill(null)] as HoleResult[];
+    const points = (rule: TeamMatchPairing["rule"]) =>
+      teamMatchStandings(["a", "b"], [pairing("a", "b", seven, false, rule)], "holes").map((r) => [r.points, r.played]);
+    expect(points("whole-card")).toEqual([[5, 0], [2, 0]]);
+    expect(points("to-the-closeout")).toEqual([[0, 0], [0, 0]]);
   });
 
   it("puts a side that has played nothing last, whatever the arithmetic says", () => {

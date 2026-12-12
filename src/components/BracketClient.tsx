@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, useTransition, type KeyboardEvent
 import { useSearchParams } from "next/navigation";
 import { setBracketWinner, setBracketResult } from "@/app/actions/tournament";
 import type { BracketMatch, BracketView } from "@/lib/domain/bracket";
-import { tieNotReady } from "@/lib/domain/bracket";
+import { tieNotReady, TITLE_VACANT_WORDS } from "@/lib/domain/bracket";
 import {
   drawSections,
   layoutSection,
@@ -645,7 +645,7 @@ export function BracketDrawing({
                     }}
                   >
                     <Icon name="trophy" weight="fill" style={{ fontSize: 26, color: "var(--color-accent-200)" }} />
-                    <div style={{ fontFamily: "var(--font-heading)", fontWeight: 600, fontSize: 15 }}>{view.champion?.name ?? "TBD"}</div>
+                    <div style={{ fontFamily: "var(--font-heading)", fontWeight: 600, fontSize: 15 }}>{view.champion?.name ?? (view.titleVacant ? TITLE_VACANT_WORDS : "TBD")}</div>
                   </div>
                 </div>
               )}

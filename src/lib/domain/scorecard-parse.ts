@@ -342,9 +342,12 @@ function looksLikeHoleNumbers(values: number[], holes: number): boolean {
  *
  * Labels first, position as the fallback, so a bare three-row paste keeps
  * working exactly as it did. Rows that identify themselves as hole numbers are
- * dropped, and so is an unlabelled 1..18 ascending row where there are enough
- * others to fill the card — that shape is a header, and reading it as a stroke
- * index would allocate every handicap stroke to the wrong hole.
+ * dropped, and so is EVERY unlabelled 1..18 ascending row: that shape is a
+ * header, and reading it as a stroke index would allocate every handicap stroke
+ * to the wrong hole. It used to be kept when the card had nothing else to offer,
+ * which is exactly the card with no index (S2b; the Golf Pro, 6 Dec 2026: no
+ * real card runs 1 to 18 in hole order). A row the club LABELS as its stroke
+ * index is taken as it stands.
  */
 export function assignCardRows(text: string, holes = 18): AssignedCardRows {
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
@@ -387,14 +390,12 @@ export function assignCardRows(text: string, holes = 18): AssignedCardRows {
   }
 
   // Unlabelled rows fill whatever is still missing, in card order. Hole-number
-  // rows are dropped first, and only while enough others remain to fill the
-  // slots — so a genuine 1..18 stroke index still gets in on a card that has
-  // nothing else to offer.
-  const needed = [!out.pars, !out.strokeIndex, !out.yards].filter(Boolean).length;
-  const usable =
-    leftovers.length > needed
-      ? leftovers.filter((l) => !looksLikeHoleNumbers(parseCardRow(l, holes).values, holes))
-      : leftovers;
+  // rows are dropped first, always: an index that is missing is asked for.
+  const usable = leftovers.filter((l) => {
+    const header = looksLikeHoleNumbers(parseCardRow(l, holes).values, holes);
+    if (header) out.recognised.push("hole numbers");
+    return !header;
+  });
 
   for (const line of usable) {
     if (!out.pars) {

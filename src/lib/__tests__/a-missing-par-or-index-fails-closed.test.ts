@@ -134,7 +134,7 @@ describe("case A, worked by hand: a nine-hole card under an eighteen-hole round,
   const strokes = [5, 5, 4, 6, 4, 5, 3, 5, 6, 4, 4, 7, 4, 4, 4, 4, 4, 4];
   // What a held reader drew on the back nine is nonsense here on purpose.
   const drawn = [1, 1, 1, 2, 1, 2, 1, 1, 1, 7, 7, 7, 7, 7, 7, 7, 7, 7];
-  const cw = cardWorking({ holes: 18, pars: PARS9, strokeIndex: SI9, strokes, shotsPerHole: drawn, playingHandicap: 20, pointsTable: "standard" });
+  const cw = cardWorking({ holes: 18, pars: PARS9, strokeIndex: SI9, strokes, shotsPerHole: drawn, playingHandicap: 20, pointsTable: "standard", pickedUp: [], roundOver: false });
 
   it("net 62: the finished round's strokes are its playing handicap (RoH 6.2, Appendix E)", () => {
     expect(cw.figures.netKnown).toBe(true);
@@ -146,7 +146,7 @@ describe("case A, worked by hand: a nine-hole card under an eighteen-hole round,
   it("Stableford: 22 points, all from the front nine (Rule 21.1b by hand)", () => {
     // Net front nine 4,4,3,4,3,3,2,4,5 against par 4,4,3,5,4,4,3,4,5: 2,2,2,3,3,3,3,2,2 = 22.
     expect(cw.points).toBe(22);
-    expect(cardPoints(strokes, PARS9, SI9, drawn, 20, 18, "standard")).toBe(22);
+    expect(cardPoints(strokes, PARS9, SI9, drawn, 20, 18, "standard", { pickedUp: [], over: false })).toBe(22);
     expect(cw.pointsWhy?.says).toContain("22 points over the 9 holes the round's card can score");
     expect(cw.pointsWhy?.says).toContain("Holes 10, 11, 12, 13, 14, 15, 16, 17, 18 have no par or no stroke index on it");
   });
@@ -160,19 +160,19 @@ describe("case A, worked by hand: a nine-hole card under an eighteen-hole round,
     expect(cw.hole(11)).toContain(NOT_ON_CARD.par);
     expect(cw.hole(11)).not.toContain(NOT_ON_CARD.index);
     expect(cw.hole(11)).not.toMatch(/stroke index 18/);
-    const empty = cardWorking({ holes: 18, pars: PARS9, strokeIndex: SI9, strokes, shotsPerHole: drawn.map((d, i) => (i < 9 ? d : 0)), playingHandicap: 20, pointsTable: "standard" });
+    const empty = cardWorking({ holes: 18, pars: PARS9, strokeIndex: SI9, strokes, shotsPerHole: drawn.map((d, i) => (i < 9 ? d : 0)), playingHandicap: 20, pointsTable: "standard", pickedUp: [], roundOver: false });
     expect(empty.hole(11)).toContain(NOT_ON_CARD.index);
   });
 
   it("part-way round (twelve holes in) there is no net yet, and the working names the holes", () => {
-    const part = cardWorking({ holes: 18, pars: PARS9, strokeIndex: SI9, strokes: strokes.map((s, i) => (i < 12 ? s : null)), shotsPerHole: drawn, playingHandicap: 20, pointsTable: null });
+    const part = cardWorking({ holes: 18, pars: PARS9, strokeIndex: SI9, strokes: strokes.map((s, i) => (i < 12 ? s : null)), shotsPerHole: drawn, playingHandicap: 20, pointsTable: null, pickedUp: [], roundOver: false });
     expect(part.figures.netKnown).toBe(false);
     expect(part.net?.says).toContain("No net yet. Holes 10, 11, 12 have no stroke index on the round's card");
   });
 
   it("a 7 on hole 12 is not a Stableford pick-up: there is no par + 2 + strokes to be at", () => {
     // With the old par 4 and index 18 put in, 4 + 2 + 1 = 7 read as picked up.
-    expect(pickedUpHoles(strokes, PARS9, SI9, 20, 18, [])[11]).toBe(false);
+    expect(pickedUpHoles(strokes, PARS9, SI9, 20, 18, [], "standard")[11]).toBe(false);
   });
 
   it("no Adjusted Gross Score and no differential: the record counts it out as no card", () => {
@@ -209,7 +209,7 @@ describe("case B, worked by hand: a whole card with hole 16's index stored as 0,
   // Hole 16 has no index, so it scores NOTHING (not 3 at no strokes, not 4).
   const si = SI18.map((v, i) => (i === 15 ? 0 : v));
   const drawn = SI18.map((v, i) => (i === 15 ? 0 : dealt(20, v, 18)));
-  const cw = cardWorking({ holes: 18, pars: PARS18, strokeIndex: si, strokes: GROSS18, shotsPerHole: drawn, playingHandicap: 20, pointsTable: "standard" });
+  const cw = cardWorking({ holes: 18, pars: PARS18, strokeIndex: si, strokes: GROSS18, shotsPerHole: drawn, playingHandicap: 20, pointsTable: "standard", pickedUp: [], roundOver: false });
 
   it("net 65 and 40 points", () => {
     expect(cw.figures.net).toBe(65);
@@ -246,11 +246,11 @@ describe("matrix cell: a card short of a par or an index scores nothing there, a
 
           for (const table of ["standard", "modified"] as PointsTable[]) {
             const byHand = gross.reduce((sum, g, i) => (scores(i) ? sum + pointsByHand(g, fullPars[i], want[i], table) : sum), 0);
-            expect(cardPoints(gross, c.pars, c.strokeIndex, drawn, ph, holes, table), `${c.name} off ${ph} ${table}`).toBe(byHand);
+            expect(cardPoints(gross, c.pars, c.strokeIndex, drawn, ph, holes, table, { pickedUp: [], over: false }), `${c.name} off ${ph} ${table}`).toBe(byHand);
             cells += 1;
           }
 
-          const cw = cardWorking({ holes, pars: c.pars, strokeIndex: c.strokeIndex, strokes: gross, shotsPerHole: drawn, playingHandicap: ph, pointsTable: "standard" });
+          const cw = cardWorking({ holes, pars: c.pars, strokeIndex: c.strokeIndex, strokes: gross, shotsPerHole: drawn, playingHandicap: ph, pointsTable: "standard", pickedUp: [], roundOver: false });
           // Finished: the round's strokes are its playing handicap, wherever they fall.
           expect(cw.figures.netKnown, `${c.name} off ${ph}`).toBe(true);
           expect(cw.figures.net, `${c.name} off ${ph}`).toBe(total - ph);
@@ -259,7 +259,7 @@ describe("matrix cell: a card short of a par or an index scores nothing there, a
 
           // Part-way: the first holes - 1 played. Known only if every played hole's strokes are.
           const part = gross.map((g, i) => (i < holes - 1 ? g : null));
-          const pw = cardWorking({ holes, pars: c.pars, strokeIndex: c.strokeIndex, strokes: part, shotsPerHole: drawn, playingHandicap: ph, pointsTable: null });
+          const pw = cardWorking({ holes, pars: c.pars, strokeIndex: c.strokeIndex, strokes: part, shotsPerHole: drawn, playingHandicap: ph, pointsTable: null, pickedUp: [], roundOver: false });
           const knowable = part.every((g, i) => g === null || c.siOn[i] || ph === 0);
           expect(pw.figures.netKnown, `${c.name} off ${ph} part`).toBe(knowable);
           if (knowable) {
@@ -278,7 +278,7 @@ describe("matrix cell: a card short of a par or an index scores nothing there, a
             }
           }
 
-          const picked = pickedUpHoles(gross, c.pars, c.strokeIndex, ph, holes, []);
+          const picked = pickedUpHoles(gross, c.pars, c.strokeIndex, ph, holes, [], "standard");
           gross.forEach((_, i) => {
             if (!c.parOn[i] || !c.siOn[i]) expect(picked[i], `${c.name} off ${ph} hole ${i + 1}`).toBe(false);
           });

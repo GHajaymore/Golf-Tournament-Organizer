@@ -233,7 +233,7 @@ async function main() {
     });
 
     // Two clubs, one pair each. Alpha shoots 4s and Bravo 5s, so Alpha wins
-    // every hole: eighteen holes and the two-point bonus.
+    // every hole: ten counted holes (10&8) and the two-point bonus.
     const sides = [];
     let memberEmail = "";
     for (const [i, clubName] of ["Alpha GC", "Bravo GC"].entries()) {
@@ -292,8 +292,9 @@ async function main() {
     check("the league section", lhtml, "Clubs and meetings");
     check("this week's meeting", lhtml, "Alpha GC v Bravo GC");
     check("the league table", lhtml, "League table");
-    // 18 holes won plus the 2-point bonus, and the loser on nothing.
-    check("the meeting's points", lhtml, "20.00");
+    // The winning club wins every hole, so the match is over on the 10th (10 up, 8 to play: 10&8) and ten
+    // holes count (Rule 3.2a(3)): 10 holes + the 2-point bonus = 12.00, and the loser on nothing.
+    check("the meeting's points", lhtml, "12.00");
     check("what ordered the table", lhtml, "Ranked on points");
 
     // Read-only: nominating, drawing and the settings belong to staff.

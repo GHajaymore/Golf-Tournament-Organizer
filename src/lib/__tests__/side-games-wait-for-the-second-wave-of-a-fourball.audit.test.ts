@@ -326,7 +326,7 @@ async function aMatch(r: Round, a: number, b: number, holes: string[] = []) {
 async function casualMoneyOf(r: Round, name: Who) {
   const cash = await casualMoney(r.eventId, email(name, r.n));
   const state = (await loadEventState(r.eventId))!;
-  return { ...cash, waits: moneyWaitsFor(state, cash.nassau, cash.cardsOwed) };
+  return { ...cash, waits: moneyWaitsFor(state, cash) };
 }
 const WAITS_FOR_CARDS = "Who pays whom shows here when every card is in.";
 

@@ -1,5 +1,4 @@
 "use client";
-import { figureOr, readDecimal } from "@/lib/domain/decimal-text";
 import { useState, useTransition } from "react";
 import { saveScoring, saveTiebreakers } from "@/app/actions/tournament";
 import { pts } from "@/lib/format";
@@ -8,6 +7,9 @@ import { RuleCite } from "./RuleCite";
 import FieldInfo from "@/components/FieldInfo";
 import { Icon } from "./Icon";
 import { useCaughtUp } from "./useAction";
+import { bringIntoView } from "@/lib/bring-into-view";
+import { SaveState, useSaveStatus } from "./SaveState";
+import { SelfSavingNumber } from "./SelfSavingNumber";
 
 /**
  * A ROUND ROBIN'S POINTS, AND HOW ITS TABLE BREAKS A TIE — two controls, not one
@@ -58,16 +60,23 @@ export function pointsInWords(v: Values): string {
 export function PointsControl({ initial, locked = false }: { initial: Values; locked?: boolean }) {
   const [values, setValues] = useState<Values>(initial);
   const [saving, startTransition] = useTransition();
+  const [error, setError] = useState("");
+  // Saved when left, so it says it saved, as the cut's box does; a refused table never says "Saved".
+  const saveStatus = useSaveStatus(saving, error);
   const caughtUp = useCaughtUp();
 
-  const save = (next: Values) => {
+  // A box is SAVED WHEN IT IS LEFT (Enter leaves it), as the cut's and the qualifiers' boxes on this screen are:
+  // saved on every key, a box cleared to retype sent 0 and flashed a refusal mid-edit. A table the rule refuses
+  // (a halve worth more than a win, a figure below 0) is said here, under the boxes, once the box is left (D7).
+  // The box holds what is typed and is read once, when it is left (`SelfSavingNumber`): a box cleared to retype
+  // is no longer 0 for a moment, with the next key typed beside that 0 (#1544, F2).
+  const save = (key: keyof Values, figure: number) => {
+    const next = { ...values, [key]: figure };
     setValues(next);
     startTransition(async () => {
-      caughtUp(await saveScoring(next));
+      const res = caughtUp(await saveScoring(next));
+      setError(res.ok ? "" : (res.error ?? "Couldn't save that."));
     });
-  };
-  const onChange = (key: keyof Values, raw: string) => {
-    save({ ...values, [key]: figureOr(readDecimal(raw), 0) });
   };
 
   // Worked example: 2 wins, 1 halve, 12 net holes won — four holes a match
@@ -88,25 +97,32 @@ export function PointsControl({ initial, locked = false }: { initial: Values; lo
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 4, maxWidth: 520 }}>
-      {saving && <span className="text-muted" style={{ fontSize: 13 }}>Saving…</span>}
+      <SaveState status={saveStatus} />
       {FIELDS.map((f) => (
         <div key={f.key} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 48 }}>
           <div>
             <div style={{ fontSize: 14, fontWeight: 500 }}>{f.label}</div>
             <div className="text-muted" style={{ fontSize: 13 }}>{f.hint}</div>
           </div>
-          <input
+          <SelfSavingNumber
             className="input"
-            type="number"
+            whole={false}
             step={f.step}
             style={{ width: 90, textAlign: "right", minHeight: 44 }}
             aria-label={`${f.label} — ${f.hint}`}
             value={values[f.key]}
+            what={f.label}
             disabled={locked}
-            onChange={(e) => onChange(f.key, e.target.value)}
+            onSave={(figure) => save(f.key, figure)}
+            onRefused={setError}
           />
         </div>
       ))}
+      {error && (
+        <p className="form-error" role="alert" style={{ margin: "6px 0 0" }} ref={bringIntoView}>
+          {error}
+        </p>
+      )}
       <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0", lineHeight: 1.5 }}>
         For example, {exampleW} wins, {exampleT} halve and {exampleH} net holes won score{" "}
         {exampleW}×{pts(perWin)} + {exampleT}×{pts(perHalve)}

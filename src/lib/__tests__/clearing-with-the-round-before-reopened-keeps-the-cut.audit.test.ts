@@ -26,7 +26,7 @@ vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 const { clearRoundScores, setEventStatus, setRoundClosed } = await import("@/app/actions/tournament");
 const { strokeCutField } = await import("@/lib/services/stroke-cut");
 const { loadEventState } = await import("@/lib/services/tournament");
-const { sidePotResults } = await import("@/lib/services/expenses");
+const { sidePotStates } = await import("@/lib/services/expenses");
 const { correctionColumns } = await import("./correction-fixture");
 
 const TOTALS = [70, 71, 72, 73, 73, 75];
@@ -170,7 +170,7 @@ describe("Round 1 unmarked after its cut, then Round 2 cleared", () => {
 
   it("MONEY: the pot pays nobody on one card, through Complete and the cut made again, until every card is in", async () => {
     const t = await cutThenReopened();
-    const paid = async () => (await sidePotResults(t.eventId, t.r2)).size;
+    const paid = async () => (await sidePotStates(t.eventId, t.r2)).results.size;
     await clearRoundScores(t.r2);
     await type(t, t.r2, 1, BIRDIE);
     expect(await paid()).toBe(0);

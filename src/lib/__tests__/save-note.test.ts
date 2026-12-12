@@ -190,7 +190,7 @@ describe("a casual card's Saved. is about what the club holds, never about a tap
   it("is what the entry screen's own save asks, with the server's card and not the screen's", () => {
     const src = readSource("src/components/StrokePlayEntry.tsx");
     expect(src).toContain("const after = cardsAtTheClub(cards, storedBy.current);");
-    expect(src.match(/storedBy\.current\[[^\]]+\] = [^;]+;/g)).toEqual(["storedBy.current[r.playerId] = r.stored;"]);
+    expect(src.match(/storedBy\.current\[[^\]]+\] = [^;]+;/g)).toEqual(["storedBy.current[r.playerId] = stored;"]);
   });
 });
 
