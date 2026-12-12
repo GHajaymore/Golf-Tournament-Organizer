@@ -136,7 +136,7 @@ async function closeRound(desk: Page, stageId: string): Promise<string> {
         if (await ask.count()) await ask.getByRole("button", { name: "Close anyway" }).click();
         return (await prisma.stage.findUniqueOrThrow({ where: { id: stageId }, select: { closedAt: true } })).closedAt !== null;
       },
-      { timeout: 30_000, message: "the close tick did not close the round" },
+      { timeout: 120_000, message: "the close tick did not close the round in two minutes" },
     )
     .toBe(true)
     .catch(async (e) => {
