@@ -172,6 +172,9 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
       if (step.drawnWithout) await expect(drawn.filter({ hasText: step.drawnWithout }), `${step.label}: the screen was drawn locked`).toHaveCount(0);
       else await expect(drawn, `${step.label}: the screen was drawn locked`).toHaveCount(0);
       const before = await step.stored();
+      // The screen sends one action of its own as it loads, and the answer draws the page again. Locked before that answer, the screen
+      // catches up with the lock first and its Save is rightly off, so nothing is pressed (Firefox, nightly 49000180385).
+      await page.waitForLoadState("networkidle", { timeout: 15_000 });
       await closed(step.eventId);
       await watchTheBannersMove(page); // B177-f2: the page set smooth; the banner's own move is read the instant it returns
       await step.press(page);
