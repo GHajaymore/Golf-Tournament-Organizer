@@ -153,6 +153,11 @@ export function contestsStillToSettle(names: readonly string[]): string {
   return `Still to be decided: ${list}. What everybody owes can change until then.`;
 }
 
+/** Under the settle-up, while a payment for a game that is not final (a hole cleared after it was paid) is held (`paymentsThatCount`). */
+export function paymentsHeldSaid(amount: string): string {
+  return `${amount} already paid is waiting for a game that is not final yet. It stays on the record, and nobody is asked to give it back before then.`;
+}
+
 export function roundMoneyIsFinal(input: {
   /** Holes with a returned score, across the pot's entrants. */
   holesReturned: number;

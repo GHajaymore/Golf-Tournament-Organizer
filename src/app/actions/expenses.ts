@@ -17,6 +17,7 @@ import { money as fmtMoney } from "@/lib/domain/money-format";
 import { currencyForEvent } from "@/lib/services/organization";
 import { moneyFor } from "@/lib/services/expenses";
 import { THE_POT, THE_POT_NAME } from "@/lib/domain/pot-in-hand";
+import { lockEventFirst } from "@/lib/services/round-cards";
 import { moneyRulesVersion } from "@/lib/domain/money-rules-version";
 import { logAudit } from "@/lib/services/action-shared";
 import { canAddExpense, resolveExpenseEntry } from "@/lib/domain/expense-entry";
@@ -614,25 +615,42 @@ export async function recordSettlement(
    * a client that sent its own idea of the debt could write a settlement that
    * claims to have cleared one that never existed.
    */
+  const samePayment = { eventId, fromPlayerId, toPlayerId, cents: amount };
+  const recorded = await prisma.settlement.count({ where: samePayment });
   const view = await moneyFor(eventId, session.email, { isStaff });
   const standing = view.transfers.find(
     (t) => t.fromPlayerId === fromPlayerId && t.toPlayerId === toPlayerId,
   );
 
-  await prisma.settlement.create({
-    data: {
-      eventId,
-      fromPlayerId,
-      toPlayerId,
-      cents: amount,
-      recordedBy: session.name || session.email,
-      // Absent when the ledger shows nothing outstanding between these two —
-      // a real case (somebody settling ahead of an expense being entered), and
-      // one where a zero would claim the debt was nil rather than unknown.
-      owedCents: standing ? standing.cents : null,
-      rulesVersion: moneyRulesVersion(),
-    },
+  /**
+   * A PAYMENT IS RECORDED ONCE (H6 2, 12 Dec 2026). He pressed Mark settled, and a minute later the other of the two, or
+   * the treasurer, pressed it on a page opened before: two payments, and the winner told to give one back. So the same
+   * payment is taken again only where the ledger says that much is owed again.
+   */
+  const stands = (id: string) => view.standing.find((s) => s.playerId === id)?.netCents ?? 0;
+  if (recorded > 0 && Math.min(-stands(fromPlayerId), stands(toPlayerId)) < amount) {
+    revalidatePath("/", "layout");
+    return { ok: false, error: `${money(amount, currency)} from ${nameOf(fromPlayerId)} to ${nameOf(toPlayerId)} is already recorded.` };
+  }
+
+  const written = await prisma.$transaction(async (tx) => {
+    // Two presses together wait for one another here, and the second finds the first's row.
+    await lockEventFirst(tx, eventId);
+    if ((await tx.settlement.count({ where: samePayment })) !== recorded) return false;
+    await tx.settlement.create({
+      data: {
+        ...samePayment,
+        recordedBy: session.name || session.email,
+        // Absent when the ledger shows nothing outstanding between these two —
+        // a real case (somebody settling ahead of an expense being entered), and
+        // one where a zero would claim the debt was nil rather than unknown.
+        owedCents: standing ? standing.cents : null,
+        rulesVersion: moneyRulesVersion(),
+      },
+    });
+    return true;
   });
+  if (!written) return { ok: true };
 
   await logAudit(
     eventId,

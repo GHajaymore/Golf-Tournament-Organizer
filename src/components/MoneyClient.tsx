@@ -16,7 +16,7 @@ import type { MoneyView, ExpenseRow } from "@/lib/services/expenses";
 import { shareField, initialsOf } from "@/lib/share-field";
 import { unitemisedGames } from "@/lib/domain/money-breakdown";
 import { splitLabel } from "@/lib/domain/expense-split-label";
-import { contestsStillToSettle } from "@/lib/domain/money-layout";
+import { contestsStillToSettle, paymentsHeldSaid } from "@/lib/domain/money-layout";
 import { PersonChip } from "@/components/PersonChip";
 import { useMoney } from "@/components/CurrencyProvider";
 import { ConfirmButton } from "./ConfirmButton";
@@ -402,6 +402,11 @@ export function MoneyClient({
       {view.waitingContests.length > 0 && (
         <p className="text-muted" data-still-to-settle style={{ fontSize: 14, margin: "12px 0 0", lineHeight: 1.5 }}>
           {contestsStillToSettle(view.waitingContests)}
+        </p>
+      )}
+      {view.heldCents > 0 && (
+        <p className="text-muted" data-payments-held style={{ fontSize: 14, margin: "12px 0 0", lineHeight: 1.5 }}>
+          {paymentsHeldSaid(money(view.heldCents))}
         </p>
       )}
 

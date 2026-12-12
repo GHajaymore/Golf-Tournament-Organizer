@@ -4,7 +4,7 @@ import { recordSettlement, removeSettlement } from "@/app/actions/expenses";
 import type { MoneyView } from "@/lib/services/expenses";
 import { useMoney } from "@/components/CurrencyProvider";
 import { splitLabel } from "@/lib/domain/expense-split-label";
-import { contestsStillToSettle } from "@/lib/domain/money-layout";
+import { contestsStillToSettle, paymentsHeldSaid } from "@/lib/domain/money-layout";
 import { THE_POT } from "@/lib/domain/pot-in-hand";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
@@ -55,6 +55,11 @@ export function OrganizerLedger({ view }: { view: MoneyView }) {
       {view.waitingContests.length > 0 && (
         <p data-still-to-settle style={{ fontSize: 14, margin: "4px 0 0", lineHeight: 1.5 }}>
           {contestsStillToSettle(view.waitingContests)}
+        </p>
+      )}
+      {view.heldCents > 0 && (
+        <p data-payments-held style={{ fontSize: 14, margin: "4px 0 0", lineHeight: 1.5 }}>
+          {paymentsHeldSaid(money(view.heldCents))}
         </p>
       )}
 

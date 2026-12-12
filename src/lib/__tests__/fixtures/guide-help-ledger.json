@@ -1253,5 +1253,8 @@
 {"k":"help:money:you conceded? you lose the match,","t":"you conceded? you lose the match, and any nassau nine not yet decided.","w":13},
 {"k":"help:board:paid your stake in? the organizer","t":"paid your stake in? the organizer pays the winners.","w":9},
 {"k":"help:withdraw:a stake in a round you","t":"a stake in a round you had started stays in.","w":10},
-{"k":"guide:field:steps:a stake stays in. somebody who had already","t":"a stake stays in. somebody who had already played the round leaves their money in its pots and contests, the o","w":32}
+{"k":"guide:field:steps:a stake stays in. somebody who had already","t":"a stake stays in. somebody who had already played the round leaves their money in its pots and contests, the o","w":32},
+{"k":"guide:money:list:a payment is recorded once. if the other","t":"a payment is recorded once. if the other player, or you, already recorded it, pressing again says it is alread","w":61},
+{"k":"help:board:paid, and then a score is","t":"paid, and then a score is corrected? give nothing back yet.","w":11},
+{"k":"help:board:the settle-up waits until that game","t":"the settle-up waits until that game is final again.","w":9}
 ]

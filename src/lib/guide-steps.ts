@@ -727,6 +727,7 @@ export const GUIDE_STEPS: GuideSection[] = [
           "A match entered as a final result pays its overall at once. A nine nobody has given waits and pays nothing, and the round's money is not final until it is in. Closing the round does not end the wait, because the nine was played. Players' Money says **Waiting on the Nassau nines** with the round's name. Press **Add the nines** beside the match on the leaderboard to finish it.",
           "A conceded match pays as a won one. Under a Nassau the side that conceded also loses every leg not yet decided; a leg already won on the holes stands. Where a match was won and the players walked in, the nine they left is halved when you mark the round finished. A group sent off the 10th, or any other hole, is paid on the green its match was won.",
           "With Split shared costs, **The ledger** shows **Where everybody stands** and **To collect and pay out**; press [[Mark settled]] as payments happen ([[Undo]] reverses it).",
+          "**A payment is recorded once.** If the other player, or you, already recorded it, pressing again says it is already recorded. If a score is corrected after a game was paid out, the payments stay on the record and nobody is asked to give money back until that game is final again; the settle-up then lists only what the correction changed.",
         ],
       },
     ],

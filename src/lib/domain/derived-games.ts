@@ -301,6 +301,15 @@ export function nassauNets(bet: NassauBet): Net[] {
 }
 
 /** Every Nassau in a round, as one ledger. */
+/** A nine, or the eighteen, of a staked bet has no result yet, so what the bet pays can still change. */
+export function nassauWaits(bets: NassauBet[]): boolean {
+  return bets.some(
+    (bet) =>
+      bet.stakeCents > 0 &&
+      nassauWithEndings(bet.holes, bet.startHole, bet.resultOnly ?? null, bet.ending).segments.some((s) => !s.result?.complete),
+  );
+}
+
 export function nassauLedger(bets: NassauBet[]): Net[] {
   const totals = new Map<string, number>();
   for (const bet of bets) {
