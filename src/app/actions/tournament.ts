@@ -119,7 +119,7 @@ import { overridesAfterFormatChange, playingHandicapInRound, sidesOfRound } from
 import { cutGaveOutCards, cutsMadeAfter, hasAnyStroke } from "@/lib/domain/cut-ready";
 import { clearedTally, cutMadeRefusal, finishedRefusal, noResult, signedOffRefusal } from "@/lib/domain/clear-scores";
 import { CARD_REOPENED, CONCESSION_TAKEN_BACK, MATCH_CLEARED, MATCH_REOPENED, TIE_TAKEN_BACK, TOURNAMENT_REOPENED, roundReopened } from "@/lib/domain/confirm-again";
-import { actorName, takeBackAwards, takeBackAwardsAfter } from "@/lib/services/confirm-again";
+import { actorName, takeBackAwards, takeBackAwardsFirst } from "@/lib/services/confirm-again";
 import { isTournamentShape, isMatch, type TournamentShape } from "@/lib/tournament-shape";
 import { scoringForNewRound, eventAnswerNow, roundsToMoveWith, roundScoring, isScoreKeeping, isEndCheck, entryRefusalFor } from "@/lib/domain/round-scoring";
 import { assertOwnMatch, playerRoundRefusal } from "@/lib/services/match-membership";
@@ -3938,6 +3938,10 @@ export async function forfeitMatch(matchId: string, forfeitedBy: string) {
     };
   }
   if (forfeitedBy && match.forfeitedBy === forfeitedBy) return { ok: true };
+  if (!forfeitedBy && match.forfeitedBy) {
+    const back = await takeBackAwardsFirst(eventId, CONCESSION_TAKEN_BACK);
+    if (!back.ok) return back;
+  }
 
   await prisma.match.update({
     where: { id: matchId },
@@ -3959,7 +3963,6 @@ export async function forfeitMatch(matchId: string, forfeitedBy: string) {
     forfeitedBy ? `Forfeited by ${forfeitedBy}` : `Forfeit removed (was ${match.forfeitedBy || "none"})`,
     { matchId },
   );
-  if (!forfeitedBy) await takeBackAwardsAfter(eventId, CONCESSION_TAKEN_BACK);
   await refresh();
   return { ok: true };
 }
@@ -4010,8 +4013,8 @@ export async function clearMatch(matchId: string): Promise<{ ok: boolean; error?
       prisma.$transaction(
         async (tx): Promise<{ ok: boolean; error?: string }> => {
           await lockEventFirst(tx, eventId);
-          const completed = await refuseIfCompleted(eventId, "rounds", "correct a card", tx);
-          if (completed) return { ok: false, error: completed.error };
+          const closedNow = await refuseScoreWriteIfCompleted(eventId, undefined, tx);
+          if (closedNow) return { ok: false, error: closedNow };
           // Asked in the write itself: a sign-off is one bare UPDATE, which waits for no Event lock.
           const cleared = await tx.match.updateMany({ where: { id: matchId, eventId, scoreStatus: { not: "confirmed" } }, data: noResult(matchHoleCount(match.holes)) });
           if (cleared.count === 0) return { ok: false, error: signedOff };
@@ -4847,6 +4850,9 @@ export async function reopenMatch(matchId: string): Promise<{ ok: boolean; error
   const eventId = await requireAdminEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "reopen a result");
   if (resultsClosed) return { ok: false, error: resultsClosed };
+  if ((await prisma.match.count({ where: { id: matchId, eventId } })) === 0) return { ok: false, error: "That match isn't in this tournament." };
+  const back = await takeBackAwardsFirst(eventId, MATCH_REOPENED);
+  if (!back.ok) return back;
   const moved = await prisma.match.updateMany({
     where: { id: matchId, eventId },
     data: { scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "" },
@@ -4854,7 +4860,6 @@ export async function reopenMatch(matchId: string): Promise<{ ok: boolean; error
   // As `disputeMatch`: nothing reopened, nothing recorded.
   if (moved.count === 0) return { ok: false, error: "That match isn't in this tournament." };
   await logAudit(eventId, "reopen", "Organizer reopened the scorecard", { matchId });
-  await takeBackAwardsAfter(eventId, MATCH_REOPENED);
   await refresh();
   return { ok: true };
 }
@@ -4896,6 +4901,10 @@ export async function setBracketWinner(key: string, winnerId: string): Promise<{
   const { clearTieResult, resultHeldBecause, syncThirdPlace, tieRoundWords } = await import("@/lib/services/knockout-result");
   const held = existing ? resultHeldBecause(state!, key) : null;
   if (held) return { ok: false, error: held.said };
+  if (existing) {
+    const back = await takeBackAwardsFirst(eventId, TIE_TAKEN_BACK);
+    if (!back.ok) return back;
+  }
 
   // Every press on the draw is on the record: who (the actor), when, and from what to what.
   const round = tieRoundWords(state!, key);
@@ -4915,7 +4924,6 @@ export async function setBracketWinner(key: string, winnerId: string): Promise<{
   }
   // A play-off for third not yet played follows the semi-finals it is made from.
   if (existing) await syncThirdPlace(eventId);
-  if (existing) await takeBackAwardsAfter(eventId, TIE_TAKEN_BACK);
   // Whatever a player reported for this tie, staff have now answered it
   // themselves — a report left behind would ask them the same question again.
   await prisma.bracketReport.deleteMany({ where: { eventId, key } });
@@ -8730,9 +8738,10 @@ export async function reopenScorecard(stageId: string, playerId: string): Promis
   });
   if (!card) throw new Error("There's no card to reopen.");
 
+  const back = await takeBackAwardsFirst(eventId, CARD_REOPENED);
+  if (!back.ok) return back;
   await prisma.scorecard.update({ where: { id: card.id }, data: { status: "entered" } });
   await logAudit(eventId, "card.reopen", `${playerId}'s ${await roundWordsFor(eventId, stageId)} card reopened for correction`);
-  await takeBackAwardsAfter(eventId, CARD_REOPENED);
   await refresh();
   return { ok: true };
 }

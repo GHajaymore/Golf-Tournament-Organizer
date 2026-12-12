@@ -164,7 +164,7 @@ export const WRONG_SCORE_PART: GuideSection = {
         "**The cut.** If a cut was made from this round, check who is in and out once the card is corrected. A late entrant is never given a place once the cut is made.",
         "**Ties and countback.** The board re-runs them from the corrected cards, so a tie can appear or go.",
         "**Money you offered.** Once the tournament is complete, the prize list and the side games' stakes are shut. [[Reopen tournament]] is the way back in. What is recorded (who has paid, awarding a prize, settling up) never locks.",
-        "**Prizes already awarded.** Reopening the tournament, or a round, a match or a card after the prizes were given, takes back the champion and every prize a score decides. Each line on " + PRIZES + " says who it was and why: award it again from the corrected result. Nearest the pin, longest drive, contest winners on " + SIDE_GAMES + " and recorded payments stay as they were.",
+        "**Prizes already awarded.** Check " + PRIZES + " and " + SIDE_GAMES + " after the correction. A prize is awarded by you, so reopening the tournament, or a round, a match or a card after the prizes were given, takes back the champion and every prize a score decides. Each line says who it was and why: award it again from the corrected result. Nearest the pin, longest drive, contest winners and recorded payments stay as they were.",
         "**A round that nobody should have scored.** [[Clear scores]] on " + ENTRY + " removes the cards or results of chosen players, or of the whole round. It cannot be undone. Entries, flights and tee times stay.",
       ],
     },

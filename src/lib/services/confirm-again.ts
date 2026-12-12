@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "./round-cards";
 import { getSession } from "@/lib/auth";
 import {
   CHAMPION_CONFIRM_AGAIN,
@@ -45,18 +46,27 @@ export async function takeBackAwards(tx: Prisma.TransactionClient, eventId: stri
   return prizes.length + champions.length;
 }
 
-/** The same, for a reopening that is one bare write and holds no transaction of its own. Call it after that write. */
-export async function takeBackAwardsAfter(eventId: string, cause: Cause): Promise<number> {
+/**
+ * The same, for a reopening that is one bare write and holds no transaction of its own. Asked once every check has passed
+ * and BEFORE that write, so a tournament busy with another save refuses it in words and no award is left standing under it.
+ */
+export async function takeBackAwardsFirst(eventId: string, cause: Cause): Promise<{ ok: true } | { ok: false; error: string }> {
   const [prizes, champions] = await Promise.all([
     prisma.prize.count({ where: { eventId, winnerId: { not: null } } }),
     prisma.honoursEntry.count({ where: { eventId } }),
   ]);
-  if (prizes + champions === 0) return 0;
+  if (prizes + champions === 0) return { ok: true };
   const actor = await actorName();
-  return prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${eventId} FOR UPDATE`;
-    return takeBackAwards(tx, eventId, cause, actor);
-  });
+  const run = () =>
+    prisma.$transaction(
+      async (tx): Promise<{ ok: true }> => {
+        await lockEventFirst(tx, eventId);
+        await takeBackAwards(tx, eventId, cause, actor);
+        return { ok: true };
+      },
+      { maxWait: 5_000, timeout: 15_000 },
+    );
+  return refusedIfBusy(run, EVENT_BUSY_REFUSAL);
 }
 
 /** Who the line names, as `logAudit` names them. Read before a transaction opens, never inside one. */
