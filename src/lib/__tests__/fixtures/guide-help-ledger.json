@@ -1261,5 +1261,6 @@
 {"k":"guide:money:list:picked up? no low gross or low net.","t":"picked up? no low gross or low net. a card with a hole picked up keeps its points, but it has no score to win ","w":46},
 {"k":"help:money:picked up a hole? you can't","t":"picked up a hole? you can't win low gross or low net.","w":12},
 {"k":"guide:start:steps:pick the currency before any money is recorded.","t":"pick the currency before any money is recorded. once somebody has paid, or a launched tournament has a priced ","w":56},
-{"k":"guide:draw:list:if only the organizers add them, press add","t":"if only the organizers add them, press add a shared cost on the ledger. it opens your own money screen, and yo","w":44}
+{"k":"guide:draw:list:if only the organizers add them, press add","t":"if only the organizers add them, press add a shared cost on the ledger. it opens your own money screen, and yo","w":44},
+{"k":"guide:money:list:a group's pot whose own players have all","t":"a group's pot whose own players have all finished is paid while others are still out, and leaves the figure a ","w":45}
 ]

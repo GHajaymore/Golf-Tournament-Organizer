@@ -170,7 +170,7 @@ export function RoundMoney({
           }}
         >
           <span className="text-muted" style={{ fontSize: 13, minWidth: 0, lineHeight: 1.5 }}>
-            {r.label} {r.settledSoFarFrom.map((g) => (g === "nassau" ? "Nassau" : "match")).join(" and ")} &mdash; settled so far
+            {r.label} {r.settledSoFarFrom.map((g) => (g === "nassau" ? "Nassau" : g)).join(" and ")} &mdash; settled so far
           </span>
           <span
             style={{
