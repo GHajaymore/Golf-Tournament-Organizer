@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MatchKeeper } from "@/components/MatchKeeper";
 import { tapConflictWords, writeWhatChanged } from "@/lib/domain/card-write";
 import { pendingKey, RECOVERED_MATCH_SUPERSEDED } from "@/lib/domain/pending-card";
+import { marginToHoles } from "@/lib/domain/match";
+import { NO_NINES, type ResultOnly } from "@/lib/domain/result-only";
 import type { HoleResult } from "@/lib/domain/types";
 import { act, pressable } from "./pressable";
 
@@ -161,6 +163,74 @@ describe("holes tapped with no signal, the page opened again", () => {
     await open();
     await wait(1_000);
     expect(club.holes).toEqual(["A", "B", n, n, n, n]);
+    expect(phone.text()).toContain(RECOVERED_MATCH_SUPERSEDED);
+  });
+});
+
+/**
+ * A FINAL RESULT IS NOT HOLES (QS2). "2&1" over six is stored as it would be written out, halves then two wins, with a mark
+ * that says nobody played them so. The card opens blank over it, and the first hole tapped replaces ALL of it.
+ */
+describe("a match entered as a final result", () => {
+  const TWO_AND_ONE = marginToHoles("A", "2&1", 6);
+  const hole = () => {
+    const radio = phone.box.all().filter((x) => x.nodeName === "INPUT" && x.props.type === "radio" && x.props.name === "playmode")[0];
+    act(() => (radio.props.onChange as () => void)());
+  };
+  const result = (resultOnly: ResultOnly | null): ReactElement => (
+    <MatchKeeper
+      match={{ id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aPlayers: [], bPlayers: [], aTeam: "Oaks", bTeam: "Pines", aHandicap: 0, bHandicap: 0, holes: club.holes, resultOnly }}
+      holes={6} pars={[4, 4, 4, 4, 4, 4]} stageId="s1" saveHoles={save}
+      saveResult={async (_id, winner, margin) => ((club.holes = marginToHoles(winner, margin, 6)), { ok: true })}
+    />
+  );
+  const openOn = async (resultOnly: ResultOnly | null) => {
+    phone.show(<i />);
+    phone.show(result(resultOnly));
+    await wait(10);
+  };
+
+  it("opened on it, the first tap is the whole card", async () => {
+    club.holes = TWO_AND_ONE;
+    await openOn(NO_NINES);
+    hole();
+    expect(shown()).toEqual([n, n, n, n, n, n]);
+    await tap(2, "B");
+    expect(club.holes).toEqual([n, "B", n, n, n, n]);
+    expect(shown()).toEqual([n, "B", n, n, n, n]);
+    expect(phone.text()).not.toContain("different result");
+  });
+
+  it("typed here over holes already tapped, the next tap starts a card of its own", async () => {
+    vi.stubGlobal("confirm", () => true);
+    try {
+      await openOn(null);
+      await tap(1, "B");
+      const [, asResult] = phone.box.all().filter((x) => x.nodeName === "INPUT" && x.props.name === "playmode");
+      act(() => (asResult.props.onChange as () => void)());
+      const margin = phone.box.all().filter((x) => x.nodeName === "INPUT" && x.props.inputMode === "text")[0];
+      act(() => (margin.props.onChange as (e: unknown) => void)({ target: { value: "2&1" } }));
+      phone.press(phone.button("Save result"));
+      await wait(10);
+      expect(club.holes).toEqual(TWO_AND_ONE);
+      hole();
+      await tap(3, "A");
+      expect(club.holes).toEqual([n, n, "A", n, n, n]);
+      expect(phone.text()).not.toContain("different result");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("holes tapped with no signal before it came in are not added to it, and the phone says so", async () => {
+    club.signal = false;
+    await openOn(null);
+    await tap(6, "B");
+    club.holes = TWO_AND_ONE;
+    club.signal = true;
+    await openOn(NO_NINES);
+    await wait(1_000);
+    expect(club.holes).toEqual(TWO_AND_ONE);
     expect(phone.text()).toContain(RECOVERED_MATCH_SUPERSEDED);
   });
 });
