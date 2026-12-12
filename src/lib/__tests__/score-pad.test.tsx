@@ -302,11 +302,13 @@ describe("the one-player card", () => {
     // One hole on the card, so a scored hole is the one shown: the last hole, where nothing moves on and no second tap is held.
     expect(line(card([5], { holes: 1, sync: ["phone"] }))).toContain("On your phone");
     expect(card(blank()), "staff have no queue, so no empty line").not.toContain("sc-sync");
-    // The room held is the line's own: 8px of margin and 1.45 of 14px, and the card's 8px gap given back. Twice the
+    // The room held is the line's own: 8px of margin and 1.45 of 14px, the margin kept inside it (`flow-root`). Twice the
     // words' height where they take two lines: 244px of them, in a round code's card 92px narrower than the phone.
+    // It is UNDER the pad (12 Dec 2026): above it, its blank was 21px (41 at 320) of the way to the last key.
     const css = readSource("src/app/design-system.css");
     const NARROW = /@media \(max-width: (\d+)px\) \{ \.sc-sync \{ min-height: (\d+)px; \} \}/;
-    expect(declarationsOf(css.replace(NARROW, ""), ".sc-sync")).toMatchObject({ "min-height": `${Math.ceil(8 + 14 * 1.45)}px`, "margin-top": "-8px" });
+    expect(declarationsOf(css.replace(NARROW, ""), ".sc-sync")).toMatchObject({ "min-height": `${Math.ceil(8 + 14 * 1.45)}px`, display: "flow-root" });
+    expect(card(blank(), { sync: ["none", ...rest] }).indexOf("sc-sync"), "the line is under the pad, where it takes no height from the keys' way").toBeGreaterThan(card(blank(), { sync: ["none", ...rest] }).indexOf('class="sc-pad"'));
     const narrow = NARROW.exec(css);
     expect(Number(narrow?.[1])).toBeGreaterThanOrEqual(244 + 92);
     expect(Number(narrow?.[2])).toBe(Math.ceil(8 + 2 * 14 * 1.45));

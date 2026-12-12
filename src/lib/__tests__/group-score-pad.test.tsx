@@ -463,16 +463,34 @@ describe("no key moves under a press", () => {
   const none = new Array(18).fill("none");
   const syncLine = (html: string) => /<div class="sc-sync">(.*?)<\/div>/.exec(html)?.[1] ?? "not drawn";
 
-  it.each([["a group", two], ["one player", two.slice(0, 1)]])("%s: a refusal is said under the pad, and the line above keeps its room", (_, players) => {
+  it.each([["a group", two], ["one player", two.slice(0, 1)]])("%s: a refusal is said under the pad, in the line's own room, once", (_, players) => {
     const last = { players, holes: 1, refusal: "This round is closed." };
     const html = card({ ...last, sync: ["refused"] }, { Ann: [5], Ben: [4] });
-    expect(syncLine(html), "the line above the pad").toBe("");
+    expect(syncLine(html), "the line under the pad says it").toContain("This round is closed.");
     expect(html.indexOf("This round is closed."), "CONTROL: the refusal is on the screen").toBeGreaterThan(0);
+    expect(html.match(/data-hole-sync=/g), "said once").toHaveLength(1);
     expect(html.indexOf('data-hole-sync="refused"')).toBeGreaterThan(html.indexOf('class="sc-pad"'));
     // CONTROL: the two quiet states are still above, where they were.
     const sent = card({ ...last, sync: ["sent"] }, { Ann: [5], Ben: [4] });
     expect(syncLine(sent)).toContain("Sent");
     expect(sent.match(/data-hole-sync=/g)).toHaveLength(1);
+  });
+
+  it("the players' tiles are under the pad: whatever a name does cannot move a key, and four of them add nothing to the way to the last key", () => {
+    const html = card();
+    expect(html.indexOf('class="sc-tiles"'), "CONTROL: the tiles are drawn").toBeGreaterThan(0);
+    expect(html.indexOf('class="sc-tiles"')).toBeGreaterThan(html.indexOf('class="sc-pad"'));
+    // Nothing between the hole's header and the pad but the lit name's own line.
+    const above = html.slice(0, html.indexOf('class="sc-pad"'));
+    expect(above).not.toContain("sc-tile");
+    expect(above).not.toContain("sc-sync");
+  });
+
+  it("a refusal said under the pad scrolls itself into view, clear of the tab bar (honest-card.spec: a 568px phone)", () => {
+    const src = readSource("src/components/HoleByHoleCard.tsx");
+    expect(src).toMatch(/if \(refusedHere\) sayHere\.current\?\.scrollIntoView\?\.\(\{ block: "nearest" \}\)/);
+    expect(src).toContain('<div ref={sayHere} className="sc-sync">');
+    expect(declarationsOf(readSource("src/app/design-system.css").replace(/@media[^{]*\{[^{}]*\{[^}]*\}\s*\}/, ""), ".sc-sync")).toMatchObject({ "scroll-margin-bottom": "96px" });
   });
 
   it("the group holds the sync line's room on a blank hole", () => {
