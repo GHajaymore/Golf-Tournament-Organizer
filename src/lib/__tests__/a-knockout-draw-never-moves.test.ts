@@ -213,6 +213,154 @@ describe("K2: a draw published to the players never moves (ruling 14)", () => {
   });
 });
 
+/**
+ * A CARD SAVED IN A ROUND ALREADY CLOSED (QA gate 1 on #1770, Q1, 12 Dec 2026). The draw is asked again, and who has
+ * left the field since it was published is not a change in who qualified. Eight in a medal, 71 to 78, the first four
+ * through: by hand p01 v p04 and p02 v p03.
+ */
+describe("a card saved after the round is closed draws again only where it changes who goes through", () => {
+  const FOUR = ["p01 v p04", "p02 v p03"];
+  async function closed(ev: Row = {}) {
+    medalThenFour(ev);
+    expect(await T.setRoundClosed("s0", true)).toEqual({ ok: true });
+    // Re-opened to be corrected: an approved card takes no correction.
+    for (const c of fake.db.Scorecard as Row[]) c.status = "certified";
+  }
+  const save = async (n: number, g: number) => expect(await T.saveScorecard("s0", P(n), JSON.parse(gross(g)))).toMatchObject({ ok: true });
+
+  it.each([["a stroke better, still last", 77], ["the same card again", 78]])("p03 has withdrawn and p08's card is saved, %s: nobody moves", async (_, g) => {
+    await closed();
+    await T.removeSignup("p03");
+    await save(8, g);
+    expect(await round(), "p02 keeps his walkover").toEqual(FOUR);
+    expect(event().bracketDraw).toBe(JSON.stringify(["p01", "p02", "p03", "p04"]));
+  });
+
+  it("p01 has been disqualified, and p02 has withdrawn as well: nobody moves", async () => {
+    await closed();
+    await disqualifyPlayer("p01", "zz late");
+    await save(8, 77);
+    expect(await round()).toEqual(FOUR);
+    await T.removeSignup("p02");
+    await save(8, 76);
+    expect(await round()).toEqual(FOUR);
+  });
+
+  it("nobody has gone: nobody moves, and nobody moves where a walkover has been recorded", async () => {
+    await closed();
+    await save(8, 77);
+    expect(await round()).toEqual(FOUR);
+    await T.removeSignup("p03");
+    await win("winners-0-1", "p02", "p03", "p02", "walkover");
+    await save(8, 69);
+    expect(await round()).toEqual(["p01 v p04", "p02 v p03 > p02"]);
+  });
+
+  it("p03 has withdrawn and a correction brings p08 in: drawn again from the field as it stands", async () => {
+    await closed();
+    await T.removeSignup("p03");
+    await save(8, 69);
+    // 69, 71, 72, 74: p08, p01, p02, p04.
+    expect(await round()).toEqual(["p08 v p04", "p01 v p02"]);
+    await save(7, 76);
+    expect(await round(), "and that draw stands in its turn").toEqual(["p08 v p04", "p01 v p02"]);
+  });
+
+  it("the same four in another order is another draw, whoever has gone", async () => {
+    await closed();
+    await save(2, 70);
+    // 70, 71, 73, 74: p02, p01, p03, p04.
+    expect(await round()).toEqual(["p02 v p04", "p01 v p03"]);
+    await T.removeSignup("p03");
+    await save(1, 69);
+    // 69, 70, 74, 75: p01, p02, p04, p05.
+    expect(await round()).toEqual(["p01 v p05", "p02 v p04"]);
+  });
+
+  it("a qualifier's card made worse puts him behind p05, with p03 gone", async () => {
+    await closed();
+    await T.removeSignup("p03");
+    await save(4, 76);
+    // 71, 72, 75, 76: p01, p02, p05, p04.
+    expect(await round()).toEqual(["p01 v p04", "p02 v p05"]);
+  });
+
+  it("the withdrawn player's own card: his place in the order moves nobody, and losing his place brings p05 in", async () => {
+    await closed();
+    await T.removeSignup("p03");
+    await save(3, 70);
+    expect(await round(), "he would have been first; the other three are where they were").toEqual(FOUR);
+    await save(3, 80);
+    // He never qualified: 71, 72, 74, 75.
+    expect(await round()).toEqual(["p01 v p05", "p02 v p04"]);
+  });
+
+  it("level for the last place: nobody is drawn until it is settled, and with p03 gone there is room for both", async () => {
+    await closed();
+    await save(5, 74);
+    expect(event().bracketDraw, "p04 and p05 level for one place").toBe("");
+    await save(5, 75);
+    expect(await round()).toEqual(FOUR);
+    expect(event().bracketDraw).not.toBe("");
+    await T.removeSignup("p03");
+    await save(5, 74);
+    expect(await round()).toEqual(["p01 v p05", "p02 v p04"]);
+  });
+
+  it("a score in dispute has changed nobody's: another card saved meanwhile moves nobody, nor does settling it", async () => {
+    await closed();
+    expect((await T.disputeScorecard("s0", "p04")).ok).toBe(true);
+    await save(8, 77);
+    expect(await round()).toEqual(FOUR);
+    await save(4, 74);
+    expect(await round()).toEqual(FOUR);
+  });
+
+  it("a plate, the same: both draws stand, and both are drawn again when p08 comes in", async () => {
+    await closed({ bracketMode: "plate" });
+    const plate = ["Loser of zz p01 v zz p04 v Loser of zz p02 v zz p03"];
+    expect([await round(0, 0), await round(0, 1)]).toEqual([FOUR, plate]);
+    await T.removeSignup("p03");
+    await save(8, 77);
+    expect([await round(0, 0), await round(0, 1)]).toEqual([FOUR, plate]);
+    await save(8, 69);
+    expect(await round(0, 1)).toEqual(["Loser of zz p08 v zz p04 v Loser of zz p01 v zz p02"]);
+  });
+
+  it("the first two of each flight: a withdrawal in one flight, and only a change in who qualified draws again", async () => {
+    medalThenFour({ qualifyMode: "perFlight", qualifyPerGroup: 2 });
+    for (const g of [1, 2]) fake.add("Group", { id: `g${g}`, eventId: "e", name: `${g}`, position: g });
+    (fake.db.Player as Row[]).forEach((p, i) => (p.groupId = i < 4 ? "g1" : "g2"));
+    expect(await T.setRoundClosed("s0", true)).toEqual({ ok: true });
+    for (const c of fake.db.Scorecard as Row[]) c.status = "certified";
+    // p01 and p02 from the first flight, p05 and p06 from the second.
+    const drawn = ["p01 v p06", "p02 v p05"];
+    expect(await round()).toEqual(drawn);
+    await T.removeSignup("p02");
+    await save(8, 77);
+    expect(await round(), "p03, next in his flight, is not brought in").toEqual(drawn);
+    await save(7, 70);
+    // 70 and 75 from the second flight; 71 and, with p02 gone, 73 from the first: p07, p01, p03, p05.
+    expect(await round()).toEqual(["p07 v p05", "p01 v p03"]);
+  });
+
+  it("after a round robin: a margin corrected moves nobody once p02 has withdrawn", async () => {
+    setUp(4, { qualifyMode: "overall", qualifyOverall: 2 }, [{ type: "Round Robin", format: "Match Play" }, KNOCKOUT]);
+    fake.add("Group", { id: "g1", eventId: "e", name: "A", position: 1 });
+    for (const p of fake.db.Player as Row[]) p.groupId = "g1";
+    // The better number wins each of the six, so p01 has three wins, p02 two, p03 one.
+    const won = (by: number) => Array.from({ length: 18 }, (_, i) => (i < by ? "A" as const : "H" as const));
+    const pairs = [["p01", "p02"], ["p01", "p03"], ["p01", "p04"], ["p02", "p03"], ["p02", "p04"], ["p03", "p04"]];
+    pairs.forEach(([a, b], i) => fake.add("Match", { id: `m${i}`, eventId: "e", stageId: "s0", groupId: "g1", round: 1, playerAId: a, playerBId: b, holes: JSON.stringify(won(2)), scoreStatus: "confirmed" }));
+    expect(await T.setRoundClosed("s0", true)).toEqual({ ok: true });
+    expect(await round()).toEqual(["p01 v p02"]);
+    await T.removeSignup("p02");
+    (fake.db.Match as Row[])[5].scoreStatus = "pending";
+    expect(await T.saveMatchHoles("m5", won(1))).toEqual({ ok: true });
+    expect(await round(), "p03 is not brought in").toEqual(["p01 v p02"]);
+  });
+});
+
 describe("K3: a plate's places are fixed by the draw sheet", () => {
   it("a place waits by name, its tie cannot be played, and recording results fills places without moving anybody", async () => {
     setUp(8, { bracketMode: "plate" });
