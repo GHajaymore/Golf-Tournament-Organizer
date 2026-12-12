@@ -214,7 +214,7 @@ export const GLOSSARY_PART: GuideSection = {
         ["Allowance", "The part of the handicap used in a format, for example 95% for stroke play. It is set when you add the round."],
         ["Flight", "A division of the field by handicap, with its own prizes and, in a knockout, its own bracket. Also called a division."],
         ["Cut", "A line that sends only the top of the field into the next round. Set on the round before it. A cut is also how a field qualifies for a knockout."],
-        ["Countback", "How a tie is split by looking at the last nine, six, three holes and then the last hole."],
+        ["Countback", "How a tie is split by looking at the last nine, six, three holes and then the last hole. Over several rounds the better last round comes first."],
         ["Play-off", "Extra holes played to decide a tie for first. You confirm the champion on the {honoursBoard}."],
         ["Skins", "Each hole is a prize. Ties carry the prize to the next hole. There is no finishing position."],
         ["Bye", "A free pass into the next round of a knockout. Only the first round has byes."],

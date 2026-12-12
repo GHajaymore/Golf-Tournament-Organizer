@@ -44,3 +44,52 @@ export function roundStandsAlone(
 export function firstOnCountback<T>(level: readonly T[], countback: (a: T, b: T) => number): T[] {
   return level.filter((x) => !level.some((y) => y !== x && countback(y, x) < 0));
 }
+
+/** A row, the place it holds, and the row above it to explain a tie against (null where nobody above has its figure). */
+export interface CountbackPlace<T> {
+  row: T;
+  place: number;
+  above: T | null;
+}
+
+/**
+ * THE PLACES OF A BOARD WHOSE TIES GO TO THE COUNTBACK: the ONE numbering, for the leaderboard, a league night, the
+ * team board, the pairs' total and the Modified Stableford table.
+ *
+ * `rows` come in the order of the figure the board ranks on. Each run of rows on the same figure is split by asking
+ * `firstOnCountback` again and again: everyone nobody beats shares the first place, then everyone nobody LEFT beats,
+ * and so on; the next place is numbered past all of them (T1, T1, then 3rd).
+ *
+ * WHY NOT SORT ON THE COUNTBACK AND COMPARE NEIGHBOURS, which every one of those boards did: a card the countback
+ * cannot read (a player still out, a Modified Stableford pick-up) is level with EVERYBODY, so "level" does not carry
+ * from one row to the next. Three players on one figure, Ann ahead of Bea on the last nine and Cal still out: entered
+ * Ann, Cal, Bea the board printed all three 1st; entered Cal, Ann, Bea it printed T1, T1, 3rd. The order they signed
+ * up in decided who led. And the round's winner line, which asks `firstOnCountback`, named Ann and Cal whichever.
+ */
+export function placesOnCountback<T>(
+  rows: readonly T[],
+  sameFigure: (a: T, b: T) => boolean,
+  countback: (a: T, b: T) => number,
+): CountbackPlace<T>[] {
+  const out: CountbackPlace<T>[] = [];
+  for (let i = 0; i < rows.length; ) {
+    let end = i + 1;
+    while (end < rows.length && sameFigure(rows[i], rows[end])) end += 1;
+    let left = rows.slice(i, end);
+    let before: T[] = [];
+    while (left.length > 0) {
+      const found = firstOnCountback(left, countback);
+      // Never empty between cards (a countback cannot go round in a circle); all of them, rather than a loop, if it were.
+      const tier = found.length > 0 ? found : left;
+      const place = out.length + 1;
+      tier.forEach((row, k) => {
+        const above = k > 0 ? tier[k - 1] : ([...before].reverse().find((x) => countback(x, row) < 0) ?? null);
+        out.push({ row, place, above });
+      });
+      before = tier;
+      left = left.filter((x) => !tier.includes(x));
+    }
+    i = end;
+  }
+  return out;
+}

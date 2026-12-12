@@ -28,7 +28,6 @@ import { roundLabel } from "../domain/round-label";
 import { holdsNoOverallTotal, rankedScore, unitIsNet } from "../domain/ranked-score";
 import { holdsPosition, placeText, sharedRanks } from "../domain/shared-position";
 import { placeTexts } from "../domain/flight-places";
-import { pairTotalPlaces } from "../domain/pair-totals";
 import { isStablefordRound } from "../domain/week-basis";
 import { namedAfterPlayers } from "../domain/side-name";
 import { lookupFormat } from "../formats";
@@ -295,8 +294,8 @@ export function reportStandings(board: LiveBoardView): {
 } {
   /**
    * A TEAM EVENT OF SEVERAL ROUNDS is decided on its TOTALS — the pairs' total
-   * over every team round (`pairTotals`), placed exactly as the board's totals
-   * table places them (`placesByValue` over `teamPlaceValue`, ties shared). The
+   * over every team round (`pairTotals`), in the place it decided (`PairTotal.place`),
+   * which the board's totals table prints too. The
    * team board itself shows one round at a time; a report of one round would
    * name that round's winner as the event's.
    */
@@ -305,11 +304,10 @@ export function reportStandings(board: LiveBoardView): {
   const team = board.teamRound && (board.teamRows.length > 0 || (totals?.rows.length ?? 0) > 0);
   const individual = !board.teamRound && !board.manualFormat;
   const rows = individual ? board.rows : [];
-  const totalPlaces = totals ? pairTotalPlaces(totals.rows, teamBasis) : [];
   const sides: ReportStandingSide[] = !team
     ? []
     : totals
-      ? totals.rows.map((r, i) => ({ ...r, place: totalPlaces[i] ?? null }))
+      ? totals.rows
       : board.teamRows;
   return {
     team,

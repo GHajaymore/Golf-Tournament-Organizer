@@ -6,7 +6,6 @@ import {
   valueOnBasis,
   directionOnBasis,
   compareNight,
-  nightLevel,
   WEEK_BASIS_LABEL,
   WEEK_BASIS_COLUMN,
 } from "../week-basis";
@@ -36,7 +35,7 @@ const FIELD = [
  * `/week` used to break a net tie on gross (`a.net - b.net || a.gross - b.gross`)
  * while the leaderboard and `/live` break it on the last-nine-net countback — so
  * two players level on net were ordered one way on the sheet and the other on
- * the board. `compareNight`/`nightLevel` move the sheet onto that same countback.
+ * the board. `compareNight` moves the sheet onto that same countback.
  *
  * The fixture is chosen so the countback and gross DISAGREE — a fixture where
  * they agree cannot express the wrong answer. Reverting the tiebreak to gross
@@ -67,14 +66,13 @@ describe("a league night breaks a tie on the leaderboard's countback", () => {
   });
 
   it("calls two cards level only when the countback cannot separate them", () => {
-    expect(nightLevel("net", 18, A, { ...A }, { modified: false, returned: false })).toBe(true);
-    expect(nightLevel("net", 18, A, B, { modified: false, returned: false })).toBe(false);
+    expect(compareNight("net", 18, A, { ...A }, { modified: false, returned: false })).toBe(0);
+    expect(compareNight("net", 18, A, B, { modified: false, returned: false })).not.toBe(0);
   });
 
   it("leaves a clear win on the night's figure alone", () => {
     const winner = { ...A, net: 70 };
     expect(compareNight("net", 18, winner, A, { modified: false, returned: false })).toBeLessThan(0);
-    expect(nightLevel("net", 18, winner, A, { modified: false, returned: false })).toBe(false);
   });
 });
 

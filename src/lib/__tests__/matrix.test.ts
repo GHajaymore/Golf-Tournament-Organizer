@@ -76,6 +76,7 @@ import { holesToComplete } from "@/lib/domain/completed-round";
 import { resolveMatch } from "@/lib/domain/match";
 import { holeStrokesReceived, stablefordPointsForHole, allocationHoles } from "@/lib/domain";
 import { countbackBetween, countbackCardOn, countbackCompare, countbackOnBoard, type RankingBasis as RankingBasisForTest } from "@/lib/domain/stroke-countback";
+import { placesOnCountback } from "@/lib/domain/round-competition";
 import {
   handicapToFreeze,
   isReturnedCard,
@@ -5673,4 +5674,71 @@ describe("the board's reading of a blank: zero points only on a returned standar
     expect(returned.decidedBy).toEqual({ holes: 18, a: 18, b: 36 });
     expect(returned.order).toBeGreaterThan(0);
   });
+});
+
+/**
+ * THE PLACES OF A LEVEL FIELD DO NOT DEPEND ON WHO ENTERED FIRST (11 Dec 2026).
+ *
+ * Every board that breaks a tie on countback numbers it with `placesOnCountback`. The oracle is the results sheet's own
+ * rule, worked by another route: among the FINISHED cards on one score a player's place is one more than the number the
+ * guidance puts ahead of them, and a card that cannot be read yet (a hole with no score) shares the best place on its
+ * score. The next place counts everybody before it. Swept over every basis, both hole counts, one round and the last of
+ * several, fields of 1, 2, 3, 5 and 8, with and without a card still out, forwards, backwards and rotated.
+ */
+describe("places after a countback: the same for every entry order, with a card that cannot be read in the tie", () => {
+  for (const H of [18, 9] as const) {
+    for (const basis of ["gross", "net", "stableford"] as const) {
+      for (const rounds of ["one round", "several rounds"] as const) {
+        for (const size of [1, 2, 3, 5, 8]) {
+          for (const out of [0, 1, 2]) {
+            if (out >= size) continue;
+            it(`${basis} over ${H}, ${rounds}, ${size} level, ${out} still out`, () => {
+              const on = basis === "stableford" ? ("points, cards open" as const) : ("strokes" as const);
+              const field = Array.from({ length: size }, (_, i) => {
+                const playing = (i * 4) % H;
+                const gross: (number | null)[] = Array.from({ length: H }, (_, j) => 4 + ((j + i * 2) % 5 === 0 ? 1 : 0) - ((j * 2 + i) % 7 === 0 ? 1 : 0));
+                // The last `out` of them are still on the course: the closing two holes have no score.
+                if (i >= size - out) gross[H - 1] = gross[H - 2] = null;
+                const net = gross.map((g, j) => (g === null ? null : g - (j < playing ? 1 : 0)));
+                return { id: `zz-pl-${i}`, playing, gross, net, points: net.map((n) => (n === null ? null : Math.max(0, 6 - n))), done: i < size - out };
+              });
+              type P = (typeof field)[number];
+              const tail = (xs: (number | null)[], k: number) => xs.slice(H - k).reduce<number>((s, x) => s + (x ?? 0), 0);
+              const ladder: Array<[number, number]> = H === 18 ? [[18, 1], [9, 1 / 2], [6, 1 / 3], [3, 1 / 6], [1, 1 / 18]] : [[9, 1], [6, 2 / 3], [3, 1 / 3], [1, 1 / 9]];
+              const steps = rounds === "several rounds" ? ladder : ladder.slice(1);
+              /** The guidance: the first step the two differ on, fewer strokes or more points. */
+              const ahead = (a: P, b: P) => {
+                for (const [k, f] of steps) {
+                  const d = basis === "stableford" ? tail(b.points, k) - tail(a.points, k) : tail(a.gross, k) - tail(b.gross, k) - (basis === "net" ? (a.playing - b.playing) * f : 0);
+                  if (Math.abs(d) > 1e-9) return d < 0;
+                }
+                return false;
+              };
+              const done = field.filter((p) => p.done);
+              const want = Object.fromEntries(
+                field.map((p) => {
+                  const beatenBy = p.done ? done.filter((q) => ahead(q, p)).length : 0;
+                  // Anybody behind somebody finished is also behind everybody still out, who share the best place.
+                  return [p.id, beatenBy === 0 ? 1 : beatenBy + (size - done.length) + 1];
+                }),
+              );
+              const card = (p: P) => ({
+                ...countbackCardOn(p.id, p, basis, "fractions"),
+                // A card still out has fewer strokes received on it; its countback is not read, whatever it holds.
+              });
+              const got = (order: P[]) =>
+                Object.fromEntries(
+                  placesOnCountback(order, () => true, (a, b) => countbackBetween(card(a), card(b), H, rounds, on).order).map((x) => [x.row.id, x.place]),
+                );
+              for (let turn = 0; turn < size; turn += 1) {
+                const order = [...field.slice(turn), ...field.slice(0, turn)];
+                expect(got(order), `entered from ${turn}`).toEqual(want);
+                expect(got([...order].reverse()), `entered from ${turn}, backwards`).toEqual(want);
+              }
+            });
+          }
+        }
+      }
+    }
+  }
 });

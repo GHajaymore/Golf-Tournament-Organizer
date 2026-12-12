@@ -293,7 +293,7 @@ export function CutControl({
                 ? "A tie for the last place: everybody level on that score goes through, so the field can be a little bigger than the number."
                 : ties === "playoff"
                   ? "A tie for the last place: the players level on that score play off, and you record who won before the cut is made. Nobody in the tie is out until you do."
-                  : "A tie for the last place: the better last 9 holes go through, then the last 6, 3 and the last hole, on what the round is decided by — gross, net or points. If they are still level, you draw lots and record who went through before the cut is made."}
+                  : "A tie for the last place: the better last round goes through when there are several, then its last 9 holes, the last 6, 3 and the last hole, on what the round is decided by (gross, net or points). If they are still level, you draw lots and record who went through before the cut is made."}
           </span>
         </div>
       )}

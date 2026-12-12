@@ -22,7 +22,7 @@ import { teamStandings } from "@/lib/services/teams";
  *   Ash    ball a: sixteen 4s and two 3s                     = 64 + 6 = 70, par 72, so -2
  *   Hazel, whole: twelve 3s and six 4s                       = 36 + 24 = 60, par 72, so -12
  *
- * STROKE, ROUND CLOSED: Cherry 1st (-3), Ash 2nd (-2), Hazel unplaced (12 of 18 holes). Today Hazel is 1st.
+ * STROKE, ROUND CLOSED: Cherry 1st (-3), Ash 2nd (-2), Hazel unplaced (12 of 18 holes). She was 1st until 11 Dec 2026.
  * STROKE, ROUND OPEN: the round is still on, Hazel leads through 12 on -12: Hazel 1, Cherry 2, Ash 3.
  * STROKE, EVERY CARD WHOLE (Hazel whole, -12): closed and open both read Hazel 1, Cherry 2, Ash 3.
  *
@@ -126,9 +126,9 @@ describe("FA3c: a closed four-ball stroke round and the side that stopped after 
     expect(sum(HAZEL_WHOLE) - 72).toBe(-12);
   });
 
-  // DEFECT FA3c: `teamStandings` ranks on `rankedFigureKnown` alone and never asks whether a CLOSED stroke round's
-  // card is whole, so the 12-hole side is placed 1st over sides that played eighteen. Flip to `it` when the fix lands.
-  it.fails("a side with 12 of 18 holes holds no place: Cherry (-3) is 1st, Ash (-2) is 2nd, Hazel is unplaced", async () => {
+  // FA3c, fixed 11 Dec 2026: `teamStandings` ranked on `rankedFigureKnown` alone and never asked whether a CLOSED stroke
+  // round's card was whole, so the 12-hole side was placed 1st over sides that played eighteen.
+  it("a side with 12 of 18 holes holds no place: Cherry (-3) is 1st, Ash (-2) is 2nd, Hazel is unplaced", async () => {
     const rows = await board("strokeClosedShort", "net");
     expect(rows.map((r) => [r[0], r[1], r[2]])).toEqual([
       ["Cherry", 1, true],

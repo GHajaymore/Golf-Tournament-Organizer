@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { roundStandsAlone, firstOnCountback } from "../round-competition";
+import { roundStandsAlone, firstOnCountback, placesOnCountback } from "../round-competition";
 
 /**
  * A ROUND'S WINNER LINE: ITS OWN COMPETITION OR A LEG, AND WHO THE COUNTBACK PLACES FIRST (FC1, the Golf
@@ -59,5 +59,33 @@ describe("firstOnCountback: everybody nobody beats on the countback", () => {
       a.n === "Kit" || b.n === "Kit" ? 0 : a.nine - b.nine;
     const level = [{ n: "Ann", nine: 35 }, { n: "Kit", nine: 0 }, { n: "Bea", nine: 36 }];
     expect(firstOnCountback(level, unreadable).map((x) => x.n)).toEqual(["Ann", "Kit"]);
+  });
+});
+
+describe("placesOnCountback: one numbering, whatever order the cards were entered in", () => {
+  type C = { n: string; score: number; nine: number | null };
+  const countback = (a: C, b: C) => (a.nine === null || b.nine === null ? 0 : a.nine - b.nine);
+  const run = (rows: C[]) => placesOnCountback(rows, (a, b) => a.score === b.score, countback);
+  const placed = (rows: C[]) => Object.fromEntries(run(rows).map((p) => [p.row.n, p.place]));
+  const ann = { n: "Ann", score: 72, nine: 35 };
+  const bea = { n: "Bea", score: 72, nine: 36 };
+  const cal = { n: "Cal", score: 72, nine: null };
+  const dot = { n: "Dot", score: 73, nine: 30 };
+
+  it("a card that cannot be read shares the lead with the best of the rest, and the beaten player is 3rd, in all six orders", () => {
+    for (const order of [[ann, bea, cal], [ann, cal, bea], [bea, ann, cal], [bea, cal, ann], [cal, ann, bea], [cal, bea, ann]]) {
+      expect(placed([...order, dot]), order.map((x) => x.n).join(", ")).toEqual({ Ann: 1, Cal: 1, Bea: 3, Dot: 4 });
+    }
+  });
+
+  it("a place is explained against a row that decided it: Bea behind Ann, never beside Cal, and nobody on another score", () => {
+    const above = Object.fromEntries(run([ann, cal, bea, dot]).map((p) => [p.row.n, p.above?.n ?? null]));
+    expect(above).toEqual({ Ann: null, Cal: "Ann", Bea: "Ann", Dot: null });
+  });
+
+  it("no rows, one row, and a tie nothing breaks", () => {
+    expect(run([])).toEqual([]);
+    expect(placed([ann])).toEqual({ Ann: 1 });
+    expect(placed([ann, { ...ann, n: "Eve" }, bea])).toEqual({ Ann: 1, Eve: 1, Bea: 3 });
   });
 });

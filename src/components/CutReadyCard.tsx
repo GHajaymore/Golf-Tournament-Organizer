@@ -197,7 +197,7 @@ export function CutTiePanel({
           ? `${tieRule ?? "This cut settles a tie by play-off"}. Tick who won it.`
           : decidedOn === "table"
             ? `They are level on the table's tie-breaks too, so lots are drawn. Tick who the draw sent through.`
-            : `They are level on countback too (last 9, 6, 3 and the last hole), so lots are drawn. Tick who the draw sent through.`}{" "}
+            : `They are level on countback too, down to the last hole, so lots are drawn. Tick who the draw sent through.`}{" "}
         Nobody in the tie has missed the cut until you do.
       </p>
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>

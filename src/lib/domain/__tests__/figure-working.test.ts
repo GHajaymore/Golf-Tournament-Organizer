@@ -283,6 +283,14 @@ describe("a countback (Committee Procedures, Section 5A)", () => {
     );
   });
 
+  it("a tie decided on the last round says the last round and names it, from both sides, never \"the last 18 holes\"", () => {
+    const round = (n: number) => ({ playerId: String(n), total: 0, holes: Array.from({ length: 18 }, (_, i) => (i === 0 ? n - 68 : 4)) });
+    const d = countbackBetween(round(70), round(74), 18, "several rounds", "strokes");
+    const tie = { name: "Bea Invented", round: "Round 2", wholeRound: true };
+    expect(tieWorking([{ ...tie, decision: d }], "E", 1, { points: false })!.says).toBe("Level with Bea Invented on E; ahead on the last round, Round 2: 70 to 74.");
+    expect(tieWorking([{ ...tie, decision: fromTheOtherSide(d) }], "E", 2, { points: false })!.says).toBe("Level with Bea Invented on E; behind on the last round, Round 2: 74 to 70.");
+  });
+
   it("a card not finished is said to be the reason, and the round the countback read is named", () => {
     const d = countbackBetween({ playerId: "a", total: 0, holes: [4, 4, null] }, { playerId: "b", total: 0, holes: [4, 4, 4] }, 18, "one round", "strokes");
     expect(d.incomplete).toBe(true);

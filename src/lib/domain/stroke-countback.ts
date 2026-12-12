@@ -141,6 +141,21 @@ export function countbackCardOn(
 }
 
 /**
+ * NO CARD FOR THE ROUND THE COUNTBACK READS: a card of holes with no score (11 Dec 2026), never an empty one.
+ *
+ * A member who missed the last week of a Stableford league is level on the season's points with one who played it.
+ * The season charges the missed week as no points, so the countback must too: once the cards are in
+ * (`CountbackOn`) every blank is 0 and "the best score for the last round" (Committee Procedures 5A(6)) is the
+ * player's who has one. While the round is open, and on strokes, a blank is still no score and the place is shared.
+ *
+ * Not the same as the EMPTY card `aggregateStroke` keeps for two cards in one round, where the question has no
+ * single answer whatever the reading.
+ */
+export function noCardToCountBack(playerId: string, holeCount: number): CountbackCard {
+  return { playerId, total: 0, holes: new Array<number | null>(Math.max(0, holeCount)).fill(null) };
+}
+
+/**
  * The segments compared, in order, for a round of this many holes.
  *
  * Expressed as "how many holes from the end", which is exactly how the rule is

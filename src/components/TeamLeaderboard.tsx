@@ -1,6 +1,5 @@
 import type { TeamStanding } from "@/lib/services/teams";
 import { valueOnBasis, type WeekBasis } from "@/lib/domain/week-basis";
-import { pairTotalPlaces } from "@/lib/domain/pair-totals";
 import type { EventPairTotals } from "@/lib/services/pair-totals";
 import { toParText } from "@/lib/domain";
 import { placeTexts } from "@/lib/domain/flight-places";
@@ -261,7 +260,7 @@ export function TeamStandingsTable({
 export function PairTotalsTable({ totals }: { totals: EventPairTotals }) {
   const { basis, labels, rows } = totals;
   const stableford = basis === "stableford";
-  const places = placeTexts(pairTotalPlaces(rows, basis));
+  const places = placeTexts(rows.map((r) => r.place));
   const num = { textAlign: "right", fontVariantNumeric: "tabular-nums" } as const;
   return (
     <div className="card elev-sm" style={{ marginBottom: 16 }}>
@@ -310,7 +309,8 @@ export function PairTotalsTable({ totals }: { totals: EventPairTotals }) {
         short={stableford ? "Ranked on total points." : "Ranked on the total to par."}
       >
         The same pairs played every round, so their rounds are added together, as a 36-hole medal
-        is. Each round&apos;s figure is the one on that round&apos;s own board.
+        is. Each round&apos;s figure is the one on that round&apos;s own board. A level total goes to the
+        better last round, then its last nine, six, three and the last hole.
       </MoreInfo>
     </div>
   );

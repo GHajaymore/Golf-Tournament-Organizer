@@ -225,8 +225,17 @@ export function sideRowsForCard(
 export interface BoardKindView {
   kind: string;
   teamRound: boolean;
-  teamRows: Parameters<typeof sideRowsForCard>[0];
+  teamRows: readonly (Parameters<typeof sideRowsForCard>[0][number] & { memberIds: readonly string[] })[];
   teamBasis: WeekBasis;
+  /**
+   * A pairs event's total over its rounds, which the page leads with and the report names the champions from. The card
+   * named whoever led the LAST ROUND instead (11 Dec 2026): a pair two behind on the event, sent to a chat as first.
+   */
+  pairTotals: {
+    basis: WeekBasis;
+    labels: readonly string[];
+    rows: readonly (Parameters<typeof sideRowsForCard>[0][number] & { memberIds: readonly string[] })[];
+  } | null;
   holeCount: number;
   skins: { outcome: { standings: readonly { playerId: string; skins: number }[] }; nameById: Record<string, string> } | null;
   modStableford: readonly { name: string; points: number; played: number; place: number | null }[] | null;
@@ -244,11 +253,21 @@ export function rowsForBoardKind(
   if (view.manualFormat) return { rows: [], note: "Results are posted by the organizer." };
   if (view.kind === "team-match") return { rows: [], note: "Open the board for the matches." };
   if (view.teamRound) {
+    const totals = view.pairTotals;
+    const basis = totals?.basis ?? view.teamBasis;
+    const pair = (ids: readonly string[]) => [...ids].sort().join("|");
+    // "Thru" is today's round, as on every board: each pair's holes in the round being played.
+    const today = new Map(view.teamRows.map((t) => [pair(t.memberIds), t.played]));
     return {
-      rows: sideRowsForCard(view.teamRows, view.teamBasis, view.holeCount),
+      rows: totals
+        ? (sideRowsForCard(totals.rows, basis, view.holeCount * totals.labels.length).map((r, i) => {
+            const thru = today.get(pair(totals.rows[i].memberIds));
+            return thru === undefined ? r : { ...r, roundThru: thru, roundHoles: view.holeCount };
+          }) as BoardForCard["rows"])
+        : sideRowsForCard(view.teamRows, basis, view.holeCount),
       ranksOnStrokes: {
-        isStableford: view.teamBasis === "stableford",
-        unit: view.teamBasis === "net" ? "net strokes" : "gross strokes",
+        isStableford: basis === "stableford",
+        unit: basis === "net" ? "net strokes" : "gross strokes",
       },
     };
   }

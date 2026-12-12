@@ -24,10 +24,11 @@ import {
   weekBasis,
   directionOnBasis,
   compareNight,
-  nightLevel,
+  nightFigureOf,
   type WeekBasis,
 } from "../domain/week-basis";
 import { roundOrWeekLabel } from "../domain/round-label";
+import { placesOnCountback } from "../domain/round-competition";
 import { standingsUnit } from "../format-chain";
 import { cleanIsoDate, shortDate } from "../domain/round-dates";
 import { formattingForEvent } from "./organization";
@@ -193,24 +194,6 @@ export interface WeekView {
    * directly and would otherwise have ranked a Flag day on net strokes.
    */
   manual: boolean;
-}
-
-/**
- * Rank with ties sharing a place.
- *
- * Two players round the same score and both finish second; the next finishes
- * fourth. Handing out 2nd and 3rd arbitrarily is the kind of small wrongness
- * that gets a club arguing at the bar and stops them trusting the app.
- */
-function positionWithTies<T>(rows: T[], same: (a: T, b: T) => boolean): Array<T & { position: number }> {
-  return rows.map((r, i) => {
-    let pos = i + 1;
-    for (let j = i - 1; j >= 0; j -= 1) {
-      if (!same(rows[j], r)) break;
-      pos = j + 1;
-    }
-    return { ...r, position: pos };
-  });
 }
 
 export async function weekViewFor(eventId: string, wantedStageId?: string): Promise<WeekView | null> {
@@ -473,10 +456,12 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
   const owed = stage.closedAt != null ? holesToWinRound(stage) : 1;
   const ranked: Array<(typeof scored)[number] & { position: number | null }> = ranksPlayers
     ? [
-        ...positionWithTies(
+        // Ties share a place, numbered as every board numbers them: two players second, the next fourth.
+        ...placesOnCountback(
           scored.filter((r) => r.thru >= owed),
-          (a, b) => nightLevel(basis, stage.holes, a, b, nightCards),
-        ),
+          (a, b) => nightFigureOf(basis, a) === nightFigureOf(basis, b),
+          (a, b) => compareNight(basis, stage.holes, a, b, nightCards),
+        ).map(({ row, place }) => ({ ...row, position: place })),
         ...scored.filter((r) => r.thru < owed).map((r) => ({ ...r, position: null })),
       ]
     : [];

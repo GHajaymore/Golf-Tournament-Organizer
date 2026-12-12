@@ -423,6 +423,7 @@ describe("rowsForBoardKind", () => {
     teamRound: false,
     teamRows: [],
     teamBasis: "gross",
+    pairTotals: null,
     holeCount: 18,
     skins: null,
     modStableford: null,
@@ -463,6 +464,27 @@ describe("rowsForBoardKind", () => {
     expect(c.kind === "standings" && c.rows.map((r) => [r.place, r.score, r.thru])).toEqual([
       ["1", "12 pts", "F"],
       ["2", "7 pts", "9"],
+    ]);
+  });
+
+  it("a pairs event over two rounds: the share image leads with the TOTAL, as the page and the report do, not the last round", () => {
+    // Net to par. Ash & Bo -6 then +1 = -5, the winners; Cy & Di +2 then -3 = -1, best on the day.
+    const side = (name: string, ids: string[], toPar: number, place: number) =>
+      ({ name, memberIds: ids, gross: 80, net: 72 + toPar, points: 0, played: 18, toPar, place });
+    const round2 = [side("zz-Cy & Di", ["c", "d"], -3, 1), side("zz-Bo & Ash", ["b", "a"], 1, 2)];
+    const totals = [
+      { ...side("zz-Ash & Bo", ["a", "b"], -5, 1), played: 36 },
+      { ...side("zz-Cy & Di", ["c", "d"], -1, 2), played: 36 },
+    ];
+    const shown = (over: Partial<BoardKindView>) => {
+      const k = rowsForBoardKind(view({ teamRound: true, teamBasis: "net", teamRows: round2, ...over }), false);
+      const c = resultsCard({ ...board(), rows: k.rows!, ...k.ranksOnStrokes }, "public", "zz-club");
+      return c.kind === "standings" && c.rows.map((r) => [r.place, r.name, r.thru]);
+    };
+    expect(shown({}), "CONTROL: one round, its own order").toEqual([["1", "zz-Cy & Di", "F"], ["2", "zz-Bo & Ash", "F"]]);
+    expect(shown({ pairTotals: { basis: "net", labels: ["R1", "R2"], rows: totals } })).toEqual([
+      ["1", "zz-Ash & Bo", "F"],
+      ["2", "zz-Cy & Di", "F"],
     ]);
   });
 

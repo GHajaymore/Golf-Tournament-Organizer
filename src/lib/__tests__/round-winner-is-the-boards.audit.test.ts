@@ -15,6 +15,7 @@ import { roundOutcomesFor } from "@/lib/services/tournament-result";
 import { reportStandings } from "@/lib/services/event-report";
 import { weekViewFor } from "@/lib/services/week-view";
 import { teamStandings } from "@/lib/services/teams";
+import { prizeFieldFor } from "@/lib/services/prize-field";
 
 /**
  * THE ROUND'S NAMED WINNER IS THE BOARD'S WINNER (probe FC1, the Golf Product Lead's row 1, 8 Dec 2026;
@@ -540,7 +541,69 @@ const LIVE_TWO_ROUNDS_FIELD: Player[] = [
 const LIVE_TWO_ROUNDS: Cell = { key: "stableford-36-live-out", holes: 18, format: "Stableford", basis: "net", status: "live", field: LIVE_TWO_ROUNDS_FIELD };
 const CLOSED_TWO_ROUNDS: Cell = { key: "stableford-36-closed-short", holes: 18, format: "Stableford", basis: "net", closed: true, field: LIVE_TWO_ROUNDS_FIELD };
 
+/**
+ * (11 Dec 2026) A PLAYER STILL OUT, LEVEL WITH TWO WHO ARE IN. One live gross round, all three level par: Ann all in on
+ * 72 (a 5 at the 1st, a 3 at the 10th: last nine 35), Bea in on 72 (last nine 36), Cal level through twelve. Cal's card
+ * cannot be counted back yet, so he shares the lead with Ann, who is ahead of Bea; two ahead of her, Bea is 3rd.
+ * Whatever order they entered in: the board used to read neighbours, and Ann, Cal, Bea came out all three 1st.
+ */
+const OUT_ANN: Player = { who: "Ann", index: 0, cards: [card(18, { 1: 5, 10: 3 })] };
+const OUT_BEA: Player = { who: "Bea", index: 0, cards: [card(18)] };
+const OUT_CAL: Player = { who: "Cal", index: 0, cards: [card(18, blanks(range(13, 18)))] };
+const ONE_OUT = (key: string, field: Player[]): Cell => ({ key, holes: 18, format: "Stroke Play", basis: "gross", status: "live", field });
+const ONE_OUT_ORDERS = [
+  ONE_OUT("one-out-ann-cal-bea", [OUT_ANN, OUT_CAL, OUT_BEA]),
+  ONE_OUT("one-out-cal-ann-bea", [OUT_CAL, OUT_ANN, OUT_BEA]),
+  ONE_OUT("one-out-bea-cal-ann", [OUT_BEA, OUT_CAL, OUT_ANN]),
+];
+
+/**
+ * (11 Dec 2026) NET OVER 36 HOLES, AND EVERY OTHER ORDER OF THE SAME CARDS. Course Handicap is the index, 100%.
+ *   Ann (10)  81 + 82 = 163, net 71 + 72 = 143.
+ *   Bea (20)  92 + 91 = 183, net 72 + 71 = 143.
+ *   Cal (5)   82 + 81 = 163, net 77 + 76 = 153.
+ *   Dot (0)   90 + 90 = 180, net 180.
+ * NET: level on 143, Bea's last round is 71 to Ann's 72, the WHOLE handicap off a whole round: Bea. (Half of it, as for
+ * a last nine, would be 91 - 10 = 81 to 82 - 5 = 77: Ann.) GROSS prize: level on 163, Cal's last round 81 to 82: Cal.
+ * Flights: A is Ann and Bea (Bea 1st), B is Cal and Dot (Cal 1st).
+ */
+const nOver = (n: number) => fives(range(1, n));
+const NET_36: Cell = {
+  key: "net-36-level-143",
+  holes: 18,
+  format: "Stroke Play",
+  basis: "net",
+  closed: true,
+  field: [
+    { who: "Ann", index: 10, cards: [card(18, nOver(9)), card(18, nOver(10))] },
+    { who: "Bea", index: 20, cards: [card(18, { ...nOver(18), 1: 6, 2: 6 }), card(18, { ...nOver(18), 1: 6 })] },
+    { who: "Cal", index: 5, cards: [card(18, nOver(10)), card(18, nOver(9))] },
+    { who: "Dot", index: 0, cards: [card(18, nOver(18)), card(18, nOver(18))] },
+  ],
+};
+
+/**
+ * (11 Dec 2026) A STABLEFORD SEASON, LEVEL ON 54, ONE MEMBER AWAY FOR THE LAST WEEK. Pat: week 1 all 3s, 18 x 3 = 54, and
+ * no card in week 2. Quinn: week 1 all 5s, 18; week 2 all 4s, 36. The last round is closed and Pat scored nothing in it,
+ * 36 to 0: Quinn. (A season keeps Pat on the table; one competition would not, Rule 3.3a.)
+ */
+const SEASON_AWAY: Cell = {
+  key: "season-stableford-away",
+  holes: 18,
+  format: "Stableford",
+  basis: "net",
+  closed: true,
+  standingsOver: "season",
+  field: [
+    { who: "Quinn", index: 0, cards: [card(18, nOver(18)), card(18)] },
+    { who: "Pat", index: 0, cards: [card(18, Object.fromEntries(range(1, 18).map((h) => [h, 3])))] },
+  ],
+};
+
 const CELLS = [
+  ...ONE_OUT_ORDERS,
+  NET_36,
+  SEASON_AWAY,
   PICKUP_CLOSED,
   LIVE_TWO_ROUNDS,
   CLOSED_TWO_ROUNDS,
@@ -644,6 +707,8 @@ beforeAll(async () => {
   for (const cell of CELLS) await build(cell);
   await buildScramble();
   await buildSidesPoints();
+  await flightsFor36();
+  await buildSides36();
 }, 120_000);
 
 afterAll(async () => {
@@ -1004,5 +1069,111 @@ describe("#1653: the board reads a blank as 0 only once the cards are in (`cards
   });
   it("CONTROL, the same cards closed: Quinn 1st alone on the last round, 27 to 18", async () => {
     expect(await boardFirst(CLOSED_TWO_ROUNDS.key)).toEqual(named("Quinn"));
+  });
+});
+
+/** Every row the board places, "place name", in the board's order. */
+async function boardPlaces(key: string): Promise<string[]> {
+  const board = await liveBoard(built.get(key)!.eventId);
+  if (!board) throw new Error(`${key}: the board did not load`);
+  return reportStandings(board).rows.filter((r) => r.ranked).map((r) => `${r.rank} ${r.name.replace(`${TAG} `, "")}`);
+}
+
+describe("a player still out shares with the leader, and who entered first decides nothing", () => {
+  for (const cell of ONE_OUT_ORDERS) {
+    it(`${cell.key}: Ann and Cal 1st, Bea 3rd`, async () => {
+      const places = await boardPlaces(cell.key);
+      expect([...places].sort()).toEqual(["1 Ann", "1 Cal", "3 Bea"]);
+      expect(places[2]).toBe("3 Bea");
+    });
+  }
+});
+
+async function flightsFor36() {
+  const { eventId, idOf } = built.get(NET_36.key)!;
+  for (const [position, [name, who]] of ([["Flight A", ["Ann", "Bea"]], ["Flight B", ["Cal", "Dot"]]] as const).entries()) {
+    const flight = await prisma.group.create({ data: { eventId, name, position } });
+    await prisma.player.updateMany({ where: { id: { in: who.map((w) => idOf[w]) } }, data: { groupId: flight.id } });
+  }
+}
+
+describe("net over 36 holes, level on 143: the last round less the WHOLE handicap, and the prizes in the same order", () => {
+  const order = (rows: { name: string; place: number | null }[] | null | undefined) => (rows ?? []).map((r) => `${r.place} ${r.name.replace(`${TAG} `, "")}`);
+
+  it("the paper: net 143 and 143, last rounds 72 and 71; gross 163 and 163, last rounds 82 and 81", () => {
+    const net = (p: Player, r: number) => sum(p.cards[r]) - p.index;
+    const [ann, bea, cal] = NET_36.field;
+    expect([net(ann, 0), net(ann, 1), net(bea, 0), net(bea, 1)]).toEqual([71, 72, 72, 71]);
+    expect([sum(ann.cards[0]), sum(ann.cards[1]), sum(cal.cards[0]), sum(cal.cards[1])]).toEqual([81, 82, 82, 81]);
+  });
+  it("the board: Bea, Ann, Cal, Dot", async () => {
+    expect(await boardPlaces(NET_36.key)).toEqual(["1 Bea", "2 Ann", "3 Cal", "4 Dot"]);
+  });
+  it("the prizes: overall and Best net as the board, Best gross to Cal on the gross last round, and each flight's winner", async () => {
+    const state = (await loadEventState(built.get(NET_36.key)!.eventId))!;
+    const field = prizeFieldFor(state, { step: "completed" });
+    expect(order(field.players)).toEqual(["1 Bea", "2 Ann", "3 Cal", "4 Dot"]);
+    expect(order(field.byScore.net)).toEqual(["1 Bea", "2 Ann", "3 Cal", "4 Dot"]);
+    expect(order(field.byScore.gross)).toEqual(["1 Cal", "2 Ann", "3 Dot", "4 Bea"]);
+    expect(field.flights.map((f) => order(f.players))).toEqual([["1 Bea", "2 Ann"], ["1 Cal", "2 Dot"]]);
+  });
+});
+
+describe("a Stableford season level on 54, one member away for the last week", () => {
+  it("the board keeps both and places Quinn, who played it, 1st", async () => {
+    expect(await boardPlaces(SEASON_AWAY.key)).toEqual(["1 Quinn", "2 Pat"]);
+  });
+});
+
+/**
+ * A PAIRS EVENT OVER TWO ROUNDS, LEVEL ON 144 (Scramble, gross, all sides scratch; sides entered Bees first).
+ *   Ants  74 (fives at 1, 2), then 70 (threes at 1-3, a five at the 10th: last nine 37).
+ *   Bees  70 (threes at 1, 2), then 74 (fives at 1-3, a three at the 10th: last nine 35).
+ *   Cubs  66 (threes at 1-6), then twelve 4s and six holes with no score: six under, and not a round (Rule 3.3c).
+ * Both rounds closed. The last round first: Ants 70 to 74. Cubs hold no place, in the total or in round 2.
+ */
+const SIDES_36 = { key: "sides-gross-36", eventId: "", stageIds: [] as string[] };
+
+async function buildSides36() {
+  const event = await makeEvent(SIDES_36.key, {});
+  SIDES_36.eventId = event.id;
+  for (const r of [0, 1]) {
+    const stage = await prisma.stage.create({
+      data: { eventId: event.id, position: r, description: `Round ${r + 1}`, type: "Stroke Play Round", format: "Scramble", scoringBasis: "gross", holes: 18, closedAt: new Date() },
+    });
+    SIDES_36.stageIds.push(stage.id);
+  }
+  const sides: Array<{ side: string; members: string[]; cards: Hole[][] }> = [
+    { side: "Bees", members: ["Cal", "Dot"], cards: [card(18, { 1: 3, 2: 3 }), card(18, { 1: 5, 2: 5, 3: 5, 10: 3 })] },
+    { side: "Cubs", members: ["Eve", "Fay"], cards: [card(18, Object.fromEntries(range(1, 6).map((h) => [h, 3]))), card(18, blanks(range(13, 18)))] },
+    { side: "Ants", members: ["Ann", "Bea"], cards: [card(18, { 1: 5, 2: 5 }), card(18, { 1: 3, 2: 3, 3: 3, 10: 5 })] },
+  ];
+  for (const [s, { side, members, cards }] of sides.entries()) {
+    const players: string[] = [];
+    for (const [i, who] of members.entries()) {
+      const p = await prisma.player.create({
+        data: { eventId: event.id, name: `${TAG} ${who} 36`, email: `${TAG}.${SIDES_36.key}.${who}@example.invalid`.toLowerCase(), seed: s * 2 + i + 1, status: "confirmed", handicap: 0 },
+      });
+      players.push(p.id);
+    }
+    const team = await prisma.team.create({ data: { eventId: event.id, name: `${TAG} ${side}`, seed: s + 1 } });
+    for (const [position, playerId] of players.entries()) await prisma.teamMember.create({ data: { teamId: team.id, playerId, position } });
+    for (const [r, strokes] of cards.entries()) {
+      await prisma.teamScorecard.create({ data: { eventId: event.id, stageId: SIDES_36.stageIds[r], teamId: team.id, strokes: JSON.stringify(strokes) } });
+    }
+  }
+}
+
+describe("a pairs event over two rounds, level on the total", () => {
+  it("the board's totals and the report: Ants 1st on the last round, Bees 2nd, and the side that did not finish unplaced", async () => {
+    const board = (await liveBoard(SIDES_36.eventId))!;
+    const short = (n: string) => n.replace(`${TAG} `, "");
+    expect(board.pairTotals?.rows.map((r) => [short(r.name), r.gross, r.place])).toEqual([["Ants", 144, 1], ["Bees", 144, 2], ["Cubs", 114, null]]);
+    const report = reportStandings(board);
+    expect(report.sides.map((r, i) => [short(r.name), report.sidePlaces[i]])).toEqual([["Ants", "1"], ["Bees", "2"], ["Cubs", ""]]);
+  });
+  it("round 2's own board: Ants, then Bees; the twelve-hole card holds no place in a closed round", async () => {
+    const rows = await teamStandings(SIDES_36.eventId, SIDES_36.stageIds[1], "Scramble", PARS, SI, "gross");
+    expect(rows.map((r) => [r.name.replace(`${TAG} `, ""), r.place])).toEqual([["Ants", 1], ["Bees", 2], ["Cubs", null]]);
   });
 });

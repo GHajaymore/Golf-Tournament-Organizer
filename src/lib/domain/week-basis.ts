@@ -254,15 +254,6 @@ export interface NightCards {
   returned: boolean;
 }
 
-/**
- * Whether two rows are genuinely level on the night — the same figure AND a
- * countback that cannot separate them, the same tie the board shows. Used to
- * assign shared places, so the places match the order `compareNight` produced.
- */
-export function nightLevel(basis: WeekBasis, holeCount: number, a: NightRow, b: NightRow, cards: NightCards): boolean {
-  return nightFigureOf(basis, a) === nightFigureOf(basis, b) && compareNight(basis, holeCount, a, b, cards) === 0;
-}
-
 /** Whether two rows finished level on the night's own figure. */
 export function levelOnBasis(
   basis: WeekBasis,
@@ -300,8 +291,11 @@ export function valueOnBasis(
  * net 64 were ordered by who had the lower gross, which is the low-handicap
  * side every time, and `compareNight` says in its own words why that is the
  * wrong tie-break. A tie goes to the countback now, as on the individual board:
- * `teamStandings` asks it next. A season's pair total, with no single card to
- * count back on, shares the place.
+ * `teamStandings` asks it next, and a pair's total on the last round's card.
+ *
+ * THE TO-PAR AND NOTHING AFTER IT (11 Dec 2026). The raw strokes came second, so
+ * of two sides four under par the one through 9 was placed ahead of the one
+ * round in 68, for having played fewer holes. The individual board shares that.
  */
 export function compareTeamRows(
   basis: WeekBasis,
@@ -309,7 +303,7 @@ export function compareTeamRows(
   b: { gross: number; net: number; points: number; toPar: number },
 ): number {
   if (basis === "stableford") return b.points - a.points;
-  return a.toPar - b.toPar || valueOnBasis(basis, a) - valueOnBasis(basis, b);
+  return a.toPar - b.toPar;
 }
 
 /**
@@ -325,12 +319,20 @@ export function rankedFigureKnown(
 }
 
 /**
- * The figure a team board's `#` column places on, matching `compareTeamRows`:
- * points for Stableford, the to-par otherwise. Placing on the raw net while
- * ordering on the to-par would number a part-played board out of sequence.
+ * A SIDE'S CARD FOR THE COUNTBACK, hole by hole ON THE ROUND'S FIGURE: the team board and the pairs' total both build
+ * it here. A gross round counts back on the gross, so a card with no stroke index (whose nets are unknown) is still
+ * counted back; a hole nobody holed out on is null.
  */
-export function teamPlaceValue(basis: WeekBasis, row: { points: number; toPar: number }): number {
-  return basis === "stableford" ? row.points : row.toPar;
+export function sideCountbackCard(
+  basis: WeekBasis,
+  sideId: string,
+  holes: readonly { gross: number | null; net: number | null; points: number }[],
+): CountbackCard {
+  return {
+    playerId: sideId,
+    total: 0, // unused: only ever handed to the countback
+    holes: holes.map((h) => (h.gross == null ? null : basis === "stableford" ? h.points : basis === "gross" ? h.gross : h.net)),
+  };
 }
 
 /** Which way a season total is best: points high, strokes low. */
