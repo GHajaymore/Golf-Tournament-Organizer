@@ -710,7 +710,7 @@ export const GUIDE_STEPS: GuideSection[] = [
         kind: "list",
         items: [
           "Results money appears only once the round is final — every card in and none in dispute, or the round closed — so nobody sees a figure that can still change.",
-          "Live: each player's stake, a Nassau front or back nine that's already decided, and the match once it is over. A match in dispute decides nothing until you settle it.",
+          "Live: each player's stake, and a Nassau front or back nine that's already decided. The match shows too once it is over; one in dispute decides nothing until you settle it.",
           "With Split shared costs, **The ledger** shows **Where everybody stands** and **To collect and pay out**; press [[Mark settled]] as payments happen ([[Undo]] reverses it).",
         ],
       },
