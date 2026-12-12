@@ -86,6 +86,9 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
   const ev = club.events.find((e) => e.slug === "medal")!;
   const event = await prisma.event.findUniqueOrThrow({ where: { id: ev.id } });
   expect(event.status, "the seeded medal is not launched").toBe("live");
+  // The club's clock is set. Where it is not, an organizer's first screen offers the browser's own (`ClubClockAdopter`) and is drawn
+  // again by the answer: it caught up with the lock before the press, and its Save was rightly off (Firefox, nightly 49000180385).
+  await prisma.organization.update({ where: { id: event.organizationId }, data: { timeZone: "UTC" } });
   expect(event.correctionScope, "the seeded medal already has a correction open").toBeNull();
   /**
    * THE OLD BLANKET FLAG, ON (9b): this file's copy of the medal is made a tournament unlocked
@@ -172,9 +175,6 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
       if (step.drawnWithout) await expect(drawn.filter({ hasText: step.drawnWithout }), `${step.label}: the screen was drawn locked`).toHaveCount(0);
       else await expect(drawn, `${step.label}: the screen was drawn locked`).toHaveCount(0);
       const before = await step.stored();
-      // The screen sends one action of its own as it loads, and the answer draws the page again. Locked before that answer, the screen
-      // catches up with the lock first and its Save is rightly off, so nothing is pressed (Firefox, nightly 49000180385).
-      await page.waitForLoadState("networkidle", { timeout: 15_000 });
       await closed(step.eventId);
       await watchTheBannersMove(page); // B177-f2: the page set smooth; the banner's own move is read the instant it returns
       await step.press(page);
