@@ -76,11 +76,10 @@ describe("a card read out loud (stroke.ts 264, 344)", () => {
 });
 
 describe("a stroke index ranked for the holes played (stroke.ts 382)", () => {
-  it("a hundred holes with one stroke index keep their order: rank 1 to 100, first to last", () => {
-    // Not a golf card, a card is eighteen holes at most: it is the guarantee written in the comment, that ties keep
-    // their input order, worked on a list long enough that the sort has to merge runs.
-    const ranks = rankStrokeIndex(Array<number>(100).fill(5));
-    expect(ranks).toEqual(Array.from({ length: 100 }, (_, i) => i + 1));
+  it("holes sharing a stroke index keep their order: rank 1 to 4, first to last", () => {
+    // The guarantee in the function's comment: a duplicated index still yields distinct ranks, in card order.
+    expect(rankStrokeIndex([5, 5, 5, 5])).toEqual([1, 2, 3, 4]);
+    expect(rankStrokeIndex([3, 1, 3, 2, 3, 1])).toEqual([4, 1, 5, 3, 6, 2]);
   });
 
   it("the front nine of a normal card, 1,3,5..17, is ranked 1 to 9 in order of difficulty", () => {

@@ -133,6 +133,15 @@ describe("which ball counts: the better GROSS on a gross round, the better NET o
     expect(card.toPar).toBe(0);
   });
 
+  it("and it does not matter who is listed first: the 4 counts with A listed first as well", () => {
+    // The sort of two entries reverses or keeps them by the SIGN of the comparison, so the better gross ball
+    // is tried in both places.
+    const card = aggregateTeamCard([member("A", [4], 0), member("B", [5], 30)], PARS18, SI18, 100, 1, "gross");
+    expect(card.holes[0]).toMatchObject({ gross: 4, net: 4, playerId: "A" });
+    const net = aggregateTeamCard([member("A", [4], 0), member("B", [5], 30)], PARS18, SI18, 100, 1);
+    expect(net.holes[0]).toMatchObject({ gross: 5, net: 3, playerId: "B" });
+  });
+
   it("on a net round the net 3 counts, though it is the higher gross", () => {
     const card = aggregateTeamCard(members, PARS18, SI18, 100, 1);
     expect(card.holes[0]).toMatchObject({ gross: 5, net: 3, playerId: "B", points: 3 });
