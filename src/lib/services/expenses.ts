@@ -7,7 +7,7 @@ import {
   canChangeExpense,
   canUndoSettlement,
   combinedBalances,
-  paymentsThatCount,
+  paymentNets,
   positionFor,
   shareOf,
   type Expense as DomainExpense,
@@ -145,8 +145,6 @@ export interface MoneyView {
   /** Their stakes the organizer holds on games that are settled (`stakesInHand`). */
   paidInCents: number;
   settledCents: number;
-  /** Already paid for a game being scored again, and waiting with it (`paymentsThatCount`). */
-  heldCents: number;
   expenses: ExpenseRow[];
   settlements: SettlementRow[];
   /** Everyone's standing position, biggest creditor first. */
@@ -204,7 +202,7 @@ export interface MoneyView {
   }>;
   /**
    * The contests with money in them that are not over yet, by name. The list of handovers below is right for everything
-   * else and can still change, so whoever draws it says so (`contestsStillToSettle`).
+   * else and can still change, so whoever draws it says so (`stillToSettle`).
    */
   waitingContests: string[];
   /**
@@ -661,7 +659,6 @@ interface GameNets {
   nets: Net[];
   /** A game with money in it can still change: what it will pay is not in `nets`. A contest is asked for apart, as it is said apart. */
   waiting: boolean;
-  contestWaits: boolean;
   /** The stakes ticked as paid in on these games, and the pot that holds them (`stakesInHand`). Sums to nought. */
   inHand: Net[];
   /**
@@ -713,7 +710,6 @@ async function gameNets(
   const holding = { casual: isMatch(held?.shape), corrected: !!held && !completedBefore(held, SIDE_GAME_RULES_FROM) };
   const inHand: Net[] = [];
   let waiting = false;
-  let contestWaits = false;
   /**
    * The two bets on the match, kept apart for one caller.
    *
@@ -1251,10 +1247,7 @@ async function gameNets(
   const stateIs = (c: (typeof allContests)[number]) =>
     stateOf({ stageId: c.stageId, winnerIds: c.entrants.filter((e) => e.won).map((e) => e.playerId) });
   for (const c of allContests) {
-    if (!contestIsSettled(stateIs(c))) {
-      if (c.buyInCents > 0) contestWaits = true;
-      continue;
-    }
+    if (!contestIsSettled(stateIs(c))) continue;
     const entryMode = isPotEntryMode(c.entryMode) ? c.entryMode : "opt-in";
     const ticked = potMembership(entryMode, fieldIds, c.entrants, stakeholderIds).entrants;
     inHand.push(...stakesInHand({ ...holding, groupKey: "", entryMode, stakeCents: c.buyInCents, ticked }));
@@ -1295,7 +1288,6 @@ async function gameNets(
   return {
     nets: [...totals.entries()].map(([playerId, netCents]) => ({ playerId, netCents })),
     waiting,
-    contestWaits,
     inHand,
     settledBets: {
       nassau: [...nassauTotals.entries()].map(([playerId, netCents]) => ({ playerId, netCents })),
@@ -1518,10 +1510,10 @@ export async function moneyFor(
   const gameLines = gamesResult.lines.map(asOne);
   const inHand = gamesResult.inHand.map(asOne);
   // A stake ticked as paid in has been handed over, so it counts as a payment: to the pot, which pays the winners.
-  if (inHand.length > 0) nameOf.set(THE_POT, THE_POT_NAME);
+  // Named wherever a payment names it, too: the pot it paid from may be open again, or no longer ticked.
+  if (inHand.length > 0 || settlements.some((s) => s.fromPlayerId === THE_POT || s.toPlayerId === THE_POT)) nameOf.set(THE_POT, THE_POT_NAME);
   const owedNets = combinedBalances(combinedBalances(expenseNets, games), inHand);
-  // Oldest first: the list is newest first, for the screen.
-  const { nets: settledNets, heldCents } = paymentsThatCount(owedNets, [...settlements].reverse(), gamesResult.waiting || gamesResult.contestWaits);
+  const settledNets = paymentNets(settlements);
   const standingNets = combinedBalances(owedNets, settledNets);
   const position = me
     ? positionFor(me.id, expenseNets, games)
@@ -1620,7 +1612,6 @@ export async function moneyFor(
     gamesCents: position.gamesCents,
     paidInCents: me ? inHand.filter((n) => n.playerId === me.id).reduce((sum, n) => sum + n.netCents, 0) : 0,
     settledCents: me ? settledNets.find((n) => n.playerId === me.id)?.netCents ?? 0 : 0,
-    heldCents,
     expenses,
     settlements: settlements.map((s) => ({
       id: s.id,

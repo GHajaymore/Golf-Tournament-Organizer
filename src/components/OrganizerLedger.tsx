@@ -4,7 +4,7 @@ import { recordSettlement, removeSettlement } from "@/app/actions/expenses";
 import type { MoneyView } from "@/lib/services/expenses";
 import { useMoney } from "@/components/CurrencyProvider";
 import { splitLabel } from "@/lib/domain/expense-split-label";
-import { contestsStillToSettle, paymentsHeldSaid } from "@/lib/domain/money-layout";
+import { stillToSettle } from "@/lib/domain/money-layout";
 import { THE_POT } from "@/lib/domain/pot-in-hand";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
@@ -36,6 +36,8 @@ export function OrganizerLedger({ view }: { view: MoneyView }) {
   const tone = (cents: number) =>
     cents > 0 ? "var(--color-accent-2-200)" : cents < 0 ? "var(--color-danger)" : "var(--color-text)";
 
+  // A game still open can move any figure in a list of payments, so the list never reads as the last word.
+  const stillOpen = stillToSettle(view.waitingContests, view.gamesWait && view.transfers.length + view.settlements.length > 0);
   const owed = view.standing.filter((s) => s.netCents > 0);
   const owing = view.standing.filter((s) => s.netCents < 0 && s.playerId !== THE_POT);
   const square = view.standing.filter((s) => s.netCents === 0);
@@ -53,14 +55,9 @@ export function OrganizerLedger({ view }: { view: MoneyView }) {
       </MoreInfo>
 
       {/* A contest still to be decided can move any figure below. */}
-      {view.waitingContests.length > 0 && (
+      {stillOpen && (
         <p data-still-to-settle style={{ fontSize: 14, margin: "4px 0 0", lineHeight: 1.5 }}>
-          {contestsStillToSettle(view.waitingContests)}
-        </p>
-      )}
-      {view.heldCents > 0 && (
-        <p data-payments-held style={{ fontSize: 14, margin: "4px 0 0", lineHeight: 1.5 }}>
-          {paymentsHeldSaid(money(view.heldCents))}
+          {stillOpen}
         </p>
       )}
 

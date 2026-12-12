@@ -74,23 +74,40 @@ describe("a payment is recorded once", () => {
   });
 });
 
-describe("a hole cleared after everybody has paid", () => {
-  it("asks for nothing back while the pot waits, and is square again when the hole is in", async () => {
+describe("what has been paid counts, whatever is still to be played", () => {
+  it("a hole cleared after everybody paid: the payments stand, the screen is told a game is open, and the hole makes it square", async () => {
     const { e, stageId } = await annWonIt();
     await prisma.settlement.createMany({
       data: (["Bea", "Cat", "Dot"] as const).map((w) => ({ eventId: e.eventId, fromPlayerId: e.id[w], toPlayerId: e.id.Ann, cents: 1000, recordedBy: "zz" })),
     });
-    expect((await moneyFor(e.eventId, e.email("Ann"))).transfers).toEqual([]);
+    expect(await moneyFor(e.eventId, e.email("Ann"))).toMatchObject({ netCents: 0, gamesWait: false, transfers: [] });
 
     const score = (strokes: (number | null)[]) =>
       prisma.scorecard.updateMany({ where: { stageId, playerId: e.id.Bea }, data: { strokes: JSON.stringify(strokes) } });
     await score([...LEVEL.slice(0, 17), null]);
-    const open = await moneyFor(e.eventId, e.email("Ann"));
-    expect(open.transfers).toEqual([]);
-    expect(open).toMatchObject({ netCents: 0, settledCents: 0, heldCents: 3000 });
-    expect(open.settlements).toHaveLength(3);
+    // Ann holds 30 of theirs and the pot is won by nobody yet.
+    expect(await moneyFor(e.eventId, e.email("Ann"))).toMatchObject({ netCents: -3000, settledCents: -3000, gamesWait: true });
 
     await score(LEVEL);
-    expect(await moneyFor(e.eventId, e.email("Ann"))).toMatchObject({ netCents: 0, heldCents: 0, transfers: [] });
+    expect(await moneyFor(e.eventId, e.email("Ann"))).toMatchObject({ netCents: 0, gamesWait: false, transfers: [] });
+  });
+
+  it("two dinners on a trip with Sunday's contest still to play: Ann owes Bea thirty", async () => {
+    const { e } = await annWonIt();
+    await prisma.skinsPot.deleteMany({ where: { eventId: e.eventId } });
+    const sunday = await e.stage();
+    await prisma.contest.create({ data: { eventId: e.eventId, stageId: sunday, kind: "closest-to-pin", name: "Nearest the pin", buyInCents: 1000, entrants: { create: WHO.map((w) => ({ playerId: e.id[w], confirmed: false })) } } });
+    const dinner = (by: "Ann" | "Bea") =>
+      prisma.expense.create({ data: { eventId: e.eventId, paidBy: e.id[by], description: "Dinner", amountCents: 12000, createdBy: "zz", shares: { create: WHO.map((w) => ({ playerId: e.id[w] })) } } });
+    await dinner("Ann");
+    await prisma.settlement.createMany({
+      data: (["Bea", "Cat", "Dot"] as const).map((w) => ({ eventId: e.eventId, fromPlayerId: e.id[w], toPlayerId: e.id.Ann, cents: 3000, recordedBy: "zz" })),
+    });
+    await dinner("Bea");
+    const view = await moneyFor(e.eventId, e.email("Ann"));
+    expect(view.netCents).toBe(-3000);
+    const short = (n: string) => n.split(" ").pop();
+    expect(view.transfers.map((t) => `${short(t.fromName)}>${short(t.toName)} ${t.cents}`).sort()).toEqual(["Ann>Bea 3000", "Cat>Bea 3000", "Dot>Bea 3000"]);
+    expect(view.waitingContests).toEqual([]);
   });
 });

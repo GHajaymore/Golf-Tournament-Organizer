@@ -332,7 +332,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "The settle-up shows once every side game is decided.",
       "Paid your stake in? The {organizer} pays the winners.",
       "Paid, and then a score is corrected? Give nothing back yet.",
-      "The settle-up waits until that game is final again.",
+      "The settle-up says when a game is not final yet.",
       "It reads Final once the committee closes the round.",
       "A closed round takes no more scores from players.",
       "A late tap shows Not sent. Tell the committee.",

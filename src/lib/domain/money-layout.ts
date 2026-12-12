@@ -146,16 +146,11 @@ export function contestLine(input: {
   return `${winnerCount === 1 ? "Leading" : `Leading, tied ${winnerCount} ways`}. It is final when ${close}${pot ? ", and the pot is paid then" : ""}.`;
 }
 
-/** What a settle-up is still waiting for, by name, or "" when nothing in it waits for a contest. */
-export function contestsStillToSettle(names: readonly string[]): string {
-  if (names.length === 0) return "";
+/** What a settle-up is still waiting for: its contests by name, or that a game of it is open, or "" when it is the last word. */
+export function stillToSettle(names: readonly string[], aGameWaits: boolean): string {
+  if (names.length === 0) return aGameWaits ? "A game with money in it is not final yet. What everybody owes can change until then." : "";
   const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
   return `Still to be decided: ${list}. What everybody owes can change until then.`;
-}
-
-/** Under the settle-up, while a payment for a game that is not final (a hole cleared after it was paid) is held (`paymentsThatCount`). */
-export function paymentsHeldSaid(amount: string): string {
-  return `${amount} already paid is waiting for a game that is not final yet. It stays on the record, and nobody is asked to give it back before then.`;
 }
 
 export function roundMoneyIsFinal(input: {

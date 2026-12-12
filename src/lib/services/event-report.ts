@@ -38,7 +38,7 @@ import { unrankedNote, type StandingRow } from "@/components/LeaderboardTable";
 import { leadFor, picturesFor, type LeadGroup, type ReportKind } from "./event-report-rich";
 import { casualStanding } from "./casual-round";
 import { contestStatesFor } from "./expenses";
-import { contestsStillToSettle } from "../domain/money-layout";
+import { stillToSettle } from "../domain/money-layout";
 import type { HeroGraphic, HoleStripGraphic } from "../domain/report-graphics";
 import type { MovementRound } from "../domain/report-movement";
 import { individualAllowanceFor, teamAllowanceShort } from "../round-allowance";
@@ -812,7 +812,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
     // A tie on the board that the committee's confirmed champion settled was a play-off.
     margin: lead[0]?.lines[1]?.how === "lost the play-off" ? "after a play-off" : margin,
     venue: event.course.trim(),
-    moneyPending: [money.pending ? "Side games settle when the last card is in." : "", contestsStillToSettle(money.waitingContests)].filter(Boolean).join(" "),
+    moneyPending: [money.pending ? "Side games settle when the last card is in." : "", stillToSettle(money.waitingContests, false)].filter(Boolean).join(" "),
     standing: money.standing,
     foot,
     // What the report calls finished: a knockout with its final played is (`over`).

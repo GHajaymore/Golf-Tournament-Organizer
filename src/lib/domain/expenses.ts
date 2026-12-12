@@ -271,35 +271,17 @@ export function combinedBalances(expenseNets: Net[], gameNets: Net[]): Net[] {
  * display — and in an expense ledger that is the bug that ends friendships.
  */
 /**
- * WHAT HAS BEEN PAID, WHILE A GAME IT MAY HAVE BEEN PAID FOR IS BEING SCORED AGAIN (H6 3, 12 Dec 2026).
- *
- * Skins settled and paid, and then a hole was cleared to be corrected. The pot is not final, so it asks for nothing; the
- * payments stayed, and the winner was told to hand them all back, one by one, with a button to record each. Nobody owes
- * anything back until the game is final again. So while one is still to be settled a payment counts only as far as it
- * pays something the ledger knows of, oldest first, and the rest is HELD: recorded, and waiting like the game it was for.
- * Each payment counts the same on both its sides, so the ledger still sums to nought.
+ * WHAT HAS ALREADY CHANGED HANDS, AND ALL OF IT. A payment counts in full whatever else is still to be played: held back
+ * while any later game was open, Friday's $30 for dinner dropped out of Saturday's settle-up and the app called somebody
+ * square who owed $30 (12 Dec 2026). What is still open is SAID over the list instead (`stillToSettle`).
  */
-export function paymentsThatCount(
-  owed: readonly Net[],
-  payments: ReadonlyArray<{ fromPlayerId: string; toPlayerId: string; cents: number }>,
-  /** A game with money in it can still change. When none can, every payment counts in full. */
-  aGameWaits: boolean,
-): { nets: Net[]; heldCents: number } {
-  const standing = new Map(owed.map((n) => [n.playerId, n.netCents]));
+export function paymentNets(payments: ReadonlyArray<{ fromPlayerId: string; toPlayerId: string; cents: number }>): Net[] {
   const counted = new Map<string, number>();
-  let heldCents = 0;
-  const move = (m: Map<string, number>, id: string, cents: number) => m.set(id, (m.get(id) ?? 0) + cents);
   for (const p of payments) {
-    const owes = Math.max(0, -(standing.get(p.fromPlayerId) ?? 0));
-    const due = Math.max(0, standing.get(p.toPlayerId) ?? 0);
-    const cents = aGameWaits ? Math.min(p.cents, owes, due) : p.cents;
-    heldCents += p.cents - cents;
-    for (const m of [standing, counted]) {
-      move(m, p.fromPlayerId, cents);
-      move(m, p.toPlayerId, -cents);
-    }
+    counted.set(p.fromPlayerId, (counted.get(p.fromPlayerId) ?? 0) + p.cents);
+    counted.set(p.toPlayerId, (counted.get(p.toPlayerId) ?? 0) - p.cents);
   }
-  return { nets: [...counted].map(([playerId, netCents]) => ({ playerId, netCents })), heldCents };
+  return [...counted].map(([playerId, netCents]) => ({ playerId, netCents }));
 }
 
 export interface PlayerPosition {

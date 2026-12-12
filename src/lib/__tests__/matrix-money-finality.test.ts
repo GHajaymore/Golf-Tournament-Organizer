@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  roundMoneyIsFinal, paysWhen, SIDE_GAME_PAYS, CARD_SIDE_GAMES, contestState, contestIsSettled, contestLine, contestsStillToSettle,
+  roundMoneyIsFinal, paysWhen, SIDE_GAME_PAYS, CARD_SIDE_GAMES, contestState, contestIsSettled, contestLine, stillToSettle,
   type ContestState,
 } from "../domain/money-layout";
 import { contestNets, potOf, type Contest } from "../domain/contests";
@@ -257,9 +257,10 @@ describe("a named contest: what its round closing, and its tournament completing
   });
 
   it("the settle-up names what it waits for, and says nothing when nothing waits", () => {
-    expect(contestsStillToSettle([])).toBe("");
-    expect(contestsStillToSettle(["Long drive"])).toBe("Still to be decided: Long drive. What everybody owes can change until then.");
-    expect(contestsStillToSettle(["Long drive", "Closest to the pin", "Poker"])).toBe(
+    expect(stillToSettle([], false)).toBe("");
+    expect(stillToSettle([], true)).toBe("A game with money in it is not final yet. What everybody owes can change until then.");
+    expect(stillToSettle(["Long drive"], true)).toBe("Still to be decided: Long drive. What everybody owes can change until then.");
+    expect(stillToSettle(["Long drive", "Closest to the pin", "Poker"], false)).toBe(
       "Still to be decided: Long drive, Closest to the pin and Poker. What everybody owes can change until then.",
     );
   });
