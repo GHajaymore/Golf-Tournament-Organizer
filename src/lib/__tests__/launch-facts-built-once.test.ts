@@ -74,7 +74,9 @@ describe("one builder of the launch facts", () => {
     expect(readSource("src/app/(app)/dashboard/page.tsx")).toMatch(/await tournamentStatusFor\(session\.eventId, state\.today\)/);
     expect(readSource("src/lib/domain/tournament-status.ts")).toMatch(/const todayLaunch = flow\?\.launch \?\? null;/);
     expect(readSource("src/lib/domain/tournament-status.ts")).toMatch(/:\s*\(todayLaunch\?\.refusal \?\? /);
-    expect(readSource("src/app/actions/tournament.ts")).toMatch(/const told = await tournamentStatusNow\(eventId\);\s*if \(!told\) return \{ ok: false, error: "This tournament could not be found\." \};\s*const refusal = told\.status\.refusals\.launch;/);
+    // Since S4 the action hands the press to the service, which reads the machine itself and refuses in the rule's answer.
+    expect(readSource("src/app/actions/tournament.ts")).toMatch(/const res = await publishToPlayersNow\(gate\.eventId, new Date\(\)\);\s*if \(!res\.ok\) return \{ ok: false, error: res\.error \};/);
+    expect(readSource("src/lib/services/publish-to-players.ts")).toMatch(/const told = await tournamentStatusNow\(eventId\);\s*if \(!told\) return \{ ok: false, error: "This tournament could not be found\." \};\s*const answer = publishToPlayers\(\{[^}]*launchRefusal: told\.status\.refusals\.launch[^}]*\}\);\s*if \(!answer\.ok\) return \{ ok: false, error: answer\.refusal \};/);
     expect(readSource("src/lib/services/tournament-status.ts")).toMatch(/return tournamentStatusFor\(eventId, await todayForEvent\(eventId\)\)/);
     // And the flow's verdict is the builder's, so the rail asks it too.
     expect(readSource("src/lib/domain/setup-flow.ts")).toMatch(/launchCheck\(/);

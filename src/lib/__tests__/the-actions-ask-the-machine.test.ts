@@ -55,7 +55,9 @@ describe("the actions ask the machine", () => {
 
   it("launch and a status move read the machine's refusals; closing a round reads its check", () => {
     const src = readSource("src/app/actions/tournament.ts");
-    expect(src).toMatch(/const refusal = told\.status\.refusals\.launch;\s*if \(refusal\) return \{ ok: false, error: refusal \};/);
+    // S4: the one door to live is `publishToPlayers`; its service puts the machine's refusal through the rule and returns it.
+    expect(src).toMatch(/const res = await publishToPlayersNow\(gate\.eventId, new Date\(\)\);\s*if \(!res\.ok\) return \{ ok: false, error: res\.error \};/);
+    expect(readSource("src/lib/services/publish-to-players.ts")).toMatch(/publishToPlayers\(\{[^}]*launchRefusal: told\.status\.refusals\.launch[^}]*\}\);\s*if \(!answer\.ok\) return \{ ok: false, error: answer\.refusal \};/);
     expect(src).toMatch(/const request = statusRequestOf\(told\.status, current\.status, status\);/);
     // The answer must be exactly `true` (#1553 security review): a crafted "false" is truthy and is not a yes.
     expect(src).toMatch(/if \(request\.asks && confirmUnplayed !== true\) return \{ ok: false, needsUnplayedConfirm: true, error: request\.asks \};/);

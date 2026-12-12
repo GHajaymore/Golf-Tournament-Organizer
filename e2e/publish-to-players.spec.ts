@@ -59,6 +59,9 @@ async function today(member: Page) {
   await expect(member.locator("main h1").first(), "Today did not open").toBeVisible({ timeout: 30_000 });
 }
 
+/** Today has drawn the round itself (its card is offered), so what is not on it can be asked. */
+const ROUND_DRAWN = /Start my card/;
+
 /** The player opens the card and taps a five on hole 1, a par 4. */
 async function tapFive(member: Page) {
   const res = await member.goto(`/me/card?bust=${Date.now()}`);
@@ -92,6 +95,7 @@ test("one press takes the tournament live and gives players their tee times; tak
 
     await test.step("before: the player has no tee time, and a score is not taken", async () => {
       await today(member);
+      await expect(member.locator("main"), "Today does not draw the round").toContainText(ROUND_DRAWN, { timeout: 30_000 });
       await expect(member.locator("main"), "a draft's saved sheet is on a player's phone").not.toContainText(TIME);
       // On a phone of its own, so what it keeps unsent cannot be what is stored afterwards.
       const early = await phone();
@@ -152,6 +156,7 @@ test("one press takes the tournament live and gives players their tee times; tak
       await back.click();
       await expect.poll(() => stored(f), { timeout: 20_000, message: "taking the sheet back changed the wrong thing" }).toEqual({ status: "live", sheetOut: false });
       await today(member);
+      await expect(member.locator("main"), "Today does not draw the round").toContainText(ROUND_DRAWN, { timeout: 30_000 });
       await expect(member.locator("main"), "the time is still on the player's phone").not.toContainText(TIME);
       await page.goto(`/dashboard?bust=${Date.now()}`);
       await expect(page.getByRole("link", { name: "Publish the tee times" }).first(), "Home does not offer the round's times again").toHaveAttribute("href", /^\/foursomes/, { timeout: 30_000 });

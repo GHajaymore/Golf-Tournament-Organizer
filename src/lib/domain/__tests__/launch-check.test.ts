@@ -121,10 +121,9 @@ describe("what launch only warns about", () => {
    * published" would send the secretary to a screen to do what the press does. The list still names a round with none.
    */
   it("says nothing about a saved sheet, published or not, and still names the round with none", () => {
-    for (const teeSheetPublished of [false, true]) {
-      expect(launchOf({ rounds: [medal({ teeSheetSaved: true, teeSheetPublished })] }).warnings).toEqual([]);
-    }
-    const r = launchOf({ rounds: [medal({ teeSheetSaved: true, teeSheetPublished: false }), medal({ label: "Round 2", teeSheetSaved: false })], playingRounds: 2 });
+    // Whether it is already out is no longer a fact this check is given (`SetupRound` has no such field), so it cannot warn of it.
+    expect(launchOf({ rounds: [medal({ teeSheetSaved: true })] }).warnings).toEqual([]);
+    const r = launchOf({ rounds: [medal({ teeSheetSaved: true }), medal({ label: "Round 2", teeSheetSaved: false })], playingRounds: 2 });
     expect(r.refusal).toBeNull();
     expect(r.warnings).toEqual([
       "Round 2 has no tee sheet saved, so nobody has a time to turn up for. Draw one on Tee times & draw — you can still do this after publishing.",

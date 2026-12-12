@@ -48,9 +48,8 @@ const listen = (f: () => void) => {
   };
 };
 
-export const drawOnScreen = () => draw;
 export function useDrawOnScreen(): DrawOnScreen | null {
-  return useSyncExternalStore(listen, drawOnScreen, () => null);
+  return useSyncExternalStore(listen, () => draw, () => null);
 }
 
 /** Say what the press did, on the screen it was pressed on. */
