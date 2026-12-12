@@ -56,7 +56,7 @@ export interface TeamCardRow {
    */
   shots?: number[];
   strokes: (number | null)[];
-  /** Per hole, this ball picked up — match play only. See `TeamScorecard.pickedUp`. */
+  /** Per hole, this ball picked up, where the round offers it. See `TeamScorecard.pickedUp`. */
   pickedUp?: boolean[];
 }
 
@@ -82,6 +82,8 @@ export interface TeamEntryRow {
    * when there are none, so a match in play does not read "No score yet".
    */
   matchLine?: string;
+  /** The holes the side has no score on because its balls were picked up (`noSideScoreWords`); "" or absent where none. */
+  noScore?: string;
 }
 
 /**
@@ -121,9 +123,10 @@ export function TeamEntryClient({
   /** The person holding the phone, for the mic's "me". See `HoleByHoleCard`. */
   meId?: string;
   /**
-   * Match play: a ball can be PICKED UP, and a side with every ball picked up
-   * has conceded the hole (Rule 3.2b(1)). Offered only here — a medal is holed
-   * out — so the "Picked up" control appears on no stroke card.
+   * A ball can be PICKED UP (`sideTakesPickUps`): in a match, where a side with
+   * every ball picked up has conceded the hole (Rule 3.2b), and on a stroke
+   * round where each partner plays their own ball, where it has no score. The
+   * control appears on no card that is the side's one ball in stroke play.
    */
   pickUp?: boolean;
   /** The course's number for the first hole on the round's card — 10 on a back nine. */
@@ -508,6 +511,11 @@ export function TeamEntryClient({
                 }
               : {})}
           />
+          {[...new Set(group.rows.map(({ team }) => team))].filter((t) => t.noScore).map((t) => (
+            <p key={t.teamId} style={{ fontSize: 13, margin: 0 }}>
+              <strong>{t.teamName}.</strong> {t.noScore}
+            </p>
+          ))}
           {casual ? (
             casualFoot
           ) : (
@@ -571,6 +579,8 @@ export function TeamEntryClient({
                   : "No score yet"}
             </span>
           </div>
+
+          {t.noScore && <p style={{ fontSize: 13, margin: 0 }}>{t.noScore}</p>}
 
           {t.cards.map((c) => {
             const key = keyFor(t.teamId, t.matchId, c.playerId);

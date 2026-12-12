@@ -10158,7 +10158,7 @@ describe("the group's cards offer a pick-up for every row on a Stableford round 
    * The marker keeping the foursome's cards is who records a partner's
    * pick-up (Rule 21.1b). One button above the pad, for whoever is lit.
    */
-  const group = async (offerPickUp: boolean) => {
+  const group = async (pointsTable: "standard" | "modified" | null) => {
     const { GroupScoring } = await import("@/components/GroupScoring");
     return render(
       <GroupScoring
@@ -10173,17 +10173,21 @@ describe("the group's cards offer a pick-up for every row on a Stableford round 
         mySync={new Array(18).fill("none")}
         partners={[{ id: "p2", name: "zz-Bea Partner", strokes: new Array(18).fill(null), revision: "" }]}
         holding={() => false}
-        offerPickUp={offerPickUp}
+        pointsTable={pointsTable}
       />,
     );
   };
 
   it("on a standard Stableford card", async () => {
-    expect(await group(true)).toMatch(/aria-label="zz-Ann Marker picked up on hole 1"/);
+    expect(await group("standard")).toMatch(/aria-label="zz-Ann Marker picked up on hole 1"/);
+  });
+
+  it("and on a Modified Stableford one (Golf Pro, 8 Dec 2026)", async () => {
+    expect(await group("modified")).toMatch(/aria-label="zz-Ann Marker picked up on hole 1"/);
   });
 
   it("and not on a medal card — the control", async () => {
-    expect(await group(false)).not.toContain("picked up");
+    expect(await group(null)).not.toContain("picked up");
   });
 });
 

@@ -5252,7 +5252,7 @@ describe("matrix: skins with a pick-up", () => {
   it("a Stableford pick-up is no score: it neither beats a worse score nor halves a skin", () => {
     // Par 4, playing handicap 0: net double bogey is 6. B picked up (6), A holed out in 7.
     const pars = [4];
-    const up = (s: number | null) => pickedUpHoles([s], pars, [1], 0, 1, [null])[0];
+    const up = (s: number | null) => pickedUpHoles([s], pars, [1], 0, 1, [null], "standard")[0];
     expect(up(6)).toBe(true);
     expect(up(7)).toBe(false);
     const asPlayed = (s: number | null) => (up(s) ? null : s);
@@ -5284,7 +5284,7 @@ describe("matrix: skins with a pick-up", () => {
     for (const b of ["H", "P", "-"] as const) {
       it(`two 6s and a 7 with A ${a} and B ${b}: the skin goes to ${byHand(a, b) ?? "nobody, it carries"}`, () => {
         const card = (playerId: string, figure: number, word: Word) => {
-          const picked = pickedUpHoles([figure], [4], [1], 0, 1, [SAID[word]])[0];
+          const picked = pickedUpHoles([figure], [4], [1], 0, 1, [SAID[word]], "standard")[0];
           return { playerId, strokes: [picked ? null : figure], courseHandicap: 0 };
         };
         const o = playSkins([card("A", 6, a), card("B", 6, b), card("C", 7, "H")], 1, { net: false, settled: true });

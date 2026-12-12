@@ -22,7 +22,7 @@ import { cardRefusal } from "@/lib/domain/scorecard-parse";
 import { prizeStructure, prizeStructureLines } from "@/lib/domain/prize-structures";
 import { looksLikeSkillPrize, onePrizeRefusal, onePrizeTickRefusal, type PrizeHolding } from "@/lib/domain/one-prize";
 import { EVENT_BUSY_REFUSAL, enteredCardCount, lockEventFirst, redrawRefusalFor, refusedIfBusy } from "@/lib/services/round-cards";
-import { oneCardPerSide, teamEntryChoices, type TeamEntryMode } from "@/lib/domain/team-entry";
+import { oneCardPerSide, sideTakesPickUps, teamEntryChoices, type TeamEntryMode } from "@/lib/domain/team-entry";
 import { prisma } from "@/lib/db";
 // No `createSession` or `destroySession` here on purpose: deleting a
 // tournament moves the active event and must never re-sign or drop the
@@ -4342,7 +4342,7 @@ export async function saveTeamScorecard(
   playerId: string,
   matchId: string,
   strokes: (number | null)[],
-  /** Per hole, this ball picked up — match play only. See `TeamScorecard.pickedUp`. */
+  /** Per hole, this ball picked up, where `sideTakesPickUps`. See `TeamScorecard.pickedUp`. */
   pickedUp?: boolean[],
 ): Promise<{ ok: boolean; error?: string }> {
   const { eventId, session, settings } = await requireScoreEntry();
@@ -4466,11 +4466,11 @@ export async function saveTeamScorecard(
     return { ok: false, error: strokeFault(strokes, cardHoles) };
   }
   /**
-   * PICKED UP, which only means something against an opponent: in match play a
-   * ball out of the hole concedes it once the side has none left (Rule
-   * 3.2b(1)). A medal has no such thing — every hole is holed out — so a
-   * pick-up on a stroke round is refused rather than stored and ignored.
-   * Validated as data, like the strokes: a `"use server"` export takes
+   * PICKED UP, where `sideTakesPickUps`: in a match, and in stroke play where
+   * each partner plays their own ball (Rule 23.2a, 12 Dec 2026: this refused a
+   * four-ball medal, so a partner out of the hole had to make a score up). A
+   * side on one ball holes it out, so there it is refused rather than stored
+   * and ignored. Validated as data, like the strokes: a `"use server"` export takes
    * whatever the caller posts.
    */
   let picks: boolean[] = [];
@@ -4478,8 +4478,8 @@ export async function saveTeamScorecard(
     if (!Array.isArray(pickedUp) || pickedUp.length !== cardHoles || pickedUp.some((p) => typeof p !== "boolean")) {
       return { ok: false, error: "Those picked-up holes aren't valid. Reload the card and try again." };
     }
-    if (pickedUp.some(Boolean) && !isHeadToHead(stage.type)) {
-      return { ok: false, error: "Picking up is for match play — in a medal every hole is holed out." };
+    if (pickedUp.some(Boolean) && !sideTakesPickUps(isHeadToHead(stage.type), oneCard)) {
+      return { ok: false, error: "This card is the side's one score, so there is no picking up on it. Enter a score on every hole." };
     }
     picks = pickedUp.some(Boolean) ? pickedUp : [];
   }

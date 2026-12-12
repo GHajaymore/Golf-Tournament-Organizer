@@ -25,8 +25,6 @@ const files = (dir: string): string[] =>
 /** A hole's score compared with the pick-up figure, either way round. */
 const COMPARED = /[=!]==?\s*(?:stablefordPickUp|netDoubleBogey)\(|(?:stablefordPickUp|netDoubleBogey)\((?:[^()]|\([^()]*\))*\)\s*[=!]==?/;
 
-/** The three card screens still compare for themselves; slice 2 moves them to the marks and empties this list. */
-const STILL_COMPARING = ["src/components/GroupScoring.tsx", "src/components/PlayCardStep.tsx", "src/components/PlayerCard.tsx"];
 
 /** Who touches the stored marks, and why. */
 const READS_MARKS: Record<string, string> = {
@@ -36,6 +34,13 @@ const READS_MARKS: Record<string, string> = {
   "src/lib/services/skins-pot.ts": "the skins pot",
   "src/lib/services/event-report-sections.ts": "the report's highlights",
   "src/lib/services/handicap-record.ts": "the club handicap record",
+  "src/lib/services/tournament.ts": "the board, through parseStrokeCards",
+  "src/lib/services/tournament-result.ts": "hands the column on with the strokes, to parseStrokeCards",
+  "src/lib/services/points-standings.ts": "the Modified Stableford round's board",
+  "src/lib/services/me.ts": "the player's own card",
+  "src/lib/services/group-cards.ts": "the partners' cards beside it",
+  "src/app/play/page.tsx": "the round code's card",
+  "src/app/(app)/entry/page.tsx": "the console's Score entry",
 };
 
 /** The text of a call's arguments: from the `(` at `open` to its matching `)`. */
@@ -78,7 +83,7 @@ describe("a pick-up is read from its mark", () => {
   });
 
   it("nobody else compares a hole with the pick-up figure", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
-    expect(files("src").filter((f) => COMPARED.test(readSource(f))).sort(), "ask pickUpsOf or pickedUpHoles").toEqual(STILL_COMPARING);
+    expect(files("src").filter((f) => COMPARED.test(readSource(f))).sort(), "ask cardPickUps or pickedUpHoles").toEqual([]);
   });
 
   it("the stored marks are read only in the files named, and only through storedPickUpMarks", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
@@ -86,7 +91,7 @@ describe("a pick-up is read from its mark", () => {
     expect(readers).toEqual(Object.keys(READS_MARKS).sort());
     for (const f of readers) {
       expect(readSource(f), `${f} reads the column for itself`).not.toMatch(/JSON\.parse\([^;\n]*pickUpMarks/);
-      if (f !== "src/lib/services/round-cards.ts") expect(readSource(f), f).toMatch(/\bstoredPickUpMarks\(/);
+      if (!READS_MARKS[f].startsWith("hands the column on")) expect(readSource(f), f).toMatch(/\bstoredPickUpMarks\(/);
     }
   });
 

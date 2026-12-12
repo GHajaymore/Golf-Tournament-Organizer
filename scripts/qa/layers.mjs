@@ -844,6 +844,7 @@ export const ARITHMETIC = [
   "src/lib/domain/stroke.ts",
   "src/lib/domain/card-points.ts",
   "src/lib/domain/pick-up-mark.ts", // was this hole picked up: decides a skin and a hole of the club handicap record (A063)
+  "src/lib/domain/phone-card.ts", // a hole's figure and its mark in one value, as every card screen holds and sends it
   "src/lib/services/handicaps.ts",
   "src/lib/services/round-handicap.ts",
   "src/lib/domain/money.ts",

@@ -44,10 +44,11 @@ import { standingRows } from "@/lib/services/tournament";
 import { usesStandardBoard } from "@/lib/formats";
 import type { VoiceContext } from "@/lib/domain/voice-query";
 import { courseModeOf, needsVenue } from "@/lib/domain/venue";
-import { resolveTeamEntry, teamEntryNote } from "@/lib/domain/team-entry";
+import { holesWithNoSideScore, noSideScoreWords, resolveTeamEntry, sideTakesPickUps, teamEntryNote } from "@/lib/domain/team-entry";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { handicapsForRound, teesForEvent, teeForPlay } from "@/lib/services/handicaps";
-import { firstHoleOf } from "@/lib/domain/hole-number";
+import { firstHoleOf, holeNumber } from "@/lib/domain/hole-number";
+import { weekBasis } from "@/lib/domain/week-basis";
 import { TEAM_SESSION, cupSessionsFor } from "@/lib/services/cup";
 import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
 import { CupSessionNav } from "@/components/CupSessionNav";
@@ -547,7 +548,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         return new Array(holeCount).fill(null);
       }
     };
-    /** The holes this card picked up on — match play's "X". */
+    /** The holes this card picked up on, its "X". */
     const picksOf = (teamId: string, matchId: string, playerId: string): boolean[] => {
       const row = cards.find((c) => c.teamId === teamId && c.matchId === matchId && c.playerId === playerId);
       try {
@@ -716,6 +717,18 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         netKnown: card.netKnown,
         played: card.played,
         matchLine: matchLineOf(matchId),
+        // Said to whoever keeps the side's card, never skipped in silence. Not in a match (the hole is conceded) and not
+        // on points (the hole is worth none).
+        noScore:
+          teamMatchPlay || sideOnly || weekBasis(activeStage.scoringBasis, activeStage.format) === "stableford"
+            ? ""
+            : noSideScoreWords(
+                holesWithNoSideScore(
+                  cardRows.filter((c) => !t.members.find((m) => m.playerId === c.playerId)?.withdrawn),
+                  holeCount,
+                  effectiveCountBest(activeStage.format, activeStage.countBest),
+                ).map((h) => holeNumber(h, firstHoleOf(teamCard))),
+              ),
       });
     };
 
@@ -774,9 +787,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
           note={teamEntryNote(activeStage.format, activeStage.scoreInput, activeStage.scoringBasis)}
           holes={holeCount}
           firstHole={firstHoleOf(teamCard)}
-          // Against an opponent, a side can pick up — and has conceded the
-          // hole when nobody on it is left in. Never on a team medal.
-          pickUp={teamMatchPlay && stageMatches.length > 0}
+          // Against an opponent, and on a stroke round where each partner plays their own ball. Never on one ball's medal card.
+          pickUp={sideTakesPickUps(teamMatchPlay, sideOnly) && (!teamMatchPlay || stageMatches.length > 0)}
           meId={casualRound ? (await hostPlayerId()) : undefined}
         />
     );
