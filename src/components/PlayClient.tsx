@@ -36,8 +36,8 @@ import type { ClaimFormState } from "@/app/actions/play";
  * can only do for an `import()` written inside the call). A pad drawn before its script stays
  * disabled, as it always has (`usePageIsLive`).
  */
-const CardStep = dynamic(() => untilItComes(() => import("./PlayCardStep").then((m) => m.PlayCardStep)));
-const MatchStep = dynamic(() => untilItComes(() => import("./PlayMatchStep").then((m) => m.PlayMatchStep)));
+const CardStep = dynamic(() => untilItComes(() => import("./PlayCardStep").then(({ PlayCardStep }) => PlayCardStep)));
+const MatchStep = dynamic(() => untilItComes(() => import("./PlayMatchStep").then(({ PlayMatchStep }) => PlayMatchStep)));
 
 /** The same files, as the code page asks for them ahead of the tap. */
 const FILES: Record<PlayFile, () => Promise<unknown>> = {
@@ -136,7 +136,10 @@ export function PlayClient(props: PlayProps) {
           trip down one bar of signal (see `claimName`). Everything below keeps
           state seeded from its first props (the card, the queue's key, whether
           it is signed), so a different screen must be a fresh one. */}
-      <Screen key={`${props.stage}:${props.stageId ?? ""}:${props.playerId ?? ""}`} {...props} />
+      {/* The page's one main landmark, drawn here so the page's own source can be seen to have it (`every-page-has-a-main`). */}
+      <main>
+        <Screen key={`${props.stage}:${props.stageId ?? ""}:${props.playerId ?? ""}`} {...props} />
+      </main>
     </>
   );
 }
