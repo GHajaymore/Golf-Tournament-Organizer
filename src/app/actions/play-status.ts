@@ -10,6 +10,8 @@ import { whoKeysForEntry } from "@/lib/domain/messaging";
 import { golfTermsForEvent } from "@/lib/services/organization";
 import { cleanSuspendNote, playScreenOf, resumedWords, suspendedWords } from "@/lib/domain/play-status";
 import { playStatusForScreen } from "@/lib/services/play-status-screen";
+import { markResumedDay } from "@/lib/services/score-day";
+import { roundsWithResultIn } from "@/lib/services/tournament-facts";
 
 /**
  * SUSPEND AND RESUME PLAY for the whole tournament (Rule 5.7).
@@ -126,6 +128,7 @@ export async function resumePlay(): Promise<{ ok: boolean; error?: string }> {
   if (!event.playSuspendedAt) return { ok: true };
   await prisma.event.update({ where: { id: eventId }, data: { playSuspendedAt: null, playSuspendedNote: "" } });
   await logAudit(eventId, "play-resumed", "Play resumed");
+  await markResumedDay(eventId, await roundsWithResultIn(eventId));
   await tellTheField(eventId, resumedWords(), event.name, false);
   revalidatePath("/", "layout");
   boardChanged(eventId);

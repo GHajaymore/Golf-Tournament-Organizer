@@ -65,6 +65,14 @@ export interface PlayDayInput {
 
 export type PlayPhase = "upcoming" | "live" | "between-rounds" | "play-over";
 
+/** The event's word for each, for everybody (`PHASE_WORDS` in event-next.ts says these same words). */
+export const PLAY_WORDS: Record<PlayPhase, string> = {
+  upcoming: "Upcoming",
+  live: "Live",
+  "between-rounds": "Between rounds",
+  "play-over": "Play over",
+};
+
 export interface PlayDay {
   phase: PlayPhase;
   /** "Round 2 is still open": the line under Play over while a round is not closed. "" otherwise. */

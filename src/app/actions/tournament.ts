@@ -100,6 +100,7 @@ import { reviewCards, isCardLocked, isPartnerCardSigned, filledHoles, LOCKED_CAR
 import { cleanHoleResults, cleanStartingCards, cleanStrokes, isStroke, strokeFault } from "@/lib/domain/score-payload";
 import { cardRevision, overwritesUnseenFromAll, unanchoredMatchSave, MATCH_CHANGED_ELSEWHERE, MAX_STARTING_CARDS, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
+import { markKnockoutScoreDay, markScoreDay } from "@/lib/services/score-day";
 import { marksAfterWrite, pickUpMarksColumn, storedPickUpMarks } from "@/lib/domain/pick-up-mark";
 import { writeScorecard, certifyCard, assertSignsCards, assertRoundOpen, roundClosedRefusal, storedCard, type SaveCardResult } from "@/lib/services/scorecard-write";
 import { flightLabel } from "@/lib/domain/flight-label";
@@ -3695,6 +3696,7 @@ export async function saveMatchHoles(
   });
   if (written.count === 0 && startedFrom !== undefined) return { ok: false, error: MATCH_CHANGED_ELSEWHERE };
   if (written.count === 0) throw new Error(SIGNED_OFF_MATCH_REFUSAL);
+  if (clean.some((h) => h !== null)) await markScoreDay(eventId, owner.stageId);
   await refresh();
   return { ok: true };
 }
@@ -3742,6 +3744,7 @@ export async function applyMatchResult(
     where: { id: matchId },
     data: { holes: JSON.stringify(holes), ...(await clearsConcession(matchId)), scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: session.name, enteredById: await authorPlayerId(eventId, session), attestedBy: "[]" },
   });
+  await markScoreDay(eventId, match.stageId);
   await refresh();
 }
 
@@ -4938,6 +4941,8 @@ async function recordBracketWinner(eventId: string, key: string, winnerId: strin
   } else {
     await prisma.bracketWinner.create({ data: { eventId, key, winnerId, ...margin } });
   }
+  // A tie decided today is a day of play (`playDayOf`): the knockout reads Live on it, and Between rounds on the days between.
+  await markKnockoutScoreDay(eventId);
 }
 
 export async function setBracketResult(key: string, result: string): Promise<{ ok: boolean; error?: string }> {
@@ -8024,6 +8029,8 @@ export async function importScores(
   // row: freezing is a fact about the round, and the first row already decided
   // it.
   if (returned) await freezeRoundHandicaps(eventId, stageId);
+  // Results from a file are scores that went on today, whichever shape the file was in.
+  if (returned || (written > 0 && (shape === "hole-results" || shape === "match-results"))) await markScoreDay(eventId, stageId);
 
   await refresh();
   return { ok: written > 0, written, problems: problems.length ? problems : undefined };

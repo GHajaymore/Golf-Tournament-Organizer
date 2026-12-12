@@ -215,7 +215,7 @@ export interface QualValues {
 
 function StageCard(props: RoundCardProps & { onTheDayHere: boolean }) {
   const ctx = useRoundCtx(props);
-  const { stage, isFirst, standing, allStages, confirmedCount, chainWarnings, expanded, onToggle, sharedWithAll, asPanel, facts, roundStep, playingCount, locale, launched, underWay, thisRound, basis, format, customizeOpen, setCustomizeOpen, saveStatus, notGenerated, roundRaisesTies, customizeParts, intoNext, summaryLine, sameAsAllLine, roundColor, roundText, playByOnFace } = ctx;
+  const { stage, isFirst, standing, playChip, allStages, confirmedCount, chainWarnings, expanded, onToggle, sharedWithAll, asPanel, facts, roundStep, playingCount, locale, launched, underWay, thisRound, basis, format, customizeOpen, setCustomizeOpen, saveStatus, notGenerated, roundRaisesTies, customizeParts, intoNext, summaryLine, sameAsAllLine, roundColor, roundText, playByOnFace } = ctx;
   
   
 
@@ -470,7 +470,7 @@ function StageCard(props: RoundCardProps & { onTheDayHere: boolean }) {
                 Round 2 "Active" (2026-10-16). */}
             {!asPanel && underWay && !notGenerated && (
               <span className="tag tag-neutral">
-                {standing === "active" ? "In play" : standing === "played" ? "Played" : "Upcoming"}
+                {playChip ?? (standing === "active" ? "In play" : standing === "played" ? "Played" : "Upcoming")}
               </span>
             )}
             {!asPanel && notGenerated && (
@@ -847,6 +847,7 @@ export function StagesClient({
   linkedRound = null,
   roundFacts = null,
   courseDay = null,
+  playChips = null,
   strokesBand = [],
   onTheDayHere = true,
   standingsOver,
@@ -872,6 +873,8 @@ export function StagesClient({
    * state machine on the server (`courseDayOf`, PR 5c / J16). Timeline only; never worked out here.
    */
   courseDay?: CourseDay | null;
+  /** Each round's chip once play has begun, by id, from the state machine (`roundPlayStep`). */
+  playChips?: Record<string, string> | null;
   /** A round named in the address (`?round=<id>`): opened on arrival, if it is one of these. */
   linkedRound?: string | null;
   /**
@@ -1045,6 +1048,7 @@ export function StagesClient({
             expanded={openRound === s.id}
             onToggle={() => setOpenRound((cur) => (cur === s.id ? null : s.id))}
             isFirst={i === 0}
+            playChip={playChips?.[s.id] ?? null}
             standing={roundStanding({
               isActive: activeStageId === s.id,
               index: i,

@@ -42,6 +42,8 @@ import { needsStrokesFact } from "../domain/committee-figure";
 import { needsStrokesFor, type NeedsStrokesRound } from "./committee-figure";
 import { loadEventState, settingsOf } from "./tournament";
 import { cupBoard } from "./cup";
+import { clubToday } from "../domain/club-clock";
+import { lastScoredAt } from "./score-day";
 
 /**
  * THE ONE READER of a tournament's state-machine facts (proposal 3 Nov, 2a).
@@ -303,7 +305,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
   const found = events.map((e) => e.id);
   const inEvents = { eventId: { in: found } };
 
-  const [stageRows, confirmedRows, groupRows, venueRows, orgs, sideRows, unsidedRows, unplacedRows, cardRows, teamCardRows, matchRows, matchCardRows, winnerRows, missing] =
+  const [stageRows, confirmedRows, groupRows, venueRows, orgs, sideRows, unsidedRows, unplacedRows, cardRows, teamCardRows, matchRows, matchCardRows, winnerRows, scoredAt, missing] =
     await Promise.all([
       /**
        * THE ROUNDS THEMSELVES, not a count of them — two steps ask a question of
@@ -342,7 +344,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
       // The club's money answer, which the tournament inherits unless it says otherwise.
       prisma.organization.findMany({
         where: { id: { in: [...new Set(events.map((e) => e.organizationId))] } },
-        select: { id: true, moneyMode: true },
+        select: { id: true, moneyMode: true, timeZone: true },
       }),
       prisma.team.groupBy({ by: ["eventId"], where: inEvents, _count: true }),
       prisma.player.groupBy({ by: ["eventId"], where: { ...inEvents, status: "confirmed", teamMemberships: { none: {} } }, _count: true }),
@@ -356,6 +358,8 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
       }),
       prisma.matchScorecard.findMany({ where: inEvents, select: { eventId: true, matchId: true, slot: true, strokes: true } }),
       prisma.bracketWinner.groupBy({ by: ["eventId"], where: inEvents, _count: true }),
+      // The last time a score went onto a card of each round: whether golf is being played today (`playDayOf`).
+      lastScoredAt(found),
       // The launch gate's card fact, from the same reader the launch action refuses on.
       // Not asked for the step alone (`tournamentStepsFor`): a missing card holds launch, it never moves a step.
       opts.setupChecks
@@ -431,6 +435,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
   const unplacedIn = counts(unplacedRows);
   const winnersIn = counts(winnerRows);
   const orgMoney = new Map(orgs.map((o) => [o.id, o.moneyMode]));
+  const zoneOf = new Map(orgs.map((o) => [o.id, o.timeZone]));
 
   for (const event of events) {
     const id = event.id;
@@ -459,6 +464,8 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
         scorable: roundShapeMismatch(s.type, s.format) === null,
         scheduled: roundIsScheduled(s.playedOn, roundDueDay(s)),
         playedOn: s.playedOn ?? "",
+        scoredOn: scoredAt.has(s.id) ? clubToday(zoneOf.get(event.organizationId), scoredAt.get(s.id)) : "",
+        playBy: roundDueDay(s),
         drawsPairings: generatesPairings(s.type),
         cutFed: s.cutEnabled,
         matches: own.length,

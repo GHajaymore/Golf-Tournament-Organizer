@@ -227,9 +227,18 @@ describe("a round's chip is the round's own step (D8), never its date against to
   });
 
   it("a round with a result is In play, and the spine rings it", () => {
-    const d = day(launched(facts({ rounds: [round({ id: "r1", position: 0, hasResult: true }), round({ id: "r2", position: 1 })] })));
+    const today = facts().today;
+    const d = day(launched(facts({ rounds: [round({ id: "r1", position: 0, hasResult: true, playedOn: today }), round({ id: "r2", position: 1 })] })));
     expect(d.rounds.r1).toEqual({ chip: "In play", tone: "accent", standing: "active" });
     expect(d.rounds.r2.chip).toBe("Upcoming");
+  });
+
+  it("a round nobody closed is In play on its day and Not closed yet the day after (N-NOTCLOSED)", () => {
+    const at = (today: string) => day(launched(facts({ today, startOn: "2026-11-02", endOn: "2026-11-02", rounds: [round({ id: "r1", position: 0, hasResult: true })] }))).rounds.r1.chip;
+    expect(at("2026-11-02")).toBe("In play");
+    expect(at("2026-11-03")).toBe("Not closed yet");
+    const empty = day(launched(facts({ startOn: "2026-11-02", endOn: "2026-11-02" }))).rounds.r1.chip;
+    expect(empty, "its day went by with nothing in").toBe("No scores yet");
   });
 
   it("play over with a round never played: that round is Not played — never No date or Upcoming (PM, PR 5c review)", () => {
@@ -253,7 +262,7 @@ describe("a round's chip is the round's own step (D8), never its date against to
   });
 
   it("results in before launch: the chip says so, the round is in play, and Launch is still the lead", () => {
-    const f = facts({ rounds: [round({ id: "r1", position: 0, hasResult: true })] });
+    const f = facts({ rounds: [round({ id: "r1", position: 0, hasResult: true, scoredOn: facts().today })] });
     const d = day(f);
     expect(d.step.chip).toBe("Setting up · results in");
     expect(d.rounds.r1.chip).toBe("In play");

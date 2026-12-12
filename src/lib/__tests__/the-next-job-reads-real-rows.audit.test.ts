@@ -157,8 +157,9 @@ describe("a launched event with a saved tee sheet, by whose day is set", () => {
 
   it("no day anywhere: no sheet is asked for, as before", async () => {
     const n = await jobOf("no-day");
-    expect(n.phase).toBe("live");
-    expect(n.job.key).toBe("cards");
+    // Nobody said when, and nothing is in: not Live (N-LIVE, 11 Dec 2026). The way in to scoring stays open.
+    expect(n.phase).toBe("upcoming");
+    expect(n.job).toMatchObject({ key: "cards", action: "Open score entry" });
   });
 
   it("What's next files that line under the event's day, not under today", async () => {

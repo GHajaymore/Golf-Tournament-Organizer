@@ -5,6 +5,8 @@ import { writeWhatChanged, cardConflictWords } from "@/lib/domain/card-write";
 import { storedCard } from "@/lib/services/scorecard-write";
 import { freezeRoundHandicaps } from "@/lib/services/round-handicap";
 import { isReturnedCard } from "@/lib/domain/round-handicap";
+import { cardOfRow, savesAHole, type Card } from "@/lib/services/side-in-round";
+import { markScoreDay, scoreDayMarked } from "@/lib/services/score-day";
 
 /**
  * Writing one side's card in a net match (`MatchScorecard`) — the console's
@@ -39,6 +41,9 @@ export async function writeMatchSideCard(input: {
   const { eventId, stageId, matchId, slot, strokes, readCard, holes, firstHole = 1 } = input;
   const key = { matchId_slot: { matchId, slot } };
   let wrote: SideCardWrite;
+  // What the row held, asked only until the round's day is marked (`markScoreDay`): a card merely sent again is not a day of play.
+  const unmarked = !scoreDayMarked(stageId);
+  const held: Card | null = unmarked ? cardOfRow(await prisma.matchScorecard.findUnique({ where: key, select: { strokes: true } })) : null;
   if (readCard === undefined) {
     const row = await prisma.matchScorecard.upsert({
       where: key,
@@ -87,5 +92,6 @@ export async function writeMatchSideCard(input: {
   // Net match play prices this card off a handicap too, so the same round is
   // frozen by the same rule as a stroke round.
   if (wrote.ok && isReturnedCard(wrote.stored)) await freezeRoundHandicaps(eventId, stageId);
+  if (wrote.ok && unmarked && savesAHole(held, wrote.stored)) await markScoreDay(eventId, stageId);
   return wrote;
 }

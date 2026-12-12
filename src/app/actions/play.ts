@@ -25,6 +25,7 @@ import { matchIsOver } from "@/lib/domain/match";
 import { marginRefusal, marginToHoles } from "@/lib/domain";
 import { writeScorecard, certifyCard, assertRoundOpen, storedCard } from "@/lib/services/scorecard-write";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
+import { markScoreDay } from "@/lib/services/score-day";
 import { writeWhatChanged, cardConflictWords } from "@/lib/domain/card-write";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { logAudit } from "@/lib/services/action-shared";
@@ -369,6 +370,7 @@ export async function savePlayMatchHoles(
       attestedBy: "[]",
     },
   });
+  if (clean.some((h) => h !== null) && JSON.stringify(clean) !== match.holes) await markScoreDay(session.eventId, match.stageId);
   await logAudit(session.eventId, "score", "Entered via round code", { matchId, actor: session.playerName });
 
   // The standings just moved, so the crowd watching the public board should
@@ -486,6 +488,7 @@ export async function savePlayMatchResult(
       attestedBy: "[]",
     },
   });
+  await markScoreDay(session.eventId, match.stageId);
   await logAudit(session.eventId, "score", `Result entered via round code: ${winner === "H" ? "halved" : margin || "1 UP"}`, { matchId, actor: session.playerName });
   boardChanged(session.eventId);
   revalidatePath("/", "layout");

@@ -291,6 +291,14 @@ const db = vi.hoisted(() => {
   return { log, state, tx, prisma };
 });
 vi.mock("@/lib/db", () => ({ prisma: db.prisma }));
+/** The round's day (`score-day.ts`): already marked today, unless a test says otherwise. */
+const day = vi.hoisted(() => ({ marked: true }));
+vi.mock("@/lib/services/score-day", () => ({
+  scoreDayMarked: () => day.marked,
+  markScoreDay: async (_eventId: string, stageId: string) => {
+    if (!day.marked) db.log.push(`mark the day of ${stageId}`);
+  },
+}));
 
 const { scoreWrite, sidesThisCardBegins, sidesOfThisCard, sidesThereAtFreeze, sideStartsAgain, savesAHole, SCORE_WRITE_TRANSACTION } = await import(
   "@/lib/services/side-in-round"
@@ -326,7 +334,7 @@ beforeEach(() => {
 });
 
 describe("the writer's rule", () => {
-  it("every other format pays nothing: the write on the shared client, no transaction, no extra query", async () => {
+  it("every other format pays nothing once the round's day is marked: the write on the shared client, no transaction, no extra query", async () => {
     for (const format of ["Stroke Play", "Four-Ball", "Scramble", "Match Play"]) {
       db.log.length = 0;
       const before = vi.fn(NO_CARD);
@@ -334,6 +342,28 @@ describe("the writer's rule", () => {
       expect(db.log, format).toEqual(["write (shared client)"]);
       // What the row held is asked only in Best Ball: not even that read is paid here.
       expect(before, format).not.toHaveBeenCalled();
+    }
+  });
+
+  it("the round's first hole of the day marks the day, once, after the write; a card sent again, or cleared, marks nothing (N-NOTCLOSED)", async () => {
+    day.marked = false;
+    try {
+      const save = async (format: string, card: (number | null)[], before: () => Promise<(number | null)[] | null>, landed = true) => {
+        db.log.length = 0;
+        await scoreWrite("zz-event", { id: ROUND, format }, { teamId: null, playerIds: ["a1"], card, before }, writing(landed));
+        return db.log.filter((l) => l.startsWith("mark") || l === "COMMIT" || l.startsWith("write"));
+      };
+      const mark = `mark the day of ${ROUND}`;
+      expect(await save("Stroke Play", ONE_HOLE, NO_CARD)).toEqual(["write (shared client)", mark]);
+      // Best Ball: after the transaction has committed, never inside it.
+      expect(await save("Best Ball", ONE_HOLE, NO_CARD)).toEqual(["write (in the transaction)", "COMMIT", mark]);
+      for (const format of ["Stroke Play", "Best Ball"]) {
+        expect(await save(format, [5, 4, null], held([5, 4, null])), `${format}, sent again`).not.toContain(mark);
+        expect(await save(format, [null, null, null], held([5, 4, null])), `${format}, cleared`).not.toContain(mark);
+        expect(await save(format, ONE_HOLE, NO_CARD, false), `${format}, refused`).not.toContain(mark);
+      }
+    } finally {
+      day.marked = true;
     }
   });
 

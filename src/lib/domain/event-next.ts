@@ -27,7 +27,7 @@ import { GUEST_WORDS } from "./guest-entry";
 import { LAUNCH_WORDS } from "./launch-words";
 import { setRoundDayAction } from "./set-day-words";
 import type { ClubJobKey, TournamentJobFacts } from "./needs-you-now";
-import type { PlayPhase } from "./play-day";
+import { PLAY_WORDS, type PlayPhase } from "./play-day";
 import type { Family, Lock, LockScope, RoundNeed, TournamentStatus, WayOut } from "./tournament-status";
 
 /* ------------------------------------------------------------------ words */
@@ -55,10 +55,7 @@ export type EventPhase =
 export const PHASE_WORDS: Record<EventPhase, string> = {
   "setting-up": "Setting up",
   ready: LAUNCH_WORDS.phase,
-  upcoming: "Upcoming",
-  live: "Live",
-  "between-rounds": "Between rounds",
-  "play-over": "Play over",
+  ...PLAY_WORDS,
   "results-final": "Results final",
   complete: "Complete",
 };

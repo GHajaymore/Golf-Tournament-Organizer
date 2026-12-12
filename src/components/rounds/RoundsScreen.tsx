@@ -115,6 +115,7 @@ export function RoundsScreen(p: RoundsScreenProps) {
                     const card: RoundCardProps = {
                       stage: s,
                       isFirst: i === 0,
+                      playChip: p.playChips?.[s.id] ?? null,
                       standing: roundStanding({ isActive: activeStageId === s.id, index: i, activeIndex, hasResult: roundsWithResults.includes(s.id) }),
                       nextStage: nextPlayingStage(stages, s.position),
                       allStages: stages,

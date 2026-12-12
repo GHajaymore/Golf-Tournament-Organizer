@@ -1,0 +1,149 @@
+import "dotenv/config";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { PrismaClient } from "@prisma/client";
+import { clubToday } from "@/lib/domain/club-clock";
+import { addDays } from "@/lib/domain/round-dates";
+
+/**
+ * A ROUND NOBODY CLOSED, ON REAL ROWS (N-NOTCLOSED; the Golf Product Lead, 11 Dec 2026). The day is told; the score is saved through the
+ * one writer of a card, and the day it went on is read back in the CLUB's zone, by the machine (`tournamentStepsFor`) and by What's next
+ * (`eventNextForMany`), which must say one thing.
+ *
+ * Throwaway clubs and events marked `zz-not-closed`, invented names, `@example.invalid`, removed before and after.
+ *
+ *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-round-nobody-closed-is-not-live.audit.test.ts
+ */
+
+vi.mock("@/lib/auth", () => ({ getSession: async () => null }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (f: unknown) => f }));
+
+const { eventNextForMany } = await import("@/lib/services/event-next");
+const { tournamentStepsFor } = await import("@/lib/services/tournament-facts");
+const { scoreWrite, cardOfRow } = await import("@/lib/services/side-in-round");
+const { SCORE_DAY_ACTION, lastScoredAt } = await import("@/lib/services/score-day");
+const { recentChanges } = await import("@/lib/services/recent-changes");
+
+const prisma = new PrismaClient();
+const TAG = "zz-not-closed";
+/** Two clubs whose calendars are never the same day as each other for long: the day asked about is each club's own. */
+const AUCKLAND = "Pacific/Auckland";
+const HONOLULU = "Pacific/Honolulu";
+
+async function clean() {
+  await prisma.event.deleteMany({ where: { name: { startsWith: TAG } } });
+  await prisma.organization.deleteMany({ where: { name: { startsWith: TAG } } });
+}
+
+const CARD = [4, 5, 3, 4, 4, 5, 3, 4, 4, 4, 5, 3, 4, 4, 5, 3, 4, 4];
+
+/** A launched medal of one round or two, Round 1 played on `played` with a full card from each of two players and not closed. */
+async function medal(orgId: string, name: string, played: string, next: string | null) {
+  const event = await prisma.event.create({
+    data: {
+      name: `${TAG} ${name}`, organizationId: orgId, dates: "", startOn: played, endOn: next ?? played, course: "Invented Links", city: "", address: "",
+      regDeadline: "", shareToken: `${TAG}-${name}`, status: "live",
+    },
+    select: { id: true },
+  });
+  const players: string[] = [];
+  for (const n of [1, 2]) {
+    const p = await prisma.player.create({
+      data: { eventId: event.id, name: `Invented Player ${n}`, email: `${TAG}-${name}-${n}@example.invalid`, seed: n, status: "confirmed", handicap: 10 },
+      select: { id: true },
+    });
+    players.push(p.id);
+  }
+  const days = next ? [played, next] : [played];
+  const rounds: string[] = [];
+  for (const [position, playedOn] of days.entries()) {
+    const s = await prisma.stage.create({
+      data: { eventId: event.id, position, type: "Stroke Play Round", format: "Stroke Play", holes: 18, playedOn },
+      select: { id: true },
+    });
+    rounds.push(s.id);
+  }
+  // Written straight to the table, as rows from before the day was ever marked: their round reads by its set day alone.
+  for (const playerId of players) {
+    await prisma.scorecard.create({ data: { eventId: event.id, stageId: rounds[0], playerId, strokes: JSON.stringify(CARD), status: "approved" } });
+  }
+  return { id: event.id, players, rounds };
+}
+
+/** One hole changed on a player's card, through the one wrap of every card write. */
+async function saveHole(e: { id: string; players: string[]; rounds: string[] }, card: number[]) {
+  const key = { stageId_playerId: { stageId: e.rounds[0], playerId: e.players[0] } };
+  await scoreWrite(
+    e.id,
+    { id: e.rounds[0], format: "Stroke Play" },
+    { teamId: null, playerIds: [e.players[0]], card, before: async (db) => cardOfRow(await db.scorecard.findUnique({ where: key, select: { strokes: true } })) },
+    async (db) => ({ landed: true, result: await db.scorecard.update({ where: key, data: { strokes: JSON.stringify(card) } }) }),
+  );
+}
+
+const said = async (eventId: string, today: string) => {
+  const step = (await tournamentStepsFor(new Map([[eventId, today]]))).get(eventId)!;
+  const next = (await eventNextForMany([eventId], today)).get(eventId)!;
+  expect(step.play, "the list's batch and What's next disagree").toBe(next.phase);
+  return { phase: next.phase, detail: step.chipDetail, job: next.job.action, text: next.job.text, suspend: next.playStopOffered };
+};
+
+const marks = (eventId: string) => prisma.auditLog.count({ where: { eventId, action: SCORE_DAY_ACTION } });
+
+let nz = "";
+let hi = "";
+
+beforeAll(async () => {
+  await clean();
+  nz = (await prisma.organization.create({ data: { name: `${TAG} Auckland club`, kind: "club", timeZone: AUCKLAND }, select: { id: true } })).id;
+  hi = (await prisma.organization.create({ data: { name: `${TAG} Honolulu club`, kind: "club", timeZone: HONOLULU }, select: { id: true } })).id;
+}, 60_000);
+
+afterAll(async () => {
+  try {
+    await clean();
+  } finally {
+    await prisma.$disconnect();
+  }
+});
+
+describe("the day after a round nobody closed", () => {
+  it("two rounds: Live on the day, Between rounds the next, and the one job is Close Round 1", async () => {
+    const e = await medal(nz, "two", "2026-12-12", "2026-12-19");
+    expect(await said(e.id, "2026-12-11")).toMatchObject({ phase: "upcoming", suspend: false });
+    expect(await said(e.id, "2026-12-12")).toMatchObject({ phase: "live", suspend: true });
+    expect(await said(e.id, "2026-12-13")).toMatchObject({ phase: "between-rounds", detail: "", job: "Close Round 1", suspend: false });
+  });
+
+  it("one round: Play over, the line names the round, and the job closes it", async () => {
+    const e = await medal(nz, "one", "2026-12-12", null);
+    expect(await said(e.id, "2026-12-13")).toEqual({ phase: "play-over", detail: "Round 1 is still open", job: "Close Round 1", text: "Round 1 · all 2 cards in", suspend: false });
+  });
+});
+
+describe("a score that goes on later is a day of play, in the club's own day", () => {
+  it("marks the day once, and only for a hole that was saved", async () => {
+    const today = clubToday(AUCKLAND);
+    const e = await medal(nz, "typed", addDays(today, -3), null);
+    expect((await said(e.id, today)).phase).toBe("play-over");
+    // The same card sent again saves no hole: nobody played, and nobody typed a score.
+    await saveHole(e, CARD);
+    expect(await marks(e.id)).toBe(0);
+    await saveHole(e, [6, ...CARD.slice(1)]);
+    await saveHole(e, [7, ...CARD.slice(1)]);
+    expect(await marks(e.id), "one line for the day, however many holes").toBe(1);
+    expect((await said(e.id, today)).phase).toBe("live");
+    expect((await said(e.id, addDays(today, 1))).phase, "and not the day after").toBe("play-over");
+    // The app's own note is not a change anybody made.
+    expect(await recentChanges(e.id)).toEqual([]);
+  });
+
+  it("the same instant is a different day at each club, and each is told its own", async () => {
+    const at = { nz: clubToday(AUCKLAND), hi: clubToday(HONOLULU) };
+    expect(at.nz, "Auckland is always a day ahead of Honolulu, or two").not.toBe(at.hi);
+    const e = await medal(hi, "honolulu", addDays(at.hi, -3), null);
+    await saveHole(e, [6, ...CARD.slice(1)]);
+    expect((await lastScoredAt([e.id])).get(e.rounds[0])).toBeInstanceOf(Date);
+    expect((await said(e.id, at.hi)).phase).toBe("live");
+    expect((await said(e.id, at.nz)).phase, "Auckland's today is not a day this club played").toBe("play-over");
+  });
+});

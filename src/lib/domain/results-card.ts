@@ -152,6 +152,8 @@ export interface BoardForCard {
   official?: boolean;
   /** Every card expected is complete. */
   allIn?: boolean;
+  /** The event's one phase (`LiveBoardView.phase`): "Live" is said only on a day of play. Null or absent where there is no event answer. */
+  phase?: EventPhase | null;
   /** See `rowsForBoardKind`: where the result is, when it is not rows. */
   note?: string;
 }
@@ -415,7 +417,8 @@ export function resultsCard(
   const shared = (rank: number) => ranked.filter((r) => r.rank === rank).length > 1;
   // "Live" only while somebody is still out there. A finished tournament
   // labelled live is the kind of small lie that makes the rest look unsafe.
-  const live = !board.official && !board.allIn && board.rows.some((r) => {
+  // …and only on a day of play (`board.phase`, the event's one phase): a card left part filled on a round nobody closed is not being played.
+  const live = !board.official && !board.allIn && (board.phase == null || board.phase === "live") && board.rows.some((r) => {
     if (offTheCourse(r)) return false;
     const t = cardThru(r);
     return t !== "" && t !== "F";

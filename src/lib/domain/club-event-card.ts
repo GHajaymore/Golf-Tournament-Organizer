@@ -1,4 +1,6 @@
 import { parseDeadlineIso } from "../deadline";
+import { PLAY_WORDS, type PlayPhase } from "./play-day";
+import type { TournamentStep } from "./tournament-step";
 
 /**
  * How one tournament reads on a member's list of their club's tournaments.
@@ -51,8 +53,11 @@ export const BAND_LABEL: Record<EventBand, string> = {
  *                      shades of the same answer is detail without a decision
  *                      attached.
  */
-export function bandLabelFor(band: EventBand, regState: string): string {
+export function bandLabelFor(band: EventBand, regState: string, play: PlayPhase | null): string {
   if (band !== "closed") return BAND_LABEL[band];
+  // Launched, begun and not played today: the card says where it is. "Entries closed" is what it said before its first day.
+  if (play === "between-rounds") return PLAY_WORDS[play];
+  if (play === "play-over") return "Play complete";
   return regState === "full" ? "Full" : "Entries closed";
 }
 
@@ -85,11 +90,14 @@ export function eventBand(i: {
   entered: boolean;
   /** On the list, waiting for the organizer. Not entered, and not nothing. */
   waiting?: boolean;
+  /** Whether golf is being played today, for an event launched and not over (`playOfRow`); null for any other. */
+  play: PlayPhase | null;
 }): EventBand {
   if (i.eventStatus === "completed") return "finished";
   if (i.entered) return "entered";
   if (i.waiting) return "waiting";
-  if (i.eventStatus === "live") return "live";
+  // "On now" is a day of play, never merely launched (the Golf Product Lead, 11 Dec 2026).
+  if (i.play === "live") return "live";
   if (i.canEnter) return "open";
   if (i.regState === "not-open-yet") return "soon";
   return "closed";
@@ -137,10 +145,14 @@ export function byBand<T extends { band: EventBand; when?: string }>(rows: reado
  * The band answers "what is this to me"; this answers "when is it", which is a
  * fact about the tournament and the same for everybody.
  */
-export function whenOf(eventStatus: string): "upcoming" | "now" | "finished" {
-  if (eventStatus === "completed") return "finished";
-  if (eventStatus === "live") return "now";
-  return "upcoming";
+export function whenOf(eventStatus: string, play: PlayPhase | null): "upcoming" | "now" | "finished" {
+  if (eventStatus === "completed" || play === "play-over") return "finished";
+  return play === "live" ? "now" : "upcoming";
+}
+
+/** The play answer a card reads from the machine's step: null unless the event is launched (or being played before launch) and not over. */
+export function playOfRow(step: Pick<TournamentStep, "journey" | "play"> | null | undefined): PlayPhase | null {
+  return step?.journey === "play" ? step.play : null;
 }
 
 /** Whole days from `fromIso` to `toIso`, both yyyy-mm-dd. */

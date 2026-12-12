@@ -76,6 +76,8 @@ export interface RoundCardProps {
    * organizer resolves by trusting the wrong one.
    */
   standing: "played" | "active" | "upcoming";
+  /** The round's chip once play has begun, as the state machine says it (`roundPlayStep`): "In play" only on a day of play. Null where it was not asked. */
+  playChip: string | null;
   nextStage: StageView | undefined;
   /**
    * Every stage in the tournament, so a round can be numbered the way the rest
@@ -119,6 +121,7 @@ export function useRoundCtx(props: RoundCardProps) {
   stage,
   isFirst,
   standing,
+  playChip,
   nextStage,
   allStages,
   rrMatchesPerPlayer,
@@ -695,6 +698,7 @@ export function useRoundCtx(props: RoundCardProps) {
     stage,
     isFirst,
     standing,
+    playChip,
     nextStage,
     allStages,
     rrMatchesPerPlayer,

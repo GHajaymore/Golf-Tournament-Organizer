@@ -68,10 +68,11 @@ export interface ClubEventRow {
   eventStatus: string;
   /**
    * Where it is, as the machine says it (`tournamentStepsFor`, state machine PR
-   * 6) — for the member's own tournaments (`band: "entered"`) only; null on
-   * every other row. What the switcher's note reads.
+   * 6) — for a tournament launched, or with results on it, and not completed;
+   * null on every other row. What the switcher's note reads, and what decides
+   * "On now" (`playOfRow`).
    */
-  step: Pick<TournamentStep, "step" | "journey"> | null;
+  step: Pick<TournamentStep, "step" | "journey" | "play"> | null;
   /** "Open", "Closed", "Full" — the same word the console uses. */
   statusLabel: string;
   /** One sentence saying why, for the ones that are shut. */
@@ -375,6 +376,20 @@ async function clubEventsUncached(email: string): Promise<ClubEventRow[]> {
   const orgIds = [...new Set(events.map((e) => e.organizationId))];
   const caps = new Map(await Promise.all(orgIds.map(async (id) => [id, await fieldCapFor(id)] as const)));
 
+  /**
+   * WHERE EACH ONE IS — the machine's step (`tournamentStepsFor`), which says
+   * "On now" on the card and the switcher's note ("Playing now", "Play
+   * complete"). Read for the tournaments launched or with results on them and
+   * not completed: a draft nobody has played and a finished one have nothing to
+   * ask. "On now" was the STORED status until 11 Dec 2026, so an event launched
+   * a week early, or one whose last round nobody closed, read as being played.
+   * Each is told its own club's day, as everything on this list is.
+   */
+  const asked = events.filter((e) => e.status !== "completed" && (isLaunched(e.status) || hasResults.has(e.id)));
+  const steps = asked.length
+    ? await tournamentStepsFor(new Map(asked.map((e) => [e.id, todayIso(clubDay(e.organization?.timeZone))])))
+    : new Map<string, TournamentStep>();
+
   const rows: ClubEventRow[] = events
     // A tournament still being set up is on the list when members may see it —
     // `openToMembers`, the one rule (the link, or a row A045 moved, `legacyStatus`).
@@ -413,7 +428,9 @@ async function clubEventsUncached(email: string): Promise<ClubEventRow[]> {
     const canEnter = !entered && !waiting && !disqualified && entries.open;
     // `waiting` was computed above and used only to decide `canEnter`; not
     // passing it here is what made a waiting-list place read as "Closed".
-    const band = eventBand({ eventStatus: event.status, regState: status.state, canEnter, entered, waiting });
+    const step = steps.get(event.id);
+    const play = playOfRow(step);
+    const band = eventBand({ eventStatus: event.status, regState: status.state, canEnter, entered, waiting, play });
     const today = todayIso(clubNow);
     // The club's own word, once, for the status line and the Enter button both
     // — the status line said "organizer" to a Scottish club (walked 2026-09-28)
@@ -425,8 +442,8 @@ async function clubEventsUncached(email: string): Promise<ClubEventRow[]> {
       band,
       // The reason, not just "closed" — see `bandLabelFor`. The "waiting" band
       // covers both kinds of applicant; its label says which.
-      bandLabel: awaiting ? "Awaiting approval" : bandLabelFor(band, status.state),
-      when: whenOf(event.status),
+      bandLabel: awaiting ? "Awaiting approval" : bandLabelFor(band, status.state, play),
+      when: whenOf(event.status, play),
       openCard: entered ? (openCardIn.get(event.id) ?? null) : null,
       cutOut: entered && cutOutIn.has(event.id),
       /**
@@ -508,27 +525,8 @@ async function clubEventsUncached(email: string): Promise<ClubEventRow[]> {
        */
       canView: hasResults.has(event.id) || isLaunched(event.status),
       viewLabel: event.status === "completed" ? "Results" : "Leaderboard",
-      step: null,
+      step: step ? { step: step.step, journey: step.journey, play: step.play } : null,
     };
   });
-
-  /**
-   * WHERE EACH OF THE MEMBER'S OWN TOURNAMENTS IS — the machine's step (state
-   * machine PR 6, `tournamentStepsFor`), which the switcher's note says
-   * ("Playing now", "Play complete"). Read only for the rows the note words it
-   * on — the member's own, not completed (`band: "entered"`) — so a list of
-   * everything the club runs, on every player screen, pays for the two or three
-   * tournaments the member is playing in and not for the rest. Each is told its
-   * own club's day, as everything on this list is.
-   */
-  const own = rows.filter((r) => r.band === "entered");
-  if (own.length > 0) {
-    const zoneOf = new Map(events.map((e) => [e.id, e.organization?.timeZone]));
-    const steps = await tournamentStepsFor(new Map(own.map((r) => [r.eventId, todayIso(clubDay(zoneOf.get(r.eventId)))])));
-    for (const r of own) {
-      const s = steps.get(r.eventId);
-      r.step = s ? { step: s.step, journey: s.journey } : null;
-    }
-  }
   return rows;
 }
