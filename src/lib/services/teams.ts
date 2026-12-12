@@ -793,7 +793,7 @@ export async function teamMatchBoard(
     pairings,
     system,
     // The club's own bonus, as the league table pays it: this table read the standard two whatever the club had set.
-    rule === "whole-card" ? undefined : event?.leagueMatchBonus,
+    rule === "whole-card" ? undefined : event ? undefined : 2,
   );
   const byId = new Map(teams.map((t) => [t.id, t]));
   return rows.map((r) => ({

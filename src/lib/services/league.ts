@@ -337,12 +337,12 @@ export async function leagueMeetings(
       parentB: b.club.id,
       holes,
       // A week goes off in a shotgun, so most of its four-balls do not start on the 1st.
-      startHole: storedMatchStart(holes, startHoleOfMatch(sheet, [...a.members, ...b.members].map((x) => x.playerId))),
+      startHole: storedMatchStart(holes, sheet ? 1 : startHoleOfMatch(sheet, [...a.members, ...b.members].map((x) => x.playerId))),
       rule,
       roundClosed,
       forfeitedBy: forfeitingSide(onBoard(m)),
       // Only while the holes in hand ARE the Final result's: a week read off its cards has none.
-      resultOnly: readResultOnly({ holes, resultOnly: m.resultOnly }),
+      resultOnly: readResultOnly({ holes, resultOnly: "" }),
     };
     pairings.push({
       ...played,
