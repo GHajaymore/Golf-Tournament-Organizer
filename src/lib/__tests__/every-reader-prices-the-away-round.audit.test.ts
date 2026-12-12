@@ -251,7 +251,7 @@ describe("every reader prices the away round off the away club", () => {
      * receives all round.
      */
     // 90: the round's own figure, as every caller in the app hands it over.
-    const sides = await teamsForStage(eventId, awayTeamRoundId, "Four-Ball", 90, 18);
+    const sides = await teamsForStage(eventId, awayTeamRoundId, "Four-Ball", 90, 18, undefined, null);
     expect(sides, "the side is missing, so this asserts nothing").toHaveLength(1);
     const byId = new Map(sides[0].members.map((m) => [m.playerId, m.handicap]));
     /**

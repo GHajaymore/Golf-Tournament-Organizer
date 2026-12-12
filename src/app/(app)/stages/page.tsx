@@ -40,6 +40,7 @@ import { roundRobinCutOf } from "@/lib/services/regroup";
 import { shapeOf, effectiveCapabilities } from "@/lib/tournament-shape";
 import { unratedWarning, frozenParNotice } from "@/lib/services/handicaps";
 import { roundCardLines, roundsMissingCards } from "@/lib/services/round-card-lines";
+import { toughestHolesUnknownIn } from "@/lib/services/course-resolution";
 import { missingCardsRefusal } from "@/lib/domain/round-card-status";
 import { CardTrustNote } from "@/components/CardTrustNote";
 import { cardTrustNote, parseIndex } from "@/lib/domain/card-trust";
@@ -386,6 +387,11 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
   // The day a card was checked, as the club writes a day — see `dayAtClubForEvent`.
   const dayAtClub = await dayAtClubForEvent(session.eventId);
   const venues = venueRows.map((v) => ({ ...v, cardNote: pickedCardNote(v, undefined, dayAtClub) }));
+  // A tie step on the toughest holes is warned about HERE, where it is chosen, not at the tie (Golf Pro, 9 Dec).
+  const venueOf = new Map(venueRows.map((v) => [v.id, { ...v, city: "", yards: "" }]));
+  const toughestUnknown = Object.fromEntries(
+    state.stages.map((s) => [s.id, toughestHolesUnknownIn(s, state.event, s.courseId ? venueOf.get(s.courseId) ?? null : null)]),
+  );
   /**
    * Net scoring on unrated tees, asked of EVERY round: this asked the first Round
    * Robin round and fell back to "gross", so a net MEDAL — which has no Round
@@ -740,6 +746,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
         // somewhere else, "Round 1" and "Round 3" have to say WHICH, and a
         // round with no `courseId` is on this one.
         homeVenue={state.event.course?.trim() || ""}
+        toughestUnknown={toughestUnknown}
         activeStageId={state.activeStage?.id ?? null}
         roundsWithResults={[...state.roundsWithResults]}
         chainsRounds={

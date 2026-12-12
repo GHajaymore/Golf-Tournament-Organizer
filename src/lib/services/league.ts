@@ -3,8 +3,8 @@ import { prisma } from "../db";
 import { COURSE_REF, roundCard } from "./course-resolution";
 import { playedOnBy } from "./courses";
 import { matchHolesOffTheLow, type MatchBall } from "../domain/team";
-import { NO_PAR_STROKES } from "../domain/handicap";
-import { effectiveCountBest } from "./teams";
+import { NO_PAR_STROKES, type CourseHandicaps } from "../domain/handicap";
+import { effectiveCountBest, type MatchVenue } from "./teams";
 import { matchSideBalls } from "./match-side-balls";
 import { playingHandicapInRound } from "../round-allowance";
 import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, FIELD_PLAYER, TEE_CARD } from "./handicaps";
@@ -170,6 +170,20 @@ export interface LeagueMeeting {
  * same match in the league table and in the stored match.
  */
 
+/** Fixtures scored from this moment take their own tees' strokes in the table; see `leagueFixtureVenue`. */
+export const LEAGUE_OWN_TEES_FROM = new Date("2026-12-12T00:00:00Z");
+
+/**
+ * The venue ONE league fixture is priced at: its own tees and course where it names either, else null, the week's.
+ * Also null for one scored before `LEAGUE_OWN_TEES_FROM`: its points were published on the week's strokes, are never
+ * stored, and a finished result does not change because the app did. Enter its card again and it is priced right.
+ */
+export function leagueFixtureVenue(match: MatchVenue & { scoredAt: Date | null }): MatchVenue | null {
+  if (!match.teeId && !match.courseId) return null;
+  if (match.scoredAt && match.scoredAt.getTime() < LEAGUE_OWN_TEES_FROM.getTime()) return null;
+  return { teeId: match.teeId, courseId: match.courseId };
+}
+
 export async function leagueMeetings(
   eventId: string,
   stageId: string,
@@ -252,15 +266,19 @@ export async function leagueMeetings(
   });
   const teamFlightTee = await flightTeeByPlayer(eventId);
   const teamRound = await roundHandicapRows(eventId, stageId);
-  const courseHcp = roundCourseHandicaps({
-    tees: teeRows,
-    players,
-    field: await confirmedField(eventId),
-    flightTeeOf: teamFlightTee,
-    stage,
-    event,
-    holes: card.pars.length,
-  });
+  const field = await confirmedField(eventId);
+  /** One venue's course handicaps: the week's own (null), or the tees ONE fixture says it was played from. */
+  const courseHcpAt = (match: MatchVenue | null) =>
+    roundCourseHandicaps({
+      tees: teeRows,
+      players,
+      field,
+      flightTeeOf: teamFlightTee,
+      match,
+      stage,
+      event,
+      holes: card.pars.length,
+    });
   const handicapOf = new Map(players.map((p) => [p.id, p.handicap]));
   /** What a player plays off this week: the frozen round handicap if one was
    *  taken, else the Course Handicap, and only the raw index as a last resort;
@@ -268,7 +286,7 @@ export async function leagueMeetings(
    *  Asked only of a card that belongs to ONE player — a side's shared ball is
    *  priced from its partners in `matchSideBalls`. A two-ball round's one card
    *  for the side (gross only) has no player either, and plays off nothing. */
-  const playsOff = (id: string): number =>
+  const playsOffAt = (courseHcp: CourseHandicaps) => (id: string): number =>
     playingHandicapInRound(stage, teamRound.get(id), {
       whole: courseHcp.get(id) ?? handicapOf.get(id) ?? 0,
       exact: courseHcp.exact(id) ?? handicapOf.get(id) ?? 0,
@@ -277,7 +295,7 @@ export async function leagueMeetings(
   /** The same player's figure BEFORE any allowance, for a side's share of it
    *  (Rules of Handicapping, Appendix C): frozen, then the committee's, then
    *  the Course Handicap — the chain `recomputeTeamMatch` walks. */
-  const exactOf = (id: string): number =>
+  const exactAt = (courseHcp: CourseHandicaps) => (id: string): number =>
     roundHandicapExactOf(
       teamRound.get(id),
       courseHcp.get(id) ?? handicapOf.get(id) ?? 0,
@@ -291,7 +309,16 @@ export async function leagueMeetings(
   const anyCardEntered = (balls: MatchBall[]): boolean =>
     balls.some((b) => b.strokes.some((s) => s != null) || (b.pickedUp ?? []).some(Boolean));
 
-  const ballsFor = (teamId: string): MatchBall[] => {
+  /**
+   * EACH FIXTURE OFF THE TEES IT WAS PLAYED FROM (12 Dec 2026). A pair names its
+   * own course and set (`nameMatchVenue`) and the stored result is priced off
+   * them; this read gave the week's strokes instead, so the points could go to
+   * the side that lost on its own card. Points are worked out on every read, so
+   * a fixture scored before that day keeps the week's (`leagueFixtureVenue`).
+   */
+  const weekHcp = courseHcpAt(null);
+
+  const ballsFor = (teamId: string, courseHcp: CourseHandicaps): MatchBall[] => {
     const side = sideById.get(teamId);
     // Every drawn partner a ball, with their pick-ups: the stored match's own builder.
     return matchSideBalls(
@@ -299,10 +326,10 @@ export async function leagueMeetings(
       cards.filter((c) => c.teamId === teamId),
       (side?.members ?? []).map((m) => ({
         playerId: m.playerId,
-        exact: exactOf(m.playerId),
+        exact: exactAt(courseHcp)(m.playerId),
         withdrawn: hasLeftTheField(m.player.status),
       })),
-      playsOff,
+      playsOffAt(courseHcp),
     );
   };
 
@@ -315,6 +342,8 @@ export async function leagueMeetings(
     const b = sideById.get(m.teamBId);
     // Not league play: an individual fixture, or a side with no club.
     if (!a || !b || !a.club || !b.club) continue;
+    const venue = leagueFixtureVenue(m);
+    const courseHcp = venue ? courseHcpAt(venue) : weekHcp;
 
     const [ballsA, ballsB] = [ballsFor(a.id), ballsFor(b.id)];
     // Off the lowest handicap in the four, not each side's full-allowance

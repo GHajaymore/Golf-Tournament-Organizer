@@ -78,7 +78,7 @@ async function tournament(left: "withdrawn" | "disqualified" | "confirmed") {
     ],
   });
   const other = await prisma.team.create({ data: { eventId: event.id, stageId: stage.id, name: `${TAG} other`, seed: 1 } });
-  const [side] = (await teamsForStage(event.id, stage.id, "Foursomes")).filter((t) => t.id === team.id);
+  const [side] = (await teamsForStage(event.id, stage.id, "Foursomes", undefined, undefined, undefined, null)).filter((t) => t.id === team.id);
   return { eventId: event.id, stageId: stage.id, low, high, spare, side, otherTeamId: other.id };
 }
 

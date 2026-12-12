@@ -160,7 +160,7 @@ async function makeUpLateSide(stageKey: string, prefix: string, count: number): 
 }
 
 const playing = async (stageKey: string, teamId: string) =>
-  (await teamsForStage(eventId, stage[stageKey], "Best Ball", 0, 18, [])).find((t) => t.id === teamId)!.members.map((m) => m.playing);
+  (await teamsForStage(eventId, stage[stageKey], "Best Ball", 0, 18, [], null)).find((t) => t.id === teamId)!.members.map((m) => m.playing);
 
 const allowances = async (stageKey: string, prefix: string, count: number) => {
   const list = await roundHandicapsFor(eventId, stage[stageKey]);

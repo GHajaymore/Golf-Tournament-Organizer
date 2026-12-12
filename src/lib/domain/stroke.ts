@@ -372,17 +372,7 @@ export function readScoreToken(tokens: readonly string[], j: number, par: number
  * pays".
  *
  * Ranking preserves the relative difficulty the club set, which is the only
- * thing the eighteen-hole numbers are really saying. Ties keep their input
- * order, so a card with a duplicated index still yields distinct ranks rather
- * than two holes sharing one.
+ * thing the eighteen-hole numbers are really saying. It is `rankNine`
+ * (hole-number.ts), the one ranking, under the name the pots ask for.
  */
-export function rankStrokeIndex(sliced: number[]): number[] {
-  const order = sliced
-    .map((si, at) => ({ si: Number.isFinite(si) ? si : Number.MAX_SAFE_INTEGER, at }))
-    .sort((a, b) => a.si - b.si || a.at - b.at);
-  const ranks = new Array<number>(sliced.length);
-  order.forEach((entry, i) => {
-    ranks[entry.at] = i + 1;
-  });
-  return ranks;
-}
+export { rankNine as rankStrokeIndex } from "./hole-number";

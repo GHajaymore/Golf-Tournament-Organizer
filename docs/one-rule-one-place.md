@@ -200,6 +200,18 @@ handicap readers became one (counted off the diff, not the inventory). The four
   `a-withdrawn-partner-is-not-in-the-stored-match.test.ts` works it in whole
   numbers and sweeps for any other call of `sidePlayingHandicap` (with a
   control); its `.audit` twin files the match on real rows.
+  **2026-12-08: and off the tees the MATCH was played from.** `teamsForStage`
+  takes the match as a REQUIRED last argument (null where no one match is
+  priced, and in the printed kit, the one known exception: it deals on the
+  round's card and tees and is owed the match's) and hands it to `roundCourseHandicaps`, the chain the stored result
+  walks; a reader of several matches asks `teamsByMatch`, keyed by the match.
+  The tap card and Score entry priced a match that named its own set off the
+  round's: 13 strokes on the card, 11 in the result
+  (`a-match-on-its-own-tees.audit.test.ts`; the `matrix.test.ts` cell "a side
+  match on its own tees"). The league table reads the cards again for its points
+  and asks `leagueFixtureVenue` (`services/league.ts`, 12 Dec 2026): the fixture's
+  own tees, or the week's for one scored before that day, whose points stand
+  (`a-league-fixture-on-its-own-tees.audit.test.ts`).
 - **A side's name** (2026-11-06): `sideNamesOf(eventId, teamIds)` in
   `services/side-names.ts` — a team match (four-ball, foursomes, a cup's) leaves
   `playerAId`/`playerBId` empty, and its sides are named by the team's own name
@@ -487,3 +499,5 @@ All four deleted: `courseHandicapForPlayer` (2026-10-13), and `rankByCountback`,
 | what an event’s next job is: the track’s Now, What’s next’s line, the status card’s press, the Now button, the count, the chip, Suspend play (EX-ORP, navigation S1) | one function, before any surface draws it | `eventNext` in `domain/event-next.ts` (stops in `STOP_ORDER`, acts in `ACT_WORDS`, the phases in `PHASE_WORDS`; read from rows by `services/event-next.ts`); `event-next.test.ts`, `one-answer-in-every-state.test.ts` (4 families x 8 phases, today’s surfaces `it.fails` until each slice wires them), `next-has-one-owner.test.ts` (`LEGACY_NEXT_READERS` only shrinks); model in `docs/navigation.md` |
 | the word an event’s status says, so "Live" is said only on a day of play (GPL ruling, 11 Dec 2026) | one function per AUDIENCE, both told the event’s one phase (`eventNext(...).phase`), never a stored status or a date | organizer places (Events list, event bar with no track, Rounds timeline, the status card) `cardTagOf` in `domain/next-press.ts` (`listWordOf`, `barStatusOf`); public places (the board chip, `/me/season`, the event page’s kicker) `boardWordOf` in `domain/board-word.ts`, the phase carried in the cached board (`LiveBoardView.phase`); `one-answer-in-every-state.test.ts` (a cell per place per state, and the sweep that refuses a second copy) |
 | how a typed help question is matched to a topic (filler words ignored, ranked by the words held, never empty when a strong word matches) | one function, before either search calls it (the wiring is a later row: `searchHelp` in `player-help.ts` and `searchGuide` in `guide-search.ts` will both call it; today each keeps its own) | `matchHelp` in `help-match.ts` (row 11, 9 Dec 2026); `help-match.test.ts` (real player questions, a nonsense control) |
+| which holes of a card are its toughest, and whether it can say (a stroke index missing, used twice or outside 1 to 18 cannot) | one function, before a level match or a level table reads them | `toughestHoles` and `toughestHolesUnknown` in `domain/match-tiebreak.ts` over `onceEach` (`domain/tee-index.ts`); read by `breakMatchTie` and `holesDiffOn` (`standings.ts`), warned of by `toughestHolesUnknownIn`; `matrix-toughest-holes-on-the-card-played.test.ts` (12 Dec 2026) |
+| the order of nine holes, 1 to 9 | ranked once, from the club's own figures, before a stroke is dealt | `rankNine` in `domain/hole-number.ts` (`rankStrokeIndex` in `stroke.ts` is the same function); a card that IS a nine goes through `storedNineStrokeIndex` in `applyNine`, which ranks an order and repairs nothing; `matrix-stored-nine.test.ts` (12 Dec 2026) |

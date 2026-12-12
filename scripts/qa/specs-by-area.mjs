@@ -528,6 +528,8 @@ export const FULL_ONLY = [
   // The doors into a group (2026-11-05): a group link, and the group a phone remembers across a tournament.
   "e2e/round-code-doors.spec.ts",
   "e2e/round-code-four-ball-side.spec.ts",
+  // A net foursomes side's shots on the tap card, and a match on its own tees (9 Dec 2026).
+  "e2e/round-code-foursomes-side-shots.spec.ts",
   // The cup's wrong card (18 Oct), pressed the new way: code, group, one confirmation, side B credited.
   "e2e/round-code-keeps-a-group.spec.ts",
   "e2e/round-code-on-3g.spec.ts",

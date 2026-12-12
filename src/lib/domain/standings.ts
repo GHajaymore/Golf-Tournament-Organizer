@@ -4,7 +4,7 @@
 
 import { resolveMatch, countedHoles, matchIsOver } from "./match";
 import { holesDiffOf } from "./holes-diff";
-import { breakMatchTie, type MatchTiebreakKey } from "./match-tiebreak";
+import { breakMatchTie, toughestHoles, type MatchTiebreakKey } from "./match-tiebreak";
 import { toughestN, DEFAULT_TIEBREAKERS, tiebreakerLabel } from "./types";
 import { placeByPointsThenSteps, type LevelStep } from "./level-places";
 import type {
@@ -394,23 +394,16 @@ export function decidedOutcome(
   );
 }
 
-/** Indexes (0-based) of the `n` hardest holes, by ascending stroke index (1 = hardest). */
-function toughestHoleIndexes(strokeIndex: number[], n: number): Set<number> {
-  return new Set(
-    strokeIndex
-      .map((si, i) => ({ si, i }))
-      .sort((a, b) => a.si - b.si)
-      .slice(0, n)
-      .map((x) => x.i),
-  );
-}
-
 /**
  * A player's (holes won − holes lost) on the `n` hardest holes OF EACH MATCH'S
  * OWN CARD, across all their matches — an away match's hardest holes are the
  * away card's (`MatchStrokeIndex`).
+ *
+ * NULL when one of those matches was played on a card that cannot say which its
+ * hardest holes are (`toughestHoles`): the matches that can be counted are part
+ * of a record, and part of one is not a figure to rank a player on.
  */
-function holesDiffOn(playerId: string, matches: Match[], card: MatchStrokeIndex, n: number): number {
+function holesDiffOn(playerId: string, matches: Match[], card: MatchStrokeIndex, n: number): number | null {
   let diff = 0;
   for (const m of matches) {
     const isA = m.playerAId === playerId;
@@ -440,7 +433,11 @@ function holesDiffOn(playerId: string, matches: Match[], card: MatchStrokeIndex,
      * result says ended two holes earlier.
      */
     const counted = countedHoles(m.holes);
-    const holeIdxs = toughestHoleIndexes(strokeIndexOfMatch(card, m), n);
+    // Not begun: no hole of it is on anybody's record, whatever its card says.
+    if (!counted.some((h) => h !== null)) continue;
+    const strokeIndex = strokeIndexOfMatch(card, m);
+    const holeIdxs = toughestHoles(strokeIndex, Math.max(strokeIndex.length, m.holes.length), n);
+    if (!holeIdxs) return null;
     for (const idx of holeIdxs) {
       const h = counted[idx];
       if (h === null || h === undefined || h === "H") continue;
@@ -498,10 +495,10 @@ function chainStep(
    * member then scores the same, so the group passes whole to the next step.
    * The order-only pass asks with no group, and a hole step is never order-only.
    */
-  const holeStep = (figure: (s: PlayerStats, p: Player) => number): LevelStep<Player> => ({
+  const holeStep = (figure: (s: PlayerStats, p: Player, group: readonly Player[]) => number): LevelStep<Player> => ({
     score: (p, group) => {
       const noCard = noCardIn(group, matches);
-      if (noCard.length === 0) return figure(stats.get(p.id)!, p);
+      if (noCard.length === 0) return figure(stats.get(p.id)!, p, group);
       notUsed?.({ key, playerIds: group.map((g) => g.id), noCard });
       return 0;
     },
@@ -529,13 +526,21 @@ function chainStep(
       // than reading holes that do not exist.
       const n = toughestN(key);
       // No course/stroke-index data available — the step decides nothing and
-      // the next is asked. (A per-match card with no index ranks no holes for
-      // that match.)
+      // the next is asked.
       if (n === null || !holeDifficulty || (Array.isArray(holeDifficulty) && holeDifficulty.length === 0)) {
         return own(() => 0);
       }
-      // Better record on the toughest holes ranks first.
-      return holeStep((_, p) => holesDiffOn(p.id, matches, holeDifficulty, n));
+      // Better record on the toughest holes ranks first. Asked of the level
+      // players together: where one of them played on a card with no usable
+      // stroke index the step is not applied to any of them, and the next is
+      // asked, rather than ranking one player's whole record against part of
+      // another's.
+      const known = new Map<string, number | null>();
+      const figure = (p: Player) => {
+        if (!known.has(p.id)) known.set(p.id, holesDiffOn(p.id, matches, holeDifficulty, n));
+        return known.get(p.id)!;
+      };
+      return holeStep((_, p, group) => (group.some((q) => figure(q) === null) ? 0 : figure(p) ?? 0));
     }
   }
 }

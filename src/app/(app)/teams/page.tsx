@@ -85,7 +85,8 @@ export default async function TeamsPage({
     );
   }
 
-  const teams = await teamsForStage(session.eventId, active.id, active.format, active.handicapAllowance, holesPlayed(active.holes), active.allowanceWeights);
+  // The round's sides as drawn, off the round's tees: no one match is priced here.
+  const teams = await teamsForStage(session.eventId, active.id, active.format, active.handicapAllowance, holesPlayed(active.holes), active.allowanceWeights, null);
   const leagueEvent = await prisma.event.findUnique({ where: { id: session.eventId }, select: { leaguePoints: true } });
   const matchCount = await prisma.match.count({ where: { eventId: session.eventId, stageId: active.id } });
   const unassigned = await unassignedPlayers(session.eventId, teams);

@@ -6,7 +6,7 @@ import {
   matchStrokesGiven,
   type MatchResolution,
 } from "./match";
-import { breakMatchTie, type MatchTiebreakKey } from "./match-tiebreak";
+import { breakMatchTie, countbackPassedOver, type MatchTiebreakKey } from "./match-tiebreak";
 import { inputChoices } from "../formats";
 import { needsStrokeIndex } from "./card-trust";
 import type { HoleResult } from "./types";
@@ -216,7 +216,8 @@ export function resolveMatchEntry(
       decidedBy = broken.decidedBy;
       detail = `All square — ${broken.detail}`;
     } else {
-      detail = broken.needsManualResult ? broken.detail : "All square.";
+      const why = countbackPassedOver(holes, ctx.strokeIndex, ctx.tiebreak);
+      detail = broken.needsManualResult ? broken.detail : why ? `All square; ${why}.` : "All square.";
     }
   }
 
