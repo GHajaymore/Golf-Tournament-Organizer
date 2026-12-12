@@ -1002,6 +1002,11 @@ export function ScoreEntryClient({
         }
         settle(id, seq, empty, "ok");
         writeHoles(id, empty);
+        // Its two stroke cards went with it: kept here, the next stroke would send the old card back.
+        const noStrokes = empty.map(() => null);
+        setAStrokesById((prev) => ({ ...prev, [id]: noStrokes }));
+        setBStrokesById((prev) => ({ ...prev, [id]: noStrokes }));
+        sideRead.current[`${id}:A`] = sideRead.current[`${id}:B`] = noStrokes;
         setStatus(id, "pending");
         setSaveState("saved");
       } catch {

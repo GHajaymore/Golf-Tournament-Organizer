@@ -263,6 +263,11 @@ export async function sidesThereAtFreeze(
   ];
 }
 
+/** The round's freeze was released (`handicapsFollowAgain`): no side was there at a freeze that no longer stands. */
+export async function noFreezeToBeThereAt(db: ScoreDb, eventId: string, stageId: string): Promise<void> {
+  await db.sideInRound.updateMany({ where: { eventId, stageId, thereAtFreeze: true }, data: { thereAtFreeze: false } });
+}
+
 /**
  * A SIDE STARTS AGAIN: its record for every round (a side emptied of every member), or every side's record for
  * one round (the committee cleared the whole round). Its old cards then start nobody who refills it.

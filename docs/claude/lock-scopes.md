@@ -83,7 +83,10 @@ the press only where all of these would let it through (`sideReworkLinesFor`). H
 ## Money (Ajay, 19 Nov 2026)
 
 At **completion** what was OFFERED locks, and Reopen unlocks it (`REOPEN_WAY_OUT`; a committee correction cannot open it).
-The **ledger never locks**: settling up happens after the result is final. Nothing about money locks at launch. TourneyHQ still
+The **ledger never locks**: settling up happens after the result is final. An award goes back to "confirm again" when what it was
+declared from is reopened (the tournament, a round, a match, a card, a knockout result): `takeBackAwards` (`services/confirm-again.ts`)
+clears the champion and every prize a score can decide, with one line each on the record, and never a prize measured on the course, a
+contest winner, a stake or a settlement. Nothing about money locks at launch. TourneyHQ still
 only records money and never moves it (hard rule 7).
 
 | Side | Action | Why |

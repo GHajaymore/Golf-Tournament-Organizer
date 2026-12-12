@@ -8,6 +8,8 @@ import { boardChanged } from "@/lib/services/board-refresh";
 import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { loadEventState } from "@/lib/services/tournament";
 import { clearTieResult, resultHeldBecause, syncThirdPlace } from "@/lib/services/knockout-result";
+import { takeBackAwardsAfter } from "@/lib/services/confirm-again";
+import { TIE_TAKEN_BACK } from "@/lib/domain/confirm-again";
 import { drawRoundWords } from "@/lib/domain/knockout-ties";
 import { bracketDraws, tieByKey, marginWords } from "@/lib/domain/my-tie";
 import { resultLine, tieStillHolds } from "@/lib/domain/knockout-play-by";
@@ -75,6 +77,8 @@ export async function undoTieResult(input: { key: string; players: string[] }): 
   await logAudit(eventId, "knockout.undo", `${was}: taken back on Score entry`);
   // A play-off for third not yet played follows the semi-finals it is made from.
   await syncThirdPlace(eventId);
+  // A prize won on that result is confirmed again (U1).
+  await takeBackAwardsAfter(eventId, TIE_TAKEN_BACK);
   revalidatePath("/", "layout");
   boardChanged(eventId);
   return { ok: true, said: was };
