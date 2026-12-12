@@ -24,6 +24,19 @@ import { roundHasReturnedCard } from "./round-handicap";
  */
 
 /**
+ * WHICH OF A ROUND'S POTS HAVE MONEY IN THEM AND ARE WORKED ON NET SCORES: the same two net games as below, with a
+ * stake. Asked by the confirm of a press that changes a side's net scores (T5, 11 Dec 2026).
+ */
+export async function stakedNetPotsOn(eventId: string, stageId: string): Promise<{ lowNet: boolean; netSkins: boolean }> {
+  const where = { eventId, stageId, buyInCents: { gt: 0 } };
+  const [lowNet, netSkins] = await Promise.all([
+    prisma.sideGame.count({ where: { ...where, kind: "low-net" } }),
+    prisma.skinsPot.count({ where: { ...where, net: true } }),
+  ]);
+  return { lowNet: lowNet > 0, netSkins: netSkins > 0 };
+}
+
+/**
  * WHO IS IN A NET SIDE GAME, round by round (review of #1144, C2) — what fills the rule's `netGame`. The
  * net games a round can hold are a net skins pot (`SkinsPot.net`, true by default) and low net (a
  * `SideGame` of kind "low-net"); both price through the board's chain. Membership is the one rule

@@ -1,4 +1,5 @@
 import type { LeaguePlayoffs as Playoffs } from "@/lib/services/league";
+import { DECISION_KEPT } from "@/lib/domain/league-playoff";
 
 /**
  * THE PLAY-OFF BRACKET, round by round.
@@ -79,6 +80,13 @@ export function LeaguePlayoffs({ playoffs }: { playoffs: Playoffs }) {
               ))}
             </ul>
           )}
+
+          {/* The round was cleared and the ruling was not: it decides the meeting as soon as it is played again. */}
+          {round.keptDecisions.map(([a, b]) => (
+            <p key={`${a}:${b}`} className="text-muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
+              {name(a)} v {name(b)}: {DECISION_KEPT}
+            </p>
+          ))}
 
           {/* Level, finished, and nobody through until somebody says who won
               the hole. Stated rather than left as a blank next round. */}

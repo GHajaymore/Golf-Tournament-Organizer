@@ -101,18 +101,33 @@ export function reworkRowLine(plan: SideRework, offered: boolean): string {
   return offered ? `${plan.kept} ${REWORK_WAY_OUT}` : plan.kept;
 }
 
+/** The round's pots with a stake that are worked on net scores. */
+export interface StakedNetPots {
+  lowNet: boolean;
+  netSkins: boolean;
+}
+
+/** The sentence about them, with its leading space; "" where the round has none. */
+function netPotsLine({ lowNet, netSkins }: StakedNetPots): string {
+  if (!lowNet && !netSkins) return "";
+  if (lowNet && netSkins) return " The low net and net skins pots in this round are worked on net scores, so who they pay may change too.";
+  return ` The ${lowNet ? "low net" : "net skins"} pot in this round is worked on net scores, so who it pays may change too.`;
+}
+
 const cardsWord = (cards: number) => `${cards} card${cards === 1 ? "" : "s"}`;
 
 /**
  * THE ONE CONFIRM, before the press writes: the side, both figures, whose the new one is, what happens to the cards
  * and that the board will change; and, where the new figure is higher than the one kept, that the side gains strokes
  * (`REWORK_GIVES_STROKES`). A side holding two figures gains only where none of its players comes down. `cards` is
- * THIS side's cards in the round, never the round's count.
+ * THIS side's cards in the round, never the round's count. `netPots`: the round's pots with money in them that are
+ * worked on net scores (T5, 11 Dec 2026), because a new figure moves the net scores they pay on.
  */
 export function reworkAsk(
   round: SideReworkRound,
   plan: SideRework,
   cards: number,
+  netPots: StakedNetPots,
 ): { headline: string; says: string; confirmLabel: string; keepLabel: string } {
   const headToHead = isHeadToHead(round.type);
   const stableford = /stableford/i.test(round.scoringBasis) || /stableford/i.test(round.format);
@@ -122,8 +137,9 @@ export function reworkAsk(
     cards > 0
       ? `${cardsWord(cards)} ${cards === 1 ? "is" : "are"} in for ${plan.name}. Its net scores will be worked again at ${plan.to}%, ${whose} for ${shape}. Gross scores stay as entered. The board will change.`
       : `${plan.name} has no card in yet. Its players will play ${plan.to}%, ${whose} for ${shape}. The board will change.`;
+  const pots = cards > 0 ? netPotsLine(netPots) : "";
   const gives = plan.to >= Math.max(...plan.from) ? ` ${REWORK_GIVES_STROKES}` : "";
-  return { headline: `Re-work ${plan.name} at ${plan.to}%?`, says: `${says}${gives}`, confirmLabel: `Re-work at ${plan.to}%`, keepLabel: listed(plan.from) };
+  return { headline: `Re-work ${plan.name} at ${plan.to}%?`, says: `${says}${pots}${gives}`, confirmLabel: `Re-work at ${plan.to}%`, keepLabel: listed(plan.from) };
 }
 
 /** Said once the press is made: "Team 7 now plays 75%. 3 cards re-scored." */

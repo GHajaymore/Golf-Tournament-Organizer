@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { clearedTally, clearedWords, keptWords, cutMadeRefusal, finishedRefusal, playoffsLine, selectionLines, sideCardsLine, signedOffRefusal, type ClearSide } from "../clear-scores";
+import { clearedTally, clearedWords, keptWords, cutMadeRefusal, finishedRefusal, paymentsLine, playoffsLine, selectionLines, sideCardsLine, signedOffRefusal, type ClearSide } from "../clear-scores";
 
 /** The words of a clear (N4, GPL ruling 11 Dec 2026): what the confirm says goes, the done line, the refusals. */
 
@@ -54,6 +54,12 @@ describe("the done line, the record and the refusals", () => {
     expect(playoffsLine(0, 1)).toBe("1 committee decision is kept: the league result the committee overturned stays as decided.");
     expect(playoffsLine(1, 1)).toBe("This also removes 1 play-off result, settled on these scores. 1 committee decision is kept: the league result the committee overturned stays as decided.");
     expect(playoffsLine(2, 2)).toBe("This also removes 2 play-off results, settled on these scores. 2 committee decisions are kept: the league results the committee overturned stay as decided.");
+  });
+
+  it("the confirm names payments already recorded, and says what is owed can change (T5)", () => {
+    expect(paymentsLine(0)).toBeNull();
+    expect(paymentsLine(1)).toBe("1 payment is already recorded in this tournament. It stays as recorded, but what each player owes is worked out again from the scores that are left.");
+    expect(paymentsLine(3)).toMatch(/^3 payments are already recorded in this tournament\. They stay as recorded/);
   });
 
   it("names a play-off result that went and a committee decision that was kept, only when there is one", () => {

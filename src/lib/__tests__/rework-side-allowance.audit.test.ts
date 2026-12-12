@@ -516,6 +516,15 @@ describe("the assistant presses for Team 7", () => {
     const asked = await reworkSideAllowance(team.seven, stage.r1);
     expect(asked.needsConfirm).toBe(true);
     expect(asked.headline).toBe(`Re-work ${TAG} Team 7 at 85%?`);
+    // A low net pot with money in it in THIS round is named: its net scores move (T5). One with no stake is not.
+    const pot = await prisma.sideGame.create({ data: { eventId, stageId: stage.r1, kind: "low-net", buyInCents: 0 }, select: { id: true } });
+    try {
+      expect((await reworkSideAllowance(team.seven, stage.r1)).says).not.toMatch(/low net/);
+      await prisma.sideGame.update({ where: { id: pot.id }, data: { buyInCents: 500 } });
+      expect((await reworkSideAllowance(team.seven, stage.r1)).says).toMatch(/The board will change\. The low net pot in this round is worked on net scores, so who it pays may change too\. This gives the side more strokes\./);
+    } finally {
+      await prisma.sideGame.delete({ where: { id: pot.id } });
+    }
     expect(asked.says).toMatch(/The board will change\. This gives the side more strokes\. A side that lost a partner during the round keeps its figure\.$/);
     expect(await figures(stage.r1, ["k1", "k2", "k3"])).toEqual([75, 75, 75]);
     const back = await addTeamMember(team.seven, p.k4);

@@ -25,6 +25,7 @@ import { scoringFrom } from "./tournament";
 import { tiebreakerLabel } from "../domain/types";
 import { clubOrderNote, orderClubs, type HeadToHead } from "../domain/league-order";
 import {
+  decisionKept,
   needsPlayoffHole,
   playoffBracket,
   playoffChampion,
@@ -436,6 +437,8 @@ export interface LeaguePlayoffs {
       note: string;
       decidedBy: string;
     }>;
+    /** Meetings to be played again whose committee decision was kept when the round was cleared (`decisionKept`). */
+    keptDecisions: [string, string][];
   }[];
   /** Club id to name, for everything above. */
   names: Record<string, string>;
@@ -533,6 +536,13 @@ export async function leaguePlayoffs(
           const d = standingDecision(m, outcomeFor(outcomes[i] ?? [], m.clubA, m.clubB));
           return d ? [{ clubA: m.clubA, clubB: m.clubB, ...d }] : [];
         }),
+      // Asked of the recorded rows and not of the outcomes: a cleared round can have no meeting in them at all.
+      keptDecisions: r.meetings
+        .filter((m): m is NonNullable<typeof m> => m !== null)
+        .filter((m) =>
+          decisionKept(m, outcomeFor(outcomes[i] ?? [], m.clubA, m.clubB), decisions.get(holeKey(playoffs[i], m.clubA, m.clubB))),
+        )
+        .map((m): [string, string] => [m.clubA, m.clubB]),
     })),
     names: Object.fromEntries(table.rows.map((r) => [r.clubId, r.name])),
     champion: playoffChampion(bracket, outcomes.at(-1) ?? []),

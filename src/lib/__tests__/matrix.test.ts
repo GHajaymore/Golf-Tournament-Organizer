@@ -5466,7 +5466,13 @@ describe("F-1515-2: re-working a Best Ball side's allowance, every shape x held 
               expect(plan, `${cell}: a side holding another figure has nothing to re-work`).not.toBeNull();
               expect(plan!.to, `${cell}: re-worked to a figure that is not its shape's`).toBe(want);
               expect(plan!.from, cell).toEqual([...new Set(held)].sort((a, b) => a - b));
-              expect(reworkAsk(round, plan!, 1).says.endsWith(REWORK_GIVES_STROKES), `${cell}: the confirm is wrong about the strokes`).toBe(held.every((f) => f <= want));
+              const ask = (cards: number, lowNet: boolean, netSkins: boolean) => reworkAsk(round, plan!, cards, { lowNet, netSkins }).says;
+              expect(ask(1, true, false).endsWith(REWORK_GIVES_STROKES), `${cell}: the confirm is wrong about the strokes`).toBe(held.every((f) => f <= want));
+              // A pot worked on net scores is named when it has money in it and a net score moves, and not otherwise (T5).
+              expect(
+                [ask(1, true, false), ask(1, false, true), ask(1, true, true), ask(1, false, false), ask(0, true, true)].map((s) => /The (low net|net skins|low net and net skins) pots? in this round/.exec(s)?.[1] ?? ""),
+                `${cell}: the confirm is wrong about the pots`,
+              ).toEqual(["low net", "net skins", "low net and net skins", "", ""]);
               // Applied: every frozen member holds the shape's figure, and a second press finds nothing.
               expect(sideRework(round, side, held.map(() => plan!.to), false), `${cell}: not idempotent`).toBeNull();
               // A round kept at the figure it began at, or a committee's flat figure, has no side figure to re-work.

@@ -43,6 +43,15 @@ export function playoffsLine(playoffs: number, kept: number): string | null {
   return lines.length ? lines.join(" ") : null;
 }
 
+/**
+ * Above either confirm, when somebody has already marked a payment as paid in this tournament (T5, 11 Dec 2026). The
+ * payments are a record and stay; what is owed is worked from the scores, so it can change. Null when there is none.
+ */
+export function paymentsLine(payments: number): string | null {
+  if (payments <= 0) return null;
+  return `${plural(payments, "payment is", "payments are")} already recorded in this tournament. ${payments === 1 ? "It stays" : "They stay"} as recorded, but what each player owes is worked out again from the scores that are left.`;
+}
+
 /** A side of a team round, as the selection's confirm needs it. `oneCard`: the side keeps ONE card (a shared ball). */
 export interface ClearSide {
   id: string;

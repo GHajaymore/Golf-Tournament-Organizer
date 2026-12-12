@@ -817,6 +817,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             playerCards={await prisma.scorecard.count({ where: { eventId: session.eventId, stageId: activeStage.id } })}
             playoffs={await prisma.leaguePlayoffHole.count({ where: { eventId: session.eventId, stageId: activeStage.id, overrode: false } })}
             committeeDecisions={await prisma.leaguePlayoffHole.count({ where: { eventId: session.eventId, stageId: activeStage.id, overrode: true } })}
+            payments={await prisma.settlement.count({ where: { eventId: session.eventId } })}
             sides={teams.map((t) => ({ id: t.id, name: t.name, memberIds: t.members.map((m) => m.playerId), oneCard: sideOnly }))}
             matches={stageMatches.map((m) => ({ a: m.teamAId, b: m.teamBId }))}
           />
@@ -1486,6 +1487,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       // The rounds' lock (PR 5b) — the one `clearRoundScores` asks (`refuseIfLocked(…, "rounds")`).
       setupLocked={(await scopeLockFor(session.eventId, "rounds")) !== null}
       completedBecause={completedWords}
+      paymentsRecorded={session.viewRole === "admin" ? await prisma.settlement.count({ where: { eventId: session.eventId } }) : 0}
       meId={casualRound ? await hostPlayerId() : undefined}
       sessionNav={cupNav}
       cardScanAvailable={(await entitlementForEvent(session.eventId, "cardScan")).allowed}

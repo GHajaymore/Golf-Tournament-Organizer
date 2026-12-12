@@ -168,6 +168,24 @@ export function standingDecision(
   };
 }
 
+/** Said under a meeting whose committee decision was kept when its scores were cleared (T2, 11 Dec 2026). */
+export const DECISION_KEPT = "Committee decision kept. It applies once this meeting has been played again.";
+
+/**
+ * A COMMITTEE DECISION WAITING FOR ITS MEETING TO BE PLAYED AGAIN. Clearing a round keeps a decision that overturned
+ * a league result, and `standingDecision` says nothing while the meeting is open, so the card fell silent about a
+ * ruling that decides the meeting the moment the last card is in. Never true beside a standing decision: one needs
+ * the meeting over, the other needs it open.
+ */
+export function decisionKept(
+  m: PlayoffMeeting,
+  outcome: MeetingOutcome | undefined,
+  recorded: { winnerId: string; overrode: boolean } | undefined,
+): boolean {
+  if (!recorded?.overrode || outcome?.complete) return false;
+  return recorded.winnerId === m.clubA || recorded.winnerId === m.clubB;
+}
+
 /**
  * A meeting that is over, level, and waiting on a play-off hole.
  *

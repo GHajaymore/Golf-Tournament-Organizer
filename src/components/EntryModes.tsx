@@ -152,6 +152,7 @@ export function EntryModes({
   absentByStage = {},
   casual = false,
   setupLocked = false,
+  paymentsRecorded = 0,
   completedBecause = "",
   sessionNav = null,
   meId,
@@ -233,6 +234,8 @@ export function EntryModes({
   venueIsHome?: boolean;
   /** Setup is locked — clearing a round's scores is refused until it is unlocked. */
   setupLocked?: boolean;
+  /** Payments already recorded in the tournament: Clear scores names them before the press. */
+  paymentsRecorded?: number;
   /** The tournament is COMPLETED (WA-7: `completionLockFor(eventId, "rounds")`): the sentence that says why, "" while it is live. Import and Clear go; the card is read-only. */
   completedBecause?: string;
 }) {
@@ -419,6 +422,7 @@ export function EntryModes({
             players={players.map((p) => ({ id: p.id, name: p.name }))}
             onClose={() => setClearing(false)}
             locked={setupLocked}
+            payments={paymentsRecorded}
           />
         </div>
       )}

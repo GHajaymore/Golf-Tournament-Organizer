@@ -445,6 +445,29 @@ describe("a level play-off meeting, and a committee decision", () => {
 
     // The decision, not the points, crowns the champion.
     expect(bracket!.champion, "the points still decided it").toBe(loserSide);
+    expect(bracket!.rounds[1].keptDecisions, "a ruling on a played meeting is not waiting for it").toEqual([]);
+  });
+
+  it("the play-off card says a kept decision waits for its meeting, once the round's cards are cleared (T2)", async () => {
+    const before = await leaguePlayoffs(session.eventId, "holes");
+    const ruled = before!.rounds[1].decisions.find((d) => d.overrode)!;
+    const cards = await prisma.teamScorecard.findMany({ where: { eventId: session.eventId, stageId: week[3] } });
+    expect(cards.length, "no cards to clear: the rest proves nothing").toBeGreaterThan(0);
+    try {
+      // What a whole-round clear leaves behind: no card, and the committee's ruling still on file.
+      await prisma.teamScorecard.deleteMany({ where: { eventId: session.eventId, stageId: week[3] } });
+      const cleared = await leaguePlayoffs(session.eventId, "holes");
+      expect(cleared!.champion, "a meeting nobody has played has a champion").toBeNull();
+      expect(cleared!.rounds[1].decisions).toEqual([]);
+      expect(cleared!.rounds[1].keptDecisions.map((p) => [...p].sort())).toEqual([[ruled.clubA, ruled.clubB].sort()]);
+      expect(cleared!.rounds[0].keptDecisions, "a play-off hole is a score, not a ruling").toEqual([]);
+    } finally {
+      await prisma.teamScorecard.createMany({ data: cards.map((c) => ({ ...c, strokes: c.strokes ?? undefined }) as never), skipDuplicates: true });
+    }
+    // Played again: the ruling applies, and no longer waits.
+    const again = await leaguePlayoffs(session.eventId, "holes");
+    expect(again!.champion).toBe(ruled.winner);
+    expect(again!.rounds[1].keptDecisions).toEqual([]);
   });
 
   it("writes every decision to the audit log, naming what it overturned", async () => {

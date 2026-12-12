@@ -35,6 +35,7 @@ import { countChangeAsk, countChangeAuditLine, countChangeDone, countFinishedRef
 import { roundRobinSchedule } from "@/lib/domain";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { refuseIfCompleted, refuseIfLocked } from "@/lib/services/tournament-status";
+import { stakedNetPotsOn } from "@/lib/services/committee-figure";
 import { afterTermChange, beforeTermChange } from "@/lib/services/round-change";
 import { logAudit, roundWordsFor } from "@/lib/services/action-shared";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
@@ -871,7 +872,7 @@ export async function reworkSideAllowance(teamId: string, stageId: string, force
   const gate = await beforeTermChange(eventId, stageId, { kind: "allowance" }, { changed: true, force: confirmed });
   if ("refused" in gate) return gate.refused;
   const cards = await sideCardCount(eventId, stageId, side.id, side.memberIds);
-  if ("asked" in gate) return { ...gate.asked, cards, ...reworkAsk(facts.round, side.plan, cards) };
+  if ("asked" in gate) return { ...gate.asked, cards, ...reworkAsk(facts.round, side.plan, cards, await stakedNetPotsOn(eventId, stageId)) };
 
   const written = await refusedIfBusy(() =>
     reworkSide(eventId, stageId, side.id, {

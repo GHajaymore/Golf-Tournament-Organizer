@@ -9,6 +9,7 @@ import {
   playoffRoundName,
   splitSeason,
   standingDecision,
+  decisionKept,
   type MeetingOutcome,
 } from "../league-playoff";
 
@@ -201,5 +202,19 @@ describe("a committee decision", () => {
     expect(standingDecision(m, { ...played, holeWinner: "seven" })).toBeNull();
     // A level meeting settled on the hole is said the same way (not an override).
     expect(standingDecision(m, { ...done("one", "four", 3, 3), holeWinner: "one" })?.overrode).toBe(false);
+  });
+
+  it("a kept committee decision is said while its meeting waits to be played again, and at no other time (T2)", () => {
+    const over = done("one", "four", 5, 1);
+    const ruled = { winnerId: "four", overrode: true };
+    // Cleared: the cards are gone, so the meeting is open or not there at all. The ruling waits.
+    expect(decisionKept(m, undefined, ruled)).toBe(true);
+    expect(decisionKept(m, { ...over, complete: false }, ruled)).toBe(true);
+    // Played again: the ruling stands and is said as a decision, not as one that waits.
+    expect(decisionKept(m, over, ruled)).toBe(false);
+    // A play-off hole is a score and goes with the clear; nothing recorded, or a club not in the meeting, is no ruling.
+    expect(decisionKept(m, undefined, { winnerId: "four", overrode: false })).toBe(false);
+    expect(decisionKept(m, undefined, undefined)).toBe(false);
+    expect(decisionKept(m, undefined, { winnerId: "seven", overrode: true })).toBe(false);
   });
 });
