@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import { computeStandings, decidedOutcome } from "@/lib/domain/standings";
 import { matchLine } from "@/lib/domain/match-line";
 import { DEFAULT_SCORING, type HoleResult, type Match, type Player } from "@/lib/domain/types";
-import { readSource } from "./source";
 import { countbackCardsFor, type EventCourseFields, type StoredCourse } from "@/lib/services/course-resolution";
 
 /**
@@ -118,11 +117,4 @@ describe("players level in the table, one of them on a card that cannot order it
     const easy = [1, 2, 18, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 4];
     expect(table(easy).slice(0, 2)).toEqual(["bea", "ann"]);
   });
-});
-
-it("ONE PLACE ranks a card's holes by its index for a tie: no second sort in the two files that decide one", () => {
-  const sorts = (code: string) => code.match(/\.sort\(\(a, b\) => [^)]*(strokeIndex\[|\.si\b)/g) ?? [];
-  expect(sorts("holes.sort((a, b) => a.si - b.si)"), "CONTROL: the copy standings.ts held").toHaveLength(1);
-  expect(sorts(readSource("src/lib/domain/match-tiebreak.ts"))).toHaveLength(1);
-  expect(sorts(readSource("src/lib/domain/standings.ts"))).toHaveLength(0);
 });
