@@ -18,7 +18,8 @@ import { keyOn, padOn, padTop, scoreFor, scoreLit, tileOf, tiles } from "./score
  *   the keys never move: the same place on every hole, for every player, scored or blank, with a long name lit, and
  *   with a save refused;
  *   every key is at least 52 x 44 and every name at least 48 high at 393 and at 320, the last key ends above the tab
- *   bar of an 851px phone (y 771), the first answer is inside 100 ms, axe finds nothing serious on either ground;
+ *   bar of a phone's browser (y 662, measured at 393x727), the four names are one row above the keys, 52 high each, and
+ *   the two Kiris are not shown as the same words, the first answer is inside 100 ms, axe finds nothing serious on either ground;
  *   a second tap 120 or 300 ms after the first is dropped, for a score and for Picked up, and 450 ms after is a score;
  *   a wrong score is put right by tapping the name, and nothing else changes;
  *   with no signal the score is kept on the phone and goes when there is one, and a partner's is still there after a look
@@ -138,10 +139,20 @@ async function measure(page: Page, project: string, what: string) {
     expectAtLeastPx(at.width, 52, `“${name}”, width`);
     expectAtLeastPx(at.height, 44, `“${name}”, height`);
   }
-  for (const tile of await tiles(page).all()) expectAtLeastPx((await tile.boundingBox())!.height, 48, `${await tile.getAttribute("aria-label")}, height`);
+  // The row of four, ruled 12 Dec 2026: 52 high whatever the names are, all four tops equal, and the two Kiris (one first
+  // name, one initial) not the same words.
+  const row = await tiles(page).evaluateAll((all) => all.map((b) => ({ label: b.getAttribute("aria-label") ?? "", words: (b.querySelector("span")?.textContent ?? "").trim(), box: b.getBoundingClientRect() })));
+  expect(row, "the four are one row").toHaveLength(4);
+  for (const t of row) expectAtLeastPx(t.box.height, 52, `${t.label}, height`);
+  for (const t of row) expect(Math.round(t.box.height), `${t.label} is not 52 high`).toBe(52);
+  expect(new Set(row.map((t) => Math.round(t.box.top))).size, "the four tiles do not share one top (a second row at this width?)").toBe(1);
+  expect(new Set(row.map((t) => t.words.toLowerCase())).size, `two tiles show the same words: ${row.map((t) => t.words).join(" | ")}`).toBe(4);
+  const pad = (await padOn(page, 1).boundingBox())!;
+  expect(Math.max(...row.map((t) => t.box.bottom)), "the row is not above the keys").toBeLessThanOrEqual(pad.y);
   const last = await padOn(page, 1).evaluate((el) => el.getBoundingClientRect().bottom + window.scrollY);
   console.log(`[bar] group score pad, ${what} (${project}): last key ends at ${Math.round(last)}`);
-  if (project === "phone") expect(last, "the last key is under the tab bar of a 393x851 phone").toBeLessThanOrEqual(771);
+  // The tab bar of a phone's browser starts at 662 (393x727), not the 771 of a full-screen app.
+  if (project === "phone") expect(last, "the last key is under the tab bar of a 393x727 phone browser").toBeLessThanOrEqual(662);
 }
 
 test("four cards round eighteen holes in 72 presses, each player's own score on the server, and no key moves", async ({ browser, baseURL }, testInfo) => {

@@ -379,7 +379,6 @@ describe("the pad's colours, both grounds", () => {
       note("tile edge", ratio(".sc-tile", "border", tile));
       note("lit edge", ratio('.sc-tile[aria-current="true"]', "border-color", tile));
       note("name", ratio(".sc-tile", "color", tile));
-      note("progress", ratio(".sc-tile small", "color", tile));
       note("shots", ratio(".sc-tile i", "color", tile));
       note("lit name and shots", ratio(".sc-who", "color", tile));
     }
@@ -390,7 +389,7 @@ describe("the pad's colours, both grounds", () => {
     const { low, clubs } = worst(ground);
     expect(clubs, "CONTROL: the sweep tried a real number of clubs").toBeGreaterThan(80);
     for (const part of ["edge", "pressed fill", "tile edge", "lit edge"]) expect(low[part], part).toBeGreaterThanOrEqual(3);
-    for (const part of ["figure", "word", "typed figure", "pressed label", "name", "progress", "shots", "lit name and shots"]) expect(low[part], part).toBeGreaterThanOrEqual(SUNLIGHT_RATIO);
+    for (const part of ["figure", "word", "typed figure", "pressed label", "name", "shots", "lit name and shots"]) expect(low[part], part).toBeGreaterThanOrEqual(SUNLIGHT_RATIO);
   });
 
   it("CONTROL: the hairline the pad used to be drawn with is refused by the same sum", () => {

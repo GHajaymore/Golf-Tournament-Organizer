@@ -476,14 +476,17 @@ describe("no key moves under a press", () => {
     expect(sent.match(/data-hole-sync=/g)).toHaveLength(1);
   });
 
-  it("the players' tiles are under the pad: whatever a name does cannot move a key, and four of them add nothing to the way to the last key", () => {
+  it("the players' tiles are ONE ROW ABOVE the pad, 52px high, and the lit name's line is under it: no name can move a key", () => {
     const html = card();
     expect(html.indexOf('class="sc-tiles"'), "CONTROL: the tiles are drawn").toBeGreaterThan(0);
-    expect(html.indexOf('class="sc-tiles"')).toBeGreaterThan(html.indexOf('class="sc-pad"'));
-    // Nothing between the hole's header and the pad but the lit name's own line.
-    const above = html.slice(0, html.indexOf('class="sc-pad"'));
-    expect(above).not.toContain("sc-tile");
-    expect(above).not.toContain("sc-sync");
+    expect(html.indexOf('class="sc-tiles"')).toBeLessThan(html.indexOf('class="sc-pad"'));
+    expect(html.indexOf('class="sc-who"'), "the lit name's line is under the keys").toBeGreaterThan(html.indexOf('class="sc-pad"'));
+    const synced = card({ sync: none });
+    expect(synced.indexOf('class="sc-sync"'), "CONTROL: the sync line is drawn").toBeGreaterThan(0);
+    expect(synced.indexOf('class="sc-sync"')).toBeGreaterThan(synced.indexOf('class="sc-who"'));
+    const css = readSource("src/app/design-system.css");
+    expect(declarationsOf(css, ".sc-tile")).toMatchObject({ height: "52px" });
+    expect(declarationsOf(css, ".sc-tile > span")).toMatchObject({ "white-space": "nowrap", "text-overflow": "ellipsis" });
   });
 
   it("a refusal said under the pad scrolls itself into view, clear of the tab bar (honest-card.spec: a 568px phone)", () => {
@@ -497,22 +500,19 @@ describe("no key moves under a press", () => {
     expect(syncLine(card({ sync: none }))).toBe("");
   });
 
-  it("the lit name holds the room of the longest name and the most shots; a tile holds its dots' and its progress'", () => {
+  it("the lit name holds the room of the longest name and the most shots", () => {
     const players: CardPlayer[] = [
       { id: "Ann", name: "Ann Zz", shotsOn: (h) => (h === 5 ? 2 : h === 6 ? 1 : 0) },
       { id: "Ben", name: "Ben Zz", shotsOn: (h) => (h === 0 ? -1 : 0) },
     ];
     const html = card({ players });
     expect([...html.matchAll(/<span aria-hidden="true" data-room="([^"]*)"/g)].map((m) => m[1])).toEqual(["Ann · •• 2 shots", "Ben · + 1 shot given back"]);
-    expect(html).toContain('<i data-room="••"></i>');
     const css = readSource("src/app/design-system.css");
-    expect(declarationsOf(css, ".sc-tile i::after, .sc-who > [data-room]::after")).toMatchObject({ content: "attr(data-room)", visibility: "hidden" });
-    expect(declarationsOf(css, ".sc-tile small::after")).toMatchObject({ content: '"+00 thru 18"', visibility: "hidden" });
-    // And the words a tile opens on: where they wrap and the progress does not, the first press lifted the keys.
-    expect(declarationsOf(css, ".sc-tile small::before")).toMatchObject({ content: '"no score yet"', visibility: "hidden" });
-    expect(html).toContain("<span>no score yet</span>");
+    expect(declarationsOf(css, ".sc-who > [data-room]::after")).toMatchObject({ content: "attr(data-room)", visibility: "hidden" });
     // Laid over one another: side by side or one under the other they would hold no room at all.
-    expect(declarationsOf(css, ".sc-who > *, .sc-tile small > *, .sc-tile small::before, .sc-tile small::after")).toMatchObject({ "grid-area": "1 / 1" });
+    expect(declarationsOf(css, ".sc-who > *")).toMatchObject({ "grid-area": "1 / 1" });
+    // A tile says a name and a score and nothing else: no progress, no room held for it.
+    expect(html.slice(html.indexOf('class="sc-tiles"'), html.indexOf('class="sc-pad"'))).not.toMatch(/no score yet|thru |<small|data-room/);
   });
 
   it("the lit tile is drawn inside its edge: the light moving re-wraps no name", () => {

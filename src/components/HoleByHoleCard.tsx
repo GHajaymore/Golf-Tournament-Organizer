@@ -6,8 +6,7 @@ import { StrokePad } from "./StrokePad";
 import { useDistanceWords } from "./DistanceUnitProvider";
 import { useSeenOnce } from "./useSeenOnce";
 import { usePageIsLive } from "./usePageIsLive";
-import { toParText } from "@/lib/domain/stroke";
-import { distinctLabels } from "@/lib/format";
+import { distinctLabels, firstName } from "@/lib/format";
 import { MAX_STROKES_PER_HOLE, scoreMark, scoreWord } from "@/lib/domain/score-payload";
 import { Icon } from "./Icon";
 import { MicNote } from "./MicNote";
@@ -339,18 +338,13 @@ export function HoleByHoleCard({
     if (refusedHere) sayHere.current?.scrollIntoView?.({ block: "nearest" });
   }, [refusedHere, hole]);
 
-  /** Running to-par over the holes that player has actually completed. Null where one of them has no par to be under. */
-  const toParOf = (id: string) => {
-    const s = strokesOf(id);
-    let toPar: number | null = 0;
-    let played = 0;
-    for (let i = 0; i < holes; i += 1) {
-      if (s[i] == null) continue;
-      toPar = toPar === null || pars[i] == null ? null : toPar + (s[i] as number) - pars[i];
-      played += 1;
-    }
-    return { toPar, played };
-  };
+  /** The name each tile shows: the first name, or where two share one the initial and last word (never the same twice). */
+  const tileLabels = labels.map((label, n) => {
+    const p = players[n];
+    if (p.label?.trim() || label === firstName(p.name)) return label;
+    const words = p.name.trim().split(/\s+/);
+    return words.length < 2 ? label : `${words[0][0]} ${words[words.length - 1]}`;
+  }).map((t, n, all) => (all.filter((x) => x.toLowerCase() === t.toLowerCase()).length > 1 ? labels[n] : t));
 
   /**
    * `moveOn` is false while a score is being TYPED: "10" arrives as "1" then
@@ -555,6 +549,37 @@ export function HoleByHoleCard({
     go(dx < 0 ? hole + 1 : hole - 1);
   };
 
+  /** Whose score the pad takes, this hole's shots, and Picked up at its right. Its height is held on every hole of a card
+   *  that ever draws it, so the keys never move between holes or players. One player's is above the pad; a group's is under it. */
+  const whoLine = lit && (!solo || onPickUp || shotsDrawn) && (
+    <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: solo || onPickUp ? 44 : 20, marginTop: 8 }}>
+      <div className="sc-who">
+        <ShotsLine player={lit} hole={hole} label={solo ? undefined : labelOf(lit.id)} />
+        {!solo && players.map((p) => <span key={p.id} aria-hidden="true" data-room={longestLine(p, labelOf(p.id), holes)} />)}
+      </div>
+      {onPickUp && (
+        <PickUpToggle
+          name={lit.name}
+          hole={holeNo}
+          on={pickedAt(lit.id, hole)}
+          live={live}
+          holding={settle.holding}
+          // ONE WIDTH, pressed or not, so a press re-wraps neither the shots nor the button. 124px is the
+          // least that holds the longer words in two lines (34px of the 44); past 204 they are one line.
+          style={{ flex: "0 0 clamp(124px, 50%, 204px)", padding: "0 8px" }}
+          onToggle={(on) => {
+            // The second half of a double tap is not "undo": it left the hole blank with nothing said.
+            if (settle.refused() || (!on && settle.justTapped())) return;
+            onPickUp(lit.id, hole, on);
+            // Out of the hole is a hole finished: on to the next.
+            if (on) advanceFrom(place);
+            else cancelAdvance();
+          }}
+        />
+      )}
+    </div>
+  );
+
   return (
     <div>
       {/* Position in the round, and which holes are in. Doubles as navigation,
@@ -648,43 +673,41 @@ export function HoleByHoleCard({
           </div>
         </div>
 
-        {/* THE PLAYERS ARE UNDER THE PAD, NOT ABOVE IT (C2b, fitted 12 Dec 2026). Above it, four names took 120 to 170px
-            (a long name wraps to three lines in a half-width tile) and the last key ended 82 to 104px below the tab bar of an
-            851px phone. Under it, nothing a name does can move a key, and the lit name is said on the line above the pad. */}
+        {lit && <TapNotTaken show={settle.flash} who={solo || (place.from && place.from.hole !== hole) ? `Hole ${holeNo}` : labelOf(lit.id)} />}
+
+        {/* THE PLAYERS ARE ONE ROW ABOVE THE PAD, 52px high whatever the names are (12 Dec 2026): the scorer's question is
+            "who is missing?", and under the keys it needed a scroll. The row takes the place of the line that says whose
+            score the keys take, which a group now has UNDER the keys, so no name can move a key. */}
+        {!solo && (
+          <div className="sc-tiles">
+            {players.map((p, n) => {
+              const v = strokesOf(p.id)[hole] ?? null;
+              const shots = p.shotsOn?.(hole) ?? 0;
+              const word = scoreWord(v, par).toLowerCase();
+              const score = v != null ? `${v}${word && `, ${word}`}` : pickedAt(p.id, hole) ? "picked up" : "not scored";
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="sc-tile"
+                  onClick={() => light(p.id)}
+                  disabled={!live || p.signed}
+                  aria-current={p.id === litId ? "true" : undefined}
+                  aria-label={`${p.name}, hole ${holeNo}${par ? `, par ${par}` : ""}: ${score}${shots > 0 ? `, receives ${shots} shot${shots === 1 ? "" : "s"}` : shots < 0 ? `, gives back ${-shots} shot${shots === -1 ? "" : "s"}` : ""}${p.signed ? ", signed" : ""}`}
+                >
+                  <span>{tileLabels[n]}</span>
+                  {/* The figure before the X, as the read-back says it: a score pressed at net double bogey is that score. */}
+                  <b className={`sc-score${scoreMark(v, par)}`}>{v ?? (pickedAt(p.id, hole) ? "X" : "–")}</b>
+                  {shots > 0 && <i aria-hidden="true">{"•".repeat(shots)}</i>}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {lit && (
           <>
-            <TapNotTaken show={settle.flash} who={solo || (place.from && place.from.hole !== hole) ? `Hole ${holeNo}` : labelOf(lit.id)} />
-            {/* The line above the pad: whose score it takes, this hole's shots, and Picked up at its right. Its height
-                is held on every hole of a card that ever draws it, so the keys never move between holes or players. */}
-            {(!solo || onPickUp || shotsDrawn) && (
-              <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: solo || onPickUp ? 44 : 20, marginTop: 8 }}>
-                <div className="sc-who">
-                  <ShotsLine player={lit} hole={hole} label={solo ? undefined : labelOf(lit.id)} />
-                  {!solo && players.map((p) => <span key={p.id} aria-hidden="true" data-room={longestLine(p, labelOf(p.id), holes)} />)}
-                </div>
-                {onPickUp && (
-                  <PickUpToggle
-                    name={lit.name}
-                    hole={holeNo}
-                    on={pickedAt(lit.id, hole)}
-                    live={live}
-                    holding={settle.holding}
-                    // ONE WIDTH, pressed or not, so a press re-wraps neither the shots nor the button. 124px is the
-                    // least that holds the longer words in two lines (34px of the 44); past 204 they are one line.
-                    style={{ flex: "0 0 clamp(124px, 50%, 204px)", padding: "0 8px" }}
-                    onToggle={(on) => {
-                      // The second half of a double tap is not "undo": it left the hole blank with nothing said.
-                      if (settle.refused() || (!on && settle.justTapped())) return;
-                      onPickUp(lit.id, hole, on);
-                      // Out of the hole is a hole finished: on to the next.
-                      if (on) advanceFrom(place);
-                      else cancelAdvance();
-                    }}
-                  />
-                )}
-              </div>
-            )}
+            {solo && whoLine}
             <StrokePad
               label={solo ? `Score for hole ${holeNo}` : `Score for ${labelOf(lit.id)}, hole ${holeNo}`}
               boxLabel={solo ? `Strokes on hole ${holeNo}` : `Strokes for ${lit.name} on hole ${holeNo}`}
@@ -696,6 +719,7 @@ export function HoleByHoleCard({
               live={live}
               holding={settle.holding}
             />
+            {!solo && whoLine}
           </>
         )}
 
@@ -721,47 +745,6 @@ export function HoleByHoleCard({
           </p>
         )}
 
-        {!solo && (
-          <div className="sc-tiles">
-            {players.map((p, n) => {
-              const v = strokesOf(p.id)[hole] ?? null;
-              const shots = p.shotsOn?.(hole) ?? 0;
-              const mostShots = Math.max(0, ...Array.from({ length: holes }, (_, i) => p.shotsOn?.(i) ?? 0));
-              const { toPar, played } = toParOf(p.id);
-              const word = scoreWord(v, par).toLowerCase();
-              const score = v != null ? `${v}${word && `, ${word}`}` : pickedAt(p.id, hole) ? "picked up" : "not scored";
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  className="sc-tile"
-                  onClick={() => light(p.id)}
-                  disabled={!live || p.signed}
-                  aria-current={p.id === litId ? "true" : undefined}
-                  aria-label={`${p.name}, hole ${holeNo}${par ? `, par ${par}` : ""}: ${score}${shots > 0 ? `, receives ${shots} shot${shots === 1 ? "" : "s"}` : shots < 0 ? `, gives back ${-shots} shot${shots === -1 ? "" : "s"}` : ""}${p.signed ? ", signed" : ""}`}
-                  // A side's name is two people's: it takes the whole row, and is never shortened.
-                  style={p.label ? { gridColumn: "1 / -1" } : undefined}
-                >
-                  <span>
-                    <span>
-                      {labels[n]}
-                      {/* The room for the most shots they get on any hole is held on every hole: a name that
-                          wrapped for its dots made the tile taller and slid the tiles under it. */}
-                      {mostShots > 0 && <i data-room={"•".repeat(mostShots - Math.max(0, shots))}>{"•".repeat(Math.max(0, shots))}</i>}
-                    </span>
-                    {/* A to-par only where there is a par to be under: with no course card this read "+16 thru 4"
-                        for four fours. The holes played are still a fact and still worth saying. */}
-                    <small>
-                      <span>{p.signed ? "signed" : played ? `${toPar === null ? "" : `${toParText(toPar)} `}thru ${played}` : "no score yet"}</span>
-                    </small>
-                  </span>
-                  {/* The figure before the X, as the read-back says it: a score pressed at net double bogey is that score. */}
-                  <b className={`sc-score${scoreMark(v, par)}`}>{v ?? (pickedAt(p.id, hole) ? "X" : "–")}</b>
-                </button>
-              );
-            })}
-          </div>
-        )}
         {players.map((p, n) => p.signed && (
           <p key={p.id} style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.45 }}>
             {labels[n]}’s card is signed. Only the committee can change it.

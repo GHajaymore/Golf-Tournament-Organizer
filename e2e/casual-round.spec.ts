@@ -167,9 +167,8 @@ async function scoreHoles(page: Page, toPar: (hole: number, card: number) => num
 
   await page.goto(`/entry?bust=${Date.now()}`);
   await expect(tiles(page).first()).toBeVisible({ timeout: 30_000 });
-  const thru = [...(await page.locator("main").innerText()).matchAll(/thru (\d+)/g)].map((m) => Number(m[1]));
-  expect(thru.length, "the card shows nobody's progress").toBeGreaterThan(0);
-  expect(thru, "the card lost holes once the screen said Saved").toEqual(thru.map(() => 18));
+  // A tile carries no progress since 12 Dec 2026: the strip's chips say which holes are complete for everybody on the card.
+  await expect(page.getByRole("button", { name: /^Hole \d+, complete/ }), "the card lost holes once the screen said Saved").toHaveCount(18);
 }
 
 /**
@@ -348,8 +347,8 @@ test.describe("a casual round at the course", () => {
 
     await expect(async () => {
       await page.goto(`/entry?bust=${Date.now()}`);
-      const card = await page.locator("main").innerText();
-      expect(card.match(/\bE thru 1\b/g)?.length ?? 0, "the hole entered before leaving was lost").toBe(2);
+      await expect(tiles(page).first()).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Hole 1, complete/ }), "the hole entered before leaving was lost").toBeVisible();
     }).toPass({ timeout: 20_000 });
   });
 
@@ -716,8 +715,9 @@ test.describe("a casual round at the course", () => {
         // Reached the host AS PLAYED — the round is followed hole by hole.
         await expect(async () => {
           await page.goto(`/entry?bust=${Date.now()}`);
-          const host = await page.locator("main").innerText();
-          expect(host).toMatch(new RegExp(`${name.split(" ")[0]}\\n[^\\n]*thru 18`));
+          await expect(tiles(page).first()).toBeVisible();
+          await page.getByRole("button", { name: /^Hole 18,/ }).click();
+          await expect(tileOf(page, name, 18), `${name}'s 18th is not on the host's card`).toHaveAttribute("aria-label", /: \d+/);
         }).toPass({ timeout: 30_000 });
         // A casual card is not signed (Ajay, 2026-10-07): the last hole in is
         // the card done, and it says so with nothing more to press.
