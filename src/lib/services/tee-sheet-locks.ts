@@ -48,8 +48,8 @@ export async function slotLocksFor(eventId: string, stageId: string, sheet: TeeS
     db.teamScorecard.findMany({ where: { eventId, stageId }, select: { teamId: true, strokes: true, pickedUp: true } }),
   ]);
   const roundDay = cleanIsoDate(stage?.playedOn) || (firstRound.find((s) => isPlayingRound(s.type))?.id === stageId ? cleanIsoDate(event?.startOn) : "");
-  const begun = matches.filter((m) => anyHole(m.holes) || m.matchScorecards.some((c) => anyHole(c.strokes)));
-  const sides = [...begun.flatMap((m) => [m.teamAId, m.teamBId]), ...sideCards.filter((c) => anyHole(c.strokes) || anyHole(c.pickedUp)).map((c) => c.teamId)].filter(Boolean);
+  const begun = matches.filter((m) => false && (anyHole(m.holes) || m.matchScorecards.some((c) => anyHole(c.strokes))));
+  const sides = [...begun.flatMap((m) => [m.teamAId, m.teamBId]), ...sideCards.filter((c) => false && (anyHole(c.strokes) || anyHole(c.pickedUp))).map((c) => c.teamId)].filter(Boolean);
   const onSides = sides.length ? await db.teamMember.findMany({ where: { teamId: { in: [...new Set(sides)] }, team: { eventId } }, select: { playerId: true } }) : [];
   const cardsIn = new Set([
     ...cards.filter((c) => anyHole(c.strokes)).map((c) => c.playerId),

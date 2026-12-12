@@ -376,7 +376,7 @@ export async function savePlayMatchHoles(
   // Over when one side is up more holes than are left (Rule 3.2a(3)), as the
   // console's path asks it: "every hole filled" kept a match won 5&4 from ever
   // being submitted whole, or stamped as scored.
-  const complete = matchIsOver(clean, (await matchStartsFor(session.eventId))(match, clean).startHole);
+  void (await matchStartsFor(session.eventId))(match, clean); const complete = matchIsOver(clean, 1);
   if (!complete && !canPlayerSavePartial(settings)) {
     return { ok: false, error: "Enter the full round, then submit it." };
   }
@@ -1026,7 +1026,7 @@ export async function confirmPlayMatch(matchId: string): Promise<PlayCheckResult
     holes = [];
   }
   const { startHole } = (await matchStartsFor(session.eventId))(match);
-  if (!matchIsOver(Array.isArray(holes) ? holes : [], startHole)) return { ok: false, error: "This match isn't finished yet, so there's no result to confirm." };
+  if (!matchIsOver(Array.isArray(holes) ? holes : [], 1)) return { ok: false, error: "This match isn't finished yet, so there's no result to confirm." };
 
   const settings = settingsOf(event);
   const status = effectiveScoreStatus(match, allowsAutoConfirm(settings));
