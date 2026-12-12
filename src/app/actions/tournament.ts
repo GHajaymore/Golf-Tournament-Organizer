@@ -2303,6 +2303,7 @@ export async function saveScoring(data: {
       maxPerMatch: data.maxPerMatch,
     },
   });
+  await drawAgain(eventId);
   await refresh();
   return { ok: true };
 }
@@ -3039,6 +3040,7 @@ export async function setRoundHandicapOverride(
     update: { override: clean },
     create: { eventId, stageId, playerId, override: clean },
   });
+  await drawAgainIfClosed(eventId, stageId);
   await refresh();
   return { ok: true };
 }
@@ -3633,7 +3635,10 @@ export async function saveMatchHoles(
       enteredBy: { name: session.name, playerId: await authorPlayerId(eventId, session) },
       also: await clearsConcession(matchId),
     });
-    if (wrote.ok) await refresh();
+    if (wrote.ok) {
+      await drawAgainIfClosed(eventId, owner.stageId);
+      await refresh();
+    }
     return wrote;
   }
   /**
@@ -3728,6 +3733,7 @@ export async function saveMatchHoles(
   });
   if (written.count === 0 && startedFrom !== undefined) return { ok: false, error: MATCH_CHANGED_ELSEWHERE };
   if (written.count === 0) throw new Error(SIGNED_OFF_MATCH_REFUSAL);
+  await drawAgainIfClosed(eventId, owner.stageId);
   await refresh();
   return { ok: true };
 }
@@ -3796,6 +3802,7 @@ export async function applyMatchResult(
     data: { holes: JSON.stringify(written.holes), resultOnly: written.resultOnly, ...(await clearsConcession(matchId)), scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: session.name, enteredById: await authorPlayerId(eventId, session), attestedBy: "[]" },
   });
   if (savedResult.count === 0) throw new Error(SIGNED_OFF_MATCH_REFUSAL);
+  await drawAgainIfClosed(eventId, match.stageId);
   await refresh();
 }
 
@@ -4028,6 +4035,7 @@ export async function forfeitMatch(matchId: string, forfeitedBy: string) {
     forfeitedBy ? `Forfeited by ${forfeitedBy}` : `Forfeit removed (was ${match.forfeitedBy || "none"})`,
     { matchId },
   );
+  await drawAgainIfClosed(eventId, match.stageId);
   await refresh();
   return { ok: true };
 }
@@ -4103,6 +4111,7 @@ export async function clearMatch(matchId: string): Promise<{ ok: boolean; error?
   // path that ends a result — forfeit, reopen, confirm, dispute — has left a
   // row since it was written.
   await logAudit(eventId, "match.clear", "Score cleared", { matchId });
+  await drawAgainIfClosed(eventId, match.stageId);
   await refresh();
   return { ok: true };
 }
@@ -4283,7 +4292,10 @@ export async function saveScorecard(
   }
   // The cache belongs to the caller: this action serves the console, and the
   // play surface revalidates something else entirely.
-  if (result.ok) await refresh(eventId);
+  if (result.ok) {
+    await drawAgainIfClosed(eventId, stageId);
+    await refresh(eventId);
+  }
   return result;
 }
 
@@ -4417,6 +4429,7 @@ export async function saveMatchScorecard(
   if (!wrote.ok) return { ok: false, error: wrote.words, theirs: wrote.theirs };
   // The round is frozen by the writer, as for a stroke card.
   await deriveMatchFromItsCards(eventId, match, { name: session.name, playerId: await authorPlayerId(eventId, session) });
+  await drawAgainIfClosed(eventId, match.stageId);
   await refresh();
   return { ok: true };
 }
@@ -4617,6 +4630,7 @@ export async function saveTeamScorecard(
     await recomputeTeamMatch(eventId, match, stage.format, holesPlayed(stage.holes), { name: session.name, playerId: await authorPlayerId(eventId, session) });
   }
 
+  await drawAgainIfClosed(eventId, stageId);
   await refresh();
   // The card as it stands goes back to a screen that says what it read: it may hold another phone's holes.
   return readCard === undefined ? { ok: true } : { ok: true, stored: wrote.stored };
@@ -4802,6 +4816,7 @@ export async function confirmMatch(matchId: string): Promise<ConfirmResult> {
         : `Signed by ${session.name}; ${outcome.outstanding.length} still to sign`,
       { matchId },
     );
+    if (match.scoreStatus === "disputed") await drawAgainIfClosed(eventId, match.stageId);
     await refresh();
     return { ok: true, status: outcome.status, outstanding: outcome.outstanding.length };
   }
@@ -4811,6 +4826,8 @@ export async function confirmMatch(matchId: string): Promise<ConfirmResult> {
     data: { scoreStatus: "confirmed", confirmedById: session.accountId || null, confirmedBy: session.name },
   });
   await logAudit(eventId, "confirm", "Approved by organizer", { matchId });
+  // A result that was in dispute counts again.
+  if (match.scoreStatus === "disputed") await drawAgainIfClosed(eventId, match.stageId);
   await refresh();
   return { ok: true, status: "confirmed", outstanding: 0 };
 }
@@ -4943,7 +4960,8 @@ export async function reopenMatch(matchId: string): Promise<{ ok: boolean; error
   const eventId = await requireAdminEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "reopen a result");
   if (resultsClosed) return { ok: false, error: resultsClosed };
-  if ((await prisma.match.count({ where: { id: matchId, eventId } })) === 0) return { ok: false, error: "That match isn't in this tournament." };
+  const match = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { stageId: true, scoreStatus: true } });
+  if (!match) return { ok: false, error: "That match isn't in this tournament." };
   const back = await takeBackAwardsFirst(eventId, MATCH_REOPENED);
   if (!back.ok) return back;
   const moved = await prisma.match.updateMany({
@@ -4953,6 +4971,8 @@ export async function reopenMatch(matchId: string): Promise<{ ok: boolean; error
   // As `disputeMatch`: nothing reopened, nothing recorded.
   if (moved.count === 0) return { ok: false, error: "That match isn't in this tournament." };
   await logAudit(eventId, "reopen", "Organizer reopened the scorecard", { matchId });
+  // A result that was in dispute counts again.
+  if (match.scoreStatus === "disputed") await drawAgainIfClosed(eventId, match.stageId);
   await refresh();
   return { ok: true };
 }
@@ -5028,6 +5048,12 @@ export async function setBracketWinner(key: string, winnerId: string): Promise<{
 async function drawAgain(eventId: string): Promise<void> {
   const { keepPublishedDraw } = await import("@/lib/services/knockout-result");
   await keepPublishedDraw(eventId, { again: true });
+}
+
+/** The same, after a score is changed in a round the Committee has already closed (`knockout-result.ts`). */
+async function drawAgainIfClosed(eventId: string, stageId: string): Promise<void> {
+  const { drawAgainIfClosed: ask } = await import("@/lib/services/knockout-result");
+  await ask(eventId, stageId);
 }
 
 /**
@@ -8180,6 +8206,7 @@ export async function importScores(
   if (returned) await freezeRoundHandicaps(eventId, stageId);
   else if (written > 0) await handicapsFollowAgain(eventId, stageId);
 
+  if (written > 0) await drawAgainIfClosed(eventId, stageId);
   await refresh();
   return { ok: written > 0, written, problems: problems.length ? problems : undefined };
 }
@@ -8300,6 +8327,7 @@ export async function importTeamScores(
   const importer = (await getSession())?.name ?? "";
   for (const m of touched.values()) await recomputeTeamMatch(eventId, m, stage.format, holes, { name: `${importer || "The committee"} (from a file)`, playerId: "" });
 
+  if (written > 0) await drawAgainIfClosed(eventId, stageId);
   await refresh();
   return { ok: written > 0, written, problems: problems.length ? problems : undefined };
 }
@@ -8736,7 +8764,7 @@ export async function approveScorecard(stageId: string, playerId: string): Promi
 
   const card = await prisma.scorecard.findFirst({
     where: { eventId, stageId, playerId },
-    select: { id: true },
+    select: { id: true, status: true },
   });
   if (!card) throw new Error("There's no card to approve yet.");
 
@@ -8747,6 +8775,8 @@ export async function approveScorecard(stageId: string, playerId: string): Promi
   // The act that turns strokes into a result goes on the record — see
   // `holesChanged` for the walk that found it never did.
   await logAudit(eventId, "card.approve", `${playerId}'s ${await roundWordsFor(eventId, stageId)} card approved`);
+  // A card that was in dispute counts again.
+  if (card.status === "disputed") await drawAgainIfClosed(eventId, stageId);
   await refresh();
   return { ok: true };
 }
@@ -8847,7 +8877,7 @@ export async function reopenScorecard(stageId: string, playerId: string): Promis
 
   const card = await prisma.scorecard.findFirst({
     where: { eventId, stageId, playerId },
-    select: { id: true },
+    select: { id: true, status: true },
   });
   if (!card) throw new Error("There's no card to reopen.");
 
@@ -8855,6 +8885,8 @@ export async function reopenScorecard(stageId: string, playerId: string): Promis
   if (!back.ok) return back;
   await prisma.scorecard.update({ where: { id: card.id }, data: { status: "entered" } });
   await logAudit(eventId, "card.reopen", `${playerId}'s ${await roundWordsFor(eventId, stageId)} card reopened for correction`);
+  // A card that was in dispute counts again.
+  if (card.status === "disputed") await drawAgainIfClosed(eventId, stageId);
   await refresh();
   return { ok: true };
 }

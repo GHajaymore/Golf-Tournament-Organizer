@@ -534,4 +534,9 @@ export async function certifyCard(input: {
     where: { id: card.id },
     data: { status: "certified", certifiedBy: input.by, certifiedAt: new Date() },
   });
+  // A card that was in dispute counts again.
+  if (card.status === "disputed") {
+    const { drawAgainIfClosed } = await import("./knockout-result");
+    await drawAgainIfClosed(input.eventId, input.stageId);
+  }
 }
