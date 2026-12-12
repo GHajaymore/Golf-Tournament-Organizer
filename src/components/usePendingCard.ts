@@ -4,7 +4,6 @@ import {
   holeSyncs,
   mayStartSend,
   pendingKey,
-  refusalWords,
   RETRY_EVERY_MS,
   serverHoldsAfter,
   shouldPoll,
@@ -15,6 +14,7 @@ import {
   type SyncStatus,
   type SendOutcome,
 } from "@/lib/domain/pending-card";
+import { scoreRefusalWords } from "@/lib/domain/score-refusal";
 
 /**
  * Keeps a card on the phone until the server has it.
@@ -272,7 +272,7 @@ export function usePendingCard<T>({
         (typeof navigator !== "undefined" && navigator.onLine === false);
       setRefused(!networkish);
       // The server's own sentence, said at the hole — when it gave one a golfer can act on.
-      setRefusal(networkish ? "" : refusalWords(e instanceof Error ? e.message : ""));
+      setRefusal(networkish ? "" : scoreRefusalWords(e));
     } finally {
       // Only its own mark: a send given up on may come back after a newer one
       // has gone out, and must not report the newer one as landed.

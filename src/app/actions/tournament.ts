@@ -30,6 +30,7 @@ import { prisma } from "@/lib/db";
 // session — see deleteEvent.
 import { getSession, setActiveEvent } from "@/lib/auth";
 import { sessionOnScreen, sessionOrRefusal } from "@/lib/services/shown-event";
+import { ScoreBeforePublish } from "@/lib/services/score-refusal";
 import { screensShownForAction } from "@/lib/services/screens-shown";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { cookies } from "next/headers";
@@ -389,7 +390,8 @@ async function requireScoreEntry(
    * is theirs to do. The machine's refusal (`refusals.play`, PR 4).
    */
   const notStarted = await playRefusedBecause(session.eventId);
-  if (notStarted) throw new Error(notStarted);
+  // S2: thrown with a digest that survives a production build, so the scoring screen says why (`scoreRefusalWords`).
+  if (notStarted) throw new ScoreBeforePublish(notStarted);
   /**
    * AND NOT IN A LAPSED CLUB'S ARCHIVE: an unfinished tournament there is
    * paused where it stands (2026-10-21). Here, for the same reason as the
