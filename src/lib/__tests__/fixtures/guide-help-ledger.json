@@ -530,7 +530,7 @@
 {"k":"help:sent:each hole shows where its score","t":"each hole shows where its score is.","w":7},
 {"k":"help:sent:a ring means on your phone.","t":"a ring means on your phone. it sends by itself.","w":10},
 {"k":"help:sent:a tick means sent. the club","t":"a tick means sent. the club has it.","w":8},
-{"k":"help:sent:no signal? keep playing. your scores","t":"no signal? keep playing. your scores stay on the phone.","w":10},
+{"k":"help:sent:no signal? keep playing. your scores","t":"no signal? keep playing. your scores stay on the phone.","w":15},
 {"k":"help:sent:three holes stuck on your phone?","t":"three holes stuck on your phone? the card tells you.","w":10},
 {"k":"help:sent:not sent means the club refused","t":"not sent means the club refused it. the card says why.","w":11},
 {"k":"help:sent:changed a hole the club changed","t":"changed a hole the club changed too? nothing is overwritten. the card names the hole and what is there now.","w":20},
