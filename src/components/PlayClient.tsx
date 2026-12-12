@@ -10,7 +10,7 @@ import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
 import { Shell, type PlayProps } from "./PlayShell";
 import { filterNames, showsNameFilter } from "@/lib/domain/name-filter";
-import { linkFromHash, formatAccessCode } from "@/lib/code-format";
+import { linkFromHash, formatAccessCode, roundCodeLink } from "@/lib/code-format";
 import { allIn, filesToOpen, untilItComes, type PlayFile } from "@/lib/play-files";
 import {
   groupNeedsName,
@@ -245,7 +245,7 @@ function CodeStep(props: PlayProps) {
       if (files === "gone") {
         // This page is older than the app. The new page opens the same code; nothing has been claimed.
         const typed = codeShapeOf(withCode);
-        if (typed.shape === "eight") history.replaceState(null, "", `/play#${formatAccessCode(typed.code)}`);
+        if (typed.shape === "eight") history.replaceState(null, "", roundCodeLink("", typed.code));
         window.location.reload();
         return;
       }
