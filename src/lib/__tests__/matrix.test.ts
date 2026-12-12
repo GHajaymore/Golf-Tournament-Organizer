@@ -5208,7 +5208,7 @@ describe("cell: a team side on a damaged card (P44-B1b)", () => {
 // Live, a hole with one score is "in progress" and nothing carries: A holds H1 only.
 import { playSkins } from "@/lib/domain/skins";
 import { skinsPot, holesUnplayedIn } from "@/lib/domain/skins-pot";
-import { pickedUpHoles } from "@/lib/domain/card-points";
+import { cardPoints, pickedUpHoles } from "@/lib/domain/card-points";
 
 describe("matrix: skins with a pick-up", () => {
   const cards = {
@@ -5292,6 +5292,22 @@ describe("matrix: skins with a pick-up", () => {
         expect(o.holes[0].playerId).toBe(byHand(a, b));
         expect(o.holes[0].carried).toBe(byHand(a, b) === null);
       });
+    }
+  }
+
+  // N-PK2: the same three words on both Stableford tables, for a 5, a 6 and a 7 on that par 4. By hand (Rule 21.1b):
+  //   picked up: 0 on the standard table, -3 on the Modified one, whatever the figure.
+  //   holed: 5 is 1 and -1; 6 and 7 are 0 and -3. Nothing said: as holed, but standard's 6, its pick-up figure, is 0 too.
+  const POINTS = { standard: { 5: 1, 6: 0, 7: 0 }, modified: { 5: -1, 6: -3, 7: -3 } } as const;
+  for (const table of ["standard", "modified"] as const) {
+    for (const figure of [5, 6, 7] as const) {
+      for (const word of ["H", "P", "-"] as const) {
+        const want = word === "P" ? (table === "standard" ? 0 : -3) : POINTS[table][figure];
+        it(`${table} Stableford, a ${figure} on the par 4 said ${word}: ${want}`, () => {
+          const picked = pickedUpHoles([figure], [4], [1], 0, 1, [SAID[word]], table);
+          expect(cardPoints([figure], [4], [1], [0], 0, 1, table, { pickedUp: picked, over: false })).toBe(want);
+        });
+      }
     }
   }
 });

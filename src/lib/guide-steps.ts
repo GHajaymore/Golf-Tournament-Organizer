@@ -266,7 +266,7 @@ export const GUIDE_STEPS: GuideSection[] = [
         rows: [
           ["Stroke Play", "Total strokes", "Gross, net or both."],
           ["Stableford", "Points per hole", "Always off handicap."],
-          ["Modified Stableford", "Points, can go below zero", "Bigger rewards for birdies and eagles."],
+          ["Modified Stableford", "Points, can go below zero", "Bigger rewards for birdies and eagles. A pick-up scores −3, as a double bogey does, and so does a hole left blank once the round is closed."],
           ["Match Play", "Holes won", "Needs an opponent: round robin, single match or bracket."],
           ["Nassau", "Front, back and overall, three games in one", "Needs a head-to-head round."],
           ["Skins", "Each hole a prize; ties carry", "No finishing position."],
@@ -550,6 +550,7 @@ export const GUIDE_STEPS: GuideSection[] = [
         items: [
           "Choose the round, then the **Player**.",
           "Enter the card **Hole by hole** or as a **Full card**, or use [[Voice entry]] (“four, par, birdie, six…”). Press [[Save scorecard]]. Only the holes you changed are saved: a hole a player saved on their phone after you opened the card stays as they saved it, and appears on your card. If you both changed the same hole, nothing is written: the card shows Mine and Theirs for the holes that differ, and you choose [[Use theirs]] or [[Keep mine]]. Net match play's side cards and a round code's card follow the same rule.",
+          "On a Stableford round a hole is picked up only when somebody says so: **Picked up** on a phone or on Hole by hole, or an **X** typed on the Full card. It shows as an X and scores as a pick-up. A number is a score holed out, however high, so it can win a skin. To put a wrong X right, type the score over it; to mark one, type X over the score. Save as usual. In a four-ball stroke round each partner's card takes Picked up too: the partner's score counts, and the side's card names any hole both picked up, because the side has no score there and you decide what stands.",
           "Many cards at once: [[Import scores]] from a spreadsheet. A finished card comes in as returned, so one press of [[Approve N clean cards]] accepts the whole file; an unfinished one waits under Needs attention. Importing a changed card over an approved one sends it back to be approved again.",
           "Team rounds import the same way, gross only: a row per player for a four-ball (it goes on that player's side), a row per side for a shared ball — name the side or any one of its players.",
           "A match-play round takes who won each hole, the results, or gross cards — a card goes on that player's match and the match is scored from the pair. Somebody with two matches in the round can't be imported by card; use the results for them.",

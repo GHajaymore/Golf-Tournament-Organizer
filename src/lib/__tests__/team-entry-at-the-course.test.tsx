@@ -99,3 +99,18 @@ describe("the side's handicap", () => {
     expect(render(foursomes)).toMatch(/Plays off (<!-- -->)?9/);
   });
 });
+
+describe("a hole the side has no score on (12 Dec 2026)", () => {
+  const said = "No score for the side on hole 3: too many partners picked up.";
+  const render = (noScore?: string) =>
+    renderToStaticMarkup(
+      <TeamEntryClient round="Four-Ball" teams={[{ ...fourBall[0], matchId: "", opponentName: "", noScore }]} pars={new Array(18).fill(4)} strokeIndex={[]} note="" holes={18} pickUp />,
+    );
+  it("is said on the side's card, never left for somebody to notice", () => {
+    expect(render(said)).toContain(said);
+  });
+  it("CONTROL: nothing is said where every hole has one", () => {
+    expect(render("")).not.toContain("No score for the side");
+    expect(render()).not.toContain("No score for the side");
+  });
+});

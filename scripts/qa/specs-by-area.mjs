@@ -507,6 +507,8 @@ export const FULL_ONLY = [
   "e2e/player-journey.spec.ts",
   // C2a (11 Dec): a member's one-press pad: key sizes, the first answer within 100 ms, the read-back, a score put right.
   "e2e/one-press-score-pad.spec.ts",
+  // N-PK2, N-PK3 (12 Dec): Picked up taken back and holed in the same figure is a score; the desk's Full card puts a wrong X right.
+  "e2e/stableford-pick-up-is-marked.spec.ts",
   // C2b (11 Dec): a group's card on one phone: 72 presses for four, a double tap is one score, no key moves, offline, refused, a pick-up.
   "e2e/group-score-pad.spec.ts",
   "e2e/pot-on-the-scores.spec.ts",

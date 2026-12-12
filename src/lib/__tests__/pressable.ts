@@ -22,6 +22,8 @@ class FakeNode {
   attributes: Record<string, string> = {};
   style: Record<string, unknown> = { setProperty: (k: string, v: string) => void (this.style[k] = v) };
   value = "";
+  /** A <select>'s own list, which React walks; nothing here chooses from one. */
+  options: FakeNode[] = [];
   selected = 0;
   constructor(public ownerDocument: FakeDocument) {}
   get tagName() { return this.nodeName; }

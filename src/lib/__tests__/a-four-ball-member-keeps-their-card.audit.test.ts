@@ -144,6 +144,59 @@ describe("a four-ball medal, scored by its players", () => {
     expect(await prisma.teamScorecard.count({ where: { stageId, teamId: team.B } })).toBe(0);
   });
 
+  describe("a partner who picked up returns an honest card (12 Dec 2026)", () => {
+    /**
+     * In four-ball stroke play one partner holing out is enough (Rule 23.2a). This club takes whole cards after the round,
+     * and a member who had picked up on the 5th was refused: "Enter the full round", or "Picking up is for match play".
+     */
+    const up = PARS.map((_, i) => i === 4);
+    const withoutTheFifth = card.map((s, i) => (i === 4 ? null : s));
+    const row = () => prisma.teamScorecard.findFirstOrThrow({ where: { stageId, teamId: team.A, playerId: p.a1 } });
+
+    beforeAll(async () => {
+      await prisma.event.update({ where: { id: eventId }, data: { scoreEntryWindow: "after" } });
+      await prisma.teamScorecard.deleteMany({ where: { eventId } });
+    });
+    afterAll(async () => {
+      await prisma.event.update({ where: { id: eventId }, data: { scoreEntryWindow: "during" } });
+    });
+
+    it("seventeen scores and one pick-up is a full card, and the hole has no score on it", async () => {
+      await signIn("a1");
+      expect(await saveTeamScorecard(team.A, p.a1, "", card, up)).toEqual({ ok: true });
+      expect(JSON.parse((await row()).strokes)).toEqual(withoutTheFifth);
+      expect(JSON.parse((await row()).pickedUp)).toEqual(up);
+    });
+
+    it("the side's score on that hole is the partner's", async () => {
+      await signIn("a2");
+      expect(await saveTeamScorecard(team.A, p.a2, "", card)).toEqual({ ok: true });
+      const { teamStandingsWithCards } = await import("@/lib/services/teams");
+      const side = (await teamStandingsWithCards(eventId, stageId, "Four-Ball", PARS, Array.from({ length: 18 }, (_, i) => i + 1), "gross")).find((s) => s.teamId === team.A)!;
+      expect([side.holes[4].gross, side.holes[4].playerId]).toEqual([4, p.a2]);
+      expect(side.played).toBe(18);
+    });
+
+    it("CONTROL: a hole with neither a score nor a pick-up is still a hole to enter", async () => {
+      await signIn("a1");
+      const res = await saveTeamScorecard(team.A, p.a1, "", card.map((s, i) => (i === 4 || i === 9 ? null : s)), up);
+      expect(res).toEqual({ ok: false, error: "Enter the full round, then submit it." });
+    });
+
+    it("CONTROL: a side on one ball holes it out, so its stroke card takes no pick-up", async () => {
+      await prisma.stage.update({ where: { id: stageId }, data: { format: "Foursomes" } });
+      try {
+        await signIn("a1");
+        const res = await saveTeamScorecard(team.A, "", "", card, up);
+        expect(res.ok).toBe(false);
+        expect(res.error).toMatch(/no picking up on it/);
+        expect(await prisma.teamScorecard.count({ where: { stageId, playerId: "" } })).toBe(0);
+      } finally {
+        await prisma.stage.update({ where: { id: stageId }, data: { format: "Four-Ball" } });
+      }
+    });
+  });
+
   it("a refusal about a match is answered, not thrown", async () => {
     await signIn("a1");
     const res = await saveTeamScorecard(team.A, p.a1, "no-such-match", card);

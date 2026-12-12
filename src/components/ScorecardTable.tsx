@@ -265,7 +265,7 @@ export function ScoreCell({
           // an X takes the pick-up back and is read as a score.
           if (onPickUp) {
             const typed = e.target.value.replace(/^X/i, "").trim();
-            if (/^[xX]$/.test(e.target.value.trim())) {
+            if (/^\d*[xX]$/.test(e.target.value.trim())) {
               onPickUp(true);
               return;
             }

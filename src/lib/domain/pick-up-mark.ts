@@ -60,6 +60,21 @@ export function pickUpMarksColumn(marks: Marks): string | null {
   return marks.some((m) => m !== null) ? JSON.stringify(marks) : null;
 }
 
+/**
+ * The marks of a match's or a side's card, worked from its stored strokes (12 Dec 2026). Those cards keep no mark because
+ * they need none: a ball picked up there has NO figure (`TeamScorecard.pickedUp`), so every number on one was put in as
+ * a score, whatever it is. Null is "read it from the figure", which took a four-ball partner's holed 6 for a pick-up.
+ */
+export function everyFigureHoled(strokesJson: string): string | null {
+  let list: unknown;
+  try {
+    list = JSON.parse(strokesJson);
+  } catch {
+    list = [];
+  }
+  return pickUpMarksColumn(Array.isArray(list) ? list.map((v) => (typeof v === "number" ? false : null)) : []);
+}
+
 /** The first hole (0-based) said to be picked up that has no figure recorded for it, or null. */
 export function pickUpWithoutAFigure(strokes: Strokes, marks: Marks): number | null {
   const i = marks.findIndex((m, h) => m === true && (strokes[h] ?? null) === null);

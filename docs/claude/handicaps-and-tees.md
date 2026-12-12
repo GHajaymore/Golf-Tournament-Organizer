@@ -324,11 +324,14 @@ argument required, asked once in `memberHandicapRecord`:
   **The card says which it was (A063, 11 Dec 2026).** `Scorecard.pickUpMarks` holds per hole what the scorer
   said: `true` picked up, `false` holed out, `null` not said; the column is NULL while nothing has been said.
   `holePickedUp` (`domain/pick-up-mark.ts`) is the one answer, whatever the figure, so a handicap corrected
-  after play cannot un-pick a hole. A typed or an imported number is a holed score. The mark is written in the
+  after play cannot un-pick a hole. A typed or an imported number is a holed score. Every screen holds a hole's
+  figure and what was said of it as ONE value (`KeptHole`, `domain/phone-card.ts`: "P6" picked up, "H6" holed, 6
+  nothing said), so the two cannot come apart in the queue, the copy on the device or the chooser, and a copy
+  kept by an older page (plain numbers) is sent with nothing said (12 Dec 2026). The mark is written in the
   card's own conditional write (`writeScorecard`), and two keepers' cards are compared with it ("P" against 7
   is a conflict). Never backfill it: a guess stored as a fact cannot be told from one.
   **The accepted limit, for a hole nothing was said about** (a card from before the mark, or a client that
-  sends none; the phones send it from slice 2): a hole HOLED in exactly the pick-up figure is read as a
+  sends none; every screen here sends it): a hole HOLED in exactly the pick-up figure is read as a
   pick-up and counts the course handicap's figure. That differs from what was holed only where the course handicap gives a
   stroke the playing handicap does not, so on at most CH - PH holes, and always upward. Worked: index 17.1
   off 71.0 / 125, par 72: CH = 17.1 x 125 / 113 + (71.0 - 72) = 17.916, so 18; PH at 95% = 17.02, so 17.
@@ -340,6 +343,18 @@ argument required, asked once in `memberHandicapRecord`:
   pick-ups posting, and every tenth 0.0 to 36.0 at five allowances with a pick-up on each hole, in whole
   numbers) and the pick-up cells of `which-rounds-feed-a-handicap.audit.test.ts` (95%, a 100% round, a
   plus index through the record, and a card whose strokes are not a list).
+- **A Modified Stableford pick-up is -3, and so is a blank once the round is over** (Golf Pro, 8 Dec 2026). Not
+  holing out earns the worst result the form can give (Rules 21.1b, 21.1c), and on the Modified table that is -3.
+  `pickedUpPoints` and `blankHolePoints` (`domain/stroke.ts`) are the one answer for the card, the board, the
+  standings and the week sheet; `pointsTableOf` (`domain/card-points.ts`) is the one answer to which table. While
+  the round is live a blank is a hole still to come. A Modified card offered no pick-up before the mark, so there
+  an unmarked figure is always a score. Tests: `matrix-modified-stableford-pickup.test.ts`,
+  `a-modified-stableford-blank-is-minus-three.audit.test.ts`.
+- **A partner may pick up on a four-ball STROKE card** (12 Dec 2026). One ball of the side holed is enough
+  (Rule 23.2a), so `sideTakesPickUps` (`domain/team-entry.ts`) takes a pick-up wherever each partner plays their
+  own ball and refuses it on a side's one ball. It is `TeamScorecard.pickedUp` with no score beside it, and scores
+  plus pick-ups make a full card. A hole with too few balls holed is named on the side's card
+  (`holesWithNoSideScore`), never skipped in silence; the board's total still leaves it out.
 - **The cap is taken on the card of the TEES PLAYED** (the Golf Pro's ruling, 11 Dec 2026). Rule 3.1b's par and
   stroke index are the played set's (Appendices E and F), as its Course Rating and Slope already were. The record
   capped every hole on the ROUND's card, so on a set with its own card (`Tee.pars`, `Tee.strokeIndex`) a hole
