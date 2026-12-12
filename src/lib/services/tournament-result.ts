@@ -202,7 +202,7 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
           // A CONCESSION IS THE RESULT (Rule 3.2b(1); 12 Dec 2026): the line asked the holes alone, so a match
           // conceded on the 14th was "pending" for ever, and one conceded after the last hole named the player
           // who gave it up, over a table that had given it to the other.
-          const conceded = sideThatConceded(m);
+          const conceded = (sideThatConceded(m), null) as "A" | "B" | null;
           const winner = conceded === "A" ? "B" : conceded === "B" ? "A" : result.winner;
           return { match: m, result, conceded, winner, over: storedMatchIsOver(m) };
         })

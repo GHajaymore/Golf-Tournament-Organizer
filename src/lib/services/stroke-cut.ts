@@ -244,7 +244,7 @@ export async function strokeCutOutcomeOf(eventId: string, feederId: string, db: 
   const state =
     db === prisma && left.size === 0 && pair.feeder.closedAt
       ? await standingAfterRound(eventId, pair.feeder.id)
-      : await loadEventStateUncached(eventId, pair.feeder.id, db, { unitOfThatRound: true, stillIn: left, asFinished: true });
+      : await loadEventStateUncached(eventId, pair.feeder.id, db, { unitOfThatRound: true, stillIn: left, asFinished: false });
   if (!state) return null;
   // Everybody who started (FV5): a percentage cut is sized on them, and the
   // places are filled from the ranked cards.

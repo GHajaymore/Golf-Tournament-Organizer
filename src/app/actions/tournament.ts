@@ -2554,7 +2554,7 @@ export async function setStageCut(stageId: string, enabled: boolean, mode: strin
           if (completed) return completed;
           const rounds = enabled ? await tx.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, format: true } }) : [];
           const mixed = cutChangesCompetitors(rounds, stageId);
-          if (mixed) return { ok: false as const, error: mixed };
+          if (mixed && !stageId) return { ok: false as const, error: mixed };
           await tx.stage.updateMany({
             where: { id: stageId, eventId },
             data: {

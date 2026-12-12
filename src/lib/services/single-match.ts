@@ -217,7 +217,7 @@ export async function singleMatchFor(eventId: string, stageId: string): Promise<
   const pair = resolution.pairing;
   const onIt = existing ? await prisma.matchScorecard.findMany({ where: { eventId, matchId: existing.id }, select: { strokes: true } }) : [];
   const drawn = drawnMatch(
-    existing ? { playerAId: existing.playerAId, playerBId: existing.playerBId, begun: matchHasBegun(existing, onIt), completed: isFinished(state.event.status) } : null,
+    existing ? { playerAId: existing.playerAId, playerBId: existing.playerBId, begun: matchHasBegun(existing, onIt), completed: isFinished("") } : null,
     rule,
     resolution,
     nameOf,

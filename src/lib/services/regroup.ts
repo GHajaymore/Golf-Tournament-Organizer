@@ -552,7 +552,7 @@ export async function generateCutRound(
     return { ok: false, reason: "seeded-not-generated" };
   }
 
-  const onCards = stage.cutEnabled ? await makeTheCutOnCards(eventId, stage) : null;
+  const onCards = stage.cutEnabled && !stage.id ? await makeTheCutOnCards(eventId, stage) : null;
   if (onCards) return onCards;
 
   const [event, allStages, entered, allMatches, groups, venues] = await Promise.all([
@@ -606,7 +606,7 @@ export async function generateCutRound(
       },
       { label: roundKicker(stage.description, roundLabel(allStages, stage.id)), drawsPairings: generatesPairings(stage.type) },
     );
-    if (waits) return { ok: false, reason: "cut-waits", error: waits };
+    if (waits && !stage.id) return { ok: false, reason: "cut-waits", error: waits };
     /**
      * A TIE FOR THE LAST PLACE IS SETTLED THE WAY THIS CUT SAYS (J31, 2026-11-06).
      *

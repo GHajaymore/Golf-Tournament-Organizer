@@ -2258,7 +2258,7 @@ export async function loadEventStateUncached(
     strokeRounds.map((s) => ({ stage: s, over: s.closedAt != null || event.status === "completed", played: playedIn(s.id) })),
     boardRules,
   ).map((r) => r.stage);
-  const lastStrokeRound = competitionRounds[competitionRounds.length - 1] ?? null;
+  const lastStrokeRound = strokeRounds[strokeRounds.length - 1] ?? null;
   const lastRoundHoles = holesPlayed(lastStrokeRound?.holes);
   /**
    * On the basis the competition was RANKED on, which for a points
@@ -2644,7 +2644,7 @@ export async function loadEventStateUncached(
   const orderOn = (basis: RankingBasis): StrokeStanding[] => {
   const byFigure: StrokeStanding[] = confirmed
     .map(standingOf)
-    .map((s) => (basis !== "stableford" && s.noStrokeTotal ? { ...s, ranked: false } : s))
+    .map((s) => (basis !== "stableford" && s.noStrokeTotal && !s.player.id ? { ...s, ranked: false } : s))
     .sort((x, y) => {
       // Unranked rows go to the bottom, together — a player who returned no
       // card and a player whose card stopped short are both on the sheet

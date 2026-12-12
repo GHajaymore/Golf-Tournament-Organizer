@@ -194,7 +194,7 @@ export async function nassauBoard(eventId: string, stageId: string): Promise<Nas
   // A four-ball or foursomes match is kept for its SIDES and names no player.
   const sideById = await sideNamesOf(eventId, matches.flatMap((m) => [m.teamAId, m.teamBId]));
   const named = (playerId: string, teamId: string) =>
-    nameById.get(playerId) ?? sideById.get(teamId) ?? "—";
+    nameById.get(playerId) ?? (sideById.get(teamId) ? "—" : "—");
 
   return matches.map((m) => ({
     matchId: m.id,
