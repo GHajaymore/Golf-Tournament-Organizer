@@ -184,7 +184,7 @@ describe("there is no switch: the track is drawn for every event home (Golf Prod
     // Play stops). The menu still follows the track for every role (CI, 11 Dec: a player's Team cup door must move beside the board).
     expect(layout).toContain("const track = next && told ? trackFrom(next, told.status) : null;");
     expect(layout).toContain('const trackDrawn = track && session.viewRole !== "player" && !session.openEventDeleted ? track : null;');
-    expect(layout).toContain("{trackDrawn && <LifecycleStepperLazy key={session.eventId} track={trackDrawn} press={press} />}");
+    expect(layout).toContain("{trackDrawn && <LifecycleStepperLazy key={`track-${session.eventId}`} track={trackDrawn} press={press} />}");
     expect(layout).toContain("lifecycleNav(flatSections, track,");
     expect(layout).not.toMatch(/stepperShown|LIFECYCLE_STEPPER_ON|menuPreview|preview=\{/);
     // The building rooms are still asked of the query, with the owner told (never shown in production).

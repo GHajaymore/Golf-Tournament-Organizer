@@ -185,7 +185,8 @@ describe("the press carries it, from every screen", () => {
     for (const shell of ["src/app/(app)/layout.tsx", "src/app/(player)/layout.tsx"]) {
       const src = readSource(shell);
       expect(src, shell).toContain("[SHOWN_EVENT_ATTRIBUTE]: session.eventId");
-      expect(src, shell).toContain("key={session.eventId}");
+      // ONE element of that key in a shell: two siblings sharing it are kept and drawn again on every change (five Launch buttons, 12 Dec).
+      expect(src.split("key={session.eventId}").length - 1, shell).toBe(1);
     }
   });
 

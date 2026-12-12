@@ -379,7 +379,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           )}
           <ConsolePlayStatus eventId={session.eventId} viewRole={session.viewRole} step={playStep} event={event} />
           {casualShell && <BackToTheRound />}
-          {trackDrawn && <LifecycleStepperLazy key={session.eventId} track={trackDrawn} press={press} />}
+          {trackDrawn && <LifecycleStepperLazy key={`track-${session.eventId}`} track={trackDrawn} press={press} />}
           {/* A club with no time zone takes this organizer's, once. Only for
               somebody who may change it; the action re-checks that. */}
           {event && event.organization.timeZone === "" && session.role === "admin" && <ClubClockAdopter />}
@@ -388,7 +388,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               of the archived tournament, so no press reaches an action that
               would refuse it. Links, prints, exports and Club settings — where
               the way out is — stay open (`domain/archive-read-only.ts`). */}
-          {/* KEYED BY THE EVENT: a refresh that finds another event open (a second tab) starts the screen afresh, so nothing typed
+          {/* KEYED BY THE EVENT (its own key: the track beside it has another, and two siblings of one key are drawn over again): a refresh that finds another event open (a second tab) starts the screen afresh, so nothing typed
               for one event is left in a box on another's screen, where the press would be a right one for the wrong words. */}
           <ArchiveReadOnly key={session.eventId} archived={archived !== null}>{children}</ArchiveReadOnly>
         </main>
