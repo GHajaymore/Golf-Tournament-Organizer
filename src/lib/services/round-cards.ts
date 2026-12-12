@@ -142,6 +142,12 @@ export type PlayerStrokes = {
   stageId: string;
   strokes: string;
   /**
+   * What the scorer said of each hole (`Scorecard.pickUpMarks`, read through `storedPickUpMarks`). Null when the
+   * card says nothing, and always null for a match or a team card, which keep no such mark. REQUIRED, so a reader
+   * of these strokes can always tell a pick-up from a score holed in the same figure.
+   */
+  pickUpMarks: string | null;
+  /**
    * Somebody has said this card is WRONG. Present only when true, so every
    * other row keeps exactly the shape it had.
    *
@@ -202,7 +208,7 @@ export async function roundStrokes(eventId: string, stageId?: string): Promise<P
   const [stroke, match, team] = await Promise.all([
     prisma.scorecard.findMany({
       where: { eventId, ...round },
-      select: { playerId: true, stageId: true, strokes: true, status: true },
+      select: { playerId: true, stageId: true, strokes: true, status: true, pickUpMarks: true },
     }),
     /**
      * Match cards are keyed on the FIXTURE, so both the round and the player
@@ -226,7 +232,7 @@ export async function roundStrokes(eventId: string, stageId?: string): Promise<P
 
   const seen = new Set<string>();
   const out: PlayerStrokes[] = [];
-  const take = (playerId: string | null, stage: string, strokes: string) => {
+  const take = (playerId: string | null, stage: string, strokes: string, pickUpMarks: string | null) => {
     // An empty id is not a player. It is what a team fixture stores, and a
     // strokes list keyed on "" is a junk row every later reader then has to
     // reason about — cheaper to refuse it here than to explain it there.
@@ -234,20 +240,20 @@ export async function roundStrokes(eventId: string, stageId?: string): Promise<P
     const key = `${stage}:${playerId}`;
     if (seen.has(key)) return;
     seen.add(key);
-    out.push({ playerId, stageId: stage, strokes });
+    out.push({ playerId, stageId: stage, strokes, pickUpMarks });
   };
 
   for (const c of stroke) {
-    take(c.playerId, c.stageId, c.strokes);
+    take(c.playerId, c.stageId, c.strokes, c.pickUpMarks);
     if (heldFromBoard(c.status)) {
       const row = out.find((r) => r.playerId === c.playerId && r.stageId === c.stageId);
       if (row) row.disputed = true;
     }
   }
   for (const c of match) {
-    take(c.slot === "A" ? c.match.playerAId : c.match.playerBId, c.match.stageId, c.strokes);
+    take(c.slot === "A" ? c.match.playerAId : c.match.playerBId, c.match.stageId, c.strokes, null);
   }
-  for (const c of team) take(c.playerId, c.stageId, c.strokes);
+  for (const c of team) take(c.playerId, c.stageId, c.strokes, null);
 
   /**
    * A DISQUALIFIED PLAYER'S CARD WINS NOTHING (2026-10-08).
@@ -290,6 +296,12 @@ async function redrawRefusalOn(db: LockDb, eventId: string, stageId: string): Pr
 /** Said when a redraw cannot get the round's rows because scores are being written to them this instant (B134). */
 export const REDRAW_BUSY_REFUSAL = "Scores are being entered on this round right now. Try the redraw again in a moment.";
 
+/**
+ * The same, for a press that is no redraw: marking a round finished, its cut, deleting it. Anything may hold the event's
+ * lock then, not only a score.
+ */
+export const EVENT_BUSY_REFUSAL = "Something else on this tournament is being saved right now. Try again in a moment.";
+
 /** A lock wait that ran out (55P03), a deadlock (40P01), a transaction that could not start (P2034) or one that timed out (P2028) — told in words. */
 export function redrawBusy(e: unknown): boolean {
   const err = e as { code?: string; message?: string; meta?: { code?: string } } | null;
@@ -301,13 +313,16 @@ export function redrawBusy(e: unknown): boolean {
  * B145: run a staff write that takes `lockEventFirst`; a busy lock (`redrawBusy`) comes back as the refusal in words, said
  * where the press was, instead of a raw error. Anything else is rethrown. The one place the mapping is applied outside the redraws.
  */
-export async function refusedIfBusy<T>(run: () => Promise<T>): Promise<T | { ok: false; error: string }> {
+export async function refusedIfBusy<T>(
+  run: () => Promise<T>,
+  said: string = REDRAW_BUSY_REFUSAL,
+): Promise<T | { ok: false; error: string }> {
   try {
     return await run();
   } catch (e) {
     if (redrawBusy(e)) {
       reportBusy(e);
-      return { ok: false, error: REDRAW_BUSY_REFUSAL };
+      return { ok: false, error: said };
     }
     throw e;
   }

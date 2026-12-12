@@ -105,6 +105,7 @@ import { DEFAULT_CLUB_THEME, type ClubTheme } from "@/lib/themes";
 import { BracketModePicker } from "@/components/BracketModePicker";
 import { CreateFirstTournament } from "@/components/CreateFirstTournament";
 import { readSource } from "./source";
+import { COMPLETED_ROUNDS } from "@/lib/domain/round-change";
 import { StagesClient, type StageView } from "@/components/StagesClient";
 import { CourseLibrary } from "@/components/CourseLibrary";
 import { EventSwitcher } from "@/components/EventSwitcher";
@@ -1548,6 +1549,23 @@ describe("rounds and format", () => {
     ]) {
       expect(html, `missing control: ${control}`).toContain(control);
     }
+  });
+
+  // T1 (11 Dec 2026): a completed tournament shuts the bin, as it shuts every other control of the round; a round with
+  // scores keeps it, since the press is answered in words there (J12, PR 7b).
+  it("Delete is shut once the tournament is completed, and open on a round with scores", () => {
+    const says = "Round 1 has scores. Clear them on Score entry first.";
+    const open = { allowance: null, "round-tees": null, format: null, holes: null, delete: null, day: null };
+    const bin = (doors: StageView["doors"], locked: boolean) => {
+      const html = render(<StagesClient {...base} chainsRounds={false} locked={locked} launched stages={[stage({ position: 0, doors })]} />);
+      const at = html.indexOf('aria-label="Delete Round 1"');
+      expect(at, "no bin drawn").toBeGreaterThan(-1);
+      return html.slice(html.lastIndexOf("<button", at), html.indexOf(">", at));
+    };
+    expect(bin({ ...open, delete: COMPLETED_ROUNDS }, true), "completed").toContain("disabled");
+    expect(bin({ ...open, delete: says }, true), "live, with scores").not.toContain("disabled");
+    expect(bin(open, true), "live, not drawn").not.toContain("disabled");
+    expect(bin(null, true), "locked, with no doors handed over").toContain("disabled");
   });
 
   // THE TIMELINE (behind `?view=timeline`, 2026-10-30) KEEPS EVERY ONE OF THEM, EACH ONCE. The
@@ -5156,31 +5174,32 @@ describe("the board answers 'where am I' first", () => {
       expect(html, "points were suppressed by a rule about par").toContain("38");
     });
 
-    it("the scoring screen says how far round, without a to-par it cannot compute", async () => {
+    it("the scoring screen says how far round by its hole chips, and never a to-par it cannot compute", async () => {
       const { HoleByHoleCard } = await import("@/components/HoleByHoleCard");
-      // TWO, because one player takes the `solo` branch — a different pad with
-      // no running total on it at all, so a single-player fixture would assert
-      // the absence of a line that was never going to be there.
+      // TWO, because one player's card has no tile: a single-player fixture would assert the absence of a line that was
+      // never going to be there. Since 12 Dec 2026 a tile is a name and a score only (the running to-par and "thru N"
+      // left it: a partner's running score is on the Board), so how far round is said by the hole chips of the strip.
+      const four = [5, 5, 5, 5, ...new Array(14).fill(null)] as (number | null)[];
       const players = [{ id: "p1", name: "N. Calloway" }, { id: "p2", name: "B. Ellis" }];
-      const cards = {
-        p1: [5, 5, 5, 5, ...new Array(14).fill(null)] as (number | null)[],
-        p2: new Array(18).fill(null) as (number | null)[],
-      };
+      const cards = { p1: four, p2: [...four] };
 
       const noCard = render(
         <HoleByHoleCard holes={18} pars={[]} yards={[]} strokeIndex={[]} players={players}
           cards={cards} onSet={() => {}} />,
       );
       expect(noCard, "four fives read as sixteen over nothing").not.toContain("+20");
-      expect(noCard, "how far round is still a fact").toContain("thru 4");
+      expect(noCard, "no to-par is drawn on a tile with no card").not.toMatch(/thru |to par/i);
+      for (const hole of [1, 2, 3, 4]) expect(noCard, `hole ${hole} is four holes round`).toContain(`aria-label="Hole ${hole}, complete`);
+      expect(noCard, "how far round stops at the fourth").toContain('aria-label="Hole 5, not scored');
 
-      // The control: given a card, the to-par comes back.
+      // The control: given a card, the chips say the same and the tile still carries no running to-par.
       const withCard = render(
         <HoleByHoleCard holes={18} pars={new Array(18).fill(4)} yards={new Array(18).fill(400)}
           strokeIndex={Array.from({ length: 18 }, (_, i) => i + 1)} players={players}
           cards={cards} onSet={() => {}} />,
       );
-      expect(withCard, "four fives on par fours is four over").toContain("+4");
+      for (const hole of [1, 2, 3, 4]) expect(withCard).toContain(`aria-label="Hole ${hole}, complete`);
+      expect(withCard, "a tile is a name and a score").not.toMatch(/thru /);
     });
 
   });
@@ -10138,8 +10157,7 @@ describe("a card that states one fact", () => {
 describe("the group's cards offer a pick-up for every row on a Stableford round (2026-10-08)", () => {
   /**
    * The marker keeping the foursome's cards is who records a partner's
-   * pick-up (Rule 21.1b). In the group view the toggles sit behind one
-   * "Somebody picked up?" control, so that control is the marker here.
+   * pick-up (Rule 21.1b). One button above the pad, for whoever is lit.
    */
   const group = async (offerPickUp: boolean) => {
     const { GroupScoring } = await import("@/components/GroupScoring");
@@ -10162,7 +10180,7 @@ describe("the group's cards offer a pick-up for every row on a Stableford round 
   };
 
   it("on a standard Stableford card", async () => {
-    expect(await group(true)).toContain("Somebody picked up?");
+    expect(await group(true)).toMatch(/aria-label="zz-Ann Marker picked up on hole 1"/);
   });
 
   it("and not on a medal card — the control", async () => {
@@ -10223,6 +10241,25 @@ describe("a settled side bet on the Prizes screen", () => {
 
   it("says nothing of a result while it can still change — the control", async () => {
     expect(await html(undefined)).not.toMatch(/Nobody won it|\+\$5\.00/);
+  });
+
+  it("says what a held pot is waiting for, and only where that is true", async () => {
+    const { ContestsClient } = await import("@/components/ContestsClient");
+    const WAITS = "Worked out once every card is in, or you close the round.";
+    // A stroke round of the club's, as the Prizes screen draws it.
+    const draw = (game: Record<string, unknown> = {}, screen: Record<string, unknown> = {}) =>
+      render(
+        <ContestsClient roundLabel="Round 1" stageId="s1" field={field} contests={[]} headToHead={false}
+          sideGames={[{ ...twos(undefined), ...game }]} {...screen} />,
+      );
+    expect(draw()).toContain(WAITS);
+    expect(draw({ result: [{ playerId: "p1", name: "zz-Ann Reyes", netCents: 500 }] }), "it has paid").not.toContain(WAITS);
+    expect(draw({ result: [] }), "every stake went back").not.toContain(WAITS);
+    expect(draw({ buyInCents: 0, stakeNote: "a pint" }), "there is no money on it").not.toContain(WAITS);
+    expect(draw({ entrantIds: [] }), "nobody is in it").not.toContain(WAITS);
+    expect(draw({ kind: "nassau" }), "a game between sides pays as each is decided").not.toContain(WAITS);
+    expect(draw({}, { contestsApply: false, groupKey: "The Thursday two", rows: "on" }), "Side games is never told what a pot paid").not.toContain(WAITS);
+    expect(draw({}, { headToHead: true }), "matches may be kept without a card").not.toContain(WAITS);
   });
 });
 

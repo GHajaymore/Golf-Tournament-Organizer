@@ -25,25 +25,26 @@ import { holeNumber } from "@/lib/domain/hole-number";
  * Pure and given the three cards, so it is the same answer wherever it is asked
  * and the audit test can work it by hand.
  */
-export type CardCell = number | null;
+export type CardCell = number | "P" | null;
 
 export type HoleConflict = { index: number; read: CardCell; theirs: CardCell; mine: CardCell };
 
-export type CardWrite =
-  | { ok: true; card: CardCell[]; wrote: number[] }
+/** `C` is what the caller's cells can be: plain strokes, or strokes and "P" (a hole said to be picked up, `cardCells`). */
+export type CardWrite<C extends CardCell = number | null> =
+  | { ok: true; card: (C | null)[]; wrote: number[] }
   | { ok: false; conflicts: HoleConflict[] };
 
-export function writeWhatChanged(input: {
+export function writeWhatChanged<C extends CardCell = number | null>(input: {
   /** The card the screen read before the person changed anything. */
-  read: readonly CardCell[];
+  read: readonly C[];
   /** The card the screen now holds. */
-  sent: readonly CardCell[];
+  sent: readonly C[];
   /** The card the database holds right now. */
-  stored: readonly CardCell[];
-}): CardWrite {
+  stored: readonly C[];
+}): CardWrite<C> {
   const size = Math.max(input.read.length, input.sent.length, input.stored.length);
-  const at = (c: readonly CardCell[], i: number): CardCell => c[i] ?? null;
-  const card: CardCell[] = Array.from({ length: size }, (_, i) => at(input.stored, i));
+  const at = (c: readonly C[], i: number): C | null => c[i] ?? null;
+  const card: (C | null)[] = Array.from({ length: size }, (_, i) => at(input.stored, i));
   const wrote: number[] = [];
   const conflicts: HoleConflict[] = [];
   for (let i = 0; i < size; i += 1) {
@@ -62,10 +63,11 @@ export function writeWhatChanged(input: {
   return conflicts.length ? { ok: false, conflicts } : { ok: true, card, wrote };
 }
 
-/** What a refusal says, in words, naming each hole and both numbers. `firstHole` is 10 on a back nine. */
+/** What a refusal says, in words, naming each hole and both numbers (or "picked up"). `firstHole` is 10 on a back nine. */
 export function cardConflictWords(conflicts: readonly HoleConflict[], firstHole = 1): string {
+  const said = (cell: CardCell) => (cell === "P" ? "picked up" : (cell ?? "blank"));
   const part = (c: HoleConflict) =>
-    `hole ${holeNumber(c.index, firstHole)} is now ${c.theirs ?? "blank"}, you have ${c.mine ?? "blank"}`;
+    `hole ${holeNumber(c.index, firstHole)} is now ${said(c.theirs)}, you have ${said(c.mine)}`;
   return `This card was changed elsewhere since you opened it (${conflicts.map(part).join("; ")}). Nothing was overwritten.`;
 }
 
@@ -75,12 +77,62 @@ export function cardConflictWords(conflicts: readonly HoleConflict[], firstHole 
  * a hole they have typed since keeps what they typed, and goes with the next save.
  */
 export function adoptStored(
-  current: readonly CardCell[],
-  sent: readonly CardCell[],
-  stored: readonly CardCell[],
-): CardCell[] {
+  current: readonly (number | null)[],
+  sent: readonly (number | null)[],
+  stored: readonly (number | null)[],
+): (number | null)[] {
   const size = Math.max(current.length, stored.length);
   return Array.from({ length: size }, (_, i) =>
     (current[i] ?? null) === (sent[i] ?? null) ? (stored[i] ?? null) : (current[i] ?? null),
   );
+}
+
+export type TakenIn = {
+  /** The card the screen holds now. Where it differs from the club's, it is this phone's and still to be sent. */
+  card: (number | null)[];
+  /** Holes whose figure on the screen is now another one: each is said. */
+  changed: { index: number; now: number | null; had: number | null; both: boolean }[];
+  /** Of those, the holes BOTH changed. The club's figure is on `card`; the person may still ask for theirs. */
+  both: number[];
+};
+
+/**
+ * HOW A PHONE TAKES IN WHAT THE CLUB HOLDS (11 Dec 2026): the one rule, for a partner's card, a player's own, a retry,
+ * and a copy found on the phone.
+ *
+ * `base` is the card `shown` was built on. A hole only the club changed takes the club's figure, a hole only this phone
+ * changed keeps it (`adoptStored`), and where both did the CLUB'S STANDS and is named in `both`: this phone's figure was
+ * pressed by somebody who had not seen the other one.
+ *
+ * Whoever calls this moves what the phone has READ on to `stored` in the same breath as the screen takes `card`.
+ * Moving the read alone is the fault this was written for: the old figure still on the screen then looks like a change,
+ * and the next save puts it back over the committee's.
+ */
+export function takeInStored(input: {
+  shown: readonly (number | null)[];
+  base: readonly (number | null)[];
+  stored: readonly (number | null)[];
+}): TakenIn {
+  const { shown, base, stored } = input;
+  const adopted = adoptStored(shown, base, stored);
+  const both = adopted.flatMap((mine, i) => {
+    const club = stored[i] ?? null;
+    return mine !== club && club !== (base[i] ?? null) ? [i] : [];
+  });
+  const card = adopted.map((mine, i) => (both.includes(i) ? (stored[i] ?? null) : mine));
+  const changed = card.flatMap((now, i) => {
+    const had = shown[i] ?? null;
+    return now === had ? [] : [{ index: i, now, had, both: both.includes(i) }];
+  });
+  return { card, changed, both };
+}
+
+/** What `takeInStored` changed, said at the card: each hole, its figure now, and the one this phone had where both changed it. */
+export function takenInWords(whose: string, changed: TakenIn["changed"], firstHole = 1, then = "Check it."): string {
+  if (changed.length === 0) return "";
+  const figure = (v: number | null) => (v === null ? "blank" : String(v));
+  const holes = changed
+    .map((c) => `hole ${holeNumber(c.index, firstHole)} is now ${figure(c.now)}${c.both ? `, you had ${figure(c.had)}` : ""}`)
+    .join("; ");
+  return `${whose} card was changed at the club or on another phone. ${holes.charAt(0).toUpperCase()}${holes.slice(1)}. ${then}`;
 }

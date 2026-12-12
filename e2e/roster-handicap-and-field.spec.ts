@@ -95,6 +95,15 @@ test("three approved cards give a club handicap the committee accepts; an associ
         });
       }
     }
+    // And one team round (GPL row 16): Ffion's approved card from a scramble, seven birdies, 64. It is
+    // a result, and it is no score of her own (Rule 2.1a): found, said as not counted, and never in the
+    // figure. Had it fed, (113 / 144) x (64 - 74.9) = -8.55, so -8.6, would have been her lowest.
+    const scramble = await prisma.stage.create({
+      data: { eventId: event.id, position: stages.length, type: "Stroke Play Round", format: "Scramble", holes: 18, scoringBasis: "net", playedOn: "2026-08-01", courseId: course.id },
+    });
+    await prisma.scorecard.create({
+      data: { eventId: event.id, stageId: scramble.id, playerId: players[0].id, strokes: JSON.stringify(CARD_PARS.map((p, i) => (i < 7 ? p - 1 : p))), status: "approved" },
+    });
     // Three scores: the lowest differential, less 2.0 (Appendix E, Table 5.2a).
     const lowest = Math.min(...overs.map((o) => differential(cardOf(o).reduce((a, b) => a + b, 0))));
     const expected = Math.round((lowest - 2.0) * 10) / 10;
@@ -117,7 +126,12 @@ test("three approved cards give a club handicap the committee accepts; an associ
     await centre(page.getByRole("button", { name: `Handicap record for ${NAMES[0]}`, exact: true }));
     await page.getByRole("button", { name: `Handicap record for ${NAMES[0]}`, exact: true }).click();
     const panel = page.locator(".card", { has: page.getByText(`${NAMES[0]} — what their cards say`, { exact: true }) }).last();
-    await expect(panel.getByText("3 approved cards, of which 3 could be scored for handicap.")).toBeVisible({ timeout: 20_000 });
+    await expect(panel.getByText("4 approved cards, of which 3 could be scored for handicap.")).toBeVisible({ timeout: 20_000 });
+    // The team round's card is named, with its reason in words, not subtracted in silence.
+    await expect(panel.locator("li")).toHaveCount(1);
+    await expect(panel.locator("li").first()).toHaveText(
+      /^1 round not counted — played in a format that does not count for a handicap \(only Stroke Play, Stableford and Modified Stableford do\)$/,
+    );
     await expect(panel.getByText(/from the lowest 1 of 3, -2 adjustment/)).toBeVisible();
     const set = panel.getByRole("button", { name: `Set ${NAMES[0]} to ${figure}`, exact: true });
     await expect(set, `the record does not offer the Rule's ${figure}`).toBeVisible();

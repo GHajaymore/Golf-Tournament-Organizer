@@ -136,7 +136,7 @@ describe("the rounds-and-format actions ask the rounds rule (J12, PR 7b)", () =>
   });
 
   it("the rounds a cut was made out of are the one answer's, read by the door and the screen alike", () => {
-    expect(readSource("src/lib/domain/cut-ready.ts")).toMatch(/export function cutsMadeAfter\([\s\S]*?cutHasBeenMade\(r, rounds\[i - 1\]\)/);
+    expect(readSource("src/lib/domain/cut-ready.ts")).toMatch(/export function cutsMadeAfter\([^\n]*\n[^\n]*fedRounds\(stages\)[^\n]*cutHasBeenMade\(round, feeder\)/);
     expect(readSource("src/lib/services/round-change.ts")).toMatch(/cutsMade: cutsMadeAfter\(stages\)/);
   });
 

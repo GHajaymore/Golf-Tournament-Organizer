@@ -359,8 +359,8 @@ jobs:
     #
     # Kept at 60 after that cure (2026-11-04, below: SHARDS). A shard now runs
     # in about a third or a half of the old leg, so 60 is far above any of them
-    # — it is still here for a hang, and a hang still fails at the same point.
-    timeout-minutes: 60
+    # — it is still here for a hang, and a hang still fails at the same point. 68 since 2026-12-12, with the step's 53.
+    timeout-minutes: 68
 
     # ── ONE VIEWPORT PER JOB ────────────────────────────────────────────────
     #
@@ -420,7 +420,9 @@ jobs:
     # (desktop 3, phone 3, small-phone 2) is about 20-21 minutes of tests each,
     # 24-25 with the container, setup and build, against 38-39 before. Seven
     # could not do better than about 27, because the three projects' minutes
-    # (61, 60, 41) do not divide into seven. No spec is dropped: the files of a
+    # (61, 60, 41) do not divide into seven. NINE since 2026-12-12: the small
+    # phone in three too, after its second half hit the 42-minute limit with 167
+    # tests unrun (run 48948654156). No spec is dropped: the files of a
     # project's shards are exactly the project's files
     # (`ci-e2e-matrix.test.ts`), and `e2e-cover` still proves it from what
     # Playwright listed and ran.
@@ -447,8 +449,9 @@ jobs:
           - { project: phone, shard: 1, shards: 3 }
           - { project: phone, shard: 2, shards: 3 }
           - { project: phone, shard: 3, shards: 3 }
-          - { project: small-phone, shard: 1, shards: 2 }
-          - { project: small-phone, shard: 2, shards: 2 }
+          - { project: small-phone, shard: 1, shards: 3 }
+          - { project: small-phone, shard: 2, shards: 3 }
+          - { project: small-phone, shard: 3, shards: 3 }
 
     # Playwright's official image, at EXACTLY the @playwright/test version in package-lock.json
     # (browser-image-matches-the-lockfile.test.ts fails when they differ; change both together).
@@ -502,13 +505,14 @@ jobs:
         # had no log and every evidence step below was skipped: the stuck test could not be named.
         # Measured over the last 14 green runs (112 shard jobs): the slowest End-to-end step was 1911s
         # (31.9 min, small-phone 1/2); the slowest whole shard 2060s (34.3 min). So:
-        #   --global-timeout 2520s (42 min): Playwright stops itself, interrupts the test in flight and
+        #   --global-timeout 3000s (50 min; 42 until 2026-12-12, when phone 3/3 reached it with 375 passed, none
+        #     failed and two left, run 48967232813, dealt its files by guessed times): Playwright stops itself, interrupts the test in flight and
         #     PRINTS it by name in its summary ("N interrupted" and the test title), and writes ran.json;
-        #   timeout-minutes 45 (2700s, 1.41x the slowest step): the backstop for a hang that stops the
+        #   timeout-minutes 53: the backstop for a hang that stops the
         #     runner itself answering, which the global timeout cannot cut;
-        #   job 60: leaves 15 minutes after the step for the evidence steps below.
+        #   job 68: leaves 15 minutes after the step for the evidence steps below.
         # Raise these only with a new measurement; ci-e2e-matrix.test.ts holds the order of the three.
-        timeout-minutes: 45
+        timeout-minutes: 53
         # The one net that was NOT here, and it rotted for eleven days as a
         # result: twelve tests were red and nothing said so, because the suite
         # only ran when somebody remembered. It exists for the class of bug
@@ -531,7 +535,7 @@ jobs:
         run: |
           # A failed deal must stop here: an empty file list would make playwright run the WHOLE project.
           files=$(node scripts/qa/time-shard.mjs ${{ matrix.project }} ${{ matrix.shard }} ${{ matrix.shards }}) || exit 1
-          npx playwright test --project=${{ matrix.project }} $files --reporter=github,list,json --global-timeout=2520000
+          npx playwright test --project=${{ matrix.project }} $files --reporter=github,list,json --global-timeout=3000000
 
       - name: List the whole project, for the proof that the shards cover it
         # WITHOUT `--shard`: every test of the project as the config and the

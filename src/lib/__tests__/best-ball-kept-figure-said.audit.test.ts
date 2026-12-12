@@ -189,7 +189,7 @@ describe("a fourth joins Team 7, which has begun", () => {
   });
 
   it("the join says so in one line: the side, the figure it keeps, and the four's", () => {
-    expect(said).toBe(`${TAG} Team 7 keeps 85%, the figure it began the round at. A side of 4 counting 1 ball plays 75%.`);
+    expect(said).toBe(`${TAG} Team 7 keeps 85% in this round. A side of 4 counting 1 ball plays 75%.`);
     expect(said).not.toMatch(/\n/);
   });
 

@@ -48,8 +48,9 @@ export type Card = readonly (number | null)[];
  *       re-sends the old strokes, saves "no hole", and the side holds a card with no start.
  *   N2. An empty save racing a partner's first save: the clearer cannot see the partner's uncommitted card, and the
  *       partner's transaction read the start as there and wrote nothing. The side holds a saved hole and no start.
- *   N3. The committee's per-player clear (`clearRoundScores`) deletes, then clears, on the shared client, with no
- *       transaction: a save between the two ends as N2 does.
+ *   N3. The committee's per-player clear (`clearRoundScores`) deleted, then cleared, with no transaction. Since N4
+ *       (11 Dec 2026) both are in the clear's one transaction; a partner's save not yet committed while it reads is
+ *       still N2's window.
  * Each heals at the side's next saved hole, and does not if that was its last hole or a file. Each errs toward
  * "not begun", the harmful direction once a reader re-prices an unbegun side.
  */

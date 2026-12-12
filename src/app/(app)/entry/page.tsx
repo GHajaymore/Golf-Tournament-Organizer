@@ -2,6 +2,7 @@ import { byAddress } from "@/lib/domain/my-entry";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { requireScreen } from "@/lib/page-helpers";
 import { roundHandicapsFor } from "@/lib/services/round-handicap";
+import { paymentsRecorded } from "@/lib/services/money-in-the-confirm";
 import { completionLockFor, scopeLockFor } from "@/lib/services/tournament-status";
 import { lockRefusalWords } from "@/lib/domain/tournament-status";
 import { roundLabel } from "@/lib/domain/round-label";
@@ -17,7 +18,7 @@ import { canEnterScores, allowsAutoConfirm } from "@/lib/tournament-settings";
 import { redirect } from "next/navigation";
 import { entitlementForEvent } from "@/lib/services/entitlements";
 import { EntryModes, type EntryRound } from "@/components/EntryModes";
-import { CourseSetupPrompt } from "@/components/CourseSetupPrompt";
+import { CourseSetupPrompt, TeamEntryClient, TeamScoreImport, TeamClearScores, MatchKeeper, ConfirmMatchResult, ReopenMatchResult } from "@/components/entry/lazy";
 import { prisma } from "@/lib/db";
 import { resolveCourse, hasCourseData, needsCourseData, parseHoleArray, hasUsableIndex } from "@/lib/courses";
 import {
@@ -34,8 +35,7 @@ import { isMatch } from "@/lib/tournament-shape";
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
 import { teamsForStage, effectiveCountBest } from "@/lib/services/teams";
 import { aggregateTeamCard, singleBallTeamCard, matchStrokesPerHole, matchStrokesCount } from "@/lib/domain/team";
-import { TeamEntryClient, type TeamEntryRow } from "@/components/TeamEntryClient";
-import { TeamScoreImport } from "@/components/TeamScoreImport";
+import type { TeamEntryRow } from "@/components/TeamEntryClient";
 import { isNetBasis } from "@/lib/domain/match-entry";
 import { holeStrokesReceived } from "@/lib/domain/stroke";
 import { parseTeeSheet } from "@/lib/domain/tee-sheet";
@@ -56,13 +56,11 @@ import { dayAtClubForEvent } from "@/lib/services/club-clock";
 import { roundRefusalsFor } from "@/lib/services/round-change";
 import Link from "@/components/RoomLink";
 import type { ReactNode } from "react";
-import { MatchKeeper } from "@/components/MatchKeeper";
 import { DistanceUnitProvider } from "@/components/DistanceUnitProvider";
 import { matchCardFor } from "@/lib/services/match-card";
 import { matchKeptBy } from "@/lib/domain/match-kept-by";
 import { keepMyMatchHoles, keepMyMatchResult } from "@/app/actions/tournament";
 import { resolveMatch, matchIsOver, storedMatchIsOver } from "@/lib/domain/match";
-import { ConfirmMatchResult, ReopenMatchResult } from "@/components/ConfirmMatchResult";
 import { scoreEntryTies, thirdPlaceCard } from "@/lib/domain/knockout-ties";
 import { bracketDraws } from "@/lib/domain/my-tie";
 import { keepingPreview, screensShownFor } from "@/lib/services/screens-shown";
@@ -804,6 +802,23 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             team={{ shared: sideOnly, sides: teams.map((t) => ({ id: t.id, name: t.name })) }}
           />
         )}
+        {/* ORGANIZER ONLY, as `clearRoundScores` is — it deletes results (N4): a team round had no Clear scores, and
+            the whole round's side cards, team matches, freeze and starts go in its one press. Not once completed. */}
+        {session.viewRole === "admin" && !completedWords && teams.length > 0 && (
+          <TeamClearScores
+            stageId={activeStage.id}
+            roundLabel={roundLabel(state.stages, activeStage.id)}
+            players={teams.flatMap((t) => t.members.map((m) => ({ id: m.playerId, name: m.name })))}
+            locked={(await scopeLockFor(session.eventId, "rounds")) !== null}
+            sideCards={cards.length}
+            playerCards={await prisma.scorecard.count({ where: { eventId: session.eventId, stageId: activeStage.id } })}
+            playoffs={await prisma.leaguePlayoffHole.count({ where: { eventId: session.eventId, stageId: activeStage.id, overrode: false } })}
+            committeeDecisions={await prisma.leaguePlayoffHole.count({ where: { eventId: session.eventId, stageId: activeStage.id, overrode: true } })}
+            payments={await paymentsRecorded(session.eventId)}
+            sides={teams.map((t) => ({ id: t.id, name: t.name, memberIds: t.members.map((m) => m.playerId), oneCard: sideOnly }))}
+            matches={stageMatches.map((m) => ({ a: m.teamAId, b: m.teamBId }))}
+          />
+        )}
         {teamEntry}
         {await closingFor([])}
       </>
@@ -1468,6 +1483,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     <EntryModes
       // The rounds' lock (PR 5b) — the one `clearRoundScores` asks (`refuseIfLocked(…, "rounds")`).
       setupLocked={(await scopeLockFor(session.eventId, "rounds")) !== null}
+      paymentsRecorded={await paymentsRecorded(session.eventId)}
       completedBecause={completedWords}
       meId={casualRound ? await hostPlayerId() : undefined}
       sessionNav={cupNav}

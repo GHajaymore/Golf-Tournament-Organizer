@@ -164,6 +164,32 @@ describe("a Stableford pick-up", () => {
     const view = await skinsPotFor(eventId, stageId, false, "full", "");
     expect(view?.holes.find((h) => h.hole === 1)?.playerId).toBe(id.ann);
   });
+
+  it("every card full on an OPEN round: the pot is final and already what the close pays", async () => {
+    await prisma.stage.update({ where: { id: stageId }, data: { format: "Stableford", scoringBasis: "net" } });
+    // Hole 1, par 4: Ann holes 7, the others pick up (6). Hole 2, par 5: Bea holes 4. The rest level.
+    // One skin each of two won: $40 / 2 = $20, so Ann and Bea +$10, Cat and Dot -$10.
+    await card("ann", round({ 1: 7 }));
+    await card("bea", round({ 1: 6, 2: 4 }));
+    await card("cat", round({ 1: 6 }));
+    await card("dot", round({ 1: 6 }));
+    const cents = () => Promise.all(NAMES.map(async (w) => (await moneyFor(eventId, email(w))).gamesCents));
+    const view = await skinsPotFor(eventId, stageId, false, "full", "");
+    expect(view?.result?.provisional).toBe(false);
+    expect(await cents()).toEqual([1000, 1000, -1000, -1000]);
+    await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+    expect(await cents(), "closing the round moves no money").toEqual([1000, 1000, -1000, -1000]);
+  });
+
+  it("one hole still blank on one card: provisional, and no money", async () => {
+    await prisma.stage.update({ where: { id: stageId }, data: { format: "Stableford", scoringBasis: "net" } });
+    await card("ann", round({ 1: 7 }));
+    await card("bea", round({ 1: 6, 2: 4 }));
+    await card("cat", round({ 1: 6 }));
+    await card("dot", round({ 1: 6, 18: null }));
+    expect((await skinsPotFor(eventId, stageId, false, "full", ""))?.result?.provisional).toBe(true);
+    expect((await moneyFor(eventId, email("bea"))).gamesCents).toBe(0);
+  });
 });
 
 describe("the live board and the pot say the same thing", () => {

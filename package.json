@@ -5,6 +5,21 @@
   "description": "TourneyHQ — golf tournament management console (production build from the design handoff).",
   "author": "AJAI Labs",
   "main": "electron/main.js",
+  "sideEffects": [
+    "*.css",
+    "src/app/(app)/print/page.tsx",
+    "src/app/(app)/stages/page.tsx",
+    "src/app/(player)/me/page.tsx",
+    "src/app/fonts.ts",
+    "src/app/layout.tsx",
+    "src/components/LifecycleStepper.tsx",
+    "src/components/PlayStatusControl.tsx",
+    "src/components/print-face.ts",
+    "src/components/scoreboard-face.ts",
+    "src/instrumentation-client.ts",
+    "src/lib/after-the-press.ts",
+    "src/lib/db.ts"
+  ],
   "scripts": {
     "dev": "next dev",
     "build": "node scripts/build-checked.mjs",

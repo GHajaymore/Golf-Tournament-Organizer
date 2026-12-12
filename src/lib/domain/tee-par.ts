@@ -52,13 +52,17 @@ export function scoredCardPar(card: { pars: readonly number[] } | null, stored: 
  * "empty inherits from the course"), else the course's. A ladies' set whose card is par 72 on a par-71
  * course is a par-72 set, and Rule 6.2b gives its players the difference from the field's lowest par:
  * with her Course Handicap worked from 72 and the stroke added, her net counted against the round's
- * par-71 card is still gross - Course Rating - Index x Slope / 113. Null when neither card is usable.
+ * par-71 card is still gross - Course Rating - Index x Slope / 113. A list of nine against an
+ * eighteen-hole course is not its card. Null when neither card is usable.
  */
 export function teeCard(
   own: readonly number[] | null | undefined,
   course: readonly number[] | null | undefined,
 ): { pars: readonly number[] } | null {
-  const pars = usablePars(own) ?? usablePars(course);
+  const mine = usablePars(own);
+  const theirs = usablePars(course);
+  // A nine is not the card of an eighteen-hole course: repeated, it would price holes 10 to 18 off holes 1 to 9.
+  const pars = mine && !(theirs && theirs.length > mine.length) ? mine : theirs;
   return pars ? { pars } : null;
 }
 

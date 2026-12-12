@@ -84,7 +84,7 @@ import { type BracketMode } from "@/lib/domain/bracket";
 
 
 
-import type { TiebreakerKey } from "@/lib/domain";
+import type { TiebreakerKey } from "@/lib/domain/types";
 import { Icon } from "./Icon";
 import type { CutTieOnCard } from "./CutReadyCard";
 import { SidePanel } from "./SidePanel";

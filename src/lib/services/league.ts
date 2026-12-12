@@ -25,10 +25,12 @@ import { scoringFrom } from "./tournament";
 import { tiebreakerLabel } from "../domain/types";
 import { clubOrderNote, orderClubs, type HeadToHead } from "../domain/league-order";
 import {
+  keptDecisionAwaitingReplay,
   needsPlayoffHole,
   playoffBracket,
   playoffChampion,
   splitSeason,
+  standingDecision,
   type MeetingOutcome,
 } from "../domain/league-playoff";
 
@@ -422,6 +424,12 @@ export interface LeaguePlayoffs {
      */
     awaitingHole: [string, string][];
     /**
+     * The meetings in this round whose committee decision a clear kept and whose
+     * meeting is open again, as `[clubA, clubB]`: the decision applies once the
+     * meeting has been played again, and the card says so.
+     */
+    keptDecisions: [string, string][];
+    /**
      * What was DECIDED off the course in this round, and by whom — the
      * play-off holes and the committee overrides. Carried so every screen can
      * name it: a decision nobody can see is a decision that reads as the
@@ -525,19 +533,16 @@ export async function leaguePlayoffs(
         .filter((m): m is NonNullable<typeof m> => m !== null)
         .filter((m) => needsPlayoffHole(m, outcomeFor(outcomes[i] ?? [], m.clubA, m.clubB)))
         .map((m): [string, string] => [m.clubA, m.clubB]),
+      keptDecisions: r.meetings
+        .filter((m): m is NonNullable<typeof m> => m !== null)
+        .filter((m) => keptDecisionAwaitingReplay(m, outcomeFor(outcomes[i] ?? [], m.clubA, m.clubB)))
+        .map((m): [string, string] => [m.clubA, m.clubB]),
       decisions: r.meetings
         .filter((m): m is NonNullable<typeof m> => m !== null)
         .flatMap((m) => {
-          const o = outcomeFor(outcomes[i] ?? [], m.clubA, m.clubB);
-          if (!o?.holeWinner) return [];
-          return [{
-            clubA: m.clubA,
-            clubB: m.clubB,
-            winner: o.holeWinner,
-            overrode: o.overrode ?? false,
-            note: o.note ?? "",
-            decidedBy: o.decidedBy ?? "",
-          }];
+          // Said only while the meeting is over (`standingDecision`): after a clear it is arranged, not played.
+          const d = standingDecision(m, outcomeFor(outcomes[i] ?? [], m.clubA, m.clubB));
+          return d ? [{ clubA: m.clubA, clubB: m.clubB, ...d }] : [];
         }),
     })),
     names: Object.fromEntries(table.rows.map((r) => [r.clubId, r.name])),

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { stripComments } from "./source";
 import { money, isCurrencyCode, CURRENCIES, currencySymbol, minorUnitsFrom } from "@/lib/domain/money-format";
 
@@ -196,8 +196,18 @@ describe("nothing reads a skins pot without saying whose it is", () => {
     return out;
   };
 
+  /**
+   * A query that means EVERY pot and reads no figure, by its exact text, with the reason. Not a shape let past: the
+   * fault this sweep is for also began by listing the pots' rounds, so another such query is read before it is placed.
+   */
+  const ASKS_ONLY_WHICH_ROUNDS: Record<string, string> = {
+    "src/lib/services/expenses.ts({ where: { eventId, buyInCents: { gt: 0 } }, select: { stageId: true } })":
+      "which rounds hold a staked pot, the club's or a group's: `gameNets` pays them all into the round's row, so any one of them waiting holds it. No pot is read from the answer.",
+  };
+
   it("constrains groupKey on every skinsPot query that feeds money", () => {
     const offenders: string[] = [];
+    const placed = new Set<string>();
     for (const root of ROOTS) {
       for (const file of walk(root)) {
         if (file.includes("__tests__")) continue;
@@ -214,7 +224,9 @@ describe("nothing reads a skins pot without saying whose it is", () => {
           const head = call.slice(0, 300);
           // `select: { id: true }` existence probes do not read money.
           if (/select:\s*\{\s*id:\s*true\s*\}/.test(head)) continue;
-          if (!/groupKey/.test(head)) {
+          const asked = Object.keys(ASKS_ONLY_WHICH_ROUNDS).find((q) => (relative(process.cwd(), file).split("\\").join("/") + head).startsWith(q));
+          if (asked) placed.add(asked);
+          else if (!/groupKey/.test(head)) {
             offenders.push(file.replace(process.cwd(), ""));
           }
         }
@@ -224,5 +236,6 @@ describe("nothing reads a skins pot without saying whose it is", () => {
       offenders,
       `these read skins pots without deciding whose:\n${offenders.join("\n")}`,
     ).toEqual([]);
+    expect([...placed], "a placed query that is no longer there").toEqual(Object.keys(ASKS_ONLY_WHICH_ROUNDS));
   });
 });

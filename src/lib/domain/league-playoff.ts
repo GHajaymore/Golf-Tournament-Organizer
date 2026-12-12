@@ -146,6 +146,42 @@ export function meetingWinner(m: PlayoffMeeting, outcome: MeetingOutcome | undef
 }
 
 /**
+ * The off-the-course decision a screen may SAY about a meeting: who is through, and whether it overturned the points.
+ *
+ * Only while the meeting is OVER (`complete`, the same test `meetingWinner` makes). A recorded decision is a row that
+ * outlives the scores it was made on; once the round is cleared the meeting is arranged and not played, nobody is
+ * advanced, and a card still saying "X through" would contradict the next round's "Waits for the semi-finals".
+ * The row stays (a re-played meeting is decided again by the organizer); it is simply not said while the meeting is open.
+ */
+export function standingDecision(
+  m: PlayoffMeeting,
+  outcome: MeetingOutcome | undefined,
+): { winner: string; overrode: boolean; note: string; decidedBy: string } | null {
+  if (!outcome || !outcome.complete) return null;
+  const winner = outcome.holeWinner;
+  if (winner !== m.clubA && winner !== m.clubB) return null;
+  return {
+    winner,
+    overrode: outcome.overrode ?? false,
+    note: outcome.note ?? "",
+    decidedBy: outcome.decidedBy ?? "",
+  };
+}
+
+/**
+ * A committee decision that a clear kept, on a meeting that is open again.
+ *
+ * `standingDecision` says nothing while the meeting is open, so the organizer was told "one decision was kept" and
+ * could see none. True only for an override (a play-off hole goes with the clear) naming one of the two clubs, on a
+ * meeting that is not over. It applies again by itself once the meeting is complete.
+ */
+export function keptDecisionAwaitingReplay(m: PlayoffMeeting, outcome: MeetingOutcome | undefined): boolean {
+  if (!outcome || outcome.complete) return false;
+  if (!outcome.overrode) return false;
+  return outcome.holeWinner === m.clubA || outcome.holeWinner === m.clubB;
+}
+
+/**
  * A meeting that is over, level, and waiting on a play-off hole.
  *
  * The state the screen has to show and the draw has to refuse on: everything

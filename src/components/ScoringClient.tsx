@@ -3,7 +3,7 @@ import { figureOr, readDecimal } from "@/lib/domain/decimal-text";
 import { useState, useTransition } from "react";
 import { saveScoring, saveTiebreakers } from "@/app/actions/tournament";
 import { pts } from "@/lib/format";
-import { tiebreakerLabel, tiebreakerHelp, FIXED_TIEBREAKER_KEYS, toughestN, MAX_TOUGHEST_N, type TiebreakerKey } from "@/lib/domain";
+import { tiebreakerLabel, tiebreakerHelp, FIXED_TIEBREAKER_KEYS, toughestN, MAX_TOUGHEST_N, type TiebreakerKey } from "@/lib/domain/types";
 import { RuleCite } from "./RuleCite";
 import FieldInfo from "@/components/FieldInfo";
 import { Icon } from "./Icon";

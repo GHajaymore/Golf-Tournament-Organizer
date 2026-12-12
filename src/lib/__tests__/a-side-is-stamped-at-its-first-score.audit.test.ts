@@ -94,7 +94,7 @@ async function records(stageKey: string): Promise<Record<string, { began: Date |
 async function join(side: string, who: string) {
   const position = await prisma.teamMember.count({ where: { teamId: team[side] } });
   await prisma.teamMember.create({ data: { teamId: team[side], playerId: player[who], position } });
-  await joinerTakesSideFigure(eventId, team[side], player[who]);
+  await joinerTakesSideFigure(prisma, eventId, team[side], player[who]);
 }
 
 beforeAll(async () => {
@@ -262,7 +262,7 @@ describe("a Best Ball side is stamped at its own first score, and nothing else s
     // A removal that leaves nobody.
     expect((await records("bb")).A?.began).not.toBeNull();
     await prisma.teamMember.deleteMany({ where: { teamId: team.A } });
-    await sideLostAMember(eventId, team.A);
+    await sideLostAMember(prisma, eventId, team.A);
     expect((await records("bb")).A, "an emptied side kept its start").toBeNull();
     // A side begun, whose only member's ENTRY is deleted (the membership goes by cascade, through no action):
     // cleared when the next player joins it alone.
@@ -321,14 +321,14 @@ describe("a Best Ball side is stamped at its own first score, and nothing else s
     // The replace's own two writes: the substitute takes the absentee's place in the side, then joins its figure
     // (`tee-sheet.ts`, the swap and `joinerTakesSideFigure`).
     await prisma.teamMember.updateMany({ where: { teamId: team.U, playerId: player.u1 }, data: { playerId: player.u2 } });
-    await joinerTakesSideFigure(eventId, team.U, player.u2);
+    await joinerTakesSideFigure(prisma, eventId, team.U, player.u2);
     expect((await records("bb")).U ?? null, "a side whose only member was substituted kept the old member's start").toBeNull();
     // The control: a two-player side with one member substituted keeps the member who began it, and its start.
     await newSide("V", ["v1", "v2"]);
     expect((await save("bb", "v1", ONE_HOLE)).ok).toBe(true);
     const at = (await records("bb")).V!.began!.getTime();
     await prisma.teamMember.updateMany({ where: { teamId: team.V, playerId: player.v2 }, data: { playerId: player.v3 } });
-    await joinerTakesSideFigure(eventId, team.V, player.v3);
+    await joinerTakesSideFigure(prisma, eventId, team.V, player.v3);
     expect((await records("bb")).V?.began?.getTime()).toBe(at);
   });
 
@@ -357,7 +357,7 @@ describe("a Best Ball side is stamped at its own first score, and nothing else s
     expect((await send(ONE_HOLE)).ok).toBe(true);
     expect((await records("bb"))[key]?.began, "the door's first card did not start the side").not.toBeNull();
     await prisma.teamMember.deleteMany({ where: { teamId: team[key] } });
-    await sideLostAMember(eventId, team[key]);
+    await sideLostAMember(prisma, eventId, team[key]);
     expect((await records("bb"))[key] ?? null).toBeNull();
     await join(key, who);
     expect((await send(ONE_HOLE)).ok).toBe(true);
@@ -422,8 +422,12 @@ describe("a Best Ball side is stamped at its own first score, and nothing else s
 
   it("the committee's whole-round clear removes every stamp of the round", async () => {
     expect(await prisma.sideInRound.count({ where: { eventId, stageId: stage.bb } })).toBeGreaterThan(0);
+    // The control: the round holds side cards (F's own, Y's and Z's), which the clear must take with the stamps.
+    expect(await prisma.teamScorecard.count({ where: { eventId, stageId: stage.bb } })).toBeGreaterThan(0);
     const res = await clearRoundScores(stage.bb);
     expect(res.ok, res.error).toBe(true);
     expect(await prisma.sideInRound.count({ where: { eventId, stageId: stage.bb } })).toBe(0);
+    // And the side cards go with them (N4, 11 Dec 2026), so a stamp and its card can never part again.
+    expect(await prisma.teamScorecard.count({ where: { eventId, stageId: stage.bb } }), "side cards outlived the whole-round clear").toBe(0);
   });
 });

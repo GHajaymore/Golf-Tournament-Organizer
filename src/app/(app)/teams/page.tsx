@@ -3,6 +3,7 @@ import { requireScreen } from "@/lib/page-helpers";
 import { ScopeLockBanner } from "@/components/ScopeLockBanner";
 import { NeedsStrokesNote } from "@/components/NeedsStrokesNote";
 import { needsStrokesNoteFor } from "@/lib/services/committee-figure";
+import { sideReworkLinesFor } from "@/lib/services/side-rework-lines";
 import { screenName } from "@/lib/nav";
 import { LeagueSection } from "@/components/LeagueSection";
 import { isLeaguePointsSystem } from "@/lib/domain/league-meeting";
@@ -117,6 +118,9 @@ export default async function TeamsPage({
   const leagueDrawMoved = !!told && leagueDrawPlace(roundForPlace, told.status.family, teeTimesShown) === "teeTimes";
   // Where the moved controls went: a preview viewer lands on the redesigned screen, not today's (B114).
   const teeTimesHref = await keepingPreview(`/foursomes?round=${active.id}`);
+  // A Best Ball side that keeps a figure other than its shape's: its line, and the committee's press where it would be
+  // taken (F-1515-2). Only staff may press: the Organizer or an assistant, who may change the allowance.
+  const reworks = await sideReworkLinesFor(session.eventId, active.id, session.viewRole === "admin" || session.viewRole === "assistant");
 
   return (
     <>
@@ -171,6 +175,7 @@ export default async function TeamsPage({
         matchesHere={matchesHere}
         teeTimesHref={teeTimesHref}
         league={isLeague}
+        reworks={reworks}
       />
 
       {/**

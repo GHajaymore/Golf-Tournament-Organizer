@@ -190,9 +190,45 @@ export function cupPointsDecided(t: CupTally): number {
 export function pointsToWin(target: number, totalMatches: number): number {
   if (target > 0) return target;
   if (totalMatches <= 0) return 0;
-  // Half the points plus a half-point: 28 → 14½, 12 → 6½, 5 → 3. Not
-  // floor(n/2) + ½, which makes 5 → 2½ — a score the other team can equal.
-  return totalMatches / 2 + 0.5;
+  // The smallest score a cup can stand on (half points) that is more than half:
+  // 28 → 14½, 12 → 6½, 5 → 3. Not floor(n/2) + ½, which makes 5 → 2½ — a score
+  // the other team can equal. And not n/2 + ½ either, which is right only for
+  // a whole total: a point outside the matches may be worth ½, and 28½ made it
+  // 14¾ — a score nobody can have, printed "14½ to win" while 14½ was not
+  // enough, and "needs 0" (¼, written in half points) beside it.
+  return (Math.floor(totalMatches) + 1) / 2;
+}
+
+/**
+ * THE TYPED TARGET THAT STANDS — the ONE rule `cupVerdict` and `cupBoard` both
+ * read, so the verdict and the "to win" figure beside it cannot disagree.
+ *
+ * At or below half of the points in play both teams can reach the figure, so it
+ * cannot say who has won: 14 of 28 is 14–14. It is then read as "more than
+ * half" (0 here, which `pointsToWin` turns into 14½). Read as typed it named a
+ * winner by list order, told a team it "needs 0" that had not won, and hid the
+ * holder's clinch: 14–13 of 28 with one match out is the holder's whatever
+ * happens.
+ *
+ * `_totalKnown` (every lineup out and announced) is not read yet. Every caller
+ * passes it because the rule for a figure ABOVE more than half needs it, and
+ * that rule is a separate change.
+ */
+export function cupTargetFor(typed: number, points: number, _totalKnown: boolean): number {
+  if (!(typed > 0) || typed <= points / 2) return 0;
+  return typed;
+}
+
+/**
+ * THE SCORE THAT KEEPS THE CUP FOR ITS HOLDER, beside the one that wins it:
+ * half of every point, because the other team can then only draw level. 14 of
+ * 28, 14½ of 29. Null when there is no such score to name: a lineup is still
+ * missing, a total no two teams can halve (28½), or a target typed above "more
+ * than half" (15 of 28), where half is not what the board is played to.
+ */
+export function cupKeepsAt(target: number, points: number, totalKnown: boolean): number | null {
+  if (!totalKnown || points <= 0 || !Number.isInteger(points)) return null;
+  return target === pointsToWin(0, points) ? points / 2 : null;
 }
 
 export type CupVerdict =
@@ -216,21 +252,39 @@ export type CupVerdict =
  * `totalKnown`: whether every session has its lineup. Without an explicit
  * target, "more than half" is half of the matches that EXIST — so before the
  * last session is lined up there is no target yet, and nothing is decided.
- * An explicit target needs no total and is honoured either way.
+ * An explicit target needs no total to be REACHED, so reaching it wins either
+ * way. But nothing else is decided before every lineup is out: the points of a
+ * session not yet lined up are still to be played for, so the matches that
+ * exist all being over is not the cup being over (FU6-a: Friday 5–3 of a cup
+ * typed at 14½ is open, not tied). Count what there SHOULD be, not the rows.
+ *
+ * A TIE IS NEVER WON, whichever team is listed first (FU6-b). A typed target
+ * the other team can also reach (at or below half the points, say 14½ with an
+ * outside point making 29) is not read at all: `cupTargetFor` hands the cup
+ * back to "more than half" (15 of 29), so no team is told it "needs 0" without
+ * having won. A team at the target still wins only once the other cannot draw
+ * level with it, which a target over half the points always passes, so 14½ of
+ * 28 wins the moment it is reached, as before.
  */
-export function cupVerdict(t: CupTally, target: number, holder: CupSide | null, totalKnown = true): CupVerdict {
-  if (target <= 0 && !totalKnown) return { kind: "open", needA: null, needB: null };
+export function cupVerdict(t: CupTally, typedTarget: number, holder: CupSide | null, totalKnown = true): CupVerdict {
   // On every point there is — the matches and any points outside them.
   const points = cupPointsInPlay(t);
+  // A typed target that does not stand (`cupTargetFor`) is not a target: "more than half" decides instead.
+  const target = cupTargetFor(typedTarget, points, totalKnown);
+  if (target <= 0 && !totalKnown) return { kind: "open", needA: null, needB: null };
   const win = pointsToWin(target, points);
-  if (win > 0 && t.a >= win) return { kind: "won", by: "A" };
-  if (win > 0 && t.b >= win) return { kind: "won", by: "B" };
   const left = points - cupPointsDecided(t);
+  // At the target, ahead, and (once the total is known) out of the other team's reach.
+  const wins = (mine: number, other: number) =>
+    win > 0 && mine >= win && mine > other && (!totalKnown || other + left < mine);
+  if (wins(t.a, t.b)) return { kind: "won", by: "A" };
+  if (wins(t.b, t.a)) return { kind: "won", by: "B" };
   if (holder && totalKnown && points > 0) {
     const challenger = holder === "A" ? t.b : t.a;
     if (challenger + left < win) return { kind: "retained", by: holder };
   }
-  if (points > 0 && left === 0) {
+  // Every point decided — of every session there will be, not only the ones lined up.
+  if (totalKnown && points > 0 && left === 0) {
     return holder ? { kind: "retained", by: holder } : { kind: "tied" };
   }
   return { kind: "open", needA: Math.max(0, win - t.a), needB: Math.max(0, win - t.b) };
@@ -319,6 +373,8 @@ export function cupResultNote(r: CupResult): string {
     const keeps = r.holder ? ` ${(r.holder === "A" ? r.teams[0] : r.teams[1]).name} keep the cup as holders.` : "";
     return `The cup was halved, ${cupPoints(r.teams[0].points)}–${cupPoints(r.teams[1].points)}.${keeps}`;
   }
+  // Open with nothing left to decide: a session has no lineup out yet, so its points are not counted here.
+  if (r.decided >= r.inPlay) return `${r.scoreLine}, with matches still to be lined up.`;
   return `${r.scoreLine}, with ${cupPoints(r.inPlay - r.decided)} of ${cupPoints(r.inPlay)} points still to be decided.`;
 }
 

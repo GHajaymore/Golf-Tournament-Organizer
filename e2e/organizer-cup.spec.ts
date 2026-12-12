@@ -6,6 +6,7 @@ import { RoundsScreen } from "./console/rounds";
 import { TeeTimesPage } from "./console/teeTimes";
 import { openScreen } from "./console";
 import { live } from "./live";
+import { pressSaveAndWaitForIt } from "./save-lands";
 
 /**
  * A TEAM CUP, SET UP FROM NOTHING BY A NEW ORGANIZER — the half of the cup
@@ -79,8 +80,7 @@ test("a new organizer sets up a team cup", async ({ page }) => {
     await tees.selectOption({ index: 1 });
     // The tees are kept by the settings card's own button ("Save settings"), not Save event; it leaves while nothing is unsaved.
     const saveSettings = page.getByRole("button", { name: "Save settings" });
-    await saveSettings.click();
-    await expect(saveSettings).toHaveCount(0, { timeout: 20_000 });
+    await pressSaveAndWaitForIt(page, saveSettings);
   });
 
   await test.step("enter the four players", async () => {

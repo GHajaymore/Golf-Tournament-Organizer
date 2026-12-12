@@ -1,7 +1,7 @@
 import Link from "@/components/RoomLink";
 import type { ReactNode } from "react";
 import { RoundExpiryBanner } from "./RoundExpiryBanner";
-import { CasualRoundPanel } from "./CasualRoundPanel";
+import { CasualRoundPanel } from "./entry/lazy";
 import { LeaderboardTable } from "./LeaderboardTable";
 import { ModifiedStablefordTable } from "./PointsLeaderboard";
 import { Icon } from "./Icon";
@@ -156,7 +156,7 @@ export async function CasualRoundScreen({
                number that looked like the answer. The stake cannot move. */
             <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>
               {cash.stake ? `${cash.stake} ` : ""}
-              {moneyWaitsFor(state, cash.nassau)}
+              {moneyWaitsFor(state, cash.nassau, cash.cardsOwed)}
             </p>
           )}
         </section>

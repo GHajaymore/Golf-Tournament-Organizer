@@ -83,6 +83,9 @@ handicap readers became one (counted off the diff, not the inventory). The four
 - **Whether a cut has been made** (step 2): `cutHasBeenMade` in
   `domain/cut-ready.ts`, reading `Stage.cutMadeAt` (migration
   `A000_stage_cut_made_at`), which `applyStrokeCut` writes the first time.
+  Re-opening the round before does not unrecord it: `cutGaveOutCards` (what a
+  clear gives back) and `cutsToMakeAgain` (what Complete waits for) ask the
+  same file for a cut RECORDED, closed or not.
   Four readers inferred it from "the round holds a card" and part of them from
   "the round before is closed": the player app, the dashboard's field size, the
   missed-cut list, the no-card list and the shared costs' field now ask the one
@@ -261,6 +264,32 @@ handicap readers became one (counted off the diff, not the inventory). The four
   required argument; every reader of a round selects `FIELD_PLAYER`.
   `the-organizer-decides-the-tees.test.ts` allows one write of a player's tees in
   the whole app.
+- **Which approved cards feed a club handicap** (step 4, GPL row 16, 2026-12-08):
+  `feedsClubHandicap({ format, scoringBasis, entryStatus, country })` in `domain/handicap-feed.ts`,
+  all four arguments required (the basis since 9 Dec: a legacy "stableford" basis on
+  a Stroke Play round is a points round, asked of `isStablefordRound` as the boards
+  ask it). Stroke Play, Stableford and Modified Stableford
+  feed; a disqualified entry does not; a blank hole is net double bogey on a
+  Stableford card and refuses a Stroke Play card. Asked once, in
+  `memberHandicapRecord`; `one-handicap-feed.test.ts` refuses a second reader of
+  the record's arithmetic and a second copy of the feeding set, with a control;
+  `matrix-handicap-feed.test.ts` sweeps format x standing x country. Until then
+  all sixteen formats fed it, a scramble included. Net double bogey itself (the cap,
+  a blank Stableford hole, the recorded pick-up; a plus player's stroke given back
+  since S9) is `netDoubleBogey` in `domain/handicap-record.ts`, and
+  `net-double-bogey-is-one-rule.test.ts` refuses a second `par + 2 + strokes`, with a control.
+- **Which card a hole is capped on for handicap** (the Golf Pro's ruling, 2026-12-11): `handicapCardFor(round, tee,
+  courseId, nine, holes)` in `services/handicap-card.ts`, the par and stroke index of the tees the player PLAYED
+  (Rule 3.1b), the round's where the set has none. It composes `teeCard` (the par rule), `dealtIndex` (whose index)
+  and `applyNine`, and works nothing out itself. Asked once, in `memberHandicapRecord`, the one reader of the cap;
+  a competition is scored on `roundCard` and does not ask it.
+- **Whether a hole was picked up** (A063, 11 Dec 2026): `holePickedUp` in
+  `domain/pick-up-mark.ts`, every argument required: the scorer's mark decides, and the
+  figure only where nothing was said. `pickedUpHoles` asks it for skins, the report and
+  the club handicap record; `marksAfterWrite` is the one answer to what a write does to
+  the marks (the card writer and the import). Until then six readers compared a hole with
+  the pick-up figure. `a-pick-up-is-read-from-its-mark.test.ts` refuses another, with a
+  control; the three phone cards are listed there by name until slice 2 moves them.
 - **What a figure says about itself** (step 9, 2026-10-24): `lib/domain/figure-working.ts`
   words every "why" a screen opens — a stroke dot (`strokesOnHole`, which the
   player's card now allocates its dots WITH, so it left the `holeStrokesReceived`
@@ -363,6 +392,7 @@ day and will drift: search for the expression.
 ### 5 A card
 - Per-hole formulas are single (`stablefordPointsForHole`, `modifiedStablefordForHole`, `holeStrokesReceived`). But the LOOP over a card is written six times: `computeStrokeCard` stroke.ts:115; `aggregateStroke` stroke-agg.ts:176; `cardPoints` card-points.ts:19; points-standings.ts:221-236; expenses.ts:1018-1027 with derived-games.ts:131 (low-net pot); team.ts:106-127, 265-276. They disagree on a played hole: `s == null` (stroke.ts:167; points-standings.ts:227) vs `s <= 0` (stroke-agg.ts:221; card-points.ts).
 - A card written WHOLE over a newer one (2026-11-09): ONE rule, `overwritesUnseen` in `domain/pending-card.ts` (content revisions, `cardRevision`, at the round's length; the same card twice is not a conflict). The stroke card asked it inline in `scorecard-write.ts`; the console's match card (`saveMatchHoles`) did not ask at all, and a hole-1 save replayed after a committee sign-off undid it (round G571-4, WebKit). Both ask the one function now (`a-stale-match-save-undoes-nothing.audit.test.ts`); the match card names every card the server might hold after patchy signal (the acknowledged one, those with no answer, the one before the tap) and `overwritesUnseenFromAll` asks `overwritesUnseen` of each. CORRECTION, same day (CI run 42627107451's traces): the G571-4 replay was not the console's card but the TAP card (`MatchKeeper`, which a cup session's Score entry draws) — its copy kept on the phone, left there because the page was left before the save's answer came back, taken up and sent whole by the reloaded card after the sign-off, through `keepMyMatchHoles` with no starting card. Two rules close it: `recoveredMatchCard` (a recovered copy is sent only when it adds holes and changes none the server drew; forgotten when the server holds all of it; forgotten and said on a disagreement) and `unanchoredMatchSave` (a save naming no starting card may not change a signed-off result; the same card twice is taken without a write). Still unconditional over a result NOT signed off: `keepMyMatchHoles`, and the match stroke card (`saveMatchScorecard`).
+- What a phone does with the card the club holds (2026-12-11): ONE rule, `takeInStored` in `domain/card-write.ts` (a hole only the club changed is taken, a hole only the phone changed is kept, both changed: the club's stands and is named), applied by ONE hook, `useClubCard` (`components/useClubCard.ts`), for a partner's card (`GroupScoring`) and a player's own by round code (`PlayCardStep`): the first send, the retry, Try saving again, Certify and a copy found on the phone. It moves what the phone has READ only together with what it SHOWS; moved alone, the next save put the old figure back over the committee's correction. `keptHolesOver` asks it too. The match card (`match-card-base.ts`) carries its read with each queued card instead and shares `adoptStored`. My card signed in (`PlayerCard`) compares a whole-card revision and asks. Tests: `a-round-code-phone-keeps-the-committees-correction.test.tsx`, `a-partners-hole-is-never-lost.test.tsx`, `card-write.test.ts` (all 64 ways one hole can stand).
 - To-par: EIGHT places, no shared function: stroke.ts:198; stroke-agg.ts:225 + tournament.ts:2208; stroke-countback.ts:249; team.ts:172; team.ts:285; PlayerCard.tsx:222-237; ScorecardTable.tsx:349-363, 569; HoleByHoleCard.tsx:271-281 (`== null`, so a 0 counts).
 
 ### 6 A round
@@ -453,6 +483,7 @@ All four deleted: `courseHandicapForPlayer` (2026-10-13), and `rankByCountback`,
 | "where does this player go?": which of the field's names is on which published group, and the row or the way on that answers it | one function, before the box draws it | `findAPlayer` in `domain/find-a-player.ts` (a row opens its round at its group, `#group-<n>`, the anchor `FoursomeMaker` draws); `find-a-player.test.ts` (R9a) |
 | a scope's lock read for work a LIVE tournament does all season (adding a round, drawing a league week): refused only once COMPLETED | one function, before the action or the screen asks | `completionLockOf` in `domain/tournament-status.ts` (`addRoundLockOf` is it, for `rounds`); asked by `refuseIfCompleted` / `completionLockFor` in `services/tournament-status.ts`; `drawLeagueWeek` asks `sides` through it (B115), `scoped-locks.test.ts`, `the-scoped-locks-return.test.ts`, `league-draw-is-refused-when-completed.audit.test.ts` |
 | what a hole's score is called and how it is marked (ring, box, word) | one function, before any mark or word is drawn | `scoreKind` and `scoreWord` in `domain/score-payload.ts`; `scoreMark`, the report's `scoreShape` and `StrokePad`'s words are projections; the read-only `ScoreCell` says value, word, shots and net to a screen reader; `score-kind.test.ts`, `marks-have-words.test.tsx`, `one-mark-rule.test.ts` |
+| whose score is next on a card kept for several (who is lit when a hole opens and after a press, when the group moves on, when a hole is finished, a signed card never lit) | one function each, before the card moves | `nextPlace`, `firstToScore` and `holeComplete` in `domain/card-cursor.ts`, asked by `HoleByHoleCard` for every screen that keeps a card (C2b, 11 Dec 2026); the keys are the one `StrokePad`, the double-tap window the one `useAdvanceSettle`; `card-cursor.test.ts`, `group-score-pad.test.tsx` (real presses, real gaps) |
 | what an event’s next job is: the track’s Now, What’s next’s line, the status card’s press, the Now button, the count, the chip, Suspend play (EX-ORP, navigation S1) | one function, before any surface draws it | `eventNext` in `domain/event-next.ts` (stops in `STOP_ORDER`, acts in `ACT_WORDS`, the phases in `PHASE_WORDS`; read from rows by `services/event-next.ts`); `event-next.test.ts`, `one-answer-in-every-state.test.ts` (4 families x 8 phases, today’s surfaces `it.fails` until each slice wires them), `next-has-one-owner.test.ts` (`LEGACY_NEXT_READERS` only shrinks); model in `docs/navigation.md` |
 | the word an event’s status says, so "Live" is said only on a day of play (GPL ruling, 11 Dec 2026) | one function per AUDIENCE, both told the event’s one phase (`eventNext(...).phase`), never a stored status or a date | organizer places (Events list, event bar with no track, Rounds timeline, the status card) `cardTagOf` in `domain/next-press.ts` (`listWordOf`, `barStatusOf`); public places (the board chip, `/me/season`, the event page’s kicker) `boardWordOf` in `domain/board-word.ts`, the phase carried in the cached board (`LiveBoardView.phase`); `one-answer-in-every-state.test.ts` (a cell per place per state, and the sweep that refuses a second copy) |
 | how a typed help question is matched to a topic (filler words ignored, ranked by the words held, never empty when a strong word matches) | one function, before either search calls it (the wiring is a later row: `searchHelp` in `player-help.ts` and `searchGuide` in `guide-search.ts` will both call it; today each keeps its own) | `matchHelp` in `help-match.ts` (row 11, 9 Dec 2026); `help-match.test.ts` (real player questions, a nonsense control) |

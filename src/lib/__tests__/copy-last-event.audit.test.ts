@@ -41,7 +41,10 @@ vi.mock("next/headers", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
 import { createSession, setActiveEvent, getSession } from "@/lib/auth";
-import { cloneEvent, setEntriesOpen } from "@/app/actions/tournament";
+import { addStage, cloneEvent, setEntriesOpen } from "@/app/actions/tournament";
+import { applySetupProposal } from "@/app/actions/setup-suggest";
+import { weekBasis } from "@/lib/domain/week-basis";
+import { boardKind } from "@/lib/formats";
 import { CLONED_EVENT_FIELDS, CLONED_STAGE_FIELDS, CLONED_CONTEST_FIELDS, CLONED_SIDE_GAME_FIELDS, CLONED_SKINS_POT_FIELDS } from "@/lib/services/clone";
 import { secretaryHomeFor } from "@/lib/services/whats-next";
 import { clubToday } from "@/lib/domain/club-clock";
@@ -422,5 +425,119 @@ describe("what's next, for the same people", () => {
     const home = await secretaryHomeFor(await signInAs(users.member, ids.running));
     expect(home.jobs).toEqual([]);
     expect(home.mayAct).toBe(false);
+  });
+});
+
+/**
+ * A LEGACY POINTS ROUND IS CARRIED AS THE ROUND THE BOARDS SCORED (second read of #1665, SHOULD 1,
+ * raised to MUST-FIX by QA, 9 Dec 2026). Rows from before 27 Sep 2026 hold an individual Stroke Play
+ * round with `scoringBasis: "stableford"` (or "modified-stableford"), which every board ranks on
+ * POINTS. `basisFor` no longer writes that unit, so a copy or a next round must carry the round as
+ * the FORMAT the boards scored it in, or the club's points round becomes a net medal unannounced.
+ *
+ * The guarantee, held per round: the copy is ranked on the same unit (`weekBasis`) and the same
+ * points table (`boardKind`, which is how every board picks the table) as the source. Then the
+ * stored words, so a change to how either reader works cannot pass by agreeing with itself.
+ */
+describe("a legacy Stroke Play round stored on points is carried as the round the boards scored", () => {
+  // [format, stored basis] per round, in order. Rows 0 and 1 are the legacy spellings; the rest are
+  // the CONTROLS, each of which must come out exactly as before.
+  const ROUNDS: Array<[string, string]> = [
+    ["Stroke Play", "stableford"],
+    ["Stroke Play", "modified-stableford"],
+    ["Stroke Play", "net"],
+    ["Stroke Play", "gross"],
+    ["Stableford", "net"],
+    ["Modified Stableford", "net"],
+    // A side's round on points: no format says it, so the basis is carried as it is (PE review of #1756).
+    ["Four-Ball", "stableford"],
+  ];
+  const LEGACY = `${MARK} Legacy Points Medal`;
+  const LEGACY_COPY = `${MARK} Legacy Points Medal 2027`;
+  const scoredAs = (format: string, basis: string) => ({
+    unit: weekBasis(basis, format),
+    table: boardKind(format) === "modified-stableford" ? "modified" : "standard",
+  });
+
+  async function eventWith(name: string, status: string, rounds: Array<[string, string]>) {
+    const ev = await prisma.event.create({
+      data: {
+        organizationId: ids.org, name, status, shape: "single", format: "stroke",
+        dates: "", course: "", city: "", address: "", regDeadline: "", shareToken: `${name}-${process.pid}`.replace(/\s+/g, "-"),
+      },
+    });
+    for (const [position, [format, scoringBasis]] of rounds.entries()) {
+      await prisma.stage.create({ data: { eventId: ev.id, position, type: "Stroke Play Round", format, holes: 18, scoringBasis } });
+    }
+    return ev;
+  }
+
+  it("Copy last event: each round is ranked on the same unit and table as its source, legacy and controls alike", async () => {
+    const source = await eventWith(LEGACY, "completed", ROUNDS);
+    await signInAs(users.owner, source.id);
+    const res = await cloneEvent(source.id, LEGACY_COPY, { startOn: DAY() });
+    expect(res.ok, res.error ?? "the copy should be made").toBe(true);
+    const copy = await prisma.event.findFirstOrThrow({ where: { name: LEGACY_COPY, organizationId: ids.org } });
+    const now = await prisma.stage.findMany({ where: { eventId: copy.id }, orderBy: { position: "asc" }, select: { format: true, scoringBasis: true } });
+    expect(now).toHaveLength(ROUNDS.length);
+    for (const [i, [format, basis]] of ROUNDS.entries()) {
+      expect(scoredAs(now[i].format, now[i].scoringBasis), `round ${i + 1}: ${format}/${basis}`).toEqual(scoredAs(format, basis));
+    }
+    // The stored words. Both legacy spellings were scored on the STANDARD table (a Stroke Play format
+    // is "standard" to `boardKind`), so both come out standard Stableford, off handicap.
+    expect(boardKind("Stroke Play"), "CONTROL: the boards read a Stroke Play round's table as standard").toBe("standard");
+    expect(now.map((s) => `${s.format}/${s.scoringBasis}`)).toEqual([
+      "Stableford/net",
+      "Stableford/net",
+      "Stroke Play/net",
+      "Stroke Play/gross",
+      "Stableford/net",
+      "Modified Stableford/net",
+      "Four-Ball/stableford",
+    ]);
+  });
+
+  it("the next round repeating the last: a legacy points round is followed by a Stableford round", async () => {
+    const ev = await eventWith(`${MARK} Legacy Points League`, "draft", [["Stroke Play", "stableford"]]);
+    await signInAs(users.owner, ev.id);
+    // The screen fills the format with the last round's, as both add-a-round screens do.
+    const made = await addStage("Stroke Play Round", { format: "Stroke Play" });
+    expect(made.error, "the round should be added").toBeUndefined();
+    const added = await prisma.stage.findUniqueOrThrow({ where: { id: made.id! }, select: { format: true, scoringBasis: true } });
+    expect(scoredAs(added.format, added.scoringBasis)).toEqual(scoredAs("Stroke Play", "stableford"));
+    expect(`${added.format}/${added.scoringBasis}`).toBe("Stableford/net");
+  });
+
+  it("the next round repeating a four-ball on points is a four-ball on points", async () => {
+    const ev = await eventWith(`${MARK} Four-Ball Points League`, "draft", [["Four-Ball", "stableford"]]);
+    await signInAs(users.owner, ev.id);
+    const made = await addStage("Stroke Play Round", { format: "Four-Ball" });
+    expect(made.error, "the round should be added").toBeUndefined();
+    const added = await prisma.stage.findUniqueOrThrow({ where: { id: made.id! }, select: { format: true, scoringBasis: true } });
+    expect(`${added.format}/${added.scoringBasis}`).toBe("Four-Ball/stableford");
+  });
+
+  it("an accepted described set-up: Stroke Play on a 'stableford' basis is saved as the Stableford round shown, the controls as asked", async () => {
+    const ev = await eventWith(`${MARK} Described Set-up`, "draft", []);
+    await signInAs(users.owner, ev.id);
+    const asked: Array<[string, string]> = [["Stroke Play", "stableford"], ["Stroke Play", "net"], ["Stroke Play", "gross"], ["Stableford", "net"], ["Four-Ball", "stableford"]];
+    const res = await applySetupProposal(asked.map(([format, scoringBasis]) => ({ type: "Stroke Play Round", format, holes: 18, scoringBasis, description: "" })));
+    expect(res.ok, res.error ?? "the proposal should be applied").toBe(true);
+    const made = await prisma.stage.findMany({ where: { eventId: ev.id }, orderBy: { position: "asc" }, select: { format: true, scoringBasis: true } });
+    for (const [i, [format, basis]] of asked.entries()) {
+      expect(scoredAs(made[i].format, made[i].scoringBasis), `round ${i + 1}: ${format}/${basis}`).toEqual(scoredAs(format, basis));
+    }
+    expect(made.map((s) => `${s.format}/${s.scoringBasis}`)).toEqual(["Stableford/net", "Stroke Play/net", "Stroke Play/gross", "Stableford/net", "Four-Ball/stableford"]);
+  });
+
+  it("CONTROL: the next round after a plain medal repeats it exactly, gross stays gross", async () => {
+    for (const [format, basis] of [["Stroke Play", "gross"], ["Stroke Play", "net"], ["Stableford", "net"]] as const) {
+      const ev = await eventWith(`${MARK} Plain ${format} ${basis}`, "draft", [[format, basis]]);
+      await signInAs(users.owner, ev.id);
+      const made = await addStage("Stroke Play Round", { format });
+      expect(made.error, `${format}/${basis}: the round should be added`).toBeUndefined();
+      const added = await prisma.stage.findUniqueOrThrow({ where: { id: made.id! }, select: { format: true, scoringBasis: true } });
+      expect(`${added.format}/${added.scoringBasis}`, `${format}/${basis}`).toBe(`${format}/${basis}`);
+    }
   });
 });

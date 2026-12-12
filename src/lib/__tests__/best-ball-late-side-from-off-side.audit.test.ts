@@ -154,7 +154,7 @@ async function makeUpLateSide(stageKey: string, prefix: string, count: number): 
   const team = await prisma.team.create({ data: { eventId, stageId: stage[stageKey], name: `${TAG} late ${stageKey} ${prefix}`, seed: 2 } });
   for (let i = 0; i < count; i += 1) {
     await prisma.teamMember.create({ data: { teamId: team.id, playerId: player[`${prefix}${i + 1}`], position: i } });
-    await joinerTakesSideFigure(eventId, team.id, player[`${prefix}${i + 1}`]);
+    await joinerTakesSideFigure(prisma, eventId, team.id, player[`${prefix}${i + 1}`]);
   }
   return team.id;
 }
@@ -231,7 +231,7 @@ describe("a side made up late keeps being worked out until it has played", () =>
   /** What `removeTeamMember` does: the membership row goes, then the side is asked again. */
   async function takeOut(teamId: string, who: string) {
     await prisma.teamMember.deleteMany({ where: { teamId, playerId: player[who] } });
-    await sideLostAMember(eventId, teamId);
+    await sideLostAMember(prisma, eventId, teamId);
   }
 
   it("a late four, not yet played, loses a member: the three left play 85%, club convention: 11, 16, 4", async () => {

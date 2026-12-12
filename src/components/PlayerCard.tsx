@@ -8,8 +8,8 @@ import { saveScorecard, certifyScorecard, disputeScorecard } from "@/app/actions
 import { usePendingCard } from "@/components/usePendingCard";
 import { CardConflict } from "@/components/CardConflict";
 import { RuleCite } from "@/components/RuleCite";
-import { toParText } from "@/lib/domain";
-import { cardRevision } from "@/lib/domain/pending-card";
+import { toParText } from "@/lib/domain/stroke";
+import { cardRevision, GROUP_KEPT_ON_PHONE, partnersHoldUnsent } from "@/lib/domain/pending-card";
 import { stablefordPickUp, type PointsTable } from "@/lib/domain/card-points";
 import { cardWorking, strokesOnHole, type HandicapParts, type Working } from "@/lib/domain/figure-working";
 import { FigureWhy } from "./FigureWhy";
@@ -199,6 +199,21 @@ export function PlayerCard({
   const [view, setView] = useState<"hole" | "card">("hole");
   /** Keeping score for yourself, or for the whole group on this phone. */
   const [who, setWho] = useState<"me" | "group">("me");
+  /**
+   * THE GROUP'S HOLES ARE ON THIS PHONE, NOT SENT. Read after the page is drawn (an effect), never while drawing it: the
+   * server has no store, so a read in the render would be a different screen from the browser's. Read again each time
+   * Me comes back, which is when the group's queue has had its chance to send.
+   */
+  const [groupKept, setGroupKept] = useState(false);
+  const partnerKey = partners.map((p) => p.id).join(",");
+  useEffect(() => {
+    if (who !== "me") return;
+    try {
+      setGroupKept(partnersHoldUnsent(stageId, partnerKey ? partnerKey.split(",") : [], (k) => window.localStorage.getItem(k)));
+    } catch {
+      setGroupKept(false);
+    }
+  }, [who, stageId, partnerKey]);
   /** The full card's microphone, and what it heard. See the button below. */
   const [listening, setListening] = useState(false);
   // The recogniser in flight, so a second tap on "Listening…" actually stops
@@ -857,6 +872,11 @@ export function PlayerCard({
               </div>
             )}
           </div>
+          {view === "hole" && who === "me" && partners.length > 0 && groupKept && (
+            <p data-group-kept style={{ margin: "0 0 10px", fontSize: 14, lineHeight: 1.45, color: "var(--color-neutral-400)" }}>
+              {GROUP_KEPT_ON_PHONE}
+            </p>
+          )}
 
           {view === "hole" && who === "group" && partners.length > 0 ? (
             <GroupScoring

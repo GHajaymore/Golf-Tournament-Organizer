@@ -37,7 +37,7 @@ import { formatDay, formatDayAt } from "./locale";
 import { setupFlow, type SetupFacts, type SetupFlow, type SetupStep } from "./setup-flow";
 import { needsStrokesWarning, unratedTeesTodo, type LaunchCheck, type UnratedTees } from "./launch-check";
 import { SINK_LIVE, needsFigureTodo, type NeedsStrokes } from "./committee-figure";
-import { completingCheckFor, finishRefusal, playRefusal, statusMove } from "./phase-gate";
+import { completingCheckFor, finishRefusal, playRefusal, reopenedCutRefusal, statusMove } from "./phase-gate";
 import type { BracketView } from "./bracket";
 import { screenName } from "@/lib/nav";
 import { hasKnockoutStage, isKnockoutRound, isStraightKnockout } from "@/lib/stage-types";
@@ -84,6 +84,8 @@ export interface RoundFacts {
   hasResult: boolean;
   /** The committee has closed it (`Stage.closedAt`). */
   closed: boolean;
+  /** Re-opened since a cut was made out of it, so that cut is waiting to be made again (`cutsToMakeAgain`). */
+  cutToMakeAgain: boolean;
 }
 
 /** One draw of a knockout — `bracketDraws()` is the one answer to which draws there are. */
@@ -1064,10 +1066,12 @@ export function correctionClosedLine(c: Pick<CorrectionFacts, "scope" | "by">, c
 }
 
 /**
- * Where a refusal to complete is put right. Every one of them — a dispute, a
- * card awaiting sign-off, nothing scored — is settled on Score entry.
+ * Where a refusal to complete is put right. A dispute, a card awaiting
+ * sign-off and nothing scored are settled on Score entry; a cut to make again
+ * (`reopenedCutRefusal`) is made on the round's own card.
  */
 const COMPLETE_WAY_OUT: WayOut = { says: "Open Score entry", href: SCORE_ENTRY };
+const CUT_AGAIN_WAY_OUT: WayOut = { says: "Open Rounds & formats", href: "/stages" };
 
 /*
  * THE REFUSALS THE ACTIONS RETURN (PR 4), in the app's voice: what is wrong,
@@ -1144,6 +1148,7 @@ export function tournamentStatus(f: TournamentFacts): TournamentStatus {
           new Set(f.rounds.filter((r) => r.hasResult).map((r) => r.id)),
         )
       : null;
+  const cutAgain = reopenedCutRefusal(f.rounds);
   const refusalComplete =
     family === "casual"
       ? CASUAL_IS_NEVER_COMPLETED
@@ -1152,7 +1157,7 @@ export function tournamentStatus(f: TournamentFacts): TournamentStatus {
         : !launched
           ? NOT_LAUNCHED_TO_COMPLETE
           : (finishRefusal({ pendingConfirmations: f.review.pendingConfirmations, disputed: f.review.disputed }) ??
-            (completing && "refuse" in completing ? completing.refuse : null));
+            (completing && "refuse" in completing ? completing.refuse : cutAgain));
   const refusals = {
     launch: refusalLaunch,
     play: playRefusalOf(f),
@@ -1208,7 +1213,7 @@ export function tournamentStatus(f: TournamentFacts): TournamentStatus {
           roundId: null,
           enabled,
           disabledBecause: enabled ? null : refusals.complete,
-          wayOut: enabled ? null : COMPLETE_WAY_OUT,
+          wayOut: enabled ? null : refusals.complete === cutAgain ? CUT_AGAIN_WAY_OUT : COMPLETE_WAY_OUT,
           asks: completing && "ask" in completing ? completing.ask : null,
         };
       }

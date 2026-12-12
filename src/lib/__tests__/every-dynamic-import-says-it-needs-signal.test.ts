@@ -11,7 +11,7 @@ import { readSource } from "./source";
  *
  * THE OTHER RIGHT WAY, for a SCREEN rather than a panel: `untilItComes` (src/lib/play-files.ts, S5). A notice in a score card's
  * place would take the card off the phone, so it asks again until the file comes, and never throws. Only for a part the server
- * draws, so there is always something on screen while it does: the two files named in KEEPS_ASKING.
+ * draws, so there is always something on screen while it does: the files named in KEEPS_ASKING (the score-entry page's rare paths, `entry/lazy.tsx`, are drawn by the server too).
  */
 function files(dir = "src", out: string[] = []): string[] {
   for (const e of readdirSync(dir)) {
@@ -25,7 +25,7 @@ function files(dir = "src", out: string[] = []): string[] {
 
 /** The faults in one source: each `dynamic(` call that does not wrap its import in `orNeedsSignal` and give `PanelLoading`. */
 /** The screens the server draws, which may keep asking (`untilItComes`). A part opened by a press says it needs signal. */
-const KEEPS_ASKING = ["src/components/PlayClient.tsx", "src/components/PlayCardStep.tsx"];
+const KEEPS_ASKING = ["src/components/PlayClient.tsx", "src/components/PlayCardStep.tsx", "src/components/entry/lazy.tsx"];
 
 function bareDynamicCalls(src: string, file = ""): string[] {
   if (!/from\s+["']next\/dynamic["']/.test(src)) return [];
@@ -46,6 +46,12 @@ function bareDynamicCalls(src: string, file = ""): string[] {
 describe("every next/dynamic goes through LazyPanel", () => {
   const all = files().filter((f) => f !== "src/components/LazyPanel.tsx");
   const users = all.filter((f) => /from\s+["']next\/dynamic["']/.test(readSource(f)));
+  const entryLazyUsers = all.filter((f) => /["'][^"']*entry\/lazy["']/.test(readSource(f))).sort();
+
+  it("entry/lazy keeps asking, so only the score-entry page and its casual screen (both drawn by the server) take parts from it", () => {
+    expect(entryLazyUsers).toEqual(["src/app/(app)/entry/page.tsx", "src/components/CasualRoundScreen.tsx"]);
+    for (const f of entryLazyUsers) expect(readSource(f), f).not.toMatch(/^\s*["']use client["']/);
+  });
 
   it("CONTROL: the sweep finds the dynamic users it must (Launch, score entry's panels)", () => {
     expect(users).toContain("src/components/EntryModes.tsx");

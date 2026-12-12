@@ -474,6 +474,8 @@ export const FULL_ONLY = [
   "e2e/match-kept-by.spec.ts",
   "e2e/match-play-rules.spec.ts",
   "e2e/match-results.spec.ts",
+  // N4: the organizer clears a scramble round on its own Score entry (side cards, the freeze), and a finished round is refused in words (scoring and handicaps: shared ground).
+  "e2e/clear-round-side-cards.spec.ts",
   // A Nassau's three matches against a hand-worked table: overall closed early, a halved nine, an abandoned card (money final only).
   "e2e/nassau-by-the-rules.spec.ts",
   // A member scores from the cart sign signed out, with or without an email on the list (J39/J40: the guest link must not change it).
@@ -507,6 +509,8 @@ export const FULL_ONLY = [
   "e2e/player-journey.spec.ts",
   // C2a (11 Dec): a member's one-press pad: key sizes, the first answer within 100 ms, the read-back, a score put right.
   "e2e/one-press-score-pad.spec.ts",
+  // C2b (11 Dec): a group's card on one phone: 72 presses for four, a double tap is one score, no key moves, offline, refused, a pick-up.
+  "e2e/group-score-pad.spec.ts",
   "e2e/pot-on-the-scores.spec.ts",
   // Walk A (6 Dec): an award waits for play to be over, and a completed event says why its offer controls are shut; two amounts typed in a row are both kept.
   "e2e/a-prize-waits-for-the-result.spec.ts",
@@ -537,6 +541,8 @@ export const FULL_ONLY = [
   "e2e/scoring-by-group-server.spec.ts",
   // The same, PRESSED on two phones (2026-11-05, phase 2): keep, follow, take over, a stale phone refused in words, hand back, the other side confirms, a dispute held off the board.
   "e2e/scoring-by-group-phones.spec.ts",
+  // The committee expert, first test (12 Dec 2026): the desk corrects a hole while a phone is still sending, both orders, on the group scorer's partner card and a player's own card.
+  "e2e/expert-committee-first.spec.ts",
   "e2e/seasons.spec.ts",
   "e2e/secretary-back-after-a-week.spec.ts",
   "e2e/secretary-copy-last-event.spec.ts",

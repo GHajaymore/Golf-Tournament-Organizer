@@ -1,0 +1,52 @@
+"use client";
+import { useState } from "react";
+import dynamic from "next/dynamic";
+import { PanelLoading, orNeedsSignal } from "./LazyPanel";
+import { Icon } from "./Icon";
+import type { ClearSide, ClearTeamMatch } from "@/lib/domain/clear-scores";
+
+// Behind a press, and it writes to the server: not part of the screen's first load. See LazyPanel.tsx.
+const ClearScores = dynamic(() => orNeedsSignal(() => import("./ClearScores").then((m) => m.ClearScores)), {
+  ssr: false,
+  loading: () => <PanelLoading />,
+});
+
+/**
+ * "Clear scores" on a TEAM round's entry screen (N4, 11 Dec 2026) — the same panel the individual screen opens.
+ *
+ * A team round has its own Score entry screen, and it had no Clear scores at all: a scramble or best-ball round
+ * entered wrongly (the wrong round, a file imported twice, a test run) could not be cleared from the app, and the
+ * action behind it left every side card behind anyway. ORGANIZER ONLY, as `clearRoundScores` is; the page decides
+ * that, and the action refuses anybody else.
+ */
+export function TeamClearScores(props: {
+  stageId: string;
+  roundLabel: string;
+  players: Array<{ id: string; name: string }>;
+  locked: boolean;
+  sideCards: number;
+  playerCards: number;
+  playoffs: number;
+  committeeDecisions: number;
+  payments: number;
+  sides: ClearSide[];
+  matches: ClearTeamMatch[];
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div style={{ marginBottom: 16 }}>
+      {!open && (
+        <button
+          type="button"
+          className="btn btn-secondary"
+          style={{ fontSize: 13, padding: "3px 9px" }}
+          onClick={() => setOpen(true)}
+          title="Remove this round's scores without touching the draw"
+        >
+          <Icon name="eraser" /> Clear scores
+        </button>
+      )}
+      {open && <ClearScores key={props.stageId} {...props} onClose={() => setOpen(false)} />}
+    </div>
+  );
+}

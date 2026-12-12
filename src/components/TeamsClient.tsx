@@ -10,6 +10,8 @@ import { Icon } from "./Icon";
 import { SaveState, useSaveStatus } from "./SaveState";
 import { useAction, useCaughtUp } from "./useAction";
 import { RescoreWarning } from "./RescoreWarning";
+import { SideAllowanceRework } from "./SideAllowanceRework";
+import type { SideReworkLine } from "@/lib/domain/best-ball-side-rework";
 import {
   createTeam,
   deleteTeam,
@@ -96,7 +98,15 @@ export function TeamsClient({
   teeTimesHref,
   league = false,
   locked = false,
+  reworks = {},
 }: {
+  /**
+   * EACH SIDE OF THIS ROUND THAT KEEPS A FIGURE OTHER THAN ITS SHAPE'S (Golf Pro check, 10 Dec 2026; F-1515-2), keyed by
+   * team: the line, and whether "Re-work this side's allowance" is drawn (`sideReworkLinesFor`). Not behind the sides
+   * lock: the press is an allowance change, held only by completion and the rounds rule. The page always passes it; a
+   * render test of the rest of the screen may leave it out (no side keeps another figure).
+   */
+  reworks?: Record<string, SideReworkLine>;
   /**
    * The round draws matches between its sides — a round robin, and nothing
    * else (`generatesPairings`). Required, so a caller says. A stroke-play
@@ -167,6 +177,8 @@ export function TeamsClient({
    * said under the side it is about. No press: it says what the side plays and what its shape would.
    */
   const [keptNote, setKeptNote] = useState<{ teamId: string; text: string } | null>(null);
+  /** What a side's re-work did, said under that side once its line has gone (the figures agree). */
+  const [reworked, setReworked] = useState<{ teamId: string; text: string } | null>(null);
 
   /**
    * Taking somebody out of a side they have already scored for.
@@ -524,7 +536,27 @@ export function TeamsClient({
                 </ul>
               )}
 
-              {keptNote?.teamId === t.id && (
+              {reworks[t.id] && (
+                <SideAllowanceRework
+                  key={reworks[t.id].line}
+                  teamId={t.id}
+                  stageId={activeRoundId}
+                  line={reworks[t.id].line}
+                  offered={reworks[t.id].offered}
+                  onDone={(text) => {
+                    setKeptNote(null);
+                    setReworked(text ? { teamId: t.id, text } : null);
+                  }}
+                />
+              )}
+              {reworked?.teamId === t.id && !reworks[t.id] && (
+                <p className="text-muted" role="status" style={{ fontSize: 13, margin: 0 }}>
+                  {reworked.text}
+                </p>
+              )}
+
+              {/* The join's own line, where the side's row does not already state it (it does while the figures differ). */}
+              {keptNote?.teamId === t.id && !reworks[t.id] && (
                 <p className="text-muted" role="status" style={{ fontSize: 13, margin: 0 }}>
                   {keptNote.text}
                 </p>

@@ -197,7 +197,8 @@ export function shapeFigureWhereKept(figure: number, size: number, countBest: nu
  * player joined a Best Ball side whose figure — what the loader prices its balls at, `figure` — is not the
  * figure for its shape now. The side keeps it (a side's figure is fixed by the shape it began in, and only a
  * committee re-prices it); the committee is told, with no press added, naming the side and both figures,
- * so a desk that typed a four in one at a time can see the side has kept the figure of the side it began as.
+ * so a desk that typed a four in one at a time can see the side has kept the figure of the side it began as. The line
+ * says the figure the side KEEPS, never the one it began at (GPL, 11 Dec 2026): after a re-work they differ.
  *
  * Null where there is nothing to say: any format but Best Ball, a committee's flat figure (which every side
  * plays), a round kept at the figure it began at (`pinned`: every side plays it, and the rules sheet says
@@ -215,10 +216,19 @@ export function keptFigureLine(
   const headToHead = isHeadToHead(round.type);
   const shape = shapeFigureWhereKept(figure, side.size, round.countBest, headToHead);
   if (shape === null) return null;
+  return `${side.name} keeps ${figure}% in this round. A ${sideShapeSaid(side.size, round.countBest, headToHead)} plays ${shape}%.`;
+}
+
+/**
+ * A BEST BALL SIDE'S SHAPE IN WORDS, after "a": "side of 4 counting 1 ball", "side of 2 counting both balls". The one
+ * wording of a shape, so the join's line (`keptFigureLine`) and the re-work's confirm (`domain/best-ball-side-rework.ts`)
+ * name the same shape the same way. `countBest` is the effective count; a count above the side is the whole side.
+ */
+export function sideShapeSaid(size: number, countBest: number, headToHead: boolean): string {
   // How many of the side's balls count: the one statement of "a count above the side is the whole side".
-  const { counting } = bestBallFiguresBySize([side.size], round.countBest, headToHead)[0];
-  const balls = counting === side.size ? (side.size === 2 ? "both balls" : "every ball") : counting === 1 ? "1 ball" : `${counting} balls`;
-  return `${side.name} keeps ${figure}%, the figure it began the round at. A side of ${side.size} counting ${balls} plays ${shape}%.`;
+  const counting = bestBallFiguresBySize([size], countBest, headToHead)[0]?.counting ?? 0;
+  const balls = counting === size ? (size === 2 ? "both balls" : "every ball") : counting === 1 ? "1 ball" : `${counting} balls`;
+  return `side of ${size} counting ${balls}`;
 }
 
 /**
@@ -276,7 +286,7 @@ export type BestBallSheetPriced = Omit<BestBallSheet, "sides"> & { sides: Readon
 /**
  * EACH DIFFERENT (size, figure) A BEST BALL ROUND'S SIDES PLAY, with how many sides play it: the figure the rows
  * carry where the sheet was told it, else the figure for the side's shape; `asShape` says whether the two agree
- * (`shapeFigureWhereKept`), so the words can say "the figure the side began at" where they do not.
+ * (`shapeFigureWhereKept`), so the words can say "the figure this side keeps" where they do not.
  */
 function sideFiguresOf(b: BestBallSheet, headToHead: boolean): { size: number; pct: number; asShape: boolean; count: number }[] {
   const sides = b.sides ?? b.sizes.map((size) => ({ size, pct: bestBallAllowance(size, b.countBest, headToHead).pct }));
@@ -756,7 +766,7 @@ export function teamAllowanceWords(
     const parts = sideFiguresOf(perSide, headToHead)
       .sort((a, b) => a.size - b.size || a.pct - b.pct)
       .map(({ size, pct, asShape }) => {
-        const whose = asShape ? bestBallFigureWhose(size, perSide.countBest, headToHead, stableford) : "the figure the side began at";
+        const whose = asShape ? bestBallFigureWhose(size, perSide.countBest, headToHead, stableford) : "the figure this side keeps";
         return `Sides of ${size}: ${pct}%, ${whose}.`;
       });
     return `Of each player's handicap. ${parts.join(" ")}`;

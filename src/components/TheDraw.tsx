@@ -1,4 +1,4 @@
-import type { BracketView } from "@/lib/domain";
+import type { BracketView } from "@/lib/domain/bracket";
 import { BracketDrawing } from "./BracketClient";
 import type { PlayBy } from "@/lib/domain/knockout-play-by";
 

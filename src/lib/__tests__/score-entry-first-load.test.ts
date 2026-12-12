@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { readSource } from "./source";
+import { readSource, readVerbatim } from "./source";
 import { orNeedsSignal } from "../../components/LazyPanel";
 
 /**
@@ -23,6 +23,7 @@ import { orNeedsSignal } from "../../components/LazyPanel";
 const LAZY: Array<{ client: string; panels: string[] }> = [
   { client: "src/components/EntryModes.tsx", panels: ["ScoreImport", "ClearScores"] },
   { client: "src/components/TeamScoreImport.tsx", panels: ["ScoreImport"] },
+  { client: "src/components/TeamClearScores.tsx", panels: ["ClearScores"] },
   { client: "src/components/rounds/shared.tsx", panels: ["MatchTiebreakControl", "RoundHandicaps"] },
   { client: "src/components/CourseLibrary.tsx", panels: ["CardImport", "CourseSearch"] },
 ];
@@ -85,5 +86,87 @@ describe("score entry and the rounds screen load their rare panels when opened",
     expect(howPanelIsLoaded(aliased, "ScoreImport").statically).toBe(true);
     const good = `const ScoreImport = dynamic(() => import("./ScoreImport"), { ssr: false });`;
     expect(howPanelIsLoaded(good, "ScoreImport")).toEqual({ statically: false, dynamically: true });
+  });
+});
+
+/**
+ * WEIGHT SLICE S4 (11 Dec 2026): the score-entry PAGE's rare paths are files of their own. `entry/page.tsx` is a server component,
+ * so one static value import of a client component there puts it in the route's first load for every round, drawn or not. They come
+ * in through `components/entry/lazy.tsx`, `next/dynamic` with the server render ON and `untilItComes` (never `orNeedsSignal`, never
+ * `ssr: false`): a part the server draws stays drawn, and a signal lost after the page loaded loses nothing.
+ */
+const RARE = ["TeamEntryClient", "TeamScoreImport", "TeamClearScores", "CasualRoundPanel", "MatchKeeper", "ConfirmMatchResult", "ReopenMatchResult", "CourseSetupPrompt"];
+const RARE_FILES: Record<string, string> = {
+  TeamEntryClient: "TeamEntryClient",
+  TeamScoreImport: "TeamScoreImport",
+  TeamClearScores: "TeamClearScores",
+  CasualRoundPanel: "CasualRoundPanel",
+  MatchKeeper: "MatchKeeper",
+  ConfirmMatchResult: "ConfirmMatchResult",
+  ReopenMatchResult: "ConfirmMatchResult",
+  CourseSetupPrompt: "CourseSetupPrompt",
+};
+
+/** Which of `names` the source imports as a VALUE from anywhere but `entry/lazy`. */
+function importedOutright(src: string, names: string[]): string[] {
+  const hit = new Set<string>();
+  for (const [, bound, spec] of src.matchAll(/import\s+([^;]*?)\s+from\s*["']([^"']+)["']/g)) {
+    if (/^type\s/.test(bound) || /entry\/lazy$/.test(spec)) continue;
+    for (const n of names) {
+      // A type-only specifier inside braces (`{ type X }`) is erased.
+      if (new RegExp(String.raw`(?<!type\s)\b${n}\b`).test(bound)) hit.add(n);
+    }
+  }
+  return [...hit];
+}
+
+describe("the score-entry page's rare paths come in through entry/lazy, drawn by the server, asking until the file comes", () => {
+  for (const file of ["src/app/(app)/entry/page.tsx", "src/components/CasualRoundScreen.tsx"]) {
+    it(`${file} imports none of them outright`, () => {
+      expect(importedOutright(readSource(file), RARE)).toEqual([]);
+    });
+  }
+
+  it("the page takes its client parts from entry/lazy", () => {
+    const src = readSource("src/app/(app)/entry/page.tsx");
+    expect(src).toMatch(/from\s*["']@\/components\/entry\/lazy["']/);
+    expect(readSource("src/components/CasualRoundScreen.tsx")).toMatch(/CasualRoundPanel\b[^;]*from\s*["']\.\/entry\/lazy["']/);
+  });
+
+  const lazy = readSource("src/components/entry/lazy.tsx");
+  it("entry/lazy is a client file", () => {
+    expect(readVerbatim("src/components/entry/lazy.tsx").trimStart()).toMatch(/^"use client"/);
+  });
+  it("entry/lazy holds these parts and no other: a new one is argued here first", () => {
+    expect([...lazy.matchAll(/^export\s+(?:const|function|default|\{)\s*(\w*)/gm)].map((m) => m[1]).sort()).toEqual([...RARE].sort());
+  });
+  for (const name of RARE) {
+    it(`${name} is dynamic with the server render on, and an import written inside the call`, () => {
+      const m = lazy.match(new RegExp(String.raw`export const ${name} = dynamic\(([^\n]*)\);`));
+      expect(m, `${name} is not exported from entry/lazy as a dynamic()`).not.toBeNull();
+      const call = m![1];
+      expect(call).toMatch(/untilItComes\(/);
+      expect(call).toMatch(new RegExp(String.raw`import\(\s*"@/components/${RARE_FILES[name]}"\)`));
+      // No `loading` either: it puts a Suspense edge round the part, which then can go blank, and wakes after the rest of the page.
+      expect(call).not.toMatch(/\bssr\b|\bloading\b/);
+      expect(call).not.toMatch(/orNeedsSignal/);
+    });
+  }
+
+  it("the sign-off cards come in the match keeper's file: one first appears when the deciding hole is tapped", () => {
+    const raw = readVerbatim("src/components/entry/lazy.tsx");
+    for (const file of ["MatchKeeper", "ConfirmMatchResult"]) {
+      const calls = raw.split("import(").filter((s) => s.includes(`"@/components/${file}")`));
+      expect(calls.length, file).toBeGreaterThan(0);
+      for (const c of calls) expect(c, file).toMatch(/^\/\* webpackChunkName: "entry-match" \*\//);
+    }
+  });
+
+  it("CONTROL: an outright import is seen, a type import and the lazy file are not", () => {
+    expect(importedOutright(`import { MatchKeeper } from "@/components/MatchKeeper";`, RARE)).toEqual(["MatchKeeper"]);
+    expect(importedOutright(`import { ConfirmMatchResult, ReopenMatchResult } from "@/components/ConfirmMatchResult";`, RARE)).toEqual(["ConfirmMatchResult", "ReopenMatchResult"]);
+    expect(importedOutright(`import type { TeamEntryRow, TeamEntryClient } from "@/components/TeamEntryClient";`, RARE)).toEqual([]);
+    expect(importedOutright(`import { type TeamEntryRow } from "@/components/TeamEntryClient";`, RARE)).toEqual([]);
+    expect(importedOutright(`import { MatchKeeper } from "@/components/entry/lazy";`, RARE)).toEqual([]);
   });
 });

@@ -148,6 +148,8 @@ export function usePendingCard<T>({
   const [, tick] = useState(0);
 
   const value = useRef<T | null>(null);
+  /** The device copy as this screen last found or wrote it. */
+  const onDevice = useRef<string | null>(null);
   const queuedAt = useRef(0);
   const lastAttempt = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -163,6 +165,7 @@ export function usePendingCard<T>({
     setOnline(typeof navigator === "undefined" || navigator.onLine !== false);
     try {
       const raw = window.localStorage.getItem(key);
+      onDevice.current = raw;
       if (raw) setRecovered(JSON.parse(raw) as T);
     } catch {
       // A malformed or unreadable entry is not worth failing a round over.
@@ -246,9 +249,11 @@ export function usePendingCard<T>({
         return;
       }
       // Cleared ONLY here. Anywhere else and there is a moment where neither
-      // the device nor the server is holding the scorer's holes.
+      // the device nor the server is holding the scorer's holes. And only the
+      // copy THIS screen put there: one left and opened again keeps its newer
+      // card under the same key, while this answer was still on its way.
       try {
-        window.localStorage.removeItem(key);
+        if (window.localStorage.getItem(key) === onDevice.current) window.localStorage.removeItem(key);
       } catch {
         /* a full or blocked store is not a reason to report a failed save */
       }
@@ -297,7 +302,9 @@ export function usePendingCard<T>({
       // THE DEVICE FIRST. Synchronous, before any await, so a request that
       // never returns cannot leave this hole existing only in memory.
       try {
-        window.localStorage.setItem(key, JSON.stringify(next));
+        const kept = JSON.stringify(next);
+        window.localStorage.setItem(key, kept);
+        onDevice.current = kept;
         setUnkept(false);
       } catch {
         // Private mode or a full store: carry on, the network may still work —

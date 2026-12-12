@@ -55,6 +55,32 @@ describe("the settle window, from the tap that set the score", () => {
     expect(settle.settling()).toBe(false);
   });
 
+  it("a phone that moves the card late still drops the second half of the double tap", () => {
+    const clock = { t: 0 };
+    const settle = settleWith(clock);
+    settle.stamp();
+    clock.t = 600; // held up: the 160ms timer ran at 600
+    settle.markAdvanced();
+    clock.t = 839;
+    expect(settle.settling()).toBe(true);
+    clock.t = 840;
+    expect(settle.settling(), "240ms after the move, as on a phone keeping time").toBe(false);
+  });
+
+  it("a tap is `justTapped` for 400ms, whether or not the card moved, and not after a deliberate move", () => {
+    const clock = { t: 0 };
+    const settle = settleWith(clock);
+    expect(settle.justTapped()).toBe(false);
+    settle.stamp();
+    clock.t = 399;
+    expect(settle.justTapped()).toBe(true);
+    clock.t = 400;
+    expect(settle.justTapped()).toBe(false);
+    settle.stamp();
+    settle.clear();
+    expect(settle.justTapped()).toBe(false);
+  });
+
   it("takes a tap before the card has moved (same hole: a correction or the same score)", () => {
     const clock = { t: 0 };
     const settle = settleWith(clock);
@@ -127,21 +153,20 @@ describe("both cards ask it, and only their own advance starts it", () => {
   const byHole = readSource("src/components/HoleByHoleCard.tsx");
   const result = readSource("src/components/HoleResultCard.tsx");
 
-  const advance = /settle\.markAdvanced\(\);\s*setHole\(\(h\) => \(h === from \? from \+ 1 : h\)\)/;
-
+  // What the stroke card does with each tap is pressed, not read: `group-score-pad.test.tsx`.
   it("the stroke card drops a pad tap inside the window, flashes, and marks the advance", () => {
     expect(byHole).toMatch(/if \(moveOn && settle\.refused\(\)\) return;/);
-    expect(byHole).toMatch(advance);
+    expect(byHole).toMatch(/settle\.markAdvanced\(\);\s*setPlace\(\(p\) => \(p === from \? /);
     expect(byHole).toMatch(/<TapNotTaken show=\{settle\.flash\}/);
   });
 
   it("Picked up is guarded too, so a double-tap cannot pick up the next hole", () => {
-    expect(byHole).toMatch(/onToggle=\{\(on\) => \{\s*if \(settle\.refused\(\)\) return;\s*onPickUp\(/);
+    expect(byHole).toMatch(/onToggle=\{\(on\) => \{\s*if \(settle\.refused\(\) \|\| [^;]*\) return;\s*onPickUp\(/);
   });
 
   it("the match card drops a press inside the window, flashes, and marks the advance", () => {
     expect(result).toMatch(/if \(settle\.refused\(\)\) return;/);
-    expect(result).toMatch(advance);
+    expect(result).toMatch(/settle\.markAdvanced\(\);\s*setHole\(\(h\) => \(h === from \? from \+ 1 : h\)\)/);
     expect(result).toMatch(/<TapNotTaken show=\{settle\.flash\}/);
   });
 
@@ -156,24 +181,24 @@ describe("both cards ask it, and only their own advance starts it", () => {
 
 describe("the dropped tap is seen", () => {
   it("the note names the hole, uses theme tokens, and takes no room when not shown", () => {
-    const shown = renderToStaticMarkup(<TapNotTaken show hole={11} />);
+    const shown = renderToStaticMarkup(<TapNotTaken show who="Hole 11" />);
     expect(shown).toContain("Hole 11");
     expect(shown).toContain("var(--color-warning)");
     expect(shown).not.toMatch(/#[0-9a-fA-F]{3,6}/);
-    expect(renderToStaticMarkup(<TapNotTaken show={false} hole={11} />)).not.toContain("<p");
+    expect(renderToStaticMarkup(<TapNotTaken show={false} who="Hole 11" />)).not.toContain("<p");
   });
 
   it("takes no layout space, shown or not, so the pad never moves under the thumb", () => {
     for (const show of [true, false]) {
-      const html = renderToStaticMarkup(<TapNotTaken show={show} hole={11} />);
+      const html = renderToStaticMarkup(<TapNotTaken show={show} who="Hole 11" />);
       expect(html).toMatch(/height:0/);
     }
-    expect(renderToStaticMarkup(<TapNotTaken show hole={11} />)).toMatch(/<p style="position:absolute/);
+    expect(renderToStaticMarkup(<TapNotTaken show who="Hole 11" />)).toMatch(/<p style="position:absolute/);
   });
 
   it("is never a second role=status on the card, shown or not (every spec finds the card's line by that role)", () => {
     for (const show of [true, false]) {
-      expect(renderToStaticMarkup(<TapNotTaken show={show} hole={11} />)).not.toMatch(/role="status"/);
+      expect(renderToStaticMarkup(<TapNotTaken show={show} who="Hole 11" />)).not.toMatch(/role="status"/);
     }
   });
 });

@@ -450,6 +450,7 @@ const JSON_COLUMNS: Record<string, JsonRule> = {
   // ── JSON columns that hold no row id ─────────────────────────────────────
   "Stage.printLog": { kind: "no-ids", why: "domain/print-kit.ts: sheet keys (kind:name) with a fingerprint and a time; goneSheets() already ignores a key whose sheet is gone" },
   "Stage.knockoutPlayBy": { kind: "no-ids", why: "domain/knockout-play-by.ts: rounds-from-the-final to an ISO day" },
+  "Scorecard.pickUpMarks": { kind: "no-ids", why: "domain/pick-up-mark.ts: each hole's mark (true, false or not said), no row id" },
   "EmailCode.pending": { kind: "no-ids", why: "services/email-code.ts PendingProof: the sign-up or claim waiting on a code (an email, a hashed password), not a row id" },
   "Subscription.featureOverrides": { kind: "no-ids", why: "plans.ts: feature keys and booleans" },
   "Integration.settings": { kind: "no-ids", why: "an association's club number or region code (opaque to this app)" },
