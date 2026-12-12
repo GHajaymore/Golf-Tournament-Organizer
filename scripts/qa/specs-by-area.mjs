@@ -363,6 +363,8 @@ export const FULL_ONLY = [
   "e2e/the-bar-motion.spec.ts",
   "e2e/the-bar-first-response.spec.ts",
   // P17: a future round's tee time is shown to the entered player (the player's Today: shared ground).
+  // Expert day: the treasurer (money: shared ground).
+  "e2e/expert-treasurer.spec.ts",
   "e2e/a-future-rounds-tee-time-is-shown.spec.ts",
   // J39/J40 PR 1: a guest takes full part by a personal player link, no email and no app (access and sign-in: shared ground).
   "e2e/a-guest-takes-full-part.spec.ts",
