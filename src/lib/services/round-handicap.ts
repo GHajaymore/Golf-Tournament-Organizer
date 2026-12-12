@@ -141,6 +141,12 @@ export async function bestBallCountChange(eventId: string, stageId: string, toCo
 }
 
 /**
+ * THE LIMITS OF A TRANSACTION THAT PUTS A PLAYER ON A SIDE, OR TAKES ONE OFF. The membership and the figure it needs are
+ * written together (below), so the wait is said rather than left to Prisma's 2 s and 5 s: the redraw's 10 s to finish.
+ */
+export const SIDE_WRITE_TRANSACTION = { maxWait: 5_000, timeout: 10_000 } as const;
+
+/**
  * CHANGE A BEST BALL ROUND'S COUNT AND RE-PRICE EVERY BALL IN IT, in one transaction (ruling point 5): `countBest`
  * is written as given (0 is "the format's default"), and every FROZEN row of the round has its `frozenAllowance`
  * rewritten to the figure for its side's shape as drawn now at the new count (`repricedSideFigure`, the resolver
@@ -227,12 +233,6 @@ export async function allowanceToFreezeFor(db: ScoreDb, eventId: string, stageId
   if (!stage) return null;
   return (await allowancesToFreeze(db, eventId, stageId, stage, rows))(playerId);
 }
-
-/**
- * THE LIMITS OF A TRANSACTION THAT PUTS A PLAYER ON A SIDE, OR TAKES ONE OFF. The membership and the figure it needs are
- * written together (below), so the wait is said rather than left to Prisma's 2 s and 5 s: the redraw's 10 s to finish.
- */
-export const SIDE_WRITE_TRANSACTION = { maxWait: 5_000, timeout: 10_000 } as const;
 
 /**
  * A PLAYER HAS JOINED A SIDE — moved from another, a substitute, a late add — in a
