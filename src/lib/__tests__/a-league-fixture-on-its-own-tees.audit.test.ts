@@ -22,7 +22,10 @@ import { PrismaClient } from "@prisma/client";
  *   Cedar & Damson   25.4540 -> 25       20.2947 -> 20
  *   received              13                  11      on S.I. 1 to that number
  *
- * A season COMPLETED BEFORE the change keeps the thirteen its published table was worked on: nothing about a finished
+ * Off the Blues B wins 1, 2, 4, 5, 6, 8 and 10: seven up, six to play after the 12th. 7&6, so SEVEN holes count in a
+ * table read by the corrected rules (Rule 3.2a(3)); off the Whites it would have been 8&7, and eight.
+ *
+ * A season COMPLETED BEFORE the change, counted over the whole card, keeps the thirteen its published table was worked on: nothing about a finished
  * season moves because the app did. One still in play takes the eleven for every week of it, the weeks already scored
  * among them, and its table says its points were corrected.
  *
@@ -220,14 +223,14 @@ describe("a league fixture played from its own tees", () => {
   it("off the fixture's Blues club B receives 11 while the season is in play, however long ago the week was scored", async () => {
     const r = await read(blueId, null);
     expect(r.holes).toEqual(wonByB(11, r.b));
-    expect(r.won).toEqual([0, 11]);
+    expect(r.won).toEqual([0, 7]);
     expect(r.corrected).toContain("own-tees");
   });
 
   it("and the same in a season completed since", async () => {
     const r = await read(blueId, AFTER);
     expect(r.holes).toEqual(wonByB(11, r.b));
-    expect(r.won).toEqual([0, 11]);
+    expect(r.won).toEqual([0, 7]);
   });
 
   it("a season completed before the change keeps the 13 its table was published on, and is told nothing", async () => {
