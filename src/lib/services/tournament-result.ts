@@ -10,6 +10,7 @@ import { roundLabel } from "../domain/round-label";
 import { isManualFormat, needsTeams, boardKind } from "../formats";
 import { skinsBoard, nassauBoard } from "./points-standings";
 import { roundUnit } from "../domain/round-unit";
+import { compareTeamRows, weekBasis } from "../domain/week-basis";
 import { isHeadToHead } from "../stage-types";
 import { resolveMatch, matchIsOver } from "../domain/match";
 import { aggregateStroke } from "../domain/stroke-agg";
@@ -291,27 +292,35 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
      */
     if (needsTeams(stage.format)) {
       const unit = roundUnit(stage);
-      const sideHoles = holesPlayed(stage.holes);
       const begun = (teamRows.get(stage.id) ?? []).filter((t) => t.played > 0);
       // The stroke path's rule, for sides: a side part-way round can still
-      // change the result, so nobody has won it yet (2026-10-08).
-      const sidesOut = begun.filter((t) => t.played < sideHoles).length;
+      // change the result, so nobody has won it yet (2026-10-08). A best-two
+      // side a ball short at the last is part-way too (`cardIn`, 12 Dec 2026):
+      // counted on the holes it had begun, it was "in", then dropped below for
+      // the hole it was short at, and the line named the side behind it.
+      const sidesOut = begun.filter((t) => !t.cardIn).length;
       if (sidesOut > 0 && !stage.closedAt && state.event.status !== "completed") {
         return { kind: "pending", label, note: `${sidesOut} ${sidesOut === 1 ? "side" : "sides"} still on the course` };
       }
-      const played = begun.filter((t) => t.played >= sideHoles);
+      /**
+       * WHO MAY WIN IS WHO THE BOARD RANKS (12 Dec 2026), never a count of holes made here. On standard Stableford a
+       * hole nobody on the side holed out is 0 points and the card stands (Rule 21.1b): this asked every hole of
+       * every round, so a side on 38 with a pick-up was left off and the 36 named under a board with the 38 1st. On
+       * strokes a side with a hole it has no score on has no score for the round (Rule 3.3c), and is not ranked.
+       * Best by the board's own order, so a side that counted fewer balls is read against its own par, not raw.
+       */
+      const played = begun.filter((t) => t.ranked !== false);
       if (played.length === 0) return { kind: "pending", label };
+      const order = weekBasis(stage.scoringBasis, stage.format);
       const value = (t: (typeof played)[number]) =>
         unit.higherWins ? t.points : unit.label === "gross" ? t.gross : t.net;
-      const best = unit.higherWins
-        ? Math.max(...played.map(value))
-        : Math.min(...played.map(value));
+      const best = played.reduce((a, b) => (compareTeamRows(order, b, a) < 0 ? b : a));
       return {
         kind: "team",
         label,
         winners: played
-          .filter((t) => value(t) === best)
-          .map((t) => ({ name: t.name, score: `${best} ${unit.label}` })),
+          .filter((t) => compareTeamRows(order, t, best) === 0)
+          .map((t) => ({ name: t.name, score: `${value(t)} ${unit.label}` })),
         unofficial: !stage.closedAt && state.event.status !== "completed",
       };
     }
