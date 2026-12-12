@@ -128,6 +128,7 @@ import { SideBetStart } from "@/components/SideBetStart";
 import { RoundMoney } from "@/components/RoundMoney";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import type { HoleResult } from "@/lib/domain/types";
+import { bestBallAllowanceSaid, type BestBallAllowanceSaid } from "@/lib/round-allowance";
 import { OPEN_DOORS } from "./field-doors";
 
 /**
@@ -395,7 +396,7 @@ describe("team screens", () => {
   const format = {
     name: "Four-Ball", desc: "Two against two.", min: 2, max: 2,
     sharesOneCard: false, allowance: 90, recommendedAllowance: 90,
-    allowanceOverridden: false, allowanceIsConvention: false,
+    allowanceOverridden: false, allowanceIsConvention: false, bestBall: null,
     // Four-Ball takes a flat percentage of the combined handicaps, so it has
     // no per-player split and the split control must not appear.
     shares: null, recommendedShares: null, sharesOverridden: false,
@@ -4146,7 +4147,7 @@ describe("round handicap controls", () => {
   const info = (over: Record<string, unknown> = {}) => ({
     name: "Four-Ball",
     allowance: 90, recommendedAllowance: 90,
-    allowanceOverridden: false, allowanceIsConvention: false,
+    allowanceOverridden: false, allowanceIsConvention: false, bestBall: null as BestBallAllowanceSaid | null,
     shares: null as number[] | null, recommendedShares: null as number[] | null,
     sharesOverridden: false,
     countBest: 1 as number | null, countBestOverridden: false, maxSide: 2,
@@ -4191,7 +4192,8 @@ describe("round handicap controls", () => {
     const html = render(
       <RoundTeamScoring stageId="s1"
         info={info({ name: "Best Ball", maxSide: 4, countBest: 2, countBestOverridden: true,
-          allowance: 80, allowanceOverridden: true })} />,
+          allowance: 80, allowanceOverridden: true,
+          bestBall: bestBallAllowanceSaid({ format: "Best Ball", type: "Stroke Play Round", handicapAllowance: 80 }, null) })} />,
     );
     expect(html).toContain("best 2 of 4");
     expect(html).toContain("set by your committee");
@@ -4436,7 +4438,7 @@ describe("club convention vs published allowance", () => {
     const html = render(
       <RoundTeamScoring stageId="s1" info={{
         name: "Scramble", allowance: 25, recommendedAllowance: 25,
-        allowanceOverridden: false, allowanceIsConvention: true,
+        allowanceOverridden: false, allowanceIsConvention: true, bestBall: null,
         shares: null, recommendedShares: null, sharesOverridden: false,
         countBest: null, countBestOverridden: false, maxSide: 4,
         // A scramble is one ball, so there is no choice of card to offer.

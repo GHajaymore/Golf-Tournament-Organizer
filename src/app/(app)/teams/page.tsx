@@ -3,6 +3,8 @@ import { requireScreen } from "@/lib/page-helpers";
 import { ScopeLockBanner } from "@/components/ScopeLockBanner";
 import { NeedsStrokesNote } from "@/components/NeedsStrokesNote";
 import { needsStrokesNoteFor } from "@/lib/services/committee-figure";
+import { bestBallSheetFacts } from "@/lib/services/round-handicap";
+import { bestBallAllowanceSaid } from "@/lib/round-allowance";
 import { sideReworkLinesFor } from "@/lib/services/side-rework-lines";
 import { screenName } from "@/lib/nav";
 import { LeagueSection } from "@/components/LeagueSection";
@@ -120,6 +122,8 @@ export default async function TeamsPage({
   const teeTimesHref = await keepingPreview(`/foursomes?round=${active.id}`);
   // A Best Ball side that keeps a figure other than its shape's: its line, and the committee's press where it would be
   // taken (F-1515-2). Only staff may press: the Organizer or an assistant, who may change the allowance.
+  // Each side's figure as its rows carry it: the header says those, never the round's one figure.
+  const bestBallSheet = await bestBallSheetFacts(session.eventId, active);
   const reworks = await sideReworkLinesFor(session.eventId, active.id, session.viewRole === "admin" || session.viewRole === "assistant");
 
   return (
@@ -152,6 +156,7 @@ export default async function TeamsPage({
           recommendedAllowance: recommendedAllowance(active.format, active.type),
           allowanceOverridden: active.handicapAllowance > 0,
           allowanceIsConvention: !!format.allowanceIsConvention,
+          bestBall: bestBallAllowanceSaid(active, bestBallSheet),
           // Only formats scored by a per-player split (greensomes' 60/40) get
           // the split control at all; for everything else it would be a
           // control with nothing behind it.

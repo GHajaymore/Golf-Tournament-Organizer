@@ -239,17 +239,19 @@ export async function sidesLeftWithoutACardStartAgain(
 
 /**
  * WHAT THE FREEZE RECORDS (`freezeRoundHandicaps`): the sides with a member when a Best Ball round first froze,
- * as statements for the freeze's own transaction. A recorded fact that cannot be rebuilt later (as `frozenPar`,
+ * as statements for the freeze's own transaction, read on it too (`db`), so the sides recorded are the sides its
+ * figures were worked from. A recorded fact that cannot be rebuilt later (as `frozenPar`,
  * A055), read only behind `A_SIDE_THERE_AT_THE_FREEZE_HAS_BEGUN`. Never touches `beganAt`. Empty (no statement)
  * for any other format, or when no side has a member.
  */
 export async function sidesThereAtFreeze(
+  db: ScoreDb,
   eventId: string,
   round: { id: string; format: string },
 ): Promise<Prisma.PrismaPromise<Prisma.BatchPayload>[]> {
   if (!stampsSides(round.format)) return [];
   const stageId = round.id;
-  const teams = await prisma.team.findMany({
+  const teams = await db.team.findMany({
     where: { eventId, OR: [{ stageId }, { stageId: null }] },
     select: { id: true, stageId: true, _count: { select: { members: true } } },
   });
@@ -258,8 +260,8 @@ export async function sidesThereAtFreeze(
     .map((t) => t.id);
   if (there.length === 0) return [];
   return [
-    prisma.sideInRound.createMany({ data: there.map((teamId) => ({ eventId, stageId, teamId, thereAtFreeze: true })), skipDuplicates: true }),
-    prisma.sideInRound.updateMany({ where: { eventId, stageId, teamId: { in: there } }, data: { thereAtFreeze: true } }),
+    db.sideInRound.createMany({ data: there.map((teamId) => ({ eventId, stageId, teamId, thereAtFreeze: true })), skipDuplicates: true }),
+    db.sideInRound.updateMany({ where: { eventId, stageId, teamId: { in: there } }, data: { thereAtFreeze: true } }),
   ];
 }
 

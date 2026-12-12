@@ -483,9 +483,9 @@ describe("the writer's rule", () => {
       { ...side("A", ["a1"]), _count: { members: 1 } } as Side,
       { ...side("Empty", []), _count: { members: 0 } } as Side,
     ];
-    expect(await sidesThereAtFreeze("zz-event", { id: ROUND, format: "Stroke Play" })).toEqual([]);
+    expect(await sidesThereAtFreeze(db.prisma as never, "zz-event", { id: ROUND, format: "Stroke Play" })).toEqual([]);
     expect(db.log, "another format asked a question").toEqual([]);
-    const statements = await sidesThereAtFreeze("zz-event", BEST_BALL);
+    const statements = await sidesThereAtFreeze(db.prisma as never, "zz-event", BEST_BALL);
     expect(statements).toHaveLength(2);
     await Promise.all(statements);
     expect(db.log).toEqual(["team.findMany", "createMany A", "updateMany A"]);

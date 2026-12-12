@@ -54,6 +54,7 @@ import { GUEST } from "@/lib/domain/entry-standing";
 import { upsertMember, memberGender } from "@/lib/services/roster";
 import { TEAM_SESSION } from "@/lib/services/cup";
 import { joinerTakesSideFigure, SIDE_WRITE_TRANSACTION } from "@/lib/services/round-handicap";
+import { keptFigureNotice } from "@/lib/services/side-kept-figure";
 
 /**
  * Everything on this screen changed — and so did the public board.
@@ -788,7 +789,9 @@ export async function replaceInTeeSheet(
   // A withdrawn entry has no way in, as with the Withdraw press (an address still used by somebody in the field is kept).
   if (!weekly && absentee.email.trim()) await revokePlayerAccount(session.eventId, absentee.email);
   const stays = weekly ? "" : ` ${absentee.name} is withdrawn from the field (their row is kept).`;
-  return { ok: true, said: `${sub.name} is in ${where}, in place of ${absentee.name}.${stays}${warning ? ` ${warning}` : ""}` };
+  // The same line a join on Teams & pairs says, where the side he stepped into keeps another figure than its shape's.
+  const kept = pair ? await keptFigureNotice(session.eventId, pair.id, result.subId) : null;
+  return { ok: true, said: `${sub.name} is in ${where}, in place of ${absentee.name}.${stays}${warning ? ` ${warning}` : ""}${kept ? ` ${kept}` : ""}` };
 }
 
 /** The round's own sides, as the tee sheet goes out in them (`sidesByMatch`): whole pairs, or a match's four. */

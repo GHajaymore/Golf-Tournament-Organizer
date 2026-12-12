@@ -33,7 +33,7 @@ const FAMILIES: Family[] = ["stroke", "stableford", "match", "roundRobinFlights"
 const ROUND: DrawRound = { type: "Round Robin", format: "Four-Ball", hasSavedSheet: false };
 const format = {
   name: "Four-Ball", desc: "", min: 2, max: 2, sharesOneCard: false, allowance: 90, recommendedAllowance: 90,
-  allowanceOverridden: false, allowanceIsConvention: false, shares: null, recommendedShares: null, sharesOverridden: false,
+  allowanceOverridden: false, allowanceIsConvention: false, bestBall: null, shares: null, recommendedShares: null, sharesOverridden: false,
   countBest: 1, countBestOverridden: false, maxCountBest: 2,
 };
 const sides = [

@@ -123,8 +123,14 @@ a pair that could not be put up again, or two cup sides with no match. The autom
 round it fills that is already frozen (a first card from a player on no side; never a finished round nobody named, which it leaves without sides; the round drawn by name is filled and priced, finished or not): the sides are made in that press, so they
 have not begun and take their shape's figure on every member, a card a member entered before the draw included (GPL
 ruling, G2); until then it never asked, and a pair counting both kept 85 for 100. `a-join-and-its-figure-are-one-write.audit.test.ts`
-fails the figure's write at each door. Not closed: a round's FIRST card landing while a join is being written can freeze
-the round on the sides as they were before it (the freeze reads them before it waits on the join). Only an explicit committee re-price may change a side's figure: F-1515-2's
+fails the figure's write at each door. **A round's FIRST card waits for a join being written** (N-JOIN, 12 Dec 2026): in Best
+Ball `freezeRoundHandicaps` reads the sides and writes the figures inside `whileSidesStand` (`round-cards.ts`: one
+transaction holding the Event row FOR KEY SHARE), so it waits for every press that took `lockEventFirst`, counts what it
+wrote, and the next one waits for it; two cards at once do not wait for each other. Before, a pair counting both that
+became a three in that instant froze at 100 for the two and 85 for the third. Every door that saves a card has it, because
+the freeze does. Never call the freeze without `tx` inside a transaction that holds the Event. The same overlap is closed
+in `setBestBallCount` (under `lockEventFirst`) and in a committee's correction that freezes one player
+(`correctRoundStrokes`). `a-first-card-waits-for-a-join.audit.test.ts`. Only an explicit committee re-price may change a side's figure: F-1515-2's
 "Re-work this side's allowance" (11 Dec 2026), on the side's row of Teams & pairs, shown only where a side's frozen
 members hold a figure that is not its shape's (`sideRework` in `domain/best-ball-side-rework.ts`, which asks
 `keptFigureLine` for each figure they hold). One press, `reworkSideAllowance` (staff incl. assistant; the `rounds`
@@ -186,9 +192,16 @@ REQUIRED field (`BestBallSheetPriced`) and says a kept side as kept ("75% for si
 on Teams (`addTeamMember` → `keptFigureNotice`, `services/side-kept-figure.ts`) returns ONE line, `keptFigure`, shown under
 the side, worded by `keptFigureLine` from the joiner's `sideAllowance` as the one loader prices it ("Team 7 keeps 85% in
 this round. A side of 4 counting 1 ball plays 75%."); nothing in a pinned round or under a committee's
-figure. `best-ball-kept-figure-said.audit.test.ts`, a cell in `matrix-best-ball-allowance.test.ts`. Not yet: the side's
-NAME in the printed sentence (`bestBallSheetFacts` carries no name), the line staying on the side's row until the figures
-agree, and the same line from the tee sheet's Replace, the league's and the cup's pair.
+figure. The tee sheet's Replace says the same line after its own (12 Dec 2026), and the side's row keeps it until the
+figures agree (`sideReworkLinesFor`). The league's pair, the cup's pair and the draw make NEW sides, which have no figure
+to keep. **The round's card and Teams & pairs say it in the same words** (N-BB2, 12 Dec 2026): `bestBallAllowanceSaid`, from
+`bestBallSheetFacts`: "set for each side: 75% for sides of 4, 85% kept by a side of 4", one figure only where every side
+plays it (a committee's, or the figure a round under way began at). Teams & pairs said the format's 85% over fours at 75.
+The band that gives strokes to a player with no index works them at HIS figure (`BandPlayer.allowance`), and Recent
+changes records what each side played (`setStageAllowance`). A four at 85 is never described as 75, nor a three at 75 as
+85. `best-ball-kept-figure-said.audit.test.ts`, `a-side-of-three-keeps-its-figure.audit.test.ts`,
+`best-ball-allowance-said-on-both-screens.test.tsx`, cells in `matrix-best-ball-allowance.test.ts`. Not yet: the side's
+NAME in the printed sentence (`bestBallSheetFacts` carries no name).
 **A change of COUNT after the first card re-prices the whole round** (Golf Product Lead ruling, point 5, 9 Dec):
 on a Best Ball round the count is what sets the allowance, so `setStageCountBest` takes the allowance's row of
 the rounds rule (`beforeTermChange`, kind "allowance": refused where the allowance is, asked once after scores
@@ -203,7 +216,7 @@ shape (`bestBallSheetFacts(...).sides`, second read point 6). `domain/best-ball-
 reader cannot forget it; `loadEventState` builds its rows with `eventRoundHandicapRows` (one teams read per
 event), so the cards, the money and the board price a side the same way
 (`best-ball-one-figure-on-every-screen.test.ts`). The printed card and the event report say the figure with
-`teamAllowanceShort` ("75% for sides of 4, 85% for sides of 3"); the team screen says "set for each side" and
+`teamAllowanceShort` ("75% for sides of 4, 85% for sides of 3"); the round's card says "set for each side" and
 its Change box starts empty rather than offering one figure for every side. A sweep in
 `round-allowance.test.ts` refuses a second copy of the table. Migration A060 pins the figure every played,
 unfrozen Best Ball round had before the change (85, 90 in a match) as the committee's figure, so no played
