@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { pairTotals, type PairRoundRow } from "../pair-totals";
+import { pairTotalPlaces, pairTotals, type PairRoundRow } from "../pair-totals";
 import { compareTeamRows, teamPlaceValue } from "../week-basis";
 import { placesByValue } from "../flight-places";
 
@@ -80,6 +80,55 @@ describe("a two-round pairs event", () => {
     const p1 = [row({ name: "A", memberIds: ["a"], points: 44 }), row({ name: "B", memberIds: ["b"], points: 40 })];
     const p2 = [row({ name: "A", memberIds: ["a"], points: 36 }), row({ name: "B", memberIds: ["b"], points: 43 })];
     expect(pairTotals([p1, p2], "stableford").map((t) => [t.name, t.points])).toEqual([["B", 83], ["A", 80]]);
+  });
+
+  /**
+   * A PAIR WITH NO SCORE FOR A ROUND HAS NO TOTAL (12 Dec 2026, N-SHORTCARD). By hand, par 72 a round, two rounds:
+   *   Gil & Hal  R1 seventeen holes in 65 and a pick-up, the round closed: no score (Rule 3.3c). R2 70.
+   *              Added up it is 135, less than anybody: the total that used to win.
+   *   Ida & Jon  71 + 72 = 143.     Kit & Lee  74 + 70 = 144.
+   * The winner completes ALL the rounds (Rule 3.3a): Ida & Jon 1st, Kit & Lee 2nd, Gil & Hal no total and no place.
+   */
+  it("a short card in a closed round: no total and no place, and the 143 wins, not the 135", () => {
+    const shortCard = { noScore: true, parKnown: false, netKnown: false, grossKnown: false };
+    const one = [
+      row({ name: "Gil & Hal", memberIds: ["gil", "hal"], net: 65, gross: 65, toPar: -3, played: 17, ...shortCard }),
+      row({ name: "Ida & Jon", memberIds: ["ida", "jon"], net: 71, gross: 71, toPar: -1 }),
+      row({ name: "Kit & Lee", memberIds: ["kit", "lee"], net: 74, gross: 74, toPar: 2 }),
+    ];
+    const two = [
+      row({ name: "Gil & Hal", memberIds: ["gil", "hal"], net: 70, gross: 70, toPar: -2 }),
+      row({ name: "Ida & Jon", memberIds: ["ida", "jon"], net: 72, gross: 72, toPar: 0 }),
+      row({ name: "Kit & Lee", memberIds: ["kit", "lee"], net: 70, gross: 70, toPar: -2 }),
+    ];
+    for (const basis of ["net", "gross"] as const) {
+      const totals = pairTotals([one, two], basis);
+      expect(totals.map((t) => [t.name, t.rounds, t.ranked]), basis).toEqual([
+        ["Ida & Jon", [71, 72], true],
+        ["Kit & Lee", [74, 70], true],
+        ["Gil & Hal", [null, 70], false],
+      ]);
+      expect(pairTotalPlaces(totals, basis)).toEqual([1, 2, null]);
+      expect([totals[2].grossKnown, totals[2].netKnown]).toEqual([false, false]);
+      expect([totals[0].grossKnown, totals[0].netKnown]).toEqual([true, true]);
+    }
+  });
+
+  it("a pair that never went out in a closed round others played has no total either", () => {
+    const one = [
+      row({ name: "Gil & Hal", memberIds: ["gil", "hal"], played: 0, noScore: true, parKnown: false, netKnown: false, grossKnown: false }),
+      row({ name: "Ida & Jon", memberIds: ["ida", "jon"], net: 71, gross: 71, toPar: -1 }),
+    ];
+    const two = [
+      row({ name: "Gil & Hal", memberIds: ["gil", "hal"], net: 66, gross: 66, toPar: -6 }),
+      row({ name: "Ida & Jon", memberIds: ["ida", "jon"], net: 72, gross: 72, toPar: 0 }),
+    ];
+    expect(pairTotalPlaces(pairTotals([one, two], "net"), "net")).toEqual([1, null]);
+  });
+
+  it("CONTROL: a round not played yet costs nobody their total so far", () => {
+    const toCome = r1.map((r) => row({ name: r.name, memberIds: r.memberIds, played: 0 }));
+    expect(pairTotalPlaces(pairTotals([r1, toCome], "net"), "net")).toEqual([1, 2]);
   });
 
   it("CONTROL: one round is not a total", () => {

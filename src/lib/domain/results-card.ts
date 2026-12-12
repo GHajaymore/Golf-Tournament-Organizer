@@ -187,7 +187,7 @@ export function cardThru(row: BoardForCard["rows"][number]): string {
  * already put on that basis.
  */
 export function sideRowsForCard(
-  sides: readonly { name: string; gross: number; net: number; points: number; played: number; toPar: number; parKnown?: boolean; place: number | null }[],
+  sides: readonly { name: string; gross: number; net: number; points: number; played: number; toPar: number; parKnown?: boolean; cardIn?: boolean; place: number | null }[],
   basis: WeekBasis,
   holes: number,
 ): BoardForCard["rows"] {
@@ -198,7 +198,9 @@ export function sideRowsForCard(
     name: s.name,
     ranked: places[i] != null,
     started: s.played > 0,
-    thru: s.played,
+    // "F" is a card that is in. A best-two side with one ball at the last has begun every hole and is still out, so
+    // it is written out as the holes it is through, which `thruOf` prints as they are.
+    thru: s.cardIn === false && s.played >= holes ? String(s.played) : s.played,
     holesOwed: holes,
     toPar: s.toPar,
     parKnown: s.parKnown !== false,

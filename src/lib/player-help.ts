@@ -205,7 +205,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "The committee may correct it if the side was drawn wrongly.",
       "In stroke play your side needs a score on every hole.",
       "In a four-ball, one of you holing out is enough.",
-      "Miss a hole, and your side has no score for the round.",
+      "Miss a hole, and your side has no score that round.",
       "In Stableford a missed hole is only no points.",
       "No handicap index? The {organizer} gives you strokes for net play.",
       "Until then you are scored as a scratch golfer (index 0).",
