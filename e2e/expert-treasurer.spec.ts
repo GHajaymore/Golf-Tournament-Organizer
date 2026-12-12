@@ -614,7 +614,7 @@ test("DAYS 2 AND 3, the treasurer: skins that wait for the close, a Nassau score
     await add.click();
     await ann.page.getByLabel("What was it for?").fill("zz carts, four of them");
     await ann.page.getByLabel("Amount", { exact: true }).fill("60.00");
-    expect(await ann.page.getByRole("checkbox", { name: /^Shares for |^Include / }).count(), "the carts are not offered to all four").toBe(4);
+    await expect(ann.page.getByRole("radio", { name: "Everyone (4)" }), "the carts are not shared between all four by default").toBeChecked();
     await ann.page.getByRole("button", { name: "Save expense" }).click();
     await expect(ann.page.getByRole("button", { name: "Add an expense" }), "the carts were not saved").toBeVisible({ timeout: 20_000 });
     const carts = await prisma.expense.findFirstOrThrow({ where: { eventId }, include: { shares: true } });
