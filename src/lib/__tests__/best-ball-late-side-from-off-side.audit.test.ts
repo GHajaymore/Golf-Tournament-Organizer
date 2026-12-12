@@ -6,6 +6,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 
 import { freezeRoundHandicaps, joinerTakesSideFigure, roundHandicapsFor, sideLostAMember } from "../services/round-handicap";
 import { teamsForStage } from "../services/teams";
+import { scoreForASide } from "./side-card-fixture";
 
 /**
  * A SIDE MADE UP LATE, IN A BEST BALL ROUND ALREADY FROZEN, FROM PLAYERS WHO FROZE ON NO SIDE
@@ -51,10 +52,13 @@ import { teamsForStage } from "../services/teams";
  * three still played 85; with the side-of-one figure mutated to 70 the late threes and the best 1 pair
  * went red (no longer 85).
  *
- * THE FIX (10 Dec 2026): a side that has not BEGUN (`bestBallSideHasBegun`: made up after the round froze
- * and not yet played) is written the figure for its shape on EVERY member at each change of membership
- * (`figureAfterSideChange`), a join or a removal. A side that has begun keeps its figure (golfpro-f1515-1):
- * the last describe holds both halves.
+ * THE FIX (10 Dec 2026): a side that has not BEGUN (`bestBallSideHasBegun`) is written the figure for its shape
+ * on EVERY member at each change of membership (`figureAfterSideChange`), a join or a removal. A side that has
+ * begun keeps its figure (golfpro-f1515-1).
+ *
+ * N-BBSTART (12 Dec 2026): "begun" was asked of the instant the side's row was MADE, so a side created empty before
+ * the round's first card and filled after it still played the side of one's 85. A side begins at its own first score
+ * (`SideInRound.beganAt`), whenever it was made and whatever its players had returned before they were put on it.
  *
  * NEEDS A060 (`RoundHandicap.frozenAllowance`) and A061 (`Stage.bestBallAtChange`) applied.
  *
@@ -160,7 +164,7 @@ async function makeUpLateSide(stageKey: string, prefix: string, count: number): 
 }
 
 const playing = async (stageKey: string, teamId: string) =>
-  (await teamsForStage(eventId, stage[stageKey], "Best Ball", 0, 18, [])).find((t) => t.id === teamId)!.members.map((m) => m.playing);
+  (await teamsForStage(eventId, stage[stageKey], "Best Ball", 0, 18, [], null)).find((t) => t.id === teamId)!.members.map((m) => m.playing);
 
 const allowances = async (stageKey: string, prefix: string, count: number) => {
   const list = await roundHandicapsFor(eventId, stage[stageKey]);
@@ -244,12 +248,88 @@ describe("a side made up late keeps being worked out until it has played", () =>
 
   it("once it has returned a card it has begun: a member leaving changes nobody (golfpro-f1515-1): 9, 14, 4 at 75%", async () => {
     const team = await makeUpLateSide("best1", "v", 4);
-    await prisma.teamScorecard.create({
-      data: { eventId, stageId: stage.best1, teamId: team, playerId: player.v1, strokes: JSON.stringify(new Array(18).fill(5)) },
-    });
+    await scoreForASide({ eventId, stageId: stage.best1, teamId: team, playerId: player.v1 });
     await takeOut(team, "v4");
     expect(await allowances("best1", "v", 3)).toEqual([75, 75, 75]);
     expect(await playing("best1", team)).toEqual(byHand(3, 75));
     expect(byHand(3, 75)).toEqual([9, 14, 4]);
+  });
+});
+
+/**
+ * N-BBSTART: SIDES THAT WERE THERE BEFORE THE ROUND'S FIRST CARD, AND HAD NOT SCORED.
+ *
+ * Two more rounds, each with a drawn side out first, whose card freezes the round. The other sides were made before
+ * that card: one with nobody on it yet (the committee names the sides, then fills them), one already four. The figure is
+ * Appendix C's for the side that tees off, by hand from the table above: a four counting 1 at 75% plays 9, 14, 4, 17;
+ * a pair counting both at 100% plays 12, 19; a three at 85% plays 11, 16, 4.
+ */
+describe("a side there before the first card, changed before it scores, is priced for who is on it (N-BBSTART)", () => {
+  const team: Record<string, string> = {};
+  const joins = async (teamId: string, who: string, position: number) => {
+    await prisma.teamMember.create({ data: { teamId, playerId: player[who], position } });
+    await joinerTakesSideFigure(prisma, eventId, teamId, player[who]);
+  };
+  const makeSide = async (key: string, stageKey: string, who: string[]) => {
+    team[key] = (await prisma.team.create({ data: { eventId, stageId: stage[stageKey], name: `${TAG} ${key}`, seed: 3 } })).id;
+    await prisma.teamMember.createMany({ data: who.map((w, position) => ({ teamId: team[key], playerId: player[w], position })) });
+  };
+
+  beforeAll(async () => {
+    for (const [key, position, countBest] of [["early1", 2, 1], ["early2", 3, 2]] as const) {
+      stage[key] = (
+        await prisma.stage.create({
+          data: { eventId, position, type: "Stroke Play Round", format: "Best Ball", scoringBasis: "net", holes: 18, countBest, handicapAllowance: 0 },
+        })
+      ).id;
+    }
+    await makeSide("first1", "early1", ["a1", "a2", "a3", "a4"]);
+    await makeSide("empty four", "early1", []);
+    await makeSide("cards before", "early1", []);
+    await makeSide("there", "early1", ["v1", "v2", "v3", "v4"]);
+    await makeSide("first2", "early2", ["b1", "b2", "b3", "b4"]);
+    await makeSide("empty pair", "early2", []);
+    // u1 to u4 each send a card of their own before anybody puts them on a side.
+    for (const who of ["u1", "u2", "u3", "u4"]) {
+      await prisma.scorecard.create({ data: { eventId, stageId: stage.early1, playerId: player[who], strokes: JSON.stringify(new Array(18).fill(5)) } });
+    }
+    await scoreForASide({ eventId, stageId: stage.early1, teamId: team.first1, playerId: player.a1 });
+    await freezeRoundHandicaps(eventId, stage.early1);
+    await scoreForASide({ eventId, stageId: stage.early2, teamId: team.first2, playerId: player.b1 });
+    await freezeRoundHandicaps(eventId, stage.early2);
+  });
+
+  it("made empty, filled to four after the first card: Appendix C's 75%, 9, 14, 4, 17 (was 85%: 11, 16, 4, 19)", async () => {
+    for (const [i, who] of ["q1", "q2", "q3", "q4"].entries()) await joins(team["empty four"], who, i);
+    expect(await allowances("early1", "q", 4)).toEqual([75, 75, 75, 75]);
+    expect(await playing("early1", team["empty four"])).toEqual([9, 14, 4, 17]);
+  });
+
+  it("made empty, filled to a pair counting both: 100%, 12 and 19 (was 85%: 11 and 16)", async () => {
+    for (const [i, who] of ["r1", "r2"].entries()) await joins(team["empty pair"], who, i);
+    expect(await allowances("early2", "r", 2)).toEqual([100, 100]);
+    expect(await playing("early2", team["empty pair"])).toEqual([12, 19]);
+  });
+
+  it("filled with four players who each had a card in before: their old cards start nobody, so 75%", async () => {
+    for (const [i, who] of ["u1", "u2", "u3", "u4"].entries()) await joins(team["cards before"], who, i);
+    expect(await allowances("early1", "u", 4)).toEqual([75, 75, 75, 75]);
+    expect(await playing("early1", team["cards before"])).toEqual([9, 14, 4, 17]);
+  });
+
+  it("a four yet to tee off loses a partner: the three play 85%; once they score, a joiner takes their 85% and moves nobody", async () => {
+    const there = team.there;
+    expect(await playing("early1", there)).toEqual([9, 14, 4, 17]);
+    await prisma.teamMember.deleteMany({ where: { teamId: there, playerId: player.v4 } });
+    await sideLostAMember(prisma, eventId, there);
+    expect(await playing("early1", there)).toEqual([11, 16, 4]);
+    await scoreForASide({ eventId, stageId: stage.early1, teamId: there, playerId: player.v1 });
+    await joins(there, "v4", 3);
+    expect(await allowances("early1", "v", 4)).toEqual([85, 85, 85, 85]);
+    expect(await playing("early1", there)).toEqual([11, 16, 4, 19]);
+  });
+
+  it("CONTROL: the side that was out first played 75% throughout: 9, 14, 4, 17", async () => {
+    expect(await playing("early1", team.first1)).toEqual([9, 14, 4, 17]);
   });
 });

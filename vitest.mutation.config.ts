@@ -33,6 +33,9 @@ import type { TestSequencer, Vitest, TestSpecification } from "vitest/node";
 import base from "./vitest.config";
 
 export const CANNOT_RUN_IN_THE_SANDBOX = [
+  // Added 2026-12-12. It counts the sorts in the TEXT of `domain/match-tiebreak.ts` and `domain/standings.ts`, both
+  // under mutation. A source guard: which holes are the toughest is run by `matrix-toughest-holes-on-the-card-played.test.ts`.
+  "src/lib/__tests__/one-ranking-of-a-cards-holes-for-a-tie.test.ts",
   "src/lib/__tests__/allowance-is-taken-of-the-exact-figure.test.ts",
   "src/lib/__tests__/no-secret-is-committed.test.ts",
   "src/lib/__tests__/dates-hydrate-at-midnight.test.ts",

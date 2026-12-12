@@ -314,7 +314,7 @@ describe("the words of the tie rule", () => {
     expect(cutTieRuleWords("playoff", "card")).toBe("A tie for the last place is decided by a play-off");
     expect(cutTieRuleWords("playoff", "table")).toBe("A tie for the last place is decided by a play-off");
     expect(cutTieRuleWords("countback", "card")).toBe(
-      "A tie for the last place is decided by countback (last 9, 6, 3, then the last hole), then by lot",
+      "A tie for the last place is decided by countback (the better last round if there are several, then its last 9, 6, 3 and last hole), then by lot",
     );
     expect(cutTieRuleWords("countback", "table")).toBe(
       "A tie for the last place is decided by the table's tie-breaks, in the order set for the round, then by lot",

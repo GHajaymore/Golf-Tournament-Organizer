@@ -3,6 +3,10 @@ import { prisma } from "../db";
 import type { Prisma } from "@prisma/client";
 import { isLaunched } from "../domain/lifecycle-state";
 import { isMatch } from "../tournament-shape";
+import { LEFT_THE_FIELD } from "../domain/left-the-field";
+import { bracketDraws } from "../domain/my-tie";
+import { potAudience } from "../domain/pot-audience";
+import { hasAResult, hasAStroke } from "./round-cards";
 
 /** The client a step runs on: the shared one, or a transaction's, so one press can be all-or-nothing. */
 type Db = Prisma.TransactionClient;
@@ -36,10 +40,13 @@ type Db = Prisma.TransactionClient;
  * and the organizer ticks them in before play; take one name out of the field
  * between then and the cards going in, and the stake row goes with them — the
  * pot silently drops from $80 to $60 and the winner is paid $20 less than the
- * cash on the table, with nothing left to show a stake ever existed. Skins is
- * the only pot where this happens: ExpenseShare, ContestEntry and SideGameEntry
- * hold `playerId` as a plain column and survive, which is why the settle-up can
- * still render "Someone no longer in the field".
+ * cash on the table, with nothing left to show a stake ever existed.
+ *
+ * EVERY OTHER RECORD OF MONEY COUNTS TOO (H6 5, 12 Dec 2026): a bill paid or
+ * shared, a payment marked settled, a stake in a contest or a pot. Those rows
+ * hold `playerId` as a plain column and outlive the delete, naming nobody: the
+ * others were told to pay "Somebody no longer in the field", and Mark settled
+ * refused them, since both players have to be in the tournament.
  *
  * Deliberately NOT counted: `RoundAttendance`, which is an intention rather than
  * a result and would turn every player who ever ticked a box into a permanent
@@ -47,7 +54,7 @@ type Db = Prisma.TransactionClient;
  * survives the delete as a plain column anyway.
  */
 export async function hasPlayingHistory(eventId: string, playerId: string, db: Db = prisma): Promise<boolean> {
-  const [cards, matches, teamCards, teamMemberships, stakes, ties] = await Promise.all([
+  const [cards, matches, teamCards, teamMemberships, stakes, ties, money] = await Promise.all([
     db.scorecard.count({ where: { eventId, playerId } }),
     db.match.count({
       where: { eventId, OR: [{ playerAId: playerId }, { playerBId: playerId }] },
@@ -71,6 +78,7 @@ export async function hasPlayingHistory(eventId: string, playerId: string, db: D
      * does not exist" shape as #525, arrived at from the other direction.
      */
     db.bracketWinner.count({ where: { eventId, winnerId: playerId } }),
+    whoHoldsMoney(eventId, db),
   ]);
   return (
     cards > 0 ||
@@ -78,8 +86,62 @@ export async function hasPlayingHistory(eventId: string, playerId: string, db: D
     teamCards > 0 ||
     teamMemberships > 0 ||
     stakes > 0 ||
-    ties > 0
+    ties > 0 ||
+    money.has(playerId) ||
+    (await beatenInATie(eventId, playerId, db))
   );
+}
+
+/**
+ * A TIE LOST IS A RESULT AS WELL (H11 F6, 12 Dec 2026). A knockout's results name only the winner, so a beaten player read
+ * as having no history and was deleted before launch. Everybody seeded below him then moved up a line, and the results
+ * stood against other people. Read off the draw, which is what knows who he lost to.
+ */
+async function beatenInATie(eventId: string, playerId: string, db: Db): Promise<boolean> {
+  if ((await db.bracketWinner.count({ where: { eventId } })) === 0) return false;
+  const { loadEventStateUncached } = await import("./tournament");
+  const state = await loadEventStateUncached(eventId, undefined, db);
+  if (!state) return false;
+  return bracketDraws(state.brackets).some((d) =>
+    d.view.rounds.some((r) =>
+      r.matches.some((m) => !!m.winnerId && !m.a.bye && !m.b.bye && (m.a.playerId === playerId || m.b.playerId === playerId)),
+    ),
+  );
+}
+
+/**
+ * EVERYBODY WITH MONEY ON THIS TOURNAMENT: a bill they paid or share, a payment recorded to or from them, or a stake taken.
+ * Whatever their entry says now, they keep their name and their figure, and they are never deleted.
+ */
+export async function whoHoldsMoney(eventId: string, db: Db = prisma): Promise<Set<string>> {
+  const [bills, shares, paid, settled, skins, contests, games] = await Promise.all([
+    db.expense.findMany({ where: { eventId }, select: { paidBy: true } }),
+    db.expenseShare.findMany({ where: { expense: { eventId } }, select: { playerId: true } }),
+    db.expensePayment.findMany({ where: { expense: { eventId } }, select: { playerId: true } }),
+    db.settlement.findMany({ where: { eventId }, select: { fromPlayerId: true, toPlayerId: true } }),
+    db.skinsEntry.findMany({ where: { pot: { eventId }, confirmed: true }, select: { playerId: true } }),
+    db.contestEntry.findMany({ where: { contest: { eventId }, excluded: false, OR: [{ confirmed: true }, { won: true }] }, select: { playerId: true } }),
+    db.sideGameEntry.findMany({ where: { sideGame: { eventId }, excluded: false, confirmed: true }, select: { playerId: true } }),
+  ]);
+  return new Set([
+    ...bills.map((b) => b.paidBy),
+    ...[...shares, ...paid, ...skins, ...contests, ...games].map((r) => r.playerId),
+    ...settled.flatMap((s) => [s.fromPlayerId, s.toPlayerId]),
+  ]);
+}
+
+/**
+ * WHO THE MONEY KNOWS BY NAME: everybody playing, everybody who left after playing, and anybody else with money on it. A
+ * player put back on the waiting list after paying the house bill was in neither of the first two, so the bill was owed to
+ * "Somebody no longer in the field" and their own page said square (H6 4).
+ */
+export async function moneyPeople(eventId: string) {
+  const holds = await whoHoldsMoney(eventId);
+  return prisma.player.findMany({
+    where: { eventId, OR: [{ status: { in: ["confirmed", ...LEFT_THE_FIELD] } }, { id: { in: [...holds] } }] },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true, email: true, status: true },
+  });
 }
 
 /**
@@ -97,37 +159,86 @@ export async function hasPlayingHistory(eventId: string, playerId: string, db: D
  *
  * An explicitly taken stake already survives a withdrawal (`potMembership`'s
  * "paid but gone"); this writes the default one down as taken, at the moment
- * they leave, so it becomes that same case. ONLY on rounds they have a card
- * in: a tournament entrant who withdraws before a round never put money into
- * its pot. A row that already exists — taken, owed, or opted out — is a
+ * they leave, so it becomes that same case. A contest the same as a pot, and a
+ * disqualification the same as a withdrawal (12 Dec 2026). ONLY on rounds they
+ * PLAYED: a card for a game the cards settle, as it charges everybody else
+ * (`whoHasACard`); a card or a match for a contest (`whoPlayed`). An entrant who
+ * withdraws before a round never put money into its pot. A row that already exists — taken, owed, or opted out — is a
  * decision somebody made, and is left as it is.
  *
  * The Nassau and the match bet are left out: they are settled by the match,
  * not a pot, and have no entrant list to write to.
  */
 export async function keepDefaultStakes(eventId: string, playerId: string, db: Db = prisma): Promise<void> {
-  const [cards, teamCards, games] = await Promise.all([
-    db.scorecard.findMany({ where: { eventId, playerId }, select: { stageId: true, strokes: true } }),
-    db.teamScorecard.findMany({ where: { eventId, playerId }, select: { stageId: true, strokes: true } }),
+  const own = { entrants: { where: { playerId }, select: { id: true } } };
+  const [carded, played, games, contests] = await Promise.all([
+    whoHasACard(eventId, db),
+    whoPlayed(eventId, db),
     db.sideGame.findMany({
       where: { eventId, entryMode: "opt-out", kind: { notIn: ["nassau", "match"] } },
-      select: { id: true, stageId: true, entrants: { where: { playerId }, select: { id: true } } },
+      select: { id: true, stageId: true, groupKey: true, ...own },
     }),
+    db.contest.findMany({ where: { eventId, entryMode: "opt-out" }, select: { id: true, stageId: true, ...own } }),
   ]);
-  const hasHole = (s: string) => {
-    try {
-      return (JSON.parse(s) as unknown[]).some((v) => v != null);
-    } catch {
-      return false;
-    }
-  };
-  const playedIn = new Set([...cards, ...teamCards].filter((c) => hasHole(c.strokes)).map((c) => c.stageId));
-  const toKeep = games.filter((g) => playedIn.has(g.stageId) && g.entrants.length === 0);
-  if (toKeep.length === 0) return;
-  await db.sideGameEntry.createMany({
-    data: toKeep.map((g) => ({ sideGameId: g.id, playerId, confirmed: true })),
-    skipDuplicates: true,
-  });
+  const playedIn = (stageId: string) => played.get(stageId)?.has(playerId) ?? false;
+  const unsaid = games.filter((g) => g.entrants.length === 0 && carded.get(g.stageId)?.has(playerId));
+  // Another group's pot was never offered to him, so he has no stake in it to keep.
+  const grouped = unsaid.some((g) => g.groupKey !== "");
+  const [sheets, field] = grouped
+    ? await Promise.all([
+        db.stage.findMany({ where: { eventId }, select: { id: true, teeSheet: true } }),
+        db.player.findMany({ where: { eventId, OR: [{ status: "confirmed" }, { id: playerId }] }, select: { id: true } }),
+      ])
+    : [[], []];
+  const toKeep = unsaid.filter(
+    (g) => g.groupKey === "" || potAudience(g.groupKey, sheets.find((s) => s.id === g.stageId)?.teeSheet ?? "", field.map((p) => p.id)).includes(playerId),
+  );
+  // One across the whole outing is played by anybody who played in it.
+  const inAny = [...played.values()].some((ids) => ids.has(playerId));
+  const contestsToKeep = contests.filter((c) => c.entrants.length === 0 && (c.stageId ? playedIn(c.stageId) : inAny));
+  if (toKeep.length > 0) {
+    await db.sideGameEntry.createMany({ data: toKeep.map((g) => ({ sideGameId: g.id, playerId, confirmed: true })), skipDuplicates: true });
+  }
+  if (contestsToKeep.length > 0) {
+    await db.contestEntry.createMany({ data: contestsToKeep.map((c) => ({ contestId: c.id, playerId, confirmed: true })), skipDuplicates: true });
+  }
+}
+
+type ByRound = Map<string, Set<string>>;
+const say = (out: ByRound, stageId: string, playerId: string | null) => {
+  if (stageId && playerId) out.set(stageId, (out.get(stageId) ?? new Set()).add(playerId));
+};
+
+/** WHO HAS A SCORE IN EACH ROUND: on their own card, on a match card, or on a side's card filed under them. */
+async function whoHasACard(eventId: string, db: Db): Promise<ByRound> {
+  const [cards, sideCards, matchCards] = await Promise.all([
+    db.scorecard.findMany({ where: { eventId }, select: { stageId: true, playerId: true, strokes: true } }),
+    db.teamScorecard.findMany({ where: { eventId }, select: { stageId: true, playerId: true, strokes: true } }),
+    db.matchScorecard.findMany({ where: { eventId }, select: { slot: true, strokes: true, match: { select: { stageId: true, playerAId: true, playerBId: true } } } }),
+  ]);
+  const out: ByRound = new Map();
+  for (const c of [...cards, ...sideCards]) if (hasAStroke(c.strokes)) say(out, c.stageId, c.playerId);
+  for (const c of matchCards) if (hasAStroke(c.strokes)) say(out, c.match.stageId, c.slot === "A" ? c.match.playerAId : c.match.playerBId);
+  return out;
+}
+
+/**
+ * WHO HAS PLAYED EACH ROUND: a score of theirs, or a hole recorded in a match of theirs. Asked of a contest's stake, never
+ * of a board: a match scored hole by hole holds no card at all, and the two who played it had still paid into the closest
+ * to the pin.
+ */
+export async function whoPlayed(eventId: string, db: Db = prisma): Promise<ByRound> {
+  const [out, matches, teams] = await Promise.all([
+    whoHasACard(eventId, db),
+    db.match.findMany({ where: { eventId }, select: { stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true } }),
+    db.team.findMany({ where: { eventId }, select: { id: true, members: { select: { playerId: true } } } }),
+  ]);
+  const members = new Map(teams.map((t) => [t.id, t.members.map((m) => m.playerId)]));
+  for (const m of matches) {
+    if (!hasAResult(m.holes)) continue;
+    for (const id of [m.playerAId, m.playerBId, ...(members.get(m.teamAId) ?? []), ...(members.get(m.teamBId) ?? [])]) say(out, m.stageId, id);
+  }
+  return out;
 }
 
 /**
@@ -156,6 +267,10 @@ export async function withdrawEntry(
   player: { id: string; status: string },
   opts: { launched: boolean; mustKeep?: boolean },
 ): Promise<{ played: boolean; keep: boolean }> {
+  // A published knockout draw stands (ruling 14): written down before he goes, so that his tie is a
+  // walkover and nobody else's moves. And after, where his going settled who is in it.
+  const { keepPublishedDraw } = await import("./knockout-result");
+  if (opts.launched) await keepPublishedDraw(eventId, { db });
   const played = await hasPlayingHistory(eventId, player.id, db);
   const keep = !!opts.mustKeep || played || (opts.launched && player.status === "confirmed");
   if (keep) {
@@ -164,5 +279,6 @@ export async function withdrawEntry(
   } else {
     await db.player.delete({ where: { id: player.id } });
   }
+  if (opts.launched) await keepPublishedDraw(eventId, { db });
   return { played, keep };
 }

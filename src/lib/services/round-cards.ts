@@ -1,5 +1,7 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { heldFromBoard } from "../domain/board-hold";
+import { everyFigureHoled } from "../domain/pick-up-mark";
 import { redrawRefusal } from "../domain/tournament-status";
 import { roundOrWeekLabel } from "../domain/round-label";
 import { leagueOf, type LockDb } from "./tournament-facts";
@@ -143,7 +145,7 @@ export type PlayerStrokes = {
   strokes: string;
   /**
    * What the scorer said of each hole (`Scorecard.pickUpMarks`, read through `storedPickUpMarks`). Null when the
-   * card says nothing, and always null for a match or a team card, which keep no such mark. REQUIRED, so a reader
+   * card says nothing. A match's or a side's number is always a score holed out (`everyFigureHoled`). REQUIRED, so a reader
    * of these strokes can always tell a pick-up from a score holed in the same figure.
    */
   pickUpMarks: string | null;
@@ -151,9 +153,11 @@ export type PlayerStrokes = {
    * Somebody has said this card is WRONG. Present only when true, so every
    * other row keeps exactly the shape it had.
    *
-   * Only a stroke `Scorecard` can say so — the match and team tables carry no
-   * status. Money reads it: a disputed card's strokes can still change, so a
-   * round holding one is not final (see `roundMoneyFinality`).
+   * A stroke `Scorecard` says so itself. The match and team tables carry no
+   * status: their card is in dispute when the MATCH it was played in is
+   * (`Match.scoreStatus`), because what the two sides disagree about is the
+   * holes on it. Money reads it: a disputed card's strokes can still change, so
+   * a pot holding one waits (`roundMoneyFinality`, `gameNets`, `skinsPotFor`).
    */
   disputed?: true;
 };
@@ -205,7 +209,7 @@ export type PlayerStrokes = {
 export async function roundStrokes(eventId: string, stageId?: string): Promise<PlayerStrokes[]> {
   const round = stageId ? { stageId } : {};
 
-  const [stroke, match, team] = await Promise.all([
+  const [stroke, match, team, disputes] = await Promise.all([
     prisma.scorecard.findMany({
       where: { eventId, ...round },
       select: { playerId: true, stageId: true, strokes: true, status: true, pickUpMarks: true },
@@ -221,18 +225,23 @@ export async function roundStrokes(eventId: string, stageId?: string): Promise<P
       select: {
         slot: true,
         strokes: true,
-        match: { select: { stageId: true, playerAId: true, playerBId: true } },
+        match: { select: { stageId: true, playerAId: true, playerBId: true, scoreStatus: true } },
       },
     }),
     prisma.teamScorecard.findMany({
       where: { eventId, ...round },
-      select: { playerId: true, stageId: true, strokes: true },
+      select: { playerId: true, stageId: true, teamId: true, matchId: true, strokes: true },
+    }),
+    // The team matches, for whether one a side's cards were played in is disputed.
+    prisma.match.findMany({
+      where: { eventId, ...round, teamAId: { not: "" } },
+      select: { id: true, stageId: true, teamAId: true, teamBId: true, scoreStatus: true },
     }),
   ]);
 
   const seen = new Set<string>();
   const out: PlayerStrokes[] = [];
-  const take = (playerId: string | null, stage: string, strokes: string, pickUpMarks: string | null) => {
+  const take = (playerId: string | null, stage: string, strokes: string, pickUpMarks: string | null, held: boolean) => {
     // An empty id is not a player. It is what a team fixture stores, and a
     // strokes list keyed on "" is a junk row every later reader then has to
     // reason about — cheaper to refuse it here than to explain it there.
@@ -240,20 +249,23 @@ export async function roundStrokes(eventId: string, stageId?: string): Promise<P
     const key = `${stage}:${playerId}`;
     if (seen.has(key)) return;
     seen.add(key);
-    out.push({ playerId, stageId: stage, strokes, pickUpMarks });
+    out.push({ playerId, stageId: stage, strokes, pickUpMarks, ...(held ? { disputed: true as const } : {}) });
   };
 
   for (const c of stroke) {
-    take(c.playerId, c.stageId, c.strokes, c.pickUpMarks);
-    if (heldFromBoard(c.status)) {
-      const row = out.find((r) => r.playerId === c.playerId && r.stageId === c.stageId);
-      if (row) row.disputed = true;
-    }
+    take(c.playerId, c.stageId, c.strokes, c.pickUpMarks, heldFromBoard(c.status));
   }
   for (const c of match) {
-    take(c.slot === "A" ? c.match.playerAId : c.match.playerBId, c.match.stageId, c.strokes, null);
+    take(c.slot === "A" ? c.match.playerAId : c.match.playerBId, c.match.stageId, c.strokes, everyFigureHoled(c.strokes), heldFromBoard(c.match.scoreStatus));
   }
-  for (const c of team) take(c.playerId, c.stageId, c.strokes, null);
+  // A team card may name its match or only its side and round.
+  const held = disputes.filter((m) => heldFromBoard(m.scoreStatus));
+  for (const c of team) {
+    const inDispute = held.some((m) =>
+      c.matchId ? m.id === c.matchId : m.stageId === c.stageId && (m.teamAId === c.teamId || m.teamBId === c.teamId),
+    );
+    take(c.playerId, c.stageId, c.strokes, everyFigureHoled(c.strokes), inDispute);
+  }
 
   /**
    * A DISQUALIFIED PLAYER'S CARD WINS NOTHING (2026-10-08).
@@ -347,6 +359,31 @@ export function reportBusy(e: unknown): void {
 export async function lockEventFirst(tx: LockDb, eventId: string): Promise<void> {
   await tx.$executeRaw`SET LOCAL lock_timeout = '3s'`;
   await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${eventId} FOR UPDATE`;
+}
+
+/**
+ * THE LIMITS OF A WRITE THAT WAITS ITS TURN BEHIND `lockEventFirst` (below). Longer than the staff transactions it
+ * waits for (the redraws and the side changes finish inside 10 to 15 s), because the caller is a player's card: he is
+ * made to wait, not refused. The lock's own limit is shorter than the transaction's, so a wait that runs out is ended
+ * by the database and leaves no connection behind it.
+ */
+const BEHIND_EVENT_LOCK = { maxWait: 5_000, timeout: 20_000 } as const;
+
+/**
+ * READ AND WRITE WHILE NOBODY JOINS OR LEAVES A SIDE (N-JOIN, 12 Dec 2026). `work` runs in one transaction that holds
+ * the Event row FOR KEY SHARE: it waits for any transaction that took `lockEventFirst` (every join, removal, draw and
+ * redraw) and then sees what it wrote, and the next one waits for this. Two of these do not wait for each other, so two
+ * cards landing together are both saved at once. For a write worked out from a round's sides that is not itself staff
+ * changing them: the round's first freeze, and a committee's correction that freezes one player.
+ *
+ * NEVER call it inside a transaction that holds `lockEventFirst`: it opens its own, which would wait for yours.
+ */
+export async function whileSidesStand<T>(eventId: string, work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL lock_timeout = '15s'`;
+    await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${eventId} FOR KEY SHARE`;
+    return work(tx);
+  }, BEHIND_EVENT_LOCK);
 }
 
 /**

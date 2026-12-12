@@ -15,7 +15,7 @@ import { expectLateEntryRefused } from "./status-late-entrant";
 const KNOCKOUT_LAUNCHED =
   "The draw is made, so nobody can join the knockout. Add them as a reserve: they wait on the waiting list. An Organizer can open the field with a committee correction.";
 const KNOCKOUT_DRAWN =
-  "The draw is made, so nobody can join the knockout. Add them as a reserve: they wait on the waiting list. To draw it again, clear its results on the Bracket.";
+  "The draw is made, so nobody can join the knockout. Add them as a reserve: they wait on the waiting list. To let them in, clear its results on the Bracket first.";
 const LATE = "Idris Calloway";
 
 /**

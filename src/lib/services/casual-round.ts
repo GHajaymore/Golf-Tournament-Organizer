@@ -93,6 +93,7 @@ export async function casualStanding(state: EventState): Promise<CasualStanding>
           aName: nameOf(oneMatch.playerAId),
           bName: nameOf(oneMatch.playerBId),
           holes,
+          startHole: oneMatch.startHole,
           forfeitedBy: oneMatch.forfeitedBy ?? "",
           tiebreak: {
             sequence: parseMatchTiebreakers(state.event.matchTiebreakers),
@@ -107,6 +108,7 @@ export async function casualStanding(state: EventState): Promise<CasualStanding>
           aName: sideNames!.get(oneMatch.teamAId) ?? "",
           bName: sideNames!.get(oneMatch.teamBId) ?? "",
           holes,
+          startHole: oneMatch.startHole,
         });
   })();
 
@@ -145,7 +147,10 @@ export async function casualStanding(state: EventState): Promise<CasualStanding>
  * round's screen and the money page alike. A gross match is written down as
  * who won each hole, with no card to wait for, so it waits for the match.
  */
-export function moneyWaitsFor(state: EventState, nassau: boolean, cardsOwed: boolean): string {
+export function moneyWaitsFor(state: EventState, cash: Pick<CasualMoney, "nassau" | "cardsOwed" | "inDispute">): string {
+  const { nassau, cardsOwed, inDispute } = cash;
+  // Asked before everything: under "won 3&2" in dispute, or eighteen full holes, no other line here is true.
+  if (inDispute) return "Who pays whom shows here when the disputed score is settled.";
   // The match (or every Nassau bet) is over and a pot still waits for a partner's card: say what it waits for.
   // Asked first: with a Nassau, "over" already means every one of its bets is decided.
   if (cardsOwed) return "Who pays whom shows here when every card is in.";
@@ -175,6 +180,8 @@ export interface CasualMoney {
   nassau: boolean;
   /** Every match is over and the round is still not final: a pot waits for a card (`stillToStart`). */
   cardsOwed: boolean;
+  /** Not final, and a card or the match is in dispute (`RoundMoneyRow.inDispute`). */
+  inDispute: boolean;
 }
 
 /**
@@ -224,6 +231,7 @@ export async function casualMoney(eventId: string, email: string): Promise<Casua
       : [],
     nassau: nassauStagesIn(nassauGames).size > 0,
     cardsOwed: round.rounds.some((r) => !r.final && r.matchesTotal > 0 && r.matchesOver === r.matchesTotal),
+    inDispute: round.rounds.some((r) => r.inDispute),
     stake:
       round.stake.games > 0
         ? `You have ${write(round.stake.cents)} on ${round.stake.games === 1 ? "1 game" : `${round.stake.games} games`}.`

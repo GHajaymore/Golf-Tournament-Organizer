@@ -49,12 +49,18 @@ describe("where an empty slot is not a bye", () => {
     expect(all.every((n) => n === "TBD")).toBe(true);
   });
 
-  it("a plate still filling from results keeps TBD", () => {
+  it("a plate still filling from results says whose place it is, and never a bye", () => {
     // Three losers known of four to come: the fourth slot is somebody not yet
     // known, not nobody.
-    const view = buildBracket("consolation", field(3), {}, false);
-    expect(view.rounds[0].matches.flatMap(names)).not.toContain("Bye");
-    expect(view.rounds[0].matches.flatMap(names)).toContain("TBD");
+    const view = buildBracket("consolation", [...field(3), { waitingOn: "Loser of X v Y" }], {});
+    expect(view.rounds[0].matches.flatMap(names)).toEqual(["P1", "Loser of X v Y", "P2", "P3"]);
+    expect(view.rounds[0].matches.map((m) => m.winnerId)).toEqual([null, null]);
+  });
+
+  it("but a plate of three IS one bye: seed 1 waits, whoever he turns out to be", () => {
+    const view = buildBracket("consolation", [{ waitingOn: "Loser of X v Y" }, ...field(2)], {});
+    expect(view.rounds[0].matches.flatMap(names)).toEqual(["Loser of X v Y", "Bye", "P1", "P2"]);
+    expect(names(view.rounds[1].matches[0])).toEqual(["Loser of X v Y", "Winner of P1 v P2"]);
   });
 });
 

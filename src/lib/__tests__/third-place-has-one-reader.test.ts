@@ -6,7 +6,8 @@ import { readSource } from "./source";
 vi.mock("server-only", () => ({}));
 
 import { finishingPositions } from "../services/finish-order";
-import { thirdPlaceCard } from "../domain/knockout-ties";
+import { thirdPlaceCard, thirdPlaceFrom } from "../domain/knockout-ties";
+import { playsOffForThird } from "../domain/third-place";
 import type { BracketView } from "../domain/bracket";
 
 /**
@@ -62,6 +63,9 @@ function stateWith(p: PlayOff | null) {
   return {
     brackets: { draws: null, winners: view(), consolation: { kind: "consolation", rounds: [], champion: null } as BracketView },
     matches,
+    stages: [{ type: "Bracket Stage" }],
+    event: { status: "live", completedAt: null },
+    players: [],
     isStroke: false,
     strokeStandings: [],
     overall: [],
@@ -109,7 +113,7 @@ describe("the play-off for third: one table, both readers", () => {
         expect(rankOf(state, winner === "s1" ? "s2" : "s1")).toBe(4);
       }
       // The honours board and the console agree: the same card, the same answer.
-      const card = thirdPlaceCard(state.matches, (id) => id);
+      const card = thirdPlaceCard(state.matches, (id) => id, false);
       if (!playOff) {
         expect(card).toBeNull();
       } else {
@@ -121,6 +125,41 @@ describe("the play-off for third: one table, both readers", () => {
       expect(rankOf(state, "p2")).toBe(2);
     });
   }
+});
+
+/**
+ * THREE FLIGHTS OF FOUR (T6, 11 Dec 2026), by hand. Each flight is its own knockout, so in each the two beaten
+ * semi-finalists share third: the Championship flight 1 2 3 3, the first flight 5 6 7 7, the second 9 10 11 11. A
+ * play-off row left from before the field was divided (made out of the first flight's semi-finals alone, and WON)
+ * moves nobody, and is no card on Score entry.
+ */
+describe("a knockout in three flights has no play-off for third, whatever row is left over", () => {
+  const flight = (i: number) => {
+    const v = JSON.parse(JSON.stringify(view()).replaceAll('"p1"', `"f${i}p1"`).replaceAll('"p2"', `"f${i}p2"`).replaceAll('"s1"', `"f${i}s1"`).replaceAll('"s2"', `"f${i}s2"`)) as BracketView;
+    return { label: `Flight ${i}`, view: v };
+  };
+  const leftOver = [{ id: "tp", round: 0, playerAId: "f1s1", playerBId: "f1s2", holes: JSON.stringify(pad(run(1, 10, "A"))), forfeitedBy: null }];
+  const state = () => {
+    const draws = [flight(1), flight(2), flight(3)];
+    return { ...stateWith(null), matches: leftOver, brackets: { draws, winners: draws[0].view, consolation: draws[1].view } } as unknown as Parameters<typeof finishingPositions>[0];
+  };
+
+  it("every flight's beaten semi-finalists share third in their own flight", () => {
+    const rank = new Map(finishingPositions(state()).map((p) => [p.playerId, p.rank]));
+    const order = [1, 2, 3].map((i) => ["p1", "p2", "s1", "s2"].map((p) => rank.get(`f${i}${p}`)));
+    expect(order).toEqual([[1, 2, 3, 3], [5, 6, 7, 7], [9, 10, 11, 11]]);
+  });
+
+  it("the row is no card in flights, and is one in a single draw (CONTROL)", () => {
+    expect(thirdPlaceCard(leftOver, (id) => id, true)).toBeNull();
+    expect(thirdPlaceCard(leftOver, (id) => id, false)?.winnerId).toBe("f1s1");
+    expect(thirdPlaceFrom(leftOver, true)).toBeNull();
+    expect(thirdPlaceFrom(leftOver, false)?.decided).toBe(true);
+  });
+
+  it("the switch plays off for third in one draw and never in flights", () => {
+    expect([playsOffForThird(true, false), playsOffForThird(true, true), playsOffForThird(false, false)]).toEqual([true, false, false]);
+  });
 });
 
 describe("no second reader of a match result in the finishing order", () => {

@@ -28,7 +28,6 @@ import { roundLabel } from "../domain/round-label";
 import { holdsNoOverallTotal, rankedScore, unitIsNet } from "../domain/ranked-score";
 import { holdsPosition, placeText, sharedRanks } from "../domain/shared-position";
 import { placeTexts } from "../domain/flight-places";
-import { pairTotalPlaces } from "../domain/pair-totals";
 import { isStablefordRound } from "../domain/week-basis";
 import { namedAfterPlayers } from "../domain/side-name";
 import { lookupFormat } from "../formats";
@@ -38,6 +37,8 @@ import { knockoutProgress, stillInTheDraw } from "../domain/bracket";
 import { unrankedNote, type StandingRow } from "@/components/LeaderboardTable";
 import { leadFor, picturesFor, type LeadGroup, type ReportKind } from "./event-report-rich";
 import { casualStanding } from "./casual-round";
+import { contestStatesFor } from "./expenses";
+import { stillToSettle } from "../domain/money-layout";
 import type { HeroGraphic, HoleStripGraphic } from "../domain/report-graphics";
 import type { MovementRound } from "../domain/report-movement";
 import { individualAllowanceFor, teamAllowanceShort } from "../round-allowance";
@@ -265,6 +266,12 @@ export interface ReportStandingSide {
   points: number;
   played: number;
   place: number | null;
+  /** What the board itself prints a dash for (`TeamStanding`, `PairTotal`). Absent is known. */
+  grossKnown?: boolean;
+  netKnown?: boolean;
+  pointsKnown?: boolean;
+  /** The side has no score for the round (`sideHasNoScore`). */
+  noScore?: boolean;
 }
 
 /**
@@ -295,8 +302,8 @@ export function reportStandings(board: LiveBoardView): {
 } {
   /**
    * A TEAM EVENT OF SEVERAL ROUNDS is decided on its TOTALS — the pairs' total
-   * over every team round (`pairTotals`), placed exactly as the board's totals
-   * table places them (`placesByValue` over `teamPlaceValue`, ties shared). The
+   * over every team round (`pairTotals`), in the place it decided (`PairTotal.place`),
+   * which the board's totals table prints too. The
    * team board itself shows one round at a time; a report of one round would
    * name that round's winner as the event's.
    */
@@ -305,11 +312,10 @@ export function reportStandings(board: LiveBoardView): {
   const team = board.teamRound && (board.teamRows.length > 0 || (totals?.rows.length ?? 0) > 0);
   const individual = !board.teamRound && !board.manualFormat;
   const rows = individual ? board.rows : [];
-  const totalPlaces = totals ? pairTotalPlaces(totals.rows, teamBasis) : [];
   const sides: ReportStandingSide[] = !team
     ? []
     : totals
-      ? totals.rows.map((r, i) => ({ ...r, place: totalPlaces[i] ?? null }))
+      ? totals.rows
       : board.teamRows;
   return {
     team,
@@ -405,8 +411,9 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
   // A casual round is over when every card is in: nobody presses Complete on a Saturday four-ball.
   const over = completed || (knockout && finishingPositions(state).length > 0) || (casual && board.allIn);
   const placesKnown = !knockout || over;
-  let first = placesKnown && ranks.length ? placeAt(ranks[0]) : null;
-  const second = placesKnown && ranks.length > 1 ? placeAt(ranks[1]) : null;
+  // A knockout whose winner was disqualified has nobody first, and its runner-up is still second.
+  let first = placesKnown && ranks.length ? placeAt(knockout ? 1 : ranks[0]) : null;
+  const second = placesKnown && ranks.length > (knockout ? 0 : 1) ? placeAt(knockout ? 2 : ranks[1]) : null;
 
   // A champion the committee CONFIRMED for the honours board is the record.
   const confirmed = completed
@@ -431,10 +438,17 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
     : !basis.isStroke
       ? ["Played", "Points"]
       : [...(basis.isStableford ? ["Points", "Gross"] : ["Gross", "Net", "To par"]), ...(thruColumn ? ["Thru"] : [])];
+  // A figure the board dashes is empty here: a closed round's side with a hole missing has no total (Rule 3.3c),
+  // and the report printed its sixty-five beside the winner's seventy-one.
+  const sideCells = (s: ReportStandingSide): string[] => {
+    const cell = (figure: number, known: boolean | undefined) => (known === false ? "" : String(figure));
+    const gross = cell(s.gross, s.grossKnown);
+    return teamBasis === "stableford" ? [cell(s.points, s.pointsKnown), gross] : [gross, cell(s.net, s.netKnown)];
+  };
   const sideRows: EventReportRow[] = sides.map((s, i) => ({
     place: sidePlaces[i] ?? "",
     name: namedAfterPlayers(s.name, s.members) || s.members.length === 0 ? s.name : `${s.name} (${s.members.join(", ")})`,
-    cells: s.played === 0 ? columns.map(() => "") : teamBasis === "stableford" ? [String(s.points), String(s.gross)] : [String(s.gross), String(s.net)],
+    cells: s.played === 0 ? columns.map(() => "") : sideCells(s),
     note: s.place === null ? (s.played === 0 ? "No return" : "Not placed") : "",
     first: !!first && s.place !== null && s.place === ranks[0],
   }));
@@ -449,7 +463,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
       : !basis.isStroke
         ? [String(r.played), r.pts]
         : basis.isStableford
-          ? [holdsNoOverallTotal(r) ? "" : String(r.points), String(r.gross), ...thru]
+          ? [holdsNoOverallTotal(r) ? "" : String(r.points), r.noStrokeTotal ? "" : String(r.gross), ...thru]
           : [String(r.gross), String(r.net), rankedScore(r, basis).text, ...thru];
     return {
       place: reportPlace(r, shared),
@@ -461,7 +475,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
   });
 
   const cardRounds = await highlightRoundsFor(state);
-  const [prizeRows, contests, money, foot] = await Promise.all([
+  const [prizeRows, contests, money, foot, contestStateOf] = await Promise.all([
     prisma.prize.findMany({
       where: { eventId, winnerId: { not: null } },
       orderBy: { position: "asc" },
@@ -470,10 +484,11 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
     prisma.contest.findMany({
       where: { eventId },
       orderBy: { createdAt: "asc" },
-      select: { id: true, name: true, hole: true, entrants: { where: { won: true }, select: { playerId: true } } },
+      select: { id: true, stageId: true, name: true, hole: true, entrants: { where: { won: true }, select: { playerId: true } } },
     }),
     moneySections(state, audience, cardRounds),
     reportFoot(),
+    contestStatesFor(eventId),
   ]);
   const nameOf = new Map(state.players.map((p) => [p.id, p.name]));
   const prizes = prizeRows
@@ -487,7 +502,8 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
    * ON THE COURSE, next after the prizes (2026-10-23): the twos, nearest the
    * pin and the longest drive — each only where it ran and somebody won it.
    * A contest's amount is the pot the money screen holds for it (`moneyFor`),
-   * shared where it was shared, and only on a copy that shows amounts.
+   * shared where it was shared, and only on a copy that shows amounts. One that
+   * is not over yet is only led (`contestState`), and says so with no amount.
    */
   const onTheCourse = [
     ...money.twos,
@@ -495,10 +511,11 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
       .filter((c) => c.entrants.length > 0)
       .map((c) => {
         const pot = money.contestPots.get(c.id) ?? 0;
+        const leading = contestStateOf({ stageId: c.stageId, winnerIds: c.entrants.map((e) => e.playerId) }) === "leading";
         return {
           what: c.hole > 0 && !c.name.includes(String(c.hole)) ? `${c.name}, hole ${c.hole}` : c.name,
           who: listWords(c.entrants.map((e) => nameOf.get(e.playerId) ?? "").filter(Boolean)),
-          detail: pot > 0 ? `${money.money(pot)}${c.entrants.length > 1 ? ", shared" : ""}` : "",
+          detail: leading ? "Leading" : pot > 0 ? `${money.money(pot)}${c.entrants.length > 1 ? ", shared" : ""}` : "",
         };
       })
       .filter((c) => c.who),
@@ -795,7 +812,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
     // A tie on the board that the committee's confirmed champion settled was a play-off.
     margin: lead[0]?.lines[1]?.how === "lost the play-off" ? "after a play-off" : margin,
     venue: event.course.trim(),
-    moneyPending: money.pending ? "Side games settle when the last card is in." : "",
+    moneyPending: [money.pending ? "Side games settle when the last card is in." : "", stillToSettle(money.waitingContests, false)].filter(Boolean).join(" "),
     standing: money.standing,
     foot,
     // What the report calls finished: a knockout with its final played is (`over`).

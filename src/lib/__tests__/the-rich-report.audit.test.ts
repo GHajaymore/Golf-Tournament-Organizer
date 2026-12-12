@@ -211,7 +211,8 @@ describe("money is reported only once the amount cannot change — at the sink",
     expect(r.onTheCourse[0]).toEqual({ what: "Twos", who: `${NAMES[0]} (2), ${NAMES[1]} and ${NAMES[3]}`, detail: "4 twos, $5.00 each" });
     expect(r.onTheCourse.map((c) => c.what)).toEqual(["Twos", "Nearest the pin, hole 3", "Longest drive, hole 9"]);
     expect(r.settleUp?.lines.length).toBeGreaterThan(0);
-    expect(r.standing?.length).toBe(10);
+    // Ten players, and the organizer who holds the stakes paid in.
+    expect(r.standing?.length).toBe(11);
     expect(r.moneyPending).toBe("");
     // The standing and the payments are one set of balances: what is paid in is paid out.
     const cents = (s: string) => Math.round(Number(s.replace(/[^\d.]/g, "")) * 100) * (s.startsWith("−") ? -1 : 1);
@@ -245,7 +246,11 @@ describe("money is reported only once the amount cannot change — at the sink",
       expect(live.onTheCourse.some((c) => c.what === "Twos")).toBe(false);
       expect(live.settleUp).toBeNull();
       expect(live.standing).toBeNull();
-      expect(live.moneyPending).toBe("Side games settle when the last card is in.");
+      // Both reasons the settle-up waits, each said once: a card still out, and the two contests whose round is open.
+      expect(live.moneyPending).toBe(
+        "Side games settle when the last card is in. Still to be decided: Nearest the pin · 3rd and Longest drive · 9th. What everybody owes can change until then.",
+      );
+      expect(live.onTheCourse.map((c) => [c.what, c.detail])).toEqual([["Nearest the pin, hole 3", "Leading"], ["Longest drive, hole 9", "Leading"]]);
       const page = html(live);
       expect(page).toContain("Side games settle when the last card is in.");
       expect(h2s(page)).not.toContain("Settle up");
@@ -254,7 +259,7 @@ describe("money is reported only once the amount cannot change — at the sink",
       expect(live.lead[0].lines[0].place).toBe("Leading");
     } finally {
       await prisma.scorecard.update({ where: { id: card.id }, data: { strokes: card.strokes } });
-      await prisma.event.update({ where: { id: eventId }, data: { status: "completed" } });
+      await prisma.event.update({ where: { id: eventId }, data: { status: "completed", completedAt: new Date() } });
       await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
       await prisma.sideGame.deleteMany({ where: { id: { in: extra.map((g) => g.id) } } });
     }

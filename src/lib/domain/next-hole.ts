@@ -25,6 +25,23 @@ export function playOrder(holes: number, startHole: number): number[] {
 }
 
 /**
+ * The positions (1-based, in the order they were played) left EMPTY behind a hole that has a result. Holes a group has
+ * not reached are not gaps: off the 10th, after the 10th and 11th, the 1st to the 9th are still to come.
+ */
+export function holesSkipped(cells: ReadonlyArray<unknown>, startHole: number): number[] {
+  const order = playOrder(cells.length, startHole);
+  const has = (hole: number) => cells[hole - 1] !== null && cells[hole - 1] !== undefined;
+  const furthest = order.reduce((at, hole, i) => (has(hole) ? i : at), -1);
+  return order.slice(0, Math.max(0, furthest)).filter((hole) => !has(hole));
+}
+
+/** The position (1-based) played straight after this one, or null on the last hole of the round. */
+export function holeAfter(hole: number, holes: number, startHole: number): number | null {
+  const order = playOrder(holes, startHole);
+  return order[order.indexOf(hole) + 1] ?? null;
+}
+
+/**
  * The next hole this player has to write down, in the order they are PLAYING
  * the course — or null when every hole is in.
  *

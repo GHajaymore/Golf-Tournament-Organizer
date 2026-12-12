@@ -23,7 +23,7 @@ import { readSource } from "./source";
  * `RoundHandicap.frozenAllowance` for `reworkSideAllowance`.
  */
 const WRITES =
-  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|bracketWinner|bracketReport|leaguePlayoffHole|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(prisma|tx|db)\.player\.(update|updateMany)\(\s*\{[^;]*\bstatus\b|\b(writeScorecard|certifyCard|clearTieResult|recordBracketWinner|reworkSide)\(/;
+  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|bracketWinner|bracketReport|leaguePlayoffHole|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(prisma|tx|db)\.player\.(update|updateMany)\(\s*\{[^;]*\bstatus\b|\b(writeScorecard|writeTeamCard|writeMatchSideCard|certifyCard|clearTieResult|recordBracketWinner|reworkSide)\(/;
 /** The one completed-tournament check (or its completion-only sibling, which a league's `sides` lock and a cup's lock use). */
 const ASKS = /\brefuseScoreWriteIfCompleted\(|\brefuseIfCompleted\(|\bwriteScorecard\(/;
 
@@ -54,7 +54,6 @@ const EXEMPT: Record<string, string> = {
   "courses.ts nameMatchVenue": "names a match's venue; writes no score",
   "match-setup.ts createMatch": "creates a pairing; asks the draw lock",
   "teams.ts generateTeamMatches": "creates pairings; asks the draw lock",
-  "tournament.ts createSingleMatch": "creates a pairing; asks the draw lock",
   "tournament.ts createThirdPlaceMatch": "creates a pairing; asks the draw lock",
   // Entry is the field's, not the result's: these set who is in the field and ask the `field` scope (`fieldRefusal`), which a
   // completed tournament holds. (A DISQUALIFICATION is a result and is NOT here: it asks the check.)

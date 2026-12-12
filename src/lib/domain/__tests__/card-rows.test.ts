@@ -78,18 +78,14 @@ describe("the three-row paste this replaced", () => {
     expect(card.strokeIndex[0]).toBe(6);
   });
 
-  it("keeps a genuine 1-18 stroke index when there is nothing else it could be", () => {
-    // A 1..18 ascending row is usually a hole header, but a card really can
-    // carry that stroke index — so it is only dropped where enough other rows
-    // remain to fill the card.
+  it("an unlabelled 1-18 row is the holes, never the stroke index, even with nothing else on offer", () => {
+    // REVERSED for S2b (the Golf Pro, 6 Dec 2026): "no real card runs 1 to 18 in hole order", so the card with
+    // a header and no index row was being given hole order as its index. It is asked for instead.
     const rows = assignCardRows(
       ["4 5 4 4 3 5 3 4 4 4 4 3 4 5 4 4 3 5", "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18"].join("\n"),
     );
-    const card = parseCard(rows, 18);
-    expect(card.ok).toBe(true);
-    if (!card.ok) return;
-    expect(card.strokeIndex[0]).toBe(1);
-    expect(card.strokeIndex[17]).toBe(18);
+    expect(rows.pars).toContain("4 5 4 4");
+    expect(rows.strokeIndex).toBe("");
   });
 
   it("says nothing was found for an empty paste rather than throwing", () => {

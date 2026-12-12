@@ -18,6 +18,9 @@ import { readSource } from "../../__tests__/source";
  * one score between them, and skins asks who won the hole ALONE.
  */
 
+/** A round where each player keeps a card of their own, whatever the format. */
+const own = (format: string) => ({ format, scoreInput: null, scoringBasis: "gross" });
+
 describe("a round where the side plays one ball", () => {
   it("is every alternate-shot family format", () => {
     for (const name of ["Foursomes", "Alternate Shot", "Greensomes", "Chapman / Pinehurst", "Scramble", "Texas Scramble"]) {
@@ -43,7 +46,7 @@ describe("a round where the side plays one ball", () => {
   });
 
   it("refuses a per-player pot, and names the format", () => {
-    const refusal = perPlayerPotRefusal("Foursomes");
+    const refusal = perPlayerPotRefusal(own("Foursomes"));
     expect(refusal).toContain("Foursomes");
     expect(refusal).toContain("one ball per side");
     // And says what to do instead, which every refusal in this app owes.
@@ -51,12 +54,25 @@ describe("a round where the side plays one ball", () => {
   });
 
   it("allows one everywhere else", () => {
-    expect(perPlayerPotRefusal("Four-Ball")).toBeNull();
-    expect(perPlayerPotRefusal("Stroke Play")).toBeNull();
+    expect(perPlayerPotRefusal(own("Four-Ball"))).toBeNull();
+    expect(perPlayerPotRefusal(own("Stroke Play"))).toBeNull();
+    // Scored by hand: the app ranks nobody, but the players keep their own cards.
+    expect(perPlayerPotRefusal(own("Other (scored by hand)"))).toBeNull();
     // An unknown format falls back to the catalogue's default rather than
     // refusing: a guard that refuses what it does not recognise would block a
     // real round the day a format is added.
-    expect(perPlayerPotRefusal("zz-not-a-format")).toBeNull();
+    expect(perPlayerPotRefusal(own("zz-not-a-format"))).toBeNull();
+  });
+
+  it("refuses one on a round that keeps one card for the side, and says what to change", () => {
+    for (const format of ["Four-Ball", "Best Ball", "Shamble"]) {
+      const refusal = perPlayerPotRefusal({ format, scoreInput: "side-only", scoringBasis: "gross" });
+      expect(refusal, format).toContain(`This ${format} round keeps one card for the side`);
+      expect(refusal, format).toContain("each player's own card");
+      // Net needs each ball (Rule 23.2b), so a stored choice does not stand and the cards are the players'.
+      expect(perPlayerPotRefusal({ format, scoreInput: "side-only", scoringBasis: "net" }), format).toBeNull();
+      expect(perPlayerPotRefusal({ format, scoreInput: "per-player", scoringBasis: "gross" }), format).toBeNull();
+    }
   });
 });
 
@@ -112,13 +128,15 @@ describe("the screens and writes that offer a per-player pot", () => {
      */
     const prizes = asks("src/app/(app)/prizes/page.tsx");
     // The pots are shown only when the round can settle one …
-    expect(prizes, "the skins pot is no longer gated").toMatch(
-      /perPlayerPotRefusal\(week\.format\)\s*\?/,
+    // (asked once, so every part of the screen reads one answer) …
+    expect(prizes, "the answer is no longer resolved once").toMatch(
+      /const noCardPots = week \? perPlayerPotRefusal\(week\) : null/,
     );
+    // … so a pot nobody has staked is not offered …
+    expect(prizes, "the skins pot is no longer gated").toMatch(/\.filter\(\(g\) => !noCardPots \|\|/);
     // … and the side bets are hidden on the rounds that cannot.
-    expect(prizes, "the side bets are no longer gated").toMatch(
-      /!perPlayerPotRefusal\(week\.format\)/,
-    );
+    expect(prizes, "the side bets are no longer gated").toMatch(/week && !sharedBallRound\(week\.format\)/);
+    expect(prizes, "the pots the cards cannot settle are offered again").toMatch(/noCardPots=\{noCardPots !== null\}/);
   });
 
   it("closes every door on the group-games screen, not just the one", () => {
@@ -142,7 +160,7 @@ describe("the screens and writes that offer a per-player pot", () => {
      */
     const src = asks("src/components/money/GroupGames.tsx");
     expect(src, "the answer is no longer resolved once").toMatch(
-      /const noPerPlayerPot = week \? perPlayerPotRefusal\(week\.format\) : null/,
+      /const noPerPlayerPot = week \? perPlayerPotRefusal\(week\) : null/,
     );
     expect(src, "the side-bet control is no longer gated").toMatch(/week && !noPerPlayerPot/);
     expect(src, "the tee-sheet promise is no longer gated").toMatch(/!casual && !noPerPlayerPot/);

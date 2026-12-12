@@ -18,8 +18,14 @@ import { HoleByHoleCard } from "@/components/HoleByHoleCard";
 import { HoleResultCard } from "@/components/HoleResultCard";
 import { distinctLabels, initials } from "@/lib/format";
 import { MATCH_ENTRY_MODES, entryModesFor, type MatchEntryMode } from "@/lib/domain/match-entry";
-import { marginRefusal, marginToHoles } from "@/lib/domain/match";
-import { MAX_STARTING_CARDS } from "@/lib/domain/pending-card";
+import { marginRefusal, marginToHoles, storedMatchStart } from "@/lib/domain/match";
+import { NO_NINES, RESULT_ONLY_NO_CARD, cardToTapFrom, ninesRefusal, savedWithNinesWords, type ResultOnly } from "@/lib/domain/result-only";
+import { NassauNinesField } from "./NassauNinesField";
+import { MAX_STARTING_CARDS, noSignal, NO_SIGNAL_WORDS, recoveredMatchCard } from "@/lib/domain/pending-card";
+import { takeInStored } from "@/lib/domain/card-write";
+import { notAtTheClub, notPutBackWords, notSavedWords, putBack, type KeptCell } from "@/lib/domain/kept-typing";
+import { useKeptTyping } from "./useKeptTyping";
+import { NotSavedYet } from "./NotSavedYet";
 import { ScoreCell } from "@/components/ScorecardTable";
 import { declaredInput, inputOverrideApplies, resolveScoreInput } from "@/lib/formats";
 import {
@@ -166,6 +172,12 @@ export interface EntryMatch {
   /** What the match is called on this screen: "Flight 1 · Round 5", or "Match 3" in a team cup. */
   label: string;
   holes: HoleResult[];
+  /** The position on the card its group went off (`MatchStart.wentOff`); the first tee when absent. */
+  startHole?: number;
+  /** The match came in as a Final result, with the nines given (QS2); absent for a card. */
+  resultOnly?: ResultOnly | null;
+  /** The Final result form asks who won each nine: a Nassau reads this eighteen-hole match. */
+  asksNines?: boolean;
   status: string;
   aStrokes: (number | null)[];
   bStrokes: (number | null)[];
@@ -269,9 +281,9 @@ export function reviewedStatus(stored: string, reviews: boolean): string {
   return "confirmed";
 }
 
-function statusOf(holes: HoleResult[], confirmStatus: string): { tag: string; tagClass: string } {
+function statusOf(holes: HoleResult[], wentOff: number, confirmStatus: string): { tag: string; tagClass: string } {
   const key = matchStatusKey({
-    complete: matchIsOver(holes),
+    complete: matchIsOver(holes, storedMatchStart(holes, wentOff)),
     started: holes.some((h) => h !== null),
     confirmStatus,
   });
@@ -430,6 +442,81 @@ export function ScoreEntryClient({
   const sideRead = useRef<Record<string, (number | null)[]>>({});
   /** One side-card save at a time, in the order tapped: each names the card the one before it left, so two taps on a hole cannot refuse each other. */
   const sideChain = useRef<Promise<unknown>>(Promise.resolve());
+  /** Both sides' strokes as of the last press, whether or not React has re-rendered: `latestHoles`, for the full scorecard. */
+  const latestSides = useRef({ A: aStrokesById, B: bStrokesById });
+  const showSide = (id: string, slot: "A" | "B", card: (number | null)[]) => {
+    latestSides.current = { ...latestSides.current, [slot]: { ...latestSides.current[slot], [id]: card } };
+    (slot === "A" ? setAStrokesById : setBStrokesById)((prev) => ({ ...prev, [id]: card }));
+  };
+  const sideOf = (m: EntryMatch, slot: "A" | "B") => latestSides.current[slot][m.id] ?? (slot === "A" ? m.aStrokes : m.bStrokes);
+  const readOfSide = (m: EntryMatch, slot: "A" | "B") => sideRead.current[`${m.id}:${slot}`] ?? (slot === "A" ? m.aStrokes : m.bStrokes);
+  const showHoles = (id: string, next: HoleResult[]) => {
+    latestHoles.current[id] = next;
+    setHolesById((prev) => ({ ...prev, [id]: next }));
+  };
+  /** The match as both sides' cards leave it, drawn at once; the server works out its own. */
+  const deriveFromSides = (m: EntryMatch) => {
+    const index = m.strokeIndex?.length ? m.strokeIndex : strokeIndexProp;
+    const size = m.holes.length || 18;
+    showHoles(
+      m.id,
+      deriveNetHoles(sideOf(m, "A"), sideOf(m, "B"), netMode ? m.aHandicap : 0, netMode ? m.bHandicap : 0, index.length ? index : new Array(size).fill(18)),
+    );
+  };
+
+  /**
+   * WHAT IS TYPED AND NOT SAVED STAYS ON THIS DEVICE (`useKeptTyping`), and is back on the screen after a reload: each
+   * side's card, and a match kept hole by hole once a hole is tapped here. Nothing is sent by itself. A match the club has
+   * finished with, or scored differently since, is not put back over: what was tapped is said instead.
+   */
+  const tapped = useRef(new Set<string>());
+  const [notPutBack, setNotPutBack] = useState("");
+  const { notSaved, kept } = useKeptTyping<KeptCell>({
+    stageId: "match",
+    ids: matches.flatMap((m) => [`${m.id}:A`, `${m.id}:B`, `${m.id}:holes`]),
+    cards: matches.flatMap((m) => [
+      { id: `${m.id}:A`, now: aStrokesById[m.id] ?? m.aStrokes, read: readOfSide(m, "A") },
+      { id: `${m.id}:B`, now: bStrokesById[m.id] ?? m.bStrokes, read: readOfSide(m, "B") },
+      { id: `${m.id}:holes`, now: tapped.current.has(m.id) ? (holesById[m.id] ?? m.holes) : [], read: tapped.current.has(m.id) ? (ackedHoles.current[m.id] ?? []) : [] },
+    ]),
+    found: (copies) => {
+      const said: string[] = [];
+      for (const copy of copies) {
+        const at = copy.id.lastIndexOf(":");
+        const m = matches.find((x) => x.id === copy.id.slice(0, at));
+        const part = copy.id.slice(at + 1);
+        if (!m) continue;
+        const from = m.pars?.length ? m.firstHole ?? 1 : firstHoleProp;
+        const settled = !!m.forfeitedBy || m.status === "confirmed" || m.status === "auto-confirmed";
+        const finished = "The result is final, so the club’s card is shown.";
+        if (part === "holes") {
+          const fate = recoveredMatchCard(copy.kept.cells as string[], m.holes, m.holes.length, copy.kept.read as string[]);
+          if (fate === "drop") continue;
+          if (settled || fate === "conflict") {
+            const won = copy.kept.cells.map((c) => (c === "A" ? m.aName : c === "B" ? m.bName : c === "H" ? "halved" : null));
+            const holes = notAtTheClub(copy.kept.cells, m.holes).filter((i) => won[i] !== null);
+            said.push(notPutBackWords(`${m.aName} v ${m.bName}`, holes, won, from, settled ? finished : "The match was changed elsewhere since, so the club’s card is shown. Tap again anything that is missing."));
+            continue;
+          }
+          tapped.current.add(m.id);
+          showHoles(m.id, Array.from({ length: m.holes.length }, (_, i) => (copy.kept.cells[i] ?? null) as HoleResult));
+          continue;
+        }
+        const slot = part === "A" ? "A" : "B";
+        const size = m.holes.length || 18;
+        const back = putBack(copy.kept, slot === "A" ? m.aStrokes : m.bStrokes, size);
+        if (!back) continue;
+        if (settled) {
+          said.push(notPutBackWords(slot === "A" ? m.aName : m.bName, back.holes, back.cells, from, finished));
+          continue;
+        }
+        sideRead.current[copy.id] = back.read as (number | null)[];
+        showSide(m.id, slot, back.cells as (number | null)[]);
+        deriveFromSides(m);
+      }
+      if (said.length > 0) setNotPutBack(said.join(" "));
+    },
+  });
   const [selectedId, setSelectedId] = useState<string>(matches[0]?.id ?? "");
   const [filter, setFilter] = useState<MatchFilter>(EMPTY_FILTER);
   const [showAll, setShowAll] = useState(false);
@@ -514,7 +601,7 @@ export function ScoreEntryClient({
         return {
           ...m,
           status: matchStatusKey({
-            complete: matchIsOver(holes),
+            complete: matchIsOver(holes, storedMatchStart(holes, m.startHole ?? 1)),
             started: holes.some((h) => h !== null),
             confirmStatus: reviewedStatus(statusById[m.id] ?? m.status, reviews),
           }),
@@ -565,6 +652,11 @@ export function ScoreEntryClient({
   const activeMode = availableModes.find((m) => m.key === effectiveMode) ?? availableModes[0];
   const [winner, setWinner] = useState<Winner>("A");
   const [margin, setMargin] = useState("");
+  const [ninesFor, setNinesFor] = useState<{ id: string; value: ResultOnly }>({ id: "", value: NO_NINES });
+  // Whether each match is, as of this screen's own saves, a Final result with no
+  // card (QS2): set by "Apply result", cleared by a tapped hole or Clear. Absent
+  // reads the match as the server sent it (`EntryMatch.resultOnly`).
+  const [resultOnlyById, setResultOnlyById] = useState<Record<string, boolean>>({});
   const [listening, setListening] = useState<string | null>(null);
   /**
    * What the mic last heard. EMPTY until it has heard something; the idle
@@ -672,10 +764,11 @@ export function ScoreEntryClient({
         } else {
           onOutcome?.("ok");
         }
-      } catch {
+      } catch (err) {
         // Deliberately sticky: the entered value is still on screen and is
         // *not* stored, and clearing that warning on a timer would hide it.
         failedInBatch.current = true;
+        if (noSignal(err)) setSaveNote(`That score is ${NO_SIGNAL_WORDS}`);
         onOutcome?.("unknown");
       } finally {
         outstanding.current -= 1;
@@ -739,7 +832,17 @@ export function ScoreEntryClient({
   // render, so `resolveMatch` re-ran on every render of a screen that is used
   // hole by hole on a phone — the standing lint warning, and it was right.
   const holes = active ? holesById[active.id] ?? active.holes : NO_HOLES;
-  const resolution = useMemo(() => resolveMatch(holes), [holes]);
+  // Read from the hole its group went off (the tee sheet), as every board reads it.
+  const wentOff = active?.startHole ?? 1;
+  const resolution = useMemo(() => resolveMatch(holes, storedMatchStart(holes, wentOff)), [holes, wentOff]);
+  /**
+   * A FINAL RESULT HAS NO HOLE CARD (QS2; the Golf Pro, 9 Dec 2026). The result
+   * above still reads from the stored card ("Final", "zz-Ann won 2 UP"); the
+   * grid a scorer reads and taps from is blank, so a partial correction can
+   * never turn the invented holes into a real card (`cardToTapFrom`).
+   */
+  const phonedIn = !!active && (resultOnlyById[active.id] ?? !!active.resultOnly);
+  const cardHoles = useMemo(() => cardToTapFrom(holes, phonedIn), [holes, phonedIn]);
   const activeStatus = active ? statusById[active.id] ?? active.status : "pending";
   const totalHoles = holes.length || 18;
   const isEighteen = totalHoles > 9;
@@ -785,8 +888,9 @@ export function ScoreEntryClient({
   const bStrokes = bStrokesById[active.id] ?? active.bStrokes;
 
   const writeHoles = (id: string, next: HoleResult[]) => {
-    latestHoles.current[id] = next;
-    setHolesById((prev) => ({ ...prev, [id]: next }));
+    // Tapped here, so it is kept on the device until the club has it.
+    tapped.current.add(id);
+    showHoles(id, next);
   };
 
   /** What a save's answer says about what the server holds — see `ackedHoles`. */
@@ -960,12 +1064,24 @@ export function ScoreEntryClient({
   };
 
   const setHole = (index: number, value: "A" | "B" | "H") => {
-    const next = [...(latestHoles.current[active.id] ?? holes)];
+    // A Final result's card is not holes anybody played: the first tap starts a
+    // real card from blank, never from the result written out (QS2).
+    const next = [...(phonedIn ? cardHoles : latestHoles.current[active.id] ?? holes)];
     next[index] = next[index] === value ? null : value;
+    if (phonedIn) setResultOnlyById((prev) => ({ ...prev, [active.id]: false }));
     persist(active.id, next);
   };
 
   const resultRefusal = marginRefusal(winner, margin, holes.length || 18);
+  /**
+   * THE NASSAU'S NINES, where one reads this match (QS2): asked beside the
+   * result, never insisted on, never of a halve. Kept per match, so moving to
+   * the next match does not carry one match's nines onto another; a match that
+   * came in with its nines given opens on them ("Add the nines").
+   */
+  const asksNines = !!active.asksNines && winner !== "H";
+  const nines: ResultOnly = ninesFor.id === active.id ? ninesFor.value : active.resultOnly ?? NO_NINES;
+  const ninesProblem = asksNines ? ninesRefusal(winner, nines, { a: active.aName, b: active.bName }) : null;
 
   const doApplyResult = () => {
     if (resultRefusal) return;
@@ -977,7 +1093,17 @@ export function ScoreEntryClient({
     const card = marginToHoles(winner, margin, total);
     const seq = ++saveSeq.current;
     writeHoles(id, card);
-    save(() => applyMatchResult(id, winner, margin), (outcome) => settle(id, seq, card, outcome));
+    // A result, not a card: the grid goes blank with it (QS2), and comes back
+    // as it was if the server refuses the result.
+    const wasResultOnly = phonedIn;
+    setResultOnlyById((prev) => ({ ...prev, [id]: true }));
+    const sent = asksNines ? nines : null;
+    save(() => applyMatchResult(id, winner, margin, sent), (outcome) => {
+      settle(id, seq, card, outcome);
+      if (outcome === "refused") setResultOnlyById((prev) => ({ ...prev, [id]: wasResultOnly }));
+      // What the Nassau now holds, in its own line's words (QS2).
+      if (sent && outcome === "ok") setSaveNote(savedWithNinesWords(sent));
+    });
   };
 
   const doClear = () => {
@@ -1002,6 +1128,12 @@ export function ScoreEntryClient({
         }
         settle(id, seq, empty, "ok");
         writeHoles(id, empty);
+        setResultOnlyById((prev) => ({ ...prev, [id]: false }));
+        // Its two stroke cards went with it: kept here, the next stroke would send the old card back.
+        const noStrokes = empty.map(() => null);
+        setAStrokesById((prev) => ({ ...prev, [id]: noStrokes }));
+        setBStrokesById((prev) => ({ ...prev, [id]: noStrokes }));
+        sideRead.current[`${id}:A`] = sideRead.current[`${id}:B`] = noStrokes;
         setStatus(id, "pending");
         setSaveState("saved");
       } catch {
@@ -1042,30 +1174,33 @@ export function ScoreEntryClient({
         {saveState === "failed" && (
           <>
             <Icon name="warning-circle" />{" "}
-            {saveNote || "Not saved — check your connection and re-enter."}
+            {saveNote || "Not saved. Check your connection."}
           </>
         )}
       </div>
     );
 
-  const applyStrokes = (slot: "A" | "B", next: (number | null)[]) => {
-    const nextA = slot === "A" ? next : aStrokes;
-    const nextB = slot === "B" ? next : bStrokes;
-    setAStrokesById((prev) => ({ ...prev, [active.id]: nextA }));
-    setBStrokesById((prev) => ({ ...prev, [active.id]: nextB }));
-    const derived = deriveNetHoles(nextA, nextB, effAHandicap, effBHandicap, strokeIndex.length ? strokeIndex : new Array(totalHoles).fill(18));
-    writeHoles(active.id, derived);
-    setStatusById((prev) => ({ ...prev, [active.id]: "pending" }));
-    const key = `${active.id}:${slot}`;
-    const initial = slot === "A" ? active.aStrokes : active.bStrokes;
+  /** One side's card to the club. */
+  const saveSide = (m: EntryMatch, slot: "A" | "B") => {
+    // The match is worked out from the two cards now, not from what was tapped.
+    tapped.current.delete(m.id);
+    deriveFromSides(m);
+    const key = `${m.id}:${slot}`;
     const run = async () => {
-      const res = await saveMatchScorecard(active.id, slot, next, sideRead.current[key] ?? initial);
+      // The card and what it has read, both as of now: a save refused a moment ago moved the two together, and a card
+      // captured at the press would put the refused score over the club's.
+      const next = sideOf(m, slot);
+      const read = readOfSide(m, slot);
+      const res = await saveMatchScorecard(m.id, slot, next, read);
       if (res.ok) {
         sideRead.current[key] = next;
       } else {
-        // Refused in words (the note says which hole and what is there now); the card shows what is stored.
+        // Refused in words (the note says which hole, what is there now and what was typed); that hole shows what is
+        // stored, and a hole only typed here stays typed: it is not saved yet, and the card says so.
+        const taken = takeInStored({ shown: sideOf(m, slot), base: read, stored: res.theirs });
         sideRead.current[key] = res.theirs;
-        (slot === "A" ? setAStrokesById : setBStrokesById)((prev) => ({ ...prev, [active.id]: res.theirs }));
+        showSide(m.id, slot, taken.card);
+        deriveFromSides(m);
       }
       return res;
     };
@@ -1073,6 +1208,11 @@ export function ScoreEntryClient({
     const turn = sideChain.current.then(run, run);
     sideChain.current = turn.catch(() => undefined);
     save(() => turn);
+  };
+  const applyStrokes = (slot: "A" | "B", next: (number | null)[]) => {
+    showSide(active.id, slot, next);
+    setStatusById((prev) => ({ ...prev, [active.id]: "pending" }));
+    saveSide(active, slot);
   };
 
   /**
@@ -1085,11 +1225,32 @@ export function ScoreEntryClient({
    * the right player's row and re-deriving the match from it.
    */
   const applyStroke = (slot: "A" | "B", i: number, value: number | null) => {
-    const strokes = slot === "A" ? aStrokes : bStrokes;
-    const next = [...strokes];
+    const next = [...sideOf(active, slot)];
     next[i] = value;
     applyStrokes(slot, next);
   };
+
+  /** Everything typed here that the club does not have, sent again: by a person's press, never by itself. */
+  const saveWaiting = () => {
+    for (const { id } of notSaved) {
+      const at = id.lastIndexOf(":");
+      const m = matches.find((x) => x.id === id.slice(0, at));
+      const part = id.slice(at + 1);
+      if (!m) continue;
+      if (part === "holes") persist(m.id, latestHoles.current[m.id] ?? m.holes);
+      else saveSide(m, part === "A" ? "A" : "B");
+    }
+  };
+  const waitingWords = notSavedWords(
+    notSaved.map(({ id, holes: n }) => {
+      const at = id.lastIndexOf(":");
+      const m = matches.find((x) => x.id === id.slice(0, at));
+      const part = id.slice(at + 1);
+      return { name: !m ? "A match" : part === "A" ? m.aName : part === "B" ? m.bName : `${m.aName} v ${m.bName}`, holes: n };
+    }),
+    kept,
+    "",
+  );
 
   const startListen = (
     key: string,
@@ -1135,8 +1296,8 @@ export function ScoreEntryClient({
       setListenHint(parsed.length ? `Heard: “${transcript}” — filled ${parsed.length} hole${parsed.length === 1 ? "" : "s"}.` : `Heard: “${transcript}” — didn’t catch any scores.`);
     });
 
-  const holesWonA = holes.filter((h) => h === "A").length;
-  const holesWonB = holes.filter((h) => h === "B").length;
+  const holesWonA = cardHoles.filter((h) => h === "A").length;
+  const holesWonB = cardHoles.filter((h) => h === "B").length;
 
   /**
    * WITH HOW MANY TO PLAY, which is the half of the sentence that was missing.
@@ -1186,7 +1347,7 @@ export function ScoreEntryClient({
       <button
         type="button"
         className="is-a"
-        aria-pressed={holes[i] === "A"}
+        aria-pressed={cardHoles[i] === "A"}
         aria-label={`Hole ${holeNumber(i, firstHole)} to ${active.aName}`}
         onClick={() => setHole(i, "A")}
       >
@@ -1195,7 +1356,7 @@ export function ScoreEntryClient({
       <button
         type="button"
         className="is-h"
-        aria-pressed={holes[i] === "H"}
+        aria-pressed={cardHoles[i] === "H"}
         aria-label={`Hole ${holeNumber(i, firstHole)} halved`}
         onClick={() => setHole(i, "H")}
       >
@@ -1204,7 +1365,7 @@ export function ScoreEntryClient({
       <button
         type="button"
         className="is-b"
-        aria-pressed={holes[i] === "B"}
+        aria-pressed={cardHoles[i] === "B"}
         aria-label={`Hole ${holeNumber(i, firstHole)} to ${active.bName}`}
         onClick={() => setHole(i, "B")}
       >
@@ -1326,7 +1487,7 @@ export function ScoreEntryClient({
           )}
 
           {visible.rows.map((m) => {
-            const st = statusOf(holesById[m.id] ?? m.holes, reviewedStatus(statusById[m.id] ?? m.status, reviews));
+            const st = statusOf(holesById[m.id] ?? m.holes, m.startHole ?? 1, reviewedStatus(statusById[m.id] ?? m.status, reviews));
             const selected = m.id === selectedId;
             return (
               <button
@@ -1472,6 +1633,11 @@ export function ScoreEntryClient({
               {/* Sits under the score the eye is already on — for a press on
                   the card. See `noteAt` for the presses at its foot. */}
               {noteAt === "card" && statusLine}
+              <NotSavedYet words={saveState === "saving" ? "" : waitingWords} notes={notPutBack}>
+                <button type="button" className="btn btn-secondary touch-target" onClick={saveWaiting}>
+                  Save them now
+                </button>
+              </NotSavedYet>
             </div>
           </div>
 
@@ -1672,12 +1838,20 @@ export function ScoreEntryClient({
             )}
           </div>
 
+          {/* A Final result is not a card: said, and the grid below is blank,
+              as the player's card is (QS2). */}
+          {effectiveMode === "holes" && phonedIn && (
+            <p role="status" style={{ margin: "8px 0 0", fontSize: 14, fontWeight: 600 }}>
+              {RESULT_ONLY_NO_CARD} Tap who won each hole to enter the card instead.
+            </p>
+          )}
+
           {/* A casual match's hole results, one hole at a time — the shape every
               other casual card opens on. The grid below is "See the full card". */}
           {effectiveMode === "holes" && casual && cardView === "hole" && (
             <div style={{ margin: "0 0 4px" }}>
               <HoleResultCard
-                holes={Array.from({ length: totalHoles }, (_, i) => holes[i] ?? null)}
+                holes={Array.from({ length: totalHoles }, (_, i) => cardHoles[i] ?? null)}
                 aName={active.aName}
                 bName={active.bName}
                 aLabel={aLabel}
@@ -1728,9 +1902,9 @@ export function ScoreEntryClient({
 
                             The same two colours as the buttons, so the
                             association is learned once. */}
-                        {front.map((i) => (<th key={i} style={wonStyle(holes[i])}>{holeNumber(i, firstHole)}</th>))}
+                        {front.map((i) => (<th key={i} style={wonStyle(cardHoles[i])}>{holeNumber(i, firstHole)}</th>))}
                         {isEighteen && <th className="sc-tot">Out</th>}
-                        {back.map((i) => (<th key={i} style={wonStyle(holes[i])}>{holeNumber(i, firstHole)}</th>))}
+                        {back.map((i) => (<th key={i} style={wonStyle(cardHoles[i])}>{holeNumber(i, firstHole)}</th>))}
                         {isEighteen && <th className="sc-tot">In</th>}
                       </tr>
                     </thead>
@@ -1829,7 +2003,16 @@ export function ScoreEntryClient({
                   {resultRefusal}
                 </p>
               )}
-              <button type="button" className="btn btn-primary btn-block" disabled={!!resultRefusal} onClick={doApplyResult}>
+              {asksNines && (
+                <NassauNinesField
+                  aLabel={active.aName}
+                  bLabel={active.bName}
+                  value={nines}
+                  onChange={(value) => setNinesFor({ id: active.id, value })}
+                  problem={ninesProblem}
+                />
+              )}
+              <button type="button" className="btn btn-primary btn-block" disabled={!!resultRefusal || !!ninesProblem} onClick={doApplyResult}>
                 <Icon name="check" /> Apply result
               </button>
             </div>
@@ -1897,9 +2080,9 @@ export function ScoreEntryClient({
                       {/* Tinted by who won it — the same wash as the
                           hole-results card, so one card can be read across
                           rather than one hole at a time. */}
-                      {front.map((i) => (<th key={i} style={wonStyle(holes[i])}>{holeNumber(i, firstHole)}</th>))}
+                      {front.map((i) => (<th key={i} style={wonStyle(cardHoles[i])}>{holeNumber(i, firstHole)}</th>))}
                       {isEighteen && <th className="sc-tot">Out</th>}
-                      {back.map((i) => (<th key={i} style={wonStyle(holes[i])}>{holeNumber(i, firstHole)}</th>))}
+                      {back.map((i) => (<th key={i} style={wonStyle(cardHoles[i])}>{holeNumber(i, firstHole)}</th>))}
                       {isEighteen && <th className="sc-tot">In</th>}
                       {/* The player rows have always emitted a gross total.
                           The header never declared it, so every column in the
@@ -2039,11 +2222,11 @@ export function ScoreEntryClient({
                     <tr>
                       <td>Net result</td>
                       {front.map((i) => (
-                        <td key={i}>{holeMark(holes[i], aInitials, bInitials)}</td>
+                        <td key={i}>{holeMark(cardHoles[i], aInitials, bInitials)}</td>
                       ))}
                       {isEighteen && <td className="sc-tot" />}
                       {back.map((i) => (
-                        <td key={i}>{holeMark(holes[i], aInitials, bInitials)}</td>
+                        <td key={i}>{holeMark(cardHoles[i], aInitials, bInitials)}</td>
                       ))}
                       {isEighteen && <td className="sc-tot" />}
                       <td className="sc-tot" />

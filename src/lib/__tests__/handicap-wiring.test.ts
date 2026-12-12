@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readSource } from "./source";
 import { teeRatingFor } from "../services/handicaps";
 import { courseHandicap } from "../domain/handicap";
+import { teeCheck } from "../domain/venue";
 
 const read = (p: string) => readSource(p);
 
@@ -66,18 +67,27 @@ describe("nine-hole rounds don't halve twice", () => {
 describe("tee validation guards the whole field's strokes", () => {
   const src = read("src/app/actions/courses.ts");
 
+  // Since S5 the actions keep no validator of their own: every door asks `teeCheck` (domain/venue.ts), so the
+  // guarantees are asked of IT, by behaviour. Against real rows: `one-tee-rule-at-every-door.audit.test.ts`.
+  const refusals = (courseRating: number, slopeRating: number) => teeCheck({ name: "Blue", courseRating, slopeRating, par: 72 }).refusals;
+
+  it("asks the one tee rule, and keeps no private range", () => {
+    expect(src).toMatch(/teeProblems\(/);
+    expect(src).not.toMatch(/function teeProblem\(|MIN_SLOPE/);
+  });
+
   it("bounds the slope to the published range", () => {
-    expect(src).toMatch(/MIN_SLOPE.*MAX_SLOPE|slopeRating < MIN_SLOPE/);
+    expect([54, 55, 155, 156].map((s) => refusals(70, s).length)).toEqual([1, 0, 0, 1]);
   });
 
   it("refuses a course rating with no slope", () => {
     // The rating term alone is small and misleading; the slope term is the one
     // that actually scales for difficulty.
-    expect(src).toMatch(/Course Rating without a Slope Rating/);
+    expect(refusals(70, 0)).toEqual(["A Course Rating without a Slope Rating can't be used. Enter both, or neither."]);
   });
 
   it("treats zero as unrated rather than as a slope of zero", () => {
-    expect(src).toMatch(/input\.slopeRating !== 0/);
+    expect(refusals(0, 0)).toEqual([]);
     expect(courseHandicap(14.2, { slopeRating: 0 })).toBe(14);
   });
 
@@ -203,10 +213,14 @@ describe("every engine receives a Course Handicap, not an Index", () => {
     );
     // A shared ball: each member's EXACT figure, and whether they left the
     // field, through the one function that prices a side (2026-11-04: this
-    // handed every member to `sidePlayingHandicap`, withdrawn or not).
+    // handed every member to `sidePlayingHandicap`, withdrawn or not). Since
+    // FA1b (2026-12-08) the members reach it through `matchSideBalls`, the one
+    // builder of a side's balls, which the league table uses too.
     expect(recompute).toMatch(
-      /sideHandicapFromPartners\(\s*members\.map\(\(m\) => \(\{ exact: playsOffExact\(m\.player\), withdrawn: hasLeftTheField\(m\.player\.status\) \}\)\)/,
+      /members\.map\(\(m\) => \(\{\s*playerId: m\.playerId,\s*exact: playsOffExact\(m\.player\),\s*withdrawn: hasLeftTheField\(m\.player\.status\),?\s*\}\)\)/,
     );
+    expect(recompute).toMatch(/return matchSideBalls\(/);
+    expect(read("src/lib/services/match-side-balls.ts")).toMatch(/sideHandicapFromPartners\(partners, round\)/);
     /**
      * THE GUARANTEE, NOT THE SHAPE. This pinned `courseHandicap:
      * playsOff(m.player)` — the field of a `TeamMemberCard`, because the match
@@ -222,7 +236,9 @@ describe("every engine receives a Course Handicap, not an Index", () => {
     // Since 2026-10-14 through `playingHandicapInRound`, the one place a round
     // is priced (`a-round-is-priced-one-way.test.ts`), handed this round's row
     // and the same converted figures `playsOffExact` reads.
-    expect(recompute).toMatch(/playingHandicap: playingHandicapInRound\(teamPricing, teamRound\.get\(m\.player\.id\), \{/);
+    // Since FA1b the price is `matchSideBalls`'s `playsOff`, which sets each ball's `playingHandicap`.
+    expect(recompute).toMatch(/return playingHandicapInRound\(teamPricing, teamRound\.get\(m\.player\.id\), \{/);
+    expect(read("src/lib/services/match-side-balls.ts")).toMatch(/playingHandicap: playsOff\(p\.playerId\)/);
     expect(recompute).toMatch(/exact: teamHcp\.exact\(m\.player\.id\) \?\? m\.player\.handicap,/);
     expect(recompute).not.toMatch(/courseHandicap: m\.player\.handicap/);
     expect(recompute).not.toMatch(/playingHandicap: m\.player\.handicap/);

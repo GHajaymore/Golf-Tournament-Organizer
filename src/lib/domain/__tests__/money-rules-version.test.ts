@@ -26,7 +26,7 @@ import { moneyRulesVersion, moneyRulesFingerprint } from "@/lib/domain/money-rul
  * `moneyRulesVersion() === moneyRulesVersion()` passes forever and protects
  * nothing.
  */
-const RECORDED = "mq0fwl1";
+const RECORDED = "mrxprh6";
 
 const HISTORY: Array<{ version: string; note: string }> = [
   // { version: "m…", note: "2026-09-01 — remainder went to the largest share, not the first" },
@@ -46,6 +46,19 @@ const HISTORY: Array<{ version: string; note: string }> = [
       "skins game of three, skins 1/1/7, paid 167/166/1167 where ties-by-order gives 167/167/1166. " +
       "Remainders are whole numbers now ((total x w) mod sum). The fingerprint adds that split, which " +
       "no earlier generation reached; every other figure in it is unchanged.",
+  },
+  {
+    version: "mq0fwl1",
+    note:
+      "2026-12-12 — a bet on a match reads the holes in the order the group played them (Rule 3.2a(3)): off the 10th, " +
+      "5&4 on the 5th green pays there. It paid nothing until 6 to 9 were walked in. The fingerprint adds that match; " +
+      "every other figure in it is unchanged.",
+  },
+  {
+    version: "m1troofj",
+    note:
+      "2026-12-12 — a conceded match pays (Rule 3.2b(1)): the match to the other side, and every leg of a Nassau not yet " +
+      "decided. It paid nothing before. The fingerprint adds that match; every other figure in it is unchanged.",
   },
 ];
 

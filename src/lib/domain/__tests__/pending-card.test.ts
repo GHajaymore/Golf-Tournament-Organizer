@@ -278,30 +278,34 @@ describe("a tap card left on the phone, met again when the card is drawn (recove
   const n = null;
 
   it("is forgotten when the server already holds every hole of it — its save landed and the answer was lost", () => {
-    expect(recoveredMatchCard(["A", n, n], ["A", n, n], 3)).toBe("drop");
+    expect(recoveredMatchCard(["A", n, n], ["A", n, n], 3, [])).toBe("drop");
   });
 
   it("is forgotten when the server has moved on and holds all of it and more — the committee's 5&4 over the phone's hole 1", () => {
-    expect(recoveredMatchCard(["A", n, n, n, n], ["A", "A", "A", "A", "A"], 5)).toBe("drop");
+    expect(recoveredMatchCard(["A", n, n, n, n], ["A", "A", "A", "A", "A"], 5, [])).toBe("drop");
   });
 
   it("is sent when it only adds holes the server has not got — holes kept with no signal", () => {
-    expect(recoveredMatchCard(["A", "B", "H"], [n, n, n], 3)).toBe("send");
-    expect(recoveredMatchCard(["A", "B", "H"], ["A", n, n], 3)).toBe("send");
+    expect(recoveredMatchCard(["A", "B", "H"], [n, n, n], 3, [])).toBe("send");
+    expect(recoveredMatchCard(["A", "B", "H"], ["A", n, n], 3, [])).toBe("send");
   });
 
   it("is a conflict when it adds holes AND would change one the server has", () => {
-    expect(recoveredMatchCard(["A", "A", n], ["B", n, n], 3)).toBe("conflict");
-    expect(recoveredMatchCard(["A", "A", n], [n, n, "H"], 3)).toBe("conflict");
+    expect(recoveredMatchCard(["A", "A", n], ["B", n, n], 3, [])).toBe("conflict");
+    expect(recoveredMatchCard(["A", "A", n], [n, n, "H"], 3, [])).toBe("conflict");
   });
 
+  it("a result the committee cleared is not tapped back in from a copy that had seen it there", () => {
+    expect(recoveredMatchCard(["A", "B", n], [n, n, n], 3, ["A", n, n])).toBe("conflict");
+    expect(recoveredMatchCard(["A", "B", n], ["A", n, n], 3, ["A", n, n]), "CONTROL: nothing cleared").toBe("send");
+  });
   it("a hole cleared on the phone and never sent is the server's: the copy is forgotten", () => {
-    expect(recoveredMatchCard([n, n, n], ["A", n, n], 3)).toBe("drop");
+    expect(recoveredMatchCard([n, n, n], ["A", n, n], 3, [])).toBe("drop");
   });
 
   it("reads the round's holes only, and a short copy as blanks", () => {
-    expect(recoveredMatchCard(["A"], ["A", n, n], 3)).toBe("drop");
-    expect(recoveredMatchCard(["A", n, n, "B"], ["A", n, n], 3)).toBe("drop");
+    expect(recoveredMatchCard(["A"], ["A", n, n], 3, [])).toBe("drop");
+    expect(recoveredMatchCard(["A", n, n, "B"], ["A", n, n], 3, [])).toBe("drop");
   });
 });
 
@@ -616,7 +620,7 @@ describe("whether a card may be sent now", () => {
     const card = readSource("src", "components", "PlayerCard.tsx");
     const at = card.indexOf("await card.landed();");
     expect(at, "signing does not wait for a save that is out").toBeGreaterThan(0);
-    expect(card.indexOf("const res = await saveScorecard(stageId, playerId, sent, revision.current);", at), "the wait is not before the save it protects").toBeGreaterThan(at);
+    expect(card.indexOf("const res = await saveMine(sent);", at), "the wait is not before the save it protects").toBeGreaterThan(at);
   });
 });
 
@@ -783,7 +787,7 @@ describe("the marks on every card come from the queue that sends it", () => {
     // What it holds to send is set where the device copy is written, before any request.
     const push = hook.slice(hook.indexOf("const push = useCallback"));
     expect(push.indexOf("setOnPhone(next)")).toBeGreaterThan(push.indexOf("localStorage.setItem"));
-    expect(push.indexOf("setOnPhone(next)")).toBeLessThan(push.indexOf("setTimeout(attempt"));
+    expect(push.indexOf("setOnPhone(next)")).toBeLessThan(push.indexOf("setTimeout(() => void latestAttempt.current()"));
     // A read-back that disagrees with what was sent is not a landing.
     expect(hook).toContain("!sameCells(cellsOf.current(holds), cellsOf.current(sent))");
   });

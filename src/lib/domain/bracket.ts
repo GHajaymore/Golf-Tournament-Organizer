@@ -3,6 +3,9 @@
 
 import type { BracketKind, Player } from "./types";
 import type { RankedPlayer } from "./standings";
+import { isLaunched } from "./lifecycle-state";
+import { completedBefore, KNOCKOUT_PLACES_FROM_THE_DRAW_FROM } from "./rule-dates";
+import { isKnockoutRound, isPlayingRound } from "../stage-types";
 
 /** Standard 8-seed pairing order from the handoff: seed 1 plays 8, etc. */
 export const SEED_ORDER_8 = [1, 8, 4, 5, 3, 6, 2, 7];
@@ -19,6 +22,27 @@ export interface BracketSlot {
    * word beside a name, never a box") without reading the word "Bye".
    */
   bye?: true;
+  /**
+   * A place in a plate that somebody WILL stand in: the loser of a first-round
+   * tie of the main draw not played yet. The name says whose ("Loser of A v B").
+   * Not a bye, and not an undrawn bracket's empty slot.
+   */
+  waiting?: true;
+}
+
+/**
+ * A SEAT IN A DRAW WHOSE PLAYER IS NOT KNOWN YET (12 Dec 2026). Only a plate has
+ * them: its field is the losers of the main draw's first round, and each of its
+ * places belongs to one of those ties from the moment the main draw is made.
+ */
+export interface WaitingSeat {
+  /** "Loser of A v B". */
+  waitingOn: string;
+}
+export type DrawSeat = Player | WaitingSeat;
+
+function isWaiting(seat: DrawSeat): seat is WaitingSeat {
+  return "waitingOn" in seat;
 }
 
 export interface BracketMatch {
@@ -41,6 +65,11 @@ export interface BracketView {
   kind: BracketKind;
   rounds: BracketRound[];
   champion: BracketSlot | null;
+  /**
+   * The Final has a winner and he was disqualified: `champion` is null, and who
+   * has the title is the Committee's to say (`vacateTitle`). Absent otherwise.
+   */
+  titleVacant?: true;
   /**
    * The first round is a preliminary round (`hasPreliminaryRound`): its byes are
    * not marked, and its winners are "through the preliminary round". Set by
@@ -81,20 +110,30 @@ export function knockoutProgress(...views: BracketView[]): { decided: number; to
   for (const view of views) {
     // A draw nobody is in yet — qualifying still being played — has no ties,
     // not a set of later rounds waiting on an empty first one.
-    const drawn = (view.rounds[0]?.matches ?? []).some((m) => m.a.playerId || m.b.playerId);
+    const drawn = (view.rounds[0]?.matches ?? []).some((m) => taken(m.a) || taken(m.b));
     if (!drawn) continue;
     for (const [r, round] of view.rounds.entries()) {
       for (const m of round.matches) {
-        const seated = [m.a.playerId, m.b.playerId].filter(Boolean).length;
-        // Round one: only a tie with both players (a bye, or an empty slot of
-        // an undrawn bracket, is never played). Later rounds: every tie.
-        if (r === 0 && seated < 2) continue;
+        // Round one: only a tie with two places somebody stands in or will (a
+        // bye, or an empty slot of an undrawn bracket, is never played). A plate
+        // tie still waiting on a loser IS one to play. Later rounds: every tie.
+        if (r === 0 && !(taken(m.a) && taken(m.b))) continue;
         total += 1;
         if (m.winnerId) decided += 1;
       }
     }
   }
   return { decided, total };
+}
+
+/** A place somebody stands in, or will: a player, or a plate's waiting seat. */
+function taken(slot: BracketSlot): boolean {
+  return !!slot.playerId || !!slot.waiting;
+}
+
+/** Whether a draw's Final has a winner, whoever holds the title after it. */
+export function finalDecided(view: BracketView): boolean {
+  return !!view.rounds[view.rounds.length - 1]?.matches[0]?.winnerId;
 }
 
 /**
@@ -150,7 +189,7 @@ export function isBracketMode(v: string): v is BracketMode {
 
 export interface BracketDraw {
   main: Player[];
-  /** Empty in single mode, and in plate mode until the first round is played. */
+  /** Empty in single mode, and in plate mode until the first round is played (`plateField` draws its places). */
   second: Player[];
   /**
    * WHAT A CLUB CALLS THESE, WHICH IS NOT THE SAME IN EVERY MODE.
@@ -179,9 +218,8 @@ export interface BracketDraw {
  * Work out who plays in which bracket.
  *
  * `firstRoundLosers` only matters in plate mode, where the second bracket is
- * filled by results rather than by seeding. Passing none simply means the
- * first round hasn't been decided yet, and the plate is still empty — which is
- * the honest state to show rather than guessing at it.
+ * filled by results rather than by seeding; its draw is `plateField`'s, place by
+ * place. Passing none means the first round hasn't been decided yet.
  */
 export function drawBrackets(
   qualifiers: Player[],
@@ -227,23 +265,28 @@ export function splitBrackets(qualifiers: Player[]): {
 }
 
 /**
- * Who lost in the opening round of a bracket.
+ * THE PLATE'S FIELD: one place for each tie of the main draw's first round, in
+ * the order the draw lists them (12 Dec 2026).
  *
- * Reads the organizer's recorded winners rather than inferring anything: a
- * match with a winner has a loser, and a match still in progress has neither.
- * Byes are excluded — a player who advanced unopposed didn't lose to anybody.
+ * THE PLACE BELONGS TO THE TIE, NOT TO WHOEVER LOSES FIRST. The plate used to be
+ * seeded from the losers known SO FAR, so its draw was made again at every
+ * first-round result: with two of four ties in, their losers read as a plate of
+ * two, whose only tie was "the Final"; with the third in, one of them was drawn
+ * against somebody else. A tie two players had gone out to play was not a tie by
+ * the time they came in. Now the loser of the first tie has the plate's first
+ * place whenever he loses it, a place not decided yet says whose it is ("Loser
+ * of A v B"), and recording a result fills a place and moves nobody. With the
+ * whole first round in, it is the draw it always was.
+ *
+ * Reads the recorded winners rather than inferring anything. Nobody loses to a
+ * bye, so a bye sends nobody. [] while there is no main draw.
  */
-export function firstRoundLosers(view: BracketView, byId: Map<string, Player>): Player[] {
-  const round0 = view.rounds[0];
-  if (!round0) return [];
-  const out: Player[] = [];
-  for (const m of round0.matches) {
-    if (!m.winnerId) continue;
-    // A bye has only one side, so there is no loser to drop.
+export function plateField(main: BracketView, byId: ReadonlyMap<string, Player>): DrawSeat[] {
+  const out: DrawSeat[] = [];
+  for (const m of main.rounds[0]?.matches ?? []) {
     if (!m.a.playerId || !m.b.playerId) continue;
-    const loserId = m.winnerId === m.a.playerId ? m.b.playerId : m.a.playerId;
-    const p = byId.get(loserId);
-    if (p) out.push(p);
+    const loserId = m.winnerId ? (m.winnerId === m.a.playerId ? m.b.playerId : m.a.playerId) : null;
+    out.push((loserId && byId.get(loserId)) || { waitingOn: `Loser of ${m.a.name} v ${m.b.name}` });
   }
   return out;
 }
@@ -327,13 +370,16 @@ export function bracketFinishOrder(
    */
   thirdPlaceWinnerId?: string | null,
 ): Array<{ playerId: string; name: string; rank: number }> {
-  if (!view.champion?.playerId) return [];
+  // The Final's winner, not `champion`: a vacated title still leaves the order of everybody he beat.
+  const final = view.rounds[view.rounds.length - 1]?.matches[0];
+  const won = final?.winnerId ? (final.a.playerId === final.winnerId ? final.a : final.b) : null;
+  if (!won?.playerId) return [];
 
   const totalRounds = view.rounds.length;
   const placed: Array<{ playerId: string; name: string; rank: number }> = [
-    { playerId: view.champion.playerId, name: view.champion.name, rank: 1 },
+    { playerId: won.playerId, name: won.name, rank: 1 },
   ];
-  const seen = new Set([view.champion.playerId]);
+  const seen = new Set([won.playerId]);
 
   for (const round of view.rounds) {
     // Everyone knocked out in this round shares one placing.
@@ -473,6 +519,40 @@ export function stillInTheDraw(...views: BracketView[]): { stillIn: number; draw
   let drawn = 0;
   for (const v of views) drawn += drawnInto(v);
   return { stillIn: drawn - knockoutProgress(...views).decided, drawn };
+}
+
+/**
+ * WHETHER A DRAW HAS BEEN PUBLISHED TO THE PLAYERS (ruling 14, 12 Dec 2026), from
+ * when it stands: a player who withdraws keeps his place and his tie is a walkover,
+ * and nobody else's tie moves. Players see a tournament once it is launched, and a
+ * draw made from a qualifying round is provisional until every round before the
+ * knockout is closed. The first result fixes it too, whichever comes first.
+ */
+export function drawIsPublished(
+  event: { status: string },
+  /** Every stage, in order. */
+  stages: ReadonlyArray<{ type: string; closedAt: Date | string | null }>,
+): boolean {
+  const at = stages.findIndex((s) => isKnockoutRound(s.type));
+  if (at < 0 || !isLaunched(event.status)) return false;
+  return stages.slice(0, at).every((s) => !isPlayingRound(s.type) || s.closedAt !== null);
+}
+
+/**
+ * WHETHER A PUBLISHED DRAW STILL HOLDS WHO QUALIFIED (QA gate 1 on #1770, 12 Dec 2026): the players still in the field
+ * who qualified are the ones drawn, in the same order. Where a player who has left would stand moves nobody, his tie
+ * being a walkover wherever he is drawn; if he has lost his qualifying place, whoever has it is not in the draw.
+ */
+export function drawStillHolds(
+  /** The seeds as written down. */
+  drawn: readonly string[],
+  /** Who qualified on the scores as they are now, in order, with everybody in the draw ranked as if still in the field. */
+  qualified: readonly string[],
+  /** Who in the draw is out of the field. */
+  left: ReadonlySet<string>,
+): boolean {
+  const here = (ids: readonly string[]) => ids.filter((id) => !left.has(id)).join("|");
+  return here(drawn) === here(qualified);
 }
 
 /** How many players a draw holds: the people in its first round, a bye being nobody. */
@@ -651,6 +731,17 @@ function claimedWinner(
 }
 
 /**
+ * What the next round's empty place is called: the winner of the tie feeding it,
+ * or, where that tie is a plate's waiting seat against a bye, whoever fills the
+ * seat, because nobody plays a bye.
+ */
+function waitingWords(feeder: BracketMatch): string {
+  if (feeder.a.waiting && feeder.b.bye) return feeder.a.name;
+  if (feeder.b.waiting && feeder.a.bye) return feeder.b.name;
+  return winnerOfWords(feeder);
+}
+
+/**
  * WHY NOBODY CAN BE RECORDED AS WINNING THIS TIE YET, or null when somebody can.
  *
  * A tie is won on the course or conceded (Rule 3.2), and that takes two
@@ -674,21 +765,21 @@ export function tieNotReady(m: Pick<BracketMatch, "a" | "b">): string | null {
 
 export function buildBracket(
   kind: BracketKind,
-  seededPlayers: Player[],
+  /** In seeding order. A plate's may hold places still waiting on a loser (`plateField`). */
+  seeded: DrawSeat[],
   winners: Record<string, string>,
-  /**
-   * Whether this field is complete, so an empty opening slot is a BYE. False
-   * for a plate, which fills from the main draw's losers as results come in —
-   * an empty slot there is somebody not yet known, and stays "TBD".
-   */
-  fieldComplete = true,
 ): BracketView {
-  const byId = new Map(seededPlayers.map((p) => [p.id, p]));
-  const seedById = new Map(seededPlayers.map((p, i) => [p.id, i + 1]));
+  const byId = new Map<string, Player>();
+  const seedById = new Map<string, number>();
+  seeded.forEach((seat, i) => {
+    if (isWaiting(seat)) return;
+    byId.set(seat.id, seat);
+    seedById.set(seat.id, i + 1);
+  });
 
   /**
    * "Bye" for a slot that can never be filled, "TBD" for one waiting on a
-   * result (2026-10-08). Both were "TBD", so a field of five read "Alder 1 v
+   * result (2026-10-08), and a waiting seat by name in a plate. Both were "TBD", so a field of five read "Alder 1 v
    * TBD" for the top seed's bye — an opponent still to be decided, when there
    * is none and never will be. Walked as the tournament grid's knockout of five:
    * three of the four first-round lines said TBD and only one was a match.
@@ -703,10 +794,18 @@ export function buildBracket(
     };
   };
 
-  const size = bracketSizeFor(seededPlayers.length);
+  /** The opening place of one seed: its player, the tie it waits on, or (past the field) a bye. */
+  const openingSlot = (seedNum: number): BracketSlot => {
+    const seat = seeded[seedNum - 1];
+    if (seat && isWaiting(seat)) return { playerId: null, seed: seedNum, name: seat.waitingOn, waiting: true };
+    // A missing seed is a bye — unless the whole field is missing, which is a
+    // draw not yet made, not a bracket of byes.
+    return slotFor(seat?.id ?? null, seeded.length > 0);
+  };
+
+  const size = bracketSizeFor(seeded.length);
   const order = seedOrder(size);
-  const labels = roundLabels(size, seededPlayers.length);
-  const seedSlot = (seedNum: number): string | null => seededPlayers[seedNum - 1]?.id ?? null;
+  const labels = roundLabels(size, seeded.length);
 
   const rounds: BracketRound[] = [];
 
@@ -732,18 +831,17 @@ export function buildBracket(
   // Opening round: one match per pair in the seed order. Missing seeds are byes.
   const first: BracketMatch[] = [];
   for (let i = 0; i < size / 2; i += 1) {
-    const aId = seedSlot(order[i * 2]);
-    const bId = seedSlot(order[i * 2 + 1]);
+    const a = openingSlot(order[i * 2]);
+    const b = openingSlot(order[i * 2 + 1]);
     const key = `${kind}-0-${i}`;
-    let winnerId = claimedWinner(winners[key], aId, bId);
+    // Against a WAITING seat nobody has won anything yet (`tieNotReady`): a
+    // stored winner there is of a tie the draw no longer holds.
+    let winnerId = a.waiting || b.waiting ? null : claimedWinner(winners[key], a.playerId, b.playerId);
     if (!winnerId && lastRound > 0) {
-      if (aId && !bId) winnerId = aId;
-      else if (bId && !aId) winnerId = bId;
+      if (b.bye) winnerId = a.playerId;
+      else if (a.bye) winnerId = b.playerId;
     }
-    // A missing seed in the opening round is a bye — unless the whole field is
-    // missing, which is a draw not yet made, not a bracket of byes.
-    const drawn = fieldComplete && seededPlayers.length > 0;
-    first.push({ key, roundIndex: 0, matchIndex: i, a: slotFor(aId, drawn), b: slotFor(bId, drawn), winnerId });
+    first.push({ key, roundIndex: 0, matchIndex: i, a, b, winnerId });
   }
   rounds.push({ label: labels[0], roundIndex: 0, matches: first });
 
@@ -785,8 +883,8 @@ export function buildBracket(
         key,
         roundIndex: round,
         matchIndex: i,
-        a: slotFor(aId, false, winnerOfWords(prev[i * 2])),
-        b: slotFor(bId, false, winnerOfWords(prev[i * 2 + 1])),
+        a: slotFor(aId, false, waitingWords(prev[i * 2])),
+        b: slotFor(bId, false, waitingWords(prev[i * 2 + 1])),
         // Only between two players (`tieNotReady`): a stored winner whose
         // opponent is not known — the tie before it taken back — is not a win.
         winnerId: aId && bId ? claimedWinner(winners[key], aId, bId) : null,
@@ -798,7 +896,32 @@ export function buildBracket(
   const finalMatch = rounds[rounds.length - 1]?.matches[0];
   const champion = finalMatch?.winnerId ? slotFor(finalMatch.winnerId) : null;
 
-  return { kind, rounds, champion, preliminary: hasPreliminaryRound(size, seededPlayers.length) };
+  return { kind, rounds, champion, preliminary: hasPreliminaryRound(size, seeded.length) };
+}
+
+/**
+ * KNOCKOUT PLACES ARE READ OFF THE DRAW, AND ONLY THE DRAW, FROM ONE DAY
+ * (`KNOCKOUT_PLACES_FROM_THE_DRAW_FROM`, `rule-dates.ts`), in every tournament
+ * not already completed (12 Dec 2026). Before it, a knockout with its Final
+ * still to play gave the places of the round before the draw, and a
+ * disqualified player kept the place he had won. Places are worked out on every
+ * read, so a tournament completed before the line keeps what its board and its
+ * season were published on; one reopened loses its day and reads the new rule.
+ */
+export function knockoutPlacesRuleFor(event: { status: string; completedAt: Date | null }): "from-the-draw" | "as-published" {
+  return completedBefore(event, KNOCKOUT_PLACES_FROM_THE_DRAW_FROM) ? "as-published" : "from-the-draw";
+}
+
+/**
+ * A TITLE WON BY A PLAYER SINCE DISQUALIFIED IS NOBODY'S (Rule 1.3c; 12 Dec 2026).
+ * The Final stands as it was played, so the knockout is over, but no panel, print
+ * or report may name him champion, and the app does not hand the title to the
+ * player he beat: that is for the Committee to say.
+ */
+export const TITLE_VACANT_WORDS = "For the Committee to decide";
+export function vacateTitle(view: BracketView, disqualified: ReadonlySet<string>): BracketView {
+  if (!view.champion?.playerId || !disqualified.has(view.champion.playerId)) return view;
+  return { ...view, champion: null, titleVacant: true };
 }
 
 

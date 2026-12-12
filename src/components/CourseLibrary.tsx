@@ -17,6 +17,8 @@ import {
 } from "@/app/actions/courses";
 import { CoursePicker } from "@/components/CoursePicker";
 import { parseCard, assignCardRows } from "@/lib/domain/scorecard-parse";
+import { cardBoxes } from "@/lib/domain/club-course-card";
+import { needsStrokeIndex } from "@/lib/domain/card-trust";
 import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { isDirectorySource, type CardDifference } from "@/lib/domain/course-directory";
 import type { ClubCourse } from "@/lib/services/courses";
@@ -49,6 +51,8 @@ interface SourceCheck {
 }
 
 const BLANK = new Array(18).fill("");
+/** How many holes this course's card has: nine on a nine-hole course, eighteen where no card is stored yet. */
+const holesOn = (c: ClubCourse) => c.pars.length || BLANK.length;
 
 /**
  * The club's courses, and which of them this tournament is played on.
@@ -169,17 +173,6 @@ export function CourseLibrary({
    * find their course in again.
    */
   const opened = openCourseId ? courses.find((c) => c.id === openCourseId) ?? null : null;
-  /**
-   * The card in the boxes, or empty boxes for a course that hasn't got one.
-   *
-   * `clubCourses` falls back to a placeholder card so a cardless row stays
-   * visible and editable. Loading that placeholder INTO the editor would
-   * present eighteen 4s and a 1–18 index as this course's card and invite
-   * somebody to save them, which is how the invented data this app deleted
-   * would come straight back.
-   */
-  const cardOf = (c: ClubCourse, values: number[]) => (c.hasCard ? values.map(String) : BLANK);
-
   const [homeCourseId, setHomeCourseId] = useState<string | null>(homeCourse);
   const [editing, setEditing] = useState<string | null>(opened?.id ?? null);
   const [adding, setAdding] = useState(false);
@@ -187,9 +180,9 @@ export function CourseLibrary({
   const [searching, setSearching] = useState(false);
   const [name, setName] = useState(opened?.name ?? "");
   const [city, setCity] = useState(opened?.city ?? "");
-  const [pars, setPars] = useState<string[]>(opened ? cardOf(opened, opened.pars) : BLANK);
-  const [yards, setYards] = useState<string[]>(opened ? cardOf(opened, opened.yards) : BLANK);
-  const [si, setSi] = useState<string[]>(opened ? cardOf(opened, opened.strokeIndex) : BLANK);
+  const [pars, setPars] = useState<string[]>(opened ? cardBoxes(opened.pars, holesOn(opened)) : BLANK);
+  const [yards, setYards] = useState<string[]>(opened ? cardBoxes(opened.yards, holesOn(opened)) : BLANK);
+  const [si, setSi] = useState<string[]>(opened ? cardBoxes(opened.strokeIndex, holesOn(opened)) : BLANK);
   /**
    * What this card's distances are in. The course's own unit when editing one,
    * the club's for a new one — which is what an unset course resolves to, so the
@@ -287,11 +280,10 @@ export function CourseLibrary({
     setEditing(c.id);
     setName(c.name);
     setCity(c.city);
-    // Empty boxes for a course with no card, rather than the placeholder the
-    // service falls back to — see `cardOf`.
-    setPars(cardOf(c, c.pars));
-    setYards(cardOf(c, c.yards));
-    setSi(cardOf(c, c.strokeIndex));
+    // What is stored, and an empty box for anything that is not: a course whose index is missing keeps its pars.
+    setPars(cardBoxes(c.pars, holesOn(c)));
+    setYards(cardBoxes(c.yards, holesOn(c)));
+    setSi(cardBoxes(c.strokeIndex, holesOn(c)));
     setUnit(c.distanceUnit);
     setError("");
     forgetPaste();
@@ -356,9 +348,11 @@ export function CourseLibrary({
       // Reading the differences hole by hole and accepting them IS checking
       // the card, so it lands confirmed rather than going back to unverified.
       setNotice(
-        played === "keep-history"
-          ? `${courseName} now matches the directory. The rounds already played keep the card they were scored on.`
-          : `${courseName} now matches the directory, and is marked as checked by you.`,
+        res.keptOwnIndex
+          ? `${courseName} has the directory's pars. The directory has no stroke index for it, so yours is kept.${played === "keep-history" ? " The rounds already played keep the card they were scored on." : ""}`
+          : played === "keep-history"
+            ? `${courseName} now matches the directory. The rounds already played keep the card they were scored on.`
+            : `${courseName} now matches the directory, and is marked as checked by you.`,
       );
       setCheck(null);
     });
@@ -500,10 +494,19 @@ export function CourseLibrary({
                       placeholder the service falls back to so the row stays
                       editable — which is a par nobody has played, presented as
                       this course's. Importing a course whose card the directory
-                      got wrong is exactly how a club ends up looking at it. */}
+                      got wrong is exactly how a club ends up looking at it.
+                      Pars without a stroke index are the course's pars, with what
+                      is missing beside them. */}
                   <td style={{ fontVariantNumeric: "tabular-nums" }}>
-                    {c.hasCard ? (
-                      c.pars.reduce((s, p) => s + p, 0)
+                    {c.pars.length > 0 ? (
+                      <>
+                        {c.pars.reduce((s, p) => s + p, 0)}
+                        {needsStrokeIndex(c.strokeIndex) && (
+                          <span className="text-muted" style={{ display: "block", fontSize: 13 }}>
+                            No stroke index yet
+                          </span>
+                        )}
+                      </>
                     ) : (
                       <span className="text-muted" style={{ fontSize: 13, fontVariantNumeric: "normal" }}>
                         No card yet
@@ -611,7 +614,7 @@ export function CourseLibrary({
                       tees={c.tees}
                       canEdit={canEdit}
                       // The card the tees' strokes are worked from (GP-1a): none until the club has one.
-                      cardPars={c.hasCard ? c.pars : null}
+                      cardPars={c.pars.length > 0 ? c.pars : null}
                       /* Unfolded for the course somebody was sent here to fix.
                          Arriving on a deep link to find the thing folded away
                          is the disclosure working against the link. */

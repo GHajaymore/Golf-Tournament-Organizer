@@ -79,8 +79,12 @@ export default async function MoneyPage() {
    * other, which is worse than not offering it. A club running one society
    * day a year is exactly who needs this.
    */
-  const ledger = mode === "split" ? await moneyFor(session.eventId, session.email, { name: session.name }) : null;
-  if (!rounds.playerId && !ledger?.used) redirect("/me");
+  // Who runs it is asked as the actions ask it (`requireEventSession`), so the screen offers what they would accept: with
+  // "Only the organizers add costs" nobody could add one, the treasurer who chose it included (H6 9).
+  const isStaff = session.role === "admin" || session.role === "assistant";
+  const ledger = mode === "split" ? await moneyFor(session.eventId, session.email, { name: session.name, isStaff }) : null;
+  // An organizer who is not playing puts the first bill in from here.
+  if (!rounds.playerId && !ledger?.used && !ledger?.runsIt) redirect("/me");
 
   /**
    * Starting a bet, from where a player already is.

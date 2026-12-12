@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, type SyntheticEvent } from "react";
-import { parseStroke, scoreMark, scoreWord, typedInto } from "@/lib/domain/score-payload";
+import { scoreMark, scoreWord } from "@/lib/domain/score-payload";
+import { useTypedScore } from "./useTypedScore";
 
 /**
  * ONE PRESS, ONE SCORE (C2a, 11 Dec 2026): seven figures round par, named the
@@ -51,12 +52,10 @@ export function StrokePad({
   useEffect(() => {
     if (box.current && box.current === document.activeElement) box.current.select();
   }, [boxLabel]);
-  /** The figure typed since the box was opened, and for which hole. While the box still shows it, the next figure follows it ("1", "0"); anything else in the box is a score held, and is replaced. */
-  const typed = useRef("");
-  const asTyped = (figure: string | number) => `${boxLabel}: ${figure}`;
+  // What was typed since the box was opened, and for which hole: a 0 after a 1 is a 10, anything over a score held replaces it.
+  const entry = useTypedScore(boxLabel, String(strokes ?? ""));
   const open = (e: SyntheticEvent<HTMLInputElement>) => {
-    typed.current = "";
-    e.currentTarget.select();
+    entry.open(e);
     onType();
   };
   return (
@@ -84,21 +83,16 @@ export function StrokePad({
           autoComplete="off"
           value={strokes ?? ""}
           // A figure typed REPLACES the one held: "9" after a 5 read as 59, which is no score, and blanked the hole.
-          // The selection only SHOWS that: a browser may put the caret back, so `typedInto` is what decides.
+          // The selection only SHOWS that: a browser may put the caret back, so `useTypedScore` is what decides.
           onFocus={open}
           onClick={open}
           // The figure already held, typed again, is no change to React: noted here, so "1" then "0" over a 1 is a 10.
-          onInput={(e) => {
-            if (e.currentTarget.value === String(strokes ?? "")) typed.current = asTyped(e.currentTarget.value);
-          }}
+          onInput={entry.again}
           onChange={(e) => {
-            const held = String(strokes ?? "");
-            const figure = typed.current === asTyped(held) ? e.target.value : typedInto(e.target.value, held, e.nativeEvent as InputEvent);
-            const v = parseStroke(figure);
             // No score is no reason to lose the one held: the box goes back to it. Only emptying it clears.
-            if (v === null && figure !== "") return;
-            typed.current = asTyped(v ?? "");
-            onPick(v, false);
+            const said = entry.read(e);
+            if (said.kind === "score") onPick(said.strokes, false);
+            if (said.kind === "cleared") onPick(null, false);
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && strokes != null) onDone();

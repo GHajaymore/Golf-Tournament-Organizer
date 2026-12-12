@@ -194,7 +194,7 @@ describe("the side door: a member added to a side of four plays the side's figur
     const added = await addTeamMember(side.C, p.joiner);
     expect(added.ok, JSON.stringify(added)).toBe(true);
     expect(await figureOf(p.joiner)).toEqual({ allowance: 75, playing: 11 });
-    const teams = await teamsForStage(eventId, stageId, "Best Ball", 0, 18, []);
+    const teams = await teamsForStage(eventId, stageId, "Best Ball", 0, 18, [], null);
     const c = teams.find((t) => t.id === side.C)!;
     expect(c.members.map((m) => [m.playerId, m.playing])).toEqual([[p.c1, 9], [p.c2, 14], [p.c3, 4], [p.joiner, 11]]);
   });
@@ -218,7 +218,7 @@ describe("the tee sheet: a substitute put on a side of four by Replace", () => {
   });
 
   it("side B's other three keep the 75 they froze at: 9, 14, 4", async () => {
-    const teams = await teamsForStage(eventId, stageId, "Best Ball", 0, 18, []);
+    const teams = await teamsForStage(eventId, stageId, "Best Ball", 0, 18, [], null);
     const b = teams.find((t) => t.id === side.B)!;
     expect(b.members.slice(0, 3).map((m) => m.playing)).toEqual([9, 14, 4]);
   });
@@ -240,7 +240,7 @@ describe("the tee sheet: a substitute put on a side of four by Replace", () => {
     const sub = await figureOf(p.sub);
     expect(sub).toEqual(await figureOf(p.joiner));
     expect(sub).toEqual({ allowance: 75, playing: 11 });
-    const teams = await teamsForStage(eventId, stageId, "Best Ball", 0, 18, []);
+    const teams = await teamsForStage(eventId, stageId, "Best Ball", 0, 18, [], null);
     const b = teams.find((t) => t.id === side.B)!;
     expect(b.members.map((m) => m.playing)).toEqual([9, 14, 4, 11]);
   });

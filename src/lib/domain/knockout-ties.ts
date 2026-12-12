@@ -1,6 +1,7 @@
 import { tieNotReady, type BracketMatch, type BracketView } from "./bracket";
 import { marginWords } from "./my-tie";
 import { storedMatchIsOver, resolveMatch } from "./match";
+import { playsOffForThird } from "./third-place";
 import type { HoleResult } from "./types";
 
 /**
@@ -159,12 +160,15 @@ export function laterTieHold(
  * `createThirdPlaceMatch` writes and nothing else does. PLAYED once a hole has a
  * result or it was conceded (what has happened, not what is arranged): a card half
  * filled in is a match under way, and its two players are no longer to be moved.
+ *
+ * None in a knockout in several flights, whatever row is left over (`playsOffForThird`). `inFlights` is REQUIRED.
  */
 export function thirdPlaceFrom(
-  matches: readonly { round: number; playerAId: string; playerBId: string; holes: string; forfeitedBy?: string | null }[],
+  matches: readonly { round: number; playerAId: string; playerBId: string; holes: string; forfeitedBy?: string | null; startHole?: number }[],
+  inFlights: boolean,
 ): (ThirdPlaceFact & { decided: boolean }) | null {
   const p = matches.find((x) => x.round === 0);
-  if (!p) return null;
+  if (!p || !playsOffForThird(true, inFlights)) return null;
   let anyHole = false;
   try {
     const holes = JSON.parse(p.holes) as unknown[];
@@ -172,7 +176,7 @@ export function thirdPlaceFrom(
   } catch {
     anyHole = false;
   }
-  return { playerIds: [p.playerAId, p.playerBId], played: !!p.forfeitedBy || anyHole, decided: storedMatchIsOver(p) };
+  return { playerIds: [p.playerAId, p.playerBId], played: !!p.forfeitedBy || anyHole, decided: storedMatchIsOver(p, p.startHole) };
 }
 
 /**
@@ -191,11 +195,12 @@ export interface ThirdPlaceCard {
 }
 
 export function thirdPlaceCard(
-  matches: readonly { id: string; round: number; playerAId: string; playerBId: string; holes: string; forfeitedBy?: string | null }[],
+  matches: readonly { id: string; round: number; playerAId: string; playerBId: string; holes: string; forfeitedBy?: string | null; startHole?: number }[],
   nameOf: (id: string) => string,
+  inFlights: boolean,
 ): ThirdPlaceCard | null {
   const p = matches.find((x) => x.round === 0);
-  const fact = p ? thirdPlaceFrom([p]) : null;
+  const fact = p ? thirdPlaceFrom([p], inFlights) : null;
   if (!p || !fact) return null;
   const a = { id: p.playerAId, name: nameOf(p.playerAId) };
   const b = { id: p.playerBId, name: nameOf(p.playerBId) };
@@ -205,7 +210,7 @@ export function thirdPlaceCard(
   if (p.forfeitedBy) winnerId = p.forfeitedBy === p.playerAId ? p.playerBId : p.forfeitedBy === p.playerBId ? p.playerAId : "";
   else {
     try {
-      const w = resolveMatch(JSON.parse(p.holes) as HoleResult[]).winner;
+      const w = resolveMatch(JSON.parse(p.holes) as HoleResult[], p.startHole).winner;
       winnerId = w === "A" ? p.playerAId : w === "B" ? p.playerBId : "";
     } catch {
       winnerId = "";

@@ -9,6 +9,7 @@ import { TapNotTaken } from "./TapNotTaken";
 /** A second press of the same answer this soon is a double-tap, not a decision to clear. */
 const DOUBLE_TAP_MS = 400;
 import { holeNumber } from "@/lib/domain/hole-number";
+import { holeAfter, nextHoleToPlay, playOrder } from "@/lib/domain/next-hole";
 import type { HoleResult } from "@/lib/domain/types";
 import type { HoleSync } from "@/lib/domain/pending-card";
 import { HoleSyncMark, HoleSyncWords, holeSyncSaid } from "./HoleSync";
@@ -46,6 +47,7 @@ export function HoleResultCard({
   yards,
   strokeIndex,
   firstHole = 1,
+  startHole = 1,
   shotsOn,
   noteFor,
   marks,
@@ -93,6 +95,8 @@ export function HoleResultCard({
   yards: number[];
   strokeIndex: number[];
   firstHole?: number;
+  /** The POSITION on this card the group went off (the tee sheet's), 1 for the first tee: it opens there and wraps. */
+  startHole?: number;
   /** Press an answer; pressing the one already pressed clears it. */
   onPick: (hole: number, value: "A" | "B" | "H") => void;
 }) {
@@ -100,10 +104,10 @@ export function HoleResultCard({
   // An answer pressed before the page is live goes nowhere — see the hook.
   const live = usePageIsLive();
   const count = holes.length || 18;
-  // Open on the first hole with no result; the last once every one has one.
+  // Open on the first hole with no result, in the order this group plays them; the last they play once every one has one.
   const [hole, setHole] = useState(() => {
-    const next = Array.from({ length: count }, (_, i) => holes[i] ?? null).findIndex((h) => h == null);
-    return next === -1 ? count - 1 : next;
+    const next = nextHoleToPlay(Array.from({ length: count }, (_, i) => (holes[i] == null ? null : 1)), startHole);
+    return (next ?? playOrder(count, startHole)[count - 1]) - 1;
   });
   /**
    * ONE PENDING ADVANCE, AND A DOUBLE-TAP IS NOT A CLEAR (2026-10-09) — the
@@ -141,13 +145,14 @@ export function HoleResultCard({
     // On to the next hole once this one has an answer — never on a clear,
     // which is somebody fixing the hole in front of them.
     cancelAdvance();
-    if (!clearing && hole < count - 1) {
+    const after = holeAfter(hole + 1, count, startHole);
+    if (!clearing && after !== null) {
       const from = hole;
       settle.stamp();
       advance.current = setTimeout(() => {
         advance.current = null;
         settle.markAdvanced();
-        setHole((h) => (h === from ? from + 1 : h));
+        setHole((h) => (h === from ? after - 1 : h));
       }, ADVANCE_MS);
     }
   };

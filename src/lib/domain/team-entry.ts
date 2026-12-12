@@ -108,6 +108,42 @@ export function resolveTeamEntry(
 }
 
 /**
+ * MAY A BALL BE PICKED UP ON THIS SIDE'S CARD (12 Dec 2026)? In a match, always: the side has conceded the hole once no
+ * ball of it is left (Rule 3.2b). In stroke play where each partner plays their own ball, yes: only one ball of the side
+ * has to be holed (Rule 23.2a), and a partner out of the hole has no score on it. Where the side plays or files ONE
+ * ball, no: that ball is holed out on every hole (Rules 1.1 and 3.3c).
+ */
+export function sideTakesPickUps(headToHead: boolean, oneCard: boolean): boolean {
+  return headToHead || !oneCard;
+}
+
+/**
+ * THE HOLES A SIDE HAS NO FULL SCORE ON because its balls were picked up (12 Dec 2026): every partner has finished the
+ * hole, by a score or a pick-up, and fewer balls were holed than the side counts. A partner still to score leaves the
+ * hole open, so it is not named yet. For strokes only: at Stableford such a hole is worth no points and is not missing.
+ * `cards` are the partners still in the field. 0-based holes.
+ */
+export function holesWithNoSideScore(
+  cards: ReadonlyArray<{ strokes: ReadonlyArray<number | null>; pickedUp?: readonly boolean[] }>,
+  holes: number,
+  countBest: number,
+): number[] {
+  const need = Math.min(cards.length, Math.max(1, countBest));
+  return Array.from({ length: holes }, (_, h) => h).filter((h) => {
+    const up = cards.filter((c) => c.pickedUp?.[h] === true).length;
+    const holed = cards.filter((c) => c.pickedUp?.[h] !== true && typeof c.strokes[h] === "number").length;
+    return up > 0 && up + holed === cards.length && holed < need;
+  });
+}
+
+/** Those holes in words, for the committee on the side's card. "" where there are none. `numbers` as the course numbers them. */
+export function noSideScoreWords(numbers: readonly number[]): string {
+  if (numbers.length === 0) return "";
+  const said = numbers.length === 1 ? `hole ${numbers[0]}` : `holes ${numbers.slice(0, -1).join(", ")} and ${numbers[numbers.length - 1]}`;
+  return `No score for the side on ${said}: too many partners picked up. The side's total leaves ${numbers.length === 1 ? "it" : "them"} out, so the committee decides what stands.`;
+}
+
+/**
  * WHETHER THIS ROUND FILES ONE CARD PER SIDE (2026-10-10) — the question every
  * writer and reader of a team card asks, answered once.
  *

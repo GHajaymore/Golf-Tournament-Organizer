@@ -6,15 +6,19 @@ import { prisma } from "../db";
 import { enteredCardCount, lockEventFirst, redrawRefusalUnderLock } from "./round-cards";
 import { formGroups, roundRobinSchedule } from "../domain";
 import { nextRoundFlights, roundHasSomethingToCutOn, roundRobinCutOutcome, type CutOutcome, type CutTie } from "../domain/cut";
-import type { Stage as DbStage, Match as DbMatch } from "@prisma/client";
-import { cutRuleOf, cutFeederOf } from "../domain/cut-ready";
+import type { Stage as DbStage, Player as DbPlayer } from "@prisma/client";
+import { cutRuleOf, cutFeederOf, tableCutGivesCards, cutChangesCompetitors, tableCutWaits } from "../domain/cut-ready";
+import { storedMatchIsOver } from "../domain/match";
+import { applyStrokeCut, recordStrokeCut, strokeCutRefusal, type StrokeCutMade } from "./stroke-cut";
 import type { FormationRule, FlightConfig, Player as DomainPlayer } from "../domain";
 import { needsTeams } from "../formats";
 import { generatesPairings, isPlayingRound, seededFromQualifiers } from "../stage-types";
 import { courseHandicapMap } from "../domain";
-import { chainRoundStandings, scoringFrom, parseMatchTiebreakers, roundRobinStages } from "./tournament";
+import { chainRoundStandings, scoringFrom, parseMatchTiebreakers, roundRobinStages, type StartedMatch } from "./tournament";
+import { withMatchStarts } from "./match-start";
 import { holesPlayed } from "../domain/handicap";
 import { roundKicker, roundLabel } from "../domain/round-label";
+import { forgetTableCutsFrom, madeTheCutAndLeft, recordTableCut } from "./cut-record";
 
 /**
  * Re-form flights for an event from its confirmed players using the stored rule
@@ -346,6 +350,8 @@ export async function regenerateGroupsAndSchedule(eventId: string): Promise<void
     await lockEventFirst(tx, eventId); // LOCK ORDER (B140): Event before any Match row, as the redraws do.
     if (rrStages.length) {
       await tx.match.deleteMany({ where: { eventId, stageId: { in: rrStages.map((s) => s.id) } } });
+      // A cut taken on those matches was taken on nothing that is still here.
+      await forgetTableCutsFrom(tx, eventId, rrStages.map((s) => s.id));
     }
     await tx.player.updateMany({ where: { eventId }, data: { groupId: null } });
 
@@ -512,6 +518,8 @@ export type CutRoundResult =
   | { ok: false; reason: "cut-tie"; undecided: CutTie[]; names: Map<string, string> }
   /** A score arrived while the draw waited for the event's lock: nothing is drawn, said in the redraw rule's words. */
   | { ok: false; reason: "played"; error: string }
+  /** The cut cannot be made now, or between these two rounds at all (ruling 7): said in words where it was pressed. */
+  | { ok: false; reason: "cut-waits"; error: string }
   | { ok: false; reason: "seeded-not-generated" };
 
 export async function generateCutRound(
@@ -545,10 +553,13 @@ export async function generateCutRound(
     return { ok: false, reason: "seeded-not-generated" };
   }
 
-  const [event, allStages, confirmed, allMatches, groups, venues] = await Promise.all([
+  const onCards = stage.cutEnabled ? await makeTheCutOnCards(eventId, stage) : null;
+  if (onCards) return onCards;
+
+  const [event, allStages, entered, allMatches, groups, venues] = await Promise.all([
     prisma.event.findUnique({ where: { id: eventId }, include: COURSE_REF }),
     prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" } }),
-    prisma.player.findMany({ where: { eventId, status: "confirmed" }, orderBy: { seed: "asc" } }),
+    prisma.player.findMany({ where: { eventId }, orderBy: { seed: "asc" } }),
     prisma.match.findMany({ where: { eventId } }),
     // Flights only, for the same reason as `regenerateGroupsAndSchedule`
     // above: `groups[i]` is indexed into below to pick a row for a rebuilt
@@ -562,15 +573,8 @@ export async function generateCutRound(
     prisma.course.findMany({ where: { ...playedOnBy(eventId) } }),
   ]);
   if (!event) return { ok: false, reason: "no-stage" };
-
-  // groupId carried through so a per-flight cut can be taken flight by flight.
-  const domainPlayers: DomainPlayer[] = confirmed.map((p) => ({
-    id: p.id,
-    name: p.name,
-    handicap: p.handicap,
-    seed: p.seed,
-    groupId: p.groupId,
-  }));
+  const confirmed = entered.filter((p) => p.status === "confirmed");
+  const domainPlayers = await inTheTableCut(eventId, stage, allStages, entered);
   const scoring = scoringFrom(event);
   // Each match on its own venue's toughest holes (`countbackCardsFor`, J26):
   // the cut is taken on the standings the leaderboard shows, away weeks and all.
@@ -583,17 +587,28 @@ export async function generateCutRound(
 
   let survivorIds: Set<string>;
   if (stage.cutEnabled) {
+    const started = await withMatchStarts(eventId, event, allStages, allMatches);
     const cut = await roundRobinCutFrom(
       eventId,
       stage,
       allStages,
-      allMatches,
+      started,
       domainPlayers,
       scoring,
       countbackCard,
       parseMatchTiebreakers(event.matchTiebreakers),
     );
     if (!cut.ok) return cut;
+    // Asked before the tie: with a match still to play, nobody is level yet.
+    const waits = tableCutWaits(
+      {
+        label: roundKicker(cut.feeder.description, roundLabel(allStages, cut.feeder.id)),
+        closed: cut.feeder.closedAt != null,
+        toPlay: started.filter((m) => m.stageId === cut.feeder.id && m.round !== 0 && !storedMatchIsOver(m, m.startHole)).length,
+      },
+      { label: roundKicker(stage.description, roundLabel(allStages, stage.id)), drawsPairings: generatesPairings(stage.type) },
+    );
+    if (waits) return { ok: false, reason: "cut-waits", error: waits };
     /**
      * A TIE FOR THE LAST PLACE IS SETTLED THE WAY THIS CUT SAYS (J31, 2026-11-06).
      *
@@ -642,6 +657,8 @@ export async function generateCutRound(
         await tx.scorecard.createMany({
           data: survivorPlayers.map((p) => ({ eventId, stageId: stage.id, playerId: p.id, strokes: emptyStrokes })),
         });
+        // Giving these cards out IS making the cut, so it is recorded with them.
+        await recordTableCut(tx, eventId, stage.id);
         return null;
       },
       { maxWait: 5_000, timeout: 15_000 },
@@ -732,6 +749,57 @@ export async function generateCutRound(
 }
 
 /**
+ * THE CUT INTO A ROUND WHOSE CUT IS NOT TAKEN ON A TABLE, or null where it is (ruling 7 and `cutFeederOf`, 12 Dec 2026).
+ *
+ * For round robin, then medal, then a medal with a cut, the cut is made on the medal's cards, as the rules sheet prints
+ * it and as marking the medal finished makes it. This press cut on the round robin's table instead: the field of the
+ * last round was who had won their matches two rounds before. Now it makes the one cut (`applyStrokeCut`), or says what
+ * makes it. And a cut that would turn players into sides, or sides into players, is refused here as at set-up.
+ */
+async function makeTheCutOnCards(eventId: string, stage: DbStage): Promise<CutRoundResult | null> {
+  const stages = await prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" } });
+  const mixed = cutChangesCompetitors(stages, stage.id);
+  if (mixed) return { ok: false, reason: "cut-waits", error: mixed };
+  const line = cutFeederOf(stages, stage.id);
+  if (line?.kind !== "card") return null;
+  const name = (s: { id: string; description: string }) => roundKicker(s.description, roundLabel(stages, s.id));
+  const [from, into] = [name(line.feeder), name(stage)];
+  if (!line.feeder.closedAt) {
+    return {
+      ok: false,
+      reason: "cut-waits",
+      error: `The cut into ${into} is made on ${from}'s cards. Mark ${from} finished on Score entry, and the players who made it get their ${into} cards.`,
+    };
+  }
+  const made = await prisma.$transaction(
+    async (tx): Promise<{ error: string } | { cut: StrokeCutMade }> => {
+      await lockEventFirst(tx, eventId);
+      await tx.$queryRaw`SELECT id FROM "Scorecard" WHERE "eventId" = ${eventId} AND "stageId" = ${stage.id} ORDER BY id FOR UPDATE`;
+      const says = (await redrawRefusalUnderLock(tx, eventId, stage.id)) ?? (await strokeCutRefusal(eventId, line.feeder.id, tx));
+      if (says) return { error: says };
+      const cut = await applyStrokeCut(tx, eventId, line.feeder.id);
+      return cut ? { cut } : { error: `No ${from} card has been returned, so there is nothing to make the cut on.` };
+    },
+    { maxWait: 5_000, timeout: 15_000 },
+  );
+  if ("error" in made) return { ok: false, reason: "cut-waits", error: made.error };
+  await recordStrokeCut(eventId, made.cut);
+  return { ok: true };
+}
+
+/**
+ * THE PLAYERS A ROUND ROBIN'S CUT IS TAKEN AMONG: the confirmed field and, where the medal's cards have been given out
+ * before, whoever made that cut and has left since (`madeTheCutAndLeft`, as a stroke cut made again counts them).
+ * `groupId` is carried through so a per-flight cut can be taken flight by flight.
+ */
+async function inTheTableCut(eventId: string, stage: DbStage, allStages: DbStage[], entered: readonly DbPlayer[]): Promise<DomainPlayer[]> {
+  const left = tableCutGivesCards(allStages, stage.id) ? await madeTheCutAndLeft(prisma, eventId, stage) : new Set<string>();
+  return entered
+    .filter((p) => p.status === "confirmed" || left.has(p.id))
+    .map((p) => ({ id: p.id, name: p.name, handicap: p.handicap, seed: p.seed, groupId: p.groupId }));
+}
+
+/**
  * THE TABLE A ROUND ROBIN'S CUT IS TAKEN ON, AND WHO IT SENDS THROUGH.
  *
  * Out of `generateCutRound` (J31, 2026-11-06) so that the round it draws and
@@ -748,7 +816,7 @@ async function roundRobinCutFrom(
   eventId: string,
   stage: DbStage,
   allStages: DbStage[],
-  allMatches: DbMatch[],
+  allMatches: StartedMatch[],
   domainPlayers: DomainPlayer[],
   scoring: ReturnType<typeof scoringFrom>,
   /** Each match's own card for the countback (`countbackCardsFor`, J26). */
@@ -867,10 +935,10 @@ export async function roundRobinCutOf(
   eventId: string,
   stageId: string,
 ): Promise<{ feeder: DbStage; next: DbStage; outcome: CutOutcome; names: Map<string, string> } | null> {
-  const [event, allStages, confirmed, allMatches, venues] = await Promise.all([
+  const [event, allStages, entered, allMatches, venues] = await Promise.all([
     prisma.event.findUnique({ where: { id: eventId }, include: COURSE_REF }),
     prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" } }),
-    prisma.player.findMany({ where: { eventId, status: "confirmed" }, orderBy: { seed: "asc" } }),
+    prisma.player.findMany({ where: { eventId }, orderBy: { seed: "asc" } }),
     prisma.match.findMany({ where: { eventId } }),
     // Each halved match decided on the card it was played on (J26), exactly as
     // `generateCutRound` reads the table — the tie card and the draw agree.
@@ -880,18 +948,12 @@ export async function roundRobinCutOf(
   if (!event || !stage || !stage.cutEnabled || !isPlayingRound(stage.type) || seededFromQualifiers(stage.type)) return null;
   if (cutFeederOf(allStages, stage.id)?.kind !== "table") return null;
   const venueById = new Map(venues.map((c) => [c.id, c]));
-  const domainPlayers: DomainPlayer[] = confirmed.map((p) => ({
-    id: p.id,
-    name: p.name,
-    handicap: p.handicap,
-    seed: p.seed,
-    groupId: p.groupId,
-  }));
+  const domainPlayers = await inTheTableCut(eventId, stage, allStages, entered);
   const cut = await roundRobinCutFrom(
     eventId,
     stage,
     allStages,
-    allMatches,
+    await withMatchStarts(eventId, event, allStages, allMatches),
     domainPlayers,
     scoringFrom(event),
     countbackCardsFor(event, allStages, allMatches, (id) => venueById.get(id) ?? null),

@@ -182,8 +182,9 @@ describe("a late entrant placed in a flight after the first cards (B152-a)", () 
       expect(await groupOf(f.late)).toBeNull();
       expect(await audits(f.eventId, "placed")).toHaveLength(0);
 
-      // (c) Round 2 is fed by a cut and Round 1 is closed: the cut is made. Neither press places him.
-      await prisma.stage.update({ where: { id: f.stageIds[1] }, data: { cutEnabled: true } });
+      // (c) Round 2 is fed by a cut and Round 1 is closed, with the cut recorded as its press records it: the cut is made
+      // (`cutHasBeenMade`, the one answer). Neither press places him.
+      await prisma.stage.update({ where: { id: f.stageIds[1] }, data: { cutEnabled: true, cutMadeAt: new Date() } });
       const cut = await placeInFlight(f.late, f.flightB);
       expect(cut).toEqual({ ok: false, error: CUT_MADE });
       expect(await placeInFlight(f.late, f.flightB, true)).toEqual({ ok: false, error: CUT_MADE });

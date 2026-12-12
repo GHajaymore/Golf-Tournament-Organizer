@@ -1,4 +1,4 @@
-import type { BracketView } from "@/lib/domain/bracket";
+import { TITLE_VACANT_WORDS, type BracketView } from "@/lib/domain/bracket";
 import { drawSections, layoutSection, type DrawSection } from "@/lib/domain/bracket-layout";
 import { marginWords } from "@/lib/domain/my-tie";
 
@@ -132,7 +132,7 @@ export function BracketPrint({
                   style={{ position: "absolute", left: left(finalBox.col) + TIE_W + COL_GAP, top: top(finalBox.y - 1), width: CHAMP_W, height: SEAT * 2 }}
                 >
                   <div>Champion</div>
-                  <strong>{view.champion?.name ?? ""}</strong>
+                  <strong>{view.champion?.name ?? (view.titleVacant ? TITLE_VACANT_WORDS : "")}</strong>
                 </div>
               )}
             </div>

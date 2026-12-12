@@ -6,7 +6,7 @@ import {
   matchStrokesGiven,
   type MatchResolution,
 } from "./match";
-import { breakMatchTie, type MatchTiebreakKey } from "./match-tiebreak";
+import { breakMatchTie, countbackPassedOver, type MatchTiebreakKey } from "./match-tiebreak";
 import { inputChoices } from "../formats";
 import { needsStrokeIndex } from "./card-trust";
 import type { HoleResult } from "./types";
@@ -101,6 +101,11 @@ export interface MatchScoringContext {
   holes: number;
   /** The round's configured all-square rule, in order. */
   tiebreak: MatchTiebreakKey[];
+  /**
+   * The position on the card the match is read from (`matchStartsIn`): the hole its group went off, 1 for the first
+   * tee. Absent reads from the 1st, so a reader that has a stored match always hands it on.
+   */
+  startHole?: number;
 }
 
 export interface ResolvedMatchEntry {
@@ -200,7 +205,8 @@ export function resolveMatchEntry(
     holes = marginToHoles(entry.winner ?? "H", entry.margin ?? "", ctx.holes);
   }
 
-  const resolution = resolveMatch(holes);
+  // A margin is written out from the 1st, whatever tee the group used (`storedMatchStart`).
+  const resolution = resolveMatch(holes, entry.mode === "match-result" ? 1 : ctx.startHole);
 
   // The all-square rule only runs on a finished match. Applying it to one
   // still on the course would declare a winner at the turn.
@@ -209,13 +215,15 @@ export function resolveMatchEntry(
   let detail = resolution.resultText;
 
   if (resolution.complete && resolution.winner === "H" && ctx.tiebreak.length > 0) {
-    const broken = breakMatchTie(holes, ctx.strokeIndex, ctx.tiebreak);
+    // A Final result has no holes to count back (`breakMatchTie`'s `resultOnly`).
+    const broken = breakMatchTie(holes, ctx.strokeIndex, ctx.tiebreak, entry.mode === "match-result");
     if (broken.winner) {
       winner = broken.winner;
       decidedBy = broken.decidedBy;
       detail = `All square — ${broken.detail}`;
     } else {
-      detail = broken.needsManualResult ? broken.detail : "All square.";
+      const why = countbackPassedOver(holes, ctx.strokeIndex, ctx.tiebreak);
+      detail = broken.needsManualResult ? broken.detail : why ? `All square; ${why}.` : "All square.";
     }
   }
 

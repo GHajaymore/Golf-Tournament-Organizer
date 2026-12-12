@@ -444,7 +444,7 @@ export async function withdrawMyEntry(eventId: string): Promise<WithdrawResult> 
   const launched = launchedForWithdrawal(event);
   for (const row of mine) {
     // The one keep path, shared with the organizer's Withdraw press and a replacement on the tee sheet.
-    await prisma.$transaction((tx) => withdrawEntry(tx, eventId, row, { launched }));
+    await prisma.$transaction((tx) => withdrawEntry(tx, eventId, row, { launched }), { timeout: 15_000 });
   }
   await revokePlayerAccount(eventId, session.email);
 

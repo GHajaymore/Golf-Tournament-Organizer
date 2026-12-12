@@ -9,7 +9,7 @@ import type { HoleResult } from "../types";
  */
 const card = (s: string): HoleResult[] =>
   [...s.padEnd(18, "-")].map((c) => (c === "-" ? null : (c as HoleResult)));
-const m = (s: string, conceded: CupMatchInput["conceded"] = null): CupMatchInput => ({ holes: card(s), conceded });
+const m = (s: string, conceded: CupMatchInput["conceded"] = null): CupMatchInput => ({ holes: card(s), startHole: 1, conceded });
 
 describe("one match", () => {
   it("is decided the moment the lead exceeds the holes left (Rule 3.2a(3))", () => {
@@ -44,7 +44,7 @@ describe("one match", () => {
   it("a back nine counts 'thru' in the course's numbers: three played off the 10th is thru 12", () => {
     const nine = (s: string): CupMatchInput => ({
       holes: [...s.padEnd(9, "-")].map((c) => (c === "-" ? null : (c as HoleResult))),
-      conceded: null,
+      startHole: 1, conceded: null,
       firstHole: 10,
     });
     expect(cupMatchState(nine("AHH")).label).toBe("1 UP thru 12");
@@ -207,8 +207,8 @@ describe("the cup", () => {
  * to win.
  */
 describe("a point outside the matches", () => {
-  const won = (side: "A" | "B"): CupMatchInput => ({ holes: Array(18).fill(side) as HoleResult[], conceded: null });
-  const halved: CupMatchInput = { holes: Array(18).fill("H") as HoleResult[], conceded: null };
+  const won = (side: "A" | "B"): CupMatchInput => ({ holes: Array(18).fill(side) as HoleResult[], startHole: 1, conceded: null });
+  const halved: CupMatchInput = { holes: Array(18).fill("H") as HoleResult[], startHole: 1, conceded: null };
   const level = [...Array(7).fill(won("A")), ...Array(7).fill(won("B")), halved];
 
   it("counts in the total before it is awarded, and in nobody's score", () => {

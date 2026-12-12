@@ -122,7 +122,7 @@ describe("an award waits for the result (WA-1)", () => {
   });
 
   it("CONTROL: completed accepts the award (the ledger never locks)", async () => {
-    await prisma.event.update({ where: { id: eventId }, data: { status: "completed" } });
+    await prisma.event.update({ where: { id: eventId }, data: { status: "completed", completedAt: new Date() } });
     expect(await setPrizeWinner(prizeIds["Day 1 winner"], playerId)).toEqual({ ok: true });
     expect(await winnerOf(prizeIds["Day 1 winner"])).toBe(playerId);
   });

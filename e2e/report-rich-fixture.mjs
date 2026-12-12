@@ -172,7 +172,11 @@ export async function seedRich(mark) {
       ];
       for (const [i, p] of players.entries()) {
         await prisma.scorecard.create({
-          data: { eventId: event.id, stageId: stage.id, playerId: p.id, strokes: JSON.stringify(card(changes[i])), status: "approved" },
+          data: {
+            eventId: event.id, stageId: stage.id, playerId: p.id, strokes: JSON.stringify(card(changes[i])), status: "approved",
+            // Said, as a press of Picked up records it: a figure nobody spoke of is a score (`saidPickedUp`).
+            ...(i === 9 ? { pickUpMarks: JSON.stringify(PARS.map((_, h) => h + 1 === 4 || h + 1 === 13)) } : {}),
+          },
         });
       }
       const everyone = players.map((p) => p.id);

@@ -40,7 +40,7 @@ function appNine(index: number, tee: TeeRating, pct: number, card: number[]) {
   const map = courseHandicapMap([{ id: "p", handicap: index, handicapType: "18", flightTeeId: null }], tees, "t", 9, "one");
   const plays = playingHandicapFrom(map.exact("p")!, pct);
   const shots = SI_9.map((si) => holeStrokesReceived(plays, si, 9));
-  return { plays, points: cardPoints(card, PARS_9, SI_9, shots, plays, 9, "standard") };
+  return { plays, points: cardPoints(card, PARS_9, SI_9, shots, plays, 9, "standard", { pickedUp: [], over: false }) };
 }
 
 /**

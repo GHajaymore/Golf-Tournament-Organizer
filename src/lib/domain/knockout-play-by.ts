@@ -1,8 +1,8 @@
 import { isKnockoutRound } from "../stage-types";
 import { cleanIsoDate, shortDate } from "./round-dates";
 import { isByeTie } from "./bracket-layout";
-import { winnerOfWords, type BracketMatch, type BracketView } from "./bracket";
-import { myTie, myTieLine } from "./my-tie";
+import { winnerOfWords, type BracketSlot, type BracketMatch, type BracketView } from "./bracket";
+import { myTie, myTieLine, waitingWho } from "./my-tie";
 
 /**
  * A KNOCKOUT'S "PLAY BY" DATES, AND WHAT EACH SURFACE OPENS ON (the panel,
@@ -221,10 +221,15 @@ export function nextTieWords(view: BracketView, m: BracketMatch): string {
     return `Win, and you play ${through} in the ${next.toLowerCase()}.`;
   }
   // A bye sends its player through without a result: that player is who is next.
-  if (isByeTie(sibling)) return `Win, and you play ${(sibling.a.playerId ? sibling.a : sibling.b).name} in the ${next.toLowerCase()}.`;
+  // In a plate that player may be a loser still to come: "the loser of A v B".
+  if (isByeTie(sibling)) return `Win, and you play ${seatWords(sibling.a.bye ? sibling.b : sibling.a)} in the ${next.toLowerCase()}.`;
   const words = winnerOfWords(sibling);
   if (words) return `Win, and you play the ${words.charAt(0).toLowerCase()}${words.slice(1)}.`;
   return `Win, and you are through to the ${next.toLowerCase()}.`;
+}
+
+function seatWords(slot: BracketSlot): string {
+  return slot.playerId ? slot.name : waitingWho(slot) || slot.name;
 }
 
 /**
@@ -243,7 +248,7 @@ export function myTieCard(input: {
   net: boolean;
   /** Each player's playing handicap for the knockout round. */
   playing: (playerId: string) => number;
-}): { heading: string; line: string; strokes: string; playBy: PlayBy | null; next: string } | null {
+}): { heading: string; line: string; intoThePlate: string; strokes: string; playBy: PlayBy | null; next: string } | null {
   const t = myTie([...input.draws], input.playerId, input.results);
   if (!t) return null;
   const draw = input.draws.find((d) => d.view.rounds.some((r) => r.matches.some((m) => m.key === t.key)));
@@ -253,6 +258,7 @@ export function myTieCard(input: {
   return {
     heading: toPlayNow ? "Your tie" : "Your knockout",
     line: myTieLine(t),
+    intoThePlate: t.intoThePlate ?? "",
     strokes: toPlayNow && t.opponentId ? strokesWords(input.playing(input.playerId), input.playing(t.opponentId), input.net, t.opponent) : "",
     playBy,
     next: toPlayNow && draw && m ? nextTieWords(draw.view, m) : "",

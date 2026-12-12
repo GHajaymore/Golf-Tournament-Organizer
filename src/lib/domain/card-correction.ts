@@ -1,4 +1,5 @@
 import { holeNumber } from "./hole-number";
+import type { CardCell } from "./card-write";
 
 /**
  * WHAT A COMMITTEE CORRECTION CHANGED, in the words the record keeps
@@ -15,11 +16,12 @@ import { holeNumber } from "./hole-number";
  * correction is always WHICH score moved. A hole with no score reads "–".
  */
 export function holesChanged(
-  before: readonly (number | null | undefined)[],
-  after: readonly (number | null | undefined)[],
+  before: readonly CardCell[],
+  after: readonly CardCell[],
   firstHole = 1,
 ): string {
-  const shown = (v: number | null | undefined) => (typeof v === "number" && v > 0 ? String(v) : "–");
+  // "picked up" in words (`cardCells`): a 6 holed and a pick-up recorded as 6 are two scores for one hole (A063).
+  const shown = (v: CardCell | undefined) => (v === "P" ? "picked up" : typeof v === "number" && v > 0 ? String(v) : "–");
   const out: string[] = [];
   for (let i = 0; i < Math.max(before.length, after.length); i++) {
     const a = shown(before[i]);

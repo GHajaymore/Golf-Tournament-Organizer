@@ -1,11 +1,14 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { usePendingCard } from "./usePendingCard";
+import { CardConflict } from "./CardConflict";
 import { HoleByHoleCard } from "./HoleByHoleCard";
-import { matchStandingText, resolveMatch } from "@/lib/domain/match";
+import { matchStandingText, resolveMatch, storedMatchStart } from "@/lib/domain/match";
 import { matchSideLabels } from "@/lib/domain/match-sides";
-import { fitCard, matchCardSender, type MatchCardSave, type QueuedMatchCard } from "@/lib/domain/match-card-base";
+import { adoptStored, type CardCell } from "@/lib/domain/card-write";
+import { fitCard, matchCardOver, matchCardQuestion, matchCardSender, type MatchCardSave, type QueuedMatchCard } from "@/lib/domain/match-card-base";
+import { cardGrossTotal } from "@/lib/domain/card-gross";
 import type { KeptMatch, MatchStrokeCard } from "@/lib/services/match-card";
 
 /**
@@ -16,6 +19,10 @@ import type { KeptMatch, MatchStrokeCard } from "@/lib/services/match-card";
  * card uses (`HoleByHoleCard`), and the app works out who won each hole from
  * both cards, shots included. Where the round is tapped, `MatchKeeper` is the
  * card instead; a round is never both.
+ *
+ * PICKED UP (C3, 12 Dec 2026). In a side's match a partner out of the hole has no score on it, and where whole cards are
+ * entered after the round his could never be sent: every hole wanted a score. His card now says Picked up, as the desk's
+ * does, and a hole picked up is a hole finished. A singles card has no such press: there the hole is conceded.
  *
  * Shared by the round-code page and the player app, like `MatchKeeper`: each
  * hands in its own save, which answers a refusal in words.
@@ -38,27 +45,35 @@ export function MatchStrokeKeeper(props: {
   roundLabel?: string;
   eventName?: string;
   /** Answers its refusal in words, and the card as its row holds it after the write (the read-back). */
-  save: MatchCardSave;
+  save: MatchCardSave<CardCell>;
   otherMatches?: Array<{ href: string; label: string }>;
   next?: ReactNode;
   footer?: ReactNode;
 }) {
   const holeCount = props.holes || props.pars.length || 18;
   // The card as the server held it when this was drawn: every hole on it is "Sent".
-  const [drawn] = useState(() => Array.from({ length: holeCount }, (_, i) => props.card.strokes[i] ?? null));
+  const [drawn] = useState<CardCell[]>(() => Array.from({ length: holeCount }, (_, i) => props.card.strokes[i] ?? null));
   // THE SCREEN AND ITS BASE ARE ONE STATE, so they can never be read at different moments. `base` is the card as the
   // server last said it held it: moved on by each accepted save, and the screen takes that card in with it.
-  const [screen, setScreen] = useState<{ cells: (number | null)[]; base: (number | null)[] }>(() => ({
+  const [screen, setScreen] = useState<{ cells: CardCell[]; base: CardCell[] }>(() => ({
     cells: drawn,
     base: drawn,
   }));
+  /** The screen as of this instant, for a refusal that comes back between a press and its render. */
+  const now = useRef(screen);
+  now.current = screen;
+  /** The card the club holds, where somebody else scored a hole this phone also scored: the person is asked. */
+  const [theirs, setTheirs] = useState<CardCell[] | null>(null);
   // One sender for the life of the card: it remembers what the server last answered and which holes are its own.
-  const [sender] = useState(() => matchCardSender(drawn, holeCount));
+  const [sender] = useState(() => matchCardSender<CardCell>(drawn, holeCount));
   const card = screen.cells;
-  const filled = card.filter((v) => typeof v === "number" && v > 0).length;
+  const pickedUp = card.map((v) => v === "P");
+  const strokes = card.map((v) => (typeof v === "number" ? v : null));
+  // A hole picked up is a hole finished, not one still to enter: the server's own rule for a whole card.
+  const filled = card.filter((v) => v === "P" || (typeof v === "number" && v > 0)).length;
   // Onto the phone first, to the server a moment later — the queue every card uses. Each queued card carries the
   // read it was BUILT FROM (`QueuedMatchCard`), never the newest one.
-  const queue = usePendingCard<QueuedMatchCard>({
+  const queue = usePendingCard<QueuedMatchCard<CardCell>>({
     stageId: props.stageId,
     playerId: `${props.holderId}:${props.match.id}`,
     holding: !!props.submitWhole && filled < holeCount,
@@ -70,7 +85,15 @@ export function MatchStrokeKeeper(props: {
       const res = await sender({ save: props.save, matchId: props.match.id, value });
       // The server says WHY it refused, and that sentence is shown — at the hole
       // and on the card's line (`usePendingCard().refusal`), not a generic one.
+      if (!res.ok && res.theirs) {
+        const { cells, base } = now.current;
+        if (matchCardQuestion({ shown: cells, base, theirs: res.theirs })) setTheirs(res.theirs);
+        // Typed to agree while it was out: there is nothing to ask, and the rest goes on from the card as it stands.
+        else goOn(matchCardOver(adoptStored<CardCell>(cells, base, res.theirs), res.theirs));
+        return "held";
+      }
       if (!res.ok) throw new Error(res.error);
+      setTheirs(null);
       // The screen takes in the card the server returned (another phone's hole appears here too) and the base moves on.
       setScreen((s) => ({ cells: res.adopt(s.cells), base: res.serverHolds ?? s.base }));
       // READ BACK: the card as its row now holds it. Another phone's holes it brought back do not make it unsent.
@@ -83,16 +106,35 @@ export function MatchStrokeKeeper(props: {
   useEffect(() => {
     if (!recovered) return;
     // A copy kept by an older build is the strokes alone; its read is the card as drawn.
-    const kept = Array.isArray(recovered) ? { strokes: recovered as (number | null)[], read: drawn } : recovered;
+    const kept = Array.isArray(recovered) ? { strokes: recovered as CardCell[], read: drawn } : recovered;
     const back = Array.from({ length: holeCount }, (_, i) => kept.strokes?.[i] ?? null);
     setScreen({ cells: back, base: fitCard(kept.read ?? drawn, holeCount) });
     clearRecovered();
     push({ strokes: back, read: fitCard(kept.read ?? drawn, holeCount) });
   }, [recovered, clearRecovered, push, holeCount, drawn]);
 
+  /** The card to go on with, and what it has read: on the screen and in the queue in one breath. */
+  function goOn(next: QueuedMatchCard<CardCell>) {
+    setTheirs(null);
+    setScreen({ cells: next.strokes, base: next.read });
+    push(next);
+  }
+  /** One hole of this card: a score, picked up, or nothing. */
+  function put(hole: number, value: CardCell) {
+    const nextCard = Array.from({ length: holeCount }, (_, i) => card[i] ?? null);
+    nextCard[hole] = value;
+    // The read goes with the card: the base the screen held when this was pressed.
+    // Same snapshot as the queued read below: the cells are built on `screen`, so the base is `screen.base`,
+    // never the newest (`s.base`), which a save's answer may have moved on since this render.
+    setScreen({ cells: nextCard, base: screen.base });
+    now.current = { cells: nextCard, base: screen.base };
+    queue.push({ strokes: nextCard, read: screen.base });
+  }
+  const question = theirs && matchCardQuestion({ shown: card, base: screen.base, theirs });
+
   const [sideA, sideB] = matchSideLabels(props.match);
   const padded = Array.from({ length: holeCount }, (_, i) => props.match.holes[i] ?? null);
-  const standing = resolveMatch(padded);
+  const standing = resolveMatch(padded, storedMatchStart(padded, props.match.startHole ?? 1));
 
   return (
     <>
@@ -111,10 +153,23 @@ export function MatchStrokeKeeper(props: {
         </p>
       </div>
 
+      {question && (
+        <div style={{ marginBottom: 14 }}>
+          <CardConflict
+            mine={question.mine}
+            theirs={question.theirs}
+            pars={props.pars}
+            firstHole={props.firstHole}
+            onKeepMine={() => goOn(question.keep)}
+            onTakeTheirs={() => goOn(question.take)}
+          />
+        </div>
+      )}
+
       <div className="card elev-sm" style={{ gap: 10 }}>
         <div style={{ display: "flex", gap: 14, fontSize: 15, flexWrap: "wrap" }}>
           <span>
-            <b>{card.reduce<number>((t, v) => t + (typeof v === "number" ? v : 0), 0) || "—"}</b> gross
+            <b>{cardGrossTotal({ strokes, pickedUp, holes: holeCount })?.total ?? "—"}</b> gross
           </span>
           <span className="text-muted" style={{ marginLeft: "auto" }}>
             {filled}/{holeCount} holes
@@ -133,21 +188,17 @@ export function MatchStrokeKeeper(props: {
 
         <HoleByHoleCard
           players={[{ id: "me", name: props.holderName, shotsOn: (h: number) => props.card.shots[h] ?? 0 }]}
-          cards={{ me: card }}
+          cards={{ me: strokes }}
           pars={props.pars}
           yards={props.yards}
           strokeIndex={props.strokeIndex}
           holes={holeCount}
           firstHole={props.firstHole}
-          onSet={(_id, hole, value) => {
-            const nextCard = Array.from({ length: holeCount }, (_, i) => card[i] ?? null);
-            nextCard[hole] = value;
-            // The read goes with the card: the base the screen held when this was pressed.
-            // Same snapshot as the queued read below: the cells are built on `screen`, so the base is `screen.base`,
-            // never the newest (`s.base`), which a save's answer may have moved on since this render.
-            setScreen({ cells: nextCard, base: screen.base });
-            queue.push({ strokes: nextCard, read: screen.base });
-          }}
+          startHole={props.match.startHole ?? 1}
+          onSet={(_id, hole, value) => put(hole, value)}
+          {...(props.card.pickUps
+            ? { pickedUp: { me: pickedUp }, onPickUp: (_id: string, hole: number, on: boolean) => put(hole, on ? "P" : null) }
+            : {})}
           meId="me"
           showVoice={props.voiceEntry ?? true}
           // Where each hole is — on this phone, sent, or not sent — from the queue itself.

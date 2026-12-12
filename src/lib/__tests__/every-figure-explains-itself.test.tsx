@@ -122,6 +122,8 @@ const workingOf = (c: Case) =>
     playingHandicap: c.parts.playing,
     handicapParts: c.parts,
     pointsTable: c.points ?? null,
+    pickedUp: [],
+    roundOver: false,
   });
 
 /**
@@ -211,8 +213,8 @@ describe("the board", () => {
   const cardC = { playerId: "c", total: 0, holes: [...four.slice(0, 15), 4, 4, 4] };
   // A and B level on −2; the countback decides it on the last 9. B and C level
   // on −2 too, and the same at every step: they share.
-  const ab = countbackBetween(cardA, cardB, 18);
-  const bc = countbackBetween(cardB, cardC, 18);
+  const ab = countbackBetween(cardA, cardB, 18, "one round", "strokes");
+  const bc = countbackBetween(cardB, cardC, 18, "one round", "strokes");
   const rows: StandingRow[] = [
     row("a", "Ailsa Invented", { rank: 1, gross: 84, net: 70, toPar: -2, tiedWith: [{ name: "Brodie Invented", decision: ab }] }),
     row("b", "Brodie Invented", {
@@ -313,6 +315,8 @@ describe("one rule, one place: no screen words a figure's working itself", () =>
     // The dots on the player's card are allocated by the function that says why.
     expect(readSource("src/app/(player)/me/card/page.tsx")).toMatch(/strokesOnHole\(hcp, card\.strokeIndex\[i\] \?\? 18, holes\)\.shots/);
     // The board's places and the countback's working are one decision.
-    expect(readSource("src/lib/services/tournament.ts")).toMatch(/const level = sameScore && decision!\.order === 0;/);
+    const board = readSource("src/lib/services/tournament.ts");
+    expect(board, "the places are numbered on `decide`").toMatch(/placesOnCountback\([\s\S]{0,200}\(x, y\) => decide\(x, y\)\.order,/);
+    expect(board, "and the words beside them come from it").toMatch(/const decision = decide\(above, s\);/);
   });
 });

@@ -3,13 +3,13 @@ import { roundNumber as roundNumberOf } from "@/lib/domain/round-label";
 import { entryModeFor, isManualFormat } from "@/lib/formats";
 import { isIndividualStrokeRound, isKnockoutRound } from "@/lib/stage-types";
 import { PointsControl, TableTiebreakControl, pointsInWords } from "@/components/ScoringClient";
-import { matchTieInWords, tableTieInWords } from "@/lib/domain/tie-words";
+import { matchTieInWords, tableTieInWords, toughestStepNote } from "@/lib/domain/tie-words";
 import { individualTieBreak } from "@/lib/domain/week-basis";
 import { TieRow, SettingsGroup, MatchTiebreakControl, countbackInWords } from "@/components/rounds/shared";
 import type { RoundCtx } from "./use-round-ctx";
 
 export function RoundTies({ ctx }: { ctx: RoundCtx }) {
-  const { stage, allStages, scoring, tiebreakers, matchTiebreakers, chainsRounds, locked, basis, format, holes, pending, roundRaisesTies } = ctx;
+  const { stage, allStages, scoring, tiebreakers, matchTiebreakers, chainsRounds, locked, basis, format, holes, pending, roundRaisesTies, toughestUnknown } = ctx;
   return (
     <>
 {/* TIES, FIRST UNDER CUSTOMIZE (2026-10-16). Ajay could not find the
@@ -32,12 +32,12 @@ export function RoundTies({ ctx }: { ctx: RoundCtx }) {
                     />
                   )}
                   {stage.type === "Round Robin" && format === "Match Play" && (
-                    <TieRow question={`A match all square after ${holes}`} rule={matchTieInWords(matchTiebreakers, holes)}>
+                    <TieRow question={`A match all square after ${holes}`} rule={matchTieInWords(matchTiebreakers, holes)} note={toughestStepNote(matchTiebreakers, toughestUnknown)}>
                       <MatchTiebreakControl selected={matchTiebreakers} holes={holes} locked={pending || locked} redesign={ctx.redesign} />
                     </TieRow>
                   )}
                   {stage.type === "Round Robin" && (
-                    <TieRow question="Level in the table" rule={tableTieInWords(tiebreakers, format === "Match Play" || entryModeFor(format) === "team" ? "" : individualTieBreak(basis, format))}>
+                    <TieRow question="Level in the table" rule={tableTieInWords(tiebreakers, format === "Match Play" || entryModeFor(format) === "team" ? "" : individualTieBreak(basis, format))} note={format === "Match Play" ? toughestStepNote(tiebreakers, toughestUnknown) : ""}>
                       <TableTiebreakControl tiebreakers={tiebreakers} locked={locked} />
                     </TieRow>
                   )}
@@ -51,7 +51,7 @@ export function RoundTies({ ctx }: { ctx: RoundCtx }) {
                   {stage.type === "Stroke Play Round" && !isManualFormat(format) && (isIndividualStrokeRound(stage) || entryModeFor(format) === "team") && (
                     <TieRow
                       question={`${entryModeFor(format) === "team" ? "Sides level" : "Level"} on ${chainsRounds && roundNumberOf(allStages, stage.id) > 1 ? "the total" : "the round"}`}
-                      rule={`countback on ${chainsRounds && roundNumberOf(allStages, stage.id) > 1 ? "the last round's" : "the"} card — ${countbackInWords(holes)}; anybody still level shares the place`}
+                      rule={`countback on ${chainsRounds && roundNumberOf(allStages, stage.id) > 1 ? "the last round's" : "the"} card — ${countbackInWords(holes, chainsRounds && roundNumberOf(allStages, stage.id) > 1 ? "several rounds" : "one round")}; anybody still level shares the place`}
                     />
                   )}
                 </div>

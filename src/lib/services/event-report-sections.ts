@@ -11,16 +11,17 @@ import { moneyFor, sidePotOutcomes, type SidePotOutcome } from "./expenses";
 import { nassauBoard } from "./points-standings";
 import { formattingForEvent } from "./organization";
 import { formatDay, formatMoney, type Formatting } from "../domain/locale";
+import { isMatch } from "../tournament-shape";
 import { minorUnitDigits } from "../domain/money-format";
 import { resolveMoneyMode, floatSummary } from "../domain/money-mode";
 import { isSkinsScope, skinsGameLabel } from "../domain/skins-pot";
+import { nassauStillOpen } from "../domain/nassau";
+import { skinsRoundClosed } from "../domain/skins";
 import { DERIVED_LABEL, isDerivedKind } from "../domain/derived-games";
 import { roundLabel } from "../domain/round-label";
 import { holesPlayed } from "../domain/handicap";
-import { pickedUpHoles } from "../domain/card-points";
+import { pointsTableOf, saidPickedUp } from "../domain/card-points";
 import { storedPickUpMarks } from "../domain/pick-up-mark";
-import { isStablefordRound } from "../domain/week-basis";
-import { boardKind } from "../formats";
 import { sharedBallRound } from "../domain/shared-ball";
 import { cleanIsoDate, shortDate } from "../domain/round-dates";
 import { parseDeadlineIso } from "../deadline";
@@ -114,15 +115,13 @@ export async function highlightRoundsFor(state: EventState): Promise<HighlightRo
     const card = state.strokeCourseFor(stage.id);
     /**
      * A STABLEFORD PICK-UP is stored as a net double bogey (`stablefordPickUp`)
-     * with a mark beside it. What the scorer said decides; only a hole nothing
-     * was said about is read from its figure, off the player's own strokes on it
-     * (`pickedUpHoles`). A double bogey somebody holed is in the highlights.
+     * with a mark beside it. What the scorer said decides, as it does on the
+     * board (`saidPickedUp`), so the lowest gross here is a gross the board
+     * shows. A double bogey somebody holed is in the highlights.
      */
-    const stableford = isStablefordRound(stage.scoringBasis, stage.format) && boardKind(stage.format) !== "modified-stableford";
-    const pickedUp = (playerId: string, strokes: (number | null)[], marks: string | null) =>
-      stableford
-        ? pickedUpHoles(strokes, card.pars, card.holeDifficulty, state.strokeHandicapFor(playerId, stage.id), holes, storedPickUpMarks(marks, holes))
-        : undefined;
+    const table = pointsTableOf(stage.scoringBasis, stage.format);
+    const pickedUp = (strokes: (number | null)[], marks: string | null) =>
+      table ? saidPickedUp(strokes, storedPickUpMarks(marks, holes), table) : undefined;
     return {
       stageId: stage.id,
       label: roundLabel(state.stages, stage.id) || stage.description || "Round",
@@ -138,7 +137,7 @@ export async function highlightRoundsFor(state: EventState): Promise<HighlightRo
           try {
             const strokes = JSON.parse(r.strokes) as (number | null)[];
             return Array.isArray(strokes)
-              ? [{ playerId: r.playerId, name: nameOf.get(r.playerId) ?? "", strokes, pickedUp: pickedUp(r.playerId, strokes, r.pickUpMarks) }]
+              ? [{ playerId: r.playerId, name: nameOf.get(r.playerId) ?? "", strokes, pickedUp: pickedUp(strokes, r.pickUpMarks) }]
               : [];
           } catch {
             return [];
@@ -273,9 +272,11 @@ export interface ReportMoney {
   standing: Array<{ name: string; net: string }> | null;
   /** A side game whose amount can still change: its result is not final yet. */
   pending: boolean;
+  /** The contests with money in them that are not over yet, by name: the other reason the settle-up waits. */
+  waitingContests: string[];
   /** The twos, each round that had a twos pot: who made them, and what a two was worth once final. */
   twos: Array<{ what: string; who: string; detail: string }>;
-  /** What each contest's pot held, by contest id — staff and the field only. */
+  /** What each WON contest's pot held, by contest id — staff and the field only. Nothing while it is only led. */
   contestPots: Map<string, number>;
   /** A prize's amount, in the club's words. "" on the public copy, or for a prize with none. */
   prizeAmount: (amount: number) => string;
@@ -311,6 +312,15 @@ export async function moneySections(
   const money = (cents: number) => formatMoney(cents, f);
   const stages = playingStages(state.stages);
   const several = stages.length > 1;
+  const org = await prisma.organization.findUnique({
+    where: { id: state.event.organizationId },
+    select: { moneyMode: true, kind: true },
+  });
+  const mode = resolveMoneyMode({ eventMode: state.event.moneyMode, orgMode: org?.moneyMode, orgKind: org?.kind });
+  // Only where the tournament shares costs: turned off, the settle-up stops showing here too (`kind-change-money.ts`). A
+  // casual round has nothing to turn on, and its settle-up is its own picture.
+  const settles = mode === "split" || isMatch(state.event.shape);
+  const cameTo = settles ? " What it came to is in the settle-up." : "";
   const named = (title: string, stageId: string) => (several ? `${title}, ${roundLabel(state.stages, stageId)}` : title);
 
   // ── Skins: the club's pots, final ones only ──────────────────────────────
@@ -370,8 +380,7 @@ export async function moneySections(
       const words = (w: string | null | undefined, a: string, b: string) => (w === "A" ? a : w === "B" ? b : w === "H" ? "halved" : "");
       const lines = rows.flatMap((row) => {
         const decided = row.outcome.segments.filter((s) => s.result?.complete);
-        // A segment still to be decided is an amount that can still change.
-        if (decided.length < row.outcome.segments.length) pending = true;
+        if (nassauStillOpen(row.outcome, skinsRoundClosed(stage, state.event))) pending = true;
         if (decided.length === 0) return [];
         const parts = decided.map((s) => {
           const who = words(s.result?.winner, row.aName, row.bName);
@@ -382,8 +391,36 @@ export async function moneySections(
       if (lines.length > 0) {
         sideGames.push({
           title: named("Nassau", stage.id),
-          line: amounts && g.buyInCents > 0 ? `${money(g.buyInCents)} on each nine and the match. What it came to is in the settle-up.` : "",
+          line: amounts && g.buyInCents > 0 ? `${money(g.buyInCents)} on each nine and the match.${cameTo}` : "",
           winners: lines,
+        });
+      }
+      continue;
+    }
+    /**
+     * THE MATCH BET, named like the rest (H1 11): its money was in the settle-up with no line to say why. The match is the
+     * whole of the Nassau, so it is read off the same rows: a concession, a tenth-tee start and a result in dispute included.
+     */
+    if (g.kind === "match") {
+      const rows = (await nassauBoard(eventId, g.stageId)).map((row) => ({
+        row,
+        overall: row.outcome.segments.find((s) => s.key === "overall")?.result ?? null,
+      }));
+      if (!skinsRoundClosed(stage, state.event) && rows.some((r) => !r.overall?.complete)) pending = true;
+      const winners = rows.flatMap(({ row, overall }) =>
+        overall?.complete
+          ? [{
+              name: `${row.aName} v ${row.bName}`,
+              detail: overall.winner === "A" ? `to ${row.aName}` : overall.winner === "B" ? `to ${row.bName}` : "halved",
+              amount: "",
+            }]
+          : [],
+      );
+      if (winners.length > 0) {
+        sideGames.push({
+          title: named("The match", stage.id),
+          line: amounts && g.buyInCents > 0 ? `${money(g.buyInCents)} a player on each match.${cameTo}` : "",
+          winners,
         });
       }
       continue;
@@ -416,7 +453,7 @@ export async function moneySections(
       const made = outcome.entrantIds
         .map((playerId) => {
           const c = card?.cards.find((x) => x.playerId === playerId);
-          return { name: nameOf.get(playerId) ?? "", count: c ? countTwos({ playerId: c.playerId, strokes: [...c.strokes], strokesReceived: 0 }) : 0 };
+          return { name: nameOf.get(playerId) ?? "", count: c ? countTwos({ strokes: [...c.strokes] }) : 0 };
         })
         .filter((m) => m.count > 0)
         .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
@@ -452,16 +489,16 @@ export async function moneySections(
   let settleUp: ReportMoney["settleUp"] = null;
   let standing: ReportMoney["standing"] = null;
   const contestPots = new Map<string, number>();
+  let waitingContests: string[] = [];
   if (amounts) {
     const email = audience.kind === "public" ? "" : audience.email;
     const view = await moneyFor(eventId, audience.kind === "player" ? email : "");
-    for (const c of view.contests) if (c.decided && c.potCents > 0) contestPots.set(c.id, c.potCents);
+    for (const c of view.contests) if (c.state === "won" && c.potCents > 0) contestPots.set(c.id, c.potCents);
+    // A contest that is not over holds the list back as a side game still being played does. One nobody won is over.
+    waitingContests = view.waitingContests;
+    // A group's own pot still being played changes this list as much as the club's does (H1 10).
+    if (view.gamesWait) pending = true;
 
-    const org = await prisma.organization.findUnique({
-      where: { id: state.event.organizationId },
-      select: { moneyMode: true, kind: true },
-    });
-    const mode = resolveMoneyMode({ eventMode: state.event.moneyMode, orgMode: org?.moneyMode, orgKind: org?.kind });
     if (mode === "float") {
       const fund = await prisma.tournamentFund.findMany({ where: { eventId }, orderBy: { createdAt: "asc" } });
       if (fund.length > 0) {
@@ -501,13 +538,14 @@ export async function moneySections(
      * list that will be redrawn — so the report waits for the last one and
      * says so in one line instead.
      */
-    if (!pending && view.standing.length > 0 && view.transfers.length > 0) {
+    const waits = !settles || pending || waitingContests.length > 0;
+    if (!waits && view.standing.length > 0 && view.transfers.length > 0) {
       standing = view.standing.map((s) => ({
         name: s.name,
         net: s.netCents === 0 ? "square" : `${s.netCents > 0 ? "+" : "−"}${money(Math.abs(s.netCents))}`,
       }));
     }
-    if (!pending && view.transfers.length > 0) {
+    if (!waits && view.transfers.length > 0) {
       let yours = "";
       if (audience.kind === "player" && view.playerId) {
         const pays = view.transfers.filter((t) => t.fromPlayerId === view.playerId);
@@ -534,6 +572,7 @@ export async function moneySections(
     settleUp,
     standing,
     pending,
+    waitingContests,
     twos,
     contestPots,
     prizeAmount: (amount: number) =>

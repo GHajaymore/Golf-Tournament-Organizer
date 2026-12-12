@@ -88,6 +88,8 @@ describe("every door that turns a margin into a result asks first", () => {
     ["src/app/actions/tournament.ts", 'if (shape === "match-results")'],
     ["src/lib/domain/score-import.ts", "const winnerRaw ="],
     ["src/lib/domain/match-entry.ts", "export function resolveMatchEntry"],
+    // The one writer of a Final result both doors above call (QS2).
+    ["src/lib/services/final-result.ts", "export async function finalResultWrite"],
   ];
 
   for (const [file, from] of DOORS) {
@@ -103,8 +105,10 @@ describe("every door that turns a margin into a result asks first", () => {
   }
 
   it("CONTROL: the list covers every caller of marginToHoles outside the screens", () => {
-    for (const file of ["src/app/actions/play.ts", "src/app/actions/tournament.ts", "src/lib/domain/match-entry.ts"]) {
-      const calls = readSource(file).split("marginToHoles(").length - 1;
+    for (const file of ["src/app/actions/play.ts", "src/app/actions/tournament.ts", "src/lib/domain/match-entry.ts", "src/lib/services/final-result.ts"]) {
+      // A door that hands the margin to the one Final result writer converts it there (QS2).
+      const src = readSource(file);
+      const calls = src.split("marginToHoles(").length - 1 + (src.split("await finalResultWrite(").length - 1);
       const listed = DOORS.filter(([f]) => f === file).length;
       expect(calls, `${file} calls marginToHoles ${calls} times and ${listed} are listed`).toBe(listed);
     }

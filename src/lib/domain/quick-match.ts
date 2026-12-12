@@ -889,7 +889,8 @@ export function planMatch(input: MatchSetupInput): MatchPlanResult {
      * how a foursomes is actually played for money.
      */
     if (game.needsCards) {
-      const refusal = perPlayerPotRefusal(chosen.name);
+      // A casual round is never offered "one card for the side", so its format is the whole question here.
+      const refusal = perPlayerPotRefusal({ format: chosen.name, scoreInput: null, scoringBasis: "net" });
       if (refusal) return { error: refusal };
     }
     if (note) {

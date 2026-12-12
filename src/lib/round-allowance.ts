@@ -261,6 +261,38 @@ export function teamAllowanceShort(
   return `${recommendedAllowance(s.format, s.type)}%`;
 }
 
+/** What a screen that states a round's one allowance says instead for a Best Ball round (`bestBallAllowanceSaid`). */
+export interface BestBallAllowanceSaid {
+  /** Drawn bold, after "Handicap allowance". */
+  figure: string;
+  /** The rest of the sentence, its own punctuation included. */
+  rest: string;
+  /** What the round plays with no committee figure set: "Back to …", and "Keep …" where none is set. */
+  ownFigures: string;
+}
+
+/**
+ * "HANDICAP ALLOWANCE …" ON THE ROUND'S CARD AND ON TEAMS & PAIRS, for a Best Ball round (N-BB2, 12 Dec 2026). No one
+ * figure is true of every side, so neither screen may state the round's own 85% (Teams & pairs did, over fours playing
+ * 75%). Said in the order the ball is priced in: a committee's figure, on every side; the figure a round under way
+ * keeps, on every side; else each side's own, in `teamAllowanceShort`'s words, so a four keeping 85% is named as
+ * keeping it and never as 75%. Null for any other format, whose one figure is true. `bestBall` is
+ * `bestBallSheetFacts` (REQUIRED; null before sides are drawn).
+ */
+export function bestBallAllowanceSaid(
+  s: { format: string; type: string; handicapAllowance: number },
+  bestBall: BestBallSheetPriced | null,
+): BestBallAllowanceSaid | null {
+  if (findFormat(s.format).name !== "Best Ball") return null;
+  const drawn = bestBall !== null && bestBall.sizes.length > 0;
+  const own = teamAllowanceShort({ ...s, handicapAllowance: 0 }, bestBall);
+  const ownFigures = drawn && bestBall.pinned ? own : "each side's own figure";
+  if (s.handicapAllowance > 0) return { figure: `${s.handicapAllowance}%`, rest: " on every side, set by your committee in place of each side's own figure.", ownFigures };
+  if (!drawn) return { figure: "set for each side", rest: ", by its size and how many scores count.", ownFigures };
+  if (bestBall.pinned) return { figure: own, rest: " on every side, the figure the round began at.", ownFigures };
+  return { figure: "set for each side", rest: own.includes(" ") ? `: ${own}.` : `: every side plays ${own}.`, ownFigures };
+}
+
 /**
  * WHAT A BEST BALL ROUND'S SHEET IS TOLD (`bestBallSheetFacts`, S7): the size of each side as drawn, the round's
  * effective count, whether it plays the figure it began at, and each side's figure AS ITS ROWS CARRY IT.
@@ -458,24 +490,30 @@ export function joinerFrozenAllowance(
 }
 
 /**
- * WHETHER A BEST BALL SIDE HAS BEGUN, so that it has a figure of its own to keep (Fable second read,
- * observation 3; confirmed by `best-ball-late-side-from-off-side.audit.test.ts`, 10 Dec 2026).
- *
- * The figure is fixed by the shape the side STARTED in (golfpro-f1515-1), and a side starts in one of two
- * ways: it was there when the round froze at its first card, so the freeze wrote its shape on every member
- * (its rows ARE its figure, played or not); or it has returned a card of its own since. A side made up after
- * the freeze, and not yet played, has neither: every member's stored figure was written for something else
- * — the round's recommendation for a player on no side, the side he was moved from, or (before this) the
- * side of ONE he was while the committee added his partners one by one. Inheriting any of those is how a
- * late four at best 1 played 85, not Appendix C's 75.
- *
- * Two recorded facts, not a guess: `Team.createdAt` against the instant the round froze (the earliest
- * `RoundHandicap.frozenAt` of the round), and whether the side has a returned card in it. `roundFrozeAt`
- * null (a round with no frozen instant written) answers "begun", which keeps every figure where it is.
+ * Golf Pro check, 10 Dec 2026: a side that had members when the round froze, and has not yet scored, IS re-priced by a
+ * change to the draw. The first group's card says nothing about a side still to tee off. Were it ever ruled the other
+ * way, this one line keeps such a side at the figure the freeze wrote.
  */
-export function bestBallSideHasBegun(sideCreatedAt: Date, roundFrozeAt: Date | null, played: boolean): boolean {
-  if (played || roundFrozeAt === null) return true;
-  return sideCreatedAt.getTime() <= roundFrozeAt.getTime();
+export const A_SIDE_THERE_AT_THE_FREEZE_HAS_BEGUN: boolean = false;
+
+/**
+ * WHETHER A BEST BALL SIDE HAS BEGUN A ROUND, so that it has a figure of its own to keep (GPL ruling 10 Dec 2026, N-BBSTART).
+ *
+ * A side begins at its OWN first score: a hole score saved for a member while he is on it, which `SideInRound.beganAt`
+ * records (`services/side-in-round.ts`). Until then every member's stored figure was written for something else (the
+ * round's recommendation for a player on no side, the side he was moved from, the side of ONE he was while his partners
+ * were added), and each change to the side works it out again from its shape.
+ *
+ * This asked when the `Team` row was MADE. A side created empty before the round's first card and filled after it
+ * read as begun, so each partner took the figure of the side of one before him: a four counting 1 played 85 for
+ * Appendix C's 75. A side whose players had each returned a card BEFORE they were put on it read as begun too.
+ *
+ * Every fact is required. `holdsCard`: a side whose only score was a slip, since cleared, has not begun.
+ */
+export function bestBallSideHasBegun(side: { beganAt: Date | null; thereAtFreeze: boolean; members: number; holdsCard: boolean }): boolean {
+  if (side.members < 1) return false;
+  if (A_SIDE_THERE_AT_THE_FREEZE_HAS_BEGUN && side.thereAtFreeze) return true;
+  return side.beganAt !== null && side.holdsCard;
 }
 
 /**

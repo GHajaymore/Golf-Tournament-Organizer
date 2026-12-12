@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { cleanStrokes } from "@/lib/domain/score-payload";
 import { writeWhatChanged, cardConflictWords } from "@/lib/domain/card-write";
 import { storedCard } from "@/lib/services/scorecard-write";
-import { freezeRoundHandicaps } from "@/lib/services/round-handicap";
+import { freezeRoundHandicaps, handicapsFollowAgain } from "@/lib/services/round-handicap";
 import { isReturnedCard } from "@/lib/domain/round-handicap";
 
 /**
@@ -87,5 +87,6 @@ export async function writeMatchSideCard(input: {
   // Net match play prices this card off a handicap too, so the same round is
   // frozen by the same rule as a stroke round.
   if (wrote.ok && isReturnedCard(wrote.stored)) await freezeRoundHandicaps(eventId, stageId);
+  else if (wrote.ok) await handicapsFollowAgain(eventId, stageId);
   return wrote;
 }

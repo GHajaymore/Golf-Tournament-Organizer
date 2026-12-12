@@ -15,7 +15,8 @@ import { sidesOfRound } from "@/lib/round-allowance";
  * so does a round the committee clears as a whole.
  *
  * This file is the only place that writes `SideInRound` (besides `purge.ts`, which deletes a round's rows);
- * `a-side-begins-in-one-place.test.ts` holds it there. Slice 1 RECORDS only: no figure reads the stamp yet.
+ * `a-side-begins-in-one-place.test.ts` holds it there. One reader asks it (`bestBallSideHasBegun`, N-BBSTART): a side
+ * that has begun keeps its figure, so a start lost here would re-price a side in play. Hence `oneSaveASide` below.
  */
 
 /** A client a card write can run on: the shared one, or the transaction `scoreWrite` opened. */
@@ -36,23 +37,16 @@ export type Card = readonly (number | null)[];
  * `card` is the strokes written. `before` answers what the row held before this write (null: no card was
  * stored). It is called only in Best Ball, inside the card's own transaction and before the write, so every
  * other format still pays nothing. A compare-and-swap answers the strokes it compared (the write lands only
- * while the row still holds them). The round code's and the console's side cards and both imports read their
- * row on the `db` they are handed (held by `a-side-begins-in-one-place.test.ts`). `writeScorecard`'s plain save
- * does NOT: it answers the stored card it read for `changed`, before the transaction opened (window N1 below).
- * Required, so no caller can leave it out and have a re-sent card start a side (F1 of the second read of #1721).
+ * while the row still holds them). Every upsert reads its own row on the `db` it is handed (held by
+ * `a-side-begins-in-one-place.test.ts`). Required, so no caller can leave it out and have a re-sent card start a side
+ * (F1 of the second read of #1721).
  *
- * THREE WINDOWS CAN LOSE A START (PE review of #1726; nothing locks the card's row or the round, so each is open
- * until the reader's design closes it, for instance by locking the round's `Stage` row at the start of both paths):
- *   N1. `writeScorecard`'s plain save reads the stored card, then opens the transaction. An empty save of the same
- *       card committing in between (which clears the start) leaves this write comparing against a stale card: it
- *       re-sends the old strokes, saves "no hole", and the side holds a card with no start.
- *   N2. An empty save racing a partner's first save: the clearer cannot see the partner's uncommitted card, and the
- *       partner's transaction read the start as there and wrote nothing. The side holds a saved hole and no start.
- *   N3. The committee's per-player clear (`clearRoundScores`) deleted, then cleared, with no transaction. Since N4
- *       (11 Dec 2026) both are in the clear's one transaction; a partner's save not yet committed while it reads is
- *       still N2's window.
- * Each heals at the side's next saved hole, and does not if that was its last hole or a file. Each errs toward
- * "not begun", the harmful direction once a reader re-prices an unbegun side.
+ * THREE WINDOWS COULD LOSE A START (PE review of #1726), CLOSED 12 Dec 2026 by `oneSaveASide`, before any read:
+ *   N1. `writeScorecard`'s plain save read the stored card, then opened the transaction. An empty save of the same
+ *       card committing in between left it comparing against a stale card: the old strokes re-sent saved "no hole",
+ *       and the side held a card with no start. It reads the row in the transaction now, as the others do.
+ *   N2. An empty save racing a partner's first save: neither saw the other, and the side held a hole and no start.
+ *   N3. The committee's clear of chosen players (`clearRoundScores`, Event locked first) beside a partner's save.
  */
 export type ScoredBy = {
   teamId: string | null;
@@ -98,6 +92,26 @@ export function cardOfRow(row: { strokes: string } | null): Card | null {
 export const SCORE_WRITE_TRANSACTION = { maxWait: 5_000, timeout: 10_000 } as const;
 
 /**
+ * THE SAVES OF ONE SIDE GO ONE AT A TIME, and none beside a press that holds the Event (N1 to N3 above, 12 Dec 2026).
+ *
+ * The Event row FOR KEY SHARE first (LOCK ORDER B140: Event, then everything else): it waits for a join, a removal, a draw
+ * or a clear in hand (`lockEventFirst`) and then sees what it wrote; two cards landing together do not wait for each
+ * other on it. Then the rows of the sides this card belongs to, in id order, so two partners' saves are taken in turn and
+ * the second sees the first. Other sides' saves pass. FOR NO KEY UPDATE: a side's card being inserted elsewhere
+ * (the foreign key's own lock) is not held up.
+ */
+async function oneSaveASide(tx: Prisma.TransactionClient, eventId: string, stageId: string, scored: Pick<ScoredBy, "teamId" | "playerIds">): Promise<void> {
+  await tx.$queryRaw`SELECT "id" FROM "Event" WHERE "id" = ${eventId} FOR KEY SHARE`;
+  const players = [...scored.playerIds];
+  await tx.$queryRaw`
+    SELECT t."id" FROM "Team" t
+    WHERE t."eventId" = ${eventId} AND (t."stageId" = ${stageId} OR t."stageId" IS NULL)
+      AND (t."id" = ${scored.teamId}::text
+        OR (${scored.teamId}::text IS NULL AND EXISTS (SELECT 1 FROM "TeamMember" m WHERE m."teamId" = t."id" AND m."playerId" = ANY(${players}::text[]))))
+    ORDER BY t."id" FOR NO KEY UPDATE OF t`;
+}
+
+/**
  * THE ONE WRAP OF EVERY CARD WRITE (`Scorecard`, `TeamScorecard`).
  *
  * Not Best Ball: `write(prisma)` and return — no transaction, no extra query. Every argument is required, so a
@@ -126,6 +140,7 @@ export async function scoreWrite<T>(
 ): Promise<T> {
   if (!stampsSides(round.format)) return (await write(prisma)).result;
   return prisma.$transaction(async (tx) => {
+    await oneSaveASide(tx, eventId, round.id, scored);
     const before = await scored.before(tx);
     const done = await write(tx);
     if (done.landed) {
@@ -239,17 +254,19 @@ export async function sidesLeftWithoutACardStartAgain(
 
 /**
  * WHAT THE FREEZE RECORDS (`freezeRoundHandicaps`): the sides with a member when a Best Ball round first froze,
- * as statements for the freeze's own transaction. A recorded fact that cannot be rebuilt later (as `frozenPar`,
+ * as statements for the freeze's own transaction, read on it too (`db`), so the sides recorded are the sides its
+ * figures were worked from. A recorded fact that cannot be rebuilt later (as `frozenPar`,
  * A055), read only behind `A_SIDE_THERE_AT_THE_FREEZE_HAS_BEGUN`. Never touches `beganAt`. Empty (no statement)
  * for any other format, or when no side has a member.
  */
 export async function sidesThereAtFreeze(
+  db: ScoreDb,
   eventId: string,
   round: { id: string; format: string },
 ): Promise<Prisma.PrismaPromise<Prisma.BatchPayload>[]> {
   if (!stampsSides(round.format)) return [];
   const stageId = round.id;
-  const teams = await prisma.team.findMany({
+  const teams = await db.team.findMany({
     where: { eventId, OR: [{ stageId }, { stageId: null }] },
     select: { id: true, stageId: true, _count: { select: { members: true } } },
   });
@@ -258,9 +275,14 @@ export async function sidesThereAtFreeze(
     .map((t) => t.id);
   if (there.length === 0) return [];
   return [
-    prisma.sideInRound.createMany({ data: there.map((teamId) => ({ eventId, stageId, teamId, thereAtFreeze: true })), skipDuplicates: true }),
-    prisma.sideInRound.updateMany({ where: { eventId, stageId, teamId: { in: there } }, data: { thereAtFreeze: true } }),
+    db.sideInRound.createMany({ data: there.map((teamId) => ({ eventId, stageId, teamId, thereAtFreeze: true })), skipDuplicates: true }),
+    db.sideInRound.updateMany({ where: { eventId, stageId, teamId: { in: there } }, data: { thereAtFreeze: true } }),
   ];
+}
+
+/** The round's freeze was released (`handicapsFollowAgain`): no side was there at a freeze that no longer stands. */
+export async function noFreezeToBeThereAt(db: ScoreDb, eventId: string, stageId: string): Promise<void> {
+  await db.sideInRound.updateMany({ where: { eventId, stageId, thereAtFreeze: true }, data: { thereAtFreeze: false } });
 }
 
 /**

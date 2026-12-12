@@ -221,8 +221,9 @@ describe("both entry screens are handed the resolved number", () => {
 
   it("asks the format which points table it is on", () => {
     const screen = read("src/components/StrokePlayEntry.tsx");
-    const call = screen.slice(screen.indexOf("computeStrokeCard("));
-    expect(call).toMatch(/boardKind\(format\)/);
-    expect(call).toMatch(/modifiedStablefordForHole/);
+    expect(screen).toMatch(/const table = pointsTableOf\(scoringBasis, format\);/);
+    const call = screen.slice(screen.indexOf("computeStrokeCard(strokes"));
+    expect(call).toMatch(/pointsForHole: table === "modified" \? modifiedStablefordForHole : stablefordPointsForHole/);
+
   });
 });

@@ -244,12 +244,11 @@ describe("what a player has riding on a round still in play", () => {
     expect(await stakeOf("ann")).toEqual({ games: 0, cents: 0 });
   });
 
-  it("stops counting a contest once it has been decided", async () => {
+  it("stops counting a contest once it is over, and not before", async () => {
     /**
-     * A closest-to-the-pin is decided by hand the moment somebody is marked
-     * as winning it, and the ledger pays it then — `contestNets` needs a
-     * winner and nothing else, round finished or not. So a decided contest is
-     * SETTLED money, already on the settle-up as a side bet.
+     * A contest that is over is SETTLED money, already on the settle-up as a
+     * side bet. A name on a round still open is only who is leading: the ledger
+     * does not count it, so its stake is still at play, here and once.
      *
      * The seeded April Medal showed both at once on 2026-09-26: "You're in 3
      * games still to play · £10.00 in" above "Closest to the pin · won by
@@ -267,9 +266,21 @@ describe("what a player has riding on a round still in play", () => {
     expect(await stakeOf("ann")).toEqual({ games: 1, cents: 300 });
 
     await prisma.contestEntry.updateMany({ where: { contestId: kp.id, playerId: player.bob }, data: { won: true } });
-    // Decided: out of "still to play" for loser and winner alike.
-    expect(await stakeOf("ann")).toEqual({ games: 0, cents: 0 });
-    expect(await stakeOf("bob")).toEqual({ games: 0, cents: 0 });
+    // Leading, the round still open: not paid yet, so still at stake for both.
+    expect(await stakeOf("ann")).toEqual({ games: 1, cents: 300 });
+    expect(await stakeOf("bob")).toEqual({ games: 1, cents: 300 });
+
+    // Over (the round closed): out of "still to play" for loser and winner alike.
+    await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+    try {
+      expect(await stakeOf("ann")).toEqual({ games: 0, cents: 0 });
+      expect(await stakeOf("bob")).toEqual({ games: 0, cents: 0 });
+      // Nobody won it is over too: the stake has gone back, so it is at play no longer.
+      await prisma.contestEntry.updateMany({ where: { contestId: kp.id }, data: { won: false } });
+      expect(await stakeOf("ann")).toEqual({ games: 0, cents: 0 });
+    } finally {
+      await prisma.stage.update({ where: { id: stageId }, data: { closedAt: null } });
+    }
   });
 
   it("is a stake, not a position — no round reports a result", async () => {

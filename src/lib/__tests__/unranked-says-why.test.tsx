@@ -167,7 +167,7 @@ describe("thru on a board two rounds in", () => {
   it("and so does the standings CSV, which said 36 / 27 / 18 under the same heading", () => {
     const src = readSource("src/components/ReportsClient.tsx");
     expect(src).toMatch(/const thruCell = \(r: StandingRow\) => String\(todaysThru\(r, r\.holesOwed\)\.thru\)/);
-    expect(src.match(/r\.flight, thruCell\(r\), blankIfNone/g)?.length, "both stroke rows").toBe(2);
+    expect(src.match(/r\.flight, thruCell\(r\), /g)?.length, "both stroke rows").toBe(2);
     expect(src).not.toMatch(/String\(r\.thru\)/);
   });
 

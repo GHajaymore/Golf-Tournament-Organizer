@@ -17,7 +17,7 @@ import { drawnDraws } from "../domain/my-tie";
 import { seededDraws } from "../domain/draw-seeding";
 import { parsePlayBy, roundPlayBy, toPlay, latestResults, resultLine, type PlayBy } from "../domain/knockout-play-by";
 import { marginWords } from "../domain/my-tie";
-import { stillInTheDraw } from "../domain/bracket";
+import { stillInTheDraw, TITLE_VACANT_WORDS } from "../domain/bracket";
 import { formattingForEvent } from "./organization";
 import { bracketResults } from "./bracket-results";
 import type { BracketView } from "../domain/bracket";
@@ -189,7 +189,7 @@ export interface LiveBoardView {
  * the tournament on" wants the loose reading, and this is a claim about a
  * result.
  */
-const roundMatchIsOver = storedMatchIsOver;
+const roundMatchIsOver = (m: { holes: string; forfeitedBy?: string | null; startHole: number }) => storedMatchIsOver(m, m.startHole);
 
 /**
  * Mark the rows a weekly league says are not playing this round.
@@ -524,7 +524,9 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
             ties: g.ties.map((m) => ({ key: m.key, pair: `${m.a.name} v ${m.b.name}` })),
           })),
           waiting: ready.waiting,
-          champions: draws.filter((d) => d.view.champion?.playerId).map((d) => ({ draw: d.label, name: d.view.champion!.name })),
+          champions: draws
+            .filter((d) => d.view.champion?.playerId || d.view.titleVacant)
+            .map((d) => ({ draw: d.label, name: d.view.champion?.name ?? TITLE_VACANT_WORDS })),
         }
       : null;
 
@@ -624,7 +626,7 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
  * entries — the shape number is the backstop for a local server, which has
  * no deployment id and keeps its cache across restarts.
  */
-export const LIVE_BOARD_SHAPE = 10; // 10: `phase`, the event's one phase, for the board's word (2026-12-11); 9: `knockoutNews`, and each draw's `playBy` (2026-10-24); 8: `draws[].seeded`
+export const LIVE_BOARD_SHAPE = 11; // 11: `teamRows[].noScore` and `cardIn`, `pairTotals` known flags, `teamRows[].notCounted`, `rows[].noStrokeTotal` (2026-12-12) and `pairTotals.rows[].place`, a pairs total placed by countback (2026-12-11). 10: `phase`, the event's one phase, for the board's word (2026-12-11); 9: `knockoutNews`, and each draw's `playBy` (2026-10-24); 8: `draws[].seeded`
 const deployment = process.env.VERCEL_DEPLOYMENT_ID ?? process.env.VERCEL_GIT_COMMIT_SHA ?? "local";
 
 /**

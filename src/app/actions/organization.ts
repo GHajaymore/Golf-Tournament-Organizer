@@ -20,6 +20,7 @@ import {
 import { clubExistsQuestion } from "@/lib/domain/org-name-match";
 import { orgNamesLookLikeOne } from "@/lib/domain/org-name-match";
 import { noteNamesake, otherOrganizationNamed } from "@/lib/services/organization";
+import { clubCurrencyRefusal } from "@/lib/services/money-recorded";
 import { seatRefusalFor } from "@/lib/services/limits";
 import {
   isThemeKey, hexToHsl, isAppearance, DEFAULT_CLUB_THEME, SECONDARY_PRESETS, DEFAULT_APPEARANCE, pairVerdict, type Appearance,
@@ -519,6 +520,8 @@ export async function saveOrganizationCurrency(currency: string): Promise<OrgRes
   if (!isCurrencyCode(code)) {
     return { ok: false, error: "Pick a currency from the list." };
   }
+  const refused = await clubCurrencyRefusal(org.organizationId, code);
+  if (refused) return { ok: false, error: refused };
 
   await prisma.organization.update({
     where: { id: org.organizationId },

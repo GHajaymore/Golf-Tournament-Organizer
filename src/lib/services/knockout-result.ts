@@ -1,11 +1,15 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { drawIsPublished, drawStillHolds, parseBracketDraw, serializeBracketDraw } from "@/lib/domain/bracket";
 import { parseFlightPlan } from "@/lib/domain/bracket-flights";
 import { bracketDraws, tieByKey } from "@/lib/domain/my-tie";
 import { drawRoundWords, laterTieHold, thirdPlaceFrom, type TieHold } from "@/lib/domain/knockout-ties";
-import { resolveThirdPlace } from "@/lib/domain/third-place";
+import { resolveThirdPlace, THIRD_PLACE_IN_FLIGHTS } from "@/lib/domain/third-place";
 import { logAudit } from "./action-shared";
-import { loadEventState } from "./tournament";
+import { levelForTheLastPlace } from "./bracket-view";
+import { isStraightKnockout } from "@/lib/stage-types";
+import { loadEventState, loadEventStateUncached } from "./tournament";
 
 type EventState = NonNullable<Awaited<ReturnType<typeof loadEventState>>>;
 
@@ -19,7 +23,7 @@ type EventState = NonNullable<Awaited<ReturnType<typeof loadEventState>>>;
 export function resultHeldBecause(state: EventState, key: string): TieHold | null {
   return laterTieHold(bracketDraws(state.brackets), key, {
     plate: state.event.bracketMode === "plate",
-    thirdPlace: thirdPlaceFrom(state.matches),
+    thirdPlace: thirdPlaceFrom(state.matches, !!state.brackets.draws),
   });
 }
 
@@ -27,6 +31,73 @@ export function resultHeldBecause(state: EventState, key: string): TieHold | nul
 export function tieRoundWords(state: EventState, key: string): string {
   const tie = tieByKey(bracketDraws(state.brackets), key);
   return tie ? drawRoundWords(tie.draw, tie.round) : "";
+}
+
+/**
+ * THE DRAW, WRITTEN DOWN WHEN IT IS PUBLISHED TO THE PLAYERS (ruling 14, 12 Dec
+ * 2026; `drawIsPublished` says when). It was written down at the first result, so
+ * one withdrawal in a published knockout with nothing played yet drew everybody
+ * again: a field of eight went out reading "Ann v Hal" and came in reading "Ann v
+ * Gil". The man who withdraws keeps his place, and his tie is a walkover.
+ *
+ * Called by every act that can publish a draw (launching, closing a round,
+ * leaving flights) and, for a tournament already under way, before and after
+ * somebody leaves the field. Does nothing to a draw already written down, to one
+ * with a result in it, to a division into flights (the organizer wrote that down),
+ * or while two are level for the last qualifying place: until that is settled
+ * nobody can say who is in it.
+ *
+ * `again` is for an act that may have changed who is in it: a round closed or
+ * re-opened, the line or the tie-breakers corrected, a card in a closed round. With
+ * nothing played the draw is made again from the field as it stands, but only where who
+ * qualified, or their order, has changed (`stillWhoQualified`): somebody leaving
+ * the field is not such a change, and gives nobody a new opponent at the next save.
+ */
+export async function keepPublishedDraw(eventId: string, opts: { again?: boolean; db?: Prisma.TransactionClient } = {}): Promise<void> {
+  const db = opts.db ?? prisma;
+  const event = await db.event.findUnique({ where: { id: eventId }, select: { status: true, bracketMode: true, bracketDraw: true } });
+  if (!event || event.bracketMode === "flights" || (event.bracketDraw && !opts.again)) return;
+  const stages = await db.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { type: true, closedAt: true } });
+  const published = drawIsPublished(event, stages);
+  if (!published && !event.bracketDraw) return;
+  // A straight knockout has nothing before it to change who is in it: once written down, it stands.
+  if (published && event.bracketDraw && isStraightKnockout(stages)) return;
+  if ((await db.bracketWinner.count({ where: { eventId } })) > 0) return;
+  if (published && (await stillWhoQualified(eventId, parseBracketDraw(event.bracketDraw), db))) return;
+  if (event.bracketDraw) await db.event.update({ where: { id: eventId }, data: { bracketDraw: "" } });
+  if (!published) return;
+  const state = await loadEventStateUncached(eventId, undefined, db);
+  if (!state || state.qualifiers.length === 0 || levelForTheLastPlace(state).some((g) => g.length > 1)) return;
+  await db.event.update({ where: { id: eventId }, data: { bracketDraw: serializeBracketDraw(state.qualifiers.map((p) => p.id)) } });
+}
+
+/**
+ * WHETHER THE DRAW WRITTEN DOWN IS STILL WHO QUALIFIED, on the scores as they are now (`drawStillHolds`). Asked of the
+ * qualifying itself, top N or by flight, with those in the draw who have since left ranked as if they had not: compared
+ * with the field as it stands, every withdrawal would read as a change. Two level for the last place is a change too:
+ * until that is settled nobody can say who qualified.
+ */
+async function stillWhoQualified(eventId: string, drawn: string[] | null, db: Prisma.TransactionClient): Promise<boolean> {
+  if (!drawn) return false;
+  const gone = await db.player.findMany({ where: { eventId, id: { in: drawn }, status: { not: "confirmed" } }, select: { id: true } });
+  const left = new Set(gone.map((p) => p.id));
+  const state = await loadEventStateUncached(eventId, undefined, db, { stillIn: left, whoQualified: true });
+  if (!state) return false;
+  const undecided = levelForTheLastPlace(state).some((g) => g.length > 1);
+  return !undecided && drawStillHolds(drawn, state.qualifiers.map((p) => p.id), left);
+}
+
+/**
+ * A SCORE CORRECTED IN A ROUND ALREADY CLOSED (PE review, 12 Dec 2026): who qualified may have changed, so the draw is
+ * asked again, and is made again only where it has (`keepPublishedDraw`). Called by every press that changes a result,
+ * after the write (`a-corrected-card-asks-the-draw-again.test.ts`). A round still open has published nothing, and closing it asks.
+ *
+ * Never on a DISPUTE: somebody saying a score is wrong has changed nobody's score, and a player's press must not give
+ * anybody a new opponent. The Committee settling it is what asks, by correcting the score or letting it stand.
+ */
+export async function drawAgainIfClosed(eventId: string, stageId: string): Promise<void> {
+  const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { closedAt: true } });
+  if (stage?.closedAt) await keepPublishedDraw(eventId, { again: true });
 }
 
 /**
@@ -47,7 +118,8 @@ export async function clearTieResult(eventId: string, key: string): Promise<bool
    * recorded a result by mistake, undid it, and then fixed the qualifying
    * scores would be stuck with a bracket seeded from the wrong standings and
    * no way in the UI to say so. A bracket with no results has not started,
-   * so there is no draw to protect.
+   * so there is no draw to protect. Unless it has been published: then it is the
+   * draw the players hold, and taking a result back gives nobody a new opponent.
    */
   const remaining = await prisma.bracketWinner.count({ where: { eventId } });
   if (remaining === 0) {
@@ -55,8 +127,9 @@ export async function clearTieResult(eventId: string, key: string): Promise<bool
     // re-opens. A division into flights was made by the organizer before any
     // result and is not a by-product of one: clearing the last result leaves
     // it exactly as they arranged it.
-    const kept = await prisma.event.findUnique({ where: { id: eventId }, select: { bracketDraw: true } });
-    if (!parseFlightPlan(kept?.bracketDraw)) {
+    const kept = await prisma.event.findUnique({ where: { id: eventId }, select: { status: true, bracketDraw: true } });
+    const stages = await prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { type: true, closedAt: true } });
+    if (kept && !parseFlightPlan(kept.bracketDraw) && !drawIsPublished(kept, stages)) {
       await prisma.event.update({ where: { id: eventId }, data: { bracketDraw: "" } });
     }
   }
@@ -73,7 +146,8 @@ export async function clearTieResult(eventId: string, key: string): Promise<bool
  *   - played (a hole in, or conceded)  untouched: `laterTieHold` refused the change;
  *   - the semi-finals still have losers  its two sides drawn again from them;
  *   - a semi-final has no result now      taken down, to be made again on Rounds
- *                                         when both are played.
+ *                                         when both are played;
+ *   - the knockout is in flights         taken down: each flight's beaten two share third.
  *
  * Each move is on the record. Answers what it did, for the caller's sentence.
  */
@@ -83,8 +157,13 @@ export async function syncThirdPlace(eventId: string): Promise<"none" | "kept" |
     select: { id: true, playerAId: true, playerBId: true, holes: true, forfeitedBy: true },
   });
   if (!playoff) return "none";
-  if (thirdPlaceFrom([{ round: 0, ...playoff }])?.played) return "kept";
+  if (thirdPlaceFrom([{ round: 0, ...playoff }], false)?.played) return "kept";
   const state = await loadEventState(eventId);
+  if (state?.brackets.draws) {
+    await prisma.match.deleteMany({ where: { id: playoff.id, eventId } });
+    await logAudit(eventId, "third-place", `Took down the play-off for third. ${THIRD_PLACE_IN_FLIGHTS}`);
+    return "removed";
+  }
   const pairing = state ? resolveThirdPlace(state.brackets.winners).pairing : null;
   if (!pairing?.a.playerId || !pairing.b.playerId) {
     await prisma.match.deleteMany({ where: { id: playoff.id, eventId } });
