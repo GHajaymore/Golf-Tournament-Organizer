@@ -3225,10 +3225,9 @@ describe("a knockout is over when every draw's Final is decided, in every mode",
     if (mode === "single") return [{ label: "", players, view: playOut("winners", players, winners, left(0)), results: winners }];
     if (mode === "split") {
       const d = drawBrackets(players, "split");
-      const second = players.slice(d.main.length);
       return [
         { label: d.mainLabel, players: d.main, view: playOut("winners", d.main, winners, left(0)), results: winners },
-        { label: d.secondLabel, players: second, view: playOut("consolation", second, winners, left(1)), results: winners },
+        { label: d.secondLabel, players: d.second, view: playOut("consolation", d.second, winners, left(1)), results: winners },
       ];
     }
     if (mode === "plate") {
@@ -3585,7 +3584,7 @@ describe("an upstream edit to the field, every family × every step (J12)", () =
     expect(fieldChangeAllowed(knockout, "add")).toEqual({
       ok: false,
       scope: "field",
-      says: "The draw is made, so nobody can join the knockout. Add them as a reserve: they wait on the waiting list. To draw it again, clear its results on the Bracket.",
+      says: "The draw is made, so nobody can join the knockout. Add them as a reserve: they wait on the waiting list. To let them in, clear its results on the Bracket first.",
       wayOut: { says: "Add them as a reserve on Entries", href: "/registration" },
     });
   });

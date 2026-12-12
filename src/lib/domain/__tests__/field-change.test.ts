@@ -232,7 +232,7 @@ describe("the words", () => {
       );
       // A result in: the reserve, and how to draw again — never a correction (no correction makes a place).
       expect(says(family, "liveWithResult", "add")).toBe(
-        "The draw is made, so nobody can join the knockout. Add them as a reserve: they wait on the waiting list. To draw it again, clear its results on the Bracket.",
+        "The draw is made, so nobody can join the knockout. Add them as a reserve: they wait on the waiting list. To let them in, clear its results on the Bracket first.",
       );
     }
     expect(says("roundRobinFlights", "live", "add")).toBe(

@@ -62,6 +62,9 @@ function stateWith(p: PlayOff | null) {
   return {
     brackets: { draws: null, winners: view(), consolation: { kind: "consolation", rounds: [], champion: null } as BracketView },
     matches,
+    stages: [{ type: "Bracket Stage" }],
+    event: { status: "live", completedAt: null },
+    players: [],
     isStroke: false,
     strokeStandings: [],
     overall: [],

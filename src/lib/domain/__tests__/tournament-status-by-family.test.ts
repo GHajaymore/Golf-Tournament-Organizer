@@ -552,7 +552,12 @@ walk("knockout", "an eight-player club knockout, round by round", [
     name: "two quarter-finals decided: live, the round is under way",
     f: live(knockout(8, { "winners-0-0": "zz-p1", "winners-0-1": "zz-p4" })),
     step: "live",
-    next: { kind: "complete", enabled: true, asks: null },
+    // Completing now is asked about: its Final decides the competition (Rule 3.2), and it has not been played.
+    next: {
+      kind: "complete",
+      enabled: true,
+      asks: "The knockout is not finished: its Final has no result. Completing now names no champion and gives nobody a place.",
+    },
     locked: allBy("launch"),
     rounds: ["under-way"],
   },

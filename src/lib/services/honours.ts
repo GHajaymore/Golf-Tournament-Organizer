@@ -122,7 +122,7 @@ async function suggestionFor(eventId: string, completed: boolean): Promise<Champ
   if (cup) return suggestCupChampion(completed, cup);
   const state = await loadEventState(eventId);
   return state
-    ? suggestChampion({ completed, positions: positionsFrom(state) })
+    ? suggestChampion({ completed, positions: positionsFrom(state), vacant: !!state.brackets.winners.titleVacant })
     : { ok: false, reason: "no-results", tied: [] };
 }
 

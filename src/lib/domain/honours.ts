@@ -108,15 +108,16 @@ export function suggestCupChampion(
 export function suggestChampion(input: {
   completed: boolean;
   positions: readonly FinishingPosition[];
+  /** The knockout's winner has been disqualified (`vacateTitle`): whoever is placed next is not the champion. */
+  vacant: boolean;
 }): ChampionSuggestion {
   if (!input.completed) return { ok: false, reason: "not-completed", tied: [] };
+  if (input.vacant) return { ok: false, reason: "vacant", tied: [] };
 
   const ranked = input.positions.filter((p) => Number.isFinite(p.rank) && p.rank > 0);
   if (ranked.length === 0) return { ok: false, reason: "no-results", tied: [] };
 
   const top = Math.min(...ranked.map((p) => p.rank));
-  // Nobody holds first place: the winner of the knockout was disqualified. Second place is not a champion.
-  if (top > 1) return { ok: false, reason: "vacant", tied: [] };
   const leaders = ranked.filter((p) => p.rank === top);
 
   if (leaders.length > 1) {

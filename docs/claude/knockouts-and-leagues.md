@@ -77,6 +77,30 @@ list (`scoreEntryTies`: reported first, then to play, then decided; every flight
 `recordTieResult`. The matrix's "taking a knockout result back" cell holds the rule to what the
 rebuild does, at every field size, in random orders.
 
+**THE DRAW IS FIXED WHEN IT IS PUBLISHED, NOT AT THE FIRST RESULT (ruling 14, 12 Dec 2026).**
+`drawIsPublished` (`domain/bracket.ts`) says when: launched, and every playing round before the
+knockout closed. `keepPublishedDraw` (`services/knockout-result.ts`) is the one writer, called by
+launching, closing or re-opening a round, leaving flights, the qualifying line and the tie-breakers,
+and around a withdrawal or a disqualification. It writes nothing while two are level for the last
+place. From then a withdrawal is a walkover and no other tie moves; somebody a correction lets in goes
+in at the foot; a stored id whose row is gone keeps its place by name. Until that day one withdrawal
+between launch and the first result drew everybody again.
+
+- **A plate's places belong to the first-round ties** (`plateField`), from the moment the main draw is
+  made. It was seeded from the losers known so far and so was drawn again at every result. A seat
+  waiting on a loser is `waiting`, never a bye and never "TBD"; a plate's gaps are byes from the start.
+- **While the Final is to play nobody has a place** (`finishingPositions`), and Complete asks
+  (`unfinishedKnockoutAsk`). It fell through to the round before the knockout, so the medal's winner was
+  champion, in the report and the season, until the Final was in. Only a knockout completed with no tie
+  ever played is decided on the rounds before it.
+- **A disqualified player holds no place**, nobody moves up, and a title he won is vacant
+  (`vacateTitle`: `champion` is null and the Final still counts as decided, `finalDecided`).
+- Both are dated: `knockoutPlacesRuleFor` keeps a tournament completed before 12 Dec 2026 as published.
+- **The arrangement never changes over a result**, in setup or under a correction (`setBracketMode`).
+
+`a-knockout-draw-never-moves.test.ts` plays all of it, with draws worked by hand, over the real actions
+on a database in memory (`stand-in-db.ts`).
+
 ## A club league: what has been ARRANGED has not HAPPENED
 
 A league of clubs (flights as clubs, pairs nominated each week, `LeagueSection` on Teams & pairs)

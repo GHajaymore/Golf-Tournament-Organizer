@@ -188,8 +188,8 @@ export function isBracketMode(v: string): v is BracketMode {
 
 export interface BracketDraw {
   main: Player[];
-  /** Empty in single mode. A plate's has its places from the start, most of them waiting on a loser. */
-  second: DrawSeat[];
+  /** Empty in single mode, and in plate mode until the first round is played (`plateField` draws its places). */
+  second: Player[];
   /**
    * WHAT A CLUB CALLS THESE, WHICH IS NOT THE SAME IN EVERY MODE.
    *
@@ -216,13 +216,14 @@ export interface BracketDraw {
 /**
  * Work out who plays in which bracket.
  *
- * `plate` only matters in plate mode, where the second bracket is filled by the
- * main draw's first round (`plateField`) rather than by seeding.
+ * `firstRoundLosers` only matters in plate mode, where the second bracket is
+ * filled by results rather than by seeding; its draw is `plateField`'s, place by
+ * place. Passing none means the first round hasn't been decided yet.
  */
 export function drawBrackets(
   qualifiers: Player[],
   mode: BracketMode = "split",
-  plate: DrawSeat[] = [],
+  firstRoundLosers: Player[] = [],
 ): BracketDraw {
   // `flights` is not drawn here at all: who is in which flight is the organizer's
   // stored plan (`bracket-flights.ts`), not a slice of the qualifying order. A
@@ -236,7 +237,7 @@ export function drawBrackets(
   if (mode === "plate") {
     return {
       main: qualifiers,
-      second: plate,
+      second: firstRoundLosers,
       mainLabel: "Main draw",
       secondLabel: "Plate",
     };
@@ -258,8 +259,8 @@ export function splitBrackets(qualifiers: Player[]): {
   winners: Player[];
   consolation: Player[];
 } {
-  const { main } = drawBrackets(qualifiers, "split");
-  return { winners: main, consolation: qualifiers.slice(main.length) };
+  const { main, second } = drawBrackets(qualifiers, "split");
+  return { winners: main, consolation: second };
 }
 
 /**
