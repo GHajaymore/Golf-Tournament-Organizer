@@ -98,13 +98,12 @@ export interface RoundMoves {
 
 /**
  * WHICH ROUNDS MOVE WITH THE EVENT. A one-day medal moved a week on is played a week on: its round left on the old day told every
- * player's phone the wrong day. So when the event's days move and its rounds were all inside them, they move by the same number of
- * days, each keeping its place. Nothing moves when it cannot be known to be meant:
+ * player's phone the wrong day. So when the WHOLE event moves (both its days, by the same number) and its rounds were all inside it,
+ * they move by that number of days, each keeping its place. Nothing moves when it cannot be known to be meant:
  *
- *   `movable` false        a round has a result or is closed, or the rounds rule keeps its days: played golf has its day
- *   a round outside        a league's weeks run on past the event's first day; each has its own day
- *   the event grew         and every round is still inside it: they are where the club put them
- *   the event is shorter   and they would no longer all fit
+ *   `movable` false        a round has a result or is closed (played golf has its day), or it is a league, whose weeks have their own
+ *   a round outside        the rounds run on past the event's days; each has its own day
+ *   one day changed alone  a first day put right, or the event made longer or shorter: the rounds are where the club put them
  *
  * A round then left outside the event's days is named, so the screen can say where to change it.
  */
@@ -124,7 +123,7 @@ export function roundsWithTheEvent(
   const by = gap(a, c);
   const whole = by !== 0 && gap(a, b) === gap(c, d);
   const together = movable && by !== 0 && dated.every((r) => inside(r.playedOn, a, b) && inside(addDays(r.playedOn, by), c, d));
-  if (together && (whole || outNow.length > 0)) {
+  if (together && whole) {
     return {
       moves: dated.map((r) => {
         const due = cleanIsoDate(r.deadline);
@@ -136,7 +135,8 @@ export function roundsWithTheEvent(
   return { moves: [], left: outNow.map((r) => ({ label: r.label, on: r.playedOn })) };
 }
 
-const listed = (items: string[]) => (items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
+/** "a, b and c". */
+export const listed = (items: string[]) => (items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
 
 /** What is said beside the press about the rounds, or "". */
 export function roundMovesInWords(m: RoundMoves, locale: string): string {

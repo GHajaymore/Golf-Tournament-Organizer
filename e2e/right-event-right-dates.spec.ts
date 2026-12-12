@@ -1,5 +1,5 @@
 import { test, expect, type BrowserContext, type Locator, type Page, type TestInfo } from "./coverage";
-import { prisma, makeClub, dropClub, makeEvent, signIn, addDays, type Club } from "./rounds-fixture";
+import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, sessionOf, addDays, type Club } from "./rounds-fixture";
 import { statusCard } from "./end-early";
 import { live } from "./live";
 import { pressRadio } from "./press-radio";
@@ -226,6 +226,23 @@ walk("a bookmark to a deleted event's details says it has gone, and opens no oth
   await expect(page.locator("main h1").first()).toContainText(b.name, { timeout: 30_000 });
   await openDetails(page);
   await expect(nameBox(page)).toHaveValue(b.name);
+});
+
+walk("an assistant whose open event was deleted picks another: the Events list is not theirs, and they are not sent round and round", 50, async (w) => {
+  const { page, context, info, club, a, b } = w;
+  const email = `${club.mark}-assistant@example.invalid`;
+  const helper = await prisma.user.create({ data: { email, name: "Zz Assistant", password: "x:unusable", emailVerifiedAt: new Date() } });
+  for (const e of [a, b]) await prisma.account.create({ data: { eventId: e.id, email, name: "Zz Assistant", role: "assistant" } });
+  await signInWith(context, info.project.use.baseURL!, sessionOf(helper.id), a.id);
+  await page.goto("/dashboard");
+  await expect(page.locator("main h1").first(), "CONTROL: an assistant opens the console").toContainText(a.name, { timeout: 30_000 });
+  await deletedElsewhere(a.id);
+  await page.goto("/dashboard");
+  await expect(page).toHaveURL(/\/choose\?stay=1$/);
+  await expect(page.getByText(OPEN_EVENT_DELETED_LINE, { exact: true })).toBeVisible();
+  await page.getByRole("button").filter({ hasText: b.name }).click();
+  await page.waitForURL((u) => u.pathname === "/dashboard", { timeout: 30_000 });
+  await expect(page.locator("main h1").first()).toContainText(b.name, { timeout: 30_000 });
 });
 
 /* ---------------------------------------------------------------- the right days */

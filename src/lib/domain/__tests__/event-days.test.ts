@@ -126,6 +126,19 @@ describe("the rounds move with the event", () => {
     ]);
   });
 
+  it("a first day put right moves no round: twelve weeks stay where they are, and the one now outside is named", () => {
+    // Every Tuesday from 7 April, the season to 30 June; week 1 rained off, so the first day alone is changed to the 14th.
+    const tuesdays = ["2026-04-07", "2026-04-14", "2026-04-21", "2026-04-28", "2026-05-05", "2026-05-12", "2026-05-19", "2026-05-26", "2026-06-02", "2026-06-09", "2026-06-16", "2026-06-23"];
+    const weeks = tuesdays.map((on, i) => ({ ...round(i + 1, on), label: `Week ${i + 1}` }));
+    const plan = roundsWithTheEvent(days("2026-04-07", "2026-06-30"), days("2026-04-14", "2026-06-30"), weeks, true);
+    expect(plan).toEqual({ moves: [], left: [{ label: "Week 1", on: "2026-04-07" }] });
+  });
+
+  it("two rounds and a spare day, the first day put right: the second round is not pushed to the spare day", () => {
+    const plan = roundsWithTheEvent(days("2026-05-01", "2026-05-04"), days("2026-05-02", "2026-05-04"), [round(1, "2026-05-01"), round(2, "2026-05-03")], true);
+    expect(plan).toEqual({ moves: [], left: [{ label: "Round 1", on: "2026-05-01" }] });
+  });
+
   it("a day added at either end moves nothing and says nothing", () => {
     const one = [round(1, "2026-12-21")];
     expect(roundsWithTheEvent(days("2026-12-21"), days("2026-12-20", "2026-12-21"), one, true)).toEqual({ moves: [], left: [] });

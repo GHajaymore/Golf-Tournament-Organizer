@@ -23,6 +23,7 @@ import { prizeStructure, prizeStructureLines } from "@/lib/domain/prize-structur
 import { looksLikeSkillPrize, onePrizeRefusal, onePrizeTickRefusal, type PrizeHolding } from "@/lib/domain/one-prize";
 import { enteredCardCount, redrawRefusalFor, refusedIfBusy } from "@/lib/services/round-cards";
 import { oneCardPerSide, teamEntryChoices, type TeamEntryMode } from "@/lib/domain/team-entry";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 // No `createSession` or `destroySession` here on purpose: deleting a
 // tournament moves the active event and must never re-sign or drop the
@@ -236,7 +237,7 @@ import { purgeEvent, purgeRound } from "@/lib/services/purge";
 import { archiveRefusalFor, archiveRefusalOf, assertEventWritable } from "@/lib/services/club-archive";
 import { holesChanged } from "@/lib/domain/card-correction";
 import { isFinished, isLaunched } from "@/lib/domain/lifecycle-state";
-import { notifyRoundMoved } from "@/lib/services/round-moved-notify";
+import { notifyRoundsMoved } from "@/lib/services/round-moved-notify";
 import { carrierNamesFor, matchCarrierGroup } from "@/lib/services/match-carrier";
 import { playsInMatch } from "@/lib/services/match-access";
 import { ensureRoundCodes, codesOnForAnEntryWithoutEmail } from "@/lib/services/round-codes";
@@ -1718,10 +1719,8 @@ export async function saveEvent(data: {
   const clearedCard = movedVenue
     ? { customPars: "", customYards: "", customStrokeIndex: "" }
     : {};
-  // The database's backstop for two renames in the same instant, turned into the same words.
-  const saved = await withNameBackstop(
-    () =>
-      prisma.event.update({
+  const write = (db: Prisma.TransactionClient) =>
+      db.event.update({
     where: { id: eventId },
     data: {
       name,
@@ -1750,7 +1749,11 @@ export async function saveEvent(data: {
       // two things it decided are now read from the rounds themselves. The
       // column stays as it is; nothing reads it.
     },
-      }),
+      });
+  // The database's backstop for two renames in the same instant, turned into the same words. The event's rounds move in the same
+  // transaction as its days (`keep`).
+  const saved = await withNameBackstop(
+    () => (days ? days.keep(write) : write(prisma)),
     nameDoor ?? { organizationId: event?.organizationId ?? "", name, selfId: eventId, door: "rename" },
   );
   if (!saved.ok) return { ok: false, error: saved.error };
@@ -1813,7 +1816,7 @@ export async function saveEvent(data: {
     });
   }
 
-  const said = days ? await days.moveRounds() : "";
+  const said = days ? await days.tellRounds() : "";
   await refresh();
   return days ? { ok: true, kept: days.kept, ...(said ? { said } : {}) } : { ok: true };
 }
@@ -2381,8 +2384,8 @@ export async function setTournamentDates(
    */
   const days = await eventDaysToSave(eventId, { startOn, endOn });
   if (!days.ok) return days;
-  await prisma.event.update({ where: { id: eventId }, data: { ...days.kept, datesTentative: tentative === true } });
-  const said = await days.moveRounds();
+  await days.keep((db) => db.event.update({ where: { id: eventId }, data: { ...days.kept, datesTentative: tentative === true } }));
+  const said = await days.tellRounds();
   await refresh();
   return { ok: true, kept: days.kept, ...(said ? { said } : {}) };
 }
@@ -2449,7 +2452,7 @@ export async function setStagePlayedOn(stageId: string, date: string): Promise<{
     data: { playedOn: after },
   });
   // Push to every entry that can be reached (a guest's link too); never throws. "" when nobody was told.
-  const noticesOff = before ? await notifyRoundMoved({ eventId, stageId, before: before.playedOn ?? "", after }) : "";
+  const noticesOff = before ? await notifyRoundsMoved(eventId, [{ stageId, before: before.playedOn ?? "", after }]) : "";
   await refresh();
   const said = [judged?.verdict.ok && judged.verdict.warn === "schedules" ? SCHEDULES_WORDS : "", noticesOff].filter(Boolean).join(" ");
   return said ? { ok: true, said } : { ok: true };
@@ -3653,7 +3656,8 @@ export async function applyMatchResult(
   const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
   if (scoresClosed) throw new Error(scoresClosed);
   const match = await prisma.match.findUnique({ where: { id: matchId } });
-  if (!match || match.eventId !== eventId) return;
+  // Said, as `saveMatchHoles` says it: a bare return was read as "ok", and the screen showed Saved over a result nobody stored.
+  if (!match || match.eventId !== eventId) throw new Error("Match not found.");
   // A player on a round kept on stroke cards enters strokes, not a result.
   // Staff may still record one — a walkover, a committee's decision.
   if (session.role !== "admin" && session.role !== "assistant") {
@@ -4180,7 +4184,8 @@ export async function saveMatchScorecard(
   const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
   if (scoresClosed) throw new Error(scoresClosed);
   const match = await prisma.match.findUnique({ where: { id: matchId } });
-  if (!match || match.eventId !== eventId) return { ok: true };
+  // Said, as `saveMatchHoles` says it: "ok" here showed Saved over a card nobody stored (two tabs, staff).
+  if (!match || match.eventId !== eventId) throw new Error("Match not found.");
   // Not on a round kept by tapping: this card would rebuild over the taps.
   const keptByHoles = await keptByRefusal(match.stageId, "cards");
   if (keptByHoles) throw new Error(keptByHoles);

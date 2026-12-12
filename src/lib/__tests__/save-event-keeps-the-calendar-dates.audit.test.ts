@@ -15,7 +15,8 @@ import { PrismaClient } from "@prisma/client";
  * Since 12 Dec 2026 (the break hunt's group A) the sentence is written from the
  * stored days, on the server, whatever the browser sends; a finish before the
  * start is refused in words by both Saves, where it was quietly kept as one day
- * under a "Saved" that showed two; and the event's rounds move with it.
+ * under a "Saved" that showed two; and the event's rounds move with it, in the same transaction, when the whole event moved and it is
+ * no league.
  *
  * Control: a caller that sends no calendar dates leaves them, and their words, alone.
  *
@@ -28,6 +29,18 @@ const EMAIL = `${TAG}.owner@example.invalid`.toLowerCase();
 const session = { email: EMAIL, name: `${TAG} owner`, eventId: "", role: "admin" };
 vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
+/** On: the rounds are sent to a day the database refuses (a NUL in text), which is a write failing after the event's own has gone in. */
+const breaks = vi.hoisted(() => ({ rounds: false }));
+vi.mock("@/lib/domain/event-days", async (original) => {
+  const real = await original<typeof import("@/lib/domain/event-days")>();
+  return {
+    ...real,
+    roundsWithTheEvent: (...a: Parameters<typeof real.roundsWithTheEvent>) => {
+      const plan = real.roundsWithTheEvent(...a);
+      return breaks.rounds ? { ...plan, moves: plan.moves.map((m) => ({ ...m, to: "\u0000" })) } : plan;
+    },
+  };
+});
 
 const { saveEvent, setTournamentDates } = await import("@/app/actions/tournament");
 const { DAY_NOT_READ, LAST_BEFORE_FIRST, LAUNCHED_NEEDS_A_DAY } = await import("@/lib/domain/event-days");
@@ -148,7 +161,38 @@ for (const [door, save] of [
       }
     });
 
-    it("a league's later weeks are never moved", async () => {
+    it("a league's weeks are never moved, the whole season moved or only its first day: the ones outside are named", async () => {
+      await prisma.event.update({ where: { id: eventId }, data: { playKind: "league", endOn: "2028-01-04" } });
+      try {
+        const weeks = [await round(0, "2027-12-21", "2027-12-20"), await round(1, "2027-12-28"), await round(2, "2028-01-04")];
+        const kept = async () => Promise.all(weeks.map(async (w) => (await dayOf(w)).playedOn));
+        const whole = await save("2027-12-28", "2028-01-11");
+        expect(await kept()).toEqual(["2027-12-21", "2027-12-28", "2028-01-04"]);
+        expect(whole.said).toContain("Week 1 is still on Tue, Dec 21");
+        await prisma.event.update({ where: { id: eventId }, data: { startOn: "2027-12-21", endOn: "2028-01-04" } });
+        const first = await save("2027-12-28", "2028-01-04");
+        expect(await kept()).toEqual(["2027-12-21", "2027-12-28", "2028-01-04"]);
+        expect(first.said).toContain("Week 1 is still on Tue, Dec 21");
+      } finally {
+        await prisma.event.update({ where: { id: eventId }, data: { playKind: "" } });
+      }
+    });
+
+    it("the event and its rounds move together or not at all, and the same press again moves both", async () => {
+      const r = await round(0, "2027-12-21", "2027-12-23");
+      const before = await stored();
+      breaks.rounds = true;
+      try {
+        await expect(save("2027-12-28", "2027-12-28")).rejects.toThrow();
+      } finally {
+        breaks.rounds = false;
+      }
+      expect(await stored(), "the event moved and left its round behind").toEqual(before);
+      expect((await save("2027-12-28", "2027-12-28")).said).toContain("Round 1 is now on Tue, Dec 28");
+      expect((await dayOf(r)).playedOn).toBe("2027-12-28");
+    });
+
+    it("rounds that run on past the event's days are never moved", async () => {
       const weeks = [await round(0, "2027-12-21"), await round(1, "2027-12-28"), await round(2, "2028-01-04")];
       await save("2027-12-22", "2027-12-22");
       expect(await Promise.all(weeks.map(async (w) => (await dayOf(w)).playedOn))).toEqual(["2027-12-21", "2027-12-28", "2028-01-04"]);

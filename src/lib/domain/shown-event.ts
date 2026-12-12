@@ -16,6 +16,9 @@ export const SHOWN_EVENT_ATTRIBUTE = "data-shown-event";
 /** The same id on a server action's request. Says what the SCREEN shows, never what may be written: access is still the session's. */
 export const SHOWN_EVENT_HEADER = "x-shown-event";
 
+/** What a page with no event on it says. Not silence: that is a tab opened before 12 Dec 2026, whose script does not say (`screenShows`). */
+export const NO_EVENT_ON_PAGE = "none";
+
 /** Next's own header, on every server action a page's script sends. */
 const ACTION_HEADER = "next-action";
 
@@ -32,16 +35,22 @@ export function isOtherEventError(e: unknown): boolean {
   return typeof digest === "string" && digest.startsWith(OTHER_EVENT_DIGEST);
 }
 
+/**
+ * What to say beside a press whose action THREW: that refusal in its own words, or the screen's own sentence for anything else. For a
+ * screen with a catch of its own; without it "Check the connection" was said over a press that had arrived and been refused.
+ */
+export function pressFailure(e: unknown, fallback: string): string {
+  return isOtherEventError(e) ? OTHER_EVENT_WORDS : fallback;
+}
+
 type Send = typeof fetch;
 
-/** `send`, with the event on screen added to every server action. Nothing else is touched, and a page with no marker adds nothing. */
+/** `send`, with the event on screen added to every server action, or that there is none on it. Nothing else is touched. */
 export function sayingShownEvent(send: Send, shownEvent: () => string | null): Send {
   return (input, init) => {
     const headers = new Headers(init?.headers);
     if (!headers.has(ACTION_HEADER)) return send(input, init);
-    const shown = shownEvent();
-    if (shown === null) return send(input, init);
-    headers.set(SHOWN_EVENT_HEADER, shown);
+    headers.set(SHOWN_EVENT_HEADER, shownEvent() ?? NO_EVENT_ON_PAGE);
     return send(input, { ...init, headers });
   };
 }

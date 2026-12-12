@@ -2,10 +2,12 @@ import { describe, it, expect, vi } from "vitest";
 import { SOURCES, functionsIn, type Fn } from "./archive-doors";
 import { readSource } from "./source";
 import {
+  NO_EVENT_ON_PAGE,
   OTHER_EVENT_DIGEST,
   OTHER_EVENT_WORDS,
   SHOWN_EVENT_HEADER,
   isOtherEventError,
+  pressFailure,
   sayingShownEvent,
 } from "@/lib/domain/shown-event";
 
@@ -29,7 +31,8 @@ const REASONS = {
   person: "a person's own account, sign-in, device or message settings: no event's",
   business: "the platform owner's console",
   "names the event": "the event (or the club) is an argument, checked against the caller's own access: the cookie decides nothing",
-  "names the card": "a score, by the id of its own match or round, refused when that row is not the event's; asking here would refuse a card kept offline",
+  // Pressed, every one, on another event's row in `a-press-lands-on-the-event-it-shows.audit.test.ts`.
+  "names the card": "a score, by the id of its own match or round: kept on that row's own event or refused aloud, never on the open one; asking here would refuse a card kept offline",
   "names the thread": "a message into the conversation it names, through the messaging resolver",
   entrant: "a player's own answer about their own entry in the event their phone shows, or a row it names",
   "round code or link": "a phone holding a round code or a player link, which is good for one event and is not the cookie",
@@ -60,7 +63,7 @@ const MAY_NOT_ASK: Record<string, keyof typeof REASONS> = {
   sendMessage: "names the thread", markThreadRead: "names the thread", readThread: "reads",
 
   setOwnAttendance: "entrant", requestContestEntry: "entrant", requestSideGameEntry: "entrant", requestSkinsEntry: "entrant",
-  setMyPlayWith: "entrant", enterThisTournament: "entrant", withdrawMyEntry: "entrant", registerForEvent: "entrant", confirmEntryCode: "entrant",
+  enterThisTournament: "entrant", withdrawMyEntry: "entrant", registerForEvent: "entrant", confirmEntryCode: "entrant",
 
   openCode: "round code or link", openCodeForm: "round code or link", startGuestEntry: "round code or link", registerAsGuest: "round code or link",
   guestEntryFor: "round code or link", claimPlayerSlot: "round code or link", claimPlayerSlotForm: "round code or link",
@@ -171,9 +174,10 @@ describe("the press carries it, from every screen", () => {
     await says("/api/x", plain);
     expect(sent[1][1], "a request that is no action was rewritten").toBe(plain);
 
-    const action = { method: "POST", headers: { "next-action": "abc" } };
-    await sayingShownEvent(send, () => null)("/new", action);
-    expect(sent[2][1], "a page with no event on it said one").toBe(action);
+    // Said out loud: silence is what a tab opened before the rule sends, and that one is let through (`screenShows`).
+    await sayingShownEvent(send, () => null)("/new", { method: "POST", headers: { "next-action": "abc" } });
+    expect(new Headers(sent[2][1]?.headers).get(SHOWN_EVENT_HEADER), "a page with no event on it did not say so").toBe(NO_EVENT_ON_PAGE);
+    expect(NO_EVENT_ON_PAGE, "the same as a shell with no event open, which is a match").not.toBe("");
   });
 
   it("the page's script adds it, and both shells say what they show and start afresh on another event", () => {
@@ -196,5 +200,16 @@ describe("the press carries it, from every screen", () => {
     expect(isOtherEventError(Object.assign(new Error("x"), { digest: "1234567" }))).toBe(false);
     expect(isOtherEventError(new Error(OTHER_EVENT_WORDS))).toBe(false);
     expect(isOtherEventError(null)).toBe(false);
+  });
+
+  it("a screen with a catch of its own says it too, and its own words for anything else", () => {
+    expect(pressFailure(Object.assign(new Error("blanked"), { digest: OTHER_EVENT_DIGEST }), "Check the connection.")).toBe(OTHER_EVENT_WORDS);
+    expect(pressFailure(new TypeError("Failed to fetch"), "Check the connection.")).toBe("Check the connection.");
+    for (const file of ["CasualRoundPanel", "EntryTermsCard", "GuestEntryStaff", "ThirdPlaceControl", "home/ShareCard", "RosterClient", "ImportMembers", "SeasonDates"]) {
+      const src = readSource(`src/components/${file}.tsx`);
+      expect(src, file).toContain("pressFailure(e, ");
+      expect(src, `${file}: a catch that cannot tell a refusal from an outage`).not.toMatch(/catch \{\s*(set\w+\([^"]*\);\s*)?set(Error|Result)\(/);
+      expect(src, `${file}: a thrown message, which a production build blanks`).not.toContain("e.message");
+    }
   });
 });

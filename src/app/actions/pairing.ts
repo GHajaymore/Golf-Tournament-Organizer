@@ -1,8 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { getSession } from "@/lib/auth";
-import { sessionOnScreen } from "@/lib/services/shown-event";
+import { sessionOnScreen, sessionOrRefusal } from "@/lib/services/shown-event";
 import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { logAudit } from "@/lib/services/action-shared";
 import { boardChanged } from "@/lib/services/board-refresh";
@@ -81,7 +80,10 @@ export async function setPairingRequest(playerId: string, withPlayerId: string, 
  * they asked for before. Empty clears it.
  */
 export async function setMyPlayWith(withPlayerIds: string[]): Promise<PairingResult> {
-  const session = await getSession();
+  // Asks, where a player's other answers do not: an emptied list names no row, so it cleared the entry in whatever event was open.
+  const asked = await sessionOrRefusal();
+  if ("refused" in asked) return { ok: false, error: asked.refused };
+  const { session } = asked;
   if (!session?.eventId) throw new Error("Not authenticated");
   const archived = await archiveRefusalFor(session.eventId, "player");
   if (archived) return { ok: false, error: archived };

@@ -97,10 +97,18 @@ export async function requireAccountViewer(): Promise<Session> {
 export async function requireEventSession(opts: { listOfEvents?: boolean } = {}): Promise<Session> {
   const session = await requireSession();
   if (!session.eventId) redirect("/choose");
-  // The event they had open was deleted somewhere else: the list, saying so, and never another event's screen in its place. Staff only:
-  // the list is an organizer's screen, and a player's own screens write nothing of the club's.
-  if (session.openEventDeleted && !opts.listOfEvents && session.role !== "player") redirect(AFTER_DELETE);
+  // The event they had open was deleted somewhere else: a list to pick from, saying so, and never another event's screen in its place.
+  // Staff only: a player's own screens write nothing of the club's. `stay=1`: with one event left the picker sends them to its screen.
+  if (session.openEventDeleted && !opts.listOfEvents && session.role !== "player")
+    redirect((await opensTheList(session)) ? AFTER_DELETE : "/choose?stay=1");
   return session;
+}
+
+/** May this person open the Events list? The list is an Organizer's, and a casual round has none. `/choose` is everybody's. */
+async function opensTheList(session: Session): Promise<boolean> {
+  if (!canAccessScreen(session.viewRole, "tournaments")) return false;
+  const left = await prisma.event.findUnique({ where: { id: session.eventId }, select: { shape: true } });
+  return !isMatch(left?.shape);
 }
 
 /**
