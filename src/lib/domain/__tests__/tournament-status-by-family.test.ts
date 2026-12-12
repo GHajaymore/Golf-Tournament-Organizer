@@ -556,7 +556,7 @@ walk("knockout", "an eight-player club knockout, round by round", [
     next: {
       kind: "complete",
       enabled: true,
-      asks: "The knockout is not finished: its Final has no result. Completing now names no champion and gives nobody a place.",
+      asks: /^The knockout is not finished: its Final has no result\. Completing now names no champion and gives nobody a place\.$/,
     },
     locked: allBy("launch"),
     rounds: ["under-way"],

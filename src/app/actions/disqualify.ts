@@ -50,7 +50,7 @@ const REASON_MAX = 200;
 export async function disqualifyPlayer(
   playerId: string,
   reason: string,
-): Promise<{ ok: true; said: string } | { ok: false; error: string }> {
+): Promise<{ ok: true; said?: string } | { ok: false; error: string }> {
   const eventId = await requireStaffEvent();
   // A disqualification takes the result off every board, so after the close it goes through Reopen, on the record.
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "disqualify a player");
@@ -68,7 +68,8 @@ export async function disqualifyPlayer(
   await logAudit(eventId, "disqualified", `${player.name} was disqualified: ${why}`);
   boardChanged(eventId);
   revalidatePath("/", "layout");
-  return { ok: true, said: await knockoutWords(eventId, player) };
+  const said = await knockoutWords(eventId, player);
+  return said ? { ok: true, said } : { ok: true };
 }
 
 /** What the Committee has to do next about his knockout, or "" where he has no tie open and no title. */

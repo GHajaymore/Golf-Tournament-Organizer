@@ -1209,7 +1209,7 @@
 {"k":"help:sent:both changed one hole? the club's","t":"both changed one hole? the club's stands until you tap use theirs or keep mine.","w":15},
 {"k":"help:sent:keeping a partner's card? theirs stands.","t":"keeping a partner's card? theirs stands. press your score again if it is right.","w":14},
 {"k":"help:sent:corrected as you press certify my","t":"corrected as you press certify my card? check the hole, then press it again.","w":14},
-{"k":"guide:special:steps:the draw is fixed once players can see","t":"the draw is fixed once players can see it: at launch, or, after a qualifying round, when that round is closed.","w":90},
+{"k":"guide:special:steps:the draw is fixed once players can see","t":"the draw is fixed once players can see it: when you launch, or, after a qualifying round, when that round is","w":91},
 {"k":"guide:special:steps:nobody is champion, or holds a place, until","t":"nobody is champion, or holds a place, until the final has a result. if you complete the tournament before that","w":50},
 {"k":"guide:special:steps:in a main + plate knockout each place","t":"in a main + plate knockout each place in the plate belongs to one first-round tie and reads loser of its two p","w":47},
 {"k":"help:knockout:lost in the first round? your","t":"lost in the first round? your plate tie shows here.","w":10}
