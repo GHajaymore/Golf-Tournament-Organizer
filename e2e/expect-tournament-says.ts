@@ -110,7 +110,7 @@ export async function expectTournamentSays(page: Page, says: TournamentSays): Pr
   const card = page.locator(".card").filter({ has: page.locator(".card-kicker", { hasText: "Tournament status" }) });
   const tag = card.locator(".tag").first();
   if (says.chip.startsWith("Live")) {
-    await expect(tag, "the dashboard's chip is not a launched event's").toHaveText(/^\s*(Upcoming|Live|Between rounds)( · Suspended)?\s*$/, { timeout: 30_000 });
+    await expect(tag, "the dashboard's chip is not a launched event's").toHaveText(/^\s*(Upcoming|Live|Between rounds|Play over)( · Suspended)?\s*$/, { timeout: 30_000 });
     const word = squash(await tag.innerText());
     if (says.chip.includes("Suspended")) expect(word, "the dashboard's chip does not say play is suspended").toContain("Suspended");
     // One word on the page: the card's tag is the phase the title gives ("<name> · Upcoming").
@@ -226,8 +226,8 @@ async function expectTimelineSays(page: Page, says: TournamentSays): Promise<voi
   await page.goto(`/stages?view=timeline&bust=${Date.now()}`);
   const step = page.locator(".rt-hero-step");
   // A launched event says the status card's word (`cardTagOf`, 11 Dec 2026): "Live" only on a day of play, so a launched fixture reads
-  // Upcoming or Between rounds off its day, exactly as the dashboard's card above allows.
-  const chipSays = says.chip.startsWith("Live") ? /^\s*(Upcoming|Live|Between rounds)( · Suspended)?\s*$/ : says.chip;
+  // Upcoming, Between rounds or Play over off its day, exactly as the dashboard's card above allows.
+  const chipSays = says.chip.startsWith("Live") ? /^\s*(Upcoming|Live|Between rounds|Play over)( · Suspended)?\s*$/ : says.chip;
   await expect(step.locator(".tag"), "the timeline's chip").toHaveText(chipSays, { timeout: 30_000 });
   // The bar above draws no chip beside the track (one screen says it once): the timeline's chip is held to the dashboard's, above.
   await expect(page.locator(".event-context-bar .tag"), "the context bar says the chip a second time beside the track").toHaveCount(0);

@@ -21,10 +21,10 @@ export function statusCard(page: Page): Locator {
 
 /**
  * Launched: the status card's tag says where play is. "Live" only once the round's day has come (12 Dec 2026): an event launched before
- * its day says "Upcoming", and between two rounds "Between rounds". Never "Setting up", which is what a launch that did not happen says.
+ * its day says "Upcoming", between two rounds "Between rounds", and after the day of a round nobody closed "Play over". Never "Setting up", which is what a launch that did not happen says.
  */
 export async function expectLaunched(page: Page): Promise<void> {
-  await expect(statusCard(page).locator(".tag").first(), "the tournament is not launched").toHaveText(/^(Upcoming|Live|Between rounds)/, { timeout: 30_000 });
+  await expect(statusCard(page).locator(".tag").first(), "the tournament is not launched").toHaveText(/^(Upcoming|Live|Between rounds|Play over)/, { timeout: 30_000 });
 }
 
 /**
