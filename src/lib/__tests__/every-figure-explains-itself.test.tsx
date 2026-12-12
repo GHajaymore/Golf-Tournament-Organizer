@@ -313,6 +313,8 @@ describe("one rule, one place: no screen words a figure's working itself", () =>
     // The dots on the player's card are allocated by the function that says why.
     expect(readSource("src/app/(player)/me/card/page.tsx")).toMatch(/strokesOnHole\(hcp, card\.strokeIndex\[i\] \?\? 18, holes\)\.shots/);
     // The board's places and the countback's working are one decision.
-    expect(readSource("src/lib/services/tournament.ts")).toMatch(/const level = sameScore && decision!\.order === 0;/);
+    const board = readSource("src/lib/services/tournament.ts");
+    expect(board, "the places are numbered on `decide`").toMatch(/placesOnCountback\([\s\S]{0,200}\(x, y\) => decide\(x, y\)\.order,/);
+    expect(board, "and the words beside them come from it").toMatch(/const decision = decide\(above, s\);/);
   });
 });
