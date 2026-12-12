@@ -23,6 +23,7 @@ import { qrModules, qrPath, type QrDrawing, type QrEncoder } from "@/lib/qr";
 import { groupKeyForPlayers, groupsOfRound, matchGroupKey } from "@/lib/domain/play-groups";
 import { lineupHidden } from "@/lib/domain/cup-lineup";
 import { indexFigure } from "@/lib/domain/handicap-label";
+import { printedFigures } from "@/lib/domain/print-side-figures";
 import { isLeaderboardPublic, usesAccessCodes } from "@/lib/tournament-settings";
 import { TEAM_SESSION } from "@/lib/services/cup";
 import type { PrintGroup, PrintSide, PrintTeamRound } from "@/components/TeeSheetPrint";
@@ -711,6 +712,8 @@ async function roundKit(
       ? // The group, never a name (2026-11-04): the card is the match, the same for both sides.
         "Keeping the match: one of you opens the round with the code, taps this match and taps who won each hole, by name. The board has the result as soon as the last hole is in."
       : "Keeping the score: open the round with the code, tap this group, then the card you're keeping, and enter its score after each hole. At the end each player checks their own card.";
+    // One ball between the side has one card: the side's, signed by either partner (Rule 22.2), not "each player's own".
+    const sharedScorerJob = "Keeping the score: open the round with the code, tap this group, then your side's card, and enter its score after each hole. At the end either partner checks it and signs for the side.";
     /**
      * ONE SIGN PER {CART} (the ruling's B; Ajay's original ask): the group split in
      * pairs in tee-sheet order — a three gives a two and a one — each sign naming
@@ -758,15 +761,19 @@ async function roundKit(
           time: g.time,
           start: startOf(g),
           startLarge: startStyle !== "tee",
-          players: players.map((p) => ({
-            name: p.name,
-            playing: p.confirmed ? indexFigure(p.playingHandicap) : "to be confirmed",
-            tee: p.tee,
-            strokes: p.confirmed ? strokesByNine(p.shots, firstHole) : [],
-            count: p.confirmed ? strokeCount(p.shots) : 0,
-            note: matchRound && p.matchStrokes !== null ? "in the match" : "",
-          })),
-          scorerJob,
+          players: players.map((p) => {
+            // One ball between the side: the side's handicap and strokes, not each partner's own (S3).
+            const fig = printedFigures(p, sides, !!teamRound?.sharedBall);
+            return {
+              name: p.name,
+              playing: p.confirmed ? indexFigure(fig.playingHandicap) : "to be confirmed",
+              tee: p.tee,
+              strokes: p.confirmed ? strokesByNine(fig.shots, firstHole) : [],
+              count: p.confirmed ? strokeCount(fig.shots) : 0,
+              note: matchRound && p.matchStrokes !== null ? "in the match" : fig.side ? "the side's strokes" : "",
+            };
+          }),
+          scorerJob: teamRound?.sharedBall && !matchRound ? sharedScorerJob : scorerJob,
           codes: signCode ? [signCode] : [],
           liveLine,
           host: ctx.host,
@@ -821,7 +828,8 @@ async function roundKit(
             start: startOf(g),
             group: g.name,
             name: p.name,
-            playing: p.confirmed ? indexFigure(p.playingHandicap) : "to be confirmed",
+            // One ball between the side: the side's handicap on every partner's row (S3).
+            playing: p.confirmed ? indexFigure(printedFigures(p, sides, !!teamRound?.sharedBall).playingHandicap) : "to be confirmed",
             tee: p.tee,
             first: i === 0,
           }),
