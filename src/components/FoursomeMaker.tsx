@@ -194,6 +194,12 @@ export function FoursomeMaker({
    */
   const savedDraw = !!saveState.savedAt;
   /**
+   * A group has teed off or has a card in (S4). The whole field cannot be drawn again then: `saveTeeSheet` refuses unless every
+   * started group comes back exactly as it was, and a fresh draw almost never does. "Re-draw this sheet" is not offered; the groups
+   * that have not started are changed one at a time with the move controls below, which already skip the ones that have.
+   */
+  const groupStarted = Object.keys(locks).length > 0;
+  /**
    * Open while there is no sheet, because then the builder IS the screen.
    *
    * Initialised from the saved state and then owned by the organizer: pressing
@@ -509,7 +515,7 @@ export function FoursomeMaker({
           field of eight has the same problem as a field of eighty: whatever
           the size, the builder is either the task or in the way of it, and
           which one it is depends on whether the round has been drawn. */}
-      {savedDraw && !showDrawControls && !publishDoor && (
+      {savedDraw && !showDrawControls && !publishDoor && !groupStarted && (
         <button
           type="button"
           onClick={() => setShowDrawControls(true)}

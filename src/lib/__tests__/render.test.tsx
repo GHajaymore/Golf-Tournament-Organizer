@@ -2603,6 +2603,17 @@ describe("tee sheet", () => {
     expect(html).not.toContain("Order off the tee");
   });
 
+  it("S4: does not offer to re-draw the whole sheet once a group has started", () => {
+    // `saveTeeSheet` refuses a draw that moves a started group, so the button would lead to a refusal with no way out.
+    const started = render(
+      <FoursomeMaker players={field} stageId="s1" savedAt="2026-05-14T08:00:00.000Z" locks={{ 0: "Group 1 has teed off." }} />,
+    );
+    expect(started).not.toContain("Re-draw this sheet");
+    // CONTROL: the same sheet with nobody started still offers it.
+    const notYet = render(<FoursomeMaker players={field} stageId="s1" savedAt="2026-05-14T08:00:00.000Z" locks={{}} />);
+    expect(notYet).toContain("Re-draw this sheet");
+  });
+
   it("says the same for a published sheet as for a saved draft", () => {
     // Publishing is about who can SEE the sheet, not about whether one exists.
     // Both states are "this round has been drawn".
