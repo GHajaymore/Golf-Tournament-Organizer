@@ -460,6 +460,8 @@ export async function updateExpense(expenseId: string, input: ExpenseInput): Pro
 
   const clean = await cleanInput(eventId, input);
   if (!clean.ok) return { ok: false, error: clean.error };
+  // The round and the day stay as they are when the caller says nothing of them (H6 10).
+  const { stageId, spentOn, ...said } = clean.data;
 
   // Shares are replaced wholesale rather than merged: a diff would have to
   // decide what an absent id means, and "removed from the split" and "not
@@ -475,7 +477,9 @@ export async function updateExpense(expenseId: string, input: ExpenseInput): Pro
     prisma.expense.update({
       where: { id: expenseId },
       data: {
-        ...clean.data,
+        ...said,
+        ...(input.stageId === undefined ? {} : { stageId }),
+        ...(input.spentOn === undefined ? {} : { spentOn }),
         shares: { create: clean.shares },
         payments: { create: clean.payers },
       },

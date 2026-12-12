@@ -74,6 +74,8 @@ export interface ExpenseRow {
   description: string;
   amountCents: number;
   category: string;
+  /** The round it is tagged to, or "" for every round. Carried so an edit reopens, and saves, the round it was for. */
+  stageId: string;
   /** The day on the bill in the club's words ("Oct 17, 2026"), or "" when nobody gave one. */
   spentOn: string;
   paidBy: string;
@@ -259,6 +261,8 @@ export interface MoneyView {
    * whether a button is offered, not whether a write is allowed.
    */
   canAddExpense: boolean;
+  /** The reader runs the tournament, so may put in a bill for somebody else while not playing themselves. */
+  runsIt: boolean;
 }
 
 /**
@@ -1530,6 +1534,7 @@ export async function moneyFor(
       description: r.description,
       amountCents: r.amountCents,
       category: r.category,
+      stageId: r.stageId,
       spentOn: spentOnInWords(r.spentOn),
       paidBy: r.paidBy,
       paidByName: nameOf.get(r.paidBy) ?? "",
@@ -1807,6 +1812,7 @@ export async function moneyFor(
     // action read. `viewer.isStaff` defaults to false here, which is the safe
     // direction this function already documents: a missing button is a smaller
     // failure than a refused one.
+    runsIt: !!viewer.isStaff,
     canAddExpense: canAddExpense({
       entry: resolveExpenseEntry({ eventEntry: eventRow?.expenseEntry }),
       isStaff: !!viewer.isStaff,

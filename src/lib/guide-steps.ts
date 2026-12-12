@@ -492,6 +492,7 @@ export const GUIDE_STEPS: GuideSection[] = [
           "**Costs handled outside the app** — fees and prizes happen elsewhere; skins and side games are still worked out.",
           "**Tournament kitty** — one pot: record money in and out. Nobody owes anybody, so no settle-up.",
           "**Split shared costs** — record who paid for what; the app works out who pays whom in the fewest payments, with side-game winnings folded in. Choose **Who adds a shared cost**.",
+          "If only the organizers add them, press [[Add a shared cost]] on **The ledger**. It opens your own Money screen, and you can add a bill somebody else paid even if you are not playing. Changing a bill keeps the round it was for.",
           "Under [[Add a prize]], start from a structure (such as flight winners) or enter Category, Detail and Amount, then [[Add]]. The winners are named later, once play is over: each winner list stays shut, with the reason beside it, until every round is closed (a team cup: every session closed), and that holds for skill prizes and single-round prizes too. Taking an award back is always open.",
         ],
       },

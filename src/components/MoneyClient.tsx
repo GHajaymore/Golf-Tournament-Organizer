@@ -258,7 +258,7 @@ export function MoneyClient({
     setAmount(plain(e.amountCents));
     setCategory(e.category || "other");
     setPaidBy(e.paidBy);
-    setStageId("");
+    setStageId(view.rounds.some((r) => r.stageId === e.stageId) ? e.stageId : "");
 
     const ids = e.shares.map((s) => s.playerId);
     setScope("pick");
@@ -512,7 +512,7 @@ export function MoneyClient({
           className="btn btn-primary"
           style={{ width: "100%", minHeight: 52, marginTop: 12 }}
           onClick={() => { reset(); setAdding(true); }}
-          disabled={!view.playerId}
+          disabled={!view.playerId && !view.runsIt}
         >
           <Icon name="plus" /> Add an expense
         </button>
@@ -565,6 +565,7 @@ export function MoneyClient({
               onChange={(e) => setPaidBy(e.target.value)}
               style={{ minHeight: 46 }}
             >
+              {paidBy === "" && <option value="">Choose who paid</option>}
               {view.field.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.id === view.playerId ? `${p.name} (you)` : p.name}
@@ -843,7 +844,7 @@ export function MoneyClient({
               type="button"
               className="btn btn-primary"
               style={{ flex: 2, minHeight: 46 }}
-              disabled={pending || !valid || shareIds.length === 0}
+              disabled={pending || !valid || shareIds.length === 0 || paidBy === ""}
               onClick={submit}
             >
               {editing ? "Save changes" : "Save expense"}

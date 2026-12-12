@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import { recordSettlement, removeSettlement } from "@/app/actions/expenses";
 import type { MoneyView } from "@/lib/services/expenses";
@@ -62,6 +63,10 @@ export function OrganizerLedger({ view }: { view: MoneyView }) {
           {paymentsHeldSaid(money(view.heldCents))}
         </p>
       )}
+
+      <Link href="/me/money" className="btn btn-secondary" style={{ minHeight: 44, alignSelf: "flex-start" }}>
+        <Icon name="plus" /> Add a shared cost
+      </Link>
 
       <div className="stat-grid" style={{ marginTop: 4 }}>
         <div className="card elev-sm" style={{ gap: 2 }}>
