@@ -3,7 +3,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { resolveMatch } from "@/lib/domain/match";
-import { backNineUnfinished } from "@/lib/domain/league-meeting";
+import { nineUnfinished } from "@/lib/domain/league-meeting";
 
 /**
  * LEAGUE POINTS COUNT ONLY UP TO THE CLOSEOUT, THROUGH THE WEEK SHEET
@@ -263,25 +263,25 @@ describe("a meeting already completed, in a tournament not finished before the f
     // Closed: [2.5, 0.5], and the 1 UP is [2.5, 0.5] again.
     expect(await points("nassau")).toEqual([5, 1]);
     expect(await board()).toEqual([2.5, 0.5]);
-    // Reopened: the nine is pending again, worth nothing to either.
+    // Reopened: the nine is pending again, so the four-ball is not finished and nothing of it is in either table.
     await prisma.stage.update({ where: { id: stageId }, data: { closedAt: null } });
-    expect(await points("nassau")).toEqual([4.5, 0.5]);
-    expect(await board()).toEqual([2, 0]);
+    expect(await points("nassau")).toEqual([2.5, 0.5]);
+    expect(await board()).toEqual([0, 0]);
   });
 
-  it("closing that week names how many back nines it halves and the forfeit first, and halves that many", async () => {
+  it("closing that week names how many nines it halves and what to do first if a side walked off, and halves that many", async () => {
     await prisma.event.update({ where: { id: eventId }, data: { status: "live", completedAt: null } });
     const closed = async () => (await prisma.stage.findUniqueOrThrow({ where: { id: stageId } })).closedAt;
     const res = await setRoundClosed(stageId, true);
     expect(res).toMatchObject({ ok: false, needsUnsignedConfirm: true });
-    expect(res.error).toMatch(/^1 match has a back nine unfinished: closing (.+) halves it\. If one side walked off, record the forfeit first\. Close \1 anyway\?$/);
+    expect(res.error).toMatch(/^1 match has a nine unfinished: closing (.+) halves it\. If one side walked off, give the other side the holes left first\. Close \1 anyway\?$/);
     expect(await closed(), "asked, and closed anyway").toBeNull();
-    expect(await points("nassau")).toEqual([4.5, 0.5]);
+    expect(await points("nassau")).toEqual([2.5, 0.5]);
     expect(await setRoundClosed(stageId, true, true)).toEqual({ ok: true });
     expect(await closed()).not.toBeNull();
     expect(await points("nassau")).toEqual([5, 1]);
     const [m] = await leagueMeetings(eventId, stageId, "nassau");
-    expect(m.pairings.filter((p) => backNineUnfinished(p.holes, m.rule))).toHaveLength(1);
+    expect(m.pairings.filter((p) => nineUnfinished(p) === "back")).toHaveLength(1);
     // Any other way of scoring halves nothing, so the same cards close without a word.
     expect(await setRoundClosed(stageId, false)).toEqual({ ok: true });
     await prisma.event.update({ where: { id: eventId }, data: { leaguePoints: "holes" } });

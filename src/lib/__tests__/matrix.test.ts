@@ -92,7 +92,9 @@ import {
   teamProblems,
   type TeamView,
 } from "@/lib/services/teams";
-import { leagueHolesRuleFor, pairingHolesWon, pairingPoints, LEAGUE_POINTS_SYSTEMS, LEAGUE_POINTS_TO_CLOSEOUT_FROM, DEFAULT_MATCH_BONUS } from "@/lib/domain/league-meeting";
+import * as leagueMeeting from "@/lib/domain/league-meeting";
+import { leagueHolesRuleFor, LEAGUE_POINTS_SYSTEMS, LEAGUE_POINTS_TO_CLOSEOUT_FROM, DEFAULT_MATCH_BONUS } from "@/lib/domain/league-meeting";
+import { pairingCard, pairingHolesWon, pairingPoints } from "./pairing-card";
 import { orderClubs, type ClubRecord, type HeadToHead } from "@/lib/domain/league-order";
 import { placesByValue } from "@/lib/domain/flight-places";
 import { DEFAULT_SCORING } from "@/lib/domain/types";
@@ -3089,6 +3091,68 @@ describe("league points count only up to the closeout", () => {
     // In play, or reopened (which clears the day): the Rules.
     expect(leagueHolesRuleFor({ status: "live", completedAt: null })).toBe("to-the-closeout");
     expect(leagueHolesRuleFor({ status: "setup", completedAt: null })).toBe("to-the-closeout");
+  });
+
+  /**
+   * A LEAGUE WEEK GOES OFF IN A SHOTGUN, and Rule 3.2a(3) counts the holes LEFT TO PLAY, not the holes left on the card.
+   *   off the 10th   A wins 10-15, 16-18 and 1-4 halved: 13 played, 6 up, five left: 6&5 on the 4th. Then B wins 5-9,
+   *                  which are nobody's: holes A 6 + 7/2 = 9.5, B 3.5. Read from the 1st it is 1 UP on the 18th, 9.5-8.5.
+   *                  Nassau: back A (5&4 on the 14th), overall A, front level after four and then B's: B 3 up with two
+   *                  left on the 7th. [2, 1].
+   *   the same, walked in on the 4th   the FRONT nine is the one undecided: [2, 0] as it stands, [2.5, 0.5] once closed.
+   *   off the 14th   A wins 14-18, 1-9 halved: 14 played, 5 up, four left: 5&4 on the 9th. The back nine was 14-18 and
+   *                  has 10-13 left: 5 up with four left, decided too. Front halved, all nine played. [2.5, 0.5], finished.
+   *   off the 5th    A wins 10-15, 5-9 and 16-17 halved: 13 played, 6 up, five left (18 and 1-4): 6&5 on the 17th. Back A.
+   *                  Front level with 1-4 to come: the front is the one undecided.
+   */
+  it("off any tee: the match, the holes and the three Nassau matches are read in the order they were played", () => {
+    const { finishedPairingPoints, nineUnfinished, pairingFinished, pairingPoints: points } = leagueMeeting;
+    const playedOn = card("HHHH" + "BBBBB" + "AAAAAA" + "HHH");
+    const tenth = pairingCard(playedOn, { startHole: 10 });
+    expect(points(tenth, "holes")).toEqual([9.5, 3.5]);
+    expect(points(tenth, "holes-and-match")).toEqual([9.5 + DEFAULT_MATCH_BONUS, 3.5]);
+    expect(points(tenth, "nassau")).toEqual([2, 1]);
+    // CONTROL: the same card off the first is another match.
+    expect(points(pairingCard(playedOn), "holes")).toEqual([9.5, 8.5]);
+
+    const walkedIn = card("HHHH....." + "AAAAAA" + "HHH");
+    const open = pairingCard(walkedIn, { startHole: 10 });
+    expect(pairingFinished(open, "match")).toBe(true);
+    expect(pairingFinished(pairingCard(walkedIn), "match"), "CONTROL: from the 1st it is a card with holes 5-9 missing, and nothing is decided").toBe(false);
+    expect(pairingFinished(open, "nassau")).toBe(false);
+    expect(nineUnfinished(open)).toBe("front");
+    expect(finishedPairingPoints(open, "nassau")).toEqual([0, 0]);
+    expect(finishedPairingPoints({ ...open, roundClosed: true }, "nassau")).toEqual([2.5, 0.5]);
+
+    const fourteenth = pairingCard(card("HHHHHHHHH" + "...." + "AAAAA"), { startHole: 14 });
+    expect(nineUnfinished(fourteenth)).toBeNull();
+    expect(pairingFinished(fourteenth, "nassau")).toBe(true);
+    expect(finishedPairingPoints(fourteenth, "nassau")).toEqual([2.5, 0.5]);
+
+    const fifth = pairingCard(card("...." + "HHHHH" + "AAAAAA" + "HH" + "."), { startHole: 5 });
+    expect(pairingFinished(fifth, "holes")).toBe(true);
+    expect(nineUnfinished(fifth)).toBe("front");
+  });
+
+  it("the same holes in the same order are worth the same whichever tee they start from", () => {
+    // The invariant that needs no table: turn the card so the first hole played sits on any tee of the eighteen. The
+    // match, the holes and the bonus cannot move. A Nassau's nines are numbered, so only off the 10th is it the same
+    // three matches, the two nines changing names.
+    const inOrder = ["AAAA" + "H".repeat(11) + "BBB", "AA" + "H".repeat(15) + "B", "AAAAAA" + "H".repeat(7), "ABBBHA", "B".repeat(10), "H".repeat(18)];
+    for (const s of inOrder) {
+      const played = fill(s);
+      for (let start = 1; start <= 18; start += 1) {
+        const turned = new Array<HoleResult>(18).fill(null);
+        played.forEach((h, i) => (turned[(start - 1 + i) % 18] = h));
+        const p = pairingCard(turned, { startHole: start });
+        for (const system of LEAGUE_POINTS_SYSTEMS) {
+          if (system === "nassau" && start !== 1 && start !== 10) continue;
+          const why = `${s}, off ${start}, ${system}`;
+          expect(leagueMeeting.pairingPoints(p, system), why).toEqual(pairingPoints(played, system, NOW, false));
+          expect(leagueMeeting.pairingFinished(p, system), why).toBe(leagueMeeting.pairingFinished(pairingCard(played), system));
+        }
+      }
+    }
   });
 
   it("the original fixture: front A, 2&1 overall, back nine B 1 up with all nine played", () => {

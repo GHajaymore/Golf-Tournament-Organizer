@@ -7,6 +7,7 @@
 // resolves each slice independently.
 
 import { resolveMatch, type MatchResolution } from "./match";
+import { playOrderStart } from "./next-hole";
 import type { HoleResult } from "./types";
 
 export interface NassauSegment {
@@ -32,18 +33,27 @@ export interface NassauOutcome {
  * A nine-hole round yields a single segment. Slicing nine holes into "front"
  * and "overall" would report the same match twice under two names, and there
  * is no back nine to report — a Nassau needs eighteen holes to be three bets.
+ *
+ * `startHole` (optional, 1 by default) is the position the match went off. The
+ * nines keep their numbers: the front nine is holes 1-9 wherever the group
+ * started. What the start changes is the ORDER the holes of each were played
+ * in, and so how many are left (Rule 3.2a(3)). Off the 14th in a shotgun the
+ * back nine is 14-18 and then 10-13, and the front nine, played whole in
+ * between, runs 1-9.
  */
-export function playNassau(holes: HoleResult[]): NassauOutcome {
-  const segment = (key: NassauSegment["key"], label: string, slice: HoleResult[]): NassauSegment => {
+export function playNassau(holes: HoleResult[], startHole = 1): NassauOutcome {
+  const start = playOrderStart(startHole, holes.length);
+  const segment = (key: NassauSegment["key"], label: string, slice: HoleResult[], from = 1): NassauSegment => {
     const played = slice.filter((h) => h !== null).length;
-    return { key, label, result: played > 0 ? resolveMatch(slice) : null, played };
+    // Where in this slice play began: its own first hole, unless the group went off from inside it.
+    return { key, label, result: played > 0 ? resolveMatch(slice, playOrderStart(start - from + 1, slice.length)) : null, played };
   };
 
   const segments: NassauSegment[] =
     holes.length > 9
       ? [
           segment("front", "Front nine", holes.slice(0, 9)),
-          segment("back", "Back nine", holes.slice(9, 18)),
+          segment("back", "Back nine", holes.slice(9, 18), 10),
           segment("overall", "Overall 18", holes),
         ]
       : [segment("overall", "Overall", holes)];
@@ -74,8 +84,8 @@ export function playNassau(holes: HoleResult[]): NassauOutcome {
  *
  * An untouched card is not decided, the same guard `matchIsOver` keeps.
  */
-export function nassauIsDecided(holes: HoleResult[]): boolean {
+export function nassauIsDecided(holes: HoleResult[], startHole = 1): boolean {
   if (!holes.some((h) => h !== null)) return false;
-  const n = playNassau(holes);
+  const n = playNassau(holes, startHole);
   return n.decided === n.segments.length;
 }

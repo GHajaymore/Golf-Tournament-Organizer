@@ -232,19 +232,19 @@ describe("closing a round with cards outstanding (TD Q4, Rule 3.3b, Rule 20.2b)"
   /**
    * A NASSAU'S UNFINISHED BACK NINES (Golf Product Lead, 12 Dec 2026, from the Golf Pro's ruling of 8 Dec): closing the
    * round halves each one, which is the Committee acting on an unfinished match, so it is told how many before it acts,
-   * and that a side that walked off is a forfeit, recorded first.
+   * and that a side that walked off has conceded, so its holes go to the other side first.
    */
   it("unfinished back nines: ASKED, with how many will be halved and the forfeit first", () => {
     const base = { staffApproves: true, unsigned: [] as string[], disputed: 0, played: true };
     expect(roundCloseCheck({ ...base, label: "Week 2", halvedNines: 1 })).toEqual({
-      ask: "1 match has a back nine unfinished: closing Week 2 halves it. If one side walked off, record the forfeit first. Close Week 2 anyway?",
+      ask: "1 match has a nine unfinished: closing Week 2 halves it. If one side walked off, give the other side the holes left first. Close Week 2 anyway?",
     });
     expect(roundCloseCheck({ ...base, label: "Week 2", halvedNines: 3 })).toEqual({
-      ask: "3 matches have a back nine unfinished: closing Week 2 halves each one. If one side walked off, record the forfeit first. Close Week 2 anyway?",
+      ask: "3 matches have a nine unfinished: closing Week 2 halves each one. If one side walked off, give the other side the holes left first. Close Week 2 anyway?",
     });
     // With a card outstanding too, one question says both: one press must not answer something never shown.
     expect(roundCloseCheck({ ...base, label: "Week 2", unsigned: ["Sam Reed"], halvedNines: 1 })).toEqual({
-      ask: "1 match has a back nine unfinished: closing Week 2 halves it. If one side walked off, record the forfeit first. Sam Reed’s card isn’t approved yet. Close Week 2 anyway? You can still approve it afterwards.",
+      ask: "1 match has a nine unfinished: closing Week 2 halves it. If one side walked off, give the other side the holes left first. Sam Reed’s card isn’t approved yet. Close Week 2 anyway? You can still approve it afterwards.",
     });
     expect(roundCloseCheck({ ...base, label: "Week 2", disputed: 1, halvedNines: 1 })).toHaveProperty("refuse");
   });

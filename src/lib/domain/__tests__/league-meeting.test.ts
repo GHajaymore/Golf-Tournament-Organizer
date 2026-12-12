@@ -1,7 +1,5 @@
 import { describe, it, expect } from "vitest";
 import {
-  pairingPoints,
-  meetingPoints,
   meetingsIn,
   LEAGUE_POINTS_SYSTEMS,
   LEAGUE_POINTS_LABEL,
@@ -10,6 +8,7 @@ import {
   type LeaguePointsSystem,
   type PairingResult,
 } from "../league-meeting";
+import { meetingPoints, pairingOf, pairingPoints } from "../../__tests__/pairing-card";
 import type { HoleResult } from "../types";
 
 /** How a league's holes are counted in every event not finished before 12 Dec 2026 (`leagueHolesRuleFor`). */
@@ -160,12 +159,12 @@ describe("a whole meeting of six four-balls", () => {
 
   /** Six pairings: Schmit wins three, Carter two, one halved. */
   const six: PairingResult[] = [
-    { parentA: SCHMIT, parentB: CARTER, holes: card(5, 3, 10) },
-    { parentA: SCHMIT, parentB: CARTER, holes: card(6, 2, 10) },
-    { parentA: SCHMIT, parentB: CARTER, holes: card(5, 4, 9) },
-    { parentA: SCHMIT, parentB: CARTER, holes: card(3, 5, 10) },
-    { parentA: SCHMIT, parentB: CARTER, holes: card(2, 6, 10) },
-    { parentA: SCHMIT, parentB: CARTER, holes: card(4, 4, 10) },
+    pairingOf(SCHMIT, CARTER, card(5, 3, 10)),
+    pairingOf(SCHMIT, CARTER, card(6, 2, 10)),
+    pairingOf(SCHMIT, CARTER, card(5, 4, 9)),
+    pairingOf(SCHMIT, CARTER, card(3, 5, 10)),
+    pairingOf(SCHMIT, CARTER, card(2, 6, 10)),
+    pairingOf(SCHMIT, CARTER, card(4, 4, 10)),
   ];
 
   it("adds the pairings up to the club teams", () => {
@@ -195,7 +194,7 @@ describe("a whole meeting of six four-balls", () => {
      * and must not be read as a league meeting of nobody against nobody — which
      * is what an engine keying on empty strings would do.
      */
-    const ordinary: PairingResult[] = [{ parentA: "", parentB: "", holes: card(5, 3, 10) }];
+    const ordinary: PairingResult[] = [pairingOf("", "", card(5, 3, 10))];
     expect(meetingsIn(ordinary), "not league play").toEqual([]);
     expect(meetingPoints(ordinary, "match", NOW, false), "and worth nothing to anybody").toEqual([]);
   });
@@ -208,7 +207,7 @@ describe("a whole meeting of six four-balls", () => {
      */
     const night: PairingResult[] = [
       ...six,
-      { parentA: "team-kienle", parentB: "team-deuel", holes: card(9, 0, 9) },
+      pairingOf("team-kienle", "team-deuel", card(9, 0, 9)),
     ];
     expect(meetingsIn(night)).toHaveLength(2);
     const by = new Map(meetingPoints(night, "match", NOW, false).map((r) => [r.teamId, r.points]));

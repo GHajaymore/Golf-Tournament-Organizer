@@ -14,15 +14,16 @@ import { hasLeftTheField } from "../domain/left-the-field";
 import {
   LEAGUE_POINTS_TO_CLOSEOUT_FROM,
   leagueHolesRuleFor,
+  finishedPairingHoles,
+  finishedPairingPoints,
+  forfeitingSide,
   meetingPoints,
   meetingsIn,
-  pairingHolesWon,
-  type LeagueHolesRule,
+  pairingFinished,
   type LeaguePointsSystem,
   type PairingResult,
 } from "../domain/league-meeting";
-import type { HoleResult } from "../domain/types";
-import { matchIsOver } from "../domain/match";
+import { parseTeeSheet, startHoleOfMatch } from "../domain/tee-sheet";
 import { heldFromBoard } from "../domain/board-hold";
 import { needsTeams } from "../formats";
 import { scoringFrom } from "./tournament";
@@ -70,7 +71,7 @@ function outcomeFor(round: readonly MeetingOutcome[], a: string, b: string) {
  * with the scorecard a player is looking at.
  */
 
-export interface LeaguePairing {
+export interface LeaguePairing extends PairingResult {
   /** The two sides, as they are named on the sheet. */
   aName: string;
   bName: string;
@@ -79,8 +80,13 @@ export interface LeaguePairing {
   clubB: string;
   clubAName: string;
   clubBName: string;
-  /** Per-hole winner, for the running match line. */
-  holes: HoleResult[];
+  /** Whether it is finished (`pairingFinished`): its points and holes count from then on, all at once. */
+  finished: boolean;
+  /**
+   * What it puts into the meeting (`finishedPairingPoints`), side A first. The screen prints these, so its rows add
+   * up to the meeting's total and the table moves with them.
+   */
+  points: [number, number];
 }
 
 export interface LeagueMeeting {
@@ -106,14 +112,11 @@ export interface LeagueMeeting {
    */
   expectedPairings: number;
   short: boolean;
-  /** The organizer has closed the week, which settles a Nassau whose players walked in (`pairingPoints`). */
-  roundClosed: boolean;
-  /** Which holes count here: a tournament finished before the correction keeps its figures (`leagueHolesRuleFor`). */
-  rule: LeagueHolesRule;
   /**
-   * Every pairing has a decided result, read with `matchIsOver` so an
-   * unplayed card is not a finished one. A play-off meeting only sends a club
-   * through once this is true.
+   * Every pairing is finished (`pairingFinished`): a Nassau still playing its
+   * back nine is not, nor is an unplayed card. The meeting is Played, has a
+   * winner, asks for a play-off hole or sends a club through only once this is
+   * true.
    */
   complete: boolean;
 }
@@ -299,20 +302,17 @@ export async function leagueMeetings(
     );
   };
 
-  const pairings: (PairingResult & LeaguePairing)[] = [];
+  const roundClosed = stage.closedAt != null;
+  const rule = leagueHolesRuleFor(event);
+  const sheet = parseTeeSheet(stage.teeSheet);
+  const pairings: LeaguePairing[] = [];
   for (const m of matches) {
     const a = sideById.get(m.teamAId);
     const b = sideById.get(m.teamBId);
     // Not league play: an individual fixture, or a side with no club.
     if (!a || !b || !a.club || !b.club) continue;
 
-    pairings.push({
-      aName: a.name,
-      bName: b.name,
-      clubA: a.club.id,
-      clubB: b.club.id,
-      clubAName: a.club.name,
-      clubBName: b.club.name,
+    const played: PairingResult = {
       parentA: a.club.id,
       parentB: b.club.id,
       // Off the lowest handicap in the four, not each side's full-allowance
@@ -331,6 +331,22 @@ export async function leagueMeetings(
             card.pars.length,
             countBest,
           ),
+      // A week goes off in a shotgun, so most of its four-balls do not start on the 1st.
+      startHole: startHoleOfMatch(sheet, [...a.members, ...b.members].map((x) => x.playerId)),
+      rule,
+      roundClosed,
+      forfeitedBy: forfeitingSide(m),
+    };
+    pairings.push({
+      ...played,
+      finished: pairingFinished(played, system),
+      points: finishedPairingPoints(played, system, matchBonus),
+      aName: a.name,
+      bName: b.name,
+      clubA: a.club.id,
+      clubB: b.club.id,
+      clubAName: a.club.name,
+      clubBName: b.club.name,
     });
   }
 
@@ -340,15 +356,13 @@ export async function leagueMeetings(
     nameOfClub.set(p.clubB, p.clubBName);
   }
 
-  const roundClosed = stage.closedAt != null;
-  const rule = leagueHolesRuleFor(event);
   return meetingsIn(pairings).map(([clubAId, clubBId]) => {
     const own = pairings.filter(
       (p) =>
         (p.clubA === clubAId && p.clubB === clubBId) ||
         (p.clubA === clubBId && p.clubB === clubAId),
     );
-    const scored = meetingPoints(own, system, rule, roundClosed, matchBonus);
+    const scored = meetingPoints(own, system, matchBonus);
     const by = new Map(scored.map((s) => [s.teamId, s.points]));
     const expectedPairings = event.leaguePairs;
     return {
@@ -365,9 +379,7 @@ export async function leagueMeetings(
       // something deliberate, and refusing it would be the app arguing with a
       // club about its own league.
       short: expectedPairings > 0 && own.length < expectedPairings,
-      roundClosed,
-      rule,
-      complete: own.length > 0 && own.every((p) => matchIsOver(p.holes)),
+      complete: own.length > 0 && own.every((p) => p.finished),
     };
   });
 }
@@ -656,11 +668,12 @@ export async function leagueTable(
 
       /**
        * HOLES WON AND LOST, for the committee's countbacks — the same count
-       * the points are made of (`pairingHolesWon`, up to the closeout), so
-       * the two can never disagree about what happened on a hole.
+       * the points are made of, up to the closeout and once the four-ball is
+       * finished (`finishedPairingHoles`), so the two can never disagree about
+       * what happened on a hole or about when it counts.
        */
       for (const p of m.pairings) {
-        const won = pairingHolesWon(p.holes, m.rule);
+        const won = finishedPairingHoles(p, system);
         if (won.playedOn > 0) playedOn = true;
         const [home, away] = p.clubA === m.clubAId ? [won.a, won.b] : [won.b, won.a];
         add(holesWon, m.clubAId, home);

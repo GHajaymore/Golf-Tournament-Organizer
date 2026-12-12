@@ -206,7 +206,6 @@ export async function LeagueSection({
       <LeagueMeetings
         meetings={meetings}
         system={system}
-        matchBonus={matchBonus}
       />
 
       <h3 style={{ fontSize: 15, margin: "28px 0 10px" }}>

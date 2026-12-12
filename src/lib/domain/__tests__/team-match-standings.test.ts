@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { teamMatchStandings, type TeamMatchPairing } from "../team-match-standings";
+import { pairingCard } from "../../__tests__/pairing-card";
 import type { HoleResult } from "../types";
 
 /**
@@ -42,9 +43,7 @@ const undrawn = (total = 18): HoleResult[] => new Array(total).fill(null);
 const pairing = (teamAId: string, teamBId: string, holes: HoleResult[], roundClosed = false, rule: TeamMatchPairing["rule"] = "to-the-closeout"): TeamMatchPairing => ({
   teamAId,
   teamBId,
-  holes,
-  roundClosed,
-  rule,
+  ...pairingCard(holes, { roundClosed, rule }),
 });
 
 describe("a round robin of team matches", () => {
@@ -156,7 +155,8 @@ describe("a round robin of team matches", () => {
     const walkIn = [..."AAAAAA", ..."H".repeat(7), ...new Array(5).fill(null)] as HoleResult[];
     const points = (closed: boolean) =>
       teamMatchStandings(["a", "b"], [pairing("a", "b", walkIn, closed)], "nassau").map((r) => r.points);
-    expect(points(false)).toEqual([2, 0]);
+    // Until then the pairing is not finished, so nothing of it is in the table, the front and the overall included.
+    expect(points(false)).toEqual([0, 0]);
     expect(points(true)).toEqual([2.5, 0.5]);
   });
 

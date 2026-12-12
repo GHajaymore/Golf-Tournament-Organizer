@@ -1410,11 +1410,14 @@ function possessives(names: readonly string[]): string {
  * club's own terms — approved where the committee accepts cards, signed where
  * players do.
  *
- *   back nine  ASKED, saying how many (Golf Product Lead, 12 Dec 2026). In a
- *              Nassau league closing the round halves a back nine nobody
- *              finished: the Committee acting on an unfinished match. A side
- *              that walked off has conceded it, which is a forfeit (Rule
- *              3.2b(1)) and is recorded before the close.
+ *   a nine     ASKED, saying how many (Golf Product Lead, 12 Dec 2026). In a
+ *              Nassau league closing the round halves a nine nobody finished
+ *              (the back, or the front for a pair sent off the 10th): the
+ *              Committee acting on an unfinished match. A side that walked off
+ *              has conceded it (Rule 3.2b(1)), so its holes are given to the
+ *              other side first. The app records a forfeit for a cup or a
+ *              singles match only, so the question does not send a league's
+ *              secretary looking for one.
  *
  * Asked after the cut's own refusal (`strokeCutRefusal`), which stays: a round
  * a cut is made from waits for every card to be final, because closing it IS
@@ -1439,7 +1442,7 @@ export function roundCloseCheck(r: RoundCloseFacts): { refuse: string } | { ask:
   const nines =
     r.halvedNines === 0
       ? ""
-      : `${r.halvedNines === 1 ? "1 match has" : `${r.halvedNines} matches have`} a back nine unfinished: closing ${r.label} halves ${r.halvedNines === 1 ? "it" : "each one"}. If one side walked off, record the forfeit first. `;
+      : `${r.halvedNines === 1 ? "1 match has" : `${r.halvedNines} matches have`} a nine unfinished: closing ${r.label} halves ${r.halvedNines === 1 ? "it" : "each one"}. If one side walked off, give the other side the holes left first. `;
   const n = r.unsigned.length;
   if (n === 0) return nines ? { ask: `${nines}Close ${r.label} anyway?` } : null;
   const one = n === 1;

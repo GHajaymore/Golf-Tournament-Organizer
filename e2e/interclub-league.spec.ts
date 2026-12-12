@@ -497,14 +497,20 @@ test("a secretary runs a four-club league from its first week to its champion, a
       expect(place(d.a), `${d.a.name} v ${d.b.name} is not first pair against first pair`).toBe(place(d.b));
     }
 
-    // Drawn is not played: no result, no points, and nobody has played a meeting.
+    // Drawn is not played: no result, no points, and nobody has played a meeting. A four-ball's
+    // points count when it is FINISHED (the league's rule since the meeting-finished train), so a
+    // four-ball nobody has started reads a dash for its points too, not "0.00 – 0.00" — a figure
+    // nobody has earned — and the card says why on the page.
     await open(0);
-    for (const m of await meetingsOnScreen(league)) {
+    const drawnMeetings = await meetingsOnScreen(league);
+    expect(drawnMeetings, "the week just drawn shows no meetings").toHaveLength(2);
+    for (const m of drawnMeetings) {
       for (const r of m.rows) {
         expect(r[1], `${r[0]} v ${r[2]} has a result before anybody has played`).toBe("—");
-        expect(r[3].replace(/\s+/g, " ")).toBe("0.00 – 0.00");
+        expect(r[3], `${r[0]} v ${r[2]} has points before anybody has played`).toBe("—");
       }
     }
+    await expect(league.getByText(/^A four-ball.s points count when it is finished\.$/), "the dash is not explained on the card").toHaveCount(2);
     for (const row of await tableOnScreen(league)) expect(row.played, `${row.name} has played a meeting that was only drawn`).toBe(0);
 
     // ── 5. drawing again asks first ──────────────────────────────────────────
@@ -541,6 +547,9 @@ test("a secretary runs a four-club league from its first week to its champion, a
 
     await open(0);
     await meetingsHold(league, played1, "match", 2, "week 1 on match play");
+    // Every four-ball finished: no dash is left to explain. The meeting card has drawn its rows first.
+    await expect(league.getByRole("cell", { name: played1[0].d.a.name, exact: true }).first(), "the meeting card has not drawn").toBeVisible();
+    await expect(league.getByText(/^A four-ball.s points count when it is finished\.$/), "a finished week still says a four-ball is not finished").toHaveCount(0);
     await tableHolds(league, [played1], "match", 2, "after week 1");
     await expect(league.getByText("4 season meetings still have no result", { exact: false })).toBeVisible();
     // And the score-entry screen's saved cards agree with the stored result of each match, hole for hole.

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { pairingPoints, meetingPoints, meetingsIn, LEAGUE_POINTS_SYSTEMS, type PairingResult } from "../domain/league-meeting";
+import { meetingsIn, LEAGUE_POINTS_SYSTEMS, type PairingResult } from "../domain/league-meeting";
+import { meetingPoints, pairingOf, pairingPoints } from "./pairing-card";
 import { seriesStandings, pointsForRank, DEFAULT_POINTS_TABLE as DEFAULT, type EventFinish, type SeriesConfig } from "../domain/series";
 import type { HoleResult } from "../domain/types";
 
@@ -182,7 +183,7 @@ describe("meetingPoints and meetingsIn: six pairings between two club teams", ()
   const won = card("ABABABABABABAB" + "AHHA"); // A wins 2 UP
   const lost = card("ABABABABABABAB" + "BHHB"); // A 7+0... B wins 2 UP
   const level = card("ABABABABABABABAB" + "HH");
-  const p = (holes: HoleResult[], a = X, b = Y): PairingResult => ({ parentA: a, parentB: b, holes });
+  const p = (holes: HoleResult[], a = X, b = Y): PairingResult => pairingOf(a, b, holes);
 
   it("'match': X takes 3 wins, Y 2 wins, one halved: X 3.5, Y 2.5, six points up in all", () => {
     // X: 3 + 0 + 0.5 = 3.5. Y: 0 + 2 + 0.5 = 2.5. 3.5 + 2.5 = 6, one point a pairing.
@@ -210,10 +211,15 @@ describe("meetingPoints and meetingsIn: six pairings between two club teams", ()
     ]);
   });
 
-  it("the meeting's points are the sum of its pairings' under every system", () => {
-    const pairings = [p(won), p(lost), p(level), p(card("AAAAAAAAAA"))];
+  it("the meeting's points are the sum of its FINISHED pairings' under every system", () => {
+    // 10&8 (A wins the first ten): over for "match", "holes" and "holes-and-match". Under "nassau" it is NOT finished:
+    // the eighteen's closeout ends only the overall match, and the back nine has one hole played (A 1 up, 8 left), so
+    // the pairing puts nothing into the meeting until the back nine is decided (Golf Pro ruling, 8 Dec 2026).
+    const closed108 = p(card("AAAAAAAAAA"));
+    const pairings = [p(won), p(lost), p(level), closed108];
     for (const system of LEAGUE_POINTS_SYSTEMS) {
-      const total = pairings.reduce((n, q) => n + pairingPoints(q.holes, system, NOW, false).reduce((a, b) => a + b, 0), 0);
+      const finished = system === "nassau" ? pairings.filter((q) => q !== closed108) : pairings;
+      const total = finished.reduce((n, q) => n + pairingPoints(q.holes, system, NOW, false).reduce((a, b) => a + b, 0), 0);
       const m = meetingPoints(pairings, system, NOW, false);
       expect(m.reduce((n, r) => n + r.points, 0), system).toBe(total);
     }

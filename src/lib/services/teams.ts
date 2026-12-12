@@ -12,7 +12,8 @@ import { toParOnBasis } from "../domain/ranked-score";
 import { countbackCompare } from "../domain/stroke-countback";
 import { oneCardPerSide } from "../domain/team-entry";
 import { teamMatchStandings, type TeamMatchStanding } from "../domain/team-match-standings";
-import { isLeaguePointsSystem, leagueHolesRuleFor } from "../domain/league-meeting";
+import { forfeitingSide, isLeaguePointsSystem, leagueHolesRuleFor } from "../domain/league-meeting";
+import { parseTeeSheet, startHoleOfMatch } from "../domain/tee-sheet";
 import { onBoard } from "../domain/board-hold";
 import type { HoleResult } from "../domain/types";
 import {
@@ -748,13 +749,18 @@ export async function teamMatchBoard(
     teamsForStage(eventId, stageId, format, allowanceOverride, holes, weightsOverride),
     prisma.match.findMany({
       where: { eventId, stageId, NOT: { teamAId: "" } },
-      select: { teamAId: true, teamBId: true, holes: true, scoreStatus: true },
+      select: { teamAId: true, teamBId: true, holes: true, scoreStatus: true, forfeitedBy: true },
     }),
-    prisma.event.findUnique({ where: { id: eventId }, select: { leaguePoints: true, status: true, completedAt: true } }),
-    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { closedAt: true } }),
+    prisma.event.findUnique({
+      where: { id: eventId },
+      select: { leaguePoints: true, leagueMatchBonus: true, status: true, completedAt: true },
+    }),
+    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { closedAt: true, teeSheet: true } }),
   ]);
   const roundClosed = stage?.closedAt != null;
   const rule = leagueHolesRuleFor(event ?? { status: "", completedAt: null });
+  const sheet = parseTeeSheet(stage?.teeSheet ?? "");
+  const onSide = new Map(teams.map((t) => [t.id, t.members.map((m) => m.playerId)]));
 
   const pairings = matches.map((m) => {
     let holeResults: HoleResult[] = [];
@@ -766,7 +772,15 @@ export async function teamMatchBoard(
       // take the whole board down over one row.
       holeResults = [];
     }
-    return { teamAId: m.teamAId, teamBId: m.teamBId, holes: holeResults, roundClosed, rule };
+    return {
+      teamAId: m.teamAId,
+      teamBId: m.teamBId,
+      holes: holeResults,
+      startHole: startHoleOfMatch(sheet, [...(onSide.get(m.teamAId) ?? []), ...(onSide.get(m.teamBId) ?? [])]),
+      roundClosed,
+      rule,
+      forfeitedBy: forfeitingSide(m),
+    };
   });
 
   const system = isLeaguePointsSystem(event?.leaguePoints) ? event.leaguePoints : "match";
@@ -774,6 +788,8 @@ export async function teamMatchBoard(
     teams.map((t) => t.id),
     pairings,
     system,
+    // The club's own bonus, as the league table pays it: this table read the standard two whatever the club had set.
+    rule === "whole-card" ? undefined : event?.leagueMatchBonus,
   );
   const byId = new Map(teams.map((t) => [t.id, t]));
   return rows.map((r) => ({
