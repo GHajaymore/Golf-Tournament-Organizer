@@ -4478,7 +4478,7 @@ export async function saveTeamScorecard(
     if (!Array.isArray(pickedUp) || pickedUp.length !== cardHoles || pickedUp.some((p) => typeof p !== "boolean")) {
       return { ok: false, error: "Those picked-up holes aren't valid. Reload the card and try again." };
     }
-    if (pickedUp.some(Boolean) && !sideTakesPickUps(isHeadToHead(stage.type), oneCard)) {
+    if (pickedUp.some(Boolean) && !sideTakesPickUps(isHeadToHead(stage.type), true)) {
       return { ok: false, error: "This card is the side's one score, so there is no picking up on it. Enter a score on every hole." };
     }
     picks = pickedUp.some(Boolean) ? pickedUp : [];

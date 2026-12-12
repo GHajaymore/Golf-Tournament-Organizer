@@ -1019,7 +1019,7 @@ export function parseStrokeCards(
         stageId: r.stageId,
         strokes,
         // What the scorer said of each hole: a pick-up scores as one whatever its figure (`aggregateStroke`).
-        marks: storedPickUpMarks(r.pickUpMarks, strokes.length),
+        marks: storedPickUpMarks(null, strokes.length),
         finished: r.finished,
       });
     } catch {

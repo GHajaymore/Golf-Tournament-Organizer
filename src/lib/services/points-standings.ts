@@ -241,7 +241,7 @@ export async function modifiedStablefordBoard(
   const closed = !!stageRow && !!eventRow && skinsRoundClosed(stageRow, eventRow);
   // A card held in dispute scores nothing here (`cardsOnBoard`, domain/board-hold.ts).
   const byPlayer = new Map(
-    cardsOnBoard(cards).map((c) => [c.playerId, { strokes: parse(c.strokes), marks: storedPickUpMarks(c.pickUpMarks, pars.length) }]),
+    cardsOnBoard(cards).map((c) => [c.playerId, { strokes: parse(c.strokes), marks: storedPickUpMarks(null, pars.length) }]),
   );
 
   const rows = players.map((p) => {

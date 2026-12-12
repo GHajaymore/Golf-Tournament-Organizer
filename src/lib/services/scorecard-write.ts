@@ -280,7 +280,7 @@ export async function writeScorecard(input: {
         ok: false,
         conflict: {
           strokes: base,
-          pickUps: storedMarks,
+          pickUps: storedMarks.map(() => null),
           revision: stored,
           words: cardConflictWords(verdict.conflicts, firstHole),
         },

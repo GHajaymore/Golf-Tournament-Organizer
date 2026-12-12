@@ -254,7 +254,7 @@ export async function roundStrokes(eventId: string, stageId?: string): Promise<P
   for (const c of match) {
     take(c.slot === "A" ? c.match.playerAId : c.match.playerBId, c.match.stageId, c.strokes, everyFigureHoled(c.strokes));
   }
-  for (const c of team) take(c.playerId, c.stageId, c.strokes, everyFigureHoled(c.strokes));
+  for (const c of team) take(c.playerId, c.stageId, c.strokes, null);
 
   /**
    * A DISQUALIFIED PLAYER'S CARD WINS NOTHING (2026-10-08).
