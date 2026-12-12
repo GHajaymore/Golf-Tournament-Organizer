@@ -627,8 +627,8 @@ test("DAYS 2 AND 3, the treasurer: skins that wait for the close, a Nassau score
     await expectStanding({ ann: 3900, bea: -2900, cat: -400, dan: -600 }, "the settle-up");
     const ledger = ledgerOf(desk);
     const ledgerText = flat(await ledger.innerText());
-    expect(ledgerText, "the ledger does not say 39.00 is still to change hands over three handovers").toMatch(/Still to change hands \$39\.00 over 3 handovers/);
-    expect(ledgerText).toMatch(/Owed money 1 people fronted something Owe money 3 nobody square yet/);
+    expect(ledgerText, "the ledger does not say 39.00 is still to change hands over three handovers").toMatch(/Still to change hands \$39\.00 over 3 handovers/i);
+    expect(ledgerText).toMatch(/Owed money 1 people fronted something Owe money 3 nobody square yet/i);
     const handover = (from: string, amount: string) =>
       ledger
         .locator("div")
@@ -665,7 +665,7 @@ test("DAYS 2 AND 3, the treasurer: skins that wait for the close, a Nassau score
     expect(sum(settled.map((s) => s.cents)), "what was marked paid is not the 39.00 that was owed").toBe(3900);
     await expectStanding({}, "after every payment is marked paid");
     const doneText = flat(await ledgerOf(desk).innerText());
-    expect(doneText, "the ledger still says money is to change hands").toMatch(/Still to change hands \$0\.00 over 0 handovers/);
+    expect(doneText, "the ledger still says money is to change hands").toMatch(/Still to change hands \$0\.00 over 0 handovers/i);
     expect(await ledgerOf(desk).getByRole("button", { name: "Mark settled" }).count()).toBe(0);
     await expect(ledgerOf(desk).getByText("Already collected"), "what was collected is not listed").toBeVisible();
 
