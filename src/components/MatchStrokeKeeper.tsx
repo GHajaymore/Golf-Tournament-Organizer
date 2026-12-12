@@ -122,7 +122,8 @@ export function MatchStrokeKeeper(props: {
         </div>
 
         {/* Where the match stands, worked out from both cards once both are in. */}
-        <p role="status" style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>
+        {/* Two lines' room, held: it goes from a sentence to "1 up" when a save answers, above the score keys. */}
+        <p role="status" style={{ margin: 0, fontSize: 15, lineHeight: 1.4, minHeight: "2.8em", fontWeight: 600 }}>
           {standing.played === 0
             ? "The match starts once both cards have a hole."
             : standing.complete

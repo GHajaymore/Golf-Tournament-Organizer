@@ -5176,8 +5176,8 @@ describe("the board answers 'where am I' first", () => {
 
     it("the scoring screen says how far round, without a to-par it cannot compute", async () => {
       const { HoleByHoleCard } = await import("@/components/HoleByHoleCard");
-      // TWO, because one player takes the `solo` branch — a different pad with
-      // no running total on it at all, so a single-player fixture would assert
+      // TWO, because one player's card has no tile and so no running total on
+      // it at all: a single-player fixture would assert
       // the absence of a line that was never going to be there.
       const players = [{ id: "p1", name: "N. Calloway" }, { id: "p2", name: "B. Ellis" }];
       const cards = {
@@ -10156,8 +10156,7 @@ describe("a card that states one fact", () => {
 describe("the group's cards offer a pick-up for every row on a Stableford round (2026-10-08)", () => {
   /**
    * The marker keeping the foursome's cards is who records a partner's
-   * pick-up (Rule 21.1b). In the group view the toggles sit behind one
-   * "Somebody picked up?" control, so that control is the marker here.
+   * pick-up (Rule 21.1b). One button above the pad, for whoever is lit.
    */
   const group = async (offerPickUp: boolean) => {
     const { GroupScoring } = await import("@/components/GroupScoring");
@@ -10180,7 +10179,7 @@ describe("the group's cards offer a pick-up for every row on a Stableford round 
   };
 
   it("on a standard Stableford card", async () => {
-    expect(await group(true)).toContain("Somebody picked up?");
+    expect(await group(true)).toMatch(/aria-label="zz-Ann Marker picked up on hole 1"/);
   });
 
   it("and not on a medal card — the control", async () => {

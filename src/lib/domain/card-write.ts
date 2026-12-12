@@ -86,3 +86,53 @@ export function adoptStored(
     (current[i] ?? null) === (sent[i] ?? null) ? (stored[i] ?? null) : (current[i] ?? null),
   );
 }
+
+export type TakenIn = {
+  /** The card the screen holds now. Where it differs from the club's, it is this phone's and still to be sent. */
+  card: (number | null)[];
+  /** Holes whose figure on the screen is now another one: each is said. */
+  changed: { index: number; now: number | null; had: number | null; both: boolean }[];
+  /** Of those, the holes BOTH changed. The club's figure is on `card`; the person may still ask for theirs. */
+  both: number[];
+};
+
+/**
+ * HOW A PHONE TAKES IN WHAT THE CLUB HOLDS (11 Dec 2026): the one rule, for a partner's card, a player's own, a retry,
+ * and a copy found on the phone.
+ *
+ * `base` is the card `shown` was built on. A hole only the club changed takes the club's figure, a hole only this phone
+ * changed keeps it (`adoptStored`), and where both did the CLUB'S STANDS and is named in `both`: this phone's figure was
+ * pressed by somebody who had not seen the other one.
+ *
+ * Whoever calls this moves what the phone has READ on to `stored` in the same breath as the screen takes `card`.
+ * Moving the read alone is the fault this was written for: the old figure still on the screen then looks like a change,
+ * and the next save puts it back over the committee's.
+ */
+export function takeInStored(input: {
+  shown: readonly (number | null)[];
+  base: readonly (number | null)[];
+  stored: readonly (number | null)[];
+}): TakenIn {
+  const { shown, base, stored } = input;
+  const adopted = adoptStored(shown, base, stored);
+  const both = adopted.flatMap((mine, i) => {
+    const club = stored[i] ?? null;
+    return mine !== club && club !== (base[i] ?? null) ? [i] : [];
+  });
+  const card = adopted.map((mine, i) => (both.includes(i) ? (stored[i] ?? null) : mine));
+  const changed = card.flatMap((now, i) => {
+    const had = shown[i] ?? null;
+    return now === had ? [] : [{ index: i, now, had, both: both.includes(i) }];
+  });
+  return { card, changed, both };
+}
+
+/** What `takeInStored` changed, said at the card: each hole, its figure now, and the one this phone had where both changed it. */
+export function takenInWords(whose: string, changed: TakenIn["changed"], firstHole = 1, then = "Check it."): string {
+  if (changed.length === 0) return "";
+  const figure = (v: number | null) => (v === null ? "blank" : String(v));
+  const holes = changed
+    .map((c) => `hole ${holeNumber(c.index, firstHole)} is now ${figure(c.now)}${c.both ? `, you had ${figure(c.had)}` : ""}`)
+    .join("; ");
+  return `${whose} card was changed at the club or on another phone. ${holes.charAt(0).toUpperCase()}${holes.slice(1)}. ${then}`;
+}

@@ -13,12 +13,21 @@ import { useEffect, useRef, useState } from "react";
  */
 export const ADVANCE_SETTLE_MS = 400;
 
+/** The card moves on this long after the tap: long enough to see the figure land, and to put a slip right. */
+export const ADVANCE_MS = 160;
+
 /** How long the "that tap was not counted" note stays on the new hole. */
 export const TAP_NOTE_MS = 700;
 
 /**
  * ONE RULE FOR "THE CARD JUST MOVED ON, SO A PAD TAP IS STILL THE LAST ONE"
- * (shared by `HoleByHoleCard` and `HoleResultCard`).
+ * (shared by `HoleByHoleCard` and `HoleResultCard`). On a group's card the
+ * light moving to the next player is the card moving on (C2b): the same window.
+ *
+ * A BUSY PHONE MOVES LATE. The window is 400ms from the tap, and never less than
+ * the 240ms after the move that it leaves on a phone keeping time: with the
+ * script held up for half a second, the second half of a double tap was read
+ * after the card had moved, past the 400, and scored whoever was next.
  *
  * `stamp()` when a tap sets a score and starts the advance; `markAdvanced()`
  * when the card moves (it ARMS the window); `refused()` before a pad tap is
@@ -38,7 +47,8 @@ export const TAP_NOTE_MS = 700;
  */
 export function useAdvanceSettle(now: () => number = Date.now) {
   const tapAt = useRef<number | null>(null);
-  const armed = useRef(false);
+  /** When the armed window ends; null while it is not armed. */
+  const until = useRef<number | null>(null);
   const [flash, setFlash] = useState(false);
   const [holding, setHolding] = useState(false);
   const off = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -50,7 +60,7 @@ export function useAdvanceSettle(now: () => number = Date.now) {
     },
     [],
   );
-  const settling = () => armed.current && tapAt.current != null && now() - tapAt.current < ADVANCE_SETTLE_MS;
+  const settling = () => until.current != null && now() < until.current;
   const stopHolding = () => {
     if (hold.current) clearTimeout(hold.current);
     hold.current = null;
@@ -60,19 +70,21 @@ export function useAdvanceSettle(now: () => number = Date.now) {
     /** A tap set a score and the advance is starting: the window runs from now, unarmed. */
     stamp: () => {
       tapAt.current = now();
-      armed.current = false;
+      until.current = null;
     },
-    /** The card moved on by itself: the window is armed until 400ms after the tap. */
+    /** The card moved on by itself: the window is armed until 400ms after the tap, or 240ms after a late move. */
     markAdvanced: () => {
       if (tapAt.current == null) return;
-      armed.current = true;
-      const left = Math.max(0, ADVANCE_SETTLE_MS - (now() - tapAt.current));
+      until.current = Math.max(tapAt.current + ADVANCE_SETTLE_MS, now() + ADVANCE_SETTLE_MS - ADVANCE_MS);
+      const left = until.current - now();
       if (hold.current) clearTimeout(hold.current);
       setHolding(left > 0);
-      hold.current = left > 0 ? setTimeout(stopHolding, left) : null;
+      hold.current = setTimeout(stopHolding, left);
     },
+    /** The last tap was this recent, moved on or not: what a toggle asks before it takes itself back. */
+    justTapped: () => tapAt.current != null && now() - tapAt.current < ADVANCE_SETTLE_MS,
     clear: () => {
-      armed.current = false;
+      until.current = null;
       tapAt.current = null;
       stopHolding();
     },
