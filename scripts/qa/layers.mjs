@@ -514,16 +514,38 @@ export const TEXT_PARTS = 3;
  *
  * A round is then about 47 parts for 40 machines. The eleven scenario parts
  * finish in a few minutes, so the last few parts wait about that long.
+ *
+ * RE-CUT 12 Dec 2026 (Ajay: "optimize it"): the longest part, not the number of machines, sets the end of a
+ * round. Measured on runs 48888709230 and 48761159556 (a PR round) and nightly 48798733972, in minutes:
+ *
+ *     iphone-phone 2of2 57 / 50, 1of2 46 / 48      suite-phone 50 / 54, 47 / 49
+ *     suite-small-phone 42 / 35, 34 / 34           suite-desktop 3of3 40 / 41, 1of3 37 / 34, 2of3 23 / 23
+ *     firefox-phone 52 / 45   firefox-desktop 43 / 42 / 28   firefox-small-phone 40 / 39 (nightly)
+ *
+ * Every part is a fixed 2 to 3 minutes of set-up (its own database, the build downloaded) and the rest
+ * test time, which is whole spec files dealt by measured seconds ("time-shard.mjs", from
+ * "spec-durations.json": the one-worker totals are phone 96.8, small phone 75.2, desktop 100.6 minutes, the
+ * console crawl taken out and weighing 0). Planned shares, in minutes of test time, by "node scripts/qa/time-shard.mjs --plan":
+ *
+ *     phone     /2 48.6   /3 32.4   /4 24.3        small phone  /2 38.2  /3 25.5  /4 19.1
+ *     desktop   /3 33.7   /4 25.2                  (no single spec file is over 9 minutes, so no file is split)
+ *
+ * so: phone sizes 4 (24 + set-up about 27), small phone 3 (26 + 2 = 28), desktop 4 (25 + 2 = 27). The
+ * desktop's shares used to be Playwright's "--shard", which balances the NUMBER of tests and gave 40 / 37 / 23
+ * minutes; they are now cut by time like the phones (round.mjs, "timeCut"), as CI's own laptop legs
+ * always were. No test is removed: every file is in exactly one share, and every share is a database of its own (no
+ * spec relies on another file having run before it in the same share: CI has dealt the same files this way
+ * for a month). A TARGETED round's shards stay as they are (one machine per size).
  */
 export const SHARDS = {
-  "suite:desktop": 3,
-  "suite:phone": 2,
-  "suite:small-phone": 2,
-  // Three since 2026-12-10: two shares ran 46 and 62 minutes and the second hit its 60-minute limit (nightly G113-1, 5 nightlies 52 to 62).
-  "firefox:desktop": 3,
-  "firefox:phone": 2,
-  "firefox:small-phone": 2,
-  "iphone:phone": 2,
+  "suite:desktop": 4,
+  "suite:phone": 4,
+  "suite:small-phone": 3,
+  // Four since 12 Dec 2026 (was three; three since 2026-12-10, when two shares ran 46 and 62 minutes and the second hit its 60-minute limit; nightly G113-1).
+  "firefox:desktop": 4,
+  "firefox:phone": 4,
+  "firefox:small-phone": 3,
+  "iphone:phone": 4,
   ipad: 2,
   chrome: 2,
   "tablet-android": 2,
@@ -560,6 +582,29 @@ export function findingsSaid(log) {
     .filter((l) => /^\[every-text-box\] {3}(?!skipped · |locked on every )\S/.test(l))
     .map((l) => l.replace(/^\[every-text-box\] {3}/, "").trim().slice(0, 400));
 }
+
+/**
+ * WHAT A PART TYPICALLY TAKES, in minutes, for ORDER ONLY: GitHub starts a matrix's parts in list order, so the
+ * longest go first and the short scenarios fill in at the end (12 Dec 2026: a long part started last is a round
+ * that ends that much later). From the measured part times above. Nothing reads these for a limit or a verdict.
+ */
+const TYPICAL_MINUTES = [
+  [/^(iphone-phone|firefox-desktop)/, 29],
+  [/^firefox-small-phone/, 28],
+  [/^(suite-phone|suite-small-phone|suite-desktop-\d|firefox-phone)/, 27],
+  [/^suite-desktop-crawl/, 25],
+  [/^(ipad|tablet-android|safari-2)/, 21],
+  [/^(chrome|edge)/, 17],
+  [/^(abroad-|us-club|elsewhere)/, 17],
+  [/^text-boxes/, 15],
+  [/^scenario-b/, 13],
+  [/^proof-/, 11],
+  [/^(scenario-[cd]|safari)/, 8],
+  [/^mutation/, 8],
+];
+export const typicalMinutes = (part) => TYPICAL_MINUTES.find(([re]) => re.test(part.id))?.[1] ?? 4;
+/** A round's parts, longest first (stable: equal parts keep the layers' order). */
+export const longestFirst = (parts) => parts.map((p, i) => [p, i]).sort((a, b) => typicalMinutes(b[0]) - typicalMinutes(a[0]) || a[1] - b[1]).map(([p]) => p);
 
 /** The `browsers` values that Playwright's container image can run. */
 export const IMAGE_ENGINES = ["chromium", "firefox", "webkit"];
