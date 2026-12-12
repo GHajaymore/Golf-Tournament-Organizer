@@ -173,7 +173,7 @@ seed zz-report`, and `teardown zz-report` to remove them).
    something: the place after each round, top eight (two rounds or more, the cut
    marked; never one round, never match play); the hole-difficulty strip (one
    round, eight cards or more, average GROSS against par, picked-up Stableford
-   holes left out — `pickedUpHoles` reads a pick-up back as the card does); the
+   holes left out — `saidPickedUp` reads a pick-up as the card and the board do); the
    points as bars (Stableford); the winning side's card with whose ball counted,
    "both" where the partners were level (four-ball; foursomes and scramble show
    the side's card); the champion's path, an upset flagged only where a qualifying

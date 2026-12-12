@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cardGrossTotal } from "../card-gross";
+import { saidPickedUp } from "../card-points";
 
 /**
  * Worked by hand from the Rules (golf ruling 6, 12 Dec 2026), not from the code.
@@ -25,6 +26,19 @@ describe("a card's gross total, or none", () => {
 
   it("a side's card, where a ball picked up has no figure at all: none too", () => {
     expect(cardGrossTotal({ strokes: NINE.map((s, i) => (i === 4 ? n : s)), pickedUp: on(5), holes: 9 })).toBeNull();
+  });
+
+  /**
+   * The 7 on the 5th, a par 4 with one stroke received, is net double bogey: the figure a pick-up is recorded as. A card
+   * from before the mark cannot say which it was. Hiding a 40 somebody holed is the greater harm, so it stands; a hole
+   * somebody SAID was picked up takes the gross away, beside holes nothing was said about too.
+   */
+  it("the 7 with nothing said is a score, said holed is a score, said picked up is none", () => {
+    const gross = (mark: boolean | null, table: "standard" | "modified" | null = "standard") =>
+      cardGrossTotal({ strokes: NINE, pickedUp: saidPickedUp(NINE, NINE.map((_, i) => (i === 4 ? mark : n)), table), holes: 9 })?.total ?? null;
+    expect([gross(n), gross(false), gross(true)]).toEqual([40, 40, null]);
+    expect([gross(n, "modified"), gross(true, "modified")]).toEqual([40, null]);
+    expect(gross(true, null), "a round not won on points has no pick-up").toBe(40);
   });
 
   it("the first hole and the last hole count like any other", () => {

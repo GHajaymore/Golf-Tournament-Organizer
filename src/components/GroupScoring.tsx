@@ -230,7 +230,7 @@ export function GroupScoring({
                 Array.from({ length: holes }, (_, h) => (id === me.id ? me.shotsOn?.(h) : partners.find((p) => p.id === id)?.shots?.[h]) ?? 0);
               const all: Record<string, KeptHole[]> = { [me.id]: myStrokes, ...cards };
               return {
-                pickedUp: Object.fromEntries(Object.entries(all).map(([id, card]) => [id, cardPickUps(card, pars, shotsOf(id), holes, pointsTable)])),
+                pickedUp: Object.fromEntries(Object.entries(all).map(([id, card]) => [id, cardPickUps(card, pointsTable)])),
                 onPickUp: (id: string, hole: number, on: boolean) => {
                   // No par on the card, no figure to record (P44-B1): never a par of 4 put in.
                   const figure = pickUpFigure(pars, shotsOf(id), hole, holes);

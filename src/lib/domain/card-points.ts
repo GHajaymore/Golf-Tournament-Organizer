@@ -111,8 +111,8 @@ function walkCard(...[strokes, pars, strokeIndex, shotsPerHole, playingHandicap,
  * par 4 it gives a stroke back on was recorded 6 where the Rule's net double
  * bogey is 5 (Rule 3.1b: "minus any handicap stroke(s) that a plus handicap
  * player gives back"). Every writer of a pick-up (the three cards) and every
- * reader of one (`pickedUpHoles`: skins, the report, the club handicap record)
- * asks this one function.
+ * reader of one (`pickedUpHoles`: skins, the club handicap record) asks this one
+ * function.
  *
  * THE CARD AND THE CLUB HANDICAP RECORD PRICE THE SAME PICK-UP OFF DIFFERENT
  * HANDICAPS, AND BOTH ARE RIGHT (9 Dec 2026). The card writes it off the
@@ -129,8 +129,8 @@ function walkCard(...[strokes, pars, strokeIndex, shotsPerHole, playingHandicap,
  *
  * The figure alone cannot say whether the hole was picked up or HOLED in that
  * figure, so the card stores a mark beside it (A063, `pick-up-mark.ts`) and
- * the mark decides. Only a hole nothing was said about is still read from the
- * figure; see "A RECORDED PICK-UP" in `handicap-record.ts`.
+ * the mark decides. Only skins and the handicap record still read a hole
+ * nothing was said about from the figure; see "A RECORDED PICK-UP" in `handicap-record.ts`.
  */
 export function stablefordPickUp(par: number, strokesReceived: number): number {
   return netDoubleBogey(par, strokesReceived);
@@ -163,36 +163,41 @@ export function pickUpFigure(pars: readonly number[], shots: readonly number[], 
 }
 
 /**
- * Which holes of the card on a screen were picked up: what was said of each,
- * and only where nothing was said the figure (`pickUpsOf`). `table` null is a
- * round with no pick-up. On the Modified table the figure is never read: its
- * cards offered no pick-up before the mark, so a 6 nobody spoke of was holed.
+ * THE HOLES OF A CARD SOMEBODY SAID WERE PICKED UP, and no other: the one answer for everything a card PUBLISHES (12 Dec
+ * 2026). The card on a screen, the board's gross, the report, best gross and best net, and the low gross and low net
+ * pots all ask it.
+ *
+ * A card from before the mark says nothing (`null`), and nobody can tell from it whether a 7 was holed or was a pick-up
+ * recorded as 7. The smaller harm is to read the 7 as a score. Read as a pick-up, the player who holed it loses the
+ * gross total they played: on the seeded club that was 30 of the Stableford rows, since almost every handicap player has
+ * a net double bogey somewhere. Read as a score, a true old pick-up stands in the gross at net double bogey, as it was
+ * published on the day, and an X typed on the hole puts it right. Points are the same either way.
+ *
+ * Skins and the club handicap record keep the reading of an unsaid figure those cards were settled on (`pickedUpHoles`).
+ * `table` null is a round with no pick-up.
  */
-export function cardPickUps(
-  card: readonly KeptHole[],
-  pars: readonly number[],
-  shots: readonly number[],
-  holes: number,
-  table: PointsTable | null,
-): boolean[] {
-  const figureAt = (i: number) => (table === "standard" ? pickUpFigure(pars, shots, i, holes) : null);
-  return pickUpsOf(figuresOf(card), marksOf(card), figureAt, table !== null).pickedUp;
+export function saidPickedUp(strokes: readonly (number | null)[], marks: readonly PickUpMark[], table: PointsTable | null): boolean[] {
+  return pickUpsOf(strokes, marks, () => null, table !== null).pickedUp;
+}
+
+/** `saidPickedUp`, of the card a screen holds. */
+export function cardPickUps(card: readonly KeptHole[], table: PointsTable | null): boolean[] {
+  return saidPickedUp(figuresOf(card), marksOf(card), table);
 }
 
 /**
- * Which holes of a Stableford card were picked up, for the server's
- * readers, which hold the playing handicap and the stroke index rather than
- * the card's own shots. `holePickedUp` decides: what the scorer said
+ * Which holes of a Stableford card were picked up, for SKINS and the CLUB
+ * HANDICAP RECORD only, which read an old card as it was settled. Anything that
+ * shows or ranks a gross total asks `saidPickedUp`. `holePickedUp` decides: what the scorer said
  * (`marks`, from `storedPickUpMarks`; REQUIRED, all null for a card that
  * carries none), and only where nothing was said a hole AT the pick-up figure
  * off the strokes this player receives there. `table` is `pointsTableOf` the
- * round: the Modified table is read from its marks alone (`cardPickUps`), and a
- * round not won on points has none.
+ * round: the Modified table is read from its marks alone (its cards offered no
+ * pick-up before the mark), and a round not won on points has none.
  *
  * A hole the card has no par or no index for is never read as "picked up" from
  * its figure (P44-B1): the pick-up figure is par + 2 + the strokes received
- * there, and with either missing there is no such figure. It used to be worked off an invented par 4
- * and index 18, so a 6 on a hole with no par read as a pick-up on the report.
+ * there, and with either missing there is no such figure.
  */
 export function pickedUpHoles(
   strokes: readonly (number | null)[],

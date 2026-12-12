@@ -316,12 +316,18 @@ handicap readers became one (counted off the diff, not the inventory). The four
   a competition is scored on `roundCard` and does not ask it.
 - **Whether a hole was picked up** (A063, 11 Dec 2026): `holePickedUp` in
   `domain/pick-up-mark.ts`, every argument required: the scorer's mark decides, and the
-  figure only where nothing was said. `pickedUpHoles` asks it for skins, the report and
-  the club handicap record; `marksAfterWrite` is the one answer to what a write does to
+  figure only where nothing was said. `pickedUpHoles` asks it for skins and the club
+  handicap record; `marksAfterWrite` is the one answer to what a write does to
   the marks (the card writer and the import). Until then six readers compared a hole with
   the pick-up figure. `a-pick-up-is-read-from-its-mark.test.ts` refuses another, with a
   control. On a screen the figure and the mark are one value, `KeptHole` in
   `domain/phone-card.ts`, and `cardPickUps` is the screens' way to ask.
+- **Which pick-ups a card publishes** (12 Dec 2026): `saidPickedUp` in `domain/card-points.ts`, only the
+  holes somebody SAID were picked up. The card on a screen, the board's gross, the report, best gross and
+  best net, and the low gross and low net pots ask it. A card from before the mark cannot say whether a 7
+  was holed, and hiding a real gross is the greater harm: read from the figure, 30 of the seeded club's
+  Stableford rows had none. Only skins and the handicap record read an unsaid figure, as those cards were
+  settled; `a-pick-up-is-read-from-its-mark.test.ts` names them and refuses a third.
 - **A card's gross total, or none** (golf ruling 6, 12 Dec 2026): `cardGrossTotal` in
   `domain/card-gross.ts`. A gross total is a stroke play score, which needs every hole holed
   out (Rule 3.3c), so a card with a pick-up has points and no gross total. Asked today by

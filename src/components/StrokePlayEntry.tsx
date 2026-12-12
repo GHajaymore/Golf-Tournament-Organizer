@@ -312,7 +312,7 @@ export function StrokePlayEntry({
   /** The table this round is won on, or null: what the points are counted by, and whether a hole may be picked up. */
   const table = pointsTableOf(scoringBasis, format);
   const shotsOf = (id: string) => Array.from({ length: holes }, (_, i) => shotsByPlayer[id]?.[i] ?? 0);
-  const pickedUpOn = (id: string) => cardPickUps(cards[id] ?? [], pars, shotsOf(id), holes, table);
+  const pickedUpOn = (id: string) => cardPickUps(cards[id] ?? [], table);
   /** One hole of one card, as the person at the desk put it. */
   const keepHole = (id: string, hole: number, value: KeptHole) =>
     setCards((prev) => {
@@ -350,7 +350,7 @@ export function StrokePlayEntry({
         shotsPerHole: shotsByPlayer[playerId],
         pointsForHole: table === "modified" ? modifiedStablefordForHole : stablefordPointsForHole,
         // A pick-up, and a blank on a closed round, as the board counts them.
-        unholed: { table, over: roundOver, holes, pickedUp: cardPickUps(kept, pars, shotsByPlayer[playerId] ?? [], holes, table) },
+        unholed: { table, over: roundOver, holes, pickedUp: cardPickUps(kept, table) },
       }),
     [kept, strokes, pars, strokeIndex, player, shotsByPlayer, playerId, table, roundOver, holes],
   );

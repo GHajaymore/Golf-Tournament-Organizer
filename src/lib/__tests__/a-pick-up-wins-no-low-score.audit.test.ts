@@ -38,15 +38,16 @@ describe("low gross and low net", () => {
     }
   });
 
-  it("nothing was said, off 10.4: a 7 on the 4th is net double bogey, so it is read as a pick-up", async () => {
+  it("nothing was said, off 10.4: a 7 on the 4th is net double bogey and it is still a score, as the board shows it", async () => {
     const e = await club.event();
     await prisma.player.update({ where: { id: e.id.Bea }, data: { handicap: 10.4 } });
     const stageId = await stableford(e);
-    // Bea receives 10, one of them on the 4th: 4 + 2 + 1 = 7. 75 less 10 would be 65, the best figure by six.
+    // Bea receives 10, one of them on the 4th: 4 + 2 + 1 = 7, the figure a pick-up is recorded as. Nobody said it was one,
+    // so the card keeps its gross of 75 (`saidPickedUp`): 75 less 10 is 65, and Ann's 71 off 0 is next.
     await e.card(stageId, e.id.Bea, fours({ 4: 7 }));
     await e.card(stageId, e.id.Ann, fours({ 18: 3 }));
     for (const w of ["Cat", "Dot"] as const) await e.card(stageId, e.id[w], fours({}));
     await e.game(stageId, "low-net");
-    expect(await won(e)).toEqual({ Ann: 3000, Bea: -1000, Cat: -1000, Dot: -1000 });
+    expect(await won(e)).toEqual({ Ann: -1000, Bea: 3000, Cat: -1000, Dot: -1000 });
   });
 });

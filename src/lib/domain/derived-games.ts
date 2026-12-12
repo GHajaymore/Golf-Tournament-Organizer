@@ -58,7 +58,7 @@ export interface PotCard {
   /** Per hole; null where nothing has been entered. */
   strokes: (number | null)[];
   /**
-   * Hole by hole, picked up (`pickedUpHoles`). REQUIRED: a card with one has no gross or net total, so it cannot win on
+   * Hole by hole, picked up (`saidPickedUp`). REQUIRED: a card with one has no gross or net total, so it cannot win on
    * one (`cardGrossTotal`, golf ruling 6).
    */
   pickedUp: readonly boolean[];

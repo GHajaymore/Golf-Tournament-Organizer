@@ -13,7 +13,7 @@
  * `holed` goes with the total because a total of fourteen holes is not a score to set beside one of eighteen: whether a
  * card that stopped short holds a place or wins a pot is each reader's own question, and it cannot be asked of a bare sum.
  *
- * `pickedUp` is REQUIRED and is the answer of `pickUpsOf` (`pickedUpHoles`, `cardPickUps`), or of a side's card
+ * `pickedUp` is REQUIRED and is the answer of `saidPickedUp` (`cardPickUps` on a screen), or of a side's card
  * (`TeamScorecard.pickedUp`). Never worked out here from a figure: a holed 7 and a pick-up recorded as 7 are two
  * different cards (`pick-up-mark.ts`).
  */

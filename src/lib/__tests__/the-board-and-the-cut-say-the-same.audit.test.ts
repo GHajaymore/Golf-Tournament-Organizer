@@ -99,13 +99,13 @@ describe("ruling 6: best gross in a Stableford event", () => {
    * Ann: fives at 1 to 4, seventy-six, 32 points. Cat: a six HOLED at the 18th, 74, 34 points. Bea: threes at 1 to 3 and
    * picked up at the 18th, 37 points; the six recorded for the pick-up makes 71 of figures she did not play.
    */
-  async function day() {
+  async function day(said = true) {
     const t = await tournament([{ format: "Stableford", scoringBasis: "net", closed: true }], ["Ann", "Bea", "Cat"]);
     const cards = { Ann: card({ 1: 5, 2: 5, 3: 5, 4: 5 }), Bea: card({ 1: 3, 2: 3, 3: 3, 18: 6 }), Cat: card({ 18: 6 }) };
     expect([sum(cards.Ann), sum(cards.Bea), sum(cards.Cat)]).toEqual([76, 71, 74]);
     await t.put(0, "Ann", cards.Ann);
-    await t.put(0, "Bea", cards.Bea, { marks: marks(true) });
-    await t.put(0, "Cat", cards.Cat, { marks: marks(false) });
+    await t.put(0, "Bea", cards.Bea, said ? { marks: marks(true) } : {});
+    await t.put(0, "Cat", cards.Cat, said ? { marks: marks(false) } : {});
     return t;
   }
   const gross = async (t: Awaited<ReturnType<typeof day>>) =>
@@ -118,6 +118,14 @@ describe("ruling 6: best gross in a Stableford event", () => {
     expect(points).toEqual({ Bea: [1, 37], Cat: [2, 34], Ann: [3, 32] });
     await t.complete(BOARD_RULES_FROM);
     expect(await gross(t), "and completed since the line").toEqual({ Cat: 1, Ann: 2, Bea: null });
+  });
+
+  it("nothing said of any hole (cards from before the mark): a 6 at the 18th is a score, and nobody loses a gross", async () => {
+    // The same cards. Off 0 a 6 on a par 4 is net double bogey, a pick-up's figure, and both Bea and Cat have one there.
+    const t = await day(false);
+    expect(await gross(t)).toEqual({ Bea: 1, Cat: 2, Ann: 3 });
+    const rows = Object.fromEntries((await t.state()).strokeStandings.map((s) => [s.player.name, [s.gross, s.noStrokeTotal === true, s.points]]));
+    expect(rows).toEqual({ Bea: [71, false, 37], Cat: [74, false, 34], Ann: [76, false, 32] });
   });
 
   it("ruling 1: completed the day before the line, it was won on the figures as typed, and is still", async () => {
