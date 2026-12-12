@@ -266,6 +266,6 @@ describe("the report's Nassau between sides", () => {
       data: { eventId: t.eventId, stageId: t.stages[0], groupId: t.groupId, round: 1, playerAId: "", playerBId: "", teamAId, teamBId, holes: JSON.stringify(new Array(18).fill("A")) },
     });
     expect((await nassauBoard(t.eventId, t.stages[0])).map((r) => [r.aName, r.bName])).toEqual([["Ann & Bea", "Cat & Dot"]]);
-    expect((await resultLinesFor(await t.state()))[0].result).toBe("Ann & Bea · 3 games");
+    expect((await resultLinesFor(await t.state()))[0].result, "and so does the round's line").toBe("Ann & Bea beat Cat & Dot 10&8");
   });
 });
