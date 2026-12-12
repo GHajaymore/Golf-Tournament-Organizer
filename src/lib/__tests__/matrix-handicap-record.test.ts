@@ -308,8 +308,8 @@ describe("a plus player's Stableford pick-up is the same net double bogey (Rules
     expect(stablefordPickUp(4, 1)).toBe(7);
   });
 
-  it("skins and the report read the plus player's pick-ups back where the card wrote them", () => {
-    // `pickedUpHoles` is what skins (`skins-pot.ts`) and the final report read.
+  it("skins and the record read the plus player's pick-ups back where the card wrote them", () => {
+    // `pickedUpHoles` is what skins (`skins-pot.ts`) and the handicap record read on a card with nothing said.
     // Playing plus 3 on the zz card, par everywhere but:
     //   hole 18, par 4, SI 18   5   the pick-up (4 + 2 - 1)            picked up
     //   hole 6,  par 4, SI 1    6   the pick-up (4 + 2, nothing back)  picked up

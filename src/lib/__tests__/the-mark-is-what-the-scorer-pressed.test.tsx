@@ -215,10 +215,10 @@ for (const s of [...SCREENS, CONSOLE, CASUAL]) {
       expect(held).toEqual({ strokes: [null, 6, null], marks: [null, false, null] });
     });
 
-    it("CONTROL: a 6 from before the mark still reads as it did, and saying it was holed is something to send", async () => {
+    it("a 6 from before the mark shows as the 6 it is (`saidPickedUp`: a real score is never hidden), and saying it was holed is something to send", async () => {
       held = { strokes: [null, 6, null], marks: [null, null, null] };
       await open([null, 6, null]);
-      expect(s.shows().up).toEqual([false, true, false]);
+      expect(s.shows().up).toEqual([false, false, false]);
       s.score(1, 4);
       await s.send();
       expect(held, "nothing is said for the hole nobody touched").toEqual({ strokes: [4, 6, null], marks: [false, null, null] });

@@ -20,7 +20,7 @@ import { skinsRoundClosed } from "../domain/skins";
 import { DERIVED_LABEL, isDerivedKind } from "../domain/derived-games";
 import { roundLabel } from "../domain/round-label";
 import { holesPlayed } from "../domain/handicap";
-import { pickedUpHoles, pointsTableOf } from "../domain/card-points";
+import { pointsTableOf, saidPickedUp } from "../domain/card-points";
 import { storedPickUpMarks } from "../domain/pick-up-mark";
 import { sharedBallRound } from "../domain/shared-ball";
 import { cleanIsoDate, shortDate } from "../domain/round-dates";
@@ -115,15 +115,13 @@ export async function highlightRoundsFor(state: EventState): Promise<HighlightRo
     const card = state.strokeCourseFor(stage.id);
     /**
      * A STABLEFORD PICK-UP is stored as a net double bogey (`stablefordPickUp`)
-     * with a mark beside it. What the scorer said decides; only a hole nothing
-     * was said about is read from its figure, off the player's own strokes on it
-     * (`pickedUpHoles`). A double bogey somebody holed is in the highlights.
+     * with a mark beside it. What the scorer said decides, as it does on the
+     * board (`saidPickedUp`), so the lowest gross here is a gross the board
+     * shows. A double bogey somebody holed is in the highlights.
      */
     const table = pointsTableOf(stage.scoringBasis, stage.format);
-    const pickedUp = (playerId: string, strokes: (number | null)[], marks: string | null) =>
-      table
-        ? pickedUpHoles(strokes, card.pars, card.holeDifficulty, state.strokeHandicapFor(playerId, stage.id), holes, storedPickUpMarks(marks, holes), table)
-        : undefined;
+    const pickedUp = (strokes: (number | null)[], marks: string | null) =>
+      table ? saidPickedUp(strokes, storedPickUpMarks(marks, holes), table) : undefined;
     return {
       stageId: stage.id,
       label: roundLabel(state.stages, stage.id) || stage.description || "Round",
@@ -139,7 +137,7 @@ export async function highlightRoundsFor(state: EventState): Promise<HighlightRo
           try {
             const strokes = JSON.parse(r.strokes) as (number | null)[];
             return Array.isArray(strokes)
-              ? [{ playerId: r.playerId, name: nameOf.get(r.playerId) ?? "", strokes, pickedUp: pickedUp(r.playerId, strokes, r.pickUpMarks) }]
+              ? [{ playerId: r.playerId, name: nameOf.get(r.playerId) ?? "", strokes, pickedUp: pickedUp(strokes, r.pickUpMarks) }]
               : [];
           } catch {
             return [];

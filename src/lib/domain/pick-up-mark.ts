@@ -9,7 +9,8 @@ import { writeWhatChanged, type CardCell, type HoleConflict } from "./card-write
  * picked up has none (Rules 3.3b, 21.1b; a skin goes to the low score among the players who hole out; for
  * handicap a hole not holed out counts net double bogey off the COURSE handicap, Rules of Handicapping 3.1b and
  * 3.3). Every reader used to guess from the figure. `Scorecard.pickUpMarks` now holds what the scorer SAID, and
- * the figure is read only where nothing was said.
+ * the figure is read only where nothing was said, and only by skins and the club handicap record: what a card publishes
+ * (its gross total above all) takes a hole for a pick-up only where somebody said so (`saidPickedUp`, `card-points.ts`).
  *
  * Per hole: `true` picked up, `false` holed out, `null` not said (a row from before the mark, or a client that
  * sends none). Nothing is ever filled in by guessing: an old card reads exactly as it did.

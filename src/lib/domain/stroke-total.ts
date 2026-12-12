@@ -12,7 +12,7 @@ import { cardGrossTotal } from "./card-gross";
  */
 export interface StrokeCardForTotal {
   strokes: readonly (number | null)[];
-  /** Hole by hole, the answer of `pickedUpHoles`. */
+  /** Hole by hole, the answer of `saidPickedUp`. */
   pickedUp: readonly boolean[];
   /** The holes the round is played over. */
   holes: number;

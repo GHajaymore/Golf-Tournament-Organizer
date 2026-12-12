@@ -85,7 +85,7 @@ the phrases a sentence makes of the word; `bet` as a code NAME (`bet.name`, `ren
 
 **A payment is recorded once, and waits with the game it was for (12 Dec 2026, H6 2 and 3).** `recordSettlement` takes an identical payment again only where the ledger owes that much again. While a staked game can still change, `paymentsThatCount` counts a payment only as far as it pays something owed and holds the rest, so a hole cleared after everybody paid never reads as the winner owing it all back. Tests: `a-payment-waits-with-its-game.test.ts`, `a-payment-is-recorded-once.audit.test.ts`.
 
-**A card with a hole picked up wins no low gross or low net (golf ruling 6, 12 Dec 2026).** `lowScoreWinners` asks `cardGrossTotal` with the round's `pickedUpHoles`; `PotCard.pickedUp` is required. The stake stays in, and where every card has one the stakes go back. Tests: `derived-games.test.ts`, `a-pick-up-wins-no-low-score.audit.test.ts`.
+**A card with a hole picked up wins no low gross or low net (golf ruling 6, 12 Dec 2026).** `lowScoreWinners` asks `cardGrossTotal` with the round's `saidPickedUp`; `PotCard.pickedUp` is required. Only a pick-up somebody SAID leaves a card out: a card from before the mark plays for the pot on its figures, the gross the board shows. The stake stays in, and where every card has one the stakes go back. Tests: `derived-games.test.ts`, `a-pick-up-wins-no-low-score.audit.test.ts`.
 
 **The currency stays once money is recorded (H6 7, 12 Dec 2026).** `services/money-recorded.ts` is the one answer: a bill, a payment, a kitty line or a stake, and anything priced once the tournament is launched. The club's own is refused, by name, while a tournament with money follows it. Test: `the-currency-stays-once-money-is-recorded.audit.test.ts`.
 

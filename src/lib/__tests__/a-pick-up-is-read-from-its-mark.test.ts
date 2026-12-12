@@ -8,11 +8,13 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  *
  * The card records a Stableford pick-up as a number, and six readers each decided from that number, so a hole HOLED
  * in exactly that figure was taken for a pick-up: the skin went to another player and the club handicap came out
- * high. `holePickedUp` (`domain/pick-up-mark.ts`) is the one answer. Three sweeps, each with a control:
+ * high. `holePickedUp` (`domain/pick-up-mark.ts`) is the one answer. Three sweeps, each with a control, and a fourth:
  *
  *   1. nobody else compares a hole with the pick-up figure (`stablefordPickUp(` / `netDoubleBogey(`);
  *   2. the stored marks are read only in the files named here, every one through `storedPickUpMarks`;
- *   3. every statement that writes a stroke card's strokes writes the marks beside them, or is listed with its reason.
+ *   3. every statement that writes a stroke card's strokes writes the marks beside them, or is listed with its reason;
+ *   4. only skins and the club handicap record read a hole nothing was said about from its figure (`pickedUpHoles`).
+ *      Whatever shows or ranks a gross total asks `saidPickedUp`: a real score is never hidden for being that figure.
  */
 
 const files = (dir: string): string[] =>
@@ -84,7 +86,7 @@ describe("a pick-up is read from its mark", () => {
   });
 
   it("nobody else compares a hole with the pick-up figure", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
-    expect(files("src").filter((f) => COMPARED.test(readSource(f))).sort(), "ask cardPickUps or pickedUpHoles").toEqual([]);
+    expect(files("src").filter((f) => COMPARED.test(readSource(f))).sort(), "ask saidPickedUp (cardPickUps on a screen)").toEqual([]);
   });
 
   it("the stored marks are read only in the files named, and only through storedPickUpMarks", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
@@ -94,6 +96,14 @@ describe("a pick-up is read from its mark", () => {
       expect(readSource(f), `${f} reads the column for itself`).not.toMatch(/JSON\.parse\([^;\n]*pickUpMarks/);
       if (!READS_MARKS[f].startsWith("hands the column on")) expect(readSource(f), f).toMatch(/\bstoredPickUpMarks\(/);
     }
+  });
+
+  it("an unsaid figure is read as a pick-up by skins and the handicap record only", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    const asks = (word: RegExp) => files("src").filter((f) => word.test(readSource(f)) && f !== "src/lib/domain/card-points.ts").sort();
+    expect(asks(/\bpickedUpHoles\(/), "a gross total asks saidPickedUp").toEqual(["src/lib/services/handicap-record.ts", "src/lib/services/skins-pot.ts"]);
+    expect(asks(/\bpickUpsOf\(/)).toEqual(["src/lib/domain/pick-up-mark.ts"]);
+    // CONTROL: the board, the report and the pots are found asking the other.
+    expect(asks(/\bsaidPickedUp\(/)).toEqual(["src/lib/services/event-report-sections.ts", "src/lib/services/expenses.ts", "src/lib/services/tournament.ts"]);
   });
 
   it("strokes are never written without the marks that go with them", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {

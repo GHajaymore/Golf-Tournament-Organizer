@@ -74,18 +74,19 @@ describe("what was pressed decides, whatever the figure", () => {
     expect([standard(true), standard(false)]).toEqual([3 + 0 + 2, 3 + 1 + 2]);
   });
   it("a 6 with nothing said on a Modified card was holed: those cards never offered a pick-up", () => {
-    expect(cardPickUps([3, 6, 4], P3, [0, 0, 0], 3, "modified")).toEqual([false, false, false]);
+    expect(cardPickUps([3, 6, 4], "modified")).toEqual([false, false, false]);
     expect(pickedUpHoles([3, 6, 4], P3, SI3, 0, 3, [null, null, null], "modified")).toEqual([false, false, false]);
   });
-  it("CONTROL: the same card on the standard table reads as it always did, and a mark is read on both", () => {
-    expect(cardPickUps([3, 6, 4], P3, [0, 0, 0], 3, "standard")).toEqual([false, true, false]);
+  it("a standard card with nothing said shows its 6; only skins and the handicap record read it as a pick-up; a mark is read by both", () => {
+    expect(cardPickUps([3, 6, 4], "standard")).toEqual([false, false, false]);
+    expect(pickedUpHoles([3, 6, 4], P3, SI3, 0, 3, [null, null, null], "standard")).toEqual([false, true, false]);
     for (const table of ["standard", "modified"] as const) {
-      expect(cardPickUps(["H3", "P6", "H4"], P3, [0, 0, 0], 3, table)).toEqual([false, true, false]);
+      expect(cardPickUps(["H3", "P6", "H4"], table)).toEqual([false, true, false]);
       expect(pickedUpHoles([3, 6, 4], P3, SI3, 0, 3, [false, true, false], table)).toEqual([false, true, false]);
     }
   });
   it("and a round not won on points has no pick-up, marked or not", () => {
-    expect(cardPickUps(["H3", "P6", "H4"], P3, [0, 0, 0], 3, null)).toEqual([false, false, false]);
+    expect(cardPickUps(["H3", "P6", "H4"], null)).toEqual([false, false, false]);
   });
 });
 

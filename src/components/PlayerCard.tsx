@@ -263,7 +263,7 @@ export function PlayerCard({
    */
   const { locale } = useFormatting();
   /** The holes picked up: what was said of each, as the board reads them (`cardPickUps`). */
-  const pickedUp = useMemo(() => cardPickUps(kept, pars, shotsPerHole, holes, pointsTable), [kept, pars, shotsPerHole, holes, pointsTable]);
+  const pickedUp = useMemo(() => cardPickUps(kept, pointsTable), [kept, pointsTable]);
   const summary = useMemo(() => {
     // The card's own figures and their working (`cardWorking`) — the same call
     // the full card's totals row prints from, so the strip and the card agree.

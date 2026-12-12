@@ -207,7 +207,7 @@ export function PlayCardStep(props: PlayProps) {
   // The handicap here is 0 and the strokes are the server's `shots`; a card
   // without a stroke index gives none rather than a fraction of one a hole.
   const table = pointsTableOf(props.scoringBasis, props.roundFormat);
-  const pickedUp = cardPickUps(kept, pars, props.shots ?? [], holeCount, table);
+  const pickedUp = cardPickUps(kept, table);
   const totals = computeStrokeCard(card, pars, 0, props.strokeIndex ?? [], {
     shotsPerHole: props.shots,
     pointsForHole: table === "modified" ? modifiedStablefordForHole : stablefordPointsForHole,

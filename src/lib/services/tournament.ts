@@ -36,7 +36,7 @@ import type { HandicapParts, TieWith } from "../domain/figure-working";
 import {
   holeStrokesReceived, stablefordPointsForHole, modifiedStablefordForHole, allocationHoles } from "../domain";
 import { skinsRoundClosed } from "../domain/skins";
-import { offersPickUp, pickedUpHoles, pointsTableOf } from "../domain/card-points";
+import { offersPickUp, pointsTableOf, saidPickedUp } from "../domain/card-points";
 import { storedPickUpMarks } from "../domain/pick-up-mark";
 import {
   aggregateStroke,
@@ -2577,8 +2577,7 @@ export async function loadEventStateUncached(
     if (!round || !offersPickUp(round.scoringBasis, round.format)) continue;
     const holes = holesPlayed(round.holes);
     const strokes = JSON.parse(c.strokes) as (number | null)[];
-    const { pars, holeDifficulty } = courseFor(round.id);
-    const pickedUp = pickedUpHoles(strokes, pars, holeDifficulty, handicapFor(c.playerId, round.id), holes, storedPickUpMarks(c.pickUpMarks, holes), pointsTableOf(round.scoringBasis, round.format));
+    const pickedUp = saidPickedUp(strokes, storedPickUpMarks(c.pickUpMarks, holes), pointsTableOf(round.scoringBasis, round.format));
     const over = round.closedAt != null || event.status === "completed";
     strokeTotalCards.set(c.playerId, [...(strokeTotalCards.get(c.playerId) ?? []), { stageId: round.id, strokes, pickedUp, holes, over }]);
   }
