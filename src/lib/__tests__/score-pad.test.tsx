@@ -329,6 +329,7 @@ describe("a score box in a grid (ScoreCell)", () => {
   it("a paste that does not say what it put in: the whole box is read first (12 over a 1 read as a 2, 10 as nothing)", () => {
     for (const figure of ["12", "10"]) expect(typeInGrid(1, "over it", ["open", figure], { noData: true })).toMatchObject({ shows: figure, moves: 1 });
     expect(typeInGrid(6, "after it", ["open", "9"], { noData: true }), "69 is no score, so what was put in is").toMatchObject({ shows: "9", sent: [9] });
+    expect(typeInGrid(6, "after it", ["open", "b"], { noData: true }), "6b is not a 6").toMatchObject({ shows: "6", sent: [], moves: 0 });
   });
 
   it("CONTROL: a blank card fills in one pass, a hole a figure", () => {
