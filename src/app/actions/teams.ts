@@ -4,6 +4,7 @@ import { carrierNamesFor } from "@/lib/services/match-carrier";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { assertEventWritable } from "@/lib/services/club-archive";
 import { sideSizeRange, needsTeams, findFormat } from "@/lib/formats";
 import { effectiveAllowance, effectiveCountBest, snakeDraw } from "@/lib/services/teams";
@@ -95,7 +96,7 @@ async function rescoreRefusal(
  * nobody from posting to these directly.
  */
 async function requireStaff(): Promise<string> {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
   if (session.role !== "admin" && session.role !== "assistant") {
     throw new Error("Organizer access required");

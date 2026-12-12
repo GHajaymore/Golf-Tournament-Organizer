@@ -165,6 +165,11 @@ export interface Session {
   role: Role;
   /** Effective role after an optional admin "preview as player" toggle. */
   viewRole: Role;
+  /**
+   * True when the event this browser had open has been DELETED (on another device, or by the free plan's sweep), so `eventId` is the
+   * one that was left. The console's own screens say so and show the list (`requireEventSession`), never another event in its place.
+   */
+  openEventDeleted?: boolean;
 }
 
 /**
@@ -268,6 +273,11 @@ export async function getSession(): Promise<Session | null> {
     // landing-event.ts.
     current = landingEvent(accessible, events) ?? accessible[0];
   }
+  // Existence only, as `/choose` asks it: an event they were merely taken out of still exists, and is not described as deleted.
+  const openEventDeleted =
+    !!activeEventId &&
+    current.eventId !== activeEventId &&
+    !(await prisma.event.findUnique({ where: { id: activeEventId }, select: { id: true } }));
 
   const access = await effectiveAccess(user.email, current.eventId);
   const role: Role = access?.role ?? current.role;
@@ -283,6 +293,7 @@ export async function getSession(): Promise<Session | null> {
     email: user.email,
     role,
     viewRole,
+    ...(openEventDeleted ? { openEventDeleted } : {}),
   };
 }
 

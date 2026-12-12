@@ -1,5 +1,5 @@
 "use server";
-import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { assertEventWritable } from "@/lib/services/club-archive";
 import { organizationAccess } from "@/lib/services/org-access";
 import { prisma } from "@/lib/db";
@@ -35,7 +35,7 @@ export interface MoneyResult {
 }
 
 async function requireOrganizer(): Promise<{ eventId: string; name: string } | null> {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session?.eventId) return null;
   if (session.role !== "admin" && session.role !== "assistant") return null;
   // A lapsed club's archive is read-only, money records included (2026-10-21).
@@ -109,7 +109,7 @@ export async function setOrgMoneyMode(mode: string): Promise<MoneyResult> {
    * (walked 2026-09-28). The authority is the club check below, which is the
    * one that matters and works with or without a tournament open.
    */
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) return { ok: false, error: "Not signed in." };
   const who = { eventId: session.eventId, name: session.name || session.email };
   const clean = (mode ?? "").trim();

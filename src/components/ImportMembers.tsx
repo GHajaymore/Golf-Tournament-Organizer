@@ -3,6 +3,7 @@ import { useRef, useState, useTransition } from "react";
 import Link from "@/components/RoomLink";
 import { importCsvMembers, type MemberImportResult } from "@/app/actions/roster";
 import { csvSizeRefusal } from "@/lib/csv";
+import { pressFailure } from "@/lib/domain/shown-event";
 import { ImportSummary } from "./RosterClient";
 import { Icon } from "./Icon";
 
@@ -36,8 +37,8 @@ export function ImportMembersButton({ primary = false }: { primary?: boolean }) 
         try {
           // The action revalidates the whole layout, so the new names are on the screen it returns to.
           setResult(await importCsvMembers(text));
-        } catch {
-          setResult({ ...empty, error: "That import didn't go through. Check your connection and try again — nothing was added." });
+        } catch (e) {
+          setResult({ ...empty, error: pressFailure(e, "That import didn't go through. Check your connection and try again — nothing was added.") });
         }
       });
     }

@@ -21,6 +21,7 @@ export function EventWhen({
   onEnd,
   onTentative,
   onSaveDates,
+  said = null,
 }: {
   playKind: string;
   /** The dates as a sentence, derived from them — never typed. */
@@ -36,6 +37,8 @@ export function EventWhen({
   onTentative: (v: boolean) => void;
   /** The dates' own Save, or null where the screen has ONE Save for everything (Event, R3). */
   onSaveDates: (() => void) | null;
+  /** What the dates' own Save answered, said under it: a refusal, or what happened to the rounds. */
+  said?: { refused: boolean; words: string } | null;
 }) {
   const register = useGolfRegister();
   const words = eventWords(playKind, register);
@@ -84,6 +87,16 @@ export function EventWhen({
               Not saved yet. Dates have their own Save, so they can still be changed after launch.
             </span>
           </div>
+        )}
+        {said && (
+          <p
+            className={said.refused ? "form-error" : undefined}
+            role={said.refused ? "alert" : "status"}
+            data-dates-said
+            style={{ margin: "6px 0 0", ...(said.refused ? {} : { fontSize: 13 }) }}
+          >
+            {said.words}
+          </p>
         )}
       </div>
     </div>

@@ -12,6 +12,7 @@ import { getPlayerViewer, type PlayerViewer } from "./player-viewer";
 import { holdsGuestCookie } from "./guest-auth";
 import { mayPlayThroughLink } from "./domain/player-link";
 import { isMatch } from "./tournament-shape";
+import { AFTER_DELETE } from "./domain/deleted-words";
 
 /**
  * The sign-in URL, remembering where this request was trying to go.
@@ -93,10 +94,21 @@ export async function requireAccountViewer(): Promise<Session> {
  * tournament yet holds a valid session with no event — every screen inside the
  * app shell needs one, so send them to the picker to create or choose it.
  */
-export async function requireEventSession(): Promise<Session> {
+export async function requireEventSession(opts: { listOfEvents?: boolean } = {}): Promise<Session> {
   const session = await requireSession();
   if (!session.eventId) redirect("/choose");
+  // The event they had open was deleted somewhere else: a list to pick from, saying so, and never another event's screen in its place.
+  // Staff only: a player's own screens write nothing of the club's. `stay=1`: with one event left the picker sends them to its screen.
+  if (session.openEventDeleted && !opts.listOfEvents && session.role !== "player")
+    redirect((await opensTheList(session)) ? AFTER_DELETE : "/choose?stay=1");
   return session;
+}
+
+/** May this person open the Events list? The list is an Organizer's, and a casual round has none. `/choose` is everybody's. */
+async function opensTheList(session: Session): Promise<boolean> {
+  if (!canAccessScreen(session.viewRole, "tournaments")) return false;
+  const left = await prisma.event.findUnique({ where: { id: session.eventId }, select: { shape: true } });
+  return !isMatch(left?.shape);
 }
 
 /**
@@ -190,7 +202,7 @@ async function refuseTournamentScreenOnCasualRound(eventId: string, key: string)
 
 /** Guard a screen key against the current view-role. */
 export async function requireScreen(key: string): Promise<Session> {
-  const session = await requireEventSession();
+  const session = await requireEventSession({ listOfEvents: key === "tournaments" });
   if (!canAccessScreen(session.viewRole, key)) redirect(deniedLanding(session.viewRole, key));
   await refuseTournamentScreenOnCasualRound(session.eventId, key);
   return session;

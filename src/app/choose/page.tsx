@@ -31,7 +31,7 @@ import { isMatch } from "@/lib/tournament-shape";
 import { Icon } from "@/components/Icon";
 import { sinceWords } from "@/lib/domain/since";
 import { tellApart } from "@/lib/domain/tournament-name";
-import { DELETED_COOKIE } from "@/lib/domain/deleted-words";
+import { DELETED_COOKIE, OPEN_EVENT_DELETED_LINE } from "@/lib/domain/deleted-words";
 import { DeletedNotice } from "@/components/DeletedNotice";
 
 export default async function ChooseTournamentPage({
@@ -168,6 +168,12 @@ export default async function ChooseTournamentPage({
         </p>
         {/* The last event deleted: the line says what went and to create one to carry on, once (`deleteEvent`, GPL ruling 11 Dec 2026). */}
         <DeletedNotice line={(await cookies()).get(DELETED_COOKIE)?.value ?? ""} />
+        {/* The event they had open was deleted somewhere else, and the Events list is not theirs to open (`requireEventSession`). */}
+        {session.openEventDeleted && (
+          <p role="status" data-open-event-deleted="" style={{ margin: "0 0 14px", fontSize: 14, lineHeight: 1.5 }}>
+            {OPEN_EVENT_DELETED_LINE}
+          </p>
+        )}
         {club && (
           <p style={{ margin: "-12px 0 28px" }}>
             <Link href="/me/events" className="btn btn-secondary">

@@ -3,11 +3,12 @@ import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { useId, useState, useTransition } from "react";
 import { overCapacity } from "@/lib/registration";
 import { saveEvent, applyManualCount, setTournamentDates } from "@/app/actions/tournament";
-import { formatDayRange, DEFAULT_LOCALE } from "@/lib/domain/locale";
+import { DEFAULT_LOCALE } from "@/lib/domain/locale";
 import FieldInfo from "@/components/FieldInfo";
 import { Icon } from "./Icon";
 import { EventWhat } from "./event/EventWhat";
 import { EventWhen } from "./event/EventWhen";
+import { onlyDays, useEventDays } from "./event/use-event-days";
 import { EventWhere, type CourseOption } from "./event/EventWhere";
 import { useCaughtUp } from "./useAction";
 import { StickySave } from "./StickySave";
@@ -166,21 +167,11 @@ export function EventSetupClient({
    * old sentence still showing, because "Spring meeting, first week" cannot be
    * reverse-parsed and is the only record of when that tournament was played.
    */
-  const [startDate, setStartDate] = useState(initial.startOn);
-  const [endDate, setEndDate] = useState(initial.endOn);
-
-  const onStartDate = (v: string) => {
-    setStartDate(v);
-    const end = endDate || v;
-    if (!endDate) setEndDate(v);
-    setF((prev) => ({ ...prev, startOn: v, endOn: end, dates: v ? formatDayRange(v, end, locale) : prev.dates }));
-  };
-  const onEndDate = (v: string) => {
-    setEndDate(v);
-    const start = startDate || v;
-    if (!startDate) setStartDate(v);
-    setF((prev) => ({ ...prev, startOn: start, endOn: v, dates: v ? formatDayRange(start, v, locale) : prev.dates }));
-  };
+  const days = useEventDays(initial, locale, setF);
+  /** What the last save of the days said: a refusal, or what happened to the rounds. Said beside the button that was pressed. */
+  const [datesSaid, setDatesSaid] = useState<{ refused: boolean; words: string } | null>(null);
+  /** What "Save event" said about the rounds, when the days moved with it. */
+  const [saveSaid, setSaveSaid] = useState("");
   /**
    * One choice writes both fields.
    *
@@ -297,25 +288,31 @@ export function EventSetupClient({
         <EventWhen
           playKind={f.playKind}
           label={f.dates}
-          startOn={startDate}
-          endOn={endDate}
+          startOn={f.startOn}
+          endOn={f.endOn}
           tentative={f.datesTentative}
           dirty={datesDirty}
           saving={datesPending}
-          onStart={onStartDate}
-          onEnd={onEndDate}
+          onStart={days.onStart}
+          onEnd={days.onEnd}
+          said={datesSaid}
           onTentative={(v) => set("datesTentative", v)}
           onSaveDates={() =>
             startDatesTransition(async () => {
-              await setTournamentDates(f.startOn, f.endOn, f.datesTentative, f.dates);
-              setSavedDates({ startOn: f.startOn, endOn: f.endOn, datesTentative: f.datesTentative });
-              setSavedSnapshot((prev) => ({
-                ...prev,
-                startOn: f.startOn,
-                endOn: f.endOn,
-                dates: f.dates,
-                datesTentative: f.datesTentative,
-              }));
+              setDatesSaid(null);
+              setSaveSaid("");
+              const sent = f;
+              const result = await setTournamentDates(sent.startOn, sent.endOn, sent.datesTentative);
+              if (!result.ok || !result.kept) {
+                setDatesSaid({ refused: true, words: result.error ?? "Those dates weren't saved. Try again." });
+                return;
+              }
+              // The boxes, the sentence and "what is stored" all take what the SERVER kept, never what was sent.
+              const kept = onlyDays(result.kept);
+              days.keep(sent, kept);
+              setSavedDates({ startOn: kept.startOn, endOn: kept.endOn, datesTentative: sent.datesTentative });
+              setSavedSnapshot((prev) => ({ ...prev, ...kept, datesTentative: sent.datesTentative }));
+              if (result.said) setDatesSaid({ refused: false, words: result.said });
             })
           }
         />
@@ -546,6 +543,8 @@ export function EventSetupClient({
             disabled={pending || !isDirty || locked || courseAdding}
             onClick={() => {
               setSaveError("");
+              setSaveSaid("");
+              setDatesSaid(null);
               // Said here, beside the press, rather than sent: the name box is a
               // thousand pixels up the card (the text-box crawl, 2026-10-21).
               const name = f.name.trim();
@@ -556,8 +555,8 @@ export function EventSetupClient({
               const sent = f;
               startTransition(async () => {
                 const result = caughtUp(await saveEvent({
-                  name, playKind: sent.playKind, dates: sent.dates, datesTentative: sent.datesTentative,
-                  // The calendar dates with their label — see `saveEvent`.
+                  name, playKind: sent.playKind, datesTentative: sent.datesTentative,
+                  // The calendar days; their sentence is written from them on the server (`eventDaysToSave`).
                   startOn: sent.startOn, endOn: sent.endOn,
                   format: sent.format, course: sent.course, courseId: sent.courseId, city: sent.city,
                   address: sent.address, playerCountMode: sent.playerCountMode,
@@ -567,9 +566,12 @@ export function EventSetupClient({
                   setSaveError(result.error ?? "That didn't save. Try again.");
                   return;
                 }
-                setSavedSnapshot(sent);
+                const kept = onlyDays(result.kept ?? sent);
+                days.keep(sent, kept);
+                setSavedSnapshot({ ...sent, ...kept });
                 // Saved with the rest, so "Save dates" has nothing left to save.
-                setSavedDates({ startOn: sent.startOn, endOn: sent.endOn, datesTentative: sent.datesTentative });
+                setSavedDates({ startOn: kept.startOn, endOn: kept.endOn, datesTentative: sent.datesTentative });
+                setSaveSaid(result.said ?? "");
               });
             }}
           >
@@ -578,6 +580,11 @@ export function EventSetupClient({
           {saveError && (
             <p className="form-error" role="alert" style={{ margin: 0 }} ref={bringIntoView}>
               {saveError}
+            </p>
+          )}
+          {saveSaid && (
+            <p role="status" data-rounds-said style={{ margin: 0, fontSize: 13 }} ref={bringIntoView}>
+              {saveSaid}
             </p>
           )}
         </StickySave>

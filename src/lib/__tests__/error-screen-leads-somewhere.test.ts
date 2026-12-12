@@ -115,9 +115,13 @@ describe("the error screen's type and focus", () => {
     for (const s of sizes) expect(s).toBeGreaterThanOrEqual(13);
     expect(src).not.toMatch(/opacity/);
   });
-  it("focus lands on the heading, and Try again is the one filled primary", () => {
+  it("focus lands on the heading, and each face has one filled primary: Try again, or Reload when another event is open", () => {
     expect(src).toContain("headingRef.current?.focus()");
-    expect(src.match(/btn-primary/g)).toHaveLength(1);
+    const at = src.indexOf("function OtherEventOpenNow(");
+    expect(at).toBeGreaterThan(0);
+    expect(src).toContain("{otherEvent ? <OtherEventOpenNow /> : (");
+    expect(src.slice(0, at).match(/btn-primary/g)).toHaveLength(1);
+    expect(src.slice(at).match(/btn-primary/g)).toHaveLength(1);
   });
   it("never uses the forbidden words", () => {
     expect(src).not.toMatch(/\bclosed\b/i);

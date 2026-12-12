@@ -10,6 +10,7 @@ import { BoardVisibility } from "../event/BoardVisibility";
 import { RoundCodes, type RoundCode } from "../event/RoundCodes";
 import { ShareLinks } from "../event/ShareLinks";
 import { blockSave } from "../event/event-save-plan";
+import { pressFailure } from "@/lib/domain/shown-event";
 
 /**
  * THE SHARE CARD, ON HOME (R10a): who can see the board, the board and clubhouse links, and one Round Code row per round.
@@ -48,8 +49,8 @@ export function ShareCard({
       let result: { ok: boolean; error?: string };
       try {
         result = await saveTournamentSettings(blockSave(form, "share"));
-      } catch {
-        setError("That didn't reach us. Press Save to try again.");
+      } catch (e) {
+        setError(pressFailure(e, "That didn't reach us. Press Save to try again."));
         return;
       }
       if (!result.ok) {

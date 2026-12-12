@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { archiveRefusalFor, assertEventWritable } from "@/lib/services/club-archive";
 import { logAudit } from "@/lib/services/action-shared";
 import { refuseIfCompleted } from "@/lib/services/tournament-status";
@@ -29,7 +30,7 @@ import { joinerTakesSideFigure } from "@/lib/services/round-handicap";
  * rule at length.
  */
 async function requireStaff(): Promise<string> {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
   if (session.role !== "admin" && session.role !== "assistant") {
     throw new Error("Organizer access required");
@@ -292,7 +293,7 @@ export async function setLeagueSettings(input: {
   pairs: unknown;
   playoffs: unknown;
 }): Promise<LeagueResult> {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
   if (session.role !== "admin") throw new Error("Organizer access required");
   const eventId = session.eventId;

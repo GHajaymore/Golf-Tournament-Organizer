@@ -36,12 +36,13 @@ vi.mock("next/navigation", () => ({ redirect: () => {} }));
 
 import { sign } from "@/lib/auth";
 import { sessionValue } from "@/lib/domain/session-token";
+import { OTHER_EVENT_WORDS } from "@/lib/domain/shown-event";
 import { setEventStatus, launchTournament } from "@/app/actions/tournament";
 
 const prisma = new PrismaClient();
 const MARK = `zz-f2-status-${process.pid}`;
 const at = (who: string) => `${MARK}-${who}@example.invalid`;
-const STALE_WORDS = "This screen is out of date. Reload it and try again.";
+const STALE_WORDS = OTHER_EVENT_WORDS;
 const NOT_ORGANIZER = "Only an Organizer can complete or reopen this tournament.";
 const LAUNCH_HAS_ITS_OWN_PRESS = "Use “Launch tournament” on the dashboard to launch this tournament.";
 

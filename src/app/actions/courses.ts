@@ -8,6 +8,7 @@ import { lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { acrossRoundsRefusal, roundRefusal } from "@/lib/services/round-change";
 import { isDistanceUnit } from "@/lib/domain/distance-unit";
 import { getSession } from "@/lib/auth";
+import { sessionOnScreen, sessionOrRefusal } from "@/lib/services/shown-event";
 import { archiveRefusalFor, archiveRefusalOf, assertEventWritable } from "@/lib/services/club-archive";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { settingsOf } from "@/lib/services/tournament";
@@ -93,7 +94,7 @@ async function refresh() {
 
 /** Organizer of the open tournament, plus the club that owns it. */
 async function requireOrganizerOrg(): Promise<{ organizationId: string; eventId: string }> {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
   if (session.role !== "admin") throw new Error("Organizer access required");
   const event = await prisma.event.findUnique({
@@ -136,13 +137,15 @@ const KEEPER_REFUSAL = "Only a Commissioner or Admin can change the club's cours
  *
  * Refusals come back as `{ refused }` in words, so a button shows them beside
  * itself instead of the error screen. Not signed in still throws. The session
- * is `getSession()` and nothing else, so a held sign-in (`maySignInNow`) is
+ * is `getSession()`'s (through `sessionOrRefusal`) and nothing else, so a held sign-in (`maySignInNow`) is
  * refused before any branch.
  */
 async function requireCourseKeeper(
   what: "add" | "change",
 ): Promise<{ organizationId: string; eventId: string | null } | { refused: string }> {
-  const session = await getSession();
+  const press = await sessionOrRefusal();
+  if ("refused" in press) return press;
+  const { session } = press;
   if (!session) throw new Error("Not authenticated");
 
   if (session.eventId === "") {
@@ -181,7 +184,7 @@ async function requireCourseKeeper(
  * library or a flight stays on `requireOrganizerOrg`.
  */
 async function requireStaffOrg(): Promise<{ organizationId: string; eventId: string }> {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
   if (session.role !== "admin" && session.role !== "assistant") throw new Error("Staff access required");
   const event = await prisma.event.findUnique({
@@ -1016,7 +1019,7 @@ export async function setFlightTee(groupId: string, teeId: string | null): Promi
  * the ownership test has to be here rather than assumed from the screen.
  */
 export async function setPlayerTee(playerId: string, teeId: string | null): Promise<CourseResult> {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) return { ok: false, error: "Not signed in." };
 
   // STAFF ONLY, whatever the tournament's settings say. A player reaching this

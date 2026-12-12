@@ -46,6 +46,7 @@ import { contactGaps } from "@/lib/domain/contact-gaps";
 import { setPlayerTee } from "@/app/actions/courses";
 import { ConfirmButton } from "./ConfirmButton";
 import { indexLabel, indexFigure } from "@/lib/domain/handicap-label";
+import { pressFailure } from "@/lib/domain/shown-event";
 import { Icon } from "./Icon";
 import { SignUpPoster } from "./SignUpPoster";
 import { GuestApprovals, GuestEntrySwitch, type GuestWaitingRow } from "./GuestEntryStaff";
@@ -693,7 +694,7 @@ export function RegistrationClient({
         setImportResult(await importCsvSignups(text, choices));
         setPreview(null);
         setChoices({});
-      } catch {
+      } catch (e) {
         // A rejected body, a dropped connection, a timeout. Whatever it was,
         // the organizer needs to know it did not happen rather than be left
         // looking at an unchanged screen.
@@ -701,7 +702,7 @@ export function RegistrationClient({
           imported: 0,
           skippedDuplicates: 0,
           skippedInvalid: 0,
-          error: "That import didn't go through. Check your connection and try again — nothing was added.",
+          error: pressFailure(e, "That import didn't go through. Check your connection and try again — nothing was added."),
         });
       }
     });
@@ -1464,8 +1465,8 @@ export function RegistrationClient({
                       try {
                         const res = caughtUp(await setRequirePhone(on));
                         if (!res.ok) setSwitchRefused(res.error ?? "That change was not saved.");
-                      } catch {
-                        setSwitchRefused("That change was not saved. Check the connection.");
+                      } catch (e) {
+                        setSwitchRefused(pressFailure(e, "That change was not saved. Check the connection."));
                       }
                     });
                   }}
