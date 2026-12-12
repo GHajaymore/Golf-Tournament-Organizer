@@ -244,6 +244,7 @@ export function StrokePlayEntry({
    * club has finished with is not put back over: its scores are said instead.
    */
   const [notPutBack, setNotPutBack] = useState("");
+  const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? "A card";
   const { notSaved, kept } = useKeptTyping({
     stageId,
     ids: players.map((p) => p.id),
@@ -263,7 +264,6 @@ export function StrokePlayEntry({
       if (said.length > 0) setNotPutBack(said.join(" "));
     },
   });
-  const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? "A card";
 
   const [listening, setListening] = useState(false);
   const [listenHint, setListenHint] = useState("Tap the mic and read scores in order, e.g. “four, par, birdie, six”.");
@@ -369,7 +369,6 @@ export function StrokePlayEntry({
    * is a normal thing to do, not an incomplete version of a group entry.
    */
   const storedCards = useRef<Record<string, (number | null)[]>>({ ...cardsByPlayer });
-  const save = () => saveCards(cards);
   const saveCards = (cards: Record<string, (number | null)[]>) =>
     startTransition(async () => {
       // A card cleared here still has its clearing to save: the club holds the scores.
@@ -445,6 +444,7 @@ export function StrokePlayEntry({
         playerId,
       });
     });
+  const save = () => saveCards(cards);
 
   /**
    * A CASUAL CARD SAVES ITSELF — and only the cards this phone changed.

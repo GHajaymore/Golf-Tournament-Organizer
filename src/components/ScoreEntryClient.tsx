@@ -1129,11 +1129,6 @@ export function ScoreEntryClient({
       </div>
     );
 
-  const applyStrokes = (slot: "A" | "B", next: (number | null)[]) => {
-    showSide(active.id, slot, next);
-    setStatusById((prev) => ({ ...prev, [active.id]: "pending" }));
-    saveSide(active, slot);
-  };
   /** One side's card to the club. */
   const saveSide = (m: EntryMatch, slot: "A" | "B") => {
     // The match is worked out from the two cards now, not from what was tapped.
@@ -1162,6 +1157,11 @@ export function ScoreEntryClient({
     const turn = sideChain.current.then(run, run);
     sideChain.current = turn.catch(() => undefined);
     save(() => turn);
+  };
+  const applyStrokes = (slot: "A" | "B", next: (number | null)[]) => {
+    showSide(active.id, slot, next);
+    setStatusById((prev) => ({ ...prev, [active.id]: "pending" }));
+    saveSide(active, slot);
   };
 
   /**
