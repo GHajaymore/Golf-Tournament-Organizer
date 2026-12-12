@@ -408,8 +408,22 @@ saw it.
   a fact, not a date: `RoundHandicap.frozenPar` (migration A055) is the card par a freeze worked from,
   written once with `frozen`, null on a round frozen before the column existed. Rounds not yet
   frozen take the card's par by themselves.
-- The tee editor starts a new set at the card's par and says, under the Par box, when a typed par
-  disagrees (`teeParDisagrees`). It never refuses.
+- **Nobody is asked for a par the card already says (N-F3, 11 Dec 2026).** `teeParToStore(card, typed)`
+  (`domain/tee-par.ts`) is what `saveTee` and `nameMatchVenue` store: the card's sum, the typed par only
+  where there is no card (a nine's par is then stored for the eighteen). The editor has a Par box only on a
+  course with no card, with nothing waiting in it. A set already stored with another par is left alone by a
+  rename and takes the card's when its figures change; no round moves, because strokes never read it. The
+  directory import keeps each set's published par (the Golf Pro, 9 Dec).
+- **A Course Rating is judged against that par (N-S5; the Golf Pro's ruling, 8 Dec 2026).** `teeCheck`
+  (`domain/venue.ts`), d = Course Rating - par: a WARNING past par / 9 over (8.0 at 72) or par / 7.2 under
+  (10.0); refused past par / 4.5 (16.0), at 90 or more, with a slope outside 55 to 155, or one of the pair
+  without the other; 0 and 0 is "not rated yet". Asked by `saveTee`, `nameMatchVenue` and the directory
+  import (`importedTee`: a refused set is kept and saved unrated, never dropped). `teeNote` says it of sets
+  already stored, on the tee list; nothing stored is rewritten. Measured over 7,491 rated sets of the
+  directory's cards: 98.2% fit, 1.4% are questioned, 0.3% refused.
+- **Every rating held here is an EIGHTEEN's.** A nine-hole card counts twice, so a nine's own 35.8 would
+  price a field off 72 and take 36 strokes from everybody: it is refused at the typed doors with what to
+  type (twice the nine's, same slope) and comes in unrated from the directory.
 - Tested: the `matrix.test.ts` cell "a Course Handicap is worked from the par of the card being scored"
   (typed par above, equal to and below the card; cards of 72 and 71; 100% and 95%, with 12.5 one
   stroke out at 95% where 4.2 and 18.3 are two; a nine; Stableford), worked in whole numbers.

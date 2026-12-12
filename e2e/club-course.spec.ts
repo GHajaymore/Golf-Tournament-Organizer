@@ -310,6 +310,21 @@ test("a club's own course is typed in, checked, given rated tees, used and remov
   await expect.poll(async () => (await stored())?.tees[0]?.par, { timeout: 20_000, message: "new figures did not bring the card's par with them" }).toBe(72);
 
 
+  // ── a rating far from the card's par is a warning, and never stops the save (S5) ─────────────────
+  // 81.4 - 72 = 9.4 over; the line is 72 / 9 = 8. Typed for 71.4, it would give every player ten strokes.
+  await teeRow.getByTitle("Edit these tees").click();
+  await box(teeTable, /^Course Rating$/).fill("81.4");
+  const question = teeTable.locator("[data-tee-question]");
+  await expect(question, "a rating ten out is not questioned").toContainText("A Course Rating of 81.4 is 9.4 strokes over par 72. Most tees are within 8.");
+  await teeTable.getByRole("button", { name: "They're right, save" }).click();
+  await expect.poll(async () => (await stored())?.tees[0]?.courseRating, { timeout: 20_000, message: "the warning stopped the save" }).toBe(81.4);
+  await expect(teeTable.locator("[data-tee-note]"), "the list does not go on saying it").toContainText("9.4 strokes over par 72", { timeout: 20_000 });
+  await teeRow.getByTitle("Edit these tees").click();
+  await box(teeTable, /^Course Rating$/).fill("71.4");
+  await expect(question, "a rating that fits is still questioned").toHaveCount(0);
+  await teeTable.getByRole("button", { name: "Save tees" }).click();
+  await expect.poll(async () => (await stored())?.tees[0]?.courseRating, { timeout: 20_000, message: "the rating put right was not stored" }).toBe(71.4);
+
   // ── a slope nobody's course has ───────────────────────────────────────────
   await teeRow.getByTitle("Edit these tees").click();
   await box(teeTable, /^Slope$/).fill("200");

@@ -8,6 +8,7 @@ import {
   matchCourse,
   needsNine,
   cardProblems,
+  teeNote,
   teeProblems,
   exactCardClaim,
   defaultTeeFor,
@@ -231,6 +232,9 @@ export function VenuePrompt({
     if (r.yards.length) setYards(r.yards.map(String));
     setError(r.ok ? "" : (r.problems[0]?.message ?? "That card didn't read cleanly."));
   };
+
+  // S5: the same warning the tee editor gives, beside the figures and before the press. It stops nothing.
+  const typedNote = teeId ? null : teeNote({ name: teeName, courseRating: figureOr(readDecimal(cr), 0), slopeRating: figureOr(readWhole(slope), 0), par: 0 }, card);
 
   const submit = () => {
     setError("");
@@ -520,6 +524,12 @@ export function VenuePrompt({
             </div>
           </div>
         </div>
+      )}
+
+      {typedNote?.kind === "questioned" && (
+        <p role="status" data-tee-question style={{ fontSize: 13, margin: 0, color: "var(--color-warning)" }}>
+          <Icon name="warning-circle" aria-hidden /> {typedNote.words}
+        </p>
       )}
 
       {needsNine(holes, null) && (

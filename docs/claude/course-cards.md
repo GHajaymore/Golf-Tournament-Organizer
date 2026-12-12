@@ -107,6 +107,20 @@ were scored on; yardage is never invented
 18 x 400): `scripts/report-placeholder-club-courses.ts` counts them read-only; what to do with them is the
 owner's call. Test: `club-course-card.test.ts`, `club-course-name-only-has-no-card.audit.test.ts`.
 
+### A missing stroke index is never hole order (N-S2b, 11 Dec 2026)
+
+`saveClubCourse` stopped inventing one on 5 Dec; three doors still did. `clubCourses` and `eventCourses` handed the
+screens 4s, 400s and 1 to 18 for a missing card, and score entry's course prompt put them in its boxes and saved them.
+`assignCardRows` read a pasted table's unlabelled hole numbers as the index. `applySourceCard` wrote the directory's
+eighteen zeros over a club's own index. Now the services hand over `[]`, `cardBoxes` (`domain/club-course-card.ts`)
+turns a missing column into empty boxes, an unlabelled 1 to 18 row is always the holes (a LABELLED one is the club's
+word), `saveCustomCourse` goes through `clubCardToStore`, and a directory card with no index keeps the club's.
+
+**Cards already stored in hole order are SAID, not changed**: `inHoleOrder` (`domain/card-trust.ts`) warns where the
+course is picked and scored until somebody verifies the card. Rounds have been scored on them, so nothing is rewritten
+and they are not treated as missing. 26 of 1,551 exported directory cards (1.7%) read this way, which is why it warns
+and never refuses.
+
 ## No stroke index, no strokes (B2, 5 Dec 2026)
 
 A directory card can arrive with pars and an all-zero stroke index (`cardProblems(..., allowMissingIndex)` keeps it on

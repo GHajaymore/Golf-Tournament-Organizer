@@ -33,8 +33,7 @@ import {
   type CardDifference,
   type DirectoryHit,
 } from "@/lib/domain/course-directory";
-import { MIN_SLOPE, MAX_SLOPE } from "@/lib/domain/handicap";
-import { matchCourse, teeAfterVenue, teeProblems } from "@/lib/domain/venue";
+import { importedTee, matchCourse, teeAfterVenue, teeProblems } from "@/lib/domain/venue";
 import { libraryOrganizationFor, organizationIdsForPlayer } from "@/lib/services/organization";
 import { addCourseToLibrary } from "@/lib/services/course-library";
 import { holesPlayed } from "@/lib/domain/handicap";
@@ -881,30 +880,6 @@ export interface TeeInput {
 const GENDERS = ["any", "men", "women"] as const;
 const cleanGender = (g: string) => (GENDERS.includes(g as (typeof GENDERS)[number]) ? g : "any");
 
-/**
- * Validate a set of tees.
- *
- * Slope and rating decide how many strokes every player in the field
- * receives, so a typo here is not cosmetic — it silently rewrites every net
- * result. Zero is allowed and means "not rated yet", which the conversion
- * reads as a signal to fall back to the raw index rather than as a slope of
- * zero.
- */
-function teeProblem(input: TeeInput): string | null {
-  if (!input.name.trim()) return "Give the tees a name — Blue, White, Red.";
-  if (input.slopeRating !== 0 && (input.slopeRating < MIN_SLOPE || input.slopeRating > MAX_SLOPE)) {
-    return `Slope Rating is between ${MIN_SLOPE} and ${MAX_SLOPE} (113 is standard). Leave it at 0 if you don't have it yet.`;
-  }
-  if (input.courseRating !== 0 && (input.courseRating < 55 || input.courseRating > 90)) {
-    return "Course Rating is the strokes a scratch golfer is expected to take — usually within a few of par.";
-  }
-  if (input.par < 27 || input.par > 80) return "Par should be a real par for the holes played.";
-  if (input.courseRating !== 0 && input.slopeRating === 0) {
-    return "A Course Rating without a Slope Rating can't be used. Enter both, or neither.";
-  }
-  return null;
-}
-
 export async function saveTee(courseId: string, input: TeeInput, teeId?: string): Promise<CourseResult> {
   const shape = teeInputProblem(input);
   if (shape) return { ok: false, error: shape };
@@ -931,7 +906,12 @@ export async function saveTee(courseId: string, input: TeeInput, teeId?: string)
     existing.slopeRating !== Math.round(input.slopeRating) ||
     (card === null && existing.par !== Math.round(input.par));
 
-  const problem = teeProblem({ ...input, par: figuresChanged ? par : existing.par });
+  /**
+   * THE FIGURES ARE JUDGED BY THE ONE TEE RULE (`teeCheck`, S5) when a set is made or its figures change, against
+   * the par the round is priced from. What it only QUESTIONS is saved: the editor has said so beside the boxes.
+   * A set already stored out of the band is never in the way of its own rename, so then only the name is asked about.
+   */
+  const problem = figuresChanged || !input.name.trim() ? teeProblems({ ...input, par })[0] : undefined;
   if (problem) return { ok: false, error: problem };
 
   const data = {
@@ -1390,6 +1370,11 @@ export interface DirectoryImportResult extends CourseResult {
   /** Why the card was refused, when it was. Not an error: the course is still
    *  worth having, and this is the club's next job rather than a failure. */
   cardProblem?: string;
+  /**
+   * The sets `importedTee` had something to say about: refused and saved unrated, questioned and saved as
+   * published, or with no par to judge them by. Every set is saved; this names the ones to hold beside the card.
+   */
+  teeFlags?: { name: string; kind: "questioned" | "refused" | "not-judged" | "fits"; flag: string }[];
 }
 
 /**
@@ -1450,6 +1435,15 @@ export async function importCourseFromDirectory(directoryId: string): Promise<Di
     };
   }
 
+  /**
+   * EVERY TEE PASSES THE ONE TEE RULE, AND NONE IS DROPPED (S5, the Golf Pro's ruling 2). The directory is
+   * community data: a slope of 170, a rating with no slope, a nine-hole rating beside an eighteen-hole par all
+   * went straight in, and a rating ten wrong is ten wrong strokes for every player. A refused set is stored
+   * UNRATED and named in the answer with the figures that were refused.
+   */
+  const card = teeCard(null, course.card.usable ? course.card.pars : null);
+  const judged = course.tees.map((tee) => ({ tee, answer: importedTee(tee, card) }));
+
   // Adding the same course twice would leave the club choosing between two
   // identical venues with no way to tell them apart. The check used to live
   // here and was case-SENSITIVE; it is the door's now, and applies to the
@@ -1473,14 +1467,7 @@ export async function importCourseFromDirectory(directoryId: string): Promise<Di
       source: "imported",
       sourceUrl: directorySourceUrl(course.id),
       tees: {
-        create: course.tees.map((t, i) => ({
-          name: t.name,
-          gender: t.gender,
-          courseRating: t.courseRating,
-          slopeRating: t.slopeRating,
-          par: t.par,
-          position: i,
-        })),
+        create: judged.map(({ tee, answer }, i) => ({ name: tee.name, gender: tee.gender, ...answer.save, position: i })),
       },
     },
   });
@@ -1493,6 +1480,7 @@ export async function importCourseFromDirectory(directoryId: string): Promise<Di
     cardImported: course.card.usable,
     teeCount: course.tees.length,
     cardProblem: course.card.usable ? undefined : course.card.reason,
+    teeFlags: judged.flatMap(({ tee, answer }) => (answer.flag ? [{ name: tee.name, kind: answer.kind, flag: answer.flag }] : [])),
   };
 }
 

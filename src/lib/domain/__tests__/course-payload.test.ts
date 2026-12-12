@@ -24,7 +24,7 @@ describe("the course library's payload boundary (R2a, S5)", () => {
     }
   });
 
-  it("a tee: NaN and Infinity never reach teeProblem", () => {
+  it("a tee: NaN and Infinity never reach the tee rule", () => {
     expect(teeInputProblem(GOOD_TEE)).toBeNull();
     expect(teeInputProblem({ ...GOOD_TEE, courseRating: 0, slopeRating: 0 })).toBeNull(); // "not rated yet"
     for (const key of ["par", "courseRating", "slopeRating"] as const) {

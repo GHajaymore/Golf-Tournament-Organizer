@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readSource } from "./source";
 import { teeRatingFor } from "../services/handicaps";
 import { courseHandicap } from "../domain/handicap";
+import { teeCheck } from "../domain/venue";
 
 const read = (p: string) => readSource(p);
 
@@ -66,18 +67,27 @@ describe("nine-hole rounds don't halve twice", () => {
 describe("tee validation guards the whole field's strokes", () => {
   const src = read("src/app/actions/courses.ts");
 
+  // Since S5 the actions keep no validator of their own: every door asks `teeCheck` (domain/venue.ts), so the
+  // guarantees are asked of IT, by behaviour. Against real rows: `one-tee-rule-at-every-door.audit.test.ts`.
+  const refusals = (courseRating: number, slopeRating: number) => teeCheck({ name: "Blue", courseRating, slopeRating, par: 72 }).refusals;
+
+  it("asks the one tee rule, and keeps no private range", () => {
+    expect(src).toMatch(/teeProblems\(/);
+    expect(src).not.toMatch(/function teeProblem\(|MIN_SLOPE/);
+  });
+
   it("bounds the slope to the published range", () => {
-    expect(src).toMatch(/MIN_SLOPE.*MAX_SLOPE|slopeRating < MIN_SLOPE/);
+    expect([54, 55, 155, 156].map((s) => refusals(70, s).length)).toEqual([1, 0, 0, 1]);
   });
 
   it("refuses a course rating with no slope", () => {
     // The rating term alone is small and misleading; the slope term is the one
     // that actually scales for difficulty.
-    expect(src).toMatch(/Course Rating without a Slope Rating/);
+    expect(refusals(70, 0)).toEqual(["A Course Rating without a Slope Rating can't be used. Enter both, or neither."]);
   });
 
   it("treats zero as unrated rather than as a slope of zero", () => {
-    expect(src).toMatch(/input\.slopeRating !== 0/);
+    expect(refusals(0, 0)).toEqual([]);
     expect(courseHandicap(14.2, { slopeRating: 0 })).toBe(14);
   });
 

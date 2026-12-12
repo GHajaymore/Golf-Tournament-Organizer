@@ -76,6 +76,15 @@ describe("the Par and 14.0 plays columns ask the board's card, not a typed par",
     expect(cell(html, 17)).toBe(true);
   });
 
+  it("says it of a set already stored with a rating far from the card's par (S5), and changes nothing", () => {
+    // 79.0 on the par-70 card: +9.0, past 70 / 9 = 7.8. The row's own 72 would have let it by at +7.0.
+    const html = renderToStaticMarkup(
+      <TeeEditor courseId="c1" cardPars={CARD_70} canEdit={false} tees={[tee("t1", "Blue", 72, null, 79.0), tee("t2", "White", 72)]} />,
+    );
+    expect(html).toContain("A Course Rating of 79.0 is 9.0 strokes over par 70.");
+    expect(html.match(/data-tee-note/g)).toHaveLength(1);
+  });
+
   it("uses the stored par where there is no card at all", () => {
     const html = renderToStaticMarkup(
       <TeeEditor courseId="c1" cardPars={null} canEdit={false} tees={[tee("t1", "Blue", 72)]} />,

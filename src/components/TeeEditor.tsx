@@ -5,6 +5,7 @@ import { saveTee, deleteTee } from "@/app/actions/courses";
 import { courseHandicap, STANDARD_SLOPE } from "@/lib/domain/handicap";
 import { figureOr, readDecimal, readWhole } from "@/lib/domain/decimal-text";
 import { scoredCardPar, teeCard, teeParToStore } from "@/lib/domain/tee-par";
+import { teeNote } from "@/lib/domain/venue";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
@@ -157,6 +158,10 @@ export function TeeEditor({
     previewSlope > 0 && previewPar > 0
       ? courseHandicap(14, { slopeRating: previewSlope, courseRating: previewRating, par: previewPar })
       : null;
+
+  // S5: a rating far from the card's par is a warning beside the boxes before it is saved, never a stop.
+  const draftNote = teeNote({ name: draft.name, courseRating: previewRating, slopeRating: previewSlope, par: previewPar }, draftCard);
+  const draftQuestion = draftNote?.kind === "questioned" ? draftNote.words : null;
 
   const unrated = tees.filter((t) => !t.rated);
 
@@ -359,6 +364,19 @@ export function TeeEditor({
         </div>
       )}
 
+      {/* A set already stored with a rating far from its par. Said here and changed by nobody but the club:
+          rounds have been priced off it. */}
+      {tees.map((t) => {
+        const note = teeNote(t, cardOfSet(t.pars));
+        return (
+          note && (
+            <p key={t.id} data-tee-note={note.kind} style={{ fontSize: 13, margin: 0, color: "var(--color-warning)" }}>
+              <Icon name="warning-circle" aria-hidden /> <strong>{t.name}:</strong> {note.words}
+            </p>
+          )
+        );
+      })}
+
       {unrated.length > 0 && (
         <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
           {unrated.map((t) => t.name).join(", ")} {unrated.length === 1 ? "has" : "have"} no rating
@@ -469,9 +487,15 @@ export function TeeEditor({
             )}
           </p>
 
+          {draftQuestion && (
+            <p role="status" data-tee-question style={{ fontSize: 13, margin: 0, color: "var(--color-warning)" }}>
+              <Icon name="warning-circle" aria-hidden /> {draftQuestion}
+            </p>
+          )}
+
           <div style={{ display: "flex", gap: 8 }}>
             <button type="button" className="btn btn-primary" disabled={pending} onClick={save}>
-              {pending ? "Saving…" : "Save tees"}
+              {pending ? "Saving…" : draftQuestion ? "They're right, save" : "Save tees"}
             </button>
             <button type="button" className="btn btn-secondary" onClick={() => setEditing(null)}>
               Cancel
