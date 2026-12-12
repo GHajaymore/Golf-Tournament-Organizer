@@ -203,6 +203,8 @@ describe("nothing reads a skins pot without saying whose it is", () => {
   const ASKS_ONLY_WHICH_ROUNDS: Record<string, string> = {
     "src/lib/services/expenses.ts({ where: { eventId, buyInCents: { gt: 0 } }, select: { stageId: true } })":
       "which rounds hold a staked pot, the club's or a group's: `gameNets` pays them all into the round's row, so any one of them waiting holds it. No pot is read from the answer.",
+    "src/lib/services/money-recorded.ts({ where: priced, ...one })":
+      "which tournaments hold a priced pot, the club's or a group's: either one holds the currency. No pot is read from the answer.",
   };
 
   it("constrains groupKey on every skinsPot query that feeds money", () => {

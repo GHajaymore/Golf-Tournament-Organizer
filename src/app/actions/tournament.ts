@@ -3,6 +3,7 @@ import { byAddress } from "@/lib/domain/my-entry";
 import { clearsConcession, deriveMatchFromItsCards, recomputeTeamMatch } from "@/lib/services/match-from-cards";
 import { COURSE_REF, roundCard } from "@/lib/services/course-resolution";
 import { playedOnBy } from "@/lib/services/courses";
+import { eventCurrencyRefusal } from "@/lib/services/money-recorded";
 import { parseDeadlineIso } from "@/lib/deadline";
 import {
   CLONED_EVENT_FIELDS,
@@ -9406,6 +9407,8 @@ export async function setEventFormatting(
   if (code && !isCurrencyCode(code)) {
     return { ok: false, error: "Pick a currency from the list, or leave it following the club." };
   }
+  const refused = await eventCurrencyRefusal(eventId, code);
+  if (refused) return { ok: false, error: refused };
 
   await prisma.event.update({
     where: { id: eventId },
