@@ -179,15 +179,19 @@ function fingerprint(): string {
   const allA: HoleResult[] = Array(18).fill("A");
   const allB: HoleResult[] = Array(18).fill("B");
   const sides = (n: Net[]) => n.map((x) => `${x.playerId}=${x.netCents}`).join(",");
-  parts.push(`sides:${sides(matchBetNets({ matchId: "m1", sideA: ["bo", "ana"], sideB: ["cy"], holes: allA, startHole: 1, stakeCents: 1001 }))}`);
-  parts.push(`sides:${sides(matchBetNets({ matchId: "m2", sideA: ["ana", "bo", "cy"], sideB: ["dee", "ed"], holes: allB, startHole: 1, stakeCents: 7 }))}`);
-  parts.push(`sides:${sides(nassauNets({ matchId: "n1", sideA: ["cy"], sideB: ["bo", "ana"], holes: allB, startHole: 1, stakeCents: 333 }))}`);
+  parts.push(`sides:${sides(matchBetNets({ matchId: "m1", sideA: ["bo", "ana"], sideB: ["cy"], holes: allA, startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: 1001 }))}`);
+  parts.push(`sides:${sides(matchBetNets({ matchId: "m2", sideA: ["ana", "bo", "cy"], sideB: ["dee", "ed"], holes: allB, startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: 7 }))}`);
+  parts.push(`sides:${sides(nassauNets({ matchId: "n1", sideA: ["cy"], sideB: ["bo", "ana"], holes: allB, startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: 333 }))}`);
   // A match off the 10th (12 Dec 2026), 5 up on the 5th green with 6 to 9 still to play: it pays, where the same card
   // read from the 1st is still being played. Both, so the order a match is read in is pinned.
   const offTheTenth: HoleResult[] = [..."HHHHH....AAAAAHHHH"].map((h) => (h === "." ? null : (h as HoleResult)));
   for (const startHole of [10, 1]) {
-    parts.push(`sides:${sides(matchBetNets({ matchId: "m3", sideA: ["ana"], sideB: ["bo"], holes: offTheTenth, startHole, stakeCents: 1000 }))}`);
+    parts.push(`sides:${sides(matchBetNets({ matchId: "m3", sideA: ["ana"], sideB: ["bo"], holes: offTheTenth, startHole, ending: { concededBy: null, roundClosed: false }, stakeCents: 1000 }))}`);
   }
+
+  // Ana 3 up on the 12th when bo concedes (12 Dec 2026): the match, and the Nassau's undecided back nine and eighteen.
+  const conceded = { matchId: "m4", sideA: ["ana"], sideB: ["bo"], holes: [...allA.slice(0, 3), ...Array(8).fill("H"), ...Array(7).fill(null)] as HoleResult[], startHole: 1, ending: { concededBy: "B" as const, roundClosed: false }, stakeCents: 1000 };
+  parts.push(`sides:${sides(matchBetNets(conceded))};${sides(nassauNets(conceded))}`);
 
   return parts.join("|");
 }

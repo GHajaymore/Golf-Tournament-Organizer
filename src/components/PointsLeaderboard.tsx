@@ -218,6 +218,8 @@ export function NassauMatches({
                         ? res.winner === "H"
                           ? "Halved"
                           : `${res.winner === "A" ? r.aName : r.bName} won it`
+                        : s.source === "conceded" && res
+                        ? `${res.winner === "A" ? r.aName : r.bName} won it, conceded`
                         : !res
                     ? "Not started"
                     : res.complete

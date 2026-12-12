@@ -16,7 +16,7 @@ const card = (s: string): HoleResult[] => [...s].map((h) => (h === "." ? null : 
 const ON_THE_FIFTH = card("HHHHH....AAAAAHHHH");
 /** They play on for pleasure and Bea wins the last four. Nothing after the 5th green counts. */
 const PLAYED_ON = card("HHHHHBBBBAAAAAHHHH");
-const bet = (holes: HoleResult[], startHole: number) => ({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes, startHole, stakeCents: 1000 });
+const bet = (holes: HoleResult[], startHole: number) => ({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes, startHole, ending: { concededBy: null, roundClosed: false }, stakeCents: 1000 });
 const cents = (nets: { playerId: string; netCents: number }[], id: string) => nets.find((n) => n.playerId === id)?.netCents ?? 0;
 
 const finality = (holes: HoleResult[], startHole: number, nassau = false) =>

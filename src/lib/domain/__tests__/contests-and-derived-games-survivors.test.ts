@@ -249,7 +249,7 @@ describe("the match side game, worked as each player against their opposite numb
     sideA: ["a"],
     sideB: ["b"],
     holes: run(ALL_A),
-    startHole: 1, stakeCents: 1000,
+    startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: 1000,
     ...over,
   });
 
@@ -304,8 +304,8 @@ describe("the match side game, worked as each player against their opposite numb
 
   it("the ledger of several match side games nets each player and lists biggest first, ties by id", () => {
     const ledger = matchBetLedger([
-      bet({ matchId: "m1", sideA: ["c"], sideB: ["d"], startHole: 1, stakeCents: 100 }),
-      bet({ matchId: "m2", sideA: ["a"], sideB: ["b"], startHole: 1, stakeCents: 100 }),
+      bet({ matchId: "m1", sideA: ["c"], sideB: ["d"], startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: 100 }),
+      bet({ matchId: "m2", sideA: ["a"], sideB: ["b"], startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: 100 }),
     ]);
     expect(ledger).toEqual([
       { playerId: "a", netCents: 100 },
@@ -322,7 +322,7 @@ describe("the Nassau, worked as three side games on one card", () => {
     sideA: ["a"],
     sideB: ["b"],
     holes: run(ALL_A),
-    startHole: 1, stakeCents: 100,
+    startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: 100,
     ...over,
   });
 

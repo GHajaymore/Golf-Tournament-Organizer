@@ -25,8 +25,10 @@ export interface NassauSegment {
    *   waiting  phoned in, and nobody has said: held, never paid, shown as waiting
    *   level    phoned in HALVED with no nines given: the two nines were both halved
    *            or one each, and net to nothing either way. Settled, nobody to name
+   *   conceded the other side conceded the match with this one still to be decided (`nassauWithEndings`)
+   *   halved   its nine was never finished and the round is closed: the match was won and the players walked in
    */
-  source: "card" | "given" | "waiting" | "level";
+  source: "card" | "given" | "waiting" | "level" | "conceded" | "halved";
 }
 
 export interface NassauOutcome {
@@ -85,6 +87,11 @@ export function playNassau(holes: HoleResult[], startHole = 1, resultOnly: Resul
       ? [nine("front", "Front nine", 1), nine("back", "Back nine", 10), overall]
       : [segment("overall", "Overall", holes)];
 
+  return totalled(segments);
+}
+
+/** The three bets added up: who is ahead, and how many are decided. */
+function totalled(segments: NassauSegment[]): NassauOutcome {
   let balance = 0;
   let decided = 0;
   for (const s of segments) {
@@ -98,6 +105,38 @@ export function playNassau(holes: HoleResult[], startHole = 1, resultOnly: Resul
   }
 
   return { segments, balance, decided };
+}
+
+/** How a match ended away from its card. Both REQUIRED, so no reader of the money can forget one. */
+export interface MatchEnding {
+  /** The side that conceded or withdrew (`sideThatConceded`), or null. */
+  concededBy: "A" | "B" | null;
+  /** The committee has closed the round, or completed the tournament: no more holes are coming. */
+  roundClosed: boolean;
+}
+
+/**
+ * THE NASSAU ONCE THE MATCH HAS ENDED, the holes nobody played included (M4, 12 Dec 2026; the league's rule of 8 Dec, for
+ * the money). A leg decided on its card stands whatever came after.
+ *
+ *   - CONCEDED: the side that conceded loses every leg not yet decided, one nobody had started included. A match may be
+ *     conceded only before it is decided (Rule 3.2b(1)), so a leg already won is not given away.
+ *   - WALKED IN: the match was won with a nine unfinished and the round is closed. That nine is halved. Where the match
+ *     itself has no result, a close decides nothing: that is for the committee.
+ *
+ * A Final result is neither: its nines were played and not reported, so they wait for "Add the nines".
+ */
+export function nassauWithEndings(holes: HoleResult[], startHole: number, resultOnly: ResultOnly | null, ending: MatchEnding): NassauOutcome {
+  const outcome = playNassau(holes, startHole, resultOnly);
+  if (resultOnly) return outcome;
+  const won = outcome.segments.some((s) => s.key === "overall" && s.result?.complete);
+  const to = ending.concededBy === "A" ? "B" : ending.concededBy === "B" ? "A" : null;
+  if (!to && !(ending.roundClosed && won)) return outcome;
+  return totalled(
+    outcome.segments.map((s) =>
+      s.result?.complete ? s : { ...s, result: givenNine(to ?? "H"), source: to ? ("conceded" as const) : ("halved" as const) },
+    ),
+  );
 }
 
 /**

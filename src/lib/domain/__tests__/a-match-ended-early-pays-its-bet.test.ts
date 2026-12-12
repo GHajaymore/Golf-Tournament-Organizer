@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import { matchBetNets, nassauNets } from "../derived-games";
+import { nassauWithEndings, type MatchEnding } from "../nassau";
+import { marginToHoles } from "../match";
+import type { HoleResult } from "../types";
+
+/**
+ * A MATCH THAT ENDS BEFORE ITS LAST HOLE PAYS ITS BET (M4, 12 Dec 2026). Worked from the Rules, $10 on the match, or $10 on
+ * each leg of a Nassau, Ann (A) against Bea (B), and written as what Ann is up or down.
+ *
+ * Rule 3.2b(1): a player may concede the match before it is decided, and the other side wins it. So the conceder loses
+ * every leg not yet decided, and keeps or loses a decided one on its holes.
+ */
+const card = (s: string): HoleResult[] => [...s.padEnd(18, ".")].map((h) => (h === "." ? null : (h as HoleResult)));
+const bet = (holes: HoleResult[], ending: MatchEnding, resultOnly: { front: null; back: null } | null = null) => ({
+  matchId: "m", sideA: ["ann"], sideB: ["bea"], holes, startHole: 1, resultOnly, ending, stakeCents: 1000,
+});
+const ann = (nets: { playerId: string; netCents: number }[]) => nets.find((n) => n.playerId === "ann")?.netCents ?? 0;
+const by = (concededBy: "A" | "B" | null, roundClosed = false): MatchEnding => ({ concededBy, roundClosed });
+
+describe("a concession", () => {
+  const THREE_UP = card("AAAHHHHHHHH");
+
+  it("Bea, 3 down, concedes on the 12th: the match is Ann's, +$10", () => {
+    expect(ann(matchBetNets(bet(THREE_UP, by("B"))))).toBe(1000);
+    // Still being played, it is nobody's.
+    expect(ann(matchBetNets(bet(THREE_UP, by(null))))).toBe(0);
+  });
+
+  it("the Nassau: Ann has the front on its holes, and the back and the eighteen by the concession, +$30", () => {
+    expect(ann(nassauNets(bet(THREE_UP, by("B"))))).toBe(3000);
+    expect(ann(nassauNets(bet(THREE_UP, by(null))))).toBe(1000);
+  });
+
+  it("Ann, 2 up at the turn, concedes: she keeps the front she won and loses the other two, -$10", () => {
+    const holes = card("AAHHHHHHHHH");
+    expect(ann(nassauNets(bet(holes, by("A"))))).toBe(1000 - 2000);
+    expect(ann(matchBetNets(bet(holes, by("A"))))).toBe(-1000);
+  });
+
+  it("conceded on the 1st tee, nothing struck: every leg is lost", () => {
+    expect(ann(matchBetNets(bet(card(""), by("B"))))).toBe(1000);
+    expect(ann(nassauNets(bet(card(""), by("B"))))).toBe(3000);
+  });
+
+  it("a match already won 5&4 is not given away: only the nine still being played is", () => {
+    // Front: Ann 2 up. Ten to twelve are hers too, so 5 up with 4 left after the 14th. The back nine, 3 up with 4 left, is live.
+    const won = card("AAHHHHHHHAAAHH");
+    expect(ann(matchBetNets(bet(won, by("A"))))).toBe(1000);
+    expect(ann(nassauNets(bet(won, by("A"))))).toBe(1000 + 1000 - 1000);
+  });
+
+  it("a Final result's nines were played and not reported, so a concession takes none of them", () => {
+    const phoned = marginToHoles("A", "2 UP", 18);
+    expect(ann(nassauNets(bet(phoned, by("A"), { front: null, back: null })))).toBe(1000);
+  });
+});
+
+describe("a nine walked in", () => {
+  const WON_5_AND_4 = card("AAHHHHHHHAAAHH");
+
+  it("is halved once the round is closed: two legs to Ann, all three decided, and no leg to wait for", () => {
+    const open = nassauWithEndings(WON_5_AND_4, 1, null, by(null, false));
+    const closed = nassauWithEndings(WON_5_AND_4, 1, null, by(null, true));
+    expect([open.decided, closed.decided]).toEqual([2, 3]);
+    expect(closed.segments.find((s) => s.key === "back")).toMatchObject({ source: "halved", result: { winner: "H", complete: true } });
+    expect(ann(nassauNets(bet(WON_5_AND_4, by(null, true))))).toBe(2000);
+  });
+
+  it("but a match nobody won is not halved by a close: that is for the committee", () => {
+    const stopped = nassauWithEndings(card("AAHHHHHHHHH"), 1, null, by(null, true));
+    expect(stopped.decided).toBe(1);
+  });
+});

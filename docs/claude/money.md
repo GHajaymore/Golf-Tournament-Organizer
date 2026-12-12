@@ -38,6 +38,13 @@ What a player may still see mid-round is their EXPOSURE — `stakeFor`, which re
 never touches a card. That half is honest, it is what the player walking to the first tee
 actually wants, and it must stay.
 
+**How a match ended is told to its bets** (M4, 12 Dec 2026). `MatchBet` and `NassauBet` take `startHole` (where the group
+went off, Rule 3.2a(3)) and `ending` (who conceded, whether the round is closed), both REQUIRED. A concession wins the match
+and loses the conceder every Nassau leg not yet decided; a leg decided on the holes stands (Rule 3.2b(1)). A nine left
+unfinished by a match already won is halved at the close. `nassauWithEndings` is the one answer, for the money, the Nassau
+board and the report. A Final result's nines are neither: they wait. A tournament completed before `SIDE_GAME_RULES_FROM`
+keeps the money it published.
+
 ## Moved from CLAUDE.md (20 Nov 2026): Money: what may be reported while a round is live
 
 `money-layout.ts` opens with the rule — **final only, never live.** Ask "can the amount still change", not

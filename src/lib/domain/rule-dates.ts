@@ -37,6 +37,9 @@ export const BOARD_RULES_FROM = new Date(RULES_CORRECTED_ON);
 /** Knockout places are read off the draw, and only the draw (`knockoutPlacesRuleFor`). Asked of the completion. */
 export const KNOCKOUT_PLACES_FROM_THE_DRAW_FROM = new Date(RULES_CORRECTED_ON);
 
+/** A side game pays on a concession, and keeps the stake of a player who left after playing (`gameNets`). Asked of the completion. */
+export const SIDE_GAME_RULES_FROM = new Date(RULES_CORRECTED_ON);
+
 /** What the dates above are asked of. */
 export interface CompletedOn {
   status: string;

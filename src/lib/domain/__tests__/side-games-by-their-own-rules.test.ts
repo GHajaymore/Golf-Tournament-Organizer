@@ -103,7 +103,7 @@ describe("Nassau: front, back and the eighteen, each paid when it is decided", (
       const c = (i < 9 ? front[i] : back[i - 9]) ?? "";
       return c === "A" || c === "B" || c === "H" ? c : null;
     });
-  const bet = (h: HoleResult[], sideA = ["a"], sideB = ["b"]) => ({ matchId: "m", sideA, sideB, holes: h, startHole: 1, stakeCents: 500 });
+  const bet = (h: HoleResult[], sideA = ["a"], sideB = ["b"]) => ({ matchId: "m", sideA, sideB, holes: h, startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: 500 });
 
   it("A takes the front 2 up, B the back 3 up and so the match 1 up: A is $5 down", () => {
     // Front: A wins 1 and 2, the rest halved — 2 up. Back: B wins 10, 11, 12 — 3 up.
@@ -151,7 +151,7 @@ describe("Nassau: front, back and the eighteen, each paid when it is decided", (
 
 describe("the match itself: paid when it is over, never on a lead", () => {
   const card = (s: string): HoleResult[] => Array.from({ length: 18 }, (_, i) => (s[i] === "A" || s[i] === "B" || s[i] === "H" ? s[i] : null) as HoleResult);
-  const bet = (holes: HoleResult[]) => ({ matchId: "m", sideA: ["a"], sideB: ["b"], holes, startHole: 1, stakeCents: 1000 });
+  const bet = (holes: HoleResult[]) => ({ matchId: "m", sideA: ["a"], sideB: ["b"], holes, startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: 1000 });
 
   it("3&2 is over with two holes unplayed, and pays the stake", () => {
     // A 3 up after the 16th: A wins 1, 2, 3, the next thirteen halved.
@@ -287,8 +287,8 @@ describe("the money the first mutation run found unchecked", () => {
     const front = (w: "A" | "B"): HoleResult[] => [...Array(9).fill(w), ...Array(9).fill(null)] as HoleResult[];
     // Match 1: a beats b on the front ($5). Match 2: a beats c on the front ($5).
     const ledger = nassauLedger([
-      { matchId: "m1", sideA: ["a"], sideB: ["b"], holes: front("A"), startHole: 1, stakeCents: 500 },
-      { matchId: "m2", sideA: ["a"], sideB: ["c"], holes: front("A"), startHole: 1, stakeCents: 500 },
+      { matchId: "m1", sideA: ["a"], sideB: ["b"], holes: front("A"), startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: 500 },
+      { matchId: "m2", sideA: ["a"], sideB: ["c"], holes: front("A"), startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: 500 },
     ]);
     expect(Object.fromEntries(ledger.map((n) => [n.playerId, n.netCents]))).toEqual({ a: 1000, b: -500, c: -500 });
   });
@@ -304,15 +304,15 @@ describe("the money the first mutation run found unchecked", () => {
   it("the match bets of a round are added the same way", () => {
     const won = (w: "A" | "B"): HoleResult[] => Array(18).fill(w) as HoleResult[];
     const ledger = matchBetLedger([
-      { matchId: "m1", sideA: ["a"], sideB: ["b"], holes: won("A"), startHole: 1, stakeCents: 1000 },
-      { matchId: "m2", sideA: ["c"], sideB: ["a"], holes: won("B"), startHole: 1, stakeCents: 1000 },
+      { matchId: "m1", sideA: ["a"], sideB: ["b"], holes: won("A"), startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: 1000 },
+      { matchId: "m2", sideA: ["c"], sideB: ["a"], holes: won("B"), startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: 1000 },
     ]);
     expect(Object.fromEntries(ledger.map((n) => [n.playerId, n.netCents]))).toEqual({ a: 2000, b: -1000, c: -1000 });
   });
 
   it("one against two: the one who wins takes a stake from each loser's half — $5 in all", () => {
     const front = [...Array(9).fill("B"), ...Array(9).fill(null)] as HoleResult[];
-    const n = nassauNets({ matchId: "m", sideA: ["a1", "a2"], sideB: ["b1"], holes: front, startHole: 1, stakeCents: 500 });
+    const n = nassauNets({ matchId: "m", sideA: ["a1", "a2"], sideB: ["b1"], holes: front, startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: 500 });
     expect(Object.fromEntries(n.map((x) => [x.playerId, x.netCents]))).toEqual({ b1: 500, a1: -250, a2: -250 });
   });
 

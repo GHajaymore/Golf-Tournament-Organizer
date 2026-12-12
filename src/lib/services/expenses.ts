@@ -28,6 +28,7 @@ import {
   derivedNets,
   nassauLedger,
   matchBetLedger,
+  matchBetWinner,
   isDerivedKind,
   DERIVED_LABEL,
   DERIVED_HELP,
@@ -38,7 +39,8 @@ import { isSkinsScope, skinsGameLabel } from "@/lib/domain/skins-pot";
 import { loadEventState, type HoleResultArr } from "./tournament";
 import { anyNotStarted, playedOn, roundFieldFor } from "./round-field";
 import { heldFromBoard, onBoard } from "../domain/board-hold";
-import { matchIsOver } from "../domain/match";
+import { completedBefore, SIDE_GAME_RULES_FROM } from "../domain/rule-dates";
+import { matchIsOver, sideThatConceded } from "../domain/match";
 import { nassauIsDecided } from "../domain/nassau";
 import { readResultOnly } from "../domain/result-only";
 import { roundCard } from "./course-resolution";
@@ -794,6 +796,8 @@ async function gameNets(
     const state = await loadEventState(eventId);
     if (state) {
       const stageById = new Map(state.stages.map((s) => [s.id, s]));
+      // A tournament completed before the correction keeps the money it published.
+      const corrected = !completedBefore(state.event, SIDE_GAME_RULES_FROM);
       /**
        * WHICHEVER TABLE THIS ROUND'S CARDS ARE IN, not just the stroke one.
        *
@@ -951,6 +955,7 @@ async function gameNets(
             select: { id: true, members: { select: { playerId: true } } },
           });
           const sideOf = new Map(teamRows.map((t) => [t.id, t.members.map((m) => m.playerId)]));
+          const ending = (m: Parameters<typeof sideThatConceded>[0]) => ({ concededBy: corrected ? sideThatConceded(m) : null, roundClosed: !open && corrected });
           const bets = state.matches
             .filter((m) => m.stageId === game.stageId)
             .map((m) => ({
@@ -966,6 +971,8 @@ async function gameNets(
                 }
               })(),
               startHole: m.startHole,
+              // A concession held in dispute is held with its holes (`onBoard`).
+              ending: ending(open ? onBoard(m) : m),
               // A Final result: its nines are the ones given, or they wait (QS2).
               resultOnly: readResultOnly(m),
               stakeCents: game.buyInCents,
@@ -1011,7 +1018,7 @@ async function gameNets(
             matchTotals.set(n.playerId, (matchTotals.get(n.playerId) ?? 0) + n.netCents);
           }
           const decided = new Set(bets.flatMap((b) => [...b.sideA, ...b.sideB]));
-          for (const b of bets) if (!matchIsOver(b.holes, b.startHole)) for (const id of [...b.sideA, ...b.sideB]) decided.delete(id);
+          for (const b of bets) if (matchBetWinner(b) === null) for (const id of [...b.sideA, ...b.sideB]) decided.delete(id);
           matchBetsDecided.set(game.id, decided);
           continue;
         }

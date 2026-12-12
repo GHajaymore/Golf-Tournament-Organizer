@@ -132,7 +132,7 @@ describe("why a bet between two sides may pay when decided: nothing still to pla
       const c = s[i] ?? ".";
       return c === "A" || c === "B" || c === "H" ? c : null;
     });
-  const bet = (holes: HoleResult[]) => ({ matchId: "zz-m", sideA: ["a"], sideB: ["b"], holes, startHole: 1, stakeCents: 500 });
+  const bet = (holes: HoleResult[]) => ({ matchId: "zz-m", sideA: ["a"], sideB: ["b"], holes, startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: 500 });
   const netOf = (n: Net[], id: string) => n.find((x) => x.playerId === id)?.netCents ?? 0;
   const each = ["A", "B", "H", "."];
   const tails = (len: number): string[] => (len === 0 ? [""] : tails(len - 1).flatMap((t) => each.map((c) => c + t)));

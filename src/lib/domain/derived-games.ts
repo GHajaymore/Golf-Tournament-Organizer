@@ -18,8 +18,8 @@
  */
 
 import { potCents, splitExactly } from "./money";
-import { playNassau } from "./nassau";
-import { resolveMatch } from "./match";
+import { nassauWithEndings, type MatchEnding } from "./nassau";
+import { matchIsOver, resolveMatch } from "./match";
 import type { HoleResult } from "./types";
 import type { ResultOnly } from "./result-only";
 
@@ -216,6 +216,8 @@ export interface NassauBet {
    * margin was written out as (QS2).
    */
   resultOnly?: ResultOnly | null;
+  /** Who conceded the match, and whether its round is closed (`nassauWithEndings`): REQUIRED. */
+  ending: MatchEnding;
   /** What each PLAYER has on EACH segment, integer cents. A "$5 Nassau" is 500 here. */
   stakeCents: number;
 }
@@ -267,6 +269,9 @@ function sidesPay(a: string[], b: string[], winner: "A" | "B", stake: number): N
  * played — the same reason an undecided contest pays nobody. A halved segment
  * pays nobody either, which is what a halved match means.
  *
+ * A CONCESSION loses every segment not yet decided, and a nine walked in on a closed round is halved
+ * (`nassauWithEndings`).
+ *
  * Nine-hole rounds produce one segment, not three: slicing nine holes into
  * "front" and "overall" would charge the same bet twice under two names.
  */
@@ -278,7 +283,7 @@ export function nassauNets(bet: NassauBet): Net[] {
 
   // A nine that WAITS has no result, so it pays nobody here, and nothing else
   // in the ledger waits on it.
-  const outcome = playNassau(bet.holes, bet.startHole, bet.resultOnly ?? null);
+  const outcome = nassauWithEndings(bet.holes, bet.startHole, bet.resultOnly ?? null, bet.ending);
   const totals = new Map<string, number>();
   for (const segment of outcome.segments) {
     const result = segment.result;
@@ -330,6 +335,8 @@ export interface MatchBet {
   holes: HoleResult[];
   /** Where the group went off (`matchStartsIn`): REQUIRED, as in `NassauBet`. */
   startHole: number;
+  /** Who conceded the match: REQUIRED, as in `NassauBet`. */
+  ending: MatchEnding;
   /** What each PLAYER has on it, integer cents. A "$10 match" is 1000 here. */
   stakeCents: number;
 }
@@ -348,6 +355,9 @@ export interface MatchBet {
  * never mistaken for a result. The same rule the Nassau's segments follow, and
  * the same reason: paying a lead is settling a bet still being played.
  *
+ * A CONCEDED MATCH IS A FINISHED ONE (Rule 3.2b(1)): the other side won it, and is paid. One already won on its card
+ * cannot be conceded, so the card stands.
+ *
  * A HALVED MATCH PAYS NOBODY. Everyone keeps their own stake, which is what a
  * halved match means and why this returns nothing rather than zeroes.
  */
@@ -357,13 +367,19 @@ export function matchBetNets(bet: MatchBet): Net[] {
   const b = bet.sideB.filter(Boolean);
   if (stake === 0 || a.length === 0 || b.length === 0) return [];
 
-  const result = resolveMatch(bet.holes, bet.startHole);
-  if (!result.complete || result.winner === "H" || result.winner === null) return [];
+  const winner = matchBetWinner(bet);
+  if (winner === null || winner === "H") return [];
 
   // Uneven sides are paid at the smaller side's rate — see `sidesPay`.
-  return sidesPay(a, b, result.winner, stake)
+  return sidesPay(a, b, winner, stake)
     .filter((n) => n.netCents !== 0)
     .sort((x, y) => y.netCents - x.netCents || x.playerId.localeCompare(y.playerId));
+}
+
+/** Who won the match a bet rides on, or null while it is still being played. */
+export function matchBetWinner({ holes, startHole, ending }: Pick<MatchBet, "holes" | "startHole" | "ending">): "A" | "B" | "H" | null {
+  if (matchIsOver(holes, startHole)) return resolveMatch(holes, startHole).winner;
+  return ending.concededBy === "A" ? "B" : ending.concededBy === "B" ? "A" : null;
 }
 
 /** Every match bet in a round, as one ledger. */
