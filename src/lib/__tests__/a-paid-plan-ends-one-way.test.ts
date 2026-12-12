@@ -174,6 +174,15 @@ describe("a payment that ends nothing (F2)", () => {
     expect(await tonight()).toBe(0);
   });
 
+  it("a Par club's checkout that was never paid and is then cancelled freezes none of its tournaments", async () => {
+    for (const before of [club({ plan: "free", planTermsApply: false }), null]) {
+      fake.db.sub = before && { ...before };
+      await hears(stripeSub({ status: "canceled", ended_at: ENDED }, "club"));
+      expect(fake.db.sub).toEqual(before);
+      expect(fake.db.events[0].archivedAt).toBeNull();
+    }
+  });
+
   it("the old subscription's cancellation, heard late, does not end a plan the owner has arranged since", async () => {
     fake.db.sub = club({ plan: "free", status: "canceled", provider: "stripe", providerSubscriptionId: "sub_zz", lapsedAt: new Date(ENDED * 1000) });
     await setClubPlan("zz Club", "society");

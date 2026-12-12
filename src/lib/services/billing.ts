@@ -204,7 +204,8 @@ export async function portalUrl(organizationId: string, origin: string): Promise
  *
  *   - A LAPSE OF A SUBSCRIPTION THE CLUB'S PLAN DOES NOT COME FROM changes
  *     nothing: the old cancelled one, arriving after the club resubscribed on
- *     a new one, or after the owner arranged its plan directly. Without this a
+ *     a new one, or after the owner arranged its plan directly, or a checkout a
+ *     Par club never paid, which ended nothing (H17 F2). Without this a
  *     paid-up club was put back in the archive by Stripe retrying yesterday's
  *     event.
  *   - A SECOND lapse event (a replay, or `unpaid` followed by `canceled`) keeps
@@ -230,7 +231,7 @@ export async function applySubscriptionWrite(w: SubscriptionWrite): Promise<void
     const holdsPaidPlan = !!row && keepsDataForever(row.plan);
     const fromThisSubscription =
       row?.providerSubscriptionId === w.providerSubscriptionId && PAYING_STATUSES.includes(row.status);
-    if (w.lapsedAt && holdsPaidPlan && !fromThisSubscription) return false;
+    if (w.lapsedAt && !fromThisSubscription && (holdsPaidPlan || !row?.lapsedAt)) return false;
 
     const provider = {
       status: w.status,
