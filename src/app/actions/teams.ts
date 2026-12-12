@@ -712,7 +712,7 @@ export async function setStageAllowance(
   // Recent changes says what the sides played and what they play now: in Best Ball each side's own, read as the card,
   // the print and the report read it (`teamAllowanceShort`), so fours at 75% are never recorded as having been at 85%.
   const sheet = current && gate.go ? await bestBallSheetFacts(eventId, { id: stageId, ...current }) : null;
-  const said = (handicapAllowance: number, figure: number) => (sheet && current ? teamAllowanceShort({ ...current, handicapAllowance }, sheet) : `${figure}%`);
+  const said = (handicapAllowance: number, figure: number) => (sheet && !current ? teamAllowanceShort({ format: "", type: "", handicapAllowance }, sheet) : `${figure}%`);
   await prisma.stage.update({
     where: { id: stageId },
     data: { handicapAllowance: next },

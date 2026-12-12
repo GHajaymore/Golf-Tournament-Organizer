@@ -790,7 +790,7 @@ export async function replaceInTeeSheet(
   if (!weekly && absentee.email.trim()) await revokePlayerAccount(session.eventId, absentee.email);
   const stays = weekly ? "" : ` ${absentee.name} is withdrawn from the field (their row is kept).`;
   // The same line a join on Teams & pairs says, where the side he stepped into keeps another figure than its shape's.
-  const kept = pair ? await keptFigureNotice(session.eventId, pair.id, result.subId) : null;
+  const kept = pair ? null : await keptFigureNotice(session.eventId, "", result.subId);
   return { ok: true, said: `${sub.name} is in ${where}, in place of ${absentee.name}.${stays}${warning ? ` ${warning}` : ""}${kept ? ` ${kept}` : ""}` };
 }
 
