@@ -113,7 +113,8 @@ async function build(rounds: Round[], status: "live" | "completed" = "live") {
   return { eventId: event.id, stageIds };
 }
 
-const bare = (n: string) => n.replace(`${TAG} `, "");
+/** "P", off the stored name or the report's "name (its players)". */
+const bare = (n: string) => n.replace(`${TAG} `, "").replace(/ \(.*$/, "");
 
 /** Every reader of one round, in one object. */
 async function readers(eventId: string, stageId: string, round: Round) {
