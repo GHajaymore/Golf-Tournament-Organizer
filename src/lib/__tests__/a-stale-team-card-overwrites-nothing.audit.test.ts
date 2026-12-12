@@ -116,14 +116,14 @@ async function ball(): Promise<Cell[]> {
   return (JSON.parse(row.strokes) as Card).map((s, i) => (picks[i] ? "P" : s));
 }
 
-type Door = { name: string; as: () => void; save: (sent: Card, read: Cell[]) => Promise<{ ok: boolean; error?: string; theirs?: Cell[] }> };
+type Door = { name: string; as: () => void; save: (sent: Cell[], read: Cell[]) => Promise<{ ok: boolean; error?: string; theirs?: Cell[] }> };
 const NO_PICKS = new Array(18).fill(false);
 const doors: Door[] = [
-  { name: "the console's one card", as: asStaff, save: (sent, read) => saveTeamScorecard(sideA, p.cal, fourMatch, sent, NO_PICKS, read) },
+  { name: "the console's one card", as: asStaff, save: (sent, read) => saveTeamScorecard(sideA, p.cal, fourMatch, sent as Card, NO_PICKS, read) },
   {
     name: "the console's cards together",
     as: asStaff,
-    save: async (sent, read) => (await saveTeamScorecards([{ teamId: sideA, playerId: p.cal, matchId: fourMatch, strokes: sent, pickedUp: NO_PICKS, read }]))[0],
+    save: async (sent, read) => (await saveTeamScorecards([{ teamId: sideA, playerId: p.cal, matchId: fourMatch, strokes: sent as Card, pickedUp: NO_PICKS, read }]))[0],
   },
   { name: "the player app", as: () => asPlayer("cal"), save: (sent, read) => keepMyMatchCard(fourMatch, sent, read) },
   {
@@ -167,6 +167,38 @@ describe.each(doors)("a four-ball ball saved through $name", ({ as, save }) => {
   });
 });
 
+/**
+ * C3 (12 Dec 2026). Whole cards only, after the round. One partner holing out is enough in four-ball (Rule 23.2a), so cal
+ * picked up on the 11th: seventeen scores and one pick-up is his whole card. Both of a player's own doors refused it.
+ */
+describe.each(doors.slice(2))("cards entered after the round, a partner who picked up, through $name", ({ as, save }) => {
+  beforeAll(() => prisma.event.update({ where: { id: eventId }, data: { scoreEntryWindow: "after" } }));
+  afterAll(() => prisma.event.update({ where: { id: eventId }, data: { scoreEntryWindow: "during" } }));
+  const FULL: Cell[] = new Array(18).fill(4);
+
+  it("seventeen scores and one pick-up lands, the hole has no score on it, and the answer says so", async () => {
+    as();
+    await given(BLANK);
+    const res = (await save(put(FULL, 11, "P"), BLANK)) as { ok: boolean; error?: string; card?: Card; cells?: Cell[] };
+    expect(res.ok, res.error).toBe(true);
+    expect(await ball()).toEqual(put(FULL, 11, "P"));
+    expect(res.cells).toEqual(put(FULL, 11, "P"));
+    expect(res.card).toEqual(put(FULL, 11, null));
+    // Holed after all: a 5 typed over it takes the pick-up back.
+    const again = await save(put(FULL, 11, 5), put(FULL, 11, "P"));
+    expect(again.ok, again.error).toBe(true);
+    expect(await ball()).toEqual(put(FULL, 11, 5));
+  });
+
+  it("CONTROL: a hole with neither a score nor a pick-up is still a hole to enter", async () => {
+    as();
+    await given(BLANK);
+    const res = await save(put(put(FULL, 11, "P"), 12, null), BLANK);
+    expect(res).toMatchObject({ ok: false, error: "Enter the full round, then submit it." });
+    expect(await ball()).toEqual(BLANK);
+  });
+});
+
 describe("the same cell from two screens at once", () => {
   it("one lands, the other is told: never both, never neither", async () => {
     asStaff();
@@ -197,6 +229,13 @@ describe("a player's own singles card", () => {
     expect(same.ok).toBe(false);
     expect(same.theirs).toEqual(put(put(NINE, 4, 6), 10, 5));
     expect(await cardOf("A")).toEqual(put(put(NINE, 4, 6), 10, 5));
+  });
+
+  it("CONTROL: a singles card takes no pick-up: refused, and nothing written", async () => {
+    asPlayer("ann");
+    await givenSingle(NINE, NINE);
+    expect((await keepMyMatchCard(single, put(NINE as Cell[], 10, "P"), NINE)).ok).toBe(false);
+    expect(await cardOf("A")).toEqual(NINE);
   });
 
   it("both sides' 18th in the same moment: the result is worked from both (4 against 5 wins the hole)", async () => {

@@ -26,7 +26,7 @@ import { marginRefusal, marginToHoles } from "@/lib/domain";
 import { writeScorecard, certifyCard, assertRoundOpen } from "@/lib/services/scorecard-write";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
 import { writeTappedHoles } from "@/lib/services/tapped-holes-write";
-import { strokesOfCells, writeTeamCard } from "@/lib/services/team-card-write";
+import { sentCells, strokesOfCells, writeTeamCard } from "@/lib/services/team-card-write";
 import type { CardCell } from "@/lib/domain/card-write";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { logAudit } from "@/lib/services/action-shared";
@@ -63,6 +63,8 @@ export interface ClaimResult {
   card?: (number | null)[];
   /** What that row says of each hole beside those strokes: true picked up, false holed out, null not said. */
   pickUps?: (boolean | null)[];
+  /** A side's card in a match, beside `card`: "P" where the ball was picked up (C3, 12 Dec 2026). */
+  cells?: CardCell[];
   /** A match card refused because it changed since it was read: the card as it stands, "P" where the ball was picked up. */
   theirs?: CardCell[];
   /** A match's holes as its row holds them, after a save or beside a refusal: another phone's hole is taken in from here. */
@@ -742,7 +744,7 @@ export async function certifyPlayCard(): Promise<ClaimResult> {
  * write anybody's card. The same gates as the tap card, plus the round's own:
  * open, and kept on cards.
  */
-export async function savePlayMatchCard(matchId: string, strokes: (number | null)[], opts?: PlaySaveOptions): Promise<ClaimResult> {
+export async function savePlayMatchCard(matchId: string, strokes: CardCell[], opts?: PlaySaveOptions): Promise<ClaimResult> {
   const session = await getPlaySession();
   if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
   // Paused in a lapsed club's read-only archive (2026-10-21), said beside the press.
@@ -800,15 +802,19 @@ export async function savePlayMatchCard(matchId: string, strokes: (number | null
   if (!slot && !teamId) return { ok: false, error: "You can only enter scores for your own match." };
 
   const holeCount = holesPlayed(stage.holes);
-  const clean = cleanStrokes(strokes, holeCount);
-  if (!clean) return { ok: false, error: strokeFault(strokes, holeCount) };
+  // A partner who picked up says so on his side's card ("P"); a singles card holding one is no scorecard, and is refused.
+  const sent: ReturnType<typeof sentCells> = teamId ? sentCells(strokes) : { strokes };
+  const clean = cleanStrokes(sent.strokes, holeCount);
+  if (!clean) return { ok: false, error: strokeFault(sent.strokes, holeCount) };
   if (!canPlayerSavePartial(settings)) {
-    const filled = clean.filter((s) => typeof s === "number" && s > 0).length;
+    // A hole picked up is a hole finished, not one still to enter (C3, 12 Dec 2026).
+    const filled = clean.filter((s, h) => sent.pickedUp?.[h] || (typeof s === "number" && s > 0)).length;
     if (filled < clean.length) return { ok: false, error: "Enter the full round, then submit it." };
   }
 
   // The card as its row holds it after the write, read back for the phone's "Sent".
   let stored: (number | null)[] = [];
+  let cells: CardCell[] | undefined;
   try {
     if (slot) {
       const wrote = await writeMatchSideCard({
@@ -836,13 +842,15 @@ export async function savePlayMatchCard(matchId: string, strokes: (number | null
         teamId,
         playerId,
         strokes: clean,
+        ...(sent.pickedUp ? { pickedUp: sent.pickedUp } : {}),
         readCard: opts?.read,
         holes: holeCount,
         firstHole: stage.nine === "back" ? 10 : 1,
       });
       // Nothing was written: the newer card comes back with the holes in words, and where a ball was picked up.
       if (!wrote.ok) return { ok: false, error: wrote.words, ...(wrote.theirs ? { card: strokesOfCells(wrote.theirs), theirs: wrote.theirs } : {}) };
-      stored = strokesOfCells(wrote.stored);
+      cells = wrote.stored;
+      stored = strokesOfCells(cells);
       await recomputeTeamMatch(session.eventId, match, stage.format, holeCount, { name: session.playerName, playerId: session.playerId });
     }
   } catch (e) {
@@ -853,7 +861,7 @@ export async function savePlayMatchCard(matchId: string, strokes: (number | null
   await logAudit(session.eventId, "score", "Card entered via round code", { matchId: match.id, actor: session.playerName });
   boardChanged(session.eventId);
   revalidatePath("/", "layout");
-  return { ok: true, card: stored, ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
+  return { ok: true, card: stored, ...(cells ? { cells } : {}), ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
 }
 
 /* ── Who keeps the card, and who checks it (2026-11-04, sprint 2 part B) ── */

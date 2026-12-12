@@ -118,12 +118,12 @@ export function PlayMatchStep(props: PlayProps) {
    * server last said it held it, taken into its own screen after each accepted save — and hands it here as `read`,
    * so a stale phone writes only the holes it changed and never over a newer hole (`writeWhatChanged`).
    */
-  const keepMatchCard = async (matchId: string, strokes: (number | null)[], read: CardCell[], extra?: { playerId?: string }) => {
+  const keepMatchCard = async (matchId: string, strokes: CardCell[], read: CardCell[], extra?: { playerId?: string }) => {
     const res = await savePlayMatchCard(matchId, strokes, { ...keeperOpts(), ...extra, read });
     heardKeeper(res);
     return res;
   };
-  const keptCard = (matchId: string, strokes: (number | null)[], read: CardCell[]) => keepMatchCard(matchId, strokes, read);
+  const keptCard = (matchId: string, strokes: CardCell[], read: CardCell[]) => keepMatchCard(matchId, strokes, read);
 
   if (following && props.match) {
     return (

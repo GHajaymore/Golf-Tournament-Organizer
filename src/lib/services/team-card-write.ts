@@ -18,7 +18,7 @@ import { isReturnedCard } from "@/lib/domain/round-handicap";
  * The write lands only while the row still holds what was compared. Without one the card is written whole, as before.
  *
  * A HOLE IS ONE CELL: its strokes, or "P" where the ball was picked up there, on a card that takes pick-ups
- * (`sideTakesPickUps`, asked by `saveTeamScorecard` before it comes here; the round code's card shows none). So a
+ * (`sideTakesPickUps`, asked by `saveTeamScorecard` before it comes here; the round code's card is always in a match). So a
  * pick-up pressed or taken back is a change like any other. A caller whose card shows no pick-ups sends no `pickedUp`:
  * a hole it did not touch keeps its pick-up, and a score it types on a hole picked up elsewhere is a conflict.
  *
@@ -36,7 +36,7 @@ export function strokesOfCells(cells: readonly CardCell[]): (number | null)[] {
 const picksOf = (cells: readonly CardCell[]) => (cells.some((c) => c === "P") ? cells.map((c) => c === "P") : []);
 
 /** A row's card as cells, fitted to the round. A pick-up beside a stroke (an older write) reads as picked up, as the match reads it. */
-function storedCells(row: { strokes: string; pickedUp: string } | null, holes: number): CardCell[] {
+export function cellsOfRow(row: { strokes: string; pickedUp: string } | null, holes: number): CardCell[] {
   if (!row) return new Array<CardCell>(holes).fill(null);
   let picks: unknown = [];
   try {
@@ -45,6 +45,12 @@ function storedCells(row: { strokes: string; pickedUp: string } | null, holes: n
     picks = [];
   }
   return storedCard(row.strokes, holes).map((s, i) => (Array.isArray(picks) && picks[i] === true ? "P" : s));
+}
+
+/** A side's card as a phone sends it, "P" where the ball was picked up: the strokes, and where it was. */
+export function sentCells(sent: unknown): { strokes: unknown; pickedUp?: boolean[] } {
+  if (!Array.isArray(sent) || !sent.includes("P")) return { strokes: sent };
+  return { strokes: sent.map((c: unknown) => (c === "P" ? null : c)), pickedUp: sent.map((c: unknown) => c === "P") };
 }
 
 /** The card a caller says it read: a scorecard, where a hole may also be "P". Null: it is not one. */
@@ -93,12 +99,12 @@ export async function writeTeamCard(input: {
         select: held,
       }),
     }));
-    wrote = { ok: true, stored: storedCells(now, holes) };
+    wrote = { ok: true, stored: cellsOfRow(now, holes) };
   } else {
     const read = cleanRead(readCard, holes);
     if (!read) return { ok: false, words: "The card you started from is not a scorecard. Reload the page and try again." };
     const existing = await prisma.teamScorecard.findUnique({ where: key, select: held });
-    const base = storedCells(existing, holes);
+    const base = cellsOfRow(existing, holes);
     const verdict = writeWhatChanged<CardCell>({ read, sent, stored: base });
     if (!verdict.ok) return { ok: false, words: cardConflictWords(verdict.conflicts, firstHole), theirs: base };
     const card = strokesOfCells(verdict.card);
@@ -122,7 +128,7 @@ export async function writeTeamCard(input: {
     });
     if (!swapped) {
       const now = await prisma.teamScorecard.findUnique({ where: key, select: held });
-      return { ok: false, words: "This card was changed elsewhere while you were saving. Nothing was overwritten.", theirs: storedCells(now, holes) };
+      return { ok: false, words: "This card was changed elsewhere while you were saving. Nothing was overwritten.", theirs: cellsOfRow(now, holes) };
     }
     wrote = { ok: true, stored: verdict.card };
   }

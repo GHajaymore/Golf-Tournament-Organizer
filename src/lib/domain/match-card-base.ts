@@ -15,7 +15,8 @@ import { adoptStored, sameHole, twoAnswers, type AnyHole, type CardCell } from "
  * typed since keeps what they typed. A refused save moves nothing.
  */
 
-export type MatchCardCells = (number | null)[];
+/** A card of one player's ball in singles never holds a "P": it has no way to say one. A side's card does (C3, 12 Dec 2026). */
+export type MatchCardCells = CardCell[];
 
 /**
  * `S`: what this card sends for a hole, a score, or who won it on a match kept by tapping (12 Dec 2026, C2: that card sent
@@ -25,7 +26,7 @@ export type MatchCardSave<S extends AnyHole = number | null, R extends AnyHole =
   matchId: string,
   strokes: (S | null)[],
   read: (R | null)[],
-) => Promise<{ ok: boolean; error?: string; card?: (S | null)[]; theirs?: (R | null)[] }>;
+) => Promise<{ ok: boolean; error?: string; card?: (number | null)[] | (S | null)[]; /** The same with where a ball was picked up; a side's card is read from here. */ cells?: (S | null)[]; theirs?: (R | null)[] }>;
 
 export type MatchCardSent<S extends AnyHole = number | null, R extends AnyHole = CardCell> =
   | {
@@ -54,14 +55,14 @@ export type QueuedMatchCard<S extends AnyHole = number | null, R extends AnyHole
  * the same card to the same refusal. Now the person is asked, as on the player's own card (`CardConflict`). Null: nothing
  * both changed is left to ask about.
  *
- * This card shows no pick-ups. A hole the desk marked picked up, with a score typed here, is asked about in those words;
- * any other picked-up hole is read as blank, which is what this screen shows, so no answer ever takes a pick-up away unasked.
+ * A pick-up is an answer like a score: the desk's pick-up over a score typed here is asked about in those words, and one on
+ * a hole this phone did not touch is drawn and kept.
  */
 export function matchCardQuestion(input: { shown: MatchCardCells; base: CardCell[]; theirs: CardCell[] }): {
   mine: CardCell[];
   theirs: CardCell[];
-  keep: QueuedMatchCard;
-  take: QueuedMatchCard;
+  keep: QueuedMatchCard<CardCell>;
+  take: QueuedMatchCard<CardCell>;
 } | null {
   const { shown, base, theirs } = input;
   const answers = twoAnswers<CardCell>({ shown, base, stored: theirs });
@@ -70,9 +71,8 @@ export function matchCardQuestion(input: { shown: MatchCardCells; base: CardCell
 }
 
 /** These holes as this screen draws them, having read `theirs`: what goes to the queue next. */
-export function matchCardOver(cells: readonly CardCell[], theirs: readonly CardCell[]): QueuedMatchCard {
-  const strokes = cells.map((c) => (c === "P" ? null : c));
-  return { strokes, read: strokes.map((c, i) => (theirs[i] === "P" && c === null ? null : (theirs[i] ?? null))) };
+export function matchCardOver(cells: readonly CardCell[], theirs: readonly CardCell[]): QueuedMatchCard<CardCell> {
+  return { strokes: [...cells], read: cells.map((_, i) => theirs[i] ?? null) };
 }
 
 /**
@@ -180,8 +180,9 @@ export async function sendAgainstBase<S extends R = number | null, R extends Any
   const { save, matchId, sent, base, holes } = input;
   const res = await save(matchId, sent, base);
   if (!res.ok) return { ok: false, error: res.error ?? "Couldn't save that card.", ...(res.theirs ? { theirs: fitCard<R | null>(res.theirs, holes) } : {}) };
-  if (!res.card) return { ok: true, base, serverHolds: null, theirsWins: false, adopt: (current) => fitCard<S | null>(current, holes) };
-  const stored = fitCard<S | null>(res.card, holes);
+  const answered = (res.cells ?? res.card) as (S | null)[] | undefined;
+  if (!answered) return { ok: true, base, serverHolds: null, theirsWins: false, adopt: (current) => fitCard<S | null>(current, holes) };
+  const stored = fitCard<S | null>(answered, holes);
   return {
     ok: true,
     base: stored,

@@ -101,7 +101,7 @@ import { reviewCards, isCardLocked, isPartnerCardSigned, filledHoles, LOCKED_CAR
 import { cleanHoleResults, cleanStartingCards, cleanStrokes, isStroke, strokeFault } from "@/lib/domain/score-payload";
 import { cardRevision, overwritesUnseenFromAll, unanchoredMatchSave, MATCH_CHANGED_ELSEWHERE, MAX_STARTING_CARDS, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
-import { writeTeamCard } from "@/lib/services/team-card-write";
+import { cellsOfRow, sentCells, writeTeamCard } from "@/lib/services/team-card-write";
 import { writeTappedHoles } from "@/lib/services/tapped-holes-write";
 import type { CardCell } from "@/lib/domain/card-write";
 import { cardCells, marksAfterWrite, pickUpMarksColumn, storedPickUpMarks, type PickUpMark } from "@/lib/domain/pick-up-mark";
@@ -3833,10 +3833,11 @@ export async function keepMyMatchResult(matchId: string, winner: "A" | "B" | "H"
  */
 export async function keepMyMatchCard(
   matchId: string,
-  strokes: (number | null)[],
+  /** "P" where the ball was picked up, on a side's card only: a singles card holding one is refused as no scorecard. */
+  strokes: CardCell[],
   /** The card this phone READ, as the round code's twin names it: an older phone writes over nothing saved since. */
   read?: CardCell[],
-): Promise<{ ok: boolean; error?: string; card?: (number | null)[]; theirs?: CardCell[] }> {
+): Promise<{ ok: boolean; error?: string; card?: (number | null)[]; cells?: CardCell[]; theirs?: CardCell[] }> {
   const { eventId, session } = await requireScoreEntry();
   try {
     await assertOwnMatch(session, eventId, String(matchId));
@@ -3857,7 +3858,7 @@ export async function keepMyMatchCard(
     if (!sideMatch) {
       const slot = mine.has(match.playerAId) ? "A" : mine.has(match.playerBId) ? "B" : null;
       if (!slot) return { ok: false, error: "You can only enter your own card." };
-      const res = await saveMatchScorecard(match.id, slot, strokes, read as (number | null)[] | undefined);
+      const res = await saveMatchScorecard(match.id, slot, strokes as (number | null)[], read as (number | null)[] | undefined);
       if (!res.ok) return res;
       // READ BACK, for the honest card: the phone's "Sent" is what the row now holds.
       const row = await prisma.matchScorecard.findUnique({ where: { matchId_slot: { matchId: match.id, slot } }, select: { strokes: true } });
@@ -3870,13 +3871,14 @@ export async function keepMyMatchCard(
     if (!member) return { ok: false, error: "You can only enter your own card." };
     const oneBall = !!stage && oneCardPerSide(stage.format, stage.scoreInput, stage.scoringBasis);
     const ballId = oneBall ? "" : member.playerId;
-    const res = await saveTeamScorecard(member.teamId, ballId, match.id, strokes, undefined, read);
+    const sent = sentCells(strokes);
+    const res = await saveTeamScorecard(member.teamId, ballId, match.id, sent.strokes as (number | null)[], sent.pickedUp, read);
     if (!res.ok) return { ok: false, error: res.error, theirs: res.theirs };
     const row = await prisma.teamScorecard.findFirst({
       where: { stageId: match.stageId, matchId: match.id, teamId: member.teamId, playerId: ballId },
-      select: { strokes: true },
+      select: { strokes: true, pickedUp: true },
     });
-    return { ok: true, card: storedCard(row?.strokes ?? "[]", holeCount) };
+    return { ok: true, card: storedCard(row?.strokes ?? "[]", holeCount), cells: cellsOfRow(row, holeCount) };
   } catch (err) {
     unstable_rethrow(err);
     return { ok: false, error: err instanceof Error ? err.message : "Couldn't save." };

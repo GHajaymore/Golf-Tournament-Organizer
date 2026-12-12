@@ -239,11 +239,11 @@ describe("a phone's own correction pressed while its last save was out (CI run 4
 describe("the keeper is wired to it (wiring)", () => {
   const src = readSource("src/components/MatchStrokeKeeper.tsx");
   it("keeps the screen and its base in one state, queues each card WITH its read, and sends that read", () => {
-    expect(src).toMatch(/useState<\{ cells: \(number \| null\)\[\]; base: CardCell\[\] \}>/);
+    expect(src).toMatch(/useState<\{ cells: CardCell\[\]; base: CardCell\[\] \}>/);
     expect(src).toMatch(/queue\.push\(\{ strokes: nextCard, read: screen\.base \}\)/);
     // The queued card goes, whole, to the one sender the card keeps for its life (which lifts the read past this
     // phone's own landed saves); the keeper does not build a read of its own beside it.
-    expect(src).toMatch(/useState\(\(\) => matchCardSender\(drawn, holeCount\)\)/);
+    expect(src).toMatch(/useState\(\(\) => matchCardSender<CardCell>\(drawn, holeCount\)\)/);
     expect(src).toMatch(/await sender\(\{ save: props\.save, matchId: props\.match\.id, value \}\)/);
     expect(src).not.toMatch(/sendAgainstBase\(/);
     expect(src).not.toMatch(/base\.current/);

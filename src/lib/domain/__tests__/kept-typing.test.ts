@@ -42,12 +42,12 @@ describe("on a card that says picked up beside its figure", () => {
   });
 });
 
-describe("matchCardQuestion: the same, on a card that shows no pick-ups", () => {
-  it("a pick-up over a score typed here is asked; one elsewhere is read as the blank this card draws", () => {
+describe("matchCardQuestion: the same, on a match card", () => {
+  it("a pick-up over a score typed here is asked; one elsewhere is drawn and kept, whichever is chosen", () => {
     const asked = matchCardQuestion({ shown: [5, n, 4], base: [n, n, n], theirs: ["P", "P", n] })!;
     expect([asked.mine, asked.theirs]).toEqual([[5, "P", 4], ["P", "P", 4]]);
-    expect(asked.keep).toEqual({ strokes: [5, n, 4], read: ["P", n, n] });
-    expect(asked.take).toEqual({ strokes: [n, n, 4], read: [n, n, n] });
+    expect(asked.keep).toEqual({ strokes: [5, "P", 4], read: ["P", "P", n] });
+    expect(asked.take).toEqual({ strokes: ["P", "P", 4], read: ["P", "P", n] });
   });
 });
 

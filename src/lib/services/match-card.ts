@@ -9,6 +9,9 @@ import { isNetBasis } from "@/lib/domain/match-entry";
 import { matchStrokesGiven } from "@/lib/domain/match";
 import { matchStrokesPerHole } from "@/lib/domain/team";
 import { holesPlayed } from "@/lib/domain/handicap";
+import { sideTakesPickUps } from "@/lib/domain/team-entry";
+import type { CardCell } from "@/lib/domain/card-write";
+import { cellsOfRow } from "@/lib/services/team-card-write";
 import { isCupSession } from "@/lib/domain/cup-lineup";
 import type { HoleResult } from "@/lib/domain";
 import type { DistanceUnit } from "@/lib/domain/distance-unit";
@@ -237,8 +240,10 @@ export async function matchCardFor(input: { match: Match }): Promise<MatchCardDa
 
 /** The holder's own stroke card for a match kept on cards (`matchKeptBy`). */
 export interface MatchStrokeCard {
-  /** What is already saved for this ball — a card is never opened blank over strokes already in. */
-  strokes: (number | null)[];
+  /** What is already saved for this ball, "P" where it was picked up — a card is never opened blank over strokes already in. */
+  strokes: CardCell[];
+  /** True where the card can say Picked up: a side's card in a match (`sideTakesPickUps`). */
+  pickUps: boolean;
   /** Shots this ball receives per hole in the match, or none where the side plays one ball. */
   shots: number[];
   /** True where the side plays one ball and keeps one card between them. */
@@ -271,7 +276,7 @@ export async function matchStrokeCardFor(input: {
     const slot = match.playerAId === holderId ? "A" : "B";
     const row = await prisma.matchScorecard.findUnique({ where: { matchId_slot: { matchId: match.id, slot } } });
     // The ball being kept is this slot's, so its shots are this slot's: the card itself is never turned.
-    return { strokes: parse(row?.strokes), shots: (slot === "A" ? data.matchShots?.a : data.matchShots?.b) ?? [], sideBall: false };
+    return { strokes: parse(row?.strokes), shots: (slot === "A" ? data.matchShots?.a : data.matchShots?.b) ?? [], sideBall: false, pickUps: false };
   }
   const mine = await prisma.teamMember.findFirst({
     where: { playerId: holderId, teamId: { in: [match.teamAId, match.teamBId] } },
@@ -280,11 +285,12 @@ export async function matchStrokeCardFor(input: {
   const row = mine
     ? await prisma.teamScorecard.findFirst({
         where: { stageId: match.stageId, matchId: match.id, teamId: mine.teamId, playerId: oneBallPerSide ? "" : holderId },
-        select: { strokes: true },
+        select: { strokes: true, pickedUp: true },
       })
     : null;
   return {
-    strokes: parse(row?.strokes),
+    strokes: cellsOfRow(row, data.holes),
+    pickUps: sideTakesPickUps(true, oneBallPerSide),
     // A side's one ball takes the side's strokes, which the app works out; a
     // four-ball partner's own ball takes their own, off the lowest of the four.
     shots: oneBallPerSide ? [] : (data.match.sideShots?.find((s) => s.playerId === holderId)?.perHole ?? []),

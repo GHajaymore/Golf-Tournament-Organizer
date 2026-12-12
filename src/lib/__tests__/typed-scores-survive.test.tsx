@@ -298,17 +298,56 @@ describe("the desk's match card", () => {
 });
 
 describe("a player's match card on stroke cards", () => {
-  const save = async (_id: string, sent: (number | null)[], read: CardCell[]) => {
+  const save = async (_id: string, sent: CardCell[], read: CardCell[]) => {
     const res = club.save!("ball", sent, read);
     const strokes = res.stored.map((c) => (c === "P" ? n : c));
-    return res.ok ? { ok: true, card: strokes } : { ok: false, error: res.words, card: strokes, theirs: res.stored };
+    return res.ok ? { ok: true, card: strokes, cells: res.stored } : { ok: false, error: res.words, card: strokes, theirs: res.stored };
   };
-  const screen = () => (
-    <MatchStrokeKeeper {...four} yards={[]} firstHole={1} stageId="r1" holderId="ann" holderName="Ann Zz" save={save}
+  const screen = (props: { submitWhole?: boolean; strokes?: CardCell[]; pickUps?: boolean } = {}) => (
+    <MatchStrokeKeeper {...four} submitWhole={props.submitWhole} yards={[]} firstHole={1} stageId="r1" holderId="ann" holderName="Ann Zz" save={save}
       match={{ id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aPlayers: [], bPlayers: [], aTeam: "", bTeam: "", aHandicap: 0, bHandicap: 0, holes: [n, n, n, n] }}
-      card={{ strokes: [n, n, n, n], shots: [], sideBall: false }}
+      card={{ strokes: props.strokes ?? [n, n, n, n], pickUps: props.pickUps ?? true, shots: [], sideBall: false }}
     />
   );
+  const pickUp = (hole: number, on: boolean) => act(() => drawn.now!.onPickUp!("me", hole - 1, on));
+
+  /**
+   * C3. Cards go in whole after the round. In a four-ball one partner holing out is enough (Rule 23.2a), so the other has
+   * picked up on the 2nd and has no score there: 4, picked up, 3, 5 is his whole card. Every hole wanted a score, and the
+   * card said no pick-up, so it stayed on the phone for good.
+   */
+  it("a four-ball partner who picked up sends his whole card after the round", async () => {
+    club.held = { ball: [n, n, n, n] };
+    await open(screen({ submitWhole: true }));
+    put("me", 1, 4);
+    put("me", 3, 3);
+    put("me", 4, 5);
+    await wait(1_000);
+    expect(club.held.ball, "a card with a hole still to enter went").toEqual([n, n, n, n]);
+    expect(phone.text()).toContain("12 gross"); // so far, and three holes of the four
+    await pickUp(2, true);
+    await wait(1_000);
+    expect(club.held.ball).toEqual([4, "P", 3, 5]);
+    expect(drawn.now!.pickedUp!.me).toEqual([false, true, false, false]);
+    // No hole-out on the 2nd, so there is no gross total (Rule 3.3c): never 12.
+    expect(phone.text()).toContain("— gross");
+    expect(phone.text()).toContain("4/4 holes");
+  });
+
+  it("a pick-up already on the card is drawn, taken back, and scored over", async () => {
+    club.held = { ball: [4, "P", "P", n] };
+    await open(screen({ strokes: [4, "P", "P", n] }));
+    expect(drawn.now!.pickedUp!.me).toEqual([false, true, true, false]);
+    await pickUp(2, false);
+    put("me", 3, 5);
+    await wait(1_000);
+    expect(club.held.ball).toEqual([4, n, 5, n]);
+  });
+
+  it("CONTROL: a singles card has no Picked up", async () => {
+    await open(screen({ pickUps: false }));
+    expect([drawn.now!.pickedUp, drawn.now!.onPickUp]).toEqual([undefined, undefined]);
+  });
 
   it("the desk scored the same hole: asked, never stuck, and either answer goes on to the next hole", async () => {
     for (const [answer, hole1] of [["Keep mine", 4], ["Use theirs", 6]] as const) {
