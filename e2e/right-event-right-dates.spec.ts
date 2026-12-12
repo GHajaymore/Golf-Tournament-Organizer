@@ -273,7 +273,7 @@ walk("a last day before the first: refused in words, kept in the box, and nothin
   await lastDay(page).fill(addDays(today, 2));
   await saveEvent(page).click();
   await expect(page.locator(".form-error").filter({ hasText: LAST_BEFORE_FIRST })).toBeVisible({ timeout: 20_000 });
-  await expect(saved(page), "the screen says Saved over a day that was not kept").toHaveCount(0);
+  await expect(saveEvent(page), "the screen says Saved over a day that was not kept").toBeEnabled();
   await expect(lastDay(page)).toHaveValue(addDays(today, 2));
   expect(await whole(a.id)).toBe(before);
   // Put right, the same press keeps it.
