@@ -135,7 +135,8 @@ describe("the score-entry page's rare paths come in through entry/lazy, drawn by
 
   const lazy = readSource("src/components/entry/lazy.tsx");
   it("entry/lazy is a client file", () => {
-    expect(readVerbatim("src/components/entry/lazy.tsx").trimStart()).toMatch(/^"use client"/);
+    // `lazy` has its comments stripped: Stryker puts `// @ts-nocheck` above every file in its sandbox (the nightly, 12 Dec 2026).
+    expect(lazy.trimStart()).toMatch(/^"use client"/);
   });
   it("entry/lazy holds these parts and no other: a new one is argued here first", () => {
     expect([...lazy.matchAll(/^export\s+(?:const|function|default|\{)\s*(\w*)/gm)].map((m) => m[1]).sort()).toEqual([...RARE].sort());

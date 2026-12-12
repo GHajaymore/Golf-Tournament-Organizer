@@ -122,6 +122,17 @@ describe("a test that reads a mutated module's text cannot run in Stryker's sand
     },
   );
 
+  /**
+   * EVERY FILE, not only the mutated ones: the sandbox puts `// @ts-nocheck` above each of them. A test that asked a screen's
+   * FIRST line for "use client" off the verbatim text stopped the whole mutation run (nightly 49000180385, 12 Dec 2026).
+   * `readSource` strips comments, so it reads the same in and out of the sandbox.
+   */
+  it("no test asks for the first line of a source file off its verbatim text", () => {
+    const firstLine = (src: string) => src.split("\n").filter((l) => /readVerbatim\(\s*["'`]src\//.test(l) && /\/\^|startsWith\(/.test(l));
+    expect(firstLine(`expect(readVerbatim("src/a.tsx").trimStart()).toMatch(/^"use client"/);`), "CONTROL: the shape is not seen").toHaveLength(1);
+    expect(files.flatMap((f) => firstLine(readVerbatim(f)).map((l) => `${f}: ${l.trim()}`)), "read it with readSource").toEqual([]);
+  });
+
   it("the survive list holds only readers, and none that is also excluded", () => {
     const found = readers();
     expect(Object.keys(READS_AND_SURVIVES).filter((f) => !(f in found))).toEqual([]);
