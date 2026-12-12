@@ -20,14 +20,14 @@ import { PLAYER_LINK_WORDS } from "../src/lib/domain/player-link";
  *          stands in for a tap on an in-app link (/p has none to `/register`); /p's own code box does a full load, so
  *          it is not this walk;
  *        - by Back: Back until `/register` is on screen, and B's code in its box;
- *        - in a second tab: A's card stays open in tab 1; Forget and B's code happen in tab 2; tab 1 presses Check now.
+ *        - in a second tab: A's card stays open in tab 1; Forget and B's code happen in tab 2; tab 1 drops A's code with no
+ *          press, then Check now redraws it for B.
  *   5. A's code is nowhere on B's screen.
  *
  * CONTROL for 5: a mark set on the page before Forget is still there at the end, so the walk stayed in ONE page lifetime
  * (a full reload empties page memory and would pass step 5 whatever the code did). In the second-tab walk the mark is on
- * tab 1, which never navigates; A's code is first seen there, then pressed away. An open card is redrawn at its next
- * check (Check now, every 20 seconds while visible, or on return to the tab). A check needs a signal: with none, the
- * card stays as it is until the signal returns.
+ * tab 1, which never navigates; A's code is first seen there, then gone once tab 2 presses Forget (`BroadcastChannel`),
+ * with tab 1 held "hidden" so that no check of its own can be what removed it.
  *
  * Sign out drops the code too (`PlayerSignOut`); a guest's shell shows Forget in its place, so that press is pinned by
  * `a-guest-code-shows-only-to-its-pass.test.ts`, and the pass binding covers it as well.
@@ -260,7 +260,11 @@ test.describe("a shared phone never shows the last guest's code", () => {
     watchPageErrors(second, errors, "the shared phone, tab 2");
     await second.goto("/me");
     await expect(second.getByTestId("guest-waiting"), "tab 2 opened A's waiting card").toBeVisible({ timeout: 30_000 });
+    // Tab 1 is still open on A's card and still holds A's code until the phone says otherwise (the control).
+    await expect(first.getByTestId("guest-code"), "tab 1 lost A's code before anything was cleared (control)").toContainText(aCode);
     await forgetHere(second);
+    // Forget in tab 2 tells tab 1 at once: its code goes with no check, no focus and no press of its own.
+    await expect(first.getByTestId("guest-code"), "tab 1 kept A's code after tab 2 cleared it").toHaveCount(0, { timeout: 15_000 });
     const box = second.getByLabel(PLAYER_LINK_WORDS.typeLabel);
     await expect(box, "/p has not drawn its code box").toBeVisible({ timeout: 20_000 });
     await box.fill(bCode);
@@ -268,12 +272,11 @@ test.describe("a shared phone never shows the last guest's code", () => {
     await second.waitForURL(/\/me$/, { timeout: 30_000 });
     await bSeesNoneOfA(second, aCode);
 
-    // Tab 1 is back in hand: A's code is still on its open card until the card checks again.
+    // Tab 1 is back in hand: its card checks and is redrawn for the phone's new pass.
     await first.bringToFront();
-    await expect(first.getByTestId("guest-code"), "tab 1's open card still shows A's code before it checks (control)").toContainText(aCode);
     await first.getByRole("button", { name: GUEST_WORDS.checkNow }).click();
-    // The phone now holds B's pass: the card redrawn for it is a new card, given no code.
-    await expect(first.getByTestId("guest-code"), "tab 1's card kept A's code after the phone moved to B's pass").toHaveCount(0, { timeout: 30_000 });
+    // The redrawn card names B: wait for it, since A's code had already gone and its absence proves no redraw.
+    await expect(first.getByTestId("guest-waiting-name"), "tab 1's card was not redrawn for the phone's new pass").toContainText("Brannoch Weller", { timeout: 30_000 });
     await bSeesNoneOfA(first, aCode);
     await expectSamePage(first);
     expect(errors, errors.join("\n")).toEqual([]);
