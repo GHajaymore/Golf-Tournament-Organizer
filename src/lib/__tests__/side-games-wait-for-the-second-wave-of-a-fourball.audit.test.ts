@@ -250,6 +250,9 @@ describe("(c) one card for the side is unchanged: the partners never hold a card
   });
 });
 
+/** Ann's birdie wins the 1st, the rest are halved: 1 up, and over, whoever's two cards are in. */
+const WON_ON_THE_FIRST = ["A", ...Array(17).fill("H")];
+
 describe("who is not waited for", () => {
   it("a player outside the pot: the morning's own opt-in pot settles on the morning", async () => {
     const r = await aRound({ format: "Four-Ball", kind: "birdies", entryMode: "opt-in" });
@@ -309,8 +312,6 @@ describe("who is not waited for", () => {
   });
 });
 
-/** Ann's birdie wins the 1st, the rest are halved: 1 up, and over, whoever's two cards are in. */
-const WON_ON_THE_FIRST = ["A", ...Array(17).fill("H")];
 async function aMatch(r: Round, a: number, b: number, holes: string[] = []) {
   const group = await prisma.group.create({ data: { eventId: r.eventId, name: `${TAG} flight`, position: 0 } });
   return prisma.match.create({
