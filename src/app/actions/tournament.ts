@@ -23,7 +23,7 @@ import { clubCardToStore } from "@/lib/domain/club-course-card";
 import { prizeStructure, prizeStructureLines } from "@/lib/domain/prize-structures";
 import { looksLikeSkillPrize, onePrizeRefusal, onePrizeTickRefusal, type PrizeHolding } from "@/lib/domain/one-prize";
 import { EVENT_BUSY_REFUSAL, enteredCardCount, lockEventFirst, redrawRefusalFor, refusedIfBusy } from "@/lib/services/round-cards";
-import { oneCardPerSide, teamEntryChoices, type TeamEntryMode } from "@/lib/domain/team-entry";
+import { oneCardPerSide, sideTakesPickUps, teamEntryChoices, type TeamEntryMode } from "@/lib/domain/team-entry";
 import { prisma } from "@/lib/db";
 // No `createSession` or `destroySession` here on purpose: deleting a
 // tournament moves the active event and must never re-sign or drop the
@@ -101,7 +101,7 @@ import { reviewCards, isCardLocked, isPartnerCardSigned, filledHoles, LOCKED_CAR
 import { cleanHoleResults, cleanStartingCards, cleanStrokes, isStroke, strokeFault } from "@/lib/domain/score-payload";
 import { cardRevision, overwritesUnseenFromAll, unanchoredMatchSave, MATCH_CHANGED_ELSEWHERE, MAX_STARTING_CARDS, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
-import { marksAfterWrite, pickUpMarksColumn, storedPickUpMarks } from "@/lib/domain/pick-up-mark";
+import { cardCells, marksAfterWrite, pickUpMarksColumn, storedPickUpMarks, type PickUpMark } from "@/lib/domain/pick-up-mark";
 import { writeScorecard, certifyCard, assertSignsCards, assertRoundOpen, roundClosedRefusal, storedCard, type SaveCardResult } from "@/lib/services/scorecard-write";
 import { flightLabel } from "@/lib/domain/flight-label";
 import {
@@ -4146,7 +4146,7 @@ export async function saveScorecard(
       ? await Promise.all([
           prisma.scorecard.findFirst({
             where: { eventId, stageId, playerId },
-            select: { strokes: true, approvedAt: true },
+            select: { strokes: true, pickUpMarks: true, approvedAt: true },
           }),
           prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { closedAt: true, nine: true } }),
         ])
@@ -4173,7 +4173,12 @@ export async function saveScorecard(
       } catch {
         was = [];
       }
-      const changed = holesChanged(was, strokes, stage?.nine === "back" ? 10 : 1);
+      // As the row holds it now, marks and all: a 6 corrected to a pick-up moves a skin and is on the record too.
+      const changed = holesChanged(
+        cardCells(was, storedPickUpMarks(before.pickUpMarks, was.length)),
+        cardCells(result.stored, result.storedPickUps),
+        stage?.nine === "back" ? 10 : 1,
+      );
       if (changed) {
         await logAudit(
           eventId,
@@ -4188,6 +4193,16 @@ export async function saveScorecard(
   if (result.ok) await refresh(eventId);
   return result;
 }
+
+/** One card's answer from a batch: the card as stored, or the newer one a conflict found, with the marks beside either. */
+export type SavedCardAnswer = {
+  playerId: string;
+  ok: boolean;
+  error?: string;
+  stored?: (number | null)[];
+  theirs?: (number | null)[];
+  pickUps?: PickUpMark[];
+};
 
 /** The most cards one batch may carry — a casual round is eight at most. */
 const MAX_CARDS_IN_ONE_SAVE = 24;
@@ -4208,13 +4223,13 @@ const MAX_CARDS_IN_ONE_SAVE = 24;
 export async function saveScorecards(
   stageId: string,
   cards: Array<{ playerId: string; strokes: (number | null)[]; read?: (number | null)[] } & CardSays>,
-): Promise<Array<{ playerId: string; ok: boolean; error?: string; stored?: (number | null)[]; theirs?: (number | null)[] }>> {
+): Promise<SavedCardAnswer[]> {
   const { eventId } = await requireScoreEntryForStage(stageId);
   await assertEventStage(eventId, stageId);
   if (!Array.isArray(cards) || cards.length > MAX_CARDS_IN_ONE_SAVE) {
     return [{ playerId: "", ok: false, error: "Too many cards in one save." }];
   }
-  const out: Array<{ playerId: string; ok: boolean; error?: string; stored?: (number | null)[]; theirs?: (number | null)[] }> = [];
+  const out: SavedCardAnswer[] = [];
   for (const card of cards) {
     const playerId = typeof card?.playerId === "string" ? card.playerId : "";
     try {
@@ -4232,13 +4247,14 @@ export async function saveScorecards(
       );
       out.push(
         r.ok
-          ? { playerId, ok: true, stored: r.stored }
+          ? { playerId, ok: true, stored: r.stored, pickUps: r.storedPickUps }
           : {
               playerId,
               ok: false,
               error: r.conflict.words ?? "This card was changed elsewhere — reload to see it.",
               // The newer card, so the screen can put both in front of the person.
               theirs: r.conflict.strokes,
+              pickUps: r.conflict.pickUps,
             },
       );
     } catch (e) {
@@ -4331,7 +4347,7 @@ export async function saveTeamScorecard(
   playerId: string,
   matchId: string,
   strokes: (number | null)[],
-  /** Per hole, this ball picked up — match play only. See `TeamScorecard.pickedUp`. */
+  /** Per hole, this ball picked up, where `sideTakesPickUps`. See `TeamScorecard.pickedUp`. */
   pickedUp?: boolean[],
 ): Promise<{ ok: boolean; error?: string }> {
   const { eventId, session, settings } = await requireScoreEntry();
@@ -4455,11 +4471,11 @@ export async function saveTeamScorecard(
     return { ok: false, error: strokeFault(strokes, cardHoles) };
   }
   /**
-   * PICKED UP, which only means something against an opponent: in match play a
-   * ball out of the hole concedes it once the side has none left (Rule
-   * 3.2b(1)). A medal has no such thing — every hole is holed out — so a
-   * pick-up on a stroke round is refused rather than stored and ignored.
-   * Validated as data, like the strokes: a `"use server"` export takes
+   * PICKED UP, where `sideTakesPickUps`: in a match, and in stroke play where
+   * each partner plays their own ball (Rule 23.2a, 12 Dec 2026: this refused a
+   * four-ball medal, so a partner out of the hole had to make a score up). A
+   * side on one ball holes it out, so there it is refused rather than stored
+   * and ignored. Validated as data, like the strokes: a `"use server"` export takes
    * whatever the caller posts.
    */
   let picks: boolean[] = [];
@@ -4467,8 +4483,8 @@ export async function saveTeamScorecard(
     if (!Array.isArray(pickedUp) || pickedUp.length !== cardHoles || pickedUp.some((p) => typeof p !== "boolean")) {
       return { ok: false, error: "Those picked-up holes aren't valid. Reload the card and try again." };
     }
-    if (pickedUp.some(Boolean) && !isHeadToHead(stage.type)) {
-      return { ok: false, error: "Picking up is for match play — in a medal every hole is holed out." };
+    if (pickedUp.some(Boolean) && !sideTakesPickUps(isHeadToHead(stage.type), oneCard)) {
+      return { ok: false, error: "This card is the side's one score, so there is no picking up on it. Enter a score on every hole." };
     }
     picks = pickedUp.some(Boolean) ? pickedUp : [];
   }

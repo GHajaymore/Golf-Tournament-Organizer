@@ -1,4 +1,5 @@
 import { adoptStored } from "@/lib/domain/card-write";
+import { sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
 
 /**
  * THE SCREEN AND THE `read` ARE ONE THING (F1 part 2, 7 Dec 2026).
@@ -49,14 +50,13 @@ export type QueuedMatchCard = { strokes: MatchCardCells; read: MatchCardCells };
  * is done. A difference on a hole this phone DID change is a real refusal.
  */
 export function differsOnlyWhereUntouched(
-  sent: readonly (number | null)[],
-  read: readonly (number | null)[],
-  stored: readonly (number | null)[],
+  sent: readonly KeptHole[],
+  read: readonly KeptHole[],
+  stored: readonly KeptHole[],
 ): boolean {
   const n = Math.max(sent.length, read.length, stored.length);
   for (let i = 0; i < n; i += 1) {
-    const s = sent[i] ?? null;
-    if ((stored[i] ?? null) !== s && s !== (read[i] ?? null)) return false;
+    if (!sameAnswer(stored[i], sent[i]) && !sameAnswer(sent[i], read[i])) return false;
   }
   return true;
 }

@@ -119,6 +119,16 @@ export function stablefordPointsForHole(grossOnHole: number, par: number, stroke
   return Math.max(0, 2 - (net - par));
 }
 
+/** The worst band of the Modified Stableford table: a net double bogey or worse. */
+export const MODIFIED_STABLEFORD_WORST = -3;
+
+/**
+ * WHAT A HOLE PICKED UP IS WORTH on each Stableford table, whatever figure stands beside it: the worst result the
+ * table can give (Rules 21.1b, 21.1c). The figure is net double bogey off the handicap of the day; corrected since,
+ * it could read as a point nobody played for, so a pick-up is never priced from its figure.
+ */
+export const pickedUpPoints = (table: "standard" | "modified"): number => (table === "modified" ? MODIFIED_STABLEFORD_WORST : 0);
+
 /**
  * Modified Stableford points for one hole.
  *
@@ -144,7 +154,33 @@ export function modifiedStablefordForHole(
   if (diff === -1) return 2; // birdie
   if (diff === 0) return 0; // par
   if (diff === 1) return -1; // bogey
-  return -3; // double bogey or worse
+  return MODIFIED_STABLEFORD_WORST; // double bogey or worse
+}
+
+/**
+ * WHAT A STABLEFORD HOLE WITH NO SCORE ON IT IS WORTH (Golf Pro, 8 Dec 2026), or null where it adds nothing. The one
+ * answer `cardPoints`, `aggregateStroke`, `computeStrokeCard` and `modifiedStablefordBoard` ask.
+ *
+ * A player who does not hole out gets the WORST result the form can give, never a better one (Rules 21.1b, 21.1c).
+ * On the standard table that is zero, which a blank already adds. On the Modified table it is -3: read as 0, a blank
+ * was PAR, and blanking a disaster hole beat holing out for a double bogey.
+ *
+ *   - `table`: the Stableford table the round is scored on, or null for none.
+ *   - `over`: no more holes are coming for this card: the round is closed (`skinsRoundClosed`), or the card is
+ *     finished. While a round is live a blank is a hole still to come ("thru 12"), so it stays null.
+ *   - `begun`: the card holds a score on at least one hole. No card at all is not a round of -3s (`returnedRound`).
+ */
+export function blankHolePoints(table: "standard" | "modified" | null, over: boolean, begun: boolean): number | null {
+  return table === "modified" && over && begun ? MODIFIED_STABLEFORD_WORST : null;
+}
+
+/** The holes of one round not holed out: which table prices them, which were picked up, and whether more are coming. */
+export interface Unholed {
+  table: "standard" | "modified" | null;
+  /** The round is over for this card, so a blank is a hole not holed out (`blankHolePoints`). */
+  over: boolean;
+  /** The holes picked up, per hole (`cardPickUps`). */
+  pickedUp: readonly boolean[];
 }
 
 export function computeStrokeCard(
@@ -195,6 +231,8 @@ export function computeStrokeCard(
      * make it — this function has never been told which competition it is in.
      */
     pointsForHole?: (grossOnHole: number, par: number, strokesOnHole: number) => number;
+    /** The holes not holed out, and how many holes the round has. Absent: every figure is a score and a blank adds nothing. */
+    unholed?: Unholed & { holes: number };
   },
 ): StrokeCard {
   const pointsForHole = opts?.pointsForHole ?? stablefordPointsForHole;
@@ -227,7 +265,16 @@ export function computeStrokeCard(
       ? (opts.shotsPerHole[i] ?? 0)
       : holeStrokesReceived(handicap, strokeIndex[i] ?? 18, allocationHoles(strokeIndex.length));
     strokesReceived += holeStrokes;
-    points += pointsForHole(s, pars[i] ?? 0, holeStrokes);
+    const unholed = opts?.unholed;
+    points += unholed?.table && unholed.pickedUp[i] ? pickedUpPoints(unholed.table) : pointsForHole(s, pars[i] ?? 0, holeStrokes);
+  }
+  if (opts?.unholed) {
+    const { table, over, holes } = opts.unholed;
+    const blank = blankHolePoints(table, over, played > 0);
+    for (let i = 0; blank !== null && i < holes; i += 1) {
+      const s = strokes[i];
+      if (s == null || !Number.isFinite(s)) points += blank;
+    }
   }
   return {
     gross,

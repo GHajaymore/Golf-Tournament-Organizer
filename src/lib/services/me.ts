@@ -5,6 +5,8 @@ import { rankedScore, withStrokeBasis } from "@/lib/domain/ranked-score";
 import { snapshotStanding, cardsIn } from "@/lib/domain/lifecycle-state";
 import { isMatch } from "@/lib/tournament-shape";
 import { cardRevision } from "@/lib/domain/pending-card";
+import { answersOf, keptCard, type KeptHole } from "@/lib/domain/phone-card";
+import { storedPickUpMarks } from "@/lib/domain/pick-up-mark";
 import { needsTeams, ranksIndividuals } from "@/lib/formats";
 import { roundIsStroke, isKnockoutRound } from "@/lib/stage-types";
 import { myTie, bracketDraws, type MyTie } from "@/lib/domain/my-tie";
@@ -265,6 +267,8 @@ export interface MyRound {
    *  that opens blank and then saves is a card that erases a round. */
   card: {
     strokes: (number | null)[];
+    /** The same holes with what was said of each (`KeptHole`): what the card screen opens on. */
+    kept: KeptHole[];
     filled: number;
     status: string;
     /**
@@ -555,7 +559,7 @@ export async function meFor(state: EventState, who: Who | string): Promise<Me> {
 
   const row = await prisma.scorecard.findFirst({
     where: { eventId: state.event.id, stageId: stage.id, playerId },
-    select: { strokes: true, status: true },
+    select: { strokes: true, pickUpMarks: true, status: true },
   });
   let card: MyRound["card"] = null;
   if (row) {
@@ -571,13 +575,16 @@ export async function meFor(state: EventState, who: Who | string): Promise<Me> {
     // Normalised to the round's length so the entry grid and the saved array
     // always agree — a 9-hole round must not be handed an 18-slot card.
     const sized: (number | null)[] = Array.from({ length: holes }, (_, i) => strokes[i] ?? null);
+    const kept = keptCard(sized, storedPickUpMarks(row.pickUpMarks, holes), holes);
     card = {
       strokes: sized,
+      kept,
       filled: filledHoles(sized, holes),
       status: row.status,
-      // From the STORED strokes, sized the same way the client holds them, so
-      // the two sides hash the same array rather than two shapes of it.
-      revision: cardRevision(sized),
+      // From the STORED card, sized the same way the client holds it and hashed
+      // on its answers ("P" for a pick-up) as the server does, so the two sides
+      // hash the same array rather than two shapes of it.
+      revision: cardRevision(answersOf(kept)),
     };
   }
   // A closed round with nothing of this player's on it — see the field. Not

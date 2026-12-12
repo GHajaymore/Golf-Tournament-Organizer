@@ -9,6 +9,7 @@ import {
   pickUpWithoutAFigure,
   storedPickUpMarks,
   writeMarkedCard,
+  everyFigureHoled,
 } from "../pick-up-mark";
 import { cardConflictWords } from "../card-write";
 import { cardRevision } from "../pending-card";
@@ -16,6 +17,15 @@ import { cardRevision } from "../pending-card";
 /** The one answer to "was this hole picked up", and what a write does to it (A063; `domain/pick-up-mark.ts`). */
 
 const N = null;
+
+describe("a match's or a side's card (12 Dec 2026)", () => {
+  it("every number on it was holed, whatever it is, and a blank says nothing", () => {
+    expect(everyFigureHoled("[6,null,4]")).toBe("[false,null,false]");
+  });
+  it("a card with no score, or one nobody can read, says nothing", () => {
+    for (const empty of ["[null,null]", "[]", "", "{}", "nonsense"]) expect(everyFigureHoled(empty)).toBeNull();
+  });
+});
 
 describe("holePickedUp: the mark decides, and the figure only where nothing was said", () => {
   const table: Array<[figure: number | null, mark: boolean | null, pickUpFigure: number | null, picked: boolean, why: string]> = [

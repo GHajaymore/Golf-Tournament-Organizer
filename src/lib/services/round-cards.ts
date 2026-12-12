@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { heldFromBoard } from "../domain/board-hold";
+import { everyFigureHoled } from "../domain/pick-up-mark";
 import { redrawRefusal } from "../domain/tournament-status";
 import { roundOrWeekLabel } from "../domain/round-label";
 import { leagueOf, type LockDb } from "./tournament-facts";
@@ -143,7 +144,7 @@ export type PlayerStrokes = {
   strokes: string;
   /**
    * What the scorer said of each hole (`Scorecard.pickUpMarks`, read through `storedPickUpMarks`). Null when the
-   * card says nothing, and always null for a match or a team card, which keep no such mark. REQUIRED, so a reader
+   * card says nothing. A match's or a side's number is always a score holed out (`everyFigureHoled`). REQUIRED, so a reader
    * of these strokes can always tell a pick-up from a score holed in the same figure.
    */
   pickUpMarks: string | null;
@@ -251,9 +252,9 @@ export async function roundStrokes(eventId: string, stageId?: string): Promise<P
     }
   }
   for (const c of match) {
-    take(c.slot === "A" ? c.match.playerAId : c.match.playerBId, c.match.stageId, c.strokes, null);
+    take(c.slot === "A" ? c.match.playerAId : c.match.playerBId, c.match.stageId, c.strokes, everyFigureHoled(c.strokes));
   }
-  for (const c of team) take(c.playerId, c.stageId, c.strokes, null);
+  for (const c of team) take(c.playerId, c.stageId, c.strokes, everyFigureHoled(c.strokes));
 
   /**
    * A DISQUALIFIED PLAYER'S CARD WINS NOTHING (2026-10-08).

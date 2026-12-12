@@ -289,7 +289,12 @@ handicap readers became one (counted off the diff, not the inventory). The four
   the club handicap record; `marksAfterWrite` is the one answer to what a write does to
   the marks (the card writer and the import). Until then six readers compared a hole with
   the pick-up figure. `a-pick-up-is-read-from-its-mark.test.ts` refuses another, with a
-  control; the three phone cards are listed there by name until slice 2 moves them.
+  control. On a screen the figure and the mark are one value, `KeptHole` in
+  `domain/phone-card.ts`, and `cardPickUps` is the screens' way to ask.
+- **What a hole not holed out is worth** (12 Dec 2026): `pickedUpPoints` and `blankHolePoints`
+  in `domain/stroke.ts`; which Stableford table a round is on, `pointsTableOf` in
+  `domain/card-points.ts`; whether a side's card takes a pick-up, `sideTakesPickUps` in
+  `domain/team-entry.ts`.
 - **What a figure says about itself** (step 9, 2026-10-24): `lib/domain/figure-working.ts`
   words every "why" a screen opens — a stroke dot (`strokesOnHole`, which the
   player's card now allocates its dots WITH, so it left the `holeStrokesReceived`

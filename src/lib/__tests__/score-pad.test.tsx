@@ -161,8 +161,9 @@ describe("the one-player card", () => {
     const third = { meId: "p1", startHole: 3 };
     expect(said(card(blank(), third))).toBe("Hole 2: no score yet. Now hole 3.");
     expect(said(card(blank(), { ...third, pickedUp: { p1: [false, true] } }))).toBe("Hole 2: picked up. Now hole 3.");
-    // Stableford works a pick-up out from the figure, so a double bogey that was PRESSED is marked too: the figure is what is read back.
-    expect(said(card([6], { pickedUp: { p1: [true] } }))).toBe("Hole 1: 6, double bogey. Now hole 2.");
+    // A hole is marked only when Picked up was pressed, so that is what is read back; the same figure put in as a score is a score.
+    expect(said(card([6], { pickedUp: { p1: [true] } }))).toBe("Hole 1: picked up. Now hole 2.");
+    expect(said(card([6], { pickedUp: { p1: [false] } }))).toBe("Hole 1: 6, double bogey. Now hole 2.");
   });
 
   it("the line above the pad holds its height on every hole of a card with shots, and is not drawn on one without", () => {

@@ -1,4 +1,5 @@
 import { holeNumber } from "@/lib/domain/hole-number";
+import { figureOf, holeWords, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
 
 /**
  * SAVE ONLY WHAT THIS SCREEN CHANGED, AND ONLY IF THE STORED VALUE IS THE ONE
@@ -65,9 +66,8 @@ export function writeWhatChanged<C extends CardCell = number | null>(input: {
 
 /** What a refusal says, in words, naming each hole and both numbers (or "picked up"). `firstHole` is 10 on a back nine. */
 export function cardConflictWords(conflicts: readonly HoleConflict[], firstHole = 1): string {
-  const said = (cell: CardCell) => (cell === "P" ? "picked up" : (cell ?? "blank"));
   const part = (c: HoleConflict) =>
-    `hole ${holeNumber(c.index, firstHole)} is now ${said(c.theirs)}, you have ${said(c.mine)}`;
+    `hole ${holeNumber(c.index, firstHole)} is now ${holeWords(c.theirs)}, you have ${holeWords(c.mine)}`;
   return `This card was changed elsewhere since you opened it (${conflicts.map(part).join("; ")}). Nothing was overwritten.`;
 }
 
@@ -75,23 +75,28 @@ export function cardConflictWords(conflicts: readonly HoleConflict[], firstHole 
  * AFTER A SAVE: what the screen holds now. The holes the person has not touched
  * since the save was sent take the server's value (a phone's hole 5 appears);
  * a hole they have typed since keeps what they typed, and goes with the next save.
+ * Compared on what is SAID of the hole (`sameAnswer`): a 7 holed and a pick-up at 7 differ. Where the server only
+ * repeats the figure with nothing said of it, what this screen says of the hole stands.
  */
-export function adoptStored(
-  current: readonly (number | null)[],
-  sent: readonly (number | null)[],
-  stored: readonly (number | null)[],
-): (number | null)[] {
+export function adoptStored<C extends KeptHole>(
+  current: readonly C[],
+  sent: readonly C[],
+  stored: readonly C[],
+): (C | null)[] {
   const size = Math.max(current.length, stored.length);
-  return Array.from({ length: size }, (_, i) =>
-    (current[i] ?? null) === (sent[i] ?? null) ? (stored[i] ?? null) : (current[i] ?? null),
-  );
+  return Array.from({ length: size }, (_, i) => {
+    const here = current[i] ?? null;
+    const there = stored[i] ?? null;
+    if (!sameAnswer(here, sent[i])) return here;
+    return typeof there === "number" && there === figureOf(here) ? here : there;
+  });
 }
 
 export type TakenIn = {
   /** The card the screen holds now. Where it differs from the club's, it is this phone's and still to be sent. */
-  card: (number | null)[];
-  /** Holes whose figure on the screen is now another one: each is said. */
-  changed: { index: number; now: number | null; had: number | null; both: boolean }[];
+  card: KeptHole[];
+  /** Holes whose score on the screen is now another one: each is said. */
+  changed: { index: number; now: KeptHole; had: KeptHole; both: boolean }[];
   /** Of those, the holes BOTH changed. The club's figure is on `card`; the person may still ask for theirs. */
   both: number[];
 };
@@ -109,20 +114,20 @@ export type TakenIn = {
  * and the next save puts it back over the committee's.
  */
 export function takeInStored(input: {
-  shown: readonly (number | null)[];
-  base: readonly (number | null)[];
-  stored: readonly (number | null)[];
+  shown: readonly KeptHole[];
+  base: readonly KeptHole[];
+  stored: readonly KeptHole[];
 }): TakenIn {
   const { shown, base, stored } = input;
   const adopted = adoptStored(shown, base, stored);
   const both = adopted.flatMap((mine, i) => {
     const club = stored[i] ?? null;
-    return mine !== club && club !== (base[i] ?? null) ? [i] : [];
+    return !sameAnswer(mine, club) && !sameAnswer(club, base[i]) ? [i] : [];
   });
   const card = adopted.map((mine, i) => (both.includes(i) ? (stored[i] ?? null) : mine));
   const changed = card.flatMap((now, i) => {
     const had = shown[i] ?? null;
-    return now === had ? [] : [{ index: i, now, had, both: both.includes(i) }];
+    return sameAnswer(now, had) ? [] : [{ index: i, now, had, both: both.includes(i) }];
   });
   return { card, changed, both };
 }
@@ -130,9 +135,8 @@ export function takeInStored(input: {
 /** What `takeInStored` changed, said at the card: each hole, its figure now, and the one this phone had where both changed it. */
 export function takenInWords(whose: string, changed: TakenIn["changed"], firstHole = 1, then = "Check it."): string {
   if (changed.length === 0) return "";
-  const figure = (v: number | null) => (v === null ? "blank" : String(v));
   const holes = changed
-    .map((c) => `hole ${holeNumber(c.index, firstHole)} is now ${figure(c.now)}${c.both ? `, you had ${figure(c.had)}` : ""}`)
+    .map((c) => `hole ${holeNumber(c.index, firstHole)} is now ${holeWords(c.now)}${c.both ? `, you had ${holeWords(c.had)}` : ""}`)
     .join("; ");
   return `${whose} card was changed at the club or on another phone. ${holes.charAt(0).toUpperCase()}${holes.slice(1)}. ${then}`;
 }

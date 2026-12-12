@@ -5,6 +5,7 @@ import { keepGroup, handOverGroup, confirmPlayMatch, disputePlayMatch, disputePl
 import { Icon } from "./Icon";
 import { useAction } from "./useAction";
 import { holeNumber } from "@/lib/domain/hole-number";
+import { answerOf, figuresOf, type KeptHole } from "@/lib/domain/phone-card";
 import { matchStandingText, resolveMatch } from "@/lib/domain/match";
 import { matchSideLabels, sideMarks } from "@/lib/domain/match-sides";
 import {
@@ -52,7 +53,7 @@ export interface GroupKeepingView {
    * Each member's card as stored, for following a stroke round read-only.
    * Absent on a match round, where the match card is followed instead.
    */
-  cards?: Record<string, (number | null)[]>;
+  cards?: Record<string, KeptHole[]>;
 }
 
 /** How often a following phone asks for the card again. */
@@ -292,13 +293,14 @@ export function GroupCardFollow({
           </thead>
           <tbody>
             {view.members.map((m) => {
-              const card = cards[m.id] ?? [];
+              const kept = cards[m.id] ?? [];
+              const card = figuresOf(kept);
               const played = card.filter((v) => typeof v === "number" && v > 0);
               return (
                 <tr key={m.id} data-player={m.id}>
                   <th scope="row" style={{ textAlign: "left", padding: "4px 8px", whiteSpace: "nowrap" }}>{m.name}</th>
                   {cols.map((i) => (
-                    <td key={i} style={{ padding: "4px 6px", textAlign: "center" }}>{card[i] ?? "·"}</td>
+                    <td key={i} style={{ padding: "4px 6px", textAlign: "center" }}>{answerOf(kept[i]) === "P" ? <abbr title="Picked up" style={{ textDecoration: "none" }}>X</abbr> : (card[i] ?? "·")}</td>
                   ))}
                   <td style={{ padding: "4px 8px", textAlign: "center", fontWeight: 600 }}>
                     {played.length ? played.reduce<number>((sum, v) => sum + (v ?? 0), 0) : "—"}

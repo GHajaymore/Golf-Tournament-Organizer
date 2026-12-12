@@ -33,7 +33,7 @@ function winner(cells: Partial<Record<Who, Cell>>, net: boolean): string | null 
   const players = WHO.filter((w) => cells[w]).map((w) => {
     const [figure, mark] = cells[w]!;
     const strokes = [figure, ...new Array<null>(17).fill(null)];
-    const up = pickedUpHoles(strokes, PARS, SI, PLAYING[w], 18, [mark]);
+    const up = pickedUpHoles(strokes, PARS, SI, PLAYING[w], 18, [mark], "standard");
     return { playerId: w as string, strokes: strokes.map((s, i) => (up[i] ? null : s)), courseHandicap: PLAYING[w] };
   });
   // One hole settled alone. `settled` leaves out the blanks after the last hole anybody played, so a hole nobody
@@ -60,8 +60,9 @@ describe("the Golf Pro's five cases", () => {
   });
   it("6. the points do not move, nobody has any: net 6, 6 and 7 on a par 4 are two, two and three over (Rule 21.1b)", () => {
     // The ruling's table gave C one point for "a net bogey"; a net bogey is 5, and C's 8 less one stroke is 7.
-    const points = (w: Who, figure: number) => cardPoints([figure], PARS, SI, [RECEIVED[w]], PLAYING[w], 18, "standard");
-    expect([points("A", 6), points("B", 7), points("C", 8)]).toEqual([0, 0, 0]);
+    const points = (w: Who, figure: number, up: boolean) =>
+      cardPoints([figure], PARS, SI, [RECEIVED[w]], PLAYING[w], 18, "standard", { pickedUp: [up], over: false });
+    for (const up of [true, false]) expect([points("A", 6, up), points("B", 7, up), points("C", 8, up)]).toEqual([0, 0, 0]);
   });
 });
 
