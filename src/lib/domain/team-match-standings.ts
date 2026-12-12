@@ -40,6 +40,11 @@ export interface TeamMatchPairing {
   teamBId: string;
   /** Per-hole winner, as `matchHolesOffTheLow` returns it. */
   holes: HoleResult[];
+  /**
+   * Whether the organizer has closed the round (`Stage.closedAt`). REQUIRED: it settles a Nassau whose players
+   * walked in, and this table and the league's must agree about one four-ball (`pairingPoints`).
+   */
+  roundClosed: boolean;
 }
 
 export interface TeamMatchStanding {
@@ -90,7 +95,7 @@ export function teamMatchStandings(
     const a = of(p.teamAId);
     const b = of(p.teamBId);
 
-    const [pa, pb] = pairingPoints(p.holes, system, matchBonus);
+    const [pa, pb] = pairingPoints(p.holes, system, p.roundClosed, matchBonus);
     a.points += pa;
     b.points += pb;
 

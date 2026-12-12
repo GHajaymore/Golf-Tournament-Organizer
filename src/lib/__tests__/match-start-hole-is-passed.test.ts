@@ -153,7 +153,10 @@ const NOT_YET_PASSING_THE_START: Record<string, number> = {
   "src/lib/domain/cup.ts": 1,
   "src/lib/domain/derived-games.ts": 1,
   "src/lib/domain/knockout-ties.ts": 2,
-  "src/lib/domain/league-meeting.ts": 2,
+  // Raised 2 to 4 by N-S3 (11 Dec 2026): the holes that count are now asked of `resolveMatch` (`pairingHolesWon`),
+  // where a raw loop over the card counted them in no order at all. A league sends pairs off in a shotgun, so these
+  // are first in line when the group's start is wired.
+  "src/lib/domain/league-meeting.ts": 4,
   "src/lib/domain/match-cards.ts": 1,
   "src/lib/domain/match-entry.ts": 1,
   "src/lib/domain/match-line.ts": 2,

@@ -11,7 +11,7 @@ import type { HoleResult } from "../domain/types";
  * a side leads by more holes than remain; halves are the Terms' business) and from the table the club writes down, and is
  * typed in. Cards are "A", "B", "H" per hole and "." for a hole not played.
  *
- * FINDING F1 (was it.fails; fixed by closing out through matchIsOver, the cases below are plain tests):
+ * FINDING F1 (was it.fails; fixed by N-S3, 11 Dec 2026, so the cases below are plain tests):
  *   F1  a Nassau segment that is NOT over scores nothing, as a match-system pairing of the same card does.
  */
 
@@ -29,22 +29,22 @@ describe("pairingPoints: the 'match' system, one point a pairing, a half when le
   const LEVEL = "ABABABABABABABAB" + "HH";
 
   it("a won match is 1-0, a lost 0-1, a halved 1/2-1/2", () => {
-    expect(pairingPoints(card(AWINS), "match")).toEqual([1, 0]);
-    expect(pairingPoints(card(AWINS.replaceAll("A", "x").replaceAll("B", "A").replaceAll("x", "B")), "match")).toEqual([0, 1]);
-    expect(pairingPoints(card(LEVEL), "match")).toEqual([0.5, 0.5]);
+    expect(pairingPoints(card(AWINS), "match", false)).toEqual([1, 0]);
+    expect(pairingPoints(card(AWINS.replaceAll("A", "x").replaceAll("B", "A").replaceAll("x", "B")), "match", false)).toEqual([0, 1]);
+    expect(pairingPoints(card(LEVEL), "match", false)).toEqual([0.5, 0.5]);
   });
 
   it("a pairing not yet over is worth nothing to either side", () => {
     // 5 holes played, A 3 up with 13 to play: not over.
-    expect(pairingPoints(card("AAAHH"), "match")).toEqual([0, 0]);
-    expect(pairingPoints(card(""), "match")).toEqual([0, 0]);
+    expect(pairingPoints(card("AAAHH"), "match", false)).toEqual([0, 0]);
+    expect(pairingPoints(card(""), "match", false)).toEqual([0, 0]);
   });
 
   it("closed out 3&2 on the 16th and then lost the 17th and 18th is still 3&2: the extra holes are not the match", () => {
     // A leads 3 after 16 with 2 to play: 3 > 2, over (Rule 3.2a(3)). Holes 17 and 18 B: nothing to do with it.
     const c = "AA" + "H".repeat(13) + "A" + "BB";
     // After 15: A 2 up, 3 to play, not over. After 16: A 3 up, 2 to play: 3 > 2, over, 3&2. Holes 17, 18 are B's and do not count.
-    expect(pairingPoints(card(c), "match")).toEqual([1, 0]);
+    expect(pairingPoints(card(c), "match", false)).toEqual([1, 0]);
   });
 });
 
@@ -54,22 +54,22 @@ describe("pairingPoints: 'holes-and-match' and 'holes', worked from a card with 
   const LEVEL = "ABABABABABABABAB" + "HH"; // A 8, B 8, H 2 -> 9 each; match halved
 
   it("holes: 10 - 8 on the won card, 9 - 9 on the level one", () => {
-    expect(pairingPoints(card(AWINS), "holes")).toEqual([10, 8]);
-    expect(pairingPoints(card(LEVEL), "holes")).toEqual([9, 9]);
+    expect(pairingPoints(card(AWINS), "holes", false)).toEqual([10, 8]);
+    expect(pairingPoints(card(LEVEL), "holes", false)).toEqual([9, 9]);
   });
 
   it("holes-and-match with the default bonus 2: the winner adds 2, a halved match splits it", () => {
-    expect(pairingPoints(card(AWINS), "holes-and-match")).toEqual([12, 8]); // 10 + 2, 8
-    expect(pairingPoints(card(LEVEL), "holes-and-match")).toEqual([10, 10]); // 9 + 1, 9 + 1
+    expect(pairingPoints(card(AWINS), "holes-and-match", false)).toEqual([12, 8]); // 10 + 2, 8
+    expect(pairingPoints(card(LEVEL), "holes-and-match", false)).toEqual([10, 10]); // 9 + 1, 9 + 1
   });
 
   it("the bonus is the club's to set: 5 for the win makes it 15 - 8", () => {
-    expect(pairingPoints(card(AWINS), "holes-and-match", 5)).toEqual([15, 8]);
+    expect(pairingPoints(card(AWINS), "holes-and-match", false, 5)).toEqual([15, 8]);
   });
 
   it("holes-and-match pays the holes while the match is still being played, the bonus only when it is over", () => {
     // 4 holes: A, A, B, H -> A 2, B 1, H 1: holes 2.5 - 1.5; not over (A 1 up, 14 to play): no bonus.
-    expect(pairingPoints(card("AABH"), "holes-and-match")).toEqual([2.5, 1.5]);
+    expect(pairingPoints(card("AABH"), "holes-and-match", false)).toEqual([2.5, 1.5]);
   });
 });
 
@@ -78,14 +78,14 @@ describe("pairingPoints: 'nassau' is three points a pairing over eighteen holes"
   //   holes 10-14 = B A B A B, holes 15-18 = A H H A  -> A 4, B 3, H 2 -> A. Eighteen: A 9, B 7 -> A. [3, 0].
   // LEVEL: front A; back holes 10-18 = B A B A B A B H H -> A 3, B 4 -> B; eighteen 8 - 8 -> halved. [1 + .5, 1 + .5] = [1.5, 1.5].
   it("a clean sweep is 3-0, and a front won and back lost with the eighteen halved is 1.5 each", () => {
-    expect(pairingPoints(card("ABABABABABABAB" + "AHHA"), "nassau")).toEqual([3, 0]);
-    expect(pairingPoints(card("ABABABABABABABAB" + "HH"), "nassau")).toEqual([1.5, 1.5]);
+    expect(pairingPoints(card("ABABABABABABAB" + "AHHA"), "nassau", false)).toEqual([3, 0]);
+    expect(pairingPoints(card("ABABABABABABABAB" + "HH"), "nassau", false)).toEqual([1.5, 1.5]);
   });
 
   it("a nine-hole week is ONE point, not two or three for the same nine", () => {
     // Nine holes, A 5 - B 4: A wins the only nine. [1, 0]. Level nine (A 4 B 4 H 1): halved [.5, .5].
-    expect(pairingPoints("ABABABABA".split("") as HoleResult[], "nassau")).toEqual([1, 0]);
-    expect(pairingPoints("ABABABABH".split("") as HoleResult[], "nassau")).toEqual([0.5, 0.5]);
+    expect(pairingPoints("ABABABABA".split("") as HoleResult[], "nassau", false)).toEqual([1, 0]);
+    expect(pairingPoints("ABABABABH".split("") as HoleResult[], "nassau", false)).toEqual([0.5, 0.5]);
   });
 
   it("when all three segments are over the pairing is worth exactly 3 points, whoever wins them", () => {
@@ -96,7 +96,7 @@ describe("pairingPoints: 'nassau' is three points a pairing over eighteen holes"
         seed = (seed * 1103515245 + 12345) % 2147483648;
         return (["A", "B", "H"] as const)[seed % 3];
       }) as HoleResult[];
-      const [a, b] = pairingPoints(c, "nassau");
+      const [a, b] = pairingPoints(c, "nassau", false);
       expect(a + b, JSON.stringify(c)).toBe(3);
     }
   });
@@ -107,7 +107,7 @@ describe("pairingPoints: 'nassau' is three points a pairing over eighteen holes"
     ["B", [2, 1]], // back B 2 up: B
     ["H", [2, 1]], // back B 1 up after 18: B
   ] as const)("Example 1, hole 18 won by %s: %j", (last, expected) => {
-    expect(pairingPoints(card("AAAHHHHHH" + "BHHHHHHH" + last), "nassau")).toEqual(expected);
+    expect(pairingPoints(card("AAAHHHHHH" + "BHHHHHHH" + last), "nassau", false)).toEqual(expected);
   });
 
   // Golf Pro Example 2: holes 1-15 `AAAAHHHHH | HHHHHH`, the eighteen closed out 4&3 on the 15th. Front A 4 up.
@@ -116,7 +116,7 @@ describe("pairingPoints: 'nassau' is three points a pairing over eighteen holes"
     ["ABH", [2.5, 0.5]], // back level after 18: halved
     ["AAA", [3, 0]], // back: A 2&1
   ] as const)("Example 2, holes 16-18 `%s`: %j", (last, expected) => {
-    expect(pairingPoints(card("AAAAHHHHH" + "HHHHHH" + last), "nassau")).toEqual(expected);
+    expect(pairingPoints(card("AAAAHHHHH" + "HHHHHH" + last), "nassau", false)).toEqual(expected);
   });
 
   it("holes played after a segment's own closeout do not change the points (Rule 3.2a(3))", () => {
@@ -124,26 +124,26 @@ describe("pairingPoints: 'nassau' is three points a pairing over eighteen holes"
     const aBase = card("AAAAA" + "HHHH" + "AAAAAAAAA");
     const aFlip = card("AAAAA" + "BBBB" + "AAAAAAAAA");
     // Front A 5 up with 4 to play -> A both ways. Overall: 5 + 9 vs 0 / 4 -> A. Back A. [3, 0].
-    expect(pairingPoints(aBase, "nassau")).toEqual([3, 0]);
-    expect(pairingPoints(aFlip, "nassau")).toEqual([3, 0]);
+    expect(pairingPoints(aBase, "nassau", false)).toEqual([3, 0]);
+    expect(pairingPoints(aFlip, "nassau", false)).toEqual([3, 0]);
   });
 
   // F1. A nine still being played is not a result: the 'match' system pays nothing for it, a Nassau segment is a match, and
   // Rule 3.2a(3) says it is won only when decided. Main scores the lead.
   it("F1: a back nine with a hole to play and a lead is pending, worth nothing yet (Example 1, hole 18 not played)", () => {
     // Front A, eighteen A (2&1 on the 17th), back B 1 up with hole 18 to play: pending. [2, 0], not [2, 1].
-    expect(pairingPoints(card("AAAHHHHHH" + "BHHHHHHH"), "nassau")).toEqual([2, 0]);
+    expect(pairingPoints(card("AAAHHHHHH" + "BHHHHHHH"), "nassau", false)).toEqual([2, 0]);
   });
   it("F1: Example 2, back nine `HB.` (B 1 up, hole 18 unplayed) is pending: [2, 0]", () => {
-    expect(pairingPoints(card("AAAAHHHHH" + "HHHHHH" + "HB."), "nassau")).toEqual([2, 0]);
+    expect(pairingPoints(card("AAAAHHHHH" + "HHHHHH" + "HB."), "nassau", false)).toEqual([2, 0]);
   });
   it("F1: Example 2, holes 16-18 not played: the back nine is level with 3 to play, pending, not halved: [2, 0]", () => {
-    expect(pairingPoints(card("AAAAHHHHH" + "HHHHHH"), "nassau")).toEqual([2, 0]);
+    expect(pairingPoints(card("AAAAHHHHH" + "HHHHHH"), "nassau", false)).toEqual([2, 0]);
   });
   it("F1: a front nine closed out 5&4 on the 5th pays the front only: [1, 0] (the eighteen has 13 to play and is not over)", () => {
     // Hand: A 5 up with 4 to play in the nine: 5 > 4, front over, A 1 point. Eighteen: 5 up with 13 to play, not over: nothing.
     // Back not played: nothing. The Rules answer [1, 0].
-    expect(pairingPoints(card("AAAAA"), "nassau")).toEqual([1, 0]);
+    expect(pairingPoints(card("AAAAA"), "nassau", false)).toEqual([1, 0]);
   });
 });
 
@@ -154,8 +154,8 @@ describe("pairingPoints: every system, the invariants that hold for all", () => 
   it("swapping the sides swaps the points, under every system", () => {
     for (const system of LEAGUE_POINTS_SYSTEMS) {
       for (const s of samples) {
-        const [a, b] = pairingPoints(card(s), system);
-        const [a2, b2] = pairingPoints(card(s).map(swap), system);
+        const [a, b] = pairingPoints(card(s), system, false);
+        const [a2, b2] = pairingPoints(card(s).map(swap), system, false);
         expect([a2, b2], `${system} ${s}`).toEqual([b, a]);
       }
     }
@@ -164,7 +164,7 @@ describe("pairingPoints: every system, the invariants that hold for all", () => 
   it("no system pays a negative or fractional-quarter point", () => {
     for (const system of LEAGUE_POINTS_SYSTEMS) {
       for (const s of samples) {
-        for (const p of pairingPoints(card(s), system)) {
+        for (const p of pairingPoints(card(s), system, false)) {
           expect(p).toBeGreaterThanOrEqual(0);
           expect(p * 2 % 1).toBe(0);
         }
@@ -183,7 +183,7 @@ describe("meetingPoints and meetingsIn: six pairings between two club teams", ()
 
   it("'match': X takes 3 wins, Y 2 wins, one halved: X 3.5, Y 2.5, six points up in all", () => {
     // X: 3 + 0 + 0.5 = 3.5. Y: 0 + 2 + 0.5 = 2.5. 3.5 + 2.5 = 6, one point a pairing.
-    const m = meetingPoints([p(won), p(won), p(won), p(lost), p(lost), p(level)], "match");
+    const m = meetingPoints([p(won), p(won), p(won), p(lost), p(lost), p(level)], "match", false);
     expect(m).toEqual([
       { teamId: X, points: 3.5 },
       { teamId: Y, points: 2.5 },
@@ -192,14 +192,14 @@ describe("meetingPoints and meetingsIn: six pairings between two club teams", ()
 
   it("a pairing whose sides are the other way round counts for the right club", () => {
     // Y's pair is on the A side and wins: Y 1, X 0.
-    expect(meetingPoints([p(won, Y, X)], "match")).toEqual([
+    expect(meetingPoints([p(won, Y, X)], "match", false)).toEqual([
       { teamId: Y, points: 1 },
       { teamId: X, points: 0 },
     ]);
   });
 
   it("level meetings list the clubs in id order, and a pairing with no parent adds to nobody", () => {
-    const m = meetingPoints([p(level), p(won, "", Y)], "match");
+    const m = meetingPoints([p(level), p(won, "", Y)], "match", false);
     // Pairing 2: A side has no parent so it is dropped, Y's side loses it: 0. Pairing 1: 0.5 each.
     expect(m).toEqual([
       { teamId: X, points: 0.5 },
@@ -210,8 +210,8 @@ describe("meetingPoints and meetingsIn: six pairings between two club teams", ()
   it("the meeting's points are the sum of its pairings' under every system", () => {
     const pairings = [p(won), p(lost), p(level), p(card("AAAAAAAAAA"))];
     for (const system of LEAGUE_POINTS_SYSTEMS) {
-      const total = pairings.reduce((n, q) => n + pairingPoints(q.holes, system).reduce((a, b) => a + b, 0), 0);
-      const m = meetingPoints(pairings, system);
+      const total = pairings.reduce((n, q) => n + pairingPoints(q.holes, system, false).reduce((a, b) => a + b, 0), 0);
+      const m = meetingPoints(pairings, system, false);
       expect(m.reduce((n, r) => n + r.points, 0), system).toBe(total);
     }
   });

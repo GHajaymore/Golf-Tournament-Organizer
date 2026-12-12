@@ -92,7 +92,7 @@ import {
   teamProblems,
   type TeamView,
 } from "@/lib/services/teams";
-import { pairingPoints, LEAGUE_POINTS_SYSTEMS, DEFAULT_MATCH_BONUS } from "@/lib/domain/league-meeting";
+import { pairingHolesWon, pairingPoints, LEAGUE_POINTS_SYSTEMS, DEFAULT_MATCH_BONUS } from "@/lib/domain/league-meeting";
 import { orderClubs, type ClubRecord, type HeadToHead } from "@/lib/domain/league-order";
 import { placesByValue } from "@/lib/domain/flight-places";
 import { DEFAULT_SCORING } from "@/lib/domain/types";
@@ -2966,60 +2966,96 @@ describe("league points count only up to the closeout", () => {
   const toTheEighteenth = fill("A" + "H".repeat(17));
 
   it("4&3 then play-on: the three holes B won after the closeout are not B's", () => {
-    expect(pairingPoints(fourAndThree, "holes")).toEqual([9.5, 5.5]);
-    expect(pairingPoints(fourAndThree, "holes-and-match")).toEqual([9.5 + DEFAULT_MATCH_BONUS, 5.5]);
-    expect(pairingPoints(fourAndThree, "match")).toEqual([1, 0]);
-    expect(pairingPoints(fourAndThree, "nassau")).toEqual([2, 1]);
+    expect(pairingPoints(fourAndThree, "holes", false)).toEqual([9.5, 5.5]);
+    expect(pairingPoints(fourAndThree, "holes-and-match", false)).toEqual([9.5 + DEFAULT_MATCH_BONUS, 5.5]);
+    expect(pairingPoints(fourAndThree, "match", false)).toEqual([1, 0]);
+    expect(pairingPoints(fourAndThree, "nassau", false)).toEqual([2, 1]);
   });
 
   it("2&1: the 18th is not counted", () => {
-    expect(pairingPoints(twoAndOne, "holes")).toEqual([9.5, 7.5]);
-    expect(pairingPoints(twoAndOne, "match")).toEqual([1, 0]);
+    expect(pairingPoints(twoAndOne, "holes", false)).toEqual([9.5, 7.5]);
+    expect(pairingPoints(twoAndOne, "match", false)).toEqual([1, 0]);
   });
 
   it("a match to the 18th counts all eighteen", () => {
-    expect(pairingPoints(toTheEighteenth, "holes")).toEqual([9.5, 8.5]);
-    expect(pairingPoints(toTheEighteenth, "match")).toEqual([1, 0]);
+    expect(pairingPoints(toTheEighteenth, "holes", false)).toEqual([9.5, 8.5]);
+    expect(pairingPoints(toTheEighteenth, "match", false)).toEqual([1, 0]);
   });
 
   it("a Nassau front nine decided early earns its point; the undecided rest earns none", () => {
-    expect(pairingPoints(fill("AAAAA"), "nassau")).toEqual([1, 0]);
+    expect(pairingPoints(fill("AAAAA"), "nassau", false)).toEqual([1, 0]);
   });
 
   it("a nine is not decided until its last hole: no point until then", () => {
-    expect(pairingPoints(fill("AHHHHHHH"), "nassau")).toEqual([0, 0]);
-    expect(pairingPoints(fill("AHHHHHHHH"), "nassau")).toEqual([1, 0]);
+    expect(pairingPoints(fill("AHHHHHHH"), "nassau", false)).toEqual([0, 0]);
+    expect(pairingPoints(fill("AHHHHHHHH"), "nassau", false)).toEqual([1, 0]);
   });
 
   // Golf Pro's worked rows. "." is a hole not played.
   it("Nassau, 2&1 on the 17th, back nine B 1 up after 17: hole 18 decides the back nine", () => {
     const head = "AAA" + "H".repeat(6) + "B" + "H".repeat(7);
-    expect(pairingPoints(fill(head + "A"), "nassau")).toEqual([2.5, 0.5]);
-    expect(pairingPoints(fill(head + "B"), "nassau")).toEqual([2, 1]);
-    expect(pairingPoints(fill(head + "H"), "nassau")).toEqual([2, 1]);
+    expect(pairingPoints(fill(head + "A"), "nassau", false)).toEqual([2.5, 0.5]);
+    expect(pairingPoints(fill(head + "B"), "nassau", false)).toEqual([2, 1]);
+    expect(pairingPoints(fill(head + "H"), "nassau", false)).toEqual([2, 1]);
     // Not played: the back nine is pending, not halved and not B's.
-    expect(pairingPoints(fill(head), "nassau")).toEqual([2, 0]);
+    expect(pairingPoints(fill(head), "nassau", false)).toEqual([2, 0]);
     // The holes systems stop at the 17th whatever hole 18 did: [3 + 6.5, 1 + 6.5].
     for (const last of ["A", "B", "H", ""]) {
-      expect(pairingPoints(fill(head + last), "holes")).toEqual([9.5, 7.5]);
-      expect(pairingPoints(fill(head + last), "match")).toEqual([1, 0]);
+      expect(pairingPoints(fill(head + last), "holes", false)).toEqual([9.5, 7.5]);
+      expect(pairingPoints(fill(head + last), "match", false)).toEqual([1, 0]);
     }
   });
 
   it("Nassau, 4&3 on the 15th, back nine level: holes 16-18 are the back nine's", () => {
     const head = "AAAA" + "H".repeat(11);
-    expect(pairingPoints(fill(head + "BBB"), "nassau")).toEqual([2, 1]);
-    expect(pairingPoints(fill(head + "ABH"), "nassau")).toEqual([2.5, 0.5]);
-    expect(pairingPoints(fill(head + "AAA"), "nassau")).toEqual([3, 0]);
-    expect(pairingPoints(fill(head + "HB"), "nassau")).toEqual([2, 0]);
-    expect(pairingPoints(fill(head), "nassau")).toEqual([2, 0]);
+    expect(pairingPoints(fill(head + "BBB"), "nassau", false)).toEqual([2, 1]);
+    expect(pairingPoints(fill(head + "ABH"), "nassau", false)).toEqual([2.5, 0.5]);
+    expect(pairingPoints(fill(head + "AAA"), "nassau", false)).toEqual([3, 0]);
+    expect(pairingPoints(fill(head + "HB"), "nassau", false)).toEqual([2, 0]);
+    expect(pairingPoints(fill(head), "nassau", false)).toEqual([2, 0]);
     for (const tail of ["BBB", "ABH", "AAA", "HB", ""]) {
-      expect(pairingPoints(fill(head + tail), "holes")).toEqual([9.5, 5.5]);
+      expect(pairingPoints(fill(head + tail), "holes", false)).toEqual([9.5, 5.5]);
+    }
+  });
+
+  it("the league table's holes won and lost are the same holes: 4&3 is four won, none lost, eleven halved, three played on", () => {
+    expect(pairingHolesWon(fourAndThree)).toEqual({ a: 4, b: 0, halved: 11, playedOn: 3 });
+    expect(pairingHolesWon(toTheEighteenth)).toEqual({ a: 1, b: 0, halved: 17, playedOn: 0 });
+    // Nobody played 16-18: the same holes count, and none was played on.
+    expect(pairingHolesWon(fill("AAAA" + "H".repeat(11)))).toEqual({ a: 4, b: 0, halved: 11, playedOn: 0 });
+    expect(pairingHolesWon([])).toEqual({ a: 0, b: 0, halved: 0, playedOn: 0 });
+  });
+
+  /**
+   * THE ROUND IS CLOSED ON A NASSAU WHOSE PLAYERS WALKED IN (the Golf Pro, 8 Dec 2026). Once the overall match is
+   * over, a nine still undecided is halved at the close; never given to the side that won the eighteen.
+   *   (a) A wins 1-6, 7-13 halved: 6&5 on the 13th. Front A 5&4; back level after four, five left. [2.5, 0.5].
+   *   (b) A wins 1-9, B the 10th, 11 halved: 8&7 on the 11th. Front A; back B 1 up, seven left. [2.5, 0.5].
+   *   (c) A wins 1-3, 4-14 halved: 3 up, 4 to play: the overall match itself is not over, so the close settles
+   *       nothing more: the front is A's and the rest waits for the committee. [1, 0].
+   *   (d) all eighteen played: the close changes nothing.
+   */
+  it("a closed round halves the nine a Nassau's players walked in on, and settles nothing else", () => {
+    const a = fill("AAAAAA" + "H".repeat(7));
+    const b = fill("AAAAAAAAA" + "B" + "H");
+    const c = fill("AAA" + "H".repeat(11));
+    expect(pairingPoints(a, "nassau", false)).toEqual([2, 0]);
+    expect(pairingPoints(a, "nassau", true)).toEqual([2.5, 0.5]);
+    expect(pairingPoints(b, "nassau", false)).toEqual([2, 0]);
+    expect(pairingPoints(b, "nassau", true)).toEqual([2.5, 0.5]);
+    expect(pairingPoints(c, "nassau", true)).toEqual([1, 0]);
+    expect(pairingPoints(fourAndThree, "nassau", true)).toEqual([2, 1]);
+    expect(pairingPoints(card(""), "nassau", true)).toEqual([0, 0]);
+    // The close is a Nassau's question only: no other system reads it.
+    for (const system of LEAGUE_POINTS_SYSTEMS.filter((x) => x !== "nassau")) {
+      for (const one of [a, b, c, fourAndThree]) {
+        expect(pairingPoints(one, system, true), system).toEqual(pairingPoints(one, system, false));
+      }
     }
   });
 
   it("the original fixture: front A, 2&1 overall, back nine B 1 up with all nine played", () => {
-    expect(pairingPoints(card("AAAABHHHH" + "ABBHHHHHH"), "nassau")).toEqual([2, 1]);
+    expect(pairingPoints(card("AAAABHHHH" + "ABBHHHHHH"), "nassau", false)).toEqual([2, 1]);
   });
 
   it("Nassau is the sum of its three segments, each scored alone as its own match", () => {
@@ -3035,7 +3071,7 @@ describe("league points count only up to the closeout", () => {
         const c = fill(head + tail);
         const [f, b, o] = [alone(c.slice(0, 9)), alone(c.slice(9, 18)), alone(c)];
         const want = [f[0] + b[0] + o[0], f[1] + b[1] + o[1]];
-        expect(pairingPoints(c, "nassau"), head + "|" + tail).toEqual(want);
+        expect(pairingPoints(c, "nassau", false), head + "|" + tail).toEqual(want);
         // When all three are over, three points are shared out.
         if ([c.slice(0, 9), c.slice(9, 18), c].every(matchIsOver)) expect(want[0] + want[1]).toBe(3);
       }
@@ -3062,8 +3098,8 @@ describe("league points count only up to the closeout", () => {
         const cut = base.map((h, i) => (i > closeAt ? null : h));
         for (const after of ["A", "B", "H"] as const) {
           const playedOn = base.map((h, i) => (i > closeAt ? after : h));
-          expect(pairingPoints(playedOn, system), `${system}, closed out on ${closeAt + 1}, then ${after}`).toEqual(
-            pairingPoints(cut, system),
+          expect(pairingPoints(playedOn, system, false), `${system}, closed out on ${closeAt + 1}, then ${after}`).toEqual(
+            pairingPoints(cut, system, false),
           );
         }
       }

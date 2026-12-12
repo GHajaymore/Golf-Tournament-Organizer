@@ -209,13 +209,17 @@ describe("a league week on foursomes is priced by Appendix C", () => {
     expect(holes.slice(15), "level on the three holes nobody receives a stroke").toEqual(["H", "H", "H"]);
   });
 
-  it("and the league table counts them: B 15 holes won, A 15 lost — not nought on a scratch match", async () => {
+  it("and the league table counts them to the closeout: B 10 holes won, A 10 lost — not nought on a scratch match", async () => {
+    // Worked by hand: B wins holes 1-15 and 16-18 are halved, so after hole h B leads by h with 18-h to
+    // play, and the match is over when h > 18-h, on the 10th (10&8). Ten holes count (Rule 3.2a(3)), as in
+    // the points; the other five B won are played on. A scratch match would give B nought. The FIFTEEN
+    // strokes are held by the first test above, on the stored card.
     const table = await leagueTable(eventId, "holes");
     const row = (id: string) => table.rows.find((r) => r.clubId === id)!;
-    expect(row(clubBId).holesWon).toBe(15);
+    expect(row(clubBId).holesWon).toBe(10);
     expect(row(clubBId).holesLost).toBe(0);
     expect(row(clubAId).holesWon).toBe(0);
-    expect(row(clubAId).holesLost).toBe(15);
+    expect(row(clubAId).holesLost).toBe(10);
   });
 
   it("the committee's own allowance wins: at 40%, A plays off 8 and B off 19, so eleven holes", async () => {

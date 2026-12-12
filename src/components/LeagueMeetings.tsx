@@ -1,5 +1,5 @@
 import { matchIsOver, resolveMatch } from "@/lib/domain/match";
-import { pairingPoints, type LeaguePointsSystem } from "@/lib/domain/league-meeting";
+import { pairingHolesWon, pairingPoints, type LeaguePointsSystem } from "@/lib/domain/league-meeting";
 import type { LeagueMeeting } from "@/lib/services/league";
 
 /**
@@ -84,7 +84,7 @@ export function LeagueMeetings({
               <tbody>
                 {m.pairings.map((p, i) => {
                   const resolved = resolveMatch(p.holes);
-                  const [a, b] = pairingPoints(p.holes, system, matchBonus);
+                  const [a, b] = pairingPoints(p.holes, system, m.roundClosed, matchBonus);
                   /**
                    * The two sides may be stored either way round — `parentA`
                    * is whichever side the fixture named first, not whichever
@@ -130,6 +130,15 @@ export function LeagueMeetings({
               </tbody>
             </table>
           </div>
+
+          {/* Why the points are fewer than the holes on the card, said where they are read: a four-ball played in
+              after it was won. Not for a Nassau, whose holes after the closeout do count, for the back nine. */}
+          {(system === "holes" || system === "holes-and-match") &&
+            m.pairings.some((p) => pairingHolesWon(p.holes).playedOn > 0) && (
+              <div className="text-muted" style={{ fontSize: 13, marginTop: 6 }}>
+                Holes played after a match was won are not counted.
+              </div>
+            )}
         </div>
       ))}
     </div>

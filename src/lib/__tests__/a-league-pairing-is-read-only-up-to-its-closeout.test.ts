@@ -4,7 +4,7 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * A LEAGUE PAIRING'S HOLES ARE READ UP TO ITS CLOSEOUT, IN ONE PLACE
- * (foundation audit S3, 6 Dec 2026).
+ * (foundation audit S3, 6 Dec 2026; fixed as N-S3, 11 Dec).
  *
  * Rule 3.2a(3): what is played after a match is won is not part of it. The points
  * (`pairingPoints`) cut a card at its closeout, and until this change the league table's
@@ -12,12 +12,12 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  * the same four-ball (36 holes won against 20 points' worth).
  *
  * A pairing's `.holes` may only be handed to the functions that know the rule:
- * `countedHoles`, `matchIsOver`, `resolveMatch`, `pairingPoints`. Anything else
+ * `pairingHolesWon`, `pairingPoints`, `matchIsOver`, `resolveMatch`, `countedHoles`. Anything else
  * (a loop, a filter, an index) reads the whole card, and is refused. The files
  * swept are those that handle league pairings, found by what they mention.
  */
 
-const ALLOWED = /\b(?:countedHoles|matchIsOver|resolveMatch|pairingPoints)\(\s*(?:p|pairing|pr)\.holes\b/g;
+const ALLOWED = /\b(?:pairingHolesWon|pairingPoints|matchIsOver|resolveMatch|countedHoles)\(\s*(?:p|pairing|pr)\.holes\b/g;
 const RAW = /\b(?:p|pairing|pr)\.holes\b/g;
 
 /** The raw reads in some source: every `p.holes` that is not an argument of a rule function. */
@@ -41,7 +41,8 @@ describe("a league pairing's holes are read only through the closeout rule", () 
     expect(rawPairingHoleReads("for (const h of p.holes) {}")).toEqual(["p.holes"]);
     expect(rawPairingHoleReads("pairing.holes.filter((h) => h === 'A')")).toEqual(["pairing.holes"]);
     expect(rawPairingHoleReads("countedHoles(p.holes)")).toEqual([]);
-    expect(rawPairingHoleReads("const [a, b] = pairingPoints(p.holes, system, bonus);")).toEqual([]);
+    expect(rawPairingHoleReads("pairingHolesWon(p.holes).a")).toEqual([]);
+    expect(rawPairingHoleReads("const [a, b] = pairingPoints(p.holes, system, closed, bonus);")).toEqual([]);
     expect(rawPairingHoleReads("matchIsOver(p.holes) && resolveMatch(p.holes)")).toEqual([]);
   });
 

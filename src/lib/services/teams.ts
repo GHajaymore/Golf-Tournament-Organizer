@@ -744,14 +744,16 @@ export async function teamMatchBoard(
   holes = 18,
   weightsOverride?: number[] | null,
 ): Promise<TeamMatchRow[]> {
-  const [teams, matches, event] = await Promise.all([
+  const [teams, matches, event, stage] = await Promise.all([
     teamsForStage(eventId, stageId, format, allowanceOverride, holes, weightsOverride),
     prisma.match.findMany({
       where: { eventId, stageId, NOT: { teamAId: "" } },
       select: { teamAId: true, teamBId: true, holes: true, scoreStatus: true },
     }),
     prisma.event.findUnique({ where: { id: eventId }, select: { leaguePoints: true } }),
+    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { closedAt: true } }),
   ]);
+  const roundClosed = stage?.closedAt != null;
 
   const pairings = matches.map((m) => {
     let holeResults: HoleResult[] = [];
@@ -763,7 +765,7 @@ export async function teamMatchBoard(
       // take the whole board down over one row.
       holeResults = [];
     }
-    return { teamAId: m.teamAId, teamBId: m.teamBId, holes: holeResults };
+    return { teamAId: m.teamAId, teamBId: m.teamBId, holes: holeResults, roundClosed };
   });
 
   const system = isLeaguePointsSystem(event?.leaguePoints) ? event.leaguePoints : "match";

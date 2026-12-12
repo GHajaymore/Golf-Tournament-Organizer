@@ -14,6 +14,7 @@ import { hasLeftTheField } from "../domain/left-the-field";
 import {
   meetingPoints,
   meetingsIn,
+  pairingHolesWon,
   type LeaguePointsSystem,
   type PairingResult,
 } from "../domain/league-meeting";
@@ -102,6 +103,8 @@ export interface LeagueMeeting {
    */
   expectedPairings: number;
   short: boolean;
+  /** The organizer has closed the week, which settles a Nassau whose players walked in (`pairingPoints`). */
+  roundClosed: boolean;
   /**
    * Every pairing has a decided result, read with `matchIsOver` so an
    * unplayed card is not a finished one. A play-off meeting only sends a club
@@ -332,13 +335,14 @@ export async function leagueMeetings(
     nameOfClub.set(p.clubB, p.clubBName);
   }
 
+  const roundClosed = stage.closedAt != null;
   return meetingsIn(pairings).map(([clubAId, clubBId]) => {
     const own = pairings.filter(
       (p) =>
         (p.clubA === clubAId && p.clubB === clubBId) ||
         (p.clubA === clubBId && p.clubB === clubAId),
     );
-    const scored = meetingPoints(own, system, matchBonus);
+    const scored = meetingPoints(own, system, roundClosed, matchBonus);
     const by = new Map(scored.map((s) => [s.teamId, s.points]));
     const expectedPairings = event.leaguePairs;
     return {
@@ -355,6 +359,7 @@ export async function leagueMeetings(
       // something deliberate, and refusing it would be the app arguing with a
       // club about its own league.
       short: expectedPairings > 0 && own.length < expectedPairings,
+      roundClosed,
       complete: own.length > 0 && own.every((p) => matchIsOver(p.holes)),
     };
   });
@@ -635,18 +640,17 @@ export async function leagueTable(
       }
 
       /**
-       * HOLES WON AND LOST, for the committee's countbacks — counted from
-       * the same per-hole results the points come from, so the two can
-       * never disagree about what happened on a hole.
+       * HOLES WON AND LOST, for the committee's countbacks — the same count
+       * the points are made of (`pairingHolesWon`, up to the closeout), so
+       * the two can never disagree about what happened on a hole.
        */
       for (const p of m.pairings) {
-        const aIsHome = p.clubA === m.clubAId;
-        for (const h of p.holes) {
-          if (h === null || h === "H") continue;
-          const homeWon = (h === "A") === aIsHome;
-          add(homeWon ? holesWon : holesLost, m.clubAId, 1);
-          add(homeWon ? holesLost : holesWon, m.clubBId, 1);
-        }
+        const won = pairingHolesWon(p.holes);
+        const [home, away] = p.clubA === m.clubAId ? [won.a, won.b] : [won.b, won.a];
+        add(holesWon, m.clubAId, home);
+        add(holesLost, m.clubAId, away);
+        add(holesWon, m.clubBId, away);
+        add(holesLost, m.clubBId, home);
       }
 
       // Won outright, and only once it is over.
