@@ -3,7 +3,7 @@ import { prisma } from "../db";
 import { parseTeeSheet } from "../domain/tee-sheet";
 import { publishedFoursomes, partnersOf } from "../domain/group-entry";
 import { cardRevision, NO_CARD_REVISION } from "../domain/pending-card";
-import { answersOf, keptCard } from "../domain/phone-card";
+import { answersOf, keptCard, type KeptHole } from "../domain/phone-card";
 import { storedPickUpMarks } from "../domain/pick-up-mark";
 import { isCardLocked } from "../domain/card-approval";
 
@@ -11,7 +11,8 @@ import { isCardLocked } from "../domain/card-approval";
 export interface PartnerCard {
   id: string;
   name: string;
-  strokes: (number | null)[];
+  /** Each hole's figure with what was said of it, as the phone holds it. */
+  strokes: KeptHole[];
   /** The stored card's revision, so a stale write comes back as a conflict. */
   revision: string;
   status: string;

@@ -268,6 +268,8 @@ describe("the answer a screen is given when both changed one hole, and a Modifie
     }
   };
   const six = on(BLANK, { 5: 6 });
+  // The money tests above close the round, and a closed round takes nothing from a round code.
+  beforeAll(() => prisma.stage.update({ where: { id: stableford }, data: { closedAt: null } }));
 
   it("names the marks of the card the club holds, so the screen shows the X and not a 6", async () => {
     await given("ann", six, on(NONE, { 5: true }));
@@ -279,7 +281,7 @@ describe("the answer a screen is given when both changed one hole, and a Modifie
     expect(many[0].pickUps).toEqual(on(NONE, { 5: true }));
     asPlayer("ann");
     const byCode = await savePlayCard(on(BLANK, { 5: 7 }), { read: BLANK, pickUps: on(NONE, { 5: false }), readPickUps: NONE });
-    expect([byCode.ok, byCode.pickUps?.[4]]).toEqual([false, true]);
+    expect([byCode.ok, byCode.pickUps?.[4]], byCode.error).toEqual([false, true]);
   });
 
   it("the console puts a wrong X right, and marks a hole that was typed as a number", async () => {

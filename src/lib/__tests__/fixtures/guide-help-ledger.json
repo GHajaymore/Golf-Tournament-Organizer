@@ -121,7 +121,7 @@
 {"k":"guide:rounds:steps:a two-ball round scored on gross (four-ball, best","t":"a two-ball round scored on gross (four-ball, best ball, shamble) can be written down as one card for the side ","w":46},
 {"k":"guide:rounds:table:stroke play total strokes gross, net or both.","t":"stroke play | total strokes | gross, net or both.","w":8},
 {"k":"guide:rounds:table:stableford points per hole always off handicap.","t":"stableford | points per hole | always off handicap.","w":7},
-{"k":"guide:rounds:table:modified stableford points, can go below zero bigger","t":"modified stableford | points, can go below zero | bigger rewards for birdies and eagles.","w":13},
+{"k":"guide:rounds:table:modified stableford points, can go below zero bigger","t":"modified stableford | points, can go below zero | bigger rewards for birdies and eagles.","w":34},
 {"k":"guide:rounds:table:match play holes won needs an opponent: round","t":"match play | holes won | needs an opponent: round robin, single match or bracket.","w":13},
 {"k":"guide:rounds:table:nassau front, back and overall, three games in","t":"nassau | front, back and overall, three games in one | needs a head-to-head round.","w":13},
 {"k":"guide:rounds:table:skins each hole a prize; ties carry no","t":"skins | each hole a prize; ties carry | no finishing position.","w":10},
@@ -711,7 +711,7 @@
 {"k":"help:money","t":"What do I owe, or what have I won?","w":9},
 {"k":"help:money:open money, when your tournament uses","t":"open money, when your tournament uses it.","w":7},
 {"k":"help:money:it shows your share of costs","t":"it shows your share of costs and any winnings.","w":9},
-{"k":"help:money:skins: lowest score of those who","t":"skins: lowest score of those who finish the hole. a pick-up never wins or halves one.","w":16},
+{"k":"help:money:skins: lowest score of those who","t":"skins: lowest score of those who finish the hole. a pick-up never wins or halves one.","w":21},
 {"k":"help:money:tourneyhq records money. it never moves","t":"tourneyhq records money. it never moves it.","w":7},
 {"k":"help:messages","t":"How do I hear from my club?","w":7},
 {"k":"help:messages:tap the chat icon at the","t":"tap the chat icon at the top.","w":7},
@@ -1208,5 +1208,11 @@
 {"k":"help:sent:did the committee correct a hole?","t":"did the committee correct a hole? your card shows the new score and names the hole.","w":16},
 {"k":"help:sent:both changed one hole? the club's","t":"both changed one hole? the club's stands until you tap use theirs or keep mine.","w":15},
 {"k":"help:sent:keeping a partner's card? theirs stands.","t":"keeping a partner's card? theirs stands. press your score again if it is right.","w":14},
-{"k":"help:sent:corrected as you press certify my","t":"corrected as you press certify my card? check the hole, then press it again.","w":14}
+{"k":"help:sent:corrected as you press certify my","t":"corrected as you press certify my card? check the hole, then press it again.","w":14},
+{"k":"guide:day:steps:on a stableford round a hole is picked","t":"on a stableford round a hole is picked up only when somebody says so: picked up on a phone or on hole by hole,","w":117},
+{"k":"help:card:in stableford, did not finish the","t":"in stableford, did not finish the hole? tap picked up.","w":10},
+{"k":"help:card:finished it? press your score, however","t":"finished it? press your score, however high. it counts as a score.","w":12},
+{"k":"help:card:modified stableford: a pick-up scores −3,","t":"modified stableford: a pick-up scores −3, like a double bogey.","w":10},
+{"k":"help:card:a hole left blank scores the","t":"a hole left blank scores the same once the round closes.","w":11},
+{"k":"help:card:four-ball, and you picked up? tap","t":"four-ball, and you picked up? tap picked up. your partner's score counts.","w":12}
 ]

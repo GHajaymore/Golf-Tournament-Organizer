@@ -616,7 +616,7 @@ describe("whether a card may be sent now", () => {
     const card = readSource("src", "components", "PlayerCard.tsx");
     const at = card.indexOf("await card.landed();");
     expect(at, "signing does not wait for a save that is out").toBeGreaterThan(0);
-    expect(card.indexOf("const res = await saveScorecard(stageId, playerId, sent, revision.current);", at), "the wait is not before the save it protects").toBeGreaterThan(at);
+    expect(card.indexOf("const res = await saveMine(sent);", at), "the wait is not before the save it protects").toBeGreaterThan(at);
   });
 });
 
