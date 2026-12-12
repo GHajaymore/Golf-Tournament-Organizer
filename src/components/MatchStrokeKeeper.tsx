@@ -1,11 +1,13 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { usePendingCard } from "./usePendingCard";
+import { CardConflict } from "./CardConflict";
 import { HoleByHoleCard } from "./HoleByHoleCard";
 import { matchStandingText, resolveMatch } from "@/lib/domain/match";
 import { matchSideLabels } from "@/lib/domain/match-sides";
-import { fitCard, matchCardSender, type MatchCardSave, type QueuedMatchCard } from "@/lib/domain/match-card-base";
+import { adoptStored, type CardCell } from "@/lib/domain/card-write";
+import { fitCard, matchCardOver, matchCardQuestion, matchCardSender, type MatchCardSave, type QueuedMatchCard } from "@/lib/domain/match-card-base";
 import type { KeptMatch, MatchStrokeCard } from "@/lib/services/match-card";
 
 /**
@@ -48,10 +50,15 @@ export function MatchStrokeKeeper(props: {
   const [drawn] = useState(() => Array.from({ length: holeCount }, (_, i) => props.card.strokes[i] ?? null));
   // THE SCREEN AND ITS BASE ARE ONE STATE, so they can never be read at different moments. `base` is the card as the
   // server last said it held it: moved on by each accepted save, and the screen takes that card in with it.
-  const [screen, setScreen] = useState<{ cells: (number | null)[]; base: (number | null)[] }>(() => ({
+  const [screen, setScreen] = useState<{ cells: (number | null)[]; base: CardCell[] }>(() => ({
     cells: drawn,
     base: drawn,
   }));
+  /** The screen as of this instant, for a refusal that comes back between a press and its render. */
+  const now = useRef(screen);
+  now.current = screen;
+  /** The card the club holds, where somebody else scored a hole this phone also scored: the person is asked. */
+  const [theirs, setTheirs] = useState<CardCell[] | null>(null);
   // One sender for the life of the card: it remembers what the server last answered and which holes are its own.
   const [sender] = useState(() => matchCardSender(drawn, holeCount));
   const card = screen.cells;
@@ -70,7 +77,15 @@ export function MatchStrokeKeeper(props: {
       const res = await sender({ save: props.save, matchId: props.match.id, value });
       // The server says WHY it refused, and that sentence is shown — at the hole
       // and on the card's line (`usePendingCard().refusal`), not a generic one.
+      if (!res.ok && res.theirs) {
+        const { cells, base } = now.current;
+        if (matchCardQuestion({ shown: cells, base, theirs: res.theirs })) setTheirs(res.theirs);
+        // Typed to agree while it was out: there is nothing to ask, and the rest goes on from the card as it stands.
+        else goOn(matchCardOver(adoptStored<CardCell>(cells, base, res.theirs), res.theirs));
+        return "held";
+      }
       if (!res.ok) throw new Error(res.error);
+      setTheirs(null);
       // The screen takes in the card the server returned (another phone's hole appears here too) and the base moves on.
       setScreen((s) => ({ cells: res.adopt(s.cells), base: res.serverHolds ?? s.base }));
       // READ BACK: the card as its row now holds it. Another phone's holes it brought back do not make it unsent.
@@ -89,6 +104,14 @@ export function MatchStrokeKeeper(props: {
     clearRecovered();
     push({ strokes: back, read: fitCard(kept.read ?? drawn, holeCount) });
   }, [recovered, clearRecovered, push, holeCount, drawn]);
+
+  /** The card to go on with, and what it has read: on the screen and in the queue in one breath. */
+  function goOn(next: QueuedMatchCard) {
+    setTheirs(null);
+    setScreen({ cells: next.strokes, base: next.read });
+    push(next);
+  }
+  const question = theirs && matchCardQuestion({ shown: card, base: screen.base, theirs });
 
   const [sideA, sideB] = matchSideLabels(props.match);
   const padded = Array.from({ length: holeCount }, (_, i) => props.match.holes[i] ?? null);
@@ -110,6 +133,19 @@ export function MatchStrokeKeeper(props: {
           hole from both cards{props.card.sideBall ? "" : ", shots included"}.
         </p>
       </div>
+
+      {question && (
+        <div style={{ marginBottom: 14 }}>
+          <CardConflict
+            mine={question.mine}
+            theirs={question.theirs}
+            pars={props.pars}
+            firstHole={props.firstHole}
+            onKeepMine={() => goOn(question.keep)}
+            onTakeTheirs={() => goOn(question.take)}
+          />
+        </div>
+      )}
 
       <div className="card elev-sm" style={{ gap: 10 }}>
         <div style={{ display: "flex", gap: 14, fontSize: 15, flexWrap: "wrap" }}>
@@ -146,6 +182,7 @@ export function MatchStrokeKeeper(props: {
             // Same snapshot as the queued read below: the cells are built on `screen`, so the base is `screen.base`,
             // never the newest (`s.base`), which a save's answer may have moved on since this render.
             setScreen({ cells: nextCard, base: screen.base });
+            now.current = { cells: nextCard, base: screen.base };
             queue.push({ strokes: nextCard, read: screen.base });
           }}
           meId="me"

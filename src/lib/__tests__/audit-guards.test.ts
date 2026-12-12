@@ -65,12 +65,15 @@ function cardWriter(): { name: string; body: string } {
  * The one function that writes a net match's side card (6 Dec 2026). `saveMatchScorecard` and `savePlayMatchCard`
  * both write through it, so the guarantee — a stored card freezes its round — is held where the write is.
  */
-function sideCardWriter(): { name: string; body: string } {
-  const src = stripComments(readSource("src", "lib", "services", "match-side-card.ts"));
-  const found = exportedFunctions(src).find((f) => f.name === "writeMatchSideCard");
-  if (!found) throw new Error("writeMatchSideCard not found — these guards would pass vacuously");
+function sideCardWriter(file = "match-side-card.ts", name = "writeMatchSideCard"): { name: string; body: string } {
+  const src = stripComments(readSource("src", "lib", "services", file));
+  const found = exportedFunctions(src).find((f) => f.name === name);
+  if (!found) throw new Error(`${name} not found — these guards would pass vacuously`);
   return found;
 }
+
+/** The one function that writes a side's card in a team round (12 Dec 2026), for the console, the player and the round code. */
+const teamCardWriter = () => sideCardWriter("team-card-write.ts", "writeTeamCard");
 
 describe("every server action is guarded", () => {
   // Auth actions are reachable before sign-in by definition; play actions have
@@ -918,7 +921,7 @@ describe("a round code obeys the tournament's score-entry setting", () => {
   // a result's status, a statement about it like a signature.
   const writers = actions("play.ts").filter(
     (a) =>
-      /prisma\.match\.update(Many)?\(|writeScorecard\(|certifyCard\(|matchScorecard\.upsert\(|teamScorecard\.upsert\(|scorecard\.updateMany\(/.test(
+      /prisma\.match\.update(Many)?\(|writeScorecard\(|certifyCard\(|writeMatchSideCard\(|writeTeamCard\(|matchScorecard\.upsert\(|teamScorecard\.upsert\(|scorecard\.updateMany\(/.test(
         a.body,
       ),
   );
@@ -1664,7 +1667,7 @@ describe("a round freezes the handicaps it is scored against", () => {
    * So the doors are enumerated from the SOURCE rather than by hand. A fifth
    * way to store a card fails this test the day it is written.
    */
-  const bodies = [...actions("tournament.ts"), cardWriter(), sideCardWriter()];
+  const bodies = [...actions("tournament.ts"), cardWriter(), sideCardWriter(), teamCardWriter()];
   const stores = bodies.filter((a) => /(scorecard|matchScorecard|teamScorecard)\.upsert\(/.test(a.body));
 
   it("finds the actions that store cards", () => {
@@ -1678,9 +1681,10 @@ describe("a round freezes the handicaps it is scored against", () => {
       "importScores",
       // A team round's file (2026-10-10).
       "importTeamScores",
-      "saveTeamScorecard",
       "writeMatchSideCard",
       "writeScorecard",
+      // The console, the signed-in player and the round code all save a side's card through it (12 Dec 2026).
+      "writeTeamCard",
     ]);
   });
 

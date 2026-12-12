@@ -49,7 +49,7 @@ export function keptCard(
 }
 
 /** The number on a hole, whatever was said of it: what is added up and what is sent as `strokes`. */
-export const figureOf = (hole: KeptHole | undefined): number | null => read(hole).figure;
+export const figureOf = (hole: KeptHole | "P" | undefined): number | null => read(hole).figure;
 export const figuresOf = (card: readonly (KeptHole | undefined)[]): (number | null)[] => Array.from(card, figureOf);
 
 /** What was said of each hole, sent beside the figures: true picked up, false holed out, null nothing said. */

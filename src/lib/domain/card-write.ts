@@ -28,6 +28,9 @@ import { figureOf, holeWords, sameAnswer, type KeptHole } from "@/lib/domain/pho
  */
 export type CardCell = number | "P" | null;
 
+/** A hole as any card screen holds it: a stroke card's `KeptHole`, or a match or side card's cell. Compared with `sameAnswer`. */
+export type CardHole = CardCell | KeptHole;
+
 export type HoleConflict = { index: number; read: CardCell; theirs: CardCell; mine: CardCell };
 
 /** `C` is what the caller's cells can be: plain strokes, or strokes and "P" (a hole said to be picked up, `cardCells`). */
@@ -78,7 +81,7 @@ export function cardConflictWords(conflicts: readonly HoleConflict[], firstHole 
  * Compared on what is SAID of the hole (`sameAnswer`): a 7 holed and a pick-up at 7 differ. Where the server only
  * repeats the figure with nothing said of it, what this screen says of the hole stands.
  */
-export function adoptStored<C extends KeptHole>(
+export function adoptStored<C extends CardHole>(
   current: readonly C[],
   sent: readonly C[],
   stored: readonly C[],
@@ -90,6 +93,28 @@ export function adoptStored<C extends KeptHole>(
     if (!sameAnswer(here, sent[i])) return here;
     return typeof there === "number" && there === figureOf(here) ? here : there;
   });
+}
+
+/**
+ * TWO PEOPLE PUT DIFFERENT SCORES ON ONE HOLE: the two cards put in front of the person (`CardConflict`), 12 Dec 2026.
+ *
+ * They differ ONLY on the holes both changed. A hole only the club changed takes the club's on both, and a hole only this
+ * screen changed keeps its score on both, so neither answer loses a score nobody disputes: "Keep mine" used to send the
+ * whole screen, blank where a phone had since saved a hole, and "Use theirs" used to drop every hole typed here.
+ *
+ * Whichever is chosen, the screen has now read `stored`. Null: no hole was changed by both, so there is nothing to ask.
+ */
+export function twoAnswers<C extends CardHole>(input: {
+  shown: readonly C[];
+  /** The card this screen had read. */
+  base: readonly C[];
+  stored: readonly C[];
+}): { mine: (C | null)[]; theirs: (C | null)[] } | null {
+  const { shown, base, stored } = input;
+  const adopted = adoptStored<C>(shown, base, stored);
+  const both = adopted.map((mine, i) => !sameAnswer(mine, stored[i]) && !sameAnswer(stored[i], base[i]));
+  if (!both.some(Boolean)) return null;
+  return { mine: adopted, theirs: adopted.map((mine, i) => (both[i] ? (stored[i] ?? null) : mine)) };
 }
 
 export type TakenIn = {

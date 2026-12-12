@@ -1,5 +1,5 @@
-import { adoptStored } from "@/lib/domain/card-write";
-import { sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
+import { adoptStored, twoAnswers, type CardCell, type CardHole } from "@/lib/domain/card-write";
+import { sameAnswer } from "@/lib/domain/phone-card";
 
 /**
  * THE SCREEN AND THE `read` ARE ONE THING (F1 part 2, 7 Dec 2026).
@@ -21,19 +21,19 @@ export type MatchCardCells = (number | null)[];
 export type MatchCardSave = (
   matchId: string,
   strokes: MatchCardCells,
-  read: MatchCardCells,
-) => Promise<{ ok: boolean; error?: string; card?: MatchCardCells }>;
+  read: CardCell[],
+) => Promise<{ ok: boolean; error?: string; card?: MatchCardCells; theirs?: CardCell[] }>;
 
 export type MatchCardSent =
   | {
       ok: true;
-      base: MatchCardCells;
+      base: CardCell[];
       serverHolds: MatchCardCells | null;
       /** The stored card differs from the sent one only on holes this phone did not change: the save LANDED. */
       theirsWins: boolean;
       adopt: (current: readonly (number | null)[]) => MatchCardCells;
     }
-  | { ok: false; error: string };
+  | { ok: false; error: string; /** The card as it stands, where it changed since it was read (`matchCardQuestion`). */ theirs?: CardCell[] };
 
 /**
  * A QUEUED CARD TRAVELS WITH THE READ IT WAS BUILT ON (7 Dec 2026, QA ruling).
@@ -42,7 +42,35 @@ export type MatchCardSent =
  * moment. They are sent as a pair, never the strokes with a newer read, because a hole the person did not touch
  * reads as "unchanged" only against the read they started from.
  */
-export type QueuedMatchCard = { strokes: MatchCardCells; read: MatchCardCells };
+export type QueuedMatchCard = { strokes: MatchCardCells; read: CardCell[] };
+
+/**
+ * TWO SCORES FOR ONE HOLE OF A MATCH CARD (12 Dec 2026): what each answer puts on the screen, and what it has then read.
+ *
+ * A refused card used to say so and stop: the read never moved on, so every later save was refused too, and a reload sent
+ * the same card to the same refusal. Now the person is asked, as on the player's own card (`CardConflict`). Null: nothing
+ * both changed is left to ask about.
+ *
+ * This card shows no pick-ups. A hole the desk marked picked up, with a score typed here, is asked about in those words;
+ * any other picked-up hole is read as blank, which is what this screen shows, so no answer ever takes a pick-up away unasked.
+ */
+export function matchCardQuestion(input: { shown: MatchCardCells; base: CardCell[]; theirs: CardCell[] }): {
+  mine: CardCell[];
+  theirs: CardCell[];
+  keep: QueuedMatchCard;
+  take: QueuedMatchCard;
+} | null {
+  const { shown, base, theirs } = input;
+  const answers = twoAnswers<CardCell>({ shown, base, stored: theirs });
+  if (!answers) return null;
+  return { ...answers, keep: matchCardOver(answers.mine, theirs), take: matchCardOver(answers.theirs, theirs) };
+}
+
+/** These holes as this screen draws them, having read `theirs`: what goes to the queue next. */
+export function matchCardOver(cells: readonly CardCell[], theirs: readonly CardCell[]): QueuedMatchCard {
+  const strokes = cells.map((c) => (c === "P" ? null : c));
+  return { strokes, read: strokes.map((c, i) => (theirs[i] === "P" && c === null ? null : (theirs[i] ?? null))) };
+}
 
 /**
  * A SAVE THAT LANDED WITH ANOTHER PHONE'S HOLES. Every hole where the stored card differs from what was sent is
@@ -50,9 +78,9 @@ export type QueuedMatchCard = { strokes: MatchCardCells; read: MatchCardCells };
  * is done. A difference on a hole this phone DID change is a real refusal.
  */
 export function differsOnlyWhereUntouched(
-  sent: readonly KeptHole[],
-  read: readonly KeptHole[],
-  stored: readonly KeptHole[],
+  sent: readonly CardHole[],
+  read: readonly CardHole[],
+  stored: readonly CardHole[],
 ): boolean {
   const n = Math.max(sent.length, read.length, stored.length);
   for (let i = 0; i < n; i += 1) {
@@ -62,7 +90,7 @@ export function differsOnlyWhereUntouched(
 }
 
 /** The card as the server held it, fitted to the round. */
-export function fitCard(card: readonly (number | null)[] | undefined, holes: number): MatchCardCells {
+export function fitCard<C extends CardCell = number | null>(card: readonly C[] | undefined, holes: number): (C | null)[] {
   return Array.from({ length: holes }, (_, i) => card?.[i] ?? null);
 }
 
@@ -89,11 +117,11 @@ export type OwnWrites = (number | null | undefined)[];
  */
 export function readAfterOwnSaves(input: {
   /** The read the queued card was built on. */
-  read: readonly (number | null)[];
+  read: readonly CardCell[];
   /** The card the server last answered with (as drawn, before any save). */
-  heard: readonly (number | null)[];
+  heard: readonly CardCell[];
   own: OwnWrites;
-}): MatchCardCells {
+}): CardCell[] {
   const { read, heard, own } = input;
   return read.map((r, i) => {
     const mine = own[i];
@@ -106,7 +134,7 @@ export function readAfterOwnSaves(input: {
 export function ownWritesAfter(input: {
   own: OwnWrites;
   sent: readonly (number | null)[];
-  read: readonly (number | null)[];
+  read: readonly CardCell[];
   stored: readonly (number | null)[];
 }): OwnWrites {
   const { own, sent, read, stored } = input;
@@ -122,16 +150,18 @@ export function ownWritesAfter(input: {
  * (`readAfterOwnSaves`). Pure apart from that memory, so the whole send can be driven in a unit test.
  */
 export function matchCardSender(drawn: readonly (number | null)[], holes: number) {
-  let heard = fitCard(drawn, holes);
+  let heard: CardCell[] = fitCard(drawn, holes);
   let own: OwnWrites = new Array<number | null | undefined>(holes).fill(undefined);
   return async function send(input: { save: MatchCardSave; matchId: string; value: QueuedMatchCard }): Promise<MatchCardSent> {
     const sent = fitCard(input.value.strokes, holes);
-    const read = readAfterOwnSaves({ read: fitCard(input.value.read, holes), heard, own });
+    const read = readAfterOwnSaves({ read: fitCard<CardCell>(input.value.read, holes), heard, own });
     const res = await sendAgainstBase({ save: input.save, matchId: input.matchId, sent, base: read, holes });
     if (res.ok && res.serverHolds) {
       own = ownWritesAfter({ own, sent, read, stored: res.serverHolds });
       heard = res.serverHolds;
     }
+    // Changed by somebody else since: what this phone wrote there is no longer what the card holds, so no read is lifted to it.
+    if (!res.ok && res.theirs) heard = fitCard<CardCell>(res.theirs, holes);
     return res;
   };
 }
@@ -141,12 +171,12 @@ export async function sendAgainstBase(input: {
   save: MatchCardSave;
   matchId: string;
   sent: MatchCardCells;
-  base: MatchCardCells;
+  base: CardCell[];
   holes: number;
 }): Promise<MatchCardSent> {
   const { save, matchId, sent, base, holes } = input;
   const res = await save(matchId, sent, base);
-  if (!res.ok) return { ok: false, error: res.error ?? "Couldn't save that card." };
+  if (!res.ok) return { ok: false, error: res.error ?? "Couldn't save that card.", ...(res.theirs ? { theirs: fitCard<CardCell>(res.theirs, holes) } : {}) };
   if (!res.card) return { ok: true, base, serverHolds: null, theirsWins: false, adopt: (current) => fitCard(current, holes) };
   const stored = fitCard(res.card, holes);
   return {

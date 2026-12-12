@@ -533,7 +533,7 @@ describe("team screens", () => {
     // The note comes from the rule rather than a literal, so a test cannot
     // pass while the screen says something the rule does not.
     const own = render(
-      <TeamEntryClient round="Four-Ball" note={teamEntryNote("Four-Ball")} holes={18}
+      <TeamEntryClient stageId="r1" round="Four-Ball" note={teamEntryNote("Four-Ball")} holes={18}
         pars={Array(18).fill(4)} strokeIndex={Array.from({ length: 18 }, (_, i) => i + 1)}
         teams={[{ teamId: "t1", teamName: "Side A", matchId: "m1", opponentName: "Side B",
           playingHandicap: 14, grossTotal: 0, netTotal: 0, played: 0,
@@ -543,7 +543,7 @@ describe("team screens", () => {
     expect(own).toContain("Ann");
 
     const shared = render(
-      <TeamEntryClient round="Scramble" note={teamEntryNote("Scramble")} holes={18}
+      <TeamEntryClient stageId="r1" round="Scramble" note={teamEntryNote("Scramble")} holes={18}
         pars={Array(18).fill(4)} strokeIndex={Array.from({ length: 18 }, (_, i) => i + 1)}
         teams={[{ teamId: "t1", teamName: "Side A", matchId: "", playingHandicap: 7,
           grossTotal: 0, netTotal: 0, played: 0,
@@ -558,7 +558,7 @@ describe("team screens", () => {
     // on the match and no strokes, so the side's row had nothing to total.
     const side = (matchLine?: string) =>
       render(
-        <TeamEntryClient round="Four-Ball" note={teamEntryNote("Four-Ball")} holes={9}
+        <TeamEntryClient stageId="r1" round="Four-Ball" note={teamEntryNote("Four-Ball")} holes={9}
           pars={Array(9).fill(4)} strokeIndex={Array.from({ length: 9 }, (_, i) => i + 1)}
           teams={[{ teamId: "t1", teamName: "Side A", matchId: "m1", opponentName: "Side B",
             playingHandicap: 14, grossTotal: 0, netTotal: 0, played: 0, matchLine,
@@ -597,7 +597,7 @@ describe("team screens", () => {
     expect(shots[0], "the fixture has to have a double for this to prove anything").toBe(2);
 
     const html = render(
-      <TeamEntryClient round="Four-Ball" note={teamEntryNote("Four-Ball")} holes={18}
+      <TeamEntryClient stageId="r1" round="Four-Ball" note={teamEntryNote("Four-Ball")} holes={18}
         pars={Array(18).fill(4)} strokeIndex={si}
         teams={[{ teamId: "t1", teamName: "Side A", matchId: "m1", opponentName: "Side B",
           playingHandicap: 18, grossTotal: 0, netTotal: 0, played: 0,
@@ -617,7 +617,7 @@ describe("team screens", () => {
     // A level round has no shots to show, and an empty row headed "Shots"
     // would be the card implying somebody was getting one.
     const html = render(
-      <TeamEntryClient round="Four-Ball" note={teamEntryNote("Four-Ball")} holes={18}
+      <TeamEntryClient stageId="r1" round="Four-Ball" note={teamEntryNote("Four-Ball")} holes={18}
         pars={Array(18).fill(4)} strokeIndex={Array.from({ length: 18 }, (_, i) => i + 1)}
         teams={[{ teamId: "t1", teamName: "Side A", matchId: "m1", opponentName: "Side B",
           playingHandicap: 0, grossTotal: 0, netTotal: 0, played: 0,
@@ -639,7 +639,7 @@ describe("team screens", () => {
      * that validates perfectly and is wrong by the side's handicap.
      */
     const html = render(
-      <TeamEntryClient round="Four-Ball" note={teamEntryNote("Four-Ball", "side-only")} holes={18}
+      <TeamEntryClient stageId="r1" round="Four-Ball" note={teamEntryNote("Four-Ball", "side-only")} holes={18}
         pars={Array(18).fill(4)} strokeIndex={Array.from({ length: 18 }, (_, i) => i + 1)}
         teams={[{ teamId: "t1", teamName: "Side A", matchId: "m1", opponentName: "Side B",
           playingHandicap: 14, grossTotal: 0, netTotal: 0, played: 0,
@@ -654,7 +654,7 @@ describe("team screens", () => {
 
   it("renders team entry with no sides drawn", () => {
     const html = render(
-      <TeamEntryClient round="Scramble" note={teamEntryNote("Scramble")} holes={18} pars={[]} strokeIndex={[]} teams={[]} />,
+      <TeamEntryClient stageId="r1" round="Scramble" note={teamEntryNote("Scramble")} holes={18} pars={[]} strokeIndex={[]} teams={[]} />,
     );
     expect(html).toContain("No sides drawn yet");
   });

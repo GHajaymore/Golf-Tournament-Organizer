@@ -770,6 +770,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
 
     const teamEntry = (
         <TeamEntryClient
+          stageId={activeStage.id}
           casual={casualRound}
           // A cup session by the name the club gave it — "Saturday foursomes" —
           // with the format beside it; any other team round by its format.

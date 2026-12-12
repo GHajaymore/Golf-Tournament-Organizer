@@ -23,17 +23,15 @@ import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { cleanHoleResults, cleanStrokes, strokeFault } from "@/lib/domain/score-payload";
 import { matchIsOver } from "@/lib/domain/match";
 import { marginRefusal, marginToHoles } from "@/lib/domain";
-import { writeScorecard, certifyCard, assertRoundOpen, storedCard } from "@/lib/services/scorecard-write";
+import { writeScorecard, certifyCard, assertRoundOpen } from "@/lib/services/scorecard-write";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
-import { writeWhatChanged, cardConflictWords } from "@/lib/domain/card-write";
+import { strokesOfCells, writeTeamCard } from "@/lib/services/team-card-write";
+import type { CardCell } from "@/lib/domain/card-write";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { logAudit } from "@/lib/services/action-shared";
 import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
 import { keptByRefusal } from "@/lib/services/match-kept-by";
 import { deriveMatchFromItsCards, recomputeTeamMatch } from "@/lib/services/match-from-cards";
-import { freezeRoundHandicaps } from "@/lib/services/round-handicap";
-import { cardOfRow, scoreWrite, type ScoreDb } from "@/lib/services/side-in-round";
-import { isReturnedCard } from "@/lib/domain/round-handicap";
 import { oneCardPerSide } from "@/lib/domain/team-entry";
 import { groupNeedsName, type PlayGroup, type PlayTarget } from "@/lib/domain/play-groups";
 
@@ -64,6 +62,8 @@ export interface ClaimResult {
   card?: (number | null)[];
   /** What that row says of each hole beside those strokes: true picked up, false holed out, null not said. */
   pickUps?: (boolean | null)[];
+  /** A match card refused because it changed since it was read: the card as it stands, "P" where the ball was picked up. */
+  theirs?: CardCell[];
   holes?: Array<"A" | "B" | "H" | null>;
   /**
    * On a round kept by ONE SCORER PER GROUP: the epoch this phone now holds
@@ -100,7 +100,7 @@ export interface PlaySaveOptions {
    * (`writeWhatChanged`); a hole the committee or the group's scorer saved
    * since survives, and a hole both changed is refused with the newer value.
    */
-  read?: (number | null)[];
+  read?: CardCell[];
   /**
    * What the scorer SAID of each hole of a player's own stroke card: true picked up, false holed out, null not
    * said (`domain/pick-up-mark.ts`; `savePlayCard` only). `readPickUps` is what `read` carried. Validated by
@@ -605,7 +605,7 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
       settings,
       role: "player",
       expectedRevision: undefined,
-      ...(opts?.read !== undefined ? { readCard: opts.read } : {}),
+      ...(opts?.read !== undefined ? { readCard: opts.read as (number | null)[] } : {}),
       pickUps: opts?.pickUps,
       readPickUps: opts?.readPickUps,
     });
@@ -799,73 +799,27 @@ export async function savePlayMatchCard(matchId: string, strokes: (number | null
         firstHole: stage.nine === "back" ? 10 : 1,
       });
       // Nothing was written: the newer card comes back with the holes in words.
-      if (!wrote.ok) return { ok: false, error: wrote.words, card: wrote.theirs };
+      if (!wrote.ok) return { ok: false, error: wrote.words, card: wrote.theirs, theirs: wrote.theirs };
       stored = wrote.stored;
       await deriveMatchFromItsCards(session.eventId, match, { name: session.playerName, playerId: session.playerId });
     } else {
       // A side playing one ball keeps one card between them; otherwise each
       // partner keeps their own — the committee's shape for this round.
       const playerId = oneCardPerSide(stage.format, stage.scoreInput, stage.scoringBasis) ? "" : ballOf;
-      const key = { stageId_matchId_teamId_playerId: { stageId: match.stageId, matchId: match.id, teamId, playerId } };
-      const createData = (card: (number | null)[]) => ({
+      const wrote = await writeTeamCard({
         eventId: session.eventId,
-        stageId: match.stageId,
+        round: { id: match.stageId, format: stage.format },
         matchId: match.id,
         teamId,
         playerId,
-        strokes: JSON.stringify(card),
-        pickedUp: "[]",
+        strokes: clean,
+        readCard: opts?.read,
+        holes: holeCount,
+        firstHole: stage.nine === "back" ? 10 : 1,
       });
-      // The round and the card's side, as the one wrap of a card write asks them (A062).
-      const round = { id: match.stageId, format: stage.format };
-      if (opts?.read === undefined) {
-        // What the row held, read inside the write's transaction (Best Ball only): the same card sent again starts no side.
-        const before = async (db: ScoreDb) => cardOfRow(await db.teamScorecard.findUnique({ where: key, select: { strokes: true } }));
-        const row = await scoreWrite(session.eventId, round, { teamId, playerIds: playerId ? [playerId] : [], card: clean, before }, async (db) => ({
-          landed: true,
-          result: await db.teamScorecard.upsert({
-            where: key,
-            update: { strokes: JSON.stringify(clean) },
-            create: createData(clean),
-            select: { strokes: true },
-          }),
-        }));
-        stored = storedCard(row.strokes, holeCount);
-      } else {
-        // The same rule as the singles card above: only the holes this phone changed since it read, and
-        // only where the stored hole is still the one it read (`writeWhatChanged`).
-        const read = cleanStrokes(opts.read, holeCount);
-        if (!read) return { ok: false, error: "The card you started from is not a scorecard. Reload the page and try again." };
-        const existing = await prisma.teamScorecard.findUnique({ where: key, select: { id: true, strokes: true } });
-        const base = existing ? storedCard(existing.strokes, holeCount) : new Array<number | null>(holeCount).fill(null);
-        const verdict = writeWhatChanged({ read, sent: clean, stored: base });
-        if (!verdict.ok) return { ok: false, error: cardConflictWords(verdict.conflicts, stage.nine === "back" ? 10 : 1), card: base };
-        // The strokes compared: the swap lands only while the row still holds them.
-        const before = async () => (existing ? base : null);
-        const swapped = await scoreWrite(session.eventId, round, { teamId, playerIds: playerId ? [playerId] : [], card: verdict.card, before }, async (db) => {
-          if (existing) {
-            const won = await db.teamScorecard.updateMany({
-              where: { id: existing.id, strokes: existing.strokes },
-              data: { strokes: JSON.stringify(verdict.card) },
-            });
-            return { landed: won.count > 0, result: won.count > 0 };
-          }
-          // A first card the unique key refuses did not land: skipped rather than caught, so it never
-          // aborts `scoreWrite`'s transaction (Best Ball).
-          const made = await db.teamScorecard.createMany({ data: [createData(verdict.card)], skipDuplicates: true });
-          return { landed: made.count > 0, result: made.count > 0 };
-        });
-        if (!swapped) {
-          const now = await prisma.teamScorecard.findUnique({ where: key, select: { strokes: true } });
-          return {
-            ok: false,
-            error: "This card was changed elsewhere while you were saving. Nothing was overwritten.",
-            card: storedCard(now?.strokes ?? "[]", holeCount),
-          };
-        }
-        stored = verdict.card;
-      }
-      if (isReturnedCard(clean)) await freezeRoundHandicaps(session.eventId, match.stageId);
+      // Nothing was written: the newer card comes back with the holes in words, and where a ball was picked up.
+      if (!wrote.ok) return { ok: false, error: wrote.words, ...(wrote.theirs ? { card: strokesOfCells(wrote.theirs), theirs: wrote.theirs } : {}) };
+      stored = strokesOfCells(wrote.stored);
       await recomputeTeamMatch(session.eventId, match, stage.format, holeCount, { name: session.playerName, playerId: session.playerId });
     }
   } catch (e) {

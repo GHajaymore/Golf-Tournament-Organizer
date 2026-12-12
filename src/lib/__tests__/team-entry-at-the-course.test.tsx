@@ -88,7 +88,7 @@ describe("a side's one card is called by the side's name", () => {
 describe("the side's handicap", () => {
   const render = (teams: TeamEntryRow[]) =>
     renderToStaticMarkup(
-      <TeamEntryClient round="Round 1" teams={teams} pars={new Array(18).fill(4)} strokeIndex={[]} note="" holes={18} />,
+      <TeamEntryClient stageId="r1" round="Round 1" teams={teams} pars={new Array(18).fill(4)} strokeIndex={[]} note="" holes={18} />,
     );
 
   it("is not on a four-ball, where every player plays off their own strokes", () => {

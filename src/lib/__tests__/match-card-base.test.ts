@@ -8,6 +8,7 @@ import {
   sendAgainstBase,
   type MatchCardCells,
   type MatchCardSave,
+  type QueuedMatchCard,
 } from "@/lib/domain/match-card-base";
 import { cardConflictWords, writeWhatChanged } from "@/lib/domain/card-write";
 import { readSource } from "./source";
@@ -34,7 +35,7 @@ const at = (card: MatchCardCells, ...edits: Array<[number, number | null]>): Mat
 };
 /** A server whose row is `row`; it merges like `writeWhatChanged` for new holes only (enough for this pin). */
 function server(row: MatchCardCells) {
-  const reads: MatchCardCells[] = [];
+  const reads: QueuedMatchCard["read"][] = [];
   const sentLog: MatchCardCells[] = [];
   const save: MatchCardSave = async (_m, sent, read) => {
     reads.push(read);
@@ -50,7 +51,7 @@ describe("a stale phone's second save", () => {
   it("CONTROL: with nobody else writing, the screen and the read just follow its own holes", async () => {
     const s = server(blank());
     let screen = at(blank(), [0, 4]);
-    let base = blank();
+    let base: QueuedMatchCard["read"] = blank();
     const first = await sendAgainstBase({ save: s.save, matchId: "m", sent: screen, base, holes: HOLES });
     if (!first.ok) throw new Error("refused");
     base = first.base;
@@ -63,7 +64,7 @@ describe("a stale phone's second save", () => {
     // Phone A already saved holes 1 and 2 (3 and 5); phone B opened the card blank.
     const s = server(at(blank(), [0, 3], [1, 5]));
     let screen = at(blank(), [4, 4]);
-    let base = blank();
+    let base: QueuedMatchCard["read"] = blank();
     const first = await sendAgainstBase({ save: s.save, matchId: "m", sent: screen, base, holes: HOLES });
     if (!first.ok) throw new Error("refused");
     base = first.base;
@@ -143,10 +144,10 @@ describe("path 2: a save that landed with another phone's holes is landed", () =
  * conflict here is the conflict a phone is shown.
  */
 function realServer(row: MatchCardCells) {
-  const reads: MatchCardCells[] = [];
+  const reads: QueuedMatchCard["read"][] = [];
   const save: MatchCardSave = async (_m, sent, read) => {
     reads.push([...read]);
-    const verdict = writeWhatChanged({ read, sent, stored: row });
+    const verdict = writeWhatChanged({ read: read as MatchCardCells, sent, stored: row });
     if (!verdict.ok) return { ok: false, error: cardConflictWords(verdict.conflicts), card: [...row] };
     row = verdict.card;
     return { ok: true, card: [...row] };
@@ -238,7 +239,7 @@ describe("a phone's own correction pressed while its last save was out (CI run 4
 describe("the keeper is wired to it (wiring)", () => {
   const src = readSource("src/components/MatchStrokeKeeper.tsx");
   it("keeps the screen and its base in one state, queues each card WITH its read, and sends that read", () => {
-    expect(src).toMatch(/useState<\{ cells: \(number \| null\)\[\]; base: \(number \| null\)\[\] \}>/);
+    expect(src).toMatch(/useState<\{ cells: \(number \| null\)\[\]; base: CardCell\[\] \}>/);
     expect(src).toMatch(/queue\.push\(\{ strokes: nextCard, read: screen\.base \}\)/);
     // The queued card goes, whole, to the one sender the card keeps for its life (which lifts the read past this
     // phone's own landed saves); the keeper does not build a read of its own beside it.
