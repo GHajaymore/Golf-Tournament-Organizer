@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { matchBetNets, nassauNets } from "../derived-games";
-import { nassauWithEndings, type MatchEnding } from "../nassau";
+import { nassauStillOpen, nassauWithEndings, type MatchEnding } from "../nassau";
 import { marginToHoles } from "../match";
 import type { HoleResult } from "../types";
 
@@ -53,6 +53,8 @@ describe("a concession", () => {
   it("a Final result's nines were played and not reported, so a concession takes none of them", () => {
     const phoned = marginToHoles("A", "2 UP", 18);
     expect(ann(nassauNets(bet(phoned, by("A"), { front: null, back: null })))).toBe(1000);
+    // Closing the round does not end the wait for them.
+    expect(nassauStillOpen(nassauWithEndings(phoned, 1, { front: null, back: null }, by(null, true)), true)).toBe(true);
   });
 });
 
@@ -70,5 +72,8 @@ describe("a nine walked in", () => {
   it("but a match nobody won is not halved by a close: that is for the committee", () => {
     const stopped = nassauWithEndings(card("AAHHHHHHHHH"), 1, null, by(null, true));
     expect(stopped.decided).toBe(1);
+    // Nobody is paid for it, and nobody waits for it either. While the round is open, everybody does.
+    expect(nassauStillOpen(stopped, true)).toBe(false);
+    expect(nassauStillOpen(stopped, false)).toBe(true);
   });
 });

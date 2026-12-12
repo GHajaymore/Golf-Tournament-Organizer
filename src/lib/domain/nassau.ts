@@ -167,6 +167,14 @@ function givenNine(winner: NineResult): MatchResolution {
   return { played: 0, remaining: 0, lead, holesWonA: 0, holesWonB: 0, complete: true, winner, resultText: winner === "H" ? "AS" : "" };
 }
 
+/**
+ * WHAT A NASSAU PAYS CAN STILL CHANGE. While the round is open, until every leg is decided. Once it is closed no more
+ * holes are coming, so only a nine that was played and never reported still waits; a leg with no result pays nobody.
+ */
+export function nassauStillOpen(outcome: NassauOutcome, roundClosed: boolean): boolean {
+  return roundClosed ? outcome.segments.some((s) => s.source === "waiting") : outcome.decided < outcome.segments.length;
+}
+
 /** The nines a Final result is still waiting on, for the words and the "Add the nines" job. */
 export function ninesWaiting(outcome: NassauOutcome): { front: boolean; back: boolean } {
   const waits = (key: "front" | "back") => outcome.segments.some((s) => s.key === key && s.source === "waiting");

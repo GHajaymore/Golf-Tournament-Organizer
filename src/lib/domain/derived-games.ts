@@ -18,7 +18,7 @@
  */
 
 import { potCents, splitExactly } from "./money";
-import { nassauWithEndings, type MatchEnding } from "./nassau";
+import { nassauStillOpen, nassauWithEndings, type MatchEnding } from "./nassau";
 import { matchIsOver, resolveMatch } from "./match";
 import type { HoleResult } from "./types";
 import type { ResultOnly } from "./result-only";
@@ -301,12 +301,12 @@ export function nassauNets(bet: NassauBet): Net[] {
 }
 
 /** Every Nassau in a round, as one ledger. */
-/** A nine, or the eighteen, of a staked bet has no result yet, so what the bet pays can still change. */
-export function nassauWaits(bets: NassauBet[]): boolean {
+/** A staked Nassau in the round can still pay something else (`nassauStillOpen`). */
+export function nassauWaits(bets: NassauBet[], roundClosed: boolean): boolean {
   return bets.some(
     (bet) =>
       bet.stakeCents > 0 &&
-      nassauWithEndings(bet.holes, bet.startHole, bet.resultOnly ?? null, bet.ending).segments.some((s) => !s.result?.complete),
+      nassauStillOpen(nassauWithEndings(bet.holes, bet.startHole, bet.resultOnly ?? null, bet.ending), roundClosed),
   );
 }
 

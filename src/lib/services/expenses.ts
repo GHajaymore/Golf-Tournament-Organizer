@@ -204,6 +204,11 @@ export interface MoneyView {
    */
   waitingContests: string[];
   /**
+   * A pot or a bet with money in it can still change, a group's own included. With `waitingContests`, the one answer to
+   * "is this list of payments the last word", which the report asks before it prints one.
+   */
+  gamesWait: boolean;
+  /**
    * The pots the cards settle, for the player screen.
    *
    * Listed so somebody can put their own name down for the birdie pot without
@@ -636,8 +641,9 @@ async function casualRoundsOver(eventId: string): Promise<Map<string, boolean>> 
 
 interface GameNets {
   nets: Net[];
-  /** A game with money in it can still change: its amounts are not in `nets`. */
+  /** A game with money in it can still change: what it will pay is not in `nets`. A contest is asked for apart, as it is said apart. */
   waiting: boolean;
+  contestWaits: boolean;
   /** The stakes ticked as paid in on these games, and the pot that holds them (`stakesInHand`). Sums to nought. */
   inHand: Net[];
   /**
@@ -690,6 +696,7 @@ async function gameNets(
   const holding = { casual: isMatch(held?.shape), corrected: !!held && !completedBefore(held, SIDE_GAME_RULES_FROM) };
   const inHand: Net[] = [];
   let waiting = false;
+  let contestWaits = false;
   /**
    * The two bets on the match, kept apart for one caller.
    *
@@ -1026,7 +1033,7 @@ async function gameNets(
         if (pays === "as-each-bet-is-decided" && game.kind === "nassau") {
           // Every match in the round, at the same stake — how a club calls one.
           const nassaus = await sideBets();
-          if (nassauWaits(nassaus)) waiting = true;
+          if (nassauWaits(nassaus, !open)) waiting = true;
           for (const n of nassauLedger(nassaus)) {
             add(n.playerId, n.netCents);
             nassauTotals.set(n.playerId, (nassauTotals.get(n.playerId) ?? 0) + n.netCents);
@@ -1057,7 +1064,8 @@ async function gameNets(
             matchTotals.set(n.playerId, (matchTotals.get(n.playerId) ?? 0) + n.netCents);
           }
           const decided = new Set(bets.flatMap((b) => [...b.sideA, ...b.sideB]));
-          if (game.buyInCents > 0 && bets.some((b) => matchBetWinner(b) === null)) waiting = true;
+          // A closed round's unfinished match pays nobody, and waits for nothing.
+          if (open && game.buyInCents > 0 && bets.some((b) => matchBetWinner(b) === null)) waiting = true;
           for (const b of bets) if (matchBetWinner(b) === null) for (const id of [...b.sideA, ...b.sideB]) decided.delete(id);
           matchBetsDecided.set(game.id, decided);
           continue;
@@ -1216,7 +1224,7 @@ async function gameNets(
     stateOf({ stageId: c.stageId, winnerIds: c.entrants.filter((e) => e.won).map((e) => e.playerId) });
   for (const c of allContests) {
     if (!contestIsSettled(stateIs(c))) {
-      if (c.buyInCents > 0) waiting = true;
+      if (c.buyInCents > 0) contestWaits = true;
       continue;
     }
     const entryMode = isPotEntryMode(c.entryMode) ? c.entryMode : "opt-in";
@@ -1259,6 +1267,7 @@ async function gameNets(
   return {
     nets: [...totals.entries()].map(([playerId, netCents]) => ({ playerId, netCents })),
     waiting,
+    contestWaits,
     inHand,
     settledBets: {
       nassau: [...nassauTotals.entries()].map(([playerId, netCents]) => ({ playerId, netCents })),
@@ -1482,7 +1491,7 @@ export async function moneyFor(
   if (inHand.length > 0) nameOf.set(THE_POT, THE_POT_NAME);
   const owedNets = combinedBalances(combinedBalances(expenseNets, games), inHand);
   // Oldest first: the list is newest first, for the screen.
-  const { nets: settledNets, heldCents } = paymentsThatCount(owedNets, [...settlements].reverse(), gamesResult.waiting);
+  const { nets: settledNets, heldCents } = paymentsThatCount(owedNets, [...settlements].reverse(), gamesResult.waiting || gamesResult.contestWaits);
   const standingNets = combinedBalances(owedNets, settledNets);
   const position = me
     ? positionFor(me.id, expenseNets, games)
@@ -1700,6 +1709,7 @@ export async function moneyFor(
       };
     }),
     waitingContests,
+    gamesWait: gamesResult.waiting,
     // Nassau is left out: it applies to a match rather than being a pot with
     // a door to join, and offering one would promise something to tap that
     // cannot do anything.

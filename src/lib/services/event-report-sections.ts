@@ -11,9 +11,12 @@ import { moneyFor, sidePotOutcomes, type SidePotOutcome } from "./expenses";
 import { nassauBoard } from "./points-standings";
 import { formattingForEvent } from "./organization";
 import { formatDay, formatMoney, type Formatting } from "../domain/locale";
+import { isMatch } from "../tournament-shape";
 import { minorUnitDigits } from "../domain/money-format";
 import { resolveMoneyMode, floatSummary } from "../domain/money-mode";
 import { isSkinsScope, skinsGameLabel } from "../domain/skins-pot";
+import { nassauStillOpen } from "../domain/nassau";
+import { skinsRoundClosed } from "../domain/skins";
 import { DERIVED_LABEL, isDerivedKind } from "../domain/derived-games";
 import { roundLabel } from "../domain/round-label";
 import { holesPlayed } from "../domain/handicap";
@@ -311,6 +314,15 @@ export async function moneySections(
   const money = (cents: number) => formatMoney(cents, f);
   const stages = playingStages(state.stages);
   const several = stages.length > 1;
+  const org = await prisma.organization.findUnique({
+    where: { id: state.event.organizationId },
+    select: { moneyMode: true, kind: true },
+  });
+  const mode = resolveMoneyMode({ eventMode: state.event.moneyMode, orgMode: org?.moneyMode, orgKind: org?.kind });
+  // Only where the tournament shares costs: turned off, the settle-up stops showing here too (`kind-change-money.ts`). A
+  // casual round has nothing to turn on, and its settle-up is its own picture.
+  const settles = mode === "split" || isMatch(state.event.shape);
+  const cameTo = settles ? " What it came to is in the settle-up." : "";
   const named = (title: string, stageId: string) => (several ? `${title}, ${roundLabel(state.stages, stageId)}` : title);
 
   // ── Skins: the club's pots, final ones only ──────────────────────────────
@@ -370,8 +382,7 @@ export async function moneySections(
       const words = (w: string | null | undefined, a: string, b: string) => (w === "A" ? a : w === "B" ? b : w === "H" ? "halved" : "");
       const lines = rows.flatMap((row) => {
         const decided = row.outcome.segments.filter((s) => s.result?.complete);
-        // A segment still to be decided is an amount that can still change.
-        if (decided.length < row.outcome.segments.length) pending = true;
+        if (nassauStillOpen(row.outcome, skinsRoundClosed(stage, state.event))) pending = true;
         if (decided.length === 0) return [];
         const parts = decided.map((s) => {
           const who = words(s.result?.winner, row.aName, row.bName);
@@ -382,8 +393,36 @@ export async function moneySections(
       if (lines.length > 0) {
         sideGames.push({
           title: named("Nassau", stage.id),
-          line: amounts && g.buyInCents > 0 ? `${money(g.buyInCents)} on each nine and the match. What it came to is in the settle-up.` : "",
+          line: amounts && g.buyInCents > 0 ? `${money(g.buyInCents)} on each nine and the match.${cameTo}` : "",
           winners: lines,
+        });
+      }
+      continue;
+    }
+    /**
+     * THE MATCH BET, named like the rest (H1 11): its money was in the settle-up with no line to say why. The match is the
+     * whole of the Nassau, so it is read off the same rows: a concession, a tenth-tee start and a result in dispute included.
+     */
+    if (g.kind === "match") {
+      const rows = (await nassauBoard(eventId, g.stageId)).map((row) => ({
+        row,
+        overall: row.outcome.segments.find((s) => s.key === "overall")?.result ?? null,
+      }));
+      if (!skinsRoundClosed(stage, state.event) && rows.some((r) => !r.overall?.complete)) pending = true;
+      const winners = rows.flatMap(({ row, overall }) =>
+        overall?.complete
+          ? [{
+              name: `${row.aName} v ${row.bName}`,
+              detail: overall.winner === "A" ? `to ${row.aName}` : overall.winner === "B" ? `to ${row.bName}` : "halved",
+              amount: "",
+            }]
+          : [],
+      );
+      if (winners.length > 0) {
+        sideGames.push({
+          title: named("The match", stage.id),
+          line: amounts && g.buyInCents > 0 ? `${money(g.buyInCents)} a player on each match.${cameTo}` : "",
+          winners,
         });
       }
       continue;
@@ -459,12 +498,9 @@ export async function moneySections(
     for (const c of view.contests) if (c.state === "won" && c.potCents > 0) contestPots.set(c.id, c.potCents);
     // A contest that is not over holds the list back as a side game still being played does. One nobody won is over.
     waitingContests = view.waitingContests;
+    // A group's own pot still being played changes this list as much as the club's does (H1 10).
+    if (view.gamesWait) pending = true;
 
-    const org = await prisma.organization.findUnique({
-      where: { id: state.event.organizationId },
-      select: { moneyMode: true, kind: true },
-    });
-    const mode = resolveMoneyMode({ eventMode: state.event.moneyMode, orgMode: org?.moneyMode, orgKind: org?.kind });
     if (mode === "float") {
       const fund = await prisma.tournamentFund.findMany({ where: { eventId }, orderBy: { createdAt: "asc" } });
       if (fund.length > 0) {
@@ -504,7 +540,7 @@ export async function moneySections(
      * list that will be redrawn — so the report waits for the last one and
      * says so in one line instead.
      */
-    const waits = pending || waitingContests.length > 0;
+    const waits = !settles || pending || waitingContests.length > 0;
     if (!waits && view.standing.length > 0 && view.transfers.length > 0) {
       standing = view.standing.map((s) => ({
         name: s.name,
