@@ -38,12 +38,13 @@ vi.mock("@/lib/email", () => ({
 
 import { sign } from "@/lib/auth";
 import { sessionValue } from "@/lib/domain/session-token";
+import { OTHER_EVENT_WORDS } from "@/lib/domain/shown-event";
 import { addAccount, setAccountRole, removeAccount } from "@/app/actions/tournament";
 
 const prisma = new PrismaClient();
 const MARK = `zz-b184-${process.pid}`;
 const at = (who: string) => `${MARK}-${who}@example.invalid`;
-const STALE_WORDS = "This screen is out of date. Reload it and try again.";
+const STALE_WORDS = OTHER_EVENT_WORDS;
 
 let orgId = "";
 let eventX = "";

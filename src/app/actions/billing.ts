@@ -1,6 +1,6 @@
 "use server";
 import { headers } from "next/headers";
-import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { prisma } from "@/lib/db";
 import { organizationAccess } from "@/lib/services/org-access";
 import { checkoutUrl, portalUrl } from "@/lib/services/billing";
@@ -50,7 +50,7 @@ async function usableDiscount(input: unknown): Promise<{ row: DiscountRow | null
  * used to try codes until one works.
  */
 export async function checkDiscountCode(input: string): Promise<{ ok: true; code: string; said: string } | { ok: false; error: string }> {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   const org = await organizationAccess(session);
   if (!org?.canEdit) return { ok: false, error: "Only a Commissioner or Admin can change the plan." };
   const limit = await checkRateLimit("discount-check", session!.userId);
@@ -65,7 +65,7 @@ export async function startCheckout(planInput: string, intervalInput: string, di
   if (!isPurchasablePlan(planInput)) return { ok: false, error: "That plan can't be bought online." };
   if (!isBillingInterval(intervalInput)) return { ok: false, error: "Choose monthly or yearly." };
 
-  const session = await getSession();
+  const session = await sessionOnScreen();
   const org = await organizationAccess(session);
   if (!org) return { ok: false, error: "No club found for this tournament." };
   if (!org.canEdit) return { ok: false, error: "Only a Commissioner or Admin can change the plan." };
@@ -101,7 +101,7 @@ export async function startCheckout(planInput: string, intervalInput: string, di
 }
 
 export async function openBillingPortal(): Promise<BillingResult> {
-  const org = await organizationAccess(await getSession());
+  const org = await organizationAccess(await sessionOnScreen());
   if (!org) return { ok: false, error: "No club found for this tournament." };
   if (!org.canEdit) return { ok: false, error: "Only a Commissioner or Admin can manage billing." };
   const result = await portalUrl(org.organizationId, await requestOrigin());

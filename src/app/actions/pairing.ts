@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { logAudit } from "@/lib/services/action-shared";
 import { boardChanged } from "@/lib/services/board-refresh";
@@ -38,7 +39,7 @@ export interface PairingResult {
 
 /** Record or remove "A would like to play with B", as the committee. */
 export async function setPairingRequest(playerId: string, withPlayerId: string, on: boolean): Promise<PairingResult> {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
   if (session.role !== "admin" && session.role !== "assistant") {
     throw new Error("Only an organizer or assistant can do that");

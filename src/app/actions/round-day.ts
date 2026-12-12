@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { assertEventWritable } from "@/lib/services/club-archive";
 import { logAudit } from "@/lib/services/action-shared";
 import { boardChanged } from "@/lib/services/board-refresh";
@@ -37,7 +37,7 @@ function refresh(eventId: string) {
 }
 
 async function requireStaffEvent(): Promise<string> {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
   if (session.role !== "admin" && session.role !== "assistant") {
     throw new Error("Only an organizer or assistant can do that");

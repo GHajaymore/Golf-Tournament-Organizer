@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { prisma } from "@/lib/db";
 import { assertEventWritable, archiveRefusalOf } from "@/lib/services/club-archive";
 import { logAudit } from "@/lib/services/action-shared";
@@ -14,7 +14,7 @@ import { resultLine, tieStillHolds } from "@/lib/domain/knockout-play-by";
 
 /** Organizer or Assistant Organizer, of a tournament that may still be written. */
 async function requireStaffEvent(): Promise<string> {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
   if (session.role !== "admin" && session.role !== "assistant") {
     throw new Error("Only an organizer or assistant can do that");

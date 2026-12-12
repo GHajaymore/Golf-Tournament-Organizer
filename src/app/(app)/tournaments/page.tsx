@@ -16,7 +16,7 @@ import { listWordOf, type TournamentStep } from "@/lib/domain/tournament-step";
 import { tournamentStepsFor } from "@/lib/services/tournament-facts";
 import { tellApart } from "@/lib/domain/tournament-name";
 import { eventNextForMany } from "@/lib/services/event-next";
-import { DELETED_COOKIE } from "@/lib/domain/deleted-words";
+import { DELETED_COOKIE, OPEN_EVENT_DELETED_LINE } from "@/lib/domain/deleted-words";
 import { cookies } from "next/headers";
 import { DeletedNotice } from "@/components/DeletedNotice";
 
@@ -144,6 +144,8 @@ export default async function TournamentsPage() {
   for (const [day, ids] of launchedOn) for (const [id, n] of await eventNextForMany(ids, day)) nextOf.set(id, viewOf(n));
   /** What the last delete said, once (`DeletedNotice` clears it where it is drawn). */
   const deletedLine = (await cookies()).get(DELETED_COOKIE)?.value ?? "";
+  /** The event this browser had open was deleted somewhere else (`requireEventSession` sent them here). Until they pick, none is "Managing". */
+  const openEventDeleted = session.openEventDeleted === true;
 
   const events = allEvents.map((ev) => ({
     id: ev.id,
@@ -153,7 +155,7 @@ export default async function TournamentsPage() {
     dates: ev.dates,
     course: ev.course || ev.courses.map((c) => c.course.name).join(" · "),
     players: ev._count.players,
-    isActive: ev.id === session.eventId,
+    isActive: ev.id === session.eventId && !openEventDeleted,
     hasAccess: accessible.has(ev.id),
     // Copying and deleting are organizer acts — a copy is created inside this
     // tournament's organization, so offering either to a player would show
@@ -198,6 +200,11 @@ export default async function TournamentsPage() {
       </div>
       {/* WHAT THE LAST DELETE SAID, once: the secretary stays on this list with one row fewer (GPL ruling, 11 Dec 2026). */}
       <DeletedNotice line={deletedLine} />
+      {openEventDeleted && (
+        <p role="status" data-open-event-deleted="" style={{ margin: "0 0 14px", fontSize: 14, lineHeight: 1.5 }}>
+          {OPEN_EVENT_DELETED_LINE}
+        </p>
+      )}
       {/* THE ONE CREATE, while the Events screen is shown (R5), in place of the switcher's own form. Switched off, the switcher is drawn unchanged. */}
       <EventSwitcher
         events={events}

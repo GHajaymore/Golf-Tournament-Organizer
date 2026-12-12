@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { basisFor } from "@/lib/domain/week-basis";
 import { flightDefaultFor, followFlightDefault } from "@/lib/services/flight-default";
 import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { assertEventWritable } from "@/lib/services/club-archive";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { entitlementForEvent } from "@/lib/services/entitlements";
@@ -71,7 +72,7 @@ const MAX_DESCRIPTION = 600;
  */
 
 async function requireStaff(): Promise<{ eventId: string; who: string }> {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session?.eventId) throw new Error("Not signed in");
   // `role`, not `viewRole` — see the note on `requireStaff` in card-photo.ts.
   if (session.role !== "admin" && session.role !== "assistant") {

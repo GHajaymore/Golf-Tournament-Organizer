@@ -4,7 +4,7 @@ import { saveEvent, setTournamentDates } from "@/app/actions/tournament";
 import { setEventDefaultTee } from "@/app/actions/courses";
 import { saveTournamentSettings } from "@/app/actions/settings";
 import { eventSavePlan, runSavePlan, type StepResult } from "./event-save-plan";
-import { formatDayRange, DEFAULT_LOCALE } from "@/lib/domain/locale";
+import { DEFAULT_LOCALE } from "@/lib/domain/locale";
 import { overallResultLabel } from "@/lib/domain/overall-result";
 import { playKindsFor } from "@/lib/domain/play-kind";
 import type { Mark } from "@/lib/domain/setup-field";
@@ -22,6 +22,7 @@ import { EventTees, type TeeOption } from "./EventTees";
 import { EventVenues } from "./EventVenues";
 import { EventWhat } from "./EventWhat";
 import { EventWhen } from "./EventWhen";
+import { onlyDays, useEventDays } from "./use-event-days";
 import { EventWhere, type CourseOption } from "./EventWhere";
 
 /** The event as the form holds it. The entry terms and the field size are not this screen's: they are kept as stored. */
@@ -105,6 +106,8 @@ export function EventScreen(p: EventScreenProps) {
   const [several, setSeveral] = useState(p.where === "several");
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
+  /** What the Save said about the rounds, when the days moved. */
+  const [said, setSaid] = useState("");
   const [courseAdding, setCourseAdding] = useState(false);
 
   const byName = new Map(p.courses.map((c) => [c.name, c.id]));
@@ -133,10 +136,7 @@ export function EventScreen(p: EventScreenProps) {
   const set = <K extends keyof EventScreenForm>(k: K, v: EventScreenForm[K]) => setF((prev) => ({ ...prev, [k]: v }));
 
   /** The days, and the sentence derived from them in the club's own order: never typed. */
-  const setDays = (start: string, end: string) =>
-    setF((prev) => ({ ...prev, startOn: start, endOn: end, dates: start ? formatDayRange(start, end || start, locale) : prev.dates }));
-  const onStart = (v: string) => setDays(v, f.endOn || v);
-  const onEnd = (v: string) => setDays(f.startOn || v, v);
+  const days = useEventDays(p.initial, locale, setF);
 
   const onSelectCourse = (val: string, taken?: { name: string; city: string }) => {
     setCourseSelect(val);
@@ -162,6 +162,7 @@ export function EventScreen(p: EventScreenProps) {
 
   const save = () => {
     setError("");
+    setSaid("");
     // ONE plan, run in order, stopping at the first failure: only what is left is sent, so a retry finishes the rest.
     const plan = eventSavePlan({ locked: p.locked, details: detailsDirty, dates: datesDirty, tee: teeDirty && !courseDirty, policy: policyDirty });
     const name = f.name.trim();
@@ -182,7 +183,6 @@ export function EventScreen(p: EventScreenProps) {
               await saveEvent({
                 name,
                 playKind: sent.playKind,
-                dates: sent.dates,
                 datesTentative: sent.datesTentative,
                 startOn: sent.startOn,
                 endOn: sent.endOn,
@@ -195,13 +195,24 @@ export function EventScreen(p: EventScreenProps) {
                 courseMode: sent.courseMode,
               }),
             );
-            if (r.ok) setSnapshot(sent);
+            if (r.ok) {
+              // The boxes and the sentence take what the SERVER kept, never what was sent.
+              const kept = onlyDays(r.kept ?? sent);
+              days.keep(sent, kept);
+              setSnapshot({ ...sent, ...kept });
+              setSaid(r.said ?? "");
+            }
             return r;
           }
           if (step === "setTournamentDates") {
-            await setTournamentDates(sent.startOn, sent.endOn, sent.datesTentative, sent.dates);
-            setSnapshot((prev) => ({ ...prev, startOn: sent.startOn, endOn: sent.endOn, dates: sent.dates, datesTentative: sent.datesTentative }));
-            return { ok: true };
+            const r = await setTournamentDates(sent.startOn, sent.endOn, sent.datesTentative);
+            if (r.ok) {
+              const kept = onlyDays(r.kept ?? sent);
+              days.keep(sent, kept);
+              setSnapshot((prev) => ({ ...prev, ...kept, datesTentative: sent.datesTentative }));
+              setSaid(r.said ?? "");
+            }
+            return r;
           }
           if (step === "tee") {
             const r = await setEventDefaultTee(sentTee);
@@ -263,8 +274,8 @@ export function EventScreen(p: EventScreenProps) {
                 tentative={f.datesTentative}
                 dirty={false}
                 saving={pending}
-                onStart={onStart}
-                onEnd={onEnd}
+                onStart={days.onStart}
+                onEnd={days.onEnd}
                 onTentative={(v) => set("datesTentative", v)}
                 onSaveDates={null}
               />
@@ -429,6 +440,11 @@ export function EventScreen(p: EventScreenProps) {
               {error && (
                 <p className="form-error" role="alert" style={{ margin: 0 }} ref={bringIntoView}>
                   {error}
+                </p>
+              )}
+              {said && (
+                <p role="status" data-rounds-said style={{ margin: 0, fontSize: 13 }} ref={bringIntoView}>
+                  {said}
                 </p>
               )}
             </StickySave>

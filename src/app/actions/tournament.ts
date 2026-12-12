@@ -28,6 +28,7 @@ import { prisma } from "@/lib/db";
 // tournament moves the active event and must never re-sign or drop the
 // session — see deleteEvent.
 import { getSession, setActiveEvent } from "@/lib/auth";
+import { sessionOnScreen, sessionOrRefusal } from "@/lib/services/shown-event";
 import { screensShownForAction } from "@/lib/services/screens-shown";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { cookies } from "next/headers";
@@ -246,6 +247,8 @@ import { cardOnOtherTeesWords, PLACEMENT_WOULD_DISCARD, placementChangesTee, typ
 import { teeForPlay } from "@/lib/services/handicaps";
 import { ladiesTeeFor, ladiesTeeOn } from "@/lib/domain/handicap";
 import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
+import { OTHER_EVENT_WORDS } from "@/lib/domain/shown-event";
+import { eventDaysToSave, type KeptDays } from "@/lib/services/event-days";
 
 /**
  * Primary Organizer only (admin) — critical config and access control.
@@ -255,7 +258,7 @@ import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
  * through one of them, so none can change an archived tournament by forgetting.
  */
 async function requireAdminEvent(): Promise<string> {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
   if (session.role !== "admin") throw new Error("Organizer access required");
   await assertEventWritable(session.eventId);
@@ -292,9 +295,10 @@ const STATUS_STALE_WORDS = "Only an Organizer can complete or reopen this tourna
  * What a press says when the screen it came from shows a different tournament from the one the session now
  * resolves to (B184): somebody removed from the tournament on screen whose active-event cookie still names it
  * is quietly resolved to another they can reach, and a second tab that switched tournament moves the cookie
- * under the first (F2). Names no id, club or tournament.
+ * under the first (F2). Names no id, club or tournament. The same words as every other press (`domain/shown-event.ts`): since
+ * 12 Dec 2026 the gates below ask for all of them, and these four also say the event themselves.
  */
-const ACCESS_WRONG_EVENT_WORDS = "This screen is out of date. Reload it and try again.";
+const ACCESS_WRONG_EVENT_WORDS = OTHER_EVENT_WORDS;
 async function adminForPress(shownEventId: unknown, staleRoleWords: string): Promise<{ eventId: string } | { error: string }> {
   const session = await getSession();
   if (!session) throw new Error("Not authenticated");
@@ -334,7 +338,7 @@ async function staffEventOrRefusal(): Promise<{ eventId: string } | { refused: s
 
 /** Organizer or Assistant Organizer — operational tasks. */
 async function requireStaffEvent(): Promise<string> {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
   if (session.role !== "admin" && session.role !== "assistant") {
     throw new Error("Organizer access required");
@@ -664,7 +668,9 @@ async function casualRoundFull(event: { id: string; shape: string }, adding: num
 }
 
 export async function addSignup(input: SignupInput): Promise<SignupResult> {
-  const eventId = await requireStaffEvent();
+  const gate = await staffEventOrRefusal();
+  if ("refused" in gate) return { ok: false, error: gate.refused };
+  const { eventId } = gate;
   // A public endpoint: whatever arrives is checked here, not trusted to the form.
   if (!input || typeof input !== "object") return { ok: false, error: "Enter a player name." };
   const clean = String(input.name ?? "").trim();
@@ -1615,14 +1621,13 @@ export async function saveEvent(data: {
    * optional so an older caller leaves the club's answer alone.
    */
   playKind?: string;
-  dates: string;
   /**
-   * THE CALENDAR DATES `dates` IS THE LABEL FOR (2026-10-10). "Save event"
-   * stored the label and not these, so a tournament reading "Oct 12 – 13,
-   * 2026" on its own screen was filed under "No dates yet" on every member's
-   * Events list, the club calendar and the season — only "Save dates", a
-   * second button beside the big one, wrote them. Optional so an older caller
-   * leaves them alone; cleaned exactly as `setTournamentDates` cleans them.
+   * THE CALENDAR DATES (2026-10-10). The sentence every screen reads (`Event.dates`)
+   * is written from these here, never taken from the browser: the two came to
+   * disagree, and every screen showed a day that was not kept (12 Dec 2026).
+   * Optional so a caller that does not ask leaves the days and the sentence
+   * alone; read, refused and kept exactly as `setTournamentDates` does
+   * (`eventDaysToSave`).
    */
   startOn?: string;
   endOn?: string;
@@ -1640,8 +1645,10 @@ export async function saveEvent(data: {
   // The entry terms (opens, closes, how many) are saved on Entries: `saveEntryTerms`.
   playerCountMode: string;
   courseMode: string;
-}): Promise<{ ok: boolean; error?: string }> {
-  const eventId = await requireAdminEvent();
+}): Promise<{ ok: boolean; error?: string; kept?: KeptDays; said?: string }> {
+  const gate = await adminEventOrRefusal();
+  if ("refused" in gate) return { ok: false, error: gate.refused };
+  const { eventId } = gate;
   const locked = await refuseIfLocked(eventId, "details", "change the tournament’s details");
   if (locked) return locked;
 
@@ -1654,6 +1661,8 @@ export async function saveEvent(data: {
   const name = String(data.name ?? "").trim();
   const badName = nameRefusal(name, TITLE_MAX, "Name the tournament before saving.");
   if (badName) return { ok: false, error: badName };
+  const days = data.startOn === undefined ? null : await eventDaysToSave(eventId, { startOn: data.startOn, endOn: data.endOn });
+  if (days && !days.ok) return days;
 
   /**
    * The course id is proven to be this club's before it is stored.
@@ -1709,12 +1718,6 @@ export async function saveEvent(data: {
   const clearedCard = movedVenue
     ? { customPars: "", customYards: "", customStrokeIndex: "" }
     : {};
-  const start = data.startOn === undefined ? undefined : cleanIsoDate(String(data.startOn));
-  const end = data.endOn === undefined ? undefined : cleanIsoDate(String(data.endOn));
-  const calendar =
-    start === undefined
-      ? {}
-      : { startOn: start, endOn: start && end && end < start ? start : (end ?? "") };
   // The database's backstop for two renames in the same instant, turned into the same words.
   const saved = await withNameBackstop(
     () =>
@@ -1722,11 +1725,10 @@ export async function saveEvent(data: {
     where: { id: eventId },
     data: {
       name,
-      ...calendar,
+      ...(days ? days.kept : {}),
       // Only a word this app offers, because a `"use server"` export is a
       // public endpoint and this one prints into a member's sentence.
       ...(data.playKind && isPlayKind(data.playKind) ? { playKind: data.playKind } : {}),
-      dates: data.dates,
       ...(data.datesTentative === undefined ? {} : { datesTentative: data.datesTentative }),
       format: data.format === "stroke" ? "stroke" : "match",
       course: data.course,
@@ -1811,8 +1813,9 @@ export async function saveEvent(data: {
     });
   }
 
+  const said = days ? await days.moveRounds() : "";
   await refresh();
-  return { ok: true };
+  return days ? { ok: true, kept: days.kept, ...(said ? { said } : {}) } : { ok: true };
 }
 
 export async function applyManualCount(target: number, force = false): Promise<RegenResult> {
@@ -2365,36 +2368,23 @@ export async function setTournamentDates(
   startOn: string,
   endOn: string,
   tentative: boolean,
-  label: string,
-) {
-  const eventId = await requireAdminEvent();
+): Promise<{ ok: boolean; error?: string; kept?: KeptDays; said?: string }> {
+  const gate = await adminEventOrRefusal();
+  if ("refused" in gate) return { ok: false, error: gate.refused };
+  const { eventId } = gate;
   /**
-   * CALENDAR DATES ARE THE TRUTH; the label is what screens read.
-   *
-   * `cleanIsoDate` is the same reader every other date in this file goes
-   * through, so anything that is not a date becomes "" rather than being
-   * stored — a `"use server"` export is a public HTTP endpoint and will be
-   * called with whatever the caller likes. An end before the start is taken
-   * as a single day: a golf tournament cannot finish before it starts, and
-   * refusing the save would lose the start date the organizer did give.
+   * CALENDAR DATES ARE THE TRUTH, and the sentence is written from them here
+   * (`eventDaysToSave`, 12 Dec 2026), as "Save event" does. A last day before
+   * the first was quietly kept as one day while the screen went on showing
+   * what was typed and said Saved; it is refused in words instead, and what
+   * was typed stays in the boxes.
    */
-  const start = cleanIsoDate(startOn);
-  const end = cleanIsoDate(endOn);
-  const ordered = start && end && end < start ? start : end;
-  await prisma.event.update({
-    where: { id: eventId },
-    data: {
-      startOn: start,
-      endOn: ordered,
-      // Derived, never typed — but taken from the caller so it is formatted in
-      // the club's own date order, which only the screen knows. Empty dates
-      // leave whatever an older row already said: that sentence is the only
-      // record of when a tournament created before these columns was played.
-      ...(start ? { dates: label.trim() } : {}),
-      datesTentative: tentative,
-    },
-  });
+  const days = await eventDaysToSave(eventId, { startOn, endOn });
+  if (!days.ok) return days;
+  await prisma.event.update({ where: { id: eventId }, data: { ...days.kept, datesTentative: tentative === true } });
+  const said = await days.moveRounds();
   await refresh();
+  return { ok: true, kept: days.kept, ...(said ? { said } : {}) };
 }
 
 /**
@@ -4645,7 +4635,9 @@ export async function confirmMatch(matchId: string): Promise<ConfirmResult> {
 export async function confirmMatches(
   matchIds: string[],
 ): Promise<{ ok: boolean; confirmed: number; error?: string }> {
-  const session = await getSession();
+  const press = await sessionOrRefusal();
+  if ("refused" in press) return { ok: false, confirmed: 0, error: press.refused };
+  const { session } = press;
   if (!session) return { ok: false, confirmed: 0, error: "Not authenticated." };
   if (session.role !== "admin" && session.role !== "assistant") {
     return { ok: false, confirmed: 0, error: "An organizer approves scores." };
@@ -4986,7 +4978,9 @@ export async function reportBracketResult(
   winnerId: string,
   result: string,
 ): Promise<{ ok: boolean; error?: string }> {
-  const session = await getSession();
+  const press = await sessionOrRefusal();
+  if ("refused" in press) return { ok: false, error: press.refused };
+  const { session } = press;
   if (!session) return { ok: false, error: "Your session expired. Sign in again." };
   const eventId = session.eventId;
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "report a result");

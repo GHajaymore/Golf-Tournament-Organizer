@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 
 /**
@@ -12,9 +12,12 @@ import { PrismaClient } from "@prisma/client";
  * finished two-round better-ball disappeared into a folded "No dates yet ·
  * 24 tournaments" on her phone.
  *
- * Controls: an older caller that sends no calendar dates leaves them alone; a
- * finish before the start is taken as a single day, as `setTournamentDates`
- * takes it.
+ * Since 12 Dec 2026 (the break hunt's group A) the sentence is written from the
+ * stored days, on the server, whatever the browser sends; a finish before the
+ * start is refused in words by both Saves, where it was quietly kept as one day
+ * under a "Saved" that showed two; and the event's rounds move with it.
+ *
+ * Control: a caller that sends no calendar dates leaves them, and their words, alone.
  *
  *   npx vitest run --config vitest.audit.config.ts
  */
@@ -26,7 +29,8 @@ const session = { email: EMAIL, name: `${TAG} owner`, eventId: "", role: "admin"
 vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
-const { saveEvent } = await import("@/app/actions/tournament");
+const { saveEvent, setTournamentDates } = await import("@/app/actions/tournament");
+const { DAY_NOT_READ, LAST_BEFORE_FIRST, LAUNCHED_NEEDS_A_DAY } = await import("@/lib/domain/event-days");
 
 let eventId = "";
 
@@ -58,22 +62,97 @@ afterAll(async () => {
 const details = (extra: Record<string, string>) => ({
   name: `${TAG} better-ball`, dates: "Oct 12 – 13, 2026", format: "stroke", course: "", courseId: "", city: "",
   address: "", regDeadline: "", capacity: 0, playerCountMode: "registration", courseMode: "fixed", ...extra,
-});
+} as Parameters<typeof saveEvent>[0]);
 const stored = async () => prisma.event.findUnique({ where: { id: eventId }, select: { startOn: true, endOn: true, dates: true } });
 
 describe("Save event", () => {
-  it("stores the calendar dates with their label", async () => {
-    await saveEvent(details({ startOn: "2026-10-12", endOn: "2026-10-13" }));
-    expect(await stored()).toEqual({ startOn: "2026-10-12", endOn: "2026-10-13", dates: "Oct 12 – 13, 2026" });
+  it("stores the calendar dates, and writes their words from them, whatever the browser said they were", async () => {
+    const said = await saveEvent(details({ startOn: "2026-10-12", endOn: "2026-10-13", dates: "Oct 1, 0002" }));
+    const kept = await stored();
+    expect(kept).toMatchObject({ startOn: "2026-10-12", endOn: "2026-10-13" });
+    expect(kept?.dates).toMatch(/^Oct 12\D+13, 2026$/);
+    expect(said, "the screen is told what was kept").toEqual({ ok: true, kept });
   });
 
   it("CONTROL: an older caller that sends no calendar dates leaves them alone", async () => {
-    await saveEvent(details({}));
-    expect((await stored())?.startOn).toBe("2026-10-12");
+    const before = await stored();
+    expect(await saveEvent(details({ dates: "Some other words" }))).toEqual({ ok: true });
+    expect(await stored()).toEqual(before);
   });
+});
 
-  it("CONTROL: a finish before the start is one day", async () => {
-    await saveEvent(details({ startOn: "2026-10-12", endOn: "2026-10-01" }));
-    expect(await stored()).toMatchObject({ startOn: "2026-10-12", endOn: "2026-10-12" });
+/** Both Saves, the same rule: each case is pressed through each. */
+for (const [door, save] of [
+  ["Save event", (startOn: string, endOn: string) => saveEvent(details({ startOn, endOn }))],
+  ["Save dates", (startOn: string, endOn: string) => setTournamentDates(startOn, endOn, false)],
+] as const) {
+  describe(`${door}: the days`, () => {
+    const round = async (position: number, playedOn: string, deadline = "") =>
+      (await prisma.stage.create({ data: { eventId, position, type: "Stroke Play Round", format: "Individual Stroke Play", playedOn, deadline } })).id;
+    const dayOf = async (id: string) => prisma.stage.findUniqueOrThrow({ where: { id }, select: { playedOn: true, deadline: true } });
+
+    beforeEach(async () => {
+      await prisma.stage.deleteMany({ where: { eventId } });
+      await prisma.event.update({ where: { id: eventId }, data: { status: "draft", startOn: "2027-12-21", endOn: "2027-12-21", dates: "Dec 21, 2027" } });
+    });
+
+    it("a finish before the start, and a year nobody plays in, are refused in words and nothing moves", async () => {
+      const before = await stored();
+      expect(await save("2027-12-21", "2027-12-14")).toEqual({ ok: false, error: LAST_BEFORE_FIRST });
+      expect(await save("0002-12-21", "0002-12-21")).toEqual({ ok: false, error: DAY_NOT_READ });
+      expect(await stored()).toEqual(before);
+    });
+
+    it("a first day alone is a one-day event; cleared, the day and its words go together", async () => {
+      expect((await save("2027-12-28", "")).ok).toBe(true);
+      expect(await stored()).toEqual({ startOn: "2027-12-28", endOn: "2027-12-28", dates: "Dec 28, 2027" });
+      expect((await save("", "")).ok).toBe(true);
+      expect(await stored()).toEqual({ startOn: "", endOn: "", dates: "" });
+    });
+
+    it("an event from before the days were kept keeps its own sentence", async () => {
+      await prisma.event.update({ where: { id: eventId }, data: { startOn: "", endOn: "", dates: "Spring meeting, first week" } });
+      expect((await save("", "")).ok).toBe(true);
+      expect((await stored())?.dates).toBe("Spring meeting, first week");
+    });
+
+    it("moved a week on, its round goes with it and the press says so", async () => {
+      const r = await round(0, "2027-12-21", "2027-12-23");
+      const said = await save("2027-12-28", "2027-12-28");
+      expect(said.said).toContain("Round 1 is now on Tue, Dec 28");
+      expect(await dayOf(r)).toEqual({ playedOn: "2027-12-28", deadline: "2027-12-30" });
+    });
+
+    it("a round with a score stays on the day it was played, and is named", async () => {
+      const r = await round(0, "2027-12-21");
+      const player = await prisma.player.create({ data: { eventId, name: "Zz Scorer", email: `${TAG}.scorer@example.invalid`, handicap: 10, seed: 1, status: "confirmed" } });
+      await prisma.scorecard.create({ data: { eventId, stageId: r, playerId: player.id, strokes: JSON.stringify([4, ...new Array(17).fill(null)]) } });
+      try {
+        const said = await save("2027-12-28", "2027-12-28");
+        expect(said.said).toContain("Round 1 is still on Tue, Dec 21");
+        expect((await dayOf(r)).playedOn).toBe("2027-12-21");
+      } finally {
+        await prisma.player.delete({ where: { id: player.id } });
+      }
+    });
+
+    it("a league's later weeks are never moved", async () => {
+      const weeks = [await round(0, "2027-12-21"), await round(1, "2027-12-28"), await round(2, "2028-01-04")];
+      await save("2027-12-22", "2027-12-22");
+      expect(await Promise.all(weeks.map(async (w) => (await dayOf(w)).playedOn))).toEqual(["2027-12-21", "2027-12-28", "2028-01-04"]);
+    });
+  });
+}
+
+describe("after launch", () => {
+  it("Save dates still moves the event and its round, and will not leave a launched event with no day", async () => {
+    await prisma.stage.deleteMany({ where: { eventId } });
+    await prisma.event.update({ where: { id: eventId }, data: { status: "live", launchedAt: new Date(), startOn: "2027-12-21", endOn: "2027-12-21", dates: "Dec 21, 2027" } });
+    const r = await prisma.stage.create({ data: { eventId, position: 0, type: "Stroke Play Round", format: "Individual Stroke Play", playedOn: "2027-12-21" } });
+    expect(await setTournamentDates("", "", false)).toEqual({ ok: false, error: LAUNCHED_NEEDS_A_DAY });
+    expect((await stored())?.startOn).toBe("2027-12-21");
+    const said = await setTournamentDates("2027-12-28", "2027-12-28", false);
+    expect(said).toMatchObject({ ok: true, kept: { startOn: "2027-12-28", endOn: "2027-12-28", dates: "Dec 28, 2027" } });
+    expect((await prisma.stage.findUniqueOrThrow({ where: { id: r.id } })).playedOn).toBe("2027-12-28");
   });
 });

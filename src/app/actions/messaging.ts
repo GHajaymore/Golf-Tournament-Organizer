@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { prisma } from "@/lib/db";
 import { currencySymbol, DEFAULT_CURRENCY } from "@/lib/domain/money-format";
@@ -45,7 +45,7 @@ import {
  * texting consent. A guest's link is never asked here.
  */
 async function requireMembership() {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
   const ctx = await membershipFor(session, session.eventId);
   if (!ctx) throw new Error("No tournament");

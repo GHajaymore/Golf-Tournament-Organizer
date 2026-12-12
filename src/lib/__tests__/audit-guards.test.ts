@@ -143,6 +143,9 @@ describe("every server action is guarded", () => {
 
   const GUARDS = [
     "getSession",
+    // `getSession`, and a refusal when the screen pressed shows another event (services/shown-event.ts). Never more than that session.
+    "sessionOnScreen",
+    "sessionOrRefusal",
     // The player screens' viewer: an account's session, or a live guest pass re-read from the
     // database (J39/J40). Null for anybody else, and every reader asks only the viewer's own event.
     "getPlayerViewer",

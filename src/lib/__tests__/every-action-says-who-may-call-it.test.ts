@@ -142,12 +142,14 @@ const WHO: Record<string, string> = {
 };
 
 /** What must appear in the body of an action of each kind. Not proof the check is right — proof it is there. */
+/** `getSession` for a press that also says which event its screen shows (`services/shown-event.ts`). */
+const ON_SCREEN = ["sessionOnScreen(", "sessionOrRefusal("];
 const NEEDS: Record<string, string[]> = {
   anyone: [],
   "round code": ["getPlaySession("],
-  themselves: ["getSession(", "requireEventSession(", "requireMembership(", "requireSession("],
-  "their match": ["getSession(", "requireScoreEntry", "requireEventSession("],
-  "the pot": ["requirePotAccess(", "requireGameAccess(", "canChangeExpense(", "canAddExpense(", "canUndoSettlement(", "callerPlayer(", "getSession("],
+  themselves: ["getSession(", ...ON_SCREEN, "requireEventSession(", "requireMembership(", "requireSession("],
+  "their match": ["getSession(", ...ON_SCREEN, "requireScoreEntry", "requireEventSession("],
+  "the pot": ["requirePotAccess(", "requireGameAccess(", "canChangeExpense(", "canAddExpense(", "canUndoSettlement(", "callerPlayer(", "getSession(", ...ON_SCREEN],
   "club role": [".canEdit", "isOwner", "clubDeletionRefusal(", ".role"],
   organizer: ['role !== "admin"', 'role === "admin"', "isStaff", "requireMembership("],
   "the business": ["isOwner("],

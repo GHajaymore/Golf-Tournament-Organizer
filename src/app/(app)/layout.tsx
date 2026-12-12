@@ -33,6 +33,7 @@ import { barStatusOf } from "@/lib/domain/next-press";
 import { roundNameFor } from "@/lib/domain/round-label";
 import { requireSession, initialsOf } from "@/lib/page-helpers";
 import { prisma } from "@/lib/db";
+import { SHOWN_EVENT_ATTRIBUTE } from "@/lib/domain/shown-event";
 import { brandForEvent, themeForEvent, formattingForEvent } from "@/lib/services/organization";
 import { DEFAULT_LOCALE } from "@/lib/domain/locale";
 
@@ -173,7 +174,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // THE TRACK IS DRAWN FOR THE ORGANIZER'S VIEW ONLY (F5): a player, or an organizer Viewing as Player, sees no stepper, so none of
   // its stops (Rounds & formats, Tee times & draw) is offered on a screen they may not open. The menu still follows the track for
   // every role (`lifecycleNav` relocates a player's doors, e.g. the Team cup beside the board).
-  const trackDrawn = track && session.viewRole !== "player" ? track : null;
+  // Nor while the event they had open has been deleted elsewhere: the list says so, and no other event's bar or Launch stands over it.
+  const trackDrawn = track && session.viewRole !== "player" && !session.openEventDeleted ? track : null;
   // SUSPEND PLAY IS OFFERED ON THE DAY, NEVER WHILE UPCOMING (A6): the shell tells it the phase, so `play-status.ts` keeps its one rule.
   const playStep = playStepFor(next);
   const boardRound = roundState?.boardStage ?? null;
@@ -304,6 +306,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <DistanceUnitProvider unit={clubDistanceUnit(orgCountryNow)} club={clubDistanceUnit(orgCountryNow)}>
     <div
       id="club-theme"
+      // The event these screens are drawn for: every press says it, and the server refuses one made from a screen showing another
+      // event than the open one (`domain/shown-event.ts`).
+      {...{ [SHOWN_EVENT_ATTRIBUTE]: session.eventId }}
       // Drives `color-scheme` in globals.css. Native form chrome — the date
       // picker especially — is the one thing custom properties can't reach,
       // and a black calendar popup on a white page is the tell that a light
@@ -336,7 +341,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
         {/* The mark at every width on a casual round, where no sidebar carries it. */}
         <MobileTopBar always={casualShell} />
-        {event && (
+        {event && !session.openEventDeleted && (
           <EventContextBar
             name={event.name}
             dates={event.dates}
@@ -374,7 +379,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           )}
           <ConsolePlayStatus eventId={session.eventId} viewRole={session.viewRole} step={playStep} event={event} />
           {casualShell && <BackToTheRound />}
-          {trackDrawn && <LifecycleStepperLazy track={trackDrawn} press={press} />}
+          {trackDrawn && <LifecycleStepperLazy key={session.eventId} track={trackDrawn} press={press} />}
           {/* A club with no time zone takes this organizer's, once. Only for
               somebody who may change it; the action re-checks that. */}
           {event && event.organization.timeZone === "" && session.role === "admin" && <ClubClockAdopter />}
@@ -383,7 +388,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               of the archived tournament, so no press reaches an action that
               would refuse it. Links, prints, exports and Club settings — where
               the way out is — stay open (`domain/archive-read-only.ts`). */}
-          <ArchiveReadOnly archived={archived !== null}>{children}</ArchiveReadOnly>
+          {/* KEYED BY THE EVENT: a refresh that finds another event open (a second tab) starts the screen afresh, so nothing typed
+              for one event is left in a box on another's screen, where the press would be a right one for the wrong words. */}
+          <ArchiveReadOnly key={session.eventId} archived={archived !== null}>{children}</ArchiveReadOnly>
         </main>
       </div>
       {!casualShell && (

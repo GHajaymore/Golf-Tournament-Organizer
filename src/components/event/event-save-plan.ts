@@ -9,6 +9,8 @@
  *   locked  the days (`setTournamentDates`), then the tees, then the policy. NEVER `saveEvent`: the details are
  *           locked, and `saveEvent` and `setTournamentDates` are never both in one press.
  */
+import { OTHER_EVENT_WORDS, isOtherEventError } from "@/lib/domain/shown-event";
+
 export type SaveStep = "saveEvent" | "setTournamentDates" | "tee" | "policy";
 
 export function eventSavePlan(p: {
@@ -74,8 +76,9 @@ export async function runSavePlan(
     let result: StepResult;
     try {
       result = await run(step);
-    } catch {
-      return { done, error: failureWords(done, step, locked, null) };
+    } catch (e) {
+      // A step whose action throws its gate's refusal because another event is open: that has words, and it did reach us.
+      return { done, error: failureWords(done, step, locked, isOtherEventError(e) ? OTHER_EVENT_WORDS : null) };
     }
     if (!result.ok) return { done, error: failureWords(done, step, locked, result.error ?? "That didn't save.") };
     done.push(step);

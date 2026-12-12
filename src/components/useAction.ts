@@ -2,6 +2,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { focusScopeLockBanner } from "./scope-lock-focus";
+import { OTHER_EVENT_WORDS, isOtherEventError } from "@/lib/domain/shown-event";
 
 /**
  * Call a server action, keep the screen disabled while it runs, and say so if
@@ -82,7 +83,15 @@ export function useAction({ refresh = false }: { refresh?: boolean } = {}) {
   ) =>
     startTransition(async () => {
       setError("");
-      const res = caughtUp(await fn());
+      let res: Awaited<ReturnType<typeof fn>>;
+      try {
+        res = caughtUp(await fn());
+      } catch (e) {
+        // A screen showing another event than the open one, from an action that throws its gate's refusal: said here, beside the press.
+        if (!isOtherEventError(e)) throw e;
+        setError(OTHER_EVENT_WORDS);
+        return;
+      }
       if (!res.ok) {
         setError(res.error ?? "Couldn't save that.");
         return;
