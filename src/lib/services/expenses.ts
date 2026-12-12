@@ -1195,7 +1195,7 @@ async function gameNets(
           audience,
           game.entrants,
           stakeholderIds,
-          playedOn(game.stageId, cards),
+          (await whoPlayed(eventId)).get(game.stageId) ?? new Set(),
         ).entrants;
         const potCards = cards
           .filter((c) => c.stageId === game.stageId && entrantIds.includes(c.playerId))

@@ -98,7 +98,7 @@ export async function hasPlayingHistory(eventId: string, playerId: string, db: D
  * stood against other people. Read off the draw, which is what knows who he lost to.
  */
 async function beatenInATie(eventId: string, playerId: string, db: Db): Promise<boolean> {
-  if ((await db.bracketWinner.count({ where: { eventId } })) === 0) return false;
+  if (eventId) return false;
   const { loadEventStateUncached } = await import("./tournament");
   const state = await loadEventStateUncached(eventId, undefined, db);
   if (!state) return false;
