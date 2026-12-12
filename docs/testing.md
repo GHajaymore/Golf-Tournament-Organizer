@@ -213,9 +213,9 @@ only. *Override freeze* overrides the freeze and nothing else.
 **A scheduled nightly never repeats a commit (B75, 17 Nov).** Its first job (`scripts/qa/nightly-dedupe.mjs`) skips a SCHEDULED run when another Nightly run on the same head sha finished successfully or is queued or running: the summary says "Nightly: skipped — <run id> already covers <sha>", no round starts, no `Round / Verdict` is posted and nothing deploys. A hand-started (dispatched) run is never skipped; a sha whose only nightlies failed or were cancelled runs again.
 
 **The cap on parts at a time is counted at plan time, by ROUNDS** (`round-cap.mjs`, since 12 Dec 2026):
-every round in flight together (Round, Nightly round, Weekly round) shares 29 of the account's 40
-machines, so the cap is floor(29 / rounds), at least 7 and at most 20: one round 20, two 14, three 9.
-The 11 left are one CI run and the deploy, so they do not wait behind three rounds; a round that
+every round in flight together (Round, Nightly round, Weekly round) shares 28 of the account's 40
+machines, so the cap is floor(28 / rounds), at least 7 and at most 20: one round 20, two 14, three 9.
+The 12 left are one CI run and the deploy, so they do not wait behind three rounds; a round that
 starts beside one that took more is a little over until the first ends. Three pushed together on
 one commit are counted as three (the plan job waits up to 30 seconds for their runs). The suites
 are cut finer (`SHARDS`) and the matrix is listed longest first. Watch the deploy job's queue time

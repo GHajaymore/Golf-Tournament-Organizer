@@ -173,14 +173,14 @@ describe("targeted rounds (2026-11-01: specs-by-area.mjs)", () => {
 });
 
 describe("the round's own cap on parts at a time (Ajay, 2026-10-31; by rounds in flight since 12 Dec 2026)", () => {
-  it("is floor(29 / rounds in flight), held between 7 and 20, and a third of 29 when nothing could be counted", () => {
+  it("is floor(28 / rounds in flight), held between 7 and 20, and a third of 28 when nothing could be counted", () => {
     expect(SHARED).toBe(ACCOUNT_JOBS - RESERVED);
-    expect(SHARED).toBe(29);
+    expect(SHARED).toBe(28);
     expect(roundCap(1).cap).toBe(20);
     expect(roundCap(1).reason).toContain("held to the most, 20");
     expect(roundCap(2).cap).toBe(14);
     expect(roundCap(3).cap).toBe(9);
-    expect(roundCap(3).reason).toContain("3 round(s) in flight together share 29 of the 40");
+    expect(roundCap(3).reason).toContain("3 round(s) in flight together share 28 of the 40");
     expect(roundCap(4).cap).toBe(7);
     expect(roundCap(5).cap).toBe(7);
     expect(roundCap(5).reason).toContain("held to the least, 7");
@@ -190,12 +190,12 @@ describe("the round's own cap on parts at a time (Ajay, 2026-10-31; by rounds in
     for (const bad of [Number.NaN, 0, -1, 2.5, undefined as unknown as number]) expect(roundCap(bad).cap, String(bad)).toBe(CAP_FALLBACK);
   });
 
-  it("one round alone, three together, and a fourth: the machines held by parts never reach into the 11 kept free, until a fourth", () => {
+  it("one round alone, three together, and a fourth: the machines held by parts never reach into the 12 kept free, until a fourth", () => {
     for (const rounds of [1, 2, 3]) expect(rounds * roundCap(rounds).cap, `${rounds} round(s)`).toBeLessThanOrEqual(SHARED);
     // A fourth takes the least share: 4 x 7 = 28 still fits. A fifth could not, and is held to the same 7 (parts queue, none is lost).
     expect(4 * roundCap(4).cap).toBeLessThanOrEqual(SHARED);
     expect(CAP_FALLBACK * 3, "three rounds that all fell back still fit").toBeLessThanOrEqual(SHARED);
-    // The 11 kept free are one PR's CI run (10 jobs: unit, build, one per e2e shard) and the deploy (1).
+    // The 12 kept free are one PR's CI run (11 jobs: unit, build, one per e2e shard) and the deploy (1).
     const yml = readVerbatim(".github/workflows/ci.yml")
       .split("\n")
       .filter((l) => !l.trimStart().startsWith("#"))
