@@ -3,6 +3,7 @@ import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, addDays, typ
 import { statusCard } from "./end-early";
 import { pressRadio } from "./press-radio";
 import { live } from "./live";
+import { pageSidewaysPx } from "./overflow";
 import { clubToday } from "../src/lib/domain/club-clock";
 
 /**
@@ -389,6 +390,9 @@ attempt(18, "Manage on an event deleted elsewhere: answered in words, and not an
 
 attempt(5, "delete the open event, then Back: no ghost of it", async (w) => {
   const { page, a, b } = w;
+  // A screen behind Home, so that the second Back stays in the app.
+  await page.goto("/registration");
+  await expect(visible(page.locator(".ecb-name"))).toContainText(a.name);
   await page.goto("/dashboard");
   const link = visible(page.getByRole("link", { name: /Switch event/ }));
   await live(link);
@@ -403,10 +407,11 @@ attempt(5, "delete the open event, then Back: no ghost of it", async (w) => {
     await page.goBack();
     await page.waitForTimeout(2500);
     w.saw(`${step}: ${await reads(page)}`);
+    await w.shot(page, step.replace(" ", "-").toLowerCase());
+    await expect(visible(page.locator(".ecb-name")), `${step}: the bar does not name the event left`).toContainText(b.name);
+    await expect(page.locator("main").first(), `${step}: the deleted event is still on the screen`).not.toContainText(a.name);
   }
-  await w.shot(page, "back");
   await notTheErrorScreen(page, "Back after a delete");
-  await expect(page.locator("main").first(), "the deleted event is still on the screen").not.toContainText(a.name);
   expect(await row(b.id)).not.toBeNull();
 });
 
@@ -509,6 +514,8 @@ attempt(32, "no signal on Add to field: words, and the name typed is kept", asyn
   await expect(name, "the name typed was lost").toHaveValue("Zz Test One");
 });
 
+test.describe("an answer lost on the way back", () => {
+test.use({ serviceWorkers: "block" });
 attempt(31, "the create reached the club but its answer was lost: told, and never two events", async (w) => {
   const { page, club } = w;
   const name = `${club.mark} Spring Plate`;
@@ -531,6 +538,7 @@ attempt(31, "the create reached the club but its answer was lost: told, and neve
   await page.waitForTimeout(3000);
   w.saw(`pressed again: ${await reads(page)}`);
   expect(await named(club, name)).toBe(1);
+});
 });
 
 /* ---------------------------------------------------------------- signed out in another tab */
@@ -578,6 +586,7 @@ attempt(6, "signed out, then Back: nothing of the club is left to read", async (
   await page.waitForTimeout(3000);
   w.saw(await reads(page));
   await w.shot(page, "back");
+  await expect(page.getByRole("heading", { name: "From Registration to Recognition." }), "Back after signing out is not the front door").toBeVisible();
   await expect(page.getByText(a.name).locator("visible=true"), "the club's event is still on the screen after signing out").toHaveCount(0);
 });
 
@@ -633,8 +642,10 @@ attempt(16, "reload straight after pressing Create: the list shows the truth, on
   const name = `${club.mark} Spring Plate`;
   await openEvents(page);
   await fillCreate(page, name);
+  const sent = page.waitForRequest((q) => q.method() === "POST" && new URL(q.url()).pathname === "/tournaments");
   await createButton(page).click();
-  await page.waitForTimeout(80);
+  // The reload comes mid-save on purpose: the press has left the phone and nothing has come back.
+  expect((await sent).method()).toBe("POST");
   await page.reload();
   await page.waitForTimeout(3000);
   const made = await named(club, name);
@@ -648,7 +659,7 @@ attempt(17, "reload with the launch box open: nothing launched", async (w) => {
   const { page, a } = w;
   await openLaunchBox(page, a.name);
   await page.reload();
-  await expect(page.locator("main h1").first()).toBeVisible();
+  await expect(statusCard(page).getByRole("button", { name: "Launch tournament" })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect((await row(a.id))!.status).toBe("draft");
 });
@@ -751,7 +762,7 @@ attempt(20, "the menu's own names typed as addresses: taken there, or a way back
   const { page } = w;
   for (const path of ["/events", "/home", "/entries", "/tee-times"]) {
     const res = await page.goto(path);
-    await expect(page.locator("h1").first()).toBeVisible();
+    await expect(page.getByRole("link", { name: /Your tournaments/ }).or(page.locator(".ecb-name")).locator("visible=true").first()).toBeVisible();
     w.saw(`${path} -> ${res?.status()} ${await reads(page)}`);
     expect.soft((await page.getByRole("link", { name: /Your tournaments/ }).count()) > 0 || (res?.status() ?? 500) < 400, path).toBe(true);
   }
@@ -819,7 +830,7 @@ attempt(45, "thirty events on the list: the create form and the open event can s
   const managing = await visible(page.getByText("Managing", { exact: true })).boundingBox();
   const height = page.viewportSize()!.height;
   const screens = (y?: number) => Math.round(((y ?? 0) / height) * 10) / 10;
-  w.saw(`Create is ${screens(box?.y)} screens down, the open event ${screens(managing?.y)}; ${await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)}px too wide`);
+  w.saw(`Create is ${screens(box?.y)} screens down, the open event ${screens(managing?.y)}; ${await pageSidewaysPx(page)}px too wide`);
   await w.shot(page, "list");
   expect(box).not.toBeNull();
 });
@@ -874,12 +885,11 @@ attempt(50, "320 wide: the delete question can be read and answered", async (w) 
   await w.shot(page, "list-320");
   await binOf(page, a.name).click();
   await expect(tickOf(page, a.name)).toBeVisible();
-  const list = await page.locator(".table-scroll").first().evaluate((el) => ({ left: el.scrollLeft, shown: el.clientWidth, all: el.scrollWidth }));
   const box = (await tickOf(page, a.name).boundingBox())!;
-  w.saw(`tick at ${JSON.stringify(box)}; list ${JSON.stringify(list)}`);
+  w.saw(`tick at ${JSON.stringify(box)}`);
   await w.shot(page, "question-320");
   expect.soft(box.x + box.width, "the tick is off the screen").toBeLessThanOrEqual(320);
-  const name = (await page.locator("table").getByText(a.name, { exact: true }).first().boundingBox())!;
+  const name = (await page.locator("table tbody tr").filter({ hasText: a.name }).getByText(a.name).first().boundingBox({ timeout: 10_000 }))!;
   w.saw(`the event's name at ${JSON.stringify(name)}`);
   expect(name.x + name.width, "the event's name is off the screen while its delete is being confirmed").toBeGreaterThan(40);
 });
