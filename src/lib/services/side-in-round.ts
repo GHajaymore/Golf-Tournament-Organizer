@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { findFormat } from "@/lib/formats";
 import { isReturnedCard } from "@/lib/domain/round-handicap";
 import { sidesOfRound } from "@/lib/round-allowance";
+import { markScoreDay, scoreDayMarked } from "@/lib/services/score-day";
 
 /**
  * WHEN A BEST BALL SIDE BEGAN A ROUND (A062, GPL ruling 10 Dec 2026): the one writer and the one clearer.
@@ -48,8 +49,9 @@ export type Card = readonly (number | null)[];
  *       re-sends the old strokes, saves "no hole", and the side holds a card with no start.
  *   N2. An empty save racing a partner's first save: the clearer cannot see the partner's uncommitted card, and the
  *       partner's transaction read the start as there and wrote nothing. The side holds a saved hole and no start.
- *   N3. The committee's per-player clear (`clearRoundScores`) deletes, then clears, on the shared client, with no
- *       transaction: a save between the two ends as N2 does.
+ *   N3. The committee's per-player clear (`clearRoundScores`) deleted, then cleared, with no transaction. Since N4
+ *       (11 Dec 2026) both are in the clear's one transaction; a partner's save not yet committed while it reads is
+ *       still N2's window.
  * Each heals at the side's next saved hole, and does not if that was its last hole or a file. Each errs toward
  * "not begun", the harmful direction once a reader re-prices an unbegun side.
  */
@@ -99,8 +101,12 @@ export const SCORE_WRITE_TRANSACTION = { maxWait: 5_000, timeout: 10_000 } as co
 /**
  * THE ONE WRAP OF EVERY CARD WRITE (`Scorecard`, `TeamScorecard`).
  *
- * Not Best Ball: `write(prisma)` and return — no transaction, no extra query. Every argument is required, so a
+ * Not Best Ball: `write(prisma)` and return — no transaction. Every argument is required, so a
  * caller cannot ask without saying the round's format.
+ *
+ * THE DAY IS MARKED HERE TOO (N-NOTCLOSED, 11 Dec 2026): the round's first hole saved on a club day says the round is being played that day
+ * (`markScoreDay`). Only until it is marked is the stored card read first, so a card merely sent again marks nothing; every later hole of
+ * the day pays nothing at all.
  *
  * Best Ball: the card write and the stamp run in ONE transaction (`SCORE_WRITE_TRANSACTION`), so a refused or
  * failed write can never leave a stamp beside it, and a stamp is never missing beside a card that landed. `write`
@@ -123,16 +129,27 @@ export async function scoreWrite<T>(
   scored: ScoredBy,
   write: (db: ScoreDb) => Promise<{ landed: boolean; result: T }>,
 ): Promise<T> {
-  if (!stampsSides(round.format)) return (await write(prisma)).result;
-  return prisma.$transaction(async (tx) => {
+  if (!stampsSides(round.format)) {
+    if (scoreDayMarked(round.id)) return (await write(prisma)).result;
+    const before = await scored.before(prisma);
+    const done = await write(prisma);
+    if (done.landed && savesAHole(before, scored.card)) await markScoreDay(eventId, round.id);
+    return done.result;
+  }
+  let saved = false;
+  const result = await prisma.$transaction(async (tx) => {
     const before = await scored.before(tx);
     const done = await write(tx);
     if (done.landed) {
-      if (savesAHole(before, scored.card)) await stampSidesBegun(tx, eventId, round.id, scored);
+      saved = savesAHole(before, scored.card);
+      if (saved) await stampSidesBegun(tx, eventId, round.id, scored);
       else if (before !== null && isReturnedCard(before) && !isReturnedCard(scored.card)) await sidesLeftWithoutACardStartAgain(tx, eventId, round, scored);
     }
     return done.result;
   }, SCORE_WRITE_TRANSACTION);
+  // After the transaction, on its own connection: a mark that fails can never take the card with it.
+  if (saved) await markScoreDay(eventId, round.id);
+  return result;
 }
 
 /**

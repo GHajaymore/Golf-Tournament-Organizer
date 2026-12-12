@@ -232,8 +232,9 @@ describe("the tee sheet: a substitute put on a side of four by Replace", () => {
    *
    * CAUSE: the Replace press swapped the side's member (`tx.teamMember.updateMany` in `replaceInTeeSheet`) and never
    * asked `joinerTakesSideFigure`, which `addTeamMember` asks; so the Sub's frozen row kept `frozenAllowance` 85, and
-   * the loader prefers a frozen row's figure to the side's (`sideAllowancesFor`). The press now asks it once its
-   * transaction has committed; `every-side-joiner-takes-the-side-figure.test.ts` holds every other writer to it.
+   * the loader prefers a frozen row's figure to the side's (`sideAllowancesFor`). The press now asks it inside its
+   * transaction (`a-join-and-its-figure-are-one-write.audit.test.ts`); `every-side-joiner-takes-the-side-figure.test.ts`
+   * holds every other writer to it.
    */
   it("the Sub plays the side's 75%, playing 11 — the same figure as the Joiner added by the side door", async () => {
     const sub = await figureOf(p.sub);

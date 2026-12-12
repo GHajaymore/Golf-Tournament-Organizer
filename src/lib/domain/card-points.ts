@@ -1,5 +1,9 @@
 import { stablefordPointsForHole, modifiedStablefordForHole, allocationHoles, holeStrokesReceived } from "./stroke";
 import { holeOnCard, strokesOnCardHole } from "./hole-on-card";
+import { netDoubleBogey } from "./handicap-record";
+import { isStablefordRound } from "./week-basis";
+import { pickUpsOf, type PickUpMark } from "./pick-up-mark";
+import { boardKind } from "../formats";
 
 /** Which Stableford table a round is scored on, or none. */
 export type PointsTable = "standard" | "modified";
@@ -61,21 +65,59 @@ export function cardPoints(
  *
  * Standard Stableford only. Modified Stableford pays a NEGATIVE score for a
  * double bogey, so there is no "cannot score" to pick up from.
+ *
+ * The figure IS `netDoubleBogey`, never a copy of it (S9, 8 Dec 2026). The copy
+ * that stood here floored the strokes at nought, so a plus 2 picking up on a
+ * par 4 it gives a stroke back on was recorded 6 where the Rule's net double
+ * bogey is 5 (Rule 3.1b: "minus any handicap stroke(s) that a plus handicap
+ * player gives back"). Every writer of a pick-up (the three cards) and every
+ * reader of one (`pickedUpHoles`: skins, the report, the club handicap record)
+ * asks this one function.
+ *
+ * THE CARD AND THE CLUB HANDICAP RECORD PRICE THE SAME PICK-UP OFF DIFFERENT
+ * HANDICAPS, AND BOTH ARE RIGHT (9 Dec 2026). The card writes it off the
+ * PLAYING handicap, the strokes the competition gives (after the allowance),
+ * because that is the figure worth zero points. The record must use the
+ * COURSE handicap (Rule 3.1b), which is higher wherever the allowance took
+ * strokes off: index 18.0 off 71.0 / 125 at 95% is course 19 and playing 18,
+ * so a pick-up on stroke index 1 is written 7 and the record counts 8. So the
+ * record never takes a recorded pick-up at face value: it reads the hole back
+ * with `pickedUpHoles` (only on a round that offers one, `offersPickUp`) and
+ * counts it as a hole picked up: net double bogey off the course handicap, a
+ * hole played and so never one of the empty boxes a card may hold
+ * (`adjustedGrossScore`'s `pickedUp`). The points are zero either way.
+ *
+ * The figure alone cannot say whether the hole was picked up or HOLED in that
+ * figure, so the card stores a mark beside it (A063, `pick-up-mark.ts`) and
+ * the mark decides. Only a hole nothing was said about is still read from the
+ * figure; see "A RECORDED PICK-UP" in `handicap-record.ts`.
  */
 export function stablefordPickUp(par: number, strokesReceived: number): number {
-  return par + 2 + Math.max(0, Math.round(strokesReceived));
+  return netDoubleBogey(par, strokesReceived);
 }
 
 /**
- * Which holes of a STANDARD Stableford card were picked up — a hole AT the
- * pick-up figure, off the strokes this player receives there, exactly as the
- * card itself reads it back (`PlayerCard`, "a hole already at that figure
- * reads as picked up"). For the server's readers, which hold the playing
- * handicap and the stroke index rather than the card's own shots.
+ * Whether a round's card offers a Stableford pick-up: a round the board scores
+ * on points (`isStablefordRound`, so a legacy Stroke Play round stored on a
+ * "stableford" basis too) on the STANDARD table. Modified Stableford pays a
+ * negative score for a double bogey, so there is nothing to pick up from. The
+ * same reading the player's card offers the button by.
+ */
+export function offersPickUp(scoringBasis: string | null | undefined, format: string | null | undefined): boolean {
+  return isStablefordRound(scoringBasis, format) && boardKind(format) !== "modified-stableford";
+}
+
+/**
+ * Which holes of a STANDARD Stableford card were picked up, for the server's
+ * readers, which hold the playing handicap and the stroke index rather than
+ * the card's own shots. `holePickedUp` decides: what the scorer said
+ * (`marks`, from `storedPickUpMarks`; REQUIRED, all null for a card that
+ * carries none), and only where nothing was said a hole AT the pick-up figure
+ * off the strokes this player receives there.
  *
- * A hole the card has no par or no index for is never "picked up" (P44-B1):
- * the pick-up figure is par + 2 + the strokes received there, and with either
- * missing there is no such figure. It used to be worked off an invented par 4
+ * A hole the card has no par or no index for is never read as "picked up" from
+ * its figure (P44-B1): the pick-up figure is par + 2 + the strokes received
+ * there, and with either missing there is no such figure. It used to be worked off an invented par 4
  * and index 18, so a 6 on a hole with no par read as a pick-up on the report.
  */
 export function pickedUpHoles(
@@ -84,12 +126,13 @@ export function pickedUpHoles(
   strokeIndex: readonly number[],
   playingHandicap: number,
   holes: number,
+  marks: readonly PickUpMark[],
 ): boolean[] {
   const alloc = allocationHoles(holes);
-  return strokes.map((v, i) => {
-    if (v == null) return false;
+  const pickUpFigureAt = (i: number): number | null => {
     const hole = holeOnCard({ pars, strokeIndex }, i, holes);
-    if (hole.par === null || hole.strokeIndex === null) return false;
-    return v === stablefordPickUp(hole.par, holeStrokesReceived(playingHandicap, hole.strokeIndex, alloc));
-  });
+    if (hole.par === null || hole.strokeIndex === null) return null;
+    return stablefordPickUp(hole.par, holeStrokesReceived(playingHandicap, hole.strokeIndex, alloc));
+  };
+  return pickUpsOf(strokes, marks, pickUpFigureAt, true).pickedUp;
 }

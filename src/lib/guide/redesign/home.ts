@@ -32,7 +32,7 @@ export const HOME_GUIDE: GuideVariant = {
         },
         {
           kind: "p",
-          text: "**Upcoming** lasts until the day of the first round. Until then the event is never called Live and **Suspend play** is not offered; both appear on the day.",
+          text: "**Upcoming** lasts until the day of the first round. Until then the event is never called Live and **Suspend play** is not offered; both appear on the day. **Live** lasts for the day of play, by your club's clock. The next day the event reads **Between rounds**, or **Play over** after the last round, and a round nobody closed asks for **Close Round 1** (the round's own name). Entering a score makes that day a day of play again.",
         },
       ],
     },

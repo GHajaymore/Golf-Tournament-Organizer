@@ -50,6 +50,8 @@ const SCORE_ACTIONS = [
   "match.forfeit", "match.forfeit.undo",
   // Who keeps a group's card, moved by a take-over or a hand-over (2026-11-04).
   "keeper.takeover", "keeper.handover",
+  // The app's note of which days a round was scored on (`score-day.ts`): never drawn (`recentChanges`), filed with the scores it is about.
+  "score-day",
 ];
 const ROUND_ACTIONS = [
   "round-closed", "cut-applied", "regenerate-flights", "play-suspended", "play-resumed",

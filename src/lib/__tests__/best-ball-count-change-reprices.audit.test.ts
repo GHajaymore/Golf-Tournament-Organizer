@@ -259,7 +259,7 @@ describe("point 6: a four that loses a partner after its first card", () => {
   it("keeps 75% and the sheet says so, not the three's 85%", async () => {
     await prisma.teamMember.deleteMany({ where: { teamId: team.E, playerId: player.e4 } });
     expect(await playing("short", "E")).toEqual([7, 11, 16]);
-    expect(await sheet("short")).toBe("Of each player's handicap. Sides of 3: 75%, the figure the side began at.");
+    expect(await sheet("short")).toBe("Of each player's handicap. Sides of 3: 75%, the figure this side keeps.");
   });
 
   it("a change of count re-prices it as the three it now is: best 2, 85% (8 13 18)", async () => {

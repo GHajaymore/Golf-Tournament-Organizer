@@ -23,6 +23,7 @@ import { orNeedsSignal } from "../../components/LazyPanel";
 const LAZY: Array<{ client: string; panels: string[] }> = [
   { client: "src/components/EntryModes.tsx", panels: ["ScoreImport", "ClearScores"] },
   { client: "src/components/TeamScoreImport.tsx", panels: ["ScoreImport"] },
+  { client: "src/components/TeamClearScores.tsx", panels: ["ClearScores"] },
   { client: "src/components/rounds/shared.tsx", panels: ["MatchTiebreakControl", "RoundHandicaps"] },
   { client: "src/components/CourseLibrary.tsx", panels: ["CardImport", "CourseSearch"] },
 ];

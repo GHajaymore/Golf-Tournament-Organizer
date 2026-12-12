@@ -50,13 +50,14 @@ import { holeStrokesReceived , allocationHoles } from "./stroke";
  * A hole nobody has completed is not scored and does not carry: it hasn't
  * happened yet. Only a genuine tie carries.
  *
- * `settled: true` is for a round that is CLOSED (the committee closed it, or
- * the event completed). A blank is then no score, not "not yet": a player who
- * picked up or made no return can neither win a hole nor halve it, so the
- * skin goes to the low score among the players who HOLE OUT, and a lone
- * finisher takes it with the carry. A hole nobody holed out carries, as a tie
- * does; blank holes after the last one anybody played were never played and
- * are left out. Never pass it for a live round: there a blank is "not yet".
+ * `settled: true` is for a round whose every hole is ANSWERED: it is CLOSED
+ * (the committee closed it, or the event completed), or every entrant has
+ * recorded every hole (`everyHoleAnswered`, services/skins-pot.ts). A blank is
+ * then no score: a player who picked up or made no return can neither win a
+ * hole nor halve it, so the skin goes to the low score among the players who
+ * HOLE OUT, and a lone finisher takes it with the carry. A hole nobody holed
+ * out carries, as a tie does; blank holes after the last one anybody played are
+ * left out. Never pass it with a hole still to come: there a blank is "not yet".
  */
 export function playSkins(
   players: SkinsPlayer[],

@@ -18,7 +18,7 @@ import { playStatusOf } from "@/lib/domain/play-status";
 import { golfTermsForEvent } from "@/lib/services/organization";
 import { isMatch } from "@/lib/tournament-shape";
 import { formatDeadline } from "@/lib/deadline";
-import { eventLinks, eventPhase, eventSections, finalReportReady, type EventSection } from "@/lib/domain/event-page";
+import { eventKicker, eventLinks, eventPhase, eventSections, finalReportReady, type EventSection } from "@/lib/domain/event-page";
 import { boardWordOf } from "@/lib/domain/board-word";
 import { tournamentStepsFor } from "@/lib/services/tournament-facts";
 import { todayForEvent } from "@/lib/services/club-clock";
@@ -98,7 +98,8 @@ export default async function PublicEventPage({ params }: { params: Promise<{ to
     tournamentStepsFor(new Map([[event.id, today]])),
   ]);
 
-  const phase = eventPhase(steps.get(event.id)?.journey ?? "setup");
+  const step = steps.get(event.id);
+  const phase = eventPhase(step?.journey ?? "setup");
   const boardWord = boardWordOf({ official: board.official, allIn: board.allIn, phase: board.phase });
   const reportReady = finalReportReady({
     status: event.status,
@@ -205,7 +206,7 @@ export default async function PublicEventPage({ params }: { params: Promise<{ to
         <PlaySuspendedBanner status={playStatusOf(event)} organizer={organizer} />
 
         <header style={{ marginBottom: 20 }}>
-          <p style={kicker}>{phase === "after" ? "Finished" : phase === "during" ? "Under way" : "Coming up"}</p>
+          <p style={kicker}>{eventKicker(phase, step?.play ?? "upcoming")}</p>
           <h1
             style={{
               fontSize: 30,

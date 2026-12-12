@@ -70,6 +70,16 @@ count by the lock. Held by `the-scoped-locks-return.test.ts` (the branch, before
 completion), and in the browser by `e2e/round-changes-after-scores.spec.ts`; the Four-Ball's refusal stays in
 `e2e/locked-sides-refuse-in-words.spec.ts`.
 
+**"Re-work this side's allowance" takes the same door (F-1515-2, 11 Dec 2026).** `reworkSideAllowance` (`actions/teams.ts`)
+changes one Best Ball side's allowance in one round, so it asks what the count asks: staff (an assistant too),
+`refuseIfCompleted(eventId, "rounds", "re-work a side’s allowance")` (never the `sides` lock: nobody joins or leaves, and `sides`
+locks at launch, which would shut the press on the day it is needed), a finished round refused (`reworkFinishedRefusal`: untick
+it first), then the rounds rule (`beforeTermChange`, kind `allowance`), asked once with the side's own cards. Completion and
+the finished round are asked again inside the write, under the event's lock (`reworkSide`, B124's pattern). The team row draws
+the press only where all of these would let it through (`sideReworkLinesFor`). Held by
+`rework-side-asks-the-allowance-door.test.ts` (the order, before the write), on real rows by
+`rework-side-allowance.audit.test.ts`, and in the browser by `e2e/round-changes-after-scores.spec.ts`.
+
 ## Money (Ajay, 19 Nov 2026)
 
 At **completion** what was OFFERED locks, and Reopen unlocks it (`REOPEN_WAY_OUT`; a committee correction cannot open it).
@@ -126,6 +136,33 @@ helper `lockEventFirst(tx, eventId)` (`services/round-cards.ts`, which `redrawRe
 (`actions/courses.ts`), the three transactions of `services/regroup.ts` (`repairPlayerPairings`, `regenerateGroupsAndSchedule`,
 `generateCutRound`) and the tee sheet's substitute (`actions/tee-sheet.ts`). A new transaction that writes Match or Team rows takes it
 before its first write. Held by `a-staff-write-takes-the-event-lock-first.audit.test.ts`.
+
+## Finished, cut and cleared meet on one lock (T1, 11 Dec 2026)
+
+`setRoundClosed` was a bare write after its checks, and `clearRoundScores` asked "completed? finished? cut made?" before it waited for the
+event's lock, so a clear could delete a round that had just become final, and a round could be closed and cut on cards that had just gone.
+Now each takes `lockEventFirst` as its transaction's first statement and asks its checks AFTER it, on `tx`:
+
+- `setRoundClosed`: completion, `strokeCutRefusal`, `roundCloseFactsFor`; then the mark AND the cut (`applyStrokeCut(tx, …)`) in that one
+  transaction, so a round is never closed without its cut.
+- `clearRoundScores`: completion, the cut made from the round (`cutsMadeAfter`), the finished mark, then its approved and signed-off refusals.
+- A cut's other doors: `setStageCut` (the setting and the cut it may owe), `removeStage` (`purgeRound`'s `then`), and `generateCutRound` into a medal.
+- `removeStage` asks again before its first delete (`purgeRound`'s `refusedNow`): completed, or more scores than it was asked on.
+- `generateCutRound` asks the redraw rule again (`redrawRefusalUnderLock`) into a medal and into a round robin, and answers `played`. Into a
+  medal it locks the round's cards `FOR UPDATE` first: a hole typed on a blank card is an UPDATE, which waits for no event lock.
+
+**A clear takes scores, not players (F1).** Who made a cut is recorded only as who holds a card for the round, so where a cut gave those cards
+out (`cutGaveOutCards`, `domain/cut-ready.ts`) `clearRoundScores` gives each holder it clears a blank card back in the same transaction, and
+counts only cards that held a score. A player the committee put back in by hand stays too; unmarking the round before and marking it finished
+again takes a blank card off anybody the cut left out. Held by `clearing-a-round-a-cut-was-made-into-keeps-its-field.audit.test.ts`.
+
+The cut ranks the field from the whole state, so `loadEventStateUncached` takes the client it reads on: a screen asks the request-cached
+`loadEventState`, a transaction hands its `tx` (a read on the shared client there is a second connection, and does not see the round just
+closed). The record (`recordStrokeCut`), the audit lines and `refresh()` come after the commit. A busy lock is told as `EVENT_BUSY_REFUSAL`.
+Still written with no lock, on purpose or as a ticket: completing's own close of the open rounds (after the status is committed, which every
+door above asks), `settleCutTie`, `setStageCutScope` and `setStageCutTies`, and the demo club's replay.
+Held by `a-round-finished-cut-or-completed-is-not-cleared.audit.test.ts`; `closing-a-round-of-120-with-a-cut.audit.test.ts` prints how long the
+close of a round of 120, cut to 60, holds the lock.
 
 ## The tee policy follows the tee doors (D6, 7 Dec 2026)
 

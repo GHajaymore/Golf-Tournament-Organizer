@@ -1,5 +1,6 @@
 import { readdirSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { BLANK_CARD_WRITES, notABlankCard } from "./blank-card-writes";
 import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
@@ -70,13 +71,11 @@ export function cardWritesOutsideTheWrap(file: string, src: string): string[] {
 }
 
 /**
- * Card writes allowed outside the wrap, by name, each with its reason: every one writes an EMPTY card, which
- * cannot begin a side (`isReturnedCard`). Seeds, fixtures and scripts live outside `src` and are not swept.
+ * Card writes allowed outside the wrap, by name, each with its reason: every one writes a BLANK card, which
+ * cannot begin a side (`isReturnedCard`), and each is read to be one (`notABlankCard`, below). Seeds, fixtures and
+ * scripts live outside `src` and are not swept.
  */
-const ALLOWED_OUTSIDE: Record<string, string> = {
-  "src/lib/services/regroup.ts: tx.scorecard.create": "the next round's empty card for each survivor of a cut",
-  "src/lib/services/stroke-cut.ts: tx.scorecard.create": "the next round's empty card for each survivor of a cut",
-};
+const ALLOWED_OUTSIDE = BLANK_CARD_WRITES;
 
 /** One value of an object literal: from `from` to the first `,` or closing bracket at its own depth. */
 function valueFrom(src: string, from: number): string {
@@ -164,6 +163,18 @@ describe("the sweeps: one writer of when a side began, and every card write goes
     for (const name of Object.keys(ALLOWED_OUTSIDE)) expect(outside, `${name} is allowed but no longer exists`).toContain(name);
   });
 
+  it("every card write the two sweeps let past writes a blank card: each stroke null, and no mark", () => {
+    const blank = "const b = JSON.stringify(new Array(n).fill(null));\nawait tx.scorecard.createMany({ data: ids.map((playerId) => ({ eventId, stageId, playerId, strokes: b })) });";
+    expect(notABlankCard("ok.ts", blank)).toEqual([]);
+    // CONTROLS: strokes copied from a card, a list filled with a score, a mark said of a blank hole, the first of two writes.
+    expect(notABlankCard("kept.ts", blank.replace("strokes: b", "strokes: c.strokes"))).toEqual(["kept.ts: tx.scorecard.createMany"]);
+    expect(notABlankCard("par.ts", blank.replace("fill(null)", "fill(4)"))).toEqual(["par.ts: tx.scorecard.createMany"]);
+    expect(notABlankCard("mark.ts", blank.replace("strokes: b", "strokes: b, pickUpMarks: m"))).toEqual(["mark.ts: tx.scorecard.createMany"]);
+    expect(notABlankCard("two.ts", `${blank.replace("strokes: b", "strokes: s")}\n${blank}`)).toEqual(["two.ts: tx.scorecard.createMany"]);
+    const listed = [...new Set(Object.keys(BLANK_CARD_WRITES).map((w) => w.slice(0, w.indexOf(":"))))];
+    expect(listed.flatMap((f) => notABlankCard(f, readSource(f)))).toEqual([]);
+  });
+
   it("control: the prior-card sweep passes a read of the upsert's own row, and lists null, another row and another table", () => {
     const call = (before: string, scored = "before") =>
       `${before}\nconst row = await scoreWrite(eventId, round, { teamId, playerIds: [], card: clean, ${scored} }, async (db) => ({ landed: true, result: await db.teamScorecard.upsert({ where: key, update: { strokes: s }, create: c }) }));`;
@@ -206,13 +217,14 @@ describe("the sweeps: one writer of when a side began, and every card write goes
       expect(end, `${from} has no end`).toBeGreaterThan(0);
       return rest.slice(0, end);
     };
-    expect(body(rh, "async function sideMembershipChanged("), "an emptied side must start again").toMatch(/sideStartsAgain\(prisma, \{ eventId, teamId \}\)/);
+    expect(body(rh, "async function sideMembershipChanged("), "an emptied side must start again").toMatch(/sideStartsAgain\(db, \{ eventId, teamId \}\)/);
     expect(body(rh, "export async function freezeRoundHandicaps("), "the freeze must record the sides there").toMatch(/sidesThereAtFreeze\(/);
     const t = readSource("src/app/actions/tournament.ts");
-    expect(body(t, "export async function clearRoundScores("), "the whole-round clear must clear every side's start").toMatch(/sideStartsAgain\(prisma, \{ eventId, stageId \}\)/);
+    // Both on the clear's own transaction (N4, 11 Dec 2026): the cards and the starts go together, or nothing goes.
+    expect(body(t, "export async function clearRoundScores("), "the whole-round clear must clear every side's start").toMatch(/sideStartsAgain\(tx, \{ eventId, stageId \}\)/);
     // F2 of the second read of #1721: clearing chosen players' cards asks the one clearer of a side left with no card.
     expect(body(t, "export async function clearRoundScores("), "clearing chosen players must start a side left with no card again").toMatch(
-      /sidesLeftWithoutACardStartAgain\(prisma, eventId, \{ id: stageId, format: stage\.format \}, \{ teamId: null, playerIds: scoped \}\)/,
+      /sidesLeftWithoutACardStartAgain\(tx, eventId, \{ id: stageId, format: stage\.format \}, \{ teamId: null, playerIds: scoped \}\)/,
     );
     // "Has this side a card in" has one answer: the membership writer asks the same function the save path does.
     expect(body(rh, "async function sidePlayedIn("), "sidePlayedIn must ask sidesHoldingACard").toMatch(/sidesHoldingACard\(/);
@@ -279,6 +291,14 @@ const db = vi.hoisted(() => {
   return { log, state, tx, prisma };
 });
 vi.mock("@/lib/db", () => ({ prisma: db.prisma }));
+/** The round's day (`score-day.ts`): already marked today, unless a test says otherwise. */
+const day = vi.hoisted(() => ({ marked: true }));
+vi.mock("@/lib/services/score-day", () => ({
+  scoreDayMarked: () => day.marked,
+  markScoreDay: async (_eventId: string, stageId: string) => {
+    if (!day.marked) db.log.push(`mark the day of ${stageId}`);
+  },
+}));
 
 const { scoreWrite, sidesThisCardBegins, sidesOfThisCard, sidesThereAtFreeze, sideStartsAgain, savesAHole, SCORE_WRITE_TRANSACTION } = await import(
   "@/lib/services/side-in-round"
@@ -314,7 +334,7 @@ beforeEach(() => {
 });
 
 describe("the writer's rule", () => {
-  it("every other format pays nothing: the write on the shared client, no transaction, no extra query", async () => {
+  it("every other format pays nothing once the round's day is marked: the write on the shared client, no transaction, no extra query", async () => {
     for (const format of ["Stroke Play", "Four-Ball", "Scramble", "Match Play"]) {
       db.log.length = 0;
       const before = vi.fn(NO_CARD);
@@ -322,6 +342,28 @@ describe("the writer's rule", () => {
       expect(db.log, format).toEqual(["write (shared client)"]);
       // What the row held is asked only in Best Ball: not even that read is paid here.
       expect(before, format).not.toHaveBeenCalled();
+    }
+  });
+
+  it("the round's first hole of the day marks the day, once, after the write; a card sent again, or cleared, marks nothing (N-NOTCLOSED)", async () => {
+    day.marked = false;
+    try {
+      const save = async (format: string, card: (number | null)[], before: () => Promise<(number | null)[] | null>, landed = true) => {
+        db.log.length = 0;
+        await scoreWrite("zz-event", { id: ROUND, format }, { teamId: null, playerIds: ["a1"], card, before }, writing(landed));
+        return db.log.filter((l) => l.startsWith("mark") || l === "COMMIT" || l.startsWith("write"));
+      };
+      const mark = `mark the day of ${ROUND}`;
+      expect(await save("Stroke Play", ONE_HOLE, NO_CARD)).toEqual(["write (shared client)", mark]);
+      // Best Ball: after the transaction has committed, never inside it.
+      expect(await save("Best Ball", ONE_HOLE, NO_CARD)).toEqual(["write (in the transaction)", "COMMIT", mark]);
+      for (const format of ["Stroke Play", "Best Ball"]) {
+        expect(await save(format, [5, 4, null], held([5, 4, null])), `${format}, sent again`).not.toContain(mark);
+        expect(await save(format, [null, null, null], held([5, 4, null])), `${format}, cleared`).not.toContain(mark);
+        expect(await save(format, ONE_HOLE, NO_CARD, false), `${format}, refused`).not.toContain(mark);
+      }
+    } finally {
+      day.marked = true;
     }
   });
 

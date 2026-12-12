@@ -21,6 +21,7 @@ const PINNED: [label: string, file: string][] = [
   ["Keep their money as it is", "src/components/OrgKindPicker.tsx"],
   ["Switch anyway", "src/components/OrgKindPicker.tsx"],
   ["Generate flights", "src/components/GroupingControls.tsx"],
+  ["Re-work this side’s allowance", "src/lib/domain/best-ball-side-rework.ts"],
   ["Save & publish", "src/components/FoursomeMaker.tsx"],
   ["Publish the tee sheet", "src/components/FoursomeMaker.tsx"],
   ["Launch tournament", "src/lib/domain/launch-words.ts"],

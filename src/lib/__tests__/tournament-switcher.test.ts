@@ -7,9 +7,9 @@ import { stepOf } from "@/lib/domain/tournament-step";
 import { FAMILY_FIXTURES, facts, round, launched, playedOut } from "@/lib/domain/__tests__/tournament-facts-fixtures";
 
 /** Where a tournament is, as the machine hands it to the switcher (`stepOf`, PR 6). */
-const SETTING_UP = { step: "setting-up", journey: "setup" } as const;
-const LIVE = { step: "live", journey: "play" } as const;
-const PLAY_OVER = { step: "play-over", journey: "play" } as const;
+const SETTING_UP = { step: "setting-up", journey: "setup", play: "upcoming" } as const;
+const LIVE = { step: "live", journey: "play", play: "live" } as const;
+const PLAY_OVER = { step: "play-over", journey: "play", play: "play-over" } as const;
 
 const row = (eventId: string, band: EventBand, over: Partial<SwitchableRow> = {}): SwitchableRow => ({
   eventId,
@@ -185,14 +185,14 @@ describe("the tournament switcher", () => {
       expect(decided.rounds.every((r) => !r.closed), "the fixture closes a Bracket Stage").toBe(true);
       expect(noteFor(decided)).toBe("You’re in · Play complete");
       // CONTROL: the Final not yet decided is still being played.
-      const undecided = { ...decided, knockout: { ...decided.knockout!, draws: decided.knockout!.draws.map((d) => ({ ...d, finalDecided: false })) } };
+      const undecided = { ...decided, rounds: decided.rounds.map((r) => ({ ...r, scoredOn: decided.today })), knockout: { ...decided.knockout!, draws: decided.knockout!.draws.map((d) => ({ ...d, finalDecided: false })) } };
       expect(noteFor(undecided)).toBe("You’re in · Playing now");
       // And what the switcher said before, from every round closed: never complete for a knockout.
       expect(playOverOf(decided.rounds.map((r) => ({ type: r.type, closedAt: r.closed ? new Date() : null })))).toBe(false);
     });
 
     it("a tournament being played before it was launched is being played (D5)", () => {
-      const f = facts({ rounds: [round({ id: "r1", position: 0, hasResult: true })] });
+      const f = facts({ rounds: [round({ id: "r1", position: 0, hasResult: true, scoredOn: facts().today })] });
       expect(f.status).toBe("draft");
       expect(noteFor(f)).toBe("You’re in · Playing now");
       // CONTROL: the same draft with nothing on it says nothing.
@@ -200,8 +200,21 @@ describe("the tournament switcher", () => {
     });
 
     it("live, play over and completed read as before for a medal", () => {
-      expect(noteFor(launched(facts()))).toBe("You’re in · Playing now");
+      expect(noteFor(launched(facts({ today: "2026-11-14" })))).toBe("You’re in · Playing now");
       expect(noteFor(playedOut(facts()))).toBe("You’re in · Play complete");
+    });
+
+    it("is Playing now only on a day of play: not a week early, and not over a round nobody closed (N-LIVE, N-NOTCLOSED)", () => {
+      expect(noteFor(launched(facts()))).toBe("You’re in · Upcoming");
+      const scored = launched(facts({ startOn: "2026-11-02", endOn: "2026-11-02", rounds: [round({ id: "r1", position: 0, hasResult: true, scoredOn: "2026-11-02" })] }));
+      expect(noteFor({ ...scored, today: "2026-11-02" })).toBe("You’re in · Playing now");
+      expect(noteFor(scored)).toBe("You’re in · Play complete");
+      const two = { ...scored, rounds: [...scored.rounds, round({ id: "r2", position: 1, playedOn: "2026-11-09" })] };
+      expect(noteFor(two)).toBe("You’re in · Between rounds");
+      // And what is being played today still comes first in the list of their own.
+      const at = (id: string, f: TournamentFacts) => row(id, "entered", { step: stepOf(tournamentStatus(f)) });
+      const s = switcherFor([at("early", launched(facts())), at("today", { ...scored, today: "2026-11-02" })], null, false);
+      expect(s.others.map((o) => o.eventId)).toEqual(["today", "early"]);
     });
 
     it("a row the machine was not asked about says nothing about being played", () => {

@@ -8,20 +8,41 @@ import { sessionOnScreen } from "@/lib/services/shown-event";
 import { assertEventWritable } from "@/lib/services/club-archive";
 import { sideSizeRange, needsTeams, findFormat } from "@/lib/formats";
 import { effectiveAllowance, effectiveCountBest, snakeDraw } from "@/lib/services/teams";
-import { roundTakesAllowance } from "@/lib/round-allowance";
-import { bestBallCountChange, joinerTakesSideFigure, setBestBallCount, sideLostAMember } from "@/lib/services/round-handicap";
+import { FOUR_BALL_MATCH_PLAY, FOUR_BALL_STROKE_PLAY, roundTakesAllowance } from "@/lib/round-allowance";
+import {
+  bestBallCountChange,
+  drawnSidesTakeTheirFigure,
+  joinerTakesSideFigure,
+  reworkSide,
+  setBestBallCount,
+  SIDE_WRITE_TRANSACTION,
+  sideCardCount,
+  sideLostAMember,
+  sideReworksOn,
+} from "@/lib/services/round-handicap";
+import {
+  REWORK_NOT_A_SIDE,
+  REWORK_NOT_BEST_BALL,
+  REWORK_NOTHING,
+  reworkAsk,
+  reworkAuditLine,
+  reworkDone,
+  reworkFinishedRefusal,
+  reworkFlatRefusal,
+  reworkPinnedRefusal,
+} from "@/lib/domain/best-ball-side-rework";
 import { keptFigureNotice } from "@/lib/services/side-kept-figure";
 import { countChangeAsk, countChangeAuditLine, countChangeDone, countFinishedRefusal, countIsTheAllowance } from "@/lib/domain/best-ball-count-change";
 import { roundRobinSchedule } from "@/lib/domain";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { refuseIfCompleted, refuseIfLocked } from "@/lib/services/tournament-status";
 import { afterTermChange, beforeTermChange } from "@/lib/services/round-change";
-import { roundWordsFor } from "@/lib/services/action-shared";
+import { logAudit, roundWordsFor } from "@/lib/services/action-shared";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
-import { enteredCardCount, REDRAW_BUSY_REFUSAL, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock } from "@/lib/services/round-cards";
+import { enteredCardCount, lockEventFirst, REDRAW_BUSY_REFUSAL, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock, refusedIfBusy } from "@/lib/services/round-cards";
 import { isLeaguePointsSystem, LEAGUE_SIDES_REFUSAL } from "@/lib/domain/league-meeting";
 import { TEAM_SESSION as CUP_SESSION } from "@/lib/services/cup";
-import { generatesPairings } from "@/lib/stage-types";
+import { generatesPairings, isHeadToHead } from "@/lib/stage-types";
 import { SIDE_NAME_MAX } from "@/lib/domain/typed-limits";
 
 const NO_MATCHES_TO_DRAW = "Only a round robin draws matches between sides — this round has none to draw.";
@@ -266,14 +287,25 @@ export async function addTeamMember(teamId: string, playerId: string): Promise<T
     return { ok: false, error: `Already playing for ${clash.team.name}.` };
   }
 
-  const maxPos = await prisma.teamMember.aggregate({ where: { teamId }, _max: { position: true } });
-  await prisma.teamMember.create({
-    data: { teamId, playerId, position: (maxPos._max.position ?? -1) + 1 },
-  });
-  // In a Best Ball round already under way the joiner — moved, substituted or added late — plays at
-  // THIS side's frozen allowance, and nobody on it is re-priced (Golf Pro ruling golfpro-f1515-1); a side made up
-  // after the round froze, and not yet played, is priced at its shape, every member at once.
-  await joinerTakesSideFigure(eventId, teamId, playerId);
+  // ON THE SIDE AND AT ITS FIGURE, OR NEITHER. In a Best Ball round already under way the joiner — moved, substituted
+  // or added late — plays at THIS side's frozen allowance, and nobody on it is re-priced (Golf Pro ruling
+  // golfpro-f1515-1); a side made up after the round froze, and not yet played, is priced at its shape, every member at
+  // once. One transaction under the event's lock: a failure leaves him off the side, and the press can be made again.
+  const busy = await refusedIfBusy(() =>
+    prisma.$transaction(async (tx) => {
+      await lockEventFirst(tx, eventId);
+      // Asked again under the lock: completing the tournament holds the row this press has just waited for.
+      const completed = await refuseIfCompleted(eventId, "sides", "change teams", tx);
+      if (completed) return completed;
+      const maxPos = await tx.teamMember.aggregate({ where: { teamId }, _max: { position: true } });
+      await tx.teamMember.create({
+        data: { teamId, playerId, position: (maxPos._max.position ?? -1) + 1 },
+      });
+      await joinerTakesSideFigure(tx, eventId, teamId, playerId);
+      return null;
+    }, SIDE_WRITE_TRANSACTION),
+  );
+  if (busy) return busy;
   // A side that has begun keeps its figure; where that is not its shape's, the committee is told in one line.
   const keptFigure = await keptFigureNotice(eventId, teamId, playerId);
   await refresh();
@@ -320,10 +352,21 @@ export async function removeTeamMember(
     if (cards > 0) return { ok: false, needsConfirm: true, cards };
   }
 
-  await prisma.teamMember.deleteMany({ where: { teamId, playerId } });
   // A side that has begun keeps its frozen figure (golfpro-f1515-1); one made up after the round froze, and not
-  // yet played, is priced at the shape it is now (`figureAfterSideChange`).
-  await sideLostAMember(eventId, teamId);
+  // yet played, is priced at the shape it is now (`figureAfterSideChange`). In one transaction, as the join is: he
+  // is off and those left are at their figure, or he is still on.
+  const busy = await refusedIfBusy(() =>
+    prisma.$transaction(async (tx) => {
+      await lockEventFirst(tx, eventId);
+      // Asked again under the lock: completing the tournament holds the row this press has just waited for.
+      const completed = await refuseIfCompleted(eventId, "sides", "change teams", tx);
+      if (completed) return completed;
+      await tx.teamMember.deleteMany({ where: { teamId, playerId } });
+      await sideLostAMember(tx, eventId, teamId);
+      return null;
+    }, SIDE_WRITE_TRANSACTION),
+  );
+  if (busy) return busy;
   await refresh();
   return { ok: true };
 }
@@ -556,28 +599,33 @@ export async function autoDrawTeams(
    * say why, and drawing Round 2's sides meant unlocking setup mid-event.
    *
    * Only rounds with NO sides yet are filled, so a club that pairs differently
-   * each round keeps what it built; and only rounds with no team cards, which a
-   * round without sides cannot have anyway.
+   * each round keeps what it built; and never a FINISHED one nobody named: its strokes
+   * are its result. The round drawn by name is filled, finished or not. Sides
+   * drawn into a round already frozen are given their own figure (below).
    */
-  const others = await prisma.stage.findMany({
-    where: { eventId, id: { not: stageId }, format: stage.format, type: { not: CUP_SESSION } },
-    select: { id: true, _count: { select: { teams: true } } },
-  });
-  const empty = others.filter((s) => s._count.teams === 0).map((s) => s.id);
+  let empty: string[] = [];
   /**
    * ALL OR NOTHING, AND UNDER LOCK (B124, B134): the old sides' removal and the new sides' writing are ONE transaction, and
    * it re-asks the redraw rule under the round's row locks before deleting anything. Two statements per round (the sides,
-   * then their members), not two per side, so sixty pairs over two rounds stays well inside the timeout.
+   * then their members), not two per side, so sixty pairs over two rounds stays well inside the timeout. The rounds to fill
+   * are read here too, so two draws at once never fill one round twice.
    */
   let refusedInside: DrawResult | null;
   try {
     refusedInside = await prisma.$transaction(
       async (tx): Promise<DrawResult | null> => {
         const scoredNow = await redrawRefusalUnderLock(tx, eventId, stageId);
+        const completed = await refuseIfCompleted(eventId, "sides", "change teams", tx);
+        if (completed) return completed;
         const nowThere = await tx.team.count({ where: { eventId, stageId } });
         if (nowThere > 0 && scoredNow) return { ok: false, error: scoredNow };
         if (nowThere > 0 && !replace) return { ok: false, needsConfirm: true, existing: nowThere };
         if (nowThere > 0) await tx.team.deleteMany({ where: { eventId, stageId } });
+        const others = await tx.stage.findMany({
+          where: { eventId, id: { not: stageId }, format: stage.format, type: { not: CUP_SESSION }, closedAt: null },
+          select: { id: true, _count: { select: { teams: true } } },
+        });
+        empty = others.filter((s) => s._count.teams === 0).map((s) => s.id);
         for (const round of [stageId, ...empty]) {
           const made = await tx.team.createManyAndReturn({
             data: sides.map((_, i) => ({ eventId, stageId: round, name: `Team ${i + 1}`, seed: i + 1 })),
@@ -590,9 +638,13 @@ export async function autoDrawTeams(
             ),
           });
         }
+        // A BEST BALL ROUND ALREADY FROZEN (a card in from a player on no side) is drawn into at the sides' own figure,
+        // here with the sides: until 11 Dec 2026 the draw never asked, so a new pair counting both balls kept the 85%
+        // its players froze at on no side.
+        await drawnSidesTakeTheirFigure(tx, eventId, [stageId, ...empty]);
         return null;
       },
-      { timeout: 10_000 },
+      SIDE_WRITE_TRANSACTION,
     );
   } catch (e) {
     if (redrawBusy(e)) return { ok: false, error: REDRAW_BUSY_REFUSAL };
@@ -765,6 +817,79 @@ export async function setStageCountBest(
   });
   await refresh();
   return { ok: true };
+}
+
+/**
+ * RE-WORK THIS SIDE'S ALLOWANCE (F-1515-2; PE design and Golf Pro check, 10 Dec 2026).
+ *
+ * A Best Ball side that has begun keeps the figure it began at (golfpro-f1515-1). Where that is not the figure for
+ * its shape as drawn now — a four whose lone member saved hole 1 before the desk typed his partners, playing 85
+ * where a four counting one is 75 — the committee may put it right with this press: every frozen member's row of
+ * this side, in this round, takes the shape's figure (`reworkSide`). Gross is untouched; net is worked at read.
+ *
+ * WHO: Organizer or assistant organizer of the open tournament (`requireStaff`; the Golf Product Lead, 10 Dec: an
+ * assistant may change the allowance). A player, a stranger and another club's staff are refused by the gate.
+ * WHICH DOOR: the allowance's, as the Best Ball count takes it (`setStageCountBest`): the `rounds` scope read
+ * completion-only, then the rounds rule (`beforeTermChange`, kind `allowance`), which refuses a round of matches
+ * with a result and a round a cut was made out of, and asks once with this side's cards. A finished round is
+ * refused (untick it first: Golf Pro, 4.4). A committee's flat figure and a round kept at the figure it began at
+ * have no side figure to re-work. Every refusal is returned in words before anything is written; completion and the
+ * finished round are asked again inside the write, under the event's lock (`reworkSide`).
+ * RECORDED every time something is written: after play by `afterTermChange`, and with no result in the round (frozen
+ * rows can outlive the cards) by the same line without "after play", because no card was worked again.
+ */
+export async function reworkSideAllowance(teamId: string, stageId: string, force = false): Promise<TeamResult> {
+  const eventId = await requireStaff();
+  // A public endpoint: two ids of a sane length, and a confirm only when it is exactly `true`.
+  if (typeof teamId !== "string" || typeof stageId !== "string" || !teamId || !stageId || teamId.length > 64 || stageId.length > 64) {
+    return { ok: false, error: REWORK_NOT_A_SIDE };
+  }
+  const confirmed = force === true;
+  // The tenant, asked where the ids arrive: the round and the team are this tournament's, else no such side here.
+  const [ownRound, ownTeam] = await Promise.all([
+    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { id: true } }),
+    prisma.team.findFirst({ where: { id: teamId, eventId }, select: { id: true } }),
+  ]);
+  if (!ownRound || !ownTeam) return { ok: false, error: REWORK_NOT_A_SIDE };
+  // And the team is one of the round's sides (`sidesOfRound`, read by event).
+  const facts = await sideReworksOn(prisma, eventId, stageId);
+  const side = facts?.sides.find((s) => s.id === teamId);
+  if (!facts || !side) return { ok: false, error: REWORK_NOT_A_SIDE };
+  if (!facts.round.bestBall) return { ok: false, error: REWORK_NOT_BEST_BALL };
+  const completed = await refuseIfCompleted(eventId, "rounds", "re-work a side’s allowance");
+  if (completed) return completed;
+  const label = await roundWordsFor(eventId, stageId);
+  if (facts.round.finished) return { ok: false, error: reworkFinishedRefusal(label) };
+  if (facts.round.handicapAllowance > 0) return { ok: false, error: reworkFlatRefusal(label, facts.round.handicapAllowance) };
+  if (facts.round.pinned) return { ok: false, error: reworkPinnedRefusal(label, isHeadToHead(facts.round.type) ? FOUR_BALL_MATCH_PLAY : FOUR_BALL_STROKE_PLAY) };
+  // A second press, or a side whose figures already agree: nothing to ask, nothing written, nothing logged.
+  // The screen that pressed was drawn before that was so, so it is drawn again: its line goes and these words show.
+  if (!side.plan) {
+    await refresh();
+    return { ok: true, done: REWORK_NOTHING };
+  }
+
+  const gate = await beforeTermChange(eventId, stageId, { kind: "allowance" }, { changed: true, force: confirmed });
+  if ("refused" in gate) return gate.refused;
+  const cards = await sideCardCount(eventId, stageId, side.id, side.memberIds);
+  if ("asked" in gate) return { ...gate.asked, cards, ...reworkAsk(facts.round, side.plan, cards) };
+
+  const written = await refusedIfBusy(() =>
+    reworkSide(eventId, stageId, side.id, {
+      label,
+      completedNow: (tx) => refuseIfCompleted(eventId, "rounds", "re-work a side’s allowance", tx),
+    }),
+  );
+  if (written && "error" in written) return written;
+  if (!written) {
+    await refresh();
+    return { ok: true, done: REWORK_NOTHING };
+  }
+  const record = reworkAuditLine(label, facts.round, written.plan);
+  if (gate.go) await afterTermChange(eventId, { ...gate.go, cards }, record);
+  else await logAudit(eventId, "round.recomputed", record);
+  await refresh();
+  return { ok: true, done: reworkDone(written.plan, cards) };
 }
 
 /**

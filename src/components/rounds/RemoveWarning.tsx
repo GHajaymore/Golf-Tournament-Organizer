@@ -5,7 +5,7 @@ import { Icon } from "@/components/Icon";
 import type { RoundCtx } from "./use-round-ctx";
 
 export function RemoveWarning({ ctx }: { ctx: RoundCtx }) {
-  const { stage, locked, caughtUp, thisRound, doors, removeCost, setRemoveCost, removeRefused, setRemoveRefused, removeWarningRef, pending, startTransition } = ctx;
+  const { stage, caughtUp, thisRound, deleteShut, removeCost, setRemoveCost, removeRefused, setRemoveRefused, removeWarningRef, pending, startTransition } = ctx;
   return (
     <>{removeRefused ? (
     <p role="alert" ref={bringIntoView} style={{ marginTop: 8, fontSize: 13, color: "var(--color-danger)" }}>
@@ -60,7 +60,7 @@ export function RemoveWarning({ ctx }: { ctx: RoundCtx }) {
         <button
           type="button"
           className="btn btn-secondary"
-          disabled={pending || (!doors && locked)}
+          disabled={pending || deleteShut}
           onClick={() => {
             setRemoveCost(null);
             startTransition(async () => {

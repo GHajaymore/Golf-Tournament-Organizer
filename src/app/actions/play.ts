@@ -25,6 +25,7 @@ import { matchIsOver } from "@/lib/domain/match";
 import { marginRefusal, marginToHoles } from "@/lib/domain";
 import { writeScorecard, certifyCard, assertRoundOpen, storedCard } from "@/lib/services/scorecard-write";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
+import { markScoreDay } from "@/lib/services/score-day";
 import { writeWhatChanged, cardConflictWords } from "@/lib/domain/card-write";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { logAudit } from "@/lib/services/action-shared";
@@ -99,6 +100,13 @@ export interface PlaySaveOptions {
    * since survives, and a hole both changed is refused with the newer value.
    */
   read?: (number | null)[];
+  /**
+   * What the scorer SAID of each hole of a player's own stroke card: true picked up, false holed out, null not
+   * said (`domain/pick-up-mark.ts`; `savePlayCard` only). `readPickUps` is what `read` carried. Validated by
+   * `writeScorecard`. A phone that sends neither says nothing, and its card is read as it always was.
+   */
+  pickUps?: (boolean | null)[];
+  readPickUps?: (boolean | null)[];
 }
 
 /** The epoch as sent, or undefined — a `"use server"` argument is whatever was posted. */
@@ -362,6 +370,7 @@ export async function savePlayMatchHoles(
       attestedBy: "[]",
     },
   });
+  if (clean.some((h) => h !== null) && JSON.stringify(clean) !== match.holes) await markScoreDay(session.eventId, match.stageId);
   await logAudit(session.eventId, "score", "Entered via round code", { matchId, actor: session.playerName });
 
   // The standings just moved, so the crowd watching the public board should
@@ -479,6 +488,7 @@ export async function savePlayMatchResult(
       attestedBy: "[]",
     },
   });
+  await markScoreDay(session.eventId, match.stageId);
   await logAudit(session.eventId, "score", `Result entered via round code: ${winner === "H" ? "halved" : margin || "1 UP"}`, { matchId, actor: session.playerName });
   boardChanged(session.eventId);
   revalidatePath("/", "layout");
@@ -596,6 +606,8 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
       role: "player",
       expectedRevision: undefined,
       ...(opts?.read !== undefined ? { readCard: opts.read } : {}),
+      pickUps: opts?.pickUps,
+      readPickUps: opts?.readPickUps,
     });
     if (!result.ok) {
       // Said with the holes in dispute and the newer card, so the phone can show

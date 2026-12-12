@@ -5,6 +5,8 @@ import {
   cupMatchState,
   cupTally,
   cupPointsInPlay,
+  cupKeepsAt,
+  cupTargetFor,
   cupVerdict,
   cupResultOf,
   pointsToWin,
@@ -112,6 +114,8 @@ export interface CupBoard {
   outside: CupBoardOutsidePoint[];
   target: number;
   verdict: CupVerdict;
+  /** Who holds the cup and the score that keeps it for them (`cupKeepsAt`); null with no holder or no such score. */
+  keeps: { by: CupSide; at: number } | null;
 }
 
 export type CupBoardResult = { ok: true; board: CupBoard } | { ok: false; reason: "no-sessions" | "teams" };
@@ -379,6 +383,9 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
   // Every session lined up AND announced, so "more than half" is half of the
   // real total. A draft lineup can still change, so it is not a total yet.
   const totalKnown = stages.every((s) => published.has(s.id) && (bySession.get(s.id)?.length ?? 0) > 0);
+  // The typed points to win, when they are more than half of every point in play — the one figure the verdict reads.
+  const typed = cupTargetFor(event.cupPointsToWin, cupPointsInPlay(tally), totalKnown);
+  const keepsAt = cupKeepsAt(pointsToWin(typed, cupPointsInPlay(tally)), cupPointsInPlay(tally), totalKnown);
   return {
     ok: true,
     board: {
@@ -404,8 +411,9 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
       tally,
       outside,
       // Zero when there is no target yet — see `cupVerdict`'s `totalKnown`.
-      target: event.cupPointsToWin > 0 || totalKnown ? pointsToWin(event.cupPointsToWin, cupPointsInPlay(tally)) : 0,
+      target: typed > 0 || totalKnown ? pointsToWin(typed, cupPointsInPlay(tally)) : 0,
       verdict: cupVerdict(tally, event.cupPointsToWin, holder, totalKnown),
+      keeps: holder && keepsAt !== null ? { by: holder, at: keepsAt } : null,
     },
   };
 }

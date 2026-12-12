@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { basisFor, isStablefordFormat } from "../week-basis";
+import { basisFor, isStablefordFormat, weekBasis } from "../week-basis";
+import { carriedForm, formatFitsRound } from "../round-choices";
 import { readSource } from "../../__tests__/source";
 import { tournamentTerms } from "../../rules";
 
@@ -25,6 +26,41 @@ describe("the basis a round is stored with", () => {
     expect(basisFor("Match Play", "net")).toBe("net");
     expect(basisFor("Stroke Play", "nonsense")).toBe("gross");
     expect(isStablefordFormat("Stroke Play")).toBe(false);
+  });
+
+  it("never writes a points UNIT into the allocation field of a round that is not Stableford (QA SHOULD 1, 9 Dec 2026)", () => {
+    // A Stroke Play round stored "stableford" was a points round to the boards and a Stroke Play round
+    // to the handicap record. The one writer no longer makes one: Stableford is off handicap, so net.
+    for (const f of ["Stroke Play", "Match Play", "Four-Ball", "", null]) {
+      for (const asked of ["stableford", " Stableford ", "modified-stableford"]) expect(basisFor(f, asked), `${f}/${asked}`).toBe("net");
+    }
+  });
+
+  it("a legacy Stroke Play round on points is CARRIED as the Stableford round the boards scored (#1665 MUST-FIX)", () => {
+    // Both spellings: the boards choose the table from the format, and Stroke Play's is standard.
+    for (const legacy of ["stableford", "modified-stableford"]) {
+      const carried = carriedForm("Stroke Play Round", "Stroke Play", legacy);
+      expect(carried, legacy).toEqual({ format: "Stableford", scoringBasis: "net" });
+      expect(weekBasis(carried.scoringBasis, carried.format)).toBe(weekBasis(legacy, "Stroke Play"));
+    }
+    // CONTROLS: every other round is exactly `basisFor`, its format untouched.
+    for (const [format, basis] of [["Stroke Play", "net"], ["Stroke Play", "gross"], ["Stroke Play", "both"], ["Stableford", "gross"], ["Modified Stableford", "net"], ["Match Play", "stableford"]]) {
+      expect(carriedForm("Stroke Play Round", format, basis), `${format}/${basis}`).toEqual({ format, scoringBasis: basisFor(format, basis) });
+    }
+    // A round whose type cannot be played as Stableford keeps its format (a bracket is head to head).
+    expect(formatFitsRound("Bracket Stage", "Stableford"), "CONTROL: a bracket is not played as Stableford").toBe(false);
+    expect(carriedForm("Bracket Stage", "Stroke Play", "stableford")).toEqual({ format: "Stroke Play", scoringBasis: "net" });
+  });
+
+  it("a SIDE'S round on points is carried on points: no Stableford format exists for a side (PE review of #1756, M1)", () => {
+    for (const f of ["Four-Ball", "Best Ball", "Scramble"]) {
+      for (const unit of ["stableford", "modified-stableford"]) {
+        const carried = carriedForm("Stroke Play Round", f, unit);
+        expect(weekBasis(carried.scoringBasis, carried.format), `${f}/${unit}`).toBe("stableford");
+        expect(carried.format).toBe(f);
+      }
+    }
+    for (const b of ["net", "gross", "both"]) expect(carriedForm("Stroke Play Round", "Four-Ball", b)).toEqual({ format: "Four-Ball", scoringBasis: b });
   });
 });
 
@@ -63,7 +99,20 @@ describe("every writer of a round's basis goes through basisFor", () => {
       const writes = src.match(/scoringBasis:\s*[^,\n}]+/g) ?? [];
       const raw = writes.filter((w) => !/basisFor\(|^scoringBasis:\s*value$|^scoringBasis:\s*true$/.test(w.trim()));
       expect(raw, `${file} writes a basis without basisFor`).toEqual([]);
-      expect(writes.length, `${file} writes no basis at all — is the sweep reading it?`).toBeGreaterThan(0);
+      // `...carriedForm(` writes format and basis together, through `basisFor` (held below).
+      const carried = src.match(/\.\.\.carriedForm\(/g) ?? [];
+      expect(writes.length + carried.length, `${file} writes no basis at all — is the sweep reading it?`).toBeGreaterThan(0);
     });
   }
+
+  it("carriedForm, which three writers spread, answers every basis through basisFor", () => {
+    const src = readSource("src/lib/domain/round-choices.ts");
+    const body = src.slice(src.indexOf("export function carriedForm"));
+    const returns = body.slice(0, body.indexOf("\n}")).match(/return\s*\{[^}]*\}/g) ?? [];
+    expect(returns.length, "CONTROL: the sweep sees carriedForm's returns").toBeGreaterThan(1);
+    // One exception, named: a SIDE's round on points, which has no Stableford format to be carried as.
+    const raw = returns.filter((r) => !/scoringBasis:\s*basisFor\(/.test(r));
+    expect(raw, "a carriedForm return writes the basis raw").toEqual(['return { format, scoringBasis: "stableford" }']);
+    expect(body).toContain("if (onPoints && needsTeams(format)) return");
+  });
 });

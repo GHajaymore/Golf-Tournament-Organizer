@@ -700,6 +700,16 @@ export function ContestsClient({
                             .join(" · ")}
                     </p>
                   )}
+                  {/* WHY A POT IS STILL SILENT (PE review of #1749). Only where it is true. `contestsApply` is
+                      the club's own screen, the only one that passes `result`: on Side games an absent result
+                      says nothing about whether the pot has paid, and a private game waits for its own players
+                      only. Not on a round of matches, which may be kept without a card; not for no stake, or
+                      for nobody in. */}
+                  {contestsApply && !headToHead && game && !game.result && game.buyInCents > 0 && entered.size > 0 && !betweenSides(row.kind) && (
+                    <p className="text-muted" style={{ margin: "8px 0 0", fontSize: 13, lineHeight: 1.5 }}>
+                      Worked out once every card is in, or you close the round.
+                    </p>
+                  )}
                 </div>
               )}
             </div>

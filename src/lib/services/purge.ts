@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { isKnockoutRound } from "@/lib/stage-types";
+import { lockEventFirst } from "./round-cards";
 
 /**
  * DELETING A ROUND OR A TOURNAMENT IS A PURGE (Ajay, 2026-11-07).
@@ -120,9 +121,26 @@ async function deleteRoundRows(tx: Tx, eventId: string, stageIds: string[]) {
  * Delete one round and everything tied to it, in one transaction. Scoped by the
  * event, so a round id from another tournament deletes nothing. Returns whether
  * the round existed.
+ *
+ * The event's lock is taken first (`lockEventFirst`; the caller tells a busy one
+ * in words), and `then` runs in the same transaction once the round is gone: the
+ * cut its going leaves owing (`applyCutLeftOwing`) is made with the delete, or
+ * neither happens.
+ *
+ * The caller asked whether the round may go BEFORE it waited for that lock, so
+ * `refusedNow` is asked again once it is held and before the first delete: a
+ * sentence refuses, and nothing is deleted.
  */
-export async function purgeRound(eventId: string, stageId: string): Promise<boolean> {
+export async function purgeRound(
+  eventId: string,
+  stageId: string,
+  then: (tx: Tx) => Promise<void> = async () => {},
+  refusedNow: (tx: Tx) => Promise<string | null> = async () => null,
+): Promise<boolean | { ok: false; error: string }> {
   return prisma.$transaction(async (tx) => {
+    await lockEventFirst(tx, eventId);
+    const says = await refusedNow(tx);
+    if (says) return { ok: false as const, error: says };
     const stage = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { id: true, type: true } });
     if (!stage) return false;
     await deleteRoundRows(tx, eventId, [stageId]);
@@ -138,6 +156,7 @@ export async function purgeRound(eventId: string, stageId: string): Promise<bool
         await tx.event.update({ where: { id: eventId }, data: { bracketDraw: "" } });
       }
     }
+    await then(tx);
     return true;
   }, PURGE_TX);
 }

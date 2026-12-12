@@ -29,14 +29,14 @@ played". What the secretary sees is derived, from the rounds and the club's day.
 | `setting-up` | stored `draft`, a required stop before Publish is open | Setting up |
 | `ready` | stored `draft`, every required stop before Publish is done | Ready to launch |
 | `upcoming` | published, nothing played, the next round's day is after the club's today | Upcoming |
-| `live` | published, a round is under way or its day has come | Live (· Suspended) |
-| `between-rounds` | a round is closed and the next one's day is ahead | Between rounds |
-| `play-over` | the machine's play over | Play over |
+| `live` | published, and today is a day of play: an open round's set day, or a club day a score went in (`playDayOf`) | Live (· Suspended) |
+| `between-rounds` | a round is played and golf is to come, and none of it is today; a round nobody closed offers Close Round N | Between rounds |
+| `play-over` | the machine's play over, or every round's day has gone by and one is not closed ("Round 2 is still open", Close Round 2) | Play over |
 | `results-final` | stored `completed`, a placing prize is not yet awarded | Results final |
 | `complete` | stored `completed`, nothing left to award | Complete |
 
 **Complete is a state, never a stop and never a button.** **Upcoming lasts until the club's own day:** it never says
-"Live", never offers Suspend play, and its job is a quiet wait ("Round 1 tees off Sat 12 Dec · nothing to do until
+"Live", never offers Suspend play (nor does any day that is not a day of play), and its job is a quiet wait ("Round 1 tees off Sat 12 Dec · nothing to do until
 then"), the round's tee sheet if the second write of Publish failed, or, when a later round has no date, "Set Round N’s day"
 (a link to that round on Rounds & formats; a round's day stays open after launch until completion).
 

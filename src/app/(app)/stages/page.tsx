@@ -59,7 +59,7 @@ import { drawBrackets, isBracketMode } from "@/lib/domain/bracket";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
 import { TimelineHero, TimelineStep } from "@/components/RoundsTimeline";
 import { parsPlayed, sheetFacts, type RoundFacts } from "@/lib/rounds-timeline";
-import { courseDayOf } from "@/lib/domain/timeline-step";
+import { courseDayOf, roundPlayStep } from "@/lib/domain/timeline-step";
 import { viewOf } from "@/lib/domain/next-press";
 import { eventNextFor } from "@/lib/services/event-next";
 import { parseTeeSheet } from "@/lib/domain/tee-sheet";
@@ -712,6 +712,8 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
         // state machine (timeline only).
         roundFacts={step2?.facts ?? null}
         courseDay={courseDay}
+        // "In play" on the list's chip is a day of play, as the machine says it: a round nobody closed stops saying it the next day.
+        playChips={told ? Object.fromEntries(told.status.rounds.map((r) => [r.id, roundPlayStep(r, told.status).chip])) : null}
         strokesBand={strokesBand}
         // A link straight to one round opens it (checked against this tournament's rounds there).
         linkedRound={typeof sp.round === "string" ? sp.round : null}

@@ -66,7 +66,8 @@ import { parseFlightPlan, planAgainstField, type FlightPlan } from "../domain/br
 import { isLaunched, resultsIn } from "../domain/lifecycle-state";
 import { todayIso } from "../deadline";
 import { clubDay, clubToday } from "../domain/club-clock";
-import { zoneOfOrganization } from "./club-clock";
+import { zoneOfEventOn, zoneOfOrganization } from "./club-clock";
+import type { LockDb } from "./tournament-facts";
 import { cleanIsoDate } from "../domain/round-dates";
 import { pts as fmtPts, record as fmtRecord, diff as fmtDiff, placeOrdinal, listNames } from "../format";
 import type { StandingRow } from "@/components/LeaderboardTable";
@@ -1149,8 +1150,11 @@ export const loadEventState = cache(loadEventStateUncached);
  * INCLUDING that one — what a cut out of it is taken on, whatever has already
  * been played after it. Every screen omits it; only the stroke-play cut
  * (`applyStrokeCut`) passes it.
+ *
+ * `db`: the transaction to read on, for the cut made under the event's lock. Every screen omits it and asks the
+ * request-cached `loadEventState`; a transaction asks THIS, uncached, because its second look must see its own writes.
  */
-async function loadEventStateUncached(eventId: string, throughStageId?: string): Promise<EventState | null> {
+export async function loadEventStateUncached(eventId: string, throughStageId?: string, db: LockDb = prisma): Promise<EventState | null> {
   /**
    * The event, with the club course it points at.
    *
@@ -1158,15 +1162,15 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
    * by the id the organizer picked rather than by the name beside it. One
    * join, loaded once per request, and the resolution functions stay pure.
    */
-  const event = await prisma.event.findUnique({
+  const event = await db.event.findUnique({
     where: { id: eventId },
     include: COURSE_REF,
   });
   if (!event) return null;
 
   const [accounts, players, groups, stages, matches, bracketWinners, scorecards, matchCards, teamCards, teamSides, venues, tees, roundHandicaps] = await Promise.all([
-    prisma.account.findMany({ where: { eventId }, orderBy: { name: "asc" } }),
-    prisma.player.findMany({ where: { eventId }, orderBy: { seed: "asc" } }),
+    db.account.findMany({ where: { eventId }, orderBy: { name: "asc" } }),
+    db.player.findMany({ where: { eventId }, orderBy: { seed: "asc" } }),
     /**
      * FLIGHTS. `state.groups` is what every screen means by "the flights" —
      * the Flights screen renders one card per row, the leaderboard groups by
@@ -1178,8 +1182,8 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
      * line for a manual format. Before this, `/grouping` showed a play-off's
      * carrier as a flight card reading "avg hcp 0 — No players assigned."
      */
-    prisma.group.findMany({ where: { eventId, isCarrier: false }, orderBy: { position: "asc" } }),
-    prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" } }),
+    db.group.findMany({ where: { eventId, isCarrier: false }, orderBy: { position: "asc" } }),
+    db.stage.findMany({ where: { eventId }, orderBy: { position: "asc" } }),
     /**
      * Ordered, and it has to be.
      *
@@ -1195,12 +1199,12 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
      * matches in the same flight and round can never swap places between two
      * loads of the same page.
      */
-    prisma.match.findMany({
+    db.match.findMany({
       where: { eventId },
       orderBy: [{ round: "asc" }, { groupId: "asc" }, { id: "asc" }],
     }),
-    prisma.bracketWinner.findMany({ where: { eventId } }),
-    prisma.scorecard.findMany({ where: { eventId } }),
+    db.bracketWinner.findMany({ where: { eventId } }),
+    db.scorecard.findMany({ where: { eventId } }),
     /**
      * The strokes recorded for match play.
      *
@@ -1210,7 +1214,7 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
      * resolves `(matchId, slot)` to `(playerId, stageId)` and the ordinary
      * stroke aggregation takes it from there.
      */
-    prisma.matchScorecard.findMany({ where: { eventId } }),
+    db.matchScorecard.findMany({ where: { eventId } }),
     /**
      * THE CARDS A TEAM ROUND ACTUALLY FILES, which nothing in this file read.
      *
@@ -1221,7 +1225,7 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
      * — so a counter reading `scorecards` answers zero for a round that is
      * over. See `roundProgress` for the three readers that were taking it.
      */
-    prisma.teamScorecard.findMany({
+    db.teamScorecard.findMany({
       where: { eventId },
       select: { stageId: true, teamId: true, strokes: true },
     }),
@@ -1233,17 +1237,17 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
      * row to be counted. Stage-less teams belong to no round and are filtered
      * where they are used.
      */
-    prisma.team.findMany({ where: { eventId }, select: { id: true, stageId: true } }),
+    db.team.findMany({ where: { eventId }, select: { id: true, stageId: true } }),
     // The tournament's venues, so a round played at another club is scored
     // against that club's card rather than the first round's.
-    prisma.course.findMany({ where: { ...playedOnBy(eventId) } }),
+    db.course.findMany({ where: { ...playedOnBy(eventId) } }),
     // Tees carry the Course Rating and Slope that turn a Handicap Index into
     // the strokes a player actually receives here.
-    prisma.tee.findMany({ where: { course: playedOnBy(eventId) }, include: TEE_CARD, orderBy: [{ position: "asc" }] }),
+    db.tee.findMany({ where: { course: playedOnBy(eventId) }, include: TEE_CARD, orderBy: [{ position: "asc" }] }),
     // What each round says a player plays off — a committee's override, or the
     // value frozen when that round's first card came in. Rows exist only where
     // there is something to say; no row means the roster handicap, read live.
-    prisma.roundHandicap.findMany({ where: { eventId } }),
+    db.roundHandicap.findMany({ where: { eventId } }),
   ]);
 
   const scoring = scoringFrom(event);
@@ -1267,7 +1271,7 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
    */
   const attendanceMode = settingsOf(event).attendanceMode as AttendanceMode;
   const attendanceRows = tracksPerRound(attendanceMode)
-    ? await prisma.roundAttendance.findMany({
+    ? await db.roundAttendance.findMany({
         where: { eventId },
         select: { stageId: true, playerId: true, status: true, decidedBy: true },
       })
@@ -1501,7 +1505,7 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
   // number believed it.
   // …and off the CLUB's calendar: on the server's, a Saturday round stopped
   // being the current one at 8pm in New York, with groups still out.
-  const timeZone = await zoneOfOrganization(event.organizationId);
+  const timeZone = db === prisma ? await zoneOfOrganization(event.organizationId) : await zoneOfEventOn(db, eventId);
   const datedIdx = currentDatedRoundIndex(playRounds, clubDay(timeZone));
   const playedIdx = datedIdx >= 0 ? datedIdx : currentPlayedRoundIndex(playRounds, playedCards, matches);
   /**
@@ -1994,7 +1998,7 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
   /** For `matchHandicapFor`, which needs a match's round before it can price it. */
   const matchById = new Map(matches.map((m) => [m.id, m]));
   // With each Best Ball player's side figure (S7, PE M1): the board's rule, so every reader of this state agrees.
-  const roundHandicapBy = await eventRoundHandicapRows(eventId, stages, roundHandicaps);
+  const roundHandicapBy = await eventRoundHandicapRows(eventId, stages, roundHandicaps, db);
 
   /**
    * Playing Handicap, not Course Handicap: the format's allowance — 95% for an
@@ -2931,7 +2935,7 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
   const agreedIds = new Set<string>();
   if (signed.length > 0) {
     const rule = endCheckRule(settingsOf(event).attestBy);
-    for (const m of signed) if (sidesAgree(await matchSidesOf(m), m, rule)) agreedIds.add(m.id);
+    for (const m of signed) if (sidesAgree(await matchSidesOf(m, db), m, rule)) agreedIds.add(m.id);
   }
   const reviewInput = {
     matches: matches.map((m) => {
@@ -3086,7 +3090,7 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
     : null;
 
   // Knockout results players have reported, still open on this draw.
-  const tieReports = await prisma.bracketReport.findMany({
+  const tieReports = await db.bracketReport.findMany({
     where: { eventId: event.id },
     select: { key: true, winnerId: true },
   });

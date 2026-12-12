@@ -247,7 +247,7 @@ export function reportRibbon(input: Pick<ReportStoryInput, "teams" | "verdict">)
   const v = input.verdict;
   const name = (s: ReportSide) => input.teams[s === "A" ? 0 : 1];
   if (v.kind === "won") return `${name(v.by)} win the cup`;
-  if (v.kind === "retained") return `${name(v.by)} retain the cup`;
+  if (v.kind === "retained") return `${name(v.by)} keep the cup`;
   if (v.kind === "tied") return "The cup is shared";
   return "";
 }

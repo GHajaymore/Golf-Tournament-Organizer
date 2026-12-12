@@ -86,16 +86,19 @@ function groupReads(): Site[] {
     // codebase two green duds on 2026-09-05.
     const src = stripComments(readFileSync(full, "utf8"));
     const file = relative(SRC, full).split(sep).join("/");
-    let from = 0;
-    for (;;) {
-      const at = src.indexOf("prisma.group.", from);
-      if (at === -1) break;
-      from = at + 1;
-      const rest = src.slice(at + "prisma.group.".length);
-      const method = rest.slice(0, rest.indexOf("("));
-      if (!READS.includes(method)) continue;
-      const open = at + "prisma.group.".length + method.length;
-      sites.push({ file, method, call: callAt(src, open) });
+    // On the shared client, or on `db`, the one a reader is handed (`loadEventState` reads on `db` since 11 Dec 2026, T1).
+    for (const client of ["prisma.group.", "db.group."]) {
+      let from = 0;
+      for (;;) {
+        const at = src.indexOf(client, from);
+        if (at === -1) break;
+        from = at + 1;
+        const rest = src.slice(at + client.length);
+        const method = rest.slice(0, rest.indexOf("("));
+        if (!READS.includes(method)) continue;
+        const open = at + client.length + method.length;
+        sites.push({ file, method, call: callAt(src, open) });
+      }
     }
   }
   return sites;

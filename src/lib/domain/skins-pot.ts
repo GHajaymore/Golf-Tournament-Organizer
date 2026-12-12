@@ -90,11 +90,14 @@ export { splitExactly, settle, type Transfer } from "./money";
  * something happened". A player with holes to play can win a skin, which
  * changes what everybody else holds.
  *
- * AN ENTRANT WITH NO CARD AT ALL DOES NOT HOLD THE POT OPEN, which is the same
- * exception `roundMoneyFinality` documents beside its own check: somebody who
- * never teed off has no row, team formats file one card for several players,
- * and holding every pot open for ever on an absent card would be a different
- * wrong answer. The organizer closing the tournament remains the backstop.
+ * AN ENTRANT WITH NO CARD AT ALL IS NOT SEEN HERE: this reads cards, and a
+ * player who has not teed off has none. Whether they are still to come is the
+ * CALLER's question, asked beside this one (`waitingToStart` in
+ * `services/skins-pot.ts`). The one round it must not be asked of files one
+ * card for the SIDE (`oneCardPerSide`): a partner there never holds a card,
+ * and the pot would wait for ever. Four-ball, best ball and shamble file a card
+ * per player. The organizer closing the round, or the tournament, releases a
+ * no-show.
  */
 export function holesUnplayedIn(
   cards: readonly (readonly (number | null | undefined)[])[],

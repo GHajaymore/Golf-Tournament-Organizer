@@ -105,6 +105,7 @@ import { DEFAULT_CLUB_THEME, type ClubTheme } from "@/lib/themes";
 import { BracketModePicker } from "@/components/BracketModePicker";
 import { CreateFirstTournament } from "@/components/CreateFirstTournament";
 import { readSource } from "./source";
+import { COMPLETED_ROUNDS } from "@/lib/domain/round-change";
 import { StagesClient, type StageView } from "@/components/StagesClient";
 import { CourseLibrary } from "@/components/CourseLibrary";
 import { EventSwitcher } from "@/components/EventSwitcher";
@@ -1548,6 +1549,23 @@ describe("rounds and format", () => {
     ]) {
       expect(html, `missing control: ${control}`).toContain(control);
     }
+  });
+
+  // T1 (11 Dec 2026): a completed tournament shuts the bin, as it shuts every other control of the round; a round with
+  // scores keeps it, since the press is answered in words there (J12, PR 7b).
+  it("Delete is shut once the tournament is completed, and open on a round with scores", () => {
+    const says = "Round 1 has scores. Clear them on Score entry first.";
+    const open = { allowance: null, "round-tees": null, format: null, holes: null, delete: null, day: null };
+    const bin = (doors: StageView["doors"], locked: boolean) => {
+      const html = render(<StagesClient {...base} chainsRounds={false} locked={locked} launched stages={[stage({ position: 0, doors })]} />);
+      const at = html.indexOf('aria-label="Delete Round 1"');
+      expect(at, "no bin drawn").toBeGreaterThan(-1);
+      return html.slice(html.lastIndexOf("<button", at), html.indexOf(">", at));
+    };
+    expect(bin({ ...open, delete: COMPLETED_ROUNDS }, true), "completed").toContain("disabled");
+    expect(bin({ ...open, delete: says }, true), "live, with scores").not.toContain("disabled");
+    expect(bin(open, true), "live, not drawn").not.toContain("disabled");
+    expect(bin(null, true), "locked, with no doors handed over").toContain("disabled");
   });
 
   // THE TIMELINE (behind `?view=timeline`, 2026-10-30) KEEPS EVERY ONE OF THEM, EACH ONCE. The
@@ -10223,6 +10241,25 @@ describe("a settled side bet on the Prizes screen", () => {
 
   it("says nothing of a result while it can still change — the control", async () => {
     expect(await html(undefined)).not.toMatch(/Nobody won it|\+\$5\.00/);
+  });
+
+  it("says what a held pot is waiting for, and only where that is true", async () => {
+    const { ContestsClient } = await import("@/components/ContestsClient");
+    const WAITS = "Worked out once every card is in, or you close the round.";
+    // A stroke round of the club's, as the Prizes screen draws it.
+    const draw = (game: Record<string, unknown> = {}, screen: Record<string, unknown> = {}) =>
+      render(
+        <ContestsClient roundLabel="Round 1" stageId="s1" field={field} contests={[]} headToHead={false}
+          sideGames={[{ ...twos(undefined), ...game }]} {...screen} />,
+      );
+    expect(draw()).toContain(WAITS);
+    expect(draw({ result: [{ playerId: "p1", name: "zz-Ann Reyes", netCents: 500 }] }), "it has paid").not.toContain(WAITS);
+    expect(draw({ result: [] }), "every stake went back").not.toContain(WAITS);
+    expect(draw({ buyInCents: 0, stakeNote: "a pint" }), "there is no money on it").not.toContain(WAITS);
+    expect(draw({ entrantIds: [] }), "nobody is in it").not.toContain(WAITS);
+    expect(draw({ kind: "nassau" }), "a game between sides pays as each is decided").not.toContain(WAITS);
+    expect(draw({}, { contestsApply: false, groupKey: "The Thursday two", rows: "on" }), "Side games is never told what a pot paid").not.toContain(WAITS);
+    expect(draw({}, { headToHead: true }), "matches may be kept without a card").not.toContain(WAITS);
   });
 });
 

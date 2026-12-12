@@ -222,7 +222,7 @@ describe("F-1515-1: a side changed after its first card keeps its frozen figure"
   it("P4 moved from the four to the three joins at the three's 85 [s3]; the four's others stay at 75", async () => {
     await prisma.teamMember.deleteMany({ where: { teamId: side.A, playerId: player.a4 } });
     await prisma.teamMember.create({ data: { teamId: side.B, playerId: player.a4, position: 3 } });
-    await joinerTakesSideFigure(eventId, side.B, player.a4);
+    await joinerTakesSideFigure(prisma, eventId, side.B, player.a4);
     const row = await prisma.roundHandicap.findUnique({
       where: { stageId_playerId: { stageId: stage.mixed, playerId: player.a4 } },
       select: { frozenAllowance: true },

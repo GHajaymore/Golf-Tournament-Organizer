@@ -145,7 +145,10 @@ export async function casualStanding(state: EventState): Promise<CasualStanding>
  * round's screen and the money page alike. A gross match is written down as
  * who won each hole, with no card to wait for, so it waits for the match.
  */
-export function moneyWaitsFor(state: EventState, nassau = false): string {
+export function moneyWaitsFor(state: EventState, nassau: boolean, cardsOwed: boolean): string {
+  // The match (or every Nassau bet) is over and a pot still waits for a partner's card: say what it waits for.
+  // Asked first: with a Nassau, "over" already means every one of its bets is decided.
+  if (cardsOwed) return "Who pays whom shows here when every card is in.";
   // A Nassau is three bets, and the overall can be won 8&6 with the back
   // nine still being played for — "when the match is over" under "won 8&6"
   // contradicts itself. See `nassauIsDecided`.
@@ -170,6 +173,8 @@ export interface CasualMoney {
   stake: string;
   /** The round carries a Nassau — see `moneyWaitsFor`. */
   nassau: boolean;
+  /** Every match is over and the round is still not final: a pot waits for a card (`stillToStart`). */
+  cardsOwed: boolean;
 }
 
 /**
@@ -218,6 +223,7 @@ export async function casualMoney(eventId: string, email: string): Promise<Casua
         }))
       : [],
     nassau: nassauStagesIn(nassauGames).size > 0,
+    cardsOwed: round.rounds.some((r) => !r.final && r.matchesTotal > 0 && r.matchesOver === r.matchesTotal),
     stake:
       round.stake.games > 0
         ? `You have ${write(round.stake.cents)} on ${round.stake.games === 1 ? "1 game" : `${round.stake.games} games`}.`

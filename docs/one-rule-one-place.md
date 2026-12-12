@@ -261,6 +261,32 @@ handicap readers became one (counted off the diff, not the inventory). The four
   required argument; every reader of a round selects `FIELD_PLAYER`.
   `the-organizer-decides-the-tees.test.ts` allows one write of a player's tees in
   the whole app.
+- **Which approved cards feed a club handicap** (step 4, GPL row 16, 2026-12-08):
+  `feedsClubHandicap({ format, scoringBasis, entryStatus, country })` in `domain/handicap-feed.ts`,
+  all four arguments required (the basis since 9 Dec: a legacy "stableford" basis on
+  a Stroke Play round is a points round, asked of `isStablefordRound` as the boards
+  ask it). Stroke Play, Stableford and Modified Stableford
+  feed; a disqualified entry does not; a blank hole is net double bogey on a
+  Stableford card and refuses a Stroke Play card. Asked once, in
+  `memberHandicapRecord`; `one-handicap-feed.test.ts` refuses a second reader of
+  the record's arithmetic and a second copy of the feeding set, with a control;
+  `matrix-handicap-feed.test.ts` sweeps format x standing x country. Until then
+  all sixteen formats fed it, a scramble included. Net double bogey itself (the cap,
+  a blank Stableford hole, the recorded pick-up; a plus player's stroke given back
+  since S9) is `netDoubleBogey` in `domain/handicap-record.ts`, and
+  `net-double-bogey-is-one-rule.test.ts` refuses a second `par + 2 + strokes`, with a control.
+- **Which card a hole is capped on for handicap** (the Golf Pro's ruling, 2026-12-11): `handicapCardFor(round, tee,
+  courseId, nine, holes)` in `services/handicap-card.ts`, the par and stroke index of the tees the player PLAYED
+  (Rule 3.1b), the round's where the set has none. It composes `teeCard` (the par rule), `dealtIndex` (whose index)
+  and `applyNine`, and works nothing out itself. Asked once, in `memberHandicapRecord`, the one reader of the cap;
+  a competition is scored on `roundCard` and does not ask it.
+- **Whether a hole was picked up** (A063, 11 Dec 2026): `holePickedUp` in
+  `domain/pick-up-mark.ts`, every argument required: the scorer's mark decides, and the
+  figure only where nothing was said. `pickedUpHoles` asks it for skins, the report and
+  the club handicap record; `marksAfterWrite` is the one answer to what a write does to
+  the marks (the card writer and the import). Until then six readers compared a hole with
+  the pick-up figure. `a-pick-up-is-read-from-its-mark.test.ts` refuses another, with a
+  control; the three phone cards are listed there by name until slice 2 moves them.
 - **What a figure says about itself** (step 9, 2026-10-24): `lib/domain/figure-working.ts`
   words every "why" a screen opens — a stroke dot (`strokesOnHole`, which the
   player's card now allocates its dots WITH, so it left the `holeStrokesReceived`
@@ -454,6 +480,7 @@ All four deleted: `courseHandicapForPlayer` (2026-10-13), and `rankByCountback`,
 | a scope's lock read for work a LIVE tournament does all season (adding a round, drawing a league week): refused only once COMPLETED | one function, before the action or the screen asks | `completionLockOf` in `domain/tournament-status.ts` (`addRoundLockOf` is it, for `rounds`); asked by `refuseIfCompleted` / `completionLockFor` in `services/tournament-status.ts`; `drawLeagueWeek` asks `sides` through it (B115), `scoped-locks.test.ts`, `the-scoped-locks-return.test.ts`, `league-draw-is-refused-when-completed.audit.test.ts` |
 | what a hole's score is called and how it is marked (ring, box, word) | one function, before any mark or word is drawn | `scoreKind` and `scoreWord` in `domain/score-payload.ts`; `scoreMark`, the report's `scoreShape` and `StrokePad`'s words are projections; the read-only `ScoreCell` says value, word, shots and net to a screen reader; `score-kind.test.ts`, `marks-have-words.test.tsx`, `one-mark-rule.test.ts` |
 | what an event’s next job is: the track’s Now, What’s next’s line, the status card’s press, the Now button, the count, the chip, Suspend play (EX-ORP, navigation S1) | one function, before any surface draws it | `eventNext` in `domain/event-next.ts` (stops in `STOP_ORDER`, acts in `ACT_WORDS`, the phases in `PHASE_WORDS`; read from rows by `services/event-next.ts`); `event-next.test.ts`, `one-answer-in-every-state.test.ts` (4 families x 8 phases, today’s surfaces `it.fails` until each slice wires them), `next-has-one-owner.test.ts` (`LEGACY_NEXT_READERS` only shrinks); model in `docs/navigation.md` |
+| whether golf is being played today, and what each round is called today (N-LIVE, N-NOTCLOSED; GPL ruling, 11 Dec 2026) | one function, told the CLUB’s day, before the machine answers anything | `playDayOf` in `domain/play-day.ts` (the event’s phase, each round’s `RoundToday`, "Round 2 is still open"); `tournamentStatus` asks it once and carries it as `status.play` and `rounds[i].today`. The day a score went in is written and read by `services/score-day.ts` only (one audit line per round per club day). `play-day.test.ts`, `one-answer-in-every-state.test.ts`, `a-round-nobody-closed-is-not-live.audit.test.ts` |
 | the word an event’s status says, so "Live" is said only on a day of play (GPL ruling, 11 Dec 2026) | one function per AUDIENCE, both told the event’s one phase (`eventNext(...).phase`), never a stored status or a date | organizer places (Events list, event bar with no track, Rounds timeline, the status card) `cardTagOf` in `domain/next-press.ts` (`listWordOf`, `barStatusOf`); public places (the board chip, `/me/season`, the event page’s kicker) `boardWordOf` in `domain/board-word.ts`, the phase carried in the cached board (`LiveBoardView.phase`); `one-answer-in-every-state.test.ts` (a cell per place per state, and the sweep that refuses a second copy) |
 | how a typed help question is matched to a topic (filler words ignored, ranked by the words held, never empty when a strong word matches) | one function, before either search calls it (the wiring is a later row: `searchHelp` in `player-help.ts` and `searchGuide` in `guide-search.ts` will both call it; today each keeps its own) | `matchHelp` in `help-match.ts` (row 11, 9 Dec 2026); `help-match.test.ts` (real player questions, a nonsense control) |
 | which event a press is for: the one its screen shows, refused when another is open in the browser (two tabs, an event deleted elsewhere; 12 Dec 2026) | one function, before any organizer action that writes reads its session | `sessionOnScreen` / `sessionOrRefusal` in `services/shown-event.ts`. The shells write the event they drew (`data-shown-event`), `instrumentation-client.ts` sends it on every server action (`x-shown-event`; `none` from a page with no event on it, which is refused), and no caller passes it. A request that does not say is a tab opened before the rule and is let through (`screenShows`): the header is a comparison, never the authority. A screen with a catch of its own says the refusal through `pressFailure`. `every-press-says-its-event.test.ts` reads every action and fails for one that neither asks nor says why it cannot land on another event |
