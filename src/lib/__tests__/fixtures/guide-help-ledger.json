@@ -300,7 +300,7 @@
 {"k":"guide:day:list:commentary: under the leaderboard, write a line —","t":"commentary: under the leaderboard, write a line — a run of birdies, a delay, where the cut is falling — and pr","w":62},
 {"k":"guide:day:list:weather: on any screen of the console while","t":"weather: on any screen of the console while the tournament is being played, suspend play is at the top (on a p","w":201},
 {"k":"guide:day:list:pace of play on the dashboard shows each","t":"pace of play on the dashboard shows each group's thru and due in, and names groups running behind.","w":36},
-{"k":"guide:day:list:wrong scores: correct the card on score entry,","t":"wrong scores: correct the card on score entry, or clear scores ({organizers}) for chosen players or the whole ","w":192},
+{"k":"guide:day:list:wrong scores: correct the card on score entry,","t":"wrong scores: correct the card on score entry, or clear scores ({organizers}) for chosen players or the whole ","w":251},
 {"k":"guide:special","t":"Part 8 - Knockouts, team cup and leagues","w":5},
 {"k":"guide:special:h:knockout","t":"knockout","w":1},
 {"k":"guide:special:steps:add a bracket round. after a qualifying round,","t":"add a bracket round. after a qualifying round, set the bracket's qualification cut — per flight (top 1, 2 or 3","w":35},
@@ -1177,7 +1177,7 @@
 {"k":"guide:money:where:set up → prizes & side games (the","t":"set up → prizes & side games (the same screen you set money up on in part 5, before launch)","w":20},
 {"k":"guide:finish:steps:export from results: export csv for standings and","t":"export from results: export csv for standings and flight results (or the format's own sheet), who turned out, ","w":32},
 {"k":"guide:finish:steps:home's status card has one button, the job","t":"home's status card has one button, the job in front of you: approve entries first when somebody is waiting to ","w":213},
-{"k":"guide:finish:steps:on home press make results final and confirm.","t":"on home press make results final and confirm. if a round has no scores it asks first: complete anyway closes t","w":77},
+{"k":"guide:finish:steps:on home press make results final and confirm.","t":"on home press make results final and confirm. if a round has no scores it asks first: complete anyway closes t","w":113},
 {"k":"guide:recipes:recipe:monthly medal or stableford:tee times & draw: balanced; publish.","t":"tee times & draw: balanced; publish.","w":6},
 {"k":"guide:recipes:recipe:match play league:follow this week and seasons & honours.","t":"follow this week and seasons & honours.","w":7},
 {"k":"guide:faq:faq:a walk-in arrived after the first card:answer:with a published tee sheet, late entries stay ~c8e7a28dfc","t":"with a published tee sheet, late entries stay open until round 1's last tee time: add them on entries, then pu","w":93},
@@ -1213,5 +1213,8 @@
 {"k":"help:strokes:in stroke play your side needs","t":"in stroke play your side needs a score on every hole.","w":11},
 {"k":"help:strokes:in a four-ball, one of you","t":"in a four-ball, one of you holing out is enough.","w":10},
 {"k":"help:strokes:miss a hole, and your side","t":"miss a hole, and your side has no score that round.","w":11},
-{"k":"help:strokes:in stableford a missed hole is","t":"in stableford a missed hole is only no points.","w":9}
+{"k":"help:strokes:in stableford a missed hole is","t":"in stableford a missed hole is only no points.","w":9},
+{"k":"guide:rounds:steps:a round robin cut into a stroke play","t":"a round robin cut into a stroke play round is cut when you give out that round's cards, on tee times & draw. f","w":87},
+{"k":"guide:rounds:steps:before you approve a top n% cut, home's","t":"before you approve a top n% cut, home's cut card names any player with no card, how many starters the cut is t","w":45},
+{"k":"guide:rounds:steps:if a score is corrected after the cut","t":"if a score is corrected after the cut and different players would now go through, home and score entry name wh","w":88}
 ]

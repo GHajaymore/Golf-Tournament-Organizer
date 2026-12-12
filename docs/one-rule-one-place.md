@@ -86,6 +86,19 @@ handicap readers became one (counted off the diff, not the inventory). The four
   Re-opening the round before does not unrecord it: `cutGaveOutCards` (what a
   clear gives back) and `cutsToMakeAgain` (what Complete waits for) ask the
   same file for a cut RECORDED, closed or not.
+  A cut on a round robin's table into a medal is made by giving out the medal's
+  cards, and since 12 Dec 2026 `generateCutRound` records it in the same column
+  (`recordTableCut`, `services/cut-record.ts`; `forgetTableCutsFrom` takes it
+  back when the round robin is drawn afresh or cleared whole), so its qualifiers
+  are the medal's field for every reader too. Nobody closes a round robin to make
+  its cut, so for that kind the round before need not be closed. The function is
+  handed the event's stages and asks `cutFeederOf` which round it was taken out
+  of; the events list and the round-code door, which had their own answer and
+  none, ask it as well. A cut made AGAIN holds the place of a player who has
+  since left (`madeTheCutAndLeft`), and whether a made cut still fits the scores
+  is `cutOutOfStep` (said by `cutNowOf`).
+  `a-round-robins-cut-is-the-medals-field.audit.test.ts`,
+  `a-cut-made-again-keeps-its-places.audit.test.ts`.
   Four readers inferred it from "the round holds a card" and part of them from
   "the round before is closed": the player app, the dashboard's field size, the
   missed-cut list, the no-card list and the shared costs' field now ask the one

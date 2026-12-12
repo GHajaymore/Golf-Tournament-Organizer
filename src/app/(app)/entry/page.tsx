@@ -65,6 +65,8 @@ import { scoreEntryTies, thirdPlaceCard } from "@/lib/domain/knockout-ties";
 import { bracketDraws } from "@/lib/domain/my-tie";
 import { keepingPreview, screensShownFor } from "@/lib/services/screens-shown";
 import { strokeCutField } from "@/lib/services/stroke-cut";
+import { cutNowOf } from "@/lib/services/cut-now";
+import { CutOutOfStepCard } from "@/components/CutOutOfStepCard";
 import { CloseThisRound } from "@/components/entry/CloseThisRound";
 import { CardsReturnedPanel } from "@/components/entry/CardsReturnedPanel";
 import { cardsReturned } from "@/lib/domain/cards-returned";
@@ -1541,8 +1543,12 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       venueIsHome={!!brand?.homeCourseId && brand.homeCourseId === (soleVenue?.id ?? "")}
     />
   );
+  // A score corrected after the cut, said on the screen it was corrected on (`cutNowOf`): for the round the cut was
+  // taken out of and the round it made.
+  const cutNow = isStaff && !casualRound && state.event.status !== "completed" && state.playRounds.some((r) => !r.closedAt && state.cutMade(r.id)) ? await cutNowOf(session.eventId) : null;
   const entryWithClosing = (
     <>
+      {cutNow && (cutNow.feederId === activeStage?.id || cutNow.nextId === activeStage?.id) && <CutOutOfStepCard cut={cutNow} />}
       {entry}
       {await closingFor(absentByStage[activeStage?.id ?? ""] ?? [])}
       {await cardsReturnedFor(absentByStage[activeStage?.id ?? ""] ?? [])}

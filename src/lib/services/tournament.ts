@@ -25,7 +25,7 @@ import {
   type CutTie,
 } from "../domain/cut";
 import { roundLabel, roundKicker } from "../domain/round-label";
-import { roundReadyForCut, cutProgress, cutHasBeenMade } from "../domain/cut-ready";
+import { roundReadyForCut, cutProgress, cutHasBeenMade, cutFeederOf } from "../domain/cut-ready";
 import { cleanMatchTiebreakers, type MatchTiebreakKey } from "../domain/match-tiebreak";
 import { unitIsNet, toParOnBasis } from "../domain/ranked-score";
 import { prisma } from "../db";
@@ -673,6 +673,8 @@ export interface EventState {
     nextName: string;
     /** The round's field with no card at all — they miss the cut when it is made. */
     noCard: string[];
+    /** The same players, by id: whether a percentage cut counts them is worked out from these (`cutIfTheyStarted`). */
+    noCardIds: string[];
   } | null;
   strokeStandings: StrokeStanding[];
   /**
@@ -1175,14 +1177,17 @@ export const standingAfterRound = cache((eventId: string, roundId: string) =>
  * `db`: the transaction to read on, for the cut made under the event's lock. Every screen omits it and asks the
  * request-cached `loadEventState`; a transaction asks THIS, uncached, because its second look must see its own writes.
  *
- * `unitOfThatRound`: rank in `throughStageId`'s unit and basis, not the board round's. See `standingAfterRound`, the
- * one caller.
+ * `unitOfThatRound`: rank in `throughStageId`'s unit and basis, not the board round's. `standingAfterRound` and the cut
+ * (`strokeCutOutcomeOf`) ask it: both read a round that has been played, whatever the board shows today.
+ *
+ * `stillIn`: players who have left the field but are ranked as if they had not, because a cut being made AGAIN holds the
+ * place they won in it (`madeTheCutAndLeft`). Only `strokeCutOutcomeOf` hands it any.
  */
 export async function loadEventStateUncached(
   eventId: string,
   throughStageId?: string,
   db: LockDb = prisma,
-  { unitOfThatRound = false }: { unitOfThatRound?: boolean } = {},
+  { unitOfThatRound = false, stillIn = new Set() }: { unitOfThatRound?: boolean; stillIn?: ReadonlySet<string> } = {},
 ): Promise<EventState | null> {
   /**
    * The event, with the club course it points at.
@@ -1197,7 +1202,7 @@ export async function loadEventStateUncached(
   });
   if (!event) return null;
 
-  const [accounts, players, groups, stages, matches, bracketWinners, scorecards, matchCards, teamCards, teamSides, venues, tees, roundHandicaps] = await Promise.all([
+  const [accounts, entered, groups, stages, matches, bracketWinners, scorecards, matchCards, teamCards, teamSides, venues, tees, roundHandicaps] = await Promise.all([
     db.account.findMany({ where: { eventId }, orderBy: { name: "asc" } }),
     db.player.findMany({ where: { eventId }, orderBy: { seed: "asc" } }),
     /**
@@ -1288,6 +1293,7 @@ export async function loadEventStateUncached(
   // changing the rule re-decides every affected match instead of leaving old
   // results frozen under whatever was in force when the card was entered.
   const matchTiebreakers = parseMatchTiebreakers(event.matchTiebreakers);
+  const players = entered.map((p) => (stillIn.has(p.id) ? { ...p, status: "confirmed" } : p));
   const confirmed = players.filter((p) => p.status === "confirmed");
 
   /**
@@ -1764,10 +1770,7 @@ export async function loadEventStateUncached(
    * compiling while they are moved over one at a time.
    */
   /** See `cutHasBeenMade`: one answer for the board, the money and the player app. */
-  const cutMadeInto = (s: { id: string; cutEnabled: boolean; cutMadeAt: Date | null; type: string; format: string }): boolean => {
-    const i = playRounds.findIndex((r) => r.id === s.id);
-    return cutHasBeenMade(s, i > 0 ? playRounds[i - 1] : undefined);
-  };
+  const cutMadeInto = (s: { id: string }): boolean => cutHasBeenMade(stages, s.id);
   const roundProgress = (s: DbStage) => {
     /**
      * A TEAM ROUND FILES ITS CARDS SOMEWHERE ELSE, and is counted in SIDES.
@@ -2452,11 +2455,10 @@ export async function loadEventStateUncached(
    * stayed out because the last cut had left them out.
    */
   const cutAfter = new Map<string, string>();
-  for (let i = 1; i < playRounds.length; i += 1) {
-    const round = playRounds[i];
-    const feeder = playRounds[i - 1];
-    if (!strokeRoundIds.has(round.id)) continue;
-    if (!cutMadeInto(round)) continue;
+  for (const round of playRounds) {
+    if (!strokeRoundIds.has(round.id) || !cutMadeInto(round)) continue;
+    // The round the cut was taken out of, which need not be the one beside it (`cutFeederOf`).
+    const feeder = cutFeederOf(playRounds, round.id)!.feeder;
     const field = new Set(scorecards.filter((c) => c.stageId === round.id).map((c) => c.playerId));
     for (const p of confirmed) {
       if (!field.has(p.id) && !cutAfter.has(p.id)) cutAfter.set(p.id, nameOfRound(feeder.id));
@@ -3268,6 +3270,7 @@ export async function loadEventStateUncached(
           nextId: readyCut.next.id,
           nextName: roundKicker(readyCut.next.description, roundLabel(stages, readyCut.next.id) || "the next round"),
           noCard: cardless.map((p) => p.name),
+          noCardIds: cardless.map((p) => p.id),
         }
       : null;
 

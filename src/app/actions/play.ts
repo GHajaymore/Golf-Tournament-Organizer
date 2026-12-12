@@ -24,6 +24,7 @@ import { cleanHoleResults, cleanStrokes, strokeFault } from "@/lib/domain/score-
 import { matchIsOver } from "@/lib/domain/match";
 import { marginRefusal, marginToHoles } from "@/lib/domain";
 import { writeScorecard, certifyCard, assertRoundOpen, storedCard } from "@/lib/services/scorecard-write";
+import { MISSED_THE_CUT_REFUSAL, strokeCutField } from "@/lib/services/stroke-cut";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
 import { writeWhatChanged, cardConflictWords } from "@/lib/domain/card-write";
 import { holesPlayed } from "@/lib/domain/handicap";
@@ -592,6 +593,9 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
     });
     if (theirs && isPartnerCardSigned(theirs.status)) return { ok: false, error: SIGNED_PARTNER_REFUSAL(target.name) };
   }
+  // A round a cut has been made into belongs to the players who made it, at this door as at the console's (`assertMayKeepCard`).
+  const cutField = await strokeCutField(session.eventId, session.stageId);
+  if (cutField && !cutField.has(asked)) return { ok: false, error: MISSED_THE_CUT_REFUSAL };
   let stored: (number | null)[] = [];
   try {
     const result = await writeScorecard({

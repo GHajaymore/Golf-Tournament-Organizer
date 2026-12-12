@@ -17,6 +17,7 @@ import { isPlayingRound, isIndividualStrokeRound } from "../stage-types";
 import { holesPlayed } from "../domain/handicap";
 import { logAudit } from "./action-shared";
 import { roundLabel, roundKicker } from "../domain/round-label";
+import { madeTheCutAndLeft } from "./cut-record";
 
 /**
  * THE STROKE-PLAY CUT, APPLIED — Ajay's decisions of 2026-09-26.
@@ -48,7 +49,8 @@ import { roundLabel, roundKicker } from "../domain/round-label";
  * correction re-applies it: new survivors get a card, and an EMPTY card left
  * with a player who no longer survives is removed. A card with strokes on it
  * is not — that player was told they had made it and played on it, and taking
- * their round away is the committee's to deal with.
+ * their round away is the committee's to deal with. A player who made it and has
+ * since withdrawn keeps their place, card and all (`madeTheCutAndLeft`, 12 Dec 2026).
  *
  * The FIRST cut into a round is different (2026-10-14): nobody has been told
  * they made anything, so a card somebody started before the round before was
@@ -204,7 +206,7 @@ async function strokeCutJudged(
 }
 
 /** "Ann", "Ann and Bob", "Ann, Bob and Cy". */
-function listOf(names: string[]): string {
+export function listOf(names: string[]): string {
   if (names.length <= 1) return names.join("");
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
@@ -235,7 +237,12 @@ export async function strokeCutOutcomeOf(eventId: string, feederId: string, db: 
   if (!pair) return null;
   // Ranked on the rounds up to and including the feeder only — a round 2 card
   // somebody started early must not move who made a cut out of round 1.
-  const state = db === prisma ? await loadEventState(eventId, pair.feeder.id) : await loadEventStateUncached(eventId, pair.feeder.id, db);
+  // A cut made AGAIN still counts whoever made it and has since left the field: their place is theirs (`madeTheCutAndLeft`).
+  const left = await madeTheCutAndLeft(db, eventId, pair.next);
+  const state =
+    db === prisma && left.size === 0
+      ? await standingAfterRound(eventId, pair.feeder.id)
+      : await loadEventStateUncached(eventId, pair.feeder.id, db, { unitOfThatRound: true, stillIn: left });
   if (!state) return null;
   // Everybody who started (FV5): a percentage cut is sized on them, and the
   // places are filled from the ranked cards.
@@ -246,6 +253,36 @@ export async function strokeCutOutcomeOf(eventId: string, feederId: string, db: 
   const outcome = strokeCutOutcome(rows, ruleOf(pair.next), cutTieRuleOf(pair.next.cutTies), cutTieDecisionsOf(pair.next.cutTieDecisions));
   const names = new Map(state.players.map((p) => [p.id, p.name]));
   return { outcome, ...pair, state, names };
+}
+
+/**
+ * A PERCENTAGE CUT IS TAKEN OF THE PLAYERS WHO STARTED, AND A PLAYER WITH NO CARD MAY HAVE TEED OFF (N-NRMARK, the Golf
+ * Pro's ruling started-mark, 8 Dec 2026). Nothing written down is read as not having started, so before the cut is made
+ * the committee is shown who that is, the number the cut is taken of, and what both figures would be had they started:
+ * the same cut worked out again with them in the count, never a second percentage. Null for a cut to a number of
+ * players, which nobody's starting changes, and where everybody with no card is in the count already (they played the
+ * first round of this stretch, and it is a later card that is missing).
+ */
+export function cutIfTheyStarted(made: StrokeCutOutcome, noCardIds: readonly string[]): CutNotStarted | null {
+  const rule = ruleOf(made.next);
+  if (rule.mode !== "percent") return null;
+  const starters = made.state.cutStarters;
+  const counted = new Set(starters.map((s) => s.id));
+  const absent = made.state.players.filter((p) => noCardIds.includes(p.id) && !counted.has(p.id));
+  if (absent.length === 0) return null;
+  const rows = cutLineRows(made.state.strokeStandings, made.state.strokeRankingBasis, [
+    ...starters,
+    ...absent.map((p) => ({ id: p.id, groupId: p.groupId ?? null })),
+  ]);
+  const had = strokeCutOutcome(rows, rule, cutTieRuleOf(made.next.cutTies), cutTieDecisionsOf(made.next.cutTieDecisions));
+  return { names: absent.map((p) => p.name), starters: starters.length, ifStarted: { starters: starters.length + absent.length, through: had.through.size } };
+}
+
+/** Who is counted as not having started, and the cut's figures without them and with them. */
+export interface CutNotStarted {
+  names: string[];
+  starters: number;
+  ifStarted: { starters: number; through: number };
 }
 
 /** A cut that was made: how many go through, and the lines for the record, written once the transaction has committed. */
@@ -409,27 +446,25 @@ export async function applyCutLeftOwing(tx: Prisma.TransactionClient, eventId: s
 }
 
 /**
- * Who may play `stageId`, when its field was decided by an applied stroke cut
- * — the players holding a card for it — or null when the round is open to the
- * whole field (no cut, or the round it is cut from is not closed yet).
+ * Who may play `stageId`, when its field was decided by a cut that has been made
+ * — the players holding a card for it, whether the cut was taken on the cards of
+ * the round before or on a round robin's table — or null when the round is open
+ * to the whole field (no cut, or one not made yet: see `cutHasBeenMade`).
  */
 export async function strokeCutField(eventId: string, stageId: string): Promise<Set<string> | null> {
-  const rounds = (
-    await prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: STAGE_SELECT })
-  ).filter((s) => isPlayingRound(s.type));
-  const i = rounds.findIndex((s) => s.id === stageId);
-  const round = rounds[i];
+  const stages = await prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: STAGE_SELECT });
   // The one answer to whether the cut has been made — the board asks it too.
-  if (!round || !cutHasBeenMade(round, i > 0 ? rounds[i - 1] : undefined)) return null;
+  if (!cutHasBeenMade(stages, stageId)) return null;
   const cards = await prisma.scorecard.findMany({ where: { eventId, stageId }, select: { playerId: true } });
   return new Set(cards.map((c) => c.playerId));
 }
 
+/** What a player the cut left out is told at every door that writes a card. */
+export const MISSED_THE_CUT_REFUSAL = "Only the players who made the cut have a card for this round.";
+
 /** The name a player reads for the round the cut was taken out of. */
 export async function cutFeederName(eventId: string, stageId: string): Promise<string> {
   const all = await prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: STAGE_SELECT });
-  const rounds = all.filter((s) => isPlayingRound(s.type));
-  const i = rounds.findIndex((s) => s.id === stageId);
-  const feeder = rounds[i - 1];
-  return feeder ? nameOf(all, feeder) : "the round before";
+  const line = cutFeederOf(all, stageId);
+  return line ? nameOf(all, line.feeder) : "the round before";
 }
