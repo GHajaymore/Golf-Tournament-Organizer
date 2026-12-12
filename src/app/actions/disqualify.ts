@@ -7,6 +7,8 @@ import { logAudit } from "@/lib/services/action-shared";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { keepPublishedDraw } from "@/lib/services/knockout-result";
+import { takeBackAwardsFirst } from "@/lib/services/confirm-again";
+import { PLAYER_DISQUALIFIED, PLAYER_REINSTATED } from "@/lib/domain/confirm-again";
 import { loadEventStateUncached } from "@/lib/services/tournament";
 import { bracketDraws, myTie } from "@/lib/domain/my-tie";
 import { KNOCKOUT_STAGE_TYPES } from "@/lib/stage-types";
@@ -61,6 +63,9 @@ export async function disqualifyPlayer(
   const player = await prisma.player.findFirst({ where: { id: String(playerId), eventId } });
   if (!player) return { ok: false, error: "That player isn't in this tournament." };
   if (player.status !== "confirmed") return { ok: false, error: `${player.name} isn't in the field.` };
+  // Prizes and a champion named with him in the order are confirmed again without him.
+  const back = await takeBackAwardsFirst(eventId, PLAYER_DISQUALIFIED);
+  if (!back.ok) return back;
 
   // A published draw is written down first, as for a withdrawal: his tie is a walkover, and no other tie moves.
   await keepPublishedDraw(eventId);
@@ -93,6 +98,9 @@ export async function reinstatePlayer(playerId: string): Promise<{ ok: true } | 
   const player = await prisma.player.findFirst({ where: { id: String(playerId), eventId } });
   if (!player) return { ok: false, error: "That player isn't in this tournament." };
   if (player.status !== "disqualified") return { ok: false, error: `${player.name} isn't disqualified.` };
+  // His card is back in the order, so what was given without him is confirmed again.
+  const back = await takeBackAwardsFirst(eventId, PLAYER_REINSTATED);
+  if (!back.ok) return back;
 
   await prisma.player.update({ where: { id: player.id }, data: { status: "confirmed" } });
   await logAudit(eventId, "reinstated", `${player.name} was reinstated — the disqualification was withdrawn.`);

@@ -25,6 +25,9 @@ export const MATCH_CLEARED: Cause = "a match was cleared";
 export const CONCESSION_TAKEN_BACK: Cause = "a concession was taken back";
 export const CARD_REOPENED: Cause = "a scorecard was reopened";
 export const TIE_TAKEN_BACK: Cause = "a knockout result was taken back";
+/** He has no result in the competition (Rule 1.3c), so a prize given on the old order may belong to the next. */
+export const PLAYER_DISQUALIFIED: Cause = "a player was disqualified";
+export const PLAYER_REINSTATED: Cause = "a player was reinstated";
 
 const CHAMPION = "Champion";
 const UNTIL = ", until ";

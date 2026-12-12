@@ -24,6 +24,7 @@ vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 const { clearMatch, clearRoundScores, forfeitMatch, reopenMatch, reopenScorecard, saveMatchScorecard, saveScorecard, setEventStatus, setPrizeWinner, setRoundClosed } =
   await import("@/app/actions/tournament");
 const { confirmChampion } = await import("@/app/actions/roster");
+const { disqualifyPlayer, reinstatePlayer } = await import("@/app/actions/disqualify");
 const { honoursBoard, championSuggestions } = await import("@/lib/services/honours");
 const { prizesToConfirmAgain } = await import("@/lib/services/confirm-again");
 const { freezeRoundHandicaps, handicapsFollowAgain } = await import("@/lib/services/round-handicap");
@@ -146,6 +147,25 @@ describe("U1: reopening a result takes its winners back to confirm again", () =>
     expect(await reopenScorecard(f.stageId, f.ids.Bo)).toEqual({ ok: true });
     expect([await winnerOf(f.winner), await winnerOf(f.pin)]).toEqual([null, f.ids.Cy]);
     expect(await why()).toBe(`Was ${TAG} Bo until a scorecard was reopened. Confirm the winner again.`);
+  }, 60_000);
+
+  it("Bo's prize goes back when Bo is disqualified, and Ada's when he is reinstated; the pin stays", async () => {
+    const f = await medal("disqualified");
+    await prisma.stage.update({ where: { id: f.stageId }, data: { closedAt: new Date() } });
+    const why = async () => (await prizesToConfirmAgain(f.eventId, await prisma.prize.findMany({ where: { eventId: f.eventId } }))).get(f.winner);
+    expect(await setPrizeWinner(f.winner, f.ids.Bo)).toEqual({ ok: true });
+    expect(await setPrizeWinner(f.pin, f.ids.Cy)).toEqual({ ok: true });
+    // Refused: nothing moves.
+    expect(await disqualifyPlayer(f.ids.Bo, "  ")).toMatchObject({ ok: false });
+    expect(await winnerOf(f.winner), "CONTROL: a refused ruling takes nothing back").toBe(f.ids.Bo);
+    expect(await disqualifyPlayer(f.ids.Bo, "wrong card")).toMatchObject({ ok: true });
+    expect([await winnerOf(f.winner), await winnerOf(f.pin)]).toEqual([null, f.ids.Cy]);
+    expect(await why()).toBe(`Was ${TAG} Bo until a player was disqualified. Confirm the winner again.`);
+    // Given to Ada (72, the best card left). Bo's 71 comes back, so hers is asked again.
+    expect(await setPrizeWinner(f.winner, f.ids.Ada)).toEqual({ ok: true });
+    expect(await reinstatePlayer(f.ids.Bo)).toEqual({ ok: true });
+    expect([await winnerOf(f.winner), await winnerOf(f.pin)]).toEqual([null, f.ids.Cy]);
+    expect(await why()).toBe(`Was ${TAG} Ada until a player was reinstated. Confirm the winner again.`);
   }, 60_000);
 
   it("CONTROL: closing a round takes nothing back, and a reopening with nothing awarded writes no line", async () => {
