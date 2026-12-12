@@ -40,6 +40,7 @@ const A = holes("AAAAAAAAAA");
 const B = holes("BBBBBBBBBB");
 const H = holes("H".repeat(18));
 const STOPPED = holes("AAAAAAAA");
+const UNPLAYED = holes("");
 
 /** A live cup: Friday's matches as given, confirmed; Saturday's session made and never announced. */
 async function cup(label: string, friday: HoleResult[][], opts: { holder?: "oak" | "pine"; typed?: number } = {}) {
@@ -127,7 +128,7 @@ afterAll(async () => {
 
 describe("a cup cut short", () => {
   it("won 2½–1½ with a typed 14½: open while live, won everywhere once final, open again when reopened", async () => {
-    const f = await cup("won", [A, A, B, H, STOPPED], { holder: "pine", typed: 14.5 });
+    const f = await cup("won", [A, A, B, H, STOPPED, UNPLAYED], { holder: "pine", typed: 14.5 });
     const live = await readers(f);
     expect([live.board.settled, live.board.verdict.kind, live.result.outcome, live.report?.verdict.kind]).toEqual([false, "open", "open", "open"]);
     expect([live.oaks, live.pines]).toEqual([[], []]);
@@ -138,12 +139,12 @@ describe("a cup cut short", () => {
       ok: false,
       needsUnplayedConfirm: true,
       error:
-        `1 match in Friday singles and Saturday singles were never played. Making results final settles the cup on the points played: ` +
+        `2 matches in Friday singles and Saturday singles were never played. Making results final settles the cup on the points played: ` +
         `${TAG} Oaks 2½, ${TAG} Pines 1½. ${TAG} Oaks win the cup. The 14½ points to win no longer apply, because not every match was played.`,
     });
 
     const done = await readers(f);
-    const said = "1 match in Friday singles and Saturday singles were not played. The cup was decided on the points played.";
+    const said = "2 matches in Friday singles and Saturday singles were not played. The cup was decided on the points played.";
     const won = { kind: "won", by: "A" };
     expect([done.board.settled, done.board.verdict, done.board.target, done.board.tally.inPlay, done.board.settlement.decidedOn]).toEqual([true, won, 0, 0, said]);
     expect([done.result.outcome, done.result.scoreLine, done.result.decidedOn]).toEqual(["won", `${TAG} Oaks 2½–1½`, said]);
@@ -151,9 +152,9 @@ describe("a cup cut short", () => {
     expect([done.card!.completed, done.card!.cup!.score]).toEqual([true, "2½–1½"]);
     expect(done.card!.cup!.verdict).toContain("Oaks");
     expect(done.champion).toMatchObject({ ok: true, playerId: "", name: `${TAG} Oaks` });
-    // Four Oaks share first and four Pines are fifth; the two whose only match was stopped hold no place.
-    expect(done.oaks).toEqual(["1", "1", "1", "1"]);
-    expect(done.pines).toEqual(["5", "5", "5", "5"]);
+    // Five Oaks played and share first, so the five Pines who played are sixth; the two whose only match never started hold no place.
+    expect(done.oaks).toEqual(["1", "1", "1", "1", "1"]);
+    expect(done.pines).toEqual(["6", "6", "6", "6", "6"]);
 
     expect(await setEventStatus(f.eventId, "live")).toEqual({ ok: true });
     const again = await readers(f);
