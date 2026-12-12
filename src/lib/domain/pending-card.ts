@@ -196,6 +196,14 @@ export function refusalWords(message: string): string {
   return m;
 }
 
+/** A send that never reached the server, or never answered: the phone is offline, or the request itself failed. */
+export function noSignal(error: unknown): boolean {
+  return error instanceof TypeError || (typeof navigator !== "undefined" && navigator.onLine === false);
+}
+
+/** Said of a Save that met no signal, where the browser's own words were "Failed to fetch". */
+export const NO_SIGNAL_WORDS = "not saved, because there is no signal.";
+
 export interface PendingState {
   /** Holes typed and not yet confirmed by the server. */
   queued: boolean;

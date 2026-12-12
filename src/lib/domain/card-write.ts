@@ -76,15 +76,37 @@ export function cardConflictWords(conflicts: readonly HoleConflict[], firstHole 
  * since the save was sent take the server's value (a phone's hole 5 appears);
  * a hole they have typed since keeps what they typed, and goes with the next save.
  */
-export function adoptStored(
-  current: readonly (number | null)[],
-  sent: readonly (number | null)[],
-  stored: readonly (number | null)[],
-): (number | null)[] {
+export function adoptStored<C extends CardCell = number | null>(
+  current: readonly C[],
+  sent: readonly C[],
+  stored: readonly C[],
+): (C | null)[] {
   const size = Math.max(current.length, stored.length);
   return Array.from({ length: size }, (_, i) =>
     (current[i] ?? null) === (sent[i] ?? null) ? (stored[i] ?? null) : (current[i] ?? null),
   );
+}
+
+/**
+ * TWO PEOPLE PUT DIFFERENT SCORES ON ONE HOLE: the two cards put in front of the person (`CardConflict`), 12 Dec 2026.
+ *
+ * They differ ONLY on the holes both changed. A hole only the club changed takes the club's on both, and a hole only this
+ * screen changed keeps its score on both, so neither answer loses a score nobody disputes: "Keep mine" used to send the
+ * whole screen, blank where a phone had since saved a hole, and "Use theirs" used to drop every hole typed here.
+ *
+ * Whichever is chosen, the screen has now read `stored`. Null: no hole was changed by both, so there is nothing to ask.
+ */
+export function twoAnswers<C extends CardCell = number | null>(input: {
+  shown: readonly C[];
+  /** The card this screen had read. */
+  base: readonly C[];
+  stored: readonly C[];
+}): { mine: (C | null)[]; theirs: (C | null)[] } | null {
+  const { shown, base, stored } = input;
+  const adopted = adoptStored<C>(shown, base, stored);
+  const both = adopted.map((mine, i) => mine !== (stored[i] ?? null) && (stored[i] ?? null) !== (base[i] ?? null));
+  if (!both.some(Boolean)) return null;
+  return { mine: adopted, theirs: adopted.map((mine, i) => (both[i] ? (stored[i] ?? null) : mine)) };
 }
 
 export type TakenIn = {

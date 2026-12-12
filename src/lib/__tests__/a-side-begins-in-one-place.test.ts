@@ -151,7 +151,7 @@ describe("the sweeps: one writer of when a side began, and every card write goes
     // A status write is not a score.
     expect(cardWritesOutsideTheWrap("status.ts", 'await prisma.scorecard.update({ where: { id }, data: { status: "approved" } });')).toEqual([]);
     // And the sweep reads the real save paths: each holds a wrapped card write.
-    for (const f of ["src/lib/services/scorecard-write.ts", "src/app/actions/tournament.ts", "src/app/actions/play.ts"]) {
+    for (const f of ["src/lib/services/scorecard-write.ts", "src/app/actions/tournament.ts", "src/lib/services/team-card-write.ts"]) {
       expect(readSource(f), `${f} holds no scoreWrite`).toMatch(/\bscoreWrite\s*\(/);
     }
   });
@@ -193,10 +193,12 @@ describe("the sweeps: one writer of when a side began, and every card write goes
     const listed = files("src").flatMap((f) => upsertsNotReadingTheirOwnRow(f, readSource(f)));
     expect(listed.filter((w) => !(w in PRIOR_CARD_ALLOWED)), "the `before` of an upsert must read db.<model>.findUnique with the upsert's own where").toEqual([]);
     for (const name of Object.keys(PRIOR_CARD_ALLOWED)) expect(listed, `${name} is allowed but no longer exists`).toContain(name);
-    // The sweep reads the doors it is for: the round code's side card, the console's side card and both imports.
+    // The sweep reads the doors it is for: the one writer of a side's card (whole, and against what was read), the console's
+    // import of a file, and no write of its own left in the round code (12 Dec 2026: both go to `writeTeamCard`).
     const seen = (f: string) => [...readSource(f).matchAll(/\bscoreWrite\s*\(/g)].length;
-    expect(seen("src/app/actions/play.ts")).toBe(2);
-    expect(seen("src/app/actions/tournament.ts")).toBe(3);
+    expect(seen("src/lib/services/team-card-write.ts")).toBe(2);
+    expect(seen("src/app/actions/play.ts")).toBe(0);
+    expect(seen("src/app/actions/tournament.ts")).toBe(2);
   });
 
   it("SideInRound is written only by side-in-round.ts, and deleted with a round only by purge.ts", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {

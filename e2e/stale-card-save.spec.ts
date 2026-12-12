@@ -17,6 +17,9 @@ import { live } from "./live";
  *   Use theirs  a phone changes hole 4 and staff change hole 4 as well: nothing is written, the screen says "This card
  *               changed while you had it open" and shows Mine and Theirs for hole 4; Use theirs leaves the phone's number
  *   Keep mine   the same, and Keep mine writes the secretary's number over it, on purpose
+ *   no signal   (12 Dec 2026) the secretary types hole 14 and presses Save with no signal, then the page is reloaded: the
+ *               hole is still on the card, the screen says it is not saved, a phone's hole 10 is there too, and one Save
+ *               writes the hole once
  *
  * "The phone" is a write to the scorecard row, which is all another door is to this screen. The round, the player and
  * every number come from the fixture the spec reads, never assumed. Service worker blocked (a save spec's rule). Memory:
@@ -92,6 +95,41 @@ test.describe("Score entry: a card read before a phone saved", () => {
       // And the secretary's screen now shows the phone's number, so the next save cannot undo it.
       await expect(hole(9)).toHaveValue(String(CARD_PARS[9] + 2));
       expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("typed with no signal and reloaded: still on the card, said to be unsaved, and saved by one press", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(150_000);
+    const read = await cardIsIn();
+    const context = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block" });
+    try {
+      await signIn(context, baseURL!, day.club, day.eventId);
+      const page = await context.newPage();
+      let hole = await openCard(page, read);
+      const typed = CARD_PARS[13] + 3;
+      const unsaved = page.locator("[data-not-saved]");
+
+      await context.setOffline(true);
+      await hole(13).fill(String(typed));
+      await page.getByRole("button", { name: /^Save scorecard/ }).click();
+      await expect(unsaved).toContainText(`Not saved yet: ${day.missing.name} (1 hole)`, { timeout: 20_000 });
+      expect((await rowNow())[13], "nothing reached the club").toBe(read[13]);
+
+      // The signal is back, a phone saves hole 10, and the page is opened again without another Save.
+      await context.setOffline(false);
+      await phoneSaves(9, CARD_PARS[9] + 2);
+      hole = await openCard(page, read);
+      await expect(hole(13), "the typed hole was lost by the reload").toHaveValue(String(typed));
+      await expect(hole(9)).toHaveValue(String(CARD_PARS[9] + 2));
+      await expect(unsaved).toContainText("Not saved yet");
+      expect((await rowNow())[13], "a kept hole is never sent by itself").toBe(read[13]);
+
+      await page.getByRole("button", { name: /^Save scorecard/ }).click();
+      await expect.poll(async () => (await rowNow())[13], { timeout: 20_000 }).toBe(typed);
+      await expect(unsaved).toHaveCount(0);
+      expect((await rowNow())[9], "the phone's hole 10 stands").toBe(CARD_PARS[9] + 2);
     } finally {
       await context.close();
     }

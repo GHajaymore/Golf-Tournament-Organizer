@@ -1,5 +1,6 @@
 "use client";
 import { holeNumber } from "@/lib/domain/hole-number";
+import type { CardCell } from "@/lib/domain/card-write";
 
 /**
  * Two versions of the same card, and a person to choose between them.
@@ -52,11 +53,15 @@ export function CardConflict({
   kind = "conflict",
   busy = false,
   firstHole = 1,
+  whose = "",
 }: {
+  /** Whose card, where the screen holds more than one. */
+  whose?: string;
   /** The course's number for the first hole on the card — 10 on a back nine (`firstHoleOf`). */
   firstHole?: number;
-  mine: (number | null)[];
-  theirs: (number | null)[];
+  /** Each hole, "P" where the ball was picked up. */
+  mine: readonly CardCell[];
+  theirs: readonly CardCell[];
   pars: number[];
   onKeepMine: () => void;
   onTakeTheirs: () => void;
@@ -126,7 +131,7 @@ export function CardConflict({
         aria: "This card was changed somewhere else",
       };
 
-  const cell = (v: number | null, changed: boolean) => (
+  const cell = (v: CardCell, changed: boolean) => (
     <td
       style={{
         padding: "5px 8px",
@@ -137,7 +142,7 @@ export function CardConflict({
         whiteSpace: "nowrap",
       }}
     >
-      {v ?? "–"}
+      {v === "P" ? "picked up" : (v ?? "–")}
     </td>
   );
 
@@ -149,6 +154,7 @@ export function CardConflict({
       aria-label={copy.aria}
     >
       <span className="card-title" style={{ fontSize: 15 }}>
+        {whose ? `${whose}: ` : ""}
         {copy.title}
       </span>
       <p className="text-muted" style={{ fontSize: 14, margin: 0, lineHeight: 1.55 }}>

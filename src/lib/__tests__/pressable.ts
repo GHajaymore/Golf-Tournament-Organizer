@@ -28,6 +28,8 @@ class FakeNode {
   get firstChild(): FakeNode | null { return this.childNodes[0] ?? null; }
   get lastChild(): FakeNode | null { return this.childNodes.at(-1) ?? null; }
   get children() { return this.childNodes.filter((c) => c.nodeType === 1); }
+  /** A `<select>`'s choices, which React sets itself. */
+  get options() { return this.all().filter((c) => c.nodeName === "OPTION"); }
   get textContent(): string { return this.nodeType === 3 ? this.nodeValue : this.childNodes.map((c) => c.textContent).join(""); }
   set textContent(v: string) { this.childNodes = v === "" ? [] : [this.ownerDocument.createTextNode(v)]; }
   appendChild(c: FakeNode) { return this.insertBefore(c, null); }
