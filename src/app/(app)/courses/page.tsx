@@ -66,7 +66,8 @@ export default async function CoursesPage({
       )}
       {!access.canEdit && (
         <p className="text-muted" role="status" style={{ fontSize: 14, margin: "0 0 12px" }}>
-          {COURSE_KEEPER_WORDS} You can look at the courses, their cards and their tees.
+          {COURSE_KEEPER_WORDS} You can look at the courses, their cards and their tees.{" "}
+          <Link href="/event#courses">Back to {screenName("/event")}</Link>
         </p>
       )}
       <CourseLibrary

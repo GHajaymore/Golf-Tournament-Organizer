@@ -19,6 +19,7 @@ import {
 import { RoundsScreen } from "./console/rounds";
 import { TeeTimesPage } from "./console/teeTimes";
 import { openScreen } from "./console";
+import { live } from "./live";
 
 /**
  * THE MATCHES A COMMITTEE MAKES DURING A TOURNAMENT, made as the secretary
@@ -230,6 +231,7 @@ test("a tie at a round robin's cut line is settled by the committee's choice, no
       const tie = card.getByRole("group", { name: "Tied for the last place" });
       await expect(tie).toContainText(`${upper.name} and ${lower.name} are level for the last place`);
       await expect(tie.getByRole("checkbox")).toHaveCount(2);
+      await live(tie.getByLabel(lower.name));
       await tie.getByLabel(lower.name).check();
       await tie.getByRole("button", { name: "Record the play-off" }).click();
       await expect(card.getByRole("group", { name: "Tied for the last place" })).toContainText("The play-off for the last place is recorded");
@@ -285,6 +287,7 @@ test("the play-off for third is between the two beaten semi-finalists, and is ma
     let card = await openRound(page, ko.id);
     const box = card.getByRole("checkbox", { name: /Play-off for third place/ });
     await centre(box);
+    await live(box);
     await box.check();
     await expect.poll(async () => (await prisma.stage.findUniqueOrThrow({ where: { id: ko.id } })).thirdPlace).toBe(true);
     await gotoStages(page);
@@ -541,6 +544,7 @@ test.describe("@redesign the play-off for third place on Tee times & draw", () =
       const third = (await screen.openSection("draw")).locator("[data-third-place]");
       const box = third.getByRole("checkbox", { name: /Play-off for third place/ });
       await centre(box);
+      await live(box);
       await box.check();
       await expect.poll(async () => (await stored()).thirdPlace, { message: "the play-off for third was not switched on" }).toBe(true);
 

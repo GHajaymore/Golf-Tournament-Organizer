@@ -789,7 +789,7 @@ describe("the marks on every card come from the queue that sends it", () => {
   });
 
   it("every card that keeps a queue draws its marks from it", () => {
-    for (const file of ["PlayerCard.tsx", "PlayClient.tsx", "MatchKeeper.tsx", "MatchStrokeKeeper.tsx"]) {
+    for (const file of ["PlayerCard.tsx", "PlayCardStep.tsx", "MatchKeeper.tsx", "MatchStrokeKeeper.tsx"]) {
       const src = readSource("src", "components", file);
       expect(src, file).toMatch(/usePendingCard</);
       expect(src, `${file} keeps a queue and draws no marks from it`).toMatch(/sync=\{(card|cardQueue|matchQueue|queue)\.holes\}/);
@@ -804,7 +804,7 @@ describe("the marks on every card come from the queue that sends it", () => {
   it("no screen spells the words itself", () => {
     // CONTROL: the sweep can see the words where they are meant to be.
     expect(readSource("src", "lib", "domain", "pending-card.ts")).toContain('"On your phone"');
-    for (const file of ["HoleSync.tsx", "HoleByHoleCard.tsx", "HoleResultCard.tsx", "ScorecardTable.tsx", "PlayerCard.tsx", "PlayClient.tsx", "MatchKeeper.tsx", "MatchStrokeKeeper.tsx", "GroupScoring.tsx"]) {
+    for (const file of ["HoleSync.tsx", "HoleByHoleCard.tsx", "HoleResultCard.tsx", "ScorecardTable.tsx", "PlayerCard.tsx", "PlayCardStep.tsx", "MatchKeeper.tsx", "MatchStrokeKeeper.tsx", "GroupScoring.tsx"]) {
       expect(readSource("src", "components", file), file).not.toContain('"On your phone"');
     }
   });

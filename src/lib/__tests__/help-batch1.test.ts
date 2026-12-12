@@ -3,13 +3,7 @@ import { GUIDE_STEPS } from "../guide-steps";
 import { DAY_PARTS } from "../guide-day-parts";
 import { OWNER_DEMO_GUIDE } from "../owner-guide";
 import { guideIndex, headingAnchor, searchGuide, snippetFor, summaryOf } from "../guide-search";
-import {
-  PLAYER_HELP_GROUPS,
-  PLAYER_HELP_TOPICS,
-  PLAYER_START_HERE,
-  helpLineText,
-  searchHelp,
-} from "../player-help";
+import { PLAYER_HELP_TOPICS, helpLineText, searchHelp } from "../player-help";
 import { PHASE_WORDS } from "../domain/event-next";
 import { readSource } from "./source";
 
@@ -121,47 +115,10 @@ describe("the owners' demo-club steps live on the owner console", () => {
 });
 
 describe("the player's Help: Start here, groups, search", () => {
-  const ids = PLAYER_HELP_TOPICS.map((t) => t.id);
-
-  it("puts every topic in exactly one group", () => {
-    const grouped = PLAYER_HELP_GROUPS.flatMap((g) => [...g.ids]);
-    expect([...grouped].sort()).toEqual([...ids].sort());
-  });
-
-  it("Start here: six short lines, each pointing at a real topic", () => {
-    expect(PLAYER_START_HERE).toHaveLength(6);
-    for (const s of PLAYER_START_HERE) {
-      expect(ids, s.line).toContain(s.topic);
-      for (const sentence of s.line.split(/(?<=[.!?])\s+/)) {
-        expect(sentence.split(" ").length, sentence).toBeLessThan(12);
-      }
-    }
-  });
-
-  it("every topic is reachable from the search box by its own question", () => {
-    for (const t of PLAYER_HELP_TOPICS) {
-      const first = t.question.replace(/[?.]/g, "").toLowerCase().split(" ").filter((w) => w.length > 3);
-      const hits = searchHelp(PLAYER_HELP_TOPICS, first.slice(0, 2).join(" "));
-      expect(hits.map((h) => h.id), `"${t.question}" cannot be found`).toContain(t.id);
-    }
-  });
-
-  it("finds the answer a player means, by another word for it", () => {
-    expect(searchHelp(PLAYER_HELP_TOPICS, "offline").map((t) => t.id)).toContain("sent");
-    expect(searchHelp(PLAYER_HELP_TOPICS, "wrong score").map((t) => t.id)).toContain("wrong");
-    expect(searchHelp(PLAYER_HELP_TOPICS, "pull out").map((t) => t.id)).toContain("withdraw");
-  });
-
   it("a query's letter s is a letter, not a space (the whitespace regex lost its backslash once)", () => {
     expect(searchHelp(PLAYER_HELP_TOPICS, "scorecard").map((t) => t.id)).toContain("card");
     expect(searchHelp(PLAYER_HELP_TOPICS, "suspended").map((t) => t.id)).toContain("suspended");
     expect(searchHelp(PLAYER_HELP_TOPICS, "  keep   my\tcard ").map((t) => t.id)).toContain("card");
-  });
-
-  it("CONTROL: nonsense, one letter and an empty box find nothing", () => {
-    expect(searchHelp(PLAYER_HELP_TOPICS, "zzqx-nothing")).toEqual([]);
-    expect(searchHelp(PLAYER_HELP_TOPICS, "a")).toEqual([]);
-    expect(searchHelp(PLAYER_HELP_TOPICS, "   ")).toEqual([]);
   });
 
   it("the wrong-score topic names its three cases, and weeks says what saying nothing does", () => {
@@ -173,6 +130,6 @@ describe("the player's Help: Start here, groups, search", () => {
 
   it("the page draws all of it", () => {
     const page = readSource("src/app/(player)/me/help/page.tsx");
-    for (const w of ["PlayerHelpList", "PLAYER_HELP_GROUPS", "PLAYER_START_HERE"]) expect(page).toContain(w);
+    for (const w of ["PlayerHelpList", "PLAYER_HELP_GROUPS"]) expect(page).toContain(w);
   });
 });

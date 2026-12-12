@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og";
 import { prisma } from "@/lib/db";
 import { liveBoard } from "@/lib/services/live-board";
 import { publicCopy } from "@/lib/services/public-names";
-import { resultsCard, rowsForBoardKind, type BoardForCard } from "@/lib/domain/results-card";
+import { resultsCard, cardFooterWords, rowsForBoardKind, type BoardForCard } from "@/lib/domain/results-card";
 import { cupBoard } from "@/lib/services/cup";
 import { Logo, LOGO_SIZE } from "@/components/Logo";
 import { SHARE_CARD } from "@/lib/themes";
@@ -126,6 +126,9 @@ export default async function Image({ params }: { params: Promise<{ token: strin
     );
   }
 
+  // "N level on T1" only when some tied leaders are not drawn; it rides in the footer, costing no height.
+  const footerWords = cardFooterWords(card);
+
   return new ImageResponse(
     (
       <div
@@ -140,13 +143,24 @@ export default async function Image({ params }: { params: Promise<{ token: strin
       >
         {/* Club and tournament */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 6, maxWidth: 780 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6, maxWidth: card.live ? 780 : 1088 }}>
             {card.club ? (
               <div style={{ display: "flex", color: ACCENT, fontSize: 22, fontWeight: 600, letterSpacing: 1 }}>
                 {card.club.toUpperCase()}
               </div>
             ) : null}
-            <div style={{ display: "flex", color: TEXT, fontSize: 52, fontWeight: 700, letterSpacing: -1.5 }}>
+            <div
+              style={{
+                display: "flex",
+                color: TEXT,
+                fontSize: 52,
+                fontWeight: 700,
+                letterSpacing: -1.5,
+                lineHeight: 1.15,
+                maxHeight: 144,
+                overflow: "hidden",
+              }}
+            >
               {card.event}
             </div>
             {card.subtitle ? (
@@ -173,8 +187,8 @@ export default async function Image({ params }: { params: Promise<{ token: strin
         </div>
 
         {/* The standings */}
-        <div style={{ display: "flex", flexDirection: "column", marginTop: 22, flexGrow: 1 }}>
-          {card.rows.map((r, i) => (
+        <div style={{ display: "flex", flexDirection: "column", marginTop: 22, flexGrow: 1, minHeight: 0, overflow: "hidden" }}>
+          {card.rows.map((r) => (
             <div
               key={r.rank + r.name}
               style={{
@@ -184,8 +198,8 @@ export default async function Image({ params }: { params: Promise<{ token: strin
                 padding: "11px 20px",
                 borderRadius: 12,
                 // The leader gets the emphasis, the way the board gives it.
-                background: i === 0 ? SURFACE : "transparent",
-                borderBottom: i === 0 ? "none" : `1px solid ${DIVIDER}`,
+                background: r.lead ? SURFACE : "transparent",
+                borderBottom: r.lead ? "none" : `1px solid ${DIVIDER}`,
               }}
             >
               <div style={{ display: "flex", color: MUTED, fontSize: 28, width: 60, fontWeight: 600 }}>{r.place}</div>
@@ -193,7 +207,7 @@ export default async function Image({ params }: { params: Promise<{ token: strin
                 style={{
                   color: TEXT,
                   fontSize: 34,
-                  fontWeight: i === 0 ? 700 : 500,
+                  fontWeight: r.lead ? 700 : 500,
                   flexGrow: 1,
                 }}
               >
@@ -202,7 +216,7 @@ export default async function Image({ params }: { params: Promise<{ token: strin
               {r.thru ? <div style={{ display: "flex", color: MUTED, fontSize: 24 }}>{r.thru}</div> : null}
               <div
                 style={{
-                  color: i === 0 ? ACCENT : TEXT,
+                  color: r.lead ? ACCENT : TEXT,
                   fontSize: 34,
                   fontWeight: 700,
                   width: 130,
@@ -228,16 +242,17 @@ export default async function Image({ params }: { params: Promise<{ token: strin
             alignItems: "center",
             borderTop: `1px solid ${DIVIDER}`,
             paddingTop: 16,
+            flexShrink: 0,
           }}
         >
           <Wordmark />
-          {card.more > 0 ? (
+          {footerWords ? (
             /* One text node, not four. Satori refuses a div with more than one
                child unless it declares a display, and `+{n} more {word}` is
                four children — which fails at render time only, so it would
                have shipped as a broken preview nobody in the app ever sees. */
             <div style={{ display: "flex", color: MUTED, fontSize: 24 }}>
-              {`+${card.more} more ${card.more === 1 ? "player" : "players"}`}
+              {footerWords}
             </div>
           ) : null}
         </div>

@@ -30,6 +30,8 @@ import { prisma } from "@/lib/db";
 import { getSession, setActiveEvent } from "@/lib/auth";
 import { screensShownForAction } from "@/lib/services/screens-shown";
 import { redirect, unstable_rethrow } from "next/navigation";
+import { cookies } from "next/headers";
+import { AFTER_DELETE, DELETED_COOKIE, DELETED_LINE_LIFETIME, deletedLine } from "@/lib/domain/deleted-words";
 import { regenerateGroupsAndSchedule, generateCutRound, repairPlayerPairings, scoredMatchCount, roundRobinCutAfter } from "@/lib/services/regroup";
 import { applyStrokeCut, applyCutLeftOwing, applyCutOwedInto, strokeCutField, strokeCutRefusal, strokeCutOutcomeOf } from "@/lib/services/stroke-cut";
 import { STAND_IN_MARK, tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
@@ -74,7 +76,8 @@ type ScoreActor = Session & { guest?: GuestIdentity | null };
 import { clubNameClash, golfTermsForEvent, organizationForNewEvent, organizationsForOrganizer, settingsForNewEvent } from "@/lib/services/organization";
 import { clubExistsQuestion } from "@/lib/domain/org-name-match";
 import { orgProfile } from "@/lib/domain/org-profile";
-import { effectiveAccess } from "@/lib/services/access";
+import { accessibleEvents, effectiveAccess } from "@/lib/services/access";
+import { SECURE_COOKIES } from "@/lib/secure-cookies";
 import { refusalFor, fieldCapFor, seatRefusalFor } from "@/lib/services/limits";
 import { wipesOnCloseFor } from "@/lib/services/close-terms";
 import { WIPE_ON_CLOSE, roundWindowRefusal, closesAtOnComplete, reopenRefusal, wipesOnClose } from "@/lib/domain/close-terms";
@@ -6091,17 +6094,18 @@ export async function deleteEvent(eventId: string) {
   const access = await effectiveAccess(session.email, eventId);
   if (access?.role !== "admin") throw new Error("Only the organizer can delete a tournament");
 
+  // What it was called and who was in it, before it goes: the line that says what went (`deletedLine`).
+  const going = await prisma.event.findUnique({ where: { id: eventId }, select: { name: true, _count: { select: { players: true } } } });
   // A purge: the cascade plus the rows that have no foreign key (`services/purge.ts`).
   await purgeEvent(eventId, { deliberate: true });
-  await landAfterDeleting(session);
+  await landAfterDeleting(session, { name: going?.name ?? "", players: going?._count.players ?? 0 });
 }
 
 /**
  * Where an organizer goes once the tournament they were in no longer exists —
- * shared by `deleteEvent` and the Free plan's deletion on completion, so both
- * leave them in the same place. Always redirects.
+ * called by `deleteEvent` (the only caller). Always redirects.
  */
-async function landAfterDeleting(session: { email: string; eventId: string }): Promise<never> {
+async function landAfterDeleting(session: { email: string; eventId: string }, gone: { name: string; players: number }): Promise<never> {
   /**
    * Re-anchor the ACTIVE EVENT, and nothing else.
    *
@@ -6143,23 +6147,44 @@ async function landAfterDeleting(session: { email: string; eventId: string }): P
   };
 
   // The one they were looking at, if it survived; otherwise their most recent.
+  const kept = await prisma.event.findFirst({
+    where: { AND: [{ id: session.eventId }, reachable] },
+    select: { id: true, name: true },
+  });
+  // The list opens only on a tournament they run: a casual round, or an event they only play in, would send them off it.
+  const runs = kept ? [] : (await accessibleEvents(session.email)).filter((a) => a.role === "admin").map((a) => a.eventId);
   const anchor =
+    kept ??
     (await prisma.event.findFirst({
-      where: { AND: [{ id: session.eventId }, reachable] },
-      select: { id: true },
+      where: { id: { in: runs }, shape: { not: "match" } },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, name: true },
     })) ??
     (await prisma.event.findFirst({
       where: reachable,
       orderBy: { createdAt: "desc" },
-      select: { id: true },
+      select: { id: true, name: true },
     }));
+  /**
+   * STAY ON THE LIST (the Golf Product Lead, 11 Dec 2026). They pressed a bin on a list and expect that list with one row fewer; another
+   * event's Home, with its live buttons, is how the wrong event gets edited. One line says what went, once (it travels in a cookie, never
+   * the address, and the screen that draws it clears it). The console still needs an active event, so the session moves to a survivor when
+   * the one they were in went; deleting another row leaves the active event alone.
+   */
+  (await cookies()).set(DELETED_COOKIE, deletedLine({ ...gone, movedTo: anchor && !kept ? anchor.name : "", noneLeft: !anchor }), {
+    path: "/",
+    maxAge: DELETED_LINE_LIFETIME,
+    sameSite: "lax",
+    secure: SECURE_COOKIES,
+    httpOnly: false,
+  });
 
   // No tournaments left is not a reason to sign somebody out of their own
   // account — they are still who they were, and the next thing they will do is
   // create one.
   if (!anchor) redirect("/");
   await setActiveEvent(anchor.id);
-  redirect("/dashboard");
+  redirect(AFTER_DELETE);
 }
 
 /* ── Lifecycle ────────────────────────────────────────────────────────── */

@@ -179,6 +179,19 @@
   size-adjust: 81.43%;
 }
 
+/* The body face's fallback (2026-12-11): the values next/font computed for
+   `geist/font/sans` (Arial resized to Geist's proportions), computed again from
+   the fontsource file by the same formula and identical to the hundredth. Last
+   in `--font-geist-sans` (`bodyFontVars` in `src/app/fonts.ts`). */
+@font-face {
+  font-family: "Geist Fallback";
+  src: local("Arial");
+  ascent-override: 94.56%;
+  descent-override: 27.76%;
+  line-gap-override: 0%;
+  size-adjust: 106.28%;
+}
+
 /* ──────────────────────────────────────────────────────────────────────────
    Signature flourishes — small, reusable motifs that make the Fairway theme
    feel crafted rather than a palette swap. Kept to a handful of classes so
@@ -193,27 +206,13 @@
 .card.elev-sm, .card.elev-md, .card.elev-lg {
   transition: box-shadow var(--fast) var(--ease), background var(--fast) var(--ease);
 }
-a.card, button.card, .card-hover { cursor: pointer; }
-a.card:hover, button.card:hover, .card-hover:hover {
+a.card, button.card { cursor: pointer; }
+a.card:hover, button.card:hover {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-accent) 45%, transparent),
               0 2px 4px -1px rgba(0,0,0,0.1), 0 8px 20px -6px rgba(0,0,0,0.22);
 }
-a.card:active, button.card:active, .card-hover:active {
+a.card:active, button.card:active {
   background: color-mix(in srgb, var(--color-text) 3%, transparent);
-}
-
-/* Flight-path divider — the logo's dashed trajectory, stretched into a
-   section rule. Used on the marketing page and anywhere a plain <hr> feels
-   too generic for a moment that deserves the brand mark. */
-.flight-rule {
-  height: 10px;
-  margin: var(--space-6) 0;
-  background-image: radial-gradient(circle, var(--color-accent) 1.4px, transparent 1.6px);
-  background-size: 14px 10px;
-  background-position: center;
-  background-repeat: repeat-x;
-  opacity: 0.55;
-  mask-image: linear-gradient(to right, transparent, black 15%, black 85%, transparent);
 }
 
 /* Wordmark — a brushed gradient foil instead of flat text, so "Tourney"
@@ -487,6 +486,21 @@ body {
   color: var(--color-accent-200);
   margin: 0 0 2px;
 }
+/* S5b: Score entry shows the card first on a phone. The stack is a column so `order` can move the
+   tools and everything that is not the card below it from the first paint. EntryModes then moves the
+   same elements after the card in the DOM (CARD_FIRST, the same query: change one, change both), so
+   Tab and a screen reader follow what is shown. */
+.entry-stack { display: flex; flex-direction: column; min-width: 0; }
+.entry-stack > * { min-width: 0; }
+@media (max-width: 599px) {
+  .entry-stack > .entry-after-card { order: 2; }
+  .entry-kicker { display: none; }
+}
+/* Opened on a phone and then turned: the DOM still holds the tools after the card, so lift them back above it. */
+@media not all and (max-width: 599px) {
+  .entry-stack[data-card-first] > .entry-head { order: -2; }
+  .entry-stack[data-card-first] > .entry-after-card { order: -1; }
+}
 /* The title of a console screen.
  *
  * This class used to set `letter-spacing: -0.024em` and nothing else — which
@@ -534,19 +548,6 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Hole-cell entry buttons (score entry) */
-.hole-btn {
-  border: none;
-  background: transparent;
-  color: var(--color-text);
-  padding: 7px 0;
-  cursor: pointer;
-  font-size: 13px;
-  line-height: 1;
-}
-.hole-btn:hover {
-  background: color-mix(in srgb, var(--color-text) 8%, transparent);
-}
 
 .link-reset {
   color: inherit;
@@ -675,34 +676,6 @@ html {
   .stat-grid {
     grid-template-columns: repeat(2, 1fr);
   }
-  .login-grid {
-    grid-template-columns: 1fr !important;
-  }
-  /* The pitch used to be hidden outright on a phone, which left a mobile
-     visitor on an unlabelled password box — and phones are how most people
-     first reach a link someone sent them. Sign-in comes first, the pitch
-     follows underneath. */
-  .login-side {
-    order: -1;
-    border-left: none !important;
-    border-bottom: 1px solid color-mix(in srgb, var(--color-text) 9%, transparent);
-    padding: 28px 20px !important;
-  }
-  .login-sticky {
-    position: static !important;
-  }
-  .login-side-brand {
-    display: block !important;
-  }
-  .pitch-brand {
-    display: none !important;
-  }
-  .login-pitch {
-    padding: 32px 20px 28px !important;
-  }
-  .login-pitch h1 {
-    font-size: 32px !important;
-  }
   /* The picker is capped by row count on narrow screens, not by height — a
      fixed-height scroller here swallowed the page's own scrolling. See the
      900px rule in design-system.css. */
@@ -711,19 +684,11 @@ html {
     overflow: visible !important;
   }
   /* Bigger touch targets */
-  .hole-btn {
-    padding: 11px 0;
-  }
   .btn {
     padding: 9px calc(var(--space-3) * 1.3);
   }
   .seg-opt {
     padding: 9px 12px;
-  }
-  /* Leaderboard: drop the per-result columns on phones, keep the essentials. */
-  .lb-table th:nth-child(n + 4):nth-child(-n + 7),
-  .lb-table td:nth-child(n + 4):nth-child(-n + 7) {
-    display: none;
   }
 }
 

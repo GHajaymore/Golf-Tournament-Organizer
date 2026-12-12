@@ -25,16 +25,7 @@ const ROOT = process.cwd();
 const SCANNED = ["src/app/(app)", "src/components"];
 
 /** Files that cannot be converted yet, each with the open PR that holds it. Delete a row when its file is converted. */
-const HELD: Record<string, string> = {
-  "src/app/(app)/entry/page.tsx": "#1485",
-  "src/app/(app)/event/page.tsx": "#1436",
-  "src/app/(app)/money/page.tsx": "#1483",
-  "src/app/(app)/prizes/page.tsx": "#1483, #1443",
-  "src/components/EntryModes.tsx": "#1485",
-  "src/components/PrizesClient.tsx": "#1483",
-  "src/components/ScopeLockBanner.tsx": "#1483",
-  "src/components/StrokePlayEntry.tsx": "#1485",
-};
+const HELD: Record<string, string> = {};
 
 /** Player and public screens that live in `src/components` but are never in the preview: their links stay `next/link`, so the card's bundle does not grow. */
 const PLAYER_SIDE: Record<string, string> = {

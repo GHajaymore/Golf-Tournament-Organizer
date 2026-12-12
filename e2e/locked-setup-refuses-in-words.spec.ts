@@ -6,6 +6,7 @@ import { seed, teardown } from "../scripts/seed-club.mjs";
 import { makeCommitteeCorrection, CORRECTION_REASON } from "./committee-correction";
 import { expectAtLeastPx } from "./at-least-px";
 import { inViewOnceTheLockIsDrawn, RIGHT_ENDS, watchTheBannersMove, theBannersMoves, allowMotion, restoreReducedMotion } from "./refusal-in-view";
+import { live } from "./live";
 
 /**
  * EVERY LOCKED CONTROL IS REFUSED IN WORDS, NOT AN ERROR PAGE (state machine PR 5b; J10).
@@ -376,6 +377,7 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
       const made = await prisma.prize.create({ data: { eventId: ev.id, position: 99, category: prizeName, amount: 0 } });
       await open("/prizes");
       const winner = (await prisma.player.findFirstOrThrow({ where: { eventId: ev.id, status: "confirmed" }, orderBy: { name: "asc" } })).id;
+      await live(page.getByLabel(`Winner of ${prizeName}`).locator("visible=true"));
       await page.getByLabel(`Winner of ${prizeName}`).locator("visible=true").selectOption(winner);
       await expect
         .poll(async () => (await prisma.prize.findUniqueOrThrow({ where: { id: made.id } })).winnerId, { message: "Money · awarding a prize was refused on a completed tournament" })

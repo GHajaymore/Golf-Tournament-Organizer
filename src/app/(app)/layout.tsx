@@ -29,6 +29,7 @@ import { lifecycleNav } from "@/lib/nav-lifecycle";
 import { loadEventState } from "@/lib/services/tournament";
 import { tournamentStatusFor } from "@/lib/services/tournament-status";
 import { STEP_TAG } from "@/lib/domain/tournament-status";
+import { barStatusOf } from "@/lib/domain/next-press";
 import { roundNameFor } from "@/lib/domain/round-label";
 import { requireSession, initialsOf } from "@/lib/page-helpers";
 import { prisma } from "@/lib/db";
@@ -343,8 +344,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             city={event.city}
             status={
               told
-                ? { step: told.status.step, chip: told.status.chip, tag: STEP_TAG[told.status.step], detail: told.status.chipDetail }
-                : { step: "setting-up", chip: "Setting up", tag: STEP_TAG["setting-up"], detail: "" }
+                ? barStatusOf(told.status, next)
+                : { step: "setting-up", chip: "Setting up", tag: STEP_TAG["setting-up"], detail: "", dot: false }
             }
             canSwitch={session.viewRole === "admin"}
             compact={casualShell}

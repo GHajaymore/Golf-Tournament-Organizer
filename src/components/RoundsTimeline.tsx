@@ -6,6 +6,7 @@ import { RefusedAction } from "./RefusedAction";
 import type { RoundFacts } from "@/lib/rounds-timeline";
 import type { CourseDay, GuideAction, RoundStepView } from "@/lib/domain/timeline-step";
 import type { TournamentStep } from "@/lib/domain/tournament-step";
+import { cardTagOf, type NextView } from "@/lib/domain/next-press";
 
 /**
  * ROUNDS & FORMATS, STEP 2 — "COURSE DAY" (behind `?view=timeline`; Ajay, 2 Nov: "Yes, go").
@@ -67,10 +68,15 @@ export function TimelineHero({
  * the same words the context bar and the dashboard's status card say (`stepOf`), never a reading
  * of the stored status here (state machine PR 5c, J16).
  */
-export function TimelineStep({ step }: { step: TournamentStep }) {
+export function TimelineStep({ step, next }: { step: TournamentStep; next: Pick<NextView, "phase" | "phaseWord"> | null }) {
+  // The status card's own word (`cardTagOf`): "Live" and its dot only on a day of play (GPL ruling, 11 Dec 2026).
+  const t = cardTagOf(step, next);
   return (
     <p className="rt-hero-step" data-step={step.step}>
-      <span className={`tag ${step.tag}`}>{step.chip}</span>
+      <span className={`tag ${t.tag}`}>
+        {t.dot && <Icon name="circle" weight="fill" style={{ fontSize: 13, marginRight: 4 }} />}
+        {t.word}
+      </span>
       {step.chipDetail && <span className="text-muted rt-hero-step-detail">{step.chipDetail}</span>}
     </p>
   );

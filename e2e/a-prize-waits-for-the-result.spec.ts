@@ -1,6 +1,7 @@
 import { test, expect } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import * as rf from "./rounds-fixture";
+import { live } from "./live";
 
 /**
  * A PRIZE IS AWARDED ONCE PLAY IS OVER, AND A COMPLETED EVENT SAYS WHY ITS OFFER CONTROLS ARE SHUT (walk A, WA-1 and WA-37).
@@ -41,6 +42,7 @@ test("an award waits for play to be over; completed shuts the offer controls and
     await rf.prisma.stage.update({ where: { id: stages[0].id }, data: { closedAt: new Date() } });
     await page.goto(`/prizes?bust=${Date.now()}`);
     await expect(winnerOf()).toBeEnabled({ timeout: 20_000 });
+    await live(winnerOf());
     await winnerOf().selectOption(players[1].id);
     await expect.poll(winnerId, { timeout: 20_000, message: "the award was not recorded once play was over" }).toBe(players[1].id);
 

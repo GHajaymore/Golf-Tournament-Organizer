@@ -61,7 +61,7 @@ describe("the ladder: the place after each round", () => {
   it("says 'led after every round' only when the winner did, and 'leads' while it is played", () => {
     const g = ladderGraphic({
       rounds,
-      final: [{ id: "b", name: "Bob", place: "1" }, final[0]],
+      final: [{ id: "b", name: "Bob", place: "1" }, { ...final[0], place: "2" }],
       shortLabel: (l) => l,
       completed: false,
       cutAfterRound: "",

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { GROUP_MOST, groupLeftShort, groupsWithRoom, lastTeeTime, markTeedOff, placeInGroup, shortGroupLine, teedOffCaution, undrawnOn, type TeeSheet } from "../tee-sheet";
+import { GROUP_MOST, groupLeftShort, groupsWithRoom, lastTeeTime, markTeedOff, placeInGroup, shortGroupLine, shortGroupLineIn, teedOffCaution, undrawnOn, type TeeSheet } from "../tee-sheet";
+import { screenName } from "@/lib/nav";
 import { clubToday, clubWallClock } from "../club-clock";
 import { teeTimeNotices } from "../tee-time-notice";
 
@@ -156,12 +157,17 @@ describe("markTeedOff", () => {
 describe("shortGroupLine", () => {
   const us = { groupOfTwo: "twosome", groupOfThree: "threesome" };
   it("says what a withdrawal leaves, in the club's words, and nothing for a group still four strong", () => {
-    expect(shortGroupLine("", { name: "Group 3", left: 2 }, us)).toBe("Group 3 goes out as a twosome. Leave it, or put someone in on the Tee sheet.");
+    // The room is named as the menu and the track name it (one name per room), never a second copy of the words.
+    const room = screenName("/foursomes");
+    expect(room).not.toBe("");
+    // The 3-argument form tournament.ts still calls says the menu's name for the room, so the two cannot drift apart.
+    expect(shortGroupLine("", { name: "Group 3", left: 2 }, us)).toBe(shortGroupLineIn("", { name: "Group 3", left: 2 }, us, room));
+    expect(shortGroupLine("", { name: "Group 3", left: 2 }, us)).toBe(`Group 3 goes out as a twosome. Leave it, or put someone in on ${room}.`);
     expect(shortGroupLine("Round 2", { name: "Group 3", left: 3 }, { groupOfTwo: "two-ball", groupOfThree: "three-ball" })).toBe(
-      "Round 2, Group 3 goes out as a three-ball. Leave it, or put someone in on the Tee sheet.",
+      `Round 2, Group 3 goes out as a three-ball. Leave it, or put someone in on ${room}.`,
     );
-    expect(shortGroupLine("", { name: "Group 3", left: 1 }, us)).toBe("Group 3 goes out with one player. Leave it, or put someone in on the Tee sheet.");
-    expect(shortGroupLine("", { name: "Group 3", left: 0 }, us)).toBe("Group 3 has nobody left in it. Leave it, or put someone in on the Tee sheet.");
+    expect(shortGroupLine("", { name: "Group 3", left: 1 }, us)).toBe(`Group 3 goes out with one player. Leave it, or put someone in on ${room}.`);
+    expect(shortGroupLine("", { name: "Group 3", left: 0 }, us)).toBe(`Group 3 has nobody left in it. Leave it, or put someone in on ${room}.`);
     expect(shortGroupLine("", { name: "Group 3", left: 4 }, us)).toBeNull();
   });
 });

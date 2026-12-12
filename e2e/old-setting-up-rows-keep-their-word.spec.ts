@@ -2,6 +2,7 @@ import { test, expect, closeAll, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, sessionOf, addDays, dayIn, centre } from "./rounds-fixture";
 import { expectScopeLock, LOCKED_LIVE } from "./expect-tournament-locks";
+import { live } from "./live";
 
 /**
  * OLD SETTING-UP ROWS KEEP THEIR WORD, AS A MEMBER AND THE SECRETARY MEET THEM (state machine
@@ -160,7 +161,7 @@ test("a row A045 moved keeps what members saw, launches like any other, and is n
       await expect.poll(() => statusOf(wasReady.event.id), { timeout: 20_000, message: "the press did not launch the former ready row" }).toBe("live");
 
       await open(s, "/dashboard");
-      await expect(bar, "a launched former ready row does not read as live").toHaveText("Live", { timeout: 30_000 });
+      await expect(bar, "a launched former ready row does not read as launched").toHaveText(/^(Upcoming|Live)$/, { timeout: 30_000 });
       await expect(status.getByRole("button", { name: "Launch tournament" }), "Launch is still offered on a live tournament").toHaveCount(0);
       await expectScopeLock(s, "/stages", { scope: "Rounds", because: LOCKED_LIVE, wayOut: "correction" });
     });
@@ -170,6 +171,7 @@ test("a row A045 moved keeps what members saw, launches like any other, and is n
       await open(s, "/dashboard");
       const card = s.getByRole("region", { name: "Copy last event" });
       await expect(card, "the secretary is offered no copy").toBeVisible({ timeout: 30_000 });
+      await live(card.getByLabel("Copy from"));
       await card.getByLabel("Copy from").selectOption({ label: moved.event.name });
       const copyName = `${mark} Midsummer Texas Scramble`;
       await card.getByLabel("Name of the copy").fill(copyName);

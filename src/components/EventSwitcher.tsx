@@ -93,9 +93,9 @@ export function EventSwitcher({
    * (where `NewMatchForm` sends a new one).
    *
    * CREATE AND COPY TOO. This note first said "creating one here already does
-   * exactly that (`createEvent` redirects to /dashboard)". It did not: the
-   * `redirect("/dashboard")` in tournament.ts belongs to `deleteEvent`, and
-   * `createEvent` / `cloneEvent` end with `return { ok: true }`. Walking the
+   * exactly that (`createEvent` redirects to /dashboard)". It did not:
+   * `createEvent` / `cloneEvent` end with `return { ok: true }`. (A delete
+   * stays on this list, with one line saying what went: `deleteEvent`.) Walking the
    * screen as a newcomer on 2026-09-26 showed it — "Create tournament" made the
    * tournament and left them on this list with nothing visibly done. So the
    * Create button below navigates on success as well.

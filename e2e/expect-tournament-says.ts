@@ -29,7 +29,11 @@ import { openDisclosure } from "./console/index";
  * asked), so call it where the next step of a walk can start from there.
  */
 export interface TournamentSays {
-  /** The chip: "Setting up", "Setting up · results in", "Live", "Play over", "Completed". */
+  /**
+   * The machine's chip: "Setting up", "Setting up · results in", "Live", "Play over", "Completed". While it is "Live" the dashboard's
+   * card says the event's ONE phase word instead (`cardTagOf`, 12 Dec 2026): Upcoming before the day, Live on it, Between rounds between
+   * two; the helper holds it to the title's word. The timeline still says the machine's.
+   */
   chip: string;
   /**
    * THE LOCK, as Rounds & formats' banner says it at this stage (J13's third column; state
@@ -104,7 +108,15 @@ export async function expectTournamentSays(page: Page, says: TournamentSays): Pr
   // The machine's chip is said ONCE on a screen (the panel, 9 Nov): with the track drawn for every event (on for good, 10 Dec 2026)
   // the context bar draws no chip (`chip={!track}`), and the status card says it, with the line under it.
   const card = page.locator(".card").filter({ has: page.locator(".card-kicker", { hasText: "Tournament status" }) });
-  await expect(card.locator(".tag").first(), "the dashboard's chip").toHaveText(says.chip, { timeout: 30_000 });
+  const tag = card.locator(".tag").first();
+  if (says.chip.startsWith("Live")) {
+    await expect(tag, "the dashboard's chip is not a launched event's").toHaveText(/^\s*(Upcoming|Live|Between rounds)( · Suspended)?\s*$/, { timeout: 30_000 });
+    const word = squash(await tag.innerText());
+    if (says.chip.includes("Suspended")) expect(word, "the dashboard's chip does not say play is suspended").toContain("Suspended");
+    // One word on the page: the card's tag is the phase the title gives ("<name> · Upcoming").
+    const title = squash(await page.locator("main h1").first().innerText());
+    expect(title.endsWith(` · ${word.replace(" · Suspended", "")}`) || title.endsWith(` · ${word}`), `the card's tag says "${word}" under the title "${title}"`).toBe(true);
+  } else await expect(tag, "the dashboard's chip").toHaveText(says.chip, { timeout: 30_000 });
   await expect(page.locator(".event-context-bar .tag"), "the context bar says the chip a second time beside the track").toHaveCount(0);
   if (says.chipDetail !== undefined) {
     if (says.chipDetail === null) await expect(card, "a second line under the chip").not.toContainText("results not released");
@@ -213,7 +225,10 @@ async function expectTrackSays(page: Page, says: TournamentSays): Promise<void> 
 async function expectTimelineSays(page: Page, says: TournamentSays): Promise<void> {
   await page.goto(`/stages?view=timeline&bust=${Date.now()}`);
   const step = page.locator(".rt-hero-step");
-  await expect(step.locator(".tag"), "the timeline's chip").toHaveText(says.chip, { timeout: 30_000 });
+  // A launched event says the status card's word (`cardTagOf`, 11 Dec 2026): "Live" only on a day of play, so a launched fixture reads
+  // Upcoming or Between rounds off its day, exactly as the dashboard's card above allows.
+  const chipSays = says.chip.startsWith("Live") ? /^\s*(Upcoming|Live|Between rounds)( · Suspended)?\s*$/ : says.chip;
+  await expect(step.locator(".tag"), "the timeline's chip").toHaveText(chipSays, { timeout: 30_000 });
   // The bar above draws no chip beside the track (one screen says it once): the timeline's chip is held to the dashboard's, above.
   await expect(page.locator(".event-context-bar .tag"), "the context bar says the chip a second time beside the track").toHaveCount(0);
   if (says.chipDetail) await expect(step, "the line under the timeline's chip").toContainText(says.chipDetail);

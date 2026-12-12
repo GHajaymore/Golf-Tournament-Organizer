@@ -42,7 +42,7 @@ const markup = (country: string | undefined, el: React.ReactElement, noun?: stri
     </OrgProfileProvider>,
   );
 
-const money = () => <CurrencyPicker currency="GBP" />;
+const money = () => <CurrencyPicker currency="GBP" locale="en-GB" />;
 const dates = () => <LocalePicker locale="en-GB" />;
 
 describe("a community sees its own country's word for itself", () => {

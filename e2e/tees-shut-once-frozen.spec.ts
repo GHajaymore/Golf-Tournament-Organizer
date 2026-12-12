@@ -2,6 +2,7 @@ import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, returnCard, signIn, centre, CARD_PARS, type Club } from "./rounds-fixture";
 import { pressRadio } from "./press-radio";
+import { live } from "./live";
 
 /**
  * A ROUND'S TEES ARE DRAWN SHUT ONCE ITS HANDICAPS ARE FROZEN — NOT OFFERED AND
@@ -201,6 +202,7 @@ test("a scored round's tees are drawn shut with the reason; an unscored round's 
     box = await playedFrom(page);
     await expect(box, "Played from is shut on a tournament with no card").toBeEnabled();
     await expect(page.getByTestId("default-tee-door")).toHaveCount(0);
+    await live(box);
     await box.selectOption(at.blue.id);
     const save = page.getByRole("button", { name: /^Save settings/ }).first();
     await expect(save).toBeEnabled();
@@ -304,6 +306,7 @@ for (const rule of ["balanced", "manual"] as const) {
       await centre(freshFlight);
       await expect(freshFlight, "a flight's Tees is shut on a tournament with no card").toBeEnabled();
       await expect(page.getByTestId("flight-tees-door")).toHaveCount(0);
+      await live(freshFlight);
       await freshFlight.selectOption({ label: "Blue" });
       await expect
         // Whichever flight the first box is, one flight — and only one — is now on the Blues.
@@ -315,6 +318,7 @@ for (const rule of ["balanced", "manual"] as const) {
       await centre(freshPlayer);
       await expect(freshPlayer, "a player's Tees is shut on a tournament with no card").toBeEnabled();
       await expect(page.getByTestId("player-tees-door")).toHaveCount(0);
+      await live(freshPlayer);
       await freshPlayer.selectOption({ label: "Red" });
       await expect
         .poll(async () => (await prisma.player.findUniqueOrThrow({ where: { id: firstPlayer(fresh).id } })).teeId, { timeout: 20_000, message: "the player's tees were not stored" })

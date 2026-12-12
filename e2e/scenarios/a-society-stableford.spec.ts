@@ -5,6 +5,7 @@ import { PLANS } from "../../src/lib/plans";
 import { seed, setPlanFor, names, indexes, memberSession, eventFacts, rng, card, MARK, COURSE, COURSE_CITY, becomesEnabled } from "./kit.mjs";
 import { expectLaunched, pressComplete } from "../end-early";
 import { verifyByCode } from "../verify-by-code";
+import { live } from "../live";
 
 /**
  * SCENARIO — tournament A: a community golf society on Birdie ($49),
@@ -443,6 +444,7 @@ test("five A", async ({ page, context, baseURL }, testInfo) => {
         note(`${label}: offered ${options.slice(1, 4).map((o) => o.t.trim()).join(" | ")} -> ${choice?.t.trim()}`);
         if (!choice) continue;
         taken.add(choice.v);
+        await live(pick);
         await pick.selectOption(choice.v);
         await page.waitForTimeout(1500);
       }

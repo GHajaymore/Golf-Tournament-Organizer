@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
+import { live } from "./live";
 
 /**
  * ROUND DAY: WHERE THE HOLES ARE CUT, AND THE TIME ALLOWED.
@@ -192,6 +193,7 @@ test.describe("@redesign the round day on Tee times & draw", () => {
       await screen.open(day.round1);
       const pace = (await screen.openSection("onTheDay")).getByLabel("Time allowed");
       await expect(pace, "CONTROL: the round starts on the club's default time").toHaveValue("0");
+      await live(pace);
       await pace.selectOption("255");
       await expect
         .poll(async () => (await prisma.stage.findUniqueOrThrow({ where: { id: day.round1 }, select: { paceMinutes: true } })).paceMinutes, { timeout: 20_000, message: "the time allowed never reached the round" })

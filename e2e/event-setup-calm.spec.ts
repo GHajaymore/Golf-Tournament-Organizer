@@ -2,6 +2,7 @@ import { test, expect } from "./coverage";
 import { join } from "node:path";
 import { prisma, makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture";
 import { EventScreen } from "./console/event";
+import { live } from "./live";
 
 /**
  * EVENT SETUP, SAID SHORT — step B of the organizer cleanup (Ajay, 2026-10-05).
@@ -124,6 +125,7 @@ test.describe("@redesign", () => {
       await prisma.eventCourse.create({ data: { eventId: event.id, courseId: course.id } });
       await prisma.event.update({ where: { id: event.id }, data: { courseId: course.id, course: course.name } });
       await screen.open();
+      await live(screen.teeSelect());
       await screen.teeSelect().selectOption(tee.id);
       await screen.saveAndWait();
       // "Saved" is the button's own word (EventScreen.tsx, `pending ? "Saving…" : dirty ? "Save" : "Saved"`); the stored tee is the proof.
@@ -181,6 +183,7 @@ test.describe("@redesign", () => {
 
       // And "the players arrange their own" is under More, which a phone folds: open it first.
       const more = await screen.openMore();
+      await live(more.getByLabel(/No fixed course/));
       await more.getByLabel(/No fixed course/).check();
       await screen.saveAndWait();
       await expect.poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).courseMode, { message: "the course mode was not stored before the reload" }).toBe("open");

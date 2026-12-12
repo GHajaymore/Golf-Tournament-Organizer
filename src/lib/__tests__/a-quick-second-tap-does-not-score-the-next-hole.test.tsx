@@ -93,12 +93,16 @@ describe("the settle window, from the tap that set the score", () => {
 
 describe("the pad says it is held (aria-disabled, never disabled)", () => {
   const byHole = readSource("src/components/HoleByHoleCard.tsx");
+  const pad = readSource("src/components/StrokePad.tsx");
   const result = readSource("src/components/HoleResultCard.tsx");
 
   it("the stroke pad and Picked up read `holding`, and are never disabled by it", () => {
-    expect(byHole.match(/aria-disabled=\{holding \? "true" : undefined\}/g)?.length).toBe(2);
-    expect(byHole).toMatch(/holding=\{settle\.holding\}/);
-    expect(byHole).not.toMatch(/(?<!aria-)disabled=\{[^}]*holding/);
+    for (const src of [pad, byHole]) {
+      expect(src.match(/aria-disabled=\{holding \? "true" : undefined\}/g)?.length).toBe(1);
+      expect(src).not.toMatch(/(?<!aria-)disabled=\{[^}]*holding/);
+    }
+    // Handed to both: the pad and Picked up.
+    expect(byHole.match(/holding=\{settle\.holding\}/g)?.length).toBe(2);
   });
 
   it("the match card's three answers read it too", () => {

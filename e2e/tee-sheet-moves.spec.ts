@@ -2,6 +2,7 @@ import { test, expect, type Page } from "./coverage";
 import { seedTeeTimesDay, dropTeeTimesDay, withTeeTimes, type TeeTimesDay } from "./console/teeTimes";
 import { prisma, makeClub, dropClub, makeEvent, returnCard, sessionOf, signInWith, signIn, addDays, dayIn, NAMES, type Club } from "./rounds-fixture";
 import { watchPageErrors } from "./page-errors";
+import { live } from "./live";
 
 /**
  * MOVE ONE PLAYER, MOVE A WHOLE GROUP, ON A SAVED SHEET — no re-draw.
@@ -96,6 +97,7 @@ test.describe("tee sheet moves: a tournament", () => {
       const before = await readSheet(stageId);
 
       // Nothing is written per tap: a draft, then Cancel throws it away.
+      await live(page.getByLabel(`Move ${bea} to`, { exact: true }));
       await page.getByLabel(`Move ${bea} to`, { exact: true }).selectOption({ label: "Group 3 · 8:20 AM · 2 players" });
       await expect(page.getByText("1 change not saved yet.")).toBeVisible();
       expect((await readSheet(stageId)).raw, "a tap wrote to the stored sheet").toBe(before.raw);
@@ -124,6 +126,7 @@ test.describe("tee sheet moves: a tournament", () => {
 
       // Look again and do it once.
       await open(page, stageId);
+      await live(page.getByLabel(`Move ${bea} to`, { exact: true }));
       await page.getByLabel(`Move ${bea} to`, { exact: true }).selectOption({ label: "Group 3 · 8:20 AM · 2 players" });
       await page.getByRole("button", { name: "Move Group 3 earlier" }).click();
       await page.getByRole("button", { name: "Move Group 2 earlier" }).click();
@@ -224,6 +227,7 @@ test.describe("tee sheet moves: a league week", () => {
         const before = await readSheet(stageId);
         const mover = before.groups[0].playerIds[before.groups[0].playerIds.length - 1];
         const moverName = NAMES[ids.indexOf(mover)];
+        await live(page.getByLabel(`Move ${moverName} to`, { exact: true }));
         await page.getByLabel(`Move ${moverName} to`, { exact: true }).selectOption({ index: 1 });
         await page.getByRole("button", { name: "Move Group 2 earlier" }).click();
         await expect(page.getByText("2 changes not saved yet.")).toBeVisible();
@@ -280,6 +284,7 @@ test.describe("tee sheet moves: a league week", () => {
       await open(page, stageId, page.getByLabel(`Move ${NAMES[3]} to`, { exact: true }));
       // The real gaps show at once: the players marked out are not on the card.
       await expect(page.getByText(NAMES[5], { exact: false })).toHaveCount(0);
+      await live(page.getByLabel(`Move ${NAMES[3]} to`, { exact: true }));
       await page.getByLabel(`Move ${NAMES[3]} to`, { exact: true }).selectOption({ label: "Group 1 · 6:30 PM · 3 players" });
       await page.getByLabel(`Move ${NAMES[4]} to`, { exact: true }).selectOption({ label: "Group 3 · 6:50 PM · 1 player" });
       await expect(page.getByText("Group 2 will be removed (no players left).")).toBeVisible();
@@ -327,6 +332,7 @@ test.describe("@redesign moving a player on Tee times & draw", () => {
     await withTeeTimes(browser, baseURL!, testInfo, day, async (screen, page) => {
       await screen.open(day.round1);
       const mover = day.placed[3]; // the fourth of Group 1's four; Group 2 holds two (read from the fixture)
+      await live(screen.section("draw").getByLabel(`Move ${mover.name} to`, { exact: true }));
       await screen.section("draw").getByLabel(`Move ${mover.name} to`, { exact: true }).selectOption({ label: "Group 2 · 8:10 AM · 2 players" });
       await expect(page.getByText("1 change not saved yet.")).toBeVisible();
       await page.getByRole("button", { name: "Save changes" }).click();

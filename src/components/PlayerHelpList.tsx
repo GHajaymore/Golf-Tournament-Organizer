@@ -1,7 +1,10 @@
 "use client";
-import { useId, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Icon } from "@/components/Icon";
-import { searchHelp } from "@/lib/player-help";
+import { PlayerHelpSearch } from "@/components/PlayerHelpSearch";
+import { PlayerStartHere } from "@/components/PlayerStartHere";
+import type { PlayerHelpTopic } from "@/lib/player-help";
+import { answerHelp } from "@/lib/player-help-search";
 
 /**
  * THE PLAYER'S HELP PAGE, as a client component (help audit, 8 Dec 2026, fixes 6 and 7): a "Start here" card, a search box over
@@ -21,27 +24,28 @@ export interface HelpTopicView {
 export function PlayerHelpList({
   topics,
   groups,
-  start,
   searchable,
 }: {
   topics: HelpTopicView[];
   groups: { title: string; ids: string[] }[];
-  start: { line: string; topic: string }[];
   /** The same topics, as `searchHelp` reads them (label marks intact). */
-  searchable: Parameters<typeof searchHelp>[0];
+  searchable: readonly PlayerHelpTopic[];
 }) {
-  const id = useId();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<Set<string>>(new Set());
   const byId = useMemo(() => new Map(topics.map((t) => [t.id, t])), [topics]);
-  const found = useMemo(() => new Set(searchHelp(searchable, q).map((t) => t.id)), [searchable, q]);
-  const asked = q.trim().replace(/ /g, "").length >= 2;
+  const answer = useMemo(() => answerHelp(searchable, q), [searchable, q]);
+  const asked = answer.asked;
 
   const show = (topicId: string) => {
     setQ("");
     setOpen((prev) => new Set(prev).add(topicId));
     // After the topic has opened, bring it into view.
-    requestAnimationFrame(() => document.getElementById(`help-${topicId}`)?.scrollIntoView({ block: "start" }));
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`help-${topicId}`);
+      el?.scrollIntoView({ block: "start" });
+      el?.querySelector("summary")?.focus({ preventScroll: true });
+    });
   };
 
   const card = (t: HelpTopicView) => (
@@ -49,8 +53,8 @@ export function PlayerHelpList({
       key={t.id}
       id={`help-${t.id}`}
       className="card elev-sm"
-      style={{ padding: 0 }}
-      open={open.has(t.id) || (asked && found.size === 1)}
+      style={{ padding: 0, scrollMarginTop: 120 }}
+      open={open.has(t.id) || (asked && answer.hits.length === 1)}
       onToggle={(e) => {
         const isOpen = (e.currentTarget as HTMLDetailsElement).open;
         setOpen((prev) => {
@@ -82,45 +86,15 @@ export function PlayerHelpList({
 
   return (
     <>
-      <div className="card elev-sm" style={{ padding: "12px 14px", gap: 8, marginBottom: 12 }}>
-        <label htmlFor={id} className="card-kicker" style={{ margin: 0 }}>Search help</label>
-        <input
-          id={id}
-          type="search"
-          className="input"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="signal, tee time, wrong score…"
-          autoComplete="off"
-          style={{ minHeight: 44 }}
-        />
-        <div role="status" aria-live="polite" style={{ fontSize: 13.5 }}>
-          {asked && (found.size === 0 ? <span className="text-muted">Nothing matches. Try one word.</span> : <span className="text-muted">{found.size} found.</span>)}
-        </div>
-      </div>
+      <PlayerHelpSearch value={q} onChange={setQ} answer={answer} />
 
       {asked ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {topics.filter((t) => found.has(t.id)).map(card)}
+          {answer.hits.map((h) => byId.get(h.id)).filter((t): t is HelpTopicView => !!t).map(card)}
         </div>
       ) : (
         <>
-          <section aria-labelledby={`${id}-start`} className="card elev-sm" style={{ padding: "12px 14px", gap: 8, marginBottom: 16 }}>
-            <h2 id={`${id}-start`} className="card-title" style={{ fontSize: 16, margin: 0 }}>Start here</h2>
-            <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 2 }}>
-              {start.map((s) => (
-                <li key={s.line}>
-                  <button
-                    type="button"
-                    onClick={() => show(s.topic)}
-                    style={{ all: "unset", cursor: "pointer", display: "block", width: "100%", padding: "10px 4px", minHeight: 44, fontSize: 14.5, boxSizing: "border-box" }}
-                  >
-                    {s.line} <span className="text-muted">More</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
+          <PlayerStartHere onPick={show} />
           {groups.map((g) => (
             <section key={g.title} aria-label={g.title} style={{ marginBottom: 16 }}>
               <h2 className="card-kicker" style={{ margin: "0 0 6px" }}>{g.title}</h2>

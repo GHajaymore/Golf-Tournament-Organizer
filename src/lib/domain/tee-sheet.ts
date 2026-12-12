@@ -360,10 +360,11 @@ export function markTeedOff(groups: readonly GroupWithRoom[], roundDay: string, 
  * out as a twosome. Leave it, or put someone in on the Tee sheet." Null when
  * the group is still four strong. `round` is "" on a one-round tournament.
  */
-export function shortGroupLine(
+export function shortGroupLineIn(
   round: string,
   short: { name: string; left: number },
   terms: { groupOfTwo: string; groupOfThree: string },
+  room: string,
 ): string | null {
   if (short.left >= GROUP_MOST) return null;
   const how =
@@ -374,7 +375,16 @@ export function shortGroupLine(
         : short.left === 1
           ? "goes out with one player"
           : "has nobody left in it";
-  return `${round ? `${round}, ${short.name}` : short.name} ${how}. Leave it, or put someone in on the Tee sheet.`;
+  return `${round ? `${round}, ${short.name}` : short.name} ${how}. Leave it, or put someone in on ${room}.`;
+}
+
+/**
+ * The 3-argument form `actions/tournament.ts` still calls (that file is held by another builder). The room is named here as the
+ * menu names it (`nav.ts`, "/foursomes"; `tee-sheet-placement.test.ts` holds the two together) so this module imports no menu.
+ * RETIRE it when tournament.ts passes `screenName("/foursomes")` to `shortGroupLineIn`.
+ */
+export function shortGroupLine(round: string, short: { name: string; left: number }, terms: { groupOfTwo: string; groupOfThree: string }): string | null {
+  return shortGroupLineIn(round, short, terms, "Tee times & draw");
 }
 
 /** Said after the drift banner when the sheet leaves players with no tee time, pointing at "Put in a group". */

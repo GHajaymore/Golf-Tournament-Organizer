@@ -3,6 +3,7 @@ import { watchPageErrors } from "./page-errors";
 import { seedOrganizer, teardownOrganizer, medalEmail, MEDAL_PARS, MEDAL_COURSE, organizerEvent, setRoundFormat } from "./organizer-fixture.mjs";
 import { pressRadio } from "./press-radio";
 import { expectLaunched, pressComplete } from "./end-early";
+import { live } from "./live";
 
 /**
  * A CLUB MEDAL, RUN FROM NOTHING BY SOMEBODY WHO HAS NEVER USED THE APP.
@@ -181,6 +182,7 @@ test("a new organizer runs a net medal from nothing to a finished board", async 
       // Options read "Name (hcp X)", so the player is found by name.
       const picker = page.getByLabel("Player", { exact: true });
       const value = await picker.locator("option", { hasText: p.name }).first().getAttribute("value");
+      await live(picker);
       await picker.selectOption(value!);
       const full = page.getByRole("button", { name: "Full card" });
       if (await full.count()) await full.click();

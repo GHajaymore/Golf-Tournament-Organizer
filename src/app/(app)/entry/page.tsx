@@ -19,7 +19,7 @@ import { entitlementForEvent } from "@/lib/services/entitlements";
 import { EntryModes, type EntryRound } from "@/components/EntryModes";
 import { CourseSetupPrompt } from "@/components/CourseSetupPrompt";
 import { prisma } from "@/lib/db";
-import { resolveCourse, hasCourseData, needsCourseData, parseHoleArray } from "@/lib/courses";
+import { resolveCourse, hasCourseData, needsCourseData, parseHoleArray, hasUsableIndex } from "@/lib/courses";
 import {
   courseForMatch,
   courseForRound,
@@ -54,7 +54,7 @@ import { CasualRoundScreen } from "@/components/CasualRoundScreen";
 import { flightLabel } from "@/lib/domain/flight-label";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
 import { roundRefusalsFor } from "@/lib/services/round-change";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import type { ReactNode } from "react";
 import { MatchKeeper } from "@/components/MatchKeeper";
 import { DistanceUnitProvider } from "@/components/DistanceUnitProvider";
@@ -65,7 +65,7 @@ import { resolveMatch, matchIsOver, storedMatchIsOver } from "@/lib/domain/match
 import { ConfirmMatchResult, ReopenMatchResult } from "@/components/ConfirmMatchResult";
 import { scoreEntryTies, thirdPlaceCard } from "@/lib/domain/knockout-ties";
 import { bracketDraws } from "@/lib/domain/my-tie";
-import { screensShownFor } from "@/lib/services/screens-shown";
+import { keepingPreview, screensShownFor } from "@/lib/services/screens-shown";
 import { strokeCutField } from "@/lib/services/stroke-cut";
 import { CloseThisRound } from "@/components/entry/CloseThisRound";
 import { CardsReturnedPanel } from "@/components/entry/CardsReturnedPanel";
@@ -110,7 +110,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
   const settings = settingsOf(state.event);
   // Not back to `/dashboard` on a casual round: that sends a casual round
   // here, and the two would hand the request to each other for ever.
-  if (!canEnterScores(settings, session.viewRole)) redirect(casualRound ? "/me" : "/dashboard");
+  if (!canEnterScores(settings, session.viewRole)) redirect(casualRound ? "/me" : await keepingPreview("/dashboard"));
 
   // Only demand a course when the scoring actually uses one. A community
   // match-play league has no fixed venue — opponents play wherever suits them
@@ -1254,6 +1254,13 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             courseId: v.id,
             hasCard: parseHoleArray(v.pars) !== null && parseHoleArray(v.strokeIndex) !== null,
           };
+        })(),
+        // S5b: course, a usable card and CHOSEN tees all decided, so Score entry may put the block under the card on a phone.
+        venueSettled: (() => {
+          const v = stageCourse ?? soleVenue;
+          if (!v || parseHoleArray(v.pars) === null || !hasUsableIndex(v.strokeIndex)) return false;
+          const sets = clubLibrary.find((c) => c.id === v.id)?.tees ?? [];
+          return sets.length === 1 || sets.some((t) => t.id === stage.teeId || t.id === state.event.defaultTeeId);
         })(),
         // The card this round is scored against. Empty when no real course
         // resolves, which renders hole numbers only rather than printing some
