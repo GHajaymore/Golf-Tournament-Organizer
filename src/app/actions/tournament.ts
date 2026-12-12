@@ -134,7 +134,8 @@ import { parseCsv, hasNameColumn, cell, type CsvTable } from "@/lib/csv";
 import { planCsvSignups, readChoices, maskEmail, maskHandicapId, type SignupRowPlan } from "@/lib/domain/csv-signups";
 import { GUEST, MEMBER, CODES_TURNED_ON, isGuest, readStanding, type EntryStanding, type StandingCheck } from "@/lib/domain/entry-standing";
 import { cloneSingleMatchRule, parseSingleMatchRule, singleMatchRuleRefusal } from "@/lib/domain/single-match";
-import { singleMatchFor } from "@/lib/services/single-match";
+import { singleMatchFor, type SingleMatchView } from "@/lib/services/single-match";
+import { matchHasBegun } from "@/lib/domain/single-match";
 import { resolveThirdPlace, THIRD_PLACE_LABEL } from "@/lib/domain/third-place";
 import { looksLikePhone } from "@/lib/domain/registration-intake";
 import {
@@ -8845,15 +8846,24 @@ export async function setSingleMatchRule(
  * Refuses when the rule cannot be satisfied yet, passing the domain's own
  * explanation back, and refuses to create a second match for a stage that
  * already has one.
+ *
+ * `redraw` must be exactly `true` (a `"use server"` export takes whatever it is
+ * sent): the same match, given the two players the rule gives NOW. Only while
+ * nothing is recorded on it and the rule gives two other players
+ * (`drawnMatch`): the qualifying round was reopened and a card corrected, or one
+ * of the two withdrew. The row is kept, so its tee time and its place stay.
  */
-export async function createSingleMatch(stageId: string): Promise<{ ok: boolean; error?: string }> {
+export async function createSingleMatch(stageId: string, redraw = false): Promise<{ ok: boolean; error?: string }> {
   const eventId = await requireStaffEvent();
+  const finished = await refuseScoreWriteIfCompleted(eventId, "draw this match");
+  if (finished) return { ok: false, error: finished };
   // Not behind the lock: the match is made once the rule resolves, which is
   // during the event. Additive and refuses a second one below (2026-09-27).
   // Choosing the RULE stays setup — `setSingleMatchRule` keeps its lock.
 
   const view = await singleMatchFor(eventId, stageId);
   if (!view) return { ok: false, error: "That round isn't in this tournament." };
+  if (view.matchId && redraw === true) return redrawSingleMatch(eventId, view);
   if (view.matchId) return { ok: false, error: "This round already has its match." };
   if (!view.resolution.pairing) return { ok: false, error: view.resolution.problem };
 
@@ -8885,6 +8895,47 @@ export async function createSingleMatch(stageId: string): Promise<{ ok: boolean;
     data: { eventId, stageId, groupId, round: 1, playerAId, playerBId, holes: emptyHoles },
   });
   await logAudit(eventId, "single-match", `Created the match for this round: ${view.aName} v ${view.bName}`);
+  await refresh();
+  return { ok: true };
+}
+
+/**
+ * Give the match already made the two players the rule gives now (`createSingleMatch` with `redraw`, the one caller).
+ *
+ * Asked again under the event's lock, with the match row held: a first hole, a card or a walkover recorded while this
+ * waited makes it somebody's match, and it stands (Rule 20.2e(2)).
+ */
+async function redrawSingleMatch(eventId: string, view: SingleMatchView): Promise<{ ok: boolean; error?: string }> {
+  const pair = view.resolution.pairing;
+  const matchId = view.matchId;
+  if (!matchId || !pair || view.drawn?.state !== "redraw") {
+    return { ok: false, error: view.drawn?.notice ?? "This match is already between the two players the rule gives." };
+  }
+  const done = await refusedIfBusy(
+    () =>
+      prisma.$transaction(
+        async (tx): Promise<{ ok: boolean; error?: string }> => {
+          await lockEventFirst(tx, eventId);
+          await tx.$queryRaw`SELECT id FROM "Match" WHERE id = ${matchId} FOR UPDATE`;
+          const match = await tx.match.findFirst({
+            where: { id: matchId, eventId },
+            select: { holes: true, forfeitedBy: true, scoreStatus: true, matchScorecards: { select: { strokes: true } } },
+          });
+          if (!match) return { ok: false, error: "That match isn't in this tournament." };
+          if (matchHasBegun(match, match.matchScorecards)) {
+            return { ok: false, error: "This match has begun, so it stands and is not drawn again." };
+          }
+          // Blank cards only, by the check above: each was opened for a player who may no longer be in the match.
+          await tx.matchScorecard.deleteMany({ where: { matchId } });
+          await tx.match.updateMany({ where: { id: matchId, eventId }, data: { playerAId: pair.playerAId, playerBId: pair.playerBId } });
+          return { ok: true };
+        },
+        { maxWait: 5_000, timeout: 15_000 },
+      ),
+    EVENT_BUSY_REFUSAL,
+  );
+  if (!done.ok) return done;
+  await logAudit(eventId, "single-match", `Drew this round's match again: ${view.aName} v ${view.bName} (it was ${view.drawn.made})`, { matchId });
   await refresh();
   return { ok: true };
 }

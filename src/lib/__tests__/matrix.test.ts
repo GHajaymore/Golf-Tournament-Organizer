@@ -65,7 +65,7 @@ import {
 } from "@/lib/domain/cut";
 import { aggregateStats, rankPlayers, computeStandings } from "@/lib/domain/standings";
 import { onBoard } from "@/lib/domain/board-hold";
-import { resolveSingleMatch, standingHeldBy, type FeedingRound, type SingleMatchRule } from "@/lib/domain/single-match";
+import { cardRoundFeeding, resolveSingleMatch, standingHeldBy, type FeedingRound, type SingleMatchRule } from "@/lib/domain/single-match";
 import { cutFeederOf, cutAfterRound } from "@/lib/domain/cut-ready";
 import { countbackCardsFor, cardForStage } from "@/lib/services/course-resolution";
 import { entryModesFor, type MatchEntryMode } from "@/lib/domain/match-entry";
@@ -5389,6 +5389,7 @@ describe("a seeded final, at every field size, in three flights", () => {
         closed,
         kind: "cards",
         fieldIds: flights[f],
+        onMatches: { playerIds: [], matches: [] },
         cards: flights[f].filter((id) => id !== noCard).map((id) => card(id, id === open ? "submitted" : "approved")),
       });
       const allIn = () => [0, 1, 2].map((f) => roundOf(f, null, null));
@@ -5405,6 +5406,54 @@ describe("a seeded final, at every field size, in three flights", () => {
         // The committee closing that round is the only release.
         const closed = live([0, 1, 2].map((g) => (g === f ? roundOf(g, flights[f][0], null, true) : roundOf(g, null, null))));
         expect(standingHeldBy(closed, true), `n=${n} flight ${f + 1}: closing releases it`).toBe("");
+      }
+    });
+
+    /**
+     * N-SEEDREL: THE SAME FIELD PLAYING MATCHES KEPT ON STROKE CARDS, every player ALSO holding an approved card typed
+     * at Score entry. The standing ranks the match's cards (Rule 3.3b: the score is the one it counts), so one match
+     * still on the course holds the final whatever was typed; a match is over when a side leads by more than the holes
+     * left (Rule 3.2a(3)) or one of the two does not play on (Rule 3.2b). One flight and three.
+     */
+    it(`a field of ${n} on matches kept on stroke cards: one match not over holds the final, whatever is typed beside it`, () => {
+      const ids = Array.from({ length: n }, (_, i) => `p${i + 1}`);
+      const eighteen = JSON.stringify(new Array(18).fill(4));
+      const nine = JSON.stringify([...new Array(9).fill(4), ...new Array(9).fill(null)]);
+      const over = JSON.stringify([...new Array(10).fill("A"), ...new Array(8).fill(null)]);
+      const live = JSON.stringify(["A", ...new Array(8).fill("H"), ...new Array(9).fill(null)]);
+      for (const flightCount of [1, 3]) {
+        const flights = Array.from({ length: flightCount }, (_, f) => ids.filter((_, i) => i % flightCount === f));
+        // Drawn in pairs inside each flight; an odd player out plays a medal card only.
+        const pairs = flights.flatMap((fl) => Array.from({ length: Math.floor(fl.length / 2) }, (_, k) => [fl[2 * k], fl[2 * k + 1]]));
+        const round = (open: number, o: { forfeitedBy?: string; closed?: boolean; gone?: string } = {}) => {
+          const field = new Set(ids.filter((id) => id !== o.gone));
+          return standingHeldBy(
+            [
+              cardRoundFeeding({
+                stageId: "r1",
+                label: "Round 1",
+                closed: !!o.closed,
+                fieldIds: [...field],
+                field,
+                cards: ids.map((playerId) => ({ stageId: "r1", playerId, status: "approved", strokes: eighteen })),
+                matchCards: pairs.flatMap((_, i) => ["A", "B"].map((slot) => ({ matchId: `m${i}`, slot, strokes: i === open ? nine : eighteen }))),
+                matches: pairs.map(([a, b], i) => ({
+                  id: `m${i}`, stageId: "r1", playerAId: a, playerBId: b, scoreStatus: "pending",
+                  holes: i === open ? live : over, forfeitedBy: i === open ? (o.forfeitedBy ?? "") : "",
+                })),
+              }),
+            ],
+            true,
+          );
+        };
+        const cell = `n=${n}, ${flightCount} flight(s)`;
+        expect(round(-1), `${cell}: every match over, so released`).toBe("");
+        for (let i = 0; i < pairs.length; i += Math.max(1, Math.floor(pairs.length / 5))) {
+          expect(round(i), `${cell}: match ${i} thru 9 holds it`).toMatch(/^1 match isn't over yet in Round 1\./);
+          expect(round(i, { gone: pairs[i][1] }), `${cell}: a withdrawal alone does not finish the match`).not.toBe("");
+          expect(round(i, { gone: pairs[i][1], forfeitedBy: pairs[i][1] }), `${cell}: the walkover does`).toBe("");
+          expect(round(i, { closed: true }), `${cell}: the round marked finished releases it`).toBe("");
+        }
       }
     });
   }
