@@ -1,5 +1,6 @@
 import { findFormat } from "../formats";
 import { isHeadToHead } from "../stage-types";
+import { STAKED_LOW_NET_MAY_CHANGE } from "./best-ball-side-rework";
 import { BEST_BALL_BEFORE_PER_SIDE, bestBallFigureWhose, joinerFrozenAllowance, recommendedAllowance } from "../round-allowance";
 
 /**
@@ -126,6 +127,7 @@ export function countChangeAsk(
   fromCount: number,
   toCount: number,
   plan: CountChangePlan,
+  lowNetStaked = false,
 ): { headline: string; says: string; confirmLabel: string; keepLabel: string } {
   const held = heldSaid(plan);
   const moves = held ? null : handicapsSaid(plan);
@@ -133,7 +135,7 @@ export function countChangeAsk(
   const middle = held ? `${rescored}. ${held}` : moves ? `${rescored}, and ${moves}.` : `${rescored}.`;
   return {
     headline: `Count best ${toCount} instead of best ${fromCount}?`,
-    says: `${cardsIn(cards)} ${middle} The board will change.`,
+    says: `${cardsIn(cards)} ${middle} The board will change.${lowNetStaked ? ` ${STAKED_LOW_NET_MAY_CHANGE}` : ""}`,
     confirmLabel: "Change and re-score",
     keepLabel: `best ${fromCount}`,
   };

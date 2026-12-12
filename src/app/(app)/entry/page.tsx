@@ -2,6 +2,7 @@ import { byAddress } from "@/lib/domain/my-entry";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { requireScreen } from "@/lib/page-helpers";
 import { roundHandicapsFor } from "@/lib/services/round-handicap";
+import { paymentsRecorded } from "@/lib/services/money-in-the-confirm";
 import { completionLockFor, scopeLockFor } from "@/lib/services/tournament-status";
 import { lockRefusalWords } from "@/lib/domain/tournament-status";
 import { roundLabel } from "@/lib/domain/round-label";
@@ -817,6 +818,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             playerCards={await prisma.scorecard.count({ where: { eventId: session.eventId, stageId: activeStage.id } })}
             playoffs={await prisma.leaguePlayoffHole.count({ where: { eventId: session.eventId, stageId: activeStage.id, overrode: false } })}
             committeeDecisions={await prisma.leaguePlayoffHole.count({ where: { eventId: session.eventId, stageId: activeStage.id, overrode: true } })}
+            payments={await paymentsRecorded(session.eventId)}
             sides={teams.map((t) => ({ id: t.id, name: t.name, memberIds: t.members.map((m) => m.playerId), oneCard: sideOnly }))}
             matches={stageMatches.map((m) => ({ a: m.teamAId, b: m.teamBId }))}
           />
@@ -1485,6 +1487,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     <EntryModes
       // The rounds' lock (PR 5b) — the one `clearRoundScores` asks (`refuseIfLocked(…, "rounds")`).
       setupLocked={(await scopeLockFor(session.eventId, "rounds")) !== null}
+      paymentsRecorded={await paymentsRecorded(session.eventId)}
       completedBecause={completedWords}
       meId={casualRound ? await hostPlayerId() : undefined}
       sessionNav={cupNav}

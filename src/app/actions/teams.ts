@@ -31,6 +31,7 @@ import {
   reworkPinnedRefusal,
 } from "@/lib/domain/best-ball-side-rework";
 import { keptFigureNotice } from "@/lib/services/side-kept-figure";
+import { lowNetStakedOn } from "@/lib/services/money-in-the-confirm";
 import { countChangeAsk, countChangeAuditLine, countChangeDone, countFinishedRefusal, countIsTheAllowance } from "@/lib/domain/best-ball-count-change";
 import { roundRobinSchedule } from "@/lib/domain";
 import { holesPlayed } from "@/lib/domain/handicap";
@@ -787,7 +788,7 @@ export async function setStageCountBest(
     const label = await roundWordsFor(eventId, stageId);
     const plan = changed ? await bestBallCountChange(eventId, stageId, toCount) : null;
     if ("asked" in gate) {
-      return { ...gate.asked, ...(plan ? countChangeAsk(label, gate.asked.cards, fromCount, toCount, plan) : {}) };
+      return { ...gate.asked, ...(plan ? countChangeAsk(label, gate.asked.cards, fromCount, toCount, plan, await lowNetStakedOn(eventId, stageId)) : {}) };
     }
     if (!changed) {
       await prisma.stage.update({ where: { id: stageId }, data: { countBest: Math.round(count) } });
@@ -871,7 +872,7 @@ export async function reworkSideAllowance(teamId: string, stageId: string, force
   const gate = await beforeTermChange(eventId, stageId, { kind: "allowance" }, { changed: true, force: confirmed });
   if ("refused" in gate) return gate.refused;
   const cards = await sideCardCount(eventId, stageId, side.id, side.memberIds);
-  if ("asked" in gate) return { ...gate.asked, cards, ...reworkAsk(facts.round, side.plan, cards) };
+  if ("asked" in gate) return { ...gate.asked, cards, ...reworkAsk(facts.round, side.plan, cards, await lowNetStakedOn(eventId, stageId)) };
 
   const written = await refusedIfBusy(() =>
     reworkSide(eventId, stageId, side.id, {
