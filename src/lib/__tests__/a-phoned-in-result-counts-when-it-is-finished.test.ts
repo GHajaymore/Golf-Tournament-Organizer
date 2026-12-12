@@ -122,6 +122,9 @@ describe("a phoned-in win: zz-Ann's pair 2 UP", () => {
       expect(table(storedRow("A", "5&4"), system, false, 10).t1.played, system).toBe(1);
     }
     expect(meeting(storedRow("A", "5&4"), "holes", false, 10)).toEqual([9.5, 4.5]);
+    // And so for a caller that hands on the group's own tee beside the mark: 5&4 is still over, after fourteen holes.
+    const raw = pairingCard(marginToHoles("A", "5&4", 18), { startHole: 10, resultOnly: NO_NINES });
+    expect(finishedPairingPoints(raw, "holes")).toEqual([9.5, 4.5]);
     expect(meeting(storedRow("A", "5&4", { front: "H", back: "A" }), "nassau", false, 10)).toEqual([2.5, 0.5]);
   });
 
