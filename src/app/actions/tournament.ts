@@ -3500,15 +3500,18 @@ export async function removeStage(stageId: string, force = false): Promise<{ ok:
   // `records`: the expenses, funds, contests and side games tied to this round,
   // which the purge also removes, so the warning says so.
   const tied = { eventId, stageId };
-  const [cards, stakes, ...kinds] = await Promise.all([
-    enteredCardCount(eventId, stageId),
-    prisma.skinsEntry.count({ where: { pot: { eventId, stageId }, confirmed: true } }),
-    prisma.expense.count({ where: tied }),
-    prisma.tournamentFund.count({ where: tied }),
-    prisma.contest.count({ where: tied }),
-    prisma.sideGame.count({ where: tied }),
-  ]);
-  const records = kinds.reduce((a, b) => a + b, 0);
+  /** The stakes paid and the money records the purge takes with the round: asked before the press, and again under the lock. */
+  const moneyHeld = async (db: LockDb) => {
+    const [stakes, ...kinds] = await Promise.all([
+      db.skinsEntry.count({ where: { pot: { eventId, stageId }, confirmed: true } }),
+      db.expense.count({ where: tied }),
+      db.tournamentFund.count({ where: tied }),
+      db.contest.count({ where: tied }),
+      db.sideGame.count({ where: tied }),
+    ]);
+    return { stakes, records: kinds.reduce((a, b) => a + b, 0) };
+  };
+  const [cards, { stakes, records }] = await Promise.all([enteredCardCount(eventId, stageId), moneyHeld(prisma)]);
   /**
    * The purge destroys money records, which an Assistant Organizer may not do
    * (the Organizer and the club's Commissioner may), whether or not the
@@ -3547,12 +3550,16 @@ export async function removeStage(stageId: string, force = false): Promise<{ ok:
         // the delete, under the same lock (T1).
         owed = await applyCutLeftOwing(tx, eventId, owned.position);
       }, async (tx) => {
-        // Asked again under the lock: the tournament completed, or a score entered, while this waited. `cards` is the count
-        // the question above was asked on, so a person is never deleting more than they were told of.
+        // Asked again under the lock: the tournament completed, or a score or a money record added, while this waited. The
+        // figures are the ones the questions above were asked on, so a person never deletes more than they were told of.
         const completed = await refuseIfCompleted(eventId, "rounds", "delete a round", tx);
         if (completed) return completed.error;
-        return (await enteredCardCount(eventId, stageId, tx)) > cards
-          ? "A score was entered on this round a moment ago, so it was not deleted. Clear its scores on Score entry first."
+        if ((await enteredCardCount(eventId, stageId, tx)) > cards) {
+          return "A score was entered on this round a moment ago, so it was not deleted. Clear its scores on Score entry first.";
+        }
+        const now = await moneyHeld(tx);
+        return now.stakes > stakes || now.records > records
+          ? "A money record was added to this round a moment ago, so it was not deleted. Press Delete again to see what goes with it."
           : null;
       }),
     EVENT_BUSY_REFUSAL,
@@ -8189,6 +8196,10 @@ export async function clearRoundScores(
         if (completed) return { ...completed, cleared: 0 };
         const shutNow = await settled(tx);
         if (shutNow) return { ok: false, cleared: 0, error: shutNow };
+
+        // This round's players' cards next, before any is judged: an approval, or a hole on a card already there, is an
+        // UPDATE, which waits for no Event lock. Waited for here, it is then seen below (as `generateCutRound` does).
+        await tx.$queryRaw`SELECT id FROM "Scorecard" WHERE "eventId" = ${eventId} AND "stageId" = ${stageId} ORDER BY id FOR UPDATE`;
 
         /**
          * A COMMITTEE-APPROVED CARD IS A RESULT, and this refuses to erase one.

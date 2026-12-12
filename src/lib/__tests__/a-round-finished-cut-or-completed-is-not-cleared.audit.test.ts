@@ -180,6 +180,20 @@ describe("a clear that waited for the event's lock is judged on what stands when
     expect(await prisma.auditLog.count({ where: { eventId: t.eventId, action: "clear-round-scores" } })).toBe(0);
   });
 
+  it("a card being approved as the clear gets the lock is waited for, and the clear is refused", async () => {
+    const t = await build();
+    const card = await prisma.scorecard.findFirstOrThrow({ where: { stageId: t.r1, playerId: t.players[0] }, select: { id: true } });
+    let cleared: Promise<unknown> = Promise.resolve();
+    await racer.$transaction(async (tx) => {
+      const [{ pid }] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid()::int AS pid`;
+      await tx.scorecard.update({ where: { id: card.id }, data: { status: "approved", approvedBy: "zz" } });
+      cleared = clearRoundScores(t.r1);
+      await waiting(pid, 1);
+    }, { timeout: 20_000 });
+    expect(await cleared).toMatchObject({ ok: false, cleared: 0 });
+    expect(await holders(t.r1, t.players)).toEqual([1, 2, 3, 4]);
+  });
+
   it("close versus clear: the round is marked finished first, and the clear behind it is refused", async () => {
     const t = await build();
     const [closed, cleared] = await behind<[unknown, unknown]>(
@@ -373,6 +387,18 @@ describe("a delete that waited for the event's lock is judged on what stands whe
       expect(await prisma.stage.count({ where: { id: t.r2 } })).toBe(kept ? 1 : 0);
       expect(await strokesIn(t.r2)).toEqual(kept ? [oneHole] : []);
     }
+  });
+
+  it("a side game recorded meanwhile: refused in words, the round and the side game are there", async () => {
+    const t = await build();
+    const [gone] = await behind(
+      t.eventId,
+      (tx) => tx.sideGame.create({ data: { eventId: t.eventId, stageId: t.r2, kind: "birdies", buyInCents: 500, entryMode: "opt-in", createdBy: "zz" } }),
+      () => removeStage(t.r2, true),
+    );
+    expect(gone).toEqual({ ok: false, error: "A money record was added to this round a moment ago, so it was not deleted. Press Delete again to see what goes with it." });
+    expect(await prisma.stage.count({ where: { id: t.r2 } })).toBe(1);
+    expect(await prisma.sideGame.count({ where: { eventId: t.eventId, stageId: t.r2 } })).toBe(1);
   });
 
   it("a round deleted meanwhile is not marked finished, and the press says so (S3)", async () => {
