@@ -12,6 +12,9 @@ import {
 } from "../league-meeting";
 import type { HoleResult } from "../types";
 
+/** How a league's holes are counted in every event not finished before 12 Dec 2026 (`leagueHolesRuleFor`). */
+const NOW = "to-the-closeout";
+
 /**
  * A WEEK OF AN INTERCLUB LEAGUE, SCORED FOUR WAYS.
  *
@@ -45,16 +48,16 @@ describe("one pairing, under each system", () => {
   const played = card(5, 4, 9);
 
   it("match play pays one point, to the winner", () => {
-    expect(pairingPoints(played, "match", false)).toEqual([1, 0]);
+    expect(pairingPoints(played, "match", NOW, false)).toEqual([1, 0]);
   });
 
   it("holes only pays the holes, halves split", () => {
     // 5 + 9/2 = 9.5 against 4 + 9/2 = 8.5.
-    expect(pairingPoints(played, "holes", false)).toEqual([9.5, 8.5]);
+    expect(pairingPoints(played, "holes", NOW, false)).toEqual([9.5, 8.5]);
   });
 
   it("holes and match adds the bonus on top", () => {
-    expect(pairingPoints(played, "holes-and-match", false)).toEqual([9.5 + DEFAULT_MATCH_BONUS, 8.5]);
+    expect(pairingPoints(played, "holes-and-match", NOW, false)).toEqual([9.5 + DEFAULT_MATCH_BONUS, 8.5]);
   });
 
   it("nassau pays three segments", () => {
@@ -67,7 +70,7 @@ describe("one pairing, under each system", () => {
       ..."AAAABHHHH".split(""),
       ..."ABBHHHHHH".split(""),
     ] as HoleResult[];
-    expect(pairingPoints(holes, "nassau", false)).toEqual([2, 1]);
+    expect(pairingPoints(holes, "nassau", NOW, false)).toEqual([2, 1]);
   });
 
   it("every system is a DIFFERENT answer on the same card", () => {
@@ -84,7 +87,7 @@ describe("one pairing, under each system", () => {
      * All four differ on this fixture — 1, 11.5, 9.5 and 2.5 — so any system
      * collapsing into another fails here rather than only in its own cell.
      */
-    const answers = LEAGUE_POINTS_SYSTEMS.map((s) => pairingPoints(played, s, false)[0]);
+    const answers = LEAGUE_POINTS_SYSTEMS.map((s) => pairingPoints(played, s, NOW, false)[0]);
     expect(
       new Set(answers).size,
       `two systems agree, which means one is being ignored: ${answers.join(", ")}`,
@@ -96,11 +99,11 @@ describe("a halved pairing", () => {
   const halved = card(4, 4, 10);
 
   it("splits the point under match play", () => {
-    expect(pairingPoints(halved, "match", false)).toEqual([0.5, 0.5]);
+    expect(pairingPoints(halved, "match", NOW, false)).toEqual([0.5, 0.5]);
   });
 
   it("splits the bonus too", () => {
-    const [a, b] = pairingPoints(halved, "holes-and-match", false);
+    const [a, b] = pairingPoints(halved, "holes-and-match", NOW, false);
     expect(a).toBe(b);
     // 4 + 5 holes, plus half the bonus each.
     expect(a).toBe(9 + DEFAULT_MATCH_BONUS / 2);
@@ -108,7 +111,7 @@ describe("a halved pairing", () => {
 
   it("is why a league table is full of halves", () => {
     // 187.50 and 170.50 on a real league table are this, six pairings at a time.
-    expect(pairingPoints(halved, "match", false)[0] % 1).toBe(0.5);
+    expect(pairingPoints(halved, "match", NOW, false)[0] % 1).toBe(0.5);
   });
 });
 
@@ -120,7 +123,7 @@ describe("a match closed out early", () => {
   const closeout = card(10, 0, 0, 8);
 
   it("is a win under match play", () => {
-    expect(pairingPoints(closeout, "match", false)).toEqual([1, 0]);
+    expect(pairingPoints(closeout, "match", NOW, false)).toEqual([1, 0]);
   });
 
   it("pays only the holes that were PLAYED, not the ones conceded", () => {
@@ -129,7 +132,7 @@ describe("a match closed out early", () => {
      * eight nobody walked would reward conceding, and would make a 10&8 worth
      * more than an 18-hole thrashing of the same margin.
      */
-    expect(pairingPoints(closeout, "holes", false)).toEqual([10, 0]);
+    expect(pairingPoints(closeout, "holes", NOW, false)).toEqual([10, 0]);
   });
 });
 
@@ -139,15 +142,15 @@ describe("a pairing still out on the course", () => {
   it("is worth nothing yet under match play", () => {
     // Money and points both wait for a result. A match 2 up after four holes
     // has not been won by anybody.
-    expect(pairingPoints(unfinished, "match", false)).toEqual([0, 0]);
+    expect(pairingPoints(unfinished, "match", NOW, false)).toEqual([0, 0]);
   });
 
   it("but holes already won are already won", () => {
-    expect(pairingPoints(unfinished, "holes", false)).toEqual([2.5, 1.5]);
+    expect(pairingPoints(unfinished, "holes", NOW, false)).toEqual([2.5, 1.5]);
   });
 
   it("and the bonus is not paid until it is decided", () => {
-    expect(pairingPoints(unfinished, "holes-and-match", false)).toEqual([2.5, 1.5]);
+    expect(pairingPoints(unfinished, "holes-and-match", NOW, false)).toEqual([2.5, 1.5]);
   });
 });
 
@@ -166,7 +169,7 @@ describe("a whole meeting of six four-balls", () => {
   ];
 
   it("adds the pairings up to the club teams", () => {
-    const rows = meetingPoints(six, "match", false);
+    const rows = meetingPoints(six, "match", NOW, false);
     const by = new Map(rows.map((r) => [r.teamId, r.points]));
     // Three wins and a half against two wins and a half.
     expect(by.get(SCHMIT)).toBe(3.5);
@@ -174,12 +177,12 @@ describe("a whole meeting of six four-balls", () => {
   });
 
   it("puts one point per pairing at stake under match play", () => {
-    const total = meetingPoints(six, "match", false).reduce((s, r) => s + r.points, 0);
+    const total = meetingPoints(six, "match", NOW, false).reduce((s, r) => s + r.points, 0);
     expect(total, "six four-balls, six points").toBe(6);
   });
 
   it("ranks the winner first", () => {
-    expect(meetingPoints(six, "match", false)[0].teamId).toBe(SCHMIT);
+    expect(meetingPoints(six, "match", NOW, false)[0].teamId).toBe(SCHMIT);
   });
 
   it("names the meeting from the pairs that played", () => {
@@ -194,7 +197,7 @@ describe("a whole meeting of six four-balls", () => {
      */
     const ordinary: PairingResult[] = [{ parentA: "", parentB: "", holes: card(5, 3, 10) }];
     expect(meetingsIn(ordinary), "not league play").toEqual([]);
-    expect(meetingPoints(ordinary, "match", false), "and worth nothing to anybody").toEqual([]);
+    expect(meetingPoints(ordinary, "match", NOW, false), "and worth nothing to anybody").toEqual([]);
   });
 
   it("keeps two meetings on the same night apart", () => {
@@ -208,7 +211,7 @@ describe("a whole meeting of six four-balls", () => {
       { parentA: "team-kienle", parentB: "team-deuel", holes: card(9, 0, 9) },
     ];
     expect(meetingsIn(night)).toHaveLength(2);
-    const by = new Map(meetingPoints(night, "match", false).map((r) => [r.teamId, r.points]));
+    const by = new Map(meetingPoints(night, "match", NOW, false).map((r) => [r.teamId, r.points]));
     expect(by.get("team-kienle")).toBe(1);
     expect(by.get(SCHMIT), "untouched by the other meeting").toBe(3.5);
   });
@@ -232,7 +235,7 @@ describe("a pairing with no card at all", () => {
     // `resolveMatch([])` has no holes left and calls that complete and halved;
     // a round whose course card is missing would hand every club half a point.
     for (const s of LEAGUE_POINTS_SYSTEMS) {
-      expect(pairingPoints([], s as LeaguePointsSystem, false, 2), s).toEqual([0, 0]);
+      expect(pairingPoints([], s as LeaguePointsSystem, NOW, false, 2), s).toEqual([0, 0]);
     }
   });
 });
@@ -296,16 +299,16 @@ describe("league Nassau points over nine holes", () => {
   const nine = (s: string) => s.split("").map((c) => (c === "A" ? "A" : c === "B" ? "B" : c === "H" ? "H" : null)) as ("A" | "B" | "H" | null)[];
 
   it("the nine is worth one point to whoever wins it", () => {
-    expect(pairingPoints(nine("AAAHHHHHH"), "nassau", false)).toEqual([1, 0]);
-    expect(pairingPoints(nine("BBHHHHHHH"), "nassau", false)).toEqual([0, 1]);
+    expect(pairingPoints(nine("AAAHHHHHH"), "nassau", NOW, false)).toEqual([1, 0]);
+    expect(pairingPoints(nine("BBHHHHHHH"), "nassau", NOW, false)).toEqual([0, 1]);
   });
 
   it("a halved nine splits that one point", () => {
-    expect(pairingPoints(nine("ABHHHHHHH"), "nassau", false)).toEqual([0.5, 0.5]);
+    expect(pairingPoints(nine("ABHHHHHHH"), "nassau", NOW, false)).toEqual([0.5, 0.5]);
   });
 
   it("CONTROL: eighteen holes are still three points", () => {
-    const [a, b] = pairingPoints([...nine("AAAHHHHHH"), ...nine("BBHHHHHHH")], "nassau", false);
+    const [a, b] = pairingPoints([...nine("AAAHHHHHH"), ...nine("BBHHHHHHH")], "nassau", NOW, false);
     // Front to A, back to B, and A is one up over the eighteen.
     expect([a, b]).toEqual([2, 1]);
   });

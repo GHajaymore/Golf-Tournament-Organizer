@@ -39,11 +39,12 @@ function closeout(by: number, left: number, total = 18): HoleResult[] {
 const halvedCard = (total = 18): HoleResult[] => new Array(total).fill("H");
 const undrawn = (total = 18): HoleResult[] => new Array(total).fill(null);
 
-const pairing = (teamAId: string, teamBId: string, holes: HoleResult[], roundClosed = false): TeamMatchPairing => ({
+const pairing = (teamAId: string, teamBId: string, holes: HoleResult[], roundClosed = false, rule: TeamMatchPairing["rule"] = "to-the-closeout"): TeamMatchPairing => ({
   teamAId,
   teamBId,
   holes,
   roundClosed,
+  rule,
 });
 
 describe("a round robin of team matches", () => {

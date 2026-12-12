@@ -176,7 +176,7 @@ describe("closing a round with cards outstanding (TD Q4, Rule 3.3b, Rule 20.2b)"
    * promises the card "counts once it is signed" — it already counts.
    */
   it("where the committee accepts cards: ASKED that it isn't approved, and that it can still be", () => {
-    const staff = { staffApproves: true, disputed: 0, played: true };
+    const staff = { staffApproves: true, disputed: 0, played: true, halvedNines: 0 };
     expect(roundCloseCheck({ ...staff, label: "Round 2", unsigned: ["Sam Reed"] })).toEqual({
       ask: "Sam Reed’s card isn’t approved yet. Close Round 2 anyway? You can still approve it afterwards.",
     });
@@ -193,7 +193,7 @@ describe("closing a round with cards outstanding (TD Q4, Rule 3.3b, Rule 20.2b)"
   });
 
   it("where players sign: ASKED that it isn't signed, and that it can still be", () => {
-    const players = { staffApproves: false, disputed: 0, played: true };
+    const players = { staffApproves: false, disputed: 0, played: true, halvedNines: 0 };
     expect(roundCloseCheck({ ...players, label: "Round 2", unsigned: ["Sam Reed"] })).toEqual({
       ask: "Sam Reed’s card isn’t signed yet. Close Round 2 anyway? It can still be signed afterwards.",
     });
@@ -206,10 +206,10 @@ describe("closing a round with cards outstanding (TD Q4, Rule 3.3b, Rule 20.2b)"
   });
 
   it("a disputed card or result is REFUSED until it is ruled on — and outranks an unsigned one", () => {
-    expect(roundCloseCheck({ label: "Round 2", unsigned: ["Sam Reed"], staffApproves: true, disputed: 1, played: true })).toEqual({
+    expect(roundCloseCheck({ label: "Round 2", unsigned: ["Sam Reed"], staffApproves: true, disputed: 1, played: true, halvedNines: 0 })).toEqual({
       refuse: "1 result in Round 2 is disputed, so the round can’t be closed yet. Settle it on Score entry, then close the round.",
     });
-    expect(roundCloseCheck({ label: "Round 2", unsigned: [], staffApproves: false, disputed: 2, played: true })).toEqual({
+    expect(roundCloseCheck({ label: "Round 2", unsigned: [], staffApproves: false, disputed: 2, played: true, halvedNines: 0 })).toEqual({
       refuse: "2 results in Round 2 are disputed, so the round can’t be closed yet. Settle them on Score entry, then close the round.",
     });
   });
@@ -222,20 +222,40 @@ describe("closing a round with cards outstanding (TD Q4, Rule 3.3b, Rule 20.2b)"
    */
   it("nothing played: ASKED, in words that say what to do if the round was rained off", () => {
     const base = { staffApproves: true, unsigned: [] as string[], disputed: 0 };
-    expect(roundCloseCheck({ ...base, label: "Round 2", played: false })).toEqual({
+    expect(roundCloseCheck({ ...base, label: "Round 2", played: false, halvedNines: 0 })).toEqual({
       ask: "Nobody has played a hole in Round 2 yet. Close it anyway? If play was rained off, keep it open and change its day on Rounds & formats instead.",
     });
     // CONTROL: the same round, played, closes without a word.
-    expect(roundCloseCheck({ ...base, label: "Round 2", played: true })).toBeNull();
+    expect(roundCloseCheck({ ...base, label: "Round 2", played: true, halvedNines: 0 })).toBeNull();
+  });
+
+  /**
+   * A NASSAU'S UNFINISHED BACK NINES (Golf Product Lead, 12 Dec 2026, from the Golf Pro's ruling of 8 Dec): closing the
+   * round halves each one, which is the Committee acting on an unfinished match, so it is told how many before it acts,
+   * and that a side that walked off is a forfeit, recorded first.
+   */
+  it("unfinished back nines: ASKED, with how many will be halved and the forfeit first", () => {
+    const base = { staffApproves: true, unsigned: [] as string[], disputed: 0, played: true };
+    expect(roundCloseCheck({ ...base, label: "Week 2", halvedNines: 1 })).toEqual({
+      ask: "1 match has a back nine unfinished: closing Week 2 halves it. If one side walked off, record the forfeit first. Close Week 2 anyway?",
+    });
+    expect(roundCloseCheck({ ...base, label: "Week 2", halvedNines: 3 })).toEqual({
+      ask: "3 matches have a back nine unfinished: closing Week 2 halves each one. If one side walked off, record the forfeit first. Close Week 2 anyway?",
+    });
+    // With a card outstanding too, one question says both: one press must not answer something never shown.
+    expect(roundCloseCheck({ ...base, label: "Week 2", unsigned: ["Sam Reed"], halvedNines: 1 })).toEqual({
+      ask: "1 match has a back nine unfinished: closing Week 2 halves it. If one side walked off, record the forfeit first. Sam Reed’s card isn’t approved yet. Close Week 2 anyway? You can still approve it afterwards.",
+    });
+    expect(roundCloseCheck({ ...base, label: "Week 2", disputed: 1, halvedNines: 1 })).toHaveProperty("refuse");
   });
 
   it("nothing played: a dispute still REFUSES first (the order is refusal, then this question)", () => {
-    const res = roundCloseCheck({ label: "Round 2", unsigned: [], staffApproves: true, disputed: 1, played: false });
+    const res = roundCloseCheck({ label: "Round 2", unsigned: [], staffApproves: true, disputed: 1, played: false, halvedNines: 0 });
     expect(res).toHaveProperty("refuse");
   });
 
   it("CONTROL: every card final, nothing disputed — closing is not interrupted", () => {
-    expect(roundCloseCheck({ label: "Round 1", unsigned: [], staffApproves: true, disputed: 0, played: true })).toBeNull();
+    expect(roundCloseCheck({ label: "Round 1", unsigned: [], staffApproves: true, disputed: 0, played: true, halvedNines: 0 })).toBeNull();
   });
 
   it("which card is final is the cut's own split, so the cut and the close cannot disagree", () => {

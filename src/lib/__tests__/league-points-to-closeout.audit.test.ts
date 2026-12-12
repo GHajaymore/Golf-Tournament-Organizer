@@ -1,10 +1,9 @@
 import "dotenv/config";
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
-import { leagueMeetings, leagueTable } from "@/lib/services/league";
-import { teamMatchBoard } from "@/lib/services/teams";
 import { resolveMatch } from "@/lib/domain/match";
+import { backNineUnfinished } from "@/lib/domain/league-meeting";
 
 /**
  * LEAGUE POINTS COUNT ONLY UP TO THE CLOSEOUT, THROUGH THE WEEK SHEET
@@ -24,14 +23,23 @@ import { resolveMatch } from "@/lib/domain/match";
  *
  * A MEETING ALREADY COMPLETED (N-S3, 11 Dec 2026). A league's points are stored
  * nowhere: they are worked from the cards each time they are read. So a meeting
- * finished before the fix reads the corrected figure as well, and the last
- * describe says what that is and is not: the points and the holes columns lose
- * the holes played on; who won, by how much, Played and Won do not move; not
- * one stored row is written.
+ * finished before the fix, in a tournament still in play, reads the corrected
+ * figure: the points and the holes columns lose the holes played on; who won,
+ * by how much, Played and Won do not move; not one stored row is written; and
+ * the table says the points were corrected.
+ *
+ * A TOURNAMENT COMPLETED BEFORE THE FIX KEEPS ITS TABLE (Golf Product Lead,
+ * 12 Dec): its prizes were given on it. Every reader, the old figures.
  */
 
 const prisma = new PrismaClient();
 const TAG = "zz-league-closeout";
+const session = { email: `${TAG}.sec@example.invalid`, name: `${TAG} secretary`, eventId: "", role: "admin" };
+vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
+const { leagueMeetings, leagueTable } = await import("@/lib/services/league");
+const { teamMatchBoard } = await import("@/lib/services/teams");
+const { setRoundClosed } = await import("@/app/actions/tournament");
 
 let eventId = "";
 let stageId = "";
@@ -75,6 +83,8 @@ beforeAll(async () => {
     select: { id: true },
   });
   eventId = event.id;
+  session.eventId = event.id;
+  await prisma.account.create({ data: { eventId, email: session.email, name: session.name, role: "admin" } });
   const stage = await prisma.stage.create({
     data: { eventId, position: 0, type: "Round Robin", format: "Four-Ball", holes: 18, scoringBasis: "gross", handicapAllowance: 100 },
     select: { id: true },
@@ -164,6 +174,20 @@ describe("every reader gives the same holes", () => {
     expect(row(awayId)).toMatchObject({ points: 14, holesWon: 0, holesLost: 5 });
   });
 
+  it("a tournament begun before the fix is told its points were corrected; one begun after it never had the old ones", async () => {
+    const said = async (createdAt: string, system: "match" | "holes" | "holes-and-match" | "nassau") => {
+      await prisma.event.update({ where: { id: eventId }, data: { createdAt: new Date(createdAt) } });
+      return (await leagueTable(eventId, system)).corrected;
+    };
+    expect(await said("2026-11-20T09:00:00Z", "holes")).toBe(true);
+    expect(await said("2026-11-20T09:00:00Z", "holes-and-match")).toBe(true);
+    // A point a match was never wrong, and a Nassau's holes after the closeout do count, for the back nine.
+    expect(await said("2026-11-20T09:00:00Z", "match")).toBe(false);
+    expect(await said("2026-11-20T09:00:00Z", "nassau")).toBe(false);
+    expect(await said("2026-12-12T00:00:00Z", "holes")).toBe(false);
+    await prisma.event.update({ where: { id: eventId }, data: { createdAt: new Date("2026-11-20T09:00:00Z") } });
+  });
+
   it("the pairs' board: 9.5 and 5.5 for the 4&3, 9.5 and 8.5 for the 1 UP", async () => {
     await prisma.event.update({ where: { id: eventId }, data: { leaguePoints: "holes" } });
     const rows = await teamMatchBoard(eventId, stageId, "Four-Ball");
@@ -173,7 +197,7 @@ describe("every reader gives the same holes", () => {
   });
 });
 
-describe("a meeting already completed", () => {
+describe("a meeting already completed, in a tournament not finished before the fix", () => {
   const storedRows = async () => ({
     matches: await prisma.match.findMany({ where: { eventId }, orderBy: { id: "asc" } }),
     cards: await prisma.teamScorecard.findMany({ where: { eventId }, orderBy: { id: "asc" } }),
@@ -196,6 +220,24 @@ describe("a meeting already completed", () => {
     expect(await points("nassau")).toEqual([4.5, 1.5]);
     const { rows } = await leagueTable(eventId, "holes");
     expect(rows.map((r) => [r.clubId, r.played, r.won])).toEqual([[homeId, 1, 1], [awayId, 1, 0]]);
+    expect(await storedRows()).toEqual(before);
+  });
+
+  it("a tournament COMPLETED before the fix keeps its table, on every reader, and is told nothing", async () => {
+    const before = await storedRows();
+    const completed = (completedAt: Date) => prisma.event.update({ where: { id: eventId }, data: { completedAt, leaguePoints: "holes" } });
+    const boards = async () => (await teamMatchBoard(eventId, stageId, "Four-Ball")).map((r) => r.points).sort((x, y) => x - y);
+    await completed(new Date("2026-12-11T23:59:00Z"));
+    // Every hole on the cards: 9.5 and 8.5 for each four-ball, home 4 + 1 holes won and 3 lost.
+    expect(await points("holes")).toEqual([19, 17]);
+    expect(await boards()).toEqual([8.5, 8.5, 9.5, 9.5]);
+    const old = await leagueTable(eventId, "holes");
+    expect(old.rows.find((r) => r.clubId === homeId)).toMatchObject({ points: 19, holesWon: 5, holesLost: 3 });
+    expect(old.corrected).toBe(false);
+    // CONTROL: completed a minute after the date, the same cards read the Rules.
+    await completed(new Date("2026-12-12T00:01:00Z"));
+    expect(await points("holes")).toEqual([19, 14]);
+    expect(await boards()).toEqual([5.5, 8.5, 9.5, 9.5]);
     expect(await storedRows()).toEqual(before);
   });
 
@@ -225,5 +267,24 @@ describe("a meeting already completed", () => {
     await prisma.stage.update({ where: { id: stageId }, data: { closedAt: null } });
     expect(await points("nassau")).toEqual([4.5, 0.5]);
     expect(await board()).toEqual([2, 0]);
+  });
+
+  it("closing that week names how many back nines it halves and the forfeit first, and halves that many", async () => {
+    await prisma.event.update({ where: { id: eventId }, data: { status: "live", completedAt: null } });
+    const closed = async () => (await prisma.stage.findUniqueOrThrow({ where: { id: stageId } })).closedAt;
+    const res = await setRoundClosed(stageId, true);
+    expect(res).toMatchObject({ ok: false, needsUnsignedConfirm: true });
+    expect(res.error).toMatch(/^1 match has a back nine unfinished: closing (.+) halves it\. If one side walked off, record the forfeit first\. Close \1 anyway\?$/);
+    expect(await closed(), "asked, and closed anyway").toBeNull();
+    expect(await points("nassau")).toEqual([4.5, 0.5]);
+    expect(await setRoundClosed(stageId, true, true)).toEqual({ ok: true });
+    expect(await closed()).not.toBeNull();
+    expect(await points("nassau")).toEqual([5, 1]);
+    const [m] = await leagueMeetings(eventId, stageId, "nassau");
+    expect(m.pairings.filter((p) => backNineUnfinished(p.holes, m.rule))).toHaveLength(1);
+    // Any other way of scoring halves nothing, so the same cards close without a word.
+    expect(await setRoundClosed(stageId, false)).toEqual({ ok: true });
+    await prisma.event.update({ where: { id: eventId }, data: { leaguePoints: "holes" } });
+    expect(await setRoundClosed(stageId, true)).toEqual({ ok: true });
   });
 });

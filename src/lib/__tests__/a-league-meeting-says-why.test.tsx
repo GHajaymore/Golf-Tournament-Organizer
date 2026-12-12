@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { LeagueMeetings } from "@/components/LeagueMeetings";
-import { backNineUnfinished, meetingPoints, type LeaguePointsSystem } from "@/lib/domain/league-meeting";
+import { LeagueTable } from "@/components/LeagueTable";
+import { backNineUnfinished, meetingPoints, type LeagueHolesRule, type LeaguePointsSystem } from "@/lib/domain/league-meeting";
 import type { HoleResult } from "@/lib/domain/types";
 
 /**
@@ -21,19 +22,19 @@ const PLAYED_IN = card("AAAA" + "H".repeat(11) + "BBB"); // 4&3 on the 15th, the
 const WALKED_IN = card("AAAAAA" + "H".repeat(7)); // 6&5 on the 13th, and no more
 const TO_THE_LAST = card("A" + "H".repeat(17)); // 1 UP
 
-function draw(system: LeaguePointsSystem, holes: HoleResult[][], roundClosed = false): string {
+function draw(system: LeaguePointsSystem, holes: HoleResult[][], roundClosed = false, rule: LeagueHolesRule = "to-the-closeout"): string {
   const pairings = holes.map((h, i) => ({
     aName: `zz one ${i}`, bName: `zz two ${i}`, clubA: "x", clubB: "y", clubAName: "zz X", clubBName: "zz Y",
     parentA: "x", parentB: "y", holes: h,
   }));
-  const by = new Map(meetingPoints(pairings, system, roundClosed).map((r) => [r.teamId, r.points]));
+  const by = new Map(meetingPoints(pairings, system, rule, roundClosed).map((r) => [r.teamId, r.points]));
   return renderToStaticMarkup(
     <LeagueMeetings
       system={system}
       matchBonus={2}
       meetings={[{
         clubAId: "x", clubBId: "y", clubAName: "zz X", clubBName: "zz Y",
-        pointsA: by.get("x")!, pointsB: by.get("y")!, pairings, expectedPairings: 0, short: false, roundClosed, complete: true,
+        pointsA: by.get("x")!, pointsB: by.get("y")!, pairings, expectedPairings: 0, short: false, rule, roundClosed, complete: true,
       }]}
     />,
   );
@@ -84,7 +85,28 @@ describe("a back nine left unfinished", () => {
   });
 
   it("has no back nine to speak of in a nine-hole week", () => {
-    expect(backNineUnfinished(card("AAAAA", 9))).toBe(false); // 5&4
-    expect(backNineUnfinished(WALKED_IN)).toBe(true);
+    expect(backNineUnfinished(card("AAAAA", 9), "to-the-closeout")).toBe(false); // 5&4
+    expect(backNineUnfinished(WALKED_IN, "to-the-closeout")).toBe(true);
+  });
+});
+
+describe("a tournament finished before the rule was corrected", () => {
+  it("keeps its points, and its card says nothing of holes not counted or a nine unfinished", () => {
+    const holes = draw("holes", [PLAYED_IN], true, "whole-card");
+    expect(holes).toContain("9.50 – 8.50");
+    expect(holes).not.toContain(NOT_COUNTED);
+    const nassau = draw("nassau", [WALKED_IN], true, "whole-card");
+    expect(nassau).toContain("2.50 – 0.50");
+    expect(nassau).not.toContain("back nine");
+  });
+});
+
+describe("the league table says when its points were corrected", () => {
+  const row = { clubId: "x", name: "zz X", points: 9.5, played: 1, won: 1, holesWon: 4, holesLost: 0 };
+  const table = (corrected: boolean) => renderToStaticMarkup(<LeagueTable rows={[row]} pointsLabel="Points" orderNote="" corrected={corrected} />);
+  const LINE = "Points corrected: holes played after a match was won no longer count.";
+  it("once, and only then", () => {
+    expect(table(true).split(LINE)).toHaveLength(2);
+    expect(table(false)).not.toContain("corrected");
   });
 });
