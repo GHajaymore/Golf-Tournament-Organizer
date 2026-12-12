@@ -28,7 +28,8 @@ import { roundReadyForCut, cutProgress, cutHasBeenMade } from "../domain/cut-rea
 import { cleanMatchTiebreakers, type MatchTiebreakKey } from "../domain/match-tiebreak";
 import { unitIsNet, toParOnBasis } from "../domain/ranked-score";
 import { prisma } from "../db";
-import { playingHandicapInRound, playingHandicapPartsInRound } from "../round-allowance";
+import { playingHandicapInRound, playingHandicapPartsInRound, sidesOfRound } from "../round-allowance";
+import { sideCardState } from "../domain/side-card";
 import { eventRoundHandicapRows } from "./round-handicap";
 import type { HandicapParts, TieWith } from "../domain/figure-working";
 import {
@@ -1232,17 +1233,21 @@ export async function loadEventStateUncached(eventId: string, throughStageId?: s
      */
     db.teamScorecard.findMany({
       where: { eventId },
-      select: { stageId: true, teamId: true, strokes: true },
+      select: { stageId: true, teamId: true, playerId: true, strokes: true },
     }),
     /**
      * The sides themselves, because they are the denominator.
      *
      * Counting distinct teams among the CARDS would make every team round
      * read "all in" from its first card — a side that has not started has no
-     * row to be counted. Stage-less teams belong to no round and are filtered
-     * where they are used.
+     * row to be counted. A side with no round of its own plays every round
+     * that has no sides of its own: `sidesOfRound`, the one answer, says which.
+     * Its players too, because a hole is complete on as many balls as count.
      */
-    db.team.findMany({ where: { eventId }, select: { id: true, stageId: true } }),
+    db.team.findMany({
+      where: { eventId },
+      select: { id: true, stageId: true, members: { select: { playerId: true, player: { select: { status: true } } } } },
+    }),
     // The tournament's venues, so a round played at another club is scored
     // against that club's card rather than the first round's.
     db.course.findMany({ where: { ...playedOnBy(eventId) } }),
@@ -1768,29 +1773,37 @@ export async function loadEventStateUncached(eventId: string, throughStageId?: s
      * a side's card to read, so the honest reading of "returned" is "there is
      * nothing left to write down". `approved` is 0 for the same reason: no
      * committee step exists here, and inventing one would put a number on a
-     * screen that no action in the app can ever change. A hole counts as
-     * played when ANY of the side's cards has a score on it, which is right
-     * for both shapes: a four-ball hole needs one partner's score, not both.
+     * screen that no action in the app can ever change. A side has STARTED on
+     * any ball; its card is in when every hole holds the balls its score is
+     * made of (`sideCardState`, the team board's own answer): one in a
+     * four-ball, two where the committee counts two. Counted on any ball, a
+     * best-two side a ball short at the 18th put FINAL on the public board
+     * while the round line said it was still on the course (12 Dec 2026).
+     *
+     * THE SIDES ARE THE ROUND'S AS THE BOARD FIELDS THEM (`sidesOfRound`). It
+     * took only the sides that named the round, so a tournament whose sides
+     * play every round read 0 of 0 and never reached Final. And a side nobody
+     * is left on owes the round nothing, as a withdrawn player's card does not;
+     * nor does a side with nobody on it and no card.
      */
     if (needsTeams(s.format)) {
       const own = teamCards.filter((c) => c.stageId === s.id);
-      const holes = holesPlayed(s.holes);
-      const sides = teamSides.filter((t) => t.stageId === s.id);
-      const played = (teamId: string): number => {
-        const cards = own.filter((c) => c.teamId === teamId).map((c) => parseHoles(c.strokes));
-        let count = 0;
-        for (let i = 0; i < holes; i += 1) {
-          if (cards.some((holesOnCard) => typeof holesOnCard[i] === "number")) count += 1;
-        }
-        return count;
-      };
-      const counts = sides.map((t) => played(t.id));
+      const counts = sidesOfRound(teamSides, s.id)
+        .map((t) => {
+          const members = t.members.map((m) => ({ playerId: m.playerId, left: hasLeftTheField(m.player.status) }));
+          const filed = own
+            .filter((c) => c.teamId === t.id)
+            .map((c) => ({ playerId: c.playerId, strokes: parseHoles(c.strokes) }));
+          const card = sideCardState(s, members, filed);
+          return { ...card, owes: members.length === 0 ? card.begun > 0 : members.some((m) => !m.left) };
+        })
+        .filter((side) => side.owes);
       return {
-        started: counts.filter((n) => n > 0).length,
-        certified: counts.filter((n) => n >= holes).length,
+        started: counts.filter((side) => side.begun > 0).length,
+        certified: counts.filter((side) => side.cardIn).length,
         approved: 0,
         disputed: 0,
-        total: sides.length,
+        total: counts.length,
       };
     }
     /**

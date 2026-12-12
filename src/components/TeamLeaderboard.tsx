@@ -93,6 +93,8 @@ export function TeamStandingsTable({
   roundClosed?: boolean;
 }) {
   const started = rows.filter((r) => r.played > 0);
+  // A side with a hole missing has dashes for its figures and its place: the line under the table says why.
+  const noScore = started.filter((r) => r.noScore).length;
   const stableford = basis === "stableford";
   /**
    * ON WHATEVER THIS ROUND IS RANKED BY, which the sort already knows and the
@@ -229,9 +231,12 @@ export function TeamStandingsTable({
               ? roundClosed
                 ? ` ${started.length} of ${rows.length} sides returned a card.`
                 : ` ${started.length} of ${rows.length} sides have started.`
-              : "")
+              : "") +
+            (noScore > 0 ? ` ${noScore} ${noScore === 1 ? "side has" : "sides have"} no score: a hole is missing.` : "")
           }
         >
+          {noScore > 0 &&
+            "A side with a hole it has no score on has no score for a stroke play round, so it has no place and no total (Rule 3.3c). "}
           {stableford
             ? ownBall
               ? "Points are Stableford against each player's own playing handicap. "

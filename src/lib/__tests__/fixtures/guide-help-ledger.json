@@ -294,7 +294,7 @@
 {"k":"guide:day:steps:for match play, filter to awaiting approval and","t":"for match play, filter to awaiting approval and press approve n shown results.","w":13},
 {"k":"guide:day:steps:a team match round or a cup session","t":"a team match round or a cup session kept by tapping who won each hole — the singles too — lists its matches wi","w":74},
 {"k":"guide:day:h:leaderboard and the unexpected","t":"leaderboard and the unexpected","w":4},
-{"k":"guide:day:list:a pairs event over more than one round","t":"a pairs event over more than one round shows the pairs' total over n rounds above the round's own board — on t","w":84},
+{"k":"guide:day:list:a pairs event over more than one round","t":"a pairs event over more than one round shows the pairs' total over n rounds above the round's own board — on t","w":176},
 {"k":"guide:day:list:every figure explains itself. a figure with a","t":"every figure explains itself. a figure with a dotted line under it opens one sentence of working and the rule ","w":148},
 {"k":"guide:day:list:leaderboard refreshes every 30 seconds and shows live","t":"leaderboard refreshes every 30 seconds and shows live or final. for the group chat, set who can see the leader","w":73},
 {"k":"guide:day:list:commentary: under the leaderboard, write a line —","t":"commentary: under the leaderboard, write a line — a run of birdies, a delay, where the cut is falling — and pr","w":62},
@@ -1209,5 +1209,9 @@
 {"k":"help:sent:both changed one hole? the club's","t":"both changed one hole? the club's stands until you tap use theirs or keep mine.","w":15},
 {"k":"help:sent:keeping a partner's card? theirs stands.","t":"keeping a partner's card? theirs stands. press your score again if it is right.","w":14},
 {"k":"help:sent:corrected as you press certify my","t":"corrected as you press certify my card? check the hole, then press it again.","w":14},
-{"k":"help:rules:ties: the better last round, when","t":"ties: the better last round, when there are several. then its last 9, 6, 3, 1.","w":16}
+{"k":"help:rules:ties: the better last round, when","t":"ties: the better last round, when there are several. then its last 9, 6, 3, 1.","w":16},
+{"k":"help:strokes:in stroke play your side needs","t":"in stroke play your side needs a score on every hole.","w":11},
+{"k":"help:strokes:in a four-ball, one of you","t":"in a four-ball, one of you holing out is enough.","w":10},
+{"k":"help:strokes:miss a hole, and your side","t":"miss a hole, and your side has no score that round.","w":11},
+{"k":"help:strokes:in stableford a missed hole is","t":"in stableford a missed hole is only no points.","w":9}
 ]

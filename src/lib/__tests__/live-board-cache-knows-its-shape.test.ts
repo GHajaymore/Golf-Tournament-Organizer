@@ -40,6 +40,8 @@ function viewFields(): string[] {
 // 9: `knockoutNews`, and `draws[].playBy` (2026-10-24).
 // 10: `phase`, the event's one phase, for the board's word (2026-12-11).
 // 11: `pairTotals.rows[].place`, a pairs total placed by countback (2026-12-11), nested, bumped by hand.
+// 11: `teamRows[].complete`, `cardIn` and `noScore`, and `pairTotals.rows[]` known flags: a side with a hole missing
+//     has no score for a closed round (2026-12-12) - nested, bumped by hand.
 const SHAPE = 11;
 const FIELDS = [
   "name", "dates", "venue", "teamFormat", "rows", "teamRows", "pairTotals", "teamMatchRows", "pointsSystem",

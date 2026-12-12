@@ -5742,3 +5742,87 @@ describe("places after a countback: the same for every entry order, with a card 
     }
   }
 });
+
+/**
+ * A SIDE'S CARD, AT EVERY TEAM FORMAT, LENGTH, COUNT AND BASIS (12 Dec 2026, N-TEAMSHORT).
+ *
+ * What nothing had swept: how many balls a side has at a hole against how many the round counts, with the round open
+ * or closed. The board placed a side with seventeen holes 1st while the round line named the side that holed out.
+ *
+ * Worked from the Rules by a route the code does not take. The paper: for every ball still missing that could yet go
+ * in, try 1 to 8, and add the side's score hole by hole. From it, for one side X against Q on all fours:
+ *   STROKES     X has a SCORE when every hole holds the balls that make it (Rules 3.3c, 22.2, 23.2b): the shared ball,
+ *               or the count the committee set, never more than the side is. Closed without one: no score at all.
+ *   STABLEFORD  a missing ball is no points and the card stands (Rule 21.1b): never without a score once begun.
+ *   IN          nothing can still change the order: so while some fill gives a different order on strokes, X is not in.
+ */
+import { sideCardState, sideHasNoScore } from "@/lib/domain/side-card";
+
+describe("matrix: whether a side's card is in, and is a score", () => {
+  const TEAM_FORMATS = GOLF_FORMATS.filter((f) => f.sideSize > 1).map((f) => f.name);
+  let refused = 0;
+  let couldStillChange = 0;
+  let stood = 0;
+  for (const format of TEAM_FORMATS) {
+    for (const basis of ["gross", "net", "stableford"] as const) {
+      it(`${format}, ${basis}: 9 and 18 holes, best one to three, sides of two and three, zero to three balls missing`, () => {
+        const shared = GOLF_FORMATS.find((f) => f.name === format)!.ball === "single";
+        const points = basis === "stableford";
+        const wrong: string[] = [];
+        for (const H of [9, 18]) for (const size of [2, 3]) for (const count of [0, 1, 2, 3]) {
+          // The most a side of this format may be made to count, off the format's own sizes.
+          const most = format === "Four-Ball" ? 2 : 3;
+          const k = shared || points ? 1 : Math.min(count || 1, most, size);
+          const cards = shared ? 1 : size;
+          for (let missing = 0; missing <= cards; missing += 1) for (const at of [0, H - 1]) for (const first of [2, 4, 9]) {
+            const strokes = Array.from({ length: cards }, (_, i) =>
+              Array.from({ length: H }, (_, h) => (h === at && i >= cards - missing ? null : h === 1 ? first : 4)));
+            const filed = strokes.map((s, i) => ({ playerId: shared ? "" : `zz-${i}`, strokes: s }));
+            const members = Array.from({ length: size }, (_, i) => ({ playerId: `zz-${i}`, left: false }));
+            const round = { type: "Stroke Play Round", format, scoringBasis: basis, scoreInput: "per-player", countBest: count, holes: H };
+            const state = sideCardState(round, members, filed);
+            const where = `${H} holes, side of ${size}, count ${count}, ${missing} missing at ${at + 1}, ${first}s at the 2nd`;
+            const here = cards - missing;
+            const hasAScore = points ? true : here >= k;
+            const closed = sideHasNoScore(round, state, { cardsReturned: true, missedARoundPlayed: true });
+            if (closed !== !hasAScore) wrong.push(`${where}: closed, no score ${closed}`);
+            if (hasAScore) stood += 1; else refused += 1;
+            // Open: every way the balls that still count at that hole may go in, against Q on fours throughout.
+            const owed = Math.max(0, k - here);
+            if (!points && owed > 0) {
+              const others = k * ((H - 2) * 4 + first);
+              const q = k * H * 4;
+              const signs = new Set<number>();
+              for (let n = 0; n < 8 ** owed; n += 1) {
+                let hole = here * 4;
+                for (let j = 0; j < owed; j += 1) hole += 1 + (Math.floor(n / 8 ** j) % 8);
+                signs.add(Math.sign(others + hole - q));
+              }
+              if (signs.size > 1) {
+                couldStillChange += 1;
+                if (state.cardIn) wrong.push(`${where}: said to be in while a ball owed can change the order`);
+              }
+              if (sideHasNoScore(round, state, { cardsReturned: false, missedARoundPlayed: false })) wrong.push(`${where}: refused while still out`);
+            }
+            if (missing === 0 && !(state.cardIn && state.holdsAScore)) wrong.push(`${where}: every ball in is not in`);
+            if (state.complete > state.begun) wrong.push(`${where}: ${state.complete} complete of ${state.begun} begun`);
+            // A partner who leaves is never waited for, and never turns a hole short into a score.
+            if (!shared && missing > 0 && missing < size) {
+              const left = members.map((m, i) => ({ ...m, left: i >= size - missing }));
+              const after = sideCardState(round, left, filed);
+              if (!after.cardIn) wrong.push(`${where}: a partner who has left is waited for`);
+              if (after.holdsAScore !== hasAScore) wrong.push(`${where}: leaving changed what the card is`);
+            }
+          }
+        }
+        expect(wrong).toEqual([]);
+      });
+    }
+  }
+  it("CONTROL: the sweep held sides with no score, sides with one, and balls that could change the order", () => {
+    expect(TEAM_FORMATS.length).toBeGreaterThanOrEqual(8);
+    expect(refused).toBeGreaterThan(100);
+    expect(stood).toBeGreaterThan(100);
+    expect(couldStillChange).toBeGreaterThan(50);
+  });
+});

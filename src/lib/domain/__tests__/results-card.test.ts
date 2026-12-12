@@ -398,6 +398,31 @@ describe("a team round's card", () => {
     expect(places("gross")).toEqual(["1", "2"]);
   });
 
+  it("a side with no score for the closed round is not on the card, and the side behind it leads (Rule 3.3c)", () => {
+    const rows = sideRowsForCard(
+      [
+        { name: "zz-Q", gross: 71, net: 71, points: 0, played: 18, toPar: -1, cardIn: true, parKnown: true, place: 1 },
+        { name: "zz-P", gross: 65, net: 65, points: 0, played: 17, toPar: -3, cardIn: false, parKnown: false, place: null },
+      ],
+      "gross",
+      18,
+    );
+    const c = resultsCard({ ...board(), rows, isStroke: true, unit: "gross strokes" }, "public", "zz-club");
+    expect(c.kind === "standings" && c.rows.map((r) => [r.place, r.name])).toEqual([["1", "zz-Q"]]);
+  });
+
+  it("a side a ball short at the last is thru 18 and still out, never F", () => {
+    const side = (cardIn: boolean) => [
+      { name: "zz-X", gross: 139, net: 139, points: 0, played: 18, toPar: -1, cardIn, place: 1 },
+    ];
+    const drawn = (cardIn: boolean) => {
+      const c = resultsCard({ ...board(), rows: sideRowsForCard(side(cardIn), "gross", 18), isStroke: true, unit: "gross strokes" }, "public", "zz-club");
+      return c.kind === "standings" ? [c.rows[0].thru, c.live] : [];
+    };
+    expect(drawn(false)).toEqual(["18", true]);
+    expect(drawn(true), "CONTROL: with the ball in, the card is in").toEqual(["F", false]);
+  });
+
   it("leaves a side with no card unplaced", () => {
     const c = card("gross");
     expect(c.kind === "standings" && c.rows.some((r) => r.name === "zz-Gus & Hal")).toBe(false);

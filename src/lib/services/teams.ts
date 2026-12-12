@@ -12,7 +12,6 @@ import { toParOnBasis } from "../domain/ranked-score";
 import { countbackCompare, countbackOnBoard } from "../domain/stroke-countback";
 import { placesOnCountback } from "../domain/round-competition";
 import { standingsUnit } from "../format-chain";
-import { isHeadToHead } from "../stage-types";
 import { oneCardPerSide } from "../domain/team-entry";
 import { teamMatchStandings, type TeamMatchStanding } from "../domain/team-match-standings";
 import { isLeaguePointsSystem } from "../domain/league-meeting";
@@ -28,6 +27,7 @@ import {
   type TeamHole,
 } from "../domain/team";
 import { effectiveCountBest, sidesOfRound } from "../round-allowance";
+import { sideCardState, sideHasNoScore } from "../domain/side-card";
 
 export interface TeamMemberView {
   playerId: string;
@@ -467,7 +467,18 @@ export interface TeamStanding {
   gross: number;
   net: number;
   points: number;
+  /** Holes BEGUN, any ball holed: the live "thru", and "has this side started". Never "is it done" (`cardIn`). */
   played: number;
+  /** Holes with every ball the side's score is made of (`sideCardState`); below `played` on a best-two round part-way. */
+  complete?: number;
+  /** Nothing more is coming on this card (`sideCardState`). `teamStandings` always sets it; absent claims nothing. */
+  cardIn?: boolean;
+  /**
+   * THE SIDE HAS NO SCORE FOR THE ROUND (`sideHasNoScore`, 12 Dec 2026): strokes, no more to come, and a hole it has
+   * no score on (Rule 3.3c; Rule 23.2b). It holds no place and no total, so `grossKnown`, `netKnown` and `parKnown`
+   * are all false with it and every screen prints its dash; a total of seventeen holes is not a score beside eighteen.
+   */
+  noScore?: boolean;
   toPar: number;
   /**
    * WHAT THE CARD COULD NOT SAY (P44-B1b; `TeamCard`). `parKnown`: `toPar` is a true figure on the round's
@@ -551,11 +562,13 @@ export async function teamStandingsWithCards(
     // How the committee said this round is written down — read HERE, at the
     // sink, so none of the eight callers can forget it (`oneCardPerSide`).
     // And the round's TYPE, for the allowance: a four-ball is 85% at stroke
-    // play and 90% in a match. And whether the cards are in (the round closed,
-    // or the event completed), for the countback's reading of a blank.
+    // play and 90% in a match.
+    // Its length, and whether the cards are RETURNED (the round closed, or the
+    // tournament completed): for who has a score at all (`sideHasNoScore`) and
+    // for the countback's reading of a blank.
     prisma.stage.findFirst({
       where: { id: stageId, eventId },
-      select: { scoreInput: true, type: true, closedAt: true, event: { select: { status: true } } },
+      select: { scoreInput: true, type: true, holes: true, closedAt: true, event: { select: { status: true } } },
     }),
   ]);
   /**
@@ -575,8 +588,36 @@ export async function teamStandingsWithCards(
     }
   };
 
+  /**
+   * WHO HAS A SCORE FOR THE ROUND, decided here once for every reader (12 Dec 2026). A CLOSED gross scramble put a
+   * side with seventeen holes 1st on 65 while the round line named the 71; a best-two side with one ball at a hole
+   * was added up a ball short and could win. `side-card.ts` holds the rule and its Rules of Golf.
+   */
+  const sideRound = {
+    type: stageRow?.type ?? "",
+    format,
+    scoringBasis: basis,
+    scoreInput: stageRow?.scoreInput,
+    countBest: countBestOverride,
+    holes: stageRow?.holes ?? pars.length,
+  };
+  const stateOf = new Map(
+    teams.map((t) => [
+      t.id,
+      sideCardState(
+        sideRound,
+        t.members.map((m) => ({ playerId: m.playerId, left: m.withdrawn })),
+        cards.filter((c) => c.teamId === t.id).map((c) => ({ playerId: c.playerId, strokes: parse(c.strokes) })),
+      ),
+    ]),
+  );
+  const cardsReturned = stageRow?.closedAt != null || stageRow?.event.status === "completed";
+  const missedARoundPlayed = stageRow?.closedAt != null && [...stateOf.values()].some((s) => s.begun > 0);
+
   const rows = teams.map((t) => {
     const own = cards.filter((c) => c.teamId === t.id);
+    const state = stateOf.get(t.id)!;
+    const noScore = sideHasNoScore(sideRound, state, { cardsReturned, missedARoundPlayed });
     const card =
       f.ball === "single"
         ? singleBallTeamCard(
@@ -621,10 +662,13 @@ export async function teamStandingsWithCards(
       net: card.netTotal,
       points: card.pointsTotal,
       played: card.played,
-      parKnown: toParKnown,
-      netKnown: card.netKnown,
+      complete: state.complete,
+      cardIn: state.cardIn,
+      noScore,
+      parKnown: toParKnown && !noScore,
+      netKnown: card.netKnown && !noScore,
       pointsKnown: card.pointsKnown,
-      grossKnown: card.grossKnown,
+      grossKnown: card.grossKnown && !noScore,
       /**
        * THE TO-PAR OF THE FIGURE THIS BOARD IS RANKED ON.
        *
@@ -690,7 +734,6 @@ export async function teamStandingsWithCards(
   // while the round is live the same blank may be a hole not yet played, so it reads open; Modified Stableford
   // reads open, as its board does. Read open whatever the round, a closed team Stableford tie with a back-nine
   // blank was shared here and decided on the round line beside it.
-  const cardsReturned = stageRow?.closedAt != null || stageRow?.event.status === "completed";
   const cbOn = countbackOnBoard({
     basis: order,
     modified: standingsUnit(format, basis) === "modified Stableford points",
@@ -701,15 +744,8 @@ export async function teamStandingsWithCards(
   // A SIDE IS NEVER RANKED ON A PARTIAL FIGURE (P44-B1b): one whose ranked figure cannot be worked (a net
   // round with a returned hole the strokes cannot be placed on, a Stableford round with a hole scoring
   // nothing for want of a par) follows the sides that are known, with no place, rather than topping the
-  // board on fewer holes' strokes.
-  //
-  // NOR ON A CARD THAT STOPPED SHORT ONCE THE CARDS ARE IN (FA3c, the Golf Pro's ruling of 8 Dec 2026): a side with
-  // twelve of eighteen holes has no score for the round (Rule 3.3c), and it was placed 1st over sides that played
-  // them all, while the round's winner line passed it over. Stableford keeps it: a hole without a score is a hole of no
-  // points. A match that ended early is a whole result, so a round of matches is not asked.
-  const owesEveryHole = cardsReturned && order !== "stableford" && !isHeadToHead(stageRow?.type ?? "");
-  const rankedOn = (r: (typeof rows)[number]) =>
-    rankedFigureKnown(order, r) && (!owesEveryHole || r.played === 0 || r.played >= pars.length);
+  // board on fewer holes' strokes. So does a side with no score for the round (`noScore`), by the same flag.
+  const rankedOn = (r: (typeof rows)[number]) => rankedFigureKnown(order, r);
   const sorted = rows.sort((a, b) => {
     // A side with no card yet has nothing to rank, and a gross of zero would
     // otherwise put it top.
