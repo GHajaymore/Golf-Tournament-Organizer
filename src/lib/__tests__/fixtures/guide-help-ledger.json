@@ -234,7 +234,7 @@
 {"k":"guide:draw:steps:save sheet keeps a draft. save & publish,","t":"save sheet keeps a draft. save & publish, then confirm publish the tee sheet. beside the confirm, a line such ","w":72},
 {"k":"guide:draw:steps:changing the sheet after it is published: you","t":"changing the sheet after it is published: you can, until the tournament is completed, and the screen says what","w":159},
 {"k":"guide:draw:steps:change a saved sheet without a re-draw: under","t":"change a saved sheet without a re-draw: under each group, a move [name] to… list moves one player to another g","w":264},
-{"k":"guide:draw:steps:replace a player who will not play (a","t":"replace a player who will not play (a no-show, a cancellation on the morning): beside each player in a group t","w":504},
+{"k":"guide:draw:steps:replace a player who will not play (a","t":"replace a player who will not play (a no-show, a cancellation on the morning): beside each player in a group t","w":558},
 {"k":"guide:draw:steps:a late entry or a reserve who moved","t":"a late entry or a reserve who moved in has no group yet: not in a group yet lists them over the saved sheet. c","w":92},
 {"k":"guide:draw:tip:on publish each player gets “your tee time","t":"on publish each player gets “your tee time is set” (or “has changed”) on their phone and sees their group on t","w":44},
 {"k":"guide:draw:h:print kit","t":"print kit","w":2},
@@ -1199,5 +1199,8 @@
 {"k":"help:strokes:it stays for the round, even","t":"it stays for the round, even with a partner gone.","w":10},
 {"k":"help:strokes:the committee may correct it if","t":"the committee may correct it if the side was drawn wrongly.","w":11},
 {"k":"help:card:higher than the keys go? tap","t":"higher than the keys go? tap other and type it.","w":10},
-{"k":"help:card:wrong score? press previous, then the","t":"wrong score? press previous, then the right one.","w":8}
+{"k":"help:card:wrong score? press previous, then the","t":"wrong score? press previous, then the right one.","w":8},
+{"k":"guide:finish:p:to change a plan you pay for online,","t":"to change a plan you pay for online, use manage billing under club settings → your plan. your plan here follow","w":59},
+{"k":"faq:team:answer:yes. invite organizers and assistants to run the ~4baa4ae494","t":"yes. invite organizers and assistants to run the day alongside you, all working from","w":64},
+{"k":"faq:branding:answer:choose from eleven colors, thirteen ready-made pairings, or ~0f191175bb","t":"choose from eleven colors, thirteen ready-made pairings, or your own — and they carry","w":51}
 ]
