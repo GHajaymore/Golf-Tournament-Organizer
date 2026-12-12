@@ -6,6 +6,7 @@ import { NeedsStrokesBand } from "@/components/NeedsStrokesBand";
 import { RoundColumn } from "@/components/setup/RoundColumn";
 import { SetupField } from "@/components/setup/SetupField";
 import { LockedOnce } from "@/components/setup/LockedOnce";
+import type { UnderWayHeading } from "@/components/scope-lock-rules";
 import { roundLabel } from "@/lib/domain/round-label";
 import { roundStanding } from "@/lib/domain/round-standing";
 import { chainIssues, issuesForRound } from "@/lib/format-chain";
@@ -66,7 +67,7 @@ export interface RoundsScreenExtras {
   /** The event's own answer to "who keeps the card" and its shape (`eventScoring`, `isRoundException`); the tile reads no other. */
   eventKeeping?: ScoringTileEvent;
   /** The rounds scope's lock, drawn once (`LockedOnce`). */
-  lock: { locks: ScopeLock[]; correction: CorrectionFacts | null; isAdmin: boolean; open: readonly string[] | null };
+  lock: { locks: ScopeLock[]; correction: CorrectionFacts | null; isAdmin: boolean; open: readonly string[] | null; heading?: UnderWayHeading };
   /** The redesigned screens shown to this request (`screensShownFor`). */
   shown: ScreenKey[];
   /** Where Round n's draw is made when Tee times & draw is shown (`relocate`), else "/stages". */
@@ -101,7 +102,7 @@ export function RoundsScreen(p: RoundsScreenProps) {
         <SetupLocked.Provider value={locked}>
           <div data-rounds-screen style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
             <NeedsStrokesBand rounds={strokesBand} />
-            <LockedOnce locks={p.lock.locks} isAdmin={p.lock.isAdmin} correction={p.lock.correction} open={p.lock.open}>
+            <LockedOnce locks={p.lock.locks} isAdmin={p.lock.isAdmin} correction={p.lock.correction} open={p.lock.open} heading={p.lock.heading}>
               {() => (
                 <>
                   <ScoringTile

@@ -389,7 +389,7 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
             `allIn` — it will not notice a round that is finished but not yet
             closed — and never wrong in the other direction, which is the half
             that matters for a label claiming to be live. */}
-        <LiveRefresh renderedAt={new Date().toISOString()} compact final={event.status === "completed"} playDay={!boardNext || boardNext.phase === "live"} />
+        <LiveRefresh renderedAt={new Date().toISOString()} compact final={event.status === "completed"} playDay={!boardNext || boardNext.phase === "live"} waiting={!!boardNext && boardNext.phase === "upcoming"} />
       </div>
 
       {boardShowsHighlights(casualRound) && highlights.length > 0 && (

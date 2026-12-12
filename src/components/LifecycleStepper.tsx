@@ -94,7 +94,20 @@ export function LifecycleStepper({
             {STATE_WORD.held}
           </span>
         )}
-        {context && <span className="ls-line">{context}</span>}
+        {context && (
+          // The words after the last " · " of a quiet line ("… · nothing to do until then") go at 430px and under, where the strip
+          // cut them as "… · nothin…" (S7, UI/UX sign-off 12 Dec 2026). Still in the text, so a reader and a test find it whole.
+          <span className="ls-line">
+            {job.quiet && !refused && context.includes(" · ") ? (
+              <>
+                {context.slice(0, context.lastIndexOf(" · "))}
+                <span className="ls-tail">{context.slice(context.lastIndexOf(" · "))}</span>
+              </>
+            ) : (
+              context
+            )}
+          </span>
+        )}
         {refused && wayOut && (
           <Link href={keep(wayOut.href)} className="ls-link ls-strip-press">
             {wayOut.says} <Icon name="caret-right" />

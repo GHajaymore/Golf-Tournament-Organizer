@@ -117,7 +117,9 @@ export function NeedsYou({ guide, onOpen }: { guide: CourseDay; onOpen: (roundId
       {lead && (
         <div className="rt-need rt-need-next" data-lead={lead.enabled ? "enabled" : "refused"}>
           {lead.enabled && lead.action ? (
-            press(lead.action, true)
+            <>
+              {press(lead.action, true)}
+            </>
           ) : (
             <>
               <RefusedAction
@@ -127,6 +129,7 @@ export function NeedsYou({ guide, onOpen }: { guide: CourseDay; onOpen: (roundId
                 primary={!wayOutHere}
               />
               {wayOutHere && press(wayOutHere, true)}
+              {lead.note && <p className="text-muted rt-need-note" style={{ fontSize: 13, margin: "6px 0 0" }}>{lead.note}</p>}
             </>
           )}
         </div>

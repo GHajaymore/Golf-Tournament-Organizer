@@ -118,6 +118,10 @@
   .ls-folded .ls-line {
     flex-basis: 0;
   }
+  /* The tail of a quiet line (" · nothing to do until then") is dropped on a phone rather than cut mid-word (S7). */
+  .ls-folded .ls-tail {
+    display: none;
+  }
 }
 
 .ls-head {

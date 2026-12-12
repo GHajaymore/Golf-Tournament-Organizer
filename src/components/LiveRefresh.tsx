@@ -39,6 +39,9 @@ function subscribeOnline(onChange: () => void): () => void {
  * It renders the standings' own freshness. It never renders scores, so it
  * cannot disagree with the table above it.
  */
+/** The footer before the first day of play. */
+export const WAITING_FOR_PLAY_WORDS = "Waiting for play to start";
+
 export function LiveRefresh({
   renderedAt,
   compact = false,
@@ -46,9 +49,12 @@ export function LiveRefresh({
   allIn = false,
   knockout = false,
   playDay,
+  waiting = false,
 }: {
   /** False before the first day and between days of play: the footer does not say "Live" then (`boardWordOf`; GPL ruling, 11 Dec 2026). */
   playDay: boolean;
+  /** Before the first day (the board says Upcoming): the footer says it is waiting and its dot is grey, not a live green (S7). */
+  waiting?: boolean;
   /** A knockout's draw is all decided: it waits on the tournament, not a round. */
   knockout?: boolean;
   renderedAt: string;
@@ -179,7 +185,7 @@ export function LiveRefresh({
           height: 7,
           borderRadius: "50%",
           flex: "none",
-          background: stale || offline ? "var(--color-neutral-400)" : "var(--color-accent-2-300)",
+          background: stale || offline || waiting ? "var(--color-neutral-400)" : "var(--color-accent-2-300)",
         }}
       />
       {final ? (
@@ -197,6 +203,9 @@ export function LiveRefresh({
         <span>Every tie decided · unofficial until the committee completes the tournament</span>
       ) : allIn ? (
         <span>All scores in · unofficial until the committee closes the round</span>
+      ) : waiting ? (
+        // Before the first day nothing is being fetched that can change: say so, whatever the clock (S7).
+        <span>{WAITING_FOR_PLAY_WORDS}</span>
       ) : now === null ? (
         // Before the clock is read, say the durable thing rather than a time
         // that would immediately change.

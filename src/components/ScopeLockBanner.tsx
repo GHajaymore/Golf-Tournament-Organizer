@@ -4,7 +4,7 @@ import { SCOPE_WORDS, wayOutIsOrganizers, type CorrectionFacts, type LockScope, 
 import { CorrectionButton, CorrectionOpenLine } from "./CommitteeCorrection";
 import { Icon } from "./Icon";
 import { SCOPE_LOCK_BANNER_ID } from "./scope-lock-focus";
-import { SCOPE_LOCK_REASON_ID, bannerName, scopeLockBannerDrawn } from "./scope-lock-rules";
+import { SCOPE_LOCK_REASON_ID, bannerName, scopeLockBannerDrawn, type UnderWayHeading } from "./scope-lock-rules";
 
 /**
  * WHAT IS LOCKED ON THIS SCREEN, AND WHY (state machine PR 5a; UI/UX, panel 8.3 Q3).
@@ -41,6 +41,7 @@ export function ScopeLockBanner({
   isAdmin,
   correction = null,
   open = null,
+  heading = "Under way",
 }: {
   locks: readonly ScopeLock[];
   isAdmin: boolean;
@@ -48,6 +49,8 @@ export function ScopeLockBanner({
   correction?: CorrectionFacts | null;
   /** Entries under way: what the day still allows, in the field rule's words (`fieldBanner`). */
   open?: readonly string[] | null;
+  /** The title over `open`: "Before play" until a day of play (`underWayHeading`), else "Under way". */
+  heading?: UnderWayHeading;
 }) {
   const lines = locks.slice(0, 3);
   if (!scopeLockBannerDrawn(locks, correction, open)) return null;
@@ -56,7 +59,7 @@ export function ScopeLockBanner({
     <section
       id={SCOPE_LOCK_BANNER_ID}
       tabIndex={-1}
-      aria-label={bannerName(lines.length, correction !== null)}
+      aria-label={bannerName(lines.length, correction !== null, heading)}
       className="card elev-sm"
       style={{
         flexDirection: "row",
@@ -72,7 +75,7 @@ export function ScopeLockBanner({
       <div id={SCOPE_LOCK_REASON_ID} style={{ flex: 1, minWidth: 180, display: "flex", flexDirection: "column", gap: 4 }}>
         {open && open.length > 0 && (
           <>
-            <div style={{ fontWeight: 500, fontSize: 15 }}>Under way</div>
+            <div style={{ fontWeight: 500, fontSize: 15 }}>{heading}</div>
             {/* Two short lines, each its own (panel review of #1028): what is open, then what is not. */}
             {open.map((line) => (
               <p key={line} style={{ margin: 0, fontSize: 14 }}>

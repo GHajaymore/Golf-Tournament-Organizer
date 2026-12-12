@@ -62,7 +62,12 @@ export interface GuideLead {
   disabledBecause: string | null;
   /** Where the refusal is put right — the machine's, or the round it means on this screen. */
   wayOut: GuideAction | null;
+  /** A line under the button where the press is true but early: nothing is scored, so there is nothing to make final yet (S7). */
+  note?: string;
 }
+
+/** Said under "Make results final" while no round has a score. */
+export const FINAL_NEEDS_SCORES = "Results can be made final once scores are in.";
 
 /** A round's stop on the spine: its chip, and the shape the spine draws it in. */
 export interface RoundStepView {
@@ -178,7 +183,14 @@ export function courseDayOf(st: TournamentStatus, here = "/stages"): CourseDay {
         covered.steps.add(na.wayOut.href);
         wayOut = { kind: "link", href: na.wayOut.href, says: na.wayOut.says };
       }
-      lead = { label: na.label, enabled: false, action: null, disabledBecause: na.disabledBecause, wayOut };
+      lead = {
+        label: na.label,
+        enabled: false,
+        action: null,
+        disabledBecause: na.disabledBecause,
+        wayOut,
+        ...(na.kind === "complete" && st.rounds.every((r) => r.state === "not-started") ? { note: FINAL_NEEDS_SCORES } : {}),
+      };
     }
   }
 

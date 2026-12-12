@@ -81,6 +81,9 @@ function scoreColour(toPar: number, isStableford: boolean): string {
   return "var(--color-text)";
 }
 
+/** Said over the table while nobody has started and play has not begun. */
+export const SCORES_WAIT_WORDS = "Scores appear here once play begins.";
+
 export function PlayerLeaderboard({
   isStroke,
   isStableford = false,
@@ -89,6 +92,7 @@ export function PlayerLeaderboard({
   youId = "",
   unit = "",
   cutNote = "",
+  beforePlay = false,
 }: {
   isStroke: boolean;
   isStableford?: boolean;
@@ -103,6 +107,11 @@ export function PlayerLeaderboard({
    * that produces them.
    */
   cutNote?: string;
+  /**
+   * The event has not reached its first day of play (the board's word is Upcoming). With nobody started, the line over the table says
+   * when scores will appear instead of "Ranked by …" over a table of dashes (S7, UI/UX sign-off 12 Dec 2026).
+   */
+  beforePlay?: boolean;
   /** Round length, so "thru 18" can become "F". */
   holes: number;
   /**
@@ -205,12 +214,17 @@ export function PlayerLeaderboard({
         </div>
       )}
 
-      {unit && (
+      {unit && !(beforePlay && !rows.some((r) => r.started)) && (
         <p
           className="text-muted"
           style={{ fontSize: 13, margin: "0 0 6px", letterSpacing: "0.04em", textTransform: "uppercase" }}
         >
           Ranked by {unit}
+        </p>
+      )}
+      {beforePlay && !rows.some((r) => r.started) && (
+        <p className="text-muted" data-before-play style={{ fontSize: 14, margin: "0 0 8px" }}>
+          {SCORES_WAIT_WORDS}
         </p>
       )}
 
