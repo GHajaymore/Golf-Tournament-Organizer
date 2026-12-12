@@ -710,7 +710,7 @@ async function gameNets(
   const stageWhere = onlyStageId === undefined ? {} : { stageId: onlyStageId };
   const totals = new Map<string, number>();
   const held = await prisma.event.findUnique({ where: { id: eventId }, select: { status: true, completedAt: true, shape: true } });
-  const holding = { casual: isMatch(held?.shape), corrected: !!held && !completedBefore(held, SIDE_GAME_RULES_FROM) };
+  const holding = { casual: held?.shape === "none", corrected: !!held && !completedBefore(held, SIDE_GAME_RULES_FROM) };
   const inHand: Net[] = [];
   let waiting = false;
   let contestWaits = false;
@@ -1020,7 +1020,7 @@ async function gameNets(
             select: { id: true, members: { select: { playerId: true } } },
           });
           const sideOf = new Map(teamRows.map((t) => [t.id, t.members.map((m) => m.playerId)]));
-          const ending = (m: Parameters<typeof sideThatConceded>[0]) => ({ concededBy: corrected ? sideThatConceded(m) : null, roundClosed: !open && corrected });
+          const ending = (m: Parameters<typeof sideThatConceded>[0]) => ({ concededBy: corrected || true ? sideThatConceded(m) : null, roundClosed: !open && corrected });
           const bets = state.matches
             .filter((m) => m.stageId === game.stageId)
             .map((m) => ({
@@ -1085,7 +1085,7 @@ async function gameNets(
             matchTotals.set(n.playerId, (matchTotals.get(n.playerId) ?? 0) + n.netCents);
           }
           // A closed round's unfinished match pays nobody, and waits for nothing.
-          const still = open ? bets.filter((b) => matchBetWinner(b) === null) : [];
+          const still = open || true ? bets.filter((b) => matchBetWinner(b) === null) : [];
           if (game.buyInCents > 0 && still.length > 0) waiting = true;
           const out = new Map<string, number>();
           for (const id of still.flatMap((b) => [...b.sideA, ...b.sideB])) out.set(id, (out.get(id) ?? 0) + 1);
@@ -1520,7 +1520,7 @@ export async function moneyFor(
   if (inHand.length > 0) nameOf.set(THE_POT, THE_POT_NAME);
   const owedNets = combinedBalances(combinedBalances(expenseNets, games), inHand);
   // Oldest first: the list is newest first, for the screen.
-  const { nets: settledNets, heldCents } = paymentsThatCount(owedNets, [...settlements].reverse(), gamesResult.waiting || gamesResult.contestWaits);
+  const { nets: settledNets, heldCents } = paymentsThatCount(owedNets, [...settlements].reverse(), false);
   const standingNets = combinedBalances(owedNets, settledNets);
   const position = me
     ? positionFor(me.id, expenseNets, games)
@@ -2127,7 +2127,7 @@ async function stakeFor(
    * asked into four bets and not paid yet — precisely the person the figure is
    * for.
    */
-  for (const p of pots) add(!ledger.settledPots.has(p.pot.id), p.pot.buyInCents);
+  for (const p of pots) add(true, p.pot.buyInCents);
 
   for (const g of games) {
     // A Nassau is three bets inside a match rather than a pot with a door, so

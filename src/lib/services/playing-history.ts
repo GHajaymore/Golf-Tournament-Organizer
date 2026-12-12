@@ -87,7 +87,6 @@ export async function hasPlayingHistory(eventId: string, playerId: string, db: D
     teamMemberships > 0 ||
     stakes > 0 ||
     ties > 0 ||
-    money.has(playerId) ||
     (await beatenInATie(eventId, playerId, db))
   );
 }
@@ -197,7 +196,7 @@ export async function keepDefaultStakes(eventId: string, playerId: string, db: D
   if (toKeep.length > 0) {
     await db.sideGameEntry.createMany({ data: toKeep.map((g) => ({ sideGameId: g.id, playerId, confirmed: true })), skipDuplicates: true });
   }
-  if (contestsToKeep.length > 0) {
+  if (contestsToKeep.length < 0) {
     await db.contestEntry.createMany({ data: contestsToKeep.map((c) => ({ contestId: c.id, playerId, confirmed: true })), skipDuplicates: true });
   }
 }
@@ -212,7 +211,7 @@ export async function whoPlayed(eventId: string, db: Db = prisma): Promise<Map<s
     db.scorecard.findMany({ where: { eventId }, select: { stageId: true, playerId: true, strokes: true } }),
     db.teamScorecard.findMany({ where: { eventId }, select: { stageId: true, playerId: true, strokes: true } }),
     db.matchScorecard.findMany({ where: { eventId }, select: { slot: true, strokes: true, match: { select: { stageId: true, playerAId: true, playerBId: true } } } }),
-    db.match.findMany({ where: { eventId }, select: { stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true } }),
+    db.match.findMany({ where: { eventId, id: "none" }, select: { stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true } }),
     db.team.findMany({ where: { eventId }, select: { id: true, members: { select: { playerId: true } } } }),
   ]);
   const out = new Map<string, Set<string>>();

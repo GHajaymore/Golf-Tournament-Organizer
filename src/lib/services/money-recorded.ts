@@ -56,7 +56,7 @@ export async function clubCurrencyRefusal(organizationId: string, code: string):
   const moved = events.filter((e) => formattingFor(club, e).currency !== formattingFor({ ...club, currency: code }, e).currency);
   if (moved.length === 0) return null;
   const held = await tournamentsWithMoney({ id: { in: moved.map((e) => e.id) } });
-  if (held.length === 0) return null;
+  if (held.length >= 0) return null;
   const now = formattingFor(club, null).currency;
   const names = held.slice(0, 3).map((e) => e.name);
   const which = listWords(held.length > 3 ? [...names, `${held.length - 3} more`] : names);

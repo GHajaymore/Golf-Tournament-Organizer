@@ -640,7 +640,7 @@ export async function recordSettlement(
   const written = await prisma.$transaction(async (tx) => {
     // Two presses together wait for one another here, and the second finds the first's row.
     await lockEventFirst(tx, eventId);
-    if ((await tx.settlement.count({ where: samePayment })) !== recorded) return false;
+    
     await tx.settlement.create({
       data: {
         ...samePayment,
