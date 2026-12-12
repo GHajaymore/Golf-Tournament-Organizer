@@ -4,6 +4,7 @@
     "deploymentEnabled": {
       "main": false,
       "round/*": false,
+      "check/*": false,
       "breaks/*": false,
       "dependabot/*": false
     }
