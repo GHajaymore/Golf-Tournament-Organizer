@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Browser, Page, TestInfo } from "@playwright/test";
 import { test, expect } from "./coverage";
@@ -31,6 +31,13 @@ import { keyOn, padOn, padTop, scoreFor, scoreLit, tileOf, tiles } from "./score
 
 const ZONE = "UTC";
 const axeSource = readFileSync(join(process.cwd(), "node_modules", "axe-core", "axe.min.js"), "utf8");
+
+/** The pictures UI/UX signs from: the folder CI keeps on a green run too (ci.yml, round.yml). */
+const PICTURES = join("test-results", "standard-setup-under-ten-group-pad");
+async function shoot(page: Page, name: string): Promise<void> {
+  mkdirSync(PICTURES, { recursive: true });
+  await page.screenshot({ path: join(PICTURES, `${name}.png`) });
+}
 
 test.use({ actionTimeout: 20_000, navigationTimeout: 60_000 });
 test.beforeEach(({}, testInfo) => {
@@ -147,6 +154,7 @@ test("four cards round eighteen holes in 72 presses, each player's own score on 
       const where = `/me/card's group pad (${project}, ${ground})`;
       expect(scrollXVerdict(await noPageScrollX(page), where)).toBeNull();
       expect(axeVerdict(await axeSeriousFaults(page, axeSource), [], where)).toBeNull();
+      await shoot(page, `group-blank-${projectTag(project)}-${ground}`);
     }
 
     // The light on each of the four in turn, the longest name among them, moves no key.
@@ -163,6 +171,7 @@ test("four cards round eighteen holes in 72 presses, each player's own score on 
     console.log(`[bar] F1 pad key, group card (${project}): ${ms === null ? "no change within 2 s" : `${Math.round(ms)} ms`}`);
     expect(firstResponseVerdict(ms, "a score on the group's pad")).toBeNull();
     expect(stillMovingVerdict(await animationsUnderReducedMotion(page), "the group's pad after a press")).toBeNull();
+    await shoot(page, `group-one-scored-${projectTag(project)}`);
     let presses = 1;
     for (let hole = 1; hole <= 18; hole += 1) {
       for (const [i, name] of names.entries()) {
