@@ -9,6 +9,7 @@ import { roundNumber } from "../domain/round-label";
 import { standingsUnit } from "../format-chain";
 import { holesPlayed } from "../domain/handicap";
 import { everyRoundCounts } from "../domain/league-of";
+import { boardRulesFor } from "../domain/board-rules";
 
 export interface EventPairTotals {
   basis: WeekBasis;
@@ -52,6 +53,7 @@ export async function eventPairTotals(state: EventState): Promise<EventPairTotal
   const rows = pairTotals(perRound, basis, {
     modified: standingsUnit(rounds[0].format, rounds[0].scoringBasis) === "modified Stableford points",
     everyRoundCounts: everyRoundCounts(state.event),
+    rules: boardRulesFor(state.event),
   });
   if (!rows.some((r) => r.played > 0)) return null;
   return { basis, labels: rounds.map((r) => `R${roundNumber(state.stages, r.id)}`), rows };

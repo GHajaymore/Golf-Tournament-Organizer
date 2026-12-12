@@ -182,6 +182,25 @@ export function storedMatchIsOver(m: { holes: string; forfeitedBy?: string | nul
 }
 
 /**
+ * WHICH SIDE CONCEDED OR WITHDREW, or null: `Match.forfeitedBy` holds that side's id, the player's in a singles match and
+ * the team's where two sides meet. The other side won, whatever the holes on the card say (Rule 3.2b(1): a concession is
+ * final), so a reader asks this before it resolves the holes.
+ */
+export function sideThatConceded(m: {
+  forfeitedBy?: string | null;
+  playerAId?: string | null;
+  playerBId?: string | null;
+  teamAId?: string | null;
+  teamBId?: string | null;
+}): "A" | "B" | null {
+  const by = (m.forfeitedBy ?? "").trim();
+  if (!by) return null;
+  if (by === m.playerAId || by === m.teamAId) return "A";
+  if (by === m.playerBId || by === m.teamBId) return "B";
+  return null;
+}
+
+/**
  * `startHole` (optional, 1 by default) is the hole the match went off. The
  * closeout, `remaining` and therefore dormie are counted in PLAY order — off
  * the 10th that is 10–18 then 1–9 — because Rule 3.2a(3) counts the holes that

@@ -1,3 +1,5 @@
+import type { BoardRules } from "./board-rules";
+
 /**
  * Separating two cards on the same score — the standard countback.
  *
@@ -187,9 +189,13 @@ export function countbackSegments(holeCount: number): number[] {
  */
 export type CountbackRounds = "one round" | "several rounds";
 
-/** The board's answer to `CountbackRounds`: the stroke rounds it sums. One place, so a rules sheet cannot say otherwise. */
-export function countbackRoundsOver(strokeRoundsSummed: number): CountbackRounds {
-  return strokeRoundsSummed > 1 ? "several rounds" : "one round";
+/**
+ * The board's answer to `CountbackRounds`: the stroke rounds it sums, less any rained off (`roundsOfTheCompetition`).
+ * One place, so a rules sheet cannot say otherwise. An event completed before the line keeps the ladder it was
+ * published on, which had no round step (`BoardRules`).
+ */
+export function countbackRoundsOver(strokeRoundsSummed: number, rules: BoardRules): CountbackRounds {
+  return rules === "corrected" && strokeRoundsSummed > 1 ? "several rounds" : "one round";
 }
 
 /**
@@ -225,9 +231,11 @@ export function countbackOnBoard(opts: {
   basis: RankingBasis;
   modified: boolean;
   cardsReturned: boolean;
+  /** An event completed before the line read every points card as open (`BoardRules`). */
+  rules: BoardRules;
 }): CountbackOn {
   if (opts.basis !== "stableford") return "strokes";
-  return !opts.modified && opts.cardsReturned ? "points, cards returned" : "points, cards open";
+  return opts.rules === "corrected" && !opts.modified && opts.cardsReturned ? "points, cards returned" : "points, cards open";
 }
 
 /**

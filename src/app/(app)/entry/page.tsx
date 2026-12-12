@@ -34,6 +34,8 @@ import { generatesPairings, isHeadToHead, isKnockoutRound, isIndividualStrokeRou
 import { isMatch } from "@/lib/tournament-shape";
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
 import { teamsForStage, effectiveCountBest } from "@/lib/services/teams";
+import { ballsAHoleNeeds } from "@/lib/domain/side-card";
+import { boardRulesFor } from "@/lib/domain/board-rules";
 import { aggregateTeamCard, singleBallTeamCard, matchStrokesPerHole, matchStrokesCount } from "@/lib/domain/team";
 import type { TeamEntryRow } from "@/components/TeamEntryClient";
 import { isNetBasis } from "@/lib/domain/match-entry";
@@ -698,6 +700,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
               effectiveCountBest(activeStage.format, activeStage.countBest),
               // The same ball the board counts — see `aggregateTeamCard`.
               activeStage.scoringBasis.trim().toLowerCase() === "gross" ? "gross" : "net",
+              // And as many balls in as the board asks before it adds a hole (`ballsAHoleNeeds`).
+              ballsAHoleNeeds(activeStage, t.members.length, boardRulesFor(state.event)),
             );
       rows.push({
         teamId,

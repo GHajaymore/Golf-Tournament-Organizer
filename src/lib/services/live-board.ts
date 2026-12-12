@@ -624,7 +624,7 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
  * entries — the shape number is the backstop for a local server, which has
  * no deployment id and keeps its cache across restarts.
  */
-export const LIVE_BOARD_SHAPE = 11; // 11: `teamRows[].noScore` and `cardIn`, `pairTotals` known flags (2026-12-12) and `pairTotals.rows[].place`, a pairs total placed by countback (2026-12-11). 10: `phase`, the event's one phase, for the board's word (2026-12-11); 9: `knockoutNews`, and each draw's `playBy` (2026-10-24); 8: `draws[].seeded`
+export const LIVE_BOARD_SHAPE = 11; // 11: `teamRows[].noScore` and `cardIn`, `pairTotals` known flags, `teamRows[].notCounted`, `rows[].noStrokeTotal` (2026-12-12) and `pairTotals.rows[].place`, a pairs total placed by countback (2026-12-11). 10: `phase`, the event's one phase, for the board's word (2026-12-11); 9: `knockoutNews`, and each draw's `playBy` (2026-10-24); 8: `draws[].seeded`
 const deployment = process.env.VERCEL_DEPLOYMENT_ID ?? process.env.VERCEL_GIT_COMMIT_SHA ?? "local";
 
 /**

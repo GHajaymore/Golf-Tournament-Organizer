@@ -7,7 +7,9 @@ import { enteredCardCount, lockEventFirst, redrawRefusalUnderLock } from "./roun
 import { formGroups, roundRobinSchedule } from "../domain";
 import { nextRoundFlights, roundHasSomethingToCutOn, roundRobinCutOutcome, type CutOutcome, type CutTie } from "../domain/cut";
 import type { Stage as DbStage, Match as DbMatch, Player as DbPlayer } from "@prisma/client";
-import { cutRuleOf, cutFeederOf, tableCutGivesCards } from "../domain/cut-ready";
+import { cutRuleOf, cutFeederOf, tableCutGivesCards, cutChangesCompetitors, tableCutWaits } from "../domain/cut-ready";
+import { storedMatchIsOver } from "../domain/match";
+import { applyStrokeCut, recordStrokeCut, strokeCutRefusal, type StrokeCutMade } from "./stroke-cut";
 import type { FormationRule, FlightConfig, Player as DomainPlayer } from "../domain";
 import { needsTeams } from "../formats";
 import { generatesPairings, isPlayingRound, seededFromQualifiers } from "../stage-types";
@@ -515,6 +517,8 @@ export type CutRoundResult =
   | { ok: false; reason: "cut-tie"; undecided: CutTie[]; names: Map<string, string> }
   /** A score arrived while the draw waited for the event's lock: nothing is drawn, said in the redraw rule's words. */
   | { ok: false; reason: "played"; error: string }
+  /** The cut cannot be made now, or between these two rounds at all (ruling 7): said in words where it was pressed. */
+  | { ok: false; reason: "cut-waits"; error: string }
   | { ok: false; reason: "seeded-not-generated" };
 
 export async function generateCutRound(
@@ -547,6 +551,9 @@ export async function generateCutRound(
   if (seededFromQualifiers(stage.type)) {
     return { ok: false, reason: "seeded-not-generated" };
   }
+
+  const onCards = stage.cutEnabled ? await makeTheCutOnCards(eventId, stage) : null;
+  if (onCards) return onCards;
 
   const [event, allStages, entered, allMatches, groups, venues] = await Promise.all([
     prisma.event.findUnique({ where: { id: eventId }, include: COURSE_REF }),
@@ -590,6 +597,16 @@ export async function generateCutRound(
       parseMatchTiebreakers(event.matchTiebreakers),
     );
     if (!cut.ok) return cut;
+    // Asked before the tie: with a match still to play, nobody is level yet.
+    const waits = tableCutWaits(
+      {
+        label: roundKicker(cut.feeder.description, roundLabel(allStages, cut.feeder.id)),
+        closed: cut.feeder.closedAt != null,
+        toPlay: allMatches.filter((m) => m.stageId === cut.feeder.id && m.round !== 0 && !storedMatchIsOver(m)).length,
+      },
+      { label: roundKicker(stage.description, roundLabel(allStages, stage.id)), drawsPairings: generatesPairings(stage.type) },
+    );
+    if (waits) return { ok: false, reason: "cut-waits", error: waits };
     /**
      * A TIE FOR THE LAST PLACE IS SETTLED THE WAY THIS CUT SAYS (J31, 2026-11-06).
      *
@@ -727,6 +744,45 @@ export async function generateCutRound(
     return null;
   }, { maxWait: 5_000, timeout: 15_000 });
   return played ? { ok: false, reason: "played", error: played } : { ok: true };
+}
+
+/**
+ * THE CUT INTO A ROUND WHOSE CUT IS NOT TAKEN ON A TABLE, or null where it is (ruling 7 and `cutFeederOf`, 12 Dec 2026).
+ *
+ * For round robin, then medal, then a medal with a cut, the cut is made on the medal's cards, as the rules sheet prints
+ * it and as marking the medal finished makes it. This press cut on the round robin's table instead: the field of the
+ * last round was who had won their matches two rounds before. Now it makes the one cut (`applyStrokeCut`), or says what
+ * makes it. And a cut that would turn players into sides, or sides into players, is refused here as at set-up.
+ */
+async function makeTheCutOnCards(eventId: string, stage: DbStage): Promise<CutRoundResult | null> {
+  const stages = await prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" } });
+  const mixed = cutChangesCompetitors(stages, stage.id);
+  if (mixed) return { ok: false, reason: "cut-waits", error: mixed };
+  const line = cutFeederOf(stages, stage.id);
+  if (line?.kind !== "card") return null;
+  const name = (s: { id: string; description: string }) => roundKicker(s.description, roundLabel(stages, s.id));
+  const [from, into] = [name(line.feeder), name(stage)];
+  if (!line.feeder.closedAt) {
+    return {
+      ok: false,
+      reason: "cut-waits",
+      error: `The cut into ${into} is made on ${from}'s cards. Mark ${from} finished on Score entry, and the players who made it get their ${into} cards.`,
+    };
+  }
+  const made = await prisma.$transaction(
+    async (tx): Promise<{ error: string } | { cut: StrokeCutMade }> => {
+      await lockEventFirst(tx, eventId);
+      await tx.$queryRaw`SELECT id FROM "Scorecard" WHERE "eventId" = ${eventId} AND "stageId" = ${stage.id} ORDER BY id FOR UPDATE`;
+      const says = (await redrawRefusalUnderLock(tx, eventId, stage.id)) ?? (await strokeCutRefusal(eventId, line.feeder.id, tx));
+      if (says) return { error: says };
+      const cut = await applyStrokeCut(tx, eventId, line.feeder.id);
+      return cut ? { cut } : { error: `No ${from} card has been returned, so there is nothing to make the cut on.` };
+    },
+    { maxWait: 5_000, timeout: 15_000 },
+  );
+  if ("error" in made) return { ok: false, reason: "cut-waits", error: made.error };
+  await recordStrokeCut(eventId, made.cut);
+  return { ok: true };
 }
 
 /**

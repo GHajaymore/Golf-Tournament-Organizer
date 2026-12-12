@@ -1,5 +1,6 @@
 import { lookupFormat } from "@/lib/formats";
 import { countbackCompare, countbackOnBoard, type CountbackCard } from "./stroke-countback";
+import type { BoardRules } from "./board-rules";
 
 /**
  * What a league night is decided on, and what to call it.
@@ -243,15 +244,17 @@ export function compareNight(basis: WeekBasis, holeCount: number, a: NightRow, b
     a.countback,
     b.countback,
     holeCount,
-    countbackOnBoard({ basis, modified: cards.modified, cardsReturned: cards.returned }),
+    countbackOnBoard({ basis, modified: cards.modified, cardsReturned: cards.returned, rules: cards.rules }),
   );
 }
 
-/** The night's facts the countback reads its blanks by: a Modified Stableford table, and the cards in. */
+/** The night's facts the countback reads its blanks by: a Modified Stableford table, the cards in, and the event's rules. */
 export interface NightCards {
   modified: boolean;
   /** The night's round is closed, or the event completed. */
   returned: boolean;
+  /** `boardRulesFor(event)`: a league completed before the line keeps the places it was published on. */
+  rules: BoardRules;
 }
 
 /** Whether two rows finished level on the night's own figure. */
@@ -296,14 +299,17 @@ export function valueOnBasis(
  * THE TO-PAR AND NOTHING AFTER IT (11 Dec 2026). The raw strokes came second, so
  * of two sides four under par the one through 9 was placed ahead of the one
  * round in 68, for having played fewer holes. The individual board shares that.
+ *
+ * `rules` is REQUIRED (ruling 1): an event completed before the line keeps the raw strokes second.
  */
 export function compareTeamRows(
   basis: WeekBasis,
   a: { gross: number; net: number; points: number; toPar: number },
   b: { gross: number; net: number; points: number; toPar: number },
+  rules: BoardRules,
 ): number {
   if (basis === "stableford") return b.points - a.points;
-  return a.toPar - b.toPar;
+  return a.toPar - b.toPar || (rules === "as-published" ? valueOnBasis(basis, a) - valueOnBasis(basis, b) : 0);
 }
 
 /**
@@ -322,12 +328,17 @@ export function rankedFigureKnown(
  * A SIDE'S CARD FOR THE COUNTBACK, hole by hole ON THE ROUND'S FIGURE: the team board and the pairs' total both build
  * it here. A gross round counts back on the gross, so a card with no stroke index (whose nets are unknown) is still
  * counted back; a hole nobody holed out on is null.
+ *
+ * `fractionOf` is REQUIRED: the handicap a one-ball side's net is counted back by fractions of, its gross read with it
+ * (`netCountbackMethodOn` decides, and `TeamStanding.countbackHandicap` carries the answer); null reads the net hole by hole.
  */
 export function sideCountbackCard(
   basis: WeekBasis,
   sideId: string,
   holes: readonly { gross: number | null; net: number | null; points: number }[],
+  fractionOf: number | null,
 ): CountbackCard {
+  if (basis === "net" && fractionOf !== null) return { playerId: sideId, total: 0, holes: holes.map((h) => h.gross), fractionOf };
   return {
     playerId: sideId,
     total: 0, // unused: only ever handed to the countback

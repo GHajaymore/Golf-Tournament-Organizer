@@ -1,4 +1,6 @@
-import { findFormat } from "../formats";
+import { boardRulesFor, type BoardRules } from "./board-rules";
+import { netCountbackMethodFor, type NetCountbackMethod } from "./stroke-countback";
+import { findFormat, needsTeams } from "../formats";
 import { effectiveCountBest } from "../round-allowance";
 import { isHeadToHead } from "../stage-types";
 import { holesPlayed } from "./handicap";
@@ -48,6 +50,13 @@ export interface SideCardState {
    * not waited for. It is NOT "this card is a score": see `holdsAScore`.
    */
   cardIn: boolean;
+  /**
+   * HOLES THE SIDE HAS NO SCORE ON YET, by number, where its score must be on every hole: some of the balls it is made of
+   * are in and not all, or nobody holed out and the side has played on. They are in no total, and a live board says which
+   * they are. A blank that may be a hole not yet played is never listed: the longest run of blanks round the course (a
+   * shotgun side starts anywhere) is the part still to come.
+   */
+  notCounted: number[];
   /** The card is a score for this round: every hole complete on strokes, any hole at all on Stableford. */
   holdsAScore: boolean;
 }
@@ -69,6 +78,34 @@ export function ballsInASidesScore(round: SideRound, drawn: number): number {
   if (findFormat(round.format).ball === "single" || oneCardPerSide(round.format, round.scoreInput, round.scoringBasis ?? "")) return 1;
   const counted = effectiveCountBest(round.format, round.countBest);
   return drawn > 0 ? Math.min(counted, drawn) : counted;
+}
+
+/**
+ * HOW MANY BALLS MUST BE IN BEFORE A HOLE IS ADDED TO THE SIDE'S TOTAL (ruling 3, 12 Dec 2026): as many as make its
+ * score there. One ball of a best two is not the side's score at the hole, so the hole waits for the other, or is
+ * marked as having none, and adds nothing meanwhile; it was added up with whatever was in, which made a lower total
+ * than anybody returned. The one figure `aggregateTeamCard` is told, so the board and the card cannot count it two ways.
+ * An event completed before the line keeps the old sum: any ball at all (`BoardRules`).
+ */
+export function ballsAHoleNeeds(round: SideRound, drawn: number, rules: BoardRules): number {
+  return rules === "as-published" ? 1 : ballsInASidesScore(round, drawn);
+}
+
+/**
+ * HOW A NET CARD ON THIS ROUND IS COUNTED BACK: the event's method for a player (`netCountbackMethodFor`), and for a side
+ * that plays ONE ball (foursomes, greensomes, a scramble), which has one handicap like a player: half of it off the last
+ * nine, a third off the last six, a sixth, an eighteenth (Committee Procedures 5A(6)). Its net was read hole by hole, so a
+ * side off 13 level with one off 12 lost a tie on 30 against 30 that the fractions settle 29.5 against 30. Where each
+ * partner plays a ball the strokes belong to the ball that counted, and the net stays hole by hole. An event completed
+ * before the line keeps hole by hole for every side (`BoardRules`).
+ */
+export function netCountbackMethodOn(
+  event: { createdAt: Date | null | undefined; status: string; completedAt: Date | null },
+  format: string,
+): NetCountbackMethod {
+  if (!needsTeams(format)) return netCountbackMethodFor(event.createdAt);
+  if (findFormat(format).ball !== "single" || boardRulesFor(event) === "as-published") return "hole-by-hole";
+  return netCountbackMethodFor(event.createdAt);
 }
 
 /**
@@ -94,8 +131,10 @@ export function sideCardState(
   let begun = 0;
   let complete = 0;
   let asFarAsItGoes = 0;
+  const ballsIn: number[] = [];
   for (let h = 0; h < holes; h += 1) {
     const balls = owners.filter((id) => holed(id, h)).length;
+    ballsIn.push(balls);
     if (balls > 0) begun += 1;
     if (balls >= need) complete += 1;
     if (balls >= coming) asFarAsItGoes += 1;
@@ -104,8 +143,29 @@ export function sideCardState(
     begun,
     complete,
     cardIn: begun > 0 && (nobodyLeft || asFarAsItGoes >= holes),
+    notCounted: aSideOwesEveryHole(round) && begun > 0 ? holesNotCounted(ballsIn, need) : [],
     holdsAScore: aSideOwesEveryHole(round) ? complete >= holes : begun > 0,
   };
+}
+
+/** See `SideCardState.notCounted`: `balls` is how many are in at each hole, `need` how many make the side's score. */
+function holesNotCounted(balls: readonly number[], need: number): number[] {
+  const n = balls.length;
+  const start = balls.findIndex((b) => b > 0);
+  const runs: number[][] = [];
+  let run: number[] = [];
+  // Once round from a hole that was begun, so a run of blanks over the eighteenth and the first is one run.
+  for (let k = 0; k <= n; k += 1) {
+    const h = (start + k) % n;
+    if (balls[h] === 0) run.push(h);
+    else if (run.length > 0) {
+      runs.push(run);
+      run = [];
+    }
+  }
+  const toCome = Math.max(0, ...runs.map((r) => r.length));
+  const passed = runs.filter((r) => r.length < toCome).flat();
+  return [...passed, ...balls.flatMap((b, h) => (b > 0 && b < need ? [h] : []))].map((h) => h + 1).sort((a, b) => a - b);
 }
 
 /**
@@ -118,12 +178,16 @@ export function sideCardState(
  * A side that never went out in a round others played, now closed (`missedARoundPlayed`), has no score for it either
  * (Rule 3.3a: the winner completes ALL the rounds). Its place on that round was always empty; this is what stops a
  * pairs total being added up over fewer rounds than the pair beside it.
+ *
+ * `rules` is REQUIRED (ruling 1, `boardRulesFor`): in an event completed before the line no side was asked this, and a
+ * short side keeps the place it was published on.
  */
 export function sideHasNoScore(
   round: Pick<SideRound, "type" | "format" | "scoringBasis">,
   side: SideCardState,
-  when: { cardsReturned: boolean; missedARoundPlayed: boolean },
+  when: { cardsReturned: boolean; missedARoundPlayed: boolean; rules: BoardRules },
 ): boolean {
+  if (when.rules === "as-published") return false;
   if (!aSideOwesEveryHole(round) || side.holdsAScore) return false;
   return side.begun > 0 ? when.cardsReturned || side.cardIn : when.missedARoundPlayed;
 }

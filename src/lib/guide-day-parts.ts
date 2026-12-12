@@ -85,7 +85,7 @@ export const TROUBLE_PART: GuideSection = {
         "**Lightning or heavy rain.** Press [[Suspend play]] at the top of any screen, add a reason, then [[Suspend play now]]. Every player's screen turns red within about 20 seconds, and the public board says so.",
         "**A player who may not be told.** A phone in a pocket with alerts off, and an iPhone using the browser instead of the Home Screen app, hears nothing until the player looks. Sound the horn as well.",
         "**Back out.** Press [[Resume play]], then [[Resume play now]]. It asks first because a resume sends the field back out.",
-        "**The round is rained off.** When nobody has played a hole, closing the round takes every place away on a stroke board. Press [[Keep it open]] and change the round's day under **Played on** on " + ROUNDS + ".",
+        "**The round is rained off.** To play it on another day, press [[Keep it open]] and change the round's day under **Played on** on " + ROUNDS + ".",
         "**The event cannot be finished.** On " + DASHBOARD + ", open **More actions** on the status card and press **End this event early…**. Results are decided on the rounds played.",
       ],
     },

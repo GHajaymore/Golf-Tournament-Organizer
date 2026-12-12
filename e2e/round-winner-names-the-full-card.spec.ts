@@ -107,6 +107,7 @@ async function seed(mark: string): Promise<Record<Kind, string>> {
           organizationId: org.id,
           name: `${mark} ${kind}`,
           status: "completed",
+          completedAt: new Date(),
           shape: "single",
           format: "stroke",
           dates: "",

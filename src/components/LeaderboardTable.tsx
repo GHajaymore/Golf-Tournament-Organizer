@@ -84,6 +84,8 @@ export interface StandingRow {
   // stroke-play
   gross: number;
   net: number;
+  /** A Stableford card with a pick-up: it has points and no gross (`hasAStrokeTotal`), so "—" is printed for it. */
+  noStrokeTotal?: boolean;
   toPar: number;
   points: number;
   thru: number;
@@ -364,7 +366,7 @@ export function LeaderboardTable({
                     {todaysThru(r, r.holesOwed).thru > 0 ? todaysThru(r, r.holesOwed).thru : "—"}
                   </td>
                 )}
-                {!compact && <td style={{ textAlign: "right", ...num }}>{r.thru > 0 ? r.gross : "—"}</td>}
+                {!compact && <td style={{ textAlign: "right", ...num }}>{r.thru > 0 && !r.noStrokeTotal ? r.gross : "—"}</td>}
                 {!isStableford && (
                   <td style={{ textAlign: "right", ...num }}>
                     {r.thru > 0 ? (compact && rankedOn === "gross" ? r.gross : r.net) : "—"}

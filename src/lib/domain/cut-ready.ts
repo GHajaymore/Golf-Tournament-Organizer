@@ -1,4 +1,5 @@
 import { generatesPairings, isIndividualStrokeRound, isPlayingRound, seededFromQualifiers } from "../stage-types";
+import { needsTeams } from "../formats";
 import type { CutRule, CutLineKind } from "./cut";
 import { roundLabel } from "./round-label";
 
@@ -50,8 +51,9 @@ export function cutTieRuleOf(v: string | null | undefined): CutTieRule {
  * each qualifier a card and recorded nothing, so the round was nobody's field: a player the cut left out could still open
  * a card, the tee sheet drew all sixteen, and the pots waited on cards nobody owed. The Terms of the Competition say who
  * qualifies and how many (Committee Procedures, 5A), and a stroke play competition is among the players in it (Rule 3.3), so
- * the qualifiers are the medal's field. It is recorded in the same `cutMadeAt` and read here. The round robin is not
- * closed to make it, so its being open does not undo it; drawing the round robin afresh does (`forgetTableCutsFrom`).
+ * the qualifiers are the medal's field. It is recorded in the same `cutMadeAt` and read here. It waits for the round robin
+ * to be finished (`tableCutWaits`); opening that round again to correct a result does not undo it, and drawing the round
+ * robin afresh does (`forgetTableCutsFrom`).
  *
  * Handed the event's stages, any order: which round the cut is taken out of is `cutFeederOf`'s to say, never the caller's.
  */
@@ -128,6 +130,48 @@ export function cutGaveOutCards(stages: ReadonlyArray<CutStage>, roundId: string
   const round = stages.find((s) => s.id === roundId);
   if (!round?.cutEnabled || generatesPairings(round.type) || seededFromQualifiers(round.type)) return false;
   return cutFeederOf(inPlayingOrder(stages), roundId)?.kind === "table";
+}
+
+/**
+ * WHY A CUT INTO `roundId` CANNOT BE SET, OR MADE, BETWEEN THESE TWO ROUNDS, in words, or null (ruling 7, 12 Dec 2026).
+ * A cut is made on the competitors of the round before (Terms of the Competition): players into players, sides into sides.
+ * Out of a round robin of players into a four-ball medal, one of a pair can be through and the other not, and nothing in
+ * the Rules says which side then plays. The set-up control asks it beside the cut, and so does the press that makes one.
+ */
+export function cutChangesCompetitors<R extends { id: string; type: string; format: string }>(
+  /** In position order, as `cutFeederOf` takes them. */
+  stages: readonly R[],
+  roundId: string,
+): string | null {
+  const rounds = stages.filter((s) => isPlayingRound(s.type));
+  const i = rounds.findIndex((s) => s.id === roundId);
+  const round = rounds[i];
+  if (!round || i === 0 || seededFromQualifiers(round.type)) return null;
+  const feeder = cutFeederOf(rounds, roundId)?.feeder ?? rounds[i - 1];
+  if (needsTeams(feeder.format) === needsTeams(round.format)) return null;
+  const [from, into] = [roundLabel(rounds, feeder.id), roundLabel(rounds, round.id)];
+  const sides = needsTeams(round.format);
+  return (
+    `${into} is played by ${sides ? "sides" : "single players"} and ${from} by ${sides ? "single players" : "sides"}. ` +
+    `A cut sends on the players or sides of the round before, so it cannot be made here. Change the format of one of them, or leave ${into} without a cut.`
+  );
+}
+
+/**
+ * WHY A ROUND ROBIN'S CUT WAITS, or null: A CUT FALLS ON A FINISHED ROUND (ruling 7, 12 Dec 2026). With matches still to
+ * play, the table the field is decided on can still move. Finished is every match over, or the committee marking the
+ * round finished, which is how it says the rest will not be played.
+ */
+export function tableCutWaits(
+  feeder: { label: string; closed: boolean; toPlay: number },
+  next: { label: string; drawsPairings: boolean },
+): string | null {
+  if (feeder.closed || feeder.toPlay === 0) return null;
+  const left = feeder.toPlay === 1 ? "1 match" : `${feeder.toPlay} matches`;
+  return (
+    `${feeder.label} has ${left} still to play, and the cut is made on a finished round. ` +
+    `Enter ${feeder.toPlay === 1 ? "its result" : "their results"}, or mark ${feeder.label} finished on Score entry, then ${next.drawsPairings ? `draw ${next.label}` : `give out ${next.label}'s cards`}.`
+  );
 }
 
 /** Who a cut already made would change if it were made again now, by player id. */

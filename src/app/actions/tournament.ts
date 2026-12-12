@@ -115,7 +115,7 @@ import {
   FROZEN_HANDICAP_REFUSAL,
 } from "@/lib/domain/round-handicap";
 import { overridesAfterFormatChange, playingHandicapInRound, sidesOfRound } from "@/lib/round-allowance";
-import { cutGaveOutCards, cutsMadeAfter, hasAnyStroke } from "@/lib/domain/cut-ready";
+import { cutChangesCompetitors, cutGaveOutCards, cutsMadeAfter, hasAnyStroke } from "@/lib/domain/cut-ready";
 import { clearedTally, cutMadeRefusal, finishedRefusal, signedOffRefusal } from "@/lib/domain/clear-scores";
 import { isTournamentShape, isMatch, type TournamentShape } from "@/lib/tournament-shape";
 import { scoringForNewRound, eventAnswerNow, roundsToMoveWith, roundScoring, isScoreKeeping, isEndCheck, entryRefusalFor } from "@/lib/domain/round-scoring";
@@ -2552,6 +2552,9 @@ export async function setStageCut(stageId: string, enabled: boolean, mode: strin
           await lockEventFirst(tx, eventId);
           const completed = await refuseIfCompleted(eventId, "rounds", "change the cut", tx);
           if (completed) return completed;
+          const rounds = enabled ? await tx.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, format: true } }) : [];
+          const mixed = cutChangesCompetitors(rounds, stageId);
+          if (mixed) return { ok: false as const, error: mixed };
           await tx.stage.updateMany({
             where: { id: stageId, eventId },
             data: {

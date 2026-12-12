@@ -5,6 +5,7 @@ import { toParText } from "@/lib/domain/stroke";
 import { placeTexts } from "@/lib/domain/flight-places";
 import { MoreInfo } from "./MoreInfo";
 import { namedAfterPlayers } from "@/lib/domain/side-name";
+import { holesNotCountedWords } from "@/lib/domain/side-figures-words";
 
 /**
  * Standings for a team round.
@@ -174,6 +175,11 @@ export function TeamStandingsTable({
                       {!namedAfterPlayers(r.name, r.members) && (
                         <div className="text-muted" style={{ fontSize: 13 }}>
                           {r.members.join(" · ") || "No players"}
+                        </div>
+                      )}
+                      {holesNotCountedWords(r) !== "" && (
+                        <div className="text-muted" data-not-counted="" style={{ fontSize: 13 }}>
+                          {holesNotCountedWords(r)}
                         </div>
                       )}
                     </td>

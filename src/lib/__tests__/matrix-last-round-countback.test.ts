@@ -258,8 +258,8 @@ describe("(l) one round of Stableford with a pick-up on the front nine: decided 
       points: pts.reduce<number>((s, p) => s + (p ?? 0), 0),
       countback: pointsCard(id, pts),
     });
-    expect(compareNight("stableford", 18, row(CY, "cy"), row(DEE, "dee"), { modified: false, returned: false })).toBeLessThan(0);
-    expect(compareNight("stableford", 18, row(DEE, "dee"), row(CY, "cy"), { modified: false, returned: false })).toBeGreaterThan(0);
+    expect(compareNight("stableford", 18, row(CY, "cy"), row(DEE, "dee"), { modified: false, returned: false, rules: "corrected" })).toBeLessThan(0);
+    expect(compareNight("stableford", 18, row(DEE, "dee"), row(CY, "cy"), { modified: false, returned: false, rules: "corrected" })).toBeGreaterThan(0);
   });
 
   it("the Modified Stableford table's comparison (its card's own points, a pick-up null): Cy on the back nine, +4 to 0", () => {
@@ -332,7 +332,7 @@ describe("(j) one-round events keep their answer: the round step is level by def
       points: 0,
       countback: netCard(id, g, playing),
     });
-    expect(compareNight("net", 18, row(annG, 10, "ann"), row(holes(18), 0, "bea"), { modified: false, returned: false })).toBeLessThan(0);
+    expect(compareNight("net", 18, row(annG, 10, "ann"), row(holes(18), 0, "bea"), { modified: false, returned: false, rules: "corrected" })).toBeLessThan(0);
   });
 });
 
@@ -432,9 +432,9 @@ describe("(p) case 2: a returned pick-up on the 17th, level on the round: Quinn 
       countback: pointsCard(id, pts),
     });
     // Closed: Quinn first. Open: level, shared. Modified, closed: still open, so level (a blank is not 0 there).
-    expect(compareNight("stableford", 18, row(PAT, "pat"), row(QUINN, "quinn"), { modified: false, returned: true })).toBeGreaterThan(0);
-    expect(compareNight("stableford", 18, row(PAT, "pat"), row(QUINN, "quinn"), { modified: false, returned: false })).toBe(0);
-    expect(compareNight("stableford", 18, row(PAT, "pat"), row(QUINN, "quinn"), { modified: true, returned: true })).toBe(0);
+    expect(compareNight("stableford", 18, row(PAT, "pat"), row(QUINN, "quinn"), { modified: false, returned: true, rules: "corrected" })).toBeGreaterThan(0);
+    expect(compareNight("stableford", 18, row(PAT, "pat"), row(QUINN, "quinn"), { modified: false, returned: false, rules: "corrected" })).toBe(0);
+    expect(compareNight("stableford", 18, row(PAT, "pat"), row(QUINN, "quinn"), { modified: true, returned: true, rules: "corrected" })).toBe(0);
   });
 
   it("cards still open (the round not closed): shared for now, both kinds of comparison", () => {

@@ -9,8 +9,10 @@ import type { HoleResult } from "../domain/types";
 import { holesPlayed } from "../domain/handicap";
 import { countbackCompare } from "../domain/stroke-countback";
 import { placesOnCountback } from "../domain/round-competition";
+import { boardRulesFor } from "../domain/board-rules";
 import { strokeHandicapResolver } from "./tournament";
 import { roundHandicapRows } from "./round-handicap";
+import { sideNamesOf } from "./side-names";
 import { roundCourseHandicaps, flightTeeByPlayer, FIELD_PLAYER, TEE_CARD } from "./handicaps";
 import { cardsOnBoard, onBoard } from "../domain/board-hold";
 
@@ -189,11 +191,15 @@ export async function nassauBoard(eventId: string, stageId: string): Promise<Nas
     prisma.player.findMany({ where: { eventId }, select: { id: true, name: true } }),
   ]);
   const nameById = new Map(players.map((p) => [p.id, p.name]));
+  // A four-ball or foursomes match is kept for its SIDES and names no player.
+  const sideById = await sideNamesOf(eventId, matches.flatMap((m) => [m.teamAId, m.teamBId]));
+  const named = (playerId: string, teamId: string) =>
+    nameById.get(playerId) ?? sideById.get(teamId) ?? "—";
 
   return matches.map((m) => ({
     matchId: m.id,
-    aName: nameById.get(m.playerAId) ?? "—",
-    bName: nameById.get(m.playerBId) ?? "—",
+    aName: named(m.playerAId, m.teamAId),
+    bName: named(m.playerBId, m.teamBId),
     // A match in dispute is held, as on every board (`onBoard`).
     outcome: playNassau(parse(onBoard(m).holes) as HoleResult[]),
   }));
@@ -226,7 +232,7 @@ export async function modifiedStablefordBoard(
   pars: number[],
   strokeIndex: number[],
 ): Promise<ModStablefordRow[]> {
-  const [cards, players, playsOff] = await Promise.all([
+  const [cards, players, playsOff, event] = await Promise.all([
     prisma.scorecard.findMany({ where: { eventId, stageId } }),
     prisma.player.findMany({
       where: { eventId, status: "confirmed" },
@@ -234,6 +240,7 @@ export async function modifiedStablefordBoard(
       orderBy: { seed: "asc" },
     }),
     playingHandicapFor(eventId, stageId),
+    prisma.event.findUnique({ where: { id: eventId }, select: { status: true, completedAt: true } }),
   ]);
   // A card held in dispute scores nothing here (`cardsOnBoard`, domain/board-hold.ts).
   const byPlayer = new Map(cardsOnBoard(cards).map((c) => [c.playerId, parse(c.strokes)]));
@@ -292,6 +299,7 @@ export async function modifiedStablefordBoard(
       sorted.filter((r) => r.played > 0),
       (a, b) => a.points === b.points,
       countback,
+      event ? boardRulesFor(event) : "corrected",
     ),
     ...sorted.filter((r) => r.played === 0).map((row) => ({ row, place: null })),
   ].map(({ row: { holePoints: _holePoints, ...r }, place }) => ({ ...r, place }));

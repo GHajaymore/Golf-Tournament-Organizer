@@ -29,6 +29,7 @@ import {
 } from "../domain/week-basis";
 import { roundOrWeekLabel } from "../domain/round-label";
 import { placesOnCountback } from "../domain/round-competition";
+import { boardRulesFor } from "../domain/board-rules";
 import { standingsUnit } from "../format-chain";
 import { cleanIsoDate, shortDate } from "../domain/round-dates";
 import { formattingForEvent } from "./organization";
@@ -58,6 +59,8 @@ export interface WeekResult {
   net: number;
   points: number;
   thru: number;
+  /** A Stableford card with a pick-up has points and no gross (`hasAStrokeTotal`). */
+  noStrokeTotal?: boolean;
   /**
    * Position on the night, ties sharing a place. Null for a card with holes
    * missing in a week of stroke play the committee has closed: listed beneath
@@ -387,6 +390,7 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
   const nightCards = {
     modified: standingsUnit(stage.format, stage.scoringBasis ?? "") === "modified Stableford points",
     returned: stage.closedAt != null || state.event.status === "completed",
+    rules: boardRulesFor(state.event),
   };
   // A level night is broken by the SAME countback the leaderboard and `/live`
   // use — see `compareNight`. Each row carries this round's per-hole card on the
@@ -453,7 +457,9 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
    * a blank (0) would beat a bogey. One answer, `holesToWinRound` (B65), which
    * the round's winner asks too.
    */
-  const owed = stage.closedAt != null ? holesToWinRound(stage) : 1;
+  // A league completed before the line asked it of strokes alone, and keeps the places it was published on.
+  const asPublished = nightCards.rules === "as-published" && basis === "stableford";
+  const owed = stage.closedAt != null && !asPublished ? holesToWinRound(stage) : 1;
   const ranked: Array<(typeof scored)[number] & { position: number | null }> = ranksPlayers
     ? [
         // Ties share a place, numbered as every board numbers them: two players second, the next fourth.
@@ -461,6 +467,7 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
           scored.filter((r) => r.thru >= owed),
           (a, b) => nightFigureOf(basis, a) === nightFigureOf(basis, b),
           (a, b) => compareNight(basis, stage.holes, a, b, nightCards),
+          nightCards.rules,
         ).map(({ row, place }) => ({ ...row, position: place })),
         ...scored.filter((r) => r.thru < owed).map((r) => ({ ...r, position: null })),
       ]
@@ -475,6 +482,7 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
     points: r.points,
     thru: r.thru,
     position: r.position,
+    ...(state.noStrokeTotalIn(r.playerId, stage.id) ? { noStrokeTotal: true } : {}),
   }));
 
   /**

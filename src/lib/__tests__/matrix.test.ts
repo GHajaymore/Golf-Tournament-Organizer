@@ -66,7 +66,7 @@ import {
 import { aggregateStats, rankPlayers, computeStandings } from "@/lib/domain/standings";
 import { onBoard } from "@/lib/domain/board-hold";
 import { cardRoundFeeding, resolveSingleMatch, standingHeldBy, type FeedingRound, type SingleMatchRule } from "@/lib/domain/single-match";
-import { cutFeederOf, cutAfterRound, cutHasBeenMade } from "@/lib/domain/cut-ready";
+import { cutChangesCompetitors, cutFeederOf, cutAfterRound, cutHasBeenMade, tableCutWaits } from "@/lib/domain/cut-ready";
 import { countbackCardsFor, cardForStage } from "@/lib/services/course-resolution";
 import { entryModesFor, type MatchEntryMode } from "@/lib/domain/match-entry";
 import { matchCardFinished, matchStrokeCards, type MatchForCards } from "@/lib/domain/match-cards";
@@ -679,6 +679,40 @@ describe("the round a cut is taken out of, for every shape of tournament", () =>
       expect([made(at, null), made(null, null)], "and never before it is made").toEqual([false, false]);
     });
   }
+
+  /**
+   * PLAYERS INTO PLAYERS, SIDES INTO SIDES (ruling 7, 12 Dec 2026): a cut sends on the competitors of the round it is made
+   * on. By hand: refused wherever one of the two rounds is played by sides and the other by single players.
+   */
+  const refused: [string, Shape[], boolean][] = [
+    ["round robin of players → four-ball medal", [RR, FOUR_BALL], true],
+    ["medal of players → scramble", [MEDAL, SCRAMBLE], true],
+    ["scramble → medal of players", [SCRAMBLE, MEDAL], true],
+    ["round robin of players → medal of players", [RR, MEDAL], false],
+    ["medal → medal", [MEDAL, MEDAL], false],
+    ["round robin → scramble → medal: made on the round robin's players", [RR, SCRAMBLE, MEDAL], false],
+    ["scramble → four-ball medal", [SCRAMBLE, FOUR_BALL], false],
+    ["the first round: nothing to cut", [FOUR_BALL], false],
+    ["into a bracket: its field is its qualifiers", [FOUR_BALL, { type: "Bracket Stage", format: "Match Play" }], false],
+  ];
+  for (const [name, shapes, no] of refused) {
+    it(`a cut between these competitors, ${name}: ${no ? "refused" : "open"}`, () => {
+      const says = cutChangesCompetitors(shapes.map((s, i) => ({ id: `r${i + 1}`, ...s })), `r${shapes.length}`);
+      expect(says !== null).toBe(no);
+      if (says) expect(says).toMatch(/^Round 2 is played by (sides and Round 1 by single players|single players and Round 1 by sides)\./);
+    });
+  }
+
+  it("a cut on a table waits for the round: matches to play and not closed, for every count", () => {
+    for (const toPlay of [0, 1, 2, 28]) for (const closed of [false, true]) for (const drawsPairings of [false, true]) {
+      const says = tableCutWaits({ label: "Round 1", closed, toPlay }, { label: "Round 2", drawsPairings });
+      expect(says !== null, `${toPlay} to play, closed ${closed}`).toBe(!closed && toPlay > 0);
+      if (!says) continue;
+      expect(says).toContain(toPlay === 1 ? "Round 1 has 1 match still to play" : `Round 1 has ${toPlay} matches still to play`);
+      expect(says).toContain("mark Round 1 finished on Score entry");
+      expect(says).toContain(drawsPairings ? "then draw Round 2." : "then give out Round 2's cards.");
+    }
+  });
 });
 
 describe("flights, at every field size", () => {
@@ -3059,8 +3093,8 @@ describe("a league week on a shared ball, on every one-ball format and side size
  * SAYS, and the axis is the one nothing had ever varied: how many partners
  * have actually holed out, against how many the format counts.
  *
- * `aggregateTeamCard` adds `candidates.slice(0, countBest)` to the gross — so
- * however many are in — and charged `par * countBest` regardless. Where the
+ * `aggregateTeamCard` added `candidates.slice(0, countBest)` to the gross, so
+ * however many were in, and charged `par * countBest` regardless. Where the
  * two differ the side is credited a whole par per missing score: a
  * best-two-of-four with one partner's par in read FOUR UNDER on a hole
  * somebody had parred, and that number reaches `/leaderboard`, `/reports` and
@@ -3073,8 +3107,11 @@ describe("a league week on a shared ball, on every one-ball format and side size
  * pick-up leaves one there for good.
  *
  * ASSERTED AGAINST THE RULE, not against a second copy of the arithmetic:
- * to-par is gross minus par over the scores that COUNTED, and the count is
- * `min(holed out, countBest)` because that is what the slice can return.
+ * to-par is gross minus par over the scores that COUNTED. Since ruling 3 (12
+ * Dec 2026) a hole counts only when as many balls are in as the round counts
+ * (Rule 23.2b with the Committee's count): short of it the hole is begun and
+ * adds nothing. An event completed before that counted whatever was in, charged
+ * par for the same scores, and reads so still (`ballsAHoleNeeds`).
  */
 describe("a side's to-par counts the scores it actually has", () => {
   const PAR = 4;
@@ -3100,8 +3137,11 @@ describe("a side's to-par counts the scores it actually has", () => {
         );
         const card = aggregateTeamCard(team, pars, si, 100, countBest);
 
-        const counted = Math.min(holedOut, countBest);
+        const counted = holedOut >= countBest ? countBest : 0;
         expect(card.grossTotal, "gross is not the scores that counted").toBe(PAR * counted);
+        expect(card.counted, "holes in the total").toBe(counted === 0 ? 0 : 1);
+        const published = aggregateTeamCard(team, pars, si, 100, countBest, "net", 1);
+        expect([published.grossTotal, published.toPar], "completed before the line").toEqual([PAR * Math.min(holedOut, countBest), 0]);
         expect(
           card.toPar,
           `${counted} par(s) returned should be level, not ${card.toPar}`,
@@ -3118,10 +3158,10 @@ describe("a side's to-par counts the scores it actually has", () => {
      * Every assertion above is satisfied by a `toPar` hardcoded to zero, and
      * the fix it guards is a change to how par is counted — so a sweep of
      * level-par fixtures alone could not tell the right rule from no rule at
-     * all. One bogey, one partner in, counting the best two: one score, one
-     * par charged, one over.
+     * all. A bogey and a par in, counting the best two: two scores, two pars
+     * charged, one over.
      */
-    const team = ["a", "b", "c", "d"].map((id, i) => member(id, i === 0 ? PAR + 1 : null));
+    const team = ["a", "b", "c", "d"].map((id, i) => member(id, i === 0 ? PAR + 1 : i === 1 ? PAR : null));
     const card = aggregateTeamCard(team, pars, si, 100, 2);
     expect(card.toPar).toBe(1);
   });
@@ -3626,13 +3666,13 @@ describe("an upstream edit to the field, every family × every step (J12)", () =
    * a made cut = refused; and the flights a correction cannot open after the cut.
    */
   it("a three-round event's placement, every size: open while Round 1 is in play, shut by a finished round or the cut", () => {
-    const rounds = (states: { closed?: boolean; hasResult?: boolean; cutFed?: boolean }[]) =>
+    const rounds = (states: { closed?: boolean; hasResult?: boolean; cutFed?: boolean; cutMadeFrom?: string }[]) =>
       states.map((s, i) => ({ id: `r${i + 1}`, position: i, ...s }));
     const SITUATIONS: { what: string; states: Parameters<typeof rounds>[0]; open: boolean }[] = [
       { what: "Round 1 in play, no cards", states: [{}, {}, {}], open: true },
       { what: "Round 1 in play, cards in", states: [{ hasResult: true }, {}, {}], open: true },
       { what: "Round 1 closed", states: [{ hasResult: true, closed: true }, {}, {}], open: false },
-      { what: "Round 1 closed, cut made into Round 2", states: [{ hasResult: true, closed: true }, { cutFed: true }, {}], open: false },
+      { what: "Round 1 closed, cut made into Round 2", states: [{ hasResult: true, closed: true }, { cutFed: true, cutMadeFrom: "Round 1" }, {}], open: false },
       { what: "Round 2 has scores, Round 1 never closed", states: [{ hasResult: true }, { hasResult: true }, {}], open: false },
     ];
     for (const family of ["stroke", "stableford"] as const) {
@@ -5739,7 +5779,7 @@ describe("the board's reading of a blank: zero points only on a returned standar
   ];
   for (const [basis, modified, cardsReturned, want] of CASES) {
     it(`${basis}${modified ? " (modified)" : ""}, cards ${cardsReturned ? "returned" : "open"}: ${want}`, () => {
-      expect(countbackOnBoard({ basis, modified, cardsReturned })).toBe(want);
+      expect(countbackOnBoard({ basis, modified, cardsReturned, rules: "corrected" })).toBe(want);
     });
   }
 
@@ -5750,9 +5790,9 @@ describe("the board's reading of a blank: zero points only on a returned standar
     const pat = Array.from({ length: 18 }, (_, i) => (i < 9 ? 2 : null));
     const quinn = Array.from({ length: 18 }, () => 2);
     const c = (id: string, pts: (number | null)[]) => countbackCardOn(id, { gross: [], net: [], points: pts }, "stableford", "fractions");
-    const open = countbackBetween(c("zz-pat", pat), c("zz-quinn", quinn), 18, "several rounds", countbackOnBoard({ basis: "stableford", modified: false, cardsReturned: false }));
+    const open = countbackBetween(c("zz-pat", pat), c("zz-quinn", quinn), 18, "several rounds", countbackOnBoard({ basis: "stableford", modified: false, cardsReturned: false, rules: "corrected" }));
     expect(open).toEqual({ order: 0, decidedBy: null, levelOn: [], incomplete: true });
-    const returned = countbackBetween(c("zz-pat", pat), c("zz-quinn", quinn), 18, "several rounds", countbackOnBoard({ basis: "stableford", modified: false, cardsReturned: true }));
+    const returned = countbackBetween(c("zz-pat", pat), c("zz-quinn", quinn), 18, "several rounds", countbackOnBoard({ basis: "stableford", modified: false, cardsReturned: true, rules: "corrected" }));
     expect(returned.decidedBy).toEqual({ holes: 18, a: 18, b: 36 });
     expect(returned.order).toBeGreaterThan(0);
   });
@@ -5810,7 +5850,7 @@ describe("places after a countback: the same for every entry order, with a card 
               });
               const got = (order: P[]) =>
                 Object.fromEntries(
-                  placesOnCountback(order, () => true, (a, b) => countbackBetween(card(a), card(b), H, rounds, on).order).map((x) => [x.row.id, x.place]),
+                  placesOnCountback(order, () => true, (a, b) => countbackBetween(card(a), card(b), H, rounds, on).order, "corrected").map((x) => [x.row.id, x.place]),
                 );
               for (let turn = 0; turn < size; turn += 1) {
                 const order = [...field.slice(turn), ...field.slice(0, turn)];
@@ -5838,7 +5878,45 @@ describe("places after a countback: the same for every entry order, with a card 
  *   STABLEFORD  a missing ball is no points and the card stands (Rule 21.1b): never without a score once begun.
  *   IN          nothing can still change the order: so while some fill gives a different order on strokes, X is not in.
  */
-import { sideCardState, sideHasNoScore } from "@/lib/domain/side-card";
+import { ballsAHoleNeeds, sideCardState, sideHasNoScore } from "@/lib/domain/side-card";
+import { sideCountbackCard } from "@/lib/domain/week-basis";
+
+/**
+ * A TIE BETWEEN TWO SIDES THAT PLAY ONE BALL (H2 A, 12 Dec 2026): by hand from Committee Procedures 5A(6), a half, a third,
+ * a sixth and an eighteenth of the side's handicap off its gross for the last nine, six, three and the last hole; over
+ * nine holes two thirds, a third and a ninth. Worked here in whole numbers, each side multiplied up by the holes.
+ */
+describe("matrix: foursomes, greensomes and scramble sides counted back on net", () => {
+  for (const H of [9, 18]) {
+    it(`${H} holes, side handicaps 0 to 18, level on the round: the first stretch that differs decides it`, () => {
+      const wrong: string[] = [];
+      let decided = 0;
+      let shared = 0;
+      const back = H === 18 ? [9, 6, 3, 1] : [6, 3, 1];
+      // Deals the strokes over fours in a fixed pattern, so the same card is worked every run.
+      const cardOf = (extra: number, step: number) => {
+        const holes = new Array<number>(H).fill(4);
+        for (let i = 0; i < extra; i += 1) holes[(i * step + step) % H] += 1;
+        return holes;
+      };
+      for (let a = 0; a <= 18; a += 1) for (let b = 0; b <= a; b += 1) for (const [sa, sb] of [[1, 5], [5, 7], [7, 1], [1, 1]]) {
+        const [ga, gb] = [cardOf(a, sa), cardOf(b, sb)];
+        const tail = (g: number[], n: number) => g.slice(H - n).reduce((x, y) => x + y, 0);
+        let want = 0;
+        for (const n of back) {
+          want = Math.sign(tail(ga, n) * H - a * n - (tail(gb, n) * H - b * n));
+          if (want !== 0) break;
+        }
+        const holesOf = (g: number[]) => g.map((gross) => ({ gross, net: gross, points: 0 }));
+        const got = countbackCompare(sideCountbackCard("net", "a", holesOf(ga), a), sideCountbackCard("net", "b", holesOf(gb), b), H, "strokes");
+        if (Math.sign(got) !== want) wrong.push(`${a} v ${b}, dealt ${sa} and ${sb}: ${Math.sign(got)}, by hand ${want}`);
+        if (want === 0) shared += 1; else decided += 1;
+      }
+      expect(wrong).toEqual([]);
+      expect([decided > 100, shared > 10], "CONTROL: ties the countback settles, and ties it cannot").toEqual([true, true]);
+    });
+  }
+});
 
 describe("matrix: whether a side's card is in, and is a score", () => {
   const TEAM_FORMATS = GOLF_FORMATS.filter((f) => f.sideSize > 1).map((f) => f.name);
@@ -5866,7 +5944,7 @@ describe("matrix: whether a side's card is in, and is a score", () => {
             const where = `${H} holes, side of ${size}, count ${count}, ${missing} missing at ${at + 1}, ${first}s at the 2nd`;
             const here = cards - missing;
             const hasAScore = points ? true : here >= k;
-            const closed = sideHasNoScore(round, state, { cardsReturned: true, missedARoundPlayed: true });
+            const closed = sideHasNoScore(round, state, { cardsReturned: true, missedARoundPlayed: true, rules: "corrected" });
             if (closed !== !hasAScore) wrong.push(`${where}: closed, no score ${closed}`);
             if (hasAScore) stood += 1; else refused += 1;
             // Open: every way the balls that still count at that hole may go in, against Q on fours throughout.
@@ -5884,9 +5962,16 @@ describe("matrix: whether a side's card is in, and is a score", () => {
                 couldStillChange += 1;
                 if (state.cardIn) wrong.push(`${where}: said to be in while a ball owed can change the order`);
               }
-              if (sideHasNoScore(round, state, { cardsReturned: false, missedARoundPlayed: false })) wrong.push(`${where}: refused while still out`);
+              if (sideHasNoScore(round, state, { cardsReturned: false, missedARoundPlayed: false, rules: "corrected" })) wrong.push(`${where}: refused while still out`);
             }
             if (missing === 0 && !(state.cardIn && state.holdsAScore)) wrong.push(`${where}: every ball in is not in`);
+            // The total is the holes the side has a score on and no others (ruling 3): its best k there, nothing for a hole short.
+            if (!shared && !points) {
+              const own = filed.map((c) => ({ playerId: c.playerId, strokes: c.strokes, courseHandicap: 0 }));
+              const card = aggregateTeamCard(own, new Array(H).fill(4), Array.from({ length: H }, (_, h) => h + 1), 100, k, "gross", ballsAHoleNeeds(round, size, "corrected"));
+              const total = k * ((H - 2) * 4 + first) + (here >= k ? k * 4 : 0);
+              if (card.grossTotal !== total || card.counted !== state.complete) wrong.push(`${where}: ${card.grossTotal} over ${card.counted}, by hand ${total} over ${state.complete}`);
+            }
             if (state.complete > state.begun) wrong.push(`${where}: ${state.complete} complete of ${state.begun} begun`);
             // A partner who leaves is never waited for, and never turns a hole short into a score.
             if (!shared && missing > 0 && missing < size) {

@@ -239,10 +239,12 @@ export async function strokeCutOutcomeOf(eventId: string, feederId: string, db: 
   // somebody started early must not move who made a cut out of round 1.
   // A cut made AGAIN still counts whoever made it and has since left the field: their place is theirs (`madeTheCutAndLeft`).
   const left = await madeTheCutAndLeft(db, eventId, pair.next);
+  // AS IF THE ROUND WERE FINISHED (12 Dec 2026): marking it finished makes the cut, and an unfinished card then holds no
+  // place. Read while it was open, the preview sent through a player twelve holes in, and the press then left them out.
   const state =
-    db === prisma && left.size === 0
+    db === prisma && left.size === 0 && pair.feeder.closedAt
       ? await standingAfterRound(eventId, pair.feeder.id)
-      : await loadEventStateUncached(eventId, pair.feeder.id, db, { unitOfThatRound: true, stillIn: left });
+      : await loadEventStateUncached(eventId, pair.feeder.id, db, { unitOfThatRound: true, stillIn: left, asFinished: true });
   if (!state) return null;
   // Everybody who started (FV5): a percentage cut is sized on them, and the
   // places are filled from the ranked cards.

@@ -9,7 +9,7 @@ import { announcementsFor } from "@/lib/services/announcements";
 import { AnnouncementList } from "@/components/AnnouncementList";
 import { PushToggle } from "@/components/PushToggle";
 import { meFor } from "@/lib/services/me";
-import { SIDE_HAS_NO_SCORE, sideFiguresWords } from "@/lib/domain/side-figures-words";
+import { SIDE_HAS_NO_SCORE, holesNotCountedWords, sideFiguresWords } from "@/lib/domain/side-figures-words";
 import { openedElsewhereSince } from "@/lib/services/player-link";
 import { deviceValueHere } from "@/lib/services/known-device";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
@@ -772,6 +772,7 @@ export default async function PlayTodayPage() {
                     <>
                       {mySide.cardIn ? "Round complete" : `Thru ${mySide.played}`} ·{" "}
                       {sideFiguresWords(mySide, isStablefordRound(roundStage?.scoringBasis, roundStage?.format))}
+                      {holesNotCountedWords(mySide) !== "" && `. ${holesNotCountedWords(mySide)}`}
                     </>
                   )}
                   {myPlace

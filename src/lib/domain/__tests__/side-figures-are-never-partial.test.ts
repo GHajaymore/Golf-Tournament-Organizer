@@ -41,7 +41,7 @@ describe("R2: a pair's total is never placed on a partial figure", () => {
     teamId: id, name, members: [name], memberIds: [id], playingHandicap: 0, gross: net, net, points: 0, played: 18, toPar, holes: [], ...over,
   });
   const over = (...rounds: PairRoundRow[][]) =>
-    pairTotals(rounds.map((rows) => ({ rows, holes: 18, returned: false })), "net", { modified: false, everyRoundCounts: false });
+    pairTotals(rounds.map((rows) => ({ rows, holes: 18, returned: false })), "net", { modified: false, everyRoundCounts: false, rules: "corrected" });
   // Round two leaves Ants' hole 16 out of the net: their total is 60 + 44 over 36 holes, a figure that LOOKS best.
   const r1 = [row("a", "Ants", 70, -2), row("b", "Bees", 72, 0)];
   const r2 = [row("a", "Ants", 60, -12, { parKnown: false }), row("b", "Bees", 72, 0)];

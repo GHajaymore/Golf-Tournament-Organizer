@@ -15,7 +15,7 @@ import {
   rulesInPlay,
   type RuleRef,
 } from "@/lib/rules";
-import { countbackRoundsOver, netCountbackMethodFor } from "@/lib/domain/stroke-countback";
+import { netCountbackMethodOn } from "@/lib/domain/side-card";
 import type { TiebreakerKey } from "@/lib/domain";
 import { Icon } from "@/components/Icon";
 import { MoreInfo } from "@/components/MoreInfo";
@@ -110,8 +110,8 @@ export default async function PlayRulesPage() {
         cutAfter: cutAfterRound(state.playRounds, stage.id),
         carryForwardEnabled: stage.carryForwardEnabled,
         carryForwardPct: stage.carryForwardPct,
-        netCountback: netCountbackMethodFor(state.event.createdAt),
-        countbackRounds: countbackRoundsOver(state.strokeRounds.length),
+        netCountback: netCountbackMethodOn(state.event, stage.format),
+        countbackRounds: state.countbackRounds,
       })
     : [];
 

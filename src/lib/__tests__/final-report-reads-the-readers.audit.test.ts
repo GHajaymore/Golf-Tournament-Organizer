@@ -296,7 +296,7 @@ describe("the public copy names winners and carries no amount", () => {
       expect(live.skins).toEqual([]);
       expect(live.completed).toBe(false);
     } finally {
-      await prisma.event.update({ where: { id: seeded.eventId }, data: { status: "completed" } });
+      await prisma.event.update({ where: { id: seeded.eventId }, data: { status: "completed", completedAt: new Date() } });
       await prisma.stage.update({ where: { id: seeded.stageIds[0] }, data: { closedAt: new Date() } });
       await prisma.$disconnect();
     }

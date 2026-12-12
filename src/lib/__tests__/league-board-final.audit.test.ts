@@ -184,7 +184,7 @@ describe("a league night where one member opted out", () => {
 
   it("still lets the committee's word outrank all of it", async () => {
     await mark("cal", "out");
-    await prisma.event.update({ where: { id: eventId }, data: { status: "completed" } });
+    await prisma.event.update({ where: { id: eventId }, data: { status: "completed", completedAt: new Date() } });
     expect((await board()).allIn).toBe(true);
   });
 

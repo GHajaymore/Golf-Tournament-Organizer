@@ -18,6 +18,7 @@ export function round(over: Partial<RoundFacts> & { id: string; position: number
     playedOn: "",
     drawsPairings: false,
     cutFed: false,
+    cutMadeFrom: null,
     matches: 0,
     matchesOver: 0,
     teeSheetSaved: true,

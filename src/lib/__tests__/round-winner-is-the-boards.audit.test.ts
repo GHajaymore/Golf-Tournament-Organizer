@@ -99,6 +99,8 @@ async function makeEvent(key: string, o: { rated?: boolean; status?: string; sta
       organizationId: orgId,
       name: `${TAG} ${key}`,
       status: o.status ?? "completed",
+      // Completed since the corrected board rules (`boardRulesFor`), as every fixture is but the two written for them.
+      completedAt: (o.status ?? "completed") === "completed" ? new Date() : null,
       shape: "single",
       format: "stroke",
       dates: "",

@@ -1,5 +1,5 @@
 import { isStablefordFormat, isStablefordRound, weekBasis } from "./domain/week-basis";
-import { needsTeams } from "./formats";
+import { findFormat, needsTeams } from "./formats";
 import type { CountbackRounds, NetCountbackMethod } from "./domain/stroke-countback";
 import { tiebreakerLabel, type TiebreakerKey } from "@/lib/domain/types";
 import { roundIsStroke, lookupStageType } from "@/lib/stage-types";
@@ -209,13 +209,13 @@ export interface TermsInput {
   carryForwardEnabled: boolean;
   carryForwardPct: number;
   /**
-   * How a net stroke round is counted back in THIS event — `netCountbackMethodFor(event.createdAt)`.
+   * How a net stroke round is counted back in THIS event and format: `netCountbackMethodOn(event, format)`.
    * Required, so the sheet cannot state the fractions for an event the board counts back hole by hole.
    */
   netCountback: NetCountbackMethod;
   /**
    * Whether the board sums several stroke rounds, and so counts back on the better LAST ROUND first —
-   * `countbackRoundsOver(state.strokeRounds.length)`, the board's own answer (9 Dec 2026, #1653).
+   * `EventState.countbackRounds`, the board's own answer (9 Dec 2026, #1653).
    * Required, so the sheet cannot state the one-round ladder for a 36-hole event the board decides on round 2.
    */
   countbackRounds: CountbackRounds;
@@ -360,7 +360,8 @@ export function tournamentTerms(input: TermsInput): TermItem[] {
      * And on NET scores, what comes off each step (2026-11-09): an individual
      * net medal counts back by fractions of the playing handicap (Committee
      * Procedures 5A(6)) — ½, ⅓, ⅙ and 1/18 over eighteen; ⅔, ⅓ and 1/9 over
-     * nine. A team round keeps its hole-by-hole net (the strokes as the stroke
+     * nine. So does a side playing one ball (12 Dec 2026). Where each partner
+     * plays a ball the net is read hole by hole (the strokes as the stroke
      * index applied them, which the guidance keeps for four-ball stroke play),
      * Stableford counts back on points, and an event created before the change
      * keeps hole by hole (`netCountbackMethodFor`).
@@ -368,7 +369,7 @@ export function tournamentTerms(input: TermsInput): TermItem[] {
     const byFractions =
       input.netCountback === "fractions" &&
       weekBasis(input.scoringBasis, input.format) === "net" &&
-      !needsTeams(input.format);
+      (!needsTeams(input.format) || findFormat(input.format).ball === "single");
     out.push({
       label: "Ties",
       value:

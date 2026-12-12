@@ -566,13 +566,13 @@ describe("late entries close at Round 1's last published tee time, by the club's
 
   it("a result in a LATER round shuts it whatever Round 1's sheet says (no score for a round already played)", () => {
     const base = facts("stroke", "live", WHEN[1]);
-    const f = { ...base, playedRound: "Round 2", rounds: [{ ...base.rounds[0], hasResult: false }, { label: "Round 2", closed: false, hasResult: true, cutFed: false }] };
+    const f = { ...base, playedRound: "Round 2", rounds: [{ ...base.rounds[0], hasResult: false }, { label: "Round 2", closed: false, hasResult: true, cutMadeFrom: null }] };
     const v = fieldChangeAllowed(f, "add");
     expect(v.ok ? "" : v.says).toMatch(/^Late entries are closed\. Round 2 has scores, so Round 1 is over\./);
   });
 
   it("a later round with scores names Score entry in stroke play and in Stableford alike (B152-c)", () => {
-    const rounds = [{ label: "Round 1", closed: false, hasResult: true, cutFed: false }, { label: "Round 2", closed: false, hasResult: true, cutFed: false }];
+    const rounds = [{ label: "Round 1", closed: false, hasResult: true, cutMadeFrom: null }, { label: "Round 2", closed: false, hasResult: true, cutMadeFrom: null }];
     const said = (family: Family) => {
       const v = fieldChangeAllowed({ ...facts(family, "live", WHEN[1]), playedRound: "Round 2", rounds }, "place-in-flight");
       return v.ok ? "" : v.says;

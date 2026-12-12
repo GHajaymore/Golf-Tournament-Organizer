@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { sideCardState, sideHasNoScore, type SideRound } from "../side-card";
+import { readSource } from "../../__tests__/source";
+import { BOARD_RULES_FROM } from "../board-rules";
+import { netCountbackMethodOn, sideCardState, sideHasNoScore, type SideRound } from "../side-card";
+import { countbackCompare } from "../stroke-countback";
+import { sideCountbackCard } from "../week-basis";
 import { SIDE_HAS_NO_SCORE, sideCardWords } from "../side-figures-words";
 
 /**
@@ -17,19 +21,19 @@ const round = (over: Partial<SideRound> = {}): SideRound => ({
 });
 const fours = (blank: number[] = []) => Array.from({ length: 18 }, (_, i) => (blank.includes(i + 1) ? null : 4));
 const on = (...ids: string[]) => ids.map((playerId) => ({ playerId, left: false }));
-const CLOSED = { cardsReturned: true, missedARoundPlayed: true };
-const OPEN = { cardsReturned: false, missedARoundPlayed: false };
+const CLOSED = { cardsReturned: true, missedARoundPlayed: true, rules: "corrected" as const };
+const OPEN = { cardsReturned: false, missedARoundPlayed: false, rules: "corrected" as const };
 
 describe("one side's card", () => {
   it("four-ball: one partner picks up at the 5th and the other holes out: a full card (Rule 23.2b)", () => {
     const s = sideCardState(round(), on("a", "b"), [{ playerId: "a", strokes: fours([5]) }, { playerId: "b", strokes: fours() }]);
-    expect(s).toEqual({ begun: 18, complete: 18, cardIn: true, holdsAScore: true });
+    expect(s).toEqual({ begun: 18, complete: 18, cardIn: true, notCounted: [], holdsAScore: true });
     expect(sideHasNoScore(round(), s, CLOSED)).toBe(false);
   });
 
   it("four-ball: both pick up at the 5th: seventeen holes, no score once the round is closed (Rule 3.3c), provisional before", () => {
     const s = sideCardState(round(), on("a", "b"), [{ playerId: "a", strokes: fours([5]) }, { playerId: "b", strokes: fours([5]) }]);
-    expect(s).toEqual({ begun: 17, complete: 17, cardIn: false, holdsAScore: false });
+    expect(s).toEqual({ begun: 17, complete: 17, cardIn: false, notCounted: [], holdsAScore: false });
     expect(sideHasNoScore(round(), s, CLOSED)).toBe(true);
     expect(sideHasNoScore(round(), s, OPEN)).toBe(false);
   });
@@ -61,7 +65,7 @@ describe("one side's card", () => {
       { playerId: "b", strokes: fours([18]) },
       { playerId: "c", strokes: fours([18]) },
     ]);
-    expect(s).toEqual({ begun: 18, complete: 17, cardIn: false, holdsAScore: false });
+    expect(s).toEqual({ begun: 18, complete: 17, cardIn: false, notCounted: [18], holdsAScore: false });
   });
 
   it("a pair on a best-two round that lost one at the turn: nothing more is coming, and it has no score", () => {
@@ -70,7 +74,7 @@ describe("one side's card", () => {
       { playerId: "a", strokes: fours() },
       { playerId: "b", strokes: fours([10, 11, 12, 13, 14, 15, 16, 17, 18]) },
     ]);
-    expect(s).toEqual({ begun: 18, complete: 9, cardIn: true, holdsAScore: false });
+    expect(s).toEqual({ begun: 18, complete: 9, cardIn: true, notCounted: [10, 11, 12, 13, 14, 15, 16, 17, 18], holdsAScore: false });
     expect(sideHasNoScore(best2, s, OPEN), "even before the round is closed").toBe(true);
   });
 
@@ -99,4 +103,45 @@ describe("what the side's own players read", () => {
     expect(sideCardWords({ ...side, noScore: true }, false)).toBe(SIDE_HAS_NO_SCORE);
     expect(SIDE_HAS_NO_SCORE).not.toMatch(/\d/);
   });
+
+  it("after one hole the card is thru 1, never in (H2 7), and the holes not counted are named", () => {
+    expect(sideCardWords({ gross: 4, net: 4, points: 0, played: 1, cardIn: false }, false)).toBe("Your side is thru 1: 4 gross, 4 net.");
+    expect(sideCardWords({ ...side, cardIn: false, notCounted: [4] }, false)).toBe(
+      "Your side is thru 17: 65 gross, 63 net. Hole 4 has no score for the side yet and is not counted.",
+    );
+    expect(sideCardWords({ ...side, cardIn: false, notCounted: [4, 9, 12] }, false)).toContain("Holes 4, 9 and 12 have no score for the side yet and are not counted.");
+  });
+});
+
+describe("how a side's net is counted back", () => {
+  const event = { createdAt: new Date("2026-12-01T00:00:00Z"), status: "live", completedAt: null };
+  it("by fractions for a side playing one ball, hole by hole where each partner plays one", () => {
+    for (const format of ["Foursomes", "Greensomes", "Scramble"]) expect(netCountbackMethodOn(event, format), format).toBe("fractions");
+    for (const format of ["Four-Ball", "Best Ball", "Shamble"]) expect(netCountbackMethodOn(event, format), format).toBe("hole-by-hole");
+    expect(netCountbackMethodOn(event, "Stroke Play")).toBe("fractions");
+  });
+  it("and hole by hole for the side in an event completed before the line, or made before the fractions", () => {
+    const at = (ms: number) => ({ ...event, status: "completed", completedAt: new Date(BOARD_RULES_FROM.getTime() + ms) });
+    expect([netCountbackMethodOn(at(-1), "Foursomes"), netCountbackMethodOn(at(0), "Foursomes")]).toEqual(["hole-by-hole", "fractions"]);
+    // A player's countback was never part of this line.
+    expect(netCountbackMethodOn(at(-1), "Stroke Play")).toBe("fractions");
+    expect(netCountbackMethodOn({ ...event, createdAt: new Date("2026-11-01T00:00:00Z") }, "Foursomes")).toBe("hole-by-hole");
+  });
+
+  it("H2 A: foursomes off 13 and off 12, level on 61, last nine 36 each: 29.5 beats 30", () => {
+    // 74 - 13 and 73 - 12. The strokes as they fall give 30 and 30, then the last six 20 and 19 to the other side.
+    const nines = (front: number[]) => [...front, 4, 4, 4, 4, 4, 4, 4, 4, 4].map((gross) => ({ gross, net: gross, points: 0 }));
+    const [ab, cd] = [nines([5, 5, 4, 4, 4, 4, 4, 4, 4]), nines([5, 4, 4, 4, 4, 4, 4, 4, 4])];
+    const won = countbackCompare(sideCountbackCard("net", "ab", ab, 13), sideCountbackCard("net", "cd", cd, 12), 18, "strokes");
+    expect(won, "36 - 6.5 = 29.5 against 36 - 6 = 30").toBeLessThan(0);
+  });
+});
+
+/** Every caller in the app tells the card how many balls a hole needs: left out, it falls back to the count alone. */
+it("every reader of a two-ball card asks `ballsAHoleNeeds`", () => {
+  for (const file of ["src/lib/services/teams.ts", "src/app/(app)/entry/page.tsx"]) {
+    const calls = readSource(file).split("aggregateTeamCard(").slice(1);
+    expect(calls.length, file).toBe(1);
+    expect(calls[0].slice(0, 1600), file).toContain("ballsAHoleNeeds(");
+  }
 });

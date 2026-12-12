@@ -254,7 +254,7 @@ describe("the final drawn, then the round behind it reopened", () => {
 
   it("and on a completed tournament nobody is drawn", async () => {
     await prisma.match.update({ where: { id: matchId }, data: { holes: BLANK } });
-    await prisma.event.update({ where: { id: e.eventId }, data: { status: "completed" } });
+    await prisma.event.update({ where: { id: e.eventId }, data: { status: "completed", completedAt: new Date() } });
     const refused = await createSingleMatch(e.finalId, true);
     expect(refused.ok).toBe(false);
     expect(refused.error).toMatch(/completed/i);

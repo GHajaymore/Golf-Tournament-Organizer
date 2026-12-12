@@ -405,7 +405,7 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
                           </span>
                         )}
                       </td>
-                      {view.basis !== "gross" && <td style={num}>{r.gross}</td>}
+                      {view.basis !== "gross" && <td style={num}>{r.noStrokeTotal ? "—" : r.gross}</td>}
                       <td style={{ ...num, fontWeight: 600 }}>
                         {valueOnBasis(view.basis, r)}
                       </td>

@@ -460,7 +460,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
       : !basis.isStroke
         ? [String(r.played), r.pts]
         : basis.isStableford
-          ? [holdsNoOverallTotal(r) ? "" : String(r.points), String(r.gross), ...thru]
+          ? [holdsNoOverallTotal(r) ? "" : String(r.points), r.noStrokeTotal ? "" : String(r.gross), ...thru]
           : [String(r.gross), String(r.net), rankedScore(r, basis).text, ...thru];
     return {
       place: reportPlace(r, shared),

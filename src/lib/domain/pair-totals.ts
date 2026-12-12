@@ -1,6 +1,7 @@
 import { compareTeamRows, rankedFigureKnown, sideCountbackCard, valueOnBasis, type WeekBasis } from "./week-basis";
-import { placesOnCountback } from "./round-competition";
-import { countbackBetween, countbackOnBoard, noCardToCountBack } from "./stroke-countback";
+import type { BoardRules } from "./board-rules";
+import { placesOnCountback, roundsOfTheCompetition } from "./round-competition";
+import { countbackBetween, countbackOnBoard, countbackRoundsOver, noCardToCountBack } from "./stroke-countback";
 
 /**
  * A PAIRS EVENT OVER MORE THAN ONE ROUND IS WON ON THE TOTAL (2026-10-10).
@@ -38,12 +39,17 @@ export interface PairRound {
   returned: boolean;
 }
 
-/** What the event says about its rounds. REQUIRED: the places depend on both. */
+/** What the event says about its rounds. REQUIRED: the places depend on all three. */
 export interface PairTotalTerms {
   /** A Modified Stableford table: no floor, so its blanks are never read as 0 (`countbackOnBoard`). */
   modified: boolean;
   /** `everyRoundCounts(event)`: in one competition a Stableford pair with no card for a round has no total. */
   everyRoundCounts: boolean;
+  /**
+   * `boardRulesFor(event)`. Completed before the line, a total keeps the places it was published on: the figure alone,
+   * ties shared, and a pair with a round missing placed on the rounds it has.
+   */
+  rules: BoardRules;
 }
 
 export interface PairRoundRow {
@@ -59,6 +65,8 @@ export interface PairRoundRow {
   toPar: number;
   /** The side's card as the round counted it, hole by hole, for the countback. */
   holes: readonly { gross: number | null; net: number | null; points: number }[];
+  /** `TeamStanding.countbackHandicap`; absent reads the net hole by hole. */
+  countbackHandicap?: number | null;
   /** `TeamStanding`'s flags: what the round's card could not work. Absent is known. */
   parKnown?: boolean;
   pointsKnown?: boolean;
@@ -124,19 +132,26 @@ export function pairTotals(rounds: readonly PairRound[], basis: WeekBasis, terms
   // that is one competition; none in a Stableford season, where a round missed costs its points (`noReturnRound`).
   const owed = (i: number) => (basis !== "stableford" ? rounds[i].holes : terms.everyRoundCounts ? 1 : 0);
 
+  // Names and sides as the last round drew them; the countback reads the last round that COUNTED (a Sunday rained off
+  // is not a round of the competition, `roundsOfTheCompetition`).
   const last = keyed[keyed.length - 1];
-  const lastHoles = rounds[rounds.length - 1].holes;
+  const counted = roundsOfTheCompetition(
+    rounds.map((r, i) => ({ i, over: r.returned, played: keyed[i].some((row) => row.played > 0) })),
+    terms.rules,
+  );
+  const lastCounted = counted[counted.length - 1].i;
+  const lastHoles = rounds[lastCounted].holes;
   const returnedAll = new Set<string>();
   const cards = new Map(
-    last.map((side) => {
+    keyed[lastCounted].map((side) => {
       const key = keyOf(side.memberIds);
-      return [key, side.holes.length > 0 ? sideCountbackCard(basis, key, side.holes) : noCardToCountBack(key, lastHoles)] as const;
+      return [key, side.holes.length > 0 ? sideCountbackCard(basis, key, side.holes, side.countbackHandicap ?? null) : noCardToCountBack(key, lastHoles)] as const;
     }),
   );
   const totals = last.map((side): Omit<PairTotal, "place"> => {
     const key = keyOf(side.memberIds);
     const own = keyed.map((rows) => rows.find((r) => keyOf(r.memberIds) === key)!);
-    if (own.every((r, i) => !isIn[i] || r.played >= owed(i))) returnedAll.add(key);
+    if (terms.rules === "as-published" || own.every((r, i) => !isIn[i] || r.played >= owed(i))) returnedAll.add(key);
     return {
       key,
       name: side.name,
@@ -158,14 +173,18 @@ export function pairTotals(rounds: readonly PairRound[], basis: WeekBasis, terms
   // Placed pairs, then those with a total and no place, then a partial figure, then no card at all.
   const order = (r: (typeof totals)[number]) => (holdsPlace(r) ? 0 : r.played === 0 ? 3 : r.ranked ? 1 : 2);
   const sorted = totals.sort(
-    (a, b) => order(a) - order(b) || (order(a) < 2 ? compareTeamRows(basis, a, b) : 0) || a.name.localeCompare(b.name),
+    (a, b) => order(a) - order(b) || (order(a) < 2 ? compareTeamRows(basis, a, b, terms.rules) : 0) || a.name.localeCompare(b.name),
   );
-  const on = countbackOnBoard({ basis, modified: terms.modified, cardsReturned: isIn[isIn.length - 1] });
+  const on = countbackOnBoard({ basis, modified: terms.modified, cardsReturned: isIn[lastCounted], rules: terms.rules });
+  const steps = countbackRoundsOver(counted.length, terms.rules);
+  const countback = (a: (typeof totals)[number], b: (typeof totals)[number]) =>
+    terms.rules === "as-published" ? 0 : countbackBetween(cards.get(a.key)!, cards.get(b.key)!, lastHoles, steps, on).order;
   return [
     ...placesOnCountback(
       sorted.filter(holdsPlace),
-      (a, b) => compareTeamRows(basis, a, b) === 0,
-      (a, b) => countbackBetween(cards.get(a.key)!, cards.get(b.key)!, lastHoles, "several rounds", on).order,
+      (a, b) => compareTeamRows(basis, a, b, terms.rules) === 0,
+      countback,
+      terms.rules,
     ),
     ...sorted.filter((r) => !holdsPlace(r)).map((row) => ({ row, place: null })),
   ].map(({ row, place }) => ({ ...row, place }));

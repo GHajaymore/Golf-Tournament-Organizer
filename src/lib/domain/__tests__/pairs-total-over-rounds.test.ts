@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { pairTotals as totalsOf, type PairRoundRow } from "../pair-totals";
+import { pairTotals as totalsOf, type PairRoundRow, type PairTotalTerms } from "../pair-totals";
 import { compareTeamRows, type WeekBasis } from "../week-basis";
 
 /**
@@ -25,9 +25,9 @@ const row = (over: Partial<PairRoundRow> & { memberIds: string[]; name: string }
   ...over,
 });
 
-const TERMS = { modified: false, everyRoundCounts: false };
+const TERMS = { modified: false, everyRoundCounts: false, rules: "corrected" as const };
 /** Rounds of eighteen, the cards not in unless said. */
-const pairTotals = (rounds: PairRoundRow[][], basis: WeekBasis, returned = false, terms = TERMS) =>
+const pairTotals = (rounds: PairRoundRow[][], basis: WeekBasis, returned = false, terms: PairTotalTerms = TERMS) =>
   totalsOf(rounds.map((rows) => ({ rows, holes: 18, returned })), basis, terms);
 
 describe("a team board while the round is on", () => {
@@ -37,18 +37,18 @@ describe("a team board while the round is on", () => {
   const round = { gross: 75, net: 68, points: 0, toPar: -4 };
 
   it("ranks the side four under ahead of the side three under, whatever holes they have played", () => {
-    expect(compareTeamRows("net", round, out)).toBeLessThan(0);
+    expect(compareTeamRows("net", round, out, "corrected")).toBeLessThan(0);
   });
 
   it("CONTROL: two sides both round still finish in net order", () => {
     const a = { gross: 75, net: 68, points: 0, toPar: -4 };
     const b = { gross: 70, net: 69, points: 0, toPar: -3 };
-    expect(compareTeamRows("net", a, b)).toBeLessThan(0);
+    expect(compareTeamRows("net", a, b, "corrected")).toBeLessThan(0);
   });
 
   it("places on the figure it ranks on: four under through 9 shares the place with four under round", () => {
     const outIn32 = { gross: 37, net: 32, points: 0, toPar: -4 };
-    expect(compareTeamRows("net", round, outIn32)).toBe(0);
+    expect(compareTeamRows("net", round, outIn32, "corrected")).toBe(0);
   });
 });
 
@@ -188,11 +188,14 @@ describe("pairs level on the total over two rounds", () => {
     expect(places(pairTotals([r1, r2], "gross", false))).toEqual([["Ants", 1], ["Cubs", 1], ["Bees", 3]]);
   });
 
-  it("CONTROL: a last round nobody has played decides nothing, even in a completed event: the total is shared", () => {
+  it("a last round rained off is no round of the competition: the tie is counted back on the last round played (ruling 5)", () => {
     const blank: H[] = card(Object.fromEntries(Array.from({ length: 18 }, (_, i) => [i + 1, null])));
     const r1 = [played("Ants", ["a"], LEVEL), played("Bees", ["b"], card({ 1: 5, 10: 3 }))];
     const r2 = [played("Ants", ["a"], blank), played("Bees", ["b"], blank)];
-    expect(places(pairTotals([r1, r2], "gross", true))).toEqual([["Ants", 1], ["Bees", 1]]);
+    // One round left, 72 each, so it starts inside it: Bees are home in 35 and Ants in 36.
+    expect(places(pairTotals([r1, r2], "gross", true))).toEqual([["Bees", 1], ["Ants", 2]]);
+    // CONTROL: the round still to play, nothing is settled on Saturday's card and the total is shared.
+    expect(places(pairTotals([r1, r2], "gross", false))).toEqual([["Ants", 1], ["Bees", 1]]);
   });
 
   it("Stableford: most points in the last round; a missed round costs its points in a season and the total in one competition", () => {
@@ -203,6 +206,6 @@ describe("pairs level on the total over two rounds", () => {
     const r2 = [played("Ants", ["a"], card({ 1: 3 })), played("Bees", ["b"], card({ 1: 5 })), played("Cubs", ["c"], blank)];
     expect(pairTotals([r1, r2], "stableford").map((r) => r.points)).toEqual([72, 72, 72]);
     expect(places(pairTotals([r1, r2], "stableford", true))).toEqual([["Ants", 1], ["Bees", 2], ["Cubs", 3]]);
-    expect(places(pairTotals([r1, r2], "stableford", true, { modified: false, everyRoundCounts: true }))).toEqual([["Ants", 1], ["Bees", 2], ["Cubs", null]]);
+    expect(places(pairTotals([r1, r2], "stableford", true, { modified: false, everyRoundCounts: true, rules: "corrected" }))).toEqual([["Ants", 1], ["Bees", 2], ["Cubs", null]]);
   });
 });

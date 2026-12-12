@@ -1,3 +1,4 @@
+import type { BoardRules } from "./board-rules";
 import { keepsASeason } from "./league-of";
 
 /**
@@ -33,6 +34,31 @@ export function roundStandsAlone(
 }
 
 /**
+ * THE ROUNDS OF THE COMPETITION: the rounds a board sums, less any that were never played (ruling 5, 12 Dec 2026).
+ *
+ * A round rained off is cancelled by the Committee and is not a round of the competition, so the last round a tie is
+ * counted back on is the last one that COUNTED, and 36 holes cut to 18 by the weather are a one-round competition, its
+ * one round decided as any one round is. Read as the plain last round, a tie after a washed-out Sunday was left shared
+ * with nobody's card to read, under cards from Saturday that decide it.
+ *
+ *   `over` ....... the Committee closed the round, or completed the event: no card is coming.
+ *   `played` ..... somebody has a hole on a card for it.
+ *
+ * Only a round that is over AND has no card is left out. One still to play is a round of the competition: a tie beside
+ * it stays level until it is played, or until the event is completed without it. The last of the list is the round the
+ * countback reads. Never empty while there are rounds: with nothing played at all there is nothing to leave out.
+ *
+ * An event completed before the line counted every round (`BoardRules`).
+ */
+export function roundsOfTheCompetition<T extends { over: boolean; played: boolean }>(
+  rounds: readonly T[],
+  rules: BoardRules,
+): T[] {
+  const counted = rules === "corrected" ? rounds.filter((r) => r.played || !r.over) : [];
+  return counted.length > 0 ? counted : [...rounds];
+}
+
+/**
  * WHO THE COUNTBACK PLACES FIRST among cards level on the round's score: every card that no other card beats on
  * the board's own countback (`countbackCompare`, passed in, never copied). Negative `countback(a, b)` means `a`
  * ranks ahead, as the board reads it.
@@ -65,12 +91,17 @@ export interface CountbackPlace<T> {
  * from one row to the next. Three players on one figure, Ann ahead of Bea on the last nine and Cal still out: entered
  * Ann, Cal, Bea the board printed all three 1st; entered Cal, Ann, Bea it printed T1, T1, 3rd. The order they signed
  * up in decided who led. And the round's winner line, which asks `firstOnCountback`, named Ann and Cal whichever.
+ *
+ * `rules` is REQUIRED (ruling 1): an event completed before the line keeps the places that sort gave it
+ * (`placesAsPublished`, the only copy of the old numbering).
  */
 export function placesOnCountback<T>(
   rows: readonly T[],
   sameFigure: (a: T, b: T) => boolean,
   countback: (a: T, b: T) => number,
+  rules: BoardRules,
 ): CountbackPlace<T>[] {
+  if (rules === "as-published") return placesAsPublished(rows, sameFigure, countback);
   const out: CountbackPlace<T>[] = [];
   for (let i = 0; i < rows.length; ) {
     let end = i + 1;
@@ -89,6 +120,30 @@ export function placesOnCountback<T>(
       before = tier;
       left = left.filter((x) => !tier.includes(x));
     }
+    i = end;
+  }
+  return out;
+}
+
+/**
+ * THE PLACES AS THEY WERE NUMBERED UNTIL 12 DEC 2026, for an event completed before the line (`boardRulesFor`) and
+ * nothing else: each run sorted on the countback, then every row compared with the one above it. Its fault is the one
+ * `placesOnCountback` describes, and it is kept because those are the places the prizes were given on.
+ */
+function placesAsPublished<T>(
+  rows: readonly T[],
+  sameFigure: (a: T, b: T) => boolean,
+  countback: (a: T, b: T) => number,
+): CountbackPlace<T>[] {
+  const out: CountbackPlace<T>[] = [];
+  for (let i = 0; i < rows.length; ) {
+    let end = i + 1;
+    while (end < rows.length && sameFigure(rows[i], rows[end])) end += 1;
+    [...rows.slice(i, end)].sort(countback).forEach((row, k, run) => {
+      const above = k > 0 ? run[k - 1] : null;
+      const shares = above !== null && countback(above, row) === 0;
+      out.push({ row, place: shares ? out[out.length - 1].place : out.length + 1, above });
+    });
     i = end;
   }
   return out;

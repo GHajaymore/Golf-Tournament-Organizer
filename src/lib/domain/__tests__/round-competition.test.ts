@@ -65,7 +65,7 @@ describe("firstOnCountback: everybody nobody beats on the countback", () => {
 describe("placesOnCountback: one numbering, whatever order the cards were entered in", () => {
   type C = { n: string; score: number; nine: number | null };
   const countback = (a: C, b: C) => (a.nine === null || b.nine === null ? 0 : a.nine - b.nine);
-  const run = (rows: C[]) => placesOnCountback(rows, (a, b) => a.score === b.score, countback);
+  const run = (rows: C[]) => placesOnCountback(rows, (a, b) => a.score === b.score, countback, "corrected");
   const placed = (rows: C[]) => Object.fromEntries(run(rows).map((p) => [p.row.n, p.place]));
   const ann = { n: "Ann", score: 72, nine: 35 };
   const bea = { n: "Bea", score: 72, nine: 36 };

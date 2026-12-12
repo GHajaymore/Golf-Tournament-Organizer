@@ -27,7 +27,8 @@ import {
   type TeamHole,
 } from "../domain/team";
 import { effectiveCountBest, sidesOfRound } from "../round-allowance";
-import { sideCardState, sideHasNoScore } from "../domain/side-card";
+import { ballsAHoleNeeds, netCountbackMethodOn, sideCardState, sideHasNoScore } from "../domain/side-card";
+import { boardRulesFor } from "../domain/board-rules";
 
 export interface TeamMemberView {
   playerId: string;
@@ -464,6 +465,8 @@ export interface TeamStanding {
   memberPlaying: (number | null)[];
   /** The side's own handicap. A real figure only for a SHARED ball; on a two-ball round nobody plays off it. */
   playingHandicap: number;
+  /** What a net tie is counted back by fractions of, for a side playing one ball (`netCountbackMethodOn`); null reads its net hole by hole. */
+  countbackHandicap?: number | null;
   gross: number;
   net: number;
   points: number;
@@ -471,6 +474,8 @@ export interface TeamStanding {
   played: number;
   /** Holes with every ball the side's score is made of (`sideCardState`); below `played` on a best-two round part-way. */
   complete?: number;
+  /** Holes the side has no score on yet, in no total (`sideCardState`). Said beside the figures (`holesNotCountedWords`). */
+  notCounted?: number[];
   /** Nothing more is coming on this card (`sideCardState`). `teamStandings` always sets it; absent claims nothing. */
   cardIn?: boolean;
   /**
@@ -568,9 +573,11 @@ export async function teamStandingsWithCards(
     // for the countback's reading of a blank.
     prisma.stage.findFirst({
       where: { id: stageId, eventId },
-      select: { scoreInput: true, type: true, holes: true, closedAt: true, event: { select: { status: true } } },
+      select: { scoreInput: true, type: true, holes: true, closedAt: true, event: { select: { status: true, completedAt: true, createdAt: true } } },
     }),
   ]);
+  // An event completed before the line keeps the places it was published on (`boardRulesFor`, ruling 1).
+  const rules = stageRow ? boardRulesFor(stageRow.event) : "corrected";
   /**
    * ONE CARD FOR THE SIDE ON A TWO-BALL ROUND (2026-10-10): the committee's
    * choice on a gross four-ball. The card holds the side's counted score per
@@ -617,7 +624,7 @@ export async function teamStandingsWithCards(
   const rows = teams.map((t) => {
     const own = cards.filter((c) => c.teamId === t.id);
     const state = stateOf.get(t.id)!;
-    const noScore = sideHasNoScore(sideRound, state, { cardsReturned, missedARoundPlayed });
+    const roundWithoutAScore = sideHasNoScore(sideRound, state, { cardsReturned, missedARoundPlayed, rules });
     const card =
       f.ball === "single"
         ? singleBallTeamCard(
@@ -646,7 +653,10 @@ export async function teamStandingsWithCards(
               t.allowance,
               countBest,
               basis.trim().toLowerCase() === "gross" ? "gross" : "net",
+              ballsAHoleNeeds(sideRound, t.members.length, rules),
             );
+    // Holes begun and none of them a score for the side yet: its figures are of no holes, not level par.
+    const noScore = roundWithoutAScore || (card.played > 0 && card.counted === 0);
     // The to-par is a true figure on a net basis only if the net was worked on every returned hole.
     const toParKnown = card.parKnown && (basis.trim().toLowerCase() === "gross" || card.netKnown);
     return {
@@ -658,13 +668,15 @@ export async function teamStandingsWithCards(
       // nothing: the board lists the figures of who actually plays.
       memberPlaying: t.members.map((m) => (m.withdrawn ? null : m.playing)),
       playingHandicap: t.playingHandicap,
+      countbackHandicap: stageRow && netCountbackMethodOn(stageRow.event, format) === "fractions" ? t.playingHandicap : null,
       gross: card.grossTotal,
       net: card.netTotal,
       points: card.pointsTotal,
       played: card.played,
       complete: state.complete,
       cardIn: state.cardIn,
-      noScore,
+      notCounted: rules === "corrected" ? state.notCounted : [],
+      noScore: roundWithoutAScore,
       parKnown: toParKnown && !noScore,
       netKnown: card.netKnown && !noScore,
       pointsKnown: card.pointsKnown,
@@ -727,7 +739,7 @@ export async function teamStandingsWithCards(
   const order = weekBasis(basis, format);
   // The side's card on the round's basis, hole by hole, for the countback: a
   // hole nobody holed out on is null, so a card cut short cannot be counted back.
-  const cb = (r: (typeof rows)[number]) => sideCountbackCard(order, r.teamId, r.holes);
+  const cb = (r: (typeof rows)[number]) => sideCountbackCard(order, r.teamId, r.holes, r.countbackHandicap);
   // The cards read as every other board reads them (`countbackOnBoard`, 9 Dec 2026, #1653), from the same facts as
   // the round's winner line and the league night: on a STANDARD Stableford round whose cards are in (the round
   // closed, or the event completed) a hole nobody on the side holed out is 0 points at every step (Rule 21.1b);
@@ -738,6 +750,7 @@ export async function teamStandingsWithCards(
     basis: order,
     modified: standingsUnit(format, basis) === "modified Stableford points",
     cardsReturned,
+    rules,
   });
   const countback = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
     countbackCompare(cb(a), cb(b), pars.length, cbOn);
@@ -752,12 +765,12 @@ export async function teamStandingsWithCards(
     if (a.played === 0 !== (b.played === 0)) return a.played === 0 ? 1 : -1;
     if (rankedOn(a) !== rankedOn(b)) return rankedOn(a) ? -1 : 1;
     if (!rankedOn(a)) return a.name.localeCompare(b.name);
-    return compareTeamRows(order, a, b) || a.name.localeCompare(b.name);
+    return compareTeamRows(order, a, b, rules) || a.name.localeCompare(b.name);
   });
   // Level on the figure: the countback, placed as the individual board places it.
   const holdsPlace = (r: (typeof rows)[number]) => r.played > 0 && rankedOn(r);
   return [
-    ...placesOnCountback(sorted.filter(holdsPlace), (a, b) => compareTeamRows(order, a, b) === 0, countback),
+    ...placesOnCountback(sorted.filter(holdsPlace), (a, b) => compareTeamRows(order, a, b, rules) === 0, countback, rules),
     ...sorted.filter((r) => !holdsPlace(r)).map((row) => ({ row, place: null })),
   ].map(({ row, place }) => ({ ...row, ranked: rankedOn(row), place }));
 }
