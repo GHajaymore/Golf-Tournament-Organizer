@@ -2925,9 +2925,20 @@ describe("course card verification", () => {
     // name and its tees and nothing else. It used to print "72" — the sum of
     // the placeholder the service falls back to — presented as this course's
     // par, which is the exact mistake deleting the bundled courses was for.
-    const html = render(<CourseLibrary eventPick courses={[{ ...course, verified: false, hasCard: false }]} canEdit />);
+    const html = render(<CourseLibrary eventPick courses={[{ ...course, pars: [], yards: [], strokeIndex: [], verified: false, hasCard: false }]} canEdit />);
     expect(html).toContain("No card yet");
     expect(html).not.toContain(">72<");
+  });
+
+  it("shows the par of a course whose stroke index alone is missing, and says what is missing (S2b)", () => {
+    const html = render(
+      <CourseLibrary eventPick courses={[{ ...course, strokeIndex: [], verified: false, hasCard: false }]} canEdit openCourseId="c1" />,
+    );
+    expect(html).toContain("No stroke index yet");
+    expect(html).toContain(">72<");
+    // Its pars are in the boxes, and the index row is empty: a 1 to 18 nobody typed is never offered.
+    expect(html.match(/value="4"/g)).toHaveLength(18);
+    expect(html).not.toContain('value="18"');
   });
 
   it("opens the editor on the course score entry sent someone to correct", () => {
@@ -2941,17 +2952,17 @@ describe("course card verification", () => {
   });
 
   it("opens a cardless course on empty boxes, not on the placeholder", () => {
-    // clubCourses falls back to eighteen 4s and a 1-18 index so a cardless row
-    // stays editable. Loading that INTO the editor would present invented
-    // numbers as this course's card and invite somebody to save them.
+    // clubCourses fell back to eighteen 4s and a 1-18 index here until S2b. It
+    // hands over empty lists now, and an empty list is eighteen empty boxes.
     const html = render(
       <CourseLibrary eventPick
-        courses={[{ ...course, verified: false, hasCard: false }]}
+        courses={[{ ...course, pars: [], yards: [], strokeIndex: [], verified: false, hasCard: false }]}
         canEdit
         openCourseId="c1"
       />,
     );
     expect(html).not.toContain('value="4"');
+    expect(html).toContain('aria-label="Par, hole 18"');
   });
 
   it("offers paste inside the editor, not only as a way to create a course", () => {

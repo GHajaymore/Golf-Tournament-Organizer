@@ -8,12 +8,14 @@ import {
   matchCourse,
   needsNine,
   cardProblems,
+  teeNote,
   teeProblems,
   exactCardClaim,
   defaultTeeFor,
   type TeeLike,
 } from "@/lib/domain/venue";
 import { parseCard } from "@/lib/domain/scorecard-parse";
+import { scoredCardPar, teeCard } from "@/lib/domain/tee-par";
 import { figureOr, readDecimal, readWhole } from "@/lib/domain/decimal-text";
 import type { PickedCardNote } from "@/lib/domain/picked-card";
 import { Icon } from "./Icon";
@@ -61,6 +63,8 @@ export interface VenueCourse {
    * nobody has entered — it is the last rung, not the first.
    */
   tees?: Array<TeeLike & { rated: boolean }>;
+  /** The card's pars, empty where there is none: a set of tees typed here is judged against them. */
+  pars?: readonly number[];
   /** What the course picker says about this card once it is chosen. */
   cardNote?: PickedCardNote | null;
 }
@@ -127,7 +131,6 @@ export function VenuePrompt({
   const [teeName, setTeeName] = useState("");
   const [cr, setCr] = useState("");
   const [slope, setSlope] = useState("");
-  const [teePar, setTeePar] = useState("72");
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
 
@@ -216,6 +219,8 @@ export function VenuePrompt({
   // The one reading of a typed whole number (`readWhole`): a typo is not the
   // digits it happens to start with, and the card's rules refuse the hole.
   const nums = (xs: string[]) => xs.map((v) => figureOr(readWhole(v), 0));
+  // The card the tees are played on: the one typed here, or the one the club has. Null until it reads.
+  const card = teeCard(null, isNew || needsCard ? nums(pars) : library.find((c) => c.id === settled?.id)?.pars);
 
   const applyPaste = () => {
     const r = parseCard({ pars: pastePar, strokeIndex: pasteSi, yards: pasteYards || undefined });
@@ -227,6 +232,9 @@ export function VenuePrompt({
     if (r.yards.length) setYards(r.yards.map(String));
     setError(r.ok ? "" : (r.problems[0]?.message ?? "That card didn't read cleanly."));
   };
+
+  // S5: the same warning the tee editor gives, beside the figures and before the press. It stops nothing.
+  const typedNote = teeId ? null : teeNote({ name: teeName, courseRating: figureOr(readDecimal(cr), 0), slopeRating: figureOr(readWhole(slope), 0), par: 0 }, card);
 
   const submit = () => {
     setError("");
@@ -240,30 +248,29 @@ export function VenuePrompt({
     // A TYPO IN A RATING IS SAID, NOT READ. `parseFloat("7l.3")` is 7 and
     // `parseInt("13O")` is 13: each was sent on as the figure, and the rule that
     // refused it then described a number nobody had typed.
-    const [rating, slopeRead, parRead] = [readDecimal(cr), readWhole(slope), readWhole(teePar)];
+    const [rating, slopeRead] = [readDecimal(cr), readWhole(slope)];
     if (typedTee) {
       if (rating.kind === "unreadable") return setError("Course Rating: type a number like 71.3, or leave it empty.");
       if (slopeRead.kind === "unreadable") return setError("Slope: type a whole number like 129, or leave it empty.");
-      if (parRead.kind === "unreadable") return setError("Par for these tees: type a whole number like 72.");
     }
     const tee = typedTee
       ? {
           name: teeName,
           courseRating: figureOr(rating, 0),
           slopeRating: figureOr(slopeRead, 0),
-          par: figureOr(parRead, 72),
         }
       : undefined;
-    if (tee) {
-      const t = teeProblems(tee);
-      if (t.length) return setError(t[0]);
-    }
     // `needsCard` too: a course the club already has, without one, is settled
     // on without ever being new — and the action refuses it rather than
     // pinning the match to a course that cannot score.
     if (isNew || needsCard || (!chosen && found?.kind !== "exact")) {
       const problems = cardProblems({ pars: nums(pars), strokeIndex: nums(si) }, 18);
       if (problems.length) return setError(problems[0]);
+    }
+    // After the card: the set's par is the card's, so there is nothing to judge it by until the card reads.
+    if (tee && card) {
+      const t = teeProblems({ ...tee, par: scoredCardPar(card, { par: 0 }) });
+      if (t.length) return setError(t[0]);
     }
     const courseId = chosen?.id ?? (found?.kind === "exact" ? found.course.id : undefined);
     startTransition(async () => {
@@ -462,7 +469,8 @@ export function VenuePrompt({
           <span className="card-kicker">Tees played</span>
           <p className="text-muted" style={{ fontSize: 13, margin: "4px 0 6px", lineHeight: 1.5 }}>
             Course handicap is Index × Slope ÷ 113 + (Rating − Par), so the tees
-            decide how many shots change hands. Both are printed on the card.
+            decide how many shots change hands. Rating and slope are printed on the card; the
+            par is added up from its holes.
           </p>
           {/* PICK A SET THE CLUB ALREADY HAS, before offering to type one.
               Asking somebody to retype "Blue, 119, 68.3" standing on the 18th
@@ -500,7 +508,7 @@ export function VenuePrompt({
           )}
           <div
             hidden={knownTees.length > 0 && teeId !== ""}
-            style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr 1fr 1fr", gap: 8 }}
+            style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr 1fr", gap: 8 }}
           >
             <div className="field">
               <label htmlFor={`${fid}-tee-name`}>Tees</label>
@@ -514,12 +522,14 @@ export function VenuePrompt({
               <label htmlFor={`${fid}-tee-slope`}>Slope</label>
               <input id={`${fid}-tee-slope`} className="input" value={slope} onChange={(e) => setSlope(e.target.value)} placeholder="133" inputMode="numeric" />
             </div>
-            <div className="field">
-              <label htmlFor={`${fid}-tee-par`}>Par</label>
-              <input id={`${fid}-tee-par`} className="input" value={teePar} onChange={(e) => setTeePar(e.target.value)} inputMode="numeric" />
-            </div>
           </div>
         </div>
+      )}
+
+      {typedNote?.kind === "questioned" && (
+        <p role="status" data-tee-question style={{ fontSize: 13, margin: 0, color: "var(--color-warning)" }}>
+          <Icon name="warning-circle" aria-hidden /> {typedNote.words}
+        </p>
       )}
 
       {needsNine(holes, null) && (

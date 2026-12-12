@@ -1499,6 +1499,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         name: c.name,
         city: c.city,
         hasCard: c.hasCard,
+        // Its pars, so a set typed there is judged against the card it is played on.
+        pars: c.pars,
         // The sets it is played from. Carried so the open-course prompt can
         // offer a tee BOX rather than only a free-text set — a course the
         // club already has usually already has its ratings too.

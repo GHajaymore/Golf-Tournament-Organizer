@@ -19,6 +19,7 @@ import { roundCourseHandicaps, flightTeeByPlayer, FIELD_PLAYER, TEE_CARD } from 
 import { revalidatePath } from "next/cache";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { cardRefusal } from "@/lib/domain/scorecard-parse";
+import { clubCardToStore } from "@/lib/domain/club-course-card";
 import { prizeStructure, prizeStructureLines } from "@/lib/domain/prize-structures";
 import { looksLikeSkillPrize, onePrizeRefusal, onePrizeTickRefusal, type PrizeHolding } from "@/lib/domain/one-prize";
 import { EVENT_BUSY_REFUSAL, enteredCardCount, lockEventFirst, redrawRefusalFor, refusedIfBusy } from "@/lib/services/round-cards";
@@ -4041,6 +4042,10 @@ export async function saveCustomCourse(
    * public HTTP endpoint, and the card it stores is what every round of the
    * tournament is then scored against.
    */
+  // An empty box is not a par, an index or a length (`clubCardToStore`, S2b); and this card is about to score a
+  // round, so an index left out is refused here rather than stored as missing.
+  const stored = clubCardToStore({ pars, yards, strokeIndex }, 18);
+  if (!stored.ok) return { ok: false as const, error: stored.error };
   const refusal = cardRefusal(pars, yards, strokeIndex, 18);
   if (refusal) return { ok: false as const, error: refusal };
   await prisma.event.update({
@@ -4048,9 +4053,9 @@ export async function saveCustomCourse(
     data: {
       course: courseName,
       city,
-      customPars: JSON.stringify(pars),
-      customYards: JSON.stringify(yards),
-      customStrokeIndex: JSON.stringify(strokeIndex),
+      customPars: stored.pars,
+      customYards: stored.yards,
+      customStrokeIndex: stored.strokeIndex,
     },
   });
   await refresh();

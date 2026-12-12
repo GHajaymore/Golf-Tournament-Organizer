@@ -26,7 +26,7 @@ export const COURSES_GUIDE: GuideVariant = {
             "Press [[Add a course]]. Type the course's name, then paste its card (par, stroke index and yards for each hole) or type each hole in. A card with a stroke index used twice is refused, and the screen says so beside the button.",
             "Press [[Add course]]. The course is listed with its par, marked **Unverified** until somebody has held the saved card beside the club's printed one.",
             "Check the card against the printed one and press [[Verify card]]. Who checked it is kept and shown.",
-            "Open the course's tees to add each set with its Course Rating and Slope, and press [[Save tees]]. A handicap is worked out from the tees, so a course with none cannot give a net score.",
+            "Open the course's tees to add each set with its Course Rating and Slope, and press [[Save tees]]. The par is added up from the card. A rating far from it is questioned under the boxes: look at the scorecard, then correct it or press [[They're right, save]]. A handicap is worked out from the tees, so a course with none cannot give a net score.",
           ],
         },
         {

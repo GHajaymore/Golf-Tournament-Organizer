@@ -59,8 +59,7 @@ export interface ClubCourse {
   strokeIndex: number[];
   /** Whether this tournament is allowed to be played on it. */
   inEvent: boolean;
-  /** Whether a real card is stored, as opposed to the placeholder this
-   *  service falls back to so a cardless course stays editable. */
+  /** Whether a full card is stored: par AND stroke index. False with `pars` filled is a course whose index is missing. */
   hasCard: boolean;
   /** manual | imported | preset — how the card got here. */
   source: string;
@@ -105,10 +104,6 @@ export interface ClubTee {
   position: number;
   rated: boolean;
 }
-
-const DEFAULT_PARS = new Array(18).fill(4);
-const DEFAULT_YARDS = new Array(18).fill(400);
-const DEFAULT_SI = Array.from({ length: 18 }, (_, i) => i + 1);
 
 /**
  * The club's whole course library, flagged with which ones this tournament
@@ -160,16 +155,12 @@ export async function clubCourses(
     id: c.id,
     name: c.name,
     city: c.city,
-    // Fall back rather than drop the row: a course with a corrupt card should
-    // still be visible and editable, not vanish from the library.
-    pars: parseHoleArray(c.pars) ?? DEFAULT_PARS,
-    yards: parseHoleArray(c.yards) ?? DEFAULT_YARDS,
-    strokeIndex: parseHoleArray(c.strokeIndex) ?? DEFAULT_SI,
-    // Whether those numbers are the course's or this function's. The fallback
-    // above keeps the row editable, and without this flag the screen cannot
-    // tell the two apart — it printed "72" for a venue with no card at all,
-    // which is a par nobody has played and exactly what removing the bundled
-    // courses was meant to stop.
+    // What is STORED, and an empty list where there is nothing. These were filled with eighteen 4s, 400s and
+    // the index 1 to 18, and score entry's course prompt put them in its boxes and saved them: an index in
+    // hole order nobody had entered (S2b). The row stays visible and editable without them (`cardBoxes`).
+    pars: parseHoleArray(c.pars) ?? [],
+    yards: parseHoleArray(c.yards) ?? [],
+    strokeIndex: parseHoleArray(c.strokeIndex) ?? [],
     hasCard: parseHoleArray(c.pars) !== null && parseHoleArray(c.strokeIndex) !== null,
     inEvent: selected.has(c.id),
     cardNote: pickedCardNote(c, undefined, (d) => clubDayInWords(c.organization.timeZone, c.organization.locale, d)),
@@ -223,7 +214,7 @@ export async function eventCourses(eventId: string): Promise<ClubCourse[]> {
         sourceUrl: l.course.sourceUrl,
         country: l.course.organization.country,
       }),
-      pars: parseHoleArray(l.course.pars) ?? DEFAULT_PARS,
+      pars: parseHoleArray(l.course.pars) ?? [],
       hasCard:
         parseHoleArray(l.course.pars) !== null && parseHoleArray(l.course.strokeIndex) !== null,
       tees: l.course.tees.map((t) => ({
@@ -238,8 +229,8 @@ export async function eventCourses(eventId: string): Promise<ClubCourse[]> {
         position: t.position,
         rated: t.slopeRating > 0,
       })),
-      yards: parseHoleArray(l.course.yards) ?? DEFAULT_YARDS,
-      strokeIndex: parseHoleArray(l.course.strokeIndex) ?? DEFAULT_SI,
+      yards: parseHoleArray(l.course.yards) ?? [],
+      strokeIndex: parseHoleArray(l.course.strokeIndex) ?? [],
       inEvent: true,
       cardNote: pickedCardNote(l.course, undefined, (d) => clubDayInWords(l.course.organization.timeZone, l.course.organization.locale, d)),
     }))

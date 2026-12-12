@@ -43,8 +43,8 @@
 {"k":"guide:create:steps:when is the first day? the next saturday","t":"when is the first day? the next saturday at the club is chosen for you. two or three days asks how many (on co","w":33},
 {"k":"guide:create:steps:who keeps the scores? players on their phones,","t":"who keeps the scores? players on their phones, or the committee from cards.","w":13},
 {"k":"guide:create:steps:see your tournament shows here is your tournament","t":"see your tournament shows here is your tournament — change anything: the name, the rounds and their days, the ","w":40},
-{"k":"guide:create:steps:check the scorecard: pick the course and the","t":"check the scorecard: pick the course and the tees the field plays from. the card shows par, stroke index and y","w":124},
-{"k":"guide:create:steps:card wrong or missing something? fix the card","t":"card wrong or missing something? fix the card (or add the course when it is not saved yet) makes the draft and","w":187},
+{"k":"guide:create:steps:check the scorecard: pick the course and the","t":"check the scorecard: pick the course and the tees the field plays from. the card shows par, stroke index and y","w":157},
+{"k":"guide:create:steps:card wrong or missing something? fix the card","t":"card wrong or missing something? fix the card (or add the course when it is not saved yet) makes the draft and","w":268},
 {"k":"guide:create:steps:changing a course's pars or stroke index after","t":"changing a course's pars or stroke index after rounds have been scored on it asks first, because it re-scores ","w":122},
 {"k":"guide:create:steps:confirm, then create the draft. the tournament is","t":"confirm, then create the draft. the tournament is made as a draft, so nothing is published and nobody is invit","w":30},
 {"k":"guide:create:tip:left for you, on purpose: the entries, flights","t":"left for you, on purpose: the entries, flights (divided once the field is in), the tee sheet (drawn once entri","w":48},
@@ -782,7 +782,7 @@
 {"k":"redesign:courses:clubcourses:steps:press add a course. type the course's name,","t":"press add a course. type the course's name, then paste its card (par, stroke index and yards for each hole) or","w":43},
 {"k":"redesign:courses:clubcourses:steps:press add course. the course is listed with","t":"press add course. the course is listed with its par, marked unverified until somebody has held the saved card ","w":24},
 {"k":"redesign:courses:clubcourses:steps:check the card against the printed one and","t":"check the card against the printed one and press verify card. who checked it is kept and shown.","w":18},
-{"k":"redesign:courses:clubcourses:steps:open the course's tees to add each set","t":"open the course's tees to add each set with its course rating and slope, and press save tees. a handicap is wo","w":36},
+{"k":"redesign:courses:clubcourses:steps:open the course's tees to add each set","t":"open the course's tees to add each set with its course rating and slope, and press save tees. a handicap is wo","w":66},
 {"k":"redesign:courses:clubcourses:p:a hole with no par on the card","t":"a hole with no par on the card scores no points, and on a round played off handicap a hole with no stroke inde","w":42},
 {"k":"redesign:courses:clubcourses:p:picking which course a tournament is played on","t":"picking which course a tournament is played on is done on that tournament, not here. a club's commissioner or ","w":42},
 {"k":"redesign:courses:clubcourses:p:when another screen sends you here to put","t":"when another screen sends you here to put a card right, back to at the top takes you to the screen you came fr","w":24},
@@ -1208,5 +1208,6 @@
 {"k":"help:sent:did the committee correct a hole?","t":"did the committee correct a hole? your card shows the new score and names the hole.","w":16},
 {"k":"help:sent:both changed one hole? the club's","t":"both changed one hole? the club's stands until you tap use theirs or keep mine.","w":15},
 {"k":"help:sent:keeping a partner's card? theirs stands.","t":"keeping a partner's card? theirs stands. press your score again if it is right.","w":14},
-{"k":"help:sent:corrected as you press certify my","t":"corrected as you press certify my card? check the hole, then press it again.","w":14}
+{"k":"help:sent:corrected as you press certify my","t":"corrected as you press certify my card? check the hole, then press it again.","w":14},
+{"k":"guide:faq:faq:handicaps look wrong:answer:check the member's index, the round's course and ~ef028c1218","t":"check the member's index, the round's course and tees, and the round's allowance. handicaps for this round, on","w":194}
 ]

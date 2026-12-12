@@ -59,7 +59,11 @@ async function catalogue(id: string, name: string, card: boolean) {
       pars: card ? JSON.stringify(PARS) : "",
       yards: card ? JSON.stringify(YARDS) : "",
       strokeIndex: card ? JSON.stringify(SI) : "",
-      tees: JSON.stringify([{ name: "White", gender: "any", courseRating: 71.6, slopeRating: 128, par: 72, yards: 6900 }]),
+      tees: JSON.stringify([
+        { name: "White", gender: "any", courseRating: 71.6, slopeRating: 128, par: 72, yards: 6900 },
+        // A nine-hole rating beside an eighteen-hole par: 35.2 is 36.8 under 72, and the line is 16 (S5).
+        { name: "Forward", gender: "any", courseRating: 35.2, slopeRating: 128, par: 72, yards: 3100 },
+      ]),
       cardProblem: card ? "" : NO_CARD_REASON,
     },
   });
@@ -126,13 +130,19 @@ test("Look up a course: found as you type, added with its card and tees, and eve
       ).toBeVisible({ timeout: 20_000 });
       const stored = await prisma.course.findFirst({
         where: { organizationId: club.orgId, name: withCard },
-        include: { tees: true },
+        include: { tees: { orderBy: { position: "asc" } } },
       });
       expect(stored, "no course was stored for the club").not.toBeNull();
       expect(JSON.parse(stored!.pars)).toEqual(PARS);
       expect(JSON.parse(stored!.strokeIndex)).toEqual(SI);
       expect(stored!.source).toBe("imported");
-      expect(stored!.tees.map((t) => [t.name, t.courseRating, t.slopeRating, t.par])).toEqual([["White", 71.6, 128, 72]]);
+      expect(stored!.tees.map((t) => [t.name, t.courseRating, t.slopeRating, t.par])).toEqual([
+        ["White", 71.6, 128, 72],
+        ["Forward", 0, 0, 72], // kept, and unrated: never priced off a figure that cannot be right
+      ]);
+      await expect(page.locator('[data-tee-flag="refused"]'), "the set saved unrated is not named").toContainText(
+        "Forward: Rating not used: 35.2 and slope 128 don't fit par 72. Type them from the scorecard.",
+      );
       // And on the screen after a fresh load: the club's list holds it, with its par.
       await page.goto(`/event?bust=${Date.now()}`);
       const row = page.getByRole("row").filter({ hasText: withCard });
