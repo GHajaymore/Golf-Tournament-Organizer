@@ -95,3 +95,47 @@ describe("a stroke index ranked for the holes played (stroke.ts 382)", () => {
     expect(rankStrokeIndex([7, 1, 9, 3, 17, 5, 11, 15, 13])).toEqual([4, 1, 5, 2, 9, 3, 6, 8, 7]);
   });
 });
+
+/**
+ * A HOLE WITH NO SCORE, ON THE MODIFIED TABLE (12 Dec 2026, mutation run 49018731707). Rules 21.1b and 21.1c: a player who
+ * does not hole out gets the worst result the form can give, which on the Modified table is -3 (a double bogey or worse).
+ */
+describe("a hole not holed out on a finished Modified Stableford card (stroke.ts 174, 273, 274, 276)", () => {
+  const blankHolePoints = (...a: Parameters<typeof stroke.blankHolePoints>) => endsWithin(() => stroke.blankHolePoints(...a));
+  // Three par 4s, off scratch, on the Modified table: a par is 0 points, a birdie 2, a double bogey or worse -3.
+  const points = (strokes: (number | null)[], over: boolean, table: "standard" | "modified" = "modified") =>
+    computeStrokeCard(strokes, [4, 4, 4], 0, [1, 2, 3], {
+      pointsForHole: table === "modified" ? stroke.modifiedStablefordForHole : undefined,
+      unholed: { table, over, pickedUp: [false, false, false], holes: 3 },
+    }).points;
+
+  it("is -3 once no more holes are coming and the card is begun, and nothing otherwise", () => {
+    expect(blankHolePoints("modified", true, true)).toBe(-3);
+    expect(blankHolePoints("modified", false, true)).toBeNull();
+    expect(blankHolePoints("modified", true, false)).toBeNull();
+    expect(blankHolePoints("standard", true, true)).toBeNull();
+  });
+
+  it("a par, then two holes blank: 0 - 3 - 3 = -6 when the round is over, 0 while it is being played", () => {
+    expect(points([4, null, null], true)).toBe(-6);
+    expect(points([4, null, null], false)).toBe(0);
+  });
+
+  it("a birdie, a blank and a figure that is not a number: 2 - 3 - 3 = -4, and only the birdie is played", () => {
+    expect(points([3, null, Number.NaN], true)).toBe(-4);
+    const card = computeStrokeCard([3, null, Number.NaN], [4, 4, 4], 0, [1, 2, 3]);
+    expect(card).toEqual({ gross: 3, front: 3, back: 0, played: 1, net: 3, toPar: -1, points: 3 });
+  });
+
+  it("no score on any hole is no card, not a round of -3s; on the standard table a blank is nothing", () => {
+    expect(points([null, null, null], true)).toBe(0);
+    expect(points([4, null, null], true, "standard")).toBe(2);
+  });
+});
+
+describe("a scratch player gets no stroke and gives none back, whatever the index on the hole (stroke.ts 60)", () => {
+  it("off 0 over nine holes of an eighteen-hole card: nothing on index 1, nothing on index 18", () => {
+    const on = (si: number) => endsWithin(() => stroke.holeStrokesReceived(0, si, 9));
+    expect([on(1), on(9), on(18)]).toEqual([0, 0, 0]);
+  });
+});
