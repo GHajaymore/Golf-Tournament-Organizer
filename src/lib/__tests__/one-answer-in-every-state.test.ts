@@ -644,7 +644,9 @@ describe("the ratchet", () => {
     expect([last.card.word, last.n.job.action, last.n.playStopOffered]).toEqual(["Play over", "Close Round 1", false]);
     expect(last.n.job.door).toEqual({ kind: "go", href: "/stages?round=r1" });
     expect(last.n.job.text).toBe("Round 1 · all 8 cards in");
-    expect(by("the only round not closed, a card missing").n.job.text).toBe("Round 1 · 6 of 8 cards in");
+    // A card missing once the day has gone by is still a round to close (the close itself asks about the card), never "Open score entry".
+    const short = by("the only round not closed, a card missing").n.job;
+    expect([short.text, short.action]).toEqual(["Round 1 · 6 of 8 cards in", "Close Round 1"]);
     const typed = by("a card typed today");
     expect([typed.card.word, typed.n.playStopOffered]).toEqual(["Live", true]);
     expect(by("suspended yesterday, scores today").card.word).toBe("Live · Suspended");
