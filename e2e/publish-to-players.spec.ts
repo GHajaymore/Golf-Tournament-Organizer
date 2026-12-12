@@ -128,7 +128,7 @@ test("one press takes the tournament live and gives players their tee times; tak
       expect(await stored(f), "opening the box published something").toEqual({ status: "draft", sheetOut: false });
       await dialog.getByRole("button", { name: "Publish to players" }).click();
       await expect(dialog, "the box stayed open: publishing was refused").toHaveCount(0, { timeout: 30_000 });
-      await expect(page.locator("[data-published-line]")).toContainText("Published to players. Tee times are out.", { timeout: 20_000 });
+      await expect(page.locator("[data-published-line]")).toContainText("Published to players. Tee times are out for Round 1.", { timeout: 20_000 });
       expect(await stored(f)).toEqual({ status: "live", sheetOut: true });
       await expect(page.getByRole("button", { name: "Publish to players" }), "the press is still offered").toHaveCount(0);
     });
