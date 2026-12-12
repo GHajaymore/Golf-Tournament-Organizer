@@ -15,7 +15,7 @@ import {
 import { boardKind } from "@/lib/formats";
 import { cardTotals, TOTAL_LABEL } from "@/lib/domain/card-totals";
 import { isCardLocked } from "@/lib/domain/card-approval";
-import { visibleSaveNote, lockedSaveNote, type SavedNote } from "@/lib/domain/save-note";
+import { cardsAtTheClub, visibleSaveNote, lockedSaveNote, type SavedNote } from "@/lib/domain/save-note";
 import { saveScorecard, saveScorecards } from "@/app/actions/tournament";
 import { CardConflict } from "@/components/CardConflict";
 import { adoptStored } from "@/lib/domain/card-write";
@@ -450,8 +450,11 @@ export function StrokePlayEntry({
   const inFlight = useRef<Promise<unknown>>(Promise.resolve());
   /** The cards as they are on screen now, for a send that outlives the render it began in. */
   const latestCards = useRef(cards);
-  /** What the last send made of each card it carried, for the note that follows it. */
-  const mergedBy = useRef<Record<string, (number | null)[]>>({});
+  /**
+   * Each card the last send carried, as the CLUB holds it now, for the note that follows it (`cardsAtTheClub`). Not the
+   * card on the screen: a tap made while the save was going is on it and not sent, and "Saved." was said over it (12 Dec 2026).
+   */
+  const storedBy = useRef<Record<string, (number | null)[]>>({});
   const sendChanged = (snapshot: Record<string, (number | null)[]>) => {
     const run = inFlight.current.then(async () => {
       const ids = changedIn(snapshot);
@@ -472,7 +475,7 @@ export function StrokePlayEntry({
             lastSent.current[r.playerId] = JSON.stringify(r.stored ?? cardOf(r.playerId));
             if (r.stored) {
               readRef.current[r.playerId] = r.stored;
-              mergedBy.current[r.playerId] = merged;
+              storedBy.current[r.playerId] = r.stored;
               setCards((prev) => (JSON.stringify(prev[r.playerId] ?? []) === JSON.stringify(merged) ? prev : { ...prev, [r.playerId]: merged }));
             }
           } else {
@@ -504,9 +507,9 @@ export function StrokePlayEntry({
     if (changedIn(cards).length === 0) return;
     const timer = window.setTimeout(() => {
       startTransition(async () => {
-        mergedBy.current = {};
+        storedBy.current = {};
         const failed = await sendChanged(cards);
-        const after = JSON.stringify({ ...cards, ...mergedBy.current });
+        const after = cardsAtTheClub(cards, storedBy.current);
         refused.current = failed.length ? after : "";
         const named = (id: string) => players.find((p) => p.id === id)?.name ?? "A card";
         setSaved({

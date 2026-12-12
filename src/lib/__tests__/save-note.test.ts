@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { visibleSaveNote, lockedSaveNote, type SavedNote } from "@/lib/domain/save-note";
+import { cardsAtTheClub, visibleSaveNote, lockedSaveNote, type SavedNote } from "@/lib/domain/save-note";
 import { roundFigureLabel } from "@/lib/domain/handicap-label";
 import { readSource } from "./source";
 
@@ -118,7 +118,7 @@ describe("what the entry screen does with it", () => {
       const m = b.match(/cards: (JSON\.stringify\([^)]*\)|(\w+),)/);
       expect(m).not.toBeNull();
       const v = m![2];
-      if (v) expect(s).toMatch(new RegExp(`const ${v}\\b[^=]*= JSON\\.stringify\\(`));
+      if (v) expect(s).toMatch(new RegExp(`const ${v}\\b[^=]*= (JSON\\.stringify|cardsAtTheClub)\\(`));
       expect(b).toMatch(/playerId,/);
     }
   });
@@ -163,6 +163,34 @@ describe("when approved cards are skipped", () => {
     expect(note).toBe("Not saved — Bea Fix is already approved. The tournament is completed: reopen it on the dashboard to correct a card.");
     expect(note).not.toMatch(/below/);
     expect(lockedSaveNote(["Bea Fix"], 2, true)).toMatch(/^Saved — except Bea Fix/);
+  });
+});
+
+/**
+ * A TAP MADE WHILE A SAVE IS GOING (12 Dec 2026, CI run 48955991607): Ann and Bea's cards were on their way when Bea's
+ * last hole was tapped. The answer came, the screen said "Saved.", and the hole had not been sent: the round read back
+ * 17 holes of 18.
+ */
+describe("a casual card's Saved. is about what the club holds, never about a tap made since", () => {
+  const sent = { ann: [4, 4], bea: [5, null] };
+
+  it("is not said over a hole tapped while the save was going, and is said once that hole has gone too", () => {
+    const onScreen = JSON.stringify({ ann: [4, 4], bea: [5, 3] });
+    const first = note({ cards: cardsAtTheClub(sent, { ann: [4, 4], bea: [5, null] }), playerId: "ann" });
+    expect(visibleSaveNote(first, onScreen, "ann")).toBe("");
+    const second = note({ cards: cardsAtTheClub({ ann: [4, 4], bea: [5, 3] }, { bea: [5, 3] }), playerId: "ann" });
+    expect(visibleSaveNote(second, onScreen, "ann")).toBe("Saved.");
+  });
+
+  it("CONTROL: is still said when the answer brought in another phone's hole and nothing was tapped", () => {
+    const back = note({ cards: cardsAtTheClub(sent, { bea: [5, 6] }), playerId: "ann" });
+    expect(visibleSaveNote(back, JSON.stringify({ ann: [4, 4], bea: [5, 6] }), "ann")).toBe("Saved.");
+  });
+
+  it("is what the entry screen's own save asks, with the server's card and not the screen's", () => {
+    const src = readSource("src/components/StrokePlayEntry.tsx");
+    expect(src).toContain("const after = cardsAtTheClub(cards, storedBy.current);");
+    expect(src.match(/storedBy\.current\[[^\]]+\] = [^;]+;/g)).toEqual(["storedBy.current[r.playerId] = r.stored;"]);
   });
 });
 
