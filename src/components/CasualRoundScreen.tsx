@@ -1,7 +1,7 @@
 import Link from "@/components/RoomLink";
 import type { ReactNode } from "react";
 import { RoundExpiryBanner } from "./RoundExpiryBanner";
-import { CasualRoundPanel } from "./CasualRoundPanel";
+import { CasualRoundPanel } from "./entry/lazy";
 import { LeaderboardTable } from "./LeaderboardTable";
 import { ModifiedStablefordTable } from "./PointsLeaderboard";
 import { Icon } from "./Icon";
