@@ -3011,10 +3011,10 @@ export async function loadEventStateUncached(eventId: string, throughStageId?: s
    * that nobody else's tie moves up into it.
    */
   const drawnIds = parseBracketDraw(event.bracketDraw);
-  const inTheDraw = (id: string): Player => domainById.get(id) ?? { id, name: "Withdrawn player", handicap: 0, seed: 0 };
   const domainById = new Map(
     players.map((p) => [p.id, toDomainPlayer(p, hcpOf(p))] as const),
   );
+  const inTheDraw = (id: string): Player => domainById.get(id) ?? { id, name: "Withdrawn player", handicap: 0, seed: 0 };
   // Somebody the Committee let into a straight knockout after it was drawn (a
   // correction, before any result) goes in at the foot, which moves nobody.
   const letIn =

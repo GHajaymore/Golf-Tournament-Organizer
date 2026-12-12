@@ -105,7 +105,7 @@ export function standInDb() {
     }
     return out;
   };
-  const find = (model: string, a: Args = {}, from = db[model] ?? []): Row[] => {
+  function find(model: string, a: Args = {}, from = db[model] ?? []): Row[] {
     let rows = from.filter((r) => match(model, r, a.where));
     const by = [a.orderBy ?? []].flat() as Row[];
     rows = [...rows].sort((p, q) => {
@@ -121,7 +121,7 @@ export function standInDb() {
     if (a.skip) rows = rows.slice(a.skip);
     if (a.take != null) rows = rows.slice(0, a.take);
     return rows.map((r) => shape(model, r, a));
-  };
+  }
   const table = (model: string) => new Proxy({}, {
     get: (_, op: string) => {
       if (op === "findMany") return async (a?: Args) => find(model, a);
