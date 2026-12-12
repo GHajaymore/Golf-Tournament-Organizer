@@ -116,7 +116,7 @@ describe("ruling 6: best gross in a Stableford event", () => {
     expect(await gross(t)).toEqual({ Cat: 1, Ann: 2, Bea: null });
     const points = Object.fromEntries((await t.state()).strokeStandings.map((s) => [s.player.name, [s.rank, s.points]]));
     expect(points).toEqual({ Bea: [1, 37], Cat: [2, 34], Ann: [3, 32] });
-    await t.complete(new Date());
+    await t.complete(BOARD_RULES_FROM);
     expect(await gross(t), "and completed since the line").toEqual({ Cat: 1, Ann: 2, Bea: null });
   });
 
@@ -140,7 +140,7 @@ describe("ruling 5: the last round was rained off", () => {
 
   it("counted back on the round that was played, and the round line names the same player", async () => {
     const t = await weekend(true);
-    await t.complete(new Date());
+    await t.complete(BOARD_RULES_FROM);
     expect(await places(t)).toEqual({ Ann: 1, Bea: 2, Cat: 3 });
     const [line] = await resultLinesFor(await t.state());
     expect([line.result.includes("Ann"), line.result.includes("Bea")]).toEqual([true, false]);

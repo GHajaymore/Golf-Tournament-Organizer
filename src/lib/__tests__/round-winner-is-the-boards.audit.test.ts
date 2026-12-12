@@ -16,6 +16,7 @@ import { reportStandings } from "@/lib/services/event-report";
 import { weekViewFor } from "@/lib/services/week-view";
 import { teamStandings } from "@/lib/services/teams";
 import { prizeFieldFor } from "@/lib/services/prize-field";
+import { BOARD_RULES_FROM } from "@/lib/domain/rule-dates";
 
 /**
  * THE ROUND'S NAMED WINNER IS THE BOARD'S WINNER (probe FC1, the Golf Product Lead's row 1, 8 Dec 2026;
@@ -100,7 +101,8 @@ async function makeEvent(key: string, o: { rated?: boolean; status?: string; sta
       name: `${TAG} ${key}`,
       status: o.status ?? "completed",
       // Completed since the corrected board rules (`boardRulesFor`), as every fixture is but the two written for them.
-      completedAt: (o.status ?? "completed") === "completed" ? new Date() : null,
+      // Completed once the corrected rules had begun, whatever day this runs (before it, an event keeps the places it was published on).
+      completedAt: (o.status ?? "completed") === "completed" ? BOARD_RULES_FROM : null,
       shape: "single",
       format: "stroke",
       dates: "",

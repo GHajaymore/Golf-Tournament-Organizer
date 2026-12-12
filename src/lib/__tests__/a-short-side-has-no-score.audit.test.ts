@@ -65,7 +65,7 @@ async function cleanup() {
 
 let made = 0;
 /** One event: the same sides in every round, two players a side. `null` is a side with no card in that round. */
-async function build(rounds: Round[], status: "live" | "completed" = "live", completedAt: Date | null = status === "completed" ? new Date() : null) {
+async function build(rounds: Round[], status: "live" | "completed" = "live", completedAt: Date | null = status === "completed" ? BOARD_RULES_FROM : null) {
   made += 1;
   const event = await prisma.event.create({
     data: {
