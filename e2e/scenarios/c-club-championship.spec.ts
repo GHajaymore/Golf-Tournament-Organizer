@@ -372,7 +372,8 @@ test("five", async ({ page, context, baseURL }, testInfo) => {
         const says = (t.match(/Faye[^.]{0,120}/g) || []).join(" | ");
         note(`Faye's signed card in Delphine's group view: can be scored=${steppers}; screen says: ${says}`);
         expect(steppers, "a partner's signed card must not be editable").toBe(0);
-        expect(says).toMatch(/signed/);
+        // The whole sentence, wherever the card puts it: a window cut after her first mention ended before it (round G829-1).
+        expect(t).toMatch(/Faye\S* card is signed\. Only the committee can change it\./);
       });
       await phone.close();
     });
