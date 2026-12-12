@@ -19,8 +19,9 @@ import type { BrowserContext, Page } from "@playwright/test";
  * browser-only branch shows up as text that differs, which is the question.
  */
 export function watchPageErrors(page: Page, errors: string[], who = ""): void {
+  const leftMidStylesheet = watchDroppedStylesheets(page);
   page.on("pageerror", (e) => {
-    if (leftMidRequest(page, String(e))) return;
+    if (leftMidRequest(page, String(e)) || leftMidStylesheet(String(e))) return;
     const where = new URL(page.url()).pathname;
     errors.push(`${who ? `${who} ` : ""}${where}: ${String(e)}`);
   });
@@ -50,6 +51,28 @@ function leftMidRequest(page: Page, message: string): boolean {
   // whose registration the app already catches ("Cannot load …/sw.js …", iPhone, 2026-10-21).
   const dropped = message.includes("Fetch API cannot load") || message.includes("Cannot load ");
   return dropped && message.includes("due to access control checks") && message.includes(host);
+}
+
+/**
+ * THE SAME, FOR A SCREEN'S STYLESHEET (2026-12-12, "Viewing as" on iPhone, run 48943531351). React holds a new
+ * screen back until its stylesheet is in; left before that, WebKit fires the link's error and React's wait rejects
+ * with the bare event: "Unhandled Promise Rejection: [object Event]". The words say nothing about what was dropped,
+ * so it is forgiven only when this page dropped one of the build's own stylesheets BY BEING LEFT ("cancelled") in
+ * the two seconds before, and once for each one dropped. A stylesheet that failed any other way is still an error.
+ */
+function watchDroppedStylesheets(page: Page): (message: string) => boolean {
+  if (page.context().browser()?.browserType().name() !== "webkit") return () => false;
+  const dropped: number[] = [];
+  page.on("requestfailed", (r) => {
+    if (r.url().includes("/_next/static/css/") && (r.failure()?.errorText ?? "").includes("cancelled")) dropped.push(Date.now());
+  });
+  return (message) => {
+    if (!message.endsWith("[object Event]")) return false;
+    const at = dropped.findIndex((t) => Date.now() - t < 2_000);
+    if (at < 0) return false;
+    dropped.splice(at, 1);
+    return true;
+  };
 }
 
 const explaining = new WeakSet<Page>();
