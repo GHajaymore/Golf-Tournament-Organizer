@@ -160,6 +160,15 @@ describe("a round robin of team matches", () => {
     expect(points(true)).toEqual([2.5, 0.5]);
   });
 
+  it("a tournament completed before the correction keeps what it was paid, a four-ball never finished included", () => {
+    // Seven holes, A A H B A H A: A 4 and B 1, two halved. Paid as it stood, 4 + 1 and 1 + 1; on the Rules, not yet.
+    const seven = [..."AAHBAHA", ...new Array(11).fill(null)] as HoleResult[];
+    const points = (rule: TeamMatchPairing["rule"]) =>
+      teamMatchStandings(["a", "b"], [pairing("a", "b", seven, false, rule)], "holes").map((r) => [r.points, r.played]);
+    expect(points("whole-card")).toEqual([[5, 0], [2, 0]]);
+    expect(points("to-the-closeout")).toEqual([[0, 0], [0, 0]]);
+  });
+
   it("puts a side that has played nothing last, whatever the arithmetic says", () => {
     // Zero points sorts above nobody: a side yet to play must not appear to be
     // beating one that has lost. The same rule `teamStandings` applies to a

@@ -33,6 +33,7 @@ describe("startHoleOfMatch", () => {
   });
   it("is most of the match's group where a sheet changed by hand split it", () => {
     expect(startHoleOfMatch(sheet([[3, ["zz-a1"]], [12, ["zz-a2", "zz-b1", "zz-b2"]]]), four)).toBe(12);
+    expect(startHoleOfMatch(sheet([[12, ["zz-a2", "zz-b1", "zz-b2"]], [3, ["zz-a1"]]]), four)).toBe(12);
   });
 });
 
