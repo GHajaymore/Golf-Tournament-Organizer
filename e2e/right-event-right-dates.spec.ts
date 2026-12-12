@@ -84,6 +84,16 @@ async function openDetails(page: Page) {
   await live(firstDay(page));
 }
 
+/** The kept days are what a fresh load shows: in the boxes and in words on Event details, and on Home's bar (a phone's bar has no room for a date). */
+async function shownEverywhere(w: World, kept: { startOn: string; endOn: string; dates: string }) {
+  await openDetails(w.page);
+  await expect(firstDay(w.page)).toHaveValue(kept.startOn);
+  await expect(lastDay(w.page)).toHaveValue(kept.endOn);
+  await expect(w.page.locator("main").getByText(kept.dates, { exact: true }).first()).toBeVisible();
+  await w.page.goto("/dashboard");
+  if (w.info.project.name === "desktop") expect(await bar(w.page)).toContain(kept.dates);
+}
+
 /** Home, with the launch box open on the event it names. */
 async function openLaunchBox(page: Page, name: string): Promise<Locator> {
   await page.goto("/dashboard");
@@ -234,8 +244,7 @@ walk("a first day picked wrong and put right: one day, the right one, on every s
   expect(kept).toMatchObject({ startOn: right, endOn: right });
   expect(kept.dates).toMatch(dayNumber(right));
   expect(kept.dates, "the sentence still holds the day that was put right").not.toMatch(dayNumber(wrong));
-  await openLaunchBox(page, a.name);
-  expect(await bar(page)).toContain(kept.dates);
+  await shownEverywhere(w, kept);
 });
 
 walk("a first day typed on the keyboard: that day and that year, in both boxes", 34, async (w) => {
@@ -254,8 +263,7 @@ walk("a first day typed on the keyboard: that day and that year, in both boxes",
   const kept = await days(a.id);
   expect(kept).toMatchObject({ startOn: day, endOn: day });
   expect(kept.dates).toContain(day.slice(0, 4));
-  await page.goto("/dashboard");
-  expect(await bar(page)).toContain(kept.dates);
+  await shownEverywhere(w, kept);
 });
 
 walk("a last day before the first: refused in words, kept in the box, and nothing stored", 40, async (w) => {
@@ -300,6 +308,5 @@ walk("the day moved after the launch with Save dates: the last day, the words, t
   expect(kept).toMatchObject({ startOn: day, endOn: day });
   expect(kept.dates, "the dates still name the old day").not.toMatch(dayNumber(old));
   expect((await prisma.stage.findFirstOrThrow({ where: { eventId: a.id }, select: { playedOn: true } })).playedOn, "the round was left on the old day").toBe(day);
-  await page.goto("/dashboard");
-  expect(await bar(page)).toContain(kept.dates);
+  await shownEverywhere(w, kept);
 });
