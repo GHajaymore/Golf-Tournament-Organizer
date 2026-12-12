@@ -259,6 +259,8 @@ export const AREAS = {
       "e2e/standard-setup-under-ten.spec.ts",
       // 12 Dec: the preview walk on a phone, create to delete, with a picture of every step.
       "e2e/preview-walk-on-a-phone.spec.ts",
+      // 11 Dec: the Negative Tester breaks the set-up: two tabs, Back, no signal, a day put right, an event gone.
+      "e2e/break-setup.spec.ts",
     ],
     scenarios: [],
     // Tee times are read on the club's clock.
