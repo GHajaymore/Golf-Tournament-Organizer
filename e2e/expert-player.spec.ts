@@ -132,9 +132,12 @@ async function closeRound(desk: Page, stageId: string): Promise<string> {
   await expect
     .poll(
       async () => {
+        const shut = async () => (await prisma.stage.findUniqueOrThrow({ where: { id: stageId }, select: { closedAt: true } })).closedAt !== null;
+        if (await shut()) return true;
         const ask = section.getByRole("group", { name: "Close the round anyway?" });
-        if (await ask.count()) await ask.getByRole("button", { name: "Close anyway" }).click();
-        return (await prisma.stage.findUniqueOrThrow({ where: { id: stageId }, select: { closedAt: true } })).closedAt !== null;
+        // A short press: a question that has gone by the time it is pressed must not hold the poll for the whole wait.
+        if (await ask.count()) await ask.getByRole("button", { name: "Close anyway" }).click({ timeout: 5_000 }).catch(() => {});
+        return shut();
       },
       { timeout: 120_000, message: "the close tick did not close the round in two minutes" },
     )
