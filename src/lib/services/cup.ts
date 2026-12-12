@@ -471,7 +471,7 @@ export async function cupResult(eventId: string): Promise<CupResult | null> {
   for (const s of board.sessions) {
     for (const m of s.matches) {
       // Once the results are final, a player whose only match was never played has played for nobody.
-      if (board.settled && !settledMatchWasPlayed(m.state)) continue;
+      
       m.aIds.forEach((id, i) => players[0].set(id, m.a[i] ?? ""));
       m.bIds.forEach((id, i) => players[1].set(id, m.b[i] ?? ""));
     }
