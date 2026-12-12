@@ -188,10 +188,12 @@ describe("Upcoming lasts until the club's own day (A6)", () => {
 
   it("the same event is Live on its own day, in the club's calendar", () => {
     const c = cellOf("stroke", "upcoming")!;
-    const sameDay = eventNext({ status: c.status, facts: c.next, today: c.next.rounds[0].day, day })!;
+    // The machine is told the day too: it is what says whether golf is being played today (`status.play`).
+    const told = (today: string) => eventNext({ status: tournamentStatus({ ...c.tf, today }), facts: c.next, today, day })!;
+    const sameDay = told(c.next.rounds[0].day);
     expect(sameDay.phase).toBe("live");
     expect(sameDay.playStopOffered).toBe(true);
-    const dayBefore = eventNext({ status: c.status, facts: c.next, today: "2026-11-08", day })!;
+    const dayBefore = told("2026-11-08");
     expect(dayBefore.phase).toBe("upcoming");
   });
 
@@ -370,7 +372,7 @@ describe("the finish: Make results final -> Winners & money -> Complete (WA-10)"
 describe("what a round under way waits for is closing-words' one answer (B139)", () => {
   const underWay = (family: "knockout" | "flightedKnockout" | "stroke") => {
     const base = launched(FAMILY_FIXTURES[family]());
-    const tf = { ...base, rounds: base.rounds.map((r) => ({ ...r, hasResult: true, closed: false })) };
+    const tf = { ...base, rounds: base.rounds.map((r) => ({ ...r, hasResult: true, closed: false, playedOn: TODAY })) };
     const cell = cellOf("knockout", "ready")!;
     return eventNext({ status: tournamentStatus(tf), facts: { ...cell.next, rounds: tf.rounds.map((r) => ({ id: r.id, day: "", teeSheetSaved: r.teeSheetSaved, teeSheetPublished: true })) }, today: TODAY, day })!;
   };

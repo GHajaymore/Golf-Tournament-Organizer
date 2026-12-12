@@ -570,10 +570,7 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
     allIn,
     official: declaredFinal || activeStage?.closedAt != null,
     // Told the club's day (`state.today`, `clubToday(zone)`), never the server's.
-    phase: boardPhaseOf(
-      (await eventNextFor(eventId, state.today))?.phase ?? null,
-      state.playRounds.map((r) => ({ hasResult: state.roundsWithResults.has(r.id), closed: r.closedAt != null })),
-    ),
+    phase: boardPhaseOf(await eventNextFor(eventId, state.today), state.playRounds.some((r) => state.roundsWithResults.has(r.id))),
     knockoutRound: !!activeStage && isKnockoutRound(activeStage.type),
     /* The organizer's own name for the round where they gave one, then the
        console heading's words (`roundNameFor`). This fell back to the TYPE

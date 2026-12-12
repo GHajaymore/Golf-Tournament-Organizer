@@ -41,6 +41,7 @@ import { completingCheckFor, finishRefusal, playRefusal, statusMove } from "./ph
 import type { BracketView } from "./bracket";
 import { screenName } from "@/lib/nav";
 import { hasKnockoutStage, isKnockoutRound, isStraightKnockout } from "@/lib/stage-types";
+import { playDayOf, type PlayPhase, type RoundToday } from "./play-day";
 
 /* ------------------------------------------------------------------ facts */
 
@@ -63,6 +64,10 @@ export interface RoundFacts {
   scheduled: boolean;
   /** The day it is played on (`Stage.playedOn`, an ISO day), "" when it has none. A day, never an instant. */
   playedOn: string;
+  /** The last CLUB day a score went onto one of its cards (`services/score-day.ts`), "" when none is recorded. */
+  scoredOn: string;
+  /** The day it must be finished by (`roundDueDay`), "" when it has none. */
+  playBy: string;
   /** The scheduler draws its pairings (`generatesPairings`). */
   drawsPairings: boolean;
   /** Its field is the survivors of a cut, so it cannot be drawn during setup. */
@@ -290,6 +295,8 @@ export interface StatusRound {
   id: string;
   label: string;
   state: "not-started" | "under-way" | "closed";
+  /** What the round is called TODAY (`playDayOf`): in play, to come, or waiting to be closed. `state` asks only whether it has results. */
+  today: RoundToday;
   needs: RoundNeed[];
   /**
    * The round's OWN settings the machine asks of it (course, format, date): what the needs ring counts
@@ -306,8 +313,13 @@ export interface TournamentStatus {
   step: Step;
   /** "Setting up" | "Live" | "Play over" | "Completed", with " · results in" / " · Suspended". */
   chip: string;
-  /** The second line under the chip: what made play over, and that results are not released. */
+  /** The second line under the chip: what made play over, and that results are not released; or, once the last day of play has gone by with a round not closed, "Round 2 is still open". */
   chipDetail: string;
+  /**
+   * WHETHER GOLF IS BEING PLAYED TODAY (`playDayOf`, the one rule): upcoming, live, between rounds, or play over. Worked out from the
+   * rounds whatever the step is; a reader uses it while the event is launched and not over, or being played before launch.
+   */
+  play: PlayPhase;
   /** Results are in and it was never launched (absorbs `lifecycleMismatch`). */
   underWayUnlaunched: boolean;
   /** For `eventPhase` (the journey card that also read it is deleted, B5). */
@@ -1273,6 +1285,15 @@ export function tournamentStatus(f: TournamentFacts): TournamentStatus {
       ? new Map<string, { needs: RoundNeed[]; asked: RoundNeedKey[] }>()
       : roundNeedsOf(f, family, launched);
 
+  const play = playDayOf({
+    rounds: f.rounds.filter((r) => r.playing).map((r) => ({ ...r, knockout: isKnockoutRound(r.type) })),
+    startOn: f.startOn,
+    endOn: f.endOn,
+    league: family === "league",
+    suspended: f.playSuspended,
+    today: f.today,
+  });
+
   const chip =
     step === "setting-up"
       ? `Setting up${underWayUnlaunched ? " · results in" : ""}`
@@ -1286,7 +1307,8 @@ export function tournamentStatus(f: TournamentFacts): TournamentStatus {
     family,
     step,
     chip,
-    chipDetail: step === "play-over" ? playOverWords(f, family) : "",
+    chipDetail: step === "play-over" ? playOverWords(f, family) : step === "live" ? play.stillOpen : "",
+    play: play.phase,
     underWayUnlaunched,
     journey: finished ? "results" : launched || anyResult ? "play" : current === null ? "launch" : "setup",
     setup: { steps, done: steps.filter((s) => s.done).length, of: steps.length, current },
@@ -1296,6 +1318,7 @@ export function tournamentStatus(f: TournamentFacts): TournamentStatus {
         id: r.id,
         label: r.label,
         state: r.closed ? "closed" : r.hasResult ? "under-way" : "not-started",
+        today: play.rounds.get(r.id) ?? "upcoming",
         needs: needsByRound.get(r.id)?.needs ?? [],
         asked: needsByRound.get(r.id)?.asked ?? [],
         kind: playedAsMatches(r) ? "match" : "stroke",

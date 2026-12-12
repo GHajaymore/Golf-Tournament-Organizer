@@ -11,7 +11,7 @@ import { GROUP_WORDS, STOP_SCOPE, WINNERS_DOOR, countWords, eventNext, needSente
 import { playingRoundDays } from "../domain/round-dates";
 import { STEP_TAG, launchDialogOf, statusCardOf, tournamentStatus } from "../domain/tournament-status";
 import { NEW_ROOM_NAMES } from "../room-names";
-import { ALL_CELLS, LAUNCHED_LATER_ROUND_UNDATED, READY_LATER_ROUND_UNDATED, READY_NO_TEE_TIMES, TODAY, day, readyNoTees, type Cell } from "../domain/__tests__/event-next-fixtures";
+import { ALL_CELLS, LAUNCHED_LATER_ROUND_UNDATED, NOT_CLOSED, READY_LATER_ROUND_UNDATED, READY_NO_TEE_TIMES, TODAY, day, readyNoTees, type Cell } from "../domain/__tests__/event-next-fixtures";
 import { readSource } from "./source";
 import { AFTER_DELETE, deletedLine } from "../domain/deleted-words";
 
@@ -84,14 +84,14 @@ const SURFACES = {
   suspendOffered: (c: Cell) => consoleOffersPlayStop({ viewRole: "admin", step: playStepFor(nextOf(c)), suspended: c.tf.playSuspended, casualRound: false }),
 };
 
-const id = (c: Cell, inv: string) => `${c.family} · ${c.phase} · ${inv}`;
+const id = (c: Cell, inv: string) => `${c.family} · ${c.phase}${c.moment ? ` · ${c.moment}` : ""} · ${inv}`;
 const GROUP_WORDS_OF = GROUP_WORDS;
 
 /* ------------------------------------------------------------- (a) eventNext */
 
 describe("(a) eventNext satisfies every invariant, in every cell", () => {
-  for (const c of [...ALL_CELLS, ...LAUNCHED_LATER_ROUND_UNDATED]) {
-    it(`${c.family} · ${c.phase}`, () => {
+  for (const c of [...ALL_CELLS, ...LAUNCHED_LATER_ROUND_UNDATED, ...NOT_CLOSED]) {
+    it(`${c.family} · ${c.phase}${c.moment ? ` · ${c.moment}` : ""}`, () => {
       const n = nextOf(c);
       const drawn = n.stops.filter((s) => s.group === n.count.group);
       // A1 one answer: the job's stop IS the Now.
@@ -154,7 +154,7 @@ function cell(name: string, body: () => void) {
 }
 
 describe("(b) every surface, as drawn today, names the same answer", () => {
-  for (const c of [...ALL_CELLS, ...LAUNCHED_LATER_ROUND_UNDATED]) {
+  for (const c of [...ALL_CELLS, ...LAUNCHED_LATER_ROUND_UNDATED, ...NOT_CLOSED]) {
     const n = () => nextOf(c);
     const ph: Phase = c.phase;
 
@@ -314,7 +314,11 @@ describe("(b) every surface, as drawn today, names the same answer", () => {
       const season = seasonWordOf({ official: true, allIn: true, phase });
       expect(season === BOARD_WORDS.final, "Final on the season list with golf to play").toBe(phase === "complete" || phase === "results-final");
       if (phase === "between-rounds") expect(season).toBe(BOARD_WORDS.between);
-      if (phase === "play-over") expect(season).toBe(BOARD_WORDS.allIn);
+      if (phase === "play-over") {
+        expect(season).toBe(BOARD_WORDS.allIn);
+        // The last day gone by, not closed, a card still missing: never "Live", and never "All in" over a card that is not.
+        expect([open.word, open.dot, open.kicker]).toEqual([BOARD_WORDS.unofficial, "grey", "Leaderboard"]);
+      }
       if (phase === "live") {
         expect(season, "round 2's day, the board still on closed round 1").toBe(BOARD_WORDS.live);
         expect(seasonWordOf({ official: false, allIn: true, phase }), "every card of the day in").toBe(BOARD_WORDS.allIn);
@@ -396,17 +400,18 @@ describe("the sweep: no place chooses the word itself", () => {
   });
 
   it("the board carries the event's phase, told the club's day", () => {
-    expect(SOURCE("src/lib/services/live-board.ts")).toMatch(/phase: boardPhaseOf\(\s*\(await eventNextFor\(eventId, state\.today\)\)\?\.phase \?\? null/);
+    expect(SOURCE("src/lib/services/live-board.ts")).toMatch(/phase: boardPhaseOf\(await eventNextFor\(eventId, state\.today\),/);
   });
 
   it("a board with scores on it is not Upcoming just because nobody pressed Launch", () => {
-    expect(boardPhaseOf("ready", [{ hasResult: true, closed: false }])).toBe("live");
-    expect(boardPhaseOf("setting-up", [{ hasResult: true, closed: true }])).toBe("between-rounds");
-    expect(boardPhaseOf("ready", [{ hasResult: false, closed: false }])).toBe("ready");
-    expect(boardPhaseOf("ready", [])).toBe("ready");
+    expect(boardPhaseOf({ phase: "ready", play: "live" }, true)).toBe("live");
+    expect(boardPhaseOf({ phase: "setting-up", play: "between-rounds" }, true)).toBe("between-rounds");
+    // Played before launch and its day gone by: not Live either (N-NOTCLOSED).
+    expect(boardPhaseOf({ phase: "ready", play: "play-over" }, true)).toBe("play-over");
+    expect(boardPhaseOf({ phase: "ready", play: "live" }, false)).toBe("ready");
     // A launched event's phase is the machine's, untouched.
-    expect(boardPhaseOf("upcoming", [{ hasResult: true, closed: false }])).toBe("upcoming");
-    expect(boardPhaseOf(null, [{ hasResult: true, closed: false }])).toBeNull();
+    expect(boardPhaseOf({ phase: "upcoming", play: "upcoming" }, true)).toBe("upcoming");
+    expect(boardPhaseOf(null, true)).toBeNull();
   });
 
   it("the console leaderboard and the hand-scored round say the same word, from the same phase", () => {
@@ -572,7 +577,9 @@ describe("the event's day is lent to the first playing round, and to no other", 
       nextSheet: { roundId: open.id, round: open.label, day: days.get(open.id) ?? "", published: false },
       rounds: c.next.rounds.map((r) => ({ ...r, day: days.get(r.id) ?? "" })),
     };
-    return { days, n: eventNext({ status: c.status, facts, today: TODAY, day })! };
+    // The machine reads the same rows: the event's day, and each round's own.
+    const status = tournamentStatus({ ...c.tf, startOn, endOn: startOn, rounds: c.tf.rounds.map((r, i) => ({ ...r, playedOn: playedOn[i] ?? "" })) });
+    return { days, n: eventNext({ status, facts, today: TODAY, day })! };
   };
 
   const stroke = ALL_CELLS.find((c) => c.family === "stroke" && c.phase === "upcoming")!;
@@ -597,11 +604,11 @@ describe("the event's day is lent to the first playing round, and to no other", 
     expect(n.job).toMatchObject({ key: "schedule", roundId: "r2" });
   });
 
-  it("no day anywhere: exactly the answer an undated event had, with no sheet asked for", () => {
+  it("no day anywhere: not Live (nobody said when), no sheet asked for, and the way in to scoring stays open", () => {
     const { days, n } = told(stroke, "", []);
     expect([...days.values()]).toEqual([""]);
-    expect(n.phase).toBe("live");
-    expect(n.job.key).toBe("cards");
+    expect(n.phase).toBe("upcoming");
+    expect(n.job).toMatchObject({ key: "cards", action: "Open score entry", text: "Round 1 has no scores in yet" });
   });
 
   it("the day itself: a blank round is played on the event's day, so the event is Live, not waiting", () => {
@@ -623,6 +630,39 @@ describe("the ratchet", () => {
     const names = new Set<string>(["all · C9 'Setup locked' appears nowhere"]);
     for (const c of ALL_CELLS) for (const inv of INVARIANTS) names.add(id(c, inv));
     for (const r of RED_TODAY) expect(names.has(r), r).toBe(true);
+  });
+
+  it("a round nobody closed: the job is to close THAT round wherever its day has gone by, and Suspend play is for a day of play (N-NOTCLOSED)", () => {
+    const by = (moment: string) => {
+      const c = NOT_CLOSED.find((x) => x.moment === moment)!;
+      return { c, n: nextOf(c), card: SURFACES.cardTag(c), track: SURFACES.track(c) };
+    };
+    const ahead = by("Round 1 not closed, Round 2 to come");
+    expect([ahead.card.word, ahead.n.job.action, ahead.track.job.action, ahead.n.playStopOffered]).toEqual(["Between rounds", "Close Round 1", "Close Round 1", false]);
+    expect(ahead.c.status.chipDetail, "no line under Between rounds").toBe("");
+    const last = by("the only round not closed");
+    expect([last.card.word, last.n.job.action, last.n.playStopOffered]).toEqual(["Play over", "Close Round 1", false]);
+    expect(last.n.job.door).toEqual({ kind: "go", href: "/stages?round=r1" });
+    expect(last.n.job.text).toBe("Round 1 · all 8 cards in");
+    expect(by("the only round not closed, a card missing").n.job.text).toBe("Round 1 · 6 of 8 cards in");
+    const typed = by("a card typed today");
+    expect([typed.card.word, typed.n.playStopOffered]).toEqual(["Live", true]);
+    expect(by("suspended yesterday, scores today").card.word).toBe("Live · Suspended");
+    const tie = by("a tie decided last week, none today");
+    expect([tie.card.word, tie.n.job.quiet, tie.n.job.action]).toEqual(["Between rounds", true, null]);
+    expect(by("a tie decided today").card.word).toBe("Live");
+  });
+
+  it("the line under Play over says which round is still open, on the card, the bar and the timeline", () => {
+    const c = NOT_CLOSED.find((x) => x.moment === "the only round not closed")!;
+    const summary = { name: "zz", dates: "", course: "", format: "", overall: "", players: 0, flights: 0, rounds: 0 };
+    const card = renderToStaticMarkup(createElement(LifecycleBar, { status: statusCardOf(c.tf, c.status), next: viewOf(nextOf(c)), isAdmin: true, launchHere: true, summary }));
+    const line = renderToStaticMarkup(createElement(TimelineStep, { step: stepOf(c.status), next: viewOf(nextOf(c)) }));
+    for (const html of [card, line]) {
+      expect(html).toContain("Round 1 is still open");
+      expect(html).not.toContain("results not released");
+    }
+    expect(barStatusOf(c.status, viewOf(nextOf(c))).detail).toBe("Round 1 is still open");
   });
 
   it("the sweep sees the cells it should: 31 of 32 (a knockout is never between rounds)", () => {

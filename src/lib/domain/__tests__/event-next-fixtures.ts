@@ -38,6 +38,8 @@ export interface Cell {
   next: EventNextFacts;
   /** The same facts as today's surfaces read them (`tournamentJob`, `whatsNext`). */
   jobFacts: TournamentJobFacts;
+  /** Which moment it is, where two cells share a family and a phase. */
+  moment?: string;
 }
 
 const BETWEEN_ROUNDS: Record<CellFamily, boolean> = { stroke: true, knockout: false, teamCup: true, league: true };
@@ -52,8 +54,6 @@ function baseOf(family: CellFamily, phase: EventPhase): TournamentFacts {
 
 export function cellOf(family: CellFamily, phase: EventPhase, shape: (f: TournamentFacts) => TournamentFacts = (f) => f): Cell | null {
   if (phase === "between-rounds" && !BETWEEN_ROUNDS[family]) return null;
-  const base = shape(baseOf(family, phase));
-  let tf: TournamentFacts = base;
   // Each round's day: the first today, tomorrow, or six days ahead, by phase.
   const dayFor = (i: number): string => {
     const plus = (n: number) => `2026-11-${String(3 + n).padStart(2, "0")}`;
@@ -63,6 +63,10 @@ export function cellOf(family: CellFamily, phase: EventPhase, shape: (f: Tournam
     if (phase === "between-rounds") return plus(i); // round 1 was today's; the next is tomorrow
     return `2026-10-${String(28 + i).padStart(2, "0")}`; // played: the days before today
   };
+  // The machine is told the same day for each round: it is what says whether golf is being played today (`playDayOf`).
+  const shaped = shape(baseOf(family, phase));
+  const base: TournamentFacts = { ...shaped, rounds: shaped.rounds.map((r, i) => (r.scheduled ? { ...r, playedOn: dayFor(i) } : r)) };
+  let tf: TournamentFacts = base;
   let board: TournamentJobFacts["board"] = null;
   let finish = { offered: false, placing: 0, placingAwarded: 0 };
   switch (phase) {
@@ -126,6 +130,40 @@ export function cellOf(family: CellFamily, phase: EventPhase, shape: (f: Tournam
 }
 
 export const ALL_CELLS: Cell[] = CELL_FAMILIES.flatMap((fam) => CELL_PHASES.map((ph) => cellOf(fam, ph)).filter((c): c is Cell => c !== null));
+
+/**
+ * A ROUND NOBODY CLOSED (N-NOTCLOSED; the Golf Product Lead, 11 Dec 2026). `played` is the day Round 1 was played, `scoredOn` the last club
+ * day a score went onto a card, and TODAY is told as everywhere. Each cell says the phase the golf gives it, worked by hand from the days:
+ * nothing is played today unless today is the round's set day or a score went on today.
+ */
+export function notClosed(
+  family: CellFamily,
+  o: { moment: string; phase: EventPhase; rounds: 1 | 2; played: string; scoredOn?: string; next?: string; suspended?: boolean; certified?: number },
+): Cell {
+  const c = cellOf(family, "live", (f) => ({
+    ...f,
+    playSuspended: !!o.suspended,
+    rounds: o.rounds === 1 ? [f.rounds[0]] : [f.rounds[0], { ...(f.rounds[1] ?? f.rounds[0]), id: "r2", position: 1, label: "Round 2" }],
+  }))!;
+  const days = [o.played, o.next ?? ""];
+  const tf = { ...c.tf, startOn: o.played, endOn: o.played, rounds: c.tf.rounds.map((r, i) => ({ ...r, playedOn: days[i], scheduled: days[i] !== "", scoredOn: i === 0 ? (o.scoredOn ?? o.played) : "" })) };
+  const status = tournamentStatus(tf);
+  const board = c.next.board ? { ...c.next.board, day: o.played, certified: o.certified ?? 8, total: 8 } : null;
+  const next = { ...c.next, startOn: o.played, endOn: o.played, board, rounds: c.next.rounds.map((r, i) => ({ ...r, day: days[i] })) };
+  return { ...c, phase: o.phase, moment: o.moment, tf, status, next, jobFacts: { ...c.jobFacts, board, status } };
+}
+
+/** TODAY is Tuesday 3 Nov 2026; the rounds nobody closed were played on Monday the 2nd. */
+export const NOT_CLOSED: Cell[] = [
+  notClosed("stroke", { moment: "Round 1 not closed, Round 2 to come", phase: "between-rounds", rounds: 2, played: "2026-11-02", next: "2026-11-07" }),
+  notClosed("stroke", { moment: "the only round not closed", phase: "play-over", rounds: 1, played: "2026-11-02" }),
+  notClosed("stroke", { moment: "the only round not closed, a card missing", phase: "play-over", rounds: 1, played: "2026-11-02", certified: 6 }),
+  notClosed("stroke", { moment: "a card typed today", phase: "live", rounds: 1, played: "2026-11-02", scoredOn: TODAY, certified: 6 }),
+  notClosed("stroke", { moment: "suspended yesterday, scores today", phase: "live", rounds: 1, played: "2026-11-02", scoredOn: TODAY, suspended: true, certified: 6 }),
+  notClosed("teamCup", { moment: "the last session not closed", phase: "play-over", rounds: 1, played: "2026-11-02" }),
+  notClosed("knockout", { moment: "a tie decided last week, none today", phase: "between-rounds", rounds: 1, played: "", scoredOn: "2026-10-27" }),
+  notClosed("knockout", { moment: "a tie decided today", phase: "live", rounds: 1, played: "", scoredOn: TODAY }),
+];
 
 /**
  * LAUNCHED, A LATER ROUND UNDATED (the A4 follow-up, 10 Dec 2026; the PE's review of #1732): a stroke medal, a knockout and a team cup

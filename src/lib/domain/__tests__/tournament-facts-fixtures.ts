@@ -16,6 +16,8 @@ export function round(over: Partial<RoundFacts> & { id: string; position: number
     scorable: true,
     scheduled: true,
     playedOn: "",
+    scoredOn: "",
+    playBy: "",
     drawsPairings: false,
     cutFed: false,
     matches: 0,

@@ -78,7 +78,9 @@ export function cardTagOf(machine: Pick<StatusCard, "step" | "chip" | "tag">, ne
   if (machine.step !== "live" || !next) return { word: machine.chip, tag: machine.tag, dot: machine.step === "live" };
   const underWay = next.phase === "live";
   const suspended = machine.chip.includes("Suspended") && !next.phaseWord.includes("Suspended");
-  return { word: suspended ? `${next.phaseWord} · Suspended` : next.phaseWord, tag: underWay ? machine.tag : "tag-neutral", dot: underWay };
+  // The last day of play has gone by with a round not closed: the word is the machine's own "Play over", so its tone is too.
+  const tag = underWay ? machine.tag : next.phase === "play-over" ? STEP_TAG["play-over"] : "tag-neutral";
+  return { word: suspended ? `${next.phaseWord} · Suspended` : next.phaseWord, tag, dot: underWay };
 }
 
 /**
