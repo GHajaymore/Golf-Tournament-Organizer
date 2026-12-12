@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { marginToHoles } from "@/lib/domain/match";
 import type { HoleResult } from "@/lib/domain/types";
 
 /**
@@ -195,6 +196,23 @@ describe("a cup cut short", () => {
     const after = await readers(f);
     expect([after.board.settled, after.board.verdict]).toEqual([true, { kind: "won", by: "A" }]);
   }, 120_000);
+
+  it("a shotgun sheet sends the first match off the 10th: 5&4 on the 5th green is a point on the board, and the same card off the 1st is in play", async () => {
+    // By hand (Rule 3.2a(3)): Oak 1 wins 10 to 14, 15 to 18 and 1 to 5 are halved. Five up, 6 to 9 to play: 5&4. Pine 2 does
+    // the same off the 1st, where 6 to 9 are blanks in the middle of the card and not the holes left.
+    const a = holes("HHHHH----AAAAAHHHH");
+    const b = holes("HHHHH----BBBBBHHHH");
+    // Pine 3 went off the 10th as well, and the result was typed: 3&2.
+    const f = await cup("shotgun", [a, b, marginToHoles("B", "3&2", 18)]);
+    const rows = await prisma.match.findMany({ where: { stageId: f.friday }, orderBy: { round: "asc" } });
+    const groups = rows.map((m, i) => ({ name: `Group ${i + 1}`, time: "09:00", startHole: i === 1 ? 1 : 10, playerIds: [m.playerAId, m.playerBId] }));
+    await prisma.stage.update({ where: { id: f.friday }, data: { teeSheet: JSON.stringify({ groups }) } });
+    const r = await readers(f);
+    const session = r.board.sessions.find((s) => s.matches.length > 0)!;
+    expect(session.matches.map((m) => [m.state.status, m.state.points])).toEqual([["final", [1, 0]], ["in-play", [0, 0]], ["final", [0, 1]]]);
+    expect([session.matches[0].state.label, session.matches[2].state.label]).toEqual(["5&4", "3&2"]);
+    expect([r.board.tally.a, r.board.tally.b]).toEqual([1, 1]);
+  });
 
   it("every match played: completes with no question and nothing under the result", async () => {
     const f = await cup("whole", [A, A, B]);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cupMatchState, cupTally } from "../domain/cup";
 import { matchBetNets, nassauNets } from "../domain/derived-games";
+import { marginToHoles, storedMatchStart } from "../domain/match";
 import type { HoleResult } from "../domain/types";
 import { roundMoneyFinality } from "@/lib/services/expenses";
 
@@ -56,6 +57,26 @@ describe("off the 10th, won 5&4 on the 5th green", () => {
     expect(at(PLAYED_ON, 10).label).toBe("5&4");
     expect(at(PLAYED_ON, 1).label).toBe("1 UP");
     expect(cupTally([{ holes: ON_THE_FIFTH, startHole: 10, conceded: null }]).a).toBe(1);
+  });
+
+  it("a cup is dormie five on the 4th green, and over on the next one", () => {
+    // Thirteen played (10 to 18, 1 to 4), five to play, five up. A win on the 5th instead of the half is 6&4.
+    const at = (s: string) => cupMatchState({ holes: card(s), startHole: 10, conceded: null });
+    expect(at("HHHH.....AAAAAHHHH")).toMatchObject({ points: [0, 0], status: "in-play", label: "Dormie 5", leader: "A" });
+    expect(at("HHHHA....AAAAAHHHH")).toMatchObject({ points: [1, 0], status: "final", label: "6&4" });
+    // 7&6 on the 3rd green: seven won from the 10th, then five halved.
+    expect(at("HHH......AAAAAAAHH")).toMatchObject({ points: [1, 0], status: "final", label: "7&6" });
+  });
+
+  it("a cup off the 1st reads as it did, and a typed margin is itself from any tee", () => {
+    const at = (holes: HoleResult[], startHole: number) => cupMatchState({ holes, startHole, conceded: null });
+    expect(at(card("AAAAAHHHHHHHHH...."), 1)).toMatchObject({ points: [1, 0], status: "final", label: "5&4" });
+    expect(at(card("AAAAAHHHHHHHH....."), 1)).toMatchObject({ points: [0, 0], label: "Dormie 5" });
+    // A typed 3&2 is written out from the 1st whatever tee the group went off, and is read from there (`storedMatchStart`).
+    const typed = marginToHoles("B", "3&2", 18);
+    for (const tee of [1, 10]) {
+      expect(at(typed, storedMatchStart(typed, tee)), `typed, off ${tee}`).toMatchObject({ points: [0, 1], status: "final", label: "3&2" });
+    }
   });
 
   it("a cup says the last hole PLAYED: three holes in is the 12th, twelve holes in is the 3rd", () => {
