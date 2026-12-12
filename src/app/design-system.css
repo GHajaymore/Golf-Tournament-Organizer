@@ -929,7 +929,8 @@ textarea.input { min-height: 90px; resize: vertical; }
   background: transparent; color: var(--color-text); font: 700 20px var(--font-body); text-align: center;
 }
 /* A group's players, one row ABOVE the pad: 52px whatever the names are, so no name can move a key. */
-.sc-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(50px, 1fr)); gap: 6px; margin-top: 8px; }
+/* The card is a flex column with an 8px gap between its children, so the row is already 8 from the header (and from the keys, which add 8 of their own): -8 puts each at 8, not 16 or 24. */
+.sc-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(50px, 1fr)); gap: 6px; margin: -8px 0; }
 .sc-tile {
   position: relative; display: grid; justify-items: center; align-content: center; min-width: 0; height: 52px; padding: 0 4px;
   border-radius: 10px; border: 1px solid color-mix(in srgb, var(--color-text) 50%, transparent); cursor: pointer;

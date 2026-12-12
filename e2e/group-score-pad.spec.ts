@@ -149,8 +149,8 @@ async function measure(page: Page, project: string, what: string) {
   expect(new Set(row.map((t) => t.words.toLowerCase())).size, `two tiles show the same words: ${row.map((t) => t.words).join(" | ")}`).toBe(4);
   const pad = (await padOn(page, 1).boundingBox())!;
   expect(Math.max(...row.map((t) => t.box.bottom)), "the row is not above the keys").toBeLessThanOrEqual(pad.y);
+  expect(Math.round(pad.y - Math.max(...row.map((t) => t.box.bottom))), "the row sits 8 above the keys (the card's own 8px gap plus a margin made it 16)").toBe(8);
   const last = await padOn(page, 1).evaluate((el) => el.getBoundingClientRect().bottom + window.scrollY);
-  console.log("[dbg] " + JSON.stringify(await tiles(page).first().evaluate((el) => { const card = el.closest(".card")!; const r = (e: Element) => { const b = e.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom)]; }; return [r(card), ...Array.from(card.children).map((c) => [c.tagName, c.className, ...r(c), ...Array.from(c.children).slice(0, 4).map((g) => r(g))])]; })));
   console.log(`[bar] group score pad, ${what} (${project}): last key ends at ${Math.round(last)}`);
   // The tab bar of a phone's browser starts at 662 (393x727), not the 771 of a full-screen app.
   if (project === "phone") expect(last, "the last key is under the tab bar of a 393x727 phone browser").toBeLessThanOrEqual(662);

@@ -5174,31 +5174,32 @@ describe("the board answers 'where am I' first", () => {
       expect(html, "points were suppressed by a rule about par").toContain("38");
     });
 
-    it("the scoring screen says how far round, without a to-par it cannot compute", async () => {
+    it("the scoring screen says how far round by its hole chips, and never a to-par it cannot compute", async () => {
       const { HoleByHoleCard } = await import("@/components/HoleByHoleCard");
-      // TWO, because one player's card has no tile and so no running total on
-      // it at all: a single-player fixture would assert
-      // the absence of a line that was never going to be there.
+      // TWO, because one player's card has no tile: a single-player fixture would assert the absence of a line that was
+      // never going to be there. Since 12 Dec 2026 a tile is a name and a score only (the running to-par and "thru N"
+      // left it: a partner's running score is on the Board), so how far round is said by the hole chips of the strip.
+      const four = [5, 5, 5, 5, ...new Array(14).fill(null)] as (number | null)[];
       const players = [{ id: "p1", name: "N. Calloway" }, { id: "p2", name: "B. Ellis" }];
-      const cards = {
-        p1: [5, 5, 5, 5, ...new Array(14).fill(null)] as (number | null)[],
-        p2: new Array(18).fill(null) as (number | null)[],
-      };
+      const cards = { p1: four, p2: [...four] };
 
       const noCard = render(
         <HoleByHoleCard holes={18} pars={[]} yards={[]} strokeIndex={[]} players={players}
           cards={cards} onSet={() => {}} />,
       );
       expect(noCard, "four fives read as sixteen over nothing").not.toContain("+20");
-      expect(noCard, "how far round is still a fact").toContain("thru 4");
+      expect(noCard, "no to-par is drawn on a tile with no card").not.toMatch(/thru |to par/i);
+      for (const hole of [1, 2, 3, 4]) expect(noCard, `hole ${hole} is four holes round`).toContain(`aria-label="Hole ${hole}, complete`);
+      expect(noCard, "how far round stops at the fourth").toContain('aria-label="Hole 5, not scored');
 
-      // The control: given a card, the to-par comes back.
+      // The control: given a card, the chips say the same and the tile still carries no running to-par.
       const withCard = render(
         <HoleByHoleCard holes={18} pars={new Array(18).fill(4)} yards={new Array(18).fill(400)}
           strokeIndex={Array.from({ length: 18 }, (_, i) => i + 1)} players={players}
           cards={cards} onSet={() => {}} />,
       );
-      expect(withCard, "four fives on par fours is four over").toContain("+4");
+      for (const hole of [1, 2, 3, 4]) expect(withCard).toContain(`aria-label="Hole ${hole}, complete`);
+      expect(withCard, "a tile is a name and a score").not.toMatch(/thru /);
     });
 
   });
