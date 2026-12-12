@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { parseFlightPlan } from "@/lib/domain/bracket-flights";
 import { bracketDraws, tieByKey } from "@/lib/domain/my-tie";
 import { drawRoundWords, laterTieHold, thirdPlaceFrom, type TieHold } from "@/lib/domain/knockout-ties";
-import { resolveThirdPlace } from "@/lib/domain/third-place";
+import { resolveThirdPlace, THIRD_PLACE_IN_FLIGHTS } from "@/lib/domain/third-place";
 import { logAudit } from "./action-shared";
 import { loadEventState } from "./tournament";
 
@@ -19,7 +19,7 @@ type EventState = NonNullable<Awaited<ReturnType<typeof loadEventState>>>;
 export function resultHeldBecause(state: EventState, key: string): TieHold | null {
   return laterTieHold(bracketDraws(state.brackets), key, {
     plate: state.event.bracketMode === "plate",
-    thirdPlace: thirdPlaceFrom(state.matches),
+    thirdPlace: thirdPlaceFrom(state.matches, !!state.brackets.draws),
   });
 }
 
@@ -73,7 +73,8 @@ export async function clearTieResult(eventId: string, key: string): Promise<bool
  *   - played (a hole in, or conceded)  untouched: `laterTieHold` refused the change;
  *   - the semi-finals still have losers  its two sides drawn again from them;
  *   - a semi-final has no result now      taken down, to be made again on Rounds
- *                                         when both are played.
+ *                                         when both are played;
+ *   - the knockout is in flights         taken down: each flight's beaten two share third.
  *
  * Each move is on the record. Answers what it did, for the caller's sentence.
  */
@@ -83,8 +84,13 @@ export async function syncThirdPlace(eventId: string): Promise<"none" | "kept" |
     select: { id: true, playerAId: true, playerBId: true, holes: true, forfeitedBy: true },
   });
   if (!playoff) return "none";
-  if (thirdPlaceFrom([{ round: 0, ...playoff }])?.played) return "kept";
+  if (thirdPlaceFrom([{ round: 0, ...playoff }], false)?.played) return "kept";
   const state = await loadEventState(eventId);
+  if (state?.brackets.draws) {
+    await prisma.match.deleteMany({ where: { id: playoff.id, eventId } });
+    await logAudit(eventId, "third-place", `Took down the play-off for third. ${THIRD_PLACE_IN_FLIGHTS}`);
+    return "removed";
+  }
   const pairing = state ? resolveThirdPlace(state.brackets.winners).pairing : null;
   if (!pairing?.a.playerId || !pairing.b.playerId) {
     await prisma.match.deleteMany({ where: { id: playoff.id, eventId } });

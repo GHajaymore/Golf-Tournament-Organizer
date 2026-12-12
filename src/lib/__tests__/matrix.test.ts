@@ -48,7 +48,7 @@ import { laterTieHold, type Draws } from "@/lib/domain/knockout-ties";
 
 /** The refusal in words, or null: what the server says where the press was. */
 const laterTieRefusal = (...a: Parameters<typeof laterTieHold>) => laterTieHold(...a)?.said ?? null;
-import { resolveThirdPlace } from "@/lib/domain/third-place";
+import { playsOffForThird, resolveThirdPlace } from "@/lib/domain/third-place";
 import { flightCountFor, formGroups } from "@/lib/domain/grouping";
 import { groupByStandings, positionLookup, shotgunOverWarning, startSlots } from "@/lib/domain/draw";
 import {
@@ -3278,10 +3278,13 @@ describe("a knockout is over when every draw's Final is decided, in every mode",
       });
     }
 
-    it(`${mode}: with a play-off for third on, play is over only once it is decided too (F3)`, () => {
+    // Several flights play off for nothing: each flight's beaten two share third, so a switch left on from before the
+    // division waits for a match nobody can make (T6, 11 Dec 2026). Every other mode waits for the play-off.
+    it(`${mode}: with a play-off for third switched on, play is over ${mode === "flights" ? "without one" : "only once it is decided too"} (F3)`, () => {
       const all = drawsFor(mode, 8, () => false);
-      expect(statusOf(mode, all, { on: true, decided: false }).step).toBe("live");
-      expect(statusOf(mode, all, { on: true, decided: true }).step).toBe("play-over");
+      const on = playsOffForThird(true, mode === "flights");
+      expect(statusOf(mode, all, { on, decided: false }).step).toBe(mode === "flights" ? "play-over" : "live");
+      expect(statusOf(mode, all, { on, decided: true }).step).toBe("play-over");
     });
   }
 

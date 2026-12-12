@@ -135,7 +135,7 @@ import { planCsvSignups, readChoices, maskEmail, maskHandicapId, type SignupRowP
 import { GUEST, MEMBER, CODES_TURNED_ON, isGuest, readStanding, type EntryStanding, type StandingCheck } from "@/lib/domain/entry-standing";
 import { cloneSingleMatchRule, parseSingleMatchRule, singleMatchRuleRefusal } from "@/lib/domain/single-match";
 import { singleMatchFor } from "@/lib/services/single-match";
-import { resolveThirdPlace, THIRD_PLACE_LABEL } from "@/lib/domain/third-place";
+import { resolveThirdPlace, THIRD_PLACE_IN_FLIGHTS, THIRD_PLACE_LABEL } from "@/lib/domain/third-place";
 import { looksLikePhone } from "@/lib/domain/registration-intake";
 import {
   EMAIL_REFUSAL,
@@ -8900,7 +8900,7 @@ export async function setThirdPlace(stageId: string, on: boolean): Promise<{ ok:
   if (on) {
     const arranged = await prisma.event.findUnique({ where: { id: eventId }, select: { bracketMode: true } });
     if (arranged?.bracketMode === "flights") {
-      return { ok: false, error: "A knockout in several flights has no play-off for third: in each flight the two beaten semi-finalists share third." };
+      return { ok: false, error: THIRD_PLACE_IN_FLIGHTS };
     }
   }
   const r = await prisma.stage.updateMany({
@@ -9064,6 +9064,8 @@ export async function createThirdPlaceMatch(stageId: string): Promise<{ ok: bool
   if (!stage.thirdPlace) return { ok: false, error: "This knockout isn't playing off for third." };
 
   const state = await loadEventState(eventId);
+  // Switched on before the field was divided into flights: the draw here would be the first flight's alone.
+  if (state?.brackets.draws) return { ok: false, error: THIRD_PLACE_IN_FLIGHTS };
   const resolved = resolveThirdPlace(state?.brackets.winners ?? null);
   if (!resolved.pairing) return { ok: false, error: resolved.problem };
 

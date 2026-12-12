@@ -152,27 +152,27 @@ describe("the play-off for third holds the semi-finals that fed it", () => {
     const empty = JSON.stringify(new Array(18).fill(null));
     const begun = JSON.stringify(["A", ...new Array(17).fill(null)]);
     const won = JSON.stringify([...new Array(10).fill("A"), ...new Array(8).fill(null)]);
-    expect(thirdPlaceFrom([{ round: 1, playerAId: "a", playerBId: "b", holes: won }])).toBeNull();
-    expect(thirdPlaceFrom([{ round: 0, playerAId: "a", playerBId: "b", holes: empty }])).toEqual({ playerIds: ["a", "b"], played: false, decided: false });
-    expect(thirdPlaceFrom([{ round: 0, playerAId: "a", playerBId: "b", holes: begun }])).toEqual({ playerIds: ["a", "b"], played: true, decided: false });
-    expect(thirdPlaceFrom([{ round: 0, playerAId: "a", playerBId: "b", holes: won }])?.decided).toBe(true);
-    expect(thirdPlaceFrom([{ round: 0, playerAId: "a", playerBId: "b", holes: empty, forfeitedBy: "b" }])).toEqual({ playerIds: ["a", "b"], played: true, decided: true });
+    expect(thirdPlaceFrom([{ round: 1, playerAId: "a", playerBId: "b", holes: won }], false)).toBeNull();
+    expect(thirdPlaceFrom([{ round: 0, playerAId: "a", playerBId: "b", holes: empty }], false)).toEqual({ playerIds: ["a", "b"], played: false, decided: false });
+    expect(thirdPlaceFrom([{ round: 0, playerAId: "a", playerBId: "b", holes: begun }], false)).toEqual({ playerIds: ["a", "b"], played: true, decided: false });
+    expect(thirdPlaceFrom([{ round: 0, playerAId: "a", playerBId: "b", holes: won }], false)?.decided).toBe(true);
+    expect(thirdPlaceFrom([{ round: 0, playerAId: "a", playerBId: "b", holes: empty, forfeitedBy: "b" }], false)).toEqual({ playerIds: ["a", "b"], played: true, decided: true });
   });
 
   it("is drawn as its own card: to play, under way, or decided with who is third", () => {
     const nameOf = (id: string) => `Name ${id}`;
     const empty = JSON.stringify(new Array(18).fill(null));
     const won = JSON.stringify([...new Array(10).fill("B"), ...new Array(8).fill(null)]);
-    expect(thirdPlaceCard([{ id: "m", round: 0, playerAId: "a", playerBId: "b", holes: empty }], nameOf)).toEqual({
+    expect(thirdPlaceCard([{ id: "m", round: 0, playerAId: "a", playerBId: "b", holes: empty }], nameOf, false)).toEqual({
       matchId: "m",
       a: { id: "a", name: "Name a" },
       b: { id: "b", name: "Name b" },
       state: "to-play",
       winnerId: "",
     });
-    expect(thirdPlaceCard([{ id: "m", round: 0, playerAId: "a", playerBId: "b", holes: won }], nameOf)?.winnerId).toBe("b");
-    expect(thirdPlaceCard([{ id: "m", round: 0, playerAId: "a", playerBId: "b", holes: empty, forfeitedBy: "b" }], nameOf)?.winnerId).toBe("a");
-    expect(thirdPlaceCard([{ id: "m", round: 1, playerAId: "a", playerBId: "b", holes: empty }], nameOf)).toBeNull();
+    expect(thirdPlaceCard([{ id: "m", round: 0, playerAId: "a", playerBId: "b", holes: won }], nameOf, false)?.winnerId).toBe("b");
+    expect(thirdPlaceCard([{ id: "m", round: 0, playerAId: "a", playerBId: "b", holes: empty, forfeitedBy: "b" }], nameOf, false)?.winnerId).toBe("a");
+    expect(thirdPlaceCard([{ id: "m", round: 1, playerAId: "a", playerBId: "b", holes: empty }], nameOf, false)).toBeNull();
   });
 });
 

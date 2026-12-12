@@ -14,6 +14,7 @@ import { isMoneyMode } from "../domain/money-mode";
 import { isUnnamed } from "../domain/tournament-name";
 import { isStablefordRound } from "../domain/week-basis";
 import { storedMatchIsOver } from "../domain/match";
+import { playsOffForThird } from "../domain/third-place";
 import { bracketDraws } from "../domain/my-tie";
 import { roundDueDay } from "../domain/knockout-play-by";
 import { isFinished, isLaunched } from "../domain/lifecycle-state";
@@ -472,7 +473,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
     });
 
     const hasCup = stages.some((s) => s.type === "Team Session");
-    const thirdStage = stages.find((s) => isKnockoutRound(s.type) && s.thirdPlace);
+    const thirdStage = stages.find((s) => isKnockoutRound(s.type) && playsOffForThird(s.thirdPlace, event.bracketMode === "flights"));
     const thirdMatch = thirdStage ? matches.find((m) => m.stageId === thirdStage.id && m.round === 0) : undefined;
 
     out.set(id, {
