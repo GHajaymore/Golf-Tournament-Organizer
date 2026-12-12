@@ -279,11 +279,22 @@ test("the preview walk, steps 2 to 10: make it, set it up, launch it early, publ
       // Two screens the walk does not press its way to, as they stand a week before play: UI/UX signs them from these eight pictures.
       await page.goto("/stages?view=timeline");
       await live(page);
+      // THE APP: an event of one round opens that round's panel as the screen loads, over the chip these pictures are of.
+      const panel = page.getByRole("dialog", { name: /Round 1/ });
+      await expect(panel).toBeVisible({ timeout: 20_000 });
+      await page.keyboard.press("Escape");
       await fourPictures(page, testInfo, "walk-08-rounds", async () => {
+        await expect(panel, "the round's panel still covers the screen").toBeHidden();
         const chip = page.locator(".rt-hero-step .tag");
         await expect(chip, "the timeline's chip is not the title's word").toHaveText(/^\s*Upcoming\s*$/, { timeout: 30_000 });
         await expect(chip.locator("svg"), "the chip keeps the live dot before the day").toHaveCount(0);
-        await expect(chip).toBeVisible();
+        const onTop = () => chip.evaluate((el) => {
+          el.scrollIntoView({ block: "center" });
+          const r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+        });
+        await expect.poll(onTop, { message: "something is drawn over the chip, so the picture would not show it" }).toBe(true);
+        await page.evaluate(() => window.scrollTo(0, 0));
       });
       // A new event's board is for its players until the club opens it to everybody: opened on the row for these four, and put back.
       const was = await prisma.event.findUniqueOrThrow({ where: { id: await eventId() }, select: { id: true, shareToken: true, leaderboardVisibility: true } });
