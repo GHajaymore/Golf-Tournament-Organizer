@@ -601,6 +601,29 @@ export function StrokePlayEntry({
   // each row carries its own "+1 thru 7".
   const onePlayerHead = !casual || view === "card";
 
+  /* THE VOICE ROW (S5b, E4). In the hole view, which is a phone's, it follows hole 1's pad so the pad is on the
+     first screen; beside the full card it stays above the grid. One element, in one place at a time, in screen
+     order and DOM order alike. Nothing is hidden. */
+  const voiceRow = (
+    <>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: view === "hole" ? 14 : 10 }}>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={toggleListen}
+          style={listening ? { color: "var(--color-accent-200)", borderColor: "var(--color-accent)" } : undefined}
+        >
+          <Icon name={listening ? "ph-fill ph-microphone" : "ph ph-microphone"} />{" "}
+          {listening ? "Listening…" : "Voice entry"}
+        </button>
+        <span className="text-muted" style={{ fontSize: 13 }}>{listenHint}</span>
+      </div>
+      {/* What the mic does, beside the mic. One component for all four so they
+          cannot drift into four different promises — see `MicNote`. */}
+      <MicNote style={{ marginTop: 6 }} />
+    </>
+  );
+
   return (
     // A casual round's hole view is not framed twice: the hole card is the card.
     <div className={casual && view === "hole" ? undefined : "card elev-sm"}>
@@ -693,25 +716,8 @@ export function StrokePlayEntry({
         </p>
       )}
       <fieldset disabled={!!readOnlyBecause} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-      {!casual && (
-        <>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
-        <button
-          type="button"
-          className="btn btn-secondary"
-          onClick={toggleListen}
-          style={listening ? { color: "var(--color-accent-200)", borderColor: "var(--color-accent)" } : undefined}
-        >
-          <Icon name={listening ? "ph-fill ph-microphone" : "ph ph-microphone"} />{" "}
-          {listening ? "Listening…" : "Voice entry"}
-        </button>
-        <span className="text-muted" style={{ fontSize: 13 }}>{listenHint}</span>
-      </div>
-      {/* What the mic does, beside the mic. One component for all four so they
-          cannot drift into four different promises — see `MicNote`. */}
-      <MicNote style={{ marginTop: 6 }} />
-        </>
-      )}
+      {/* The voice row is ONE element drawn in one of two places (`voiceRow`): above the grid, or after hole 1's pad. */}
+      {!casual && view !== "hole" && voiceRow}
 
       {/* Two windows onto one card. The grid is for a desk and a stack of
           returned cards; the hole view is for a phone on the course. Both write
@@ -809,6 +815,8 @@ export function StrokePlayEntry({
         />
       </div>
       )}
+
+      {!casual && view === "hole" && voiceRow}
 
       {conflict && (
         <div style={{ margin: "12px 0" }}>
