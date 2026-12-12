@@ -3,7 +3,7 @@ import { holesPlayed } from "../domain/handicap";
 import { needsStrokeIndex } from "../domain/card-trust";
 import { onceEach } from "../domain/tee-index";
 import { decidedOnTheOldOrder, toughestHolesUnknown } from "../domain/match-tiebreak";
-import { nineTwiceStrokeIndex, rankNine } from "../domain/hole-number";
+import { nineTwiceStrokeIndex, rankNine, storedNineStrokeIndex } from "../domain/hole-number";
 
 /**
  * Which course a round or a match was actually played on.
@@ -278,7 +278,17 @@ export function applyNine<
       strokeIndex: nineTwiceStrokeIndex(course.strokeIndex),
     };
   }
-  if (course.pars.length < 18) return course;
+  /**
+   * A NINE-HOLE CARD IN A NINE-HOLE ROUND: the card is the nine, so there is
+   * nothing to narrow, but its index is ranked 1..9 like any other nine (row
+   * 10). Stored with one loop's numbers of an eighteen (1, 3, ..., 17), it gave
+   * a player owed five strokes three. `storedNineStrokeIndex` says which
+   * indexes it ranks and which it leaves alone.
+   */
+  if (course.pars.length < 18) {
+    if (course.pars.length !== 9) return course;
+    return { ...course, strokeIndex: storedNineStrokeIndex(course.strokeIndex, nine === "back" ? "second" : "first") };
+  }
 
   /**
    * A nine-hole round that does not say WHICH nine still gets narrowed.

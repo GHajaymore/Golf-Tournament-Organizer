@@ -20,6 +20,7 @@
  */
 
 import { needsStrokeIndex } from "./card-trust";
+import { onceEach } from "./tee-index";
 
 export function firstHoleOf(card: object | null | undefined): number {
   const n = (card as { firstHole?: unknown } | null | undefined)?.firstHole;
@@ -66,17 +67,47 @@ export function startHoleNumber(startHole: number, firstHole = 1): number {
  * require.
  *
  * Ties keep their original order, so a card with duplicate indexes still
- * produces a stable 1..9.
+ * produces a stable 1..9; a figure that is not a number ranks last.
+ *
+ * THE ONE RANKING (12 Dec 2026): `rankStrokeIndex` (stroke.ts), a second copy
+ * written for the pots, is now this function under its old name.
  */
 export function rankNine(strokeIndex: readonly number[]): number[] {
   const byDifficulty = strokeIndex
-    .map((value, hole) => ({ value, hole }))
+    .map((value, hole) => ({ value: Number.isFinite(value) ? value : Number.MAX_SAFE_INTEGER, hole }))
     .sort((a, b) => a.value - b.value || a.hole - b.hole);
   const ranked = new Array<number>(strokeIndex.length);
   byDifficulty.forEach((entry, i) => {
     ranked[entry.hole] = i + 1;
   });
   return ranked;
+}
+
+/**
+ * A NINE-HOLE CARD'S INDEX FOR A NINE-HOLE ROUND, ranked 1..9 (row 10, 12 Dec 2026).
+ *
+ * A nine-hole club that plays eighteen as two loops prints odd numbers on its
+ * nine (1, 3, ..., 17), and a nine stored that way was handed on as it was. A
+ * stroke falls where the index is at most the strokes received (Rules of
+ * Handicapping, Appendix E), so a player receiving 5 over nine was dealt three
+ * (on the holes printed 1, 3 and 5), and one receiving 10 was dealt six. The
+ * nine of an eighteen-hole card has been ranked for years (`rankNine`); the
+ * card that IS a nine was the one left out.
+ *
+ * Such a card may also carry the club's printed index for its TWO loops,
+ * eighteen long (`nineTwiceStrokeIndex`): `loop` says whose nine figures these
+ * holes are, the second loop's for a round set to the back nine.
+ *
+ * Ranked only when it is an order (`onceEach`, the app's one test of that):
+ * ranking those keeps the club's own order exactly. Anything else is left as
+ * stored and never repaired: a missing index stays missing
+ * (`needsStrokeIndex`), and a figure used twice is a table the Golf Pro's
+ * ruling of 9 Dec says is never mended silently; telling the committee is
+ * row 9's job.
+ */
+export function storedNineStrokeIndex(cardIndex: readonly number[], loop: "first" | "second"): number[] {
+  const nine = cardIndex.length === 18 ? cardIndex.slice(...(loop === "second" ? [9, 18] : [0, 9])) : cardIndex;
+  return nine.length === 9 && onceEach(nine) ? rankNine(nine) : [...nine];
 }
 
 /**
