@@ -16,6 +16,7 @@ import { entryRefusalFor } from "@/lib/domain/round-scoring";
 import { playsInMatch } from "@/lib/services/match-access";
 import { hasUsableIndex, parseHoleArray } from "@/lib/courses";
 import { needsStrokeIndex } from "@/lib/domain/card-trust";
+import { teeCard, teeParToStore } from "@/lib/domain/tee-par";
 import { parseCard, cardRefusal } from "@/lib/domain/scorecard-parse";
 import { clubCardToStore } from "@/lib/domain/club-course-card";
 import type { Near } from "@/lib/domain/course-ranking";
@@ -913,7 +914,24 @@ export async function saveTee(courseId: string, input: TeeInput, teeId?: string)
   const course = await prisma.course.findFirst({ where: { id: courseId, organizationId } });
   if (!course) return { ok: false, error: "Course not found." };
 
-  const problem = teeProblem(input);
+  const existing = teeId ? await prisma.tee.findFirst({ where: { id: teeId, courseId } }) : null;
+  if (teeId && !existing) return { ok: false, error: "Tees not found." };
+
+  /**
+   * THE PAR IS THE CARD'S (F3, `teeParToStore`): the set's own card, else the course's; what was typed only
+   * where there is neither. A set already stored with another par is left as it is by a rename or a change of
+   * gender, and takes the card's the next time its figures are changed. No round moves either way: strokes are
+   * worked from the card (`cardParOf`), and a frozen round keeps what its players were told.
+   */
+  const card = teeCard(existing ? parseHoleArray(existing.pars) : null, parseHoleArray(course.pars));
+  const par = teeParToStore(card, input.par);
+  const figuresChanged =
+    !existing ||
+    existing.courseRating !== input.courseRating ||
+    existing.slopeRating !== Math.round(input.slopeRating) ||
+    (card === null && existing.par !== Math.round(input.par));
+
+  const problem = teeProblem({ ...input, par: figuresChanged ? par : existing.par });
   if (problem) return { ok: false, error: problem };
 
   const data = {
@@ -921,12 +939,10 @@ export async function saveTee(courseId: string, input: TeeInput, teeId?: string)
     gender: cleanGender(input.gender),
     courseRating: Number.isFinite(input.courseRating) ? input.courseRating : 0,
     slopeRating: Number.isFinite(input.slopeRating) ? Math.round(input.slopeRating) : 0,
-    par: Math.round(input.par),
+    par: figuresChanged ? par : existing.par,
   };
 
   if (teeId) {
-    const existing = await prisma.tee.findFirst({ where: { id: teeId, courseId } });
-    if (!existing) return { ok: false, error: "Tees not found." };
     await prisma.tee.update({ where: { id: teeId }, data });
   } else {
     const max = await prisma.tee.aggregate({ where: { courseId }, _max: { position: true } });
@@ -1611,8 +1627,8 @@ export interface NameVenueInput {
     yards: number[];
     strokeIndex: number[];
   };
-  /** The tees played, rated — without these there is no course handicap. */
-  tee?: { name: string; courseRating: number; slopeRating: number; par: number };
+  /** The tees played, rated — without these there is no course handicap. Their par is the card's (F3). */
+  tee?: { name: string; courseRating: number; slopeRating: number };
   /**
    * A set the club ALREADY has, chosen rather than retyped.
    *
@@ -1807,7 +1823,10 @@ export async function nameMatchVenue(matchId: string, input: NameVenueInput): Pr
     if (!owned) return { ok: false, error: "Those tees aren't on that course." };
     playedFrom = owned.id;
   } else if (input.tee) {
-    const problems = teeProblems(input.tee);
+    // The card is there by now, so its par is the set's (F3): nobody is asked for it, and a par sent is not read.
+    const venue = await prisma.course.findUnique({ where: { id: courseId }, select: { pars: true } });
+    const par = teeParToStore(teeCard(null, parseHoleArray(venue?.pars ?? "")), 0);
+    const problems = teeProblems({ ...input.tee, par });
     if (problems.length) return { ok: false, error: problems[0] };
     const already = await prisma.tee.findFirst({
       where: { courseId, name: { equals: input.tee.name.trim(), mode: "insensitive" } },
@@ -1823,7 +1842,7 @@ export async function nameMatchVenue(matchId: string, input: NameVenueInput): Pr
             name: input.tee.name.trim(),
             courseRating: input.tee.courseRating,
             slopeRating: input.tee.slopeRating,
-            par: input.tee.par,
+            par,
           },
           select: { id: true },
         })

@@ -38,7 +38,7 @@ import type { ThirdPlaceView } from "@/components/StagesClient";
 import type { CutTieOnCard } from "@/components/CutReadyCard";
 import { roundRobinCutOf } from "@/lib/services/regroup";
 import { shapeOf, effectiveCapabilities } from "@/lib/tournament-shape";
-import { unratedWarning, frozenParNotice } from "@/lib/services/handicaps";
+import { TEE_CARD, cardParOf, unratedWarning, frozenParNotice } from "@/lib/services/handicaps";
 import { roundCardLines, roundsMissingCards } from "@/lib/services/round-card-lines";
 import { missingCardsRefusal } from "@/lib/domain/round-card-status";
 import { CardTrustNote } from "@/components/CardTrustNote";
@@ -816,7 +816,7 @@ async function courseDayFor(
     prisma.event.findUnique({ where: { id: eventId }, select: { organization: { select: { name: true } } } }),
     prisma.tee.findMany({
       where: { course: playedOnBy(eventId) },
-      select: { courseId: true, name: true, par: true, courseRating: true, slopeRating: true },
+      select: { courseId: true, name: true, par: true, pars: true, ...TEE_CARD, courseRating: true, slopeRating: true },
       orderBy: [{ courseRating: "desc" }, { name: "asc" }],
     }),
     formattingForEvent(eventId),
@@ -839,7 +839,7 @@ async function courseDayFor(
     const seen = new Set<string>();
     const tees = teeRows
       .filter((t) => t.courseId === courseId && !seen.has(t.name) && Boolean(seen.add(t.name)))
-      .map((t) => ({ name: t.name, par: t.par, rating: t.courseRating, slope: t.slopeRating }));
+      .map((t) => ({ name: t.name, par: cardParOf(t), rating: t.courseRating, slope: t.slopeRating }));
     facts[s.id] = {
       courseName,
       pars,

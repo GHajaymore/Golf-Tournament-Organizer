@@ -4,7 +4,7 @@ import { bringIntoView } from "@/lib/bring-into-view";
 import { saveTee, deleteTee } from "@/app/actions/courses";
 import { courseHandicap, STANDARD_SLOPE } from "@/lib/domain/handicap";
 import { figureOr, readDecimal, readWhole } from "@/lib/domain/decimal-text";
-import { scoredCardPar, teeCard, teeParDisagrees } from "@/lib/domain/tee-par";
+import { scoredCardPar, teeCard, teeParToStore } from "@/lib/domain/tee-par";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
@@ -47,8 +47,8 @@ export function TeeEditor({
   canEdit: boolean;
   /**
    * THE COURSE'S CARD (its hole pars), or null when it has none. Required: the strokes are worked
-   * from the par of the card the holes are scored on (GP-1a, `scoredCardPar`), so a new set starts
-   * at the card's par, not 72, and a typed par that disagrees is said under the box.
+   * from the par of the card the holes are scored on (GP-1a, `scoredCardPar`), so where there is a
+   * card its par is shown and nobody is asked for one (F3).
    */
   cardPars: readonly number[] | null;
   /**
@@ -83,16 +83,14 @@ export function TeeEditor({
   // one (`Tee.pars`), else the course's, else the typed par. The only place this screen works a par.
   const cardOfSet = (own: readonly number[] | null) => teeCard(own, cardPars);
   const parOfSet = (t: TeeRow) => scoredCardPar(cardOfSet(t.pars), t);
-  const card = cardOfSet(null);
-  // A new set starts at the card's par: the pre-filled 72 on a par-70 or 71 course was the commonest
-  // way a tee came to disagree with its card (the Golf Pro's check, GP-1a).
-  const startPar = String(scoredCardPar(card, { par: 72 }));
   const [draft, setDraft] = useState({
     name: "",
     gender: "any",
     courseRating: "",
     slopeRating: "",
-    par: startPar,
+    // Asked only where the course has no card, and never filled in for anybody: a 72 waiting in the box was
+    // the commonest way a set came to disagree with its card (the Golf Pro's check, GP-1a).
+    par: "",
   });
 
   const open = (t?: TeeRow) => {
@@ -103,11 +101,11 @@ export function TeeEditor({
         gender: t.gender,
         courseRating: t.courseRating ? String(t.courseRating) : "",
         slopeRating: t.slopeRating ? String(t.slopeRating) : "",
-        par: String(t.par),
+        par: t.par ? String(t.par) : "",
       });
       setEditing(t.id);
     } else {
-      setDraft({ name: "", gender: "any", courseRating: "", slopeRating: "", par: startPar });
+      setDraft({ name: "", gender: "any", courseRating: "", slopeRating: "", par: "" });
       setEditing("new");
     }
   };
@@ -122,7 +120,7 @@ export function TeeEditor({
     const [rating, slope, par] = [readDecimal(draft.courseRating), readWhole(draft.slopeRating), readWhole(draft.par)];
     if (rating.kind === "unreadable") return setError("Course Rating: type a number like 71.3, or leave it empty.");
     if (slope.kind === "unreadable") return setError("Slope: type a whole number like 129, or leave it empty.");
-    if (par.kind === "unreadable") return setError("Par: type a whole number like 72.");
+    if (!draftCard && par.kind !== "number") return setError("Par: type the par for these tees, a whole number like 72.");
     startTransition(async () => {
       const res = await saveTee(
         courseId,
@@ -131,7 +129,7 @@ export function TeeEditor({
           gender: draft.gender,
           courseRating: figureOr(rating, 0),
           slopeRating: figureOr(slope, 0),
-          par: figureOr(par, 72),
+          par: draftCard ? previewPar : figureOr(par, 0),
         },
         editing && editing !== "new" ? editing : undefined,
       );
@@ -152,13 +150,11 @@ export function TeeEditor({
   // What the numbers currently entered would do to a mid-handicapper.
   const previewSlope = figureOr(readWhole(draft.slopeRating), 0);
   const previewRating = figureOr(readDecimal(draft.courseRating), 0);
-  const typedPar = figureOr(readWhole(draft.par), 72);
-  // The preview prices off the par the round will: the card's, where the course has one.
+  // The preview prices off the par the round will, which is the par that is stored: the card's, where there is one.
   const draftCard = cardOfSet(tees.find((t) => t.id === editing)?.pars ?? null);
-  const previewPar = scoredCardPar(draftCard, { par: typedPar });
-  const parDisagrees = readWhole(draft.par).kind !== "unreadable" && teeParDisagrees({ par: typedPar }, draftCard);
+  const previewPar = teeParToStore(draftCard, figureOr(readWhole(draft.par), 0));
   const preview =
-    previewSlope > 0
+    previewSlope > 0 && previewPar > 0
       ? courseHandicap(14, { slopeRating: previewSlope, courseRating: previewRating, par: previewPar })
       : null;
 
@@ -285,7 +281,7 @@ export function TeeEditor({
                   <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
                     {t.slopeRating || "—"}
                   </td>
-                  <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{t.par}</td>
+                  <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{parOfSet(t) || "—"}</td>
                   <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>
                     {t.rated
                       ? courseHandicap(14, {
@@ -363,16 +359,6 @@ export function TeeEditor({
         </div>
       )}
 
-      {/* Where a set's typed par is not the card's, the column above shows the CARD's figure, and says so. */}
-      {tees
-        .filter((t) => teeParDisagrees(t, cardOfSet(t.pars)))
-        .map((t) => (
-          <p key={t.id} className="text-muted" style={{ fontSize: 13, margin: 0 }}>
-            {t.name}: {t.pars && teeCard(t.pars, null) ? "its own card" : "the course card"} adds to {parOfSet(t)}; the
-            par box says {t.par}. &ldquo;14.0 plays&rdquo; uses {parOfSet(t)}, as the board does.
-          </p>
-        ))}
-
       {unrated.length > 0 && (
         <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
           {unrated.map((t) => t.name).join(", ")} {unrated.length === 1 ? "has" : "have"} no rating
@@ -445,26 +431,28 @@ export function TeeEditor({
                 onChange={(e) => setDraft({ ...draft, slopeRating: e.target.value })}
               />
             </div>
-            <div className="field" style={{ width: 80 }}>
-              <label htmlFor={`${uid}-par`}>Par</label>
-              <input
-                id={`${uid}-par`}
-                className="input"
-                inputMode="numeric"
-                value={draft.par}
-                aria-describedby={parDisagrees ? `${uid}-par-card` : undefined}
-                onChange={(e) => setDraft({ ...draft, par: e.target.value })}
-              />
-            </div>
+            {/* The par is added up from the card, so nobody is asked for a figure the card already says (F3).
+                The box is for a course with no card yet. Words drafted for the UX Writer. */}
+            {draftCard ? (
+              <div className="field" style={{ minWidth: 90 }}>
+                <span className="field-caption">Par</span>
+                <span data-tee-par style={{ fontSize: 14, padding: "8px 0" }}>
+                  {previewPar} <span className="text-muted">from the card</span>
+                </span>
+              </div>
+            ) : (
+              <div className="field" style={{ width: 80 }}>
+                <label htmlFor={`${uid}-par`}>Par</label>
+                <input
+                  id={`${uid}-par`}
+                  className="input"
+                  inputMode="numeric"
+                  value={draft.par}
+                  onChange={(e) => setDraft({ ...draft, par: e.target.value })}
+                />
+              </div>
+            )}
           </div>
-          {/* A typed par that is not the card's is SAID, never refused: the strokes are worked from the
-              card either way (GP-1a). Words drafted for the UX Writer. */}
-          {parDisagrees && (
-            <p id={`${uid}-par-card`} className="text-muted" style={{ fontSize: 13, margin: 0 }}>
-              The card adds up to par {previewPar}. Strokes are worked out from {previewPar}, the
-              par every card is scored against.
-            </p>
-          )}
 
           {/* Slope and rating are abstract numbers off the back of a card. This
               turns them into something an organizer can sanity-check. */}
@@ -523,8 +511,8 @@ export function PlaysExplainer() {
   return (
     <MoreInfo short={<><b>14.0 plays</b>: what a 14.0 index gets off each set.</>} style={{ marginTop: 10 }}>
       <b>14.0 plays</b> is the course handicap a 14.0 index gets off each set — worked out from
-      that set&rsquo;s rating, slope and par, the par being the course card&rsquo;s, the one the board
-      uses (the Par box is only a fallback for a course with no card). It is what the difference between two sets of tees
+      that set&rsquo;s rating, slope and par, the par being added up from the card, as the board
+      does. It is what the difference between two sets of tees
       actually costs a player.
     </MoreInfo>
   );
