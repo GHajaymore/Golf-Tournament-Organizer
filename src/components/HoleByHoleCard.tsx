@@ -328,6 +328,17 @@ export function HoleByHoleCard({
     setPlace(openOn(hole, litId));
   });
 
+  /**
+   * A REFUSAL COMES INTO VIEW BY ITSELF. It is said under the pad (a line above it would move the keys under the thumb),
+   * and on a 568px phone that is below the screen: the scorer saw "Not saved" and could not see why. Scrolled to as it
+   * arrives, or when the hole it is about is opened, the least that shows it. No key moves on the page.
+   */
+  const sayHere = useRef<HTMLDivElement | null>(null);
+  const refusedHere = sync?.[hole] === "refused";
+  useEffect(() => {
+    if (refusedHere) sayHere.current?.scrollIntoView?.({ block: "nearest" });
+  }, [refusedHere, hole]);
+
   /** Running to-par over the holes that player has actually completed. Null where one of them has no par to be under. */
   const toParOf = (id: string) => {
     const s = strokesOf(id);
@@ -695,7 +706,7 @@ export function HoleByHoleCard({
             move nothing under the thumb. (It was above the pad, 21px at 393 and 41 at 320 of blank over the keys, and
             a refusal said below the pad was out of sight on a 568px phone.) */}
         {sync && (
-          <div className="sc-sync">
+          <div ref={sayHere} className="sc-sync">
             <HoleSyncWords sync={sync[hole]} refusal={refusal} />
           </div>
         )}

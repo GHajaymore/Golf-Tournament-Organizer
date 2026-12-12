@@ -953,7 +953,7 @@ textarea.input { min-height: 90px; resize: vertical; }
 /* Where the hole's score is, UNDER the pad (and a refusal is said in it): its line is held on a blank hole, so what is
    below does not jump when a press brings the words. flow-root keeps the words' own 8px of margin inside the 29.
    "On your phone — it sends by itself" is 244px wide: two lines in a round code's card at 320. */
-.sc-sync { display: flow-root; min-height: 29px; }
+.sc-sync { display: flow-root; min-height: 29px; scroll-margin-bottom: 96px; } /* clear of the tab bar when a refusal scrolls here */
 @media (max-width: 340px) { .sc-sync { min-height: 49px; } }
 
 .sc-key-dot {

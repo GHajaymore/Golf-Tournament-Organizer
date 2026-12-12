@@ -486,6 +486,13 @@ describe("no key moves under a press", () => {
     expect(above).not.toContain("sc-sync");
   });
 
+  it("a refusal said under the pad scrolls itself into view, clear of the tab bar (honest-card.spec: a 568px phone)", () => {
+    const src = readSource("src/components/HoleByHoleCard.tsx");
+    expect(src).toMatch(/if \(refusedHere\) sayHere\.current\?\.scrollIntoView\?\.\(\{ block: "nearest" \}\)/);
+    expect(src).toContain('<div ref={sayHere} className="sc-sync">');
+    expect(declarationsOf(readSource("src/app/design-system.css").replace(/@media[^{]*\{[^{}]*\{[^}]*\}\s*\}/, ""), ".sc-sync")).toMatchObject({ "scroll-margin-bottom": "96px" });
+  });
+
   it("the group holds the sync line's room on a blank hole", () => {
     expect(syncLine(card({ sync: none }))).toBe("");
   });
