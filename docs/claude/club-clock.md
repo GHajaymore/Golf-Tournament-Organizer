@@ -51,3 +51,7 @@ go through `date-words.ts`; amounts typed in a club's language are read with `mi
 ## Clock helpers are never given `undefined` for the locale (S5, 11 Dec 2026)
 
 `formatClock(at, undefined, ...)` asks the DEVICE for its language, the same fault as `toLocaleTimeString()`. The pace panel, the guest waiting card and the suspend-play banner did it, and the last two drew the phone's zone as well. Each now takes the club's locale (`formattingForEvent(...).locale`) and zone (`zoneOfEvent`) from its server half; where there is no club (the new-sign-in email) it passes `DEFAULT_LOCALE`. `no-hardcoded-locale.test.ts` refuses the spelling; `the-three-clocks-ask-the-club.test.tsx` renders each from a club far from the machine.
+
+## The event's days move its rounds (12 Dec 2026)
+
+An event's first and last day, and a round's `playedOn`, are calendar days in the club's place. Moving an event moved neither its sentence (`Event.dates`, sent by the browser) nor its rounds, so after a rain-out every phone still said the old day. Both Saves now go through `eventDaysToSave`: the sentence is written from the stored days, and the rounds move by the same whole number of days (`addDays`, never milliseconds) when all of them sat inside the old days and none has a result or is closed. A league's weeks run past the event's days and are never moved. A round left outside is named beside the press.
