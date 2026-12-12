@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { roundMoneyIsFinal, paysWhen, SIDE_GAME_PAYS, CARD_SIDE_GAMES } from "../domain/money-layout";
+import {
+  roundMoneyIsFinal, paysWhen, SIDE_GAME_PAYS, CARD_SIDE_GAMES, contestState, contestIsSettled, contestLine, contestsStillToSettle,
+  type ContestState,
+} from "../domain/money-layout";
+import { contestNets, potOf, type Contest } from "../domain/contests";
 import { derivedNets, nassauNets, matchBetNets, DERIVED_KINDS, type PotCard, type Net } from "../domain/derived-games";
 import type { HoleResult } from "../domain/types";
 
@@ -47,10 +51,10 @@ describe("the classification: what pays when", () => {
     expect(paysWhen("skins")).toBe("when-the-round-is-final");
   });
 
-  it("only the two bets between sides pay as each is decided; a contest waits for the committee to name the winner", () => {
+  it("only the two bets between sides pay as each is decided; a contest waits until it is over", () => {
     expect(paysWhen("nassau")).toBe("as-each-bet-is-decided");
     expect(paysWhen("match")).toBe("as-each-bet-is-decided");
-    expect(paysWhen("contest")).toBe("when-a-winner-is-named");
+    expect(paysWhen("contest")).toBe("when-it-is-over");
   });
 
   it("a kind the app does not know pays nothing", () => {
@@ -67,7 +71,7 @@ describe("the classification: what pays when", () => {
 describe("why the round-final pots wait: one more hole changes the amount (the witness, built by hand)", () => {
   const pars = [4, 4, 3, 5, 4, 4, 3, 4, 5];
   const entrants = ["p1", "p2"];
-  const card = (playerId: string, strokes: (number | null)[], strokesReceived = 0): PotCard => ({ playerId, strokes, strokesReceived });
+  const card = (playerId: string, strokes: (number | null)[], strokesReceived = 0): PotCard => ({ playerId, strokes, pickedUp: [], strokesReceived });
   const pot = (kind: (typeof DERIVED_KINDS)[number], cards: PotCard[]) => derivedNets({ kind, buyInCents: 500, entrantIds: entrants, cards, pars });
   const netOf = (n: Net[], id: string) => n.find((x) => x.playerId === id)?.netCents ?? 0;
   const par = [...pars];
@@ -128,7 +132,7 @@ describe("why a bet between two sides may pay when decided: nothing still to pla
       const c = s[i] ?? ".";
       return c === "A" || c === "B" || c === "H" ? c : null;
     });
-  const bet = (holes: HoleResult[]) => ({ matchId: "zz-m", sideA: ["a"], sideB: ["b"], holes, stakeCents: 500 });
+  const bet = (holes: HoleResult[]) => ({ matchId: "zz-m", sideA: ["a"], sideB: ["b"], holes, startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: 500 });
   const netOf = (n: Net[], id: string) => n.find((x) => x.playerId === id)?.netCents ?? 0;
   const each = ["A", "B", "H", "."];
   const tails = (len: number): string[] => (len === 0 ? [""] : tails(len - 1).flatMap((t) => each.map((c) => c + t)));
@@ -167,5 +171,96 @@ describe("why a bet between two sides may pay when decided: nothing still to pla
       const n = nassauNets(bet(h("AAAAHHHHH" + "HHHHH" + t)));
       expect(n.reduce((a, x) => a + x.netCents, 0), t).toBe(0);
     }
+  });
+});
+
+/**
+ * 3. A NAMED CONTEST (closest to the pin, long drive) is neither class above: nobody's card decides it.
+ *
+ * THE RULE (Golf Pro R13, and the outing rule of 11 Dec 2026). A closest to the pin can change until the last group has
+ * played the hole, so a name on an open round is only who is LEADING. And one nobody won is ordinary: no ball on the
+ * green. No Rule of Golf says where those stakes go, so it is the Committee's to state in the Terms of the Competition
+ * (Committee Procedures, 5A). The term the app states on the game from set-up: if nobody wins it, every stake goes back.
+ *
+ * Every row below is written out by hand from those sentences, never worked out by an expression that could share the
+ * code's mistake. The real rows (the ledger, the settle-up, the report, a casual round) are held by
+ * `an-unwon-contest-settles-at-the-close.audit.test.ts`.
+ */
+describe("a named contest: what its round closing, and its tournament completing, do to it", () => {
+  // [the contest is on, its round is closed, the tournament is completed, somebody is named] => where it stands
+  const ROWS: Array<[string, boolean, boolean, boolean, ContestState]> = [
+    ["one round", false, false, false, "open"],
+    ["one round", false, false, true, "leading"],
+    ["one round", true, false, false, "nobody-won"],
+    ["one round", true, false, true, "won"],
+    ["one round", false, true, false, "nobody-won"],
+    ["one round", false, true, true, "won"],
+    ["one round", true, true, false, "nobody-won"],
+    ["one round", true, true, true, "won"],
+    // Across the whole tournament: no one round's close is its own, so only the tournament completing decides it.
+    ["the tournament", false, false, false, "open"],
+    ["the tournament", false, false, true, "leading"],
+    ["the tournament", true, false, false, "open"],
+    ["the tournament", true, false, true, "leading"],
+    ["the tournament", false, true, false, "nobody-won"],
+    ["the tournament", false, true, true, "won"],
+    ["the tournament", true, true, false, "nobody-won"],
+    ["the tournament", true, true, true, "won"],
+  ];
+
+  // Five entrants at $2, so a pot of $10. Bo named: Bo is up 10 - 2 = $8 and the other four are down $2 each.
+  const pin = (winnerIds: string[]): Contest => ({
+    id: "zz-kp", kind: "closest-pin", name: "zz Closest to the pin", buyInCents: 200, entrantIds: ["al", "bo", "cy", "di", "ed"], winnerIds,
+  });
+  const HAND: Record<ContestState, Array<[string, number]>> = {
+    open: [],
+    leading: [],
+    "nobody-won": [],
+    won: [["al", -200], ["bo", 800], ["cy", -200], ["di", -200], ["ed", -200]],
+  };
+  const WAITS: Record<ContestState, boolean> = { open: true, leading: true, "nobody-won": false, won: false };
+
+  it.each(ROWS)("on %s, round closed %s, completed %s, somebody named %s: %s", (on, roundClosed, eventCompleted, named, stands) => {
+    const c = pin(named ? ["bo"] : []);
+    const state = contestState({ stageId: on === "one round" ? "r1" : "", roundClosed, eventCompleted, winnerIds: c.winnerIds });
+    expect(state).toBe(stands);
+    // The settle-up waits for a game still open, and for no other. A game nobody won holds nothing up.
+    expect(contestIsSettled(state)).toBe(!WAITS[stands]);
+    // What may be reported: the figures once it is won, nothing otherwise.
+    const reported = state === "won" ? contestNets(c).map((n) => [n.playerId, n.netCents]).sort() : [];
+    expect(reported).toEqual(HAND[stands]);
+    expect(HAND[stands].reduce((a, [, cents]) => a + cents, 0)).toBe(0);
+  });
+
+  it("a blank winner is nobody, and two names are a tie that is still only leading until the close", () => {
+    const open = { stageId: "r1", roundClosed: false, eventCompleted: false };
+    expect(contestState({ ...open, winnerIds: [""] })).toBe("open");
+    expect(contestState({ ...open, roundClosed: true, winnerIds: [""] })).toBe("nobody-won");
+    expect(contestState({ ...open, winnerIds: ["al", "bo"] })).toBe("leading");
+  });
+
+  it("the card shows an amount only once it is won, and says where the stakes go before anybody plays", () => {
+    const pot = `$${potOf(pin([])) / 100}.00`;
+    expect(pot).toBe("$10.00");
+    const line = (state: ContestState, over: Partial<{ eventWide: boolean; winnerCount: number; pot: string }> = {}) =>
+      contestLine({ state, eventWide: false, winnerCount: state === "open" || state === "nobody-won" ? 0 : 1, pot, ...over });
+    expect(line("open")).toBe("Still open until you close this round. Nobody is charged or paid before then. If nobody wins it, every stake goes back.");
+    expect(line("open", { eventWide: true })).toContain("until you complete the tournament");
+    expect(line("leading")).toBe("Leading. It is final when you close this round, and the pot is paid then.");
+    expect(line("leading", { winnerCount: 2 })).toContain("Leading, tied 2 ways.");
+    expect(line("nobody-won")).toBe("Nobody won it, so every stake goes back. If somebody did, name them above.");
+    expect(line("won")).toBe("$10.00 to the winner.");
+    expect(line("won", { winnerCount: 2 })).toBe("$10.00 split 2 ways.");
+    for (const state of ["open", "leading", "nobody-won"] as const) expect(line(state), state).not.toContain("$");
+    // A game with no stake in it never speaks of one.
+    for (const state of ["open", "leading", "nobody-won", "won"] as const) expect(line(state, { pot: "" }), state).not.toMatch(/stake|pot|paid|charged/);
+  });
+
+  it("the settle-up names what it waits for, and says nothing when nothing waits", () => {
+    expect(contestsStillToSettle([])).toBe("");
+    expect(contestsStillToSettle(["Long drive"])).toBe("Still to be decided: Long drive. What everybody owes can change until then.");
+    expect(contestsStillToSettle(["Long drive", "Closest to the pin", "Poker"])).toBe(
+      "Still to be decided: Long drive, Closest to the pin and Poker. What everybody owes can change until then.",
+    );
   });
 });

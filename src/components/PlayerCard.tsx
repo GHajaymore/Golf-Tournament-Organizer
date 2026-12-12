@@ -9,7 +9,7 @@ import { usePendingCard } from "@/components/usePendingCard";
 import { CardConflict } from "@/components/CardConflict";
 import { RuleCite } from "@/components/RuleCite";
 import { toParText } from "@/lib/domain/stroke";
-import { cardRevision, foundOnThePhone, GROUP_KEPT_ON_PHONE, partnersHoldUnsent, stillAsked } from "@/lib/domain/pending-card";
+import { cardRevision, clearedSince, foundOnThePhone, GROUP_KEPT_ON_PHONE, partnersHoldUnsent, stillAsked } from "@/lib/domain/pending-card";
 import { cardPickUps, pickUpFigure, type PointsTable } from "@/lib/domain/card-points";
 import { answersOf, figuresOf, holedIn, keptCard, marksOf, pickedUpAt, saysMore, type KeptHole } from "@/lib/domain/phone-card";
 import { cardWorking, strokesOnHole, type HandicapParts, type Working } from "@/lib/domain/figure-working";
@@ -240,7 +240,7 @@ export function PlayerCard({
   /** What the server holds, when it refused our write for disagreeing. */
   const [conflict, setConflict] = useState<{ strokes: KeptHole[]; revision: string } | null>(null);
   /** Holes found on this phone that say another score than the club's, as this screen was drawn: the player is asked. */
-  const [found, setFound] = useState<{ club: KeptHole[]; asked: number[] } | null>(null);
+  const [found, setFound] = useState<{ club: KeptHole[]; asked: number[]; cleared: boolean } | null>(null);
   // As of now, for the send: a press and its debounce fall between renders.
   const foundNow = useRef(found);
   foundNow.current = found;
@@ -415,12 +415,13 @@ export function PlayerCard({
     // The committee has approved the card: nothing on it moves here.
     if (locked && recoveredDiffers) return;
     const clubs = latest.current;
-    const back = foundOnThePhone({ kept: recoveredFitted, club: clubs, holes, signed: state === "certified" });
-    card.clearRecovered();
+    const back = foundOnThePhone({ kept: recoveredFitted, club: clubs, had: card.recoveredOver ?? [], holes, signed: state === "certified" });
+    // While a question stands, what the club held then stays kept: the page may be loaded again before it is answered.
+    card.clearRecovered(back.asked.length > 0);
     // Nothing to decide and nothing to send: the last send did land. A score said to be holed that the club has only as a
     // figure is the same score, and still goes (`saysMore`).
     if (cardRevision(answersOf(back.card)) === cardRevision(answersOf(clubs)) && !saysMore(back.card, clubs)) return;
-    const ask = back.asked.length > 0 ? { club: clubs, asked: back.asked } : null;
+    const ask = back.asked.length > 0 ? { club: clubs, asked: back.asked, cleared: back.asked.some((i) => clearedSince(card.recoveredOver?.[i], clubs[i])) } : null;
     setFound(ask);
     foundNow.current = ask;
     setKept(back.card);
@@ -488,7 +489,8 @@ export function PlayerCard({
       }
     : found && stillAsked(found, kept)
       ? {
-          kind: "recovered" as const,
+          // A hole the club had and has cleared was sent once, and somebody took it out: the words say that, not "never sent".
+          kind: found.cleared ? ("conflict" as const) : ("recovered" as const),
           mine: kept,
           theirs: withTheClubs(found),
           onKeepMine: () => {

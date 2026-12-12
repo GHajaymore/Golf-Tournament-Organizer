@@ -205,7 +205,7 @@ export function MatchKeeper(props: MatchKeeperProps) {
     clearRecovered();
     if (Array.isArray(recovered)) {
       const old = recovered as unknown as HoleResult[];
-      const fate = recoveredMatchCard(old, drawn, holeCount);
+      const fate = recoveredMatchCard(old, drawn, holeCount, []);
       if (fate === "send") goOn(fitCard<HoleResult>(old, holeCount), drawn);
       else if (fate === "conflict") setError(RECOVERED_MATCH_SUPERSEDED);
       return;

@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { NO_STAKED_NET_POTS } from "@/lib/domain/best-ball-side-rework";
 import { bestBallAllowance, playingHandicapInRound, sideAllowancesFor, teamAllowanceShort, teamAllowanceWords } from "@/lib/round-allowance";
 import {
   countChangeAsk,
@@ -204,7 +205,7 @@ describe("the confirm says what will change, in plain words, before the press", 
 
   it("the ruling's own words for a round of fours, best 1 to best 2", () => {
     const p = plan([{ size: 4, from: 75 }, { size: 4, from: 75 }], 2);
-    expect(countChangeAsk("Round 1", 6, 1, 2, p)).toEqual({
+    expect(countChangeAsk("Round 1", 6, 1, 2, p, NO_STAKED_NET_POTS)).toEqual({
       headline: "Count best 2 instead of best 1?",
       says: "6 cards are in. Every card in Round 1 will be re-scored with 2 balls counting, and handicaps move from 75% to 85%, the Rules' figure for sides of 4. The board will change.",
       confirmLabel: "Change and re-score",
@@ -214,21 +215,21 @@ describe("the confirm says what will change, in plain words, before the press", 
 
   it("a committee's figure: handicaps stay at it, said so", () => {
     const p = plan([{ size: 4, from: 75 }], 2, { handicapAllowance: 80 });
-    expect(countChangeAsk("Round 1", 1, 1, 2, p).says).toBe(
+    expect(countChangeAsk("Round 1", 1, 1, 2, p, NO_STAKED_NET_POTS).says).toBe(
       "1 card is in. Every card in Round 1 will be re-scored with 2 balls counting. Handicaps stay at 80%, the figure you set. The board will change.",
     );
   });
 
   it("a round kept at the figure it began at: stays at 85%, said so", () => {
     const p = plan([{ size: 4, from: 85 }], 2, { pinned: true });
-    expect(countChangeAsk("Round 2", 3, 1, 2, p).says).toBe(
+    expect(countChangeAsk("Round 2", 3, 1, 2, p, NO_STAKED_NET_POTS).says).toBe(
       "3 cards are in. Every card in Round 2 will be re-scored with 2 balls counting. Handicaps stay at 85%, the figure this round began at. The board will change.",
     );
   });
 
   it("sides of 4, 3 and 2 together: each size, both figures, and whose", () => {
     const p = plan([{ size: 4, from: 75 }, { size: 3, from: 85 }, { size: 2, from: 85 }], 2);
-    expect(countChangeAsk("Round 1", 9, 1, 2, p).says).toBe(
+    expect(countChangeAsk("Round 1", 9, 1, 2, p, NO_STAKED_NET_POTS).says).toBe(
       "9 cards are in. Every card in Round 1 will be re-scored with 2 balls counting, and handicaps move from 75% to 85% for sides of 4 (the Rules' figure), stay at 85% for sides of 3 (club convention) and move from 85% to 100% for sides of 2 (club convention). The board will change.",
     );
   });

@@ -196,8 +196,8 @@ export async function refuseIfCompleted(
  * the press in words ("record a tie's result") and defaults to the card. `every-score-writer-asks-the-completed-lock`
  * enumerates the writers from source. The money LEDGER never asks it (`docs/claude/lock-scopes.md`).
  */
-export async function refuseScoreWriteIfCompleted(eventId: string, what: string = "correct a card"): Promise<string | null> {
-  return (await refuseIfCompleted(eventId, "rounds", what))?.error ?? null;
+export async function refuseScoreWriteIfCompleted(eventId: string, what: string = "correct a card", /** Asked again under the Event lock, on that transaction. */ db?: LockDb): Promise<string | null> {
+  return (await refuseIfCompleted(eventId, "rounds", what, db))?.error ?? null;
 }
 
 /**

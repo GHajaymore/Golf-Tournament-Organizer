@@ -107,7 +107,19 @@ const cardsWord = (cards: number) => `${cards} card${cards === 1 ? "" : "s"}`;
  * Said in a re-work's confirm ONLY when the round holds a low net pot with a stake (T5): the pot is worked from the net
  * scores, and a re-work moves them. Nothing is said for a round with no such pot, so the line is never a guess.
  */
-export const STAKED_LOW_NET_MAY_CHANGE = "The low net pot with a stake on this round may change.";
+export interface StakedNetPots {
+  lowNet: boolean;
+  netSkins: boolean;
+}
+export const NO_STAKED_NET_POTS: StakedNetPots = { lowNet: false, netSkins: false };
+
+/** The sentence, with its leading space; "" where the round has no such pot. */
+export function netPotsMayChange({ lowNet, netSkins }: StakedNetPots): string {
+  if (!lowNet && !netSkins) return "";
+  return lowNet && netSkins
+    ? " The low net and net skins pots with a stake on this round may change."
+    : ` The ${lowNet ? "low net" : "net skins"} pot with a stake on this round may change.`;
+}
 
 /**
  * THE ONE CONFIRM, before the press writes: the side, both figures, whose the new one is, what happens to the cards
@@ -119,7 +131,7 @@ export function reworkAsk(
   round: SideReworkRound,
   plan: SideRework,
   cards: number,
-  lowNetStaked = false,
+  netPots: StakedNetPots,
 ): { headline: string; says: string; confirmLabel: string; keepLabel: string } {
   const headToHead = isHeadToHead(round.type);
   const stableford = /stableford/i.test(round.scoringBasis) || /stableford/i.test(round.format);
@@ -129,7 +141,7 @@ export function reworkAsk(
     cards > 0
       ? `${cardsWord(cards)} ${cards === 1 ? "is" : "are"} in for ${plan.name}. Its net scores will be worked again at ${plan.to}%, ${whose} for ${shape}. Gross scores stay as entered. The board will change.`
       : `${plan.name} has no card in yet. Its players will play ${plan.to}%, ${whose} for ${shape}. The board will change.`;
-  const pot = lowNetStaked ? ` ${STAKED_LOW_NET_MAY_CHANGE}` : "";
+  const pot = netPotsMayChange(netPots);
   const gives = plan.to >= Math.max(...plan.from) ? ` ${REWORK_GIVES_STROKES}` : "";
   return { headline: `Re-work ${plan.name} at ${plan.to}%?`, says: `${says}${pot}${gives}`, confirmLabel: `Re-work at ${plan.to}%`, keepLabel: listed(plan.from) };
 }

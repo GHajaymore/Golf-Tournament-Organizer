@@ -25,7 +25,7 @@ import {
 } from "../round-allowance";
 import { roundHandicapKey, type RoundHandicapRow } from "../domain/round-handicap";
 import { countChangePlan, repriceWrites, type CountChangePlan } from "../domain/best-ball-count-change";
-import { sideStartsAgain, sidesHoldingACard, sidesThereAtFreeze, type ScoreDb } from "./side-in-round";
+import { noFreezeToBeThereAt, sideStartsAgain, sidesHoldingACard, sidesThereAtFreeze, type ScoreDb } from "./side-in-round";
 import { reworkFinishedRefusal, sideRework, type SideRework, type SideReworkRound } from "../domain/best-ball-side-rework";
 import { hasAStroke, lockEventFirst, whileSidesStand } from "./round-cards";
 import type { Prisma } from "@prisma/client";
@@ -740,6 +740,32 @@ export async function freezeRoundHandicaps(eventId: string, stageId: string, db:
   else for (const write of writes) await write;
 
   return pending.length;
+}
+
+/**
+ * A ROUND WITH NO CARD LEFT IN IT FOLLOWS THE INDEX AGAIN (U4, 12 Dec 2026), as it did before its first card.
+ *
+ * The freeze says what the round's cards were scored against (Rule 3.3b(4): the handicap that applies is the one for
+ * the round that was played). One stroke typed by mistake froze the whole field; taking that card out again left every
+ * handicap fixed for a round nobody had played, and a later change of index was refused by a round with nothing in it.
+ * The counterpart of `freezeRoundHandicaps`, asked by the same doors when what they stored is NOT a returned card,
+ * and by a clear. A committee's override is its decision and stays.
+ *
+ * Call it after the write commits. A card landing while this releases is never left unfrozen: its own freeze ran into
+ * a round still frozen, so the cards are asked for again afterwards and the round is frozen by the same rule.
+ * Returns whether the round was released.
+ */
+export async function handicapsFollowAgain(eventId: string, stageId: string): Promise<boolean> {
+  const frozen = await prisma.roundHandicap.count({ where: { eventId, stageId, frozen: { not: null } } });
+  if (frozen === 0 || (await roundHasReturnedCard(eventId, stageId))) return false;
+  await prisma.roundHandicap.updateMany({
+    where: { eventId, stageId },
+    data: { frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null, frozenAllowance: null, frozenAt: null },
+  });
+  await noFreezeToBeThereAt(prisma, eventId, stageId);
+  if (!(await roundHasReturnedCard(eventId, stageId))) return true;
+  await freezeRoundHandicaps(eventId, stageId);
+  return false;
 }
 
 /**

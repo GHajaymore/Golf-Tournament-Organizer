@@ -2,7 +2,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GroupScoring, type PartnerSave } from "@/components/GroupScoring";
-import { cardRevision, keptHolesOver, NO_CARD_REVISION, pendingKey, unansweredKey } from "@/lib/domain/pending-card";
+import { cardRevision, clubHeldKey, keptHolesOver, NO_CARD_REVISION, pendingKey, unansweredKey } from "@/lib/domain/pending-card";
 import { figuresOf } from "@/lib/domain/phone-card";
 import { act, pressable } from "./pressable";
 import { readSource } from "./source";
@@ -313,6 +313,18 @@ describe("holes kept on this phone and never sent", () => {
     expect(club).toEqual([4, 6, null]);
   });
 
+  it("a hole the Committee has cleared stays cleared, and the score kept here is said", async () => {
+    club = [null, null, null];
+    phone.kept.set(pendingKey("s1", "ben"), "[7,6,null]");
+    phone.kept.set(clubHeldKey("s1", "ben"), "[7,null,null]");
+    await openGroup();
+    expect(ben()).toEqual([null, 6, null]);
+    expect(phone.text()).toContain("this phone had another score, not sent, for hole 1 (7).");
+    await wait(700);
+    await answer(0);
+    expect(club).toEqual([null, 6, null]);
+  });
+
   it("CONTROL: a copy the club already has is dropped, and nothing is sent or said", async () => {
     club = [7, 6, null];
     phone.kept.set(pendingKey("s1", "ben"), "[7,null,null]");
@@ -359,7 +371,7 @@ describe("holes kept on this phone and never sent", () => {
 
 describe("the two rules on their own", () => {
   it("a kept hole goes where the club has none; a different one is named; the same one is neither", () => {
-    expect(keptHolesOver([5, 6, null, 3], [5, 4, 2], 5)).toEqual({ card: [5, 4, 2, 3, null], differs: [1] });
+    expect(keptHolesOver([5, 6, null, 3], [5, 4, 2], 5, [])).toEqual({ card: [5, 4, 2, 3, null], differs: [1] });
   });
   it("what is remembered of a save is not mistaken for holes still on the phone", () => {
     expect(unansweredKey("s1", "ben").startsWith("tourneyhq:pending-card:")).toBe(false);

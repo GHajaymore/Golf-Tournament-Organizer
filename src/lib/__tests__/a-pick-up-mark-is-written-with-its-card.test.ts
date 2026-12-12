@@ -50,7 +50,7 @@ const fake = vi.hoisted(() => {
 });
 vi.mock("@/lib/db", () => ({ prisma: fake.prisma }));
 vi.mock("@/lib/services/tournament-status", () => ({ refuseScoreWriteIfCompleted: async () => null }));
-vi.mock("@/lib/services/round-handicap", () => ({ freezeRoundHandicaps: async () => {} }));
+vi.mock("@/lib/services/round-handicap", () => ({ freezeRoundHandicaps: async () => {}, handicapsFollowAgain: async () => false }));
 
 const { writeScorecard, NO_PICK_UP_HERE_REFUSAL } = await import("@/lib/services/scorecard-write");
 

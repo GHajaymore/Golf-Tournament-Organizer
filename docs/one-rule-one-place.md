@@ -109,6 +109,12 @@ handicap readers became one (counted off the diff, not the inventory). The four
   changes; a re-made cut keeps a card somebody was told to play.
   `a-cut-is-made-once-for-every-reader.audit.test.ts`; 8 of 11 breaks caught on
   the first try, and the two the fixture could not see made it stronger.
+- **Who a round is still waiting on** (steps 2 and 8): `roundFieldFor` in
+  `services/round-field.ts`. The skins pot kept a second, coarser rule and
+  waited for a player marked out that week, one a cut had left behind and a
+  conceded match, beside a birdie pot that had paid. The derived pots, the
+  round's own card and the skins pot ask the one function now (11 Dec 2026).
+  `pots-wait-for-a-dispute.audit.test.ts`.
 - **A player found by address** (step 2): `byAddress(email)` in
   `domain/my-entry.ts`, spread into the query. 27 player queries in 23 files
   wrote the match out for themselves — the "me" readers the inventory named
@@ -320,9 +326,9 @@ handicap readers became one (counted off the diff, not the inventory). The four
   `domain/card-gross.ts`. A gross total is a stroke play score, which needs every hole holed
   out (Rule 3.3c), so a card with a pick-up has points and no gross total. Asked today by
   a side's card on the phone, and by the board, the report and best gross through
-  `hasAStrokeTotal` (`domain/stroke-total.ts`). Still adding the figures up for themselves,
-  and to ask it next: the low gross and low net pots (`grossOf` in `domain/derived-games.ts`)
-  and the running Gross on a player's own phone (`PlayerCard.tsx`).
+  `hasAStrokeTotal` (`domain/stroke-total.ts`), and by the low gross and low net pots
+  (`lowScoreWinners`). Still adding the figures up for itself, and to ask it next: the running
+  Gross on a player's own phone (`PlayerCard.tsx`).
 - **What a person typed in a score box** (C0, 12 Dec 2026): `readTypedScore` in
   `domain/score-payload.ts`, with the memory of what was typed since the box was opened in
   `components/useTypedScore.ts`. The score pad's one box and every box of the full card ask
@@ -488,6 +494,7 @@ day and will drift: search for the expression.
 ### 8 Money
 - `splitExactly` is the only divider; `settle`, `gameNets` single. Inline: MoneyClient.tsx:142 (preview label). Low-net pot computes its OWN net (expenses.ts:1018-1027 + derived-games.ts:131 `gross - Math.round(c.strokesReceived)`) rather than the board's.
   **Done 2026-10-23**: `potCents` sizes every pot (six copies folded); `SIDE_GAME_PAYS` (money-layout.ts) is the one table of when each game's amount may be reported, read by `gameNets` and `saveSideGame`; the low-net pot's strokes through `strokesReceivedOnHolesPlayed`. Sweeps: `money-is-worked-out-in-one-place.test.ts` (no pot arithmetic outside the money module — the preview label is its one listed exemption; one split and one settle; only billing imports a payment provider; nothing makes a transfer, payout, charge or payment link). By hand: `side-games-by-their-own-rules.test.ts`. As properties: `properties-money.test.ts`.
+- **Where a named contest stands** (11 Dec 2026): `contestState` (money-layout.ts) is the one rule: open, leading, won or nobody won. `contestStatesFor` (services/expenses.ts) is the one reader of the rows; the ledger, both money screens, the organizer's card, a player's stake still at play and the report ask it. By hand: `matrix-money-finality.test.ts`; real rows: `an-unwon-contest-settles-at-the-close.audit.test.ts`; the sweep that refuses a second count: `money-is-worked-out-in-one-place.test.ts`.
 
 ### A tournament's name (2026-11-01)
 - **One name in play per club** (Ajay: "what if they run same tournament twice a year?"). The rule is `domain/tournament-name.ts`: `holdsItsName` (draft, registration, ready, live; never a casual round), `nameKey` (case, spaces), `nameClash`, `freeName` (the year, then "(2)"), `nameTakenRefusal` (the words). Asked through `tournamentNameRefusal` (`services/tournament-name.ts`, every argument required) at the four doors: `createTournament` (the one writer of a new tournament since 2 Nov, which both `createEvent` and the setup questionnaire's `createEventFromAnswers` call), `cloneEvent`, `saveEvent` (rename) and `setEventStatus` (reopen), each writing through `withNameBackstop`, which turns the database's index (A036) into the same words. A lapsed club's archive keeps its status and so keeps its name, which is why unarchiving needs no door.
@@ -537,3 +544,4 @@ All four deleted: `courseHandicapForPlayer` (2026-10-13), and `rankByCountback`,
 | the event's first and last day: what each box does to the other, what is refused, the sentence every screen reads, and which rounds move with the event (12 Dec 2026) | one module, before a screen draws the boxes or a Save keeps them | `domain/event-days.ts`, held by `useEventDays` (Event, Event details) and kept by `eventDaysToSave` in `services/event-days.ts` (`saveEvent`, `setTournamentDates`); `Event.dates` is written from the stored days on the server, never taken from a browser; `event-days.test.ts` |
 | which holes of a card are its toughest, and whether it can say (a stroke index missing, used twice or outside 1 to 18 cannot) | one function, before a level match or a level table reads them | `toughestHoles` and `toughestHolesUnknown` in `domain/match-tiebreak.ts` over `onceEach` (`domain/tee-index.ts`); read by `breakMatchTie` and `holesDiffOn` (`standings.ts`), warned of by `toughestHolesUnknownIn`; `matrix-toughest-holes-on-the-card-played.test.ts` (12 Dec 2026) |
 | the order of nine holes, 1 to 9 | ranked once, from the club's own figures, before a stroke is dealt | `rankNine` in `domain/hole-number.ts` (`rankStrokeIndex` in `stroke.ts` is the same function); a card that IS a nine goes through `storedNineStrokeIndex` in `applyNine`, which ranks an order and repairs nothing; `matrix-stored-nine.test.ts` (12 Dec 2026) |
+| who has a team cup once its results are final, and what is said of the sessions nobody played (N-CUPFIN, 12 Dec 2026) | one function, before any reader asks | `settleCup` in `domain/cup.ts`, read through `cupBoard(...).settlement` (the board, the team page, the television, the report and its card, honours, season places, and `refusals.complete` / `asks.complete` by the `cupSettles` fact); `matrix-cup-cut-short.test.ts`, `a-cup-cut-short-is-settled.audit.test.ts` |

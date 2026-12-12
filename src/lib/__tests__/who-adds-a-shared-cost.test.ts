@@ -26,6 +26,12 @@ import { readSource } from "./source";
  */
 
 describe("who may add a shared cost", () => {
+  it("the Money screen says who is reading it, so the organizer who chose one book can write in it (H6 9)", () => {
+    const page = readSource("src/app/(player)/me/money/page.tsx");
+    expect(page).toMatch(/moneyFor\(session\.eventId, session\.email, \{[^}]*isStaff/);
+    expect(readSource("src/components/OrganizerLedger.tsx")).toContain('href="/me/money"');
+  });
+
   it("lets anyone playing add one unless the tournament says otherwise", () => {
     /**
      * THE DEFAULT IS WHAT ALREADY HAPPENS, and that is the whole argument for

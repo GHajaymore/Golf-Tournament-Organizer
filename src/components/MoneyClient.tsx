@@ -16,6 +16,7 @@ import type { MoneyView, ExpenseRow } from "@/lib/services/expenses";
 import { shareField, initialsOf } from "@/lib/share-field";
 import { unitemisedGames } from "@/lib/domain/money-breakdown";
 import { splitLabel } from "@/lib/domain/expense-split-label";
+import { contestsStillToSettle, paymentsHeldSaid } from "@/lib/domain/money-layout";
 import { PersonChip } from "@/components/PersonChip";
 import { useMoney } from "@/components/CurrencyProvider";
 import { ConfirmButton } from "./ConfirmButton";
@@ -257,7 +258,7 @@ export function MoneyClient({
     setAmount(plain(e.amountCents));
     setCategory(e.category || "other");
     setPaidBy(e.paidBy);
-    setStageId("");
+    setStageId(view.rounds.some((r) => r.stageId === e.stageId) ? e.stageId : "");
 
     const ids = e.shares.map((s) => s.playerId);
     setScope("pick");
@@ -392,9 +393,22 @@ export function MoneyClient({
         <div style={{ display: "flex", gap: 14, marginTop: 6, fontSize: 13, color: "var(--color-neutral-400)" }}>
           <span>Expenses {money(view.expensesCents)}</span>
           {view.gamesCents !== 0 && <span>Side games {money(view.gamesCents)}</span>}
+          {view.paidInCents !== 0 && <span>Stakes paid in {money(view.paidInCents)}</span>}
           {view.settledCents !== 0 && <span>Settled {money(view.settledCents)}</span>}
         </div>
       </section>
+
+      {/* A contest still to be decided can move any figure here, the number above included. */}
+      {view.waitingContests.length > 0 && (
+        <p className="text-muted" data-still-to-settle style={{ fontSize: 14, margin: "12px 0 0", lineHeight: 1.5 }}>
+          {contestsStillToSettle(view.waitingContests)}
+        </p>
+      )}
+      {view.heldCents > 0 && (
+        <p className="text-muted" data-payments-held style={{ fontSize: 14, margin: "12px 0 0", lineHeight: 1.5 }}>
+          {paymentsHeldSaid(money(view.heldCents))}
+        </p>
+      )}
 
       {/* Who hands what to whom. A plain list, and the copy never implies the
           app moved anything. */}
@@ -498,7 +512,7 @@ export function MoneyClient({
           className="btn btn-primary"
           style={{ width: "100%", minHeight: 52, marginTop: 12 }}
           onClick={() => { reset(); setAdding(true); }}
-          disabled={!view.playerId}
+          disabled={!view.playerId && !view.runsIt}
         >
           <Icon name="plus" /> Add an expense
         </button>
@@ -551,6 +565,7 @@ export function MoneyClient({
               onChange={(e) => setPaidBy(e.target.value)}
               style={{ minHeight: 46 }}
             >
+              {paidBy === "" && <option value="">Choose who paid</option>}
               {view.field.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.id === view.playerId ? `${p.name} (you)` : p.name}
@@ -829,7 +844,7 @@ export function MoneyClient({
               type="button"
               className="btn btn-primary"
               style={{ flex: 2, minHeight: 46 }}
-              disabled={pending || !valid || shareIds.length === 0}
+              disabled={pending || !valid || shareIds.length === 0 || paidBy === ""}
               onClick={submit}
             >
               {editing ? "Save changes" : "Save expense"}
@@ -889,12 +904,17 @@ export function MoneyClient({
                 </span>
                 <span className="text-muted" style={{ fontSize: 13 }}>
                   {money(c.potCents)} pot · {c.entrants} in ·{" "}
-                  {c.decided
+                  {/* An open pot pays and charges nobody, and saying so is better
+                      than showing everyone down their stake for a contest that
+                      has not been won. A name before it is over is only who is
+                      leading (`contestState`), so no amount shows beside it. */}
+                  {c.state === "won"
                     ? `won by ${c.winners.join(" & ")}`
-                    : /* An open pot pays and charges nobody, and saying so is
-                         better than showing everyone down their stake for a
-                         contest that has not been won. */
-                      "still open"}
+                    : c.state === "leading"
+                      ? `Leading: ${c.winners.join(" & ")}`
+                      : c.state === "nobody-won"
+                        ? "nobody won it, so every stake goes back"
+                        : "still open"}
                 </span>
               </span>
               {c.yourCents !== 0 && (
@@ -914,7 +934,7 @@ export function MoneyClient({
                   has the cash, because until then it costs nothing and counts
                   for nothing — and telling a player otherwise would be the app
                   inventing a debt. */}
-              {view.playerId && !c.decided && (
+              {view.playerId && c.state === "open" && (
                 <button
                   type="button"
                   className="touch-target"

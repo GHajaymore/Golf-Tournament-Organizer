@@ -169,6 +169,16 @@ export interface TournamentFacts {
   knockout: { draws: DrawFacts[]; thirdPlace: { on: boolean; decided: boolean } } | null;
   /** A cup's verdict is no longer "open"; null when not a cup or not read. */
   cupDecided: boolean | null;
+  /**
+   * What making a live cup's results final says first, or refuses with (`settleCup`): the sessions not played and who the
+   * points played give it to. Null when not a cup, not read, or the cup has no two teams.
+   */
+  cupSettles: { ask: string | null; refuse: string | null } | null;
+  /**
+   * Every contest in the tournament with money in it and nobody named as the winner, by name and round. Completing decides
+   * them: every stake goes back (`contestState`). REQUIRED, so completing never settles money unsaid.
+   */
+  unwonContests: readonly string[];
   /** The review queue (`state.pendingConfirmations`, `state.reviewing.disputed`). */
   review: { pendingConfirmations: number; disputed: number };
 }
@@ -450,7 +460,7 @@ function playOverWords(f: TournamentFacts, family: Family): string {
  * The setup rail and the launch gate read this much (PR 2), on every set-up
  * screen, without paying for the rest.
  */
-export type SetupSideFacts = Omit<TournamentFacts, "today" | "knockout" | "cupDecided" | "review">;
+export type SetupSideFacts = Omit<TournamentFacts, "today" | "knockout" | "cupDecided" | "cupSettles" | "unwonContests" | "review">;
 
 /**
  * THE FACTS THE SETUP FLOW TAKES — the same values, so its steps are its own.
@@ -1122,6 +1132,44 @@ function roundDayPassedWarning(f: TournamentFacts, launched: boolean): StatusWar
   };
 }
 
+/** What completing asks or refuses: the golf (`completingTheGolf`), and the games nobody won. */
+function completingOf(f: TournamentFacts): ReturnType<typeof completingCheckFor> {
+  const golf = completingTheGolf(f);
+  if (golf && "refuse" in golf) return golf;
+  // The games nobody won are asked about with it, as closing a round asks (`roundCloseCheck`): one answer, all it was shown.
+  const unwon = stakesGoBack(f.unwonContests);
+  const ask = [golf && "ask" in golf ? golf.ask : "", unwon && `${unwon} You can still name a winner afterwards.`].filter(Boolean).join(" ");
+  return ask ? { ask } : null;
+}
+
+/** "Nobody is named as the winner of …, so every stake in it goes back." or "": said by closing a round and by completing. */
+function stakesGoBack(unwon: readonly string[]): string {
+  return unwon.length > 0 ? `Nobody is named as the winner of ${andList(unwon)}, so every stake in ${unwon.length === 1 ? "it" : "them"} goes back.` : "";
+}
+
+/**
+ * WHAT COMPLETING ASKS OR REFUSES FIRST. The rounds nobody played (`completingCheckFor`), except that a cup's sessions
+ * are told by the cup (`settleCup`): it names them, and says which team the points played give the cup to. Nothing scored
+ * anywhere is refused as for any tournament. A cup with no point played is refused too, unless another round was played:
+ * that round has a result to make final.
+ */
+function completingTheGolf(f: TournamentFacts): ReturnType<typeof completingCheckFor> {
+  const stages = f.rounds.map((r) => ({ id: r.id, type: r.type, position: r.position, closedAt: r.closed ? "closed" : null }));
+  const results = new Set(f.rounds.filter((r) => r.hasResult).map((r) => r.id));
+  const all = completingCheckFor(stages, results, f.knockout);
+  const cup = f.cupSettles;
+  if (!cup || (all && "refuse" in all)) return all;
+  const sessions = f.rounds.filter((r) => r.type === "Team Session");
+  if (cup.refuse) {
+    const otherPlayed = f.rounds.some((r) => r.playing && r.hasResult && r.type !== "Team Session");
+    return otherPlayed ? all : { refuse: cup.refuse };
+  }
+  // The other rounds' question, with the sessions' own left to the cup.
+  const others = completingCheckFor(stages, new Set([...results, ...sessions.map((r) => r.id)]), f.knockout);
+  const ask = [others && "ask" in others ? others.ask : null, cup.ask].filter(Boolean).join(" ");
+  return ask ? { ask } : null;
+}
+
 export function tournamentStatus(f: TournamentFacts): TournamentStatus {
   const family = tournamentFamily(f);
   const launched = isLaunched(f.status);
@@ -1144,14 +1192,7 @@ export function tournamentStatus(f: TournamentFacts): TournamentStatus {
     : (todayLaunch?.refusal ?? holds.find((h) => h.href === current?.href)?.refusal ?? holds[0]?.refusal ?? null);
 
   /* refusals */
-  const completing =
-    step === "live" || step === "play-over"
-      ? completingCheckFor(
-          f.rounds.map((r) => ({ id: r.id, type: r.type, position: r.position, closedAt: r.closed ? "closed" : null })),
-          new Set(f.rounds.filter((r) => r.hasResult).map((r) => r.id)),
-          f.knockout,
-        )
-      : null;
+  const completing = step === "live" || step === "play-over" ? completingOf(f) : null;
   const cutAgain = reopenedCutRefusal(f.rounds);
   const refusalComplete =
     family === "casual"
@@ -1393,6 +1434,11 @@ export interface RoundCloseFacts {
    * themselves ask). REQUIRED: a close that did not say it would settle matches nobody was told about.
    */
   halvedNines: number;
+  /**
+   * The round's contests with money in them and nobody named as the winner, by name. Closing the round decides them:
+   * nobody won, and every stake goes back (`contestState`). REQUIRED, so closing never settles money unsaid.
+   */
+  unwonContests: readonly string[];
 }
 
 /** "Ann Lee’s", "Ann Lee’s and Bo Park’s", "Ann Lee’s, Bo Park’s and Cy Ode’s". */
@@ -1411,6 +1457,12 @@ function possessives(names: readonly string[]): string {
  *              of Rule 3.3b(2), whose penalty — disqualification — is the
  *              COMMITTEE's to decide, not the app's: so the app asks rather
  *              than refuses, and the committee may close and chase the card.
+ *   unwon      ASKED, naming the contests. One nobody won is ordinary (no ball on
+ *              the green), and closing the round is the organizer saying so: no
+ *              Rule says where those stakes go, so the question states the term
+ *              the game was offered on (`contestLine`: every stake goes back). Asked
+ *              together with either question above it, in one sentence each, so
+ *              one answer confirms only what was shown.
  *
  * WHAT CLOSING DOES TO THAT CARD, said truly: nothing. The board does not
  * filter a card by its status, so an unapproved or unsigned card already
@@ -1433,6 +1485,8 @@ function possessives(names: readonly string[]): string {
  * making the cut.
  */
 export function roundCloseCheck(r: RoundCloseFacts): { refuse: string } | { ask: string } | null {
+  const goesBack = stakesGoBack(r.unwonContests);
+  const also = goesBack ? ` ${goesBack}` : "";
   if (r.disputed > 0) {
     const one = r.disputed === 1;
     return {
@@ -1446,20 +1500,23 @@ export function roundCloseCheck(r: RoundCloseFacts): { refuse: string } | { ask:
   // (`roundsWithResultsFrom`: a forfeit counts), so it is never asked. Cannot meet the unsigned question below:
   // an unsigned card holds scores, and scores are a result.
   if (!r.played) {
-    return { ask: `Nobody has played a hole in ${r.label} yet. Close it anyway? If play was rained off, keep it open and change its day on Rounds & formats instead.` };
+    return { ask: `Nobody has played a hole in ${r.label} yet. Close it anyway? If play was rained off, keep it open and change its day on Rounds & formats instead.${also}` };
   }
   const nines =
     r.halvedNines === 0
       ? ""
       : `${r.halvedNines === 1 ? "1 match has" : `${r.halvedNines} matches have`} a nine unfinished: closing ${r.label} halves ${r.halvedNines === 1 ? "it" : "each one"}. If one side walked off, give the other side the holes left first. `;
   const n = r.unsigned.length;
-  if (n === 0) return nines ? { ask: `${nines}Close ${r.label} anyway?` } : null;
+  if (n === 0) {
+    if (!nines && !goesBack) return null;
+    return { ask: `${nines}${goesBack ? `${goesBack} ` : ""}Close ${r.label} anyway?${goesBack ? " You can still name a winner afterwards." : ""}` };
+  }
   const one = n === 1;
   const who = n <= 3 ? `${possessives(r.unsigned)} ${one ? "card isn’t" : "cards aren’t"}` : `${n} cards aren’t`;
   const after = r.staffApproves
     ? `You can still approve ${one ? "it" : "them"} afterwards.`
     : `${one ? "It" : "They"} can still be signed afterwards.`;
-  return { ask: `${nines}${who} ${r.staffApproves ? "approved" : "signed"} yet. Close ${r.label} anyway? ${after}` };
+  return { ask: `${nines}${who} ${r.staffApproves ? "approved" : "signed"} yet. Close ${r.label} anyway? ${after}${also}` };
 }
 
 /* ---------------------------------------------- what the screens draw (PR 3) */
@@ -1540,7 +1597,7 @@ export function launchDialogOf(st: TournamentStatus, launched: boolean): LaunchC
  * launch dialog says from the whole status.
  */
 export function setupFlowOf(f: SetupSideFacts): SetupFlow | null {
-  const st = tournamentStatus({ ...f, today: "", knockout: null, cupDecided: null, review: { pendingConfirmations: 0, disputed: 0 } });
+  const st = tournamentStatus({ ...f, today: "", knockout: null, cupDecided: null, cupSettles: null, unwonContests: [], review: { pendingConfirmations: 0, disputed: 0 } });
   return flowFromStatus(st, isLaunched(f.status));
 }
 

@@ -49,7 +49,7 @@ import { laterTieHold, type Draws } from "@/lib/domain/knockout-ties";
 
 /** The refusal in words, or null: what the server says where the press was. */
 const laterTieRefusal = (...a: Parameters<typeof laterTieHold>) => laterTieHold(...a)?.said ?? null;
-import { resolveThirdPlace } from "@/lib/domain/third-place";
+import { playsOffForThird, resolveThirdPlace } from "@/lib/domain/third-place";
 import { flightCountFor, formGroups } from "@/lib/domain/grouping";
 import { groupByStandings, positionLookup, shotgunOverWarning, startSlots } from "@/lib/domain/draw";
 import {
@@ -75,6 +75,7 @@ import { aggregateStroke, isRanked, netOf, noReturnRound, type StrokeCard } from
 import { closedRoundsNotReturned } from "@/lib/domain/rounds-returned";
 import { holesToComplete } from "@/lib/domain/completed-round";
 import { deriveNetHoles, matchIsOver, resolveMatch } from "@/lib/domain/match";
+import { noResult } from "@/lib/domain/clear-scores";
 import { holeStrokesReceived, stablefordPointsForHole, allocationHoles } from "@/lib/domain";
 import { countbackBetween, countbackCardOn, countbackCompare, countbackOnBoard, type RankingBasis as RankingBasisForTest } from "@/lib/domain/stroke-countback";
 import { placesOnCountback } from "@/lib/domain/round-competition";
@@ -1692,6 +1693,21 @@ describe("forfeits, at every field size", () => {
     }
     return out;
   };
+
+  /** A concession is a result of the match (Rule 3.2b), so a cleared match holds none: nobody has played it, won it or lost it. */
+  for (const n of FIELD_SIZES.filter((n) => n >= 2)) {
+    it(`cleared, the same ${n}-player round has no result left, the concession included`, () => {
+      const players = field(n);
+      const cleared = roundRobinWithForfeit(players).map((m) => {
+        const blank = noResult(m.holes.length);
+        return { ...m, ...blank, holes: JSON.parse(blank.holes) as Match["holes"] };
+      });
+      for (const s of aggregateStats(players, cleared, DEFAULT_SCORING).values()) {
+        expect([s.played, s.wins, s.losses, s.ties, s.points, s.holesWon]).toEqual([0, 0, 0, 0, 0, 0]);
+      }
+      expect(cleared.some((m) => matchCardFinished({ holes: JSON.stringify(m.holes), forfeitedBy: m.forfeitedBy }))).toBe(false);
+    });
+  }
 
   for (const n of FIELD_SIZES.filter((n) => n >= 2)) {
     it(`settles a ${n}-player round in which somebody concedes while ahead`, () => {
@@ -4031,10 +4047,13 @@ describe("a knockout is over when every draw's Final is decided, in every mode",
       });
     }
 
-    it(`${mode}: with a play-off for third on, play is over only once it is decided too (F3)`, () => {
+    // Several flights play off for nothing: each flight's beaten two share third, so a switch left on from before the
+    // division waits for a match nobody can make (T6, 11 Dec 2026). Every other mode waits for the play-off.
+    it(`${mode}: with a play-off for third switched on, play is over ${mode === "flights" ? "without one" : "only once it is decided too"} (F3)`, () => {
       const all = drawsFor(mode, 8, () => false);
-      expect(statusOf(mode, all, { on: true, decided: false }).step).toBe("live");
-      expect(statusOf(mode, all, { on: true, decided: true }).step).toBe("play-over");
+      const on = playsOffForThird(true, mode === "flights");
+      expect(statusOf(mode, all, { on, decided: false }).step).toBe(mode === "flights" ? "play-over" : "live");
+      expect(statusOf(mode, all, { on, decided: true }).step).toBe("play-over");
     });
   }
 
@@ -6338,7 +6357,13 @@ describe("F-1515-2: re-working a Best Ball side's allowance, every shape x held 
               expect(plan, `${cell}: a side holding another figure has nothing to re-work`).not.toBeNull();
               expect(plan!.to, `${cell}: re-worked to a figure that is not its shape's`).toBe(want);
               expect(plan!.from, cell).toEqual([...new Set(held)].sort((a, b) => a - b));
-              expect(reworkAsk(round, plan!, 1).says.endsWith(REWORK_GIVES_STROKES), `${cell}: the confirm is wrong about the strokes`).toBe(held.every((f) => f <= want));
+              const ask = (cards: number, lowNet: boolean, netSkins: boolean) => reworkAsk(round, plan!, cards, { lowNet, netSkins }).says;
+              expect(ask(1, true, false).endsWith(REWORK_GIVES_STROKES), `${cell}: the confirm is wrong about the strokes`).toBe(held.every((f) => f <= want));
+              // A pot worked on net scores is named when it has money in it, and not otherwise (T5).
+              expect(
+                [ask(1, true, false), ask(1, false, true), ask(1, true, true), ask(1, false, false)].map((s) => /The (low net|net skins|low net and net skins) pots? with a stake on this round/.exec(s)?.[1] ?? ""),
+                `${cell}: the confirm is wrong about the pots`,
+              ).toEqual(["low net", "net skins", "low net and net skins", ""]);
               // Applied: every frozen member holds the shape's figure, and a second press finds nothing.
               expect(sideRework(round, side, held.map(() => plan!.to), false), `${cell}: not idempotent`).toBeNull();
               // A round kept at the figure it began at, or a committee's flat figure, has no side figure to re-work.
@@ -6801,7 +6826,7 @@ describe("matrix: a phoned-in result never contributes holes; a tapped card is u
             const ro = qsReadResultOnly({ holes, resultOnly: qsResultOnlyColumn(holes, nines) });
             expect(ro).toEqual(nines);
             cells += 1;
-            const nets = qsNassauNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes, resultOnly: ro, stakeCents: STAKE });
+            const nets = qsNassauNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes, resultOnly: ro, startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: STAKE });
             const ann = nets.find((n) => n.playerId === "ann")?.netCents ?? 0;
             expect(nets.reduce((s, n) => s + n.netCents, 0)).toBe(0);
             const declared = total <= 9 ? sign(winner) : sign(winner) + sign(nines.front) + sign(nines.back);
@@ -6828,7 +6853,7 @@ describe("matrix: a phoned-in result never contributes holes; a tapped card is u
         // The same card tapped: holes from the card, exactly as before the mark.
         const tapped = aggregateStats(players, [{ ...match, resultOnly: null }], DEFAULT_SCORING);
         expect(tapped.get("ann")).toMatchObject({ holesWon: qsResolve(holes).holesWonA, holesLost: qsResolve(holes).holesWonB });
-        const tappedNets = qsNassauNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes, stakeCents: STAKE });
+        const tappedNets = qsNassauNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes, startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: STAKE });
         const onCard = (slice: typeof holes) => (slice.some((h) => h !== null) && qsResolve(slice).complete ? sign(qsResolve(slice).winner) : 0);
         const cardSegs = total > 9 ? [holes.slice(0, 9), holes.slice(9, 18), holes] : [holes];
         expect(tappedNets.find((n) => n.playerId === "ann")?.netCents ?? 0).toBe(cardSegs.map(onCard).reduce((s, x) => s + x, 0) * STAKE);

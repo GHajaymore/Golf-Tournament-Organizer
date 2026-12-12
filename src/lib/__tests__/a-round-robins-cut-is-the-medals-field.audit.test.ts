@@ -32,7 +32,7 @@ const { sheetFieldFor } = await import("@/lib/services/sheet-field");
 const { loadEventState } = await import("@/lib/services/tournament");
 const { meFor } = await import("@/lib/services/me");
 const { clubEventsFor } = await import("@/lib/services/club-events");
-const { sidePotResults } = await import("@/lib/services/expenses");
+const { sidePotStates } = await import("@/lib/services/expenses");
 const { correctionColumns } = await import("./correction-fixture");
 
 let orgId = "";
@@ -148,9 +148,9 @@ describe("once the medal's cards are given out, its field is the qualifiers", ()
     const pot = await prisma.sideGame.create({ data: { eventId: t.eventId, stageId: t.r2, kind: "birdies", buyInCents: 500, entryMode: "opt-in", createdBy: "zz" } });
     await prisma.sideGameEntry.createMany({ data: [t.p[0], t.p[1]].map((playerId) => ({ sideGameId: pot.id, playerId, confirmed: true })) });
     await typed(t, 1);
-    expect((await sidePotResults(t.eventId, t.r2)).size, "one card of two").toBe(0);
+    expect((await sidePotStates(t.eventId, t.r2)).results.size, "one card of two").toBe(0);
     await typed(t, 2);
-    expect((await sidePotResults(t.eventId, t.r2)).size, "both in: settled, with p3 and p4 owing nothing").toBe(1);
+    expect((await sidePotStates(t.eventId, t.r2)).results.size, "both in: settled, with p3 and p4 owing nothing").toBe(1);
   });
 
   it("into a four-ball medal the press is refused: players are not cut into sides (ruling 7), and nothing is recorded", async () => {

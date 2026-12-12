@@ -33,6 +33,7 @@ const READS_MARKS: Record<string, string> = {
   "src/lib/services/round-cards.ts": "hands the column on with the strokes",
   "src/lib/services/skins-pot.ts": "the skins pot",
   "src/lib/services/event-report-sections.ts": "the report's highlights",
+  "src/lib/services/expenses.ts": "who holed out for the low gross and low net pots",
   "src/lib/services/handicap-record.ts": "the club handicap record",
   "src/lib/services/tournament.ts": "the board, through parseStrokeCards, and who has a gross total for a gross prize in a Stableford event",
   "src/lib/services/tournament-result.ts": "hands the column on with the strokes, to parseStrokeCards",

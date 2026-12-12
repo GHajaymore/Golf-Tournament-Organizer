@@ -27,7 +27,12 @@ import { watchPageErrors } from "./page-errors";
  *                                             number has not moved: an open pot
  *                                             charges nobody
  *   two more are ticked in                 → three in, a pot of 30
- *   I am named the winner                  → I am 20 better off: the pot less my own stake
+ *   I am named, the round still open       → "Leading" on both screens, no amount, and my
+ *                                             number has not moved: it can still be beaten
+ *   the name is taken off and the round    → nobody won it, so every stake goes back, and
+ *   is closed                                both screens say so
+ *   I am named after the close             → I am 20 better off: the pot less my own stake
+ *                                             (the figures below are read from the close)
  *   a second winner is ticked — a tie      → the pot splits: I am 5 better off
  *   the tie is taken back                  → 20 again
  *   the bet is opened to the whole field   → both screens count the same people,
@@ -35,7 +40,8 @@ import { watchPageErrors } from "./page-errors";
  *                                             better off by the pot less my own
  *   one of them is taken out               → one fewer on both screens, one stake less
  *   the bet is removed                     → asked first; then my number is EXACTLY
- *                                             what it was before any of this
+ *                                             what it was at the close and, with the round
+ *                                             put back, what it was before any of this
  *
  * WHAT IT CANNOT SEE: whether the right person was nearest the pin. That is
  * the committee's eye, and the app records the tick.
@@ -88,6 +94,8 @@ test("a side game is started, joined, paid into, won, tied, opened to the field 
   const device = testInfo.project.use;
   await sweep();
   const me = await prisma.player.findUniqueOrThrow({ where: { id: meId }, select: { name: true } });
+  // The round is closed part-way, so its own mark is put back at the end: other specs read this round as it was.
+  const { closedAt: roundWasClosedAt } = await prisma.stage.findUniqueOrThrow({ where: { id: stageId }, select: { closedAt: true } });
 
   const organizer = await browser.newContext({ ...device, baseURL, storageState: ORGANIZER });
   const member = await browser.newContext({ ...device, baseURL, storageState: PLAYER });
@@ -188,14 +196,40 @@ test("a side game is started, joined, paid into, won, tied, opened to the field 
     mine = await line();
     await expect(mine, "the pot on a player's screen is not three stakes of 10").toContainText("$30.00 pot · 3 in · still open");
 
-    // ── won ─────────────────────────────────────────────────────────────────
+    // ── named while the round is open: only leading, and no amount ──────────
     await part(b, /^Winner/).getByRole("button", { name: me.name, exact: true }).click();
     await expect.poll(winners, { timeout: 20_000, message: "the winner was not recorded" }).toEqual([meId]);
+    b = await bet();
+    await expect(b, "the organizer is not told a named winner can still be beaten").toContainText("Leading. It is final when you close this round, and the pot is paid then.");
+    await expect(b, "the organizer's card says what a leader takes while the round is open").not.toContainText("to the winner");
+    mine = await line();
+    await expect(mine, "the player's screen does not say who is leading").toContainText(`Leading: ${me.name}`);
+    await expect(mine, "an amount is shown beside a leader whose round is still open").not.toContainText("$20.00");
+    expect(await standing(phone), "leading on an open round moved what I am owed").toBe(before);
+
+    // ── the round closed with nobody named: every stake goes back ───────────
+    b = await bet();
+    await part(b, /^Winner/).getByRole("button", { name: me.name, exact: true }).click();
+    await expect.poll(winners, { timeout: 20_000, message: "the name was not taken off" }).toEqual([]);
+    await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+    b = await bet();
+    await expect(b, "the organizer is not told where the stakes go when nobody won").toContainText("Nobody won it, so every stake goes back.");
+    mine = await line();
+    await expect(mine, "the player is not told where the stakes go when nobody won").toContainText("nobody won it, so every stake goes back");
+    // Closing the round also settles whatever else the fixture has on it, so the figures below start from here. My $10 is
+    // ticked as paid in, so it is in this figure, on its way back to me; without it, this game has nothing of mine.
+    const atClose = await standing(phone);
+    const withoutIt = atClose - STAKE;
+
+    // ── won: a winner can still be named after the close ────────────────────
+    b = await bet();
+    await part(b, /^Winner/).getByRole("button", { name: me.name, exact: true }).click();
+    await expect.poll(winners, { timeout: 20_000, message: "the winner was not recorded on the closed round" }).toEqual([meId]);
     b = await bet();
     await expect(b, "the organizer is not told what the winner takes").toContainText("$30.00 to the winner.");
     mine = await line();
     await expect(mine, "the player's screen does not name the winner").toContainText(`won by ${me.name}`);
-    expect(await standing(phone), "winning a pot of 30 I put 10 into did not leave me 20 better off").toBe(before + 2 * STAKE);
+    expect(await standing(phone), "winning a pot of 30 I put 10 into did not leave me 20 better off").toBe(atClose + 2 * STAKE);
 
     // ── a tie splits the pot ────────────────────────────────────────────────
     await part(b, /^Winner/).locator('button[aria-pressed="false"]').first().click();
@@ -203,14 +237,14 @@ test("a side game is started, joined, paid into, won, tied, opened to the field 
     b = await bet();
     await expect(b).toContainText("Winners — tie, pot splits");
     await expect(b).toContainText("$30.00 split 2 ways.");
-    expect(await standing(phone), "half a pot of 30, less my 10, is not 5").toBe(before + STAKE / 2);
+    expect(await standing(phone), "half a pot of 30, less my 10, is not 5").toBe(atClose + STAKE / 2);
     const other = (await winners()).find((id) => id !== meId)!;
     const otherName = (await prisma.player.findUniqueOrThrow({ where: { id: other }, select: { name: true } })).name;
     await part(b, /^Winner/).getByRole("button", { name: otherName, exact: true }).click();
     await expect.poll(winners, { timeout: 20_000, message: "the tie was not taken back" }).toEqual([meId]);
-    expect(await standing(phone)).toBe(before + 2 * STAKE);
+    expect(await standing(phone)).toBe(atClose + 2 * STAKE);
 
-    // ── opened to the whole field ───────────────────────────────────────────
+    // ── opened to the whole field: nobody is ticked now, so the players settle with each other ──
     b = await bet();
     await b.getByRole("button", { name: "Everyone in the field", exact: true }).click();
     await expect.poll(async () => (await theBet())?.entryMode, { timeout: 20_000, message: "the bet was not opened to the field" }).toBe("opt-out");
@@ -223,7 +257,7 @@ test("a side game is started, joined, paid into, won, tied, opened to the field 
     await expect(b, "the organizer's pot is not one stake for each person in it").toContainText(`$${everyone * 10}.00 pot`);
     mine = await line();
     await expect(mine, "the player's screen and the organizer's do not count the same people in the pot").toContainText(`$${everyone * 10}.00 pot · ${everyone} in`);
-    expect(await standing(phone), "I am not better off by the whole pot less my own stake").toBe(before + (everyone - 1) * STAKE);
+    expect(await standing(phone), "I am not better off by the whole pot less my own stake").toBe(withoutIt + (everyone - 1) * STAKE);
 
     // ── one of them taken out ───────────────────────────────────────────────
     const out = part(b, /^In the pot/).locator('button[aria-pressed="true"]').filter({ hasNotText: me.name }).last();
@@ -233,7 +267,7 @@ test("a side game is started, joined, paid into, won, tied, opened to the field 
     await expect(b, "taking somebody out did not make the pot one smaller").toContainText(`In the pot (${everyone - 1})`);
     mine = await line();
     await expect(mine).toContainText(`$${(everyone - 1) * 10}.00 pot · ${everyone - 1} in`);
-    expect(await standing(phone), "taking one person out did not take one stake off my winnings").toBe(before + (everyone - 2) * STAKE);
+    expect(await standing(phone), "taking one person out did not take one stake off my winnings").toBe(withoutIt + (everyone - 2) * STAKE);
 
     // ── removed: asked first ────────────────────────────────────────────────
     await b.getByRole("button", { name: "Remove this game" }).click();
@@ -246,9 +280,12 @@ test("a side game is started, joined, paid into, won, tied, opened to the field 
     await expect(phone.locator("main").getByText(BET), "a removed bet is still on a player's screen").toHaveCount(0);
 
     // ── to the cent ─────────────────────────────────────────────────────────
-    expect(await standing(phone), "after all of it, what I am owed is not what it was").toBe(before);
+    expect(await standing(phone), "with the game gone, what I am owed is not the rest of what the close settled").toBe(withoutIt);
+    await prisma.stage.update({ where: { id: stageId }, data: { closedAt: roundWasClosedAt } });
+    expect(await standing(phone), "with the round put back, what I am owed is not what it was before any of this").toBe(before);
     expect(errors, "a screen threw").toEqual([]);
   } finally {
+    await prisma.stage.update({ where: { id: stageId }, data: { closedAt: roundWasClosedAt } });
     await closeAll(organizer, member);
   }
 });

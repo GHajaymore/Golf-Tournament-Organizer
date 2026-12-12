@@ -3,10 +3,12 @@ import { playedOnBy } from "./courses";
 import "server-only";
 import { prisma } from "../db";
 import { playSkins, skinsRoundClosed, type SkinsOutcome } from "../domain/skins";
-import { playNassau, type NassauOutcome } from "../domain/nassau";
+import { nassauWithEndings, type NassauOutcome } from "../domain/nassau";
 import { modifiedStablefordForHole, holeStrokesReceived, blankHolePoints, pickedUpPoints } from "../domain/stroke";
 import { storedPickUpMarks } from "../domain/pick-up-mark";
 import { readResultOnly } from "../domain/result-only";
+import { sideThatConceded } from "../domain/match";
+import { completedBefore, SIDE_GAME_RULES_FROM } from "../domain/rule-dates";
 import { matchStartsFor } from "./match-start";
 import type { HoleResult } from "../domain/types";
 import { holesPlayed } from "../domain/handicap";
@@ -191,11 +193,16 @@ export interface NassauMatchRow {
 }
 
 export async function nassauBoard(eventId: string, stageId: string): Promise<NassauMatchRow[]> {
-  const [matches, players, startOf] = await Promise.all([
+  const [matches, players, startOf, stage, event] = await Promise.all([
     prisma.match.findMany({ where: { eventId, stageId }, orderBy: { round: "asc" } }),
     prisma.player.findMany({ where: { eventId }, select: { id: true, name: true } }),
     matchStartsFor(eventId),
+    prisma.stage.findUnique({ where: { id: stageId }, select: { closedAt: true } }),
+    prisma.event.findUnique({ where: { id: eventId }, select: { status: true, completedAt: true } }),
   ]);
+  // As the money reads it: a concession loses what was undecided, a nine walked in is halved once the round is closed.
+  const corrected = !!event && !completedBefore(event, SIDE_GAME_RULES_FROM);
+  const roundClosed = corrected && !!stage && skinsRoundClosed(stage, event);
   const nameById = new Map(players.map((p) => [p.id, p.name]));
   // A four-ball or foursomes match is kept for its SIDES and names no player.
   const sideById = await sideNamesOf(eventId, matches.flatMap((m) => [m.teamAId, m.teamBId]));
@@ -209,7 +216,10 @@ export async function nassauBoard(eventId: string, stageId: string): Promise<Nas
     playerIds: [m.playerAId, m.playerBId] as [string, string],
     // A match in dispute is held, as on every board (`onBoard`), and read from the hole its group went off. A Final
     // result's nines are the ones given, or they wait (QS2).
-    outcome: playNassau(parse(onBoard(m).holes) as HoleResult[], startOf(onBoard(m)).startHole, readResultOnly(onBoard(m))),
+    outcome: nassauWithEndings(parse(onBoard(m).holes) as HoleResult[], startOf(onBoard(m)).startHole, readResultOnly(onBoard(m)), {
+      concededBy: corrected ? sideThatConceded(onBoard(m)) : null,
+      roundClosed,
+    }),
   }));
 }
 

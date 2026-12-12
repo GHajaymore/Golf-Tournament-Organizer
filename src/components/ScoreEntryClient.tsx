@@ -490,7 +490,7 @@ export function ScoreEntryClient({
         const settled = !!m.forfeitedBy || m.status === "confirmed" || m.status === "auto-confirmed";
         const finished = "The result is final, so the club’s card is shown.";
         if (part === "holes") {
-          const fate = recoveredMatchCard(copy.kept.cells as string[], m.holes, m.holes.length);
+          const fate = recoveredMatchCard(copy.kept.cells as string[], m.holes, m.holes.length, copy.kept.read as string[]);
           if (fate === "drop") continue;
           if (settled || fate === "conflict") {
             const won = copy.kept.cells.map((c) => (c === "A" ? m.aName : c === "B" ? m.bName : c === "H" ? "halved" : null));
@@ -1129,6 +1129,11 @@ export function ScoreEntryClient({
         settle(id, seq, empty, "ok");
         writeHoles(id, empty);
         setResultOnlyById((prev) => ({ ...prev, [id]: false }));
+        // Its two stroke cards went with it: kept here, the next stroke would send the old card back.
+        const noStrokes = empty.map(() => null);
+        setAStrokesById((prev) => ({ ...prev, [id]: noStrokes }));
+        setBStrokesById((prev) => ({ ...prev, [id]: noStrokes }));
+        sideRead.current[`${id}:A`] = sideRead.current[`${id}:B`] = noStrokes;
         setStatus(id, "pending");
         setSaveState("saved");
       } catch {

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { keepingRole } from "@/lib/domain/keeping-words";
-import { pendingKey } from "@/lib/domain/pending-card";
+import { clubHeldKey, pendingKey } from "@/lib/domain/pending-card";
 import type { GroupKeepingView } from "./PlayGroupKeeping";
 
 /**
@@ -52,6 +52,7 @@ export function forgetUnsent(stageId: string, keys: readonly string[]): void {
   for (const k of keys) {
     try {
       window.localStorage.removeItem(pendingKey(stageId, k));
+      window.localStorage.removeItem(clubHeldKey(stageId, k));
     } catch {
       /* blocked storage holds nothing to forget */
     }

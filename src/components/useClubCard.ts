@@ -3,8 +3,8 @@ import { useEffect, useRef } from "react";
 import { usePendingCard, type PendingCard } from "./usePendingCard";
 import { takeInStored, type TakenIn } from "@/lib/domain/card-write";
 import { differsOnlyWhereUntouched } from "@/lib/domain/match-card-base";
-import { answersOf, type KeptHole } from "@/lib/domain/phone-card";
-import { cardRevision, MAX_STARTING_CARDS, unansweredKey, type SendOutcome } from "@/lib/domain/pending-card";
+import { answersOf, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
+import { cardRevision, clearedSince, MAX_STARTING_CARDS, unansweredKey, type SendOutcome } from "@/lib/domain/pending-card";
 
 /** Each hole's figure and what was said of it, in one value (`KeptHole`): the mark goes wherever the score goes. */
 type Card = KeptHole[];
@@ -192,10 +192,14 @@ export function useClubCard({
     ...queue,
     /**
      * A card found on this phone does not say what it had read, so nothing is taken as read: a hole the club holds
-     * another figure for is put to the person, and is never written over from a copy that may be hours old.
+     * another figure for is put to the person, and is never written over from a copy that may be hours old. A hole the
+     * club has CLEARED since (`over`, what it held when the copy was made) was read: left alone here it stays cleared and
+     * is said, scored again here it is put to the person.
      */
-    takeUp: (found: Card) => {
-      club.current = { ...club.current, card: found.map(() => null) };
+    takeUp: (found: Card, over: Card) => {
+      const was = (i: number) => over[i] ?? null;
+      const readIt = (i: number) => clearedSince(was(i), drawn[i]) || (was(i) !== null && sameAnswer(drawn[i], was(i)) && sameAnswer(found[i], was(i)));
+      club.current = { ...club.current, card: found.map((_, i) => (readIt(i) ? was(i) : null)) };
       queue.push(found);
     },
     /** Saves beside the queue, once nothing of it is on its way (signing). The answer is taken in as every other is. */

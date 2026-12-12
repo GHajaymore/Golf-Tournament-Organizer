@@ -6,10 +6,13 @@ import {
   cupTally,
   cupPointsInPlay,
   cupKeepsAt,
-  cupTargetFor,
+  cupTargetNow,
   cupVerdict,
   cupResultOf,
-  pointsToWin,
+  settleCup,
+  settledMatchState,
+  settledMatchWasPlayed,
+  type CupSettlement,
   type CupResult,
   type CupMatchInput,
   type CupMatchState,
@@ -19,6 +22,9 @@ import {
 } from "../domain/cup";
 import type { HoleResult } from "../domain/types";
 import { lineupHidden } from "../domain/cup-lineup";
+import { isFinished } from "../domain/lifecycle-state";
+import { completedBefore, CUP_SETTLED_FROM } from "../domain/rule-dates";
+import { withMatchStarts } from "./match-start";
 import { firstHoleForRound } from "../domain/hole-number";
 import { cardLine, type CardLine } from "../domain/card-line";
 import { matchKeptBy } from "../domain/match-kept-by";
@@ -116,6 +122,13 @@ export interface CupBoard {
   verdict: CupVerdict;
   /** Who holds the cup and the score that keeps it for them (`cupKeepsAt`); null with no holder or no such score. */
   keeps: { by: CupSide; at: number } | null;
+  /**
+   * The results are final, so `tally`, `target`, `verdict` and every match's
+   * state above are the SETTLED ones: the points played and nothing still out.
+   */
+  settled: boolean;
+  /** What making the results final does, or did (`settleCup`): asked before the press, and said after it. */
+  settlement: CupSettlement;
 }
 
 export type CupBoardResult = { ok: true; board: CupBoard } | { ok: false; reason: "no-sessions" | "teams" };
@@ -151,6 +164,8 @@ interface MatchLike {
   teamAId: string;
   teamBId: string;
   holes: string;
+  /** Where its group went off (`matchStartsIn`); `loadEventState` puts it on every match. */
+  startHole: number;
   forfeitedBy?: string | null;
 }
 
@@ -187,7 +202,7 @@ function matchDecided(m: MatchLike): boolean {
   } catch {
     holes = [];
   }
-  return cupMatchState({ holes, conceded: null }).status === "final";
+  return cupMatchState({ holes, startHole: m.startHole, conceded: null }).status === "final";
 }
 
 /**
@@ -240,7 +255,7 @@ export async function cupSessionsFor<S extends StageLike>(
  */
 export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}): Promise<CupBoardResult> {
   const [event, flights, stages] = await Promise.all([
-    prisma.event.findUnique({ where: { id: eventId }, select: { cupPointsToWin: true, cupHolderGroupId: true } }),
+    prisma.event.findUnique({ where: { id: eventId }, select: { status: true, completedAt: true, cupPointsToWin: true, cupHolderGroupId: true } }),
     prisma.group.findMany({
       where: { eventId, stageId: null, isCarrier: false },
       orderBy: { position: "asc" },
@@ -256,6 +271,7 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
         lineupPublished: true,
         holes: true,
         nine: true,
+        teeSheet: true,
         // How the session's matches are kept, and what a side plays off — for
         // the gross and net under each name of a match kept on cards.
         type: true,
@@ -275,13 +291,15 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
 
   // A result in dispute earns no cup point until the committee settles it:
   // read as not yet played (`onBoard`, domain/board-hold.ts).
-  const matches = (
+  const matchRows = (
     await prisma.match.findMany({
       where: { eventId, stageId: { in: stages.map((s) => s.id) } },
       orderBy: [{ round: "asc" }, { id: "asc" }],
       select: { id: true, stageId: true, holes: true, forfeitedBy: true, scoreStatus: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, teeId: true, courseId: true },
     })
   ).map(onBoard);
+  // Each with the hole its group went off: a session goes out in a split or a shotgun as any round does.
+  const matches = await withMatchStarts(eventId, event, stages, matchRows);
   const teamIds = matches.flatMap((m) => [m.teamAId, m.teamBId]).filter((id): id is string => !!id);
   const playerIds = matches.flatMap((m) => [m.playerAId, m.playerBId]).filter((id): id is string => !!id);
   const [sides, players] = await Promise.all([
@@ -317,12 +335,16 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
     return null;
   };
 
+  // Results final: a match with no result is not a match still out. A cup completed before the correction reads as it was
+  // published, because its Committee never saw who the points played give it to: Reopen, then Make results final, says so.
+  const settled = isFinished(event.status) && !completedBefore(event, CUP_SETTLED_FROM);
   const inputs: CupMatchInput[] = [];
+  /** Each session's matches and how many have a result, its draft ones too: `settleCup` says which were not played. */
+  const played = new Map<string, { matches: number; decided: number }>();
   const bySession = new Map<string, CupBoardMatch[]>();
   for (const m of matches) {
     // A draft lineup is on the staff board only, and never in the score.
     const announced = published.has(m.stageId);
-    if (!announced && !opts.staff) continue;
     const sa = sideOf(m.teamAId, m.playerAId);
     const sb = sideOf(m.teamBId, m.playerBId);
     // A match the cup cannot place — a side from neither team — is left off
@@ -344,7 +366,11 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
       holes = holes.map((h) => (h === "A" ? "B" : h === "B" ? "A" : h));
       if (conceded) conceded = conceded === "A" ? "B" : "A";
     }
-    const input = { holes, conceded, firstHole: firstHoleOfSession.get(m.stageId) ?? 1 };
+    const input = { holes, startHole: m.startHole, conceded, firstHole: firstHoleOfSession.get(m.stageId) ?? 1 };
+    const state = cupMatchState(input);
+    const count = played.get(m.stageId) ?? { matches: 0, decided: 0 };
+    played.set(m.stageId, { matches: count.matches + 1, decided: count.decided + (state.status === "final" ? 1 : 0) });
+    if (!announced && !opts.staff) continue;
     if (announced) inputs.push(input);
     const row: CupBoardMatch = {
       id: m.id,
@@ -356,7 +382,7 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
       aSideId: flipped ? m.teamBId || m.playerBId : m.teamAId || m.playerAId,
       bSideId: flipped ? m.teamAId || m.playerAId : m.teamBId || m.playerBId,
       conceded,
-      state: cupMatchState(input),
+      state: settled ? settledMatchState(state) : state,
       cards: (() => {
         const c = cardsByMatch.get(m.id);
         return c ? { a: flipped ? c.B : c.A, b: flipped ? c.A : c.B, holes: c.holes } : null;
@@ -377,15 +403,30 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
     points: o.points,
     side: o.groupId === ta.id ? "A" : o.groupId === tb.id ? "B" : null,
   }));
-  const tally = cupTally(inputs, outside);
+  const liveTally = cupTally(inputs, outside);
   const holder: CupSide | null =
     event.cupHolderGroupId === ta.id ? "A" : event.cupHolderGroupId === tb.id ? "B" : null;
   // Every session lined up AND announced, so "more than half" is half of the
   // real total. A draft lineup can still change, so it is not a total yet.
   const totalKnown = stages.every((s) => published.has(s.id) && (bySession.get(s.id)?.length ?? 0) > 0);
-  // The typed points to win, when they are more than half of every point in play — the one figure the verdict reads.
-  const typed = cupTargetFor(event.cupPointsToWin, cupPointsInPlay(tally), totalKnown);
-  const keepsAt = cupKeepsAt(pointsToWin(typed, cupPointsInPlay(tally)), cupPointsInPlay(tally), totalKnown);
+  const settlement = settleCup({
+    tally: liveTally,
+    typedTarget: event.cupPointsToWin,
+    holder,
+    totalKnown,
+    teams: [ta.name, tb.name],
+    sessions: stages.map((s, i) => ({
+      name: sessionName(s, i),
+      announced: published.has(s.id),
+      matches: played.get(s.id)?.matches ?? 0,
+      decided: played.get(s.id)?.decided ?? 0,
+    })),
+    unawarded: outside.filter((o) => o.side === null).map((o) => o.label),
+  });
+  const tally = settled ? settlement.tally : liveTally;
+  // The points to win the board prints; the typed ones when they are more than half of every point in play.
+  const target = settled ? settlement.target : cupTargetNow(liveTally, event.cupPointsToWin, totalKnown);
+  const keepsAt = cupKeepsAt(target, cupPointsInPlay(tally), settled || totalKnown);
   return {
     ok: true,
     board: {
@@ -411,9 +452,11 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
       tally,
       outside,
       // Zero when there is no target yet — see `cupVerdict`'s `totalKnown`.
-      target: typed > 0 || totalKnown ? pointsToWin(typed, cupPointsInPlay(tally)) : 0,
-      verdict: cupVerdict(tally, event.cupPointsToWin, holder, totalKnown),
+      target,
+      verdict: settled ? settlement.verdict : cupVerdict(liveTally, event.cupPointsToWin, holder, totalKnown),
       keeps: holder && keepsAt !== null ? { by: holder, at: keepsAt } : null,
+      settled,
+      settlement,
     },
   };
 }
@@ -435,6 +478,8 @@ export async function cupResult(eventId: string): Promise<CupResult | null> {
   const players: [Map<string, string>, Map<string, string>] = [new Map(), new Map()];
   for (const s of board.sessions) {
     for (const m of s.matches) {
+      // Once the results are final, a player whose only match was never played has played for nobody.
+      if (board.settled && !settledMatchWasPlayed(m.state)) continue;
       m.aIds.forEach((id, i) => players[0].set(id, m.a[i] ?? ""));
       m.bIds.forEach((id, i) => players[1].set(id, m.b[i] ?? ""));
     }
@@ -453,6 +498,7 @@ export async function cupResult(eventId: string): Promise<CupResult | null> {
     tally: board.tally,
     verdict: board.verdict,
     holder,
+    settlement: board.settled ? board.settlement : null,
   });
 }
 

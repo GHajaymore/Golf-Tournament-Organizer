@@ -614,6 +614,16 @@ export function unanchoredMatchSave(storedStatus: string, stored: string, sent: 
 }
 
 /**
+ * A HOLE THE COMMITTEE CLEARED IS A HOLE IT CHANGED (N-CLEARBACK, 12 Dec 2026).
+ *
+ * A copy kept on a phone said nothing of what the club held when it was made, so a blank hole at the club always read as
+ * one it had never been sent, and a score the Committee had taken out went back in with nobody asked. The phone now keeps
+ * the club's card beside its own (`clubHeldKey`), so the two kinds of blank are told apart. A copy from an older page does
+ * not say, and is read as before: never drop a score on a guess.
+ */
+export const clearedSince = (had: unknown, now: unknown): boolean => (had ?? null) !== null && (now ?? null) === null;
+
+/**
  * WHAT A RECOVERED TAP CARD MAY DO (2026-11-09).
  *
  * `MatchKeeper` keeps each change on the phone before sending it, and a copy
@@ -644,7 +654,11 @@ export function recoveredMatchCard(
   recovered: ReadonlyArray<string | null>,
   drawn: ReadonlyArray<string | null>,
   holes: number,
+  /** What the club held when the copy was made, where the copy says; [] where it does not. */
+  had: ReadonlyArray<string | null>,
 ): "drop" | "send" | "conflict" {
+  // A hole the club had and has cleared since is a hole it has changed (`clearedSince`).
+  if (Array.from({ length: holes }, (_, i) => (recovered[i] ?? null) !== null && clearedSince(had[i], drawn[i])).some(Boolean)) return "conflict";
   let phoneHasMore = false;
   let wouldChangeServer = false;
   for (let i = 0; i < holes; i += 1) {
@@ -675,27 +689,33 @@ export function keptHolesOver(
   kept: readonly KeptHole[],
   club: readonly KeptHole[],
   holes: number,
+  /** The club's card when the copy was made (`clubHeldKey`); [] where the copy does not say. */
+  had: readonly KeptHole[],
 ): { card: KeptHole[]; differs: number[] } {
   const fitted = (c: readonly KeptHole[]) => Array.from({ length: holes }, (_, i) => c[i] ?? null);
   // A copy does not say what it had read: nothing, then, so every score in it is this phone's own.
   const taken = takeInStored({ shown: fitted(kept), base: [], stored: fitted(club) });
-  return { card: taken.card, differs: taken.both };
+  const cleared = (i: number) => (kept[i] ?? null) !== null && clearedSince(had[i], club[i]);
+  return {
+    card: taken.card.map((v, i) => (cleared(i) ? null : v)),
+    differs: taken.card.flatMap((_, i) => (taken.both.includes(i) || cleared(i) ? [i] : [])),
+  };
 }
 
 /**
  * THE PLAYER'S OWN CARD, FOUND ON THE PHONE WITH HOLES THE CLUB MAY NOT HAVE (12 Dec 2026).
  *
  * The same rule as a card kept for somebody else (`keptHolesOver`): a hole the club has no score for takes the phone's and
- * goes. Where the club holds ANOTHER score the player is asked, and until then the card shows their own: every press goes
+ * goes. Where the club holds ANOTHER score, or has cleared the one it held (`clearedSince`), the player is asked, and until then the card shows their own: every press goes
  * to the phone as one card, so a score left out of it is a score gone. A card already SIGNED (Rule 3.3b) takes nothing in
  * without asking, so there every hole the two disagree on is asked about.
  */
-export function foundOnThePhone(input: { kept: readonly KeptHole[]; club: readonly KeptHole[]; holes: number; signed: boolean }): {
+export function foundOnThePhone(input: { kept: readonly KeptHole[]; club: readonly KeptHole[]; had: readonly KeptHole[]; holes: number; signed: boolean }): {
   card: KeptHole[];
   asked: number[];
 } {
-  const { kept, club, holes, signed } = input;
-  const put = keptHolesOver(kept, club, holes);
+  const { kept, club, had, holes, signed } = input;
+  const put = keptHolesOver(kept, club, holes, had);
   const asked = signed ? put.card.flatMap((v, i) => (put.differs.includes(i) || !sameAnswer(v, club[i]) ? [i] : [])) : put.differs;
   return { card: put.card.map((v, i) => (asked.includes(i) ? (kept[i] ?? v) : v)), asked };
 }
@@ -719,6 +739,11 @@ export function pendingKey(stageId: string, playerId: string): string {
   // several. Keying on the player alone would make Saturday's card overwrite
   // Sunday's the moment both were unsent.
   return `tourneyhq:pending-card:${stageId}:${playerId}`;
+}
+
+/** Where the club's card, as it stood when a copy was made, is kept beside that copy. Written and removed with it. */
+export function clubHeldKey(stageId: string, playerId: string): string {
+  return `tourneyhq:club-held:${stageId}:${playerId}`;
 }
 
 /**

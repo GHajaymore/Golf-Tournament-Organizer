@@ -14,6 +14,9 @@ import { isMoneyMode } from "../domain/money-mode";
 import { isUnnamed } from "../domain/tournament-name";
 import { isStablefordRound } from "../domain/week-basis";
 import { storedMatchIsOver } from "../domain/match";
+import { playsOffForThird } from "../domain/third-place";
+import { contestTitle } from "../domain/contest-board";
+import { isPotEntryMode, potMembership } from "../domain/pot-entry";
 import { bracketDraws } from "../domain/my-tie";
 import { roundDueDay } from "../domain/knockout-play-by";
 import { isFinished, isLaunched } from "../domain/lifecycle-state";
@@ -479,7 +482,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
     });
 
     const hasCup = stages.some((s) => s.type === "Team Session");
-    const thirdStage = stages.find((s) => isKnockoutRound(s.type) && s.thirdPlace);
+    const thirdStage = stages.find((s) => isKnockoutRound(s.type) && playsOffForThird(s.thirdPlace, event.bracketMode === "flights"));
     const thirdMatch = thirdStage ? matches.find((m) => m.stageId === thirdStage.id && m.round === 0) : undefined;
 
     out.set(id, {
@@ -539,7 +542,7 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
   ]);
   const stage = stages.find((s) => s.id === stageId);
   if (!event || !stage) return null;
-  const [field, cards, disputedMatches, teamCards, matches, bracketWinners] = await Promise.all([
+  const [field, cards, disputedMatches, teamCards, matches, bracketWinners, unwonContests] = await Promise.all([
     db.player.findMany({ where: { eventId, status: "confirmed" }, select: { id: true, name: true } }),
     db.scorecard.findMany({ where: { eventId, stageId }, orderBy: { id: "asc" }, select: { playerId: true, status: true, strokes: true } }),
     db.match.count({ where: { eventId, stageId, scoreStatus: "disputed" } }),
@@ -550,6 +553,8 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
       select: { id: true, eventId: true, stageId: true, round: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true, resultOnly: true, forfeitedBy: true },
     }),
     db.bracketWinner.count({ where: { eventId } }),
+    // This round's own: one across the whole tournament is decided when the tournament is completed.
+    unwonContestsOf(eventId, { stageId }, db).then((cs) => cs.map(contestTitle)),
   ]);
   const matchCards = await db.matchScorecard.findMany({
     where: { matchId: { in: matches.map((m) => m.id) } },
@@ -583,7 +588,27 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
       event.leaguePoints === "nassau"
         ? matches.filter((m) => m.teamAId !== "" && forfeitingSide(m) === null && storedNineUnfinished(m, startOf(m).wentOff)).length
         : 0,
+    unwonContests,
   };
+}
+
+/**
+ * THE CONTESTS WITH MONEY IN THEM THAT NOBODY IS NAMED AS WINNING, which closing the round, or completing the tournament,
+ * decides: every stake goes back. One nobody has a stake in has nothing to give back (`potMembership`, the one answer to
+ * who is in).
+ */
+async function unwonContestsOf(eventId: string, where: { stageId?: string }, db: LockDb) {
+  const contests = await db.contest.findMany({
+    where: { eventId, ...where, buyInCents: { gt: 0 }, entrants: { none: { won: true } } },
+    orderBy: { createdAt: "asc" },
+    select: { stageId: true, kind: true, name: true, hole: true, entryMode: true, entrants: { select: { playerId: true, confirmed: true, excluded: true } } },
+  });
+  if (contests.length === 0) return [];
+  const everybody = await db.player.findMany({ where: { eventId }, select: { id: true, status: true } });
+  const field = everybody.filter((p) => p.status === "confirmed").map((p) => p.id);
+  return contests.filter(
+    (c) => potMembership(isPotEntryMode(c.entryMode) ? c.entryMode : "opt-in", field, c.entrants, everybody.map((p) => p.id)).entrants.length > 0,
+  );
 }
 
 /** The three facts only a live tournament's whole state knows — see the note on `tournamentFactsFor`. */
@@ -593,10 +618,22 @@ async function withLiveFacts(eventId: string, c: Core, today: string, opts: { re
   const state = live && (opts.review || c.hasBracket) ? await loadEventState(eventId) : null;
 
   let cupDecided: boolean | null = null;
+  let cupSettles: TournamentFacts["cupSettles"] = null;
   if (c.hasCup && live) {
     const board = await cupBoard(eventId, { staff: true });
     cupDecided = board.ok ? board.board.verdict.kind !== "open" : false;
+    // What making the results final would settle: the board's own answer, so the box and the result after it agree.
+    if (board.ok) cupSettles = { ask: board.board.settlement.ask, refuse: board.board.settlement.refuse };
   }
+
+  // Asked with the rest of completing, and never for the step alone.
+  const several = c.facts.rounds.filter((r) => r.playing).length > 1;
+  const unwonContests = live && opts.review
+    ? (await unwonContestsOf(eventId, {}, prisma)).map((contest) => {
+        const round = several ? c.facts.rounds.find((r) => r.id === contest.stageId)?.label : "";
+        return round ? `${contestTitle(contest)} (${round})` : contestTitle(contest);
+      })
+    : [];
 
   return {
     ...c.facts,
@@ -605,6 +642,8 @@ async function withLiveFacts(eventId: string, c: Core, today: string, opts: { re
       ? { draws: state ? bracketDraws(state.brackets).map(drawFacts) : [], thirdPlace: c.thirdPlace }
       : null,
     cupDecided,
+    cupSettles,
+    unwonContests,
     review: state
       ? { pendingConfirmations: state.pendingConfirmations, disputed: state.reviewing.disputed }
       : { pendingConfirmations: 0, disputed: 0 },

@@ -41,6 +41,7 @@ export type NoChampionReason =
   | "unconfirmed"
   | "vacant"
   | "cup-halved"
+  | "cup-not-played"
   | "cup-open";
 
 export type ChampionSuggestion =
@@ -69,6 +70,7 @@ export const CHAMPION_REFUSAL: Record<NoChampionReason, string> = {
   unconfirmed: "Nobody has confirmed this result yet.",
   vacant: "The player who won was disqualified. The committee decides who has the title.",
   "cup-halved": "The cup was halved — neither team reached the points to win, so nobody is named on the board.",
+  "cup-not-played": "No match was played, so the cup has no result and nobody is named on the board.",
   "cup-open": "The cup still has points to be decided. A team goes on the board once one of them has won it.",
 };
 
@@ -90,6 +92,7 @@ export function suggestCupChampion(
 ): ChampionSuggestion {
   if (!completed) return { ok: false, reason: "not-completed", tied: [] };
   if (cup.outcome === "halved") return { ok: false, reason: "cup-halved", tied: [] };
+  if (cup.outcome === "not-played") return { ok: false, reason: "cup-not-played", tied: [] };
   if (cup.outcome !== "won" || !cup.champion) return { ok: false, reason: "cup-open", tied: [] };
   const team = cup.champion === "A" ? cup.teams[0] : cup.teams[1];
   return { ok: true, playerId: "", name: team.name, runnersUp: [], team: { score: cup.scoreLine } };

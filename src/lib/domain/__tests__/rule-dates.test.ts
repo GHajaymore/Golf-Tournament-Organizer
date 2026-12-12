@@ -16,8 +16,8 @@ describe("the one day", () => {
   it("is the start of a day, and the day of every corrected rule", () => {
     expect(dates.RULES_CORRECTED_ON.endsWith("T00:00:00Z")).toBe(true);
     expect(each.map(([name]) => name).sort()).toEqual([
-      "BOARD_RULES_FROM", "KNOCKOUT_PLACES_FROM_THE_DRAW_FROM", "LEAGUE_OWN_TEES_FROM",
-      "LEAGUE_POINTS_TO_CLOSEOUT_FROM", "MATCH_PLAY_ORDER_FROM", "TOUGHEST_HOLES_PUBLISHED_FROM",
+      "BOARD_RULES_FROM", "CUP_SETTLED_FROM", "KNOCKOUT_PLACES_FROM_THE_DRAW_FROM", "LEAGUE_OWN_TEES_FROM",
+      "LEAGUE_POINTS_TO_CLOSEOUT_FROM", "MATCH_PLAY_ORDER_FROM", "SIDE_GAME_RULES_FROM", "TOUGHEST_HOLES_PUBLISHED_FROM",
     ]);
     for (const [name, at] of each) expect([name, at.getTime()]).toEqual([name, DAY.getTime()]);
   });
@@ -25,7 +25,7 @@ describe("the one day", () => {
   it("is the day the organizer's guide names, wherever it says \"before\"", () => {
     const said = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(DAY);
     const named = [...JSON.stringify(GUIDE_STEPS).matchAll(/(?:entered|begun|completed) before (\d{1,2} [A-Z][a-z]+ \d{4})/g)].map((m) => m[1]);
-    expect(named).toEqual([said, said]);
+    expect(named).toEqual([said, said, said]);
   });
 
   it("is kept nowhere else", () => {

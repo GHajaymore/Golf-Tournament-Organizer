@@ -64,7 +64,7 @@ describe("a phone takes in the club's card with what was said on it", () => {
   });
 
   it("holes left on the phone go back over the club's card with their marks", () => {
-    expect(keptHolesOver(["P7", "H6", null], [null, null, "H4"], 3)).toEqual({ card: ["P7", "H6", "H4"], differs: [] });
-    expect(keptHolesOver(["P7"], ["H7"], 1).differs).toEqual([0]);
+    expect(keptHolesOver(["P7", "H6", null], [null, null, "H4"], 3, [])).toEqual({ card: ["P7", "H6", "H4"], differs: [] });
+    expect(keptHolesOver(["P7"], ["H7"], 1, []).differs).toEqual([0]);
   });
 });

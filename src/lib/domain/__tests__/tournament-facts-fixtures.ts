@@ -55,6 +55,8 @@ export function facts(over: Partial<TournamentFacts> = {}): TournamentFacts {
     missingCards: [],
     knockout: null,
     cupDecided: null,
+    cupSettles: null,
+    unwonContests: [],
     review: { pendingConfirmations: 0, disputed: 0 },
     ...over,
   };

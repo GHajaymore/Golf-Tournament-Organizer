@@ -19,10 +19,12 @@ import { expectLateEntryRefused } from "./status-late-entrant";
  *   two teams, one on neither  Launch refused: "1 player is not on a team"
  *   everybody on a team        Launch allowed
  *   launched, nothing played   Live; Complete refused — nothing scored
- *   one match under way        Live; Complete allowed
+ *   one match under way        Live; Complete refused: a lead with holes left is no point to anybody (Rule 3.2a(3)), so the
+ *                              cup has no result to make final
  *   both sessions closed       Play over · "Every session closed · results not released"
- *                              (one match of the sessions' points is in, so the cup is not decided)
- *   completed                  Reopen
+ *                              (one match is won and the second session was never played, so the cup is not decided);
+ *                              Complete asks first, and names the team the points played give the cup to
+ *   completed                  Reopen; the board says who won and what was not played
  *
  * The teams are the tournament's flights (a cup's two flights ARE its teams),
  * as `e2e/cup-fixture.mjs` makes them; the session is a head-to-head round of
@@ -109,11 +111,12 @@ test("a team cup says the same thing on every panel from the teams to the last s
     await expectLateEntryRefused(page, f, "Idris Calloway", CUP_FIELD_FIXED);
     expect(await f.status(), "a refused late entry changed the tournament").toBe("live");
 
-    // One singles match under way in the first session (Blues' first v Whites' first): live.
+    // One singles match under way in the first session (Blues' first v Whites' first): live. Nobody has a point yet.
+    await prisma.stage.update({ where: { id: f.stageIds[0] }, data: { lineupPublished: true } });
     const carrier = await prisma.group.create({
       data: { eventId: f.eventId, stageId: f.stageIds[0], isCarrier: true, name: "Match Play — Round 1", position: 3 },
     });
-    await prisma.match.create({
+    const match = await prisma.match.create({
       data: {
         eventId: f.eventId,
         stageId: f.stageIds[0],
@@ -124,9 +127,18 @@ test("a team cup says the same thing on every panel from the teams to the last s
         holes: JSON.stringify(["A", "H", "H", ...new Array(15).fill(null)]),
       },
     });
-    await expectTournamentSays(page, { chip: "Live", lock: "live", chipDetail: null, nextAction: END_EARLY, refused: null, home: null });
+    await expectTournamentSays(page, {
+      chip: "Live",
+      lock: "live",
+      chipDetail: null,
+      nextAction: END_EARLY,
+      refused: { because: "No match has been played, so there is no cup result to make final", wayOut: { says: "Open Score entry", href: "/entry" } },
+      home: null,
+    });
 
-    // Both sessions closed by the Committee: play over. One match of a cup's points is in, so it is not decided.
+    // That match won 10&8 by Blues and signed off, and both sessions closed by the Committee: play over. The second session was never
+    // played, so the cup is not decided until the results are made final.
+    await prisma.match.update({ where: { id: match.id }, data: { holes: JSON.stringify([...new Array(10).fill("A"), ...new Array(8).fill(null)]), scoreStatus: "confirmed" } });
     await prisma.stage.updateMany({ where: { eventId: f.eventId }, data: { closedAt: new Date() } });
     await expectTournamentSays(page, {
       chip: "Play over",
@@ -139,9 +151,22 @@ test("a team cup says the same thing on every panel from the teams to the last s
 
     await page.goto(`/dashboard?bust=${Date.now()}`);
     await pressComplete(page);
-    await page.getByRole("alertdialog").getByRole("button", { name: /^(Make results final|Complete it)$/ }).click();
+    // It asks first, in the cup's own words: what was never played, and who that gives the cup to.
+    const asked = page.getByRole("alertdialog");
+    await expect(asked, "Complete did not say what the cup is settled on").toContainText(
+      "was never played. Making results final settles the cup on the points played: zz Blues 1, zz Whites 0. zz Blues win the cup.",
+      { timeout: 15_000 },
+    );
+    await asked.getByRole("button", { name: "Complete anyway" }).click();
     await expect.poll(f.status, { timeout: 20_000, message: "Complete did not complete it" }).toBe("completed");
     await expectTournamentSays(page, { chip: "Completed", lock: "completed", chipDetail: null, nextAction: "Reopen tournament", refused: null, home: null });
+
+    // The board: won, with what was not played under it, and nothing left "to win".
+    await page.goto(`/leaderboard?view=cup&bust=${Date.now()}`);
+    const decidedOn = page.locator("[data-cup-decided-on]").first();
+    await expect(decidedOn, "the cup board does not say what was not played").toContainText("The cup was decided on the points played.", { timeout: 30_000 });
+    await expect(page.locator("main").first()).toContainText("zz Blues win the cup.");
+    await expect(page.locator("main").first()).not.toContainText(" to win · ");
 
     // Reopened by the press: both sessions are still closed, so play is over again.
     await pressReopen(page);

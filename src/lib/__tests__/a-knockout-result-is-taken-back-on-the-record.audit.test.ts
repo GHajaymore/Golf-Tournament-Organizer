@@ -88,9 +88,12 @@ describe("Undo on Score entry", () => {
     const pair = pairOf(first);
     expect((await recordTieResult({ key: first.key, players: pair, winnerId: pair[1], how: "played", margin: "3&2" })).ok).toBe(true);
     const from = new Date(Date.now() - 1000);
+    // A prize given on that result goes back to be confirmed again (fix group 5, U1).
+    const prize = await prisma.prize.create({ data: { eventId, position: 1, category: "Winner", winnerId: pair[1] } });
 
     const r = await undoTieResult({ key: first.key, players: pair });
     expect(r).toEqual({ ok: true, said: `Semi-finals: ${first.b.name} beat ${first.a.name} 3&2` });
+    expect((await prisma.prize.findUniqueOrThrow({ where: { id: prize.id } })).winnerId).toBeNull();
     expect(await rows(eventId)).toEqual([]);
     const lines = await undoLines(eventId);
     expect(lines.map((l) => [l.actor, l.detail])).toEqual([

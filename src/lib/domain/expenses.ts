@@ -270,6 +270,38 @@ export function combinedBalances(expenseNets: Net[], gameNets: Net[]): Net[] {
  * refunded skins pot as if everyone won money — correct arithmetic, wrong
  * display — and in an expense ledger that is the bug that ends friendships.
  */
+/**
+ * WHAT HAS BEEN PAID, WHILE A GAME IT MAY HAVE BEEN PAID FOR IS BEING SCORED AGAIN (H6 3, 12 Dec 2026).
+ *
+ * Skins settled and paid, and then a hole was cleared to be corrected. The pot is not final, so it asks for nothing; the
+ * payments stayed, and the winner was told to hand them all back, one by one, with a button to record each. Nobody owes
+ * anything back until the game is final again. So while one is still to be settled a payment counts only as far as it
+ * pays something the ledger knows of, oldest first, and the rest is HELD: recorded, and waiting like the game it was for.
+ * Each payment counts the same on both its sides, so the ledger still sums to nought.
+ */
+export function paymentsThatCount(
+  owed: readonly Net[],
+  payments: ReadonlyArray<{ fromPlayerId: string; toPlayerId: string; cents: number }>,
+  /** A game with money in it can still change. When none can, every payment counts in full. */
+  aGameWaits: boolean,
+): { nets: Net[]; heldCents: number } {
+  const standing = new Map(owed.map((n) => [n.playerId, n.netCents]));
+  const counted = new Map<string, number>();
+  let heldCents = 0;
+  const move = (m: Map<string, number>, id: string, cents: number) => m.set(id, (m.get(id) ?? 0) + cents);
+  for (const p of payments) {
+    const owes = Math.max(0, -(standing.get(p.fromPlayerId) ?? 0));
+    const due = Math.max(0, standing.get(p.toPlayerId) ?? 0);
+    const cents = aGameWaits ? Math.min(p.cents, owes, due) : p.cents;
+    heldCents += p.cents - cents;
+    for (const m of [standing, counted]) {
+      move(m, p.fromPlayerId, cents);
+      move(m, p.toPlayerId, -cents);
+    }
+  }
+  return { nets: [...counted].map(([playerId, netCents]) => ({ playerId, netCents })), heldCents };
+}
+
 export interface PlayerPosition {
   playerId: string;
   /** What the expenses alone say. */
