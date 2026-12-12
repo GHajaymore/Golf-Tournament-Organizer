@@ -71,8 +71,8 @@ describe("the type on a phone on the course", () => {
 
   it("finds the sizes it is checking — the control", () => {
     // A sweep that matched nothing would pass every file. The hole number is
-    // 54px in HoleByHoleCard; if this cannot see it, it cannot see anything.
-    expect(sizes(readSource("src/components/HoleByHoleCard.tsx"))).toContain(54);
+    // 42px in HoleByHoleCard; if this cannot see it, it cannot see anything.
+    expect(sizes(readSource("src/components/HoleByHoleCard.tsx"))).toContain(42);
     expect(sizes('style={{ fontSize: 11.5 }}')).toEqual([11.5]);
   });
 

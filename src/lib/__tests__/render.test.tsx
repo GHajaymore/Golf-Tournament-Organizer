@@ -1,10 +1,11 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { TeamEntryMode } from "@/lib/domain/team-entry";
 import { PRE_LAUNCH_STATUSES } from "@/lib/domain/lifecycle-state";
 import type { StandingRow } from "@/components/LeaderboardTable";
 import { LoginPanel } from "@/components/LoginPanel";
 import { PlayClient } from "@/components/PlayClient";
+import { drawn } from "./drawn";
 import { PLANS } from "@/lib/plans";
 import { MIN_PASSWORD_LENGTH } from "@/lib/domain/password";
 import { SetupFlowFooter } from "@/components/SetupFlowRail";
@@ -152,6 +153,13 @@ afterEach(() => {
 });
 
 const render = (el: React.ReactElement) => renderToStaticMarkup(el);
+
+// /play's card and match are files of their own (S5, 11 Dec 2026): drawn once here, so every /play test below draws them plainly.
+beforeAll(async () => {
+  expect(await drawn(<PlayClient stage="card" playerName="Zz Warm" />)).toContain("Zz Warm");
+  const match = { id: "m", aId: "a", bId: "b", aName: "Zz A", bName: "Zz B", aHandicap: 0, bHandicap: 0, holes: [], aPlayers: [], bPlayers: [], aTeam: "", bTeam: "" };
+  expect(await drawn(<PlayClient stage="score" holes={18} match={match} />)).toContain("Zz A");
+});
 
 describe("season standings", () => {
   const season = {
@@ -8373,22 +8381,22 @@ describe("what a player has riding on the round", () => {
  */
 describe("the live board says how old it is", () => {
   it("renders without a clock, saying the thing that will not change", () => {
-    const html = render(<LiveRefresh renderedAt={new Date().toISOString()} />);
+    const html = render(<LiveRefresh playDay renderedAt={new Date().toISOString()} />);
     // No relative time on the server render — that is what would mismatch.
     expect(html).toMatch(/updates on its own/i);
     expect(html).not.toMatch(/just now|min ago/);
   });
 
   it("renders for a timestamp hours old without crashing", () => {
-    const html = render(<LiveRefresh renderedAt="2020-01-01T00:00:00.000Z" />);
+    const html = render(<LiveRefresh playDay renderedAt="2020-01-01T00:00:00.000Z" />);
     expect(html).toMatch(/updates on its own/i);
   });
 
   it("survives a timestamp that is not one", () => {
     // `renderedAt` crosses the server/client boundary as a string, and a
     // board that throws is worse than a board with no age on it.
-    expect(() => render(<LiveRefresh renderedAt="" />)).not.toThrow();
-    expect(() => render(<LiveRefresh renderedAt="not a date" />)).not.toThrow();
+    expect(() => render(<LiveRefresh playDay renderedAt="" />)).not.toThrow();
+    expect(() => render(<LiveRefresh playDay renderedAt="not a date" />)).not.toThrow();
   });
 
   it("does not call a finished board live", () => {
@@ -8402,7 +8410,7 @@ describe("the live board says how old it is", () => {
      * reader needs, and printing one invites them to wonder whether something
      * newer exists.
      */
-    const html = render(<LiveRefresh renderedAt={new Date().toISOString()} final />);
+    const html = render(<LiveRefresh playDay renderedAt={new Date().toISOString()} final />);
     expect(html).toMatch(/no longer change/i);
     expect(html, "a finished board still calls itself live").not.toMatch(/Live ·/);
     expect(html).not.toMatch(/just now|min ago|updates on its own/i);
@@ -8414,15 +8422,15 @@ describe("the live board says how old it is", () => {
    * and unofficial, and the line says that rather than "no longer change".
    */
   it("says all scores are in and unofficial until the committee closes the round", () => {
-    const html = render(<LiveRefresh renderedAt={new Date().toISOString()} allIn />);
+    const html = render(<LiveRefresh playDay renderedAt={new Date().toISOString()} allIn />);
     expect(html).toMatch(/All scores in · unofficial until the committee closes the round/);
     expect(html).not.toMatch(/no longer change/i);
     // And the committee's close outranks it.
-    expect(render(<LiveRefresh renderedAt={new Date().toISOString()} allIn final />)).toMatch(/no longer change/i);
+    expect(render(<LiveRefresh playDay renderedAt={new Date().toISOString()} allIn final />)).toMatch(/no longer change/i);
   });
 
   it("says a decided knockout waits on the tournament, not on a round nobody can close", () => {
-    const html = render(<LiveRefresh renderedAt={new Date().toISOString()} allIn knockout />);
+    const html = render(<LiveRefresh playDay renderedAt={new Date().toISOString()} allIn knockout />);
     expect(html).toMatch(/Every tie decided · unofficial until the committee completes the tournament/);
     expect(html).not.toMatch(/closes the round/);
   });
@@ -10148,7 +10156,7 @@ describe("a card that states one fact", () => {
 describe("the group's cards offer a pick-up for every row on a Stableford round (2026-10-08)", () => {
   /**
    * The marker keeping the foursome's cards is who records a partner's
-   * pick-up (Rule 21.1b). In the dense view the toggles sit behind one
+   * pick-up (Rule 21.1b). In the group view the toggles sit behind one
    * "Somebody picked up?" control, so that control is the marker here.
    */
   const group = async (offerPickUp: boolean) => {
@@ -10166,7 +10174,6 @@ describe("the group's cards offer a pick-up for every row on a Stableford round 
         mySync={new Array(18).fill("none")}
         partners={[{ id: "p2", name: "zz-Bea Partner", strokes: new Array(18).fill(null), revision: "" }]}
         holding={() => false}
-        dense
         offerPickUp={offerPickUp}
       />,
     );

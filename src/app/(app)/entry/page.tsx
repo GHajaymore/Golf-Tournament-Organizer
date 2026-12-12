@@ -19,7 +19,7 @@ import { entitlementForEvent } from "@/lib/services/entitlements";
 import { EntryModes, type EntryRound } from "@/components/EntryModes";
 import { CourseSetupPrompt } from "@/components/CourseSetupPrompt";
 import { prisma } from "@/lib/db";
-import { resolveCourse, hasCourseData, needsCourseData, parseHoleArray } from "@/lib/courses";
+import { resolveCourse, hasCourseData, needsCourseData, parseHoleArray, hasUsableIndex } from "@/lib/courses";
 import {
   courseForMatch,
   courseForRound,
@@ -1271,6 +1271,13 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             courseId: v.id,
             hasCard: parseHoleArray(v.pars) !== null && parseHoleArray(v.strokeIndex) !== null,
           };
+        })(),
+        // S5b: course, a usable card and CHOSEN tees all decided, so Score entry may put the block under the card on a phone.
+        venueSettled: (() => {
+          const v = stageCourse ?? soleVenue;
+          if (!v || parseHoleArray(v.pars) === null || !hasUsableIndex(v.strokeIndex)) return false;
+          const sets = clubLibrary.find((c) => c.id === v.id)?.tees ?? [];
+          return sets.length === 1 || sets.some((t) => t.id === stage.teeId || t.id === state.event.defaultTeeId);
         })(),
         // The card this round is scored against. Empty when no real course
         // resolves, which renders hole numbers only rather than printing some

@@ -31,6 +31,8 @@ import { isMatch } from "@/lib/tournament-shape";
 import { Icon } from "@/components/Icon";
 import { sinceWords } from "@/lib/domain/since";
 import { tellApart } from "@/lib/domain/tournament-name";
+import { DELETED_COOKIE } from "@/lib/domain/deleted-words";
+import { DeletedNotice } from "@/components/DeletedNotice";
 
 export default async function ChooseTournamentPage({
   searchParams,
@@ -164,6 +166,8 @@ export default async function ChooseTournamentPage({
         <p className="text-muted" style={{ fontSize: 14, margin: "0 0 28px" }}>
           {greeting.line}
         </p>
+        {/* The last event deleted: the line says what went and to create one to carry on, once (`deleteEvent`, GPL ruling 11 Dec 2026). */}
+        <DeletedNotice line={(await cookies()).get(DELETED_COOKIE)?.value ?? ""} />
         {club && (
           <p style={{ margin: "-12px 0 28px" }}>
             <Link href="/me/events" className="btn btn-secondary">

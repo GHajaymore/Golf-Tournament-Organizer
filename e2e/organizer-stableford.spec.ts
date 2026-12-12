@@ -3,6 +3,7 @@ import { watchPageErrors } from "./page-errors";
 import { seedOrganizer, teardownOrganizer, medalEmail, MEDAL_PARS, MEDAL_COURSE } from "./organizer-fixture.mjs";
 import { makeBoardPublic, readPublicBoard } from "./public-board";
 import { expectLaunched } from "./end-early";
+import { live } from "./live";
 
 /**
  * A CLUB STABLEFORD, RUN FROM NOTHING — the commonest weekly competition there
@@ -130,6 +131,7 @@ test("a new organizer runs a club Stableford to a points board", async ({ page, 
       await open(page, "/entry");
       const picker = page.getByLabel("Player", { exact: true });
       const value = await picker.locator("option", { hasText: p.name }).first().getAttribute("value");
+      await live(picker);
       await picker.selectOption(value!);
       const full = page.getByRole("button", { name: "Full card" });
       if (await full.count()) await full.click();

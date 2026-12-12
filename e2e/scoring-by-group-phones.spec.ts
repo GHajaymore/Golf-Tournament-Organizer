@@ -369,6 +369,30 @@ test("a stroke round: the scorer keeps the group's cards; the other player follo
   expect(errors).toEqual([]);
 });
 
+test("one scorer per group: once the name is claimed the card asks for no more script", async ({ browser, baseURL }) => {
+  const errors: string[] = [];
+  const phone = await newPhone(browser, baseURL!, errors, "Ailsa's phone, one file");
+  try {
+    // Scripts asked for since the last POST to /play: the last one before a score is the claim.
+    let posts = 0;
+    let since: string[] = [];
+    phone.page.on("request", (r) => {
+      const url = new URL(r.url());
+      if (r.method() === "POST" && url.pathname === "/play") {
+        posts += 1;
+        since = [];
+      } else if (url.pathname.startsWith("/_next/static/") && url.pathname.endsWith(".js")) since.push(url.pathname);
+    });
+    await openRound(phone.page, CARD_CODE, AILSA);
+    await expect(keeping(phone.page)).toHaveAttribute("data-keeping", "keeper", { timeout: 30_000 });
+    expect(posts, "CONTROL: the code and the claim were both seen").toBeGreaterThanOrEqual(2);
+    expect(since, "the card on screen needed a file that was not waited for before the claim").toEqual([]);
+    expect(errors).toEqual([]);
+  } finally {
+    await phone.ctx.close().catch(() => {});
+  }
+});
+
 test("a match kept on stroke cards: the scorer keeps both balls, picked by name", async ({ browser, baseURL }) => {
   test.setTimeout(150_000);
   const errors: string[] = [];

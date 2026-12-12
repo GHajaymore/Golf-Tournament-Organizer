@@ -60,6 +60,8 @@ import { dayAtClubForEvent } from "@/lib/services/club-clock";
 import { TimelineHero, TimelineStep } from "@/components/RoundsTimeline";
 import { parsPlayed, sheetFacts, type RoundFacts } from "@/lib/rounds-timeline";
 import { courseDayOf } from "@/lib/domain/timeline-step";
+import { viewOf } from "@/lib/domain/next-press";
+import { eventNextFor } from "@/lib/services/event-next";
 import { parseTeeSheet } from "@/lib/domain/tee-sheet";
 import { shortDate } from "@/lib/domain/round-dates";
 import { holesPlayed } from "@/lib/domain/handicap";
@@ -428,6 +430,8 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
    * context bar and the dashboard ask in this request, so the three cannot disagree.
    */
   const courseDay = timeline && told ? courseDayOf(told.status) : null;
+  // The chip says the status card's word (`cardTagOf`): the event's one phase, request-cached with the layout's own ask, so "Live" is only a day of play.
+  const timelineNext = courseDay ? ((n) => (n ? viewOf(n) : null))(await eventNextFor(session.eventId, state.today)) : null;
 
   /**
    * THE REDESIGNED ROUNDS & FORMATS (R4), drawn only while its key is shown (`screensShownFor`; "building", so only a
@@ -534,7 +538,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
           line={
             <>
               {/* The step, as the context bar and the dashboard say it (`stepOf`), above the rounds. */}
-              {courseDay && <TimelineStep step={courseDay.step} />}
+              {courseDay && <TimelineStep step={courseDay.step} next={timelineNext} />}
               <p className="rt-hero-line">Each round sets its course, its format and how scores count; what one settles carries into the next.</p>
               {subtitle}
             </>

@@ -32,7 +32,7 @@ import {
 } from "../domain/tournament-status";
 import { isMatch, reviewsScores } from "../tournament-shape";
 import { leagueOf } from "../domain/league-of";
-import { generatesPairings, isKnockoutRound, isPlayingRound } from "../stage-types";
+import { asksTeeSheet, generatesPairings, isKnockoutRound, isPlayingRound } from "../stage-types";
 import { TEAM_FORMAT_NAMES } from "../formats";
 import { roundsMissingCards } from "./round-card-lines";
 import { teesInPlayFor } from "./handicaps";
@@ -448,8 +448,6 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
 
     const rounds: RoundFacts[] = stages.map((s) => {
       const own = matches.filter((m) => m.stageId === s.id && m.round !== 0);
-      const strokeRound =
-        isPlayingRound(s.type) && !generatesPairings(s.type) && !isKnockoutRound(s.type) && s.type !== "Team Session" && !s.cutEnabled;
       return {
         id: s.id,
         label: roundLabel(stages, s.id),
@@ -466,7 +464,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
         matches: own.length,
         matchesOver: own.filter((m) => storedMatchIsOver(m)).length,
         // The launch dialog's own question: asked only of a round the field turns up for together.
-        teeSheetSaved: strokeRound ? !!s.teeSheet.trim() : null,
+        teeSheetSaved: asksTeeSheet(s) ? !!s.teeSheet.trim() : null,
         teeSheetPublished: s.teeSheetPublished && !!s.teeSheet.trim(),
         hasResult: played.has(s.id),
         closed: s.closedAt != null,

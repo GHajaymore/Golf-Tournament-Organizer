@@ -147,7 +147,8 @@ export const AREAS = {
   },
   rounds: {
     name: "Rounds and formats (the Rounds screen)",
-    paths: ["src/app/(app)/stages/", "src/components/StagesClient.tsx", "src/components/rounds/", "src/components/RoundTeamScoring.tsx", "src/components/SidePanel.tsx", "src/components/RoundsTimeline.tsx", "src/lib/rounds-timeline.ts"],
+    // SidePanel.tsx is not listed: HowThisWorks uses it outside rounds, so it is shared ground now.
+    paths: ["src/app/(app)/stages/", "src/components/StagesClient.tsx", "src/components/rounds/", "src/components/RoundTeamScoring.tsx", "src/components/RoundsTimeline.tsx", "src/lib/rounds-timeline.ts"],
     specs: [
       "e2e/organizer-rounds-screen.spec.ts",
       // B152-c: one competition or a season, asked where the rounds are made, changed on Rounds, followed by the board.
@@ -234,6 +235,8 @@ export const AREAS = {
     paths: ["src/app/(app)/foursomes/", "src/components/FoursomeMaker.tsx", "src/components/PairingRequests.tsx", "src/components/PlaceInGroup.tsx", "src/app/actions/tee-sheet.ts", "src/lib/domain/tee-sheet-moves.ts", "src/lib/services/tee-sheet-locks.ts", "src/components/ReplacePlayer.tsx", "src/lib/domain/tee-sheet-replace.ts", "src/lib/services/tee-sheet-replace.ts", "src/lib/domain/tee-sheet-change.ts", "src/lib/services/tee-sheet-change.ts", "src/components/teetimes/", "src/lib/domain/find-a-player.ts"],
     specs: [
       "e2e/organizer-teesheet.spec.ts",
+      // UX-2: the room's hint, "How this works" and the hint going once the draw is saved (also takes the pictures).
+      "e2e/room-hint-how-this-works.spec.ts",
       // Find a player on Tee times & draw, as the starter on a phone (R9a): four of its seven states.
       "e2e/find-a-player.spec.ts",
       "e2e/play-with.spec.ts",
@@ -254,6 +257,8 @@ export const AREAS = {
       // U0 (8 Dec): the STANDARD set-up, New event to the tee sheet published, counted against its ceiling, and the
       // event it made checked: every player timed, the standard tees and 95%, a score on the board, the locks.
       "e2e/standard-setup-under-ten.spec.ts",
+      // 12 Dec: the preview walk on a phone, create to delete, with a picture of every step.
+      "e2e/preview-walk-on-a-phone.spec.ts",
     ],
     scenarios: [],
     // Tee times are read on the club's clock.
@@ -264,7 +269,7 @@ export const AREAS = {
     name: "Reports (the Reports screen)",
     paths: ["src/app/(app)/reports/", "src/components/ReportsClient.tsx", "src/components/PrintReportButton.tsx", "src/components/AttendanceReport.tsx", "src/lib/services/attendance-report.ts", "src/components/results/"],
     specs: [
-      "e2e/final-report.spec.ts", "e2e/organizer-knockout-report.spec.ts", "e2e/a-finished-cup-shows-its-points.spec.ts", "e2e/a-finished-board-offers-the-report.spec.ts", "e2e/report-rich.spec.ts", "e2e/report-settings.spec.ts",
+      "e2e/final-report.spec.ts", "e2e/organizer-knockout-report.spec.ts", "e2e/a-finished-cup-shows-its-points.spec.ts", "e2e/a-finished-board-offers-the-report.spec.ts", "e2e/report-rich.spec.ts", "e2e/share-card-ties.spec.ts", "e2e/report-settings.spec.ts",
       // R12: a round is closed where the cards are (the entry page has no area of its own), at a club a day ahead of the server's.
       "e2e/closed-round-refuses-a-tap.spec.ts",
       "e2e/closing-a-round-where-the-cards-are.spec.ts",
@@ -281,6 +286,8 @@ export const AREAS = {
       "e2e/home-head-says-the-phase.spec.ts",
       // R12 gate 1 F3 and F4: the archive's words on Score entry; no currency figure on Results before completion.
       "e2e/score-entry-and-results-gate-one.spec.ts",
+      // S5b: Score entry shows the card first on a phone (hole 1 on the first screen at 393x851, tools after the card, no sideways scroll at 320).
+      "e2e/score-entry-card-first-on-a-phone.spec.ts",
       // J8 and J9 (9 Dec): the run day (two paper cards in, Round 1 closed) and the finish (results final, two prizes awarded), counted.
       "e2e/secretary-run-day.spec.ts",
     ],
@@ -303,6 +310,7 @@ export const AREAS = {
       "e2e/player.spec.ts",
       "e2e/player-round.spec.ts",
       "e2e/player-one-screen.spec.ts",
+      "e2e/player-help-search.spec.ts",
       "e2e/player-words.spec.ts",
       "e2e/player-calendar.spec.ts",
       "e2e/my-season.spec.ts",
@@ -317,7 +325,7 @@ export const AREAS = {
   messages: {
     name: "Messages and announcements (the organizer's screens)",
     paths: ["src/app/(app)/messages/", "src/app/(app)/announcements/", "src/components/AnnouncementsClient.tsx", "src/components/messages/"],
-    specs: ["e2e/messages.spec.ts", "e2e/messages-to-a-flight.spec.ts", "e2e/announcements.spec.ts", "e2e/organizer-announcements.spec.ts"],
+    specs: ["e2e/messages.spec.ts", "e2e/messages-to-a-flight.spec.ts", "e2e/messages-and-availability-pictures.spec.ts", "e2e/announcements.spec.ts", "e2e/organizer-announcements.spec.ts"],
     scenarios: [],
     dateSensitive: false,
     actions: [],
@@ -349,6 +357,11 @@ export const AREAS = {
  * where a change is never targeted anyway — or a check of the test harness itself.
  */
 export const FULL_ONLY = [
+  // UX-1: the delight bar's shared checks, proved to fail (controls), on the redesign's first screens, and with motion on (the test harness itself).
+  "e2e/the-bar.spec.ts",
+  "e2e/the-bar-controls.spec.ts",
+  "e2e/the-bar-motion.spec.ts",
+  "e2e/the-bar-first-response.spec.ts",
   // P17: a future round's tee time is shown to the entered player (the player's Today: shared ground).
   "e2e/a-future-rounds-tee-time-is-shown.spec.ts",
   // J39/J40 PR 1: a guest takes full part by a personal player link, no email and no app (access and sign-in: shared ground).
@@ -365,6 +378,8 @@ export const FULL_ONLY = [
   "e2e/guest-entry-the-guests-path.spec.ts",
   // B96: a guest whose device mint is refused (alarm standing, the network's twelve spent) is told in words beside the button (registration: who gets in).
   "e2e/guest-mint-refused.spec.ts",
+  // Security review 9 Dec: on a shared phone, after Forget, the next guest’s waiting card never shows the last guest’s code, by soft navigation, Back or a second tab (registration: who gets in).
+  "e2e/a-shared-phone-never-shows-the-last-guests-code.spec.ts",
   // B97: held then live, the public board, the event page and the share picture name no waiting guest and count none (registration: who gets in).
   "e2e/live-shows-no-guests-at-go-live.spec.ts",
   // One code box (plan row 4c, cut 1): either code in either box, one sentence for every wrong one (access: shared ground).
@@ -490,6 +505,8 @@ export const FULL_ONLY = [
   // Work plan row 0b (14 Nov): a member's and a guest's first hole, MEASURED — screens, presses, characters, seconds
   // (one JOURNEY line each). Shared ground: sign-in, the player link, the card and the board at once.
   "e2e/player-journey.spec.ts",
+  // C2a (11 Dec): a member's one-press pad: key sizes, the first answer within 100 ms, the read-back, a score put right.
+  "e2e/one-press-score-pad.spec.ts",
   "e2e/pot-on-the-scores.spec.ts",
   // Walk A (6 Dec): an award waits for play to be over, and a completed event says why its offer controls are shut; two amounts typed in a row are both kept.
   "e2e/a-prize-waits-for-the-result.spec.ts",

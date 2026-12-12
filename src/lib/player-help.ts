@@ -96,6 +96,8 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
     steps: [
       "Open My card.",
       "Tap a hole, then your strokes.",
+      "Higher than the keys go? Tap Other and type it.",
+      "Wrong score? Press Previous, then the right one.",
       "A tap just after the card moves on is ignored. Tap again.",
       "With a round code? Scan your sign, or type the code.",
       "Tap your group, confirm it once, then pick your card.",
@@ -545,16 +547,6 @@ export const PLAYER_HELP_GROUPS: readonly { title: string; ids: readonly string[
   },
   { title: "After the round", ids: ["sign", "wrong", "board", "money", "messages"] },
   { title: "Your account", ids: ["email-code", "other-devices", "switch"] },
-];
-
-/** "Start here": a player's first five minutes, one short line each, and the topic that has the rest. */
-export const PLAYER_START_HERE: readonly { line: string; topic: string }[] = [
-  { line: "Where is my tee time? Open Today.", topic: "tee-time" },
-  { line: "How do I score? Open My card and tap a hole.", topic: "card" },
-  { line: "No signal? Keep playing. The phone keeps your scores.", topic: "sent" },
-  { line: "Done? Tap Certify my card.", topic: "sign" },
-  { line: "Something wrong on my card? Fix it before you sign.", topic: "wrong" },
-  { line: "Not sure? Ask your {organizer}.", topic: "enter" },
 ];
 
 /** What a topic is searched on: its question and every line, as plain words. */

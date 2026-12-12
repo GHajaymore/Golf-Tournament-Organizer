@@ -2,6 +2,7 @@ import { test, expect, type Page } from "./coverage";
 import { seedTeeTimesDay, dropTeeTimesDay, withTeeTimes, type TeeTimesDay } from "./console/teeTimes";
 import { prisma, makeClub, dropClub, makeEvent, sessionOf, signInWith, addDays, dayIn, NAMES, type Club } from "./rounds-fixture";
 import { watchPageErrors } from "./page-errors";
+import { live } from "./live";
 
 /**
  * THE MORNING OF PLAY, AT THE TEE SHEET — day-of field changes, PR B.
@@ -126,6 +127,7 @@ test("the assistant puts a late entry in a group with room, withdraws a drawn pl
     await expect(choose.locator("option").nth(1)).toContainText("Group 2 · 8:10 AM");
     const put = card.getByRole("button", { name: "Put in group" });
     await expect(put, "the button pressed before a group was chosen").toBeDisabled();
+    await live(choose);
     await choose.selectOption({ index: 1 });
     const before = await sheetGroups();
     await put.click();
@@ -207,6 +209,7 @@ test.describe("@redesign a late entry on Tee times & draw", () => {
       const card = (await screen.openSection("teeTimes")).locator('section[aria-label="Put in a group"]');
       // Group 1 holds four (read from the fixture): only Group 2 is offered.
       await expect(card).toContainText("Not in a group yet (1)");
+      await live(card.getByLabel(`Group for ${day.unplaced.name}`));
       await card.getByLabel(`Group for ${day.unplaced.name}`).selectOption({ index: 1 });
       await card.getByRole("button", { name: "Put in group" }).click();
       await expect

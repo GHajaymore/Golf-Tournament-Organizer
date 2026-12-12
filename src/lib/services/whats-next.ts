@@ -10,10 +10,10 @@ import { clubToday } from "../domain/club-clock";
 import { formattingForEvent } from "./organization";
 import { awaitingApproval, parseDeadlineIso } from "../registration";
 import { lineDue, resultsReadyShare, tournamentJob, whatsNext, type NextLine, type NextLineInput, type TournamentJob, type TournamentJobFacts } from "../domain/needs-you-now";
-import { shortDate } from "../domain/round-dates";
+import { playingRoundDays, shortDate } from "../domain/round-dates";
 import { isFinished } from "../domain/lifecycle-state";
 import { roundLabel } from "../domain/round-label";
-import { isPlayingRound } from "../stage-types";
+import { asksTeeSheet, isPlayingRound } from "../stage-types";
 import { TEAM_SESSION } from "./cup";
 import { playersNeedingFigure, type NeedsStrokesRound } from "./committee-figure";
 import { tournamentStatusFor } from "./tournament-status";
@@ -87,7 +87,7 @@ export async function secretaryHomeFor(session: Session): Promise<SecretaryHome>
       archivedAt: true,
       completedAt: true,
       createdAt: true,
-      stages: { select: { type: true, closedAt: true, playedOn: true } },
+      stages: { orderBy: { position: "asc" }, select: { id: true, type: true, closedAt: true, playedOn: true } },
     },
     orderBy: { createdAt: "desc" },
   });
@@ -141,11 +141,13 @@ export async function secretaryHomeFor(session: Session): Promise<SecretaryHome>
   for (const e of listed) {
     const next = nexts.get(e.id);
     if (!next) continue;
-    // The next round to be played (its own day), for what is due on it: a tee sheet, a quiet wait.
+    // The next round to be played (its day, as `eventNext` is told it), for what is due on it: a tee sheet, a quiet wait.
+    const days = playingRoundDays(e.stages.filter((s) => isPlayingRound(s.type)), e.startOn);
     const nextRoundDay =
       e.stages
-        .filter((s) => isPlayingRound(s.type) && s.closedAt == null && !!s.playedOn)
-        .map((s) => s.playedOn as string)
+        .filter((s) => s.closedAt == null)
+        .map((s) => days.get(s.id) ?? "")
+        .filter((d) => d !== "")
         .sort()[0] ?? "";
     lines.push({
       eventId: e.id,
@@ -160,9 +162,9 @@ export async function secretaryHomeFor(session: Session): Promise<SecretaryHome>
 type EventState = NonNullable<Awaited<ReturnType<typeof loadEventState>>>;
 
 /** The job's round: the first of `playersNeedingFigure`'s rounds (play order), and how many need strokes in it. */
-function strokesJobFactsOf(rounds: readonly NeedsStrokesRound[]): TournamentJobFacts["strokes"] {
+function strokesJobFactsOf(rounds: readonly NeedsStrokesRound[], dayOf: ReadonlyMap<string, string>): TournamentJobFacts["strokes"] {
   const first = rounds.find((r) => r.players.length > 0);
-  return first ? { roundId: first.stageId, round: first.label, day: first.day, count: first.players.length } : null;
+  return first ? { roundId: first.stageId, round: first.label, day: dayOf.get(first.stageId) ?? "", count: first.players.length } : null;
 }
 
 /** And the first round where somebody was frozen at the scratch figure with nothing given (a correction). */
@@ -175,19 +177,19 @@ function scratchJobFactsOf(rounds: readonly NeedsStrokesRound[]): TournamentJobF
  * THE ROUND FACTS OF A TOURNAMENT'S JOBS — one builder for the open tournament's one button (`openTournamentJob`): the round the tee
  * sheet opens on, the board's round and its `boardProgress`, and the disputes `needsYouNow` counts.
  */
-function roundJobFactsOf(state: EventState): Pick<TournamentJobFacts, "nextSheet" | "board" | "disputed"> {
+function roundJobFactsOf(state: EventState, dayOf: ReadonlyMap<string, string>): Pick<TournamentJobFacts, "nextSheet" | "board" | "disputed"> {
   const next = state.nextUnplayedRound;
   const b = state.boardStage;
   return {
     nextSheet:
       next && state.confirmed.length > 0
-        ? { roundId: next.id, round: roundLabel(state.stages, next.id) || "The next round", day: next.playedOn, published: next.teeSheetPublished }
+        ? { roundId: next.id, round: roundLabel(state.stages, next.id) || "The next round", day: asksTeeSheet(next) ? (dayOf.get(next.id) ?? "") : next.playedOn, published: next.teeSheetPublished }
         : null,
     board: b
       ? {
           roundId: b.id,
           round: roundLabel(state.stages, b.id) || "The round",
-          day: b.playedOn,
+          day: dayOf.get(b.id) ?? "",
           closed: b.closedAt != null,
           unit: state.boardProgress.unit,
           started: state.boardProgress.started,
@@ -217,6 +219,7 @@ export const openTournamentJob = cache(async (eventId: string, today: string): P
   ]);
   if (!event || !told || !state) return null;
   const entrants = await prisma.player.findMany({ where: { eventId }, select: { eventId: true, status: true } });
+  const dayOf = playingRoundDays(state.stages.filter((s) => isPlayingRound(s.type)), event.startOn);
   const facts: TournamentJobFacts = {
     eventId,
     name: event.name,
@@ -227,9 +230,9 @@ export const openTournamentJob = cache(async (eventId: string, today: string): P
     status: told.status,
     startOn: event.startOn,
     endOn: event.endOn,
-    strokes: strokesJobFactsOf(strokes),
+    strokes: strokesJobFactsOf(strokes, dayOf),
     scratch: scratchJobFactsOf(strokes),
-    ...(state.confirmed.length > 0 && state.stages.some((s) => isPlayingRound(s.type) && s.closedAt == null) ? roundJobFactsOf(state) : {}),
+    ...(state.confirmed.length > 0 && state.stages.some((s) => isPlayingRound(s.type) && s.closedAt == null) ? roundJobFactsOf(state, dayOf) : {}),
   };
   return tournamentJob(facts, today, (iso) => shortDate(iso, formatting.locale));
 });

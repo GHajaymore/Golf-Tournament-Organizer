@@ -7,7 +7,6 @@ import { useAction } from "./useAction";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { matchStandingText, resolveMatch } from "@/lib/domain/match";
 import { matchSideLabels, sideMarks } from "@/lib/domain/match-sides";
-import { pendingKey } from "@/lib/domain/pending-card";
 import {
   FOLLOWING_DETAIL,
   handOverQuestion,
@@ -87,21 +86,6 @@ function useFollowRefresh(on: boolean): void {
       document.removeEventListener("visibilitychange", tick);
     };
   }, [on, router]);
-}
-
-/**
- * The holes this phone had not sent, forgotten — once the card is kept on
- * another phone they can never be sent, and a copy left behind would be sent
- * the day this phone took the card back, over the scores entered since.
- */
-export function forgetUnsent(stageId: string, keys: readonly string[]): void {
-  for (const k of keys) {
-    try {
-      window.localStorage.removeItem(pendingKey(stageId, k));
-    } catch {
-      /* blocked storage holds nothing to forget */
-    }
-  }
 }
 
 /**

@@ -4,6 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { openSettingsTab } from "./settings-tabs";
 import { signedInNow } from "../scripts/session-cookie.mjs";
+import { live } from "./live";
 
 /**
  * SOMEBODY ASKS TO JOIN A CLUB THAT ALREADY EXISTS, AND THE CLUB ANSWERS
@@ -152,6 +153,7 @@ test("two newcomers ask to join a club that exists; the secretary adds one and d
     await expect(page.getByText("I run the Thursday draw with Dana", { exact: false })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText("Ladies' captain", { exact: false })).toBeVisible();
 
+    await live(page.getByLabel("Role for Zz Pat Asker"));
     await page.getByLabel("Role for Zz Pat Asker").selectOption("member");
     const patRow = page.locator("div", { has: page.getByLabel("Role for Zz Pat Asker") }).last();
     await patRow.getByRole("button", { name: "Add them" }).click();

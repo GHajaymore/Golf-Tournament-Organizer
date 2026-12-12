@@ -24,6 +24,7 @@ import { LiveRefresh } from "@/components/LiveRefresh";
 import { ClubhouseScreen } from "@/components/ClubhouseScreen";
 import { DemoClubLabel } from "@/components/DemoClubLabel";
 import { finalReportReady } from "@/lib/domain/event-page";
+import { BOARD_WORDS, boardWordOf } from "@/lib/domain/board-word";
 import { RoundPicker } from "@/components/RoundPicker";
 import { cupBoard } from "@/lib/services/cup";
 import { CupScoreboard } from "@/components/CupScoreboard";
@@ -136,6 +137,8 @@ export async function PublicBoard({
   const board = await publicCopy(event.id, await liveBoard(event.id, picked));
   if (!board) notFound();
   const cup = await publicCopy(event.id, await cupBoard(event.id));
+  // The chip's word, from the event's one phase the board carries (`boardWordOf`: "Live" only on a day of play).
+  const word = boardWordOf({ official: board.official, allIn: board.allIn, phase: board.phase });
   // Whether there is a final report to link: one rule, shared with the event page.
   const reportReady = finalReportReady({
     status: event.status,
@@ -187,13 +190,14 @@ export async function PublicBoard({
                 width: 7,
                 height: 7,
                 borderRadius: "50%",
-                background: board.official ? "var(--color-neutral-400)" : "var(--color-accent)",
+                background: word.dot === "grey" ? "var(--color-neutral-400)" : "var(--color-accent)",
               }}
             />
-            {/* Final only once the committee has closed the round — see
-                `official`. Every card complete is "All in": the scores are
-                there and still unofficial. */}
-            {board.official ? "Final" : board.allIn ? "All in" : "Live"}
+            {/* The ONE word for this audience (`boardWordOf`): Final once the
+                committee has closed the round, Upcoming before the first day,
+                Between rounds, All in (the scores are there and still
+                unofficial), and Live only on a day of play. */}
+            {word.word}
           </div>
           <h1
             style={{
@@ -359,6 +363,7 @@ export async function PublicBoard({
           final={board.official}
           allIn={board.allIn}
           knockout={board.knockoutRound}
+          playDay={word.word === BOARD_WORDS.live}
           compact={clubhouse}
         />
   );

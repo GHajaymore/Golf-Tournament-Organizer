@@ -466,6 +466,22 @@ describe("after launch, a later round with no date is a job named for the round 
     return eventNext({ status: c.status, facts: next, today: TODAY, day })!;
   };
 
+  it("Round 1 undated in a two-round event: its day is asked for before its tee sheet, though the event's day is lent to it", () => {
+    const c = cellOf("stroke", "upcoming", (f) => ({
+      ...f,
+      rounds: [{ ...f.rounds[0], scheduled: false }, { ...f.rounds[0], id: "r2", position: 1, label: "Round 2", scheduled: false }],
+    }))!;
+    const [r1] = c.next.rounds;
+    const facts = {
+      ...c.next,
+      nextSheet: { roundId: r1.id, round: "Round 1", day: r1.day, published: false },
+      rounds: c.next.rounds.map((r) => (r.id === "r2" ? { ...r, day: "" } : r)),
+    };
+    const n = eventNext({ status: c.status, facts, today: TODAY, day })!;
+    expect(n.phase).toBe("upcoming");
+    expect(n.job).toMatchObject({ key: "schedule", roundId: r1.id, action: "Set Round 1’s day" });
+  });
+
   it("an undated Round 2 after launch: the job is Set Round 2’s day, opening that round, and its stop is the Now", () => {
     const n = twoRounds("upcoming", false);
     expect(n.job.key).toBe("schedule");

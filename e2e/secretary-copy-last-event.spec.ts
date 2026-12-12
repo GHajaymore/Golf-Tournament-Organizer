@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, returnCard, signIn, signInWith, sessionOf, centre, addDays, dayIn } from "./rounds-fixture";
+import { live } from "./live";
 
 /**
  * THE SECRETARY'S HOME, AS THE SECRETARY USES IT (2026-10-24, the panel's item 4).
@@ -166,6 +167,7 @@ test("what's next opens the right tournament on the right screen, and copy last 
       await open(page, "/dashboard");
       const card = page.getByRole("region", { name: "Copy last event" });
       await expect(card).toBeVisible();
+      await live(card.getByLabel("Copy from"));
       await card.getByLabel("Copy from").selectOption({ label: medal.event.name });
       await card.getByLabel("Name of the copy").fill(copyName);
       await card.getByLabel("First day").fill(day);

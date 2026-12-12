@@ -15,6 +15,7 @@ import { METERED_TIER } from "@/lib/plans";
 import { CommentaryPanel } from "@/components/CommentaryPanel";
 import { LeaderboardBoard } from "@/components/LeaderboardBoard";
 import { LiveRefresh } from "@/components/LiveRefresh";
+import { eventNextFor } from "@/lib/services/event-next";
 import { TeamLeaderboard } from "@/components/TeamLeaderboard";
 import { weekBasis, isStablefordRound } from "@/lib/domain/week-basis";
 import { SkinsLeaderboard, NassauLeaderboard, ModifiedStablefordLeaderboard } from "@/components/PointsLeaderboard";
@@ -344,6 +345,8 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
     when: ago(c.createdAt),
   }));
 
+  // "Live" only on a day of play, the status card's phase (request-cached with the layout's ask). A casual round has no phase and keeps its word.
+  const boardNext = await eventNextFor(event.id, state.today);
   return (
     <>
       {picker}
@@ -386,7 +389,7 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
             `allIn` — it will not notice a round that is finished but not yet
             closed — and never wrong in the other direction, which is the half
             that matters for a label claiming to be live. */}
-        <LiveRefresh renderedAt={new Date().toISOString()} compact final={event.status === "completed"} />
+        <LiveRefresh renderedAt={new Date().toISOString()} compact final={event.status === "completed"} playDay={!boardNext || boardNext.phase === "live"} />
       </div>
 
       {boardShowsHighlights(casualRound) && highlights.length > 0 && (

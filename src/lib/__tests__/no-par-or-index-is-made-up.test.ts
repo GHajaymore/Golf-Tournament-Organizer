@@ -52,7 +52,7 @@ const OWED: Record<string, number> = {
   "src/app/actions/tournament.ts": 1, // held by #1507, #1506, #1501, #1500, #1485, #1483, #1478, #1436, #1398, #1397, #1370, #1340, #1336
   "src/app/play/page.tsx": 2, // held by #1429, #1422
   "src/components/HoleByHoleCard.tsx": 1, // held by #1499, #1492, #1489
-  "src/components/PlayClient.tsx": 2, // held by #1506
+  "src/components/PlayCardStep.tsx": 2, // moved out of PlayClient.tsx whole (S5, 11 Dec), no default added
   "src/components/PlayerCard.tsx": 3, // held by #1506, #1485
   "src/components/TeeSheetPrint.tsx": 1, // held by #1495
   "src/lib/domain/skins.ts": 1, // held by #1504
@@ -72,7 +72,7 @@ const OWED_CEILING_6DEC: Readonly<Record<string, number>> = {
   "src/app/actions/tournament.ts": 1,
   "src/app/play/page.tsx": 2,
   "src/components/HoleByHoleCard.tsx": 1,
-  "src/components/PlayClient.tsx": 2,
+  "src/components/PlayCardStep.tsx": 2, // the same two, moved out of PlayClient.tsx (S5, 11 Dec)
   "src/components/PlayerCard.tsx": 3,
   "src/components/TeeSheetPrint.tsx": 1,
   "src/lib/domain/report-graphics.ts": 1,

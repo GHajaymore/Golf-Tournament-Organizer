@@ -19,6 +19,7 @@ import { golfTermsForEvent } from "@/lib/services/organization";
 import { isMatch } from "@/lib/tournament-shape";
 import { formatDeadline } from "@/lib/deadline";
 import { eventLinks, eventPhase, eventSections, finalReportReady, type EventSection } from "@/lib/domain/event-page";
+import { boardWordOf } from "@/lib/domain/board-word";
 import { tournamentStepsFor } from "@/lib/services/tournament-facts";
 import { todayForEvent } from "@/lib/services/club-clock";
 
@@ -98,6 +99,7 @@ export default async function PublicEventPage({ params }: { params: Promise<{ to
   ]);
 
   const phase = eventPhase(steps.get(event.id)?.journey ?? "setup");
+  const boardWord = boardWordOf({ official: board.official, allIn: board.allIn, phase: board.phase });
   const reportReady = finalReportReady({
     status: event.status,
     casual: isMatch(event.shape),
@@ -150,14 +152,9 @@ export default async function PublicEventPage({ params }: { params: Promise<{ to
     if (s === "board") {
       return (
         <section key={s} aria-label="Leaderboard" style={card}>
-          <p style={kicker}>{phase === "during" ? "Live now" : "Leaderboard"}</p>
-          <p style={{ margin: 0, fontSize: 15, lineHeight: 1.55 }}>
-            {phase === "before"
-              ? "Scores appear here once play begins, and update on their own."
-              : phase === "during"
-                ? "Follow the scores as they come in. The board updates on its own."
-                : "The final standings."}
-          </p>
+          {/* The board's ONE word for this audience (`boardWordOf`): "Live now" only on a day of play with cards still out. */}
+          <p style={kicker}>{boardWord.kicker}</p>
+          <p style={{ margin: 0, fontSize: 15, lineHeight: 1.55 }}>{boardWord.sentence}</p>
           <p style={{ margin: 0 }}>
             <Link href={links.board} className={phase === "during" ? "btn btn-primary" : "btn btn-secondary"} style={button}>
               Open the leaderboard

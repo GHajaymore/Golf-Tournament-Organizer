@@ -1,6 +1,7 @@
 import { test, expect } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, gotoStages, openRound, openCustomize, saidBeside, pick, centre, NAMES } from "./rounds-fixture";
+import { live } from "./live";
 
 /**
  * A MATCH-PLAY TOURNAMENT'S OWN RULES, SET ON ROUNDS & FORMATS AS A SECRETARY
@@ -311,6 +312,7 @@ test("a final between two named players is kept, and the same player twice is re
     const against = select(again, "Against");
     // A person scrolls to the box before choosing in it; `selectOption` does not.
     await centre(against);
+    await live(against);
     await against.selectOption({ label: a });
     const refused = again.locator(".form-error", { hasText: "That pairing doesn't make sense — pick two different players or rounds." });
     await expect(refused, "a match of one player against themself was not refused in words").toBeVisible();

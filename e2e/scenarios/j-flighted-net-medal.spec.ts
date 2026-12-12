@@ -5,6 +5,7 @@ import { PrismaClient } from "@prisma/client";
 import { seed, eventFacts, rng, card, MARK, COURSE, COURSE_CITY, createTournament, becomesEnabled } from "./kit.mjs";
 import { expectLaunched } from "../end-early";
 import { openDisclosure } from "../console/index";
+import { live } from "../live";
 
 /**
  * SCENARIO — tournament J: the Eagle club's Flighted Net Medal, tees by
@@ -189,6 +190,7 @@ test("five J", async ({ page, context, baseURL }, testInfo) => {
       }
       const tees = page.getByLabel(/^Tees for /);
       note(`flight tee selects: ${await tees.count()}`);
+      await live(tees.last());
       await tees.last().selectOption({ label: "Red" });
       await page.waitForTimeout(2500);
       const exp = await expectedHandicaps(J_NAME);

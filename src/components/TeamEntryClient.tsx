@@ -495,7 +495,6 @@ export function TeamEntryClient({
               return mine ? keyFor(mine.team.teamId, mine.team.matchId, mine.card.playerId) : undefined;
             })()}
             voice={casual}
-            dense={casual}
             onSet={(key, hole, value) => setHole(key, hole, value)}
             {...(pickUp
               ? {

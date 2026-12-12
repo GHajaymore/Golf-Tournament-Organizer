@@ -35,6 +35,18 @@ export function latinDigits<T extends Intl.NumberFormatOptions | Intl.DateTimeFo
   return { ...options, numberingSystem: "latn" };
 }
 
+/**
+ * THE ONE SIGN, WHICHEVER ENGINE WROTE IT (2026-12-11). For a zh-CN club in won, Node writes the half-width
+ * "₩" and Safari the full-width "￦" (U+FFE6) — server and browser text differ (a hydration mismatch).
+ * Every text Intl gives back with a currency sign in this file goes through here, and the full-width won is
+ * written as the ordinary won (U+20A9). The won ONLY: the yen is left as the platform writes it, because
+ * Japan with yen is among the pairs e2e/formats-agree.spec.ts compares between server and browser (every
+ * tag against every currency) and it was equal on every engine; only China with won differed.
+ */
+export function ordinaryWonSign(text: string): string {
+  return text.replace(/￦/g, "₩");
+}
+
 /** The default, and what every existing row already means. */
 export const DEFAULT_CURRENCY = "USD";
 
@@ -154,12 +166,12 @@ export function money(
   try {
     const fmt = new Intl.NumberFormat(locale, latinDigits({ style: "currency", currency: code }));
     const digits = fmt.resolvedOptions().maximumFractionDigits ?? 2;
-    return fmt.format(value / 10 ** digits);
+    return ordinaryWonSign(fmt.format(value / 10 ** digits));
   } catch {
     // Either the code or the locale was unusable. Falling back on both rather
     // than only the code: a bad locale must not take a money screen down.
     const fmt = new Intl.NumberFormat("en-US", { style: "currency", currency: DEFAULT_CURRENCY });
-    return fmt.format(value / 100);
+    return ordinaryWonSign(fmt.format(value / 100));
   }
 }
 
@@ -183,9 +195,9 @@ export function wholeMoney(
   // currency's own two digits.
   const opts = { style: "currency", currency: code, minimumFractionDigits: 0, maximumFractionDigits: 0 } as const;
   try {
-    return new Intl.NumberFormat(locale, latinDigits(opts)).format(value);
+    return ordinaryWonSign(new Intl.NumberFormat(locale, latinDigits(opts)).format(value));
   } catch {
-    return new Intl.NumberFormat("en-US", { ...opts, currency: DEFAULT_CURRENCY }).format(value);
+    return ordinaryWonSign(new Intl.NumberFormat("en-US", { ...opts, currency: DEFAULT_CURRENCY }).format(value));
   }
 }
 
@@ -337,7 +349,7 @@ export function currencySymbol(currency: string = DEFAULT_CURRENCY): string {
       style: "currency",
       currency: code,
     }).formatToParts(0);
-    return parts.find((p) => p.type === "currency")?.value ?? code;
+    return ordinaryWonSign(parts.find((p) => p.type === "currency")?.value ?? code);
   } catch {
     return "$";
   }

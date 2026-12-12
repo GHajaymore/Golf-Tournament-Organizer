@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
+import { live } from "./live";
 import { prisma, makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture";
 import { openSettingsTab } from "./settings-tabs";
 
@@ -93,6 +94,7 @@ test("each new line and currency is picked on Club settings, saved, and read bac
       expect(offered.startsWith(`${line.label} `), `${line.tag}'s label is "${offered}"`).toBe(true);
       await expect(currency.locator(`option[value="${line.currency}"]`), `${line.currency} is not offered`).toHaveCount(1);
 
+      await live(dates);
       await dates.selectOption(line.tag);
       await expect.poll(async () => (await stored()).locale, { timeout: 20_000, message: `${line.tag} was picked and not saved` }).toBe(line.tag);
       await currency.selectOption(line.currency);

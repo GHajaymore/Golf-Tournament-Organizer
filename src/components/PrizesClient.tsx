@@ -21,7 +21,7 @@ import {
 } from "@/app/actions/tournament";
 import { SaveState, useSaveStatus } from "./SaveState";
 import { PRIZE_STRUCTURES } from "@/lib/domain/prize-structures";
-import { awardOrder, pickerFor, ONE_PRIZE_LABEL, ONE_PRIZE_HELP, COUNTS_LABEL } from "@/lib/domain/one-prize";
+import { awardOrder, pickerFor, TIED_PLACE_NOTE, ONE_PRIZE_LABEL, ONE_PRIZE_HELP, COUNTS_LABEL } from "@/lib/domain/one-prize";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { saidAfterPress } from "@/lib/after-the-press";
 import { useMoney } from "@/components/CurrencyProvider";
@@ -176,8 +176,8 @@ export function PrizesClient({
   // Gross first while the rule is on; the committee's own order otherwise.
   const prizes = awardOrder(shown, on);
   const holdings = shown.map((p) => ({ id: p.id, category: p.category, winnerId: p.winnerId, counts: p.counts }));
-  const optionText = (pl: { id: string; name: string; place?: number | null }) =>
-    `${pl.place ? `${pl.place}. ${pl.name}` : pl.name}${flightOf.has(pl.id) ? ` · ${flightOf.get(pl.id)}` : ""}`;
+  const optionText = (pl: { id: string; name: string; place?: number | null; placeText?: string | null }) =>
+    `${pl.place ? `${pl.placeText ?? pl.place}. ${pl.name}` : pl.name}${flightOf.has(pl.id) ? ` · ${flightOf.get(pl.id)}` : ""}`;
 
   /**
    * A line's "counts toward one prize per player" switch — null with the rule
@@ -301,7 +301,7 @@ export function PrizesClient({
         {picker.free.map((pl) => (
           <option key={pl.id} value={pl.id}>
             {optionText(pl)}
-            {pl.suggested ? " · next in line" : ""}
+            {pl.suggested ? " · next in line" : pl.undecided ? ` · ${TIED_PLACE_NOTE}` : ""}
           </option>
         ))}
         {picker.holding.length > 0 && (

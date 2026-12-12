@@ -8,6 +8,7 @@ import { openSettingsTab } from "./settings-tabs";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { makeClub, dropClub, makeEvent, signIn, signInWith, sessionOf } from "./rounds-fixture";
 import { openStaffAndAccess, openAccessSection, openClubTab } from "./console/clubSettings";
+import { live } from "./live";
 
 /**
  * WHO RUNS THE CLUB: SOMEBODY ADDED, MOVED DOWN, MOVED UP, AND REMOVED.
@@ -297,6 +298,7 @@ test.describe("@redesign", () => {
 
       // ── one club default: the currency, kept after a reload ───────────────
       const money = await openClubTab(page, "Money");
+      await live(money.getByLabel("Currency", { exact: true }));
       await money.getByLabel("Currency", { exact: true }).selectOption("EUR");
       await expect
         .poll(async () => (await prisma.organization.findUniqueOrThrow({ where: { id: club.orgId } })).currency, { timeout: 20_000, message: "the currency was not saved" })

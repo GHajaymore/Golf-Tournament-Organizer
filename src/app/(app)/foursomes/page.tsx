@@ -37,6 +37,10 @@ import { needSentence, phaseTitle } from "@/lib/domain/lifecycle-track";
 import { RoundHandicaps } from "@/components/RoundHandicaps";
 import { LockedOnce } from "@/components/setup/LockedOnce";
 import { TeeTimesScreen } from "@/components/teetimes/TeeTimesScreen";
+import { RoomHint, roomHintShows } from "@/components/RoomHint";
+import { HowThisWorks } from "@/components/HowThisWorks";
+import { TEE_TIMES_GUIDE } from "@/lib/guide/redesign/tee-times";
+import { tableInClubWords } from "@/lib/domain/golf-terms";
 import { CutWaitingCard } from "@/components/teetimes/CutWaitingCard";
 import { SheetDriftCard } from "@/components/teetimes/SheetDriftCard";
 import { PrintDoor } from "@/components/teetimes/PrintDoor";
@@ -688,8 +692,20 @@ export default async function FoursomesPage({
     const sectionLocks = [...(flightsLock ? [flightsLock] : []), ...(sheetLock ? [sheetLock] : []), ...(sidesLock ? [sidesLock] : []), ...(leagueLock ? [leagueLock] : []), ...roundsFacts.locks];
     const groupsOf = savedSheet?.groups ?? [];
     const who = membersAskEl || weekFieldEl || cutWaiting || handicapRows.length > 0;
+    // THE ROOM'S HINT AND ITS GUIDE SECTION (UX-2): both from the variant, in the club's golf words; none typed here.
+    // THIS round's own fact: the hint is gone once this round has a saved sheet (not the track's draw stop, which
+    // reads Done for a set-up event with entries closed and no sheet, and follows only the first round).
+    const sheetMade = groupsOf.length > 0;
+    const helpSection = TEE_TIMES_GUIDE.sections.find((s) => s.id === TEE_TIMES_GUIDE.sectionId);
     return (
       <TeeTimesScreen
+        hint={
+          roomHintShows(sheetMade) ? (
+            <RoomHint hint={TEE_TIMES_GUIDE.hint}>
+              {helpSection && <HowThisWorks section={tableInClubWords(helpSection, terms)} />}
+            </RoomHint>
+          ) : null
+        }
         kicker={phaseTitle("draw", told.status.family)}
         roundLabel={roundLabel(state.stages, stage.id)}
         roundChip={chips[stage.id] ?? { chip: "Upcoming", tone: "neutral" }}

@@ -34,13 +34,13 @@ export function EventContextBar({
   course: string;
   city: string;
   /**
-   * THE STATE MACHINE'S CHIP (PR 3): `tournamentStatus(facts)`'s step, its
-   * words and their tone — "Setting up · results in", "Live · Suspended",
-   * "Play over" — never the stored status read through `STATUS_META`, which
+   * THE STATUS CARD'S CHIP (PR 3; `cardTagOf`, 11 Dec 2026): `tournamentStatus(facts)`'s step, its
+   * words and their tone — "Setting up · results in", "Upcoming", "Live · Suspended",
+   * "Play over" ("Live" and its `dot` only on a day of play) — never the stored status read through `STATUS_META`, which
    * said "Setting up" over a tournament being played (D5) and "Live" over one
    * whose play was over (2d). `detail` is the line under "Play over".
    */
-  status: { step: Step; chip: string; tag: string; detail: string };
+  status: { step: Step; chip: string; tag: string; detail: string; dot: boolean };
   canSwitch: boolean;
 }) {
   const location = [course, city].filter(Boolean).join(", ");
@@ -76,7 +76,7 @@ export function EventContextBar({
       )}
       {chip && (
         <span className={`tag ${status.tag}`} style={{ fontSize: 13, flex: "none" }}>
-          {status.step === "live" && <Icon name="circle" weight="fill" style={{ fontSize: 13, marginRight: 4 }} />}
+          {status.dot && <Icon name="circle" weight="fill" style={{ fontSize: 13, marginRight: 4 }} />}
           {status.chip}
         </span>
       )}

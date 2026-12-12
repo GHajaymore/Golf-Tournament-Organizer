@@ -29,8 +29,8 @@ import { formatClock } from "@/lib/domain/locale";
  * re-read every two minutes. It never interrupts anybody — this is a panel a
  * committee member glances at, not an alarm.
  */
-const clock = (minute: number | null) =>
-  minute === null ? "" : formatClock(clubMinuteAsWallClock(minute), undefined, { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+export const clock = (minute: number | null, locale: string) =>
+  minute === null ? "" : formatClock(clubMinuteAsWallClock(minute), locale, { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
 
 /** True when the viewer's own wall clock reads something other than the club's, so the "Due in" column says whose time it is. */
 function deviceDiffersFromClub(zone: string, now: Date): boolean {
@@ -126,7 +126,7 @@ export function PaceOfPlay({ rounds }: { rounds: PaceRound[] }) {
                       <th scope="row" style={{ fontWeight: 600 }}>{r.name}</th>
                       <td style={{ fontVariantNumeric: "tabular-nums" }}>{r.time}</td>
                       <td style={{ fontVariantNumeric: "tabular-nums" }}>{r.thru || "–"}</td>
-                      <td style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{clock(r.dueMinute)}</td>
+                      <td style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{clock(r.dueMinute, round.locale)}</td>
                       <td
                         style={{
                           fontWeight: r.state === "out-of-position" ? 700 : undefined,

@@ -3,6 +3,7 @@ import { watchPageErrors } from "./page-errors";
 import { sideSizeRange } from "../src/lib/formats";
 import { effectiveCountBest } from "../src/lib/round-allowance";
 import { prisma, makeClub, dropClub, makeEvent, returnCard, signIn, gotoStages, openRound, centre, saidBeside, CARD_PARS, type Club } from "./rounds-fixture";
+import { live } from "./live";
 
 /**
  * A ROUND CHANGED ONCE THE TOURNAMENT IS UNDER WAY, judged by what the change
@@ -99,6 +100,7 @@ test("a launched medal: an unplayed round changes, a played one asks first or re
     const format2 = card.getByLabel("Format for Round 2");
     await centre(format2);
     await expect(format2, "an unplayed round's format is shut by launch").toBeEnabled();
+    await live(format2);
     await format2.selectOption("Stableford");
     await expect.poll(async () => (await stage(r2.id))?.format, { timeout: 20_000, message: "Round 2's format was not stored" }).toBe("Stableford");
 

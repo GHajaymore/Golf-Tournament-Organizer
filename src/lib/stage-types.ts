@@ -463,6 +463,14 @@ export function isPlayingRound(type: string): boolean {
 }
 
 /**
+ * IS A TEE SHEET THIS ROUND'S QUESTION? Asked only of a round the field turns up for together: never a round of drawn matches, a
+ * knockout, a team session, or a round a cut feeds. The machine's `teeSheetSaved` is null where this is false.
+ */
+export function asksTeeSheet(s: { type: string; cutEnabled: boolean }): boolean {
+  return isPlayingRound(s.type) && !generatesPairings(s.type) && !isKnockoutRound(s.type) && s.type !== "Team Session" && !s.cutEnabled;
+}
+
+/**
  * A round whose scores are INDIVIDUAL STROKE CARDS — the only kind a
  * stroke-play cut ("top N and ties", `services/stroke-cut.ts`) is made between.
  *

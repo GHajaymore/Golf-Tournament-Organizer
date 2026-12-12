@@ -209,15 +209,15 @@ describe("the play shell tells a code-redeemed player too", () => {
      * the no-match note and the card). Adding it four times is how three of
      * them end up right and one does not.
      */
-    const src = play();
-    const shell = src.slice(src.indexOf("function Shell("), src.indexOf("export function PlayClient"));
-    expect(shell).toMatch(/\{notice && \(/);
+    // The shell and each step of /play are files of their own since the code page stopped carrying the card (S5, 11 Dec).
+    expect(readSource("src/components/PlayShell.tsx")).toMatch(/function Shell\([\s\S]*\{notice && \(/);
+    const src = [play(), readSource("src/components/PlayCardStep.tsx"), readSource("src/components/PlayMatchStep.tsx")].join("\n");
     // And every surface passes it — and its one-line form (2026-10-07), the
     // words the host reads on the round's own screen.
     // Read per opening tag, so a prop added beside these (the board link,
     // 2026-10-18) does not read as one taken away.
     const shells = src.match(/<Shell\b[^>]*>/g) ?? [];
-    expect(shells.length).toBeGreaterThanOrEqual(4);
+    expect(shells.length).toBeGreaterThanOrEqual(10);
     for (const tag of shells) {
       expect(tag).toContain("notice={props.expiryNotice}");
       expect(tag).toContain("short={props.expiryShort}");

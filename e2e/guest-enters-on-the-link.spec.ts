@@ -3,6 +3,7 @@ import { prisma, makeClub, dropClub, makeEvent, signIn, dayIn, type Club } from 
 import { watchPageErrors } from "./page-errors";
 import { CODE_WORDS } from "../src/lib/domain/code-shape";
 import { GUEST_WORDS } from "../src/lib/domain/guest-entry";
+import { live } from "./live";
 
 /**
  * A GUEST ENTERS THEMSELVES ON THE ONE SIGN-UP LINK (J39/J40 PR 3B; Ajay, 7 Nov: no email, no app, always approved).
@@ -91,6 +92,7 @@ test.describe("a guest enters themselves on the sign-up link", () => {
     await open(deskPage, `/registration?bust=${Date.now()}`, deskPage.getByRole("checkbox", { name: /Let guests enter themselves/ }));
     const tick = deskPage.getByRole("checkbox", { name: /Let guests enter themselves/ });
     await tick.scrollIntoViewIfNeeded();
+    await live(tick);
     await tick.check();
     await expect(deskPage.getByTestId("guest-switch-hint")).toContainText("No email or phone is asked. You approve each one.");
     await expect.poll(async () => (await prisma.event.findUnique({ where: { id: eventId }, select: { guestEntryOpen: true } }))?.guestEntryOpen).toBe(true);
@@ -118,6 +120,9 @@ test.describe("a guest enters themselves on the sign-up link", () => {
     await guestPage.getByRole("button", { name: GUEST_WORDS.askToPlay, exact: true }).click();
     await expect(guestPage.getByTestId("guest-waiting")).toBeVisible({ timeout: 30_000 });
     await expect(guestPage.getByTestId("guest-waiting")).toContainText(eventName);
+    await expect(guestPage.getByTestId("guest-waiting-name"), "the card says whose entry it is").toContainText(`${GUEST_WORDS.askingAs} Robin Vale`);
+    await expect(guestPage.getByTestId("guest-waiting-name")).toContainText(GUEST_WORDS.notYou);
+    await expect(guestPage.getByRole("button", { name: "Forget me on this phone" }), "the button the card names is on the same screen").toBeVisible();
     await expect(guestPage.getByTestId("guest-waiting")).toContainText(GUEST_WORDS.waitingLead);
     await expect(guestPage.getByTestId("guest-waiting")).toContainText(GUEST_WORDS.atTheCourse);
     await expect(guestPage.getByTestId("last-checked")).toContainText("Last checked");
