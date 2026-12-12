@@ -31,6 +31,7 @@ import { signsCards } from "@/lib/tournament-shape";
 import { expiryNotice, expiryShort, hoursLeft } from "@/lib/domain/round-expiry";
 import { casualKeepRefusalFor } from "@/lib/services/close-terms";
 import { holesPlayed } from "@/lib/domain/handicap";
+import { cutFeederName, strokeCutField } from "@/lib/services/stroke-cut";
 import { lineupHidden } from "@/lib/domain/cup-lineup";
 
 /**
@@ -304,6 +305,25 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
           expiryShort={expiryLine}
           stage="no-match"
           sideRound={cardStage.format}
+          brand={brand}
+          playerName={session.playerName}
+          eventName={event.name}
+          roundLabel={session.roundLabel}
+        />
+      );
+    }
+
+    // A round a cut was made into: whoever it left out has no card to keep, and `savePlayCard` refuses one.
+    const cutField = cardStage ? await strokeCutField(event.id, cardStage.id) : null;
+    if (cardStage && cutField && !cutField.has(session.playerId)) {
+      return (
+        <PlayClient
+          boardHref={boardHref}
+          sessionCode={codeStage?.accessCode ?? ""}
+          expiryNotice={expiry}
+          expiryShort={expiryLine}
+          stage="no-match"
+          missedCutAfter={await cutFeederName(event.id, cardStage.id)}
           brand={brand}
           playerName={session.playerName}
           eventName={event.name}

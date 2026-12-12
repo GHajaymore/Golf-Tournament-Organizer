@@ -25,8 +25,10 @@ import { availabilityFor } from "@/lib/services/availability";
 import { parseTeeSheet, groupForPlayer, type TeeSheet } from "@/lib/domain/tee-sheet";
 import { currentRoundCut, qualifyingCutoffText, cutTieRuleOf, cutTieRuleWords } from "@/lib/domain/cut";
 import { cutRuleOf, cutRuleWords } from "@/lib/domain/cut-ready";
-import { strokeCutOutcomeOf } from "@/lib/services/stroke-cut";
+import { cutIfTheyStarted, strokeCutOutcomeOf } from "@/lib/services/stroke-cut";
+import { cutNowOf } from "@/lib/services/cut-now";
 import { CutReadyCard } from "@/components/CutReadyCard";
+import { CutOutOfStepCard } from "@/components/CutOutOfStepCard";
 import { RoundReadyCard } from "@/components/RoundReadyCard";
 import { missingFromRound, roundReadyToClose, roundReadyWord } from "@/lib/domain/round-ready";
 import { NeedsYouNow, WhatsNext } from "@/components/NeedsYouNow";
@@ -327,6 +329,8 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
     const rule = cutRuleOf(made.next);
     const tieRule = cutTieRuleOf(made.next.cutTies);
     const through = made.outcome.through.size;
+    // Who a percentage cut leaves out of its count, and what it would be if they had teed off (`cutIfTheyStarted`).
+    const notStarted = cutIfTheyStarted(made, state.cutReady.noCardIds);
     const waiting = made.outcome.undecided.reduce((n, t) => n + t.playerIds.length, 0);
     const name = (id: string) => made.names.get(id) ?? "A player";
     const asTie = (t: (typeof made.outcome.undecided)[number], chosen: string[]) => ({
@@ -341,6 +345,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
       rule: cutRuleWords(rule, tieRule === "ties"),
       tieRule: cutTieRuleWords(tieRule, "card"),
       through,
+      notStarted,
       missed: Math.max(0, made.state.strokeStandings.length - through - waiting),
       ties: [
         ...made.outcome.undecided.map((t) => asTie(t, [])),
@@ -348,6 +353,11 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
       ],
     };
   })();
+  // A score corrected since a cut was made (`cutNowOf`): asked only while a cut round is still being played.
+  const cutNow =
+    isStaff && !cutPreview && state.event.status !== "completed" && state.playRounds.some((r) => !r.closedAt && state.cutMade(r.id))
+      ? await cutNowOf(event.id)
+      : null;
 
   /**
    * THE ROUND ON THE BOARD, READY FOR THE COMMITTEE TO CLOSE (2026-10-08).
@@ -889,7 +899,10 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
               noCard={cutPreview.noCard}
               tieRule={cutPreview.tieRule}
               ties={cutPreview.ties}
+              notStarted={cutPreview.notStarted}
             />
+          ) : cutNow ? (
+            <CutOutOfStepCard cut={cutNow} />
           ) : readyToClose ? (
             <RoundReadyCard
               stageId={readyToClose.stageId}

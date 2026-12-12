@@ -139,10 +139,8 @@ export async function singleMatchFor(eventId: string, stageId: string): Promise<
      * those who made it, who are the ones holding a card for it — less anybody
      * out on that week. A player who missed the cut never holds the final.
      */
-    const played = [...playingStages(state.stages)].sort((a, b) => a.position - b.position);
     const fieldOf = (s: (typeof feeding)[number], own: ReadonlyArray<{ playerId: string }>): string[] => {
-      const i = played.findIndex((r) => r.id === s.id);
-      const cutInto = cutHasBeenMade(s, i > 0 ? played[i - 1] : undefined);
+      const cutInto = cutHasBeenMade(state.stages, s.id);
       const holders = new Set(own.map((c) => c.playerId));
       const out = state.outOn(s.id);
       return [...field].filter((id) => (!cutInto || holders.has(id)) && !out.has(id));

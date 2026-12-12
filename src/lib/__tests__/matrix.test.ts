@@ -66,7 +66,7 @@ import {
 import { aggregateStats, rankPlayers, computeStandings } from "@/lib/domain/standings";
 import { onBoard } from "@/lib/domain/board-hold";
 import { resolveSingleMatch, standingHeldBy, type FeedingRound, type SingleMatchRule } from "@/lib/domain/single-match";
-import { cutFeederOf, cutAfterRound } from "@/lib/domain/cut-ready";
+import { cutFeederOf, cutAfterRound, cutHasBeenMade } from "@/lib/domain/cut-ready";
 import { countbackCardsFor, cardForStage } from "@/lib/services/course-resolution";
 import { entryModesFor, type MatchEntryMode } from "@/lib/domain/match-entry";
 import { matchCardFinished, matchStrokeCards, type MatchForCards } from "@/lib/domain/match-cards";
@@ -643,6 +643,39 @@ describe("the round a cut is taken out of, for every shape of tournament", () =>
       }));
       const printedOn = withCut.filter((r) => cutAfterRound(withCut, r.id) !== null).map((r) => r.id);
       expect(printedOn, `${name}: the sheets that print the cut`).toEqual(from === null ? [] : [`r${from + 1}`]);
+    });
+  }
+
+  /**
+   * AND ONCE IT IS MADE, WHOSE ROUND IS IT (12 Dec 2026). The Terms say who qualifies and how many (Committee Procedures,
+   * 5A), so a medal cut into is played by its qualifiers and nobody else (Rule 3.3), whichever kind of round they
+   * qualified in. By hand: [the shape, made with the round before it CLOSED, and with every round before it open].
+   * A cut on cards is open again while that medal is open; nobody closes a round robin to make its cut. A round that draws
+   * matches, or is played by sides, keeps its field in those, so the question is answered no.
+   */
+  const FOUR_BALL = { type: "Stroke Play Round", format: "Four-Ball" };
+  const fields: [string, Shape[], boolean, boolean][] = [
+    ["round robin → medal", [RR, MEDAL], true, true],
+    ["round robin → scramble → medal", [RR, SCRAMBLE, MEDAL], true, true],
+    ["round robin → round robin → medal", [RR, RR, MEDAL], true, true],
+    ["round robin → medal → medal (the cards)", [RR, MEDAL, MEDAL], true, false],
+    ["medal → medal", [MEDAL, MEDAL], true, false],
+    ["round robin at stroke play → medal (the cards)", [RR_MEDAL, MEDAL], true, false],
+    ["round robin → round robin: its field is its matches", [RR, RR], false, false],
+    ["round robin → four-ball medal: its field is its sides", [RR, FOUR_BALL], false, false],
+    ["scramble → medal: nothing makes that cut", [SCRAMBLE, MEDAL], false, false],
+  ];
+  for (const [name, shapes, whenClosed, whenOpen] of fields) {
+    it(`once made, the qualifiers are the field: ${name}`, () => {
+      const at = new Date("2026-03-01T10:00:00Z");
+      const last = shapes.length - 1;
+      const made = (closedAt: Date | null, recorded: Date | null) =>
+        cutHasBeenMade(
+          shapes.map((s, i) => ({ id: `r${i + 1}`, position: i, ...s, cutEnabled: i === last, cutMadeAt: i === last ? recorded : null, closedAt: i === last ? null : closedAt })),
+          `r${last + 1}`,
+        );
+      expect([made(at, at), made(null, at)]).toEqual([whenClosed, whenOpen]);
+      expect([made(at, null), made(null, null)], "and never before it is made").toEqual([false, false]);
     });
   }
 });

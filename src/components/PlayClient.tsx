@@ -920,6 +920,14 @@ function NoCard(props: PlayProps) {
               round up keeps it for everyone. There&rsquo;s nothing to enter here — the scores are on their phone.
             </p>
           </>
+        ) : props.missedCutAfter ? (
+          <>
+            <span className="card-title">Missed the cut</span>
+            <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
+              {props.playerName}, you didn&rsquo;t make the cut after {props.missedCutAfter}, so there&rsquo;s no {props.roundLabel} card for
+              you. If that&rsquo;s wrong, speak to your organizer.
+            </p>
+          </>
         ) : (
           <>
             <span className="card-title">No match for you in {props.roundLabel}</span>

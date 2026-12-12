@@ -33,7 +33,7 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { cookies } from "next/headers";
 import { AFTER_DELETE, DELETED_COOKIE, DELETED_LINE_LIFETIME, deletedLine } from "@/lib/domain/deleted-words";
 import { regenerateGroupsAndSchedule, generateCutRound, repairPlayerPairings, scoredMatchCount, roundRobinCutAfter } from "@/lib/services/regroup";
-import { applyStrokeCut, applyCutLeftOwing, applyCutOwedInto, recordStrokeCut, strokeCutField, strokeCutRefusal, strokeCutOutcomeOf, type StrokeCutMade } from "@/lib/services/stroke-cut";
+import { applyStrokeCut, applyCutLeftOwing, applyCutOwedInto, MISSED_THE_CUT_REFUSAL, recordStrokeCut, strokeCutField, strokeCutRefusal, strokeCutOutcomeOf, type StrokeCutMade } from "@/lib/services/stroke-cut";
 import { STAND_IN_MARK, tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
 import { isStandingsOverChoice, standingsOverFor, standingsOverForGap } from "@/lib/domain/standings-over";
 import { keepsASeason, leagueOf, standingsOverRefusal } from "@/lib/domain/league-of";
@@ -245,6 +245,7 @@ import { ensureRoundCodes, codesOnForAnEntryWithoutEmail } from "@/lib/services/
 import { isSupportedLocale, formatDayRange, resolveLocale } from "@/lib/domain/locale";
 import { isCurrencyCode } from "@/lib/domain/money-format";
 import { resultsTheRepairDiscards } from "@/lib/services/regroup";
+import { forgetTableCutsFrom } from "@/lib/services/cut-record";
 import { cardOnOtherTeesWords, PLACEMENT_WOULD_DISCARD, placementChangesTee, type FieldChange } from "@/lib/domain/field-change";
 import { teeForPlay } from "@/lib/services/handicaps";
 import { ladiesTeeFor, ladiesTeeOn } from "@/lib/domain/handicap";
@@ -512,7 +513,7 @@ async function assertMayKeepCard(
    */
   const field = await strokeCutField(eventId, stageId);
   if (field && !field.has(playerId)) {
-    throw new Error("Only the players who made the cut have a card for this round.");
+    throw new Error(MISSED_THE_CUT_REFUSAL);
   }
   await assertRoundOpen(eventId, stageId);
   // A round the organizer keeps from paper cards takes nothing from a player.
@@ -8438,6 +8439,8 @@ export async function clearRoundScores(
           tally.kept = await tx.leaguePlayoffHole.count({ where: { eventId, stageId, overrode: true } });
           // And every side starts the round again (A062): nobody has played it. Last, inside the transaction.
           await sideStartsAgain(tx, { eventId, stageId });
+          // A cut taken on this round robin's table was taken on results that are gone: the medal after it waits for its cards again.
+          await forgetTableCutsFrom(tx, eventId, [stageId]);
         } else if (cards.count + sideCards.count > 0) {
           // Only for the whole round do the freeze and the starts go: clearing chosen
           // players leaves the rest standing, and the round they were scored against

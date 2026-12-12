@@ -68,7 +68,7 @@ import { slotLocksFor } from "@/lib/services/tee-sheet-locks";
 import { moveModeOf } from "@/lib/domain/tee-sheet-moves";
 import { teeSheetDoorsFor } from "@/lib/services/tee-sheet-change";
 import { strokeCutField, strokeCutOutcomeOf, cutTieRefusal } from "@/lib/services/stroke-cut";
-import { cutFeederOf } from "@/lib/domain/cut-ready";
+import { cutFeederOf, tableCutGivesCards } from "@/lib/domain/cut-ready";
 import { shortDate } from "@/lib/domain/round-dates";
 import { roundCard } from "@/lib/services/course-resolution";
 import { formattingForEvent, golfTermsForEvent } from "@/lib/services/organization";
@@ -219,8 +219,15 @@ export default async function FoursomesPage({
    * round cannot be made, so the sheet below is still the whole field — and a
    * secretary drawing it should know why, and that nobody has been picked.
    */
+  const cutByTable = !!stage && tableCutGivesCards(state.playRounds, stage.id);
   const cutWaiting = await (async () => {
     if (!stage || cutField || !stage.cutEnabled) return "";
+    // A cut on a round robin's table is made by giving out this round's cards: nothing is waiting on a card or a tie.
+    if (cutByTable) {
+      const name = roundLabel(state.stages, stage.id);
+      const from = roundLabel(state.stages, cutFeederOf(state.playRounds, stage.id)?.feeder.id ?? "") || "the round robin";
+      return `It is taken on ${from}'s table, and giving out ${name}'s cards makes it. Until then this sheet is drawn from the whole field.`;
+    }
     // The round a stroke cut into this one is taken out of (`cutFeederOf`, the
     // one answer to "which round decides a cut").
     const line = cutFeederOf(state.playRounds, stage.id);
@@ -732,12 +739,12 @@ export default async function FoursomesPage({
         sections={{
           whoIn: who
             ? {
-                state: cutWaiting ? "The cut is waiting on a tie" : `${field.length} in the field`,
+                state: cutWaiting ? (cutByTable ? "The cut is not made yet" : "The cut is waiting on a tie") : `${field.length} in the field`,
                 node: (
                   <>
                     {membersAskEl}
                     {weekFieldEl}
-                    <CutWaitingCard text={cutWaiting} />
+                    <CutWaitingCard text={cutWaiting} onTie={!cutByTable} />
                     {handicapRows.length > 0 && (
                       <RoundHandicaps stageId={stage.id} rows={handicapRows} roundName={roundLabel(rounds, stage.id) || "this round"} />
                     )}
@@ -805,7 +812,7 @@ export default async function FoursomesPage({
 
       {membersAskEl}
       {weekFieldEl}
-      <CutWaitingCard text={cutWaiting} />
+      <CutWaitingCard text={cutWaiting} onTie={!cutByTable} />
       {driftEl}
       {placeEl}
       {pairingEl}
