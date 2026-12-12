@@ -1188,7 +1188,7 @@
 {"k":"guide:trouble:list:the event cannot be finished. on home, open","t":"the event cannot be finished. on home, open more actions on the status card and press end this event early…. r","w":27},
 {"k":"guide:wrongscore:table:results final reopen tournament on home, correct the","t":"results final | reopen tournament on home, correct the card, then make the results final again. | {organizer}","w":16},
 {"k":"guide:wrongscore:steps:on home, press reopen tournament and confirm. score","t":"on home, press reopen tournament and confirm. score entry is read-only while the tournament is complete, so no","w":23},
-{"k":"guide:wrongscore:list:prizes already awarded. check prizes & side games","t":"prizes already awarded. check prizes & side games and side games after the correction. a prize is awarded by y","w":76},
+{"k":"guide:wrongscore:list:prizes already awarded. check prizes & side games","t":"prizes already awarded. check prizes & side games and side games after the correction. a prize is awarded by y","w":82},
 {"k":"redesign:events:startevent:where:the first screen after sign-up, or events →","t":"the first screen after sign-up, or events → start an event","w":11},
 {"k":"redesign:home:setupbystop:p:event details. the name, the kind of event,","t":"event details. the name, the kind of event, the first and last day and the course, kept with one save. do it f","w":52},
 {"k":"redesign:home:setupbystop:p:prizes & side games. the entry fee, the","t":"prizes & side games. the entry fee, the prize table, the side games and who handles the money. optional: leave","w":55},
@@ -1241,5 +1241,6 @@
 {"k":"guide:special:steps:nobody is champion, or holds a place, until","t":"nobody is champion, or holds a place, until the final has a result. if you complete the tournament before that","w":50},
 {"k":"guide:special:steps:in a main + plate knockout each place","t":"in a main + plate knockout each place in the plate belongs to one first-round tie and reads loser of its two p","w":47},
 {"k":"help:knockout:lost in the first round? your","t":"lost in the first round? your plate tie shows here.","w":10},
-{"k":"guide:wrongscore:steps:confirm the champion and the prize winners again.","t":"confirm the champion and the prize winners again. reopening took them back, and each says who it was.","w":18}
+{"k":"guide:wrongscore:steps:confirm the champion and the prize winners again.","t":"confirm the champion and the prize winners again. reopening took them back, and each says who it was.","w":18},
+{"k":"help:sent:did they clear a hole? it","t":"did they clear a hole? it stays clear. your old score does not go back by itself.","w":17}
 ]

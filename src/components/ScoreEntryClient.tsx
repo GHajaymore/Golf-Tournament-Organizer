@@ -490,7 +490,7 @@ export function ScoreEntryClient({
         const settled = !!m.forfeitedBy || m.status === "confirmed" || m.status === "auto-confirmed";
         const finished = "The result is final, so the club’s card is shown.";
         if (part === "holes") {
-          const fate = recoveredMatchCard(copy.kept.cells as string[], m.holes, m.holes.length);
+          const fate = recoveredMatchCard(copy.kept.cells as string[], m.holes, m.holes.length, copy.kept.read as string[]);
           if (fate === "drop") continue;
           if (settled || fate === "conflict") {
             const won = copy.kept.cells.map((c) => (c === "A" ? m.aName : c === "B" ? m.bName : c === "H" ? "halved" : null));

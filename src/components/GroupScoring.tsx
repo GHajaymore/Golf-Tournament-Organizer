@@ -322,7 +322,7 @@ function PartnerQueue({
     },
   });
 
-  const { push, recovered, clearRecovered } = queue;
+  const { push, recovered, recoveredOver, clearRecovered } = queue;
   useEffect(() => {
     // Only a card that has CHANGED on this phone is worth sending — which
     // skips the card as loaded (a partner's blank one included), and the
@@ -336,7 +336,7 @@ function PartnerQueue({
     if (!recovered) return;
     const club = strokes ?? [];
     const signed = isPartnerCardSigned(partner.status);
-    const { card, differs } = keptHolesOver(Array.isArray(recovered) ? recovered : [], club, club.length);
+    const { card, differs } = keptHolesOver(Array.isArray(recovered) ? recovered : [], club, club.length, recoveredOver ?? []);
     // A signed card takes nothing from here, so a hole it lacks is said as well as one it has another score for.
     const notPut = signed ? card.flatMap((v, i) => (v !== null && !sameAnswer(v, club[i]) ? [i] : [])).concat(differs) : differs;
     const said = [...new Set(notPut)].sort((a, b) => a - b).map((i) => `${holeNumber(i, firstHole)} (${holeWords(recovered[i])})`);
@@ -348,7 +348,7 @@ function PartnerQueue({
       push(now);
     }
     onKept(partner.id, partner.name, now, said);
-  }, [recovered, clearRecovered, push, strokes, onKept, firstHole, partner.id, partner.name, partner.status]);
+  }, [recovered, recoveredOver, clearRecovered, push, strokes, onKept, firstHole, partner.id, partner.name, partner.status]);
 
   // Joined, so the effect below fires when a hole's state changes and not on every render.
   const holesKey = queue.holes.join(",");

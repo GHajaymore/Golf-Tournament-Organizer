@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PlayerCard } from "@/components/PlayerCard";
-import { foundOnThePhone, pendingKey, stillAsked } from "@/lib/domain/pending-card";
+import { clubHeldKey, foundOnThePhone, pendingKey, stillAsked } from "@/lib/domain/pending-card";
 import { act, pressable } from "./pressable";
 
 /**
@@ -121,11 +121,57 @@ describe("a hole the club holds another score for", () => {
   });
 });
 
+describe("a hole the Committee cleared (N-CLEARBACK)", () => {
+  // Ann's 4 on the 1st reached the club. She scored the 2nd with no signal; the Committee then took her 1st out.
+  const cleared = async () => {
+    phone.kept.set(clubHeldKey("s1", "ann"), '["H4",null,null,null]');
+    await open([null, null, null, null], '["H4","H6",null,null]');
+    await wait(20_000);
+  };
+
+  it("does not go back by itself: she is asked, in the words of a card somebody changed", async () => {
+    await cleared();
+    expect(club.saves).toEqual([]);
+    expect(phone.box.textContent).toContain("This card changed while you were out of signal");
+    phone.press(phone.button("Use theirs"));
+    await wait(2_000);
+    expect(club.card, "the 1st stays cleared and the 2nd goes").toEqual([null, 6, null, null]);
+    expect([...phone.kept.keys()], "nothing is left on the phone").toEqual([]);
+  });
+
+  it("the page loaded again before she answers: still asked, and a press meanwhile is kept", async () => {
+    await cleared();
+    score(3, 7);
+    await wait(20_000);
+    expect(club.saves).toEqual([]);
+    expect(JSON.parse(phone.kept.get(clubHeldKey("s1", "ann"))!)[0], "what the club held is still known").toBe("H4");
+    phone.press(phone.button("Keep mine"));
+    await wait(2_000);
+    expect(club.card).toEqual([4, 6, 7, null]);
+  });
+
+  it("CONTROL: a hole the club never had still goes by itself", async () => {
+    phone.kept.set(clubHeldKey("s1", "ann"), '["H4",null,null,null]');
+    await open([4, null, null, null], '["H4","H6",null,null]');
+    await wait(2_000);
+    expect(club.card).toEqual([4, 6, null, null]);
+  });
+
+  it("the phone keeps what the club held beside every unsent card", async () => {
+    await open([4, null, null, null], '["H4","H6",null,null]');
+    await wait(2_000);
+    score(3, 5);
+    expect(JSON.parse(phone.kept.get(clubHeldKey("s1", "ann"))!).slice(0, 3).map((h: unknown) => h !== null)).toEqual([true, true, false]);
+    await wait(2_000);
+    expect(phone.kept.size).toBe(0);
+  });
+});
+
 describe("a card already signed (Rule 3.3b), by the rule itself", () => {
   const kept = ["H4", "H5", null] as const;
   it("takes in nothing unasked, a hole the club has blank included", () => {
-    expect(foundOnThePhone({ kept, club: [4, null, 3], holes: 3, signed: true })).toEqual({ card: ["H4", "H5", 3], asked: [1] });
-    expect(foundOnThePhone({ kept, club: [4, null, 3], holes: 3, signed: false })).toEqual({ card: ["H4", "H5", 3], asked: [] });
+    expect(foundOnThePhone({ kept, club: [4, null, 3], had: [], holes: 3, signed: true })).toEqual({ card: ["H4", "H5", 3], asked: [1] });
+    expect(foundOnThePhone({ kept, club: [4, null, 3], had: [], holes: 3, signed: false })).toEqual({ card: ["H4", "H5", 3], asked: [] });
   });
   it("on the screen: asked, and the signed card is not touched until it is answered", async () => {
     await open([4, null, null, null], '["H4","H5",null,null]', "certified");
