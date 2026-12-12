@@ -2470,6 +2470,20 @@ model Match {
   forfeitedBy String @default("")
 
   /**
+   * A FINAL RESULT, NOT A CARD (QS2/QS3, the Golf Pro's ruling of 8 Dec 2026).
+   * Empty means `holes` is a card somebody tapped (or nothing yet). Otherwise a
+   * JSON object written by the Final result form: the card `marginToHoles`
+   * built from the winner and the margin, and the winner of each nine when the
+   * caller gave them. A result is a winner and a margin; it holds no hole, so a
+   * hole reader (a Nassau's nines, fewest holes lost, the toughest-N steps, a
+   * countback) must not read one out of it. The mark holds only while `holes`
+   * is still the card it names: entering the card hole by hole replaces
+   * `holes` and so clears it. Read through `readResultOnly`
+   * (domain/result-only.ts), never parsed by hand.
+   */
+  resultOnly  String @default("")
+
+  /**
    * The venue this particular match was played at.
    * Null means inherit — from the round, then the event — which is the normal
    * case for a tournament that booked its courses in advance. It is set where

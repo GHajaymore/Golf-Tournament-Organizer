@@ -6,7 +6,7 @@ import { Icon } from "./Icon";
 import { useAction } from "./useAction";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { answerOf, figuresOf, type KeptHole } from "@/lib/domain/phone-card";
-import { matchStandingText, resolveMatch } from "@/lib/domain/match";
+import { matchStandingText, resolveMatch, storedMatchStart } from "@/lib/domain/match";
 import { matchSideLabels, sideMarks } from "@/lib/domain/match-sides";
 import {
   FOLLOWING_DETAIL,
@@ -321,7 +321,7 @@ export function MatchFollow({ match, holes, firstHole = 1 }: { match: KeptMatch;
   const cells: HoleResult[] = Array.from({ length: holes }, (_, i) => match.holes?.[i] ?? null);
   const [aLabel, bLabel] = matchSideLabels(match);
   const [aMark, bMark] = sideMarks(aLabel, bLabel);
-  const standing = matchStandingText(resolveMatch(cells), aLabel, bLabel);
+  const standing = matchStandingText(resolveMatch(cells, storedMatchStart(cells, match.startHole ?? 1)), aLabel, bLabel);
   return (
     <section aria-label="The match" className="card elev-sm" style={{ gap: 8 }}>
       <span className="card-title">

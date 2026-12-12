@@ -213,6 +213,18 @@ handicap readers became one (counted off the diff, not the inventory). The four
   `a-withdrawn-partner-is-not-in-the-stored-match.test.ts` works it in whole
   numbers and sweeps for any other call of `sidePlayingHandicap` (with a
   control); its `.audit` twin files the match on real rows.
+  **2026-12-08: and off the tees the MATCH was played from.** `teamsForStage`
+  takes the match as a REQUIRED last argument (null where no one match is
+  priced, and in the printed kit, the one known exception: it deals on the
+  round's card and tees and is owed the match's) and hands it to `roundCourseHandicaps`, the chain the stored result
+  walks; a reader of several matches asks `teamsByMatch`, keyed by the match.
+  The tap card and Score entry priced a match that named its own set off the
+  round's: 13 strokes on the card, 11 in the result
+  (`a-match-on-its-own-tees.audit.test.ts`; the `matrix.test.ts` cell "a side
+  match on its own tees"). The league table reads the cards again for its points
+  and asks `leagueFixtureVenue` (`services/league.ts`, 12 Dec 2026): the fixture's
+  own tees, or the week's for a season completed before that day, whose table stands
+  (`a-league-fixture-on-its-own-tees.audit.test.ts`).
 - **A side's name** (2026-11-06): `sideNamesOf(eventId, teamIds)` in
   `services/side-names.ts` — a team match (four-ball, foursomes, a cup's) leaves
   `playerAId`/`playerBId` empty, and its sides are named by the team's own name
@@ -522,3 +534,5 @@ All four deleted: `courseHandicapForPlayer` (2026-10-13), and `rankByCountback`,
 | how a typed help question is matched to a topic (filler words ignored, ranked by the words held, never empty when a strong word matches) | one function, before either search calls it (the wiring is a later row: `searchHelp` in `player-help.ts` and `searchGuide` in `guide-search.ts` will both call it; today each keeps its own) | `matchHelp` in `help-match.ts` (row 11, 9 Dec 2026); `help-match.test.ts` (real player questions, a nonsense control) |
 | which event a press is for: the one its screen shows, refused when another is open in the browser (two tabs, an event deleted elsewhere; 12 Dec 2026) | one function, before any organizer action that writes reads its session | `sessionOnScreen` / `sessionOrRefusal` in `services/shown-event.ts`. The shells write the event they drew (`data-shown-event`), `instrumentation-client.ts` sends it on every server action (`x-shown-event`; `none` from a page with no event on it, which is refused), and no caller passes it. A request that does not say is a tab opened before the rule and is let through (`screenShows`): the header is a comparison, never the authority. A screen with a catch of its own says the refusal through `pressFailure`. `every-press-says-its-event.test.ts` reads every action and fails for one that neither asks nor says why it cannot land on another event |
 | the event's first and last day: what each box does to the other, what is refused, the sentence every screen reads, and which rounds move with the event (12 Dec 2026) | one module, before a screen draws the boxes or a Save keeps them | `domain/event-days.ts`, held by `useEventDays` (Event, Event details) and kept by `eventDaysToSave` in `services/event-days.ts` (`saveEvent`, `setTournamentDates`); `Event.dates` is written from the stored days on the server, never taken from a browser; `event-days.test.ts` |
+| which holes of a card are its toughest, and whether it can say (a stroke index missing, used twice or outside 1 to 18 cannot) | one function, before a level match or a level table reads them | `toughestHoles` and `toughestHolesUnknown` in `domain/match-tiebreak.ts` over `onceEach` (`domain/tee-index.ts`); read by `breakMatchTie` and `holesDiffOn` (`standings.ts`), warned of by `toughestHolesUnknownIn`; `matrix-toughest-holes-on-the-card-played.test.ts` (12 Dec 2026) |
+| the order of nine holes, 1 to 9 | ranked once, from the club's own figures, before a stroke is dealt | `rankNine` in `domain/hole-number.ts` (`rankStrokeIndex` in `stroke.ts` is the same function); a card that IS a nine goes through `storedNineStrokeIndex` in `applyNine`, which ranks an order and repairs nothing; `matrix-stored-nine.test.ts` (12 Dec 2026) |

@@ -7,7 +7,9 @@
 // resolves each slice independently.
 
 import { resolveMatch, type MatchResolution } from "./match";
+import { playOrderStart } from "./next-hole";
 import type { HoleResult } from "./types";
+import type { NineResult, ResultOnly } from "./result-only";
 
 export interface NassauSegment {
   key: "front" | "back" | "overall";
@@ -16,6 +18,15 @@ export interface NassauSegment {
   result: MatchResolution | null;
   /** Holes belonging to this segment that have a result. */
   played: number;
+  /**
+   * Where this segment's answer comes from (QS2, 8 Dec 2026):
+   *   card     the holes as tapped
+   *   given    a match phoned in as a Final result, and its caller said who won this nine
+   *   waiting  phoned in, and nobody has said: held, never paid, shown as waiting
+   *   level    phoned in HALVED with no nines given: the two nines were both halved
+   *            or one each, and net to nothing either way. Settled, nobody to name
+   */
+  source: "card" | "given" | "waiting" | "level";
 }
 
 export interface NassauOutcome {
@@ -32,25 +43,52 @@ export interface NassauOutcome {
  * A nine-hole round yields a single segment. Slicing nine holes into "front"
  * and "overall" would report the same match twice under two names, and there
  * is no back nine to report — a Nassau needs eighteen holes to be three bets.
+ *
+ * `startHole` (optional, 1 by default) is the position the match went off. The
+ * nines keep their numbers: the front nine is holes 1-9 wherever the group
+ * started. What the start changes is the ORDER the holes of each were played
+ * in, and so how many are left (Rule 3.2a(3)). Off the 14th in a shotgun the
+ * back nine is 14-18 and then 10-13, and the front nine, played whole in
+ * between, runs 1-9.
+ *
+ * `resultOnly` says the match came in as a Final result (`readResultOnly`): its
+ * holes are a margin written out as a card, so the nines are the ones its caller
+ * GAVE, or they wait. Never read off the invented card: "2 UP" is sixteen halves
+ * and two wins on 17 and 18, which paid a back nine and halved a front nobody
+ * reported. The overall is the result itself, written out from the 1st, so it is
+ * read from the 1st wherever the group went off.
  */
-export function playNassau(holes: HoleResult[]): NassauOutcome {
-  const segment = (key: NassauSegment["key"], label: string, slice: HoleResult[]): NassauSegment => {
+export function playNassau(holes: HoleResult[], startHole = 1, resultOnly: ResultOnly | null = null): NassauOutcome {
+  const start = resultOnly ? 1 : playOrderStart(startHole, holes.length);
+  const segment = (key: NassauSegment["key"], label: string, slice: HoleResult[], from = 1): NassauSegment => {
     const played = slice.filter((h) => h !== null).length;
-    return { key, label, result: played > 0 ? resolveMatch(slice) : null, played };
+    // Where in this slice play began: its own first hole, unless the group went off from inside it.
+    return { key, label, result: played > 0 ? resolveMatch(slice, playOrderStart(start - from + 1, slice.length)) : null, played, source: "card" };
+  };
+
+  const overall = segment("overall", "Overall 18", holes);
+  const phoned = resultOnly && overall.result?.complete ? overall.result.winner : null;
+  const nine = (key: "front" | "back", label: string, from: number): NassauSegment => {
+    if (!resultOnly || phoned === null) return segment(key, label, holes.slice(from - 1, from + 8), from);
+    // A halved match with no nines given: both halved or one each, and either
+    // way the two nines net to nothing. Settled, with nobody to name.
+    if (phoned === "H" && resultOnly.front === null && resultOnly.back === null) {
+      return { key, label, result: null, played: 0, source: "level" };
+    }
+    const given = resultOnly[key];
+    if (given === null) return { key, label, result: null, played: 0, source: "waiting" };
+    return { key, label, result: givenNine(given), played: 0, source: "given" };
   };
 
   const segments: NassauSegment[] =
     holes.length > 9
-      ? [
-          segment("front", "Front nine", holes.slice(0, 9)),
-          segment("back", "Back nine", holes.slice(9, 18)),
-          segment("overall", "Overall 18", holes),
-        ]
+      ? [nine("front", "Front nine", 1), nine("back", "Back nine", 10), overall]
       : [segment("overall", "Overall", holes)];
 
   let balance = 0;
   let decided = 0;
   for (const s of segments) {
+    if (s.source === "level") decided += 1;
     if (!s.result) continue;
     if (s.result.complete) decided += 1;
     // Counts a lead, not only a finished segment, so the running state of the
@@ -74,8 +112,24 @@ export function playNassau(holes: HoleResult[]): NassauOutcome {
  *
  * An untouched card is not decided, the same guard `matchIsOver` keeps.
  */
-export function nassauIsDecided(holes: HoleResult[]): boolean {
+export function nassauIsDecided(holes: HoleResult[], startHole = 1, resultOnly: ResultOnly | null = null): boolean {
   if (!holes.some((h) => h !== null)) return false;
-  const n = playNassau(holes);
+  const n = playNassau(holes, startHole, resultOnly);
   return n.decided === n.segments.length;
+}
+
+/**
+ * A nine its caller gave, as a decided segment. No holes: `played` is nought
+ * and nothing is counted, only who won it. A nine pays the same at 1 up or
+ * 5&4, so the margin is never asked.
+ */
+function givenNine(winner: NineResult): MatchResolution {
+  const lead = winner === "A" ? 1 : winner === "B" ? -1 : 0;
+  return { played: 0, remaining: 0, lead, holesWonA: 0, holesWonB: 0, complete: true, winner, resultText: winner === "H" ? "AS" : "" };
+}
+
+/** The nines a Final result is still waiting on, for the words and the "Add the nines" job. */
+export function ninesWaiting(outcome: NassauOutcome): { front: boolean; back: boolean } {
+  const waits = (key: "front" | "back") => outcome.segments.some((s) => s.key === key && s.source === "waiting");
+  return { front: waits("front"), back: waits("back") };
 }

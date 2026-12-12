@@ -4,6 +4,7 @@ import type { RoundMoneyView } from "@/lib/services/expenses";
 import { useMoney } from "@/components/CurrencyProvider";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
+import { ninesWaitingMoneyLine } from "@/lib/domain/result-only";
 
 /**
  * What the pots paid, round by round, with the outing underneath.
@@ -77,6 +78,14 @@ export function RoundMoney({
    */
   const stillPlaying = view.rounds.filter((r) => !r.final && !r.sharedBall);
   const outstanding = stillPlaying.length > 0;
+  /**
+   * A ROUND WAITING ONLY ON THE NINES OF A FINAL RESULT is not still being
+   * played: every match in it is over. It is not final either, because a nine
+   * given later moves the Nassau (Golf Pro ruling, 9 Dec 2026). So it is named
+   * for what it waits on, never under "Still being played".
+   */
+  const waitingOnNines = stillPlaying.filter((r) => (r.ninesWaiting ?? 0) > 0 && r.matchesOver === r.matchesTotal);
+  const onTheCourse = stillPlaying.filter((r) => !waitingOnNines.includes(r));
   /**
    * SETTLED SIDE-BETS ON A ROUND STILL IN PLAY — a Nassau whose front nine is
    * in. Its finished segments cannot change, so it is shown as a decided
@@ -222,6 +231,13 @@ export function RoundMoney({
         // A div, not a <p>: each answer is a short line with its reason an ⓘ
         // away (Ajay, 2026-10-05), and a <details> may not sit inside a <p>.
         <div>
+          {/* Said before the general answer: "every hole is in" is true of a
+              round waiting on the nines, and the wait is for something else. */}
+          {waitingOnNines.length > 0 && (
+            <p className="text-muted" style={{ fontSize: 14, margin: "0 0 6px" }}>
+              {ninesWaitingMoneyLine(waitingOnNines.map((r) => r.label))}
+            </p>
+          )}
           {!view.anyGame ? (
             <MoreInfo short={casual ? "No money game on this round." : "No side games in this tournament."}>
               Nothing to divide. Skins, pots and contests are set up per round, and none has been.
@@ -387,10 +403,15 @@ export function RoundMoney({
           {/* Rounds still out there, so the total is not mistaken for the end
               of it. Named rather than counted: "Round 3 is still out" is a
               fact somebody can check against the leaderboard. */}
-          {outstanding && (
+          {waitingOnNines.length > 0 && (
+            <p className="text-muted" style={{ fontSize: 13, margin: "2px 0 0", lineHeight: 1.6 }}>
+              {ninesWaitingMoneyLine(waitingOnNines.map((r) => r.label))}
+            </p>
+          )}
+          {onTheCourse.length > 0 && (
             <p className="text-muted" style={{ fontSize: 13, margin: "2px 0 0", lineHeight: 1.6 }}>
               Still being played:{" "}
-              {stillPlaying
+              {onTheCourse
                 /**
                  * MEASURED IN WHATEVER THIS ROUND IS ACTUALLY PLAYED IN.
                  *

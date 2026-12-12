@@ -18,6 +18,7 @@ import { courseForRound, cardForStage } from "@/lib/services/course-resolution";
 import { firstHoleOf } from "@/lib/domain/hole-number";
 import { brandForEvent, golfTermsForEvent } from "@/lib/services/organization";
 import { matchCardFor, matchStrokeCardFor } from "@/lib/services/match-card";
+import { matchStartsFor } from "@/lib/services/match-start";
 import { matchKeptBy } from "@/lib/domain/match-kept-by";
 import { oneCardPerSide } from "@/lib/domain/team-entry";
 import { PlayClient } from "@/components/PlayClient";
@@ -584,7 +585,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
     ? {
         kind: "match",
         matchId: match.id,
-        over: matchIsOver(Array.isArray(matchHoles) ? matchHoles : []),
+        over: matchIsOver(Array.isArray(matchHoles) ? matchHoles : [], (await matchStartsFor(event.id))(match).startHole),
         status: status === "disputed" ? "disputed" : status === "pending" ? "pending" : "confirmed",
         author: match.enteredById !== "" && match.enteredById === session.playerId,
         inMatch: drawn.some((d) => d.id === match.id),

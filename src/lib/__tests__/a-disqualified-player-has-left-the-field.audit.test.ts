@@ -78,7 +78,7 @@ async function tournament(left: "withdrawn" | "disqualified" | "confirmed") {
     ],
   });
   const other = await prisma.team.create({ data: { eventId: event.id, stageId: stage.id, name: `${TAG} other`, seed: 1 } });
-  const [side] = (await teamsForStage(event.id, stage.id, "Foursomes")).filter((t) => t.id === team.id);
+  const [side] = (await teamsForStage(event.id, stage.id, "Foursomes", undefined, undefined, undefined, null)).filter((t) => t.id === team.id);
   return { eventId: event.id, stageId: stage.id, low, high, spare, side, otherTeamId: other.id };
 }
 
@@ -106,7 +106,7 @@ describe("a side whose partner has been disqualified", () => {
 
   it("is reported to the committee, by name and by what happened", async () => {
     const disqualified = await tournament("disqualified");
-    const problems = teamProblems([disqualified.side], "Foursomes").map((p) => p.problem);
+    const problems = teamProblems([disqualified.side], "Foursomes", 1).map((p) => p.problem);
     expect(problems.join(" | ")).toMatch(/high has been disqualified/);
     expect(problems.join(" | "), "a pair reduced to one still read as a complete pair").toMatch(/1 of 2 players/);
   });

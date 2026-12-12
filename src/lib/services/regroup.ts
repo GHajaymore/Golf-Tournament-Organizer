@@ -6,7 +6,7 @@ import { prisma } from "../db";
 import { enteredCardCount, lockEventFirst, redrawRefusalUnderLock } from "./round-cards";
 import { formGroups, roundRobinSchedule } from "../domain";
 import { nextRoundFlights, roundHasSomethingToCutOn, roundRobinCutOutcome, type CutOutcome, type CutTie } from "../domain/cut";
-import type { Stage as DbStage, Match as DbMatch, Player as DbPlayer } from "@prisma/client";
+import type { Stage as DbStage, Player as DbPlayer } from "@prisma/client";
 import { cutRuleOf, cutFeederOf, tableCutGivesCards, cutChangesCompetitors, tableCutWaits } from "../domain/cut-ready";
 import { storedMatchIsOver } from "../domain/match";
 import { applyStrokeCut, recordStrokeCut, strokeCutRefusal, type StrokeCutMade } from "./stroke-cut";
@@ -14,7 +14,8 @@ import type { FormationRule, FlightConfig, Player as DomainPlayer } from "../dom
 import { needsTeams } from "../formats";
 import { generatesPairings, isPlayingRound, seededFromQualifiers } from "../stage-types";
 import { courseHandicapMap } from "../domain";
-import { chainRoundStandings, scoringFrom, parseMatchTiebreakers, roundRobinStages } from "./tournament";
+import { chainRoundStandings, scoringFrom, parseMatchTiebreakers, roundRobinStages, type StartedMatch } from "./tournament";
+import { withMatchStarts } from "./match-start";
 import { holesPlayed } from "../domain/handicap";
 import { roundKicker, roundLabel } from "../domain/round-label";
 import { forgetTableCutsFrom, madeTheCutAndLeft, recordTableCut } from "./cut-record";
@@ -586,11 +587,12 @@ export async function generateCutRound(
 
   let survivorIds: Set<string>;
   if (stage.cutEnabled) {
+    const started = await withMatchStarts(eventId, event, allStages, allMatches);
     const cut = await roundRobinCutFrom(
       eventId,
       stage,
       allStages,
-      allMatches,
+      started,
       domainPlayers,
       scoring,
       countbackCard,
@@ -602,7 +604,7 @@ export async function generateCutRound(
       {
         label: roundKicker(cut.feeder.description, roundLabel(allStages, cut.feeder.id)),
         closed: cut.feeder.closedAt != null,
-        toPlay: allMatches.filter((m) => m.stageId === cut.feeder.id && m.round !== 0 && !storedMatchIsOver(m)).length,
+        toPlay: started.filter((m) => m.stageId === cut.feeder.id && m.round !== 0 && !storedMatchIsOver(m, m.startHole)).length,
       },
       { label: roundKicker(stage.description, roundLabel(allStages, stage.id)), drawsPairings: generatesPairings(stage.type) },
     );
@@ -814,7 +816,7 @@ async function roundRobinCutFrom(
   eventId: string,
   stage: DbStage,
   allStages: DbStage[],
-  allMatches: DbMatch[],
+  allMatches: StartedMatch[],
   domainPlayers: DomainPlayer[],
   scoring: ReturnType<typeof scoringFrom>,
   /** Each match's own card for the countback (`countbackCardsFor`, J26). */
@@ -951,7 +953,7 @@ export async function roundRobinCutOf(
     eventId,
     stage,
     allStages,
-    allMatches,
+    await withMatchStarts(eventId, event, allStages, allMatches),
     domainPlayers,
     scoringFrom(event),
     countbackCardsFor(event, allStages, allMatches, (id) => venueById.get(id) ?? null),

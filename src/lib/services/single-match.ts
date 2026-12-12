@@ -3,6 +3,7 @@ import { prisma } from "../db";
 import { loadEventState, playingStages, roundRobinStages, settingsOf, standingAfterRound } from "./tournament";
 import { allowsAutoConfirm } from "../tournament-settings";
 import { matchIsOver, resolveMatch } from "../domain/match";
+import { withMatchStarts } from "./match-start";
 import { onBoard } from "../domain/board-hold";
 import { isFinished } from "@/lib/domain/lifecycle-state";
 import { cutHasBeenMade } from "../domain/cut-ready";
@@ -68,7 +69,7 @@ export interface SingleMatchView {
  * Read from the matches of that stage alone, never from the tournament total.
  */
 function winnerOfStageFrom(
-  matches: Array<{ stageId: string; playerAId: string; playerBId: string; holes: string; forfeitedBy?: string | null }>,
+  matches: Array<{ stageId: string; playerAId: string; playerBId: string; holes: string; forfeitedBy?: string | null; startHole: number }>,
 ): (stageId: string) => string | null {
   return (stageId: string) => {
     const own = matches.filter((m) => m.stageId === stageId);
@@ -94,8 +95,8 @@ function winnerOfStageFrom(
       // column's default, and a result held in dispute) is complete and halved
       // to `resolveMatch`, and was skipped as a halve instead of holding the
       // round open.
-      if (!matchIsOver(holes as never)) return null;
-      const r = resolveMatch(holes as never);
+      if (!matchIsOver(holes as never, m.startHole)) return null;
+      const r = resolveMatch(holes as never, m.startHole);
       if (r.winner === "H") continue;
       const winner = r.winner === "A" ? m.playerAId : m.playerBId;
       if (winner) wins.set(winner, (wins.get(winner) ?? 0) + 1);
@@ -111,15 +112,17 @@ function winnerOfStageFrom(
 }
 
 export async function singleMatchFor(eventId: string, stageId: string): Promise<SingleMatchView | null> {
-  const [state, stage, matches] = await Promise.all([
+  const [state, stage, rows] = await Promise.all([
     loadEventState(eventId),
     prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { id: true, singleMatchRule: true } }),
     prisma.match.findMany({
       where: { eventId },
-      select: { id: true, stageId: true, playerAId: true, playerBId: true, holes: true, forfeitedBy: true, scoreStatus: true },
+      select: { id: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true, forfeitedBy: true, scoreStatus: true },
     }),
   ]);
   if (!state || !stage) return null;
+  // Each with the hole it is read from, so a match off the 10th is over here when it is over on the board.
+  const matches = await withMatchStarts(eventId, state.event, state.stages, rows);
 
   const rule = parseSingleMatchRule(stage.singleMatchRule);
 

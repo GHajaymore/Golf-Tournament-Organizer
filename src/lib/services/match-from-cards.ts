@@ -18,16 +18,16 @@ import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, FIELD_PLAYER, 
 import { roundHandicapRows } from "@/lib/services/round-handicap";
 import { roundHandicapExactOf } from "@/lib/domain/round-handicap";
 import { playingHandicapInRound } from "@/lib/round-allowance";
-import { sideHandicapFromPartners, effectiveCountBest } from "@/lib/services/teams";
+import { effectiveCountBest } from "@/lib/services/teams";
+import { matchSideBalls } from "@/lib/services/match-side-balls";
 import { hasLeftTheField } from "@/lib/domain/left-the-field";
-import { findFormat } from "@/lib/formats";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { matchHolesOffTheLow } from "@/lib/domain/team";
 import { matchIsOver, deriveNetHoles } from "@/lib/domain";
 import { isNetBasis } from "@/lib/domain/match-entry";
 import { needsStrokeIndex } from "@/lib/domain/card-trust";
-import { oneCardPerSide } from "@/lib/domain/team-entry";
 import { keepsConcession } from "@/lib/domain/cup-lineup";
+import { matchStartsFor } from "@/lib/services/match-start";
 
 /**
  * The `forfeitedBy` a score write leaves behind: cleared, except in a cup,
@@ -234,7 +234,7 @@ async function deriveMatchOnce(eventId: string, match: MatchRow, enteredBy: { na
   );
   // `matchIsOver`, not `resolveMatch(...).complete`: an empty card reads as
   // complete and halved there, and would be stamped scored (2026-10-23).
-  const complete = matchIsOver(holes);
+  const complete = matchIsOver(holes, (await matchStartsFor(eventId))(match, holes).startHole);
 
   await prisma.match.update({
     where: { id: matchId },
@@ -275,7 +275,6 @@ async function recomputeTeamMatchOnce(
 ): Promise<void> {
   const event = await prisma.event.findUnique({ where: { id: eventId }, include: COURSE_REF });
   if (!event) return;
-  const format = findFormat(formatName);
   // The round's own handicap settings, not just the format's defaults. This
   // used to score off `format.allowance` and an unoverridden side handicap,
   // which meant a committee that set its own allowance saw it honoured on the
@@ -394,22 +393,6 @@ async function recomputeTeamMatchOnce(
     // Before rounding: both uses below take an allowance of it (Rule 6.2a).
     const playsOffExact = (p: { id: string; handicap: number }) =>
       roundHandicapExactOf(teamRound.get(p.id), teamHcp.get(p.id) ?? p.handicap, teamHcp.exact(p.id) ?? p.handicap);
-    const parse = (s: string): (number | null)[] => {
-      try {
-        return JSON.parse(s) as (number | null)[];
-      } catch {
-        return [];
-      }
-    };
-    // Which holes this ball picked up on. Anything unreadable reads as none.
-    const picks = (s: string | undefined): boolean[] => {
-      try {
-        const v = JSON.parse(s ?? "[]") as unknown;
-        return Array.isArray(v) ? v.map((x) => x === true) : [];
-      } catch {
-        return [];
-      }
-    };
     /**
      * THE SIDE AS BALLS, because this is a MATCH.
      *
@@ -428,38 +411,41 @@ async function recomputeTeamMatchOnce(
      * league table priced the same side off `partnersWhoPlay`: a scramble of
      * three with one partner withdrawn was a three (30/20/10) in the stored
      * match and a two (35/15) on the screen beside it (2026-11-04).
+     *
+     * And WHO HAS LEFT, on every ball (FA1d): a withdrawn or disqualified
+     * partner's blank is not a score still to come, so the side plays on with
+     * the partners who remain (`MatchBall.leftTheField`). A shared card has
+     * left only when every partner has.
+     *
+     * Built by `matchSideBalls`, the same function the league table builds its
+     * sides with (FA1b), so the same cards are the same match in both.
      */
-    if (format.ball === "single") {
-      const one = cards.find((c) => c.playerId === "");
-      const hcp = sideHandicapFromPartners(
-        members.map((m) => ({ exact: playsOffExact(m.player), withdrawn: hasLeftTheField(m.player.status) })),
-        {
-          format: formatName,
-          handicapAllowance: stage?.handicapAllowance ?? 0,
-          allowanceWeights: stage?.allowanceWeights,
-        },
-      );
-      return [{ strokes: one ? parse(one.strokes) : [], playingHandicap: hcp, pickedUp: picks(one?.pickedUp) }];
-    }
-    // A two-ball round the committee entered as one card for the side: that
-    // card is the side's gross (the choice exists only on gross), so it plays
-    // off nothing — as the board reads it.
-    if (oneCardPerSide(formatName, stage?.scoreInput, stage?.scoringBasis)) {
-      const one = cards.find((c) => c.playerId === "");
-      return [{ strokes: one ? parse(one.strokes) : [], playingHandicap: 0, pickedUp: picks(one?.pickedUp) }];
-    }
-    return members.map((m) => {
-      const card = cards.find((c) => c.playerId === m.playerId);
-      return {
-        strokes: parse(card?.strokes ?? "[]"),
-        playingHandicap: playingHandicapInRound(teamPricing, teamRound.get(m.player.id), {
+    const byId = new Map(members.map((m) => [m.playerId, m]));
+    return matchSideBalls(
+      {
+        format: formatName,
+        handicapAllowance: stage?.handicapAllowance ?? 0,
+        allowanceWeights: stage?.allowanceWeights,
+        scoreInput: stage?.scoreInput,
+        scoringBasis: stage?.scoringBasis,
+      },
+      cards,
+      members.map((m) => ({
+        playerId: m.playerId,
+        exact: playsOffExact(m.player),
+        withdrawn: hasLeftTheField(m.player.status),
+      })),
+      // One player's ball: the round's pricing of their converted figures.
+      (id) => {
+        const m = byId.get(id);
+        if (!m) return 0;
+        return playingHandicapInRound(teamPricing, teamRound.get(m.player.id), {
           whole: teamHcp.get(m.player.id) ?? m.player.handicap,
           exact: teamHcp.exact(m.player.id) ?? m.player.handicap,
           parStrokes: teamHcp.parStrokes(m.player.id),
-        }),
-        pickedUp: picks(card?.pickedUp),
-      };
-    });
+        });
+      },
+    );
   };
 
   const [a, b] = await Promise.all([sideCard(match.teamAId), sideCard(match.teamBId)]);
@@ -477,7 +463,7 @@ async function recomputeTeamMatchOnce(
    * list is COMPLETE and HALVED to `resolveMatch`, so this stamped a match
    * scored, as a half, that nobody had played a hole of.
    */
-  const complete = matchIsOver(holes);
+  const complete = matchIsOver(holes, (await matchStartsFor(eventId))({ ...match, holes: "" }, holes).startHole);
 
   await prisma.match.update({
     where: { id: match.id },

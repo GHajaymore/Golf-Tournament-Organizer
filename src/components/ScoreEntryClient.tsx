@@ -18,7 +18,9 @@ import { HoleByHoleCard } from "@/components/HoleByHoleCard";
 import { HoleResultCard } from "@/components/HoleResultCard";
 import { distinctLabels, initials } from "@/lib/format";
 import { MATCH_ENTRY_MODES, entryModesFor, type MatchEntryMode } from "@/lib/domain/match-entry";
-import { marginRefusal, marginToHoles } from "@/lib/domain/match";
+import { marginRefusal, marginToHoles, storedMatchStart } from "@/lib/domain/match";
+import { NO_NINES, RESULT_ONLY_NO_CARD, cardToTapFrom, ninesRefusal, savedWithNinesWords, type ResultOnly } from "@/lib/domain/result-only";
+import { NassauNinesField } from "./NassauNinesField";
 import { MAX_STARTING_CARDS, noSignal, NO_SIGNAL_WORDS, recoveredMatchCard } from "@/lib/domain/pending-card";
 import { takeInStored } from "@/lib/domain/card-write";
 import { notAtTheClub, notPutBackWords, notSavedWords, putBack, type KeptCell } from "@/lib/domain/kept-typing";
@@ -170,6 +172,12 @@ export interface EntryMatch {
   /** What the match is called on this screen: "Flight 1 · Round 5", or "Match 3" in a team cup. */
   label: string;
   holes: HoleResult[];
+  /** The position on the card its group went off (`MatchStart.wentOff`); the first tee when absent. */
+  startHole?: number;
+  /** The match came in as a Final result, with the nines given (QS2); absent for a card. */
+  resultOnly?: ResultOnly | null;
+  /** The Final result form asks who won each nine: a Nassau reads this eighteen-hole match. */
+  asksNines?: boolean;
   status: string;
   aStrokes: (number | null)[];
   bStrokes: (number | null)[];
@@ -273,9 +281,9 @@ export function reviewedStatus(stored: string, reviews: boolean): string {
   return "confirmed";
 }
 
-function statusOf(holes: HoleResult[], confirmStatus: string): { tag: string; tagClass: string } {
+function statusOf(holes: HoleResult[], wentOff: number, confirmStatus: string): { tag: string; tagClass: string } {
   const key = matchStatusKey({
-    complete: matchIsOver(holes),
+    complete: matchIsOver(holes, storedMatchStart(holes, wentOff)),
     started: holes.some((h) => h !== null),
     confirmStatus,
   });
@@ -593,7 +601,7 @@ export function ScoreEntryClient({
         return {
           ...m,
           status: matchStatusKey({
-            complete: matchIsOver(holes),
+            complete: matchIsOver(holes, storedMatchStart(holes, m.startHole ?? 1)),
             started: holes.some((h) => h !== null),
             confirmStatus: reviewedStatus(statusById[m.id] ?? m.status, reviews),
           }),
@@ -644,6 +652,11 @@ export function ScoreEntryClient({
   const activeMode = availableModes.find((m) => m.key === effectiveMode) ?? availableModes[0];
   const [winner, setWinner] = useState<Winner>("A");
   const [margin, setMargin] = useState("");
+  const [ninesFor, setNinesFor] = useState<{ id: string; value: ResultOnly }>({ id: "", value: NO_NINES });
+  // Whether each match is, as of this screen's own saves, a Final result with no
+  // card (QS2): set by "Apply result", cleared by a tapped hole or Clear. Absent
+  // reads the match as the server sent it (`EntryMatch.resultOnly`).
+  const [resultOnlyById, setResultOnlyById] = useState<Record<string, boolean>>({});
   const [listening, setListening] = useState<string | null>(null);
   /**
    * What the mic last heard. EMPTY until it has heard something; the idle
@@ -819,7 +832,17 @@ export function ScoreEntryClient({
   // render, so `resolveMatch` re-ran on every render of a screen that is used
   // hole by hole on a phone — the standing lint warning, and it was right.
   const holes = active ? holesById[active.id] ?? active.holes : NO_HOLES;
-  const resolution = useMemo(() => resolveMatch(holes), [holes]);
+  // Read from the hole its group went off (the tee sheet), as every board reads it.
+  const wentOff = active?.startHole ?? 1;
+  const resolution = useMemo(() => resolveMatch(holes, storedMatchStart(holes, wentOff)), [holes, wentOff]);
+  /**
+   * A FINAL RESULT HAS NO HOLE CARD (QS2; the Golf Pro, 9 Dec 2026). The result
+   * above still reads from the stored card ("Final", "zz-Ann won 2 UP"); the
+   * grid a scorer reads and taps from is blank, so a partial correction can
+   * never turn the invented holes into a real card (`cardToTapFrom`).
+   */
+  const phonedIn = !!active && (resultOnlyById[active.id] ?? !!active.resultOnly);
+  const cardHoles = useMemo(() => cardToTapFrom(holes, phonedIn), [holes, phonedIn]);
   const activeStatus = active ? statusById[active.id] ?? active.status : "pending";
   const totalHoles = holes.length || 18;
   const isEighteen = totalHoles > 9;
@@ -1041,12 +1064,24 @@ export function ScoreEntryClient({
   };
 
   const setHole = (index: number, value: "A" | "B" | "H") => {
-    const next = [...(latestHoles.current[active.id] ?? holes)];
+    // A Final result's card is not holes anybody played: the first tap starts a
+    // real card from blank, never from the result written out (QS2).
+    const next = [...(phonedIn ? cardHoles : latestHoles.current[active.id] ?? holes)];
     next[index] = next[index] === value ? null : value;
+    if (phonedIn) setResultOnlyById((prev) => ({ ...prev, [active.id]: false }));
     persist(active.id, next);
   };
 
   const resultRefusal = marginRefusal(winner, margin, holes.length || 18);
+  /**
+   * THE NASSAU'S NINES, where one reads this match (QS2): asked beside the
+   * result, never insisted on, never of a halve. Kept per match, so moving to
+   * the next match does not carry one match's nines onto another; a match that
+   * came in with its nines given opens on them ("Add the nines").
+   */
+  const asksNines = !!active.asksNines && winner !== "H";
+  const nines: ResultOnly = ninesFor.id === active.id ? ninesFor.value : active.resultOnly ?? NO_NINES;
+  const ninesProblem = asksNines ? ninesRefusal(winner, nines, { a: active.aName, b: active.bName }) : null;
 
   const doApplyResult = () => {
     if (resultRefusal) return;
@@ -1058,7 +1093,17 @@ export function ScoreEntryClient({
     const card = marginToHoles(winner, margin, total);
     const seq = ++saveSeq.current;
     writeHoles(id, card);
-    save(() => applyMatchResult(id, winner, margin), (outcome) => settle(id, seq, card, outcome));
+    // A result, not a card: the grid goes blank with it (QS2), and comes back
+    // as it was if the server refuses the result.
+    const wasResultOnly = phonedIn;
+    setResultOnlyById((prev) => ({ ...prev, [id]: true }));
+    const sent = asksNines ? nines : null;
+    save(() => applyMatchResult(id, winner, margin, sent), (outcome) => {
+      settle(id, seq, card, outcome);
+      if (outcome === "refused") setResultOnlyById((prev) => ({ ...prev, [id]: wasResultOnly }));
+      // What the Nassau now holds, in its own line's words (QS2).
+      if (sent && outcome === "ok") setSaveNote(savedWithNinesWords(sent));
+    });
   };
 
   const doClear = () => {
@@ -1083,6 +1128,7 @@ export function ScoreEntryClient({
         }
         settle(id, seq, empty, "ok");
         writeHoles(id, empty);
+        setResultOnlyById((prev) => ({ ...prev, [id]: false }));
         setStatus(id, "pending");
         setSaveState("saved");
       } catch {
@@ -1245,8 +1291,8 @@ export function ScoreEntryClient({
       setListenHint(parsed.length ? `Heard: “${transcript}” — filled ${parsed.length} hole${parsed.length === 1 ? "" : "s"}.` : `Heard: “${transcript}” — didn’t catch any scores.`);
     });
 
-  const holesWonA = holes.filter((h) => h === "A").length;
-  const holesWonB = holes.filter((h) => h === "B").length;
+  const holesWonA = cardHoles.filter((h) => h === "A").length;
+  const holesWonB = cardHoles.filter((h) => h === "B").length;
 
   /**
    * WITH HOW MANY TO PLAY, which is the half of the sentence that was missing.
@@ -1296,7 +1342,7 @@ export function ScoreEntryClient({
       <button
         type="button"
         className="is-a"
-        aria-pressed={holes[i] === "A"}
+        aria-pressed={cardHoles[i] === "A"}
         aria-label={`Hole ${holeNumber(i, firstHole)} to ${active.aName}`}
         onClick={() => setHole(i, "A")}
       >
@@ -1305,7 +1351,7 @@ export function ScoreEntryClient({
       <button
         type="button"
         className="is-h"
-        aria-pressed={holes[i] === "H"}
+        aria-pressed={cardHoles[i] === "H"}
         aria-label={`Hole ${holeNumber(i, firstHole)} halved`}
         onClick={() => setHole(i, "H")}
       >
@@ -1314,7 +1360,7 @@ export function ScoreEntryClient({
       <button
         type="button"
         className="is-b"
-        aria-pressed={holes[i] === "B"}
+        aria-pressed={cardHoles[i] === "B"}
         aria-label={`Hole ${holeNumber(i, firstHole)} to ${active.bName}`}
         onClick={() => setHole(i, "B")}
       >
@@ -1436,7 +1482,7 @@ export function ScoreEntryClient({
           )}
 
           {visible.rows.map((m) => {
-            const st = statusOf(holesById[m.id] ?? m.holes, reviewedStatus(statusById[m.id] ?? m.status, reviews));
+            const st = statusOf(holesById[m.id] ?? m.holes, m.startHole ?? 1, reviewedStatus(statusById[m.id] ?? m.status, reviews));
             const selected = m.id === selectedId;
             return (
               <button
@@ -1787,12 +1833,20 @@ export function ScoreEntryClient({
             )}
           </div>
 
+          {/* A Final result is not a card: said, and the grid below is blank,
+              as the player's card is (QS2). */}
+          {effectiveMode === "holes" && phonedIn && (
+            <p role="status" style={{ margin: "8px 0 0", fontSize: 14, fontWeight: 600 }}>
+              {RESULT_ONLY_NO_CARD} Tap who won each hole to enter the card instead.
+            </p>
+          )}
+
           {/* A casual match's hole results, one hole at a time — the shape every
               other casual card opens on. The grid below is "See the full card". */}
           {effectiveMode === "holes" && casual && cardView === "hole" && (
             <div style={{ margin: "0 0 4px" }}>
               <HoleResultCard
-                holes={Array.from({ length: totalHoles }, (_, i) => holes[i] ?? null)}
+                holes={Array.from({ length: totalHoles }, (_, i) => cardHoles[i] ?? null)}
                 aName={active.aName}
                 bName={active.bName}
                 aLabel={aLabel}
@@ -1843,9 +1897,9 @@ export function ScoreEntryClient({
 
                             The same two colours as the buttons, so the
                             association is learned once. */}
-                        {front.map((i) => (<th key={i} style={wonStyle(holes[i])}>{holeNumber(i, firstHole)}</th>))}
+                        {front.map((i) => (<th key={i} style={wonStyle(cardHoles[i])}>{holeNumber(i, firstHole)}</th>))}
                         {isEighteen && <th className="sc-tot">Out</th>}
-                        {back.map((i) => (<th key={i} style={wonStyle(holes[i])}>{holeNumber(i, firstHole)}</th>))}
+                        {back.map((i) => (<th key={i} style={wonStyle(cardHoles[i])}>{holeNumber(i, firstHole)}</th>))}
                         {isEighteen && <th className="sc-tot">In</th>}
                       </tr>
                     </thead>
@@ -1944,7 +1998,16 @@ export function ScoreEntryClient({
                   {resultRefusal}
                 </p>
               )}
-              <button type="button" className="btn btn-primary btn-block" disabled={!!resultRefusal} onClick={doApplyResult}>
+              {asksNines && (
+                <NassauNinesField
+                  aLabel={active.aName}
+                  bLabel={active.bName}
+                  value={nines}
+                  onChange={(value) => setNinesFor({ id: active.id, value })}
+                  problem={ninesProblem}
+                />
+              )}
+              <button type="button" className="btn btn-primary btn-block" disabled={!!resultRefusal || !!ninesProblem} onClick={doApplyResult}>
                 <Icon name="check" /> Apply result
               </button>
             </div>
@@ -2012,9 +2075,9 @@ export function ScoreEntryClient({
                       {/* Tinted by who won it — the same wash as the
                           hole-results card, so one card can be read across
                           rather than one hole at a time. */}
-                      {front.map((i) => (<th key={i} style={wonStyle(holes[i])}>{holeNumber(i, firstHole)}</th>))}
+                      {front.map((i) => (<th key={i} style={wonStyle(cardHoles[i])}>{holeNumber(i, firstHole)}</th>))}
                       {isEighteen && <th className="sc-tot">Out</th>}
-                      {back.map((i) => (<th key={i} style={wonStyle(holes[i])}>{holeNumber(i, firstHole)}</th>))}
+                      {back.map((i) => (<th key={i} style={wonStyle(cardHoles[i])}>{holeNumber(i, firstHole)}</th>))}
                       {isEighteen && <th className="sc-tot">In</th>}
                       {/* The player rows have always emitted a gross total.
                           The header never declared it, so every column in the
@@ -2154,11 +2217,11 @@ export function ScoreEntryClient({
                     <tr>
                       <td>Net result</td>
                       {front.map((i) => (
-                        <td key={i}>{holeMark(holes[i], aInitials, bInitials)}</td>
+                        <td key={i}>{holeMark(cardHoles[i], aInitials, bInitials)}</td>
                       ))}
                       {isEighteen && <td className="sc-tot" />}
                       {back.map((i) => (
-                        <td key={i}>{holeMark(holes[i], aInitials, bInitials)}</td>
+                        <td key={i}>{holeMark(cardHoles[i], aInitials, bInitials)}</td>
                       ))}
                       {isEighteen && <td className="sc-tot" />}
                       <td className="sc-tot" />

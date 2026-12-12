@@ -522,6 +522,7 @@ export async function meFor(state: EventState, who: Who | string): Promise<Me> {
         playerAId: m.playerAId,
         playerBId: m.playerBId,
         holes: holeResults,
+        startHole: m.startHole,
         forfeitedBy: m.forfeitedBy,
         nameOf,
         roundClosed: stage.closedAt != null,

@@ -802,7 +802,8 @@ async function sidesOfRound(
 ): Promise<string[][]> {
   if (!needsTeams(stage.format)) return [];
   const [teams, matches] = await Promise.all([
-    teamsForStage(eventId, stage.id, stage.format, stage.handicapAllowance, holesPlayed(stage.holes), stage.allowanceWeights),
+    // Who is in each side, not what they play off: no one match is priced.
+    teamsForStage(eventId, stage.id, stage.format, stage.handicapAllowance, holesPlayed(stage.holes), stage.allowanceWeights, null),
     prisma.match.findMany({ where: { eventId, stageId: stage.id }, select: { teamAId: true, teamBId: true } }),
   ]);
   return sidesByMatch(

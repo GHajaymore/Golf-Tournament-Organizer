@@ -69,7 +69,7 @@ async function priced(who: Who[]) {
 const at = (who: Who[], pct: number) => who.map((w) => ({ allowance: pct, playing: byHand(w, pct) }));
 /** The same, as the board and Teams & pairs build the side. */
 const onTheBoard = async (teamId: string) =>
-  (await teamsForStage(eventId, stageId, "Best Ball", 0, 18, [])).find((t) => t.id === teamId)!.members.map((m) => m.playing);
+  (await teamsForStage(eventId, stageId, "Best Ball", 0, 18, [], null)).find((t) => t.id === teamId)!.members.map((m) => m.playing);
 
 beforeAll(async () => {
   await cleanup();

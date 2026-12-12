@@ -1386,6 +1386,11 @@ export interface RoundCloseFacts {
    * match card, a forfeit), never a second copy. REQUIRED: a reader that forgot it would close an unplayed round silently.
    */
   played: boolean;
+  /**
+   * Matches in a Nassau league whose back nine closing the round will halve (`backNineUnfinished`, the question the points
+   * themselves ask). REQUIRED: a close that did not say it would settle matches nobody was told about.
+   */
+  halvedNines: number;
 }
 
 /** "Ann Lee’s", "Ann Lee’s and Bo Park’s", "Ann Lee’s, Bo Park’s and Cy Ode’s". */
@@ -1412,6 +1417,15 @@ function possessives(names: readonly string[]): string {
  * club's own terms — approved where the committee accepts cards, signed where
  * players do.
  *
+ *   a nine     ASKED, saying how many (Golf Product Lead, 12 Dec 2026). In a
+ *              Nassau league closing the round halves a nine nobody finished
+ *              (the back, or the front for a pair sent off the 10th): the
+ *              Committee acting on an unfinished match. A side that walked off
+ *              has conceded it (Rule 3.2b(1)), so its holes are given to the
+ *              other side first. The app records a forfeit for a cup or a
+ *              singles match only, so the question does not send a league's
+ *              secretary looking for one.
+ *
  * Asked after the cut's own refusal (`strokeCutRefusal`), which stays: a round
  * a cut is made from waits for every card to be final, because closing it IS
  * making the cut.
@@ -1432,14 +1446,18 @@ export function roundCloseCheck(r: RoundCloseFacts): { refuse: string } | { ask:
   if (!r.played) {
     return { ask: `Nobody has played a hole in ${r.label} yet. Close it anyway? If play was rained off, keep it open and change its day on Rounds & formats instead.` };
   }
+  const nines =
+    r.halvedNines === 0
+      ? ""
+      : `${r.halvedNines === 1 ? "1 match has" : `${r.halvedNines} matches have`} a nine unfinished: closing ${r.label} halves ${r.halvedNines === 1 ? "it" : "each one"}. If one side walked off, give the other side the holes left first. `;
   const n = r.unsigned.length;
-  if (n === 0) return null;
+  if (n === 0) return nines ? { ask: `${nines}Close ${r.label} anyway?` } : null;
   const one = n === 1;
   const who = n <= 3 ? `${possessives(r.unsigned)} ${one ? "card isn’t" : "cards aren’t"}` : `${n} cards aren’t`;
   const after = r.staffApproves
     ? `You can still approve ${one ? "it" : "them"} afterwards.`
     : `${one ? "It" : "They"} can still be signed afterwards.`;
-  return { ask: `${who} ${r.staffApproves ? "approved" : "signed"} yet. Close ${r.label} anyway? ${after}` };
+  return { ask: `${nines}${who} ${r.staffApproves ? "approved" : "signed"} yet. Close ${r.label} anyway? ${after}` };
 }
 
 /* ---------------------------------------------- what the screens draw (PR 3) */

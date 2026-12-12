@@ -1,5 +1,5 @@
 import { resolveMatch } from "./match";
-import { countbackDetail } from "./match-tiebreak";
+import { countbackDetail, countbackPassedOver } from "./match-tiebreak";
 import { decidedOutcome, strokeIndexOfMatch, type MatchTiebreak } from "./standings";
 import type { HoleResult, Match } from "./types";
 
@@ -70,6 +70,11 @@ export interface MatchSides {
   tiebreak?: MatchTiebreak;
   /** The match row's own id, stage, group and round, for a card chosen per match. */
   matchRef?: Pick<Match, "id" | "stageId" | "groupId" | "round">;
+  /**
+   * The position on the card the match is read from (`matchStartsIn`): the hole its group went off, 1 for the first
+   * tee. Absent reads from the 1st, so a reader that has a stored match always hands it on.
+   */
+  startHole?: number;
 }
 
 /**
@@ -107,7 +112,7 @@ export function myMatchView(m: MatchSides): MyMatchView | null {
     };
   }
 
-  const r = resolveMatch(m.holes);
+  const r = resolveMatch(m.holes, m.startHole);
   const started = m.holes.some((h) => h !== null);
   if (!started) {
     if (m.roundClosed) return { opponent, state: "Not played", ahead: null, complete: false, notStarted: false };
@@ -119,11 +124,12 @@ export function myMatchView(m: MatchSides): MyMatchView | null {
   const myLead = iAmA ? r.lead : -r.lead;
 
   if (r.complete) {
+    let why = "";
     if (r.winner === "H" && m.tiebreak) {
       const asMatch: Match = {
         id: "-", stageId: "-", groupId: "-", round: 0,
         ...m.matchRef,
-        playerAId: m.playerAId, playerBId: m.playerBId, holes: m.holes, forfeitedBy: "",
+        playerAId: m.playerAId, playerBId: m.playerBId, holes: m.holes, forfeitedBy: "", startHole: m.startHole,
       };
       const outcome = decidedOutcome(asMatch, m.tiebreak);
       if (outcome === "A" || outcome === "B") {
@@ -137,9 +143,10 @@ export function myMatchView(m: MatchSides): MyMatchView | null {
           notStarted: false,
         };
       }
+      why = countbackPassedOver(m.holes, strokeIndexOfMatch(m.tiebreak.strokeIndex, asMatch), m.tiebreak.sequence);
     }
     if (r.winner === "H") {
-      return { opponent, state: "Halved", ahead: null, complete: true, notStarted: false };
+      return { opponent, state: `Halved${why ? ` (${why})` : ""}`, ahead: null, complete: true, notStarted: false };
     }
     // `resultText` is already the golfing form — "3&2" for a match closed out
     // early, "2 UP" for one that went to the last. Lowercased for prose, since

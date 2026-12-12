@@ -150,10 +150,10 @@ afterAll(async () => {
 });
 
 const playing = async (stageKey: string, sideKey: string) => {
-  const teams = await teamsForStage(eventId, stage[stageKey], "Best Ball", 0, 18, []);
+  const teams = await teamsForStage(eventId, stage[stageKey], "Best Ball", 0, 18, [], null);
   const own = await prisma.stage.findUnique({ where: { id: stage[stageKey] }, select: { handicapAllowance: true } });
   const priced = own?.handicapAllowance
-    ? await teamsForStage(eventId, stage[stageKey], "Best Ball", own.handicapAllowance, 18, [])
+    ? await teamsForStage(eventId, stage[stageKey], "Best Ball", own.handicapAllowance, 18, [], null)
     : teams;
   return priced.find((t) => t.id === side[sideKey])!.members.map((m) => m.playing);
 };

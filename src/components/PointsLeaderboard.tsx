@@ -2,6 +2,8 @@ import { indexLabel } from "@/lib/domain/handicap-label";
 import type { SkinsBoard, NassauMatchRow, ModStablefordRow } from "@/lib/services/points-standings";
 import { placesByValue, placeTexts } from "@/lib/domain/flight-places";
 import { MoreInfo } from "./MoreInfo";
+import { ninesWaiting } from "@/lib/domain/nassau";
+import { ADD_THE_NINES, NINES_NO_CARD_NOTE, NINES_NO_CARD_NOTE_PLAYER } from "@/lib/domain/result-only";
 
 /**
  * Boards for the formats that read an ordinary card a different way.
@@ -139,7 +141,15 @@ export function SkinsStandingsTable({
   );
 }
 
-export function NassauLeaderboard({ rows, roundClosed = false }: { rows: NassauMatchRow[]; roundClosed?: boolean }) {
+export function NassauLeaderboard({
+  rows,
+  roundClosed = false,
+  addNines,
+}: {
+  rows: NassauMatchRow[];
+  roundClosed?: boolean;
+  addNines?: { href: (matchId: string) => string; onlyFor?: string };
+}) {
   return (
     <>
       <div style={{ marginBottom: 20 }}>
@@ -149,7 +159,7 @@ export function NassauLeaderboard({ rows, roundClosed = false }: { rows: NassauM
           {NASSAU_NOTE}
         </p>
       </div>
-      <NassauMatches rows={rows} roundClosed={roundClosed} />
+      <NassauMatches rows={rows} roundClosed={roundClosed} addNines={addNines} />
     </>
   );
 }
@@ -158,10 +168,20 @@ export function NassauLeaderboard({ rows, roundClosed = false }: { rows: NassauM
 export function NassauMatches({
   rows,
   roundClosed = false,
+  addNines,
+  playerWords = false,
 }: {
   rows: NassauMatchRow[];
   /** Closed by the committee: no match is still to come (grid cell T54, 2026-10-08). */
   roundClosed?: boolean;
+  /**
+   * Where "Add the nines" goes for a match phoned in with its nines waiting —
+   * the same Final result form (QS2). The organizer's board offers it on every
+   * match; a player's only on their own (`onlyFor`). Absent: not offered.
+   */
+  addNines?: { href: (matchId: string) => string; onlyFor?: string };
+  /** On the player's board: the short words (no sentence of twelve words). */
+  playerWords?: boolean;
 }) {
   return (
     <>
@@ -188,7 +208,17 @@ export function NassauMatches({
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 8 }}>
                 {r.outcome.segments.map((s) => {
                   const res = s.result;
-                  const label = !res
+                  // A match phoned in as a Final result has no card to read a
+                  // nine from: the nine is the one given, or it waits (QS2).
+                  const label = s.source === "waiting"
+                    ? "Waiting"
+                    : s.source === "level"
+                      ? "Square with the other nine"
+                      : s.source === "given" && res
+                        ? res.winner === "H"
+                          ? "Halved"
+                          : `${res.winner === "A" ? r.aName : r.bName} won it`
+                        : !res
                     ? "Not started"
                     : res.complete
                       ? res.winner === "H"
@@ -208,6 +238,23 @@ export function NassauMatches({
                   );
                 })}
               </div>
+              {(() => {
+                const waits = ninesWaiting(r.outcome);
+                if (!waits.front && !waits.back) return null;
+                const offered = addNines && (!addNines.onlyFor || (r.playerIds ?? ([] as string[])).includes(addNines.onlyFor));
+                return (
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                    <p className="text-muted" style={{ fontSize: 13, margin: 0, flex: "1 1 220px", minWidth: 0 }}>
+                      {playerWords ? NINES_NO_CARD_NOTE_PLAYER : NINES_NO_CARD_NOTE}
+                    </p>
+                    {offered && (
+                      <a href={addNines.href(r.matchId)} className="btn btn-secondary" style={{ fontSize: 13, minHeight: 44 }}>
+                        {ADD_THE_NINES}
+                      </a>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           ))}
         </div>

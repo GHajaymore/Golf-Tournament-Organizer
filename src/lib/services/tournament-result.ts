@@ -200,13 +200,14 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
           } catch {
             holes = [];
           }
-          const result = resolveMatch(holes);
+          // Read from the hole its group went off, as the match table reads it.
+          const result = resolveMatch(holes, m.startHole);
           // A CONCESSION IS THE RESULT (Rule 3.2b(1); 12 Dec 2026): the line asked the holes alone, so a match
           // conceded on the 14th was "pending" for ever, and one conceded after the last hole named the player
           // who gave it up, over a table that had given it to the other.
           const conceded = sideThatConceded(m);
           const winner = conceded === "A" ? "B" : conceded === "B" ? "A" : result.winner;
-          return { match: m, result, conceded, winner, over: storedMatchIsOver(m) };
+          return { match: m, result, conceded, winner, over: storedMatchIsOver(m, m.startHole) };
         })
         // ARRANGED IS NOT HAPPENED: a match drawn and not begun has no holes and
         // `resolveMatch([]).complete` is true, "halved". `storedMatchIsOver` also

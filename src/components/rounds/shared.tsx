@@ -96,13 +96,14 @@ export function isIsoDate(v: string): boolean {
 }
 
 
-export function TieRow({ question, rule, children }: { question: string; rule: string; children?: React.ReactNode }) {
+export function TieRow({ question, rule, note = "", children }: { question: string; rule: string; /** A rule here that will not be applied as it stands, and why. */ note?: string; children?: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8, paddingTop: 6, borderTop: "1px solid var(--color-divider)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", minHeight: 44 }}>
         <span style={{ flex: "1 1 260px", minWidth: 0, fontSize: 14, lineHeight: 1.45 }}>
           <b>{question}</b> <span className="text-muted">→ {rule}</span>
+          {note && <span style={{ display: "block", marginTop: 2, color: "var(--color-warning)" }}>{note}</span>}
         </span>
         {children && (
           <button

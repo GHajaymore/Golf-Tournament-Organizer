@@ -1,9 +1,11 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { matchStartsFor } from "@/lib/services/match-start";
 import { tapConflictWords, writeWhatChanged } from "@/lib/domain/card-write";
 import { matchIsOver } from "@/lib/domain/match";
 import { SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
+import { readResultOnly } from "@/lib/domain/result-only";
 import { cleanHoleResults } from "@/lib/domain/score-payload";
 import type { HoleResult } from "@/lib/domain/types";
 
@@ -16,10 +18,17 @@ import type { HoleResult } from "@/lib/domain/types";
  * A hole two phones gave different results is for the two sides to agree (Rule 3.2d), so nothing is written and the match
  * as it stands goes back to be asked about.
  *
+ * A FINAL RESULT IS NOT HOLES (QS2): a row that came in as a winner and a margin holds that margin written out, so a phone
+ * that had not read it is refused and shown nothing to merge: taking those holes onto its card would make a card nobody
+ * played. A phone that HAD read it starts from a blank card, and its first tap replaces the result whole.
+ *
  * The write lands only while the row still holds the card it was worked from; one that moved is worked again. A result the
  * committee has signed off is never changed here. Who may write the match is the caller's to ask first.
  */
 export type TappedWrite = { ok: true; holes: HoleResult[] } | { ok: false; error: string; holes?: HoleResult[] };
+
+/** Said to a phone holding holes of a match that has since been entered as a final result. */
+export const FINAL_RESULT_ELSEWHERE = "This match was entered as a final result. Nothing was overwritten. Reload to see it.";
 
 /** Every other phone in the match can land between one read and its write once; more than this is a row that will not settle. */
 const TRIES = 8;
@@ -43,16 +52,18 @@ export async function writeTappedHoles(input: {
   const { eventId, matchId, holes } = input;
   const read = cleanHoleResults(input.read, holes);
   if (!read) return { ok: false, error: "Those scores aren't valid. Reload the round and try again." };
+  const startOf = await matchStartsFor(eventId);
   for (let i = 0; i < TRIES; i += 1) {
-    const row = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, scoreStatus: true } });
+    const row = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, resultOnly: true, scoreStatus: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true } });
     if (!row) return { ok: false, error: "Match not found." };
     const stored = storedHoles(row.holes, holes);
+    if (readResultOnly(row) && stored.some((h, n) => h !== read[n])) return { ok: false, error: FINAL_RESULT_ELSEWHERE };
     const verdict = writeWhatChanged<HoleResult>({ read, sent: input.sent, stored });
     if (!verdict.ok) return { ok: false, error: tapConflictWords(verdict.conflicts, input.firstHole), holes: stored };
     // The club already holds every hole this phone changed: nothing to write, and no sign-off or signature to undo.
     if (verdict.wrote.length === 0) return { ok: true, holes: stored };
     if (row.scoreStatus === "confirmed") return { ok: false, error: SIGNED_OFF_MATCH_REFUSAL };
-    const complete = matchIsOver(verdict.card);
+    const complete = matchIsOver(verdict.card, startOf(row, verdict.card).startHole);
     if (!complete && !input.mayBePartial) return { ok: false, error: "Enter the full round, then submit it." };
     const won = await prisma.match.updateMany({
       where: { id: matchId, eventId, holes: row.holes, scoreStatus: { not: "confirmed" } },

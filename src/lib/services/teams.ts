@@ -13,10 +13,10 @@ import { countbackCompare, countbackOnBoard } from "../domain/stroke-countback";
 import { placesOnCountback } from "../domain/round-competition";
 import { standingsUnit } from "../format-chain";
 import { oneCardPerSide } from "../domain/team-entry";
-import { teamMatchStandings, type TeamMatchStanding } from "../domain/team-match-standings";
-import { isLeaguePointsSystem } from "../domain/league-meeting";
+import { teamMatchPairingFromRow, teamMatchStandings, type TeamMatchStanding } from "../domain/team-match-standings";
+import { isLeaguePointsSystem, leagueHolesRuleFor } from "../domain/league-meeting";
+import { parseTeeSheet, startHoleOfMatch } from "../domain/tee-sheet";
 import { onBoard } from "../domain/board-hold";
-import type { HoleResult } from "../domain/types";
 import {
   sideHandicap,
   aggregateTeamCard,
@@ -112,6 +112,9 @@ export interface PricedTeamView extends TeamView {
   allowance: number;
 }
 
+/** Where ONE match was played, as the `Match` row carries it: its own set and its own course, either null. */
+export type MatchVenue = { teeId: string | null; courseId: string | null };
+
 /**
  * Teams available to a round.
  *
@@ -119,6 +122,18 @@ export interface PricedTeamView extends TeamView {
  * otherwise — a member-guest draws its pairings once for the whole
  * tournament, a society redraws every week, and neither should have to know
  * which model the other uses.
+ *
+ * `match` is REQUIRED, and null where no one match is being priced (the
+ * Teams screen, a medal's sides, the tee sheet's pairs) and in ONE known
+ * exception, the printed kit, which deals its matches on the round's card and
+ * tees (owed; pinned by the audit test below). A pair in a league
+ * with no fixed venue, or an away tie, names where it played and off which
+ * set (`nameMatchVenue`), and the stored result prices the match off that
+ * (`recomputeTeamMatch`). The tap card and Score entry read this function
+ * WITHOUT it until 8 Dec 2026 and dealt the round's strokes beside a result
+ * worked from the match's: 13 against 11 on a foursomes off slopes 136 and
+ * 120 (`a-match-on-its-own-tees.audit.test.ts`). A reader of several matches
+ * asks `teamsByMatch`, which asks this once per venue.
  */
 export async function teamsForStage(
   eventId: string,
@@ -126,7 +141,8 @@ export async function teamsForStage(
   format: string,
   allowanceOverride = 0,
   holes = 18,
-  weightsOverride?: number[] | null,
+  weightsOverride: number[] | null | undefined,
+  match: MatchVenue | null,
 ): Promise<PricedTeamView[]> {
   // Side handicaps are built from Course Handicaps, not roster Indexes — a
   // foursomes pair off the blues receives different strokes to the same pair
@@ -198,6 +214,8 @@ export async function teamsForStage(
     // The whole field's, since a round's sides need not hold everybody in it.
     field: await confirmedField(eventId),
     flightTeeOf: flightTee,
+    // Match, then round, then event, on the match's course where it names one: the stored result's chain.
+    match,
     stage,
     event,
     /**
@@ -265,6 +283,41 @@ export async function teamsForStage(
 }
 
 /**
+ * EACH MATCH'S SIDES, PRICED OFF THE TEES THAT MATCH WAS PLAYED FROM — for a
+ * reader of several matches in one round (Score entry's side cards, a cup's
+ * card lines).
+ *
+ * Keyed by the match and not by the side, because a side plays more than one
+ * match in a round-robin round (`roundRobinSchedule`), each possibly at its
+ * own venue. `teamsForStage` is asked once for the round's own tees and once
+ * per other venue named, so the common round costs one call. A match id it
+ * was not given reads the round's tees.
+ */
+export async function teamsByMatch(
+  eventId: string,
+  stageId: string,
+  format: string,
+  allowanceOverride: number,
+  holes: number,
+  weightsOverride: number[] | null | undefined,
+  matches: readonly ({ id: string } & MatchVenue)[],
+): Promise<(matchId: string) => Map<string, PricedTeamView>> {
+  const keyOf = (v: MatchVenue) => (v.teeId || v.courseId ? `${v.teeId ?? ""}|${v.courseId ?? ""}` : "");
+  const venues = new Map<string, MatchVenue | null>([["", null]]);
+  for (const m of matches) if (keyOf(m) && !venues.has(keyOf(m))) venues.set(keyOf(m), { teeId: m.teeId, courseId: m.courseId });
+  const priced = new Map(
+    await Promise.all(
+      [...venues].map(async ([key, venue]) => {
+        const sides = await teamsForStage(eventId, stageId, format, allowanceOverride, holes, weightsOverride, venue);
+        return [key, new Map(sides.map((t) => [t.id, t]))] as const;
+      }),
+    ),
+  );
+  const venueOf = new Map(matches.map((m) => [m.id, keyOf(m)]));
+  return (matchId) => priced.get(venueOf.get(matchId) ?? "")!;
+}
+
+/**
  * WHO A SIDE'S HANDICAP IS TAKEN FROM: the partners who actually play — the
  * same set `teamProblems` sizes the side by.
  *
@@ -296,7 +349,7 @@ export function partnersWhoPlay<T extends { withdrawn: boolean }>(members: reado
  * of three with one partner withdrawn was priced as a three (30/20/10) on the
  * match and as a two (35/15) on the screen beside it.
  *
- * Callers: `teamsForStage` (the Teams screen and the board), `leagueSideBalls`
+ * Callers: `teamsForStage` (the Teams screen and the board), `matchSideBalls`
  * (the league table), `recomputeTeamMatch` (the stored match). A sweep in
  * `a-withdrawn-partner-is-not-in-the-stored-match.test.ts` refuses any other
  * call of `sidePlayingHandicap` in the app.
@@ -378,8 +431,15 @@ export interface TeamProblem {
  * Surfaced before a round starts rather than at scoring time, because a
  * three-player scramble discovered on the first tee is an organizer's problem
  * and a three-player scramble discovered on Saturday morning is a crisis.
+ *
+ * `countBest` is the round's count as it is played (`effectiveCountBest`), and
+ * REQUIRED, so the screen cannot forget to ask it: a side whose players still
+ * playing are fewer than the scores that count on each hole has no score for
+ * any hole (`matchHolesOffTheLow`, FA1 and FA1d) and loses every hole of a
+ * match — which "has 2 players" alone, on a side of three counting three, never
+ * said.
  */
-export function teamProblems(teams: TeamView[], format: string): TeamProblem[] {
+export function teamProblems(teams: TeamView[], format: string, countBest: number): TeamProblem[] {
   const { min, max } = sideSizeRange(format);
   const problems: TeamProblem[] = [];
   for (const t of teams) {
@@ -421,6 +481,15 @@ export function teamProblems(teams: TeamView[], format: string): TeamProblem[] {
       });
     } else if (n > max) {
       problems.push({ teamId: t.id, teamName: t.name, problem: `has ${n} players, more than ${max}` });
+    }
+    // Fewer playing than the scores that count: in a match, no score for any hole without a
+    // substitute. Nobody left is said above ("has no players").
+    if (n > 0 && n < countBest) {
+      problems.push({
+        teamId: t.id,
+        teamName: t.name,
+        problem: `has ${n === 1 ? "1 player" : `${n} players`} for the ${countBest} scores that count on each hole — substitute, or in a match it has no score for any hole`,
+      });
     }
   }
   return problems;
@@ -562,7 +631,8 @@ export async function teamStandingsWithCards(
   const [teams, cards, stageRow] = await Promise.all([
     // The card's own length. This passed a hard 18 until 2026-08-09, which
     // priced a nine-hole team round off eighteen-hole handicaps.
-    teamsForStage(eventId, stageId, format, allowanceOverride, holesPlayed(pars.length), weightsOverride),
+    // A medal's sides: no one match is priced here.
+    teamsForStage(eventId, stageId, format, allowanceOverride, holesPlayed(pars.length), weightsOverride, null),
     prisma.teamScorecard.findMany({ where: { eventId, stageId } }),
     // How the committee said this round is written down — read HERE, at the
     // sink, so none of the eight callers can forget it (`oneCardPerSide`).
@@ -810,33 +880,41 @@ export async function teamMatchBoard(
   holes = 18,
   weightsOverride?: number[] | null,
 ): Promise<TeamMatchRow[]> {
-  const [teams, matches, event] = await Promise.all([
-    teamsForStage(eventId, stageId, format, allowanceOverride, holes, weightsOverride),
+  const [teams, matches, event, stage] = await Promise.all([
+    // Names and members for the standings, from results already stored: no strokes are dealt here.
+    teamsForStage(eventId, stageId, format, allowanceOverride, holes, weightsOverride, null),
     prisma.match.findMany({
       where: { eventId, stageId, NOT: { teamAId: "" } },
-      select: { teamAId: true, teamBId: true, holes: true, scoreStatus: true },
+      select: { teamAId: true, teamBId: true, holes: true, scoreStatus: true, forfeitedBy: true, resultOnly: true },
     }),
-    prisma.event.findUnique({ where: { id: eventId }, select: { leaguePoints: true } }),
+    prisma.event.findUnique({
+      where: { id: eventId },
+      select: { leaguePoints: true, leagueMatchBonus: true, status: true, completedAt: true },
+    }),
+    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { closedAt: true, teeSheet: true } }),
   ]);
+  const roundClosed = stage?.closedAt != null;
+  const rule = leagueHolesRuleFor(event ?? { status: "", completedAt: null });
+  const sheet = parseTeeSheet(stage?.teeSheet ?? "");
+  const onSide = new Map(teams.map((t) => [t.id, t.members.map((m) => m.playerId)]));
 
-  const pairings = matches.map((m) => {
-    let holeResults: HoleResult[] = [];
-    try {
-      // A result in dispute is held off the board (`onBoard`, domain/board-hold.ts).
-      holeResults = JSON.parse(onBoard(m).holes) as HoleResult[];
-    } catch {
-      // An unreadable card is not a finished match, and a throw here would
-      // take the whole board down over one row.
-      holeResults = [];
-    }
-    return { teamAId: m.teamAId, teamBId: m.teamBId, holes: holeResults };
-  });
+  // A result in dispute is held off the board (`onBoard`, domain/board-hold.ts).
+  const pairings = matches.map((m) =>
+    teamMatchPairingFromRow(onBoard(m), {
+      wentOff: startHoleOfMatch(sheet, [...(onSide.get(m.teamAId) ?? []), ...(onSide.get(m.teamBId) ?? [])]),
+      roundClosed,
+      rule,
+    }),
+  );
+
 
   const system = isLeaguePointsSystem(event?.leaguePoints) ? event.leaguePoints : "match";
   const rows = teamMatchStandings(
     teams.map((t) => t.id),
     pairings,
     system,
+    // The club's own bonus, as the league table pays it: this table read the standard two whatever the club had set.
+    rule === "whole-card" ? undefined : event?.leagueMatchBonus,
   );
   const byId = new Map(teams.map((t) => [t.id, t]));
   return rows.map((r) => ({

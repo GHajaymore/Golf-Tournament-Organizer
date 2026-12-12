@@ -6,6 +6,8 @@ import { playSkins, skinsRoundClosed, type SkinsOutcome } from "../domain/skins"
 import { playNassau, type NassauOutcome } from "../domain/nassau";
 import { modifiedStablefordForHole, holeStrokesReceived, blankHolePoints, pickedUpPoints } from "../domain/stroke";
 import { storedPickUpMarks } from "../domain/pick-up-mark";
+import { readResultOnly } from "../domain/result-only";
+import { matchStartsFor } from "./match-start";
 import type { HoleResult } from "../domain/types";
 import { holesPlayed } from "../domain/handicap";
 import { countbackCompare } from "../domain/stroke-countback";
@@ -183,13 +185,16 @@ export interface NassauMatchRow {
   matchId: string;
   aName: string;
   bName: string;
+  /** The two players, so a player's own match can offer "Add the nines". */
+  playerIds?: [string, string];
   outcome: NassauOutcome;
 }
 
 export async function nassauBoard(eventId: string, stageId: string): Promise<NassauMatchRow[]> {
-  const [matches, players] = await Promise.all([
+  const [matches, players, startOf] = await Promise.all([
     prisma.match.findMany({ where: { eventId, stageId }, orderBy: { round: "asc" } }),
     prisma.player.findMany({ where: { eventId }, select: { id: true, name: true } }),
+    matchStartsFor(eventId),
   ]);
   const nameById = new Map(players.map((p) => [p.id, p.name]));
   // A four-ball or foursomes match is kept for its SIDES and names no player.
@@ -201,8 +206,10 @@ export async function nassauBoard(eventId: string, stageId: string): Promise<Nas
     matchId: m.id,
     aName: named(m.playerAId, m.teamAId),
     bName: named(m.playerBId, m.teamBId),
-    // A match in dispute is held, as on every board (`onBoard`).
-    outcome: playNassau(parse(onBoard(m).holes) as HoleResult[]),
+    playerIds: [m.playerAId, m.playerBId] as [string, string],
+    // A match in dispute is held, as on every board (`onBoard`), and read from the hole its group went off. A Final
+    // result's nines are the ones given, or they wait (QS2).
+    outcome: playNassau(parse(onBoard(m).holes) as HoleResult[], startOf(onBoard(m)).startHole, readResultOnly(onBoard(m))),
   }));
 }
 

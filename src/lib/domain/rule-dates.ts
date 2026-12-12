@@ -1,0 +1,46 @@
+import { isFinished } from "./lifecycle-state";
+
+/**
+ * THE DAY EACH CORRECTED RULE BEGINS, IN ONE PLACE (12 Dec 2026).
+ *
+ * A match, a table and a prize are worked out from the cards on every read and never stored, so correcting a rule for
+ * everybody would silently change a result already published. Each corrected rule therefore begins on a day:
+ *
+ *   - A COMPETITION'S RESULT (a table, its points) is asked of the tournament's own completion, `Event.completedAt`.
+ *     Completed before the day, it keeps the result it published. Still in play, or reopened, it is played by the
+ *     corrected rule, and the screen says it was corrected.
+ *   - WHO WON ONE MATCH, where later play is drawn from it, is asked of the match's own result, `Match.scoredAt`.
+ *
+ * Never of the day a tournament was set up, which says nothing about what has been published.
+ *
+ * ONE LINE TO CHANGE: every date below is `MATCH_RULES_CORRECTED_ON`, set to the day the corrections reach the clubs
+ * (00:00 UTC). The guide names the same day under Ties (`guide-steps.ts`); change both together.
+ */
+const MATCH_RULES_CORRECTED_ON = "2026-12-12T00:00:00Z";
+
+/** League points stop at the hole a match was won on (`leagueHolesRuleFor`). Asked of the completion. */
+export const LEAGUE_POINTS_TO_CLOSEOUT_FROM = new Date(MATCH_RULES_CORRECTED_ON);
+
+/** A league fixture is priced off the tees it was played from (`leagueFixtureVenue`). Asked of the completion. */
+export const LEAGUE_OWN_TEES_FROM = new Date(MATCH_RULES_CORRECTED_ON);
+
+/** A match is read from the hole its group went off (`matchStartsIn`). Asked of the completion. */
+export const MATCH_PLAY_ORDER_FROM = new Date(MATCH_RULES_CORRECTED_ON);
+
+/** The toughest holes are read only off a published order (`decidedOnTheOldOrder`). Asked of the match's result. */
+export const TOUGHEST_HOLES_PUBLISHED_FROM = new Date(MATCH_RULES_CORRECTED_ON);
+
+/** What the dates above are asked of. */
+export interface CompletedOn {
+  status: string;
+  completedAt: Date | null;
+}
+
+/**
+ * Whether a tournament was COMPLETED before a corrected rule began, and so keeps the result it published. Completed
+ * with no day kept means long before any of these. Reopening one clears its day and its status, so it reads the rule.
+ */
+export function completedBefore(event: CompletedOn, from: Date): boolean {
+  if (!isFinished(event.status)) return false;
+  return !event.completedAt || event.completedAt.getTime() < from.getTime();
+}

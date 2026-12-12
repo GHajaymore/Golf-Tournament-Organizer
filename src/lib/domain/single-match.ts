@@ -212,13 +212,15 @@ export type FeedingRound =
 export interface StoredResult {
   holes: string;
   forfeitedBy?: string | null;
+  /** The hole it is read from (`MatchStart.startHole`); the 1st when absent. */
+  startHole?: number;
   disputed: boolean;
 }
 
 /** A match row as `FeedingRound` takes it. */
-export function storedResult(m: { holes: string; forfeitedBy?: string; scoreStatus: string }): StoredResult {
+export function storedResult(m: { holes: string; forfeitedBy?: string; scoreStatus: string; startHole?: number }): StoredResult {
   const { holes, forfeitedBy } = onBoard(m);
-  return { holes, forfeitedBy, disputed: heldFromBoard(m.scoreStatus) };
+  return { holes, forfeitedBy, startHole: m.startHole, disputed: heldFromBoard(m.scoreStatus) };
 }
 
 /**
@@ -240,7 +242,7 @@ export function cardRoundFeeding(round: {
   field: ReadonlySet<string>;
   cards: ReadonlyArray<{ stageId: string; playerId: string; status: string; strokes: string }>;
   matchCards: MatchCardRow[];
-  matches: ReadonlyArray<MatchForCards & { forfeitedBy?: string; scoreStatus: string }>;
+  matches: ReadonlyArray<MatchForCards & { forfeitedBy?: string; scoreStatus: string; startHole?: number }>;
 }): FeedingRound {
   const drawn = round.matches.filter((m) => m.stageId === round.stageId);
   const onMatch = matchStrokeCards(round.matchCards, drawn).filter((c) => round.field.has(c.playerId));
@@ -290,7 +292,7 @@ export function standingHeldBy(rounds: readonly FeedingRound[], staffApproves: b
   for (const round of rounds) {
     if (round.closed) continue;
     const matches = round.kind === "cards" ? round.onMatches.matches : round.matches;
-    const open = matches.filter((m) => !storedMatchIsOver(m));
+    const open = matches.filter((m) => !storedMatchIsOver(m, m.startHole));
     const every = round.kind === "matches" ? "match" : matches.length > 0 ? "card and match" : "card";
     const finish = `The final is drawn from the standings once every ${every} in ${round.label} is final, or ${round.label} is marked finished.`;
     const disputed = open.filter((m) => m.disputed).length;

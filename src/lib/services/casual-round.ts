@@ -93,6 +93,7 @@ export async function casualStanding(state: EventState): Promise<CasualStanding>
           aName: nameOf(oneMatch.playerAId),
           bName: nameOf(oneMatch.playerBId),
           holes,
+          startHole: oneMatch.startHole,
           forfeitedBy: oneMatch.forfeitedBy ?? "",
           tiebreak: {
             sequence: parseMatchTiebreakers(state.event.matchTiebreakers),
@@ -107,6 +108,7 @@ export async function casualStanding(state: EventState): Promise<CasualStanding>
           aName: sideNames!.get(oneMatch.teamAId) ?? "",
           bName: sideNames!.get(oneMatch.teamBId) ?? "",
           holes,
+          startHole: oneMatch.startHole,
         });
   })();
 

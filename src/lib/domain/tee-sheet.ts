@@ -214,6 +214,25 @@ export function sheetStatusLine(s: { published: boolean; onScreenIsSaved: boolea
     : `${what} — the draw below is new and not saved. ${s.published ? "Players still have the published sheet" : "The saved sheet is unchanged"} until you save this one.`;
 }
 
+/**
+ * THE HOLE A MATCH WENT OFF: the start of the group the sheet puts its players in, as a position on the card; 1 where
+ * there is no sheet or none of them is on it. Read off the SAVED sheet, published or not: saving it is the committee
+ * saying where each group starts, and publishing only tells the field. Players split over two groups (a sheet changed
+ * by hand) take the group most of them are in.
+ */
+export function startHoleOfMatch(sheet: TeeSheet | null, playerIds: readonly string[]): number {
+  let best = 1;
+  let most = 0;
+  for (const g of sheet?.groups ?? []) {
+    const here = g.playerIds.filter((id) => playerIds.includes(id)).length;
+    if (here > most) {
+      most = here;
+      best = g.startHole;
+    }
+  }
+  return best;
+}
+
 /** The group a player is drawn in, for "your tee time" on their dashboard. */
 export function groupForPlayer(sheet: TeeSheet, playerId: string): TeeSheetGroup | null {
   return sheet.groups.find((g) => g.playerIds.includes(playerId)) ?? null;
