@@ -21,6 +21,7 @@ import { MoneyModeLine } from "@/components/MoneyModeLine";
 import { SettleHalf } from "@/components/money/SettleHalf";
 import { settleHalfFor } from "@/lib/services/money-settle";
 import { prizeAwardWhenNow, prizeFieldFor } from "@/lib/services/prize-field";
+import { prizesToConfirmAgain } from "@/lib/services/confirm-again";
 import { playedOnceRoundIsOver, sidePotResults } from "@/lib/services/expenses";
 import { SetupFlowFooter } from "@/components/SetupFlowRail";
 import { setupRailFor, screenLocksFor } from "@/lib/services/tournament-status";
@@ -93,6 +94,7 @@ export default async function PrizesPage({
     where: { eventId: session.eventId },
     orderBy: { position: "asc" },
   });
+  const confirmAgain = await prizesToConfirmAgain(session.eventId, prizes);
 
   // This round's side bets. Scoped to the round for the same reason the skins
   // pot is: a KP is a hole on a day, not a tournament-wide setting.
@@ -314,6 +316,7 @@ export default async function PrizesPage({
           amount: p.amount,
           winnerId: p.winnerId,
           counts: p.countsForOnePrize,
+          confirmAgain: confirmAgain.get(p.id),
         }))}
         part={prizeTableHalf("prizes", moneyShown)}
         players={prizeField.players}

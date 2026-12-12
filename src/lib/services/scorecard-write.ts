@@ -4,7 +4,7 @@ import { cardRevision, overwritesUnseen, NO_CARD_REVISION } from "@/lib/domain/p
 import { cleanStrokes, strokeFault } from "@/lib/domain/score-payload";
 import { isCardLocked, statusAfterEdit, LOCKED_CARD_REFUSAL } from "@/lib/domain/card-approval";
 import { mayReportPartialCard, type TournamentSettings } from "@/lib/tournament-settings";
-import { freezeRoundHandicaps } from "@/lib/services/round-handicap";
+import { freezeRoundHandicaps, handicapsFollowAgain } from "@/lib/services/round-handicap";
 import { cardOfRow, scoreWrite, type ScoreDb } from "@/lib/services/side-in-round";
 import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { isReturnedCard } from "@/lib/domain/round-handicap";
@@ -378,6 +378,7 @@ export async function writeScorecard(input: {
   // After the write, never before: a card that failed validation above did not
   // start a round. An empty save does not either — see isReturnedCard.
   if (isReturnedCard(clean)) await freezeRoundHandicaps(eventId, stageId);
+  else await handicapsFollowAgain(eventId, stageId);
 
   // The revision this write produced, so the caller can keep working from
   // it rather than having to re-read the card to save again.
@@ -451,6 +452,7 @@ async function swapCard(input: {
   }
   // The round is now being scored (see `isReturnedCard`), as after the upsert above.
   if (isReturnedCard(clean)) await freezeRoundHandicaps(eventId, stageId);
+  else await handicapsFollowAgain(eventId, stageId);
   const status = reset ?? existing?.status ?? "entered";
   return { ok: true, revision: cardRevision(cardCells(clean, cleanMarks)), status, stored: clean, storedPickUps: cleanMarks };
 }

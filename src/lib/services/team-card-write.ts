@@ -4,7 +4,7 @@ import { cleanStrokes } from "@/lib/domain/score-payload";
 import { writeWhatChanged, cardConflictWords, type CardCell } from "@/lib/domain/card-write";
 import { storedCard } from "@/lib/services/scorecard-write";
 import { cardOfRow, scoreWrite, type ScoreDb } from "@/lib/services/side-in-round";
-import { freezeRoundHandicaps } from "@/lib/services/round-handicap";
+import { freezeRoundHandicaps, handicapsFollowAgain } from "@/lib/services/round-handicap";
 import { isReturnedCard } from "@/lib/domain/round-handicap";
 
 /**

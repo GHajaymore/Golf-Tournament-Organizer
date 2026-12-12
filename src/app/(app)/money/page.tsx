@@ -13,6 +13,7 @@ import { loadEventState, playingStages } from "@/lib/services/tournament";
 import { keepingPreview, previewModeNow, screensShownFor } from "@/lib/services/screens-shown";
 import { potStatusFor, settleHalfFor } from "@/lib/services/money-settle";
 import { prizeAwardWhenNow, prizeFieldFor } from "@/lib/services/prize-field";
+import { prizesToConfirmAgain } from "@/lib/services/confirm-again";
 import { PrizesClient } from "@/components/PrizesClient";
 import { MoneyModeLine } from "@/components/MoneyModeLine";
 import { SettleHalf } from "@/components/money/SettleHalf";
@@ -59,6 +60,7 @@ export default async function MoneyPage({
   const moneyMode = resolveMoneyMode({ eventMode: state.event.moneyMode, orgMode: org?.moneyMode, orgKind: org?.kind });
 
   const prizes = await prisma.prize.findMany({ where: { eventId: session.eventId }, orderBy: { position: "asc" } });
+  const confirmAgain = await prizesToConfirmAgain(session.eventId, prizes);
   const prizeField = prizeFieldFor(state, await prizeAwardWhenNow(session.eventId));
   const settle = await settleHalfFor({ eventId: session.eventId, email: session.email, name: session.name, isStaff, moneyMode });
 
@@ -103,6 +105,7 @@ export default async function MoneyPage({
           amount: p.amount,
           winnerId: p.winnerId,
           counts: p.countsForOnePrize,
+          confirmAgain: confirmAgain.get(p.id),
         }))}
         players={prizeField.players}
         flights={prizeField.flights}
