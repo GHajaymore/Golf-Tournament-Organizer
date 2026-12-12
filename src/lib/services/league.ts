@@ -23,8 +23,10 @@ import {
   type LeaguePointsSystem,
   type PairingResult,
 } from "../domain/league-meeting";
+import { leaguePairingHoles } from "../domain/league-pairing-holes";
+import { matchKeptBy } from "../domain/match-kept-by";
 import { parseTeeSheet, startHoleOfMatch } from "../domain/tee-sheet";
-import { heldFromBoard } from "../domain/board-hold";
+import { heldFromBoard, onBoard } from "../domain/board-hold";
 import { needsTeams } from "../formats";
 import { scoringFrom } from "./tournament";
 import { tiebreakerLabel } from "../domain/types";
@@ -65,10 +67,11 @@ function outcomeFor(round: readonly MeetingOutcome[], a: string, b: string) {
  * of their own and why a club can nominate different pairs every week without
  * anything being rebuilt.
  *
- * SCORED THROUGH THE SAME FUNCTIONS AS EVERY OTHER FOUR-BALL —
- * `aggregateTeamCard` for each side's better ball, `teamMatchHoles` for who
- * won the hole. A second opinion here is how a league table comes to disagree
- * with the scorecard a player is looking at.
+ * SCORED THROUGH THE SAME FUNCTIONS AS EVERY OTHER FOUR-BALL:
+ * `matchSideBalls` for each side and `matchHolesOffTheLow` for who won the
+ * hole, or the holes as they were tapped on a week kept that way
+ * (`leaguePairingHoles`). A second opinion here is how a league table comes to
+ * disagree with the scorecard a player is looking at.
  */
 
 export interface LeaguePairing extends PairingResult {
@@ -260,7 +263,7 @@ export async function leagueMeetings(
    *  taken, else the Course Handicap, and only the raw index as a last resort;
    *  then the round's allowance and the strokes for the pars, as the board.
    *  Asked only of a card that belongs to ONE player — a side's shared ball is
-   *  priced from its partners in `leagueSideBalls`. A two-ball round's one card
+   *  priced from its partners in `matchSideBalls`. A two-ball round's one card
    *  for the side (gross only) has no player either, and plays off nothing. */
   const playsOff = (id: string): number =>
     playingHandicapInRound(stage, teamRound.get(id), {
@@ -279,6 +282,11 @@ export async function leagueMeetings(
     );
 
   const sideById = new Map(sides.map((s) => [s.id, s]));
+
+  // How the week is kept decides where a four-ball's holes are read from: tapped, or worked from the cards.
+  const keptBy = matchKeptBy(stage);
+  const anyCardEntered = (balls: MatchBall[]): boolean =>
+    balls.some((b) => b.strokes.some((s) => s != null) || (b.pickedUp ?? []).some(Boolean));
 
   const ballsFor = (teamId: string): MatchBall[] => {
     const side = sideById.get(teamId);
@@ -305,6 +313,7 @@ export async function leagueMeetings(
     // Not league play: an individual fixture, or a side with no club.
     if (!a || !b || !a.club || !b.club) continue;
 
+    const [ballsA, ballsB] = [ballsFor(a.id), ballsFor(b.id)];
     const played: PairingResult = {
       parentA: a.club.id,
       parentB: b.club.id,
@@ -317,18 +326,18 @@ export async function leagueMeetings(
       // committee settles it (`heldFromBoard`, domain/board-hold.ts).
       holes: heldFromBoard(m.scoreStatus)
         ? []
-        : matchHolesOffTheLow(
-            ballsFor(a.id),
-            ballsFor(b.id),
-            card.strokeIndex,
-            card.pars.length,
-            countBest,
-          ),
+        : leaguePairingHoles({
+            keptBy,
+            stored: m.holes,
+            holeCount: card.pars.length,
+            anyCardEntered: anyCardEntered(ballsA) || anyCardEntered(ballsB),
+            fromCards: () => matchHolesOffTheLow(ballsA, ballsB, card.strokeIndex, card.pars.length, countBest),
+          }),
       // A week goes off in a shotgun, so most of its four-balls do not start on the 1st.
       startHole: startHoleOfMatch(sheet, [...a.members, ...b.members].map((x) => x.playerId)),
       rule,
       roundClosed,
-      forfeitedBy: forfeitingSide(m),
+      forfeitedBy: forfeitingSide(onBoard(m)),
     };
     pairings.push({
       ...played,

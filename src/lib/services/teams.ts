@@ -795,7 +795,7 @@ export async function teamMatchBoard(
       startHole: startHoleOfMatch(sheet, [...(onSide.get(m.teamAId) ?? []), ...(onSide.get(m.teamBId) ?? [])]),
       roundClosed,
       rule,
-      forfeitedBy: forfeitingSide(m),
+      forfeitedBy: forfeitingSide(onBoard(m)),
     };
   });
 
