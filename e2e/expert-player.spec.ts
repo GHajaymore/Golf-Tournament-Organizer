@@ -120,10 +120,14 @@ async function openPrizes(desk: Page, stageId: string) {
 }
 
 /** The close tick on Score entry, as the secretary presses it, answering the one question if it is asked. */
-async function closeRound(desk: Page, stageId: string) {
+async function closeRound(desk: Page, stageId: string): Promise<string> {
   const screen = new ScoreEntryPage(desk);
   await screen.open(stageId);
   const section = await screen.openClose();
+  // The last certified card may already have closed the round (the fold read "Round 1 is closed" when the tick failed); a
+  // press on a ticked box REOPENS it, so the press is made only on a round still open.
+  const already = (await prisma.stage.findUniqueOrThrow({ where: { id: stageId }, select: { closedAt: true } })).closedAt !== null;
+  if (already) return "closed before the tick";
   await screen.finishedTick(section).click();
   await expect
     .poll(
@@ -138,6 +142,7 @@ async function closeRound(desk: Page, stageId: string) {
     .catch(async (e) => {
       throw new Error(`${e}\nTHE CLOSE SECTION SAYS: ${flat(await section.innerText().catch(() => "?"))}`);
     });
+  return "closed by the tick";
 }
 
 // ── PART A: the event and the cards ────────────────────────────────────────────────────────────────────────────────────────────────
