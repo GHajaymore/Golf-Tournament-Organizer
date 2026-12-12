@@ -23,6 +23,7 @@ import {
 import type { HoleResult } from "../domain/types";
 import { lineupHidden } from "../domain/cup-lineup";
 import { isFinished } from "../domain/lifecycle-state";
+import { completedBefore, CUP_SETTLED_FROM } from "../domain/rule-dates";
 import { withMatchStarts } from "./match-start";
 import { firstHoleForRound } from "../domain/hole-number";
 import { cardLine, type CardLine } from "../domain/card-line";
@@ -334,8 +335,9 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
     return null;
   };
 
-  // Results final: a match with no result is not a match still out.
-  const settled = isFinished(event.status);
+  // Results final: a match with no result is not a match still out. A cup completed before the correction reads as it was
+  // published, because its Committee never saw who the points played give it to: Reopen, then Make results final, says so.
+  const settled = isFinished(event.status) && !completedBefore(event, CUP_SETTLED_FROM);
   const inputs: CupMatchInput[] = [];
   /** Each session's matches and how many have a result, its draft ones too: `settleCup` says which were not played. */
   const played = new Map<string, { matches: number; decided: number }>();

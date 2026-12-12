@@ -40,6 +40,9 @@ export const KNOCKOUT_PLACES_FROM_THE_DRAW_FROM = new Date(RULES_CORRECTED_ON);
 /** A side game pays on a concession, and keeps the stake of a player who left after playing (`gameNets`). Asked of the completion. */
 export const SIDE_GAME_RULES_FROM = new Date(RULES_CORRECTED_ON);
 
+/** A cup cut short is settled on the points played (`cupBoard`): its Committee was told so when it made the results final. Asked of the completion. */
+export const CUP_SETTLED_FROM = new Date(RULES_CORRECTED_ON);
+
 /** What the dates above are asked of. */
 export interface CompletedOn {
   status: string;

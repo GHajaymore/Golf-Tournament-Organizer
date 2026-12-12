@@ -185,6 +185,17 @@ describe("a cup cut short", () => {
     expect(done.champion).toMatchObject({ ok: false, reason: "cup-not-played" });
   }, 120_000);
 
+  it("completed before the correction, it reads as it was published until it is reopened and made final again (M2)", async () => {
+    const f = await cup("older", [A, A, B]);
+    await prisma.event.update({ where: { id: f.eventId }, data: { status: "completed", completedAt: new Date("2026-12-01T18:00:00Z") } });
+    const before = await readers(f);
+    expect([before.board.settled, before.board.verdict.kind, before.result.outcome, before.oaks]).toEqual([false, "open", "open", []]);
+    expect(await setEventStatus(f.eventId, "live")).toEqual({ ok: true });
+    expect((await finish(f.eventId)).error).toContain(`${TAG} Oaks win the cup.`);
+    const after = await readers(f);
+    expect([after.board.settled, after.board.verdict]).toEqual([true, { kind: "won", by: "A" }]);
+  }, 120_000);
+
   it("every match played: completes with no question and nothing under the result", async () => {
     const f = await cup("whole", [A, A, B]);
     await prisma.stage.delete({ where: { id: f.saturday } });

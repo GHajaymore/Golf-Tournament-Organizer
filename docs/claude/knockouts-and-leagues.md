@@ -320,6 +320,8 @@ places, no final report. The Golf Product Lead's ruling, held by `settleCup` in 
   (Rule 3.2a(3)); a conceded match counts in full (3.2b). "Make results final" is the Committee deciding.
 - Completed, only decided points count. The team ahead wins; level, the holder keeps it; with no holder it is shared. The
   typed points to win no longer apply, unless the cup was already won on them.
+- **Completed before `CUP_SETTLED_FROM`** it reads as it was published: its Committee was never told who the points played
+  give it to. Reopen, then Make results final, says so and settles it.
 - **Not completed, nothing changes**: the cup is open while a point can still be played. Reopen puts it back.
 - The box names what was not played and who that gives the cup to (`settlement.ask`); every reader says it after
   (`settlement.decidedOn`). No point played: the press is refused (`NO_CUP_RESULT`), through the state machine's
