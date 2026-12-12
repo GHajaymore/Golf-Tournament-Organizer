@@ -28,7 +28,7 @@ describe("SetupField draws what markOf says", () => {
       expect(html).toContain(`data-mark="${mark}"`);
       expect(html).toContain(MARK_WORDS[mark]);
     }
-    expect(MARK_WORDS["required-before-launch"]).toBe("Required before launch");
+    expect(MARK_WORDS["required-before-launch"]).toBe("Required before publishing");
   });
 
   it("draws no mark for null", () => {

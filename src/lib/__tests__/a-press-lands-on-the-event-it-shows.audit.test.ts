@@ -41,7 +41,7 @@ import { NO_EVENT_ON_PAGE, OTHER_EVENT_WORDS, isOtherEventError } from "@/lib/do
 import { requireEventSession, requireScreen } from "@/lib/page-helpers";
 import {
   addSignup, addStage, applyMatchResult, certifyScorecard, clearMatch, confirmMatch, disputeMatch, disputeScorecard, keepMyMatchCard, keepMyMatchHoles,
-  keepMyMatchResult, launchTournament, saveEvent, saveMatchHoles, saveMatchScorecard, saveScorecard, saveScorecards, saveTeamScorecard,
+  keepMyMatchResult, publishToPlayers, saveEvent, saveMatchHoles, saveMatchScorecard, saveScorecard, saveScorecards, saveTeamScorecard,
   saveTeamScorecards, setInviteMessage, setTournamentDates,
 } from "@/app/actions/tournament";
 import { nameMatchVenue, setMatchCourse } from "@/app/actions/courses";
@@ -95,7 +95,7 @@ const details = (name: string) => ({
 
 /** Presses a secretary makes from set-up, field, rounds, tee sheet, money and the club. `words` is what the press says when refused. */
 const PRESSES: Array<{ what: string; press: () => Promise<unknown>; words: "returned" | "thrown" }> = [
-  { what: "Launch", press: () => launchTournament(), words: "returned" },
+  // Publish to players names its screen by an id of its own (`publishToPlayers(shownEventId)`), refused in its own words: the-publish-door.audit.test.ts.
   { what: "Save event", press: () => saveEvent(details(`${MARK} Renamed`)), words: "returned" },
   { what: "Save dates", press: () => setTournamentDates("2028-01-08", "2028-01-08", false), words: "returned" },
   { what: "Add to field", press: () => addSignup({ name: "Zz Newcomer", email: `${MARK}-new@example.invalid`, phone: "", handicap: 9 } as never), words: "returned" },
@@ -178,7 +178,7 @@ describe("the screen shows X while Y is the open event", () => {
     expect(y.inviteMessage).toBe("zz the right event");
     expect(y.name).toBe(`${MARK} y renamed`);
     expect(y.players.map((p) => p.name)).toContain("Zz Newcomer");
-    expect(await pressed(() => launchTournament())).toBe("landed");
+    expect(await pressed(() => publishToPlayers(made.y))).toBe("landed");
     expect((await prisma.event.findUniqueOrThrow({ where: { id: made.y } })).status).toBe("live");
     expect(await whole(made.x)).toBe(x);
   });

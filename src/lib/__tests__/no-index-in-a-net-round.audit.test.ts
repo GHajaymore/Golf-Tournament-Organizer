@@ -160,7 +160,7 @@ describe("a player with no index in a net round is caught", () => {
     const first = launch.warnings[0];
     expect(first?.says).toBe("1 player has no handicap index and Round 1 and Round 2 are scored net. Until you give them strokes they are scored as a scratch golfer (handicap index 0).");
     expect(first?.href).toBe("/stages");
-    expect(warningText(first!)).toContain("you can still do this after launch");
+    expect(warningText(first!)).toContain("you can still do this after publishing");
 
     await as("admin", t.eventId);
     const home = await secretaryHomeFor((await getSession())!);

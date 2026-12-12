@@ -24,7 +24,7 @@ import { newRoomName } from "../room-names";
 import { lastToComeIn } from "./closing-words";
 import { CORRECT_STROKES, GIVE_STROKES, NEEDS_STROKES_ANCHOR } from "./committee-figure";
 import { GUEST_WORDS } from "./guest-entry";
-import { LAUNCH_WORDS } from "./launch-words";
+import { LAUNCH_WORDS, publishTimesAct } from "./launch-words";
 import { setRoundDayAction } from "./set-day-words";
 import type { ClubJobKey, TournamentJobFacts } from "./needs-you-now";
 import { PLAY_WORDS, type PlayPhase } from "./play-day";
@@ -610,7 +610,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
     }
     if (r?.today === "upcoming") {
       if (sheetOwed) {
-        return { ...base, key: "tee-sheet", text: `${sheet!.round} tee sheet for ${day(sheet!.day)} is not published`, action: "Publish the tee sheet", door: go("/foursomes"), roundId: s.roundId, stop };
+        return { ...base, key: "tee-sheet", text: `${sheet!.round} tee sheet for ${day(sheet!.day)} is not published`, action: publishTimesAct(sheet!.round), door: go("/foursomes"), roundId: s.roundId, stop };
       }
       // No day to wait for (nobody dated it, or a knockout's first day has gone by): the way in to scoring stays open.
       if (!(d && d > today)) {

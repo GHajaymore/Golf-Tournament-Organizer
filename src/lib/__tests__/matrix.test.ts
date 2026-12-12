@@ -4510,9 +4510,15 @@ describe("an upstream edit to the tee sheet, every round type × step × publish
                   expect(v.wayOut.href, `${k}: completion goes to the dashboard`).toBe("/dashboard");
                   continue;
                 }
+                const out = published && drawn;
+                // A sheet the field is out playing from is corrected, never taken back (the Golf Product Lead, 9 Dec, point 6).
+                if (step === "after-scores" && out && hides) {
+                  expect(v.ok, `${k}: refused once the round has scores`).toBe(false);
+                  if (!v.ok) expect(v.wayOut.href, `${k}: the way out is the sheet itself`).toBe("/foursomes");
+                  continue;
+                }
                 expect(v.ok, `${k}: open`).toBe(true);
                 if (!v.ok) continue;
-                const out = published && drawn;
                 expect(v.warn, `${k}: said only over a sheet players were sent`).toBe(!out ? null : told ? "told" : hides ? "hidden" : null);
                 expect(v.groupsDecide, `${k}: the groups decide in a round with scores`).toBe(step === "after-scores" && touchesGroups);
               }

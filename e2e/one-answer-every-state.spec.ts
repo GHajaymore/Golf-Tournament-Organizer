@@ -28,7 +28,7 @@ import { addDays } from "../src/lib/domain/round-dates";
  *   - a final event has no open stop;
  *   - Upcoming shows no "Live" and no "Suspend play" before the club's day.
  *
- * HOW A JOB IS NAMED. Words change under the redesign ("Launch tournament" becomes "Publish to players"), so each surface's
+ * HOW A JOB IS NAMED. Words change under the redesign, so each surface's
  * text is put through ONE table, `JOBS`, in `e2e/one-answer.ts` (shared with `one-answer-families.spec.ts`): the same job is the same key. A surface whose text names no job in the table
  * is a finding too (the table is the oracle; extend it, never loosen a check). The expected job at each state is written down
  * from the decided order (Tee times & draw before Publish; Upcoming until the day; Make results final then Winners & money).

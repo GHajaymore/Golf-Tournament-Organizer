@@ -60,7 +60,7 @@ const READY: Record<string, (page: Page) => Locator> = {
   "/event": (p) => p.getByLabel("Tournament dates, first day"),
   "/registration": (p) => p.getByRole("button", { name: "Add to field" }),
   "/stages": (p) => p.getByRole("button", { name: /^Stroke play round/ }),
-  "/dashboard": (p) => p.getByRole("button", { name: "Launch tournament" }),
+  "/dashboard": (p) => p.getByRole("button", { name: "Publish to players" }),
   "/entry": (p) => p.getByLabel("Player", { exact: true }),
   "/leaderboard": (p) => p.getByText(FIELD[0].name).first(),
 };
@@ -121,8 +121,8 @@ test("a new organizer runs a club Stableford to a points board", async ({ page, 
   await test.step("launch", async () => {
     await makeBoardPublic(page);
     await open(page, "/dashboard");
-    await page.getByRole("button", { name: "Launch tournament" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
+    await page.getByRole("button", { name: "Publish to players" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
     await expectLaunched(page);
   });
 

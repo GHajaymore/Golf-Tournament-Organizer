@@ -181,8 +181,8 @@ export const WRONG_SCORE_PART: GuideSection = {
 /** What each phase of a tournament means, said in the words the dashboard draws. */
 const PHASE_MEANING: Record<keyof typeof PHASE_WORDS, string> = {
   "setting-up": "Set-up is not finished. What's next says the job in front of you.",
-  ready: "Every set-up job is done. The next press is the launch.",
-  upcoming: "Launched. Nobody has teed off yet.",
+  ready: "Every set-up job is done. The next press publishes it to players.",
+  upcoming: "Published to players. Nobody has teed off yet.",
   live: "A round is being played today.",
   "between-rounds": "A round is over and the next has not begun.",
   "play-over": "Every round has been played. The results are not yet final.",
@@ -222,7 +222,7 @@ export const GLOSSARY_PART: GuideSection = {
         ["Round code", "A short code on a sign that a group types to score on one phone."],
         ["Waitlist", "A player waiting for a place. The first on it moves in when somebody withdraws."],
         ["WD, DNS, DQ", "Withdrew after starting, did not start, disqualified. Each is listed without a place."],
-        ["Committee correction", "How an {organizer} changes one part of a launched tournament, with a reason on record."],
+        ["Committee correction", "How an {organizer} changes one part of a published tournament, with a reason on record."],
       ],
     },
     { kind: "h", text: "Where a tournament is" },

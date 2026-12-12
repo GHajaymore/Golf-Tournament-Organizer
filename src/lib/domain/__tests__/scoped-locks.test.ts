@@ -195,7 +195,7 @@ describe("adding a round asks one rule: refused only once completed (TD ruling o
 describe("the completion-only reader (B115): a live league is drawn every week, a finished one is not", () => {
   it("is open before launch and while live, for every scope, and set only once completed", () => {
     for (const scope of LOCK_SCOPES) {
-      expect(completionLockOf(locksFor(facts()), scope), `${scope} before launch`).toBeNull();
+      expect(completionLockOf(locksFor(facts()), scope), `${scope} before publishing`).toBeNull();
       expect(completionLockOf(locksFor(launched(facts())), scope), `${scope} while live`).toBeNull();
     }
     expect(completionLockOf(locksFor(completed(facts())), "sides")).toMatchObject({ scope: "sides", by: "completed", correctable: false });

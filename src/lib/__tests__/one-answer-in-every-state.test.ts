@@ -15,7 +15,7 @@ import { ALL_CELLS, LAUNCHED_LATER_ROUND_UNDATED, NOT_CLOSED, READY_LATER_ROUND_
 import { readSource } from "./source";
 import { AFTER_DELETE, deletedLine } from "../domain/deleted-words";
 
-vi.mock("@/app/actions/tournament", () => ({ setEventStatus: async () => ({ ok: true }), launchTournament: async () => ({ ok: true }) }));
+vi.mock("@/app/actions/tournament", () => ({ setEventStatus: async () => ({ ok: true }), publishToPlayers: async () => ({ ok: true }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
 const { LifecycleBar } = await import("@/components/LifecycleBar");
 const { EventContextBar } = await import("@/components/EventContextBar");
@@ -584,10 +584,10 @@ describe("the event's day is lent to the first playing round, and to no other", 
 
   const stroke = ALL_CELLS.find((c) => c.family === "stroke" && c.phase === "upcoming")!;
 
-  it("the event dated, the round blank: Publish the tee sheet, for the event's day, and still Upcoming", () => {
+  it("the event dated, the round blank: Publish Round 1's tee times, for the event's day, and still Upcoming", () => {
     const { n } = told(stroke, AHEAD, []);
     expect(n.phase).toBe("upcoming");
-    expect(n.job).toMatchObject({ key: "tee-sheet", action: "Publish the tee sheet", quiet: false, text: `Round 1 tee sheet for ${day(AHEAD)} is not published` });
+    expect(n.job).toMatchObject({ key: "tee-sheet", action: "Publish Round 1's tee times", quiet: false, text: `Round 1 tee sheet for ${day(AHEAD)} is not published` });
   });
 
   it("the event dated and the round dated differently: the round's own day wins", () => {

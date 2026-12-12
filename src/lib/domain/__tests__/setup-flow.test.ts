@@ -345,7 +345,7 @@ describe("the hand-off from setting up to running", () => {
      */
     const unfinished = { ...finished, groups: 0 };
     expect(flowOf({ ...unfinished, launched: false }).complete, "the fixture has a step undone").toBe(false);
-    expect(railSpeaks(flowOf({ ...unfinished, launched: false })), "before launch it guides (control)").toBe(true);
+    expect(railSpeaks(flowOf({ ...unfinished, launched: false })), "before publishing it guides (control)").toBe(true);
     expect(railSpeaks(flowOf({ ...unfinished, launched: true }))).toBe(false);
   });
 });

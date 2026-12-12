@@ -10,7 +10,7 @@
  * the first tee, a field is flighted the morning of.
  *
  * THE TRANSITIONS BETWEEN PHASES ARE A DIFFERENT QUESTION, and they were not
- * guarded at all. `launchTournament` checked nothing: a tournament with no
+ * guarded at all. `publishToPlayers` checked nothing: a tournament with no
  * rounds and nobody in it would go live, and go live LOCKED, because launching
  * locks it (setup is locked by launch). The organizer's next move is then to unlock the
  * thing they just locked in order to build the tournament they just published.
@@ -102,19 +102,19 @@ function andList(names: readonly string[]): string {
  */
 export function launchRefusal(facts: LaunchFacts): string | null {
   if (facts.playingRounds < 1) {
-    return "There are no rounds yet, so there is nothing to play. Add a round on Rounds & formats, then launch.";
+    return "There are no rounds yet, so there is nothing to play. Add a round on Rounds & formats, then publish.";
   }
   if (facts.confirmed < 1) {
-    return "Nobody is entered yet, so there is nobody to launch it for. Add players, or approve the entries waiting, on Entries, then launch.";
+    return "Nobody is entered yet, so there is nobody to publish it to. Add players, or approve the entries waiting, on Entries, then publish.";
   }
   if (!facts.dated) {
     // "Tournament details" is the screen's name in the sidebar. This said
     // "Tournament setup", which is no screen a newcomer can find.
-    return "This tournament has no dates, so nobody can plan around it. Add them on Event details — mark them tentative if the committee hasn't fixed them yet — then launch.";
+    return "This tournament has no dates, so nobody can plan around it. Add them on Event details — mark them tentative if the committee hasn't fixed them yet — then publish.";
   }
   if (facts.unscorable.length > 0) {
     const names = facts.unscorable.join(" and ");
-    return `${names} cannot be scored in the format ${facts.unscorable.length === 1 ? "it is" : "they are"} set to. Choose another format on ${facts.unscorable.length === 1 ? "its card" : "their cards"} on Rounds & formats, then launch.`;
+    return `${names} cannot be scored in the format ${facts.unscorable.length === 1 ? "it is" : "they are"} set to. Choose another format on ${facts.unscorable.length === 1 ? "its card" : "their cards"} on Rounds & formats, then publish.`;
   }
   /**
    * SETUP THAT MAKES A ROUND UNSCORABLE (2026-10-31, gap G3 — the panel: tournament
@@ -125,19 +125,19 @@ export function launchRefusal(facts: LaunchFacts): string | null {
    * launch dialog (`launchCheck`), never a refusal: a club may run those its way.
    */
   if (facts.noSides) {
-    return "This tournament is played in sides and none are made yet, so its team rounds cannot be scored. Make the sides on Teams & pairs, then launch.";
+    return "This tournament is played in sides and none are made yet, so its team rounds cannot be scored. Make the sides on Teams & pairs, then publish.";
   }
   if (facts.cupTeams !== null && facts.cupTeams !== 2) {
     return facts.cupTeams === 0
-      ? "A team cup needs its two teams, and none are named yet, so no session can be scored. Name them on Team cup, then launch."
-      : `A team cup is two teams, and this one has ${facts.cupTeams}, so no session can be scored. Make it two on Team cup, then launch.`;
+      ? "A team cup needs its two teams, and none are named yet, so no session can be scored. Name them on Team cup, then publish."
+      : `A team cup is two teams, and this one has ${facts.cupTeams}, so no session can be scored. Make it two on Team cup, then publish.`;
   }
   if (facts.undrawn.length > 0) {
     const one = facts.undrawn.length === 1;
     const subject = `${andList(facts.undrawn)} ${one ? "has" : "have"} no pairings, so there are no matches to score.`;
     return facts.flightsMade
-      ? `${subject} Generate them on Rounds & formats, then launch.`
-      : `${subject} Make flights on Flights and generate the pairings on Rounds & formats, then launch.`;
+      ? `${subject} Generate them on Rounds & formats, then publish.`
+      : `${subject} Make flights on Flights and generate the pairings on Rounds & formats, then publish.`;
   }
   /**
    * A round the format cannot score. Score entry already refused it — on the
@@ -190,7 +190,7 @@ export function playRefusal(facts: PlayFacts): string | null {
   if (!PRE_LAUNCH_STATUSES.includes(facts.status)) return null;
   // Already under way. Not ours to stop halfway through.
   if (facts.anyResult) return null;
-  return "This tournament hasn’t been launched yet, so play hasn’t started. An organizer can launch it from the dashboard.";
+  return "This tournament hasn’t been published to players yet, so play hasn’t started. An organizer can publish it from the dashboard.";
 }
 
 export interface FinishFacts {
@@ -332,7 +332,7 @@ export function statusMove(from: string, to: string): StatusMove {
   if (launched && PRE_LAUNCH_STATUSES.includes(to)) {
     return {
       kind: "refuse",
-      error: "This tournament has been launched, so it can’t go back to setting up. Make a committee correction to change it — its players keep seeing it while you do.",
+      error: "This tournament has been published to players, so it can’t go back to setting up. Make a committee correction to change it — its players keep seeing it while you do.",
     };
   }
   /**
@@ -346,7 +346,7 @@ export function statusMove(from: string, to: string): StatusMove {
   if (PRE_LAUNCH_STATUSES.includes(to)) {
     return {
       kind: "refuse",
-      error: "There is one Setting up step before launch, so there is nothing to move it to. Launch it from the dashboard when setup is done.",
+      error: "There is one Setting up step before publishing, so there is nothing to move it to. Publish it from the dashboard when setup is done.",
     };
   }
   if (to === "live" && !launched) return { kind: "launch" };

@@ -174,14 +174,14 @@ test.describe("no handicap index in a net round", () => {
 
   /**
    * SETTING UP, LAUNCH IS STILL THERE, even with a net week that has no day yet (QA's NO-GO on #1166, 16 Nov). Since the Golf
-   * Product Lead's ruling of 6 Dec 2026 strokes owed are an interrupt: Give strokes is the primary press and Launch tournament the
+   * Product Lead's ruling of 6 Dec 2026 strokes owed are an interrupt: Give strokes is the primary press and Publish to players the
    * secondary button beside it, so the Launch the NO-GO found missing is drawn, never the primary. A league starting beyond the home's fortnight; week 1 gross and dated, week 2 net and UNDATED,
    * one player with no index. Before the fix the strokes job for week 2 was due TODAY, outranked a Launch
-   * due on the first day, and the dashboard's one button was Give strokes: no Launch tournament anywhere on
+   * due on the first day, and the dashboard's one button was Give strokes: no Publish to players anywhere on
    * it (the home lists no launch line beyond the fortnight). Its own club, so no other tournament's line
    * can draw a Launch button for it.
    */
-  test("setting up with an undated net week: Launch tournament is still on the dashboard, beside Give strokes", async ({ browser, baseURL }, testInfo) => {
+  test("setting up with an undated net week: Publish to players is still on the dashboard, beside Give strokes", async ({ browser, baseURL }, testInfo) => {
     test.setTimeout(150_000);
     const mark = "zz-undatednetlaunch";
     const errors: string[] = [];
@@ -207,8 +207,8 @@ test.describe("no handicap index in a net round", () => {
       watchPageErrors(page, errors, "secretary");
       await page.goto(`/dashboard?bust=${Date.now()}`);
       await expect(
-        page.getByRole("button", { name: "Launch tournament" }).first(),
-        "setting up, the dashboard's one button is not Launch tournament",
+        page.getByRole("button", { name: "Publish to players" }).first(),
+        "setting up, the dashboard's one button is not Publish to players",
       ).toBeVisible({ timeout: 30_000 });
       expect(errors).toEqual([]);
     } finally {

@@ -44,7 +44,7 @@ export function SetupNotices({ items: given }: { items: SetupNotice[] }) {
     >
       <span className="card-kicker">
         {items.length} to sort out
-        {blocks > 0 && ` — ${blocks} needed before launch`}
+        {blocks > 0 && ` — ${blocks} needed before publishing`}
       </span>
       {items.map((n) => {
         const shown = open === n.key;

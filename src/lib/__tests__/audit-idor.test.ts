@@ -268,6 +268,8 @@ const EXEMPT: Record<string, string> = {
     "same: compared with the session's resolved event by adminForPress before the lookup, which is itself { id, eventId } — pinned in a-stale-access-press-writes-nothing.audit.test.ts",
   "tournament.ts:removeAccount:shownEventId":
     "same: compared with the session's resolved event by adminForPress before the lookup, which is itself { id, eventId } — pinned in a-stale-access-press-writes-nothing.audit.test.ts",
+  "tournament.ts:publishToPlayers:shownEventId":
+    "same (S4): compared with the session's resolved event by adminForPress before any read or write; the service is handed the gate's eventId, never this argument — pinned in the-publish-door.audit.test.ts",
   "tournament.ts:setEventStatus:shownEventId":
     "same (F2): compared with the session's resolved event by adminForPress before any read or write; every read and write below is scoped by the session's eventId, never by this argument — pinned in a-status-press-moves-the-shown-tournament.audit.test.ts",
   "messaging.ts:startDirectThread:playerIds":

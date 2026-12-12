@@ -57,7 +57,7 @@ test("a casual round is never offered Launch, Complete or Reopen, at any stage (
       await expect(page.getByRole("link", { name: LIFECYCLE_BUTTON }), `${stage}: a lifecycle link on Score entry`).toHaveCount(0);
       await page.goto(`/event?bust=${Date.now()}`);
       await expect(page.getByRole("heading", { level: 1, name: "The round" }), `${stage}: the round did not draw its own heading`).toBeVisible({ timeout: 30_000 });
-      await expect(page.locator("main"), `${stage}: Tournament details offers launching`).not.toContainText("Ready to launch");
+      await expect(page.locator("main"), `${stage}: Tournament details offers launching`).not.toContainText("Ready to publish");
       await expect(page.getByRole("button", { name: LIFECYCLE_BUTTON }), `${stage}: a lifecycle button on Tournament details`).toHaveCount(0);
       expect(await f.status(), `${stage}: something changed the casual round's status`).toBe("live");
 

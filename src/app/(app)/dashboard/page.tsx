@@ -13,6 +13,7 @@ import { StatCard, FactCard } from "@/components/PageHeader";
 import { LifecycleBar } from "@/components/LifecycleBar";
 import { LeaderboardTable } from "@/components/LeaderboardTable";
 import { settingsOf } from "@/lib/services/tournament";
+import { publishSayingsFor } from "@/lib/services/launch-shell";
 import { canSeeLeaderboard, canEnterScores, allowsAutoConfirm } from "@/lib/tournament-settings";
 import { showBracket, bracketBadge } from "@/lib/bracket-visibility";
 import { standingRows } from "@/lib/services/tournament";
@@ -48,7 +49,7 @@ import { TEAM_FORMAT_NAMES } from "@/lib/formats";
 import { SetupChecklist } from "@/components/SetupChecklist";
 import { statusChecklist, clubBrandingState } from "@/lib/services/checklist";
 import { tournamentStatusFor } from "@/lib/services/tournament-status";
-import { launchDialogOf, statusCardOf, lockFactsOf, locksFor, scopeLockOf, LOCK_SCOPES } from "@/lib/domain/tournament-status";
+import { statusCardOf, lockFactsOf, locksFor, scopeLockOf, LOCK_SCOPES } from "@/lib/domain/tournament-status";
 import { nothingDrawnWords } from "@/lib/domain/nothing-drawn";
 import { isMatch, reviewsScores } from "@/lib/tournament-shape";
 import { OrgSetupChecklist } from "@/components/OrgSetupChecklist";
@@ -539,6 +540,8 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
   const previewMode = await previewModeNow();
   const step = status?.step ?? "setting-up";
   const nextAction = status?.nextAction ?? null;
+  // The publish dialog's words, for the card that draws the press; an Organizer alone may press it.
+  const sayings = told && nextAction?.kind === "launch" && isAdmin ? await publishSayingsFor({ eventId: event.id, told, settings }) : null;
   /**
    * J06: a round robin on the board with nothing drawn — why, and the way
    * forward (`nothingDrawnWords`), for the Matches tile and the Current round
@@ -988,7 +991,9 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
           correction={told.facts.correction}
           archived={!!event.archivedAt}
           // What the launch dialog says is still open — the machine's warnings.
-          launchOpen={nextAction?.kind === "launch" ? launchDialogOf(status, false) : undefined}
+          launchOpen={sayings?.launchOpen}
+          // …and what players see the moment it is pressed: which tee sheets go out (the one publish rule).
+          players={sayings?.lists.players}
           {...(isAdmin && (await wipesOnCloseFor(event.id))
             ? {
                 deletesOnComplete: true,
@@ -1048,7 +1053,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
             <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0", lineHeight: 1.5 }}>
               {unstarted
                 ? "This tournament doesn’t have a field yet, so there’s nothing to score or rank. Work down the list and the dashboard fills in as you go."
-                : "The field is in. Finish the steps still open before you launch."}
+                : "The field is in. Finish the steps still open before you publish."}
             </p>
           </div>
           <SetupChecklist items={checklist} />

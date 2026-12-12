@@ -152,7 +152,7 @@ describe("the job: interrupts first, then the first stop not done", () => {
     const n = eventNext({ status: c.status, facts: { ...c.next, board, nextSheet: { ...c.next.nextSheet!, published: false } }, today: TODAY, day })!;
     expect(n.phase).toBe("between-rounds");
     expect(n.job.key).toBe("tee-sheet");
-    expect(n.job.action).toBe("Publish the tee sheet");
+    expect(n.job.action).toBe("Publish Round 2's tee times");
   });
 
   it("play over: the job is Make results final, refused in place with the machine's words", () => {
@@ -201,7 +201,7 @@ describe("Upcoming lasts until the club's own day (A6)", () => {
     const c = cellOf("stroke", "upcoming")!;
     const owed = eventNext({ status: c.status, facts: { ...c.next, nextSheet: { ...c.next.nextSheet!, published: false } }, today: TODAY, day })!;
     expect(owed.job.key).toBe("tee-sheet");
-    expect(owed.job.action).toBe("Publish the tee sheet");
+    expect(owed.job.action).toBe("Publish Round 1's tee times");
   });
 
   it("a launched event whose sheet is not out has its Now on the ROUND, not on Tee times (the stepper and menu spec words, S2)", () => {

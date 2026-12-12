@@ -5,7 +5,7 @@ import type { ScreenKey } from "@/lib/domain/console-merges";
 
 vi.mock("@/app/actions/tournament", () => ({
   setEventStatus: async () => ({ ok: true }),
-  launchTournament: async () => ({ ok: true }),
+  publishToPlayers: async () => ({ ok: true }),
   setRoundClosed: async () => ({ ok: true }),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));

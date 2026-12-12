@@ -258,7 +258,7 @@ test("the list lines up, says why a tournament cannot be deleted, and reads true
     const row = (name: string) => page.locator("tbody tr").filter({ hasText: name });
 
     // ── the status says what is true ──
-    await expect(row("Summer Matchplay").locator(".tag")).toHaveText("Dates passed, not launched");
+    await expect(row("Summer Matchplay").locator(".tag")).toHaveText("Dates passed, not published");
     await expect(row("Club Championship").locator(".tag").first()).toHaveText("Live");
     // Undated, so nothing has passed: it reads its ordinary status. The fixture stores
     // "draft", the one Setting up step before launch (G1; the only pre-launch word since A045).

@@ -127,7 +127,7 @@ describe("every press says which event its screen was showing", () => {
   it("CONTROL: the actions are read, and an action that does not ask is seen", () => {
     expect(ACTIONS.length).toBeGreaterThanOrEqual(300);
     expect(ACTIONS.length - silent.length).toBeGreaterThanOrEqual(240);
-    for (const n of ["launchTournament", "saveEvent", "setTournamentDates", "addSignup", "addStage", "saveTeeSheet", "addExpense", "saveSkinsPot"]) {
+    for (const n of ["openCorrection", "saveEvent", "setTournamentDates", "addSignup", "addStage", "saveTeeSheet", "addExpense", "saveSkinsPot"]) {
       expect(ACTIONS.find((a) => a.name === n)?.asks, n).toBe(true);
     }
     const planted = asking(

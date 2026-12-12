@@ -4,14 +4,13 @@ import { watchPageErrors } from "./page-errors";
 import { journey, projectTag, ceilingBreaches, READ_MS, type Journey, type JourneyFigures } from "./journey";
 import { ceilingOf, standardSetupClaimWhy } from "./journey-budgets";
 import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, sessionOf, type Club } from "./rounds-fixture";
-import { expectLaunched } from "./end-early";
 import { clubToday } from "../src/lib/domain/club-clock";
 import { consoleUrl } from "../src/lib/console-url";
 import { BUILD_PREVIEW } from "../src/lib/domain/preview-params";
 import { teeIdFor } from "../src/lib/domain/handicap";
 import { recommendedAllowance } from "../src/lib/round-allowance";
 import * as events from "./console/events";
-import { HomeScreen } from "./console/home";
+import { publishFromTeeTimes } from "./publish-from-tee-times";
 import { EventScreen } from "./console/event";
 import { RoundsScreen } from "./console/rounds";
 import { TeeTimesPage } from "./console/teeTimes";
@@ -385,33 +384,9 @@ async function walkTheRedesign(w: Hands, page: Page, fx: Fixture, eventId: () =>
     const id = await eventId();
     await expect.poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id }, select: { defaultTeeId: true } })).defaultTeeId, { timeout: 20_000, message: "the tees were not stored" }).toBe(fx.teeId);
   });
-  await test.step("launch, from Tee times & draw", async () => {
+  await test.step("publish to players, from Tee times & draw: the draw on the screen goes out with it", async () => {
     await fromTheMenu(w, page, "/foursomes", "redesign");
-    await expect(page.getByRole("heading", { level: 1, name: "Tee times & draw" })).toBeVisible({ timeout: 30_000 });
-    const home = new HomeScreen(page);
-    const launch = visible(home.launchButton());
-    await expect(launch, "Tee times & draw draws no Launch").toBeVisible({ timeout: 30_000 });
-    if ((await launch.getAttribute("aria-disabled")) === "true") {
-      const why = await page.locator(`[id="${await launch.getAttribute("aria-describedby")}"]`).innerText().catch(() => "");
-      throw new Error(`Launch is refused on Tee times & draw: ${why}`);
-    }
-    await w.press(launch, "“Launch tournament”");
-    const dialog = home.launchDialog();
-    await expect(dialog).toBeVisible({ timeout: 15_000 });
-    await w.press(dialog.getByRole("button", { name: "Launch tournament" }), "“Launch tournament”, in the dialog");
-    const id = await eventId();
-    await expect.poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id }, select: { status: true } })).status, { timeout: 20_000, message: "Launch did not launch it" }).toBe("live");
-    await expect(dialog, "the launch dialog stayed open").toHaveCount(0, { timeout: 20_000 });
-  });
-  await test.step("the tee sheet, drawn Random and published to players", async () => {
-    await w.settle();
-    const draw = page.locator('[data-section="draw"]');
-    const publish = draw.getByRole("button", { name: /Save & publish/ });
-    await unfold(w, draw, "Draw", publish);
-    await expect(publish, "no draw on the tee sheet to publish").toBeEnabled({ timeout: 20_000 });
-    await w.press(publish, "“Save & publish”");
-    await w.press(visible(page.getByRole("button", { name: "Publish the tee sheet" })), "“Publish the tee sheet”");
-    await expect(page.getByText(/Published to players/).first()).toBeVisible({ timeout: 20_000 });
+    await publishFromTeeTimes(w, page);
   });
 }
 
@@ -470,20 +445,9 @@ async function walkTheScreensAsTheyAre(w: Hands, page: Page, fx: Fixture, mark: 
     const net = page.locator("label.seg-opt", { hasText: /^\s*Net\s*$/ }).first();
     if (!(await net.locator("input").isChecked())) await w.press(net, "“Net”");
   });
-  await test.step("launch, from the Dashboard", async () => {
-    await fromTheMenu(w, page, "/dashboard", "now");
-    await w.press(visible(page.getByRole("button", { name: "Launch tournament" })), "“Launch tournament”");
-    await w.press(page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }), "“Launch tournament”, in the dialog");
-    await expectLaunched(page);
-  });
-  await test.step("the tee sheet, drawn Random and published to players", async () => {
+  await test.step("publish to players, from Tee times & draw: the draw on the screen goes out with it", async () => {
     await fromTheMenu(w, page, "/foursomes", "now");
-    await expect(page.getByRole("heading", { level: 1, name: "Tee times & draw" })).toBeVisible({ timeout: 30_000 });
-    const publish = visible(page.getByRole("button", { name: /Save & publish/ }));
-    await expect(publish, "no draw on the tee sheet to publish").toBeEnabled({ timeout: 20_000 });
-    await w.press(publish, "“Save & publish”");
-    await w.press(visible(page.getByRole("button", { name: "Publish the tee sheet" })), "“Publish the tee sheet”");
-    await expect(page.getByText(/Published to players/).first()).toBeVisible({ timeout: 20_000 });
+    await publishFromTeeTimes(w, page);
   });
 }
 

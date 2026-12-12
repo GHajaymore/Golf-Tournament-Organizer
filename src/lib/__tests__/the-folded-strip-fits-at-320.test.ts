@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { trackFrom } from "../domain/lifecycle-track";
 import { ACT_WORDS, PHASE_WORDS, eventNext, type EventPhase } from "../domain/event-next";
-import { LAUNCH_WORDS } from "../domain/launch-words";
+import { LAUNCH_WORDS, publishTimesAct } from "../domain/launch-words";
 import { STATE_WORD } from "../domain/lifecycle-words";
 import { ALL_CELLS, TODAY, day } from "../domain/__tests__/event-next-fixtures";
 import { readSource } from "./source";
@@ -10,7 +10,7 @@ import { readSource } from "./source";
  * A7 (the Golf Product Lead, 10 Dec 2026): THE FOLDED STRIP FITS AT 320 AND 393, WITH NO SIDEWAYS SCROLL.
  *
  * With the stepper on for good, every console screen but the event home draws the track as ONE line (`.ls-folded`; below
- * 360px a second row when the chip and the press cannot share one, never hiding the phase: R2 of the review of #1728): the
+ * 431px a second row when the chip and the press cannot share one, never hiding the phase: R2 of the review of #1728): the
  * phase chip, a Needs you chip when the job is refused, the context line, and the press (or the way out, or the Launch
  * offer). The context line is the only part that gives way; the chips and the press keep their words. So the strip fits
  * when, at each width, the parts that never shrink fit inside it.
@@ -44,7 +44,7 @@ export function fixedParts(a: { phase: string; phaseWord: string; refused: boole
   return { phase: a.phase, chip: chip(a.phaseWord), rest: parts.reduce((t, w) => t + w, 0) + GAP * Math.max(0, parts.length - 1) };
 }
 
-/** The one strip whose phase chip may stand aside under 300px: "Ready to launch", whose own press says the phase. */
+/** The one strip whose phase chip may stand aside under 300px: "Ready to publish", whose own press says the phase. */
 export const CHIP_STANDS_ASIDE = (phase: string, rest: number, room: number) => phase === "ready" && rest > 0 && room < 300;
 
 /** On one row at a width, the phase chip drawn unless the stylesheet's container rule takes it (the ready phase only). */
@@ -54,8 +54,8 @@ export function oneRow(viewport: number, p: { phase: string; chip: number; rest:
   return (chipDrawn ? p.chip + (p.rest > 0 ? GAP : 0) : 0) + p.rest <= room;
 }
 
-/** Under 360px a chip and a press that cannot share a row take a row each (the stylesheet's media rule); never from 360. */
-export const WRAPS_BELOW = 360;
+/** Up to 430px a chip and a press that cannot share a row take a row each (the stylesheet's media rule); never past it. */
+export const WRAPS_BELOW = 431;
 export function fitsAt(viewport: number, p: { phase: string; chip: number; rest: number }): boolean {
   if (oneRow(viewport, p)) return true;
   const room = inside(viewport);
@@ -76,12 +76,12 @@ const strips = ALL_CELLS.flatMap((c) => {
 });
 
 describe("A7: the folded strip fits at 320 and 393", () => {
-  it("the strip is one line that never grows and never scrolls sideways (from 360; below it, a second row at most)", () => {
+  it("the strip is one line that never grows and never scrolls sideways (past 430; up to it, a second row at most)", () => {
     const strip = block(".ls.ls-folded");
     expect(strip).toMatch(/max-height:\s*48px/);
     expect(strip).toMatch(/overflow:\s*hidden/);
-    // Below 360 a chip and a press that cannot share a row wrap, and the context line asks for no room of its own.
-    expect(SHEET).toMatch(/@media \(max-width: 359px\) \{\s*\.ls\.ls-folded \{\s*flex-wrap: wrap;\s*max-height: 96px;/);
+    // Up to 430 a chip and a press that cannot share a row wrap, and the context line asks for no room of its own.
+    expect(SHEET).toMatch(/@media \(max-width: 430px\) \{\s*\.ls\.ls-folded \{\s*flex-wrap: wrap;\s*max-height: 96px;/);
     expect(SHEET).toMatch(/\.ls-folded \.ls-line \{\s*flex-basis: 0;/);
   });
 
@@ -109,7 +109,7 @@ describe("A7: the folded strip fits at 320 and 393", () => {
     expect(hiding.length).toBe(1);
     for (const sel of hiding) expect(sel, sel).toContain('[data-phase="ready"]');
     // The press that stands for the chip there says the act, which names the phase.
-    expect(LAUNCH_WORDS.act).toMatch(/Launch/);
+    expect(LAUNCH_WORDS.act).toMatch(/Publish/);
   });
 
   it("the column the budget assumes is the phone's: 14px a side", () => {
@@ -126,25 +126,25 @@ describe("A7: the folded strip fits at 320 and 393", () => {
       ["complete", ACT_WORDS.reopen],
       ["live", ACT_WORDS.closeRound("Session 12")],
       // Between rounds and before the first tee the act is the next sheet (Close is only pressed while a round is live).
-      ["between-rounds", "Publish the tee sheet"],
-      ["upcoming", "Publish the tee sheet"],
+      ["between-rounds", publishTimesAct("Round 12")],
+      ["upcoming", publishTimesAct("Round 12")],
     ];
     const all = [...strips, ...acts.map(([phase, a]) => ({ cell: `act · ${phase} · ${a}`, phase, phaseWord: PHASE_WORDS[phase], refused: false, presses: [a] }))];
     expect(strips.length).toBeGreaterThan(30);
     const tight = all.filter((s) => !fitsAt(320, fixedParts(s)) || !fitsAt(393, fixedParts(s))).map((s) => s.cell);
     expect(tight).toEqual([]);
-    // At 393 every strip is one row; at 320 only a long sheet press beside its phase takes a second row.
-    expect(all.filter((s) => !oneRow(393, fixedParts(s))).map((s) => s.cell)).toEqual([]);
-    expect(all.filter((s) => !oneRow(320, fixedParts(s))).map((s) => s.cell)).toEqual([
-      "act · between-rounds · Publish the tee sheet",
-      "act · upcoming · Publish the tee sheet",
-    ]);
+    // At 393 and 320 only the longest sheet press takes a second row: beside the long phase at 393, beside either at 320.
+    const rows = (viewport: number) => [...new Set(all.filter((s) => !oneRow(viewport, fixedParts(s))).map((s) => s.cell.startsWith("act · ") ? s.cell : `${s.phase} strip`))].sort();
+    expect(rows(393)).toEqual(["act · between-rounds · Publish Round 12's tee times"]);
+    expect(rows(320)).toEqual(["act · between-rounds · Publish Round 12's tee times", "act · upcoming · Publish Round 12's tee times"]);
+    // …and past 430 every strip is one row, which is where the stylesheet stops allowing a second.
+    expect(rows(WRAPS_BELOW)).toEqual([]);
   });
 
   it("CONTROL: a press too long for the strip is caught, and so is the chip kept beside the press at 320", () => {
-    expect(fitsAt(320, fixedParts({ phase: "setting-up", phaseWord: "Setting up", refused: false, presses: ["Launch tournament and publish the tee sheet now"] }))).toBe(false);
-    // Without the container rule the chip would stay: "Ready to launch" beside "Launch tournament" is wider than 264px.
-    const p = fixedParts({ phase: "ready", phaseWord: "Ready to launch", refused: false, presses: [LAUNCH_WORDS.act] });
+    expect(fitsAt(320, fixedParts({ phase: "setting-up", phaseWord: "Setting up", refused: false, presses: ["Publish to players and publish the tee sheet now"] }))).toBe(false);
+    // Without the container rule the chip would stay: "Ready to publish" beside "Publish to players" is wider than 264px.
+    const p = fixedParts({ phase: "ready", phaseWord: "Ready to publish", refused: false, presses: [LAUNCH_WORDS.act] });
     expect(p.chip + GAP + p.rest).toBeGreaterThan(inside(320));
     expect(fitsAt(320, p)).toBe(true);
     // …and the same press under any other phase word keeps its chip, so the chip it needs is counted.

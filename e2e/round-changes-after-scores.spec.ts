@@ -71,7 +71,7 @@ test.afterAll(async ({}, testInfo) => {
 test("a launched medal: an unplayed round changes, a played one asks first or refuses, where the press was", async ({ browser, baseURL }, testInfo) => {
   test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
   test.setTimeout(180_000);
-  // Launched and locked, as `launchTournament` leaves it. Two rounds; four entered.
+  // Launched and locked, as `publishToPlayers` leaves it. Two rounds; four entered.
   const made = await makeEvent(club, "Autumn Medal", { status: "live", stages: [{}, {}], players: 4 });
   const eventId = made.event.id;
   const [r1, r2] = made.stages;
@@ -208,7 +208,7 @@ test("a round of matches with a result recorded keeps its Net or Gross: the choi
 test("a launched Best Ball with cards in: Scores that count is open under the live banner, asks first, and re-prices every ball", async ({ browser, baseURL }, testInfo) => {
   test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
   test.setTimeout(150_000);
-  // Launched, as `launchTournament` leaves it, with no committee correction open. One side of four, every ball's card in.
+  // Launched, as `publishToPlayers` leaves it, with no committee correction open. One side of four, every ball's card in.
   const made = await makeEvent(club, "Best Ball Sunday", { status: "live", stages: [{ format: "Best Ball" }], players: 4 });
   const eventId = made.event.id;
   const [round] = made.stages;

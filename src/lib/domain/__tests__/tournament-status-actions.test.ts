@@ -32,7 +32,7 @@ describe("a status move is asked of the machine", () => {
     const one = { ...FAMILY_FIXTURES.knockout(), confirmed: 1 };
     const st = tournamentStatus(one);
     expect(ask(st, "draft", "live")).toEqual({ kind: "refuse", error: st.refusals.launch });
-    expect(st.refusals.launch).toBe("A knockout needs at least two players, and only one is entered. Add more on Entries, then launch.");
+    expect(st.refusals.launch).toBe("A knockout needs at least two players, and only one is entered. Add more on Entries, then publish.");
     expect(ask(tournamentStatus(FAMILY_FIXTURES.knockout()), "draft", "live")).toEqual({ kind: "launch" });
   });
 
@@ -147,7 +147,7 @@ describe("a status move is asked of the machine", () => {
 
 describe("play is refused before launch, unless play has begun — on the one definition of 'begun' (D2)", () => {
   it("a draft with nothing played is refused; any round with a result lets play go on", () => {
-    expect(playRefusalOf(facts())).toMatch(/hasn’t been launched yet/);
+    expect(playRefusalOf(facts())).toMatch(/hasn’t been published to players yet/);
     // A forfeit, a match card, a knockout winner: each is a round's `hasResult`.
     expect(playRefusalOf(facts({ rounds: [round({ id: "r1", position: 0, hasResult: true })] }))).toBeNull();
   });

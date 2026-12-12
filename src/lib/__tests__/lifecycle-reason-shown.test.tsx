@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 vi.mock("@/app/actions/tournament", () => ({
   setEventStatus: async () => ({ ok: true }),
-  launchTournament: async () => ({ ok: true }),
+  publishToPlayers: async () => ({ ok: true }),
 }));
 
 const { LifecycleBar } = await import("@/components/LifecycleBar");

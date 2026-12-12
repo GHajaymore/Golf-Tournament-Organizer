@@ -5,7 +5,7 @@ import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
  * THE GUIDE'S WORDS FOR HOME AS REDESIGNED (R10a), drawn only while the screen is shown (`guideFor`).
  *
  * It replaces nothing: today's guide stays true until the screen goes on. A person looking at the new Home reads this beside
- * it. It covers the Share card (what each choice of who sees the board means, and what a round code opens) and Launch in the
+ * it. It covers the Share card (what each choice of who sees the board means, and what a round code opens) and Publish to players in the
  * shell (R10b): where it is pressed from, and the three lists its dialog reads.
  */
 export const HOME_GUIDE: GuideVariant = {
@@ -39,12 +39,12 @@ export const HOME_GUIDE: GuideVariant = {
     {
       id: "homelaunch",
       part: "Set up",
-      title: "Home: launching from any set-up screen",
+      title: "Home: publishing from any set-up screen",
       blocks: [
         { kind: "where", text: `Any set-up screen → ${LAUNCH_WORDS.act}` },
         {
           kind: "p",
-          text: `While you are setting an event up, **${LAUNCH_WORDS.act}** is the one press at the end of the one-line bar above every screen (on Home it is the button in the Now box), not only on Home, so you can press it the moment the last thing is right. Only the organizer is offered it. Pressing it does not move you: you stay on the screen you pressed it on, and the bar then reads **Upcoming** until the day of the first round, and **Live** from then on.`,
+          text: `While you are setting an event up, **${LAUNCH_WORDS.act}** is the one press at the end of the one-line bar above every screen (on Home it is the button in the Now box), not only on Home, so you can press it the moment the last thing is right. Only the organizer is offered it. Pressing it does not move you: you stay on the screen you pressed it on, a line says what went out (for example **Published to players. Tee times are out for Round 1.**), and the bar then reads **Upcoming** until the day of the first round, and **Live** from then on.`,
         },
         {
           kind: "steps",
@@ -57,15 +57,15 @@ export const HOME_GUIDE: GuideVariant = {
         { kind: "h", text: "What the three lists say" },
         {
           kind: "p",
-          text: "**What becomes fixed** names the parts of the event that lock the moment you launch (details, rounds, the field, flights, sides, cup teams). After that, an organizer changes one part at a time with a committee correction. A round's format, holes, allowance, tees and day stay open until it has scores.",
+          text: "**What becomes fixed** names the parts of the event that lock the moment you publish (details, rounds, the field, flights, sides, cup teams). After that, an organizer changes one part at a time with a committee correction. A round's format, holes, allowance, tees and day stay open until it has scores.",
         },
         {
           kind: "p",
-          text: "**What players see the moment you launch** says who can see the leaderboard (launching does not change that; you set it under Share on Home), says whether tee times are published yet (players see their times only once a tee sheet is published), and says that no message goes out.",
+          text: "**What players see the moment you publish** says who can see the leaderboard (publishing does not change that; you set it under Share on Home), names the rounds whose tee times go out (every tee sheet you have saved is published by the same press), and says who is sent what: each player on those sheets is sent their time, or no message goes out when no sheet is saved. On Tee times & draw, with Round 1's groups on the screen and not saved, the box says the draw on your screen is saved first.",
         },
         {
           kind: "p",
-          text: "**Not done yet, and not stopping you** lists what is still open: no flights, a round with no tee sheet or one saved but not published, a round whose day has already passed, a player with no handicap index in a net round. Each line links to the screen where it is done, and none of them stops you launching. The list is left out when nothing is open.",
+          text: "**Not done yet, and not stopping you** lists what is still open: no flights, a player a saved tee sheet leaves with no time (by name), a round with no tee sheet, a round whose day has already passed, a player with no handicap index in a net round. Each line links to the screen where it is done, and none of them stops you publishing. The list is left out when nothing is open.",
         },
       ],
     },

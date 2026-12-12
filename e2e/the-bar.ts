@@ -116,8 +116,8 @@ export const F1_PRESSES: readonly { press: string; slice: string }[] = [
   { press: "Make results final (confirm)", slice: "S5" },
   { press: "Award prizes", slice: "C4" },
   { press: "Award (choose the winner)", slice: "C4" },
-  { press: "Launch tournament", slice: "NAV-2" },
-  { press: "Launch tournament (confirm)", slice: "NAV-2" },
+  { press: "Publish to players", slice: "NAV-2" },
+  { press: "Publish to players (confirm)", slice: "NAV-2" },
   { press: "What's next row", slice: "C1" },
 ];
 

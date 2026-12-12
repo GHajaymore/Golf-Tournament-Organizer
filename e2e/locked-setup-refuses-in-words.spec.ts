@@ -85,7 +85,7 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
   // The fixture's facts, read from the fixture: the live medal, with flights and its rounds.
   const ev = club.events.find((e) => e.slug === "medal")!;
   const event = await prisma.event.findUniqueOrThrow({ where: { id: ev.id } });
-  expect(event.status, "the seeded medal is not launched").toBe("live");
+  expect(event.status, "the seeded medal is not published").toBe("live");
   expect(event.correctionScope, "the seeded medal already has a correction open").toBeNull();
   /**
    * THE OLD BLANKET FLAG, ON (9b): this file's copy of the medal is made a tournament unlocked
@@ -326,7 +326,7 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
     const cupTeams = await prisma.group.findMany({ where: { eventId: cupEv.id, stageId: null, isCarrier: false }, orderBy: { position: "asc" } });
     expect(cupTeams.length, "the seeded cup does not have two teams").toBe(2);
     const cupTeam = cupTeams[0];
-    expect((await prisma.event.findUniqueOrThrow({ where: { id: cupEv.id } })).status, "the seeded cup is not launched").toBe("live");
+    expect((await prisma.event.findUniqueOrThrow({ where: { id: cupEv.id } })).status, "the seeded cup is not published").toBe("live");
     await context.addCookies([{ name: "ng_active_event", value: sign(cupEv.id), url: baseURL! }]);
     await pressedAfterTheLock({
       label: `Team cup · Save name on ${cupTeam.name}`,

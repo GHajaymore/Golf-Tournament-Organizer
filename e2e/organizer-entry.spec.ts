@@ -157,9 +157,9 @@ test("a member enters from the link, signs in, and scores their own card", async
     });
 
     await test.step("organizer: launch", async () => {
-      await open(page, "/dashboard", page.getByRole("button", { name: "Launch tournament" }));
-      await page.getByRole("button", { name: "Launch tournament" }).click();
-      await page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
+      await open(page, "/dashboard", page.getByRole("button", { name: "Publish to players" }));
+      await page.getByRole("button", { name: "Publish to players" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
       await expectLaunched(page);
     });
 

@@ -253,7 +253,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     // Before launch a withdrawal with no history DELETES the player, so it is not offered as WD here.
     const fieldFacts = await fieldFactsFor(session.eventId);
     const withdrawDoor = !launched
-      ? "Withdrawing is offered here once the tournament is launched; before that, remove the player on Players."
+      ? "Withdrawing is offered here once the tournament is published; before that, remove the player on Players."
       : fieldFacts
         ? fieldDoors(fieldFacts).withdraw
         : null;

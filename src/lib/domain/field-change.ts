@@ -632,7 +632,7 @@ export function fieldChangeAllowed(facts: FieldFacts, change: FieldChange): Fiel
         return place.ok ? yes() : place;
       }
       // A league or a casual round: its flights are not a late entrant's to join once launched.
-      return no("Flights are fixed once the tournament is launched. Add them without a flight.", { says: "Add them without a flight", href: "/registration" });
+      return no("Flights are fixed once the tournament is published. Add them without a flight.", { says: "Add them without a flight", href: "/registration" });
     }
     case "place-in-flight":
       /**
@@ -641,7 +641,7 @@ export function fieldChangeAllowed(facts: FieldFacts, change: FieldChange): Fiel
        * (`repairPlayerPairings`), and nobody else moves. The same window.
        */
       if (!PRIZE_DIVISIONS.includes(facts.family) && facts.family !== "roundRobinFlights") {
-        return no(`Flights are fixed once the tournament is launched. ${byOrganizer("place a player", "flights")}`, UNLOCK);
+        return no(`Flights are fixed once the tournament is published. ${byOrganizer("place a player", "flights")}`, UNLOCK);
       }
       // A prize division asks the placement window (B152): the first card closes nothing, a finished round does.
       if (PRIZE_DIVISIONS.includes(facts.family)) {
@@ -654,12 +654,12 @@ export function fieldChangeAllowed(facts: FieldFacts, change: FieldChange): Fiel
       if (closed) return no(closedWords(closed, "place", scope), UNLOCK);
       return yes();
     case "move-flight":
-      return no(`Flights are fixed once the tournament is launched. ${byOrganizer("move a player", "flights")}`, UNLOCK);
+      return no(`Flights are fixed once the tournament is published. ${byOrganizer("move a player", "flights")}`, UNLOCK);
     case "edit":
-      return no(`A player’s details are locked once the tournament is launched. ${byOrganizer("correct one", "field")}`, UNLOCK);
+      return no(`A player’s details are locked once the tournament is published. ${byOrganizer("correct one", "field")}`, UNLOCK);
     case "bulk":
       return no(
-        "Importing a list or removing several players at once is locked once the tournament is launched. Withdraw players one at a time, or ask an Organizer to make a committee correction to the field on the dashboard.",
+        "Importing a list or removing several players at once is locked once the tournament is published. Withdraw players one at a time, or ask an Organizer to make a committee correction to the field on the dashboard.",
         ONE_AT_A_TIME,
       );
   }

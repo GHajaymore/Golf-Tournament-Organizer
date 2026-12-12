@@ -208,9 +208,9 @@ test("a new organizer divides a field of ten into three flights and plays them t
   });
 
   await test.step("launching locks the arrangement and leaves the division open", async () => {
-    await open(page, "/dashboard", page.getByRole("button", { name: "Launch tournament" }));
-    await page.getByRole("button", { name: "Launch tournament" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
+    await open(page, "/dashboard", page.getByRole("button", { name: "Publish to players" }));
+    await page.getByRole("button", { name: "Publish to players" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
     await expectLaunched(page);
 
     await open(page, "/bracket?view=draw");

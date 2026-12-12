@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { teeTimeNotices } from "@/lib/domain/tee-time-notice";
+import { takenBackFrom, takenBackWords, teeTimeNotices } from "@/lib/domain/tee-time-notice";
 import type { TeeSheet } from "@/lib/domain/tee-sheet";
 import { sendPushTo } from "@/lib/services/push";
 import { whoKeysForEntry } from "@/lib/domain/messaging";
@@ -65,6 +65,30 @@ export async function notifyTeeTimesPublished(opts: {
     );
   } catch (e) {
     console.error(`[tee-time-notify] Could not notify tee times: ${e instanceof Error ? e.message : "unknown"}`);
+  }
+}
+
+/**
+ * A PUBLISHED SHEET TAKEN BACK (S4 slice 3): one push to everybody it gave a time, on the same rail and under the SAME tag as the
+ * time they were sent, so on a phone it replaces it. Asked only on the edge from shown to hidden (`showSheet` in
+ * `actions/tee-sheet.ts`), so it cannot go twice. Never throws, as above.
+ */
+export async function notifyTeeSheetTakenBack(opts: { eventId: string; stageId: string; sheet: TeeSheet; roundLabel: string; eventName: string }): Promise<void> {
+  try {
+    const players = await prisma.player.findMany({
+      where: { eventId: opts.eventId, id: { in: takenBackFrom(opts.sheet) } },
+      select: { id: true, email: true, standing: true },
+    });
+    const { title, body } = takenBackWords(opts.roundLabel, opts.eventName);
+    await Promise.all(
+      players.map((p) => {
+        const keys = whoKeysForEntry(p);
+        if (keys.length === 0) return Promise.resolve();
+        return sendPushTo(keys, { title, body, url: "/me", tag: `tee-${opts.stageId}` }, { eventId: opts.eventId });
+      }),
+    );
+  } catch (e) {
+    console.error(`[tee-time-notify] Could not say the tee times were taken back: ${e instanceof Error ? e.message : "unknown"}`);
   }
 }
 

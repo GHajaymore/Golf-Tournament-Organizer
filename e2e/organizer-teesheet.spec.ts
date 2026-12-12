@@ -96,9 +96,9 @@ test("the secretary draws and publishes the tee sheet; a member sees their time 
     await page.getByRole("button", { name: /^Add stroke play round/ }).click();
     await expect(page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ })).toBeVisible({ timeout: 20_000 });
 
-    await open(page, "/dashboard", page.getByRole("button", { name: "Launch tournament" }));
-    await page.getByRole("button", { name: "Launch tournament" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
+    await open(page, "/dashboard", page.getByRole("button", { name: "Publish to players" }));
+    await page.getByRole("button", { name: "Publish to players" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
     await expectLaunched(page);
   });
 

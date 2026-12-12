@@ -24,7 +24,7 @@ export function statusCard(page: Page): Locator {
  * its day says "Upcoming", between two rounds "Between rounds", and after the day of a round nobody closed "Play over". Never "Setting up", which is what a launch that did not happen says.
  */
 export async function expectLaunched(page: Page): Promise<void> {
-  await expect(statusCard(page).locator(".tag").first(), "the tournament is not launched").toHaveText(/^(Upcoming|Live|Between rounds|Play over)/, { timeout: 30_000 });
+  await expect(statusCard(page).locator(".tag").first(), "the tournament is not published").toHaveText(/^(Upcoming|Live|Between rounds|Play over)/, { timeout: 30_000 });
 }
 
 /**

@@ -252,6 +252,8 @@ export const AREAS = {
       "e2e/tee-sheet-replace.spec.ts",
       // A group of five is refused at Save and at Publish in one sentence; four, four and one publishes.
       "e2e/tee-sheet-five-ball-refused.spec.ts",
+      // S4: Publish to players sends the saved sheet with the one press; taken back, the times go and the event stays live.
+      "e2e/publish-to-players.spec.ts",
       // Cut A (event-first, 15 Nov): the members list asked for at the draw, and offered on Entries.
       "e2e/members-asked-at-the-draw.spec.ts",
       // U0 (8 Dec): the STANDARD set-up, New event to the tee sheet published, counted against its ceiling, and the

@@ -61,7 +61,7 @@ test.describe("the organizer's dashboard", () => {
   test("names the tournament once, in the bar above, and keeps its one heading", async ({ page }) => {
     await page.goto(`/dashboard?bust=${Date.now()}`);
     const main = page.locator("main");
-    await expect(main.getByRole("heading", { level: 1 })).toHaveText(/ · (Setting up|Ready to launch|Upcoming|Live|Between rounds|Play over|Results final|Complete)$/);
+    await expect(main.getByRole("heading", { level: 1 })).toHaveText(/ · (Setting up|Ready to publish|Upcoming|Live|Between rounds|Play over|Results final|Complete)$/);
     await expect(main.locator(".page-kicker")).toHaveCount(0);
   });
 

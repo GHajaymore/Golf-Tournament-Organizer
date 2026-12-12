@@ -7798,7 +7798,7 @@ describe("the lifecycle button names the phase, not the link", () => {
     // (state machine PR 8) one stored value is left before launch.
     for (const status of PRE_LAUNCH_STATUSES) {
       const html = await bar(status);
-      expect(html, status).toContain("Launch tournament");
+      expect(html, status).toContain("Publish to players");
       expect(html, status).toContain("Setting up");
       expect(html, status).not.toContain("Start taking entries");
       expect(html, status).not.toContain("Mark ready");
@@ -7935,9 +7935,9 @@ describe("a draft that is already being played", () => {
     // The button keeps its name in every state (PM/UX ruling, PR 3): "Launch
     // tournament". That it is being played is the card's text, not the button's.
     const html = await bar("draft", 2);
-    expect(html).toContain("Launch tournament");
+    expect(html).toContain("Publish to players");
     expect(html, "the button was renamed by the state").not.toContain("Launch it —");
-    expect(html, "the card no longer says it is being played").toContain("results in, but this tournament hasn’t been launched");
+    expect(html, "the card no longer says it is being played").toContain("results in, but this tournament hasn’t been published to players");
     expect(html, "still offering to take entries mid-play").not.toContain("Start taking entries");
   });
 
@@ -7945,7 +7945,7 @@ describe("a draft that is already being played", () => {
     // The regression half: since G1 the ordinary case is Launch too, and the
     // "results in" chip stays for a draft with results only.
     const html = await bar("draft", 0);
-    expect(html).toContain("Launch tournament");
+    expect(html).toContain("Publish to players");
     expect(html).not.toContain("Start taking entries");
     expect(html).not.toContain("results in");
   });
@@ -7953,14 +7953,14 @@ describe("a draft that is already being played", () => {
   it("offers launching exactly once", async () => {
     /**
      * Two cards each carried a primary Launch button. Counted rather than
-     * merely found, because "contains Launch tournament" was true of the
+     * merely found, because "contains the act" was true of the
      * broken screen too — it was true twice.
      *
      * The dialog is not rendered until the button is pressed, so every
      * occurrence in this markup is a control on the card.
      */
     const html = await bar("draft", 2);
-    expect(html.match(/Launch tournament/g) ?? []).toHaveLength(1);
+    expect(html.match(/Publish to players/g) ?? []).toHaveLength(1);
     expect(html.match(/Launch it/g) ?? []).toHaveLength(0);
   });
 
@@ -7976,7 +7976,7 @@ describe("a draft that is already being played", () => {
      */
     const html = await bar("draft", 2);
     // Which rounds, from each round's `hasResult` (PR 3) — not a count of rows.
-    expect(html).toContain("Round 1 and Round 2 have results in, but this tournament hasn’t been launched");
+    expect(html).toContain("Round 1 and Round 2 have results in, but this tournament hasn’t been published to players");
     expect(html).toContain("already open the board and their card");
     expect(html, "the card is explaining config locking again").not.toContain(
       "locks the configuration",
@@ -7992,7 +7992,7 @@ describe("a draft that is already being played", () => {
     const html = await bar("draft", 2, false);
     expect(html).toContain("results in");
     expect(html).not.toContain("Launch it");
-    expect(html).not.toContain("Launch tournament");
+    expect(html).not.toContain("Publish to players");
   });
 });
 

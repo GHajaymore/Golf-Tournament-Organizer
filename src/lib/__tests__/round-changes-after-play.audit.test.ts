@@ -86,7 +86,7 @@ beforeAll(async () => {
     data: {
       organizationId: org.id,
       name: `${TAG} autumn medal ${RUN}`,
-      // Launched, as `launchTournament` leaves it: the setup lock is on.
+      // Launched, as `publishToPlayers` leaves it: the setup lock is on.
       status: "live",
       shape: "single",
       format: "stroke",

@@ -281,7 +281,7 @@ export function EventScreen(p: EventScreenProps) {
               />
               {locked && (
                 <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
-                  The days and the tees can still change after launch. Press Save to keep a change.
+                  The days and the tees can still change after publishing. Press Save to keep a change.
                 </p>
               )}
             </div>

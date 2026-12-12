@@ -60,8 +60,6 @@ const UNREACHED: Record<string, string> = {
     "A tournament's linked courses. Superseded in practice by `resolveCourse` and the COURSE_REF include; kept because the rotation work will want the plain list.",
   "division-handicap.ts:divisionHandicaps":
     "Row 5a (9 Dec 2026): the one division figure's loader (the Golf Pro's ruling 3), written before its readers. 5b wires it (the draw and the round-robin cut in regroup.ts, held by another open pull request) and removes this entry.",
-  "publish-to-players.ts:publishToPlayersNow":
-    "S4 slice 1 (9 Dec 2026): publish to players, written before its door. Slice 2 wires it (the Organizer's door in actions/tournament.ts, held by other open pull requests) and removes this entry.",
 
   // ── Overtaken by later work, kept until the work that replaced them is settled ──
   "handicaps.ts:teePolicyFor":

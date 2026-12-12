@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 vi.mock("@/app/actions/tournament", () => ({
   setEventStatus: async () => ({ ok: true }),
-  launchTournament: async () => ({ ok: true }),
+  publishToPlayers: async () => ({ ok: true }),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
 
@@ -28,7 +28,7 @@ import type { TournamentJobFacts } from "@/lib/domain/needs-you-now";
  */
 const TODAY = "2026-11-20";
 const day = (iso: string) => shortDate(iso, "en-GB");
-const summary = { name: "zz-ruling Medal", dates: "Nov 28", course: "zz Links", format: "Stroke Play", overall: "Stroke play", players: 24, flights: 0, rounds: 2 };
+const summary = { eventId: "e1", name: "zz-ruling Medal", dates: "Nov 28", course: "zz Links", format: "Stroke Play", overall: "Stroke play", players: 24, flights: 0, rounds: 2 };
 
 function homeOf(awaiting: number, homeShown = true): string {
   const f = facts({ startOn: "2026-11-28", endOn: "2026-11-29", confirmed: 24, groups: 0, rounds: [round({ id: "r1", position: 0 }), round({ id: "r2", position: 1 })] });
@@ -39,7 +39,8 @@ function homeOf(awaiting: number, homeShown = true): string {
     label: status.nextAction!.label,
     summary,
     launchOpen: check,
-    lists: launchListsOf(check, lockFactsOf(f), { leaderboardVisibility: "participants", teeSheetPublished: false, teeSheetAsked: true }),
+    lists: launchListsOf(check, lockFactsOf(f), { leaderboardVisibility: "participants", tells: [] }),
+    drawn: null,
     enabled: status.nextAction!.enabled,
     refusal: status.nextAction!.disabledBecause,
     wayOut: status.nextAction!.wayOut,
@@ -63,7 +64,7 @@ describe("a draft with an entry waiting", () => {
     expect(approve, html).toHaveLength(1);
     expect(approve[0]).toContain("btn-primary");
     expect(approve[0]).toContain('href="/registration');
-    const launch = controls(html, "Launch tournament");
+    const launch = controls(html, "Publish to players");
     expect(launch, html).toHaveLength(1);
     expect(launch[0]).not.toContain("btn-primary");
   });
@@ -72,13 +73,13 @@ describe("a draft with an entry waiting", () => {
     const approve = controls(html, "Approve entries");
     expect(approve, html).toHaveLength(1);
     expect(approve[0]).toContain("btn-primary");
-    const launch = controls(html, "Launch tournament");
+    const launch = controls(html, "Publish to players");
     expect(launch, html).toHaveLength(1);
     expect(launch[0]).not.toContain("btn-primary");
   });
   it("CONTROL: with nobody waiting, Launch is the only press and is the primary", () => {
     const html = homeOf(0);
     expect(controls(html, "Approve entries")).toHaveLength(0);
-    expect(controls(html, "Launch tournament")).toHaveLength(1);
+    expect(controls(html, "Publish to players")).toHaveLength(1);
   });
 });

@@ -139,12 +139,12 @@ test("a row A045 moved keeps what members saw, launches like any other, and is n
       await open(s, "/dashboard");
       await expect(bar, "a former ready row does not read as setting up").toHaveText("Setting up", { timeout: 30_000 });
       const status = s.locator(".card").filter({ has: s.locator(".card-kicker", { hasText: "Tournament status" }) });
-      const launch = status.getByRole("button", { name: "Launch tournament" });
+      const launch = status.getByRole("button", { name: "Publish to players" });
       await expect(launch, "a former ready row offers no Launch: it reads as launched").toBeVisible();
       // Nobody entered: refused in place, in words, and nothing changes.
       await expect(launch).toHaveAttribute("aria-disabled", "true");
       const reason = s.locator(`#${await launch.getAttribute("aria-describedby")}`);
-      await expect(reason).toContainText("Nobody is entered yet, so there is nobody to launch it for. Add players, or approve the entries waiting, on Entries, then launch.");
+      await expect(reason).toContainText("Nobody is entered yet, so there is nobody to publish it to. Add players, or approve the entries waiting, on Entries, then publish.");
       expect(await statusOf(wasReady.event.id), "a refused launch changed the tournament").toBe("draft");
 
       // Entered: the same button launches it.
@@ -157,12 +157,12 @@ test("a row A045 moved keeps what members saw, launches like any other, and is n
       await launch.click();
       const dialog = s.getByRole("dialog");
       await expect(dialog).toBeVisible({ timeout: 15_000 });
-      await dialog.getByRole("button", { name: "Launch tournament" }).click();
+      await dialog.getByRole("button", { name: "Publish to players" }).click();
       await expect.poll(() => statusOf(wasReady.event.id), { timeout: 20_000, message: "the press did not launch the former ready row" }).toBe("live");
 
       await open(s, "/dashboard");
       await expect(bar, "a launched former ready row does not read as launched").toHaveText(/^(Upcoming|Live)$/, { timeout: 30_000 });
-      await expect(status.getByRole("button", { name: "Launch tournament" }), "Launch is still offered on a live tournament").toHaveCount(0);
+      await expect(status.getByRole("button", { name: "Publish to players" }), "Launch is still offered on a live tournament").toHaveCount(0);
       await expectScopeLock(s, "/stages", { scope: "Rounds", because: LOCKED_LIVE, wayOut: "correction" });
     });
 

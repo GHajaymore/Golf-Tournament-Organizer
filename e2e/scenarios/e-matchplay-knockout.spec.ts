@@ -113,10 +113,10 @@ test("five E", async ({ page, context, baseURL }, testInfo) => {
     });
     await test.step("launch, the board public, the qualifier's tee sheet", async () => {
       await open(page, "/dashboard");
-      const launch = page.getByRole("button", { name: "Launch tournament" });
+      const launch = page.getByRole("button", { name: "Publish to players" });
       if (await launch.count()) {
         await launch.click();
-        await page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
+        await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
         await expectLaunched(page);
       }
       await open(page, "/event");

@@ -11,7 +11,8 @@ import { readSource } from "./source";
  * (`services/tee-sheet-change.ts`). A server action is a public endpoint, so a
  * writer written LATER that skips it reopens a completed tournament's sheet without
  * a screen ever showing it. The shape is banned, not the spelling: any exported
- * action whose body writes `Stage.teeSheet` or `Stage.teeSheetPublished` must ask
+ * action whose body writes `Stage.teeSheet` or `Stage.teeSheetPublished` (itself, or through `showSheet`,
+ * the one conditional write that shows or hides a sheet) must ask
  * the door BEFORE its first write, and none may ask the setup lock or the field
  * rule's "place-in-group" in its stead (a second answer to the same question).
  */
@@ -30,8 +31,8 @@ function exported(src: string): { name: string; body: string }[] {
   return out;
 }
 
-/** A Stage write whose data names the sheet: `stage.update` / `updateMany`, on prisma or a transaction. */
-const WRITES_SHEET = /\b(?:prisma|tx)\.stage\.update(?:Many)?\(\s*\{[^]*?data:\s*\{[^}]*\bteeSheet(?:Published)?\b/;
+/** A Stage write whose data names the sheet: `stage.update` / `updateMany`, on prisma or a transaction; or a call to `showSheet`. */
+const WRITES_SHEET = /await showSheet\(|\b(?:prisma|tx)\.stage\.update(?:Many)?\(\s*\{[^]*?data:\s*\{[^}]*\bteeSheet(?:Published)?\b/;
 
 /** Names of the exported actions in `src` that write a sheet without asking the door first, or that ask another answer. */
 export function sheetWritersThatSkipTheRule(src: string): string[] {
@@ -65,6 +66,8 @@ describe("every tee-sheet writer asks the one rule", () => {
   it("CONTROL: a writer that skips the rule is seen", () => {
     const skips = `export async function sneakySave(stageId: string) {\n  const session = await requireStaffSession();\n  await prisma.stage.update({ where: { id: stageId }, data: { teeSheet: "{}" } });\n}\n`;
     expect(sheetWritersThatSkipTheRule(skips)).toEqual(["sneakySave"]);
+    const shows = `export async function sneakyShow(stageId: string) {\n  const session = await requireStaffSession();\n  await showSheet(session.eventId, stageId, true);\n}\n`;
+    expect(sheetWritersThatSkipTheRule(shows)).toEqual(["sneakyShow"]);
   });
 
   it("CONTROL: a writer that asks after writing, or asks the field rule instead, is seen", () => {

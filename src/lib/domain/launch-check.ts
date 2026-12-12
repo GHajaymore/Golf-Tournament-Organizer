@@ -4,7 +4,7 @@
  * The workflow review (2026-10-31, gap G3) found Launch ignoring setup: the rail
  * could say "4 of 5" over a scramble with no sides while Launch went through,
  * and the facts the gate reads were built three times — on the dashboard, in
- * `launchTournament`, and in `setupFlow` — each from its own queries. Three
+ * `publishToPlayers`, and in `setupFlow` — each from its own queries. Three
  * builders are three answers waiting to disagree.
  *
  * So the facts are built HERE and nowhere else (`launch-facts-built-once.test.ts`
@@ -90,7 +90,7 @@ export interface LaunchWarning {
 
 /** The warning as one line of text — what a screen reader and a test both read. */
 export function warningText(w: LaunchWarning): string {
-  return `${w.says} ${w.fix}${w.afterLaunch === "unlock" ? " — after launch, this needs a committee correction first." : " — you can still do this after launch."}`;
+  return `${w.says} ${w.fix}${w.afterLaunch === "unlock" ? " — after publishing, this needs a committee correction first." : " — you can still do this after publishing."}`;
 }
 
 /**
@@ -154,29 +154,16 @@ const joined = (names: readonly string[]) =>
 /**
  * THE TEE SHEET — not a setup step (a league whose players arrange their own
  * matches has none), so a warning only, about the rounds the field turns up for
- * together, by name: those with no saved tee sheet, and those whose saved sheet
- * was never published (players see only a published one, `me.ts`), so nobody
- * has a time either way (the TD's list 3, #1339). ONE row for the one screen
- * that puts both right, as every other screen has one.
+ * together, by name, that have no saved tee sheet. A saved sheet is no longer a
+ * warning: Publish to players publishes every one (S4, `sheetsThePressPublishes`).
  */
 function teeSheetWarning(f: LaunchSource, teeSheetLabel: string): LaunchWarning | null {
   const label = (r: { label: string }) => r.label || "A round";
   const bare = f.rounds.filter((r) => r.teeSheetSaved === false).map(label);
-  const unpublished = f.rounds.filter((r) => r.teeSheetSaved === true && r.teeSheetPublished === false).map(label);
-  if (bare.length === 0 && unpublished.length === 0) return null;
-  const says: string[] = [];
-  if (bare.length > 0) says.push(`${joined(bare)} ${bare.length === 1 ? "has" : "have"} no tee sheet saved, so nobody has a time to turn up for.`);
-  if (unpublished.length > 0) {
-    says.push(
-      unpublished.length === 1
-        ? `${unpublished[0]}'s tee sheet is saved but not published, so players cannot see their times.`
-        : `The tee sheets of ${joined(unpublished)} are saved but not published, so players cannot see their times.`,
-    );
-  }
-  const fix = bare.length === 0 ? (unpublished.length === 1 ? "Publish it" : "Publish them") : unpublished.length === 0 ? "Draw one" : "Draw and publish them";
+  if (bare.length === 0) return null;
   return {
-    says: says.join(" "),
-    fix: `${fix} on ${teeSheetLabel}`,
+    says: `${joined(bare)} ${bare.length === 1 ? "has" : "have"} no tee sheet saved, so nobody has a time to turn up for.`,
+    fix: `Draw one on ${teeSheetLabel}`,
     href: "/foursomes",
     screen: teeSheetLabel,
     afterLaunch: "open",

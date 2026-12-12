@@ -1,6 +1,6 @@
 # Navigation: one "next", from set-up to Complete
 
-> Added 2026-12-06 (navigation slice S1). Read this when your task touches: the lifecycle track, What's next, the status card, the Now press, Suspend play, the "Launch" / "Publish" words, or any screen that says what an event's next job is. Index: `CLAUDE.md`.
+> Added 2026-12-06 (navigation slice S1). Read this when your task touches: the lifecycle track, What's next, the status card, the Now press, Suspend play, the "Publish" words, or any screen that says what an event's next job is. Index: `CLAUDE.md`.
 
 Ajay, 6 Dec 2026: "why do I have to find these issues when I have an expert team?" The track, What's next, the
 status card and the buttons disagreed on one event. The team decided ONE function owns "next", and a sweep that
@@ -27,7 +27,7 @@ played". What the secretary sees is derived, from the rounds and the club's day.
 | Phase | When | Word |
 | --- | --- | --- |
 | `setting-up` | stored `draft`, a required stop before Publish is open | Setting up |
-| `ready` | stored `draft`, every required stop before Publish is done | Ready to launch |
+| `ready` | stored `draft`, every required stop before Publish is done | Ready to publish |
 | `upcoming` | published, nothing played, the next round's day is after the club's today | Upcoming |
 | `live` | published, and today is a day of play: an open round's set day, or a club day a score went in (`playDayOf`) | Live (· Suspended) |
 | `between-rounds` | a round is played and golf is to come, and none of it is today; a round nobody closed offers Close Round N | Between rounds |
@@ -38,13 +38,13 @@ played". What the secretary sees is derived, from the rounds and the club's day.
 **Complete is a state, never a stop and never a button.** **Upcoming lasts until the club's own day:** it never says
 "Live", never offers Suspend play (nor does any day that is not a day of play), and its job is a quiet wait ("Round 1 tees off Sat 12 Dec · nothing to do until
 then"), the round's tee sheet if the second write of Publish failed, or, when a later round has no date, "Set Round N’s day"
-(a link to that round on Rounds & formats; a round's day stays open after launch until completion).
+(a link to that round on Rounds & formats; a round's day stays open after publishing until completion).
 
 ## The stops (`STOP_ORDER`, one table)
 
 Set up: Event details, Rounds & formats, Entries (the closing date is the hinge: the draw waits for it), Flights
-(optional; required for a flighted knockout), Prizes & side games (optional), Tee times & draw, **Launch tournament**
-(the last set-up stop, ONE press: the launch plus Round 1's saved sheet). A cup has its teams in place of the draw
+(optional; required for a flighted knockout), Prizes & side games (optional), Tee times & draw, **Publish to players**
+(the last set-up stop, ONE press: the tournament goes live and every saved tee sheet goes out with it, S4). A cup has its teams in place of the draw
 (lineups are the day's work); a league has teams only when the machine asks them. Play: one stop per round the
 machine lists. Finish: Make results final, then Winners & money (drawn only when something was offered).
 
@@ -100,7 +100,7 @@ a phone and every stop is at least 24px wide at 320 (B189, `stepper-stops-reach-
 `nowPressDrawn` (`domain/now-press.ts`) says when: never for a quiet wait, never a link to the room it is in, never Make results final or
 Reopen results (their dialogs are the status card's until S3 lifts them), and on the event home only for publishing while the new Home is
 shown (the card holds every other button). It is disabled, with the archive's sentence, on a read-only archive. Its words for publishing
-are the machine's (`nextAction.label`, "Launch tournament") until S4 renames the act.
+are the machine's (`nextAction.label`, "Publish to players", S4).
 
 **Suspend play** is told the phase, not the machine's step: the layout passes `playStepFor(next)`, so Upcoming never offers it and
 `play-status.ts` is untouched. The stepper words are `STATE_WORD`: Done, Now, To do, Optional, Not used, Locked, and "Needs you" for a refused Now.
@@ -115,16 +115,16 @@ for a round that is not the Now (a finding, not changed here: `event-next.ts` is
   `eventNext(...).job` (never worked out there). A wait is a quiet line with no button. The OPEN event is not drawn (its job is its
   home's head and status card, so no line links to the page it is on). A complete event has no line, bar `share` (B32, absorbed):
   `resultsReadyShare(completedOn, today)` hands `eventNext` its `share` fact for seven club days.
-- **A press door** (Launch tournament, Make results final) on another event's line enters that event at `/dashboard?job=publish|final`
+- **A press door** (Publish to players, Make results final) on another event's line enters that event at `/dashboard?job=publish|final`
   and the status card opens that dialog on arrival (`LifecycleBar` `openJob`). `isJobScreen` is the one guard for every place a line may
   enter an event at (a room, `?round=`, `?job=publish|final`, a `#place`); it is what `enterTournament` asks.
 - **The status card's press** is `pressOf(eventNext.job, status.nextAction)` (`domain/next-press.ts`): a press door is the machine's own
-  move in the machine's own words (Launch tournament until S4 renames it), a room is a link in the job's words, a wait is its line.
+  move in the machine's own words (Publish to players), a room is a link in the job's words, a wait is its line.
   **A draft with an interrupt pending** (entries awaiting approval, strokes owed): the interrupt's door is the ONE press ("Approve entries",
-  "Give strokes"); Launch stays one press away as the SECONDARY offer (`eventNext.launchOffered`, the stepper's `LaunchOffer`), never
-  the primary. `eventNext` owns "offer Launch": `job.door = press publish` means Launch IS the one press, `launchOffered` means it is
-  offered beside an earlier job, and `pressOf` never draws Launch over an interrupt (Golf Product Lead ruling, 6 Dec 2026). The guests'
-  morning ("Guests arriving today?") belongs to a launched event: a draft raises none. The launch refusal with nobody confirmed also
+  "Give strokes"); Publish stays one press away as the SECONDARY offer (`eventNext.launchOffered`, the stepper's `LaunchOffer`), never
+  the primary. `eventNext` owns "offer Publish": `job.door = press publish` means Publish IS the one press, `launchOffered` means it is
+  offered beside an earlier job, and `pressOf` never draws Publish over an interrupt (Golf Product Lead ruling, 6 Dec 2026). The guests'
+  morning ("Guests arriving today?") belongs to a published event: a draft raises none. The refusal to publish with nobody confirmed also
   names approving the entries waiting, so it never sends a secretary with entries waiting to add players.
   Between rounds the board's round is the one just closed, so its cards are not "play under way" (the next round's tee sheet is the job).
   A completed event keeps its quiet Reopen. The lock line is `eventNext.lockLine`, not "Setup locked".

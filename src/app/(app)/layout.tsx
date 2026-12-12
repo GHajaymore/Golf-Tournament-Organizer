@@ -16,6 +16,7 @@ import { EventContextBar } from "@/components/EventContextBar";
 import { BackToTheRound } from "@/components/BackToTheRound";
 import { ConsolePlayStatus } from "@/components/ConsolePlayStatus";
 import { LifecycleStepperLazy } from "@/components/LifecycleStepperLazy";
+import { PublishedLine } from "@/components/next/PublishedLine";
 import { launchShellFor } from "@/lib/services/launch-shell";
 import { navFlagsOf } from "@/lib/domain/default-board-is";
 import { previewModeOf } from "@/lib/console-url";
@@ -269,7 +270,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   /**
    * THE ONE NOW PRESS (S2; replaces the shell's Launch): `NowPress`, drawn inside the stepper, presses `job.door`. When the job is
    * publishing, the Organizer's press opens the launch dialog in place, read from the machine as before (`launchShellFor`: the
-   * same action, refusal and gate as the card's `launchTournament`, the three lists from `launchListsOf`). Only an Organizer is
+   * same action, refusal and gate as the card's press, the three lists from `launchListsOf`). Only an Organizer is
    * handed the dialog; staff may follow a link; nobody may press on a read-only archive.
    */
   // Offered whenever the machine's next action is Launch, the job or not (`LaunchOffer`): the shell has always offered it on every set-up screen.
@@ -283,7 +284,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     mayPress: session.viewRole !== "player",
     archived: archivedWords,
     homeShown: merges.has("home"),
-    publish: publishDialog ? { label: publishDialog.action.label, summary: publishDialog.summary, launchOpen: publishDialog.launchOpen, lists: publishDialog.lists, enabled: publishDialog.action.enabled, refusal: publishDialog.action.disabledBecause, wayOut: publishDialog.action.wayOut } : null,
+    publish: publishDialog ? { label: publishDialog.action.label, summary: publishDialog.summary, launchOpen: publishDialog.launchOpen, lists: publishDialog.lists, drawn: publishDialog.drawn, enabled: publishDialog.action.enabled, refusal: publishDialog.action.disabledBecause, wayOut: publishDialog.action.wayOut } : null,
     previewMode,
   };
 
@@ -380,6 +381,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <ConsolePlayStatus eventId={session.eventId} viewRole={session.viewRole} step={playStep} event={event} />
           {casualShell && <BackToTheRound />}
           {trackDrawn && <LifecycleStepperLazy key={`track-${session.eventId}`} track={trackDrawn} press={press} />}
+          {session.viewRole === "admin" && <PublishedLine />}
           {/* A club with no time zone takes this organizer's, once. Only for
               somebody who may change it; the action re-checks that. */}
           {event && event.organization.timeZone === "" && session.role === "admin" && <ClubClockAdopter />}

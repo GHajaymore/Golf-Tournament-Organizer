@@ -277,7 +277,7 @@ test("one answer control: a surface that names another job is a finding, and a c
   expect(judge(consistent(), "control consistent", ["final"]), "a consistent read produced findings: the judge is too strict").toEqual([]);
 
   const swapped = consistent();
-  swapped.cardText = squash("Tournament status Live Launch tournament");
+  swapped.cardText = squash("Tournament status Live Publish to players");
   swapped.card = "publish";
   const f1 = judge(swapped, "control swapped", ["final"]);
   expect(f1.some((s) => /surfaces name different jobs/.test(s)), `swapping the status card's words was not caught: ${f1.join(" | ") || "no findings"}`).toBe(true);

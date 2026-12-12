@@ -114,7 +114,7 @@ describe("adding a player while setup is locked", () => {
     const csv = `name,email,phone,handicap\n${TAG} Csv,${at("csv")},07700 900657,10\n`;
     const res = await importCsvSignups(csv);
     expect(res.error).toBe(
-      "Importing a list or removing several players at once is locked once the tournament is launched. Withdraw players one at a time, or ask an Organizer to make a committee correction to the field on the dashboard.",
+      "Importing a list or removing several players at once is locked once the tournament is published. Withdraw players one at a time, or ask an Organizer to make a committee correction to the field on the dashboard.",
     );
     expect(res.imported).toBe(0);
     expect(await prisma.player.count({ where: { eventId } })).toBe(0);

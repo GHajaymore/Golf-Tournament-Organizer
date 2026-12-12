@@ -360,7 +360,7 @@ test.describe("@redesign a launched cup's settings on Rounds & formats", () => {
       await expect(tile().locator("#cup-settings-why"), "CONTROL: a cup not yet launched says it is locked").toHaveCount(0);
       await tile().getByLabel("Points to win").fill("3");
       await save().click();
-      await expect.poll(stored, { message: "CONTROL: the figure was not kept before launch" }).toBe(3);
+      await expect.poll(stored, { message: "CONTROL: the figure was not kept before publishing" }).toBe(3);
 
       // Launch it, and look again: the same screen, now shut.
       await prisma.event.update({ where: { id: event.id }, data: { status: "live" } });

@@ -145,7 +145,7 @@ describe("a knockout with results is a tournament under way", () => {
     // returns null — which is the one way "no refusal" means nothing.
     const before = await prisma.bracketWinner.count({ where: { eventId } });
     expect(before).toBe(0);
-    expect(await playRefusedBecause(eventId)).toMatch(/hasn’t been launched yet/);
+    expect(await playRefusedBecause(eventId)).toMatch(/hasn’t been published to players yet/);
   });
 
   it("does not tell people on the course that play hasn't started", async () => {

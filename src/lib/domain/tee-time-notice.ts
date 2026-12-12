@@ -25,6 +25,22 @@ export interface TeeTimeNotice {
 }
 
 /**
+ * WHO IS TOLD WHEN A PUBLISHED SHEET IS TAKEN BACK (S4 slice 3): everybody it gave a time, once each. A player who read 8:10 and
+ * hears nothing may turn up at 8:10.
+ */
+export function takenBackFrom(sheet: TeeSheet): string[] {
+  return [...new Set(sheet.groups.flatMap((g) => g.playerIds))];
+}
+
+/** The notice's two lines. "a new time will follow" is the promise the re-publish keeps ("Your tee time is set"). */
+export function takenBackWords(roundLabel: string, eventName: string): { title: string; body: string } {
+  return {
+    title: "Your tee time is being changed",
+    body: `${roundLabel ? `${roundLabel} · ` : ""}a new time will follow · ${eventName || "your tournament"}`,
+  };
+}
+
+/**
  * The notices a publish produces.
  *
  * On a first publish (or with no previous sheet to compare) everyone drawn is
