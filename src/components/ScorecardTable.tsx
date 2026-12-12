@@ -4,7 +4,7 @@ import { toParText } from "@/lib/domain/stroke";
 import { cardWorking, type HandicapParts } from "@/lib/domain/figure-working";
 import { useFormatting } from "./CurrencyProvider";
 import { cardHeading } from "@/lib/domain/card-heading";
-import { parseStroke, scoreMark, scoreWord } from "@/lib/domain/score-payload";
+import { parseStroke, scoreMark, scoreWord, typedInto } from "@/lib/domain/score-payload";
 import type { PointsTable } from "@/lib/domain/card-points";
 import { useDistanceWords } from "./DistanceUnitProvider";
 import { holeNumber } from "@/lib/domain/hole-number";
@@ -271,7 +271,11 @@ export function ScoreCell({
               return;
             }
           }
-          const read = parseStroke(e.target.value);
+          // What stands in the box first: a 10 is a 0 typed after the 1 it holds. Where that is no score ("69", the
+          // caret left beside a 6), the figure typed is the score; and what is no score at all never clears one.
+          const text = e.target.value;
+          const read = parseStroke(text) ?? parseStroke(typedInto(text, String(value ?? ""), e.nativeEvent as InputEvent));
+          if (read === null && text !== "") return;
           onSet(read);
           /**
            * ONE SCORE, THEN THE NEXT HOLE — which is what makes this card
@@ -286,9 +290,9 @@ export function ScoreCell({
            *
            * Only on a COMPLETE score, so it cannot run away mid-number. A hole
            * can take two figures — a 10, 11 or 12 — so advancing on the first
-           * keystroke would make those unenterable; `parseStroke` returning a
-           * value below 10 with one character typed is the safe moment, and
-           * anything longer is left to the player to move on from.
+           * keystroke would make those unenterable; a value below 10 is the
+           * safe moment, and anything longer is left to the player to move on
+           * from.
            *
            * `data-score-cell` rather than a ref array: the cells are rendered
            * by a nested component per hole, and a query against the card's own
@@ -296,7 +300,7 @@ export function ScoreCell({
            * row. It reads the live DOM in an event handler, never during
            * render.
            */
-          if (read == null || read >= 10 || e.target.value.length !== 1) return;
+          if (read === null || read >= 10) return;
           const card = e.target.closest("table");
           if (!card) return;
           const cells = Array.from(
