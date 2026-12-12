@@ -27,6 +27,7 @@ import { bringIntoView } from "@/lib/bring-into-view";
 import { saidAfterPress } from "@/lib/after-the-press";
 import { moneyBoxRefusal } from "@/lib/domain/money-format";
 import { MAX_EXPENSE_CENTS } from "@/lib/domain/expenses";
+import { contestLine, type ContestState } from "@/lib/domain/money-layout";
 
 /**
  * The derived pots, in the order a club would read them. Nassau is last and
@@ -84,6 +85,10 @@ export interface ContestView {
   entrantIds: string[];
   winnerIds: string[];
   potCents: number;
+  /** Where it stands: `contestStatesFor`, the reader the ledger pays by, so this card and the settle-up agree. */
+  state: ContestState;
+  /** Across the whole tournament rather than this round: marked so, and over when the tournament is completed. */
+  eventWide: boolean;
   /** Players who put their own name down and have not paid in yet. */
   pending: Array<{ playerId: string; name: string }>;
   /** opt-in | opt-out — who is in the pot by default. */
@@ -738,7 +743,9 @@ export function ContestsClient({
         <span className="card-kicker">You name the winner</span>
         <MoreInfo short="Closest to the pin, long drive — you tick who won." style={{ margin: "4px 0 10px" }}>
           Closest to the pin, long drive, and whatever else the first tee invented. Nothing in the
-          cards decides these, so you tick who took it.
+          cards decides these, so you tick who took it. It is final when you close the round, or
+          when you complete the tournament for one that runs across all of it. If nobody wins it by
+          then, every stake goes back.
         </MoreInfo>
 
         {contests.length === 0 && !adding && (
@@ -756,6 +763,7 @@ export function ContestsClient({
               <span style={{ fontSize: 15, fontWeight: 600 }}>
                 {c.name}
                 {c.hole > 0 && <span className="text-muted" style={{ fontWeight: 400 }}> · hole {c.hole}</span>}
+                {c.eventWide && <span className="text-muted" style={{ fontWeight: 400 }}> · whole tournament</span>}
               </span>
               <span style={{ fontVariantNumeric: "tabular-nums" }}>
                 {money(c.potCents)} pot
@@ -848,11 +856,7 @@ export function ContestsClient({
                 )}
               </div>
               <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
-                {won.size === 0
-                  ? "Still open — nobody is charged or paid until it's won."
-                  : won.size === 1
-                    ? `${money(c.potCents)} to the winner.`
-                    : `${money(c.potCents)} split ${won.size} ways.`}
+                {contestLine({ state: c.state, eventWide: c.eventWide, winnerCount: won.size, pot: c.buyInCents > 0 ? money(c.potCents) : "" })}
               </p>
             </div>
 

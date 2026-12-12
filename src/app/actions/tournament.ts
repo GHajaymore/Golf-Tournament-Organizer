@@ -8942,8 +8942,9 @@ export async function setRoundClosed(
   closed: boolean,
   /**
    * Must be exactly `true` to close over what `roundCloseCheck` asks about: a card not yet approved or signed, or a
-   * round nobody has played a hole in. ONE flag answers ONE question, and the two can never be asked together (an unsigned
-   * card holds scores, which are a result), so it cannot confirm a question the caller was not shown. A `"use server"`
+   * round nobody has played a hole in, and contests nobody is named as the winner of (their stakes go back). ONE flag
+   * answers ONE question: whatever there is to ask is asked in the one sentence, so it cannot confirm what the caller was
+   * not shown. A `"use server"`
    * export takes whatever it is sent, so anything but the boolean `true` is read as "not asked".
    */
   confirmUnsigned = false,

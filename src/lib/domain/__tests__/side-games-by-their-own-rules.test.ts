@@ -361,7 +361,7 @@ describe("when a game's amount may be reported — one table", () => {
     expect(paysWhen("skins")).toBe("when-the-round-is-final");
     expect(paysWhen("nassau")).toBe("as-each-bet-is-decided");
     expect(paysWhen("match")).toBe("as-each-bet-is-decided");
-    expect(paysWhen("contest")).toBe("when-a-winner-is-named");
+    expect(paysWhen("contest")).toBe("when-it-is-over");
     expect(paysWhen("press")).toBeNull();
     expect(Object.keys(SIDE_GAME_PAYS).sort()).toEqual([...DERIVED_KINDS, "contest", "match", "nassau", "skins"].sort());
   });

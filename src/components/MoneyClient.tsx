@@ -16,6 +16,7 @@ import type { MoneyView, ExpenseRow } from "@/lib/services/expenses";
 import { shareField, initialsOf } from "@/lib/share-field";
 import { unitemisedGames } from "@/lib/domain/money-breakdown";
 import { splitLabel } from "@/lib/domain/expense-split-label";
+import { contestsStillToSettle } from "@/lib/domain/money-layout";
 import { PersonChip } from "@/components/PersonChip";
 import { useMoney } from "@/components/CurrencyProvider";
 import { ConfirmButton } from "./ConfirmButton";
@@ -395,6 +396,13 @@ export function MoneyClient({
           {view.settledCents !== 0 && <span>Settled {money(view.settledCents)}</span>}
         </div>
       </section>
+
+      {/* A contest still to be decided can move any figure here, the number above included. */}
+      {view.waitingContests.length > 0 && (
+        <p className="text-muted" data-still-to-settle style={{ fontSize: 14, margin: "12px 0 0", lineHeight: 1.5 }}>
+          {contestsStillToSettle(view.waitingContests)}
+        </p>
+      )}
 
       {/* Who hands what to whom. A plain list, and the copy never implies the
           app moved anything. */}
@@ -889,12 +897,17 @@ export function MoneyClient({
                 </span>
                 <span className="text-muted" style={{ fontSize: 13 }}>
                   {money(c.potCents)} pot · {c.entrants} in ·{" "}
-                  {c.decided
+                  {/* An open pot pays and charges nobody, and saying so is better
+                      than showing everyone down their stake for a contest that
+                      has not been won. A name before it is over is only who is
+                      leading (`contestState`), so no amount shows beside it. */}
+                  {c.state === "won"
                     ? `won by ${c.winners.join(" & ")}`
-                    : /* An open pot pays and charges nobody, and saying so is
-                         better than showing everyone down their stake for a
-                         contest that has not been won. */
-                      "still open"}
+                    : c.state === "leading"
+                      ? `Leading: ${c.winners.join(" & ")}`
+                      : c.state === "nobody-won"
+                        ? "nobody won it, so every stake goes back"
+                        : "still open"}
                 </span>
               </span>
               {c.yourCents !== 0 && (
@@ -914,7 +927,7 @@ export function MoneyClient({
                   has the cash, because until then it costs nothing and counts
                   for nothing — and telling a player otherwise would be the app
                   inventing a debt. */}
-              {view.playerId && !c.decided && (
+              {view.playerId && c.state === "open" && (
                 <button
                   type="button"
                   className="touch-target"

@@ -4,6 +4,7 @@ import { recordSettlement, removeSettlement } from "@/app/actions/expenses";
 import type { MoneyView } from "@/lib/services/expenses";
 import { useMoney } from "@/components/CurrencyProvider";
 import { splitLabel } from "@/lib/domain/expense-split-label";
+import { contestsStillToSettle } from "@/lib/domain/money-layout";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
@@ -48,6 +49,13 @@ export function OrganizerLedger({ view }: { view: MoneyView }) {
         Expenses and side-game winnings together, which is the only figure worth settling on. TourneyHQ
         works it out; it never moves the money.
       </MoreInfo>
+
+      {/* A contest still to be decided can move any figure below. */}
+      {view.waitingContests.length > 0 && (
+        <p data-still-to-settle style={{ fontSize: 14, margin: "4px 0 0", lineHeight: 1.5 }}>
+          {contestsStillToSettle(view.waitingContests)}
+        </p>
+      )}
 
       <div className="stat-grid" style={{ marginTop: 4 }}>
         <div className="card elev-sm" style={{ gap: 2 }}>

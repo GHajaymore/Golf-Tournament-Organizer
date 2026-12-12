@@ -16,12 +16,14 @@ import { potCents as potCentsOf, settle, type Transfer } from "../domain/money";
 import { parseTeeSheet, groupForPlayer } from "../domain/tee-sheet";
 import { isPlayingRound } from "../stage-types";
 import { resolveMoneyMode, sharedCostsApply, moneyScreenApplies } from "../domain/money-mode";
-import { paysWhen, roundMoneyIsFinal } from "../domain/money-layout";
+import { contestIsSettled, contestState, paysWhen, roundMoneyIsFinal, type ContestState } from "../domain/money-layout";
 import { sharedBallRound } from "../domain/shared-ball";
 import { roundLabel } from "../domain/round-label";
 import { potMembership, isPotEntryMode } from "../domain/pot-entry";
 import { potAudience } from "../domain/pot-audience";
 import { contestLedger, contestNets, isContestKind, isDecided, potOf } from "../domain/contests";
+import { contestTitle } from "../domain/contest-board";
+import { isMatch } from "../tournament-shape";
 import {
   derivedNets,
   nassauLedger,
@@ -174,7 +176,9 @@ export interface MoneyView {
     entrants: number;
     winners: string[];
     decided: boolean;
-    /** What this contest did to the signed-in player, in cents. */
+    /** Where it stands (`contestState`): named is not won until it is over, and nobody winning it is an answer. */
+    state: ContestState;
+    /** What this contest did to the signed-in player, in cents. Nothing until it is won. */
     yourCents: number;
     /**
      * Whether they have put their name down, and whether the organizer has
@@ -184,6 +188,11 @@ export interface MoneyView {
     youIn: boolean;
     youConfirmed: boolean;
   }>;
+  /**
+   * The contests with money in them that are not over yet, by name. The list of handovers below is right for everything
+   * else and can still change, so whoever draws it says so (`contestsStillToSettle`).
+   */
+  waitingContests: string[];
   /**
    * The pots the cards settle, for the player screen.
    *
@@ -613,8 +622,8 @@ function playedOn(
  * Who played the round a contest hangs off, once that round is OVER — closed
  * by the committee, or the tournament completed — and undefined otherwise.
  *
- * A contest pays the moment somebody ticks a winner, so it has no "every card
- * complete" moment of its own to wait for; the committee closing the round is
+ * A contest has no "every card complete" moment of its own to wait for; the
+ * committee closing the round is when it is over (`contestStatesFor`) and
  * when "who played" is settled. Before that an opt-out contest still counts
  * the field, which is the exposure everybody was told about. A contest on the
  * whole outing (no round) has no round to have played in, and keeps the field.
@@ -634,6 +643,60 @@ export async function playedOnceRoundIsOver(
     stages.filter((s) => s.closedAt != null || event?.status === "completed").map((s) => s.id),
   );
   return (stageId) => (stageId && over.has(stageId) ? playedOn(stageId, cards) : undefined);
+}
+
+/**
+ * WHERE EACH CONTEST STANDS, for this tournament: the one reader behind `contestState`. Whatever counts a contest's
+ * money, or says whether the settle-up waits for it, asks this first (`money-is-worked-out-in-one-place.test.ts`
+ * refuses one that does not).
+ *
+ * A CASUAL round has no Close and is never completed, so there every card in IS the close: `roundMoneyFinality`, the
+ * reading its other games wait for.
+ */
+export async function contestStatesFor(
+  eventId: string,
+): Promise<(contest: { stageId: string; winnerIds: readonly string[] }) => ContestState> {
+  const [event, stages] = await Promise.all([
+    prisma.event.findUnique({ where: { id: eventId }, select: { status: true, shape: true } }),
+    prisma.stage.findMany({ where: { eventId }, select: { id: true, closedAt: true } }),
+  ]);
+  const eventCompleted = event?.status === "completed";
+  if (isMatch(event?.shape)) {
+    const over = await casualRoundsOver(eventId);
+    const all = over.size > 0 && [...over.values()].every(Boolean);
+    return ({ stageId, winnerIds }) =>
+      contestState({ stageId, winnerIds, roundClosed: over.get(stageId) === true, eventCompleted: eventCompleted || (!stageId && all) });
+  }
+  const closed = new Set(stages.filter((s) => s.closedAt != null).map((s) => s.id));
+  return ({ stageId, winnerIds }) => contestState({ stageId, winnerIds, roundClosed: closed.has(stageId), eventCompleted });
+}
+
+/** Each round of a casual event, and whether every card (or match) in it is in. Only the golf is asked, no pot. */
+async function casualRoundsOver(eventId: string): Promise<Map<string, boolean>> {
+  const [state, cards, matches] = await Promise.all([
+    loadEventState(eventId),
+    roundStrokes(eventId),
+    prisma.match.findMany({ where: { eventId }, select: { stageId: true, holes: true, forfeitedBy: true } }),
+  ]);
+  const out = new Map<string, boolean>();
+  if (!state) return out;
+  for (const stage of state.stages.filter((s) => isPlayingRound(s.type))) {
+    const field = await roundFieldFor(state, eventId, stage.id, cards);
+    out.set(
+      stage.id,
+      roundMoneyFinality({
+        stageId: stage.id,
+        holeCount: holesPlayed(stage.holes),
+        cards,
+        matches,
+        eventCompleted: state.event.status === "completed",
+        playingIds: new Set(state.confirmed.map((p) => p.id)),
+        expectedCards: field?.size ?? null,
+        roundClosed: stage.closedAt != null,
+      }).final,
+    );
+  }
+  return out;
 }
 
 function anyNotStarted(
@@ -1136,10 +1199,14 @@ async function gameNets(
   }
 
   // ── Contests ────────────────────────────────────────────────────────────
-  const contests = await prisma.contest.findMany({
-    where: { eventId, ...stageWhere },
-    include: { entrants: true },
-  });
+  // Only one that is WON pays. Before it is over a name is who is leading, and one nobody won moves no money.
+  const stateOf = await contestStatesFor(eventId);
+  const contests = (
+    await prisma.contest.findMany({
+      where: { eventId, ...stageWhere },
+      include: { entrants: true },
+    })
+  ).filter((c) => stateOf({ stageId: c.stageId, winnerIds: c.entrants.filter((e) => e.won).map((e) => e.playerId) }) === "won");
   const playedForContest = await playedOnceRoundIsOver(eventId, contests);
   for (const n of contestLedger(
     contests.map((c) => ({
@@ -1457,6 +1524,8 @@ export async function moneyFor(
   // Who played each round that is over — the same reading the ledger charges
   // by, so a pot's "N in" and the settle-up beneath it cannot disagree.
   const playedOnceOver = await playedOnceRoundIsOver(eventId, [...contestRows, ...sideGameRows]);
+  const contestStateOf = await contestStatesFor(eventId);
+  const waitingContests: string[] = [];
 
   /**
    * THE DAY A HANDOVER WAS RECORDED — the club's day, in the club's words.
@@ -1573,6 +1642,9 @@ export async function moneyFor(
         entrantIds: membership.entrants,
         winnerIds: c.entrants.filter((e) => e.won).map((e) => e.playerId),
       };
+      const standsAt = contestStateOf({ stageId: c.stageId, winnerIds: shaped.winnerIds });
+      // Money in it, and not over: what is owed can still change. A free one, or one nobody is in, changes nothing.
+      if (!contestIsSettled(standsAt) && potOf(shaped) > 0) waitingContests.push(contestTitle({ kind: c.kind, name: c.name, hole: c.hole }));
       return {
         id: c.id,
         name: c.name,
@@ -1583,7 +1655,8 @@ export async function moneyFor(
         entrants: shaped.entrantIds.length,
         winners: shaped.winnerIds.map((id) => nameOf.get(id) ?? "Unknown"),
         decided: isDecided(shaped),
-        yourCents: me ? contestNets(shaped).find((n) => n.playerId === me.id)?.netCents ?? 0 : 0,
+        state: standsAt,
+        yourCents: me && standsAt === "won" ? contestNets(shaped).find((n) => n.playerId === me.id)?.netCents ?? 0 : 0,
         // Whether the signed-in player is in at all (staked or still to pay),
         // and separately whether their money is in. Both from `membership`, so
         // "am I in this" and "what does this pot hold" cannot disagree.
@@ -1591,6 +1664,7 @@ export async function moneyFor(
         youConfirmed: !!me && membership.entrants.includes(me.id),
       };
     }),
+    waitingContests,
     // Nassau is left out: it applies to a match rather than being a pot with
     // a door to join, and offering one would promise something to tap that
     // cannot do anything.
@@ -1902,6 +1976,8 @@ async function stakeFor(
    * pot is the failure the doc comment above already warns about.
    */
   stakeholderIds: string[],
+  /** `contestStatesFor(eventId)`. */
+  contestStateOf: Awaited<ReturnType<typeof contestStatesFor>>,
 ): Promise<{ games: number; cents: number }> {
   const [pots, games, contests] = await Promise.all([
     /**
@@ -1970,14 +2046,14 @@ async function stakeFor(
   // Contests have no group key — a closest-to-the-pin is the field's.
   for (const c of contests) {
     /**
-     * A DECIDED CONTEST IS NOT STILL TO PLAY. The ledger pays a contest the
-     * moment it has a winner (`contestNets` asks for nothing else), so its
-     * stake is already on the settle-up as a result. Counting it here too put
+     * A SETTLED CONTEST IS NOT STILL TO PLAY. Once it is over its stake is on
+     * the settle-up as a result, or has gone back; before that a name is only
+     * who is leading, so it is still at stake. Counting a settled one here put
      * the same £3 in "3 games still to play · £10.00 in" and in "Closest to
      * the pin · won by … · -£3.00" on one screen. Same shape as the Nassau
      * above: money the ledger already reports is never exposure as well.
      */
-    if (c.entrants.some((e) => e.won)) continue;
+    if (contestIsSettled(contestStateOf({ stageId, winnerIds: c.entrants.filter((e) => e.won).map((e) => e.playerId) }))) continue;
     const who = potMembership(isPotEntryMode(c.entryMode) ? c.entryMode : "opt-in", fieldIds, c.entrants, stakeholderIds);
     add(who.entrants.includes(playerId) || who.pending.includes(playerId), c.buyInCents);
   }
@@ -2078,6 +2154,7 @@ export async function roundMoneyFor(eventId: string, email: string): Promise<Rou
   const stakeholderIds = (state?.players ?? []).map((p) => p.id);
   let stakeGames = 0;
   let stakeCents = 0;
+  const contestStateOf = await contestStatesFor(eventId);
 
   for (const stage of stages) {
     const holeCount = holesPlayed(stage.holes);
@@ -2117,7 +2194,7 @@ export async function roundMoneyFor(eventId: string, email: string): Promise<Rou
     // stake (see `stakeFor`), so the settled figure above cannot be counted
     // twice here.
     if (!final && me) {
-      const s = await stakeFor(stage.id, me.id, fieldIds, stage.teeSheet ?? "", stakeholderIds);
+      const s = await stakeFor(stage.id, me.id, fieldIds, stage.teeSheet ?? "", stakeholderIds, contestStateOf);
       stakeGames += s.games;
       stakeCents += s.cents;
     }

@@ -245,7 +245,11 @@ describe("money is reported only once the amount cannot change — at the sink",
       expect(live.onTheCourse.some((c) => c.what === "Twos")).toBe(false);
       expect(live.settleUp).toBeNull();
       expect(live.standing).toBeNull();
-      expect(live.moneyPending).toBe("Side games settle when the last card is in.");
+      // Both reasons the settle-up waits, each said once: a card still out, and the two contests whose round is open.
+      expect(live.moneyPending).toBe(
+        "Side games settle when the last card is in. Still to be decided: Nearest the pin · 3rd and Longest drive · 9th. What everybody owes can change until then.",
+      );
+      expect(live.onTheCourse.map((c) => [c.what, c.detail])).toEqual([["Nearest the pin, hole 3", "Leading"], ["Longest drive, hole 9", "Leading"]]);
       const page = html(live);
       expect(page).toContain("Side games settle when the last card is in.");
       expect(h2s(page)).not.toContain("Settle up");

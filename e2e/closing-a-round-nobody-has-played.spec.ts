@@ -15,7 +15,9 @@ import { prisma, makeClub, dropClub, makeEvent, addDays, dayIn } from "./rounds-
  *   - a tapped four-ball with two matches, one won 3&2 and one not finished: the section reads "1 of 2 matches finished", the
  *     line beside the tick and the text behind the ⓘ are the match words, and no "card" or "place" is said anywhere in the
  *     section; the tick, then a reload, reads it closed;
- *   - CONTROL: a four-ball MEDAL (a Stroke Play Round) keeps the stroke words.
+ *   - CONTROL: a four-ball MEDAL (a Stroke Play Round) keeps the stroke words;
+ *   - a round with a hole played and a staked closest to the pin nobody has won: the question names the game and says every
+ *     stake in it goes back; Keep it open leaves it open; Close anyway closes it (11 Dec 2026).
  *
  * WHAT THE SCREEN OFFERS FOR THESE FIXTURES (read in the source, never assumed): the close section is drawn by `closingFor`
  * (`src/app/(app)/entry/page.tsx`) for staff once `roundUnderWay` holds: a launched event and a round whose day is today
@@ -180,6 +182,48 @@ test.describe("@redesign closing a tapped four-ball that has been played, or con
       await screen.page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });
       await expect(screen.closeLine()).toContainText("is closed");
       expect(await closedAt(conceded.stageId)).not.toBeNull();
+    });
+  });
+});
+
+test.describe("@redesign closing a round with a staked side game nobody has won", () => {
+  const MARK = "zz-rd-nobody-won";
+  const PIN = "Zz Nearest on the 7th";
+  let built: Built;
+  test.beforeAll(async () => {
+    // One hole tapped, so the round has been played and the side game is the only thing to ask about.
+    built = await build(MARK, { type: "Team Session", matchKeptBy: "holes", matches: [{ holes: TAPPED_ONE_HOLE() }] });
+    const field = await prisma.player.findMany({ where: { eventId: built.day.eventId }, orderBy: { seed: "asc" }, take: 4, select: { id: true } });
+    const pin = await prisma.contest.create({
+      data: { eventId: built.day.eventId, stageId: built.stageId, kind: "closest-pin", name: PIN, hole: 7, buyInCents: 500, createdBy: "zz" },
+    });
+    await prisma.contestEntry.createMany({ data: field.map((p) => ({ contestId: pin.id, playerId: p.id, confirmed: true })) });
+  });
+  test.afterAll(async () => {
+    await dropClub(MARK);
+  });
+
+  test("the question names the game and says where the stakes go; Keep it open leaves it open; Close anyway closes it", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(150_000);
+    await withScoreEntry(browser, baseURL!, testInfo, built.day, async (screen) => {
+      const section = await screen.openClose();
+      await screen.finishedTick(section).click();
+      await expect(question(section)).toContainText(`Nobody is named as the winner of ${PIN}, so every stake in it goes back.`);
+      await expect(question(section)).toContainText("You can still name a winner afterwards.");
+      expect(await closedAt(built.stageId), "the round was closed and its stakes settled without a word").toBeNull();
+
+      await question(section).getByRole("button", { name: "Keep it open" }).click();
+      await expect(question(section)).toHaveCount(0);
+      expect(await closedAt(built.stageId), "Keep it open closed the round").toBeNull();
+
+      await screen.finishedTick(section).click();
+      await expect(question(section)).toBeVisible();
+      await question(section).getByRole("button", { name: "Close anyway" }).click();
+      await expect(screen.finishedTick(section)).toBeChecked();
+      await screen.page.reload();
+      await screen.page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });
+      await expect(screen.closeLine()).toContainText("is closed");
+      expect(await closedAt(built.stageId), "Close anyway did not close the round in the database").not.toBeNull();
     });
   });
 });
