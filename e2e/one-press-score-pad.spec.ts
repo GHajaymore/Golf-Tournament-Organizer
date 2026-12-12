@@ -121,6 +121,23 @@ test("one press a score: big enough, answered at once, read back, and put right 
       await page.keyboard.type("9");
       await expect(box(2), "typed after the score instead of over it").toHaveValue("9");
       await shoot(page, `pad-other-open-${projectTag(testInfo.project.name)}`);
+      // And wherever the browser leaves the caret. WebKit puts it back after the score in some runs and not in others
+      // (round train-40-1: 6 held, 9 typed, and the hole was cleared and saved), so here it is PUT there, every time.
+      const openWithCaretAfter = async () => {
+        await box(2).click();
+        await box(2).evaluate((el: HTMLInputElement) => el.setSelectionRange(el.value.length, el.value.length));
+      };
+      await openWithCaretAfter();
+      await page.keyboard.type("8");
+      await expect(box(2), "the caret stood after the 9 held, and an 8 typed did not replace it").toHaveValue("8");
+      await openWithCaretAfter();
+      await page.keyboard.type("0");
+      await expect(box(2), "a figure that is no score lost the 8 held").toHaveValue("8");
+      await page.keyboard.type("10");
+      await expect(box(2), "1 then 0 is not a 10").toHaveValue("10");
+      await openWithCaretAfter();
+      await page.keyboard.press("Backspace");
+      await expect(box(2), "deleting a 10 left something behind").toHaveValue("");
       await key(2, pars[1]).click();
       await expect(page.getByText(`Hole 2: ${pars[1]}, par`)).toBeVisible();
       await expect(box(3), "the card did not come back by itself").toHaveValue("");
