@@ -144,6 +144,17 @@ describe("a launched event with a saved tee sheet, by whose day is set", () => {
     expect(n.job.text).toMatch(/^Round 2 has no date/);
   });
 
+  it("a knockout nobody dated is never asked for a tee sheet: it waits for the event's day, as before", async () => {
+    const id = await eventWith(orgId, "knockout", { status: "live", shape: "knockout", bracketMode: "single", qualifyMode: "overall", qualifyOverall: 4 });
+    await players(id, 4);
+    await prisma.stage.create({ data: { eventId: id, position: 0, type: "Bracket Stage", format: "Match Play", holes: 18 } });
+    const n = (await eventNextForMany([id], TODAY)).get(id)!;
+    expect(n.phase).toBe("upcoming");
+    expect(n.job).toMatchObject({ key: "waiting", action: null, quiet: true });
+    expect(n.job.text).toContain(`tees off ${shortDate("2026-11-14", "en-US")} · nothing to do until then`);
+    expect((await openTournamentJob(id, TODAY))?.key).not.toBe("tee-sheet");
+  });
+
   it("no day anywhere: no sheet is asked for, as before", async () => {
     const n = await jobOf("no-day");
     expect(n.phase).toBe("live");

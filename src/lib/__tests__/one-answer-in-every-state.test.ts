@@ -403,15 +403,13 @@ describe("the event's day is lent to the first playing round, and to no other", 
     return { days, n: eventNext({ status: c.status, facts, today: TODAY, day })! };
   };
 
-  for (const c of ALL_CELLS.filter((x) => x.phase === "upcoming")) {
-    it(`${c.family}: the event dated, the round blank: Publish the tee sheet, for the event's day, and still Upcoming`, () => {
-      const { n } = told(c, AHEAD, []);
-      expect(n.phase).toBe("upcoming");
-      expect(n.job).toMatchObject({ key: "tee-sheet", action: "Publish the tee sheet", quiet: false, text: `${c.tf.rounds[0].label} tee sheet for ${day(AHEAD)} is not published` });
-    });
-  }
-
   const stroke = ALL_CELLS.find((c) => c.family === "stroke" && c.phase === "upcoming")!;
+
+  it("the event dated, the round blank: Publish the tee sheet, for the event's day, and still Upcoming", () => {
+    const { n } = told(stroke, AHEAD, []);
+    expect(n.phase).toBe("upcoming");
+    expect(n.job).toMatchObject({ key: "tee-sheet", action: "Publish the tee sheet", quiet: false, text: `Round 1 tee sheet for ${day(AHEAD)} is not published` });
+  });
 
   it("the event dated and the round dated differently: the round's own day wins", () => {
     const { n } = told(stroke, AHEAD, ["2026-11-10"]);

@@ -6,7 +6,7 @@ import { eventNext, type EventNext, type EventNextFacts } from "../domain/event-
 import { playingRoundDays, shortDate } from "../domain/round-dates";
 import { roundLabel } from "../domain/round-label";
 import { tournamentStatus } from "../domain/tournament-status";
-import { isPlayingRound } from "../stage-types";
+import { asksTeeSheet, isPlayingRound } from "../stage-types";
 import { formattingForEvent } from "./organization";
 import { needsStrokesFor, type NeedsStrokesRound } from "./committee-figure";
 import { entriesClosedFact } from "./registration";
@@ -138,8 +138,9 @@ export async function eventNextForMany(
       if (state) {
         const next = state.nextUnplayedRound;
         const b = state.boardStage;
+        // The event's day is lent to the sheet only where a tee sheet is the round's question: a knockout nobody dated is not asked for one.
         facts.nextSheet = next
-          ? { roundId: next.id, round: roundLabel(state.stages, next.id) || "The next round", day: dayOf.get(next.id) ?? "", published: next.teeSheetPublished }
+          ? { roundId: next.id, round: roundLabel(state.stages, next.id) || "The next round", day: asksTeeSheet(next) ? (dayOf.get(next.id) ?? "") : next.playedOn, published: next.teeSheetPublished }
           : null;
         facts.board = b
           ? {

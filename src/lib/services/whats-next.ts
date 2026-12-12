@@ -13,7 +13,7 @@ import { lineDue, resultsReadyShare, tournamentJob, whatsNext, type NextLine, ty
 import { playingRoundDays, shortDate } from "../domain/round-dates";
 import { isFinished } from "../domain/lifecycle-state";
 import { roundLabel } from "../domain/round-label";
-import { isPlayingRound } from "../stage-types";
+import { asksTeeSheet, isPlayingRound } from "../stage-types";
 import { TEAM_SESSION } from "./cup";
 import { playersNeedingFigure, type NeedsStrokesRound } from "./committee-figure";
 import { tournamentStatusFor } from "./tournament-status";
@@ -183,7 +183,7 @@ function roundJobFactsOf(state: EventState, dayOf: ReadonlyMap<string, string>):
   return {
     nextSheet:
       next && state.confirmed.length > 0
-        ? { roundId: next.id, round: roundLabel(state.stages, next.id) || "The next round", day: dayOf.get(next.id) ?? "", published: next.teeSheetPublished }
+        ? { roundId: next.id, round: roundLabel(state.stages, next.id) || "The next round", day: asksTeeSheet(next) ? (dayOf.get(next.id) ?? "") : next.playedOn, published: next.teeSheetPublished }
         : null,
     board: b
       ? {
