@@ -4,6 +4,7 @@ import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, addDays } from "./rounds-fixture";
 import { statusCard } from "./end-early";
 import { pressRadio } from "./press-radio";
+import { pressSaveAndWaitForIt } from "./save-lands";
 import { CARD_PARS, CARD_SI, COMPETITION_TEE, saturdayAfter } from "./standard-setup-proof";
 import { clubToday } from "../src/lib/domain/club-clock";
 
@@ -168,8 +169,7 @@ test("the preview walk, steps 2 to 10: make it, set it up, launch it early, publ
       await expect(line.locator(".ls-chip").first(), "the line did not move on when the day was saved").toHaveText("Ready to launch", { timeout: 20_000 });
       await page.locator("#default-tee").selectOption(tee.id);
       const save = page.getByRole("button", { name: "Save settings" });
-      await save.click();
-      await expect(save).toHaveCount(0, { timeout: 20_000 });
+      await pressSaveAndWaitForIt(page, save);
       expect(await made(), "the day or the tees were not stored").toMatchObject({ startOn: day, defaultTeeId: tee.id });
       await expect(line.locator(".ls-chip").first(), "the line went back once the tees were saved").toHaveText("Ready to launch", { timeout: 20_000 });
       await expect(line).not.toContainText("Event details");
