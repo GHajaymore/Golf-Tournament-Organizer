@@ -114,6 +114,14 @@ describe("K2: a draw published to the players never moves (ruling 14)", () => {
     expect(await round(1)).toEqual(["Winner of zz p01 v zz p08 v p04", "Winner of zz p03 v zz p06 v Winner of zz p02 v zz p07"]);
   });
 
+  it("even where a player's row is gone, his place is kept by name and nobody moves up into it", async () => {
+    setUp(8, { status: "draft" });
+    await T.launchTournament();
+    fake.db.Player = fake.db.Player.filter((p: Row) => p.id !== "p03");
+    expect((await state()).brackets.winners.rounds[0].matches[2].a.name).toBe("Withdrawn player");
+    expect(await round()).toEqual(EIGHT);
+  });
+
   it("with byes in round one: thirteen launched, the fifth seed and a seed with a bye withdraw", async () => {
     setUp(13);
     await T.removeSignup("p05");
