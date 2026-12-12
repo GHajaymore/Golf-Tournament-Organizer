@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { heldFromBoard } from "../domain/board-hold";
 import { redrawRefusal } from "../domain/tournament-status";
@@ -347,6 +348,31 @@ export function reportBusy(e: unknown): void {
 export async function lockEventFirst(tx: LockDb, eventId: string): Promise<void> {
   await tx.$executeRaw`SET LOCAL lock_timeout = '3s'`;
   await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${eventId} FOR UPDATE`;
+}
+
+/**
+ * THE LIMITS OF A WRITE THAT WAITS ITS TURN BEHIND `lockEventFirst` (below). Longer than the staff transactions it
+ * waits for (the redraws and the side changes finish inside 10 to 15 s), because the caller is a player's card: he is
+ * made to wait, not refused. The lock's own limit is shorter than the transaction's, so a wait that runs out is ended
+ * by the database and leaves no connection behind it.
+ */
+const BEHIND_EVENT_LOCK = { maxWait: 5_000, timeout: 20_000 } as const;
+
+/**
+ * READ AND WRITE WHILE NOBODY JOINS OR LEAVES A SIDE (N-JOIN, 12 Dec 2026). `work` runs in one transaction that holds
+ * the Event row FOR KEY SHARE: it waits for any transaction that took `lockEventFirst` (every join, removal, draw and
+ * redraw) and then sees what it wrote, and the next one waits for this. Two of these do not wait for each other, so two
+ * cards landing together are both saved at once. For a write worked out from a round's sides that is not itself staff
+ * changing them: the round's first freeze, and a committee's correction that freezes one player.
+ *
+ * NEVER call it inside a transaction that holds `lockEventFirst`: it opens its own, which would wait for yours.
+ */
+export async function whileSidesStand<T>(eventId: string, work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL lock_timeout = '15s'`;
+    await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${eventId} FOR KEY SHARE`;
+    return work(tx);
+  }, BEHIND_EVENT_LOCK);
 }
 
 /**

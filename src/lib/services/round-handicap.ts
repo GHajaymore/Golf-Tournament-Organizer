@@ -27,7 +27,7 @@ import { roundHandicapKey, type RoundHandicapRow } from "../domain/round-handica
 import { countChangePlan, repriceWrites, type CountChangePlan } from "../domain/best-ball-count-change";
 import { sideStartsAgain, sidesHoldingACard, sidesThereAtFreeze, type ScoreDb } from "./side-in-round";
 import { reworkFinishedRefusal, sideRework, type SideRework, type SideReworkRound } from "../domain/best-ball-side-rework";
-import { hasAStroke, lockEventFirst } from "./round-cards";
+import { hasAStroke, lockEventFirst, whileSidesStand } from "./round-cards";
 import type { Prisma } from "@prisma/client";
 import type { LockRefusal } from "./tournament-status";
 
@@ -150,25 +150,27 @@ export async function bestBallCountChange(eventId: string, stageId: string, toCo
  * the round's recommendation, as the freeze gives him. Returns how many rows were re-priced.
  *
  * The caller has already asked the rounds rule and the confirm (`setStageCountBest`); this only writes.
+ *
+ * Under the event's lock (`lockEventFirst`), the sides and the rows read AFTER it: read before, a join or the round's
+ * first card landing in between was priced at the old count and stayed there. The caller tells a busy lock in words.
  */
 export async function setBestBallCount(eventId: string, stageId: string, stored: number, toCount: number): Promise<number> {
-  const stage = await prisma.stage.findFirst({
-    where: { id: stageId, eventId },
-    select: { format: true, type: true, bestBallAtChange: true },
-  });
-  if (!stage) return 0;
-  const [sides, rows] = await Promise.all([
-    drawnSidesOf(prisma, eventId, stageId),
-    prisma.roundHandicap.findMany({ where: { eventId, stageId }, select: { playerId: true, frozen: true, frozenAllowance: true } }),
-  ]);
-  const writes = repriceWrites(
-    { format: stage.format, type: stage.type, countBest: toCount },
-    sides,
-    rows.filter((r) => typeof r.frozen === "number").map((r) => r.playerId),
-    roundKeepsTheFigureItBeganAt(stage.bestBallAtChange, rows),
-  );
-  let repriced = 0;
-  await prisma.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx) => {
+    await lockEventFirst(tx, eventId);
+    const stage = await tx.stage.findFirst({
+      where: { id: stageId, eventId },
+      select: { format: true, type: true, bestBallAtChange: true },
+    });
+    if (!stage) return 0;
+    const sides = await drawnSidesOf(tx, eventId, stageId);
+    const rows = await tx.roundHandicap.findMany({ where: { eventId, stageId }, select: { playerId: true, frozen: true, frozenAllowance: true } });
+    const writes = repriceWrites(
+      { format: stage.format, type: stage.type, countBest: toCount },
+      sides,
+      rows.filter((r) => typeof r.frozen === "number").map((r) => r.playerId),
+      roundKeepsTheFigureItBeganAt(stage.bestBallAtChange, rows),
+    );
+    let repriced = 0;
     await tx.stage.update({ where: { id: stageId }, data: { countBest: stored } });
     for (const w of writes) {
       const { count } = await tx.roundHandicap.updateMany({
@@ -177,8 +179,8 @@ export async function setBestBallCount(eventId: string, stageId: string, stored:
       });
       repriced += count;
     }
-  });
-  return repriced;
+    return repriced;
+  }, SIDE_WRITE_TRANSACTION);
 }
 
 /**
@@ -213,14 +215,17 @@ async function allowancesToFreeze(
   };
 }
 
-/** The figure to freeze for one player (the committee's correction writes one row). */
-export async function allowanceToFreezeFor(eventId: string, stageId: string, playerId: string): Promise<number | null> {
+/**
+ * The figure to freeze for one player (the committee's correction writes one row). `db` is the transaction that writes
+ * it (`whileSidesStand`), so the side it is read from is the side he is on when it is written.
+ */
+export async function allowanceToFreezeFor(db: ScoreDb, eventId: string, stageId: string, playerId: string): Promise<number | null> {
   const [stage, rows] = await Promise.all([
-    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { format: true, type: true, countBest: true, bestBallAtChange: true } }),
-    prisma.roundHandicap.findMany({ where: { eventId, stageId }, select: { playerId: true, frozen: true, frozenAllowance: true } }),
+    db.stage.findFirst({ where: { id: stageId, eventId }, select: { format: true, type: true, countBest: true, bestBallAtChange: true } }),
+    db.roundHandicap.findMany({ where: { eventId, stageId }, select: { playerId: true, frozen: true, frozenAllowance: true } }),
   ]);
   if (!stage) return null;
-  return (await allowancesToFreeze(prisma, eventId, stageId, stage, rows))(playerId);
+  return (await allowancesToFreeze(db, eventId, stageId, stage, rows))(playerId);
 }
 
 /**
@@ -617,6 +622,14 @@ async function roundCourseHandicaps(
  * `db` is the transaction of a join that needs the joiner frozen first (`joinerTakesSideFigure`): every read and
  * write below then runs on it, so a guest made in it is seen and a failure freezes nobody. Every card write leaves
  * it out, and the freeze opens its own.
+ *
+ * A BEST BALL ROUND'S FIRST CARD WAITS FOR A JOIN BEING WRITTEN (N-JOIN, 12 Dec 2026). There each player's allowance is
+ * his side's, so it is worked out from the sides. A join that had not yet committed was not seen here, and the join in
+ * turn saw no frozen row and so wrote no figure: a pair counting both balls that became a three was frozen at 100 for
+ * the two and 85 for the third, one side at two figures, with nothing left to put it right. So the sides are read and
+ * the figures written while no side can change (`whileSidesStand`): a join in hand is waited for and counted, and one
+ * pressed after waits and finds the round frozen. Here rather than at the callers, so every door that saves a card has
+ * it. If the wait runs out the card is already stored and only the freeze is left, which the next card makes.
  */
 export async function freezeRoundHandicaps(eventId: string, stageId: string, db: ScoreDb = prisma): Promise<number> {
   const stage = await db.stage.findFirst({
@@ -641,6 +654,9 @@ export async function freezeRoundHandicaps(eventId: string, stageId: string, db:
   const byPlayer = new Map(rows.map((r) => [r.playerId, r]));
   const pending = players.filter((p) => (byPlayer.get(p.id)?.frozen ?? null) === null);
   if (pending.length === 0) return 0;
+  if (db === prisma && findFormat(stage.format).name === "Best Ball") {
+    return whileSidesStand(eventId, (tx) => freezeRoundHandicaps(eventId, stageId, tx));
+  }
 
   // Only resolve the tees once there is something to freeze. Steady state —
   // every later card in the round — stops at the line above.
@@ -687,8 +703,8 @@ export async function freezeRoundHandicaps(eventId: string, stageId: string, db:
   const held = pending.filter((p) => byPlayer.has(p.id));
   // AND THE SIDES THERE WHEN A BEST BALL ROUND FIRST FROZE (A062), in the same transaction: only at the round's
   // first freeze (no row frozen before this call), never touching when a side began. Never inside a join, which freezes
-  // only into a round that has a frozen row, so these statements need no client of their own.
-  const thereAtFreeze = rows.every((r) => r.frozen === null) ? await sidesThereAtFreeze(eventId, { id: stageId, format: stage.format }) : [];
+  // only into a round that has a frozen row.
+  const thereAtFreeze = rows.every((r) => r.frozen === null) ? await sidesThereAtFreeze(db, eventId, { id: stageId, format: stage.format }) : [];
 
   // `frozen: null` in the update and `skipDuplicates` on the insert are the
   // guard, not the `pending` filter above: two cards saved at the same instant

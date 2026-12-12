@@ -38,7 +38,7 @@ import { refuseIfCompleted, refuseIfLocked } from "@/lib/services/tournament-sta
 import { afterTermChange, beforeTermChange } from "@/lib/services/round-change";
 import { logAudit, roundWordsFor } from "@/lib/services/action-shared";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
-import { enteredCardCount, lockEventFirst, REDRAW_BUSY_REFUSAL, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock, refusedIfBusy } from "@/lib/services/round-cards";
+import { enteredCardCount, EVENT_BUSY_REFUSAL, lockEventFirst, REDRAW_BUSY_REFUSAL, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock, refusedIfBusy } from "@/lib/services/round-cards";
 import { isLeaguePointsSystem, LEAGUE_SIDES_REFUSAL } from "@/lib/domain/league-meeting";
 import { TEAM_SESSION as CUP_SESSION } from "@/lib/services/cup";
 import { generatesPairings, isHeadToHead } from "@/lib/stage-types";
@@ -794,7 +794,11 @@ export async function setStageCountBest(
       await refresh();
       return { ok: true };
     }
-    await setBestBallCount(eventId, stageId, Math.round(count), toCount);
+    const busy = await refusedIfBusy(async () => {
+      await setBestBallCount(eventId, stageId, Math.round(count), toCount);
+      return null;
+    }, EVENT_BUSY_REFUSAL);
+    if (busy) return busy;
     if (plan) await afterTermChange(eventId, gate.go, countChangeAuditLine(label, fromCount, toCount, plan));
     await refresh();
     return gate.go && plan ? { ok: true, done: countChangeDone(label, toCount, gate.go.cards, plan) } : { ok: true };
