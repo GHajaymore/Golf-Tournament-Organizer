@@ -253,7 +253,9 @@ async function buildDay(mark: string, today: string, opts: { cards?: Partial<Rec
   if (opts.cards) {
     for (const k of KEYS) {
       const strokes = opts.cards[k];
-      if (strokes) await prisma.scorecard.create({ data: { eventId, stageId, playerId: ids[k], strokes: JSON.stringify(strokes), status: "entered" } });
+      // Filed as a phone files it: the figures, and what was said of each hole (`Scorecard.pickUpMarks`). Without the mark a 6 is a score.
+      const marks = strokes?.map((v, i) => (v === null ? null : PICKED[k].includes(i + 1)));
+      if (strokes) await prisma.scorecard.create({ data: { eventId, stageId, playerId: ids[k], strokes: JSON.stringify(strokes), pickUpMarks: JSON.stringify(marks), status: "entered" } });
     }
   }
   // THE GROSS SKINS POT, FULL 18, NO BUY-IN AND NOBODY IN IT. No screen in a tournament starts a GROSS pot (the Prizes screen offers the net
