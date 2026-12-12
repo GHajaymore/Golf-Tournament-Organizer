@@ -298,7 +298,7 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
       // side a ball short at the last is part-way too (`cardIn`, 12 Dec 2026):
       // counted on the holes it had begun, it was "in", then dropped below for
       // the hole it was short at, and the line named the side behind it.
-      const sidesOut = begun.filter((t) => !t.cardIn).length;
+      const sidesOut = begun.filter((t) => t.played < holesPlayed(stage.holes)).length;
       if (sidesOut > 0 && !stage.closedAt && state.event.status !== "completed") {
         return { kind: "pending", label, note: `${sidesOut} ${sidesOut === 1 ? "side" : "sides"} still on the course` };
       }

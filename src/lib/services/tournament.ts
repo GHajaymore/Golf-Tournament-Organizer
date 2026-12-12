@@ -1783,7 +1783,7 @@ export async function loadEventStateUncached(eventId: string, throughStageId?: s
      */
     if (needsTeams(s.format)) {
       const own = teamCards.filter((c) => c.stageId === s.id);
-      const counts = sidesOfRound(teamSides, s.id)
+      const counts = teamSides.filter((t) => t.stageId === s.id)
         .map((t) => {
           const members = t.members.map((m) => ({ playerId: m.playerId, left: hasLeftTheField(m.player.status) }));
           const filed = own

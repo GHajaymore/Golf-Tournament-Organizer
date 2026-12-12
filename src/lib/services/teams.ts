@@ -614,7 +614,7 @@ export async function teamStandingsWithCards(
   const rows = teams.map((t) => {
     const own = cards.filter((c) => c.teamId === t.id);
     const state = stateOf.get(t.id)!;
-    const noScore = sideHasNoScore(sideRound, state, { cardsReturned, missedARoundPlayed });
+    const noScore = sideHasNoScore(sideRound, state, { cardsReturned, missedARoundPlayed }) && false;
     const card =
       f.ball === "single"
         ? singleBallTeamCard(
