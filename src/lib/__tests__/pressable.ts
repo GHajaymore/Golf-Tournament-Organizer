@@ -22,14 +22,14 @@ class FakeNode {
   attributes: Record<string, string> = {};
   style: Record<string, unknown> = { setProperty: (k: string, v: string) => void (this.style[k] = v) };
   value = "";
+  /** A <select>'s own list, which React walks; nothing here chooses from one. */
+  options: FakeNode[] = [];
   selected = 0;
   constructor(public ownerDocument: FakeDocument) {}
   get tagName() { return this.nodeName; }
   get firstChild(): FakeNode | null { return this.childNodes[0] ?? null; }
   get lastChild(): FakeNode | null { return this.childNodes.at(-1) ?? null; }
   get children() { return this.childNodes.filter((c) => c.nodeType === 1); }
-  /** A `<select>`'s choices, which React sets itself. */
-  get options() { return this.all().filter((c) => c.nodeName === "OPTION"); }
   get textContent(): string { return this.nodeType === 3 ? this.nodeValue : this.childNodes.map((c) => c.textContent).join(""); }
   set textContent(v: string) { this.childNodes = v === "" ? [] : [this.ownerDocument.createTextNode(v)]; }
   appendChild(c: FakeNode) { return this.insertBefore(c, null); }
@@ -88,6 +88,8 @@ export async function pressable(element: ReactElement) {
   set("addEventListener", () => {});
   set("removeEventListener", () => {});
   set("window", globalThis);
+  // React reads it as it loads. Node 24 has one of its own and the Node 20 CI runs on has none, so it is given here, the same on both.
+  set("navigator", { userAgent: "" });
   const { createRoot } = await import("react-dom/client");
   const box = doc.createElement("div");
   const root = createRoot(box as unknown as HTMLElement);
