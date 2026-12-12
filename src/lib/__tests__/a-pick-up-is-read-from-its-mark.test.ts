@@ -36,6 +36,7 @@ const READS_MARKS: Record<string, string> = {
   "src/lib/services/skins-pot.ts": "the skins pot",
   "src/lib/services/event-report-sections.ts": "the report's highlights",
   "src/lib/services/handicap-record.ts": "the club handicap record",
+  "src/lib/services/tournament.ts": "who has a gross total for a gross prize in a Stableford event",
 };
 
 /** The text of a call's arguments: from the `(` at `open` to its matching `)`. */

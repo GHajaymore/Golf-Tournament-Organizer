@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
-import { loadEventState, loadEventStateUncached, settingsOf } from "./tournament";
+import { loadEventState, loadEventStateUncached, settingsOf, standingAfterRound } from "./tournament";
 import type { LockDb } from "./tournament-facts";
 import { allowsAutoConfirm } from "../tournament-settings";
 import { cutBlockers, cutBlockedSentence, cutRuleOf, cutHasBeenMade, cutFeederOf } from "../domain/cut-ready";
