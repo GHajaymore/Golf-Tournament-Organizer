@@ -263,7 +263,7 @@ async function scorerGivesBen(page: Page, n: number, strokes: number) {
 async function annOwnPhone(browser: Browser, baseURL: string, errors: string[]) {
   const phone = await newPhone(browser, baseURL, errors, "Ann's phone, her own card");
   await openRound(phone.page, own.code, ANN);
-  await expect(phone.page.getByLabel("Strokes on hole 1")).toBeEnabled({ timeout: 30_000 });
+  await expect(phone.page.getByLabel(/^Strokes on hole \d+$/)).toBeEnabled({ timeout: 30_000 });
   return phone;
 }
 
@@ -378,7 +378,7 @@ test.describe("The desk corrects a hole while a phone is still sending", () => {
 
       await deskReads(desk.page, own, ANN, 6, 5);
       await phone.page.reload();
-      await expect(phone.page.getByLabel("Strokes on hole 1")).toBeEnabled({ timeout: 30_000 });
+      await expect(phone.page.getByLabel(/^Strokes on hole \d+$/)).toBeEnabled({ timeout: 30_000 });
       await chips(phone.page).nth(1).click();
       await expect(phone.page.getByLabel("Strokes on hole 2"), "the phone after a reload does not show the correction").toHaveValue("6");
       await boardShows(browser, baseURL!, own.token, ANN, /\b15\b|\+3\b/, "the public board does not show Ann on 4 6 5 (15 strokes, +3)");
@@ -415,7 +415,7 @@ test.describe("The desk corrects a hole while a phone is still sending", () => {
 
       await deskReads(desk.page, own, ANN, 6, 5);
       await phone.page.reload();
-      await expect(phone.page.getByLabel("Strokes on hole 1")).toBeEnabled({ timeout: 30_000 });
+      await expect(phone.page.getByLabel(/^Strokes on hole \d+$/)).toBeEnabled({ timeout: 30_000 });
       await chips(phone.page).nth(1).click();
       await expect(phone.page.getByLabel("Strokes on hole 2"), "the phone after a reload does not show the correction").toHaveValue("6");
       await boardShows(browser, baseURL!, own.token, ANN, /\b19\b|\+3\b/, "the public board does not show Ann on 4 6 5 4 (19 strokes, +3)");
