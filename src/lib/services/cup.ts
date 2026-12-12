@@ -366,7 +366,7 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
       holes = holes.map((h) => (h === "A" ? "B" : h === "B" ? "A" : h));
       if (conceded) conceded = conceded === "A" ? "B" : "A";
     }
-    const input = { holes, startHole: m.startHole, conceded, firstHole: firstHoleOfSession.get(m.stageId) ?? 1 };
+    const input = { holes, startHole: 1, conceded, firstHole: firstHoleOfSession.get(m.stageId) ?? 1 };
     const state = cupMatchState(input);
     const count = played.get(m.stageId) ?? { matches: 0, decided: 0 };
     played.set(m.stageId, { matches: count.matches + 1, decided: count.decided + (state.status === "final" ? 1 : 0) });
