@@ -375,8 +375,15 @@ export interface TeamProblem {
  * Surfaced before a round starts rather than at scoring time, because a
  * three-player scramble discovered on the first tee is an organizer's problem
  * and a three-player scramble discovered on Saturday morning is a crisis.
+ *
+ * `countBest` is the round's count as it is played (`effectiveCountBest`), and
+ * REQUIRED, so the screen cannot forget to ask it: a side whose players still
+ * playing are fewer than the scores that count on each hole has no score for
+ * any hole (`matchHolesOffTheLow`, FA1 and FA1d) and loses every hole of a
+ * match — which "has 2 players" alone, on a side of three counting three, never
+ * said.
  */
-export function teamProblems(teams: TeamView[], format: string): TeamProblem[] {
+export function teamProblems(teams: TeamView[], format: string, countBest: number): TeamProblem[] {
   const { min, max } = sideSizeRange(format);
   const problems: TeamProblem[] = [];
   for (const t of teams) {
@@ -418,6 +425,15 @@ export function teamProblems(teams: TeamView[], format: string): TeamProblem[] {
       });
     } else if (n > max) {
       problems.push({ teamId: t.id, teamName: t.name, problem: `has ${n} players, more than ${max}` });
+    }
+    // Fewer playing than the scores that count: in a match, no score for any hole without a
+    // substitute. Nobody left is said above ("has no players").
+    if (n > 0 && n < countBest) {
+      problems.push({
+        teamId: t.id,
+        teamName: t.name,
+        problem: `has ${n === 1 ? "1 player" : `${n} players`} for the ${countBest} scores that count on each hole — substitute, or in a match it has no score for any hole`,
+      });
     }
   }
   return problems;

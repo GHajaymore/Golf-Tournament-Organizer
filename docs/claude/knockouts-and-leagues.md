@@ -158,6 +158,30 @@ left them out. All three now ask `sideHandicapFromPartners` (teams.ts), which
 requires `withdrawn` of every partner; a sweep refuses a fourth pricer
 (`a-withdrawn-partner-is-not-in-the-stored-match.test.ts`).
 
+**A PARTNER WHO HAS LEFT THE FIELD IS NOT WAITED ON** (FA1d, 2026-12-08). After FA1 a side
+short of its counting scores has no score for the hole, and a BLANK is a score still to come — so a
+withdrawn partner's blank card held every hole open counting two, the match never ended and the
+bracket stood still. `MatchBall.leftTheField` (set by `recomputeTeamMatch` and `leagueSideBalls` — since FA1b both
+through `matchSideBalls` — from `hasLeftTheField`) makes their blank an absence: holes they returned before leaving stand,
+then the side is represented by the partners left (Rule 23.4) and must still return the
+committee's count between them, or it has no score (never a shorter sum); nobody left concedes the
+hole. `teamProblems(teams, format, countBest)` — the count is REQUIRED — says when a side's players
+left are fewer than the count. Cells: the matrix's "a partner who has left the field, in a match";
+real rows: `a-withdrawn-partner-is-not-waited-on.audit.test.ts`.
+
+**A LEAGUE WEEK IS THE SAME MATCH AS THE STORED MATCH** (FA1b, 2026-12-08). The league table built
+its sides with its own copy of the balls (`leagueSideBalls`), and the copy differed from the stored
+match's: it dropped `pickedUp`, so a pick-up read as a blank (a side whose every ball picked up never
+conceded, and counting two a partner's pick-up left the hole open instead of losing it), and it made a
+ball only of a card that EXISTED, so a partner with no card yet left the side a ball short — counting
+two it LOST the hole to a partner who had simply not entered a score — and a withdrawn low handicap
+with no card dropped out of the low the strokes come off (Rule 3.2c, the Golf Pro's Q4 of 8 Dec).
+Both now build a side with `matchSideBalls` (`services/match-side-balls.ts`): every drawn partner a
+ball, card or none, with their pick-ups and whether they left; a shared ball or one card for the side
+is one ball. `TeamScorecard.pickedUp` is a REQUIRED field of its card argument. Cells: the matrix's
+"a league week scores its pairing as the stored match does", each held to the Rule and to the stored
+match's balls written out by hand, and a sweep that refuses a reader building its own `MatchBall`.
+
 **AN AWAY WEEK'S HALVED MATCH IS DECIDED ON THE AWAY CARD** (J26, 2026-11-06). A
 committee that settles a halve on "the toughest N holes" ranks holes by stroke
 index, and the index is the PLAYED course's. The standings, the week view, the

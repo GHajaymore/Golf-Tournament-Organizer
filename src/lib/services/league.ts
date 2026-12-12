@@ -4,12 +4,12 @@ import { COURSE_REF, roundCard } from "./course-resolution";
 import { playedOnBy } from "./courses";
 import { matchHolesOffTheLow, type MatchBall } from "../domain/team";
 import { NO_PAR_STROKES } from "../domain/handicap";
-import { effectiveCountBest, sideHandicapFromPartners } from "./teams";
+import { effectiveCountBest } from "./teams";
+import { matchSideBalls } from "./match-side-balls";
 import { playingHandicapInRound } from "../round-allowance";
 import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, FIELD_PLAYER, TEE_CARD } from "./handicaps";
 import { roundHandicapRows } from "./round-handicap";
 import { roundHandicapExactOf } from "../domain/round-handicap";
-import { sharedBallRound } from "../domain/shared-ball";
 import { hasLeftTheField } from "../domain/left-the-field";
 import {
   LEAGUE_POINTS_TO_CLOSEOUT_FROM,
@@ -121,7 +121,7 @@ export interface LeagueMeeting {
   complete: boolean;
 }
 
-/**
+/*
  * ONE SIDE OF A LEAGUE PAIRING AS THE BALLS OF A MATCH, for `matchHolesOffTheLow`.
  *
  * This replaces a `cardFor` that built each side with `aggregateTeamCard` and
@@ -148,30 +148,21 @@ export interface LeagueMeeting {
  * league table, its holes-won countback and the play-off seeding were decided
  * off nought while the side's own card, and the stored match, gave strokes.
  *
- * `partners` are the side's players with their figures BEFORE any allowance
- * (`roundHandicapExactOf`). `playsOff` prices a card that belongs to one
- * player. Pure, so `matrix.test.ts` can sweep it.
+ * WHO HAS LEFT is said on every ball (`MatchBall.leftTheField`, FA1d), the
+ * same as the stored match says it: a card whose player withdrew or was
+ * disqualified is not waited on where it is blank, and a shared card has left
+ * when every partner has. So a league week counting two, with a partner gone
+ * after the turn, ends — it waited on that partner's blanks for ever.
+ *
+ * ONE BUILDER, SINCE FA1b (2026-12-08). This was `leagueSideBalls`, a second
+ * copy of the balls `recomputeTeamMatch` builds for the stored match, and it
+ * differed: it dropped `pickedUp`, so a pick-up read as a blank, and it made a
+ * ball only of a card that existed, so a partner not yet entered left the side
+ * a ball short (counting two, it LOST the hole) and a withdrawn low handicap
+ * with no card dropped out of the low the strokes come off. Both now build a
+ * side with `matchSideBalls` (match-side-balls.ts), so the same cards are the
+ * same match in the league table and in the stored match.
  */
-export function leagueSideBalls(
-  round: { format: string; handicapAllowance: number; allowanceWeights: number[] | null },
-  cards: readonly { playerId: string; strokes: string }[],
-  partners: readonly { exact: number; withdrawn: boolean }[],
-  playsOff: (playerId: string) => number,
-): MatchBall[] {
-  const parse = (s: string): (number | null)[] => {
-    try {
-      const v = JSON.parse(s) as unknown;
-      return Array.isArray(v) ? (v as (number | null)[]) : [];
-    } catch {
-      return [];
-    }
-  };
-  if (sharedBallRound(round.format)) {
-    const one = cards.find((c) => c.playerId === "");
-    return [{ strokes: one ? parse(one.strokes) : [], playingHandicap: sideHandicapFromPartners(partners, round) }];
-  }
-  return cards.map((c) => ({ strokes: parse(c.strokes), playingHandicap: playsOff(c.playerId) }));
-}
 
 export async function leagueMeetings(
   eventId: string,
@@ -291,10 +282,12 @@ export async function leagueMeetings(
 
   const ballsFor = (teamId: string): MatchBall[] => {
     const side = sideById.get(teamId);
-    return leagueSideBalls(
+    // Every drawn partner a ball, with their pick-ups: the stored match's own builder.
+    return matchSideBalls(
       stage,
       cards.filter((c) => c.teamId === teamId),
       (side?.members ?? []).map((m) => ({
+        playerId: m.playerId,
         exact: exactOf(m.playerId),
         withdrawn: hasLeftTheField(m.player.status),
       })),
