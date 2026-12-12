@@ -22,8 +22,9 @@ import { Icon } from "./Icon";
  * shown only when it was held for that pass (Security Lead review, 9 Dec 2026).
  */
 /** "When it last checked", as the CLUB writes a time in the CLUB's zone (S5, F23), never the phone's language or zone. */
-export const waitingStamp = (at: Date, locale: string, zone: string) =>
-  formatClock(at, locale, { hour: "2-digit", minute: "2-digit", timeZone: zone || undefined });
+export function waitingStamp(at: Date, locale: string, zone: string) {
+  return formatClock(at, locale, { hour: "2-digit", minute: "2-digit", timeZone: zone || undefined });
+}
 
 export function GuestWaitingCardView({ eventName, dates, extra, pass, name, locale, zone }: { eventName: string; dates: string; extra?: string; pass: string | null; name: string | null; locale: string; zone: string }) {
   const W = GUEST_WORDS;

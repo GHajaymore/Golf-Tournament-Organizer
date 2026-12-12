@@ -8,8 +8,9 @@ import { useAction } from "./useAction";
 import { formatClock } from "@/lib/domain/locale";
 
 /** "since 9:05 AM", the club's way and the club's zone, from the instant the suspension began. */
-export const suspendedSince = (since: string, locale: string, zone: string) =>
-  formatClock(new Date(since), locale, { hour: "numeric", minute: "2-digit", timeZone: zone || undefined });
+export function suspendedSince(since: string, locale: string, zone: string) {
+  return formatClock(new Date(since), locale, { hour: "numeric", minute: "2-digit", timeZone: zone || undefined });
+}
 
 /**
  * The organizer's half of "play suspended" (Rule 5.7): one button to stop the

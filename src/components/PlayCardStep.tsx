@@ -26,7 +26,7 @@ import { cardOpen, untilItComes } from "@/lib/play-files";
 // ONE NAME IN BOTH PLACES (here and `PlayClient`'s FILES): without it webpack cuts two different files for the two
 // callers, and the one waited for before the claim is not the one the card opens.
 const GroupPart = dynamic(() =>
-  untilItComes(() => import(/* webpackChunkName: "play-group" */ "./PlayGroupPart").then((m) => m.PlayGroupPart)),
+  untilItComes(() => import(/* webpackChunkName: "play-group" */ "./PlayGroupPart").then(({ PlayGroupPart }) => PlayGroupPart)),
 );
 
 /**
