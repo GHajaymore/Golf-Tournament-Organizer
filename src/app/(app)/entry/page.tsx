@@ -74,6 +74,9 @@ import { cardsReturned } from "@/lib/domain/cards-returned";
 import { closingKind, closingTickShown } from "@/lib/domain/closing-words";
 import { playersWithNoCard } from "@/lib/domain/missing-cards";
 import { isLaunched } from "@/lib/domain/lifecycle-state";
+import { keptCard, type KeptHole } from "@/lib/domain/phone-card";
+import { storedPickUpMarks } from "@/lib/domain/pick-up-mark";
+import { skinsRoundClosed } from "@/lib/domain/skins";
 import { roundUnderWay } from "@/lib/domain/round-under-way";
 import { fieldDoors } from "@/lib/domain/field-change";
 import { fieldFactsFor } from "@/lib/services/field-change";
@@ -1061,13 +1064,15 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       const distanceUnit = await distanceUnitFor(roundCourse, state.event.organizationId);
 
       const cards = await prisma.scorecard.findMany({ where: { eventId: session.eventId, stageId: stage.id } });
-      const cardsByPlayer: Record<string, (number | null)[]> = {};
+      const cardsByPlayer: Record<string, KeptHole[]> = {};
       // Where each card is between "written down" and "accepted". Sent so the
       // approval panel can show the split without a second round trip.
       const cardStatus: Record<string, string> = {};
       for (const c of cards) {
         try {
-          cardsByPlayer[c.playerId] = JSON.parse(c.strokes) as (number | null)[];
+          // With what was said of each hole, so the committee sees a pick-up as one and can put it right (N-PK3).
+          const strokes = JSON.parse(c.strokes) as (number | null)[];
+          cardsByPlayer[c.playerId] = keptCard(strokes, storedPickUpMarks(c.pickUpMarks, strokes.length), strokes.length);
         } catch {
           cardsByPlayer[c.playerId] = [];
         }
@@ -1294,6 +1299,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
           holes: holeCount,
           stageId: stage.id,
           cardsByPlayer,
+          over: skinsRoundClosed(stage, state.event),
           cardStatus,
           // What each player plays off IN THIS ROUND, from the round's own resolver (READ only): the figure the net is worked from,
           // frozen at the first card, so the picker never prints a live index beside a net worked from another (WA-5).

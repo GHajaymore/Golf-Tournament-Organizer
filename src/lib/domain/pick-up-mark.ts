@@ -14,7 +14,9 @@ import { writeWhatChanged, type CardCell, type HoleConflict } from "./card-write
  * Per hole: `true` picked up, `false` holed out, `null` not said (a row from before the mark, or a client that
  * sends none). Nothing is ever filled in by guessing: an old card reads exactly as it did.
  *
- * Not `TeamScorecard.pickedUp`, the match-play concession, which has no figure beside it at all.
+ * A card screen holds each hole's figure and its mark as one value (`KeptHole`, `phone-card.ts`).
+ *
+ * Not `TeamScorecard.pickedUp`, a partner's ball on a side's card, which has no figure beside it at all.
  * `a-pick-up-is-read-from-its-mark.test.ts` keeps this file the only one that decides.
  */
 export type PickUpMark = boolean | null;

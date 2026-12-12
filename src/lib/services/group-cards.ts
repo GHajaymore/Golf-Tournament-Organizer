@@ -3,6 +3,8 @@ import { prisma } from "../db";
 import { parseTeeSheet } from "../domain/tee-sheet";
 import { publishedFoursomes, partnersOf } from "../domain/group-entry";
 import { cardRevision, NO_CARD_REVISION } from "../domain/pending-card";
+import { answersOf, keptCard } from "../domain/phone-card";
+import { storedPickUpMarks } from "../domain/pick-up-mark";
 import { isCardLocked } from "../domain/card-approval";
 
 /** A partner's card as the marker's phone needs it. */
@@ -42,7 +44,7 @@ export async function partnerCardsFor(input: {
 
   const rows = await prisma.scorecard.findMany({
     where: { eventId: input.eventId, stageId: input.stage.id, playerId: { in: ids } },
-    select: { playerId: true, strokes: true, status: true },
+    select: { playerId: true, strokes: true, pickUpMarks: true, status: true },
   });
   const rowOf = new Map(rows.map((r) => [r.playerId, r]));
 
@@ -57,7 +59,7 @@ export async function partnerCardsFor(input: {
     }
     // Sized to the round the same way `meFor` sizes the player's own card, so
     // the revision hashes the same array the phone will hold.
-    const strokes = Array.from({ length: input.holes }, (_, i) => raw[i] ?? null);
+    const strokes = keptCard(raw, storedPickUpMarks(row?.pickUpMarks, input.holes), input.holes);
     return [
       {
         id,
@@ -65,7 +67,7 @@ export async function partnerCardsFor(input: {
         strokes,
         // No card yet is NO_CARD_REVISION, not "" — the empty string means
         // "write unconditionally" to the server (see the card page).
-        revision: row ? cardRevision(strokes) : NO_CARD_REVISION,
+        revision: row ? cardRevision(answersOf(strokes)) : NO_CARD_REVISION,
         status: row?.status ?? "entered",
       },
     ];

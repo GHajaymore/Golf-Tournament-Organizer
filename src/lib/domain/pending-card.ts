@@ -22,6 +22,7 @@
  */
 
 import { takeInStored } from "@/lib/domain/card-write";
+import type { KeptHole } from "@/lib/domain/phone-card";
 
 /** How long a queued card may sit before the wording stops being reassuring. */
 export const NAG_AFTER_MS = 120_000;
@@ -504,7 +505,7 @@ export const NO_CARD_REVISION = cardRevision([]);
  * "changed". Opening the Group view sent a blank card for every partner who
  * had not started (2026-10-11; found by the control crawl as a member).
  */
-export function keptCardChanged(strokes: Array<number | null> | undefined, lastKnown: string): boolean {
+export function keptCardChanged(strokes: readonly KeptHole[] | undefined, lastKnown: string): boolean {
   return !!strokes && cardRevision(strokes) !== lastKnown;
 }
 
@@ -663,11 +664,11 @@ export const RECOVERED_MATCH_SUPERSEDED =
  * because a score dropped with nothing said is a score lost.
  */
 export function keptHolesOver(
-  kept: readonly (number | null)[],
-  club: readonly (number | null)[],
+  kept: readonly KeptHole[],
+  club: readonly KeptHole[],
   holes: number,
-): { card: (number | null)[]; differs: number[] } {
-  const fitted = (c: readonly (number | null)[]) => Array.from({ length: holes }, (_, i) => c[i] ?? null);
+): { card: KeptHole[]; differs: number[] } {
+  const fitted = (c: readonly KeptHole[]) => Array.from({ length: holes }, (_, i) => c[i] ?? null);
   // A copy does not say what it had read: nothing, then, so every score in it is this phone's own.
   const taken = takeInStored({ shown: fitted(kept), base: [], stored: fitted(club) });
   return { card: taken.card, differs: taken.both };

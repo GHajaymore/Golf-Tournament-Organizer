@@ -1,5 +1,6 @@
 "use client";
 import { holeNumber } from "@/lib/domain/hole-number";
+import { answerOf, holeWords, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
 
 /**
  * Two versions of the same card, and a person to choose between them.
@@ -55,8 +56,8 @@ export function CardConflict({
 }: {
   /** The course's number for the first hole on the card — 10 on a back nine (`firstHoleOf`). */
   firstHole?: number;
-  mine: (number | null)[];
-  theirs: (number | null)[];
+  mine: readonly KeptHole[];
+  theirs: readonly KeptHole[];
   pars: number[];
   onKeepMine: () => void;
   onTakeTheirs: () => void;
@@ -69,7 +70,7 @@ export function CardConflict({
 }) {
   const holes = Math.max(mine.length, theirs.length);
   const differing = Array.from({ length: holes }, (_, i) => i).filter(
-    (i) => (mine[i] ?? null) !== (theirs[i] ?? null),
+    (i) => !sameAnswer(mine[i], theirs[i]),
   );
 
   const recovered = kind === "recovered";
@@ -126,7 +127,7 @@ export function CardConflict({
         aria: "This card was changed somewhere else",
       };
 
-  const cell = (v: number | null, changed: boolean) => (
+  const cell = (v: KeptHole, changed: boolean) => (
     <td
       style={{
         padding: "5px 8px",
@@ -137,7 +138,8 @@ export function CardConflict({
         whiteSpace: "nowrap",
       }}
     >
-      {v ?? "–"}
+      {/* A pick-up in words: beside a score holed in the same figure, two 7s would say nothing differs. */}
+      {answerOf(v) === null ? "–" : answerOf(v) === "P" ? "Picked up" : holeWords(v)}
     </td>
   );
 

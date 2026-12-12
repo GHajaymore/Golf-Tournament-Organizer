@@ -62,6 +62,8 @@ export interface ClaimResult {
    * A-relative as stored.
    */
   card?: (number | null)[];
+  /** What that row says of each hole beside those strokes: true picked up, false holed out, null not said. */
+  pickUps?: (boolean | null)[];
   holes?: Array<"A" | "B" | "H" | null>;
   /**
    * On a round kept by ONE SCORER PER GROUP: the epoch this phone now holds
@@ -593,6 +595,7 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
     if (theirs && isPartnerCardSigned(theirs.status)) return { ok: false, error: SIGNED_PARTNER_REFUSAL(target.name) };
   }
   let stored: (number | null)[] = [];
+  let marks: (boolean | null)[] = [];
   try {
     const result = await writeScorecard({
       eventId: session.eventId,
@@ -609,9 +612,10 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
     if (!result.ok) {
       // Said with the holes in dispute and the newer card, so the phone can show
       // what is there now; nothing was written.
-      return { ok: false, error: result.conflict.words ?? "Somebody else has changed this card. Reload and try again.", card: result.conflict.strokes };
+      return { ok: false, error: result.conflict.words ?? "Somebody else has changed this card. Reload and try again.", card: result.conflict.strokes, pickUps: result.conflict.pickUps };
     }
     stored = result.stored;
+    marks = result.storedPickUps;
   } catch (e) {
     // `writeScorecard` throws on an invalid payload, a partial card that is
     // not allowed and a locked card, exactly as it did inside the console
@@ -629,7 +633,7 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
   boardChanged(session.eventId);
   revalidatePath("/", "layout");
   // The card as the row holds it, so the phone's "Sent" is the record's word.
-  return { ok: true, card: stored, ...(kept.applies && kept.ok ? { epoch: kept.epoch } : {}) };
+  return { ok: true, card: stored, pickUps: marks, ...(kept.applies && kept.ok ? { epoch: kept.epoch } : {}) };
 }
 
 /**

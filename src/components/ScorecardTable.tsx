@@ -97,9 +97,10 @@ export function ScoreCell({
   /** The working line's id, for `aria-describedby` / `aria-controls`. */
   explainId?: string;
   /**
-   * MATCH PLAY ONLY (2026-10-06): this ball picked up here, shown as the "X" a
-   * paper card carries — and typed as one. Absent on every card that is holed
-   * out, so no medal grid reads an X.
+   * This ball picked up here, shown as the "X" a paper card carries — and typed
+   * as one where `onPickUp` is given: match play (2026-10-06), a Stableford card
+   * (A063) and a partner's own ball in a four-ball. Absent on every card that is
+   * holed out, so no medal grid reads an X.
    */
   pickedUp?: boolean;
   onPickUp?: (on: boolean) => void;
@@ -139,7 +140,8 @@ export function ScoreCell({
    * screen reader hears eighteen identical boxes twice over.
    */
   const label = `${who ? `${who}, hole` : "Hole"} ${holeNumber(hole, firstHole)}${par ? `, par ${par}` : ""}`;
-  const mark = scoreMark(value, par);
+  // No mark of a score nobody made: the figure beside a pick-up is the handicap's.
+  const mark = pickedUp ? "" : scoreMark(value, par);
   const shotsId = useId();
   /** What the dots say, in words (the dots are `aria-hidden`): "receives 1 shot". */
   const shotWords =
@@ -151,7 +153,9 @@ export function ScoreCell({
   /** A read cell's whole name: who, hole, par, then the score, its word, the shots and the net. */
   const word = scoreWord(value, par);
   const said =
-    value != null
+    pickedUp
+      ? `${label}: ${["picked up", shotWords].filter(Boolean).join(", ")}`
+      : value != null
       ? `${label}: ${[String(value), word.toLowerCase(), shotWords, net != null ? `net ${net}` : ""].filter(Boolean).join(", ")}`
       : label;
 
@@ -202,7 +206,7 @@ export function ScoreCell({
           <button
             type="button"
             className={`sc-score${mark} sc-explain touch-target`}
-            aria-label={`${label}${value != null ? `, ${value}` : ""}${shots !== 0 ? `, ${Math.abs(shots)} ${shots > 0 ? "received" : "given back"}` : ""} — how its strokes were worked out`}
+            aria-label={`${label}${pickedUp ? ", picked up" : value != null ? `, ${value}` : ""}${shots !== 0 ? `, ${Math.abs(shots)} ${shots > 0 ? "received" : "given back"}` : ""} — how its strokes were worked out`}
             aria-expanded={explained}
             aria-controls={explainId}
             onClick={onExplain}
@@ -210,11 +214,11 @@ export function ScoreCell({
             // grid's 30px at a desk.
             style={{ ...box, minHeight: "var(--tap-min, 30px)", background: "transparent", border: 0, color: "inherit", font: "inherit", cursor: "pointer" }}
           >
-            {value ?? "–"}
+            {pickedUp ? "X" : (value ?? "–")}
           </button>
         ) : (
           <span className={`sc-score${mark}`} role="img" aria-label={said} style={{ ...box, minHeight: 30 }}>
-            {value ?? "–"}
+            {pickedUp ? "X" : (value ?? "–")}
           </span>
         )}
         {/* The net for this hole, small, under the gross. Only where there is
@@ -341,10 +345,22 @@ export function ScorecardTable({
   courseName = "",
   venueIsHome = false,
   pointsTable = null,
+  pickedUp = [],
+  onPickUp,
+  roundOver = false,
   firstHole = 1,
   handicapParts = null,
   sync,
 }: {
+  /**
+   * The holes picked up (`cardPickUps`), each shown as the "X" a paper card
+   * carries: the figure recorded beside it is the handicap's, not a score.
+   */
+  pickedUp?: readonly boolean[];
+  /** Picked up, typed as an "X" or taken back by typing over it. Absent where the round offers no pick-up. */
+  onPickUp?: (hole: number, on: boolean) => void;
+  /** The round is closed: a blank hole scores as `cardPoints` says (-3 on the Modified table). */
+  roundOver?: boolean;
   /**
    * What `playingHandicap` was priced from — the round's parts
    * (`state.strokeHandicapPartsFor`) — so the net's working can say how the
@@ -438,6 +454,8 @@ export function ScorecardTable({
     playingHandicap,
     handicapParts,
     pointsTable,
+    pickedUp,
+    roundOver,
     firstHole,
     locale,
   });
@@ -511,7 +529,7 @@ export function ScorecardTable({
     );
   const cell = (i: number) => {
     const g = strokes[i];
-    const netHole = showNet && typeof g === "number" && g > 0 ? g - (shotsPerHole[i] ?? 0) : null;
+    const netHole = showNet && typeof g === "number" && g > 0 && !pickedUp[i] ? g - (shotsPerHole[i] ?? 0) : null;
     return (
       <ScoreCell
         key={i}
@@ -522,6 +540,8 @@ export function ScorecardTable({
         net={netHole}
         firstHole={firstHole}
         onSet={onSet ? (v) => onSet(i, v) : undefined}
+        pickedUp={pickedUp[i] === true}
+        onPickUp={onSet && onPickUp ? (on) => onPickUp(i, on) : undefined}
         {...(explains
           ? {
               onExplain: () => toggle({ kind: "hole", i }),

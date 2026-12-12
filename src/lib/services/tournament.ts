@@ -33,6 +33,9 @@ import { eventRoundHandicapRows } from "./round-handicap";
 import type { HandicapParts, TieWith } from "../domain/figure-working";
 import {
   holeStrokesReceived, stablefordPointsForHole, modifiedStablefordForHole, allocationHoles } from "../domain";
+import { skinsRoundClosed } from "../domain/skins";
+import { pointsTableOf } from "../domain/card-points";
+import { storedPickUpMarks } from "../domain/pick-up-mark";
 import {
   aggregateStroke,
   chargedHoles,
@@ -1005,15 +1008,18 @@ export function chainRoundStandings(
  *  round that is open can still gain holes — and a match card sets it when its
  *  match is over. See `matchStrokeCards`. */
 export function parseStrokeCards(
-  rows: Array<{ playerId: string; stageId: string; strokes: string; finished?: boolean }>,
+  rows: Array<{ playerId: string; stageId: string; strokes: string; pickUpMarks?: string | null; finished?: boolean }>,
 ): StrokeCard[] {
   const out: StrokeCard[] = [];
   for (const r of rows) {
     try {
+      const strokes = JSON.parse(r.strokes) as (number | null)[];
       out.push({
         playerId: r.playerId,
         stageId: r.stageId,
-        strokes: JSON.parse(r.strokes),
+        strokes,
+        // What the scorer said of each hole: a pick-up scores as one whatever its figure (`aggregateStroke`).
+        marks: storedPickUpMarks(r.pickUpMarks, strokes.length),
         finished: r.finished,
       });
     } catch {
@@ -2149,6 +2155,11 @@ export async function loadEventStateUncached(eventId: string, throughStageId?: s
         modifiedStablefordForHole,
       ),
       allocationHoles,
+      // A pick-up, and a blank on a closed Modified round, score as a hole not holed out (`Unholed`, Golf Pro, 8 Dec 2026).
+      unholed: (stageId) => {
+        const s = stageById.get(stageId);
+        return { table: pointsTableOf(s?.scoringBasis, s?.format), closed: !!s && skinsRoundClosed(s, event) };
+      },
     },
   );
   // Stableford ranks by points descending (higher is better). Everything else

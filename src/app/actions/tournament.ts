@@ -100,7 +100,7 @@ import { reviewCards, isCardLocked, isPartnerCardSigned, filledHoles, LOCKED_CAR
 import { cleanHoleResults, cleanStartingCards, cleanStrokes, isStroke, strokeFault } from "@/lib/domain/score-payload";
 import { cardRevision, overwritesUnseenFromAll, unanchoredMatchSave, MATCH_CHANGED_ELSEWHERE, MAX_STARTING_CARDS, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
-import { marksAfterWrite, pickUpMarksColumn, storedPickUpMarks } from "@/lib/domain/pick-up-mark";
+import { cardCells, marksAfterWrite, pickUpMarksColumn, storedPickUpMarks, type PickUpMark } from "@/lib/domain/pick-up-mark";
 import { writeScorecard, certifyCard, assertSignsCards, assertRoundOpen, roundClosedRefusal, storedCard, type SaveCardResult } from "@/lib/services/scorecard-write";
 import { flightLabel } from "@/lib/domain/flight-label";
 import {
@@ -4141,7 +4141,7 @@ export async function saveScorecard(
       ? await Promise.all([
           prisma.scorecard.findFirst({
             where: { eventId, stageId, playerId },
-            select: { strokes: true, approvedAt: true },
+            select: { strokes: true, pickUpMarks: true, approvedAt: true },
           }),
           prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { closedAt: true, nine: true } }),
         ])
@@ -4168,7 +4168,12 @@ export async function saveScorecard(
       } catch {
         was = [];
       }
-      const changed = holesChanged(was, strokes, stage?.nine === "back" ? 10 : 1);
+      // As the row holds it now, marks and all: a 6 corrected to a pick-up moves a skin and is on the record too.
+      const changed = holesChanged(
+        cardCells(was, storedPickUpMarks(before.pickUpMarks, was.length)),
+        cardCells(result.stored, result.storedPickUps),
+        stage?.nine === "back" ? 10 : 1,
+      );
       if (changed) {
         await logAudit(
           eventId,
@@ -4183,6 +4188,16 @@ export async function saveScorecard(
   if (result.ok) await refresh(eventId);
   return result;
 }
+
+/** One card's answer from a batch: the card as stored, or the newer one a conflict found, with the marks beside either. */
+export type SavedCardAnswer = {
+  playerId: string;
+  ok: boolean;
+  error?: string;
+  stored?: (number | null)[];
+  theirs?: (number | null)[];
+  pickUps?: PickUpMark[];
+};
 
 /** The most cards one batch may carry — a casual round is eight at most. */
 const MAX_CARDS_IN_ONE_SAVE = 24;
@@ -4203,13 +4218,13 @@ const MAX_CARDS_IN_ONE_SAVE = 24;
 export async function saveScorecards(
   stageId: string,
   cards: Array<{ playerId: string; strokes: (number | null)[]; read?: (number | null)[] } & CardSays>,
-): Promise<Array<{ playerId: string; ok: boolean; error?: string; stored?: (number | null)[]; theirs?: (number | null)[] }>> {
+): Promise<SavedCardAnswer[]> {
   const { eventId } = await requireScoreEntryForStage(stageId);
   await assertEventStage(eventId, stageId);
   if (!Array.isArray(cards) || cards.length > MAX_CARDS_IN_ONE_SAVE) {
     return [{ playerId: "", ok: false, error: "Too many cards in one save." }];
   }
-  const out: Array<{ playerId: string; ok: boolean; error?: string; stored?: (number | null)[]; theirs?: (number | null)[] }> = [];
+  const out: SavedCardAnswer[] = [];
   for (const card of cards) {
     const playerId = typeof card?.playerId === "string" ? card.playerId : "";
     try {
@@ -4227,13 +4242,14 @@ export async function saveScorecards(
       );
       out.push(
         r.ok
-          ? { playerId, ok: true, stored: r.stored }
+          ? { playerId, ok: true, stored: r.stored, pickUps: r.storedPickUps }
           : {
               playerId,
               ok: false,
               error: r.conflict.words ?? "This card was changed elsewhere — reload to see it.",
               // The newer card, so the screen can put both in front of the person.
               theirs: r.conflict.strokes,
+              pickUps: r.conflict.pickUps,
             },
       );
     } catch (e) {

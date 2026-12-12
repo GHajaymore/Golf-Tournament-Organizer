@@ -4,7 +4,8 @@ import "server-only";
 import { prisma } from "../db";
 import { playSkins, skinsRoundClosed, type SkinsOutcome } from "../domain/skins";
 import { playNassau, type NassauOutcome } from "../domain/nassau";
-import { modifiedStablefordForHole, holeStrokesReceived } from "../domain/stroke";
+import { modifiedStablefordForHole, holeStrokesReceived, blankHolePoints, pickedUpPoints } from "../domain/stroke";
+import { storedPickUpMarks } from "../domain/pick-up-mark";
 import type { HoleResult } from "../domain/types";
 import { holesPlayed } from "../domain/handicap";
 import { countbackCompare } from "../domain/stroke-countback";
@@ -225,7 +226,7 @@ export async function modifiedStablefordBoard(
   pars: number[],
   strokeIndex: number[],
 ): Promise<ModStablefordRow[]> {
-  const [cards, players, playsOff] = await Promise.all([
+  const [cards, players, playsOff, stageRow, eventRow] = await Promise.all([
     prisma.scorecard.findMany({ where: { eventId, stageId } }),
     prisma.player.findMany({
       where: { eventId, status: "confirmed" },
@@ -233,12 +234,18 @@ export async function modifiedStablefordBoard(
       orderBy: { seed: "asc" },
     }),
     playingHandicapFor(eventId, stageId),
+    prisma.stage.findUnique({ where: { id: stageId }, select: { closedAt: true } }),
+    prisma.event.findUnique({ where: { id: eventId }, select: { status: true } }),
   ]);
+  // A closed round: no more holes are coming, so a blank is a hole not holed out (`blankHolePoints`).
+  const closed = !!stageRow && !!eventRow && skinsRoundClosed(stageRow, eventRow);
   // A card held in dispute scores nothing here (`cardsOnBoard`, domain/board-hold.ts).
-  const byPlayer = new Map(cardsOnBoard(cards).map((c) => [c.playerId, parse(c.strokes)]));
+  const byPlayer = new Map(
+    cardsOnBoard(cards).map((c) => [c.playerId, { strokes: parse(c.strokes), marks: storedPickUpMarks(c.pickUpMarks, pars.length) }]),
+  );
 
   const rows = players.map((p) => {
-    const strokes = byPlayer.get(p.id) ?? [];
+    const { strokes, marks } = byPlayer.get(p.id) ?? { strokes: [], marks: [] };
     let points = 0;
     let played = 0;
     let gross = 0;
@@ -253,11 +260,19 @@ export async function modifiedStablefordBoard(
       // from a 12.4 off slope 140 could swing a card by six and reorder the
       // board.
       const shots = holeStrokesReceived(playsOff(p.id), strokeIndex[h] ?? 18, allocationHoles(strokeIndex.length));
-      const onHole = modifiedStablefordForHole(s, pars[h] ?? 0, shots);
+      // A hole picked up is the worst band whatever its figure (Golf Pro, 8 Dec 2026).
+      const onHole = marks[h] === true ? pickedUpPoints("modified") : modifiedStablefordForHole(s, pars[h] ?? 0, shots);
       holePoints[h] = onHole;
       points += onHole;
       gross += s;
       played += 1;
+    }
+    // A blank on a closed round scores the worst band, -3, never the 0 that read as par (Golf Pro, 8 Dec 2026).
+    const blank = blankHolePoints("modified", closed, played > 0);
+    for (let h = 0; blank !== null && h < pars.length; h += 1) {
+      if (holePoints[h] !== null) continue;
+      holePoints[h] = blank;
+      points += blank;
     }
     return {
       playerId: p.id,
