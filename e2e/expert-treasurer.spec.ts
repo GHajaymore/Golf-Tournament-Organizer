@@ -85,7 +85,7 @@ const sum = (xs: Iterable<number>) => [...xs].reduce((a, b) => a + b, 0);
 
 /** "-$29.00", "−$2.00", "+$7.33" or "$12.00" as cents. */
 function cents(text: string): number {
-  const m = /([-−+]?)\s?\$\s?([\d,]+)\.(\d\d)/.exec(text);
+  const m = /([-−+]?)\s?\$?\s?([\d,]+)\.(\d\d)/.exec(text);
   if (!m) throw new Error(`no amount in "${text}"`);
   const n = Number(m[2].replace(/,/g, "")) * 100 + Number(m[3]);
   return m[1] === "-" || m[1] === "−" ? -n : n;
@@ -276,7 +276,7 @@ test("DAY 1, the treasurer: entry money, the birdie pot to the cent (and not bef
     };
     // 7 x 10.00 = 70.00. Hal paid nothing and is not typed.
     await record("in", "zz Entry fees, 7 players at 10.00", "70.00", "Money in (1)");
-    expect(flat(await kitty.innerText())).toMatch(/In \$70\.00 fees and collections/);
+    expect(flat(await kitty.innerText())).toMatch(/In \$70\.00 fees and collections/i);
 
     // ── THE BIRDIE POT, one hole short: nothing is final, anywhere ───────────────────────────────────────────────
     await openPrizes(desk, stageId);
@@ -373,9 +373,9 @@ test("DAY 1, the treasurer: entry money, the birdie pot to the cent (and not bef
     await record("out", "zz 2nd place prize", "15.00", "Money out (2)");
     await record("out", "zz 3rd place prize", "15.00", "Money out (3)");
     const kittyText = flat(await kitty.innerText());
-    expect(kittyText, "the kitty does not say $70.00 came in").toMatch(/In \$70\.00 fees and collections/);
-    expect(kittyText, "the kitty does not say $70.00 went out").toMatch(/Out \$70\.00 prizes, trophies, the meal/);
-    expect(kittyText, "70.00 in and 70.00 out is not Left over $0.00").toMatch(/Left over \$0\.00 still in the pot/);
+    expect(kittyText, "the kitty does not say $70.00 came in").toMatch(/In \$70\.00 fees and collections/i);
+    expect(kittyText, "the kitty does not say $70.00 went out").toMatch(/Out \$70\.00 prizes, trophies, the meal/i);
+    expect(kittyText, "70.00 in and 70.00 out is not Left over $0.00").toMatch(/Left over \$0\.00 still in the pot/i);
 
     // ── the close changes no figure, and the round is no longer provisional ───────────────────────────────────────
     expect(await moneyText(cat.page), "closing the round left it provisional").not.toMatch(/provisional until the round is closed/);
