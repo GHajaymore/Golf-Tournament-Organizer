@@ -44,9 +44,10 @@
  *                             out 3&2, cannot be re-decided by holes still to come,
  *                             so it pays the moment it is decided — withholding it
  *                             would hide a settled result.
- *   when-a-winner-is-named    nobody's card records who was nearest the pin: the
- *                             committee names the winner, and the naming is the
- *                             result.
+ *   when-it-is-over           nobody's card records who was nearest the pin: the
+ *                             committee names the winner, and the round closing
+ *                             is what makes the name, or the lack of one, the
+ *                             result. `contestState` is that rule.
  *
  * `gameNets` asks this of every game it settles, and `saveSideGame` offers no
  * kind that is not here, so a game added later has to say which it is.
@@ -60,7 +61,7 @@ export const SIDE_GAME_PAYS = {
   twos: "when-the-round-is-final",
   nassau: "as-each-bet-is-decided",
   match: "as-each-bet-is-decided",
-  contest: "when-a-winner-is-named",
+  contest: "when-it-is-over",
 } as const;
 
 export type SideGameKind = keyof typeof SIDE_GAME_PAYS;
@@ -76,6 +77,80 @@ export function isSideGameKind(kind: string): kind is SideGameKind {
 /** When this game's amount may be reported, or null for a kind the app does not know (which pays nothing). */
 export function paysWhen(kind: string): WhenItPays | null {
   return isSideGameKind(kind) ? SIDE_GAME_PAYS[kind] : null;
+}
+
+/**
+ * WHERE A NAMED CONTEST STANDS: closest to the pin, long drive, the evening's poker (11 Dec 2026; Golf Pro R13).
+ *
+ * No card decides one. A named winner can be beaten until the last group has played the hole, so before it is over the
+ * name is only who is LEADING and no amount is owed. And one nobody won is ordinary: no ball on the green. It used to
+ * wait for a name for ever, and the settle-up with it.
+ *
+ * No Rule of Golf says where the stakes go when nobody wins: it is the Committee's to state in the Terms of the
+ * Competition (Committee Procedures, 5A). The term here is said on the game's own card from the day it is set up
+ * (`contestLine`): IF NOBODY WINS IT, EVERY STAKE GOES BACK, and it is decided when the game is over.
+ *
+ *   the game is over   a contest on one round: that round closed, or the tournament completed
+ *                      a contest across the whole tournament (stageId ""): the tournament completed
+ *   over, named        won           the pot is paid
+ *   over, nobody named nobody-won    every stake goes back: settled, and it holds nothing up
+ *   not over, named    leading       no amount, and the settle-up waits
+ *   not over, nobody   open          no amount, and the settle-up waits
+ *
+ * A winner can still be named after the close (the ledger side never locks), and the money follows. A CASUAL round has
+ * no Close, so its caller (`contestStatesFor`) passes "every card is in" as the round closing.
+ */
+export type ContestState = "open" | "leading" | "won" | "nobody-won";
+
+export function contestState(input: {
+  /** The round it belongs to, or "" for one across the whole tournament. */
+  stageId: string;
+  /** That round has been closed. Never asked of a contest across the whole tournament. */
+  roundClosed: boolean;
+  /** The tournament is completed. */
+  eventCompleted: boolean;
+  /** Who the committee has named. */
+  winnerIds: readonly string[];
+}): ContestState {
+  const named = input.winnerIds.some(Boolean);
+  const over = input.eventCompleted || (input.stageId !== "" && input.roundClosed);
+  if (over) return named ? "won" : "nobody-won";
+  return named ? "leading" : "open";
+}
+
+/** Whether a contest's money can still change. The settle-up waits for every staked one that can. */
+export function contestIsSettled(state: ContestState): boolean {
+  return state === "won" || state === "nobody-won";
+}
+
+/** The line under a contest's winners on the organizer's card: where it stands, and the rule for when nobody wins it. */
+export function contestLine(input: {
+  state: ContestState;
+  /** Across the whole tournament, so it is over when the tournament is completed. */
+  eventWide: boolean;
+  winnerCount: number;
+  /** The pot, written in the club's money, or "" for a game with no stake in it. Shown only once it is won. */
+  pot: string;
+}): string {
+  const { state, winnerCount, pot } = input;
+  const close = input.eventWide ? "you complete the tournament" : "you close this round";
+  if (state === "won") {
+    if (!pot) return winnerCount === 1 ? "Won." : `Shared ${winnerCount} ways.`;
+    return winnerCount === 1 ? `${pot} to the winner.` : `${pot} split ${winnerCount} ways.`;
+  }
+  if (state === "nobody-won") {
+    return pot ? "Nobody won it, so every stake goes back. If somebody did, name them above." : "Nobody won it. If somebody did, name them above.";
+  }
+  const rule = pot ? " If nobody wins it, every stake goes back." : "";
+  if (state === "open") return `Still open until ${close}.${pot ? " Nobody is charged or paid before then." : ""}${rule}`;
+  return `${winnerCount === 1 ? "Leading" : `Leading, tied ${winnerCount} ways`}. It is final when ${close}${pot ? ", and the pot is paid then" : ""}.`;
+}
+
+/** What a settle-up is still waiting for, by name, or "" when nothing in it waits for a contest. */
+export function contestsStillToSettle(names: readonly string[]): string {
+  if (names.length === 0) return "";
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return `Still to be decided: ${list}. What everybody owes can change until then.`;
 }
 
 export function roundMoneyIsFinal(input: {

@@ -14,6 +14,9 @@ import { isMoneyMode } from "../domain/money-mode";
 import { isUnnamed } from "../domain/tournament-name";
 import { isStablefordRound } from "../domain/week-basis";
 import { storedMatchIsOver } from "../domain/match";
+import { playsOffForThird } from "../domain/third-place";
+import { contestTitle } from "../domain/contest-board";
+import { isPotEntryMode, potMembership } from "../domain/pot-entry";
 import { bracketDraws } from "../domain/my-tie";
 import { roundDueDay } from "../domain/knockout-play-by";
 import { isFinished, isLaunched } from "../domain/lifecycle-state";
@@ -479,7 +482,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
     });
 
     const hasCup = stages.some((s) => s.type === "Team Session");
-    const thirdStage = stages.find((s) => isKnockoutRound(s.type) && s.thirdPlace);
+    const thirdStage = stages.find((s) => isKnockoutRound(s.type) && playsOffForThird(s.thirdPlace, event.bracketMode === "flights"));
     const thirdMatch = thirdStage ? matches.find((m) => m.stageId === thirdStage.id && m.round === 0) : undefined;
 
     out.set(id, {
@@ -539,7 +542,7 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
   ]);
   const stage = stages.find((s) => s.id === stageId);
   if (!event || !stage) return null;
-  const [field, cards, disputedMatches, teamCards, matches, bracketWinners] = await Promise.all([
+  const [field, cards, disputedMatches, teamCards, matches, bracketWinners, everybody, contests] = await Promise.all([
     db.player.findMany({ where: { eventId, status: "confirmed" }, select: { id: true, name: true } }),
     db.scorecard.findMany({ where: { eventId, stageId }, orderBy: { id: "asc" }, select: { playerId: true, status: true, strokes: true } }),
     db.match.count({ where: { eventId, stageId, scoreStatus: "disputed" } }),
@@ -550,7 +553,18 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
       select: { id: true, eventId: true, stageId: true, round: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true, resultOnly: true, forfeitedBy: true },
     }),
     db.bracketWinner.count({ where: { eventId } }),
+    db.player.findMany({ where: { eventId }, select: { id: true } }),
+    // This round's own: one across the whole tournament is decided when the tournament is completed.
+    db.contest.findMany({
+      where: { eventId, stageId, buyInCents: { gt: 0 }, entrants: { none: { won: true } } },
+      orderBy: { createdAt: "asc" },
+      select: { kind: true, name: true, hole: true, entryMode: true, entrants: { select: { playerId: true, confirmed: true, excluded: true } } },
+    }),
   ]);
+  // A contest nobody has a stake in has nothing to give back (`potMembership`, the one answer to who is in).
+  const unwonContests = contests
+    .filter((c) => potMembership(isPotEntryMode(c.entryMode) ? c.entryMode : "opt-in", field.map((p) => p.id), c.entrants, everybody.map((p) => p.id)).entrants.length > 0)
+    .map(contestTitle);
   const matchCards = await db.matchScorecard.findMany({
     where: { matchId: { in: matches.map((m) => m.id) } },
     select: { eventId: true, matchId: true, slot: true, strokes: true },
@@ -583,6 +597,7 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
       event.leaguePoints === "nassau"
         ? matches.filter((m) => m.teamAId !== "" && forfeitingSide(m) === null && storedNineUnfinished(m, startOf(m).wentOff)).length
         : 0,
+    unwonContests,
   };
 }
 

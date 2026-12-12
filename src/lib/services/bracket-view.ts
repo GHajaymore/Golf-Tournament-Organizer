@@ -9,7 +9,7 @@ import { flightLabel } from "@/lib/domain/flight-label";
 import { qualifyingCutoffText } from "@/lib/domain/cut";
 import { toParText } from "@/lib/domain/stroke";
 import { pts } from "@/lib/format";
-import { resolveThirdPlace } from "@/lib/domain/third-place";
+import { playsOffForThird, resolveThirdPlace } from "@/lib/domain/third-place";
 import { drawsSeeded, qualifyingPlayed as qualifyingWasPlayed } from "@/lib/domain/draw-seeding";
 import { parsePlayBy, roundPlayBy } from "@/lib/domain/knockout-play-by";
 import { formattingForEvent } from "@/lib/services/organization";
@@ -70,14 +70,14 @@ export async function bracketViewFor(state: EventState, who: { isStaff: boolean 
    */
   const koStage = firstKnockout >= 0 ? state.stages[firstKnockout] : null;
   const third =
-    koStage?.thirdPlace && !state.brackets.draws
+    koStage && playsOffForThird(koStage.thirdPlace, !!state.brackets.draws)
       ? {
           ...resolveThirdPlace(state.brackets.winners),
           made: (await prisma.match.count({ where: { eventId, stageId: koStage.id, round: 0 } })) > 0,
           /** The play-off as a match, once made: its state and, once decided, who won (so the board can say who finished third). */
           card: (() => {
             const nameOf = (id: string) => state.players.find((p) => p.id === id)?.name ?? "A player no longer in the field";
-            const c = thirdPlaceCard(state.matches, nameOf);
+            const c = thirdPlaceCard(state.matches, nameOf, !!state.brackets.draws);
             if (!c) return null;
             const other = c.winnerId === c.a.id ? c.b : c.a;
             return { state: c.state, winnerName: c.winnerId ? nameOf(c.winnerId) : "", loserName: c.winnerId ? other.name : "" };

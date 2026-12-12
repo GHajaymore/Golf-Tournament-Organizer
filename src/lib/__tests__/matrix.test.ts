@@ -49,7 +49,7 @@ import { laterTieHold, type Draws } from "@/lib/domain/knockout-ties";
 
 /** The refusal in words, or null: what the server says where the press was. */
 const laterTieRefusal = (...a: Parameters<typeof laterTieHold>) => laterTieHold(...a)?.said ?? null;
-import { resolveThirdPlace } from "@/lib/domain/third-place";
+import { playsOffForThird, resolveThirdPlace } from "@/lib/domain/third-place";
 import { flightCountFor, formGroups } from "@/lib/domain/grouping";
 import { groupByStandings, positionLookup, shotgunOverWarning, startSlots } from "@/lib/domain/draw";
 import {
@@ -4047,10 +4047,13 @@ describe("a knockout is over when every draw's Final is decided, in every mode",
       });
     }
 
-    it(`${mode}: with a play-off for third on, play is over only once it is decided too (F3)`, () => {
+    // Several flights play off for nothing: each flight's beaten two share third, so a switch left on from before the
+    // division waits for a match nobody can make (T6, 11 Dec 2026). Every other mode waits for the play-off.
+    it(`${mode}: with a play-off for third switched on, play is over ${mode === "flights" ? "without one" : "only once it is decided too"} (F3)`, () => {
       const all = drawsFor(mode, 8, () => false);
-      expect(statusOf(mode, all, { on: true, decided: false }).step).toBe("live");
-      expect(statusOf(mode, all, { on: true, decided: true }).step).toBe("play-over");
+      const on = playsOffForThird(true, mode === "flights");
+      expect(statusOf(mode, all, { on, decided: false }).step).toBe(mode === "flights" ? "play-over" : "live");
+      expect(statusOf(mode, all, { on, decided: true }).step).toBe("play-over");
     });
   }
 
@@ -6354,7 +6357,13 @@ describe("F-1515-2: re-working a Best Ball side's allowance, every shape x held 
               expect(plan, `${cell}: a side holding another figure has nothing to re-work`).not.toBeNull();
               expect(plan!.to, `${cell}: re-worked to a figure that is not its shape's`).toBe(want);
               expect(plan!.from, cell).toEqual([...new Set(held)].sort((a, b) => a - b));
-              expect(reworkAsk(round, plan!, 1).says.endsWith(REWORK_GIVES_STROKES), `${cell}: the confirm is wrong about the strokes`).toBe(held.every((f) => f <= want));
+              const ask = (cards: number, lowNet: boolean, netSkins: boolean) => reworkAsk(round, plan!, cards, { lowNet, netSkins }).says;
+              expect(ask(1, true, false).endsWith(REWORK_GIVES_STROKES), `${cell}: the confirm is wrong about the strokes`).toBe(held.every((f) => f <= want));
+              // A pot worked on net scores is named when it has money in it, and not otherwise (T5).
+              expect(
+                [ask(1, true, false), ask(1, false, true), ask(1, true, true), ask(1, false, false)].map((s) => /The (low net|net skins|low net and net skins) pots? with a stake on this round/.exec(s)?.[1] ?? ""),
+                `${cell}: the confirm is wrong about the pots`,
+              ).toEqual(["low net", "net skins", "low net and net skins", ""]);
               // Applied: every frozen member holds the shape's figure, and a second press finds nothing.
               expect(sideRework(round, side, held.map(() => plan!.to), false), `${cell}: not idempotent`).toBeNull();
               // A round kept at the figure it began at, or a committee's flat figure, has no side figure to re-work.

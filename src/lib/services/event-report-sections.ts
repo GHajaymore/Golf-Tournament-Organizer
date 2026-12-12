@@ -271,9 +271,11 @@ export interface ReportMoney {
   standing: Array<{ name: string; net: string }> | null;
   /** A side game whose amount can still change: its result is not final yet. */
   pending: boolean;
+  /** The contests with money in them that are not over yet, by name: the other reason the settle-up waits. */
+  waitingContests: string[];
   /** The twos, each round that had a twos pot: who made them, and what a two was worth once final. */
   twos: Array<{ what: string; who: string; detail: string }>;
-  /** What each contest's pot held, by contest id — staff and the field only. */
+  /** What each WON contest's pot held, by contest id — staff and the field only. Nothing while it is only led. */
   contestPots: Map<string, number>;
   /** A prize's amount, in the club's words. "" on the public copy, or for a prize with none. */
   prizeAmount: (amount: number) => string;
@@ -450,10 +452,13 @@ export async function moneySections(
   let settleUp: ReportMoney["settleUp"] = null;
   let standing: ReportMoney["standing"] = null;
   const contestPots = new Map<string, number>();
+  let waitingContests: string[] = [];
   if (amounts) {
     const email = audience.kind === "public" ? "" : audience.email;
     const view = await moneyFor(eventId, audience.kind === "player" ? email : "");
-    for (const c of view.contests) if (c.decided && c.potCents > 0) contestPots.set(c.id, c.potCents);
+    for (const c of view.contests) if (c.state === "won" && c.potCents > 0) contestPots.set(c.id, c.potCents);
+    // A contest that is not over holds the list back as a side game still being played does. One nobody won is over.
+    waitingContests = view.waitingContests;
 
     const org = await prisma.organization.findUnique({
       where: { id: state.event.organizationId },
@@ -499,13 +504,14 @@ export async function moneySections(
      * list that will be redrawn — so the report waits for the last one and
      * says so in one line instead.
      */
-    if (!pending && view.standing.length > 0 && view.transfers.length > 0) {
+    const waits = pending || waitingContests.length > 0;
+    if (!waits && view.standing.length > 0 && view.transfers.length > 0) {
       standing = view.standing.map((s) => ({
         name: s.name,
         net: s.netCents === 0 ? "square" : `${s.netCents > 0 ? "+" : "−"}${money(Math.abs(s.netCents))}`,
       }));
     }
-    if (!pending && view.transfers.length > 0) {
+    if (!waits && view.transfers.length > 0) {
       let yours = "";
       if (audience.kind === "player" && view.playerId) {
         const pays = view.transfers.filter((t) => t.fromPlayerId === view.playerId);
@@ -532,6 +538,7 @@ export async function moneySections(
     settleUp,
     standing,
     pending,
+    waitingContests,
     twos,
     contestPots,
     prizeAmount: (amount: number) =>

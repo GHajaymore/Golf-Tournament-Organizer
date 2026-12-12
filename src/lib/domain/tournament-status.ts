@@ -1393,6 +1393,11 @@ export interface RoundCloseFacts {
    * themselves ask). REQUIRED: a close that did not say it would settle matches nobody was told about.
    */
   halvedNines: number;
+  /**
+   * The round's contests with money in them and nobody named as the winner, by name. Closing the round decides them:
+   * nobody won, and every stake goes back (`contestState`). REQUIRED, so closing never settles money unsaid.
+   */
+  unwonContests: readonly string[];
 }
 
 /** "Ann Lee’s", "Ann Lee’s and Bo Park’s", "Ann Lee’s, Bo Park’s and Cy Ode’s". */
@@ -1411,6 +1416,12 @@ function possessives(names: readonly string[]): string {
  *              of Rule 3.3b(2), whose penalty — disqualification — is the
  *              COMMITTEE's to decide, not the app's: so the app asks rather
  *              than refuses, and the committee may close and chase the card.
+ *   unwon      ASKED, naming the contests. One nobody won is ordinary (no ball on
+ *              the green), and closing the round is the organizer saying so: no
+ *              Rule says where those stakes go, so the question states the term
+ *              the game was offered on (`contestLine`: every stake goes back). Asked
+ *              together with either question above it, in one sentence each, so
+ *              one answer confirms only what was shown.
  *
  * WHAT CLOSING DOES TO THAT CARD, said truly: nothing. The board does not
  * filter a card by its status, so an unapproved or unsigned card already
@@ -1433,6 +1444,9 @@ function possessives(names: readonly string[]): string {
  * making the cut.
  */
 export function roundCloseCheck(r: RoundCloseFacts): { refuse: string } | { ask: string } | null {
+  const unwon = r.unwonContests.length;
+  const goesBack = unwon > 0 ? `Nobody is named as the winner of ${andList(r.unwonContests)}, so every stake in ${unwon === 1 ? "it" : "them"} goes back.` : "";
+  const also = goesBack ? ` ${goesBack}` : "";
   if (r.disputed > 0) {
     const one = r.disputed === 1;
     return {
@@ -1446,20 +1460,23 @@ export function roundCloseCheck(r: RoundCloseFacts): { refuse: string } | { ask:
   // (`roundsWithResultsFrom`: a forfeit counts), so it is never asked. Cannot meet the unsigned question below:
   // an unsigned card holds scores, and scores are a result.
   if (!r.played) {
-    return { ask: `Nobody has played a hole in ${r.label} yet. Close it anyway? If play was rained off, keep it open and change its day on Rounds & formats instead.` };
+    return { ask: `Nobody has played a hole in ${r.label} yet. Close it anyway? If play was rained off, keep it open and change its day on Rounds & formats instead.${also}` };
   }
   const nines =
     r.halvedNines === 0
       ? ""
       : `${r.halvedNines === 1 ? "1 match has" : `${r.halvedNines} matches have`} a nine unfinished: closing ${r.label} halves ${r.halvedNines === 1 ? "it" : "each one"}. If one side walked off, give the other side the holes left first. `;
   const n = r.unsigned.length;
-  if (n === 0) return nines ? { ask: `${nines}Close ${r.label} anyway?` } : null;
+  if (n === 0) {
+    if (!nines && !goesBack) return null;
+    return { ask: `${nines}${goesBack ? `${goesBack} ` : ""}Close ${r.label} anyway?${goesBack ? " You can still name a winner afterwards." : ""}` };
+  }
   const one = n === 1;
   const who = n <= 3 ? `${possessives(r.unsigned)} ${one ? "card isn’t" : "cards aren’t"}` : `${n} cards aren’t`;
   const after = r.staffApproves
     ? `You can still approve ${one ? "it" : "them"} afterwards.`
     : `${one ? "It" : "They"} can still be signed afterwards.`;
-  return { ask: `${nines}${who} ${r.staffApproves ? "approved" : "signed"} yet. Close ${r.label} anyway? ${after}` };
+  return { ask: `${nines}${who} ${r.staffApproves ? "approved" : "signed"} yet. Close ${r.label} anyway? ${after}${also}` };
 }
 
 /* ---------------------------------------------- what the screens draw (PR 3) */

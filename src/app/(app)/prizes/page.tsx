@@ -22,7 +22,8 @@ import { SettleHalf } from "@/components/money/SettleHalf";
 import { settleHalfFor } from "@/lib/services/money-settle";
 import { prizeAwardWhenNow, prizeFieldFor } from "@/lib/services/prize-field";
 import { prizesToConfirmAgain } from "@/lib/services/confirm-again";
-import { playedOnceRoundIsOver, sidePotResults } from "@/lib/services/expenses";
+import { contestStatesFor, playedOnceRoundIsOver, sidePotResults } from "@/lib/services/expenses";
+import { roundAndWholeEvent } from "@/lib/domain/contest-board";
 import { SetupFlowFooter } from "@/components/SetupFlowRail";
 import { setupRailFor, screenLocksFor } from "@/lib/services/tournament-status";
 import { ScopeLockBanner } from "@/components/ScopeLockBanner";
@@ -97,14 +98,16 @@ export default async function PrizesPage({
   const confirmAgain = await prizesToConfirmAgain(session.eventId, prizes);
 
   // This round's side bets. Scoped to the round for the same reason the skins
-  // pot is: a KP is a hole on a day, not a tournament-wide setting.
+  // pot is: a KP is a hole on a day, not a tournament-wide setting. And the
+  // whole tournament's, which belongs to no round and is named here or nowhere.
   const contests = week
     ? await prisma.contest.findMany({
-        where: { eventId: session.eventId, stageId: week.id },
+        where: { eventId: session.eventId, stageId: { in: roundAndWholeEvent(week.id) } },
         orderBy: { createdAt: "asc" },
         include: { entrants: true },
       })
     : [];
+  const contestStateOf = await contestStatesFor(session.eventId);
 
   /**
    * The pots the cards settle. No winner is stored for these by design.
@@ -384,6 +387,7 @@ export default async function PrizesPage({
             // otherwise, so a weekly contest needs no ticking and a player
             // entered later joins by himself.
             const m = potMembership(modeOf(c.entryMode), fieldIds, c.entrants, stakeholderIds, playedOnceOver(c.stageId));
+            const winnerIds = c.entrants.filter((e) => e.won).map((e) => e.playerId);
             return {
               id: c.id,
               kind: c.kind,
@@ -394,7 +398,9 @@ export default async function PrizesPage({
               sponsorUrl: c.sponsorUrl,
               entryMode: modeOf(c.entryMode),
               entrantIds: m.entrants,
-              winnerIds: c.entrants.filter((e) => e.won).map((e) => e.playerId),
+              winnerIds,
+              state: contestStateOf({ stageId: c.stageId, winnerIds }),
+              eventWide: c.stageId === "",
               potCents: potCents(c.buyInCents, m.entrants.length),
               pending: m.pending.map((playerId) => ({
                 playerId,

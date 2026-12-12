@@ -37,6 +37,8 @@ import { knockoutProgress, stillInTheDraw } from "../domain/bracket";
 import { unrankedNote, type StandingRow } from "@/components/LeaderboardTable";
 import { leadFor, picturesFor, type LeadGroup, type ReportKind } from "./event-report-rich";
 import { casualStanding } from "./casual-round";
+import { contestStatesFor } from "./expenses";
+import { contestsStillToSettle } from "../domain/money-layout";
 import type { HeroGraphic, HoleStripGraphic } from "../domain/report-graphics";
 import type { MovementRound } from "../domain/report-movement";
 import { individualAllowanceFor, teamAllowanceShort } from "../round-allowance";
@@ -473,7 +475,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
   });
 
   const cardRounds = await highlightRoundsFor(state);
-  const [prizeRows, contests, money, foot] = await Promise.all([
+  const [prizeRows, contests, money, foot, contestStateOf] = await Promise.all([
     prisma.prize.findMany({
       where: { eventId, winnerId: { not: null } },
       orderBy: { position: "asc" },
@@ -482,10 +484,11 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
     prisma.contest.findMany({
       where: { eventId },
       orderBy: { createdAt: "asc" },
-      select: { id: true, name: true, hole: true, entrants: { where: { won: true }, select: { playerId: true } } },
+      select: { id: true, stageId: true, name: true, hole: true, entrants: { where: { won: true }, select: { playerId: true } } },
     }),
     moneySections(state, audience, cardRounds),
     reportFoot(),
+    contestStatesFor(eventId),
   ]);
   const nameOf = new Map(state.players.map((p) => [p.id, p.name]));
   const prizes = prizeRows
@@ -499,7 +502,8 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
    * ON THE COURSE, next after the prizes (2026-10-23): the twos, nearest the
    * pin and the longest drive — each only where it ran and somebody won it.
    * A contest's amount is the pot the money screen holds for it (`moneyFor`),
-   * shared where it was shared, and only on a copy that shows amounts.
+   * shared where it was shared, and only on a copy that shows amounts. One that
+   * is not over yet is only led (`contestState`), and says so with no amount.
    */
   const onTheCourse = [
     ...money.twos,
@@ -507,10 +511,11 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
       .filter((c) => c.entrants.length > 0)
       .map((c) => {
         const pot = money.contestPots.get(c.id) ?? 0;
+        const leading = contestStateOf({ stageId: c.stageId, winnerIds: c.entrants.map((e) => e.playerId) }) === "leading";
         return {
           what: c.hole > 0 && !c.name.includes(String(c.hole)) ? `${c.name}, hole ${c.hole}` : c.name,
           who: listWords(c.entrants.map((e) => nameOf.get(e.playerId) ?? "").filter(Boolean)),
-          detail: pot > 0 ? `${money.money(pot)}${c.entrants.length > 1 ? ", shared" : ""}` : "",
+          detail: leading ? "Leading" : pot > 0 ? `${money.money(pot)}${c.entrants.length > 1 ? ", shared" : ""}` : "",
         };
       })
       .filter((c) => c.who),
@@ -807,7 +812,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
     // A tie on the board that the committee's confirmed champion settled was a play-off.
     margin: lead[0]?.lines[1]?.how === "lost the play-off" ? "after a play-off" : margin,
     venue: event.course.trim(),
-    moneyPending: money.pending ? "Side games settle when the last card is in." : "",
+    moneyPending: [money.pending ? "Side games settle when the last card is in." : "", contestsStillToSettle(money.waitingContests)].filter(Boolean).join(" "),
     standing: money.standing,
     foot,
     // What the report calls finished: a knockout with its final played is (`over`).
