@@ -591,6 +591,14 @@ export function eventNext(input: EventNextInput): EventNext | null {
     // A round that owes its own date (an event of two rounds or more) is asked for the day first (2b): the event's day is only lent to it.
     const dateOwed = !!r && r.needs.some((n) => n.key === "date");
     const sheetOwed = !!sheet && !dateOwed && !sheet.published && !!sheet.day && sheet.day >= today && (!sheet.roundId || sheet.roundId === s.roundId);
+    // ON THE DAY TOO, while nobody has started (12 Dec 2026): a SAVED sheet players cannot see is still the job, before the cards. It was
+    // offered only for a round to come, so a sheet taken back on the morning left Home with no way forward. With no sheet saved the round
+    // was published without tee times on purpose, and the way in to scoring stays the job.
+    const saved = facts.rounds.some((x) => x.id === s.roundId && x.teeSheetSaved === true);
+    const sheetFirst = sheetOwed && (r?.today === "upcoming" || (r?.today === "live" && r.state === "not-started" && saved));
+    if (sheetFirst) {
+      return { ...base, key: "tee-sheet", text: `${sheet!.round} tee sheet for ${day(sheet!.day)} is not published`, action: publishTimesAct(sheet!.round), door: go("/foursomes"), roundId: s.roundId, stop };
+    }
     const b = facts.board;
     const here = !b || !s.roundId || !b.roundId || b.roundId === s.roundId;
     if (r?.today === "to-close") {
@@ -609,9 +617,6 @@ export function eventNext(input: EventNextInput): EventNext | null {
       return { ...base, key: "cards", text: `${label} has no scores in yet`, action: "Open score entry", door: go("/entry"), roundId: s.roundId, stop };
     }
     if (r?.today === "upcoming") {
-      if (sheetOwed) {
-        return { ...base, key: "tee-sheet", text: `${sheet!.round} tee sheet for ${day(sheet!.day)} is not published`, action: publishTimesAct(sheet!.round), door: go("/foursomes"), roundId: s.roundId, stop };
-      }
       // No day to wait for (nobody dated it, or a knockout's first day has gone by): the way in to scoring stays open.
       if (!(d && d > today)) {
         return { ...base, key: "cards", text: `${label} has no scores in yet`, action: "Open score entry", door: go("/entry"), roundId: s.roundId, stop };

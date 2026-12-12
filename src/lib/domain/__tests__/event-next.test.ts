@@ -3,7 +3,7 @@ import { ACT_WORDS, PHASE_WORDS, STOP_ORDER, STOP_SCOPE, countWords, eventNext, 
 import { tournamentStatus } from "../tournament-status";
 import { pressOf } from "../next-press";
 import { FAMILIES, FAMILY_FIXTURES, launched } from "./tournament-facts-fixtures";
-import { ALL_CELLS, LAUNCHED_LATER_ROUND_UNDATED, CELL_FAMILIES, CELL_PHASES, TODAY, cellOf, day, type Cell } from "./event-next-fixtures";
+import { ALL_CELLS, LAUNCHED_LATER_ROUND_UNDATED, CELL_FAMILIES, CELL_PHASES, TODAY, cellOf, day, sheetTakenBack, type Cell } from "./event-next-fixtures";
 
 /**
  * `eventNext`, cell by cell: every phase of four families, the job's precedence, the entries hinge (GP-6),
@@ -202,6 +202,18 @@ describe("Upcoming lasts until the club's own day (A6)", () => {
     const owed = eventNext({ status: c.status, facts: { ...c.next, nextSheet: { ...c.next.nextSheet!, published: false } }, today: TODAY, day })!;
     expect(owed.job.key).toBe("tee-sheet");
     expect(owed.job.action).toBe("Publish Round 1's tee times");
+  });
+
+  it("a sheet taken back on the morning of the round is the job until somebody starts; never saved, or a card under way, it is the cards", () => {
+    const back = read(sheetTakenBack());
+    expect(back.phase).toBe("live");
+    expect(back.job.key).toBe("tee-sheet");
+    expect(back.job.action).toBe("Publish Round 1's tee times");
+    expect(back.job.door).toEqual({ kind: "go", href: "/foursomes" });
+    // Published without tee times on purpose: scoring stays the way in on the day.
+    expect(read(sheetTakenBack({ saved: false })).job.action).toBe("Open score entry");
+    // A player is out: the cards are the job, whatever the sheet says.
+    expect(read(sheetTakenBack({ started: true })).job.action).toBe("Open score entry");
   });
 
   it("a launched event whose sheet is not out has its Now on the ROUND, not on Tee times (the stepper and menu spec words, S2)", () => {

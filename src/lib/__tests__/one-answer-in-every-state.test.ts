@@ -11,7 +11,7 @@ import { GROUP_WORDS, STOP_SCOPE, WINNERS_DOOR, countWords, eventNext, needSente
 import { playingRoundDays } from "../domain/round-dates";
 import { STEP_TAG, launchDialogOf, statusCardOf, tournamentStatus } from "../domain/tournament-status";
 import { NEW_ROOM_NAMES } from "../room-names";
-import { ALL_CELLS, LAUNCHED_LATER_ROUND_UNDATED, NOT_CLOSED, READY_LATER_ROUND_UNDATED, READY_NO_TEE_TIMES, TODAY, day, readyNoTees, type Cell } from "../domain/__tests__/event-next-fixtures";
+import { ALL_CELLS, LAUNCHED_LATER_ROUND_UNDATED, NOT_CLOSED, READY_LATER_ROUND_UNDATED, READY_NO_TEE_TIMES, TODAY, day, readyNoTees, sheetTakenBack, type Cell } from "../domain/__tests__/event-next-fixtures";
 import { readSource } from "./source";
 import { AFTER_DELETE, deletedLine } from "../domain/deleted-words";
 
@@ -90,7 +90,7 @@ const GROUP_WORDS_OF = GROUP_WORDS;
 /* ------------------------------------------------------------- (a) eventNext */
 
 describe("(a) eventNext satisfies every invariant, in every cell", () => {
-  for (const c of [...ALL_CELLS, ...LAUNCHED_LATER_ROUND_UNDATED, ...NOT_CLOSED]) {
+  for (const c of [...ALL_CELLS, ...LAUNCHED_LATER_ROUND_UNDATED, ...NOT_CLOSED, sheetTakenBack()]) {
     it(`${c.family} · ${c.phase}${c.moment ? ` · ${c.moment}` : ""}`, () => {
       const n = nextOf(c);
       const drawn = n.stops.filter((s) => s.group === n.count.group);
@@ -154,7 +154,7 @@ function cell(name: string, body: () => void) {
 }
 
 describe("(b) every surface, as drawn today, names the same answer", () => {
-  for (const c of [...ALL_CELLS, ...LAUNCHED_LATER_ROUND_UNDATED, ...NOT_CLOSED]) {
+  for (const c of [...ALL_CELLS, ...LAUNCHED_LATER_ROUND_UNDATED, ...NOT_CLOSED, sheetTakenBack()]) {
     const n = () => nextOf(c);
     const ph: Phase = c.phase;
 
@@ -567,14 +567,14 @@ describe("A4 a step that does not hold launch is never the Now (every cell, and 
  */
 describe("the event's day is lent to the first playing round, and to no other", () => {
   const AHEAD = "2026-11-09"; // six days after TODAY
-  const told = (c: Cell, startOn: string, playedOn: readonly string[]) => {
+  const told = (c: Cell, startOn: string, playedOn: readonly string[], published = false) => {
     const days = playingRoundDays(c.tf.rounds.map((r, i) => ({ id: r.id, playedOn: playedOn[i] ?? "" })), startOn);
     const open = c.tf.rounds.find((r) => !r.closed)!;
     const facts = {
       ...c.next,
       startOn,
       endOn: startOn,
-      nextSheet: { roundId: open.id, round: open.label, day: days.get(open.id) ?? "", published: false },
+      nextSheet: { roundId: open.id, round: open.label, day: days.get(open.id) ?? "", published },
       rounds: c.next.rounds.map((r) => ({ ...r, day: days.get(r.id) ?? "" })),
     };
     // The machine reads the same rows: the event's day, and each round's own.
@@ -612,9 +612,12 @@ describe("the event's day is lent to the first playing round, and to no other", 
   });
 
   it("the day itself: a blank round is played on the event's day, so the event is Live, not waiting", () => {
-    const { n } = told(stroke, TODAY, []);
+    const { n } = told(stroke, TODAY, [], true);
     expect(n.phase).toBe("live");
     expect(n.job.key).toBe("cards");
+    // Its saved sheet not out and nobody started: the tee times first, still Live (12 Dec 2026).
+    const owed = told(stroke, TODAY, []).n;
+    expect([owed.phase, owed.job.key, owed.job.quiet]).toEqual(["live", "tee-sheet", false]);
   });
 });
 

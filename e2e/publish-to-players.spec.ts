@@ -1,7 +1,11 @@
 import { test, expect, type BrowserContext, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
+import { live } from "./live";
 import { clubZoneFor } from "./club-zone";
 import { HomeScreen } from "./console/home";
+import { statusCard } from "./end-early";
+import { OTHER_EVENT_WORDS } from "../src/lib/domain/shown-event";
+import { publishTimesAct } from "../src/lib/domain/launch-words";
 import { addDays, dayIn, dropClub, makeClub, makeEvent, memberSession, prisma, signIn, signInWith, type Club } from "./rounds-fixture";
 
 /**
@@ -159,7 +163,8 @@ test("one press takes the tournament live and gives players their tee times; tak
       await expect(member.locator("main"), "Today does not draw the round").toContainText(ROUND_DRAWN, { timeout: 30_000 });
       await expect(member.locator("main"), "the time is still on the player's phone").not.toContainText(TIME);
       await page.goto(`/dashboard?bust=${Date.now()}`);
-      await expect(page.getByRole("link", { name: "Publish the tee times" }).first(), "Home does not offer the round's times again").toHaveAttribute("href", /^\/foursomes/, { timeout: 30_000 });
+      // The five was scored today, so the event reads Live, and the times are still the job while nobody has a card.
+      await expect(statusCard(page).getByRole("link", { name: publishTimesAct("Round 1") }), "Home does not offer the round's times again").toHaveAttribute("href", /^\/foursomes/, { timeout: 30_000 });
     });
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
@@ -181,8 +186,9 @@ test("a tab left open on one tournament publishes neither it nor the one opened 
     const page = await desk.newPage();
     watchPageErrors(page, errors, "secretary");
     await page.goto(`/dashboard?bust=${Date.now()}`);
-    const press = page.getByRole("button", { name: "Publish to players" }).first();
-    await expect(press).toBeEnabled({ timeout: 30_000 });
+    // The OPEN tournament's own press, on its status card: What's next, above it, has a press of the same name that opens the other one.
+    const press = statusCard(page).getByRole("button", { name: "Publish to players" });
+    await live(press);
     await press.click();
     const dialog = new HomeScreen(page).launchDialog();
     await expect(dialog.locator("#launch-dialog-title")).toHaveText(`Publish “${shown.name}” to players?`, { timeout: 15_000 });
@@ -190,7 +196,7 @@ test("a tab left open on one tournament publishes neither it nor the one opened 
     // Another tab of the same browser opens the other tournament: the session is on that one now.
     await signIn(desk, baseURL!, club, since.eventId);
     await dialog.getByRole("button", { name: "Publish to players" }).click();
-    await expect(dialog.locator('p[role="alert"]'), "the stale press is not refused where it was pressed").toContainText("Not published. This screen is out of date. Reload it and try again.", { timeout: 20_000 });
+    await expect(dialog.locator('p[role="alert"]'), "the stale press is not refused where it was pressed").toContainText(OTHER_EVENT_WORDS, { timeout: 20_000 });
     expect(await stored(shown), "the tournament on the screen was published").toEqual({ status: "draft", sheetOut: false });
     expect(await stored(since), "the tournament opened since was published").toEqual({ status: "draft", sheetOut: false });
     expect(errors, errors.join("\n")).toEqual([]);

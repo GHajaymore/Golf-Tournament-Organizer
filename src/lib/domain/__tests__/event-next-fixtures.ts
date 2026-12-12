@@ -166,6 +166,22 @@ export const NOT_CLOSED: Cell[] = [
 ];
 
 /**
+ * THE SHEET TAKEN BACK ON THE DAY (12 Dec 2026): Round 1 is today, its sheet is saved and was published, the secretary pressed Unpublish,
+ * and nobody has started. The medal's live cell with no score in it; the board counts the whole field as still out.
+ */
+export function sheetTakenBack(o: { saved?: boolean; started?: boolean } = {}): Cell {
+  const c = cellOf("stroke", "live", (f) => ({ ...f, rounds: f.rounds.map((r) => ({ ...r, teeSheetSaved: o.saved ?? true })) }))!;
+  const tf = { ...c.tf, rounds: c.tf.rounds.map((r) => ({ ...r, hasResult: !!o.started })) };
+  const status = tournamentStatus(tf);
+  const [r1] = c.next.rounds;
+  const board = { ...c.next.board!, started: o.started ? 1 : 0, certified: 0 };
+  // As the service builds it: the sheet's round is the first round nobody has started, so a round with a card under way has none.
+  const nextSheet = o.started ? null : { roundId: r1.id, round: "Round 1", day: r1.day, published: false };
+  const next = { ...c.next, board, nextSheet, rounds: c.next.rounds.map((r) => ({ ...r, teeSheetPublished: false })) };
+  return { ...c, moment: "the saved sheet taken back, nobody started", tf, status, next, jobFacts: { ...c.jobFacts, board, nextSheet, status } };
+}
+
+/**
  * LAUNCHED, A LATER ROUND UNDATED (the A4 follow-up, 10 Dec 2026; the PE's review of #1732): a stroke medal, a knockout and a team cup
  * in the phases before play (and between rounds, where the fixture has two), whose LAST round has no day. The machine says it owes its
  * date and that this holds nothing; the job is "Set Round N’s day". Built from the phase's own cell, so every other fact is that cell's.
