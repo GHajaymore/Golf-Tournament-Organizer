@@ -3,7 +3,7 @@ import { playedOnBy } from "./courses";
 import { roundTeeId, flightTeeByPlayer, cardParOf, TEE_CARD } from "./handicaps";
 import "server-only";
 import { prisma } from "../db";
-import { enteredCardCount, lockEventFirst } from "./round-cards";
+import { enteredCardCount, lockEventFirst, redrawRefusalUnderLock } from "./round-cards";
 import { formGroups, roundRobinSchedule } from "../domain";
 import { nextRoundFlights, roundHasSomethingToCutOn, roundRobinCutOutcome, type CutOutcome, type CutTie } from "../domain/cut";
 import type { Stage as DbStage, Match as DbMatch } from "@prisma/client";
@@ -510,6 +510,8 @@ export type CutRoundResult =
   | { ok: false; reason: "no-pairings"; survivors: number }
   /** A tie for the last place the cut's rule leaves to the committee, not yet recorded (J31). */
   | { ok: false; reason: "cut-tie"; undecided: CutTie[]; names: Map<string, string> }
+  /** A score arrived while the draw waited for the event's lock: nothing is drawn, said in the redraw rule's words. */
+  | { ok: false; reason: "played"; error: string }
   | { ok: false; reason: "seeded-not-generated" };
 
 export async function generateCutRound(
@@ -628,16 +630,23 @@ export async function generateCutRound(
   // carried here (see carryUnitsCompatible): the advancement is what chains.
   if (!generatesPairings(stage.type)) {
     const emptyStrokes = JSON.stringify(new Array(holeCount).fill(null));
-    await prisma.$transaction(async (tx) => {
-      await lockEventFirst(tx, eventId); // LOCK ORDER (B140): the cut into a medal waits its turn too, as a clear and a close do.
-      await tx.scorecard.deleteMany({ where: { eventId, stageId: stage.id } });
-      for (const p of survivorPlayers) {
-        await tx.scorecard.create({
-          data: { eventId, stageId: stage.id, playerId: p.id, strokes: emptyStrokes },
+    const played = await prisma.$transaction(
+      async (tx) => {
+        // LOCK ORDER (B140), then this round's cards (a hole typed on a blank card is an UPDATE, which waits for no Event
+        // lock), then the redraw's rule asked again on what stands now (B134): a score saved while this waited is kept.
+        await lockEventFirst(tx, eventId);
+        await tx.$queryRaw`SELECT id FROM "Scorecard" WHERE "eventId" = ${eventId} AND "stageId" = ${stage.id} ORDER BY id FOR UPDATE`;
+        const says = await redrawRefusalUnderLock(tx, eventId, stage.id);
+        if (says) return says;
+        await tx.scorecard.deleteMany({ where: { eventId, stageId: stage.id } });
+        await tx.scorecard.createMany({
+          data: survivorPlayers.map((p) => ({ eventId, stageId: stage.id, playerId: p.id, strokes: emptyStrokes })),
         });
-      }
-    });
-    return { ok: true };
+        return null;
+      },
+      { maxWait: 5_000, timeout: 15_000 },
+    );
+    return played ? { ok: false, reason: "played", error: played } : { ok: true };
   }
 
   // Reformed against the original players-per-flight, so a rebuilt flight comes
@@ -677,8 +686,10 @@ export async function generateCutRound(
 
   const emptyHoles = JSON.stringify(new Array(holeCount).fill(null));
 
-  await prisma.$transaction(async (tx) => {
-    await lockEventFirst(tx, eventId); // LOCK ORDER (B140): Event before any Match row, as the redraws do.
+  const played = await prisma.$transaction(async (tx) => {
+    // LOCK ORDER (B140): Event before any Match row, as the redraws do, and their rule asked again under it (B134).
+    const says = await redrawRefusalUnderLock(tx, eventId, stage.id);
+    if (says) return says;
     await tx.match.deleteMany({ where: { eventId, stageId: stage.id } });
 
     if (reformed && flights.length) {
@@ -715,8 +726,9 @@ export async function generateCutRound(
         });
       }
     }
-  });
-  return { ok: true };
+    return null;
+  }, { maxWait: 5_000, timeout: 15_000 });
+  return played ? { ok: false, reason: "played", error: played } : { ok: true };
 }
 
 /**

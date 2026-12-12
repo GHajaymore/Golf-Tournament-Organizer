@@ -321,10 +321,10 @@ export async function applyStrokeCut(tx: Prisma.TransactionClient, eventId: stri
   const first = next.cutMadeAt == null;
   const setAside = first ? existing.filter((c) => !through.has(c.playerId) && hasStrokes(c.strokes)) : [];
 
-  for (const id of through) {
-    if (!holding.has(id)) {
-      await tx.scorecard.create({ data: { eventId, stageId: next.id, playerId: id, strokes: emptyStrokes } });
-    }
+  // One statement for them all: the event's lock is held while this runs, and a field can send sixty through.
+  const toGive = [...through].filter((id) => !holding.has(id));
+  if (toGive.length > 0) {
+    await tx.scorecard.createMany({ data: toGive.map((playerId) => ({ eventId, stageId: next.id, playerId, strokes: emptyStrokes })) });
   }
   const stale = existing.filter((c) => !through.has(c.playerId) && (first || !hasStrokes(c.strokes))).map((c) => c.id);
   if (stale.length > 0) await tx.scorecard.deleteMany({ where: { id: { in: stale } } });

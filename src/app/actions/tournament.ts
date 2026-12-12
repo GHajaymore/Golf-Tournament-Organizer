@@ -3546,6 +3546,14 @@ export async function removeStage(stageId: string, force = false): Promise<{ ok:
         // round is already closed, nothing else would ever make it (G3). Made with
         // the delete, under the same lock (T1).
         owed = await applyCutLeftOwing(tx, eventId, owned.position);
+      }, async (tx) => {
+        // Asked again under the lock: the tournament completed, or a score entered, while this waited. `cards` is the count
+        // the question above was asked on, so a person is never deleting more than they were told of.
+        const completed = await refuseIfCompleted(eventId, "rounds", "delete a round", tx);
+        if (completed) return completed.error;
+        return (await enteredCardCount(eventId, stageId, tx)) > cards
+          ? "A score was entered on this round a moment ago, so it was not deleted. Clear its scores on Score entry first."
+          : null;
       }),
     EVENT_BUSY_REFUSAL,
   );
@@ -8373,6 +8381,7 @@ export async function clearRoundScores(
       },
       { maxWait: 5_000, timeout: 15_000 },
     ),
+    EVENT_BUSY_REFUSAL,
   );
   if (!("cleared" in busy)) return { ok: false, cleared: 0, error: busy.error };
   if (!busy.ok) return busy;
@@ -8918,10 +8927,12 @@ export async function setRoundClosed(
             if (check && "ask" in check && confirmUnsigned !== true) return { ok: false, needsUnsignedConfirm: true, error: check.ask };
           }
 
-          await tx.stage.update({
-            where: { id: stage.id },
+          // Deleting a round waits for the same lock, so it may have gone while this waited: said in words, never thrown.
+          const marked = await tx.stage.updateMany({
+            where: { id: stage.id, eventId },
             data: { closedAt: closed ? new Date() : null },
           });
+          if (marked.count === 0) return { ok: false, error: "That round isn't in this tournament." };
           /**
            * AND CLOSING A ROUND MAKES THE CUT OUT OF IT — Ajay's call, 2026-09-26.
            * If the next round is cut into ("top 16"), the survivors, with ties, get

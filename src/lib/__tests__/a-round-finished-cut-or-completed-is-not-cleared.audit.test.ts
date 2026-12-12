@@ -26,10 +26,11 @@ vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: 
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 
-const { clearRoundScores, removeStage, setRoundClosed, setStageCut } = await import("@/app/actions/tournament");
+const { clearRoundScores, generateNextRound, removeStage, setRoundClosed, setStageCut } = await import("@/app/actions/tournament");
 const { generateCutRound } = await import("@/lib/services/regroup");
 const { EVENT_BUSY_REFUSAL, lockEventFirst } = await import("@/lib/services/round-cards");
 const { cutMadeRefusal, finishedRefusal } = await import("@/lib/domain/clear-scores");
+const { redrawRefusal } = await import("@/lib/domain/tournament-status");
 const { correctionColumns } = await import("./correction-fixture");
 
 type Tx = Prisma.TransactionClient;
@@ -270,17 +271,118 @@ describe("marking a round finished, and its cut, are judged on what stands under
     expect(await holders(t.r2, t.players)).toEqual([1, 2, 3, 4]);
   });
 
-  it("the lock held past its wait: closing a round, and deleting one, say so and do nothing; pressed again, each goes through", async () => {
+  it("the lock held past its wait: closing a round, deleting one and clearing one say so and do nothing; pressed again, each goes through", async () => {
     const t = await build();
     const before = await rows(t.eventId);
-    const presses: (() => Promise<unknown>)[] = [() => setRoundClosed(t.r1, true), () => removeStage(t.r2, true)];
+    const presses: (() => Promise<unknown>)[] = [() => setRoundClosed(t.r1, true), () => removeStage(t.r2, true), () => clearRoundScores(t.r1)];
     for (const press of presses) {
       const [told] = await behind(t.eventId, () => new Promise((r) => setTimeout(r, 3500)), press);
-      expect(told).toEqual({ ok: false, error: EVENT_BUSY_REFUSAL });
+      expect(told).toMatchObject({ ok: false, error: EVENT_BUSY_REFUSAL });
     }
     expect(await rows(t.eventId)).toBe(before);
-    expect(await setRoundClosed(t.r1, true)).toEqual({ ok: true });
+    expect(await clearRoundScores(t.r1, [t.players[3]])).toMatchObject({ ok: true, cleared: 1 });
+    expect(await setRoundClosed(t.r1, true, true)).toEqual({ ok: true });
     expect(await removeStage(t.r2, true)).toEqual({ ok: true });
     expect(await prisma.stage.count({ where: { eventId: t.eventId } })).toBe(1);
+  });
+});
+
+const oneHole = JSON.stringify([5, ...new Array(17).fill(null)]);
+const blankCard = JSON.stringify(new Array(18).fill(null));
+const strokesIn = async (stageId: string) =>
+  (await prisma.scorecard.findMany({ where: { stageId }, select: { strokes: true } })).map((c) => c.strokes);
+
+describe("a draw that waited for the event's lock never takes a score saved meanwhile (M1)", () => {
+  it("into a medal: the score is kept, and the press says the round has scores", async () => {
+    const t = await build();
+    const card = await prisma.scorecard.create({ data: { eventId: t.eventId, stageId: t.r2, playerId: t.players[0], strokes: blankCard }, select: { id: true } });
+    const [drawn] = await behind(
+      t.eventId,
+      (tx) => tx.scorecard.update({ where: { id: card.id }, data: { strokes: oneHole } }),
+      () => generateNextRound(t.r2),
+    );
+    expect(drawn).toEqual({ ok: false, error: redrawRefusal("Round 2", 1) });
+    expect(await generateCutRound(t.eventId, t.r2)).toEqual({ ok: false, reason: "played", error: redrawRefusal("Round 2", 1) });
+    expect(await strokesIn(t.r2)).toEqual([oneHole]);
+  });
+
+  it("a hole typed on a blank card takes no event lock: still being saved when the draw has the lock, it is waited for and kept", async () => {
+    const t = await build();
+    const card = await prisma.scorecard.create({ data: { eventId: t.eventId, stageId: t.r2, playerId: t.players[0], strokes: blankCard }, select: { id: true } });
+    let drawn: Promise<unknown> = Promise.resolve();
+    await racer.$transaction(async (tx) => {
+      const [{ pid }] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid()::int AS pid`;
+      await tx.scorecard.update({ where: { id: card.id }, data: { strokes: oneHole } });
+      drawn = generateCutRound(t.eventId, t.r2);
+      await waiting(pid, 1);
+    }, { timeout: 20_000 });
+    expect(await drawn).toEqual({ ok: false, reason: "played", error: redrawRefusal("Round 2", 1) });
+    expect(await strokesIn(t.r2)).toEqual([oneHole]);
+  });
+
+  it("into a round robin: a hole tapped meanwhile keeps its match; CONTROL: with nothing tapped the round is drawn", async () => {
+    const t = await build();
+    await prisma.stage.update({ where: { id: t.r2 }, data: { type: "Round Robin", format: "Match Play" } });
+    const { id: groupId } = await prisma.group.create({ data: { eventId: t.eventId, name: "Flight A", position: 0 }, select: { id: true } });
+    await prisma.player.updateMany({ where: { eventId: t.eventId }, data: { groupId } });
+    const [first] = await behind(t.eventId, nothing, () => generateCutRound(t.eventId, t.r2));
+    expect(first).toEqual({ ok: true });
+    // Four players, each against each: 4 x 3 / 2.
+    const matches = await prisma.match.findMany({ where: { stageId: t.r2 }, orderBy: { id: "asc" }, select: { id: true } });
+    expect(matches).toHaveLength(6);
+    const tapped = JSON.stringify(["A", ...new Array(17).fill(null)]);
+    const [again] = await behind(
+      t.eventId,
+      (tx) => tx.match.update({ where: { id: matches[0].id }, data: { holes: tapped } }),
+      () => generateCutRound(t.eventId, t.r2),
+    );
+    expect(again).toEqual({ ok: false, reason: "played", error: redrawRefusal("Round 2", 1) });
+    const after = await prisma.match.findMany({ where: { stageId: t.r2 }, orderBy: { id: "asc" }, select: { id: true, holes: true } });
+    expect(after.map((m) => m.id)).toEqual(matches.map((m) => m.id));
+    expect(after[0].holes).toBe(tapped);
+  });
+});
+
+describe("a delete that waited for the event's lock is judged on what stands when it gets it (M2)", () => {
+  it("the tournament completed meanwhile: refused with the way out, and both rounds are there", async () => {
+    const t = await build();
+    const before = await rows(t.eventId);
+    const [gone] = await behind(
+      t.eventId,
+      (tx) => tx.event.update({ where: { id: t.eventId }, data: { status: "completed", completedAt: new Date() } }),
+      () => removeStage(t.r2, true),
+    );
+    expect(gone).toEqual({ ok: false, error: "Locked because the tournament is completed. Reopen it on the dashboard to delete a round." });
+    expect(await rows(t.eventId)).toBe(before);
+  });
+
+  it("a first score entered meanwhile: refused in words, the round and the score are there; CONTROL: a blank card does not stop it", async () => {
+    for (const strokes of [oneHole, blankCard]) {
+      const t = await build();
+      const [gone] = await behind(
+        t.eventId,
+        (tx) => tx.scorecard.create({ data: { eventId: t.eventId, stageId: t.r2, playerId: t.players[0], strokes } }),
+        () => removeStage(t.r2, true),
+      );
+      const kept = strokes === oneHole;
+      expect(gone).toEqual(
+        kept
+          ? { ok: false, error: "A score was entered on this round a moment ago, so it was not deleted. Clear its scores on Score entry first." }
+          : { ok: true },
+      );
+      expect(await prisma.stage.count({ where: { id: t.r2 } })).toBe(kept ? 1 : 0);
+      expect(await strokesIn(t.r2)).toEqual(kept ? [oneHole] : []);
+    }
+  });
+
+  it("a round deleted meanwhile is not marked finished, and the press says so (S3)", async () => {
+    const t = await build();
+    const [closed] = await behind(
+      t.eventId,
+      (tx) => tx.stage.delete({ where: { id: t.r2 } }),
+      () => setRoundClosed(t.r2, true, true),
+    );
+    expect(closed).toEqual({ ok: false, error: "That round isn't in this tournament." });
+    expect(await prisma.auditLog.count({ where: { eventId: t.eventId, action: "round-closed" } })).toBe(0);
   });
 });

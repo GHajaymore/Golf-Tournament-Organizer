@@ -126,10 +126,21 @@ async function deleteRoundRows(tx: Tx, eventId: string, stageIds: string[]) {
  * in words), and `then` runs in the same transaction once the round is gone: the
  * cut its going leaves owing (`applyCutLeftOwing`) is made with the delete, or
  * neither happens.
+ *
+ * The caller asked whether the round may go BEFORE it waited for that lock, so
+ * `refusedNow` is asked again once it is held and before the first delete: a
+ * sentence refuses, and nothing is deleted.
  */
-export async function purgeRound(eventId: string, stageId: string, then: (tx: Tx) => Promise<void> = async () => {}): Promise<boolean> {
+export async function purgeRound(
+  eventId: string,
+  stageId: string,
+  then: (tx: Tx) => Promise<void> = async () => {},
+  refusedNow: (tx: Tx) => Promise<string | null> = async () => null,
+): Promise<boolean | { ok: false; error: string }> {
   return prisma.$transaction(async (tx) => {
     await lockEventFirst(tx, eventId);
+    const says = await refusedNow(tx);
+    if (says) return { ok: false as const, error: says };
     const stage = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { id: true, type: true } });
     if (!stage) return false;
     await deleteRoundRows(tx, eventId, [stageId]);

@@ -62,7 +62,7 @@ describe("the actions ask the machine", () => {
     const close = src.slice(src.indexOf("export async function setRoundClosed("));
     const cut = close.indexOf("await strokeCutRefusal(eventId, stage.id, tx)");
     const check = close.indexOf("roundCloseCheck(facts)");
-    const write = close.indexOf("tx.stage.update(");
+    const write = close.indexOf("tx.stage.updateMany(");
     // T1: every check is asked under the event's lock, on the transaction that writes the mark.
     const lock = close.indexOf("await lockEventFirst(tx, eventId)");
     const completed = close.indexOf("await refuseIfCompleted(eventId, \"rounds\", \"change a round's finished mark\", tx)");
