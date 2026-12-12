@@ -298,8 +298,8 @@ test("the preview walk, steps 2 to 10: make it, set it up, publish it early, rea
         const head = page.locator("main header").filter({ has: page.locator("h1") });
         await expect(head.locator("h1"), "the public board is not open").toHaveText(EVENT, { timeout: 30_000 });
         await expect(head.locator("div").first(), "the board's word a week before play").toHaveText(/^\s*Upcoming\s*$/);
-        // The board's last line, once its clock runs: "Live · updated …" is for a day of play.
-        await expect(page.locator("main").getByText(/^Updated /), "the board's last line is not drawn").toBeVisible({ timeout: 20_000 });
+        // The board's last line a week before play says it is waiting (S7); "Live · updated …" is for a day of play.
+        await expect(page.locator("main").getByText("Waiting for play to start"), "the board's last line is not drawn").toBeVisible({ timeout: 20_000 });
         await expect(page.locator("main").getByText(/Live · updated/)).toHaveCount(0);
       });
       await prisma.event.update({ where: { id: was.id }, data: { leaderboardVisibility: was.leaderboardVisibility } });

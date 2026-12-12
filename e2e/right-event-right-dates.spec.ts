@@ -97,11 +97,11 @@ async function shownEverywhere(w: World, kept: { startOn: string; endOn: string;
 /** Home, with the launch box open on the event it names. */
 async function openLaunchBox(page: Page, name: string): Promise<Locator> {
   await page.goto("/dashboard");
-  const press = statusCard(page).getByRole("button", { name: "Launch tournament" });
+  const press = statusCard(page).getByRole("button", { name: "Publish to players" });
   await live(press);
   await press.click();
   const box = page.getByRole("dialog");
-  await expect(box.locator("#launch-dialog-title")).toHaveText(`Launch “${name}”?`);
+  await expect(box.locator("#launch-dialog-title")).toHaveText(`Publish “${name}” to players?`);
   return box;
 }
 
@@ -138,7 +138,7 @@ walk("two tabs: Launch, in the box that names this event, launches it or nothing
   const before = [await whole(a.id), await whole(b.id)];
   const box = await openLaunchBox(page, a.name);
   await otherTabOpens(w, b);
-  await box.getByRole("button", { name: "Launch tournament" }).click();
+  await box.getByRole("button", { name: "Publish to players" }).click();
   await refusedInWords(page, "Launch");
   expect([await whole(a.id), await whole(b.id)], "a refused launch moved something").toEqual(before);
 
@@ -146,7 +146,7 @@ walk("two tabs: Launch, in the box that names this event, launches it or nothing
   await page.reload();
   await expect(page.locator("main h1").first()).toContainText(b.name, { timeout: 30_000 });
   await otherTabOpens(w, a);
-  await (await openLaunchBox(page, a.name)).getByRole("button", { name: "Launch tournament" }).click();
+  await (await openLaunchBox(page, a.name)).getByRole("button", { name: "Publish to players" }).click();
   await expect.poll(async () => JSON.parse(await whole(a.id)).status, { timeout: 30_000 }).toBe("live");
   expect(await whole(b.id)).toBe(before[1]);
 });
@@ -195,7 +195,7 @@ walk("the event deleted elsewhere while its launch box is open: refused, and no 
   const before = await whole(b.id);
   const box = await openLaunchBox(page, a.name);
   await deletedElsewhere(a.id);
-  await box.getByRole("button", { name: "Launch tournament" }).click();
+  await box.getByRole("button", { name: "Publish to players" }).click();
   await refusedInWords(page, "Launch");
   expect(await whole(b.id), "the event that was left was launched instead").toBe(before);
 });
@@ -308,7 +308,7 @@ walk("the day emptied after it was saved: it is gone everywhere", 41, async (w) 
   await saveEvent(page).click();
   await expect(saved(page)).toBeVisible({ timeout: 20_000 });
   expect(await days(a.id)).toEqual({ startOn: "", endOn: "", dates: "" });
-  await expect(page.getByText("required to launch", { exact: false }).first()).toBeVisible();
+  await expect(page.getByText("required to publish", { exact: false }).first()).toBeVisible();
 });
 
 walk("the day moved after the launch with Save dates: the last day, the words, the round and Home follow, and it says so", 49, async (w) => {

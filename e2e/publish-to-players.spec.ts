@@ -121,7 +121,7 @@ test("one press takes the tournament live and gives players their tee times; tak
       await press.click();
       const dialog = home.launchDialog();
       await expect(dialog.locator("#launch-dialog-title")).toHaveText(`Publish “${f.name}” to players?`, { timeout: 15_000 });
-      await expect(home.launchList(dialog, "players")).toContainText("Tee times go out.");
+      await expect(home.launchList(dialog, "players")).toContainText("Tee times go out for Round 1.");
       await expect(dialog, "the box does not name the player with no tee time").toContainText(`The tee sheet leaves out ${left.name}, so that player has no tee time.`);
       // The sheet is saved, so there is no draw on a screen to save first.
       await expect(dialog.locator("[data-draw-saved-first]")).toHaveCount(0);
