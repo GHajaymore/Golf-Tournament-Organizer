@@ -1,6 +1,5 @@
 import { holeNumber } from "@/lib/domain/hole-number";
 import { sameHole, type AnyHole, type CardCell } from "@/lib/domain/card-write";
-import { holeWords } from "@/lib/domain/phone-card";
 
 /**
  * SCORES TYPED ON A STAFF OR SIDE CARD AND NOT YET AT THE CLUB (N-C2C, the safety part, 12 Dec 2026).
