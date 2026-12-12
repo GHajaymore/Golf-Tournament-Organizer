@@ -295,6 +295,23 @@ export function completingRoundsCheck(rounds: CompletingRound[]): { refuse: stri
   };
 }
 
+/**
+ * COMPLETING OVER A CUT THAT IS WAITING TO BE MADE AGAIN (11 Dec 2026) is REFUSED, as a result nobody has settled is
+ * (`finishRefusal`), and for the same reason: who made the cut decides who holds a place, and a pot.
+ *
+ * A round re-opened after its cut (`cutsToMakeAgain`) is made again by marking it finished. Completing closes every
+ * open round and makes no cut (Ajay, 5 Oct 2026), so it closed them over the OLD one: players read "Missed the cut" who
+ * had made it, on a card corrected since. Refused rather than made here, because marking the round finished IS
+ * the committee approving the cut. A cut never made at all is not this: completing makes none, and nobody has missed it.
+ *
+ * The first such round only, in play order: the cut after a later one is drawn from the field this one settles.
+ */
+export function reopenedCutRefusal(rounds: readonly { label: string; cutToMakeAgain: boolean }[]): string | null {
+  const round = rounds.find((r) => r.cutToMakeAgain)?.label;
+  if (!round) return null;
+  return `${round} was re-opened after its cut was made, so who made the cut isn’t settled. Tick “This round is finished” on ${round} on Rounds & formats to make the cut again, then finish.`;
+}
+
 /** Every status a tournament can hold, in the order it passes through them. */
 export const EVENT_STATUSES = [...PRE_LAUNCH_STATUSES, "live", "completed"];
 

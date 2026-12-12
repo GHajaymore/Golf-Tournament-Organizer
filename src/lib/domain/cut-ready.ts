@@ -52,8 +52,24 @@ export function cutHasBeenMade(
   round: { cutEnabled: boolean; cutMadeAt: Date | null; type: string; format: string },
   feeder: { closedAt: Date | null; type: string; format: string } | undefined,
 ): boolean {
-  if (!round.cutEnabled || !round.cutMadeAt || !feeder || !feeder.closedAt) return false;
+  return cardCutRecorded(round, feeder) && !!feeder?.closedAt;
+}
+
+/**
+ * WHETHER A CUT ON CARDS INTO THIS ROUND HAS EVER BEEN RECORDED, whatever the round before it is doing today: the part of
+ * `cutHasBeenMade` that re-opening that round does not undo. The cards the cut gave out are still the cut's.
+ */
+function cardCutRecorded(round: Parameters<typeof cutHasBeenMade>[0], feeder: Parameters<typeof cutHasBeenMade>[1]): boolean {
+  if (!round.cutEnabled || !round.cutMadeAt || !feeder) return false;
   return isIndividualStrokeRound(feeder) && isIndividualStrokeRound(round);
+}
+
+type CutStage = { id: string; position: number; type: string; format: string; cutEnabled: boolean; cutMadeAt: Date | null; closedAt: Date | null };
+
+/** The playing rounds in order, each with the one before it: who feeds whom. */
+function fedRounds(stages: ReadonlyArray<CutStage>): { round: CutStage; feeder: CutStage }[] {
+  const rounds = stages.filter((s) => isPlayingRound(s.type)).sort((a, b) => a.position - b.position);
+  return rounds.slice(1).map((round, i) => ({ round, feeder: rounds[i] }));
 }
 
 /**
@@ -63,32 +79,32 @@ export function cutHasBeenMade(
  * next round was decided on these figures (`domain/round-change.ts`). The
  * playing rounds in order, as the board and `strokeCutField` take them.
  */
-export function cutsMadeAfter(
-  stages: ReadonlyArray<{ id: string; position: number; type: string; format: string; cutEnabled: boolean; cutMadeAt: Date | null; closedAt: Date | null }>,
-): Set<string> {
-  const rounds = [...stages].filter((s) => isPlayingRound(s.type)).sort((a, b) => a.position - b.position);
-  return new Set(rounds.flatMap((r, i) => (i > 0 && cutHasBeenMade(r, rounds[i - 1]) ? [rounds[i - 1].id] : [])));
+export function cutsMadeAfter(stages: ReadonlyArray<CutStage>): Set<string> {
+  return new Set(fedRounds(stages).filter(({ round, feeder }) => cutHasBeenMade(round, feeder)).map(({ feeder }) => feeder.id));
 }
 
 /**
- * WHETHER THE CUT INTO THIS ROUND HAS BEEN MADE, asked of the tournament's rounds: `cutHasBeenMade` with the playing
- * round before it, as `cutsMadeAfter` pairs them. Then the round's field IS whoever holds a card for it, so a card taken
- * away takes a player out of the round.
+ * THE ROUNDS RE-OPENED SINCE A CUT WAS MADE OUT OF THEM, by id: the cut recorded, the round open again. Until each is
+ * marked finished again, which makes its cut again (`applyStrokeCut`), who plays the next round is not settled, so
+ * the tournament is not completed over one (`reopenedCutRefusal`, `domain/phase-gate.ts`). Completing closes the
+ * open rounds and makes no cut: it would close them over the old one.
  */
-export function cutMadeInto(stages: Parameters<typeof cutsMadeAfter>[0], roundId: string): boolean {
-  const rounds = [...stages].filter((s) => isPlayingRound(s.type)).sort((a, b) => a.position - b.position);
-  const i = rounds.findIndex((r) => r.id === roundId);
-  return i > 0 && cutHasBeenMade(rounds[i], rounds[i - 1]);
+export function cutsToMakeAgain(stages: ReadonlyArray<CutStage>): Set<string> {
+  return new Set(fedRounds(stages).filter(({ round, feeder }) => cardCutRecorded(round, feeder) && !feeder.closedAt).map(({ feeder }) => feeder.id));
 }
 
 /**
  * WHETHER THIS ROUND'S CARDS WERE GIVEN OUT BY A CUT, so that they record who came through it: what a clear must give
- * back blank (`clearRoundScores`). A cut made on cards (`cutMadeInto`), or one taken on a round robin's table into a round
- * that draws no pairings, where giving out the cards IS making the cut (`generateCutRound`). A cut round that draws
+ * back blank (`clearRoundScores`). A cut on cards that has been RECORDED, or one taken on a round robin's table into a
+ * round that draws no pairings, where giving out the cards IS making the cut (`generateCutRound`). A cut round that draws
  * pairings keeps its field in its matches, which a clear never removes.
+ *
+ * Recorded, not "the round before is closed today" (`cutHasBeenMade`, which it asked until 11 Dec 2026): unmark Round 1
+ * to correct a card, clear Round 2, and every survivor's card went for good. Marking Round 1 finished again takes a
+ * blank card off anybody the corrected cut leaves out, so a card given back while it is open costs nothing.
  */
-export function cutGaveOutCards(stages: Parameters<typeof cutsMadeAfter>[0], roundId: string): boolean {
-  if (cutMadeInto(stages, roundId)) return true;
+export function cutGaveOutCards(stages: ReadonlyArray<CutStage>, roundId: string): boolean {
+  if (fedRounds(stages).some(({ round, feeder }) => round.id === roundId && cardCutRecorded(round, feeder))) return true;
   const round = stages.find((s) => s.id === roundId);
   if (!round?.cutEnabled || generatesPairings(round.type) || seededFromQualifiers(round.type)) return false;
   return cutFeederOf([...stages].sort((a, b) => a.position - b.position), roundId)?.kind === "table";

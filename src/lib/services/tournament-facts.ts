@@ -6,7 +6,7 @@ import { prisma } from "../db";
 /** The client a lock is read on: the shared one, or a transaction's own (B124). */
 export type LockDb = Prisma.TransactionClient;
 import { roundKicker, roundLabel } from "../domain/round-label";
-import { cardsNotFinal } from "../domain/cut-ready";
+import { cardsNotFinal, cutsToMakeAgain } from "../domain/cut-ready";
 import { allowsAutoConfirm } from "../tournament-settings";
 import { roundIsScheduled, type SetupFacts } from "../domain/setup-flow";
 import { roundShapeMismatch } from "../domain/round-shape";
@@ -324,6 +324,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
           deadline: true,
           knockoutPlayBy: true,
           cutEnabled: true,
+          cutMadeAt: true,
           teeSheet: true,
           teeSheetPublished: true,
           closedAt: true,
@@ -446,6 +447,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
       bracketWinners: winnersIn(id),
     });
 
+    const cutAgain = cutsToMakeAgain(stages);
     const rounds: RoundFacts[] = stages.map((s) => {
       const own = matches.filter((m) => m.stageId === s.id && m.round !== 0);
       return {
@@ -468,6 +470,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
         teeSheetPublished: s.teeSheetPublished && !!s.teeSheet.trim(),
         hasResult: played.has(s.id),
         closed: s.closedAt != null,
+        cutToMakeAgain: cutAgain.has(s.id),
       };
     });
 

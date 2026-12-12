@@ -83,6 +83,9 @@ handicap readers became one (counted off the diff, not the inventory). The four
 - **Whether a cut has been made** (step 2): `cutHasBeenMade` in
   `domain/cut-ready.ts`, reading `Stage.cutMadeAt` (migration
   `A000_stage_cut_made_at`), which `applyStrokeCut` writes the first time.
+  Re-opening the round before does not unrecord it: `cutGaveOutCards` (what a
+  clear gives back) and `cutsToMakeAgain` (what Complete waits for) ask the
+  same file for a cut RECORDED, closed or not.
   Four readers inferred it from "the round holds a card" and part of them from
   "the round before is closed": the player app, the dashboard's field size, the
   missed-cut list, the no-card list and the shared costs' field now ask the one

@@ -155,6 +155,10 @@ Now each takes `lockEventFirst` as its transaction's first statement and asks it
 out (`cutGaveOutCards`, `domain/cut-ready.ts`) `clearRoundScores` gives each holder it clears a blank card back in the same transaction, and
 counts only cards that held a score. A player the committee put back in by hand stays too; unmarking the round before and marking it finished
 again takes a blank card off anybody the cut left out. Held by `clearing-a-round-a-cut-was-made-into-keeps-its-field.audit.test.ts`.
+It asks whether the cut has been RECORDED (`cutMadeAt`), not whether the round before is closed today: unmark Round 1, clear Round 2, and every
+survivor's card went for good. A round re-opened after its cut (`cutsToMakeAgain`) also refuses Complete (`reopenedCutRefusal`), which closes every
+open round and makes no cut: the old cut stood, the players who had made it read "Missed the cut", and a pot paid on one card. A cut NEVER made does
+not refuse it (Ajay, 5 Oct 2026). Held by `clearing-with-the-round-before-reopened-keeps-the-cut.audit.test.ts`.
 
 The cut ranks the field from the whole state, so `loadEventStateUncached` takes the client it reads on: a screen asks the request-cached
 `loadEventState`, a transaction hands its `tx` (a read on the shared client there is a second connection, and does not see the round just
