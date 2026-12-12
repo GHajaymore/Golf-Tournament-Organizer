@@ -262,7 +262,7 @@ describe("R4d: the explanations that left the face are behind an ⓘ on the new 
   it("the single match's rule explains itself the same way", () => {
     const picker = (redesign?: boolean) =>
       renderToStaticMarkup(
-        <SingleMatchRulePicker stageId="r1" rule={null} ruleLabel="" problem="" aName="" bName="" matchId={null} stale={false} rounds={[]} players={[]} locked={false} redesign={redesign} />,
+        <SingleMatchRulePicker stageId="r1" rule={null} ruleLabel="" problem="" aName="" bName="" matchId={null} drawn={null} rounds={[]} players={[]} locked={false} redesign={redesign} />,
       );
     expect(picker()).toContain("One match, and the two players are worked out");
     expect(picker(true)).not.toContain("One match, and the two players are worked out");

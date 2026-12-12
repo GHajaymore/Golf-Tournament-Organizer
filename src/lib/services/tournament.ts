@@ -2699,7 +2699,8 @@ export async function loadEventStateUncached(
    * With no bracket, or nothing before it, the event's format decides as it
    * always has. A final seeded from the standings asks the same function.
    */
-  const qualifiesOnCards = qualifyingRoundOf(feeders)?.onCards ?? isStroke;
+  const qualifier = qualifyingRoundOf(feeders);
+  const qualifiesOnCards = qualifier?.onCards ?? isStroke;
 
   // Qualification: format-aware — top N by net (stroke) or points (match), per flight or overall.
   let qualifierIds: Set<string>;
@@ -3052,7 +3053,7 @@ export async function loadEventStateUncached(
     if (!qualifiesOnCards) return overallCutoff === null ? null : { kind: "pts", value: overallCutoff };
     const through = strokeStandings.filter((s) => qualifierIds.has(s.player.id) && s.ranked);
     if (through.length === 0) return null;
-    return isStablefordRound(qualifyingRound?.scoringBasis, qualifyingRound?.format)
+    return isStablefordRound(qualifier?.round.scoringBasis, qualifier?.round.format)
       ? { kind: "stableford", value: Math.min(...through.map((s) => s.points)) }
       : { kind: "toPar", value: Math.max(...through.map((s) => s.toParShown)) };
   })();

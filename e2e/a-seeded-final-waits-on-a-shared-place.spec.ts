@@ -314,6 +314,7 @@ test("REOPENED: Round 1 is reopened after the final is drawn, a card is correcte
     await correct("approved");
     await gotoStages(page);
     tick = await finished();
+    await expect(tick).toBeVisible();
     await centre(tick);
     await expect(tick).not.toBeChecked();
     await tick.click();

@@ -1424,7 +1424,7 @@ describe("rounds and format", () => {
             sm1: {
               stageId: "sm1", rule: null, ruleLabel: "No pairing set",
               resolution: { pairing: null, problem: "This round has no pairing rule set — choose who plays it." },
-              aName: "", bName: "", matchId: null, canCreate: false, stale: false,
+              aName: "", bName: "", matchId: null, canCreate: false, drawn: null,
               rounds: [], players: [],
             },
           }} />,
