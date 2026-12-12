@@ -38,16 +38,17 @@ import { HoleSyncMark, HoleSyncWords, holeSyncSaid } from "./HoleSync";
  * players on the screen who are not standing next to the scorer.)
  *
  * ONE PAD, WHOEVER IS ON THE CARD (C2b, 11 Dec 2026): `StrokePad`, one press a
- * score. A group's players are tiles above it and the pad belongs to the LIT
- * one; a press scores them and lights the next with nothing on the hole, and the
+ * score. A group's players are tiles UNDER it (12 Dec 2026: above it four names
+ * pushed the last key below the tab bar of a phone) and the pad belongs to the LIT
+ * one, named on the line above the pad; a press scores them and lights the next with nothing on the hole, and the
  * press that finishes the hole moves everybody on (`card-cursor.ts`). The
  * steppers it replaced took two presses for a bogey, and a double tap on one
  * wrote a bogey for a par.
  *
  * NO KEY MOVES UNDER A PRESS. Whatever above the pad changes as scores go in
- * holds its room: the sync line, a tile's dots and progress, the lit name.
- * Anything that can arrive at any time (a refusal, a partner's signature) is
- * said BELOW the pad.
+ * holds its room: the lit name. Everything else is said BELOW the pad, where it
+ * can arrive at any time and move nothing a thumb is on: where the score is (and
+ * a refusal), a typed 1, 2 or 3, a partner's signature, and the players' tiles.
  *
  * State lives in the parent, so this view and the full grid are two windows
  * onto one card and neither can drift from the other.
@@ -636,53 +637,9 @@ export function HoleByHoleCard({
           </div>
         </div>
 
-        {/* Where this hole's score is, in words: on the phone, sent, or not
-            sent and why — under the hole's number, where the eye already is. */}
-        {/* The line's height is held on a blank hole too (`.sc-sync`). It sits above the pad, and a line that
-            arrived with the press slid the par row under the second half of a double tap. */}
-        {sync && <div className="sc-sync">{sync[hole] !== "refused" && <HoleSyncWords sync={sync[hole]} />}</div>}
-
-        {!solo && (
-          <div className="sc-tiles">
-            {players.map((p, n) => {
-              const v = strokesOf(p.id)[hole] ?? null;
-              const shots = p.shotsOn?.(hole) ?? 0;
-              const mostShots = Math.max(0, ...Array.from({ length: holes }, (_, i) => p.shotsOn?.(i) ?? 0));
-              const { toPar, played } = toParOf(p.id);
-              const word = scoreWord(v, par).toLowerCase();
-              const score = v != null ? `${v}${word && `, ${word}`}` : pickedAt(p.id, hole) ? "picked up" : "not scored";
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  className="sc-tile"
-                  onClick={() => light(p.id)}
-                  disabled={!live || p.signed}
-                  aria-current={p.id === litId ? "true" : undefined}
-                  aria-label={`${p.name}, hole ${holeNo}${par ? `, par ${par}` : ""}: ${score}${shots > 0 ? `, receives ${shots} shot${shots === 1 ? "" : "s"}` : shots < 0 ? `, gives back ${-shots} shot${shots === -1 ? "" : "s"}` : ""}${p.signed ? ", signed" : ""}`}
-                  // A side's name is two people's: it takes the whole row, and is never shortened.
-                  style={p.label ? { gridColumn: "1 / -1" } : undefined}
-                >
-                  <span>
-                    <span>
-                      {labels[n]}
-                      {/* The room for the most shots they get on any hole is held on every hole: a name that
-                          wrapped for its dots made the tile taller and slid the keys. */}
-                      {mostShots > 0 && <i data-room={"•".repeat(mostShots - Math.max(0, shots))}>{"•".repeat(Math.max(0, shots))}</i>}
-                    </span>
-                    {/* A to-par only where there is a par to be under: with no course card this read "+16 thru 4"
-                        for four fours. The holes played are still a fact and still worth saying. */}
-                    <small>
-                      <span>{p.signed ? "signed" : played ? `${toPar === null ? "" : `${toParText(toPar)} `}thru ${played}` : "no score yet"}</span>
-                    </small>
-                  </span>
-                  {/* The figure before the X, as the read-back says it: a score pressed at net double bogey is that score. */}
-                  <b className={`sc-score${scoreMark(v, par)}`}>{v ?? (pickedAt(p.id, hole) ? "X" : "–")}</b>
-                </button>
-              );
-            })}
-          </div>
-        )}
+        {/* THE PLAYERS ARE UNDER THE PAD, NOT ABOVE IT (C2b, fitted 12 Dec 2026). Above it, four names took 120 to 170px
+            (a long name wraps to three lines in a half-width tile) and the last key ended 82 to 104px below the tab bar of an
+            851px phone. Under it, nothing a name does can move a key, and the lit name is said on the line above the pad. */}
 
         {lit && (
           <>
@@ -733,6 +690,15 @@ export function HoleByHoleCard({
 
         {/* BELOW THE PAD, because they come and go when they like: a refusal is several lines, arrives a second
             after the press and leaves with the next one, and a partner may sign on their own phone at any time. */}
+        {/* Where this hole's score is, in words: on the phone, sent, or not sent and why. ONE slot, and a refusal
+            is said in it, in the server's words: the line's height is held on a blank hole, so the words arriving
+            move nothing under the thumb. (It was above the pad, 21px at 393 and 41 at 320 of blank over the keys, and
+            a refusal said below the pad was out of sight on a 568px phone.) */}
+        {sync && (
+          <div className="sc-sync">
+            <HoleSyncWords sync={sync[hole]} refusal={refusal} />
+          </div>
+        )}
         {/* A 1, 2 OR 3 TYPED: more may follow (a 10), so the card waits, and says so. Held at two lines, always, so the
             words arriving move no key. A polite live region, so a screen reader hears it once. It goes with the next
             digit, a tap on a name, Enter or the light moving on: it is only true of the lit player's own figure. */}
@@ -743,7 +709,48 @@ export function HoleByHoleCard({
               : ""}
           </p>
         )}
-        {sync?.[hole] === "refused" && <HoleSyncWords sync="refused" refusal={refusal} />}
+
+        {!solo && (
+          <div className="sc-tiles">
+            {players.map((p, n) => {
+              const v = strokesOf(p.id)[hole] ?? null;
+              const shots = p.shotsOn?.(hole) ?? 0;
+              const mostShots = Math.max(0, ...Array.from({ length: holes }, (_, i) => p.shotsOn?.(i) ?? 0));
+              const { toPar, played } = toParOf(p.id);
+              const word = scoreWord(v, par).toLowerCase();
+              const score = v != null ? `${v}${word && `, ${word}`}` : pickedAt(p.id, hole) ? "picked up" : "not scored";
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="sc-tile"
+                  onClick={() => light(p.id)}
+                  disabled={!live || p.signed}
+                  aria-current={p.id === litId ? "true" : undefined}
+                  aria-label={`${p.name}, hole ${holeNo}${par ? `, par ${par}` : ""}: ${score}${shots > 0 ? `, receives ${shots} shot${shots === 1 ? "" : "s"}` : shots < 0 ? `, gives back ${-shots} shot${shots === -1 ? "" : "s"}` : ""}${p.signed ? ", signed" : ""}`}
+                  // A side's name is two people's: it takes the whole row, and is never shortened.
+                  style={p.label ? { gridColumn: "1 / -1" } : undefined}
+                >
+                  <span>
+                    <span>
+                      {labels[n]}
+                      {/* The room for the most shots they get on any hole is held on every hole: a name that
+                          wrapped for its dots made the tile taller and slid the tiles under it. */}
+                      {mostShots > 0 && <i data-room={"•".repeat(mostShots - Math.max(0, shots))}>{"•".repeat(Math.max(0, shots))}</i>}
+                    </span>
+                    {/* A to-par only where there is a par to be under: with no course card this read "+16 thru 4"
+                        for four fours. The holes played are still a fact and still worth saying. */}
+                    <small>
+                      <span>{p.signed ? "signed" : played ? `${toPar === null ? "" : `${toParText(toPar)} `}thru ${played}` : "no score yet"}</span>
+                    </small>
+                  </span>
+                  {/* The figure before the X, as the read-back says it: a score pressed at net double bogey is that score. */}
+                  <b className={`sc-score${scoreMark(v, par)}`}>{v ?? (pickedAt(p.id, hole) ? "X" : "–")}</b>
+                </button>
+              );
+            })}
+          </div>
+        )}
         {players.map((p, n) => p.signed && (
           <p key={p.id} style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.45 }}>
             {labels[n]}’s card is signed. Only the committee can change it.
