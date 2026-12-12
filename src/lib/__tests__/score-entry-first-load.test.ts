@@ -135,17 +135,30 @@ describe("the score-entry page's rare paths come in through entry/lazy, drawn by
   it("entry/lazy is a client file", () => {
     expect(readVerbatim("src/components/entry/lazy.tsx").trimStart()).toMatch(/^"use client"/);
   });
+  it("entry/lazy holds these parts and no other: a new one is argued here first", () => {
+    expect([...lazy.matchAll(/^export\s+(?:const|function|default|\{)\s*(\w*)/gm)].map((m) => m[1]).sort()).toEqual([...RARE].sort());
+  });
   for (const name of RARE) {
     it(`${name} is dynamic with the server render on, and an import written inside the call`, () => {
       const m = lazy.match(new RegExp(String.raw`export const ${name} = dynamic\(([^\n]*)\);`));
       expect(m, `${name} is not exported from entry/lazy as a dynamic()`).not.toBeNull();
       const call = m![1];
       expect(call).toMatch(/untilItComes\(/);
-      expect(call).toContain(`import("@/components/${RARE_FILES[name]}")`);
-      expect(call).not.toMatch(/ssr:\s*false/);
+      expect(call).toMatch(new RegExp(String.raw`import\(\s*"@/components/${RARE_FILES[name]}"\)`));
+      // No `loading` either: it puts a Suspense edge round the part, which then can go blank, and wakes after the rest of the page.
+      expect(call).not.toMatch(/\bssr\b|\bloading\b/);
       expect(call).not.toMatch(/orNeedsSignal/);
     });
   }
+
+  it("the sign-off cards come in the match keeper's file: one first appears when the deciding hole is tapped", () => {
+    const raw = readVerbatim("src/components/entry/lazy.tsx");
+    for (const file of ["MatchKeeper", "ConfirmMatchResult"]) {
+      const calls = raw.split("import(").filter((s) => s.includes(`"@/components/${file}")`));
+      expect(calls.length, file).toBeGreaterThan(0);
+      for (const c of calls) expect(c, file).toMatch(/^\/\* webpackChunkName: "entry-match" \*\//);
+    }
+  });
 
   it("CONTROL: an outright import is seen, a type import and the lazy file are not", () => {
     expect(importedOutright(`import { MatchKeeper } from "@/components/MatchKeeper";`, RARE)).toEqual(["MatchKeeper"]);

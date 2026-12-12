@@ -46,6 +46,12 @@ function bareDynamicCalls(src: string, file = ""): string[] {
 describe("every next/dynamic goes through LazyPanel", () => {
   const all = files().filter((f) => f !== "src/components/LazyPanel.tsx");
   const users = all.filter((f) => /from\s+["']next\/dynamic["']/.test(readSource(f)));
+  const entryLazyUsers = all.filter((f) => /["'][^"']*entry\/lazy["']/.test(readSource(f))).sort();
+
+  it("entry/lazy keeps asking, so only the score-entry page and its casual screen (both drawn by the server) take parts from it", () => {
+    expect(entryLazyUsers).toEqual(["src/app/(app)/entry/page.tsx", "src/components/CasualRoundScreen.tsx"]);
+    for (const f of entryLazyUsers) expect(readSource(f), f).not.toMatch(/^\s*["']use client["']/);
+  });
 
   it("CONTROL: the sweep finds the dynamic users it must (Launch, score entry's panels)", () => {
     expect(users).toContain("src/components/EntryModes.tsx");
