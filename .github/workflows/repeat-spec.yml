@@ -97,6 +97,9 @@ jobs:
           DEBUG: pw:browser
           REPEAT: ${{ inputs.repeat }}
           E2E_EVERYTHING: ${{ inputs.everything && '1' || '' }}
+          E2E_TEXT_BOXES: '1'
+          E2E_TEXT_SHARES: '1'
+          E2E_ONLY_SCREEN: prizes
           # The whole crawl writes a trace of hundreds of MB, and saving it overran the 30 s test timeout (run 44279889531).
           TRACE: ${{ inputs.everything && 'retain-on-failure' || 'on' }}
         # The container's default shell is sh, which has no `pipefail`.
