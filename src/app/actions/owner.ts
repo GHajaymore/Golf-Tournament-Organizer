@@ -158,15 +158,15 @@ export async function setClubPlan(
   }
 
   const org = matches[0];
-  const done = await prisma.$transaction(async (tx): Promise<"pays-online" | "ended" | "moved"> => {
+  const done = await prisma.$transaction(async (tx) => {
     const row = await tx.subscription.findUnique({
       where: { organizationId: org.id },
       select: { plan: true, planTermsApply: true, status: true, provider: true, providerSubscriptionId: true },
     });
-    if (row && row.plan !== plan && paidPlanRunning(row)) return "pays-online";
+    if (row && row.plan !== plan && paidPlanRunning(row)) return "pays-online" as const;
     if (row?.planTermsApply && keepsDataForever(row.plan) && !keepsDataForever(plan)) {
       await endPaidPlan(tx, org.id, new Date());
-      return "ended";
+      return "ended" as const;
     }
     await tx.subscription.upsert({
       where: { organizationId: org.id },
@@ -177,7 +177,7 @@ export async function setClubPlan(
     // A paid plan arranged directly is the club paying again: a lapsed club's
     // archive lifts, exactly as resubscribing through Stripe lifts it.
     if (keepsDataForever(plan)) await liftArchive(tx, org.id);
-    return "moved";
+    return "moved" as const;
   });
   if (done === "pays-online") {
     return { ok: false, error: `${org.name} pays for its plan online, so its plan follows that payment. Cancel its subscription in Stripe first, then set the tier here.` };

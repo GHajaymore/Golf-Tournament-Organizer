@@ -121,6 +121,8 @@ describe("what Stripe is asked for", () => {
     expect(s.discounts).toEqual([{ coupon: "thq-ZZ7KQ2MX" }]);
     expect(s).not.toHaveProperty("allow_promotion_codes");
     expect(s.metadata).toMatchObject({ discountCode: "ZZ7KQ2MX" });
+    // And the price before the discount, which is what the plan is read back by at the webhook (H17 F3): Birdie, $49 a month.
+    expect((s.subscription_data as { metadata: unknown }).metadata).toMatchObject({ plan: "society", price: "usd:4900:month" });
     expect(stripeCalls.coupons).toHaveLength(1);
 
     // The same code again: the SAME coupon, not a second one.
