@@ -104,6 +104,12 @@ export function reworkRowLine(plan: SideRework, offered: boolean): string {
 const cardsWord = (cards: number) => `${cards} card${cards === 1 ? "" : "s"}`;
 
 /**
+ * Said in a re-work's confirm ONLY when the round holds a low net pot with a stake (T5): the pot is worked from the net
+ * scores, and a re-work moves them. Nothing is said for a round with no such pot, so the line is never a guess.
+ */
+export const STAKED_LOW_NET_MAY_CHANGE = "The low net pot with a stake on this round may change.";
+
+/**
  * THE ONE CONFIRM, before the press writes: the side, both figures, whose the new one is, what happens to the cards
  * and that the board will change; and, where the new figure is higher than the one kept, that the side gains strokes
  * (`REWORK_GIVES_STROKES`). A side holding two figures gains only where none of its players comes down. `cards` is
@@ -113,6 +119,7 @@ export function reworkAsk(
   round: SideReworkRound,
   plan: SideRework,
   cards: number,
+  lowNetStaked = false,
 ): { headline: string; says: string; confirmLabel: string; keepLabel: string } {
   const headToHead = isHeadToHead(round.type);
   const stableford = /stableford/i.test(round.scoringBasis) || /stableford/i.test(round.format);
@@ -122,8 +129,9 @@ export function reworkAsk(
     cards > 0
       ? `${cardsWord(cards)} ${cards === 1 ? "is" : "are"} in for ${plan.name}. Its net scores will be worked again at ${plan.to}%, ${whose} for ${shape}. Gross scores stay as entered. The board will change.`
       : `${plan.name} has no card in yet. Its players will play ${plan.to}%, ${whose} for ${shape}. The board will change.`;
+  const pot = lowNetStaked ? ` ${STAKED_LOW_NET_MAY_CHANGE}` : "";
   const gives = plan.to >= Math.max(...plan.from) ? ` ${REWORK_GIVES_STROKES}` : "";
-  return { headline: `Re-work ${plan.name} at ${plan.to}%?`, says: `${says}${gives}`, confirmLabel: `Re-work at ${plan.to}%`, keepLabel: listed(plan.from) };
+  return { headline: `Re-work ${plan.name} at ${plan.to}%?`, says: `${says}${pot}${gives}`, confirmLabel: `Re-work at ${plan.to}%`, keepLabel: listed(plan.from) };
 }
 
 /** Said once the press is made: "Team 7 now plays 75%. 3 cards re-scored." */

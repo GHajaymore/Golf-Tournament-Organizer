@@ -43,6 +43,15 @@ export function playoffsLine(playoffs: number, kept: number): string | null {
   return lines.length ? lines.join(" ") : null;
 }
 
+/**
+ * In the confirm, when the tournament already holds recorded payments (T5): a clear never touches them. Null when there
+ * are none, so the line is never said for nothing.
+ */
+export function paymentsLine(payments: number): string | null {
+  if (payments <= 0) return null;
+  return `${plural(payments, "payment already recorded stays", "payments already recorded stay")} recorded.`;
+}
+
 /** A side of a team round, as the selection's confirm needs it. `oneCard`: the side keeps ONE card (a shared ball). */
 export interface ClearSide {
   id: string;

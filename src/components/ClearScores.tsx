@@ -5,6 +5,7 @@ import {
   CLEAR_SCORES_EXPLAINED,
   clearedWords,
   keptWords,
+  paymentsLine,
   playoffsLine,
   selectionLines,
   sideCardsLine,
@@ -42,6 +43,7 @@ export function ClearScores({
   playerCards = 0,
   playoffs = 0,
   committeeDecisions = 0,
+  payments = 0,
   sides = [],
   matches = [],
 }: {
@@ -58,6 +60,8 @@ export function ClearScores({
   /** League play-off results settled on the round's scores, which go, and committee decisions that overturned one, which stay. */
   playoffs?: number;
   committeeDecisions?: number;
+  /** Payments already recorded on the tournament: a clear leaves them, and the confirm says so when there are some. */
+  payments?: number;
   /** A team round's sides and matches: what a ticked player's side takes with him. */
   sides?: ClearSide[];
   matches?: ClearTeamMatch[];
@@ -74,9 +78,10 @@ export function ClearScores({
   const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? "this player";
   // What the confirm says beyond the names ticked: a whole round's side cards and league play-off results, or
   // a selection's sides and matches (a selection leaves a play-off result alone).
-  const goesToo = all
+  const goesToo = (all
     ? [sideCardsLine(sideCards, playerCards), playoffsLine(playoffs, committeeDecisions)].filter((l): l is string => l !== null)
-    : selectionLines([...picked], nameOf, sides, matches);
+    : selectionLines([...picked], nameOf, sides, matches)
+  ).concat(paymentsLine(payments) ?? []);
   const toggle = (id: string) =>
     setPicked((prev) => {
       const next = new Set(prev);
