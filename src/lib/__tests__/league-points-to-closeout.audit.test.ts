@@ -286,5 +286,12 @@ describe("a meeting already completed, in a tournament not finished before the f
     expect(await setRoundClosed(stageId, false)).toEqual({ ok: true });
     await prisma.event.update({ where: { id: eventId }, data: { leaguePoints: "holes" } });
     expect(await setRoundClosed(stageId, true)).toEqual({ ok: true });
+    expect(await setRoundClosed(stageId, false)).toEqual({ ok: true });
+    // And a Nassau week with every back nine played out has nothing to halve, so nothing to ask.
+    await prisma.event.update({ where: { id: eventId }, data: { leaguePoints: "nassau" } });
+    const short = (await prisma.match.findMany({ where: { eventId } })).filter((x) => x.holes.includes("null"));
+    expect(short).toHaveLength(1);
+    await prisma.match.update({ where: { id: short[0].id }, data: { holes: JSON.stringify([..."AAAA", ..."H".repeat(11), ..."BBB"]) } });
+    expect(await setRoundClosed(stageId, true)).toEqual({ ok: true });
   });
 });
