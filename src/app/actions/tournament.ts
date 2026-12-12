@@ -1159,7 +1159,7 @@ export async function removeSignup(playerId: string): Promise<RemoveResult> {
   const launched = !!event && launchedForWithdrawal(event);
 
   // The one keep path (`withdrawEntry`), shared with a replacement on the tee sheet.
-  const { played, keep } = await prisma.$transaction((tx) => withdrawEntry(tx, eventId, player, { launched }));
+  const { played, keep } = await prisma.$transaction((tx) => withdrawEntry(tx, eventId, player, { launched }), { timeout: 15_000 });
   if (player.email.trim()) await revokePlayerAccount(eventId, player.email);
   // On the record ("Recent changes to the field") — the organizer's removal, in
   // the same list as a member's own withdrawal.

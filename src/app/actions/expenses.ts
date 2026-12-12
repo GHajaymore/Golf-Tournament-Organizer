@@ -6,7 +6,7 @@ import { assertEventWritable } from "@/lib/services/club-archive";
 import { prisma } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { isIsoDate } from "@/lib/deadline";
-import { LEFT_THE_FIELD } from "@/lib/domain/left-the-field";
+import { moneyPeople } from "@/lib/services/playing-history";
 import {
   isValidAmount,
   MAX_EXPENSE_CENTS,
@@ -101,13 +101,12 @@ async function requireEventSession() {
  * Returns null for somebody signed in but not entered, which is a real state:
  * an organizer who is not playing.
  */
-async function callerPlayer(eventId: string, email: string) {
+async function callerEntries(eventId: string, email: string): Promise<string[]> {
   const clean = (email ?? "").trim().toLowerCase();
-  if (!clean) return null;
-  return prisma.player.findFirst({
-    where: { eventId, ...byAddress(clean) },
-    select: { id: true },
-  });
+  if (!clean) return [];
+  // Every entry at that address: somebody who withdrew and entered again has two, and the money on either is theirs.
+  const mine = await prisma.player.findMany({ where: { eventId, ...byAddress(clean) }, select: { id: true } });
+  return mine.map((p) => p.id);
 }
 
 
@@ -197,17 +196,14 @@ async function cleanInput(
   // from the caller. An id the client invented simply is not in this set.
   //
   // TWO sets, because leaving the field separates two questions (2026-10-10).
-  // Who MAY be on a bill is everyone still playing and everyone who has left —
+  // Who MAY be on a bill (`moneyPeople`) is everyone still playing and everyone who has left —
   // withdrawn or disqualified — since a cart hired on Friday is still shared
   // by the player sent home on Saturday. This listed "confirmed, withdrawn"
   // only, so a disqualified player's share was dropped without a word and the
   // others were charged the whole bill, while the money screen went on listing
   // them by name. Who "everyone, evenly" MEANS is narrower: everyone PLAYING,
   // which is the rule `moneyFor` states — it charged whoever had withdrawn.
-  const field = await prisma.player.findMany({
-    where: { eventId, status: { in: ["confirmed", ...LEFT_THE_FIELD] } },
-    select: { id: true, status: true },
-  });
+  const field = await moneyPeople(eventId);
   const inField = new Set(field.map((p) => p.id));
   const playing = field.filter((p) => p.status === "confirmed");
 
@@ -571,8 +567,8 @@ export async function recordSettlement(
    * the person who knows, and often is not one of the two.
    */
   if (!isStaff) {
-    const me = await callerPlayer(eventId, session.email);
-    if (!me || (me.id !== fromPlayerId && me.id !== toPlayerId)) {
+    const me = await callerEntries(eventId, session.email);
+    if (!me.includes(fromPlayerId) && !me.includes(toPlayerId)) {
       return {
         ok: false,
         error: "Only the two people involved, or an organizer, can record a settle-up.",
@@ -670,13 +666,10 @@ export async function removeSettlement(settlementId: string): Promise<ExpenseRes
   // Undo button reads, so the screen can never show a button the server
   // refuses. It shipped enforced here and askable nowhere, which is why
   // nothing offered it at all.
-  const me = isStaff ? null : await callerPlayer(eventId, session.email);
-  const allowed = canUndoSettlement(existing, {
-    name: session.name,
-    email: session.email,
-    isStaff,
-    playerId: me?.id,
-  });
+  const me = isStaff ? [] : await callerEntries(eventId, session.email);
+  const allowed = [undefined, ...me].some((playerId) =>
+    canUndoSettlement(existing, { name: session.name, email: session.email, isStaff, playerId }),
+  );
   if (!allowed) {
     return {
       ok: false,

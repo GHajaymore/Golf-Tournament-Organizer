@@ -3,6 +3,8 @@ import { prisma } from "../db";
 import type { Prisma } from "@prisma/client";
 import { isLaunched } from "../domain/lifecycle-state";
 import { isMatch } from "../tournament-shape";
+import { LEFT_THE_FIELD } from "../domain/left-the-field";
+import { bracketDraws } from "../domain/my-tie";
 import { potAudience } from "../domain/pot-audience";
 import { hasAResult, hasAStroke } from "./round-cards";
 
@@ -38,10 +40,13 @@ type Db = Prisma.TransactionClient;
  * and the organizer ticks them in before play; take one name out of the field
  * between then and the cards going in, and the stake row goes with them — the
  * pot silently drops from $80 to $60 and the winner is paid $20 less than the
- * cash on the table, with nothing left to show a stake ever existed. Skins is
- * the only pot where this happens: ExpenseShare, ContestEntry and SideGameEntry
- * hold `playerId` as a plain column and survive, which is why the settle-up can
- * still render "Someone no longer in the field".
+ * cash on the table, with nothing left to show a stake ever existed.
+ *
+ * EVERY OTHER RECORD OF MONEY COUNTS TOO (H6 5, 12 Dec 2026): a bill paid or
+ * shared, a payment marked settled, a stake in a contest or a pot. Those rows
+ * hold `playerId` as a plain column and outlive the delete, naming nobody: the
+ * others were told to pay "Somebody no longer in the field", and Mark settled
+ * refused them, since both players have to be in the tournament.
  *
  * Deliberately NOT counted: `RoundAttendance`, which is an intention rather than
  * a result and would turn every player who ever ticked a box into a permanent
@@ -49,7 +54,7 @@ type Db = Prisma.TransactionClient;
  * survives the delete as a plain column anyway.
  */
 export async function hasPlayingHistory(eventId: string, playerId: string, db: Db = prisma): Promise<boolean> {
-  const [cards, matches, teamCards, teamMemberships, stakes, ties] = await Promise.all([
+  const [cards, matches, teamCards, teamMemberships, stakes, ties, money] = await Promise.all([
     db.scorecard.count({ where: { eventId, playerId } }),
     db.match.count({
       where: { eventId, OR: [{ playerAId: playerId }, { playerBId: playerId }] },
@@ -73,6 +78,7 @@ export async function hasPlayingHistory(eventId: string, playerId: string, db: D
      * does not exist" shape as #525, arrived at from the other direction.
      */
     db.bracketWinner.count({ where: { eventId, winnerId: playerId } }),
+    whoHoldsMoney(eventId, db),
   ]);
   return (
     cards > 0 ||
@@ -80,8 +86,62 @@ export async function hasPlayingHistory(eventId: string, playerId: string, db: D
     teamCards > 0 ||
     teamMemberships > 0 ||
     stakes > 0 ||
-    ties > 0
+    ties > 0 ||
+    money.has(playerId) ||
+    (await beatenInATie(eventId, playerId, db))
   );
+}
+
+/**
+ * A TIE LOST IS A RESULT AS WELL (H11 F6, 12 Dec 2026). A knockout's results name only the winner, so a beaten player read
+ * as having no history and was deleted before launch. Everybody seeded below him then moved up a line, and the results
+ * stood against other people. Read off the draw, which is what knows who he lost to.
+ */
+async function beatenInATie(eventId: string, playerId: string, db: Db): Promise<boolean> {
+  if ((await db.bracketWinner.count({ where: { eventId } })) === 0) return false;
+  const { loadEventStateUncached } = await import("./tournament");
+  const state = await loadEventStateUncached(eventId, undefined, db);
+  if (!state) return false;
+  return bracketDraws(state.brackets).some((d) =>
+    d.view.rounds.some((r) =>
+      r.matches.some((m) => !!m.winnerId && !m.a.bye && !m.b.bye && (m.a.playerId === playerId || m.b.playerId === playerId)),
+    ),
+  );
+}
+
+/**
+ * EVERYBODY WITH MONEY ON THIS TOURNAMENT: a bill they paid or share, a payment recorded to or from them, or a stake taken.
+ * Whatever their entry says now, they keep their name and their figure, and they are never deleted.
+ */
+export async function whoHoldsMoney(eventId: string, db: Db = prisma): Promise<Set<string>> {
+  const [bills, shares, paid, settled, skins, contests, games] = await Promise.all([
+    db.expense.findMany({ where: { eventId }, select: { paidBy: true } }),
+    db.expenseShare.findMany({ where: { expense: { eventId } }, select: { playerId: true } }),
+    db.expensePayment.findMany({ where: { expense: { eventId } }, select: { playerId: true } }),
+    db.settlement.findMany({ where: { eventId }, select: { fromPlayerId: true, toPlayerId: true } }),
+    db.skinsEntry.findMany({ where: { pot: { eventId }, confirmed: true }, select: { playerId: true } }),
+    db.contestEntry.findMany({ where: { contest: { eventId }, excluded: false, OR: [{ confirmed: true }, { won: true }] }, select: { playerId: true } }),
+    db.sideGameEntry.findMany({ where: { sideGame: { eventId }, excluded: false, confirmed: true }, select: { playerId: true } }),
+  ]);
+  return new Set([
+    ...bills.map((b) => b.paidBy),
+    ...[...shares, ...paid, ...skins, ...contests, ...games].map((r) => r.playerId),
+    ...settled.flatMap((s) => [s.fromPlayerId, s.toPlayerId]),
+  ]);
+}
+
+/**
+ * WHO THE MONEY KNOWS BY NAME: everybody playing, everybody who left after playing, and anybody else with money on it. A
+ * player put back on the waiting list after paying the house bill was in neither of the first two, so the bill was owed to
+ * "Somebody no longer in the field" and their own page said square (H6 4).
+ */
+export async function moneyPeople(eventId: string) {
+  const holds = await whoHoldsMoney(eventId);
+  return prisma.player.findMany({
+    where: { eventId, OR: [{ status: { in: ["confirmed", ...LEFT_THE_FIELD] } }, { id: { in: [...holds] } }] },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true, email: true, status: true },
+  });
 }
 
 /**

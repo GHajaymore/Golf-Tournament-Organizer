@@ -41,7 +41,8 @@ import { loadEventState, type HoleResultArr } from "./tournament";
 import { anyNotStarted, playedOn, roundFieldFor } from "./round-field";
 import { heldFromBoard, onBoard } from "../domain/board-hold";
 import { completedBefore, SIDE_GAME_RULES_FROM, type CompletedOn } from "../domain/rule-dates";
-import { whoPlayed } from "./playing-history";
+import { moneyPeople, whoPlayed } from "./playing-history";
+import { onePerson } from "../domain/one-person";
 import { matchIsOver, sideThatConceded } from "../domain/match";
 import { nassauIsDecided } from "../domain/nassau";
 import { readResultOnly } from "../domain/result-only";
@@ -50,7 +51,7 @@ import { strokesReceivedOnHolesPlayed } from "../domain";
 import { roundStrokes } from "./round-cards";
 import { holesPlayed } from "../domain/handicap";
 import { canAddExpense, resolveExpenseEntry } from "../domain/expense-entry";
-import { hasLeftTheField, LEFT_THE_FIELD } from "../domain/left-the-field";
+import { hasLeftTheField } from "../domain/left-the-field";
 
 /**
  * The outing's money, gathered in the order somebody actually asks for it.
@@ -1352,20 +1353,16 @@ export async function moneyFor(
   const moneyFieldIds = confirmedField.map((p) => p.id);
   const moneyStakeholderIds = moneyStakeholders.map((p) => p.id);
 
-  const [rows, settlements, players, stages, contestRows, sideGameRows, skinsRows, eventRow] = await Promise.all([
+  const [storedBills, storedSettlements, entries, stages, contestRows, sideGameRows, skinsRows, eventRow] = await Promise.all([
     prisma.expense.findMany({
       where: { eventId },
       orderBy: [{ spentOn: "desc" }, { createdAt: "desc" }],
       include: { shares: true, payments: true },
     }),
     prisma.settlement.findMany({ where: { eventId }, orderBy: { settledAt: "desc" } }),
-    prisma.player.findMany({
-      // Disqualified with withdrawn: both left the field and both can still
-      // owe a share of a cost already spent (see `hasLeftTheField`).
-      where: { eventId, status: { in: ["confirmed", ...LEFT_THE_FIELD] } },
-      orderBy: { name: "asc" },
-      select: { id: true, name: true, email: true },
-    }),
+    // Disqualified with withdrawn: both left the field and both can still
+    // owe a share of a cost already spent. Anybody else with money on it too.
+    moneyPeople(eventId),
     prisma.stage.findMany({
       where: { eventId },
       orderBy: { position: "asc" },
@@ -1415,6 +1412,14 @@ export async function moneyFor(
     prisma.event.findUnique({ where: { id: eventId }, select: { expenseEntry: true } }),
   ]);
 
+  // Somebody who withdrew and entered again is ONE person here: everything recorded against the entry they left is read
+  // as theirs, so there is one name, one figure and one payment to make.
+  const one = onePerson(entries);
+  const players = entries.filter((p) => one(p.id) === p.id);
+  const asOne = <T extends { playerId: string }>(r: T): T => ({ ...r, playerId: one(r.playerId) });
+  const rows = storedBills.map((b) => ({ ...b, paidBy: one(b.paidBy), shares: b.shares.map(asOne), payments: b.payments.map(asOne) }));
+  const settlements = storedSettlements.map((s) => ({ ...s, fromPlayerId: one(s.fromPlayerId), toPlayerId: one(s.toPlayerId) }));
+
   const nameOf = new Map(players.map((p) => [p.id, p.name]));
   /**
    * Email to display name, for the "entered by" line.
@@ -1429,7 +1434,8 @@ export async function moneyFor(
     players.filter((p) => p.email).map((p) => [p.email.toLowerCase(), p.name]),
   );
   const enteredBy = (who: string) => byEmail.get((who ?? "").toLowerCase()) ?? who;
-  const me = entryFor(players, email);
+  const me = entryFor(players.filter((p) => p.status === "confirmed"), email) ?? entryFor(players, email);
+  const isMine = (ids: readonly string[]) => !!me && ids.some((id) => one(id) === me.id);
 
   const domain: DomainExpense[] = rows.map((r) => ({
     id: r.id,
@@ -1459,7 +1465,9 @@ export async function moneyFor(
   }
   for (const [playerId, netCents] of settledTotals) settledNets.push({ playerId, netCents });
 
-  const { nets: games, lines: gameLines, inHand } = gamesResult;
+  const games = combinedBalances([], gamesResult.nets.map(asOne));
+  const gameLines = gamesResult.lines.map(asOne);
+  const inHand = gamesResult.inHand.map(asOne);
   // A stake ticked as paid in has been handed over, so it counts as a payment: to the pot, which pays the winners.
   if (inHand.length > 0) nameOf.set(THE_POT, THE_POT_NAME);
   const standingNets = combinedBalances(combinedBalances(combinedBalances(expenseNets, games), inHand), settledNets);
@@ -1669,12 +1677,12 @@ export async function moneyFor(
         winners: shaped.winnerIds.map((id) => nameOf.get(id) ?? "Unknown"),
         decided: isDecided(shaped),
         state: standsAt,
-        yourCents: me && standsAt === "won" ? contestNets(shaped).find((n) => n.playerId === me.id)?.netCents ?? 0 : 0,
+        yourCents: me && standsAt === "won" ? contestNets(shaped).map(asOne).filter((n) => n.playerId === me.id).reduce((sum, n) => sum + n.netCents, 0) : 0,
         // Whether the signed-in player is in at all (staked or still to pay),
         // and separately whether their money is in. Both from `membership`, so
         // "am I in this" and "what does this pot hold" cannot disagree.
-        youIn: !!me && (membership.entrants.includes(me.id) || membership.pending.includes(me.id)),
-        youConfirmed: !!me && membership.entrants.includes(me.id),
+        youIn: isMine(membership.entrants) || isMine(membership.pending),
+        youConfirmed: isMine(membership.entrants),
       };
     }),
     waitingContests,
@@ -1712,8 +1720,8 @@ export async function moneyFor(
           // what potMembership counts as settled, so this stays true to that.
           potCents: potCentsOf(g.buyInCents, membership.entrants.length),
           entrants: membership.entrants.length,
-          youIn: !!me && (membership.entrants.includes(me.id) || membership.pending.includes(me.id)),
-          youConfirmed: !!me && membership.entrants.includes(me.id),
+          youIn: isMine(membership.entrants) || isMine(membership.pending),
+          youConfirmed: isMine(membership.entrants),
         };
       })
       /**
@@ -1731,7 +1739,7 @@ export async function moneyFor(
           .filter((p) => p.buyInCents > 0)
           .map((p) => {
             const confirmed = p.entrants.filter((e) => e.confirmed);
-            const mine = me ? p.entrants.find((e) => e.playerId === me.id) : undefined;
+            const mine = me ? p.entrants.find((e) => one(e.playerId) === me.id) : undefined;
             const holes =
               p.scope === "front" ? " front 9" : p.scope === "back" ? " back 9" : "";
             const what = `Skins — ${p.net ? "net" : "gross"}${holes}`;
@@ -2125,6 +2133,9 @@ export async function roundMoneyFor(eventId: string, email: string): Promise<Rou
     entryFor(state?.confirmed ?? [], email) ??
     entryFor((state?.players ?? []).filter((p) => hasLeftTheField(p.status)), email);
   const nameOf = new Map((state?.players ?? []).map((p) => [p.id, p.name]));
+  // Entered twice is one person to the money, as in the settle-up above.
+  const one = onePerson(state?.players ?? []);
+  const asOne = (nets: Net[]) => combinedBalances([], nets.map((n) => ({ ...n, playerId: one(n.playerId) })));
 
   const stages = (state?.stages ?? []).filter((s) => isPlayingRound(s.type));
   /**
@@ -2219,9 +2230,9 @@ export async function roundMoneyFor(eventId: string, email: string): Promise<Rou
     const { holesReturned, matchesTotal, matchesOver, ninesWaiting } = finality;
     // Nor is the round's card final over a pot held for a dispute.
     const final = finality.final && !gn.heldForDispute;
-    const nets = final ? gn.nets : [];
+    const nets = final ? asOne(gn.nets) : [];
     const settled = (["match", "nassau"] as const)
-      .map((game) => ({ game, cents: !final && me ? gn.settledBets[game].find((n) => n.playerId === me.id)?.netCents ?? 0 : 0 }))
+      .map((game) => ({ game, cents: !final && me ? asOne(gn.settledBets[game]).find((n) => n.playerId === me.id)?.netCents ?? 0 : 0 }))
       .filter((s) => s.cents !== 0);
     const settledSoFarCents = settled.reduce((sum, s) => sum + s.cents, 0);
 
