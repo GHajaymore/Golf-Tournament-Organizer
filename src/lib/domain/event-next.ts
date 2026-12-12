@@ -591,7 +591,9 @@ export function eventNext(input: EventNextInput): EventNext | null {
       return { ...base, key: next.kind, text: next.kind === "draw" ? "The next round is not drawn yet" : "The next week has no day or deadline yet", action: next.label, door: go(next.href), roundId: next.roundId, stop };
     }
     const sheet = facts.nextSheet;
-    const sheetOwed = !!sheet && !sheet.published && !!sheet.day && sheet.day >= today && (!sheet.roundId || sheet.roundId === s.roundId);
+    // A round that owes its own date (an event of two rounds or more) is asked for the day first (2b): the event's day is only lent to it.
+    const dateOwed = !!r && r.needs.some((n) => n.key === "date");
+    const sheetOwed = !!sheet && !dateOwed && !sheet.published && !!sheet.day && sheet.day >= today && (!sheet.roundId || sheet.roundId === s.roundId);
     if (phase === "upcoming" || phase === "between-rounds") {
       if (sheetOwed) {
         return { ...base, key: "tee-sheet", text: `${sheet!.round} tee sheet for ${day(sheet!.day)} is not published`, action: "Publish the tee sheet", door: go("/foursomes"), roundId: s.roundId, stop };
