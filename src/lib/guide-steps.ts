@@ -692,14 +692,14 @@ export const GUIDE_STEPS: GuideSection[] = [
         items: [
           "Set the **Buy-in** and **Holes** (full round, front or back nine), then [[Save]].",
           "Mark who has paid in ([[Change]], then [[Save who paid in]], or [[Everyone with a card]]). Players who tapped “I'm in” appear under **Asked to join** — press [[‹Name› — take £X]] once you have their money.",
-          "The pot shows its arithmetic and says **Provisional** until every hole is in, or until you close the round. **Settling up** lists the payments. A hole goes to the lowest score among the players who finished it, so one player who holes out when the rest pick up wins it, with anything carried in; a hole nobody finished carries. Once the round is closed a blank hole counts as a pick-up and the pot settles. A Stableford pick-up never wins or halves a skin.",
+          "The pot shows its arithmetic and says **Provisional** until every hole is in and no card in the pot is in dispute, or until you close the round. **Settling up** lists the payments. A hole goes to the lowest score among the players who finished it, so one player who holes out when the rest pick up wins it, with anything carried in; a hole nobody finished carries. Once the round is closed a blank hole counts as a pick-up and the pot settles. A Stableford pick-up never wins or halves a skin.",
         ],
       },
       { kind: "h", text: "Side games and group games" },
       {
         kind: "list",
         items: [
-          "**Settled by the scores**: low gross, low net, birdies, eagles, The match and Nassau — set a stake per player. The match and Nassau need a head-to-head round.",
+          "**Settled by the scores**: low gross, low net, birdies, eagles, The match and Nassau — set a stake per player. The match and Nassau need a head-to-head round. Skins and the rest need each player's own score, so a round with one ball or one card for the side offers none of them and says why.",
           "**You name the winner**: closest to the pin, long drive, straightest drive and the like — [[Start this game]], pick entrants, then the winner (a tie splits the pot).",
           "A closest to the pin, long drive or straightest drive is shown on the public leaderboard, the event page and the clubhouse screen under **Contests** — its winner once you name one, never the stake. If somebody sponsors it, [[Add a sponsor]] on its card: their name, and their website if they have one (https only). The board says **Sponsored by** beside the contest and thanks every sponsor at the foot. The printed standings on Reports carry the same list. Poker and other side games stay off all of them.",
           "**Side games** (Afterwards → Side games): a pot for one group only, separate from the field's money.",
@@ -709,8 +709,8 @@ export const GUIDE_STEPS: GuideSection[] = [
       {
         kind: "list",
         items: [
-          "Results money appears only once the round is final — every card in, or the round closed — so nobody sees a figure that can still change.",
-          "Live: each player's stake, and a Nassau front or back nine that's already decided.",
+          "Results money appears only once the round is final — every card in and none in dispute, or the round closed — so nobody sees a figure that can still change.",
+          "Live: each player's stake, a Nassau front or back nine that's already decided, and the match once it is over. A match in dispute decides nothing until you settle it.",
           "With Split shared costs, **The ledger** shows **Where everybody stands** and **To collect and pay out**; press [[Mark settled]] as payments happen ([[Undo]] reverses it).",
         ],
       },

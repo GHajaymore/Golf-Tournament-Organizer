@@ -425,6 +425,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
     steps: [
       "Open Money, when your tournament uses it.",
       "It shows your share of costs and any winnings.",
+      "A card in dispute holds its games until it is settled.",
       "Skins: lowest score of those who finish the hole. A pick-up never wins or halves one.",
       "TourneyHQ records money. It never moves it.",
     ],
