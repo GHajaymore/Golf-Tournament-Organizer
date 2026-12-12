@@ -45,7 +45,9 @@ export async function eventDaysToSave(
       orderBy: { position: "asc" },
       select: { id: true, type: true, playedOn: true, deadline: true, closedAt: true },
     });
-    const played = (await roundsWithResultIn(eventId)).size > 0 || stages.some((s) => s.closedAt !== null);
+    // Asked of the rounds there ARE: a card outlives the round it was entered for, and a round removed must not hold the others.
+    const results = await roundsWithResultIn(eventId);
+    const played = stages.some((s) => s.closedAt !== null || results.has(s.id));
     const league = leagueOf(event);
     const plan = roundsWithTheEvent(
       event,

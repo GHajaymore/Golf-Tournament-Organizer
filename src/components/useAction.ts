@@ -64,6 +64,16 @@ export function useCaughtUp() {
   };
 }
 
+/** A press from a screen showing another event than the open one, where the action throws its gate's refusal: in words, beside the press. */
+async function inWords<T extends { ok: boolean; error?: string; lock?: unknown }>(fn: () => Promise<T>): Promise<T | { ok: false; error: string; lock?: undefined }> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (!isOtherEventError(e)) throw e;
+    return { ok: false, error: OTHER_EVENT_WORDS };
+  }
+}
+
 export function useAction({ refresh = false }: { refresh?: boolean } = {}) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
@@ -83,15 +93,7 @@ export function useAction({ refresh = false }: { refresh?: boolean } = {}) {
   ) =>
     startTransition(async () => {
       setError("");
-      let res: Awaited<ReturnType<typeof fn>>;
-      try {
-        res = caughtUp(await fn());
-      } catch (e) {
-        // A screen showing another event than the open one, from an action that throws its gate's refusal: said here, beside the press.
-        if (!isOtherEventError(e)) throw e;
-        setError(OTHER_EVENT_WORDS);
-        return;
-      }
+      const res = caughtUp(await inWords(fn));
       if (!res.ok) {
         setError(res.error ?? "Couldn't save that.");
         return;

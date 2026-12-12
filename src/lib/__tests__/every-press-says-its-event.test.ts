@@ -101,6 +101,8 @@ describe("every press says which event its screen was showing", () => {
   it("and the names hold nothing that has gone, or that asks now", () => {
     const now = new Set(silent.map((a) => a.name));
     expect(Object.keys(MAY_NOT_ASK).filter((n) => !now.has(n))).toEqual([]);
+    const used = new Set<string>(Object.values(MAY_NOT_ASK));
+    expect(Object.keys(REASONS).filter((r) => !used.has(r)), "a reason nothing gives any more").toEqual([]);
   });
 
   it("no action asks and then takes a bare session for the same press", () => {

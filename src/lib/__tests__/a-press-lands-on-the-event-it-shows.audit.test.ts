@@ -87,7 +87,7 @@ const PRESSES: Array<{ what: string; press: () => Promise<unknown>; words: "retu
   { what: "Add round", press: () => addStage("Stroke Play Round"), words: "returned" },
   { what: "Invite message", press: () => setInviteMessage("zz words"), words: "thrown" },
   { what: "Money off", press: () => setEventMoneyMode("off" as never), words: "thrown" },
-  { what: "Tee sheet", press: () => saveTeeSheet("no-such-round", [] as never), words: "thrown" },
+  { what: "Tee sheet", press: () => saveTeeSheet("no-such-round", [] as never, false), words: "thrown" },
   { what: "The club's word", press: () => saveOrganizationNoun("society"), words: "thrown" },
 ];
 

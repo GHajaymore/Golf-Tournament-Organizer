@@ -132,7 +132,19 @@ for (const [door, save] of [
         expect(said.said).toContain("Round 1 is still on Tue, Dec 21");
         expect((await dayOf(r)).playedOn).toBe("2027-12-21");
       } finally {
+        await prisma.scorecard.deleteMany({ where: { eventId } });
         await prisma.player.delete({ where: { id: player.id } });
+      }
+    });
+
+    it("a card left by a round since removed does not hold the round there is", async () => {
+      await prisma.scorecard.create({ data: { eventId, stageId: "zz-removed-round", playerId: "zz-removed-player", strokes: JSON.stringify([4, ...new Array(17).fill(null)]) } });
+      try {
+        const r = await round(0, "2027-12-21");
+        await save("2027-12-28", "2027-12-28");
+        expect((await dayOf(r)).playedOn).toBe("2027-12-28");
+      } finally {
+        await prisma.scorecard.deleteMany({ where: { eventId } });
       }
     });
 

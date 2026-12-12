@@ -9,6 +9,9 @@ export interface FormDays {
   dates: string;
 }
 
+/** The three fields and nothing else, so no other part of an answer reaches the form. */
+export const onlyDays = (d: FormDays): FormDays => ({ startOn: d.startOn, endOn: d.endOn, dates: d.dates });
+
 /**
  * THE TWO DAY BOXES, for both screens that draw them (Event, Event details): the rule is `domain/event-days.ts`, this only holds what
  * the person has picked. `keep` puts back what the server says it stored after a Save, so the boxes and the sentence are never left
@@ -35,6 +38,3 @@ export function useEventDays<F extends FormDays>(initial: FormDays, locale: stri
     },
   };
 }
-
-/** The three fields and nothing else, so no other part of an answer reaches the form. */
-export const onlyDays = (d: FormDays): FormDays => ({ startOn: d.startOn, endOn: d.endOn, dates: d.dates });
