@@ -2,6 +2,7 @@ import { test, expect, type Page, type Browser, type BrowserContext } from "./co
 import { watchPageErrors } from "./page-errors";
 import { keepCardOf } from "./keep-on-play";
 import { live } from "./live";
+import { scoreFor, tileOf } from "./score-pad";
 import { ScoreEntryPage } from "./console/scoreEntry";
 import { CARD_PARS, prisma, makeClub, makeEvent, dropClub, signIn, dayIn, type Club } from "./rounds-fixture";
 
@@ -246,17 +247,32 @@ async function annKeepsTheGroup(browser: Browser, baseURL: string, errors: strin
   const phone = await newPhone(browser, baseURL, errors, "Ann's phone, keeping the group");
   await openRound(phone.page, group.code, ANN);
   await expect(keeping(phone.page)).toHaveAttribute("data-keeping", "keeper", { timeout: 30_000 });
-  await expect(phone.page.getByRole("button", { name: `One more stroke for ${BEN} on hole 1` }), "the partner's row never drew").toBeEnabled({ timeout: 30_000 });
+  await expect(benOn(phone.page, 1), "the partner's tile never drew").toBeVisible({ timeout: 30_000 });
   return phone;
 }
 
-/** The scorer gives Ben `strokes` on hole `n`, the stepper's way: the first press is par, each one after adds a stroke. */
+/** Ben's tile on hole `n`: the group card is a tile for each player above one pad (C2b). */
+const benOn = (page: Page, n: number) => tileOf(page, BEN, n);
+
+/** The card is on hole `n`: pressed again if it came just after the card moved on by itself, as such a tap is ignored. */
+async function toHole(page: Page, n: number) {
+  await expect(async () => {
+    await chips(page).nth(n - 1).click();
+    await expect(benOn(page, n)).toBeVisible({ timeout: 1_500 });
+  }).toPass({ timeout: 20_000 });
+}
+
+/** The scorer gives Ben `strokes` on hole `n`: his tile, then the pad's key. */
 async function scorerGivesBen(page: Page, n: number, strokes: number) {
-  await chips(page).nth(n - 1).click();
-  const more = page.getByRole("button", { name: `One more stroke for ${BEN} on hole ${n}` });
-  await expect(more).toBeEnabled();
-  for (let k = CARD_PARS[n - 1]; k <= strokes; k++) await more.click();
-  await expect(page.getByRole("img", { name: `${BEN}, hole ${n}, ${strokes} strokes` })).toBeVisible();
+  await toHole(page, n);
+  await scoreFor(page, BEN, n, strokes);
+  await expect(benOn(page, n)).toHaveAttribute("aria-label", new RegExp(`: ${strokes}\\b`));
+}
+
+/** What the group's card says Ben has on hole `n`, off his tile. */
+async function benShows(page: Page, n: number, strokes: number, why: string) {
+  await toHole(page, n);
+  await expect(benOn(page, n), why).toHaveAttribute("aria-label", new RegExp(`: ${strokes}\\b`), { timeout: 20_000 });
 }
 
 /** Ann's own phone on the each-keeps-their-own round, loaded and live. */
@@ -277,6 +293,7 @@ async function annTypes(page: Page, n: number, strokes: number) {
 }
 
 /** The words that say which hole the club's card differs on. */
+const TOLD_BEN_HOLE_2 = "Hole 2 is now 6";
 const TOLD_HOLE_2 = /\bhole 2\b.{0,120}\b(changed|corrected|updated)\b|\b(changed|corrected|updated)\b.{0,120}\bhole 2\b/i;
 
 /*
@@ -303,6 +320,7 @@ test.describe("The desk corrects a hole while a phone is still sending", () => {
         .poll(() => clubHolds(group, group.ben), { timeout: 20_000, message: "the scorer's hole 3 never reached the club, or it took the desk's hole 2 correction with it" })
         .toEqual([4, 6, 5, null]);
       await expect.poll(() => syncOf(phone.page, 3), { timeout: 20_000, message: "the phone does not say Sent" }).toBe("sent");
+      await expect(phone.page.getByRole("list", { name: "Your group’s cards" }), "the scorer is not told which hole of Ben's card changed").toContainText(TOLD_BEN_HOLE_2);
       // Nothing comes back later: a second look after the time the phone's own retry takes.
       await phone.page.waitForTimeout(THE_PHONES_OWN_RETRY_MS);
       expect(await clubHolds(group, group.ben), "the correction was lost after the phone said Sent").toEqual([4, 6, 5, null]);
@@ -311,8 +329,7 @@ test.describe("The desk corrects a hole while a phone is still sending", () => {
       await deskReads(desk.page, group, BEN, 6, 5);
       await phone.page.reload();
       await expect(keeping(phone.page)).toHaveAttribute("data-keeping", "keeper", { timeout: 30_000 });
-      await chips(phone.page).nth(1).click();
-      await expect(phone.page.getByRole("img", { name: `${BEN}, hole 2, 6 strokes` }), "the phone after a reload does not show the correction").toBeVisible({ timeout: 20_000 });
+      await benShows(phone.page, 2, 6, "the phone after a reload does not show the correction");
       await boardShows(browser, baseURL!, group.token, BEN, /\b15\b|\+3\b/, "the public board does not show Ben on 4 6 5 (15 strokes, +3)");
       expect(errors).toEqual([]);
     } finally {
@@ -346,8 +363,7 @@ test.describe("The desk corrects a hole while a phone is still sending", () => {
       await deskReads(desk.page, group, BEN, 6, 5);
       await phone.page.reload();
       await expect(keeping(phone.page)).toHaveAttribute("data-keeping", "keeper", { timeout: 30_000 });
-      await chips(phone.page).nth(1).click();
-      await expect(phone.page.getByRole("img", { name: `${BEN}, hole 2, 6 strokes` }), "the phone after a reload does not show the correction").toBeVisible({ timeout: 20_000 });
+      await benShows(phone.page, 2, 6, "the phone after a reload does not show the correction");
       await boardShows(browser, baseURL!, group.token, BEN, /\b19\b|\+3\b/, "the public board does not show Ben on 4 6 5 4 (19 strokes, +3)");
       expect(errors).toEqual([]);
     } finally {
