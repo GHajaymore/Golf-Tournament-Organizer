@@ -539,6 +539,8 @@ export const FULL_ONLY = [
   "e2e/scoring-by-group-phones.spec.ts",
   "e2e/seasons.spec.ts",
   "e2e/secretary-back-after-a-week.spec.ts",
+  // The player expert (12 Dec 2026): a Stableford on two phones with a lost signal, and a four-ball card at the desk (scoring and money: shared ground).
+  "e2e/expert-player.spec.ts",
   "e2e/secretary-copy-last-event.spec.ts",
   "e2e/secretary-first-event.spec.ts",
   "e2e/security.spec.ts",
