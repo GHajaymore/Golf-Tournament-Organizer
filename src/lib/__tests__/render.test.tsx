@@ -6079,6 +6079,7 @@ describe("side bets", () => {
               { playerId: "p2", skins: 0, wonCents: 0, stakeCents: 0, netCents: 0 },
             ],
           },
+          inDispute: false,
           transfers: [],
           nameById: { p1: "zz-Alex", p2: "zz-Sam" },
           holes: [],
@@ -6098,6 +6099,19 @@ describe("side bets", () => {
         expect(await skins({ scope: "front" })).toMatch(/card-title[^>]*>[^<]*Skins — net · Front 9</);
         expect(await skins({ scope: "back" })).toMatch(/card-title[^>]*>[^<]*Skins — net · Back 9</);
         expect(await skins()).toMatch(/card-title[^>]*>[^<]*Skins — net</);
+      });
+
+      it("says what a held pot is waiting for: a score, or a card in dispute", async () => {
+        const held = { potCents: 0, claimedSkins: 3, unclaimedSkins: 0, carryCents: 0, provisional: true, shares: [] };
+        const dispute = /Provisional: a card in this pot is in dispute\./;
+        const missing = /some holes have no score yet/;
+        const disputed = await skins({ result: held, inDispute: true });
+        expect(disputed).toMatch(dispute);
+        expect(disputed, "every hole can be in").not.toMatch(missing);
+        const short = await skins({ result: held });
+        expect(short).toMatch(missing);
+        expect(short).not.toMatch(dispute);
+        expect(await skins(), "and nothing once it is final").not.toMatch(/Provisional/);
       });
 
       it("still shows who won the skins", async () => {
@@ -8198,6 +8212,8 @@ describe("what a player has riding on the round", () => {
               yourCents: 0,
               standing: [],
               settledSoFarCents: 1000,
+              settledSoFarFrom: ["nassau"],
+              inDispute: false,
             },
           ],
         }}
@@ -8205,6 +8221,22 @@ describe("what a player has riding on the round", () => {
     );
     expect(html).toMatch(/settled so far/i);
     expect(html).toMatch(/Nassau/);
+  });
+
+  it("names the bet that is decided, and says a score in dispute is what the round waits for", () => {
+    const round = {
+      stageId: "s1", label: "Round 1", final: false, holesReturned: 18, holeCount: 18, matchesTotal: 1, matchesOver: 1,
+      sharedBall: false, yourCents: 0, standing: [], settledSoFarCents: 1000,
+      settledSoFarFrom: ["match" as const], inDispute: false,
+    };
+    const shown = (over: Partial<typeof round>) =>
+      render(<RoundMoney view={{ ...base, anyGame: true, stake: { games: 1, cents: 1000 }, rounds: [{ ...round, ...over }] }} />);
+    expect(shown({})).toMatch(/Round 1 match\s+—\s+settled so far/);
+    expect(shown({})).not.toMatch(/Nassau/);
+    expect(shown({})).not.toMatch(/dispute/);
+    const held = shown({ settledSoFarCents: 0, settledSoFarFrom: [], inDispute: true });
+    expect(held).toMatch(/Nothing settled yet: a score in Round 1 is in dispute\./);
+    expect(held, "the score is in").not.toMatch(/once every hole is in/i);
   });
 
   it("shows no settled-so-far line when there is none", () => {
@@ -8237,6 +8269,8 @@ describe("what a player has riding on the round", () => {
         // The fixture's whole point: finished, and nobody won anything.
         standing: [],
         settledSoFarCents: 0,
+        settledSoFarFrom: [],
+        inDispute: false,
       }));
 
     it("says the pots are still to come while a round is out", () => {
@@ -8322,6 +8356,8 @@ describe("what a player has riding on the round", () => {
         yourCents: 0,
         standing: [],
         settledSoFarCents: 0,
+        settledSoFarFrom: [],
+        inDispute: false,
       };
       const html = render(
         <RoundMoney
@@ -8364,6 +8400,8 @@ describe("what a player has riding on the round", () => {
                 yourCents: 0,
                 standing: [],
                 settledSoFarCents: 0,
+                settledSoFarFrom: [],
+                inDispute: false,
               },
             ],
             stake: { games: 0, cents: 0 },
@@ -8419,6 +8457,8 @@ describe("what a player has riding on the round", () => {
               yourCents: 1500,
               standing: [{ playerId: "ann", name: "Ann", netCents: 1500 }],
               settledSoFarCents: 0,
+              settledSoFarFrom: [],
+              inDispute: false,
             },
           ],
           stake: { games: 2, cents: 2500 },
@@ -10274,7 +10314,7 @@ describe("the Disqualification panel in a league (2026-10-08)", () => {
 /**
  * WHAT A CARD-SETTLED POT PAID, on the organizer's Prizes screen (2026-10-09,
  * grid cell T59). It showed the stake and who was in, never the outcome — the
- * thing the committee pays out. The figures come from `sidePotResults`.
+ * thing the committee pays out. The figures come from `sidePotStates`.
  */
 describe("a settled side bet on the Prizes screen", () => {
   const field = [
@@ -10323,6 +10363,37 @@ describe("a settled side bet on the Prizes screen", () => {
     expect(draw({ kind: "nassau" }), "a game between sides pays as each is decided").not.toContain(WAITS);
     expect(draw({}, { contestsApply: false, groupKey: "The Thursday two", rows: "on" }), "Side games is never told what a pot paid").not.toContain(WAITS);
     expect(draw({}, { headToHead: true }), "matches may be kept without a card").not.toContain(WAITS);
+  });
+
+  it("says a card is in dispute, on a round of matches too, and not that a card is missing", async () => {
+    const { ContestsClient } = await import("@/components/ContestsClient");
+    const DISPUTE = "Not worked out yet: a card in this round is in dispute.";
+    for (const headToHead of [true, false]) {
+      const draw = (game: Record<string, unknown>) =>
+        render(
+          <ContestsClient roundLabel="Round 1" stageId="s1" field={field} contests={[]} headToHead={headToHead}
+            sideGames={[{ ...twos(undefined), ...game }]} />,
+        );
+      expect(draw({ inDispute: true })).toContain(DISPUTE);
+      expect(draw({ inDispute: true })).not.toContain("Worked out once every card is in");
+      expect(draw({ inDispute: false })).not.toContain(DISPUTE);
+      expect(draw({ inDispute: true, result: [] }), "it has paid").not.toContain(DISPUTE);
+    }
+  });
+
+  it("offers no card pot on a round with no individual scores, and keeps one already staked", async () => {
+    const { ContestsClient } = await import("@/components/ContestsClient");
+    const draw = (sideGames: ReturnType<typeof twos>[], noCardPots: boolean, headToHead = true) =>
+      render(
+        <ContestsClient roundLabel="Round 1" stageId="s1" field={field} contests={[]} sideGames={sideGames}
+          headToHead={headToHead} noCardPots={noCardPots} />,
+      );
+    expect(draw([], false), "CONTROL: on any other round it is offered").toMatch(/Low net/);
+    const none = draw([], true);
+    expect(none).not.toMatch(/Low net|Low gross|Birdies|Eagles/);
+    expect(none, "the bets between the sides read no player's score").toMatch(/Nassau/);
+    expect(draw([twos(undefined)], true), "hidden, it could not be taken off").toMatch(/Twos/i);
+    expect(draw([], true, false), "a heading over nothing").not.toContain("Settled by the scores");
   });
 });
 

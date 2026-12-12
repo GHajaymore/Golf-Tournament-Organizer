@@ -21,7 +21,8 @@ import {
 } from "../domain/skins-pot";
 import { parseTeeSheet } from "../domain/tee-sheet";
 import { roundStrokes } from "./round-cards";
-import { oneCardPerSide } from "../domain/team-entry";
+import { anyNotStarted, roundFieldFor } from "./round-field";
+import { loadEventState } from "./tournament";
 import { pickedUpHoles, pointsTableOf } from "../domain/card-points";
 import { storedPickUpMarks } from "../domain/pick-up-mark";
 
@@ -62,6 +63,11 @@ export interface SkinsPotView {
   field: Array<{ id: string; name: string; playing: boolean }>;
   /** Null until at least one player is entered — there is no pot before that. */
   result: PotResult | null;
+  /**
+   * The pot is provisional because an entrant's card is in dispute, for a screen
+   * to say so: "some holes have no score yet" is not true of it.
+   */
+  inDispute: boolean;
   transfers: Transfer[];
   nameById: Record<string, string>;
   /** Per-hole detail, so the working is visible rather than asserted. */
@@ -164,9 +170,6 @@ export async function skinsPotFor(
         teeId: true,
         nine: true,
         format: true,
-        // Whose card the round is written on, with `format` and `scoringBasis`
-        // (`oneCardPerSide`): see `waitingToStart`.
-        scoreInput: true,
         handicapAllowance: true,
         type: true,
         scoringBasis: true,
@@ -536,24 +539,20 @@ export async function skinsPotFor(
    * sixteenth player was on the 12th tee.
    */
   /**
-   * AND AN ENTRANT WHO HAS NOT TEED OFF HOLDS IT TOO (2026-10-08).
+   * AND AN ENTRANT STILL TO COME HOLDS IT TOO (2026-10-08).
    *
-   * `holesUnplayedIn` lets an entrant with no card at all through, for reasons
-   * it gives — a round that files ONE card for the side (a shared ball:
-   * foursomes, greensomes, scramble; or a gross two-ball round the committee
-   * set to "one card for the side") leaves most entrants without a card of
-   * their own, and a card that never comes would hold the pot for ever. Only
-   * that round is excused, asked of `oneCardPerSide`, the one answer to
-   * "whose card is this round written on". Four-ball, best ball and shamble
-   * file a card PER PLAYER, exactly like an individual round (QS4, 11 Dec
-   * 2026: this excused every format with sides, so a two-wave four-ball pot
-   * settled when the morning wave was in). On any round where each player
-   * keeps a card, neither reason applies to somebody still in the field: they
-   * are going out later,
-   * and any of them can halve the skin somebody already holds. Found with a
-   * field in two waves — a morning birdie on the 1st read "You're owed
-   * $70.00" over four "Mark settled" buttons for players still in the
-   * clubhouse.
+   * `holesUnplayedIn` lets an entrant with no card at all through: a round that
+   * files ONE card for the side leaves most entrants without one of their own,
+   * and a card that never comes would hold the pot for ever. But an entrant
+   * going out later can halve the skin somebody already holds. Found with a
+   * field in two waves — a morning birdie on the 1st read "You're owed $70.00"
+   * over four "Mark settled" buttons for players still in the clubhouse.
+   *
+   * WHO IS STILL TO COME IS `roundFieldFor`'S ANSWER, the one the derived pots
+   * and the round's own card ask (11 Dec 2026, T3). This asked a rule of its
+   * own — everybody with no card, unless the side keeps one — so a player
+   * marked out that week, one a cut had left behind, or a conceded match held a
+   * skins pot beside a birdie pot that had paid.
    *
    * A withdrawn entrant does not hold it (their stake stays, see above), and
    * the committee closing the round — or the tournament — releases it, which
@@ -562,8 +561,18 @@ export async function skinsPotFor(
   const somebodyNotStarted = inPot.some(
     (p) => p.status === "confirmed" && !(strokesBy.get(p.id) ?? []).slice(from, to).some((s) => s != null),
   );
+  const state = !roundClosed && somebodyNotStarted ? await loadEventState(eventId) : null;
+  const field = state ? await roundFieldFor(state, eventId, stageId, cards) : null;
   const waitingToStart =
-    !oneCardPerSide(stage.format, stage.scoreInput, stage.scoringBasis) && !roundClosed && somebodyNotStarted;
+    !!field && anyNotStarted(inPot.map((p) => p.id).filter((id) => field.has(id)), stageId, cards, { from, to });
+  /**
+   * AND AN ENTRANT'S CARD IN DISPUTE HOLDS IT (11 Dec 2026). Every hole can have
+   * a score and the amount still change, because somebody says one of them is
+   * wrong: the pot read final and said who pays whom while the committee was
+   * still to settle it. Any entrant's, a withdrawn one included: their card
+   * still counts here. The close releases it, as it does a blank.
+   */
+  const inDispute = !roundClosed && cards.some((c) => c.disputed && entrantIds.includes(c.playerId));
   // A closed round has no hole still to come: a blank is a pick-up, so the pot settles.
   const unplayed = roundClosed
     ? 0
@@ -578,9 +587,10 @@ export async function skinsPotFor(
    * EVERY HOLE IS ANSWERED (11 Dec 2026): the round is closed, or every entrant has recorded every hole. A recorded
    * pick-up is an answer, so a hole it leaves one finisher on is won and one it leaves nobody on carries, NOW and not
    * at the close: a pot that reads final must already be the pot the close pays. A partner with no card of his own has
-   * answered nothing. `matrix-skins-final-is-the-close.test.ts`.
+   * answered nothing; somebody the round is not waiting for (`field`) has nothing to answer.
+   * `matrix-skins-final-is-the-close.test.ts`.
    */
-  const everyHoleAnswered = roundClosed || (unplayed === 0 && !somebodyNotStarted);
+  const everyHoleAnswered = roundClosed || (unplayed === 0 && (!somebodyNotStarted || !!field));
 
   const outcome = playSkins(
     inPot.map((p) => ({
@@ -598,7 +608,7 @@ export async function skinsPotFor(
 
   const result =
     inPot.length > 0
-      ? skinsPot(outcome, pot?.buyInCents ?? 0, inPot.map((p) => p.id), unplayed)
+      ? skinsPot(outcome, pot?.buyInCents ?? 0, inPot.map((p) => p.id), unplayed, inDispute)
       : null;
 
   return {
@@ -613,6 +623,7 @@ export async function skinsPotFor(
     pendingIds,
     field: offered.map((p) => ({ id: p.id, name: p.name, playing: returned(p.id) })),
     result,
+    inDispute: !!result && inDispute,
     // No settle-up list while the pot can still change. A skin carries, so one
     // unplayed hole can move the whole pot — a "X pays Y £Z" list offered before
     // every hole is in invites a handover that the last group then overturns

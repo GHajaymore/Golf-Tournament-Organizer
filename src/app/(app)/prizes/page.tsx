@@ -12,7 +12,7 @@ import { PrizesClient } from "@/components/PrizesClient";
 import { ContestsClient } from "@/components/ContestsClient";
 import { MoreInfo } from "@/components/MoreInfo";
 import { isHeadToHead } from "@/lib/stage-types";
-import { perPlayerPotRefusal } from "@/lib/domain/shared-ball";
+import { perPlayerPotRefusal, sharedBallRound } from "@/lib/domain/shared-ball";
 import { potMembership, isPotEntryMode } from "@/lib/domain/pot-entry";
 import { resolveMoneyMode } from "@/lib/domain/money-mode";
 import { potCents } from "@/lib/domain/money";
@@ -22,7 +22,7 @@ import { SettleHalf } from "@/components/money/SettleHalf";
 import { settleHalfFor } from "@/lib/services/money-settle";
 import { prizeAwardWhenNow, prizeFieldFor } from "@/lib/services/prize-field";
 import { prizesToConfirmAgain } from "@/lib/services/confirm-again";
-import { contestStatesFor, playedOnceRoundIsOver, sidePotResults } from "@/lib/services/expenses";
+import { contestStatesFor, playedOnceRoundIsOver, sidePotStates } from "@/lib/services/expenses";
 import { roundAndWholeEvent } from "@/lib/domain/contest-board";
 import { SetupFlowFooter } from "@/components/SetupFlowRail";
 import { setupRailFor, screenLocksFor } from "@/lib/services/tournament-status";
@@ -134,8 +134,13 @@ export default async function PrizesPage({
   // Once the round is over, an opt-out pot holds only those who played it —
   // the reading the settle-up charges by. See `playedOnceRoundIsOver`.
   const playedOnceOver = await playedOnceRoundIsOver(session.eventId, [...contests, ...sideGames]);
-  // What each card-settled pot paid, once final — see `sidePotResults`.
-  const potResults = week ? await sidePotResults(session.eventId, week.id) : new Map<string, never[]>();
+  // What each card-settled pot paid, once final, and which wait for a dispute — see `sidePotStates`.
+  const potStates = week ? await sidePotStates(session.eventId, week.id) : null;
+  // Why no pot can be worked out from this round's cards, or null — asked once, for the panel and both kinds of pot.
+  const noCardPots = week ? perPlayerPotRefusal(week) : null;
+  // A pot already staked stays on the screen whatever the round now says: hidden, its stake could not be
+  // seen or taken off (the round may have been set to one card for the side afterwards).
+  const skinsShown = skinsGames.filter((g) => !noCardPots || g.view.buyInCents > 0 || g.view.stakeNote !== "");
 
   /**
    * The field a pot draws its members from, and a name for an id.
@@ -343,13 +348,13 @@ export default async function PrizesPage({
           net and the birdie pot all offered, with nothing saying why they
           could never settle. */}
       {newScreen && fieldGamesHere && <div id="side-games" style={{ scrollMarginTop: 16 }} />}
-      {fieldGamesHere && week && perPlayerPotRefusal(week.format) ? (
+      {fieldGamesHere && week && noCardPots && (
         <section className="card elev-sm" style={{ marginTop: 16 }}>
           <span className="card-title" style={{ fontSize: 14 }}>
             No pots on this round
           </span>
           <p className="text-muted" style={{ margin: "6px 0 0", fontSize: 13.5, lineHeight: 1.6 }}>
-            {perPlayerPotRefusal(week.format)}
+            {noCardPots}
           </p>
           {/* Said here rather than left to be inferred: the club's PRIZE list
               above is unaffected, because a prize is awarded by the committee
@@ -360,10 +365,10 @@ export default async function PrizesPage({
             be named as the winner of one.
           </p>
         </section>
-      ) : (
-        fieldGamesHere &&
+      )}
+      {fieldGamesHere &&
         week &&
-        skinsGames.map((g) => (
+        skinsShown.map((g) => (
           <SkinsPotClient
             key={g.key}
             rounds={weeks.map((s) => ({ stageId: s.id, label: roundLabel(weeks, s.id) }))}
@@ -371,14 +376,16 @@ export default async function PrizesPage({
             view={g.view}
             locked={moneyLocked}
           />
-        ))
-      )}
+        ))}
       {/* Side bets sit with the skins pot for the same stated reason: they are
           a payout, and this is where a club comes to settle up. Per round,
           because closest-to-the-pin is a hole on a day rather than a
-          tournament-wide setting. */}
-      {fieldGamesHere && week && !perPlayerPotRefusal(week.format) && (
+          tournament-wide setting. A round kept on one card for the side keeps
+          its contests and its match bets; only the pots its cards cannot
+          settle are left out (`noCardPots`). */}
+      {fieldGamesHere && week && !sharedBallRound(week.format) && (
         <ContestsClient
+          noCardPots={noCardPots !== null}
           roundLabel={roundLabel(weeks, week.id)}
           stageId={week.id}
           contests={contests.map((c) => {
@@ -430,7 +437,8 @@ export default async function PrizesPage({
             // And who still owes, so there is somewhere to collect it from.
             pending: m.pending.map((playerId) => ({ playerId, name: nameOf(playerId) })),
             excluded: m.excluded.map((playerId) => ({ playerId, name: nameOf(playerId) })),
-            result: potResults.get(g.id)?.map((n) => ({ ...n, name: nameOf(n.playerId) })),
+            result: potStates?.results.get(g.id)?.map((n) => ({ ...n, name: nameOf(n.playerId) })),
+            inDispute: potStates?.inDispute.has(g.id) ?? false,
             };
           })}
           field={state.confirmed.map((p) => ({ id: p.id, name: p.name, playing: true }))}

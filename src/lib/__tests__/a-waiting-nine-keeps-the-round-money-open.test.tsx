@@ -27,7 +27,7 @@ const STAKE = 1000;
 
 function storedRow(winner: NineResult, margin: string, nines: ResultOnly = NO_NINES) {
   const holes = marginToHoles(winner, margin, 18);
-  return { stageId: "s", holes: JSON.stringify(holes), forfeitedBy: "", resultOnly: resultOnlyColumn(holes, ninesToKeep(winner, 18, nines)) };
+  return { stageId: "s", holes: JSON.stringify(holes), scoreStatus: "confirmed", forfeitedBy: "", resultOnly: resultOnlyColumn(holes, ninesToKeep(winner, 18, nines)) };
 }
 
 const finality = (rows: ReturnType<typeof storedRow>[], opts: { nassau: boolean; roundClosed?: boolean; eventCompleted?: boolean }) =>
@@ -101,6 +101,8 @@ describe("the player's money card says what the round waits on", () => {
     yourCents: 0,
     standing: [],
     settledSoFarCents: 1000,
+    settledSoFarFrom: ["nassau"],
+    inDispute: false,
     ...over,
   });
   // A finished round before it, so the card draws its totals and the foot line ("Still being played").

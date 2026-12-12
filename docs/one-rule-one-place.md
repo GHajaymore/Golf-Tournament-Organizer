@@ -109,6 +109,12 @@ handicap readers became one (counted off the diff, not the inventory). The four
   changes; a re-made cut keeps a card somebody was told to play.
   `a-cut-is-made-once-for-every-reader.audit.test.ts`; 8 of 11 breaks caught on
   the first try, and the two the fixture could not see made it stronger.
+- **Who a round is still waiting on** (steps 2 and 8): `roundFieldFor` in
+  `services/round-field.ts`. The skins pot kept a second, coarser rule and
+  waited for a player marked out that week, one a cut had left behind and a
+  conceded match, beside a birdie pot that had paid. The derived pots, the
+  round's own card and the skins pot ask the one function now (11 Dec 2026).
+  `pots-wait-for-a-dispute.audit.test.ts`.
 - **A player found by address** (step 2): `byAddress(email)` in
   `domain/my-entry.ts`, spread into the query. 27 player queries in 23 files
   wrote the match out for themselves — the "me" readers the inventory named

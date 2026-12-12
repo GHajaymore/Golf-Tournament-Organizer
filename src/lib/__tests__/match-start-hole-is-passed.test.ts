@@ -148,7 +148,10 @@ function sources(dir: string, out: string[] = []): string[] {
 const NOT_YET_PASSING_THE_START: Record<string, number> = {
   "src/lib/domain/cup.ts": 1,
   "src/lib/domain/derived-games.ts": 1,
-  "src/lib/services/expenses.ts": 2, // the money gate
+  // The money gate, and which bets on a match are decided (11 Dec 2026): it must read a match as `matchBetNets`
+  // (derived-games.ts, above) pays it, from the 1st today, so the two are wired together or not at all.
+  "src/lib/services/expenses.ts": 3,
+  "src/lib/services/round-field.ts": 1, // which matches still owe a card: wired with the money gate, for the same reason
 };
 
 /** Readers handed a match as an OBJECT: each call in the app names the start among its fields. */

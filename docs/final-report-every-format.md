@@ -78,7 +78,7 @@ only when the tournament used that part of the app:
 | Best round | several rounds in one unit and length | each round's winner, from `roundOutcomesFor` |
 | Biggest climb | a climb of two places or more | the movement |
 | Skins | a club pot that is final | `skinsPotFor` (a provisional pot is left out, as `gameNets` leaves it out) |
-| Side games | a pot the cards settle, or a Nassau | `sidePotResults`, `nassauBoard` |
+| Side games | a pot the cards settle, or a Nassau | `sidePotStates`, `nassauBoard` |
 | Entry fees and costs | a kitty, or shared costs | the fund (`floatSummary`), `moneyFor` expenses |
 | Settle-up | anything owed | `moneyFor(...).transfers` |
 | Coming up | a next round, a deadline, a club tournament taking entries, a pinned notice | the rounds' dates, `registrationStatus`, `Announcement.pinned` |
@@ -190,7 +190,7 @@ seed zz-report`, and `teardown zz-report` to remove them).
    twos, $5.00 each" — the share only once final, and only where it divides
    exactly), nearest the pin and longest drive with the hole.
 4. **Money only once final, at the sink.** The side games are read from the
-   money screen's own readers (`skinsPotFor`'s `provisional`, `sidePotResults`,
+   money screen's own readers (`skinsPotFor`'s `provisional`, `sidePotStates`,
    `nassauBoard`'s completed segments — a finished front nine is reported while
    the back is played). While any of them can still change, the settle-up waits
    and one line says "Side games settle when the last card is in."; once nothing

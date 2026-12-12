@@ -164,7 +164,7 @@ describe("QS2: a Nassau on a phoned-in match pays only what was declared (cases 
 
   it("the round's money is NOT final while a nine waits: a nine given later moves the Nassau (9 Dec; the rest in a-waiting-nine-keeps-the-round-money-open)", () => {
     const p = phoned("A", "2 UP", 18);
-    const row = { stageId: "s", holes: JSON.stringify(p.holes), forfeitedBy: "", resultOnly: resultOnlyColumn(p.holes, NO_NINES) };
+    const row = { stageId: "s", holes: JSON.stringify(p.holes), scoreStatus: "confirmed", forfeitedBy: "", resultOnly: resultOnlyColumn(p.holes, NO_NINES) };
     const final = roundMoneyFinality({ stageId: "s", holeCount: 18, cards: [], matches: [row], eventCompleted: false, nassau: true });
     // The match is over (the result stands at once); the money waits on the nines.
     expect([final.matchesOver, final.matchesTotal, final.ninesWaiting]).toEqual([1, 1, 1]);
