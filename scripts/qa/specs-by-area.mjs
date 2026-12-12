@@ -469,6 +469,8 @@ export const FULL_ONLY = [
   "e2e/locked-setup-refuses-in-words.spec.ts",
   // F1 part 2: a phone showing an old round-code match card keeps what another phone saved and is refused a hole both changed.
   "e2e/match-card-stale-phone.spec.ts",
+  // A match sent off the 10th in a shotgun, kept on a player's phone: over at 5&4 on the 5th there and on Score entry (12 Dec).
+  "e2e/a-match-off-the-tenth-is-won-on-the-fifth.spec.ts",
   "e2e/match-kept-by.spec.ts",
   "e2e/match-play-rules.spec.ts",
   "e2e/match-results.spec.ts",
