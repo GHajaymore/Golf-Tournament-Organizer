@@ -15,7 +15,7 @@ export function ManualRoundBoard({ format }: { format: string }) {
   return (
     <>
       <div style={{ marginBottom: 20 }}>
-        <div className="page-kicker">Live</div>
+        <div className="page-kicker">Overview</div>
         <h1 className="page-title">Leaderboard</h1>
       </div>
       <ManualRoundNotice format={format} />

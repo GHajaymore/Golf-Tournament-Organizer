@@ -3,7 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { cardPressOf, endEarlyOf, playStepFor, trackFrom, type LifecycleTrack } from "../domain/lifecycle-track";
 import { tournamentJob, whatsNext } from "../domain/needs-you-now";
-import { cardTagOf, legacyJobShape, pressOf, viewOf } from "../domain/next-press";
+import { barStatusOf, cardTagOf, legacyJobShape, pressOf, viewOf } from "../domain/next-press";
+import { BOARD_WORDS, boardPhaseOf, boardWordOf, seasonWordOf } from "../domain/board-word";
+import { listWordOf, stepOf } from "../domain/tournament-step";
 import { consoleOffersPlayStop } from "../domain/play-status";
 import { GROUP_WORDS, STOP_SCOPE, WINNERS_DOOR, countWords, eventNext, needSentence, type EventNext, type StopKey } from "../domain/event-next";
 import { playingRoundDays } from "../domain/round-dates";
@@ -11,10 +13,13 @@ import { STEP_TAG, launchDialogOf, statusCardOf, tournamentStatus } from "../dom
 import { NEW_ROOM_NAMES } from "../room-names";
 import { ALL_CELLS, LAUNCHED_LATER_ROUND_UNDATED, READY_LATER_ROUND_UNDATED, READY_NO_TEE_TIMES, TODAY, day, readyNoTees, type Cell } from "../domain/__tests__/event-next-fixtures";
 import { readSource } from "./source";
+import { AFTER_DELETE, deletedLine } from "../domain/deleted-words";
 
 vi.mock("@/app/actions/tournament", () => ({ setEventStatus: async () => ({ ok: true }), launchTournament: async () => ({ ok: true }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
 const { LifecycleBar } = await import("@/components/LifecycleBar");
+const { EventContextBar } = await import("@/components/EventContextBar");
+const { TimelineStep } = await import("@/components/RoundsTimeline");
 
 /**
  * ONE ANSWER IN EVERY STATE: Ajay's acceptance for the navigation build (6 Dec 2026): "why do I have to find
@@ -57,6 +62,22 @@ const SURFACES = {
     const html = renderToStaticMarkup(createElement(LifecycleBar, { status: statusCardOf(c.tf, c.status), next: viewOf(nextOf(c)), isAdmin: true, launchHere: true, summary }));
     const tag = /<span class="tag ([^"]*)" data-card-tag=""[^>]*>([\s\S]*?)<\/span>/.exec(html);
     if (!tag) throw new Error("the status card drew no tag");
+    return { word: tag[2].replace(/<[^>]*>/g, "").trim(), dot: tag[2].includes("<svg"), liveColour: tag[1] === STEP_TAG.live };
+  },
+  /** The Events list's word, as `/tournaments` asks it: the machine's step and the event's one phase. */
+  listWord: (c: Cell) => listWordOf(stepOf(c.status), viewOf(nextOf(c))),
+  /** The event bar's chip when no track is drawn above it, read off the bar as it is DRAWN, fed what the layout feeds it (`barStatusOf`). */
+  barChip: (c: Cell) => {
+    const html = renderToStaticMarkup(createElement(EventContextBar, { name: "zz", dates: "", course: "", city: "", status: barStatusOf(c.status, viewOf(nextOf(c))), canSwitch: false }));
+    const tag = /<span class="tag ([^"]*)"[^>]*>([\s\S]*?)<\/span>/.exec(html);
+    if (!tag) throw new Error("the event bar drew no chip");
+    return { word: tag[2].replace(/<[^>]*>/g, "").trim(), dot: tag[2].includes("<svg"), liveColour: tag[1] === STEP_TAG.live };
+  },
+  /** The Rounds timeline's chip, read as it is DRAWN. */
+  timelineChip: (c: Cell) => {
+    const html = renderToStaticMarkup(createElement(TimelineStep, { step: stepOf(c.status), next: viewOf(nextOf(c)) }));
+    const tag = /<span class="tag ([^"]*)"[^>]*>([\s\S]*?)<\/span>/.exec(html);
+    if (!tag) throw new Error("the timeline drew no chip");
     return { word: tag[2].replace(/<[^>]*>/g, "").trim(), dot: tag[2].includes("<svg"), liveColour: tag[1] === STEP_TAG.live };
   },
   /** The Suspend play offer (`ConsolePlayStatus`), told the phase by the layout (`playStepFor`), as S2 wired it. */
@@ -126,7 +147,7 @@ describe("(a) eventNext satisfies every invariant, in every cell", () => {
 const RED_TODAY = new Set<string>([]);
 
 const EXPECTED_RED = 0;
-const INVARIANTS = ["A2 the denominator does not move when a flight is made", "A1 one answer", "A1 the card's press is the job", "A1 What's next's line is the job", "A2 count equals the stops drawn", "A3 no To do under a lock", "A4 a skipped optional stop is not To do", "A5 a finished event has no open stop", "A6 Upcoming is not Live, and has no Suspend play", "A6 the card's tag says the phase", "A7 one Now", "C8 tee times and the draw come before Publish", "A1 every stop is named in words", "A4 the Now is the job's stop and the count is its part", "A4 a step that does not hold launch is never the Now"];
+const INVARIANTS = ["A2 the denominator does not move when a flight is made", "A1 one answer", "A1 the card's press is the job", "A1 What's next's line is the job", "A2 count equals the stops drawn", "A3 no To do under a lock", "A4 a skipped optional stop is not To do", "A5 a finished event has no open stop", "A6 Upcoming is not Live, and has no Suspend play", "A6 the card's tag says the phase", "A7 one Now", "C8 tee times and the draw come before Publish", "A1 every stop is named in words", "A4 the Now is the job's stop and the count is its part", "A4 a step that does not hold launch is never the Now", "A6 Live is a day of play: the Events list, the event bar and the timeline say the card's word", "A6 Live is a day of play: the public board, the season list and the event page say the board's word"];
 
 function cell(name: string, body: () => void) {
   (RED_TODAY.has(name) ? it.fails : it)(name, body);
@@ -255,6 +276,52 @@ describe("(b) every surface, as drawn today, names the same answer", () => {
       expect(tag.liveColour).toBe(n().phase === "live");
     });
 
+    // "LIVE" IS SAID ONLY ON A DAY OF PLAY, IN EVERY PLACE (the Golf Product Lead, 11 Dec 2026). Organizer places say the status card's word
+    // (`cardTagOf`): the Events list, the event bar with no track, the Rounds timeline. The dot and the live colour are for play under way.
+    cell(id(c, "A6 Live is a day of play: the Events list, the event bar and the timeline say the card's word"), () => {
+      const card = SURFACES.cardTag(c);
+      const list = SURFACES.listWord(c);
+      const bar = SURFACES.barChip(c);
+      const line = SURFACES.timelineChip(c);
+      expect(list.label, "the Events list").toBe(card.word);
+      expect(list.tag === STEP_TAG.live, "the Events list colour").toBe(card.liveColour);
+      expect(bar, "the event bar").toEqual(card);
+      expect(line, "the Rounds timeline").toEqual(card);
+      // And "Live" is never said by any of them off a day of play.
+      const says = [list.label, bar.word, line.word].some((w) => /\bLive\b/.test(w));
+      expect(says, "Live outside a day of play").toBe(c.status.step === "live" && n().phase === "live");
+    });
+
+    // The PUBLIC words, one function (`boardWordOf`), for the board chip, the member's season list and the event page's kicker: Live only on a
+    // day of play with cards still out; Upcoming before the first day; Between rounds between days; All in with every card in; Final once closed.
+    cell(id(c, "A6 Live is a day of play: the public board, the season list and the event page say the board's word"), () => {
+      const phase = n().phase;
+      const open = boardWordOf({ official: false, allIn: false, phase });
+      const allIn = boardWordOf({ official: false, allIn: true, phase });
+      const closed = boardWordOf({ official: true, allIn: true, phase });
+      expect(closed.word, "a closed round is Final on any day").toBe(BOARD_WORDS.final);
+      // The chip may say Final for the round on the board; the SENTENCE is about the event, so with golf still to play it is the scores so far.
+      expect(closed.sentence, "final standings said with golf still to play").toBe(
+        phase === "upcoming" || phase === "live" || phase === "between-rounds" ? "The scores so far." : "The final standings.",
+      );
+      expect(open.word === BOARD_WORDS.live, "Live, cards out").toBe(phase === "live");
+      expect(open.kicker === "Live now", "the event page says Live now").toBe(phase === "live");
+      if (phase === "upcoming" || phase === "ready" || phase === "setting-up") expect([open.word, open.dot, allIn.word]).toEqual([BOARD_WORDS.upcoming, "grey", BOARD_WORDS.upcoming]);
+      if (phase === "between-rounds") expect([open.word, open.dot]).toEqual([BOARD_WORDS.between, "grey"]);
+      if (phase === "live") expect([open.word, open.dot, allIn.word, allIn.dot]).toEqual([BOARD_WORDS.live, "accent", BOARD_WORDS.allIn, "accent"]);
+      if (phase === "complete" || phase === "results-final") expect(open.word).toBe(BOARD_WORDS.final);
+      // The member's season list says Final only when the EVENT is over, whatever the round on the board; the chip above keeps Final.
+      const season = seasonWordOf({ official: true, allIn: true, phase });
+      expect(season === BOARD_WORDS.final, "Final on the season list with golf to play").toBe(phase === "complete" || phase === "results-final");
+      if (phase === "between-rounds") expect(season).toBe(BOARD_WORDS.between);
+      if (phase === "play-over") expect(season).toBe(BOARD_WORDS.allIn);
+      if (phase === "live") {
+        expect(season, "round 2's day, the board still on closed round 1").toBe(BOARD_WORDS.live);
+        expect(seasonWordOf({ official: false, allIn: true, phase }), "every card of the day in").toBe(BOARD_WORDS.allIn);
+        expect(seasonWordOf({ official: false, allIn: false, phase })).toBe(BOARD_WORDS.live);
+      }
+    });
+
     cell(id(c, "A7 one Now"), () => {
       const track = SURFACES.track(c);
       expect(track.steps.filter((s) => s.state === "now")).toHaveLength(ph === "complete" ? 0 : 1);
@@ -283,6 +350,111 @@ describe("(b) every surface, as drawn today, names the same answer", () => {
 
   cell("all · C9 'Setup locked' appears nowhere", () => {
     expect(readSource("src", "components", "LifecycleBar.tsx")).not.toContain("Setup locked");
+  });
+});
+
+/* ------------------------------------------- one function per audience, no second copy */
+
+/**
+ * "LIVE" IS SAID BY ONE FUNCTION PER AUDIENCE (docs/one-rule-one-place.md; the Golf Product Lead, 11 Dec 2026). The organizer's places read
+ * `cardTagOf`, the public ones `boardWordOf`; none tests a date, a stored status or `STATUS_META` to choose the word, and none types the
+ * words itself. A reader that grew its own copy would say "Live" over an empty board again.
+ */
+describe("the sweep: no place chooses the word itself", () => {
+  const ORGANIZER = [
+    ["src/app/(app)/tournaments/page.tsx", /listWordOf\(/],
+    ["src/lib/domain/tournament-step.ts", /cardTagOf\(/],
+    ["src/app/(app)/layout.tsx", /barStatusOf\(/],
+    ["src/components/RoundsTimeline.tsx", /cardTagOf\(/],
+    ["src/components/LifecycleBar.tsx", /cardTagOf\(/],
+  ] as const;
+  const PUBLIC = [
+    ["src/components/PublicBoard.tsx", /boardWordOf\(/],
+    ["src/lib/services/my-season.ts", /seasonWordOf\(/],
+    ["src/app/live/[token]/event/page.tsx", /boardWordOf\(/],
+  ] as const;
+  const SOURCE = (p: string) => readSource(...p.split("/"));
+  const WORDS = /["`](Live|Live now|Upcoming|Between rounds|All in|Final)["`]/;
+
+  it("every organizer place calls the card's function and every public place the board's", () => {
+    for (const [file, call] of [...ORGANIZER, ...PUBLIC]) expect(SOURCE(file), file).toMatch(call);
+  });
+
+  it("none of them types a phase word, reads STATUS_META, or asks the clock for it", () => {
+    for (const [file] of [...ORGANIZER, ...PUBLIC]) {
+      const src = SOURCE(file);
+      expect(src, `${file} types a phase word`).not.toMatch(WORDS);
+      expect(src, `${file} reads STATUS_META`).not.toContain("STATUS_META");
+    }
+    // The board stamps its own render time (`renderedAt`), which is not a day; the two readers that choose a word ask no clock.
+    for (const [file] of PUBLIC.filter(([f]) => !f.endsWith("PublicBoard.tsx"))) expect(SOURCE(file), `${file} asks the clock`).not.toMatch(/new Date\(/);
+  });
+
+  it("CONTROL: the sweep sees a copy (the old board chip would fail it), and passes the shared call", () => {
+    expect(WORDS.test('{board.official ? "Final" : board.allIn ? "All in" : "Live"}')).toBe(true);
+    expect(WORDS.test("{word.word}")).toBe(false);
+  });
+
+  it("the board carries the event's phase, told the club's day", () => {
+    expect(SOURCE("src/lib/services/live-board.ts")).toMatch(/phase: boardPhaseOf\(\s*\(await eventNextFor\(eventId, state\.today\)\)\?\.phase \?\? null/);
+  });
+
+  it("a board with scores on it is not Upcoming just because nobody pressed Launch", () => {
+    expect(boardPhaseOf("ready", [{ hasResult: true, closed: false }])).toBe("live");
+    expect(boardPhaseOf("setting-up", [{ hasResult: true, closed: true }])).toBe("between-rounds");
+    expect(boardPhaseOf("ready", [{ hasResult: false, closed: false }])).toBe("ready");
+    expect(boardPhaseOf("ready", [])).toBe("ready");
+    // A launched event's phase is the machine's, untouched.
+    expect(boardPhaseOf("upcoming", [{ hasResult: true, closed: false }])).toBe("upcoming");
+    expect(boardPhaseOf(null, [{ hasResult: true, closed: false }])).toBeNull();
+  });
+
+  it("the console leaderboard and the hand-scored round say the same word, from the same phase", () => {
+    const board = SOURCE("src/app/(app)/leaderboard/default-board.tsx");
+    expect(board).toMatch(/const boardNext = await eventNextFor\(event\.id, state\.today\)/);
+    expect(board).toMatch(/playDay=\{!boardNext \|\| boardNext\.phase === "live"\}/);
+    expect(SOURCE("src/components/ManualRoundBoard.tsx")).not.toMatch(/page-kicker">Live</);
+    // A caller must say which: no default for `playDay`.
+    expect(SOURCE("src/components/LiveRefresh.tsx")).toMatch(/playDay: boolean;/);
+  });
+});
+
+describe("deleting an event stays on the Events list, never another event's Home", () => {
+  it("lands on the list, with nothing of the name in the address", () => {
+    const src = readSource("src", "app", "actions", "tournament.ts");
+    expect(src).toMatch(/redirect\(AFTER_DELETE\)/);
+    expect(AFTER_DELETE).toBe("/tournaments");
+    expect(AFTER_DELETE).not.toContain("?");
+  });
+
+  it("the delete's cookie is marked Secure as the app's other cookies are, and the notice follows a later line", () => {
+    expect(readSource("src", "app", "actions", "tournament.ts")).toMatch(/secure: SECURE_COOKIES,\s*httpOnly: false/);
+    expect(readSource("src", "components", "DeletedNotice.tsx")).toMatch(/if \(line && line !== said\) setSaid\(line\)/);
+  });
+
+  it("the list is not loaded a casual round at a time, and a delete lands them on a tournament they run", () => {
+    expect(readSource("src", "app", "(app)", "tournaments", "page.tsx")).toMatch(/if \(isMatch\(ev\.shape\) \|\| steps\.get\(ev\.id\)\?\.step !== "live"\) continue;/);
+    expect(readSource("src", "app", "actions", "tournament.ts")).toMatch(/where: \{ id: \{ in: runs \}, shape: \{ not: "match" \} \}/);
+  });
+
+  it("every place an event is deleted from is the one action; the last event lands where the line is drawn", () => {
+    // Both bins on the Events list (the row's and the confirm) call `deleteEvent`; no other screen deletes an event by hand.
+    const switcher = readSource("src", "components", "EventSwitcher.tsx");
+    expect(switcher.match(/deleteEvent\(e\.id\)/g)?.length).toBe(2);
+    expect(readSource("src", "app", "actions", "tournament.ts").match(/purgeEvent\(eventId, \{ deliberate: true \}\)/g)?.length).toBe(1);
+    // No event left: the session leaves nothing open, the line travels to /choose (the first-tournament screen), which draws it.
+    const action = readSource("src", "app", "actions", "tournament.ts");
+    expect(action).toMatch(/if \(!anchor\) redirect\("\/"\);/);
+    expect(readSource("src", "app", "choose", "page.tsx")).toMatch(/<DeletedNotice line=\{\(await cookies\(\)\)\.get\(DELETED_COOKIE\)/);
+  });
+
+  it("the ruled sentences", () => {
+    const base = { name: "zz Preview 12 Dec", players: 2, movedTo: "", noneLeft: false };
+    expect(deletedLine(base)).toBe("“zz Preview 12 Dec” was deleted, with its 2 players and every score.");
+    expect(deletedLine({ ...base, players: 1 })).toBe("“zz Preview 12 Dec” was deleted, with its 1 player and every score.");
+    expect(deletedLine({ ...base, players: 0 })).toBe("“zz Preview 12 Dec” was deleted.");
+    expect(deletedLine({ ...base, movedTo: "zz Spring Medal" })).toBe("“zz Preview 12 Dec” was deleted, with its 2 players and every score. You are now in “zz Spring Medal”.");
+    expect(deletedLine({ ...base, players: 0, noneLeft: true })).toBe("“zz Preview 12 Dec” was deleted. Create a tournament to carry on.");
   });
 });
 

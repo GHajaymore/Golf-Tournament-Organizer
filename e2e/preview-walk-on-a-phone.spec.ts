@@ -289,11 +289,12 @@ test("the preview walk, steps 2 to 10: make it, set it up, launch it early, publ
       await expect(row).toContainText("Delete with its 2 players and every score? This is permanent and cannot be undone.");
       await picture(page, testInfo, "walk-10");
       await row.getByRole("button", { name: `Delete ${EVENT} for good`, exact: true }).click();
-      // THE APP: the tick leaves the list for Home, of another event; the list is one press of Menu, Events away.
-      await page.waitForURL((u) => u.pathname === "/dashboard", { timeout: 30_000 });
-      await expect(page.locator("main h1").first()).toContainText("Spring Medal", { timeout: 30_000 });
+      // THE APP (GPL ruling, 11 Dec 2026): the tick leaves the secretary ON THE LIST, one row fewer, with a line saying what went and which event
+      // they are in now. Never another event's Home: no press, screen or return is added (2 presses, 1 screen, 0 returns; it was 2 screens).
+      await expect(page.locator("[data-deleted-notice]")).toContainText(`${EVENT}\u201D was deleted, with its 2 players and every score. You are now in \u201C`, { timeout: 30_000 });
+      await expect(page.locator("[data-deleted-notice]")).toContainText("Spring Medal");
+      expect(new URL(page.url()).pathname, "the delete left the Events list").toBe("/tournaments");
       await live(page);
-      await fromTheMenu(page, "Events", "/tournaments");
       await expect(page.locator("tbody tr").filter({ hasText: "Spring Medal" })).toHaveCount(1, { timeout: 30_000 });
       await expect(page.locator("tbody tr").filter({ hasText: EVENT }), "the deleted event is still listed").toHaveCount(0);
       expect(await made(), "the event is still stored").toBeNull();

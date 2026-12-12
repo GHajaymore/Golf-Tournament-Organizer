@@ -225,7 +225,10 @@ async function expectTrackSays(page: Page, says: TournamentSays): Promise<void> 
 async function expectTimelineSays(page: Page, says: TournamentSays): Promise<void> {
   await page.goto(`/stages?view=timeline&bust=${Date.now()}`);
   const step = page.locator(".rt-hero-step");
-  await expect(step.locator(".tag"), "the timeline's chip").toHaveText(says.chip, { timeout: 30_000 });
+  // A launched event says the status card's word (`cardTagOf`, 11 Dec 2026): "Live" only on a day of play, so a launched fixture reads
+  // Upcoming or Between rounds off its day, exactly as the dashboard's card above allows.
+  if (says.chip.startsWith("Live")) await expect(step.locator(".tag"), "the timeline's chip").toHaveText(/^\s*(Upcoming|Live|Between rounds)( · Suspended)?\s*$/, { timeout: 30_000 });
+  else await expect(step.locator(".tag"), "the timeline's chip").toHaveText(says.chip, { timeout: 30_000 });
   // The bar above draws no chip beside the track (one screen says it once): the timeline's chip is held to the dashboard's, above.
   await expect(page.locator(".event-context-bar .tag"), "the context bar says the chip a second time beside the track").toHaveCount(0);
   if (says.chipDetail) await expect(step, "the line under the timeline's chip").toContainText(says.chipDetail);

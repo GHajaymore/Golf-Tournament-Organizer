@@ -8363,22 +8363,22 @@ describe("what a player has riding on the round", () => {
  */
 describe("the live board says how old it is", () => {
   it("renders without a clock, saying the thing that will not change", () => {
-    const html = render(<LiveRefresh renderedAt={new Date().toISOString()} />);
+    const html = render(<LiveRefresh playDay renderedAt={new Date().toISOString()} />);
     // No relative time on the server render — that is what would mismatch.
     expect(html).toMatch(/updates on its own/i);
     expect(html).not.toMatch(/just now|min ago/);
   });
 
   it("renders for a timestamp hours old without crashing", () => {
-    const html = render(<LiveRefresh renderedAt="2020-01-01T00:00:00.000Z" />);
+    const html = render(<LiveRefresh playDay renderedAt="2020-01-01T00:00:00.000Z" />);
     expect(html).toMatch(/updates on its own/i);
   });
 
   it("survives a timestamp that is not one", () => {
     // `renderedAt` crosses the server/client boundary as a string, and a
     // board that throws is worse than a board with no age on it.
-    expect(() => render(<LiveRefresh renderedAt="" />)).not.toThrow();
-    expect(() => render(<LiveRefresh renderedAt="not a date" />)).not.toThrow();
+    expect(() => render(<LiveRefresh playDay renderedAt="" />)).not.toThrow();
+    expect(() => render(<LiveRefresh playDay renderedAt="not a date" />)).not.toThrow();
   });
 
   it("does not call a finished board live", () => {
@@ -8392,7 +8392,7 @@ describe("the live board says how old it is", () => {
      * reader needs, and printing one invites them to wonder whether something
      * newer exists.
      */
-    const html = render(<LiveRefresh renderedAt={new Date().toISOString()} final />);
+    const html = render(<LiveRefresh playDay renderedAt={new Date().toISOString()} final />);
     expect(html).toMatch(/no longer change/i);
     expect(html, "a finished board still calls itself live").not.toMatch(/Live ·/);
     expect(html).not.toMatch(/just now|min ago|updates on its own/i);
@@ -8404,15 +8404,15 @@ describe("the live board says how old it is", () => {
    * and unofficial, and the line says that rather than "no longer change".
    */
   it("says all scores are in and unofficial until the committee closes the round", () => {
-    const html = render(<LiveRefresh renderedAt={new Date().toISOString()} allIn />);
+    const html = render(<LiveRefresh playDay renderedAt={new Date().toISOString()} allIn />);
     expect(html).toMatch(/All scores in · unofficial until the committee closes the round/);
     expect(html).not.toMatch(/no longer change/i);
     // And the committee's close outranks it.
-    expect(render(<LiveRefresh renderedAt={new Date().toISOString()} allIn final />)).toMatch(/no longer change/i);
+    expect(render(<LiveRefresh playDay renderedAt={new Date().toISOString()} allIn final />)).toMatch(/no longer change/i);
   });
 
   it("says a decided knockout waits on the tournament, not on a round nobody can close", () => {
-    const html = render(<LiveRefresh renderedAt={new Date().toISOString()} allIn knockout />);
+    const html = render(<LiveRefresh playDay renderedAt={new Date().toISOString()} allIn knockout />);
     expect(html).toMatch(/Every tie decided · unofficial until the committee completes the tournament/);
     expect(html).not.toMatch(/closes the round/);
   });
