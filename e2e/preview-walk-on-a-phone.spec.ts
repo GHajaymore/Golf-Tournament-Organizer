@@ -4,6 +4,7 @@ import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, addDays } from "./rounds-fixture";
 import { statusCard } from "./end-early";
 import { pressRadio } from "./press-radio";
+import { pressSaveAndWaitForIt } from "./save-lands";
 import { CARD_PARS, CARD_SI, COMPETITION_TEE, saturdayAfter } from "./standard-setup-proof";
 import { clubToday } from "../src/lib/domain/club-clock";
 
@@ -169,11 +170,10 @@ test("the preview walk, steps 2 to 10: make it, set it up, launch it early, publ
       await page.locator("#default-tee").selectOption(tee.id);
       const unsaved = page.getByText("Unsaved changes to players & scoring", { exact: true });
       await expect(unsaved, "choosing the tees left nothing to save").toBeVisible();
-      await page.getByRole("button", { name: "Save settings" }).click();
-      // The button reads "Saving…" while it saves, so its old name going is not the save being done, and the tees go in a SECOND call after
-      // the settings. So: the stored row, then the screen's own answer (its "unsaved" note goes when the redraw brings the stored tees back).
+      // The helper waits for the save's answer and for "Saving…" to go (the tees go in a SECOND call after the settings).
+      // Then the stored row, then the screen's own answer (its "unsaved" note goes when the redraw brings the stored tees back).
+      await pressSaveAndWaitForIt(page, page.getByRole("button", { name: "Save settings" }));
       await expect.poll(made, { timeout: 20_000, message: "the day or the tees were not stored" }).toMatchObject({ startOn: day, defaultTeeId: tee.id });
-      await expect(page.getByRole("button", { name: "Saving…" }), "the save never settled").toHaveCount(0, { timeout: 20_000 });
       await expect(unsaved, "the screen still calls the stored tees unsaved").toHaveCount(0, { timeout: 20_000 });
       await expect(line.locator(".ls-chip").first(), "the line went back once the tees were saved").toHaveText("Ready to launch", { timeout: 20_000 });
       await expect(line).not.toContainText("Event details");
