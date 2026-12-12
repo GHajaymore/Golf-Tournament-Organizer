@@ -107,6 +107,18 @@ export function CardConflict({
         aria: "This card was changed somewhere else",
   };
 
+  /** Both sides of a match tapped one hole (12 Dec 2026): who is right is for the two of them to agree. */
+  const tappedCopy = {
+        title: "Somebody else has a different result",
+        body: "Another phone, or the committee, gave a different result for a hole you tapped. Yours is still here and nothing was overwritten. Agree with the other side and pick which is right for",
+        mineLabel: "Mine",
+        theirsLabel: "Theirs",
+        keepLabel: "Keep mine",
+        takeLabel: "Use theirs",
+        footnote: "Keeping yours changes the match on every phone. If you are not sure, use theirs and ask the other side.",
+        aria: "Somebody else has a different result",
+  };
+
   const copy = recovered
     ? {
         title: "Holes on this phone that were never sent",
@@ -125,16 +137,7 @@ export function CardConflict({
         aria: "Holes on this phone were never sent",
       }
     : kind === "tapped"
-    ? {
-        title: "Somebody else has a different result",
-        body: "Another phone, or the committee, gave a different result for a hole you tapped. Yours is still here and nothing was overwritten. Agree with the other side and pick which is right for",
-        mineLabel: "Mine",
-        theirsLabel: "Theirs",
-        keepLabel: "Keep mine",
-        takeLabel: "Use theirs",
-        footnote: "Keeping yours changes the match on every phone. If you are not sure, use theirs and ask the other side.",
-        aria: "Somebody else has a different result",
-      }
+    ? tappedCopy
     : opened
     ? openedCopy
     : {

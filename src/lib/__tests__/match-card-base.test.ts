@@ -10,7 +10,7 @@ import {
   type MatchCardSave,
   type QueuedMatchCard,
 } from "@/lib/domain/match-card-base";
-import { cardConflictWords, writeWhatChanged } from "@/lib/domain/card-write";
+import { cardConflictWords, writeWhatChanged, type CardCell } from "@/lib/domain/card-write";
 import { readSource } from "./source";
 
 /**
@@ -165,7 +165,7 @@ describe("a phone's own correction pressed while its last save was out (CI run 4
    */
   it("lands: the row holds the correction, and its read named this phone's own 4", async () => {
     const s = realServer(blank());
-    const send = matchCardSender(blank(), HOLES);
+    const send = matchCardSender<CardCell>(blank(), HOLES);
     const queuedWhileOut = { strokes: at(blank(), [0, 3], [1, 5]), read: blank() };
     const first = await send({ save: s.save, matchId: "m", value: { strokes: at(blank(), [0, 3], [1, 4]), read: blank() } });
     expect(first.ok).toBe(true);
@@ -178,7 +178,7 @@ describe("a phone's own correction pressed while its last save was out (CI run 4
   it("a retry after the refusal lands too (the old read was carried into every retry)", async () => {
     // The same card sent again later is lifted the same way: nothing about it depends on timing.
     const s = realServer(blank());
-    const send = matchCardSender(blank(), HOLES);
+    const send = matchCardSender<CardCell>(blank(), HOLES);
     await send({ save: s.save, matchId: "m", value: { strokes: at(blank(), [1, 4]), read: blank() } });
     const value = { strokes: at(blank(), [1, 5]), read: blank() };
     await send({ save: s.save, matchId: "m", value });
@@ -188,7 +188,7 @@ describe("a phone's own correction pressed while its last save was out (CI run 4
 
   it("still refuses when ANOTHER phone changed that hole after this one's save landed", async () => {
     const s = realServer(blank());
-    const send = matchCardSender(blank(), HOLES);
+    const send = matchCardSender<CardCell>(blank(), HOLES);
     await send({ save: s.save, matchId: "m", value: { strokes: at(blank(), [1, 4]), read: blank() } });
     // Phone B, having read A's 4, makes it 6. Phone A has not heard of it.
     await s.save("m", at(blank(), [1, 6]), at(blank(), [1, 4]));
@@ -201,7 +201,7 @@ describe("a phone's own correction pressed while its last save was out (CI run 4
   it("never lifts another phone's hole: a hole this phone did not touch still reads as it read it", async () => {
     // Phone B already holds hole 1 = 3. Phone A (behind, blank) saves hole 2; the row returned brings B's 3.
     const s = realServer(at(blank(), [0, 3]));
-    const send = matchCardSender(blank(), HOLES);
+    const send = matchCardSender<CardCell>(blank(), HOLES);
     await send({ save: s.save, matchId: "m", value: { strokes: at(blank(), [1, 4]), read: blank() } });
     // A card A queued during that save, which pressed hole 1 = 4 on a blank screen: a real conflict with B's 3.
     const res = await send({ save: s.save, matchId: "m", value: { strokes: at(blank(), [0, 4], [1, 4]), read: blank() } });
@@ -217,7 +217,7 @@ describe("a phone's own correction pressed while its last save was out (CI run 4
       if (calls === 1) return { ok: false, error: "network" };
       return s.save(m, sent, read);
     };
-    const send = matchCardSender(blank(), HOLES);
+    const send = matchCardSender<CardCell>(blank(), HOLES);
     await send({ save: flaky, matchId: "m", value: { strokes: at(blank(), [0, 3], [1, 4]), read: blank() } });
     await send({ save: flaky, matchId: "m", value: { strokes: at(blank(), [0, 3], [1, 5]), read: blank() } });
     expect(s.row().slice(0, 2)).toEqual([3, 5]);
@@ -225,14 +225,14 @@ describe("a phone's own correction pressed while its last save was out (CI run 4
 
   it("readAfterOwnSaves and ownWritesAfter, by hand", () => {
     // Own write of 4 on hole 2, the server answered it, the queued read is older there: lifted. Hole 1 is B's: not.
-    expect(readAfterOwnSaves({ read: [null, null], heard: [3, 4], own: [undefined, 4] })).toEqual([null, 4]);
+    expect(readAfterOwnSaves<CardCell>({ read: [null, null], heard: [3, 4], own: [undefined, 4] })).toEqual([null, 4]);
     // The server now holds something else on hole 2: not lifted.
-    expect(readAfterOwnSaves({ read: [null, null], heard: [3, 6], own: [undefined, 4] })).toEqual([null, null]);
+    expect(readAfterOwnSaves<CardCell>({ read: [null, null], heard: [3, 6], own: [undefined, 4] })).toEqual([null, null]);
     // A clear is a write: own null, heard null, read 4 → lifted to null.
-    expect(readAfterOwnSaves({ read: [4], heard: [null], own: [null] })).toEqual([null]);
+    expect(readAfterOwnSaves<CardCell>({ read: [4], heard: [null], own: [null] })).toEqual([null]);
     // Only holes the save changed AND the row took as sent become own.
-    expect(ownWritesAfter({ own: [undefined, undefined, 7], sent: [3, 4, 7], read: [null, 4, 7], stored: [3, 4, 7] })).toEqual([3, undefined, 7]);
-    expect(ownWritesAfter({ own: [undefined], sent: [4], read: [null], stored: [3] })).toEqual([undefined]);
+    expect(ownWritesAfter<CardCell>({ own: [undefined, undefined, 7], sent: [3, 4, 7], read: [null, 4, 7], stored: [3, 4, 7] })).toEqual([3, undefined, 7]);
+    expect(ownWritesAfter<CardCell>({ own: [undefined], sent: [4], read: [null], stored: [3] })).toEqual([undefined]);
   });
 });
 

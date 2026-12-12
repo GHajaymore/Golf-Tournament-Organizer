@@ -19,25 +19,25 @@ import { adoptStored, sameHole, twoAnswers, type AnyHole, type CardCell } from "
 export type MatchCardCells = CardCell[];
 
 /**
- * `S`: what this card sends for a hole, a score, or who won it on a match kept by tapping (12 Dec 2026, C2: that card sent
- * every hole it had, and wiped what the other side's phone had tapped since). `R`: what the club may hold there.
+ * `C`: what one hole of this card holds. A score or a pick-up; or who won it, on a match kept by tapping (12 Dec 2026, C2:
+ * that card sent every hole it had, and wiped what the other side's phone had tapped since).
  */
-export type MatchCardSave<S extends AnyHole = number | null, R extends AnyHole = CardCell> = (
+export type MatchCardSave<C extends AnyHole = CardCell> = (
   matchId: string,
-  strokes: (S | null)[],
-  read: (R | null)[],
-) => Promise<{ ok: boolean; error?: string; card?: (number | null)[] | (S | null)[]; /** The same with where a ball was picked up; a side's card is read from here. */ cells?: (S | null)[]; theirs?: (R | null)[] }>;
+  strokes: (C | null)[],
+  read: (C | null)[],
+) => Promise<{ ok: boolean; error?: string; card?: (number | null)[] | (C | null)[]; /** The same with where a ball was picked up; a side's card is read from here. */ cells?: (C | null)[]; theirs?: (C | null)[] }>;
 
-export type MatchCardSent<S extends AnyHole = number | null, R extends AnyHole = CardCell> =
+export type MatchCardSent<C extends AnyHole = CardCell> =
   | {
       ok: true;
-      base: (R | null)[];
-      serverHolds: (S | null)[] | null;
+      base: (C | null)[];
+      serverHolds: (C | null)[] | null;
       /** The stored card differs from the sent one only on holes this phone did not change: the save LANDED. */
       theirsWins: boolean;
-      adopt: (current: readonly (S | null)[]) => (S | null)[];
+      adopt: (current: readonly (C | null)[]) => (C | null)[];
     }
-  | { ok: false; error: string; /** The card as it stands, where it changed since it was read (`matchCardQuestion`). */ theirs?: (R | null)[] };
+  | { ok: false; error: string; /** The card as it stands, where it changed since it was read (`matchCardQuestion`). */ theirs?: (C | null)[] };
 
 /**
  * A QUEUED CARD TRAVELS WITH THE READ IT WAS BUILT ON (7 Dec 2026, QA ruling).
@@ -46,7 +46,7 @@ export type MatchCardSent<S extends AnyHole = number | null, R extends AnyHole =
  * moment. They are sent as a pair, never the strokes with a newer read, because a hole the person did not touch
  * reads as "unchanged" only against the read they started from.
  */
-export type QueuedMatchCard<S extends AnyHole = number | null, R extends AnyHole = CardCell> = { strokes: (S | null)[]; read: (R | null)[] };
+export type QueuedMatchCard<C extends AnyHole = CardCell> = { strokes: (C | null)[]; read: (C | null)[] };
 
 /**
  * TWO SCORES FOR ONE HOLE OF A MATCH CARD (12 Dec 2026): what each answer puts on the screen, and what it has then read.
@@ -93,7 +93,7 @@ export function differsOnlyWhereUntouched(
 }
 
 /** The card as the server held it, fitted to the round. */
-export function fitCard<C extends AnyHole = number | null>(card: readonly C[] | undefined, holes: number): (C | null)[] {
+export function fitCard<C extends AnyHole = CardCell>(card: readonly C[] | undefined, holes: number): (C | null)[] {
   return Array.from({ length: holes }, (_, i) => card?.[i] ?? null);
 }
 
@@ -101,7 +101,7 @@ export function fitCard<C extends AnyHole = number | null>(card: readonly C[] | 
  * Per hole, the value this phone's own LANDED saves last wrote there; `undefined` where it has written nothing.
  * A cleared hole is a write too, so it holds `null`.
  */
-export type OwnWrites<S extends AnyHole = number | null> = (S | null | undefined)[];
+export type OwnWrites<C extends AnyHole = CardCell> = (C | null | undefined)[];
 
 /**
  * A PHONE'S OWN CORRECTION, PRESSED WHILE ITS LAST SAVE WAS STILL OUT, IS NOT A CONFLICT WITH ITSELF (8 Dec 2026).
@@ -118,13 +118,13 @@ export type OwnWrites<S extends AnyHole = number | null> = (S | null | undefined
  * never lifted (its value is not in `own`), so a hole the person did not touch still reads as "unchanged" only
  * against the read they started from, and a hole another phone changed after this one's save is still refused.
  */
-export function readAfterOwnSaves<S extends R, R extends AnyHole = CardCell>(input: {
+export function readAfterOwnSaves<C extends AnyHole>(input: {
   /** The read the queued card was built on. */
-  read: readonly (R | null)[];
+  read: readonly (C | null)[];
   /** The card the server last answered with (as drawn, before any save). */
-  heard: readonly (R | null)[];
-  own: OwnWrites<S>;
-}): (R | null)[] {
+  heard: readonly (C | null)[];
+  own: OwnWrites<C>;
+}): (C | null)[] {
   const { read, heard, own } = input;
   return read.map((r, i) => {
     const mine = own[i];
@@ -134,12 +134,12 @@ export function readAfterOwnSaves<S extends R, R extends AnyHole = CardCell>(inp
 }
 
 /** After a save landed: the holes it changed against its read, and the row now holds as sent, are this phone's own. */
-export function ownWritesAfter<S extends R, R extends AnyHole = CardCell>(input: {
-  own: OwnWrites<S>;
-  sent: readonly (S | null)[];
-  read: readonly (R | null)[];
-  stored: readonly (S | null)[];
-}): OwnWrites<S> {
+export function ownWritesAfter<C extends AnyHole>(input: {
+  own: OwnWrites<C>;
+  sent: readonly (C | null)[];
+  read: readonly (C | null)[];
+  stored: readonly (C | null)[];
+}): OwnWrites<C> {
   const { own, sent, read, stored } = input;
   return stored.map((v, i) => {
     const s = sent[i] ?? null;
@@ -152,42 +152,42 @@ export function ownWritesAfter<S extends R, R extends AnyHole = CardCell>(input:
  * this phone's own writes, so each queued card is sent with its read lifted past this phone's own landed saves
  * (`readAfterOwnSaves`). Pure apart from that memory, so the whole send can be driven in a unit test.
  */
-export function matchCardSender<S extends R = number | null, R extends AnyHole = CardCell>(drawn: readonly (S | null)[], holes: number) {
-  let heard: (R | null)[] = fitCard<S | null>(drawn, holes);
-  let own: OwnWrites<S> = new Array<S | null | undefined>(holes).fill(undefined);
-  return async function send(input: { save: MatchCardSave<S, R>; matchId: string; value: QueuedMatchCard<S, R> }): Promise<MatchCardSent<S, R>> {
-    const sent = fitCard<S | null>(input.value.strokes, holes);
-    const read = readAfterOwnSaves<S, R>({ read: fitCard<R | null>(input.value.read, holes), heard, own });
+export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C | null)[], holes: number) {
+  let heard: (C | null)[] = fitCard<C | null>(drawn, holes);
+  let own: OwnWrites<C> = new Array<C | null | undefined>(holes).fill(undefined);
+  return async function send(input: { save: MatchCardSave<C>; matchId: string; value: QueuedMatchCard<C> }): Promise<MatchCardSent<C>> {
+    const sent = fitCard<C | null>(input.value.strokes, holes);
+    const read = readAfterOwnSaves<C>({ read: fitCard<C | null>(input.value.read, holes), heard, own });
     const res = await sendAgainstBase({ save: input.save, matchId: input.matchId, sent, base: read, holes });
     if (res.ok && res.serverHolds) {
-      own = ownWritesAfter<S, R>({ own, sent, read, stored: res.serverHolds });
+      own = ownWritesAfter<C>({ own, sent, read, stored: res.serverHolds });
       heard = res.serverHolds;
     }
     // Changed by somebody else since: what this phone wrote there is no longer what the card holds, so no read is lifted to it.
-    if (!res.ok && res.theirs) heard = fitCard<R | null>(res.theirs, holes);
+    if (!res.ok && res.theirs) heard = fitCard<C | null>(res.theirs, holes);
     return res;
   };
 }
 
 /** One save of `sent` against `base`: what the next base is, and how the screen takes in the stored card. */
-export async function sendAgainstBase<S extends R = number | null, R extends AnyHole = CardCell>(input: {
-  save: MatchCardSave<S, R>;
+export async function sendAgainstBase<C extends AnyHole = CardCell>(input: {
+  save: MatchCardSave<C>;
   matchId: string;
-  sent: (S | null)[];
-  base: (R | null)[];
+  sent: (C | null)[];
+  base: (C | null)[];
   holes: number;
-}): Promise<MatchCardSent<S, R>> {
+}): Promise<MatchCardSent<C>> {
   const { save, matchId, sent, base, holes } = input;
   const res = await save(matchId, sent, base);
-  if (!res.ok) return { ok: false, error: res.error ?? "Couldn't save that card.", ...(res.theirs ? { theirs: fitCard<R | null>(res.theirs, holes) } : {}) };
-  const answered = (res.cells ?? res.card) as (S | null)[] | undefined;
-  if (!answered) return { ok: true, base, serverHolds: null, theirsWins: false, adopt: (current) => fitCard<S | null>(current, holes) };
-  const stored = fitCard<S | null>(answered, holes);
+  if (!res.ok) return { ok: false, error: res.error ?? "Couldn't save that card.", ...(res.theirs ? { theirs: fitCard<C | null>(res.theirs, holes) } : {}) };
+  const answered = (res.cells ?? res.card) as (C | null)[] | undefined;
+  if (!answered) return { ok: true, base, serverHolds: null, theirsWins: false, adopt: (current) => fitCard<C | null>(current, holes) };
+  const stored = fitCard<C | null>(answered, holes);
   return {
     ok: true,
     base: stored,
     serverHolds: stored,
     theirsWins: differsOnlyWhereUntouched(sent, base, stored),
-    adopt: (current) => adoptStored<S | null>(fitCard<S | null>(current, holes), sent, stored),
+    adopt: (current) => adoptStored<C | null>(fitCard<C | null>(current, holes), sent, stored),
   };
 }

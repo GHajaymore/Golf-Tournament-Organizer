@@ -18,7 +18,7 @@ import type { KeptMatch } from "@/lib/services/match-card";
 /** A save's answer: its refusal in words, and the holes the row holds now (A-relative), after the save or beside a refusal. */
 type Saved = { ok: boolean; error?: string; holes?: HoleResult[] };
 /** The holes as they were tapped, and what this phone had heard the club hold when they were. */
-type QueuedTaps = QueuedMatchCard<HoleResult, HoleResult>;
+type QueuedTaps = QueuedMatchCard<HoleResult>;
 
 export interface MatchKeeperProps {
   match: KeptMatch;
@@ -95,7 +95,7 @@ export function MatchKeeper(props: MatchKeeperProps) {
   /** The match as the club holds it, where another phone gave a hole tapped here a different result: the person is asked. */
   const [theirs, setTheirs] = useState<HoleResult[] | null>(null);
   // One sender for the life of the card: it remembers what the club last answered and which holes are its own.
-  const [sender] = useState(() => matchCardSender<HoleResult, HoleResult>(drawn, holeCount));
+  const [sender] = useState(() => matchCardSender<HoleResult>(drawn, holeCount));
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
   // Two ways a finished match arrives: tapped hole by hole as it was played,

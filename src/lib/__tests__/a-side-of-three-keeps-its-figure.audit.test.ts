@@ -18,8 +18,8 @@ import { PrismaClient } from "@prisma/client";
  *      5.2      3.900 ->  4    4.420 ->  4
  *     14.6     10.950 -> 11   12.410 -> 12
  *
- * Then a player steps in for one of the three through the tee sheet's Replace: he takes the side's 75%, and the press
- * says the side keeps it, as a join on Teams & pairs does. Then the committee sets one figure, and Recent changes says
+ * Then a player steps in for one of the three. The tee sheet's Replace refuses: the side has a score in, so its group has
+ * started. On Teams & pairs he takes the side's 75%, and the press says the side keeps it. Then the committee sets one figure, and Recent changes says
  * what each side played before it, not the format's one 85%.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-side-of-three-keeps-its-figure.audit.test.ts
@@ -31,7 +31,7 @@ vi.mock("@/lib/auth", async (original) => ({ ...(await original<typeof import("@
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 
-const { removeTeamMember, setStageAllowance } = await import("@/app/actions/teams");
+const { addTeamMember, removeTeamMember, setStageAllowance } = await import("@/app/actions/teams");
 const { replaceInTeeSheet } = await import("@/app/actions/tee-sheet");
 const { bestBallSheetFacts, freezeRoundHandicaps, roundHandicapsFor } = await import("@/lib/services/round-handicap");
 const { sideReworkLinesFor } = await import("@/lib/services/side-rework-lines");
@@ -176,15 +176,16 @@ describe("a four loses a partner after its own first score", () => {
   });
 });
 
-describe("a substitute steps into the three through the tee sheet", () => {
-  it("he takes the side's 75% (14.6 plays 11, not 12), and the press says the side keeps it", async () => {
-    await prisma.event.update({ where: { id: eventId }, data: { status: "live" } });
+describe("a substitute steps into the three", () => {
+  const status = (to: "live" | "draft") => prisma.event.update({ where: { id: eventId }, data: { status: to } });
+
+  it("never through the tee sheet: the side has a score in, so its group has started, and nobody's figure moves", async () => {
+    await status("live");
     const { savedAt } = JSON.parse((await theRound()).teeSheet) as { savedAt: string };
     const done = await replaceInTeeSheet(stageId, savedAt, p.k3, { kind: "member", playerId: p.sub }, "no-show");
-    expect(done.ok, JSON.stringify(done)).toBe(true);
-    expect(await priced(["k1", "k2", "sub"])).toEqual(at(["k1", "k2", "sub"], 75));
-    expect(byHand("sub", 75)).toBe(11);
-    expect(done.said).toContain(`${TAG} Team 7 keeps 75% in this round. A side of 3 counting 1 ball plays 85%.`);
+    expect(done.ok).toBe(false);
+    expect(done.error).toContain("A card is in for this group, so it has started.");
+    expect(await priced(["k1", "k2", "k3"])).toEqual(at(["k1", "k2", "k3"], 75));
   });
 
   it("CONTROL: into the side that plays its own figure, the press says nothing of a figure", async () => {
@@ -193,6 +194,18 @@ describe("a substitute steps into the three through the tee sheet", () => {
     expect(done.ok, JSON.stringify(done)).toBe(true);
     expect(await priced(["t1", "t2", "next"])).toEqual(at(["t1", "t2", "next"], 85));
     expect(done.said).not.toContain("%");
+  });
+
+  it("on Teams & pairs, with the sides open, he takes the side's 75% (14.6 plays 11, not 12), and the press says the side keeps it", async () => {
+    await status("draft");
+    const gone = await removeTeamMember(side.kept, p.k3);
+    expect(gone.ok, JSON.stringify(gone)).toBe(true);
+    const done = await addTeamMember(side.kept, p.sub);
+    expect(done.ok, JSON.stringify(done)).toBe(true);
+    expect(await priced(["k1", "k2", "sub"])).toEqual(at(["k1", "k2", "sub"], 75));
+    expect(byHand("sub", 75)).toBe(11);
+    expect(done.keptFigure).toContain(`${TAG} Team 7 keeps 75% in this round. A side of 3 counting 1 ball plays 85%.`);
+    await status("live");
   });
 });
 

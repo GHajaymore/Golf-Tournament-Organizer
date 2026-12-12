@@ -133,9 +133,9 @@ export function twoAnswers<C extends AnyHole>(input: {
   return { mine: adopted, theirs: adopted.map((mine, i) => (both[i] ? (stored[i] ?? null) : mine)) };
 }
 
-export type TakenIn = {
+export type TakenIn<C extends KeptHole = KeptHole> = {
   /** The card the screen holds now. Where it differs from the club's, it is this phone's and still to be sent. */
-  card: KeptHole[];
+  card: (C | null)[];
   /** Holes whose score on the screen is now another one: each is said. */
   changed: { index: number; now: KeptHole; had: KeptHole; both: boolean }[];
   /** Of those, the holes BOTH changed. The club's figure is on `card`; the person may still ask for theirs. */
@@ -154,13 +154,13 @@ export type TakenIn = {
  * Moving the read alone is the fault this was written for: the old figure still on the screen then looks like a change,
  * and the next save puts it back over the committee's.
  */
-export function takeInStored(input: {
-  shown: readonly KeptHole[];
-  base: readonly KeptHole[];
-  stored: readonly KeptHole[];
-}): TakenIn {
+type Takes<C extends KeptHole> = { shown: readonly (C | null)[]; base: readonly (C | null)[]; stored: readonly (C | null)[] };
+/** A card that holds figures and nothing else (the console's side cards) gets figures back. */
+export function takeInStored(input: Takes<number>): TakenIn<number>;
+export function takeInStored(input: Takes<KeptHole>): TakenIn;
+export function takeInStored(input: Takes<KeptHole>): TakenIn {
   const { shown, base, stored } = input;
-  const adopted = adoptStored(shown, base, stored);
+  const adopted = adoptStored<KeptHole>(shown, base, stored);
   const both = adopted.flatMap((mine, i) => {
     const club = stored[i] ?? null;
     return !sameAnswer(mine, club) && !sameAnswer(club, base[i]) ? [i] : [];
