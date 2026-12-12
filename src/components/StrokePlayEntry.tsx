@@ -778,7 +778,6 @@ export function StrokePlayEntry({
             firstHole={firstHole}
             meId={meId && cardPlayers.some((p) => p.id === meId) ? meId : undefined}
             voice={casual}
-            dense={casual}
             onSet={(pid, i, v) =>
               setCards((prev) => {
                 const next = [...(prev[pid] ?? new Array(holes).fill(null))];

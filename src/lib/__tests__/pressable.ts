@@ -1,0 +1,125 @@
+import { act, createElement, type ReactElement } from "react";
+
+/**
+ * A COMPONENT THAT CAN BE PRESSED, WITHOUT A BROWSER (C2b, 11 Dec 2026).
+ *
+ * The score pad's faults are about TIME: a second tap 120 ms after the first, a timer that moves the card between
+ * them, a partner's card arriving under the thumb. A picture drawn once (`renderToStaticMarkup`) cannot show one, and no
+ * DOM library is installed. So this is the least document React's own renderer will draw into: real React, the real
+ * component, its real effects and timers, and a press that runs the handler React holds for that element.
+ *
+ * It lays nothing out. What is as tall as what is `e2e/group-score-pad.spec.ts`.
+ */
+type Props = Record<string, unknown> & { onClick?: (e: unknown) => void };
+
+class FakeNode {
+  nodeType = 1;
+  nodeName = "";
+  namespaceURI = "http://www.w3.org/1999/xhtml";
+  nodeValue = "";
+  parentNode: FakeNode | null = null;
+  childNodes: FakeNode[] = [];
+  attributes: Record<string, string> = {};
+  style: Record<string, unknown> = { setProperty: (k: string, v: string) => void (this.style[k] = v) };
+  value = "";
+  selected = 0;
+  constructor(public ownerDocument: FakeDocument) {}
+  get tagName() { return this.nodeName; }
+  get firstChild(): FakeNode | null { return this.childNodes[0] ?? null; }
+  get lastChild(): FakeNode | null { return this.childNodes.at(-1) ?? null; }
+  get children() { return this.childNodes.filter((c) => c.nodeType === 1); }
+  get textContent(): string { return this.nodeType === 3 ? this.nodeValue : this.childNodes.map((c) => c.textContent).join(""); }
+  set textContent(v: string) { this.childNodes = v === "" ? [] : [this.ownerDocument.createTextNode(v)]; }
+  appendChild(c: FakeNode) { return this.insertBefore(c, null); }
+  insertBefore(c: FakeNode, before: FakeNode | null) {
+    c.parentNode?.removeChild(c);
+    this.childNodes.splice(before ? this.childNodes.indexOf(before) : this.childNodes.length, 0, c);
+    c.parentNode = this;
+    return c;
+  }
+  removeChild(c: FakeNode) {
+    this.childNodes = this.childNodes.filter((x) => x !== c);
+    c.parentNode = null;
+    return c;
+  }
+  setAttribute(k: string, v: unknown) { this.attributes[k] = String(v); }
+  removeAttribute(k: string) { delete this.attributes[k]; }
+  getAttribute(k: string) { return this.attributes[k] ?? null; }
+  addEventListener() {}
+  removeEventListener() {}
+  select() { this.selected += 1; }
+  /** The props React holds for this element now: its live handlers. */
+  get props(): Props {
+    const key = Object.keys(this).find((k) => k.startsWith("__reactProps$"));
+    return key ? (this as unknown as Record<string, Props>)[key] : {};
+  }
+  all(): FakeNode[] { return this.childNodes.flatMap((c) => [c, ...c.all()]); }
+}
+
+class FakeDocument {
+  nodeType = 9;
+  activeElement: FakeNode | null = null;
+  defaultView = globalThis;
+  documentElement = {};
+  addEventListener() {}
+  removeEventListener() {}
+  createElement(name: string) { return Object.assign(new FakeNode(this), { nodeName: name.toUpperCase() }); }
+  createElementNS(ns: string, name: string) { return Object.assign(this.createElement(name), { namespaceURI: ns, nodeName: name }); }
+  createTextNode(v: string) { return Object.assign(new FakeNode(this), { nodeType: 3, nodeName: "#text", nodeValue: v }); }
+}
+
+export type Pressable = FakeNode;
+
+/** Draws `element` and hands back the ways to look at it and press it. Call `close()` when done. */
+export async function pressable(element: ReactElement) {
+  const doc = new FakeDocument();
+  const kept = new Map<string, string>();
+  const was: Record<string, unknown> = {};
+  const set = (k: string, v: unknown) => {
+    was[k] = (globalThis as Record<string, unknown>)[k];
+    Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
+  };
+  set("document", doc);
+  set("HTMLIFrameElement", class {});
+  set("IS_REACT_ACT_ENVIRONMENT", true);
+  set("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+  set("addEventListener", () => {});
+  set("removeEventListener", () => {});
+  set("window", globalThis);
+  const { createRoot } = await import("react-dom/client");
+  const box = doc.createElement("div");
+  const root = createRoot(box as unknown as HTMLElement);
+  const show = (e: ReactElement) => act(() => root.render(e));
+  show(element);
+  const find = (what: string, is: (n: FakeNode) => boolean): FakeNode => {
+    const hits = box.all().filter((n) => n.nodeType === 1 && is(n));
+    if (hits.length !== 1) throw new Error(`${hits.length} of "${what}" on the screen`);
+    return hits[0];
+  };
+  return {
+    box,
+    show,
+    kept,
+    find,
+    text: () => box.textContent,
+    /** A control by the name a person or a screen reader has for it. */
+    button: (name: string | RegExp) =>
+      find(String(name), (n) => {
+        const said = n.getAttribute("aria-label") ?? n.textContent;
+        return n.nodeName === "BUTTON" && (typeof name === "string" ? said === name : name.test(said));
+      }),
+    /** A real button that is `disabled` takes no click, so neither does this. */
+    press: (n: FakeNode) => {
+      if (n.props.disabled) throw new Error(`pressed a disabled control: ${n.getAttribute("aria-label") ?? n.textContent}`);
+      act(() => n.props.onClick?.({ currentTarget: n }));
+    },
+    /** Any other handler, by its React name. */
+    fire: (n: FakeNode, handler: string, e: Record<string, unknown> = {}) => act(() => (n.props[handler] as (e: unknown) => void)({ currentTarget: n, ...e })),
+    close: () => {
+      act(() => root.unmount());
+      for (const [k, v] of Object.entries(was)) Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
+    },
+  };
+}
+
+export { act, createElement };

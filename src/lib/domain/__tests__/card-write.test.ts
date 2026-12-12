@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { writeWhatChanged, cardConflictWords, adoptStored } from "../card-write";
+import { writeWhatChanged, cardConflictWords, adoptStored, takeInStored, takenInWords } from "../card-write";
 
 const N = null;
 
@@ -41,5 +41,43 @@ describe("adoptStored: what the screen holds after the server answered", () => {
     // sent [4,4,N]; the server holds [4,5,6]; the person has since typed hole 3 = 3
     expect(adoptStored([4, 4, 3], [4, 4, N], [4, 5, 6])).toEqual([4, 5, 3]);
     expect(adoptStored([4, 4, N], [4, 4, N], [4, 5, 6])).toEqual([4, 5, 6]);
+  });
+});
+
+describe("takeInStored: how a phone takes in what the club holds", () => {
+  it("every way one hole can stand: the club's change is never lost, the phone's alone is kept, and nothing moves unsaid", () => {
+    const figures = [N, 4, 5, 6];
+    let tried = 0;
+    for (const base of figures) for (const mine of figures) for (const club of figures) {
+      tried += 1;
+      const at = JSON.stringify({ base, mine, club });
+      const { card, changed, both } = takeInStored({ shown: [mine], base: [base], stored: [club] });
+      const clubChanged = club !== base;
+      const phoneChanged = mine !== base;
+      // What somebody at the club has changed is what the card says, whatever this phone did.
+      if (clubChanged) expect(card, at).toEqual([club]);
+      // What only this phone changed is kept, to be sent.
+      else expect(card, at).toEqual([mine]);
+      expect(both, at).toEqual(clubChanged && phoneChanged && mine !== club ? [0] : []);
+      expect(changed, at).toEqual(card[0] === mine ? [] : [{ index: 0, now: card[0], had: mine, both: both.length > 0 }]);
+      // The point of it: the card sent next, with the club's as what was read, is never refused and never undoes the club's.
+      const next = writeWhatChanged({ read: [club], sent: card, stored: [club] });
+      expect(next.ok && (clubChanged ? next.card[0] === club : next.card[0] === mine), at).toBe(true);
+    }
+    expect(tried).toBe(64);
+  });
+
+  it("each hole by itself, in cards of different lengths", () => {
+    expect(takeInStored({ shown: [4, 4, 5, 7], base: [4, 4], stored: [4, 6, N, 5] })).toEqual({
+      card: [4, 6, 5, 5],
+      changed: [{ index: 1, now: 6, had: 4, both: false }, { index: 3, now: 5, had: 7, both: true }],
+      both: [3],
+    });
+  });
+
+  it("says each hole by its own number, its figure now, and the one this phone had where both changed it", () => {
+    const { changed } = takeInStored({ shown: [4, 5, 4], base: [4, N, 4], stored: [6, 7, N] });
+    expect(takenInWords("Ben’s", changed, 10)).toBe("Ben’s card was changed at the club or on another phone. Hole 10 is now 6; hole 11 is now 7, you had 5; hole 12 is now blank. Check it.");
+    expect(takenInWords("Ben’s", [])).toBe("");
   });
 });

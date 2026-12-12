@@ -1,0 +1,210 @@
+"use client";
+import { useEffect, useRef } from "react";
+import { usePendingCard, type PendingCard } from "./usePendingCard";
+import { takeInStored, type TakenIn } from "@/lib/domain/card-write";
+import { differsOnlyWhereUntouched } from "@/lib/domain/match-card-base";
+import { cardRevision, MAX_STARTING_CARDS, unansweredKey, type SendOutcome } from "@/lib/domain/pending-card";
+
+type Card = (number | null)[];
+
+/** What the club says to a save: the card as its row holds it now, whether it took this one or not. Throw any other refusal. */
+export type ClubAnswer = { ok: true; revision: string; stored: Card } | { ok: false; conflict: { revision: string; strokes: Card } };
+
+/** Two figures for one hole, for a person to choose between. `theirs` differs from `mine` on those holes and no others. */
+export type CardQuestion = { mine: Card; theirs: Card };
+
+/** What a save made beside the queue came to: `changed` took holes in that the person has not seen. */
+export type SavedNow = "saved" | "changed" | "asking" | "not-saved";
+
+/** The card taken in, with this phone's own figure on the holes both changed: what is sent if the person keeps theirs. */
+const withMine = (taken: TakenIn, shown: Card): Card => taken.card.map((v, i) => (taken.both.includes(i) ? (shown[i] ?? null) : v));
+
+/**
+ * A STROKE CARD KEPT ON A PHONE, IN STEP WITH THE CLUB'S (11 Dec 2026): `usePendingCard`, and what is done with each
+ * answer. For a partner's card (`GroupScoring`) and a player's own by round code (`PlayCardStep`), so that the first
+ * send, the retry, "Try saving again", Certify and a copy found on the phone all take the club's card in one way.
+ *
+ * WHAT THE PHONE HAS READ MOVES ON ONLY TOGETHER WITH WHAT IT SHOWS. `club` is the first, `shown()` the second, and
+ * they change here and nowhere else, in one breath (`takeInStored`). When they came apart the committee's correction
+ * was written over: by the scorer's next hole for a partner, which sent no read at all, and by the player's own retry,
+ * whose read had moved on while the old figure stayed on the screen.
+ *
+ * A NEWER CARD IN THE QUEUE IS REPLACED, never left to go: it was built on the card from before the answer.
+ */
+export function useClubCard({
+  stageId,
+  playerId,
+  drawn,
+  revision = "",
+  enabled = true,
+  holding,
+  write,
+  shown,
+  take,
+  ask,
+}: {
+  stageId: string;
+  playerId: string;
+  /** The card as the club held it when this screen was drawn, and its revision where the save compares one. */
+  drawn: Card;
+  revision?: string;
+  enabled?: boolean;
+  holding: boolean;
+  /** One save: the card, the card this phone read, and that one's revision. */
+  write: (card: Card, read: Card, revision: string) => Promise<ClubAnswer>;
+  /** The card on the screen NOW, a press of this instant included: a ref, never the last render's. */
+  shown: () => Card;
+  /** Put this card on the screen, now (what `shown` answers included), and say each hole in `changed`. */
+  take: (taken: TakenIn) => void;
+  /**
+   * Both changed one hole: put it to the person (null: no longer). Nothing of theirs is lost or sent until they choose,
+   * and the club keeps its figure. Left out for somebody else's card: the club's figure is taken, and said.
+   */
+  ask?: (question: CardQuestion | null) => void;
+}) {
+  const club = useRef({ card: drawn, revision });
+  const open = useRef<{ base: Card; now: { card: Card; revision: string } } | null>(null);
+
+  /**
+   * THIS PHONE'S OWN CARDS, WHEN THE CLUB'S DISAGREES WITH THE ONE IT READ.
+   *
+   * On weak signal a save lands and its answer does not. The next one then names
+   * a card the club no longer holds, and is answered with this phone's OWN
+   * earlier card, which read as somebody else's change and dropped the holes since.
+   * So the cards sent and not answered are remembered, on the phone too: the
+   * screen may be left and opened again before the next save.
+   */
+  const unanswered = useRef<string[]>([]);
+  /** Sends are numbered: one given up on may be answered after a newer one, and is then old news. */
+  const sends = useRef({ out: 0, answered: 0 });
+  const memory = unansweredKey(stageId, playerId);
+  const remember = (cards: string[]) => {
+    unanswered.current = cards;
+    try {
+      if (cards.length) window.localStorage.setItem(memory, JSON.stringify(cards));
+      else window.localStorage.removeItem(memory);
+    } catch {
+      /* a blocked store: remembered until this screen is left */
+    }
+  };
+  useEffect(() => {
+    try {
+      const before: unknown = JSON.parse(window.localStorage.getItem(memory) ?? "[]");
+      if (Array.isArray(before)) unanswered.current = [...before.map(String), ...unanswered.current];
+    } catch {
+      /* nothing readable to remember */
+    }
+  }, [memory]);
+
+  // Set below, on every render: sending takes the answer in, and taking it in settles the queue that sends.
+  const send = useRef<(card: Card) => Promise<SendOutcome<Card>>>(async () => "sent");
+  const queue: PendingCard<Card> = usePendingCard<Card>({
+    stageId,
+    playerId,
+    enabled,
+    holding,
+    drawnFrom: drawn,
+    cells: (v) => v,
+    send: (card) => send.current(card),
+  });
+
+  /** The club's card is on the screen and is what the phone has read; whatever is still this phone's alone goes next. */
+  const settleOn = (taken: TakenIn, now: { card: Card; revision: string }) => {
+    open.current = null;
+    ask?.(null);
+    club.current = now;
+    take(taken);
+    if (cardRevision(taken.card) === cardRevision(now.card)) queue.settle(now.card);
+    else queue.push(taken.card);
+  };
+
+  /** The person has chosen, having seen both figures: what else the club changed still comes in, and is still said. */
+  const chose = (whose: "mine" | "theirs") => {
+    if (!open.current) return;
+    const { base, now } = open.current;
+    const taken = takeInStored({ shown: shown(), base, stored: now.card });
+    settleOn({ card: whose === "mine" ? withMine(taken, shown()) : taken.card, changed: taken.changed.filter((c) => !c.both), both: [] }, now);
+  };
+
+  /** One save and what its answer did here. Refusals that carry no card are thrown on. */
+  const exchange = async (sent: Card, oldNews: () => Promise<never>): Promise<{ outcome: SendOutcome<Card>; saved: SavedNow }> => {
+    const fitted = (card: Card) => Array.from({ length: sent.length }, (_, i) => card[i] ?? null);
+    sends.current.out += 1;
+    const mine = sends.current.out;
+    remember([...unanswered.current, cardRevision(sent)].slice(-MAX_STARTING_CARDS));
+    let read = club.current.card;
+    const asked = async () => {
+      read = club.current.card;
+      const answer = await write(sent, read, club.current.revision);
+      // Answered after a newer send was: what it says of the club is out of date, and there is nothing to do with it.
+      return mine < sends.current.answered ? oldNews() : answer;
+    };
+    let res = await asked();
+    if (!res.ok) {
+      const holds = fitted(res.conflict.strokes);
+      // The club holds a card THIS phone sent. Nobody else has written since, so this one goes on from it.
+      if (unanswered.current.includes(cardRevision(holds))) {
+        club.current = { card: holds, revision: res.conflict.revision };
+        res = await asked();
+      }
+    }
+    // Answered for this send and every one before it. Any sent since may still land.
+    sends.current.answered = mine;
+    const since = sends.current.out - mine;
+    remember(since > 0 ? unanswered.current.slice(-since) : []);
+
+    // READ BACK: the card as the row holds it, at the length this phone holds cards.
+    const now = res.ok
+      ? { card: fitted(res.stored), revision: res.revision }
+      : { card: fitted(res.conflict.strokes), revision: res.conflict.revision };
+    // Taken, and a hole this phone sent is not in the row: not landed, whatever the answer called itself. The queue says so.
+    if (res.ok && !differsOnlyWhereUntouched(sent, read, now.card)) return { outcome: { serverHolds: now.card }, saved: "not-saved" };
+
+    // What the screen is built on: the card it last took in, with the holes this save wrote.
+    const took = res.ok;
+    const base = club.current.card.map((held, i) => (took && (sent[i] ?? null) !== (read[i] ?? null) ? (sent[i] ?? null) : held));
+    const taken = takeInStored({ shown: shown(), base, stored: now.card });
+    if (ask && taken.both.length > 0) {
+      open.current = { base, now };
+      ask({ mine: withMine(taken, shown()), theirs: taken.card });
+      queue.heard(now.card);
+      return { outcome: "held", saved: "asking" };
+    }
+    if (took && taken.changed.length === 0 && cardRevision(now.card) === cardRevision(sent)) {
+      club.current = now;
+      open.current = null;
+      ask?.(null);
+      return { outcome: { serverHolds: now.card }, saved: "saved" };
+    }
+    settleOn(taken, now);
+    return { outcome: { serverHolds: now.card, theirsWins: true }, saved: taken.changed.length > 0 ? "changed" : took ? "saved" : "not-saved" };
+  };
+
+  send.current = async (card) => (await exchange(card, () => new Promise<never>(() => {}))).outcome;
+
+  return {
+    ...queue,
+    /**
+     * A card found on this phone does not say what it had read, so nothing is taken as read: a hole the club holds
+     * another figure for is put to the person, and is never written over from a copy that may be hours old.
+     */
+    takeUp: (found: Card) => {
+      club.current = { ...club.current, card: found.map(() => null) };
+      queue.push(found);
+    },
+    /** Saves beside the queue, once nothing of it is on its way (signing). The answer is taken in as every other is. */
+    saveNow: async (): Promise<SavedNow> => {
+      await queue.landed();
+      const sent = [...shown()];
+      const { outcome, saved } = await exchange(sent, () => Promise.reject(new Error("A newer score went in first. Press again.")));
+      // The same card may still be in the queue, from a send that failed: it is in now, unless a hole was pressed since.
+      if (typeof outcome === "object" && !outcome.theirsWins && saved === "saved" && cardRevision(shown()) === cardRevision(sent)) {
+        queue.settle(outcome.serverHolds);
+      }
+      return saved;
+    },
+    /** The answers to `ask`. */
+    useTheirs: () => chose("theirs"),
+    keepMine: () => chose("mine"),
+  };
+}
