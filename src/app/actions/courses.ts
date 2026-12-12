@@ -14,7 +14,8 @@ import { settingsOf } from "@/lib/services/tournament";
 import { playerTeeCounts } from "@/lib/tournament-settings";
 import { entryRefusalFor } from "@/lib/domain/round-scoring";
 import { playsInMatch } from "@/lib/services/match-access";
-import { parseHoleArray } from "@/lib/courses";
+import { hasUsableIndex, parseHoleArray } from "@/lib/courses";
+import { needsStrokeIndex } from "@/lib/domain/card-trust";
 import { parseCard, cardRefusal } from "@/lib/domain/scorecard-parse";
 import { clubCardToStore } from "@/lib/domain/club-course-card";
 import type { Near } from "@/lib/domain/course-ranking";
@@ -69,6 +70,8 @@ export interface CourseResult {
   /** Some of those results are on a round or match, which cannot keep the old card. */
   cannotKeep?: boolean;
   courseId?: string;
+  /** Taking the directory's card, which has no stroke index: the club's own was kept, and is not marked checked. */
+  keptOwnIndex?: boolean;
 }
 
 const NINES = ["full", "front", "back"] as const;
@@ -214,7 +217,7 @@ function cardToStoreOrRefuse(c: { pars: number[]; yards?: number[]; strokeIndex:
  */
 function strokeIndexProblem(values: number[], holes = 18): string | null {
   const filled = values.filter((v) => Number.isFinite(v) && v > 0);
-  if (filled.length === 0) return null; // untouched — we'll default it
+  if (filled.length === 0) return null; // none given: stored as none (`clubCardToStore`), never as hole order
 
   if (filled.length < holes) return `Fill in all ${holes} stroke indexes, or leave them all blank.`;
   const sorted = [...values].slice(0, holes).map((v) => Math.round(v)).sort((a, b) => a - b);
@@ -414,6 +417,16 @@ export async function saveClubCourse(input: ClubCourseInput): Promise<CourseResu
   if (input.id) {
     const existing = await prisma.course.findFirst({ where: { id: input.id, organizationId } });
     if (!existing) return { ok: false, error: "Course not found." };
+
+    /**
+     * STILL NO INDEX, SO THE STORED "NO INDEX" STAYS AS IT IS. The directory writes it as eighteen zeros,
+     * which the card readers take as a gross card; `""` would take the whole card away from the gross rounds
+     * on this course for an edit to its town (S2b).
+     */
+    const storedIndex = parseHoleArray(existing.strokeIndex);
+    if (stored.hasCard && !stored.hasIndex && storedIndex?.length === holes && needsStrokeIndex(storedIndex)) {
+      data.strokeIndex = existing.strokeIndex;
+    }
 
     /**
      * A CARD IS HISTORY THE MOMENT SOMETHING HAS BEEN SCORED ON IT.
@@ -1557,9 +1570,13 @@ export async function applySourceCard(
    * question, same helper — and asked only when the SCORING half differs,
    * since a yardage correction cannot move a result.
    */
-  const scoringChanged =
-    course.pars !== JSON.stringify(fresh.card.pars) ||
-    course.strokeIndex !== JSON.stringify(fresh.card.strokeIndex);
+  // A source with no index sends eighteen zeros. The club's own index is kept: "missing" never replaces one (S2b).
+  const keptOwnIndex =
+    needsStrokeIndex(fresh.card.strokeIndex) &&
+    hasUsableIndex(course.strokeIndex) &&
+    parseHoleArray(course.strokeIndex)?.length === fresh.card.pars.length;
+  const strokeIndex = keptOwnIndex ? course.strokeIndex : JSON.stringify(fresh.card.strokeIndex);
+  const scoringChanged = course.pars !== JSON.stringify(fresh.card.pars) || course.strokeIndex !== strokeIndex;
   if (scoringChanged) {
     const refusal = await settlePlayedCards(course, organizationId, playedChoice(played));
     if (refusal) return refusal;
@@ -1570,14 +1587,14 @@ export async function applySourceCard(
     where: { id: courseId },
     data: {
       pars: JSON.stringify(fresh.card.pars),
-      strokeIndex: JSON.stringify(fresh.card.strokeIndex),
+      strokeIndex,
       yards: JSON.stringify(fresh.card.yards),
-      verifiedAt: new Date(),
-      verifiedBy: session?.name ?? "",
+      // Accepting the differences hole by hole is checking the card; an index nobody compared is not checked.
+      ...(keptOwnIndex ? {} : { verifiedAt: new Date(), verifiedBy: session?.name ?? "" }),
     },
   });
   await refresh();
-  return { ok: true, courseId };
+  return { ok: true, courseId, ...(keptOwnIndex ? { keptOwnIndex } : {}) };
 }
 
 /* ── Naming the venue for one match, in an open-course tournament ────────── */
