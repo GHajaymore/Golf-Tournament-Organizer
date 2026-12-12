@@ -1878,8 +1878,9 @@ describe("the pending-card queue never clears a card it did not send", () => {
     const certify = card.slice(card.indexOf("const certify ="));
     expect(certify).toMatch(/const sent = latest\.current;/);
     // Settled with the card the save READ BACK (the honest card, 2026-10-25), so
-    // every hole it settles reads "Sent" because the row says so.
-    expect(certify).toMatch(/if \(latest\.current === sent\) card\.settle\(Array\.from\(\{ length: holes \}, \(_, i\) => res\.stored\[i\] \?\? null\)\);/);
+    // every hole it settles reads "Sent" because the row says so (`saveMine` fits it to the round).
+    expect(certify).toMatch(/if \(latest\.current === sent\) card\.settle\(res\.stored\);/);
+    expect(card).toMatch(/const saveMine = async [\s\S]{0,400}stored: keptCard\(res\.stored, res\.storedPickUps, holes\)/);
     // After the certify, never before it: settling first would drop the device
     // copy while the card was still only on this phone.
     expect(certify.indexOf("card.settle(")).toBeGreaterThan(

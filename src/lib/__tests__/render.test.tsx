@@ -4476,10 +4476,10 @@ describe("the organizer's Voice entry setting reaches the player's card", () => 
 
 describe("a Stableford card lets a player pick up (Rule 21.1b, 2026-10-08)", () => {
   /**
-   * In Stableford a player who cannot score a point may pick up; a medal must
-   * be holed out. So the control is on a STANDARD Stableford card and on no
-   * other — not a medal, and not modified Stableford, where a double bogey
-   * costs points and there is no "cannot score" to pick up from.
+   * In Stableford a player who can do no better on a hole may pick up; a medal
+   * must be holed out. So the control is on both Stableford tables (the
+   * Modified one since the Golf Pro's ruling of 8 Dec 2026: -3 is its floor)
+   * and on no medal card.
    */
   const card = async (pointsTable: "standard" | "modified" | null) => {
     const { PlayerCard } = await import("@/components/PlayerCard");
@@ -4498,9 +4498,12 @@ describe("a Stableford card lets a player pick up (Rule 21.1b, 2026-10-08)", () 
     expect(await card("standard")).toContain("N. Calloway picked up on hole 1");
   });
 
-  it("offers it on no medal card, and no modified Stableford card (controls)", async () => {
+  it("and on a Modified Stableford card", async () => {
+    expect(await card("modified")).toContain("N. Calloway picked up on hole 1");
+  });
+
+  it("offers it on no medal card (the control)", async () => {
     expect(await card(null)).not.toContain("picked up on hole");
-    expect(await card("modified")).not.toContain("picked up on hole");
   });
 });
 
