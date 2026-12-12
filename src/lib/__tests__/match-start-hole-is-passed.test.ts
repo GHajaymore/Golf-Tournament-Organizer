@@ -140,19 +140,12 @@ function sources(dir: string, out: string[] = []): string[] {
 }
 
 /**
- * WHAT IS LEFT, 12 Dec 2026. Every board, pad, table, closing check and save reads its match from the hole its group went
- * off (`matchStartsIn`, `services/match-start.ts`; `state.matches` carries `startHole`). These files are held by other
- * work and still read from the 1st: each has the start within reach, and the list empties as they are switched.
- * Lower a count when you wire a reader; never raise one without a reason written beside it.
+ * NOTHING IS LEFT, 12 Dec 2026: every board, pad, table, closing check, save, bet and cup point reads its match from the
+ * hole its group went off (`matchStartsIn`, `services/match-start.ts`; `state.matches` carries `startHole`). The money
+ * gate and `matchBetNets` were switched together, so a match cannot be over for one and in play for the other. An entry
+ * here needs the reason written beside it.
  */
-const NOT_YET_PASSING_THE_START: Record<string, number> = {
-  "src/lib/domain/cup.ts": 1,
-  "src/lib/domain/derived-games.ts": 1,
-  // The money gate, and which bets on a match are decided (11 Dec 2026): it must read a match as `matchBetNets`
-  // (derived-games.ts, above) pays it, from the 1st today, so the two are wired together or not at all.
-  "src/lib/services/expenses.ts": 3,
-  "src/lib/services/round-field.ts": 1, // which matches still owe a card: wired with the money gate, for the same reason
-};
+const NOT_YET_PASSING_THE_START: Record<string, number> = {};
 
 /** Readers handed a match as an OBJECT: each call in the app names the start among its fields. */
 const TOLD_IN_AN_OBJECT = ["matchLine", "myMatchView"] as const;

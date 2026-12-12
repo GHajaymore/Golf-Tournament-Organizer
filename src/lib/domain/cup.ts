@@ -1,4 +1,5 @@
 import { resolveMatch } from "./match";
+import { playOrder } from "./next-hole";
 import type { HoleResult } from "./types";
 import { listWords, sessionInSentence } from "./final-report";
 
@@ -18,6 +19,8 @@ export type CupSide = "A" | "B";
 
 export interface CupMatchInput {
   holes: HoleResult[];
+  /** The position on the card the group went off (`matchStartsIn`): REQUIRED, so a match off the 10th is over on the 5th green. */
+  startHole: number;
   /** The losing side when a match was conceded, or null. */
   conceded: CupSide | null;
   /**
@@ -52,7 +55,7 @@ export function cupMatchState(m: CupMatchInput): CupMatchState {
   }
   const played = m.holes.filter((h) => h !== null).length;
   if (played === 0) return { points: [0, 0], status: "not-started", label: "", leader: null };
-  const r = resolveMatch(m.holes);
+  const r = resolveMatch(m.holes, m.startHole);
   if (r.complete) {
     if (r.winner === "A") return { points: [1, 0], status: "final", label: r.resultText, leader: "A" };
     if (r.winner === "B") return { points: [0, 1], status: "final", label: r.resultText, leader: "B" };
@@ -63,10 +66,12 @@ export function cupMatchState(m: CupMatchInput): CupMatchState {
   // every one of them to halve. What a golfer calls it, and what a cup board
   // prints, because it is the moment the match is the story.
   const left = m.holes.length - r.played;
+  // The last hole played, in the order the group played them.
+  const thru = playOrder(m.holes.length, m.startHole)[r.played - 1];
   return {
     points: [0, 0],
     status: "in-play",
-    label: lead > 0 && lead === left ? `Dormie ${lead}` : `${lead === 0 ? "A/S" : `${lead} UP`} thru ${(m.firstHole ?? 1) + r.played - 1}`,
+    label: lead > 0 && lead === left ? `Dormie ${lead}` : `${lead === 0 ? "A/S" : `${lead} UP`} thru ${(m.firstHole ?? 1) + thru - 1}`,
     leader: r.lead > 0 ? "A" : r.lead < 0 ? "B" : null,
   };
 }

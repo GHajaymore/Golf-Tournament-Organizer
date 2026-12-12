@@ -147,7 +147,7 @@ describe("a Nassau: three bets, each paid when it is decided", () => {
       fc.property(card, fc.integer({ min: 1, max: 5000 }), fc.integer({ min: 1, max: 2 }), (holes, stake, size) => {
         const sideA = Array.from({ length: size }, (_, i) => `a${i}`);
         const sideB = Array.from({ length: size }, (_, i) => `b${i}`);
-        const nets = nassauNets({ matchId: "m", sideA, sideB, holes, stakeCents: stake });
+        const nets = nassauNets({ matchId: "m", sideA, sideB, holes, startHole: 1, stakeCents: stake });
         expect(total(nets)).toBe(0);
         // A referee's walk of each segment.
         let aUp = 0;
@@ -185,7 +185,7 @@ describe("a Nassau: three bets, each paid when it is decided", () => {
             sideA: reversed ? [...sideA].reverse() : sideA,
             sideB: reversed ? [...sideB].reverse() : sideB,
             holes,
-            stakeCents: stake,
+            startHole: 1, stakeCents: stake,
           });
           expect(total(nets)).toBe(0);
 

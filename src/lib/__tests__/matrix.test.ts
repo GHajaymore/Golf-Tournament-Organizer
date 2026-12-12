@@ -6826,7 +6826,7 @@ describe("matrix: a phoned-in result never contributes holes; a tapped card is u
             const ro = qsReadResultOnly({ holes, resultOnly: qsResultOnlyColumn(holes, nines) });
             expect(ro).toEqual(nines);
             cells += 1;
-            const nets = qsNassauNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes, resultOnly: ro, stakeCents: STAKE });
+            const nets = qsNassauNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes, resultOnly: ro, startHole: 1, stakeCents: STAKE });
             const ann = nets.find((n) => n.playerId === "ann")?.netCents ?? 0;
             expect(nets.reduce((s, n) => s + n.netCents, 0)).toBe(0);
             const declared = total <= 9 ? sign(winner) : sign(winner) + sign(nines.front) + sign(nines.back);
@@ -6853,7 +6853,7 @@ describe("matrix: a phoned-in result never contributes holes; a tapped card is u
         // The same card tapped: holes from the card, exactly as before the mark.
         const tapped = aggregateStats(players, [{ ...match, resultOnly: null }], DEFAULT_SCORING);
         expect(tapped.get("ann")).toMatchObject({ holesWon: qsResolve(holes).holesWonA, holesLost: qsResolve(holes).holesWonB });
-        const tappedNets = qsNassauNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes, stakeCents: STAKE });
+        const tappedNets = qsNassauNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes, startHole: 1, stakeCents: STAKE });
         const onCard = (slice: typeof holes) => (slice.some((h) => h !== null) && qsResolve(slice).complete ? sign(qsResolve(slice).winner) : 0);
         const cardSegs = total > 9 ? [holes.slice(0, 9), holes.slice(9, 18), holes] : [holes];
         expect(tappedNets.find((n) => n.playerId === "ann")?.netCents ?? 0).toBe(cardSegs.map(onCard).reduce((s, x) => s + x, 0) * STAKE);

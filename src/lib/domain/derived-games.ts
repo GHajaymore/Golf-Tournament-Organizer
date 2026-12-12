@@ -207,6 +207,8 @@ export interface NassauBet {
   sideA: string[];
   sideB: string[];
   holes: HoleResult[];
+  /** Where the group went off, so the holes left to play are counted from there (`matchStartsIn`): REQUIRED. */
+  startHole: number;
   /**
    * The match came in as a Final result (`readResultOnly`), with whatever nines
    * its caller gave. Null or absent: `holes` is a card. Its overall pays at
@@ -276,7 +278,7 @@ export function nassauNets(bet: NassauBet): Net[] {
 
   // A nine that WAITS has no result, so it pays nobody here, and nothing else
   // in the ledger waits on it.
-  const outcome = playNassau(bet.holes, 1, bet.resultOnly ?? null);
+  const outcome = playNassau(bet.holes, bet.startHole, bet.resultOnly ?? null);
   const totals = new Map<string, number>();
   for (const segment of outcome.segments) {
     const result = segment.result;
@@ -326,6 +328,8 @@ export interface MatchBet {
   sideA: string[];
   sideB: string[];
   holes: HoleResult[];
+  /** Where the group went off (`matchStartsIn`): REQUIRED, as in `NassauBet`. */
+  startHole: number;
   /** What each PLAYER has on it, integer cents. A "$10 match" is 1000 here. */
   stakeCents: number;
 }
@@ -353,7 +357,7 @@ export function matchBetNets(bet: MatchBet): Net[] {
   const b = bet.sideB.filter(Boolean);
   if (stake === 0 || a.length === 0 || b.length === 0) return [];
 
-  const result = resolveMatch(bet.holes);
+  const result = resolveMatch(bet.holes, bet.startHole);
   if (!result.complete || result.winner === "H" || result.winner === null) return [];
 
   // Uneven sides are paid at the smaller side's rate — see `sidesPay`.

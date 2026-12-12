@@ -36,12 +36,12 @@ import type { CupBoard } from "@/lib/services/cup";
  * the same winner every time.
  */
 const card = (s: string): HoleResult[] => [...s.padEnd(18, "-")].map((c) => (c === "-" ? null : (c as HoleResult)));
-const WON_BY_A: CupMatchInput = { holes: card("AAAAAAAAAA"), conceded: null };
-const WON_BY_B: CupMatchInput = { holes: card("BBBBBBBBBB"), conceded: null };
-const HALVED: CupMatchInput = { holes: card("H".repeat(18)), conceded: null };
+const WON_BY_A: CupMatchInput = { holes: card("AAAAAAAAAA"), startHole: 1, conceded: null };
+const WON_BY_B: CupMatchInput = { holes: card("BBBBBBBBBB"), startHole: 1, conceded: null };
+const HALVED: CupMatchInput = { holes: card("H".repeat(18)), startHole: 1, conceded: null };
 /** 8 up after 8, ten to play: a huge lead and no result. */
-const STOPPED: CupMatchInput = { holes: card("AAAAAAAA"), conceded: null };
-const UNPLAYED: CupMatchInput = { holes: card(""), conceded: null };
+const STOPPED: CupMatchInput = { holes: card("AAAAAAAA"), startHole: 1, conceded: null };
+const UNPLAYED: CupMatchInput = { holes: card(""), startHole: 1, conceded: null };
 const of = (n: number, m: CupMatchInput) => Array.from({ length: n }, () => m);
 const TEAMS = ["Oaks", "Pines"] as const;
 
@@ -119,7 +119,7 @@ describe("matrix: a cup cut short is settled on the points played", () => {
   it("CONTROL: the grid reached every cell", () => expect(cells).toBe(4 * 4 * 2 * 3));
 
   it("a conceded match counts in full, however little of it was played (Rule 3.2b)", () => {
-    const conceded: CupMatchInput = { holes: card("AA"), conceded: "A" };
+    const conceded: CupMatchInput = { holes: card("AA"), startHole: 1, conceded: "A" };
     // 1–1 finished, then one conceded by A, who was 2 up: B's, 2–1. The last match stopped with A 8 up is nobody's.
     const r = cut({ friday: [WON_BY_A, WON_BY_B, conceded, STOPPED] });
     expect([r.settled.tally.a, r.settled.tally.b, r.settled.tally.total]).toEqual([1, 2, 3]);

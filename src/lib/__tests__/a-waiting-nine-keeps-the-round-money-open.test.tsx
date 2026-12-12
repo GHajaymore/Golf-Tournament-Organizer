@@ -27,7 +27,7 @@ const STAKE = 1000;
 
 function storedRow(winner: NineResult, margin: string, nines: ResultOnly = NO_NINES) {
   const holes = marginToHoles(winner, margin, 18);
-  return { stageId: "s", holes: JSON.stringify(holes), scoreStatus: "confirmed", forfeitedBy: "", resultOnly: resultOnlyColumn(holes, ninesToKeep(winner, 18, nines)) };
+  return { stageId: "s", holes: JSON.stringify(holes), startHole: 1, scoreStatus: "confirmed", forfeitedBy: "", resultOnly: resultOnlyColumn(holes, ninesToKeep(winner, 18, nines)) };
 }
 
 const finality = (rows: ReturnType<typeof storedRow>[], opts: { nassau: boolean; roundClosed?: boolean; eventCompleted?: boolean }) =>
@@ -45,7 +45,7 @@ describe("the sink: a round's money is not final while a Final result's Nassau n
   it("zz-Ann 2 UP, no nines: the overall is recorded (+$10.00) but the round is not final; the match is over", () => {
     const row = storedRow("A", "2 UP");
     const ro = readResultOnly(row);
-    const nets = nassauNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes: JSON.parse(row.holes), resultOnly: ro, stakeCents: STAKE });
+    const nets = nassauNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes: JSON.parse(row.holes), resultOnly: ro, startHole: 1, stakeCents: STAKE });
     expect(nets.find((n) => n.playerId === "ann")?.netCents).toBe(1000);
     const f = finality([row], { nassau: true });
     expect([f.matchesOver, f.matchesTotal, f.matchesDone, f.ninesWaiting]).toEqual([1, 1, true, 1]);

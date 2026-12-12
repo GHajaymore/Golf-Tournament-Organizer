@@ -63,9 +63,9 @@ async function playersOwingCardsInTheDraw(
   // fixtures is played by every side in it.
   const membersOf = new Map(teams.map((t) => [t.id, t.members.map((m) => m.playerId)]));
   const side = (playerId: string, teamId: string) => (playerId ? [playerId] : membersOf.get(teamId) ?? []);
-  const over = (holes: string) => {
+  const over = (holes: string, startHole: number) => {
     try {
-      return matchIsOver(JSON.parse(holes) as HoleResultArr);
+      return matchIsOver(JSON.parse(holes) as HoleResultArr, startHole);
     } catch {
       return false;
     }
@@ -75,7 +75,7 @@ async function playersOwingCardsInTheDraw(
       ? sidesOfRound(teams, stageId).flatMap((t) => t.members.map((m) => m.playerId))
       : fixtures
           .filter((m) => !m.forfeitedBy)
-          .map((m) => ({ over: over(m.holes), players: [...side(m.playerAId, m.teamAId), ...side(m.playerBId, m.teamBId)] }))
+          .map((m) => ({ over: over(m.holes, m.startHole), players: [...side(m.playerAId, m.teamAId), ...side(m.playerBId, m.teamBId)] }))
           .filter((m) => !m.over || m.players.some((id) => struck.has(id)))
           .flatMap((m) => m.players);
   return owed.length > 0 ? new Set(owed) : null;

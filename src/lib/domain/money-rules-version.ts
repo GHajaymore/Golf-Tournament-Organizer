@@ -179,9 +179,15 @@ function fingerprint(): string {
   const allA: HoleResult[] = Array(18).fill("A");
   const allB: HoleResult[] = Array(18).fill("B");
   const sides = (n: Net[]) => n.map((x) => `${x.playerId}=${x.netCents}`).join(",");
-  parts.push(`sides:${sides(matchBetNets({ matchId: "m1", sideA: ["bo", "ana"], sideB: ["cy"], holes: allA, stakeCents: 1001 }))}`);
-  parts.push(`sides:${sides(matchBetNets({ matchId: "m2", sideA: ["ana", "bo", "cy"], sideB: ["dee", "ed"], holes: allB, stakeCents: 7 }))}`);
-  parts.push(`sides:${sides(nassauNets({ matchId: "n1", sideA: ["cy"], sideB: ["bo", "ana"], holes: allB, stakeCents: 333 }))}`);
+  parts.push(`sides:${sides(matchBetNets({ matchId: "m1", sideA: ["bo", "ana"], sideB: ["cy"], holes: allA, startHole: 1, stakeCents: 1001 }))}`);
+  parts.push(`sides:${sides(matchBetNets({ matchId: "m2", sideA: ["ana", "bo", "cy"], sideB: ["dee", "ed"], holes: allB, startHole: 1, stakeCents: 7 }))}`);
+  parts.push(`sides:${sides(nassauNets({ matchId: "n1", sideA: ["cy"], sideB: ["bo", "ana"], holes: allB, startHole: 1, stakeCents: 333 }))}`);
+  // A match off the 10th (12 Dec 2026), 5 up on the 5th green with 6 to 9 still to play: it pays, where the same card
+  // read from the 1st is still being played. Both, so the order a match is read in is pinned.
+  const offTheTenth: HoleResult[] = [..."HHHHH....AAAAAHHHH"].map((h) => (h === "." ? null : (h as HoleResult)));
+  for (const startHole of [10, 1]) {
+    parts.push(`sides:${sides(matchBetNets({ matchId: "m3", sideA: ["ana"], sideB: ["bo"], holes: offTheTenth, startHole, stakeCents: 1000 }))}`);
+  }
 
   return parts.join("|");
 }

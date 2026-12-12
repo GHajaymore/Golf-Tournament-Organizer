@@ -22,7 +22,7 @@ const card = (s: string): HoleResult[] =>
   s.split("").map((c) => (c === "." ? null : (c as "A" | "B" | "H")));
 
 const singles = (holes: string, stakeCents = 1000) =>
-  matchBetNets({ matchId: "m1", sideA: ["a"], sideB: ["b"], holes: card(holes), stakeCents });
+  matchBetNets({ matchId: "m1", sideA: ["a"], sideB: ["b"], holes: card(holes), startHole: 1, stakeCents });
 
 describe("a singles match played for a tenner", () => {
   it("pays the winner out of the loser", () => {
@@ -67,7 +67,7 @@ describe("what does not pay", () => {
     // A match needs two sides. One side and a stake is not a bet, and paying
     // it would credit somebody out of nobody.
     expect(
-      matchBetNets({ matchId: "m", sideA: ["a"], sideB: [], holes: card("AAAHHHHHHHHHHHHH.."), stakeCents: 1000 }),
+      matchBetNets({ matchId: "m", sideA: ["a"], sideB: [], holes: card("AAAHHHHHHHHHHHHH.."), startHole: 1, stakeCents: 1000 }),
     ).toEqual([]);
   });
 });
@@ -86,7 +86,7 @@ describe("a four-ball played for a tenner each", () => {
       sideA: ["a1", "a2"],
       sideB: ["b1", "b2"],
       holes: card("AAAHHHHHHHHHHHHH.."),
-      stakeCents: 1000,
+      startHole: 1, stakeCents: 1000,
     });
     expect(nets).toHaveLength(4);
     expect(nets.filter((n) => n.netCents === 1000).map((n) => n.playerId).sort()).toEqual(["a1", "a2"]);
@@ -108,7 +108,7 @@ describe("a four-ball played for a tenner each", () => {
       sideA: ["a1", "a2"],
       sideB: ["b1"],
       holes: card("AAAHHHHHHHHHHHHH.."),
-      stakeCents: 1000,
+      startHole: 1, stakeCents: 1000,
     });
     expect(nets.reduce((t, n) => t + n.netCents, 0)).toBe(0);
     expect(nets.find((n) => n.playerId === "b1")?.netCents).toBe(-1000);
@@ -119,11 +119,11 @@ describe("a four-ball played for a tenner each", () => {
 describe("every match bet in a round", () => {
   it("adds up across matches, and drops anybody who came out level", () => {
     const bets = [
-      { matchId: "m1", sideA: ["a"], sideB: ["b"], holes: card("AAAHHHHHHHHHHHHH.."), stakeCents: 1000 },
+      { matchId: "m1", sideA: ["a"], sideB: ["b"], holes: card("AAAHHHHHHHHHHHHH.."), startHole: 1, stakeCents: 1000 },
       // The same two again, the other way: they are square, and a settle-up
       // listing somebody at zero is a line nobody has to act on.
-      { matchId: "m2", sideA: ["a"], sideB: ["b"], holes: card("BBBHHHHHHHHHHHHH.."), stakeCents: 1000 },
-      { matchId: "m3", sideA: ["c"], sideB: ["d"], holes: card("AAAHHHHHHHHHHHHH.."), stakeCents: 500 },
+      { matchId: "m2", sideA: ["a"], sideB: ["b"], holes: card("BBBHHHHHHHHHHHHH.."), startHole: 1, stakeCents: 1000 },
+      { matchId: "m3", sideA: ["c"], sideB: ["d"], holes: card("AAAHHHHHHHHHHHHH.."), startHole: 1, stakeCents: 500 },
     ];
     const ledger = matchBetLedger(bets);
     expect(ledger.map((n) => n.playerId)).toEqual(["c", "d"]);

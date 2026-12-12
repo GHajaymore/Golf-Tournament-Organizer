@@ -235,15 +235,15 @@ describe("A team cup's points: a win is 1, a halved match a half each", () => {
   });
 
   it("a halved match is half a point each; a won match one; three matches make 1.5-1.5", () => {
-    expect(cupMatchState({ holes: Array(18).fill("H"), conceded: null }).points).toEqual([0.5, 0.5]);
+    expect(cupMatchState({ holes: Array(18).fill("H"), startHole: 1, conceded: null }).points).toEqual([0.5, 0.5]);
     // A wins the 16th and 17th after fifteen halves: 2 up with 1 to play, 2&1.
     const aWins: HoleResult[] = [...Array(15).fill("H"), "A", "A", null];
-    expect(cupMatchState({ holes: aWins, conceded: null })).toMatchObject({ points: [1, 0], label: "2&1" });
+    expect(cupMatchState({ holes: aWins, startHole: 1, conceded: null })).toMatchObject({ points: [1, 0], label: "2&1" });
     const bWins: HoleResult[] = [...Array(17).fill("H"), "B"];
     const t = cupTally([
-      { holes: aWins, conceded: null },
-      { holes: Array(18).fill("H"), conceded: null },
-      { holes: bWins, conceded: null },
+      { holes: aWins, startHole: 1, conceded: null },
+      { holes: Array(18).fill("H"), startHole: 1, conceded: null },
+      { holes: bWins, startHole: 1, conceded: null },
     ]);
     expect([t.a, t.b, t.decided]).toEqual([1.5, 1.5, 3]);
   });

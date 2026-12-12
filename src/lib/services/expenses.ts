@@ -329,7 +329,7 @@ export function roundMoneyFinality(input: {
   holeCount: number;
   cards: ReadonlyArray<{ stageId: string; strokes: string; playerId?: string; disputed?: boolean }>;
   /** `scoreStatus` REQUIRED: a match in dispute is not over for money, and a caller that forgot to say so would pay it. */
-  matches: ReadonlyArray<{ stageId: string; holes: string; scoreStatus: string; forfeitedBy?: string | null; resultOnly?: string | null }>;
+  matches: ReadonlyArray<{ stageId: string; holes: string; startHole: number; scoreStatus: string; forfeitedBy?: string | null; resultOnly?: string | null }>;
   eventCompleted: boolean;
   /**
    * Who is still PLAYING. When given, a withdrawn player's card is left out —
@@ -422,7 +422,7 @@ export function roundMoneyFinality(input: {
   }
 
   const stageMatches = input.matches.filter((m) => m.stageId === stageId);
-  const isOver = (m: { holes: string; scoreStatus: string; forfeitedBy?: string | null; resultOnly?: string | null }): boolean => {
+  const isOver = (m: { holes: string; startHole: number; scoreStatus: string; forfeitedBy?: string | null; resultOnly?: string | null }): boolean => {
     // A result in dispute can still change, a concession included: the
     // fixtures' half of the disputed card above (`heldFromBoard`).
     if (heldFromBoard(m.scoreStatus)) return false;
@@ -433,7 +433,7 @@ export function roundMoneyFinality(input: {
       // stands at once. Its Nassau nines are asked below, on their own. It is
       // written out from the 1st, whatever tee the group went off.
       if (readResultOnly(m)) return matchIsOver(holes, 1);
-      return input.nassau ? nassauIsDecided(holes) : matchIsOver(holes);
+      return input.nassau ? nassauIsDecided(holes, m.startHole) : matchIsOver(holes, m.startHole);
     } catch {
       // An unreadable card is not a finished match. Reading it as one would
       // end the round on a parse error.
@@ -585,11 +585,7 @@ export async function contestStatesFor(
 
 /** Each round of a casual event, and whether every card (or match) in it is in. Only the golf is asked, no pot. */
 async function casualRoundsOver(eventId: string): Promise<Map<string, boolean>> {
-  const [state, cards, matches] = await Promise.all([
-    loadEventState(eventId),
-    roundStrokes(eventId),
-    prisma.match.findMany({ where: { eventId }, select: { stageId: true, holes: true, forfeitedBy: true, resultOnly: true, scoreStatus: true } }),
-  ]);
+  const [state, cards] = await Promise.all([loadEventState(eventId), roundStrokes(eventId)]);
   const out = new Map<string, boolean>();
   if (!state) return out;
   for (const stage of state.stages.filter((s) => isPlayingRound(s.type))) {
@@ -600,7 +596,7 @@ async function casualRoundsOver(eventId: string): Promise<Map<string, boolean>> 
         stageId: stage.id,
         holeCount: holesPlayed(stage.holes),
         cards,
-        matches,
+        matches: state.matches,
         eventCompleted: state.event.status === "completed",
         playingIds: new Set(state.confirmed.map((p) => p.id)),
         expectedCards: field?.size ?? null,
@@ -824,12 +820,10 @@ async function gameNets(
        * asking the cards alone reported 0 holes in on a round whose every
        * match was over — and the pot under it waited for the tournament to be
        * closed. `roundMoneyFinality` reads both, the same way the round card
-       * above the ledger does.
+       * above the ledger does. `state.matches`, each with the hole it is read
+       * from beside it (`startHole`).
        */
-      const finalityMatches = await prisma.match.findMany({
-        where: { eventId },
-        select: { stageId: true, holes: true, forfeitedBy: true, resultOnly: true, scoreStatus: true },
-      });
+      const finalityMatches = state.matches;
       /**
        * Every course this tournament may be played on, read once.
        *
@@ -971,6 +965,7 @@ async function gameNets(
                   return [] as HoleResultArr;
                 }
               })(),
+              startHole: m.startHole,
               // A Final result: its nines are the ones given, or they wait (QS2).
               resultOnly: readResultOnly(m),
               stakeCents: game.buyInCents,
@@ -1016,7 +1011,7 @@ async function gameNets(
             matchTotals.set(n.playerId, (matchTotals.get(n.playerId) ?? 0) + n.netCents);
           }
           const decided = new Set(bets.flatMap((b) => [...b.sideA, ...b.sideB]));
-          for (const b of bets) if (!matchIsOver(b.holes)) for (const id of [...b.sideA, ...b.sideB]) decided.delete(id);
+          for (const b of bets) if (!matchIsOver(b.holes, b.startHole)) for (const id of [...b.sideA, ...b.sideB]) decided.delete(id);
           matchBetsDecided.set(game.id, decided);
           continue;
         }
@@ -2110,10 +2105,7 @@ export async function roundMoneyFor(eventId: string, email: string): Promise<Rou
   // finished on holes alone and its pots would never be reported. A match
   // round is done when every match in it is settled — the same reading
   // currentRoundIndex uses to decide which round a tournament is on.
-  const matches = await prisma.match.findMany({
-    where: { eventId },
-    select: { stageId: true, holes: true, forfeitedBy: true, resultOnly: true, scoreStatus: true },
-  });
+  const matches = state?.matches ?? [];
   const [sideGames, stakedSkins] = await Promise.all([
     prisma.sideGame.findMany({
       where: { eventId },

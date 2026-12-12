@@ -23,6 +23,7 @@ import {
 import type { HoleResult } from "../domain/types";
 import { lineupHidden } from "../domain/cup-lineup";
 import { isFinished } from "../domain/lifecycle-state";
+import { withMatchStarts } from "./match-start";
 import { firstHoleForRound } from "../domain/hole-number";
 import { cardLine, type CardLine } from "../domain/card-line";
 import { matchKeptBy } from "../domain/match-kept-by";
@@ -162,6 +163,8 @@ interface MatchLike {
   teamAId: string;
   teamBId: string;
   holes: string;
+  /** Where its group went off (`matchStartsIn`); `loadEventState` puts it on every match. */
+  startHole: number;
   forfeitedBy?: string | null;
 }
 
@@ -198,7 +201,7 @@ function matchDecided(m: MatchLike): boolean {
   } catch {
     holes = [];
   }
-  return cupMatchState({ holes, conceded: null }).status === "final";
+  return cupMatchState({ holes, startHole: m.startHole, conceded: null }).status === "final";
 }
 
 /**
@@ -251,7 +254,7 @@ export async function cupSessionsFor<S extends StageLike>(
  */
 export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}): Promise<CupBoardResult> {
   const [event, flights, stages] = await Promise.all([
-    prisma.event.findUnique({ where: { id: eventId }, select: { status: true, cupPointsToWin: true, cupHolderGroupId: true } }),
+    prisma.event.findUnique({ where: { id: eventId }, select: { status: true, completedAt: true, cupPointsToWin: true, cupHolderGroupId: true } }),
     prisma.group.findMany({
       where: { eventId, stageId: null, isCarrier: false },
       orderBy: { position: "asc" },
@@ -267,6 +270,7 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
         lineupPublished: true,
         holes: true,
         nine: true,
+        teeSheet: true,
         // How the session's matches are kept, and what a side plays off — for
         // the gross and net under each name of a match kept on cards.
         type: true,
@@ -286,13 +290,15 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
 
   // A result in dispute earns no cup point until the committee settles it:
   // read as not yet played (`onBoard`, domain/board-hold.ts).
-  const matches = (
+  const matchRows = (
     await prisma.match.findMany({
       where: { eventId, stageId: { in: stages.map((s) => s.id) } },
       orderBy: [{ round: "asc" }, { id: "asc" }],
       select: { id: true, stageId: true, holes: true, forfeitedBy: true, scoreStatus: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, teeId: true, courseId: true },
     })
   ).map(onBoard);
+  // Each with the hole its group went off: a session goes out in a split or a shotgun as any round does.
+  const matches = await withMatchStarts(eventId, event, stages, matchRows);
   const teamIds = matches.flatMap((m) => [m.teamAId, m.teamBId]).filter((id): id is string => !!id);
   const playerIds = matches.flatMap((m) => [m.playerAId, m.playerBId]).filter((id): id is string => !!id);
   const [sides, players] = await Promise.all([
@@ -358,7 +364,7 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
       holes = holes.map((h) => (h === "A" ? "B" : h === "B" ? "A" : h));
       if (conceded) conceded = conceded === "A" ? "B" : "A";
     }
-    const input = { holes, conceded, firstHole: firstHoleOfSession.get(m.stageId) ?? 1 };
+    const input = { holes, startHole: m.startHole, conceded, firstHole: firstHoleOfSession.get(m.stageId) ?? 1 };
     const state = cupMatchState(input);
     const count = played.get(m.stageId) ?? { matches: 0, decided: 0 };
     played.set(m.stageId, { matches: count.matches + 1, decided: count.decided + (state.status === "final" ? 1 : 0) });
