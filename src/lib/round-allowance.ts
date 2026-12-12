@@ -261,6 +261,38 @@ export function teamAllowanceShort(
   return `${recommendedAllowance(s.format, s.type)}%`;
 }
 
+/** What a screen that states a round's one allowance says instead for a Best Ball round (`bestBallAllowanceSaid`). */
+export interface BestBallAllowanceSaid {
+  /** Drawn bold, after "Handicap allowance". */
+  figure: string;
+  /** The rest of the sentence, its own punctuation included. */
+  rest: string;
+  /** What the round plays with no committee figure set: "Back to …", and "Keep …" where none is set. */
+  ownFigures: string;
+}
+
+/**
+ * "HANDICAP ALLOWANCE …" ON THE ROUND'S CARD AND ON TEAMS & PAIRS, for a Best Ball round (N-BB2, 12 Dec 2026). No one
+ * figure is true of every side, so neither screen may state the round's own 85% (Teams & pairs did, over fours playing
+ * 75%). Said in the order the ball is priced in: a committee's figure, on every side; the figure a round under way
+ * keeps, on every side; else each side's own, in `teamAllowanceShort`'s words, so a four keeping 85% is named as
+ * keeping it and never as 75%. Null for any other format, whose one figure is true. `bestBall` is
+ * `bestBallSheetFacts` (REQUIRED; null before sides are drawn).
+ */
+export function bestBallAllowanceSaid(
+  s: { format: string; type: string; handicapAllowance: number },
+  bestBall: BestBallSheetPriced | null,
+): BestBallAllowanceSaid | null {
+  if (findFormat(s.format).name !== "Best Ball") return null;
+  const drawn = bestBall !== null && bestBall.sizes.length > 0;
+  const own = teamAllowanceShort({ ...s, handicapAllowance: 0 }, bestBall);
+  const ownFigures = drawn && bestBall.pinned ? own : "each side's own figure";
+  if (s.handicapAllowance > 0) return { figure: `${s.handicapAllowance}%`, rest: " on every side, set by your committee in place of each side's own figure.", ownFigures };
+  if (!drawn) return { figure: "set for each side", rest: ", by its size and how many scores count.", ownFigures };
+  if (bestBall.pinned) return { figure: own, rest: " on every side, the figure the round began at.", ownFigures };
+  return { figure: "set for each side", rest: own.includes(" ") ? `: ${own}.` : `: every side plays ${own}.`, ownFigures };
+}
+
 /**
  * WHAT A BEST BALL ROUND'S SHEET IS TOLD (`bestBallSheetFacts`, S7): the size of each side as drawn, the round's
  * effective count, whether it plays the figure it began at, and each side's figure AS ITS ROWS CARRY IT.

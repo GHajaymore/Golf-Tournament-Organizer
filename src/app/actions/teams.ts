@@ -7,12 +7,13 @@ import { getSession } from "@/lib/auth";
 import { assertEventWritable } from "@/lib/services/club-archive";
 import { sideSizeRange, needsTeams, findFormat } from "@/lib/formats";
 import { effectiveAllowance, effectiveCountBest, snakeDraw } from "@/lib/services/teams";
-import { FOUR_BALL_MATCH_PLAY, FOUR_BALL_STROKE_PLAY, roundTakesAllowance } from "@/lib/round-allowance";
+import { FOUR_BALL_MATCH_PLAY, FOUR_BALL_STROKE_PLAY, roundTakesAllowance, teamAllowanceShort } from "@/lib/round-allowance";
 import {
   bestBallCountChange,
   drawnSidesTakeTheirFigure,
   joinerTakesSideFigure,
   reworkSide,
+  bestBallSheetFacts,
   setBestBallCount,
   SIDE_WRITE_TRANSACTION,
   sideCardCount,
@@ -687,7 +688,7 @@ export async function setStageAllowance(
   }
   const current = await prisma.stage.findUnique({
     where: { id: stageId },
-    select: { format: true, handicapAllowance: true, type: true, scoringBasis: true },
+    select: { format: true, handicapAllowance: true, type: true, scoringBasis: true, countBest: true },
   });
   const next = Math.round(percent);
   if (next > 0 && current && !roundTakesAllowance(current)) {
@@ -708,11 +709,15 @@ export async function setStageAllowance(
   const gate = await beforeTermChange(eventId, stageId, { kind: "allowance" }, { changed: !!current && (was !== now || perSide), force });
   if ("refused" in gate) return gate.refused;
   if ("asked" in gate) return gate.asked;
+  // Recent changes says what the sides played and what they play now: in Best Ball each side's own, read as the card,
+  // the print and the report read it (`teamAllowanceShort`), so fours at 75% are never recorded as having been at 85%.
+  const sheet = current && gate.go ? await bestBallSheetFacts(eventId, { id: stageId, ...current }) : null;
+  const said = (handicapAllowance: number, figure: number) => (sheet && current ? teamAllowanceShort({ ...current, handicapAllowance }, sheet) : `${figure}%`);
   await prisma.stage.update({
     where: { id: stageId },
     data: { handicapAllowance: next },
   });
-  await afterTermChange(eventId, gate.go, `${await roundWordsFor(eventId, stageId)}: handicap allowance ${was}% → ${now}%`);
+  await afterTermChange(eventId, gate.go, `${await roundWordsFor(eventId, stageId)}: handicap allowance ${said(current?.handicapAllowance ?? 0, was)} → ${said(next, now)}`);
   await refresh();
   return { ok: true };
 }

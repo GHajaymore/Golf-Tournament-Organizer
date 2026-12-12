@@ -48,7 +48,7 @@ const textOf = (html: string) => {
 
 const formatOf = (name: string, sharesOneCard: boolean) => ({
   name, desc: "", min: 2, max: 2, sharesOneCard, allowance: 85, recommendedAllowance: 85,
-  allowanceOverridden: false, allowanceIsConvention: false,
+  allowanceOverridden: false, allowanceIsConvention: false, bestBall: null,
   shares: null, recommendedShares: null, sharesOverridden: false,
   countBest: null, countBestOverridden: false, maxCountBest: 2,
 });
