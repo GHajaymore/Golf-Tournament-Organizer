@@ -134,7 +134,10 @@ async function closeRound(desk: Page, stageId: string) {
       },
       { timeout: 30_000, message: "the close tick did not close the round" },
     )
-    .toBe(true);
+    .toBe(true)
+    .catch(async (e) => {
+      throw new Error(`${e}\nTHE CLOSE SECTION SAYS: ${flat(await section.innerText().catch(() => "?"))}`);
+    });
 }
 
 // ── PART A: the event and the cards ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -926,6 +929,8 @@ test("PART B, the player: the four-ball card at the desk: three sides, a partner
     const scoring = desk.getByLabel("Scoring", { exact: true });
     await expect(scoring).toBeVisible({ timeout: 20_000 });
     await scoring.selectOption({ label: "zz Eve and Fay" });
+    // The card stays on the hole the first side was left on (hole 18); back to the 1st.
+    await chip(desk, 1).click();
     const eveRows = desk.getByRole("img", { name: /^zz Eve, hole 1,/ });
     await expect(eveRows, "the hole card is not on Eve's side").toBeVisible({ timeout: 20_000 });
     for (let h = 1; h <= 18; h += 1) {
