@@ -5,6 +5,7 @@ import { memberSession, signInWith } from "./rounds-fixture";
 import { pressComplete, pressReopen } from "./end-early";
 import { pressRadio } from "./press-radio";
 import { live } from "./live";
+import { KNOCKOUT_PLACES_FROM_THE_DRAW_FROM } from "../src/lib/domain/rule-dates";
 
 /**
  * THE SECRETARY RUNS A KNOCKOUT WITH A PLATE, AND THINGS GO WRONG (fix group 4, K1, K3, K4 and K6; 12 Dec 2026).
@@ -97,6 +98,9 @@ test("a knockout with a plate: completed too early, a finalist disqualified, and
       await panel.getByRole("button", { name: "Disqualify", exact: true }).click();
       return panel;
     };
+    // A tournament completed before the corrected rules begin keeps the places it was published on, so the day is said
+    // here: read as completed on the day they begin, whatever day this runs.
+    const completedOnTheDay = () => prisma.event.update({ where: { id: f.eventId }, data: { completedAt: KNOCKOUT_PLACES_FROM_THE_DRAW_FROM } });
     const report = async (p: Page) => {
       await p.goto(`/live/${shareToken}/report?bust=${Date.now()}`);
       await expect(p.locator(".fr-crest").filter({ hasText: "Final report" }), "the completed tournament has no final report").toBeVisible({ timeout: 30_000 });
@@ -148,6 +152,7 @@ test("a knockout with a plate: completed too early, a finalist disqualified, and
       await pressComplete(page);
       await page.getByRole("alertdialog").getByRole("button", { name: "Complete anyway" }).click();
       await expect.poll(f.status, { timeout: 20_000, message: "Complete anyway did not complete it" }).toBe("completed");
+      await completedOnTheDay();
       await report(page);
       await expect(page.getByRole("heading", { level: 1, name: `${f.mark} event` })).toBeVisible({ timeout: 30_000 });
       await expect(page.locator(".fr-ribbon"), "somebody is champion of a knockout whose Final was not played").toHaveCount(0);
@@ -174,6 +179,7 @@ test("a knockout with a plate: completed too early, a finalist disqualified, and
       await pressComplete(page);
       await page.getByRole("alertdialog").getByRole("button", { name: /^(Make results final|Complete it)$/ }).click();
       await expect.poll(f.status, { timeout: 20_000, message: "Complete did not complete it" }).toBe("completed");
+      await completedOnTheDay();
       await report(page);
       await expect(page.locator(".fr-ribbon")).toHaveText("Champion");
       await expect(page.locator(".fr-champ-name")).toHaveText(s2.name);
