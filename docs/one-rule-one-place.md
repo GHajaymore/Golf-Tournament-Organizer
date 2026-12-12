@@ -297,6 +297,10 @@ handicap readers became one (counted off the diff, not the inventory). The four
   a side's card on the phone. Still adding the figures up for themselves, and to ask it
   next: the board's and the report's best gross, and the low gross and low net pots
   (`grossOf` in `domain/derived-games.ts`).
+- **What a person typed in a score box** (C0, 12 Dec 2026): `readTypedScore` in
+  `domain/score-payload.ts`, with the memory of what was typed since the box was opened in
+  `components/useTypedScore.ts`. The score pad's one box and every box of the full card ask
+  it. The full card read the box for itself until then, so a 3 typed over a held 2 was saved as 23.
 - **What a hole not holed out is worth** (12 Dec 2026): `pickedUpPoints` and `blankHolePoints`
   in `domain/stroke.ts`; which Stableford table a round is on, `pointsTableOf` in
   `domain/card-points.ts`; whether a side's card takes a pick-up, `sideTakesPickUps` in

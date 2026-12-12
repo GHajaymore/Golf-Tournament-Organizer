@@ -113,6 +113,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "It saves as you go, even with no signal.",
       "Buttons grey? The page is still loading. Wait a moment.",
       "[[Full card]] shows every hole at once.",
+      "Tap a box there and type the score. It replaces what was there.",
       "No buttons at all? Your club is keeping the cards.",
       "Can't save a score? The event may not be launched yet. Ask your {organizer}.",
       "Then follow the round on the board.",

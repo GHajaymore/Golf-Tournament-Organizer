@@ -280,7 +280,7 @@
 {"k":"guide:day:list:staff on the round in play → score","t":"staff on the round in play → score entry, below.","w":10},
 {"k":"guide:day:h:stroke play","t":"stroke play","w":2},
 {"k":"guide:day:steps:choose the round, then the player.","t":"choose the round, then the player.","w":6},
-{"k":"guide:day:steps:enter the card hole by hole or as","t":"enter the card hole by hole or as a full card, or use voice entry (“four, par, birdie, six…”). press save scor","w":167},
+{"k":"guide:day:steps:enter the card hole by hole or as","t":"enter the card hole by hole or as a full card, or use voice entry (“four, par, birdie, six…”). press save scor","w":200},
 {"k":"guide:day:steps:many cards at once: import scores from a","t":"many cards at once: import scores from a spreadsheet. a finished card comes in as returned, so one press of ap","w":50},
 {"k":"guide:day:steps:team rounds import the same way, gross only:","t":"team rounds import the same way, gross only: a row per player for a four-ball (it goes on that player's side),","w":39},
 {"k":"guide:day:steps:a match-play round takes who won each hole,","t":"a match-play round takes who won each hole, the results, or gross cards — a card goes on that player's match a","w":46},
@@ -1215,5 +1215,6 @@
 {"k":"help:card:finished it? press your score, however","t":"finished it? press your score, however high. it counts as a score.","w":12},
 {"k":"help:card:modified stableford: a pick-up scores −3,","t":"modified stableford: a pick-up scores −3, like a double bogey.","w":10},
 {"k":"help:card:a hole left blank scores the","t":"a hole left blank scores the same once the round closes.","w":11},
-{"k":"help:card:four-ball, and you picked up? tap","t":"four-ball, and you picked up? tap picked up. your partner's score counts.","w":12}
+{"k":"help:card:four-ball, and you picked up? tap","t":"four-ball, and you picked up? tap picked up. your partner's score counts.","w":12},
+{"k":"help:card:tap a box there and type","t":"tap a box there and type the score. it replaces what was there.","w":13}
 ]
