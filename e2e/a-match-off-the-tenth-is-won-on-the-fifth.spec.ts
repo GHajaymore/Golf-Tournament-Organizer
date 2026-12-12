@@ -148,11 +148,14 @@ test("a match off the 10th in a shotgun is over at 5&4 on the 5th, on the player
       watchPageErrors(p, errors, "the secretary");
       await signIn(p, baseURL!, cookies.organizer);
       await p.goto(`/entry?round=${encodeURIComponent(ids.stage)}`);
-      const signOff = p.getByRole("group", { name: "Sign off this result" });
-      await expect(signOff).toContainText("Awaiting approval: 5&4", { timeout: 30_000 });
-      await signOff.getByRole("button", { name: "Confirm result" }).click();
-      await expect(signOff).toHaveCount(0, { timeout: 20_000 });
-      await expect.poll(async () => (await stored()).status, { timeout: 15_000 }).toBe("confirmed");
+      const row = p.getByRole("button", { name: /^Zz Ailsa v Zz Edda/ });
+      await expect(row).toContainText("Awaiting approval", { timeout: 30_000 });
+      const main = p.locator("main");
+      await expect(main).toContainText(/Final\s*Zz A\.\s*5&4/);
+      await expect(main).toContainText("14 played · 4 to play");
+      await p.getByRole("button", { name: "Confirm result" }).click();
+      await expect(row).not.toContainText("Awaiting approval", { timeout: 20_000 });
+      await expect.poll(async () => (await stored()).status, { timeout: 15_000, message: "the result was not signed off" }).toBe("confirmed");
     });
     expect(errors).toEqual([]);
   } finally {
