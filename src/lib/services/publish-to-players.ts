@@ -1,17 +1,24 @@
 import "server-only";
 import { prisma } from "../db";
-import { publishToPlayers } from "../domain/publish-to-players";
-import { parseTeeSheet } from "../domain/tee-sheet";
+import { publishedSaid, publishToPlayers } from "../domain/publish-to-players";
+import { groupSizeRefusal, parseTeeSheet } from "../domain/tee-sheet";
 import { firstHoleForRound } from "../domain/hole-number";
+import { ALREADY_LAUNCHED } from "../domain/tournament-status";
 import { tournamentStatusNow } from "./tournament-status";
 import { notifyTeeTimesPublished } from "./tee-time-notify";
+import { sheetFieldFor } from "./sheet-field";
+import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "./round-cards";
 import { logAudit } from "./action-shared";
 
 /**
  * PUBLISH TO PLAYERS, DONE (S4 slice 1, 9 Dec 2026; the rule is `domain/publish-to-players.ts`).
  *
- * NOT A DOOR. No `"use server"`, no session read, no gate: the Organizer's door (`adminForPress(shownEventId)`, slice 2)
- * decides WHO may press and which tournament was shown, then calls this with that tournament. Called by nothing yet.
+ * NOT A DOOR. No `"use server"`, no session read, no gate: the Organizer's door (`publishToPlayers(shownEventId)` in
+ * `app/actions/tournament.ts`, through `adminForPress`) decides WHO may press and which tournament was shown, then calls
+ * this with that tournament. It is the only caller (`launch-facts-built-once.test.ts`).
+ *
+ * A SHEET IS ASKED WHAT TEE TIMES' OWN PUBLISH ASKS: the size of its groups against today's field (`groupSizeRefusal`), so
+ * this press cannot show players a sheet that button refuses. Refused whole: nothing is published.
  *
  * In ONE transaction, Event first (the lock order `lockEventFirst` keeps, docs/claude/lock-scopes.md):
  *
@@ -32,14 +39,15 @@ import { logAudit } from "./action-shared";
  * Cup lineups are not touched (`Stage.lineupPublished`): each session's lineup is announced by its own press.
  */
 
-/** Said when the tournament had already been published by the time this press wrote. */
-export const ALREADY_PUBLISHED = "This tournament has already been published to players, so there is nothing to publish.";
+/** The machine's own sentence, said when the tournament had already been published by the time this press wrote. */
+export const ALREADY_PUBLISHED = ALREADY_LAUNCHED;
 
-export type PublishResult = { ok: true; published: string[] } | { ok: false; error: string };
+export type PublishResult = { ok: true; published: string[]; said: string } | { ok: false; error: string };
 
 /**
  * `at` is the instant to stamp as `launchedAt`: an instant, not a club's day, passed in so the caller (and a test)
- * says it. `published` lists the labels of the sheets this press moved from hidden to shown.
+ * says it. `published` lists the labels of the sheets this press moved from hidden to shown; `said` is the line the screen
+ * shows, from what was done (`publishedSaid`).
  */
 export async function publishToPlayersNow(eventId: string, at: Date): Promise<PublishResult> {
   const told = await tournamentStatusNow(eventId);
@@ -50,7 +58,11 @@ export async function publishToPlayersNow(eventId: string, at: Date): Promise<Pu
   // The one tee-sheet rule (`teeSheetChangeAllowed`) is not asked again here, and that is a fact, not a gap: it shuts a
   // sheet only once the tournament is COMPLETED, and the rule above has already refused anything launched.
 
-  const moved = await prisma.$transaction(async (tx) => {
+  const sizes = await tooManyInAGroup(eventId, answer.publishSheets);
+  if (sizes) return { ok: false, error: sizes };
+
+  const moved = await refusedIfBusy(() => prisma.$transaction(async (tx) => {
+    await lockEventFirst(tx, eventId);
     // Compare-and-set on the status the rule judged (a pre-launch one, or it would have refused): a press that read the
     // tournament before another press wrote finds the row moved and writes nothing.
     const live = await tx.event.updateMany({
@@ -74,8 +86,9 @@ export async function publishToPlayersNow(eventId: string, at: Date): Promise<Pu
     return shown.length === 0
       ? []
       : tx.stage.findMany({ where: { eventId, id: { in: shown } }, select: { id: true, teeSheet: true, holes: true, nine: true } });
-  });
+  }), EVENT_BUSY_REFUSAL);
   if (moved === null) return { ok: false, error: ALREADY_PUBLISHED };
+  if (!Array.isArray(moved)) return moved;
 
   const event = await prisma.event.findUnique({ where: { id: eventId }, select: { name: true } });
   // In play order: the rule's list is, and a lookup by `id: { in }` has no order.
@@ -97,6 +110,8 @@ export async function publishToPlayersNow(eventId: string, at: Date): Promise<Pu
   }
 
   const labels = published.map((s) => s.label).filter(Boolean);
+  // Every sheet the rule chose is out by now, whether this press or Tee times' own button a moment earlier put it there.
+  const after = told.facts.rounds.map((r) => (answer.publishSheets.some((s) => s.id === r.id) ? { ...r, teeSheetPublished: true } : r));
   await logAudit(
     eventId,
     "tournament-launched",
@@ -104,5 +119,17 @@ export async function publishToPlayersNow(eventId: string, at: Date): Promise<Pu
       published.length === 0 ? "" : labels.length > 0 ? ` Tee times published: ${labels.join(", ")}.` : " The tee times were published."
     }`,
   );
-  return { ok: true, published: published.map((s) => s.label) };
+  return { ok: true, published: published.map((s) => s.label), said: publishedSaid(published, after) };
+}
+
+/** The first sheet with more in a group than may go off together, said with its round; null where every one is fine. */
+async function tooManyInAGroup(eventId: string, sheets: readonly { id: string; label: string }[]): Promise<string | null> {
+  if (sheets.length === 0) return null;
+  const rows = await prisma.stage.findMany({ where: { eventId, id: { in: sheets.map((s) => s.id) } }, select: { id: true, teeSheet: true } });
+  for (const sheet of sheets) {
+    const stored = parseTeeSheet(rows.find((r) => r.id === sheet.id)?.teeSheet ?? "");
+    const said = stored ? groupSizeRefusal(stored, (await sheetFieldFor(eventId, sheet.id)).ids) : null;
+    if (said) return sheet.label ? `${sheet.label}: ${said}` : said;
+  }
+  return null;
 }

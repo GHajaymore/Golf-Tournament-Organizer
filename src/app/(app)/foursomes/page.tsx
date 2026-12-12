@@ -15,7 +15,8 @@ import { STEPPER_PREVIEW } from "@/lib/domain/lifecycle-track";
 import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
 import { openTournamentJob } from "@/lib/services/whats-next";
 import { scopeLockFor, completionLockFor, screenLocksFor, tournamentStatusFor } from "@/lib/services/tournament-status";
-import { isKnockoutRound } from "@/lib/stage-types";
+import { asksTeeSheet, isKnockoutRound } from "@/lib/stage-types";
+import { isLaunched } from "@/lib/domain/lifecycle-state";
 import { roundHandicapsFor } from "@/lib/services/round-handicap";
 import { courseDayOf } from "@/lib/domain/timeline-step";
 import { drawSections, drawControlsOf, matchGeneratorPlace, needsYouSection, knockoutSetupOf, knockoutSetupPlace, cupLineupPlace, cupSettingsPlace } from "@/lib/domain/draw-sections";
@@ -471,6 +472,11 @@ export default async function FoursomesPage({
         canMove={canMove}
         door={moveDoor}
         saveDoor={doors?.save ?? null}
+        publishDoor={doors?.publish ?? null}
+        unpublishDoor={doors?.unpublish ?? null}
+        // Round 1 before the tournament is published: "Publish to players" saves the draw on this screen first (S4).
+        isRound1={!!stage && stage.id === rounds[0]?.id && asksTeeSheet(stage)}
+        eventPublished={isLaunched(state.event.status)}
         moveMode={stage ? moveModeOf(stage) : "groups"}
         locks={slotLocks}
         replace={replace}

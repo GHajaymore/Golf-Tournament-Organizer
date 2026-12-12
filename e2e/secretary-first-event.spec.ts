@@ -366,8 +366,8 @@ test("J2: a new club secretary has a first event somebody can PLAY, in under ten
 
     await test.step("launch", async () => {
       await fromTheSidebar(walk, page, "/dashboard");
-      await walk.press(page.getByRole("button", { name: "Launch tournament" }).first(), "“Launch tournament”");
-      await walk.press(page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }), "“Launch tournament”, in the dialog");
+      await walk.press(page.getByRole("button", { name: "Publish to players" }).first(), "“Publish to players”");
+      await walk.press(page.getByRole("dialog").getByRole("button", { name: "Publish to players" }), "“Publish to players”, in the dialog");
       await expectLaunched(page);
     });
 
@@ -646,11 +646,11 @@ test.describe("@redesign", () => {
           const why = await page.locator(`[id="${await launch.getAttribute("aria-describedby")}"]`).innerText().catch(() => "");
           throw new Error(`Launch is refused in the shell: ${why}`);
         }
-        await walk.press(launch, "“Launch tournament”, in the shell");
+        await walk.press(launch, "“Publish to players”, in the shell");
         const dialog = home.launchDialog();
         await expect(dialog).toBeVisible({ timeout: 15_000 });
         await expect(home.launchList(dialog, "players"), "list 2 does not say the tee times are not published").toContainText(TEE_TIMES_NOT_PUBLISHED);
-        await walk.press(dialog.getByRole("button", { name: "Launch tournament" }), "“Launch tournament”, in the dialog");
+        await walk.press(dialog.getByRole("button", { name: "Publish to players" }), "“Publish to players”, in the dialog");
         const id = await eventId();
         await expect
           .poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id }, select: { status: true } })).status, { timeout: 20_000, message: "the shell's Launch did not launch it" })

@@ -207,8 +207,8 @@ test.describe("no handicap index in a net round", () => {
       watchPageErrors(page, errors, "secretary");
       await page.goto(`/dashboard?bust=${Date.now()}`);
       await expect(
-        page.getByRole("button", { name: "Launch tournament" }).first(),
-        "setting up, the dashboard's one button is not Launch tournament",
+        page.getByRole("button", { name: "Publish to players" }).first(),
+        "setting up, the dashboard's one button is not Publish to players",
       ).toBeVisible({ timeout: 30_000 });
       expect(errors).toEqual([]);
     } finally {

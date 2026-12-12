@@ -39,7 +39,7 @@ test("a round robin with nothing drawn says why on the dashboard, and flights st
     await expectTournamentSays(page, {
       chip: "Setting up",
       lock: "open",
-      nextAction: "Launch tournament",
+      nextAction: "Publish to players",
       refused: { because: "Round 1 has no pairings, so there are no matches to score.", wayOut: { says: "Open Flights", href: "/grouping" } },
       setup: { holds: "Flights", done: 4, of: 5 },
       part: "Set up",
@@ -63,7 +63,7 @@ test("a round robin with nothing drawn says why on the dashboard, and flights st
     await expectTournamentSays(page, {
       chip: "Setting up",
       lock: "open",
-      nextAction: "Launch tournament",
+      nextAction: "Publish to players",
       refused: { because: "Generate them on Rounds & formats", wayOut: { says: "Open Rounds & formats", href: "/stages" } },
       setup: { holds: "Rounds & formats", done: 4, of: 5 },
       timeline: true,
@@ -156,7 +156,7 @@ test("a round robin in flights says the same thing at every stage, and takes a l
     await prisma.match.createMany({
       data: pairs.map((p) => ({ eventId: f.eventId, stageId: round1, groupId: flight.id, round: p.round, playerAId: p.a, playerBId: p.b, holes: holes([]) })),
     });
-    await expectTournamentSays(page, { chip: "Setting up", lock: "open", nextAction: "Launch tournament", refused: null, home: { text: "ready to launch", action: "Launch tournament" } });
+    await expectTournamentSays(page, { chip: "Setting up", lock: "open", nextAction: "Publish to players", refused: null, home: { text: "ready to publish", action: "Publish to players" } });
 
     // ── launched, no match played ───────────────────────────────────────────
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "live", launchedAt: new Date() } });

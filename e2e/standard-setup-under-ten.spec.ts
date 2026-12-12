@@ -395,10 +395,10 @@ async function walkTheRedesign(w: Hands, page: Page, fx: Fixture, eventId: () =>
       const why = await page.locator(`[id="${await launch.getAttribute("aria-describedby")}"]`).innerText().catch(() => "");
       throw new Error(`Launch is refused on Tee times & draw: ${why}`);
     }
-    await w.press(launch, "“Launch tournament”");
+    await w.press(launch, "“Publish to players”");
     const dialog = home.launchDialog();
     await expect(dialog).toBeVisible({ timeout: 15_000 });
-    await w.press(dialog.getByRole("button", { name: "Launch tournament" }), "“Launch tournament”, in the dialog");
+    await w.press(dialog.getByRole("button", { name: "Publish to players" }), "“Publish to players”, in the dialog");
     const id = await eventId();
     await expect.poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id }, select: { status: true } })).status, { timeout: 20_000, message: "Launch did not launch it" }).toBe("live");
     await expect(dialog, "the launch dialog stayed open").toHaveCount(0, { timeout: 20_000 });
@@ -472,8 +472,8 @@ async function walkTheScreensAsTheyAre(w: Hands, page: Page, fx: Fixture, mark: 
   });
   await test.step("launch, from the Dashboard", async () => {
     await fromTheMenu(w, page, "/dashboard", "now");
-    await w.press(visible(page.getByRole("button", { name: "Launch tournament" })), "“Launch tournament”");
-    await w.press(page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }), "“Launch tournament”, in the dialog");
+    await w.press(visible(page.getByRole("button", { name: "Publish to players" })), "“Publish to players”");
+    await w.press(page.getByRole("dialog").getByRole("button", { name: "Publish to players" }), "“Publish to players”, in the dialog");
     await expectLaunched(page);
   });
   await test.step("the tee sheet, drawn Random and published to players", async () => {

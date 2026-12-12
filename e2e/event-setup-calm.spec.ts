@@ -132,7 +132,7 @@ test.describe("@redesign", () => {
       await expect.poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).defaultTeeId, { message: "the tee was not stored before the reload" }).toBe(tee.id);
       await page.reload();
       await page.locator("[data-event-screen]").waitFor({ state: "visible" });
-      await expect(screen.teeSelect(), "the tees were not kept after launch").toHaveValue(tee.id);
+      await expect(screen.teeSelect(), "the tees were not kept after publishing").toHaveValue(tee.id);
       await expect(screen.nameInput()).toHaveCount(0);
       expect((await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).defaultTeeId).toBe(tee.id);
 

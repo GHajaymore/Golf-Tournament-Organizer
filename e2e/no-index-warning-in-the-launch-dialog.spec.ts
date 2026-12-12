@@ -68,8 +68,8 @@ async function ready(
 
 async function openLaunchDialog(page: Page) {
   await page.goto(`/dashboard?bust=${Date.now()}`);
-  const launch = page.getByRole("button", { name: "Launch tournament" }).first();
-  await expect(launch, "Launch tournament is not offered").toBeEnabled({ timeout: 30_000 });
+  const launch = page.getByRole("button", { name: "Publish to players" }).first();
+  await expect(launch, "Publish to players is not offered").toBeEnabled({ timeout: 30_000 });
   await launch.click();
   const dialog = page.getByRole("dialog");
   await expect(dialog, "the launch dialog did not open").toBeVisible({ timeout: 15_000 });
@@ -89,7 +89,7 @@ test("a plain net event: the dialog's first row is the player with no index", as
     const first = dialog.getByRole("region", { name: "Still open" }).getByRole("listitem").first();
     await expect(first, "the no-index warning is not the dialog's first row").toContainText(SAYS);
     await expect(first.getByRole("link", { name: /Give strokes/ })).toHaveAttribute("href", "/stages");
-    await expect(first).toContainText("you can still do this after launch");
+    await expect(first).toContainText("you can still do this after publishing");
     expect(errors).toEqual([]);
   } finally {
     await dropClub(mark).catch(() => {});
@@ -161,14 +161,14 @@ test.describe("@redesign the shell's Launch dialog names the player with no inde
       await signIn(context, baseURL!, club, event.id);
       const home = new HomeScreen(page);
       await page.goto(consoleUrl("/event", "build"));
-      await expect(home.launchButton(), "Launch tournament is not offered in the shell").toBeEnabled({ timeout: 30_000 });
+      await expect(home.launchButton(), "Publish to players is not offered in the shell").toBeEnabled({ timeout: 30_000 });
       await home.launchButton().click();
       const dialog = home.launchDialog();
       await expect(dialog, "the launch dialog did not open").toBeVisible({ timeout: 15_000 });
       const open = home.launchList(dialog, "open");
       const first = open.getByRole("listitem").first();
       await expect(first, "the no-index warning is not the third list's first row").toContainText(SAYS);
-      await expect(first).toContainText("you can still do this after launch");
+      await expect(first).toContainText("you can still do this after publishing");
       const link = first.getByRole("link", { name: /Give strokes/ });
       await expect(link, "the link leaves the preview").toHaveAttribute("href", /^\/stages\?.*build=1/);
       await link.click();

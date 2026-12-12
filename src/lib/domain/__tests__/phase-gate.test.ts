@@ -14,7 +14,7 @@ const SET_UP = { noSides: false, cupTeams: null, undrawn: [], flightsMade: true 
  * tournament of the season knows exactly which screen they want and a wizard
  * that will not let them go there is worse than no wizard."
  *
- * The transitions BETWEEN phases had no check at all. `launchTournament` read
+ * The transitions BETWEEN phases had no check at all. `publishToPlayers` read
  * nothing before going live, and going live clears `configUnlocked` — so a
  * tournament with no rounds and nobody entered would publish itself to its
  * field AND lock its own configuration, leaving the organizer to unlock the

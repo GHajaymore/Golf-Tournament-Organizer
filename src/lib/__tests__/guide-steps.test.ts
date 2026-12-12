@@ -24,7 +24,7 @@ const PINNED: [label: string, file: string][] = [
   ["Re-work this side’s allowance", "src/lib/domain/best-ball-side-rework.ts"],
   ["Save & publish", "src/components/FoursomeMaker.tsx"],
   ["Publish the tee sheet", "src/components/FoursomeMaker.tsx"],
-  ["Launch tournament", "src/lib/domain/launch-words.ts"],
+  ["Publish to players", "src/lib/domain/launch-words.ts"],
   ["Make results final", "src/components/LifecycleBar.tsx"],
   ["Reopen tournament", "src/components/LifecycleBar.tsx"],
   ["Import scores", "src/components/EntryModes.tsx"],
@@ -106,9 +106,9 @@ describe("the guide teaches money in the order a tournament office does", () => 
   it("sets money and the prize list up BEFORE the Launch part (setup audit item 16)", () => {
     const setup = GUIDE_STEPS.findIndex((s) => text(s).includes("[[Add a prize]]"));
     expect(setup, "the guide never says how to write the prize list").toBeGreaterThan(-1);
-    expect(setup, "the prize list is taught after launch").toBeLessThan(index("launch"));
+    expect(setup, "the prize list is taught after publishing").toBeLessThan(index("launch"));
     const modes = GUIDE_STEPS.findIndex((s) => text(s).includes("Tournament kitty"));
-    expect(modes, "the money modes are taught after launch").toBeLessThan(index("launch"));
+    expect(modes, "the money modes are taught after publishing").toBeLessThan(index("launch"));
   });
 
   it("points at the menu Prizes & payouts is actually in", () => {

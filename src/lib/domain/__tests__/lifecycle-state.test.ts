@@ -74,9 +74,9 @@ describe("how much golf has been played", () => {
 describe("what the app says launching does", () => {
   const src = (p: string) => readSource(p);
 
-  it("claims only the two things launchTournament writes", () => {
+  it("claims only what publishing writes", () => {
     /**
-     * `status: "live"` and `launchedAt`. The lock is real — the machine's
+     * `status: "live"`, `launchedAt` and each saved sheet shown (S4). The lock is real — the machine's
      * `setupLockedByLaunch` reads the status — so it is the half worth
      * saying, and the only half.
      */
@@ -88,20 +88,18 @@ describe("what the app says launching does", () => {
      * asserts about had moved, not because it had changed. A window measured
      * in characters is a window that closes on its own.
      */
-    const action = src("src/app/actions/tournament.ts");
-    const from = action.indexOf("export async function launchTournament");
-    const after = action.indexOf("export async function", from + 1);
-    const launch = action.slice(from, after === -1 ? undefined : after);
-    expect(launch).toMatch(/status: "live"/);
-    expect(launch).toMatch(/launchedAt: new Date\(\)/);
+    const launch = src("src/lib/services/publish-to-players.ts");
+    expect(launch).toMatch(/status: "live", launchedAt: at/);
+    expect(launch).toMatch(/teeSheetPublished: true/);
     // The lock is the machine's (`setupLockedByLaunch`), not a flag launch writes (state machine PR 9b).
     expect(launch).not.toMatch(/configUnlocked/);
     // If a visibility flag is ever written here, this test should fail and the
     // sentence should be rewritten to match it.
     expect(launch).not.toMatch(/leaderboardVisibility/);
     expect(LAUNCH_DOES).toMatch(/locks the configuration/);
+    expect(LAUNCH_DOES).toContain("shows players every saved tee sheet");
     // The refusal in `playRefusal` is the fact behind this sentence: no card is saved before launch.
-    expect(LAUNCH_DOES).toContain("Players can score only once it is launched; each round is closed on its own.");
+    expect(LAUNCH_DOES).toContain("Players can score only once it is published; each round is closed on its own.");
   });
 
   it("points at the setting that really decides what the field sees", () => {
@@ -153,7 +151,7 @@ describe("what the app says launching does", () => {
       expect(src(p)).not.toMatch(/Nobody in the field can see/);
       expect(src(p)).not.toMatch(/can’t see their matches/);
       // The dialog's own wording of the same claim, pinned by the half that
-      // was false. The Player ROLE is really granted — `launchTournament` runs
+      // was false. The Player ROLE is really granted — `publishToPlayers` runs
       // an `account.updateMany` — so it is the "and can view" that must stay
       // gone, not the mention of Player.
       expect(src(p), `${p} claims launch is what lets the field look`).not.toMatch(

@@ -92,9 +92,9 @@ test("a player reports their knockout tie; the organizer approves it and the dra
     // card before launch, and this walk's course has none.
     await playScratch(page, "Round 1 · Bracket Stage");
 
-    await open(page, "/dashboard", page.getByRole("button", { name: "Launch tournament" }));
-    await page.getByRole("button", { name: "Launch tournament" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
+    await open(page, "/dashboard", page.getByRole("button", { name: "Publish to players" }));
+    await page.getByRole("button", { name: "Publish to players" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
     await expectLaunched(page);
   });
 

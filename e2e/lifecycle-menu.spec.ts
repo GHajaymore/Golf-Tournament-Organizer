@@ -95,7 +95,7 @@ test("the menu is the stepper's four stops, every link plain, and every door it 
     await expect(stepper.locator(".ls-phase-title")).toHaveText(["Set up", "Play", "Finish"]);
     // Setting up, no tee times saved yet: they hold nothing (A4, the Golf Product Lead, 10 Dec 2026), so Tee times & draw reads Done
     // and the Now is Launch, the last Set up stop, which the menu files under Set up.
-    await expect(stepper.locator('[aria-current="step"]')).toContainText("Launch tournament");
+    await expect(stepper.locator('[aria-current="step"]')).toContainText("Publish to players");
     await expect(stepper.locator('[data-group="setup"] li.ls-stop').filter({ hasText: "Tee times & draw" })).toHaveAttribute("data-state", "done");
     await expect(menu.locator('[data-nav-stop] > [aria-current="step"]')).toHaveCount(1);
     await expect(menu.locator('[data-nav-stop="setup"] > [aria-current="step"]')).toContainText(/set up/i);

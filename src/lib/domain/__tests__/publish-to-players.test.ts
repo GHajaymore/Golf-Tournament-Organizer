@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
+  leftOffWarning,
+  publishedSaid,
   publishToPlayers,
   sheetsThePressPublishes,
   PUBLISH_NO_SHEET_SAVED,
@@ -129,5 +131,34 @@ describe("what players are told", () => {
   it("two rounds waiting are named together", () => {
     const answer = publishToPlayers({ status: "draft", launchRefusal: null, rounds: [r("a", 1, true), r("b", 2, false), r("c", 3, false)] });
     expect(answer.ok && answer.tells[0].text).toBe("Tee times go out for Round 1. Round 2 and Round 3 have no tee sheet saved, so their times wait.");
+  });
+});
+
+/** WHO IS LEFT OFF (the Golf Product Lead, 9 Dec, point 4): named, as a warning the press goes ahead over. */
+describe("players a sheet going out leaves with no tee time", () => {
+  it("names them, round by round, with the screen that puts it right; nobody left off says nothing", () => {
+    expect(leftOffWarning([], "Tee times")).toBeNull();
+    expect(leftOffWarning([{ label: "Round 1", names: [] }], "Tee times")).toBeNull();
+    expect(leftOffWarning([{ label: "Round 1", names: ["zz Ilsa"] }, { label: "Round 2", names: [] }], "Tee times")).toEqual({
+      says: "Round 1's tee sheet leaves out zz Ilsa, so that player has no tee time.",
+      fix: "Place them on Tee times",
+      href: "/foursomes",
+      screen: "Tee times",
+      afterLaunch: "open",
+    });
+    expect(leftOffWarning([{ label: "", names: ["zz Ilsa", "zz Teo"] }], "Tee times")?.says).toBe("The tee sheet leaves out zz Ilsa and zz Teo, so they have no tee time.");
+  });
+});
+
+/** WHAT THE SCREEN SAYS AFTERWARDS is what was done, never what was asked: "published" only where a sheet moved. */
+describe("what is said once it is done", () => {
+  it("names the rounds whose times this press put out", () => {
+    expect(publishedSaid([{ label: "Round 1" }, { label: "Round 4" }], FOUR)).toBe("Published to players. Tee times are out for Round 1 and Round 4.");
+    expect(publishedSaid([{ label: "" }], [r("r1", 1, true, true)])).toBe("Published to players. Tee times are out.");
+  });
+  it("nothing put out: already out, none saved, or no sheet question, each in its own words", () => {
+    expect(publishedSaid([], [r("r1", 1, true, true)])).toBe("Published to players. Tee times were already out.");
+    expect(publishedSaid([], [r("r1", 1, false)])).toBe("Published to players. No tee sheet is saved yet, so nobody has a tee time.");
+    expect(publishedSaid([], [r("r1", 1, null)])).toBe("Published to players.");
   });
 });

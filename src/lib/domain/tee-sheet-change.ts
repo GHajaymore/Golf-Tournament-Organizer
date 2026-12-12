@@ -19,7 +19,10 @@
  *   - A PUBLISHED SHEET: the change is made and SAID (`warn`): players were
  *     already sent their time, and how many players' times changed (a push reaches only those with notifications on). It
  *     is a warning, not a refusal: a no-show at 9:00 is the everyday case.
- *   - AFTER SCORES IN THIS ROUND: open, and the GROUPS decide. A round with scores
+ *   - TAKING A PUBLISHED SHEET BACK (S4 slice 3; unpublishing, or saving it as a draft): its players are sent one notice that a
+ *     new time will follow. REFUSED once the round holds any score (the Golf Product Lead, 9 Dec, point 6): the field is out
+ *     playing from it, so its times are corrected on the sheet, which tells only the players it moves.
+ *   - AFTER SCORES IN THIS ROUND: otherwise open, and the GROUPS decide. A round with scores
  *     does not shut its whole sheet: a no-show at 9:00 while 7:30 is out playing
  *     is the league day this was built for. A group that has teed off or holds a
  *     card is held by `slotLocks` (tee-sheet-moves.ts, the club's clock), which
@@ -31,7 +34,7 @@
  *
  * THE STEP is the ROUND's, derived from its facts (`teeSheetStepOf`) and never
  * handed in beside them. No committee correction is ever named: the only refusal
- * is completion, and Reopen is its way out.
+ * is completion (Reopen is its way out), and a sheet in play that somebody tries to take back.
  *
  * Pure: no prisma, no clock. The server's door is `services/tee-sheet-change.ts`;
  * the Teams screen draws its controls from `teeSheetDoors`.
@@ -74,6 +77,12 @@ const REOPEN: WayOut = { says: "Reopen it on the dashboard", href: "/dashboard" 
 /** A completed tournament's tee sheet, refused. */
 export const COMPLETED_TEE_SHEET = "The tournament is completed, so its tee sheets are final. An Organizer can reopen it on the dashboard.";
 
+/** Taking back a published sheet its players are already playing from. */
+export function scoredSheetStaysOut(roundLabel: string): string {
+  return `${roundLabel || "This round"} has scores, so its tee sheet stays published. Correct the times on the sheet instead: only the players whose time changes are sent it.`;
+}
+const CORRECT_THE_SHEET: WayOut = { says: "Correct the times on the sheet", href: "/foursomes" };
+
 /** The round's facts out of the tournament's — the state machine's reading, never a second one. */
 export function teeSheetChangeFactsOf(f: Pick<TournamentFacts, "status" | "rounds">, roundId: string): TeeSheetChangeFacts | null {
   const round = f.rounds.find((r) => r.id === roundId);
@@ -114,7 +123,9 @@ function warnFor(ask: TeeSheetChangeAsk, published: boolean): TeeSheetWarn | nul
 export function teeSheetChangeAllowed(facts: TeeSheetChangeFacts, ask: TeeSheetChangeAsk): TeeSheetVerdict {
   const step = teeSheetStepOf(facts);
   if (step === "completed") return { ok: false, scope: "teeSheet", step, says: COMPLETED_TEE_SHEET, wayOut: REOPEN };
-  return { ok: true, scope: "teeSheet", step, warn: warnFor(ask, facts.round.teeSheetPublished), groupsDecide: step === "after-scores" && ask.kind !== "publish" && ask.kind !== "unpublish" };
+  const warn = warnFor(ask, facts.round.teeSheetPublished);
+  if (warn === "hidden" && facts.round.hasResult) return { ok: false, scope: "teeSheet", step, says: scoredSheetStaysOut(facts.round.label), wayOut: CORRECT_THE_SHEET };
+  return { ok: true, scope: "teeSheet", step, warn, groupsDecide: step === "after-scores" && ask.kind !== "publish" && ask.kind !== "unpublish" };
 }
 
 /** How many players a change to a published sheet tells — the notice's own diff (`teeTimeNotices`), so the count is the push. */
@@ -128,7 +139,7 @@ export function toldCount(previous: TeeSheet | null, next: TeeSheet): number {
  * a demo club's reaches nobody (`push.ts`) — so the count is of times changed, and the alert is said as a may.
  */
 export function teeSheetWarnWords(warn: TeeSheetWarn, told: number): string {
-  if (warn === "hidden") return "Players were already sent their times. The sheet is now hidden from them.";
+  if (warn === "hidden") return "Players were already sent their times. The sheet is now hidden from them, and those with notifications on get an alert that a new time will follow.";
   if (told === 0) return "Players were already sent their times. Nobody’s time or start hole moved.";
   return `Players were already sent their times. ${told} ${told === 1 ? "player’s time" : "players’ times"} changed. Those with notifications on get an alert; everyone sees it in TourneyHQ.`;
 }

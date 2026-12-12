@@ -192,11 +192,11 @@ async function expectTrackSays(page: Page, says: TournamentSays): Promise<void> 
     // Nothing holds: the track counts Set up with Launch still open, and its Now IS Launch. A step the machine leaves open that
     // does not hold launch (a later round's day) reads Done on the track and is said on the round's own Play stop and in the
     // launch dialog (the Golf Product Lead, 10 Dec 2026, A4): it is never the Now.
-    expect(part, "the track counts another part while ready to launch").toBe("Set up");
+    expect(part, "the track counts another part while ready to publish").toBe("Set up");
     expect(done, `the track's count (${done} of ${of}) has nothing left to do, not even Launch`).toBeLessThan(of);
     const launch = setupStops.filter({ hasText: LAUNCH_WORDS.act });
     await expect(launch.first(), "the track has no Launch stop").toBeVisible();
-    await expect(launch.first(), "the track marks Launch Done before launch").not.toHaveAttribute("data-state", "done");
+    await expect(launch.first(), "the track marks Launch Done before publishing").not.toHaveAttribute("data-state", "done");
     await expect(launch.first(), "the track's Now is not Launch while nothing holds it").toHaveAttribute("data-state", "now");
     // The kicker is set in capitals by its style (`text-transform`), and innerText returns what is drawn: compare without case.
     const now = squash(await track.locator(".ls-now-kick").innerText());

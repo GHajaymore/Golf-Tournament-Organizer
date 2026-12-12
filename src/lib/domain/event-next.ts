@@ -22,7 +22,7 @@ import { newRoomName } from "../room-names";
 import { lastToComeIn } from "./closing-words";
 import { CORRECT_STROKES, GIVE_STROKES, NEEDS_STROKES_ANCHOR } from "./committee-figure";
 import { GUEST_WORDS } from "./guest-entry";
-import { LAUNCH_WORDS } from "./launch-words";
+import { LAUNCH_WORDS, publishTimesAct } from "./launch-words";
 import { setRoundDayAction } from "./set-day-words";
 import type { ClubJobKey, TournamentJobFacts } from "./needs-you-now";
 import type { Family, Lock, LockScope, RoundNeed, TournamentStatus, WayOut } from "./tournament-status";
@@ -596,7 +596,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
     const sheetOwed = !!sheet && !dateOwed && !sheet.published && !!sheet.day && sheet.day >= today && (!sheet.roundId || sheet.roundId === s.roundId);
     if (phase === "upcoming" || phase === "between-rounds") {
       if (sheetOwed) {
-        return { ...base, key: "tee-sheet", text: `${sheet!.round} tee sheet for ${day(sheet!.day)} is not published`, action: "Publish the tee sheet", door: go("/foursomes"), roundId: s.roundId, stop };
+        return { ...base, key: "tee-sheet", text: `${sheet!.round} tee sheet for ${day(sheet!.day)} is not published`, action: publishTimesAct(sheet!.round), door: go("/foursomes"), roundId: s.roundId, stop };
       }
       const when = d ? `${label} tees off ${day(d)}` : `${label} is next`;
       return { ...base, key: "waiting", text: `${when} · nothing to do until then`, action: null, door: none, quiet: true, roundId: s.roundId, stop };

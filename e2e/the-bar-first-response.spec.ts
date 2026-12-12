@@ -177,14 +177,14 @@ test.describe("F1 on the presses main has", () => {
       const page = await f.ctx.newPage();
       await page.goto(`/dashboard?bust=${Date.now()}`);
       await expect(page.getByRole("heading", HEADING).first()).toBeVisible({ timeout: 30_000 });
-      const launch = page.getByRole("button", { name: "Launch tournament" }).first();
-      await expect(launch, "Launch tournament is not offered").toBeVisible({ timeout: 30_000 });
+      const launch = page.getByRole("button", { name: "Publish to players" }).first();
+      await expect(launch, "Publish to players is not offered").toBeVisible({ timeout: 30_000 });
       await expect(launch, "the set-up fixture is refused: this press cannot be measured").toBeEnabled({ timeout: 30_000 });
       await live(launch);
-      await measured(page, "Launch tournament", testInfo.project.name, () => launch.click());
+      await measured(page, "Publish to players", testInfo.project.name, () => launch.click());
       const dialog = page.getByRole("dialog");
       await expect(dialog, "Launch did not open its dialog").toBeVisible({ timeout: 15_000 });
-      await measured(page, "Launch tournament (confirm)", testInfo.project.name, () => dialog.getByRole("button", { name: "Launch tournament" }).click());
+      await measured(page, "Publish to players (confirm)", testInfo.project.name, () => dialog.getByRole("button", { name: "Publish to players" }).click());
       await expect.poll(() => f.status(), { message: "the confirm did not launch it", timeout: 20_000 }).toBe("live");
     } finally {
       await f.done();

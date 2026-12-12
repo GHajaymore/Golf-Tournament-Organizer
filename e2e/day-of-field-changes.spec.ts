@@ -6,7 +6,7 @@ import { live } from "./live";
 /**
  * THE MORNING OF PLAY, AS THE ASSISTANT AT THE DESK — day-of field changes, PR A.
  *
- * A launched stroke medal, locked as `launchTournament` leaves it. Before this
+ * A launched stroke medal, locked as `publishToPlayers` leaves it. Before this
  * change every field control on Entries shut at launch: an Assistant could not
  * record one withdrawal, and the Organizer had to unlock the format, the rounds
  * and every handicap to write one name off the sheet. Pressed by an ASSISTANT,

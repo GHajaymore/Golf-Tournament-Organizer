@@ -71,7 +71,7 @@ test("a medal says the same thing on every panel at every step (D1, D4)", async 
     await expectTournamentSays(page, {
       chip: "Setting up",
       lock: "open",
-      nextAction: "Launch tournament",
+      nextAction: "Publish to players",
       refused: { because: "This tournament has no dates, so nobody can plan around it.", wayOut: { says: "Open Event details", href: "/event" } },
       setup: { holds: "Event details", done: 3, of: 5 },
       part: "Set up",
@@ -87,10 +87,10 @@ test("a medal says the same thing on every panel at every step (D1, D4)", async 
     await expectTournamentSays(page, {
       chip: "Setting up",
       lock: "open",
-      nextAction: "Launch tournament",
+      nextAction: "Publish to players",
       refused: null,
       setup: { ready: true, done: 4, of: 5, optional: ["Flights"] },
-      home: { text: "ready to launch", action: "Launch tournament" },
+      home: { text: "ready to publish", action: "Publish to players" },
       part: "Set up",
     });
     await expect(page.locator("main"), "Tournament details still says flights are missing").not.toContainText("No flights yet");
@@ -99,10 +99,10 @@ test("a medal says the same thing on every panel at every step (D1, D4)", async 
     await expect(page.locator("main"), "the dashboard still says flights are missing").not.toContainText("No flights yet");
 
     // Launch: the dialog lists the one field as a choice, not a gap — and the press launches.
-    await page.getByRole("button", { name: "Launch tournament" }).first().click();
+    await page.getByRole("button", { name: "Publish to players" }).first().click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("region", { name: "Still open" })).toContainText("There are no flights, so the whole field plays as one division.", { timeout: 15_000 });
-    await dialog.getByRole("button", { name: "Launch tournament" }).click();
+    await dialog.getByRole("button", { name: "Publish to players" }).click();
     await expect.poll(f.status, { timeout: 20_000, message: "the press did not launch it" }).toBe("live");
 
     // Live, nothing scored: Complete is the button, refused in place with the way out.

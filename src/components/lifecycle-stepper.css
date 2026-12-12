@@ -9,7 +9,7 @@
  * query, so the sidebar never decides it): a track of stops under their groups
  * (Set up, Play, Finish) from 860px, a bar of one segment a stop below it — a
  * phone, and a tablet from 768 to 1024 with the sidebar beside it. Off the event
- * home the whole thing is ONE line of 48px at most (`.ls-folded`); below 360px, two at most when the phase and a long
+ * home the whole thing is ONE line of 48px at most (`.ls-folded`); up to 430px wide, two at most when the phase and a long
  * press cannot share one.
  */
 
@@ -96,8 +96,8 @@
 }
 /* A7 (the Golf Product Lead, 10 Dec 2026): THE STRIP FITS AT 320. Its press and its Needs you are never cut. The strip's
    phase chip is the ONLY place the phase is said while the track is drawn (the event bar draws no chip then:
-   `chip={!track}` in the layout), so it is kept in every phase but one. Only "Ready to launch" beside its own press,
-   "Launch tournament", is wider than a 320 phone's strip (264px inside), and there the press says the phase in its own
+   `chip={!track}` in the layout), so it is kept in every phase but one. Only "Ready to publish" beside its own press,
+   "Publish to players", is wider than a 320 phone's strip (264px inside), and there the press says the phase in its own
    words: on a strip narrower than 300px in the ready phase, the chip stands aside. Every other phase keeps its chip
    (the context line gives way instead). At 393 (337px inside) the chip is always drawn. */
 @container (max-width: 299px) {
@@ -105,11 +105,11 @@
     display: none;
   }
 }
-/* …and the one other strip too wide for a 320 phone, the chip beside a long press ("Between rounds" beside "Publish the
-   tee sheet"), keeps BOTH: the press takes a second row rather than hide the phase or cut its words. The context line asks
+/* …and the one other strip too wide for a phone, the chip beside a long press ("Between rounds" beside "Publish Round 2's
+   tee times", S4), keeps BOTH: the press takes a second row rather than hide the phase or cut its words. The context line asks
    for no room of its own (basis 0), so only a chip and a press that cannot share a row ever wrap. 320 is the "works" floor
-   (Ajay, 4 Dec 2026); from 360 the strip is always one row. */
-@media (max-width: 359px) {
+   (Ajay, 4 Dec 2026); past 430 the strip is always one row, and at 393 only that one press beside "Between rounds" may wrap. */
+@media (max-width: 430px) {
   .ls.ls-folded {
     flex-wrap: wrap;
     max-height: 96px;

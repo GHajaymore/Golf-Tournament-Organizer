@@ -45,7 +45,7 @@ export function EventWhen({
       <div className="field">
         <label htmlFor={`${fid}-start`}>
           {words.kind} dates{" "}
-          {!label.trim() && <span style={{ color: "var(--color-accent-200)" }}>· required to launch</span>}
+          {!label.trim() && <span style={{ color: "var(--color-accent-200)" }}>· required to publish</span>}
         </label>
         {/* `minWidth: 0` on the inputs, not just `flex: 1`. A native date input's intrinsic minimum is
             its own chrome, and a flex item will not shrink below that unless it is told it may. */}
@@ -81,7 +81,7 @@ export function EventWhen({
             {/* SAYS THEY ARE NOT SAVED, because they are not (found 2026-09-26): the line shows only
                 while the dates differ from what is stored. */}
             <span className="text-muted" style={{ fontSize: 13 }}>
-              Not saved yet. Dates have their own Save, so they can still be changed after launch.
+              Not saved yet. Dates have their own Save, so they can still be changed after publishing.
             </span>
           </div>
         )}

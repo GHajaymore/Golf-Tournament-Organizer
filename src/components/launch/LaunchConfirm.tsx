@@ -1,16 +1,20 @@
 "use client";
 import { useState, useTransition } from "react";
+import { usePathname } from "next/navigation";
 import Link from "@/components/RoomLink";
-import { launchTournament } from "@/app/actions/tournament";
+import { publishToPlayers } from "@/app/actions/tournament";
 import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
 import { LAUNCH_DOES, VISIBILITY_IS_ELSEWHERE } from "@/lib/domain/lifecycle-state";
 import { warningText, launchRows, type LaunchCheck } from "@/lib/domain/launch-check";
-import { LAUNCH_LIST_HEADINGS, type LaunchLists } from "@/lib/domain/launch-lists";
+import { LAUNCH_LIST_HEADINGS, type LaunchLists, type PlayersSee } from "@/lib/domain/launch-lists";
 import { consoleUrl, type ConsoleMode } from "@/lib/console-url";
 import { Icon } from "../Icon";
+import { sayPublished, useDrawOnScreen } from "../next/publish-draw";
 
 /** What the dialog's summary rows are read from: the tournament as the card or the shell knows it. */
 export interface LaunchSummary {
+  /** The tournament on screen: the press sends it, and the server refuses it unless it is still the session's. */
+  eventId: string;
   name: string;
   dates: string;
   course: string;
@@ -22,20 +26,28 @@ export interface LaunchSummary {
 }
 
 /**
- * THE LAUNCH DIALOG, lifted out of `LifecycleBar` (R10b) so the dashboard's status card and the shell's Launch press ONE
- * dialog. The first commit moved it with no change of behaviour; `lists` is what the shell adds.
+ * THE PUBLISH DIALOG, lifted out of `LifecycleBar` (R10b) so the dashboard's status card and the shell's press open ONE
+ * dialog. S4 (12 Dec 2026): the press takes the tournament live AND publishes every saved tee sheet, and the dialog says which.
  *
- * Without `lists` it is the dialog as it was: what setup still has open, first, then the summary. With them it says three
- * things under their own headings (Q2, the Tournament Director), each read from the machine (`launchListsOf`): what becomes
- * fixed, what players see the moment it is pressed, and what is not done yet and not stopping you (left out when empty).
+ * Without `lists` (the card) it says what setup still has open, then `players`, what players see, then the summary. With them
+ * (the shell) it says three things under their own headings (Q2, the Tournament Director), each read from the machine
+ * (`launchListsOf`): what becomes fixed, what players see the moment it is pressed, and what is not done yet and not stopping
+ * you (left out when empty).
  *
- * Owns its own answer: a launch the server refuses is said under the button, where the press was, and the dialog stays.
- * `onClose` is called on Cancel, on a click outside, and after a launch that went through.
+ * THE DRAW ON THE TEE TIMES SCREEN (`publish-draw.ts`): where Round 1's groups are on the screen and not saved, the dialog says
+ * so, reads its words from `drawn` (the facts as they will stand), and the press saves them first. A save the server refuses
+ * publishes nothing.
+ *
+ * Owns its own answer: a press the server refuses is said under the button, where the press was, and the dialog stays.
+ * `onClose` is called on Cancel, on a click outside, and after a press that went through; what it did is then said on the screen
+ * (`sayPublished`), in the server's words.
  */
 export function LaunchConfirm({
   summary,
-  launchOpen,
-  lists = null,
+  launchOpen: asIs,
+  lists: listsAsIs = null,
+  players: playersAsIs = [],
+  drawn = null,
   previewMode = null,
   onClose,
 }: {
@@ -49,6 +61,10 @@ export function LaunchConfirm({
   launchOpen?: Pick<LaunchCheck, "warnings" | "stepsOpen" | "steps">;
   /** The three lists (`launchListsOf`); absent, the dialog is the card's own. */
   lists?: LaunchLists | null;
+  /** What players see, for the card's dialog, which draws no lists (`publishSayingsFor`). */
+  players?: readonly PlayersSee[];
+  /** The same words as they will stand once Round 1's draw on the screen is saved. */
+  drawn?: { stageId: string; launchOpen: Pick<LaunchCheck, "warnings" | "stepsOpen" | "steps">; lists: LaunchLists } | null;
   /** The preview the request is in, so a link out of the dialog stays inside it. */
   previewMode?: ConsoleMode | null;
   onClose: () => void;
@@ -56,11 +72,17 @@ export function LaunchConfirm({
   /** What the server said when it refused a launch — shown in the dialog. */
   const [launchRefused, setLaunchRefused] = useState("");
   const [pending, startTransition] = useTransition();
+  const path = usePathname() ?? "";
+  const offered = useDrawOnScreen();
+  const draw = offered && drawn && offered.stageId === drawn.stageId ? offered : null;
+  const launchOpen = draw && drawn ? drawn.launchOpen : asIs;
+  const lists = listsAsIs && draw && drawn ? drawn.lists : listsAsIs;
+  const players = draw && drawn ? drawn.lists.players : playersAsIs;
   const keep = (href: string) => (previewMode ? consoleUrl(href, previewMode) : href);
   const rows = launchOpen ? launchRows(launchOpen.warnings) : { rows: [], alsoOpen: [] };
   const openLead = launchOpen
     ? launchOpen.stepsOpen > 0
-      ? `${launchOpen.stepsOpen} of ${launchOpen.steps} setup steps still open — you can launch without ${launchOpen.stepsOpen === 1 ? "it" : "them"}.`
+      ? `${launchOpen.stepsOpen} of ${launchOpen.steps} setup steps still open — you can publish without ${launchOpen.stepsOpen === 1 ? "it" : "them"}.`
       : "Setup is done — one thing you may still want."
     : "";
   /** The rows of "still open", as both modes draw them: one list, a link each, the rest named inline. */
@@ -69,7 +91,7 @@ export function LaunchConfirm({
       {r.rows.map((w) => (
         <li key={w.says} title={warningText(w)}>
           {w.says} <Link href={keep(w.href)} onClick={onClose}>{w.fix}</Link>
-          {w.afterLaunch === "unlock" ? " — after launch, this needs a committee correction first." : " — you can still do this after launch."}
+          {w.afterLaunch === "unlock" ? " — after publishing, this needs a committee correction first." : " — you can still do this after publishing."}
         </li>
       ))}
       {r.alsoOpen.length > 0 && (
@@ -93,7 +115,7 @@ export function LaunchConfirm({
           the sweep that found it. A backdrop and a centred box with no
           `role` and no `aria-modal` is a modal to everybody except the
           people who most need to be told one has opened, and this is the
-          dialog that launches a tournament. Labelled by its own title so
+          dialog that publishes a tournament. Labelled by its own title so
           the announcement carries the tournament's name. */}
       <div
         className="dialog"
@@ -102,7 +124,14 @@ export function LaunchConfirm({
         aria-labelledby="launch-dialog-title"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="dialog-title" id="launch-dialog-title">Launch “{summary.name}”?</div>
+        <div className="dialog-title" id="launch-dialog-title">Publish “{summary.name}” to players?</div>
+        {draw && (
+          <p data-draw-saved-first="" style={{ ...blockStyle, fontWeight: 600 }}>
+            {draw.replaces
+              ? "The draw on your screen is saved first, in place of the tee sheet you saved before, and these are the times players are sent."
+              : "The draw on your screen is saved first, and these are the times players are sent."}
+          </p>
+        )}
         {lists ? (
           <div data-launch-lists>
             {/* 1. WHAT BECOMES FIXED, from the machine's own locks (`launchListsOf`). */}
@@ -150,6 +179,16 @@ export function LaunchConfirm({
             </section>
           )
         )}
+        {!lists && players.length > 0 && (
+          <section aria-label={LAUNCH_LIST_HEADINGS.players} data-launch-list="players" style={blockStyle}>
+            <b>{LAUNCH_LIST_HEADINGS.players}</b>
+            <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+              {players.map((p) => (
+                <li key={p.key}>{p.text}</li>
+              ))}
+            </ul>
+          </section>
+        )}
         <div className="dialog-body">
           {/**
            * THE THIRD COPY OF A CLAIM THAT WAS MEASURED FALSE, and the one
@@ -173,7 +212,7 @@ export function LaunchConfirm({
            * deciding to press the button. Sweep the class, not the
            * instance; the test now sweeps this file too.
            *
-           * The role grant IS real and is kept: `launchTournament` runs an
+           * The role grant IS real and is kept: `publishToPlayersNow` runs an
            * `account.updateMany` setting every non-staff account to
            * `player`. What was false is the implication that viewing waits
            * on it.
@@ -207,12 +246,12 @@ export function LaunchConfirm({
           </div>
         </div>
         {/* THE REFUSAL, WHERE THE PRESS WAS (2026-10-16). The dialog awaited
-            `launchTournament` and closed whatever it answered, so a launch
+            the action and closed whatever it answered, so a launch
             the server refused — a date missing, a round that cannot be
             scored — closed the dialog and changed nothing, in silence. */}
         {launchRefused && (
           <p role="alert" style={{ fontSize: 13, margin: "0 0 10px", lineHeight: 1.55, color: "var(--color-danger)" }}>
-            <Icon name="warning-circle" /> Not launched. {launchRefused}
+            <Icon name="warning-circle" /> Not published. {launchRefused}
           </p>
         )}
         <div className="dialog-actions">
@@ -224,16 +263,23 @@ export function LaunchConfirm({
             onClick={() =>
               startTransition(async () => {
                 setLaunchRefused("");
-                const res = await launchTournament();
-                if (res && !res.ok) {
-                  setLaunchRefused(res.error ?? "The tournament could not be launched.");
+                // The draw first, by the screen's own save: refused, nothing is published.
+                const saved = draw ? await draw.save() : null;
+                if (saved && !saved.ok) {
+                  setLaunchRefused(saved.error ?? "The tee sheet could not be saved.");
                   return;
                 }
+                const res = await publishToPlayers(summary.eventId);
+                if (!res.ok) {
+                  setLaunchRefused(res.error ?? "The tournament could not be published.");
+                  return;
+                }
+                if (res.said) sayPublished(path, res.said);
                 onClose();
               })
             }
           >
-            <Icon name="rocket-launch" /> {LAUNCH_WORDS.act}
+            <Icon name="paper-plane-tilt" /> {LAUNCH_WORDS.act}
           </button>
         </div>
       </div>

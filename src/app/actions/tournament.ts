@@ -170,6 +170,7 @@ import { roundCloseCheck, statusRequestOf } from "@/lib/domain/tournament-status
 import { playRefusedBecause, tournamentStatusNow, refuseIfLocked, refuseIfCompleted, refuseScoreWriteIfCompleted, refuseIfAddingARoundIsLocked } from "@/lib/services/tournament-status";
 import { prizeAwardRefusal, prizeAwardWhenOf } from "@/lib/domain/prize-award";
 import { lockFactsFor } from "@/lib/services/tournament-facts";
+import { publishToPlayersNow } from "@/lib/services/publish-to-players";
 import {
   locksFor,
   correctionRefusal,
@@ -263,21 +264,6 @@ async function requireAdminEvent(): Promise<string> {
   if (session.role !== "admin") throw new Error("Organizer access required");
   await assertEventWritable(session.eventId);
   return session.eventId;
-}
-
-/**
- * The admin gate for a press that says its refusals — the dashboard's Launch
- * and Complete. An archived tournament's refusal comes back as words to show
- * beside the button, not as a thrown error a production build blanks.
- */
-async function adminEventOrRefusal(): Promise<{ eventId: string } | { refused: string }> {
-  try {
-    return { eventId: await requireAdminEvent() };
-  } catch (e) {
-    const refused = archiveRefusalOf(e);
-    if (refused) return { refused };
-    throw e;
-  }
 }
 
 /**
@@ -6264,11 +6250,10 @@ async function landAfterDeleting(session: { email: string; eventId: string }, go
 /* ── Lifecycle ────────────────────────────────────────────────────────── */
 
 /**
- * What "live" on a tournament still setting up says at this door (F2): launching has ONE door, the dashboard's
- * Launch press (`launchTournament`; S4 renames it Publish to players), which asks the launch gate and tells the
- * field. This door only completes and reopens.
+ * What "live" on a tournament still setting up says at this door (F2): publishing has ONE door, `publishToPlayers`
+ * below, which asks the launch gate and tells the field. This door only completes and reopens.
  */
-const LAUNCH_HAS_ITS_OWN_PRESS = `Use “${LAUNCH_WORDS.act}” on the dashboard to launch this tournament.`;
+const LAUNCH_HAS_ITS_OWN_PRESS = `Use “${LAUNCH_WORDS.act}” to publish this tournament.`;
 
 export async function setEventStatus(
   /**
@@ -6308,10 +6293,10 @@ export async function setEventStatus(
   const request = statusRequestOf(told.status, current.status, status);
   if (request.kind === "refuse") return { ok: false, error: request.error };
   /**
-   * GOING LIVE FROM SETTING UP IS NOT A STATUS MOVE HERE (F2, QA's C1). This door launched (`launchNow`) and no
+   * GOING LIVE FROM SETTING UP IS NOT A STATUS MOVE HERE (F2, QA's C1). This door launched once and no
    * screen meant it to: the Reopen dialog sends "live", so a stale tab's Reopen launched the draft the cookie had
-   * moved to. A launch the machine would allow is refused and pointed at Launch; one it would not is refused above,
-   * in the launch gate's own words, as the Launch press would say them.
+   * moved to. A launch the machine would allow is refused and pointed at Publish to players; one it would not is refused
+   * above, in the launch gate's own words, as that press would say them.
    */
   if (request.kind === "launch") return { ok: false, error: LAUNCH_HAS_ITS_OWN_PRESS };
   const s = status;
@@ -6463,58 +6448,25 @@ export async function setEventStatus(
   return { ok: true };
 }
 
-export async function launchTournament(): Promise<{ ok: boolean; error?: string }> {
-  const gate = await adminEventOrRefusal();
-  if ("refused" in gate) return { ok: false, error: gate.refused };
-  return launchNow(gate.eventId);
-}
-
 /**
- * LAUNCH, behind the Organizer's gate — reached from ONE door, `launchTournament`
- * (F2: `setEventStatus("live")` on a tournament setting up launched too, and is
- * now refused). Not exported: a `"use server"` export is a public endpoint, and
- * this one has no gate of its own.
+ * PUBLISH TO PLAYERS (S4): THE ONE DOOR. The tournament goes live, its set-up is fixed, and every saved tee sheet is shown to
+ * players with it. The rule is `publishToPlayers` (`domain/publish-to-players.ts`), the act `publishToPlayersNow`
+ * (`services/publish-to-players.ts`), which nothing else calls.
+ *
+ * WHO MAY PRESS: the Organizer of the tournament ON SCREEN, and nobody else. An Assistant may publish a tee sheet; this press
+ * also fixes the set-up, so it is not theirs. `adminForPress` refuses, before any read or write, a press whose screen shows
+ * another tournament than the one the session now names (a second tab moved the cookie), and an archived one in words.
+ *
+ * The one argument is the only thing taken from the caller. Which sheets go out is worked out here, on the server.
  */
-async function launchNow(eventId: string): Promise<{ ok: boolean; error?: string }> {
-  /**
-   * NOTHING USED TO STOP THIS, and launching is not a small act: it publishes
-   * the tournament to its field and locks its setup, so a tournament
-   * with no rounds and nobody in it went live AND locked. The organizer's next
-   * move was to unlock the thing they had just locked, in order to build the
-   * tournament they had just published.
-   *
-   * ASKED OF THE STATE MACHINE (PR 4): `refusals.launch` is the setup flow's own
-   * gate first, in its words (`launchRefusal`), then the panel's holds per
-   * format family (8.2: two players for a match or a knockout, every player on
-   * a side, a round robin's flights, a league's next week dated). The dashboard
-   * draws the same refusal under its button, so this refuses exactly what the
-   * button refuses — where it asked `launchCheckFor` and let through a
-   * knockout of one the button had refused. And a tournament already live is
-   * refused rather than launched again, which re-stamped it and locked setup
-   * an organizer had unlocked.
-   */
-  const told = await tournamentStatusNow(eventId);
-  if (!told) return { ok: false, error: "This tournament could not be found." };
-  const refusal = told.status.refusals.launch;
-  if (refusal) return { ok: false, error: refusal };
-
-  // On launch, every non-staff account receives the Player role. Once registration
-  // collects player emails (Phase 4), this also provisions their logins.
-  await prisma.account.updateMany({
-    where: { eventId, role: { notIn: ["admin", "assistant"] } },
-    data: { role: "player" },
-  });
-  await prisma.event.update({
-    where: { id: eventId },
-    // The retired blanket flag is neither read nor written since state machine PR 9b: launching
-    // locks setup because the machine says a launched tournament is locked (`setupLockedByLaunch`).
-    data: { status: "live", launchedAt: new Date() },
-  });
-  // THE TRAIL (PR 5b; panel 8.0 F1): launching wrote no line of its own, so
-  // Recent changes could not say who declared the tournament live, or when.
-  await logAudit(eventId, "tournament-launched", "Launched the tournament. Setup is locked; a committee correction opens one part of it.");
+export async function publishToPlayers(shownEventId: string): Promise<{ ok: boolean; error?: string; said?: string }> {
+  const gate = await adminForPress(shownEventId, "Only an Organizer can publish this tournament to players.");
+  if ("error" in gate) return { ok: false, error: gate.error };
+  // An instant to stamp, not a club's day: which day it is, is asked of the club inside.
+  const res = await publishToPlayersNow(gate.eventId, new Date());
+  if (!res.ok) return { ok: false, error: res.error };
   await refresh();
-  return { ok: true };
+  return { ok: true, said: res.said };
 }
 
 /*
@@ -6548,7 +6500,7 @@ export async function openCorrection(scope: string, reason: string): Promise<{ o
   if (!(LOCK_SCOPES as readonly string[]).includes(scope)) return { ok: false, error: "Choose which part of setup to open." };
   const facts = await lockFactsFor(eventId);
   if (!facts) return { ok: false, error: "This tournament could not be found." };
-  if (!isLaunched(facts.status)) return { ok: false, error: "Nothing is locked before launch — change it directly." };
+  if (!isLaunched(facts.status)) return { ok: false, error: "Nothing is locked before publishing — change it directly." };
   if (isFinished(facts.status)) return { ok: false, error: "The tournament is completed. Reopen it on the dashboard to change anything." };
   const clean = String(reason ?? "").trim();
   const badReason = correctionReasonRefusal(clean);
@@ -7041,7 +6993,7 @@ export async function setBracketMode(mode: string): Promise<{ ok: boolean; error
  * played after launch, always. The first cut of this asked for an unlocked
  * tournament, so the one act a qualifying knockout can only do after launch
  * was the one launch forbade; the organizer's next move would have been to
- * unlock the thing they had just locked (see `launchTournament`). One bracket
+ * unlock the thing they had just locked (see `publishToPlayers`). One bracket
  * needs no such act and never had the lock either: its draw makes itself.
  */
 async function flightsOpenForChange(eventId: string): Promise<

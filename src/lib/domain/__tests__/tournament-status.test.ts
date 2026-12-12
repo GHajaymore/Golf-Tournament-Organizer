@@ -119,7 +119,7 @@ describe("stroke play and Stableford", () => {
   it("a team round needs every confirmed player on a side (Golf Pro, 8.2: a player on no side cannot be scored)", () => {
     const team = { ...FAMILY_FIXTURES.stroke(), teams: { needed: true, sides: 3, unsided: 1 } };
     expect(s(team).setup.current?.key).toBe("teams");
-    expect(s(team).refusals.launch).toBe("1 player is not on a side, so their team rounds cannot be scored. Put them on one on Teams & pairs, then launch.");
+    expect(s(team).refusals.launch).toBe("1 player is not on a side, so their team rounds cannot be scored. Put them on one on Teams & pairs, then publish.");
     expect(s({ ...team, teams: { needed: true, sides: 3, unsided: 0 } }).refusals.launch).toBeNull();
   });
 
@@ -191,13 +191,13 @@ describe("a round robin in flights", () => {
   it("holds launch while a player is in no flight — no flight, no fixtures (Golf Pro, 8.2)", () => {
     const st = s({ ...FAMILY_FIXTURES.roundRobinFlights(), unplacedInFlights: 2 });
     expect(st.setup.current?.key).toBe("grouping");
-    expect(st.refusals.launch).toBe("2 players are in no flight, so they have no matches. Put them in one on Flights, then launch.");
+    expect(st.refusals.launch).toBe("2 players are in no flight, so they have no matches. Put them in one on Flights, then publish.");
   });
 
   it("holds launch with no pairings, in today's words", () => {
     const f = FAMILY_FIXTURES.roundRobinFlights();
     f.rounds[0] = { ...f.rounds[0], matches: 0 };
-    expect(s(f).refusals.launch).toBe("Round 1 has no pairings, so there are no matches to score. Generate them on Rounds & formats, then launch.");
+    expect(s(f).refusals.launch).toBe("Round 1 has no pairings, so there are no matches to score. Generate them on Rounds & formats, then publish.");
   });
 
   it("flights made, no pairings: the way out is Rounds & formats, where the refusal says Generate is (PR 5c review)", () => {
@@ -281,7 +281,7 @@ describe("a knockout", () => {
     expect(st.journey).toBe("play");
     expect(st.chip).toBe("Setting up · results in");
     // The control keeps its name in every state; the chip and the notice say it is being played.
-    expect(st.nextAction?.label).toBe("Launch tournament");
+    expect(st.nextAction?.label).toBe("Publish to players");
     // The scoring gate stays out of the way of a tie already played.
     expect(st.refusals.play).toBeNull();
   });
@@ -329,7 +329,7 @@ describe("a league", () => {
     expect(s(f).setup.steps.find((x) => x.key === "stages")).toMatchObject({ holds: false });
     f.rounds[0] = { ...f.rounds[0], scheduled: false };
     expect(s(f).setup.current?.key).toBe("stages");
-    expect(s(f).refusals.launch).toBe("Round 1 has no day and no deadline, so nobody knows when to play it. Give it one on Rounds & formats, then launch.");
+    expect(s(f).refusals.launch).toBe("Round 1 has no day and no deadline, so nobody knows when to play it. Give it one on Rounds & formats, then publish.");
   });
 
   it("while live, the next undated week is the next thing to do", () => {
@@ -438,8 +438,8 @@ describe("the rail, the checklist and the journey read the machine (PR 3)", () =
     const f = facts({ confirmed: 12, rounds: [round({ id: "r1", position: 0, hasResult: true }), round({ id: "r2", position: 1 })] });
     const card = statusCardOf(f);
     expect(card.chip).toBe("Setting up · results in");
-    expect(card.nextAction).toMatchObject({ kind: "launch", label: "Launch tournament", enabled: true });
-    expect(card.underWay?.title).toBe("Round 1 has results in, but this tournament hasn’t been launched");
+    expect(card.nextAction).toMatchObject({ kind: "launch", label: "Publish to players", enabled: true });
+    expect(card.underWay?.title).toBe("Round 1 has results in, but this tournament hasn’t been published to players");
     expect(card.underWay?.detail).toContain("the 12 in the field can");
     // The control: nothing played, no notice.
     expect(statusCardOf(facts()).underWay).toBeNull();
@@ -558,7 +558,7 @@ describe("a round whose day has passed before launch: named in list 3, with its 
     expect(s(twoDay("2026-11-01", "2026-11-20")).refusals.launch).toBeNull();
     expect(dueRows(twoDay("2026-11-01", "2026-11-20"))).toEqual([
       {
-        says: "Round 1 was due on Nov 1, 2026, which has passed. Launch to take its scores, or change its day.",
+        says: "Round 1 was due on Nov 1, 2026, which has passed. Publish to take its scores, or change its day.",
         fix: "Change its day on Rounds & formats",
         href: "/stages",
         screen: "Rounds & formats",
@@ -570,7 +570,7 @@ describe("a round whose day has passed before launch: named in list 3, with its 
   it("names two rounds gone by in one row", () => {
     expect(dueRows(twoDay("2026-10-31", "2026-11-01")).map((w) => [w.says, w.fix])).toEqual([
       [
-        "Round 1 (Oct 31, 2026) and Round 2 (Nov 1, 2026) were due on days that have passed. Launch to take their scores, or change their days.",
+        "Round 1 (Oct 31, 2026) and Round 2 (Nov 1, 2026) were due on days that have passed. Publish to take their scores, or change their days.",
         "Change their days on Rounds & formats",
       ],
     ]);
@@ -596,6 +596,6 @@ describe("a round whose day has passed before launch: named in list 3, with its 
     expect(dueRows(launched(twoDay("2026-11-01", "2026-11-20")))).toEqual([]);
     const over = facts({ today: TODAY, startOn: "2026-10-30", endOn: "2026-10-31", rounds: [round({ id: "r1", position: 0, playedOn: "2026-10-30" })] });
     expect(dueRows(over)).toEqual([]);
-    expect(s(over).warnings.some((w) => w.says === "Its dates have passed and it was never launched.")).toBe(true);
+    expect(s(over).warnings.some((w) => w.says === "Its dates have passed and it was never published to players.")).toBe(true);
   });
 });

@@ -12,7 +12,7 @@ import type { DefaultOf, Mark } from "@/lib/domain/setup-field";
  */
 
 export const MARK_WORDS: Record<Mark, string> = {
-  "required-before-launch": "Required before launch",
+  "required-before-launch": "Required before publishing",
   required: "Required",
   default: "Default",
 };

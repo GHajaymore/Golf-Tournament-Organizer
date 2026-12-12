@@ -18,7 +18,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 
 import { createSession, setActiveEvent } from "@/lib/auth";
-import { launchTournament } from "@/app/actions/tournament";
+import { publishToPlayers } from "@/app/actions/tournament";
 import { roundCardLines } from "@/lib/services/round-card-lines";
 
 /**
@@ -105,7 +105,7 @@ afterAll(async () => {
 describe("launch and the course card", () => {
   it("refuses a net medal with no card, names the round, and stays in draft", async () => {
     await tournament({ format: "Stroke Play", scoringBasis: "net" });
-    const res = await launchTournament();
+    const res = await publishToPlayers(eventId);
     expect(res.ok).toBe(false);
     expect(res.error).toContain("Round 1");
     expect(res.error).toContain("par and stroke index");
@@ -117,13 +117,13 @@ describe("launch and the course card", () => {
     await tournament({ format: "Stroke Play", scoringBasis: "net", courseId: bare.id }, true);
     const lines = await roundCardLines(eventId);
     expect(lines.map((l) => [l.course, l.status])).toEqual([[`${TAG} Ardmore`, "missing"]]);
-    expect((await launchTournament()).error).toContain(`Round 1 at ${TAG} Ardmore`);
+    expect((await publishToPlayers(eventId)).error).toContain(`Round 1 at ${TAG} Ardmore`);
   });
 
   it("launches once the card is there", async () => {
     await tournament({ format: "Stroke Play", scoringBasis: "net" }, true);
     expect((await roundCardLines(eventId))[0].status).toBe("ready");
-    expect((await launchTournament()).ok).toBe(true);
+    expect((await publishToPlayers(eventId)).ok).toBe(true);
     expect(await statusNow()).toBe("live");
   });
 
@@ -135,7 +135,7 @@ describe("launch and the course card", () => {
     await prisma.player.create({
       data: { eventId, name: `${TAG} Quin`, email: `${TAG.toLowerCase()}-q-${Math.random()}@example.invalid`, handicap: 12, seed: 2, status: "confirmed" },
     });
-    expect(await launchTournament()).toEqual({ ok: true });
+    expect(await publishToPlayers(eventId)).toMatchObject({ ok: true });
   });
 
   /**
@@ -146,7 +146,7 @@ describe("launch and the course card", () => {
    */
   it("refuses a round its format cannot score, names it, and stays in draft", async () => {
     await tournament({ format: "Match Play", scoringBasis: "gross", type: "Stroke Play Round" }, true);
-    const res = await launchTournament();
+    const res = await publishToPlayers(eventId);
     expect(res.ok).toBe(false);
     expect(res.error).toContain("Round 1 cannot be scored in the format it is set to");
     expect(await statusNow()).toBe("draft");
@@ -162,7 +162,7 @@ describe("launch and a card with pars and no stroke index (what a directory impo
     const c = await zeroIndexCourse(`${TAG} Zeroes`);
     await tournament({ format: "Stroke Play", scoringBasis: "net", courseId: c.id });
     expect((await roundCardLines(eventId)).map((l) => [l.course, l.status])).toEqual([[`${TAG} Zeroes`, "missing"]]);
-    const res = await launchTournament();
+    const res = await publishToPlayers(eventId);
     expect(res.ok).toBe(false);
     expect(res.error).toContain(`Round 1 at ${TAG} Zeroes`);
     expect(await statusNow()).toBe("draft");
@@ -172,7 +172,7 @@ describe("launch and a card with pars and no stroke index (what a directory impo
     const c = await zeroIndexCourse(`${TAG} Zeroes gross`);
     await tournament({ format: "Stroke Play", scoringBasis: "gross", courseId: c.id });
     expect((await roundCardLines(eventId))[0].status).toBe("unchecked");
-    expect((await launchTournament()).ok).toBe(true);
+    expect((await publishToPlayers(eventId)).ok).toBe(true);
   });
 
   it("the tournament's own card with no index stops a net round too", async () => {

@@ -249,8 +249,8 @@ describe("a knockout in several flights", () => {
     });
     expect(await stored(), "a refused arrangement change wrote").toEqual({ bracketDraw: before, bracketMode: "flights" });
     const name = parseFlightPlan(before)!.brackets[0].name;
-    expect(await renameFlight(0, "After launch"), "the draw was shut by launching").toEqual({ ok: true });
-    expect(parseFlightPlan((await stored()).bracketDraw)!.brackets[0].name).toBe("After launch");
+    expect(await renameFlight(0, "After publishing"), "the draw was shut by launching").toEqual({ ok: true });
+    expect(parseFlightPlan((await stored()).bracketDraw)!.brackets[0].name).toBe("After publishing");
     expect(await renameFlight(0, name)).toEqual({ ok: true });
     expect((await stored()).bracketDraw).toBe(before);
 

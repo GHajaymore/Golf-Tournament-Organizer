@@ -210,15 +210,7 @@ describe("every server action is guarded", () => {
      * `sideGameId`. Neutering it fails that suite.
      */
     "requireGameAccess",
-    /**
-     * tournament.ts: `requireAdminEvent` called inside a try, so that an
-     * archived tournament's refusal (2026-10-21) comes back in words for the
-     * dashboard's Launch and Complete. Verified by reading: it returns the
-     * eventId only from `requireAdminEvent`, and rethrows anything that is not
-     * the archive's refusal.
-     */
-    "adminEventOrRefusal",
-    /** tournament.ts, B179/B184/F2: the admin gate of a press on the tournament on screen (the three on "On this event", Complete and Reopen): a shown id that is not the session's, or a non-Admin session, is refused in words, otherwise `requireAdminEvent` (the archive's refusal in words, anything else rethrown). */
+    /** tournament.ts, B179/B184/F2: the admin gate of a press on the tournament on screen (the three on "On this event", Complete, Reopen and Publish to players): a shown id that is not the session's, or a non-Admin session, is refused in words, otherwise `requireAdminEvent` (the archive's refusal in words, anything else rethrown). */
     "adminForPress",
     /** The staff twin of the above (tournament.ts, play-status.ts), and attendance.ts's session form: the same try/catch around `requireStaffEvent` / `requireStaffSession`, returning only the archive's sentence. */
     "staffEventOrRefusal",

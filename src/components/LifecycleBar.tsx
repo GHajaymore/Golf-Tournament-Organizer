@@ -16,6 +16,7 @@ import { MoreInfo } from "./MoreInfo";
 import { RefusedAction } from "./RefusedAction";
 import { CorrectionButton, CorrectionOpenLine } from "./CommitteeCorrection";
 import { LaunchConfirm } from "./launch/LaunchConfirm";
+import type { PlayersSee } from "@/lib/domain/launch-lists";
 
 /**
  * WHAT THE STATE MACHINE SAYS ABOUT THIS TOURNAMENT, as this card draws it
@@ -44,6 +45,7 @@ export function LifecycleBar({
   isAdmin,
   summary,
   launchOpen,
+  players = [],
   deletesOnComplete = false,
   keepOffer,
   closesOn,
@@ -150,6 +152,8 @@ export function LifecycleBar({
    * 2026-10-31). Refusals disable the button instead; these never do.
    */
   launchOpen?: Pick<LaunchCheck, "warnings" | "stepsOpen" | "steps">;
+  /** What players see the moment Publish to players is pressed (`publishSayingsFor`): said in the dialog, sheet by sheet. */
+  players?: readonly PlayersSee[];
 }) {
   const [confirming, setConfirming] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -636,7 +640,7 @@ export function LifecycleBar({
         </div>
       )}
 
-      {confirming && <LaunchConfirm summary={summary} launchOpen={launchOpen} onClose={() => setConfirming(false)} />}
+      {confirming && <LaunchConfirm summary={{ ...summary, eventId }} launchOpen={launchOpen} players={players} onClose={() => setConfirming(false)} />}
     </>
   );
 }

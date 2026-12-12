@@ -82,9 +82,9 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     let d = await dashboard(page);
     // S2 with A4 (the Golf Product Lead, 10 Dec 2026): the tee sheet not saved holds nothing, so Tee times & draw reads Done and
     // the Now is the Launch stop itself.
-    await expect(d.current).toContainText("Launch tournament");
+    await expect(d.current).toContainText("Publish to players");
     await expect(d.stepper).toContainText(/Set up · \d+ of \d+ done/);
-    await expect(page.getByRole("button", { name: "Launch tournament" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Publish to players" })).toBeVisible();
 
     // LAUNCHED, BEFORE THE FIRST TEE: publish the tee sheet — a link, on the Tee times stop.
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "live", launchedAt: new Date() } });

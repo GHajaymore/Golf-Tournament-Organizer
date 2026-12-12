@@ -142,7 +142,7 @@ test.describe("the launch dialog", () => {
       await prisma.event.update({ where: { id: data.eventId }, data: { status: "draft" } });
 
       await page.goto("/dashboard");
-      await expect(page.getByRole("button", { name: /^launch tournament$/i }).first(), "the dashboard has not drawn Launch tournament").toBeVisible();
+      await expect(page.getByRole("button", { name: /^launch tournament$/i }).first(), "the dashboard has not drawn Publish to players").toBeVisible();
       await page.getByRole("button", { name: /^launch tournament$/i }).first().click();
 
       const dialog = page.getByRole("dialog");

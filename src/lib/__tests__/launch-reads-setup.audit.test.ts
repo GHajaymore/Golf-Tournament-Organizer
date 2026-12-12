@@ -28,7 +28,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
  * Real rows in the development database, under a ZZ mark, deleted afterwards.
  */
 import { createSession, setActiveEvent } from "@/lib/auth";
-import { launchTournament } from "@/app/actions/tournament";
+import { publishToPlayers } from "@/app/actions/tournament";
 import { setupRailFor } from "@/lib/services/tournament-status";
 
 /**
@@ -48,7 +48,7 @@ const TAG = "ZZ-AUDIT-LAUNCH-SETUP";
 const PARS = JSON.stringify(new Array(18).fill(4));
 const SI = JSON.stringify(Array.from({ length: 18 }, (_, i) => i + 1));
 const NO_SIDES =
-  "This tournament is played in sides and none are made yet, so its team rounds cannot be scored. Make the sides on Teams & pairs, then launch.";
+  "This tournament is played in sides and none are made yet, so its team rounds cannot be scored. Make the sides on Teams & pairs, then publish.";
 
 async function cleanup() {
   await prisma.event.deleteMany({ where: { name: { startsWith: TAG } } });
@@ -122,7 +122,7 @@ describe("launch reads setup", () => {
   it("refuses a scramble with players and no sides, in the button's words, and stays in draft", async () => {
     const { eventId } = await tournament("scramble", "Scramble");
     await setActiveEvent(eventId);
-    expect(await launchTournament()).toEqual({ ok: false, error: NO_SIDES });
+    expect(await publishToPlayers(eventId)).toEqual({ ok: false, error: NO_SIDES });
     expect(await statusOf(eventId)).toBe("draft");
     // The dashboard's dialog reads the same refusal, so it says the same thing.
     expect((await launchDialog(eventId)).refusal).toBe(NO_SIDES);
@@ -136,7 +136,7 @@ describe("launch reads setup", () => {
       });
     }
     await setActiveEvent(eventId);
-    expect(await launchTournament()).toEqual({ ok: true });
+    expect(await publishToPlayers(eventId)).toMatchObject({ ok: true });
     expect(await statusOf(eventId)).toBe("live");
   });
 
@@ -147,7 +147,7 @@ describe("launch reads setup", () => {
     expect(check.refusal).toBeNull();
     // No tee sheet saved and no flights: said, not refused.
     expect(check.warnings.map((w) => w.href)).toEqual(expect.arrayContaining(["/grouping", "/foursomes"]));
-    expect(await launchTournament()).toEqual({ ok: true });
+    expect(await publishToPlayers(eventId)).toMatchObject({ ok: true });
     expect(await statusOf(eventId)).toBe("live");
   });
 
@@ -199,7 +199,7 @@ describe("launch reads setup", () => {
     expect(rated.warnings.some((x) => /Slope/.test(x.says))).toBe(false);
 
     await prisma.tee.updateMany({ where: { courseId: course.id }, data: { courseRating: 0, slopeRating: 0 } });
-    expect(await launchTournament()).toEqual({ ok: true });
+    expect(await publishToPlayers(eventId)).toMatchObject({ ok: true });
     await prisma.eventCourse.deleteMany({ where: { eventId } });
     await prisma.course.delete({ where: { id: course.id } });
   });

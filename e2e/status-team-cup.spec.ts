@@ -74,7 +74,7 @@ test("a team cup says the same thing on every panel from the teams to the last s
     await expectTournamentSays(page, {
       chip: "Setting up",
       lock: "open",
-      nextAction: "Launch tournament",
+      nextAction: "Publish to players",
       refused: { because: "A team cup is two teams, and this one has 3", wayOut: { says: "Open Team cup", href: "/cup" } },
     });
 
@@ -86,13 +86,13 @@ test("a team cup says the same thing on every panel from the teams to the last s
     await expectTournamentSays(page, {
       chip: "Setting up",
       lock: "open",
-      nextAction: "Launch tournament",
+      nextAction: "Publish to players",
       refused: { because: "1 player is not on a team", wayOut: { says: "Open Team cup", href: "/cup" } },
     });
 
     // Everybody on a team: ready.
     await put(f.playerIds.slice(4, 8), whites.id);
-    await expectTournamentSays(page, { chip: "Setting up", lock: "open", nextAction: "Launch tournament", refused: null, home: { text: "ready to launch", action: "Launch tournament" } });
+    await expectTournamentSays(page, { chip: "Setting up", lock: "open", nextAction: "Publish to players", refused: null, home: { text: "ready to publish", action: "Publish to players" } });
 
     // Launched, nothing played.
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "live" } });
