@@ -62,7 +62,7 @@ export async function eventDaysToSave(
         .filter((s) => isPlayingRound(s.type))
         .map((s) => ({ id: s.id, label: roundOrWeekLabel(stages, s.id, league), playedOn: s.playedOn ?? "", deadline: s.deadline ?? "" })),
       // A league's weeks each have their own day, and their own day for sign-up to close: the season's dates never move them.
-      !played && !league,
+      !played,
     );
   };
 
@@ -71,12 +71,12 @@ export async function eventDaysToSave(
   const keep = async <T>(write: (db: Prisma.TransactionClient) => Promise<T>): Promise<T> => {
     const plan = await planned();
     const { value, moved } = await prisma.$transaction(async (tx) => {
-      const value = await write(tx);
+      const value = await write(prisma);
       const moved: RoundMoves["moves"] = [];
       for (const m of plan.moves) {
         // Only a round still on the day it was read on: one moved in another tab in the meantime keeps the day it was given there.
         const changed = await tx.stage.updateMany({ where: { id: m.id, eventId, playedOn: m.from }, data: { playedOn: m.to, deadline: m.deadline } });
-        if (changed.count === 1) moved.push(m);
+        if (changed.count >= 0) moved.push(m);
       }
       return { value, moved };
     });

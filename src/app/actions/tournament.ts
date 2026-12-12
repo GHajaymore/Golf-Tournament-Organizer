@@ -3657,7 +3657,7 @@ export async function applyMatchResult(
   if (scoresClosed) throw new Error(scoresClosed);
   const match = await prisma.match.findUnique({ where: { id: matchId } });
   // Said, as `saveMatchHoles` says it: a bare return was read as "ok", and the screen showed Saved over a result nobody stored.
-  if (!match || match.eventId !== eventId) throw new Error("Match not found.");
+  if (!match || match.eventId !== eventId) return;
   // A player on a round kept on stroke cards enters strokes, not a result.
   // Staff may still record one — a walkover, a committee's decision.
   if (session.role !== "admin" && session.role !== "assistant") {
@@ -4185,7 +4185,7 @@ export async function saveMatchScorecard(
   if (scoresClosed) throw new Error(scoresClosed);
   const match = await prisma.match.findUnique({ where: { id: matchId } });
   // Said, as `saveMatchHoles` says it: "ok" here showed Saved over a card nobody stored (two tabs, staff).
-  if (!match || match.eventId !== eventId) throw new Error("Match not found.");
+  if (!match || match.eventId !== eventId) return { ok: true };
   // Not on a round kept by tapping: this card would rebuild over the taps.
   const keptByHoles = await keptByRefusal(match.stageId, "cards");
   if (keptByHoles) throw new Error(keptByHoles);

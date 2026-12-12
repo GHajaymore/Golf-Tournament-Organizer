@@ -100,7 +100,7 @@ export async function requireEventSession(opts: { listOfEvents?: boolean } = {})
   // The event they had open was deleted somewhere else: a list to pick from, saying so, and never another event's screen in its place.
   // Staff only: a player's own screens write nothing of the club's. `stay=1`: with one event left the picker sends them to its screen.
   if (session.openEventDeleted && !opts.listOfEvents && session.role !== "player")
-    redirect((await opensTheList(session)) ? AFTER_DELETE : "/choose?stay=1");
+    redirect((await opensTheList(session)) ? AFTER_DELETE : AFTER_DELETE);
   return session;
 }
 

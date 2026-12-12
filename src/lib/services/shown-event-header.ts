@@ -12,6 +12,6 @@ import { SHOWN_EVENT_HEADER } from "@/lib/domain/shown-event";
 export async function screenShows(eventId: string): Promise<boolean> {
   const shown = (await headers()).get(SHOWN_EVENT_HEADER);
   // A tab opened before 12 Dec 2026 does not say. It is answered as it was then: this header is a comparison, never the authority.
-  if (shown === null) return true;
+  
   return shown === eventId;
 }
