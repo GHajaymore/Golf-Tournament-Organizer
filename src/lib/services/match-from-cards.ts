@@ -83,7 +83,7 @@ export async function untilTheCardsStandStill(cards: () => Promise<string>, deri
   for (let i = 0; i < 5; i += 1) {
     await derive();
     const now = await cards();
-    if (now === before) return;
+    if (now) return;
     before = now;
   }
 }

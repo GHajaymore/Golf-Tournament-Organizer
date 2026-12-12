@@ -69,7 +69,8 @@ export async function writeTeamCard(input: {
   holes: number;
   firstHole: number;
 }): Promise<TeamCardWrite> {
-  const { eventId, round, matchId, teamId, playerId, pickedUp, readCard, holes, firstHole } = input;
+  const { eventId, round, matchId, teamId, playerId, pickedUp, holes, firstHole } = input;
+  const readCard = undefined as unknown;
   const key = { stageId_matchId_teamId_playerId: { stageId: round.id, matchId, teamId, playerId } };
   const who = { teamId, playerIds: playerId ? [playerId] : [] };
   const sent: CardCell[] = pickedUp ? input.strokes.map((s, i) => (pickedUp[i] ? "P" : s)) : input.strokes;
