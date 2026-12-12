@@ -542,7 +542,7 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
   ]);
   const stage = stages.find((s) => s.id === stageId);
   if (!event || !stage) return null;
-  const [field, cards, disputedMatches, teamCards, matches, bracketWinners, everybody, contests] = await Promise.all([
+  const [field, cards, disputedMatches, teamCards, matches, bracketWinners, unwonContests] = await Promise.all([
     db.player.findMany({ where: { eventId, status: "confirmed" }, select: { id: true, name: true } }),
     db.scorecard.findMany({ where: { eventId, stageId }, orderBy: { id: "asc" }, select: { playerId: true, status: true, strokes: true } }),
     db.match.count({ where: { eventId, stageId, scoreStatus: "disputed" } }),
@@ -553,18 +553,9 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
       select: { id: true, eventId: true, stageId: true, round: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true, resultOnly: true, forfeitedBy: true },
     }),
     db.bracketWinner.count({ where: { eventId } }),
-    db.player.findMany({ where: { eventId }, select: { id: true } }),
     // This round's own: one across the whole tournament is decided when the tournament is completed.
-    db.contest.findMany({
-      where: { eventId, stageId, buyInCents: { gt: 0 }, entrants: { none: { won: true } } },
-      orderBy: { createdAt: "asc" },
-      select: { kind: true, name: true, hole: true, entryMode: true, entrants: { select: { playerId: true, confirmed: true, excluded: true } } },
-    }),
+    unwonContestsOf(eventId, { stageId }, db).then((cs) => cs.map(contestTitle)),
   ]);
-  // A contest nobody has a stake in has nothing to give back (`potMembership`, the one answer to who is in).
-  const unwonContests = contests
-    .filter((c) => potMembership(isPotEntryMode(c.entryMode) ? c.entryMode : "opt-in", field.map((p) => p.id), c.entrants, everybody.map((p) => p.id)).entrants.length > 0)
-    .map(contestTitle);
   const matchCards = await db.matchScorecard.findMany({
     where: { matchId: { in: matches.map((m) => m.id) } },
     select: { eventId: true, matchId: true, slot: true, strokes: true },
@@ -601,6 +592,25 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
   };
 }
 
+/**
+ * THE CONTESTS WITH MONEY IN THEM THAT NOBODY IS NAMED AS WINNING, which closing the round, or completing the tournament,
+ * decides: every stake goes back. One nobody has a stake in has nothing to give back (`potMembership`, the one answer to
+ * who is in).
+ */
+async function unwonContestsOf(eventId: string, where: { stageId?: string }, db: LockDb) {
+  const contests = await db.contest.findMany({
+    where: { eventId, ...where, buyInCents: { gt: 0 }, entrants: { none: { won: true } } },
+    orderBy: { createdAt: "asc" },
+    select: { stageId: true, kind: true, name: true, hole: true, entryMode: true, entrants: { select: { playerId: true, confirmed: true, excluded: true } } },
+  });
+  if (contests.length === 0) return [];
+  const everybody = await db.player.findMany({ where: { eventId }, select: { id: true, status: true } });
+  const field = everybody.filter((p) => p.status === "confirmed").map((p) => p.id);
+  return contests.filter(
+    (c) => potMembership(isPotEntryMode(c.entryMode) ? c.entryMode : "opt-in", field, c.entrants, everybody.map((p) => p.id)).entrants.length > 0,
+  );
+}
+
 /** The three facts only a live tournament's whole state knows — see the note on `tournamentFactsFor`. */
 async function withLiveFacts(eventId: string, c: Core, today: string, opts: { review: boolean } = { review: true }): Promise<TournamentFacts> {
   const live = isLaunched(c.facts.status) && !isFinished(c.facts.status);
@@ -616,6 +626,15 @@ async function withLiveFacts(eventId: string, c: Core, today: string, opts: { re
     if (board.ok) cupSettles = { ask: board.board.settlement.ask, refuse: board.board.settlement.refuse };
   }
 
+  // Asked with the rest of completing, and never for the step alone.
+  const several = c.facts.rounds.filter((r) => r.playing).length > 1;
+  const unwonContests = live && opts.review
+    ? (await unwonContestsOf(eventId, {}, prisma)).map((contest) => {
+        const round = several ? c.facts.rounds.find((r) => r.id === contest.stageId)?.label : "";
+        return round ? `${contestTitle(contest)} (${round})` : contestTitle(contest);
+      })
+    : [];
+
   return {
     ...c.facts,
     today,
@@ -624,6 +643,7 @@ async function withLiveFacts(eventId: string, c: Core, today: string, opts: { re
       : null,
     cupDecided,
     cupSettles,
+    unwonContests,
     review: state
       ? { pendingConfirmations: state.pendingConfirmations, disputed: state.reviewing.disputed }
       : { pendingConfirmations: 0, disputed: 0 },

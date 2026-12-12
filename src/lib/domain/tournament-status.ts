@@ -174,6 +174,11 @@ export interface TournamentFacts {
    * points played give it to. Null when not a cup, not read, or the cup has no two teams.
    */
   cupSettles: { ask: string | null; refuse: string | null } | null;
+  /**
+   * Every contest in the tournament with money in it and nobody named as the winner, by name and round. Completing decides
+   * them: every stake goes back (`contestState`). REQUIRED, so completing never settles money unsaid.
+   */
+  unwonContests: readonly string[];
   /** The review queue (`state.pendingConfirmations`, `state.reviewing.disputed`). */
   review: { pendingConfirmations: number; disputed: number };
 }
@@ -455,7 +460,7 @@ function playOverWords(f: TournamentFacts, family: Family): string {
  * The setup rail and the launch gate read this much (PR 2), on every set-up
  * screen, without paying for the rest.
  */
-export type SetupSideFacts = Omit<TournamentFacts, "today" | "knockout" | "cupDecided" | "cupSettles" | "review">;
+export type SetupSideFacts = Omit<TournamentFacts, "today" | "knockout" | "cupDecided" | "cupSettles" | "unwonContests" | "review">;
 
 /**
  * THE FACTS THE SETUP FLOW TAKES — the same values, so its steps are its own.
@@ -1127,13 +1132,28 @@ function roundDayPassedWarning(f: TournamentFacts, launched: boolean): StatusWar
   };
 }
 
+/** What completing asks or refuses: the golf (`completingTheGolf`), and the games nobody won. */
+function completingOf(f: TournamentFacts): ReturnType<typeof completingCheckFor> {
+  const golf = completingTheGolf(f);
+  if (golf && "refuse" in golf) return golf;
+  // The games nobody won are asked about with it, as closing a round asks (`roundCloseCheck`): one answer, all it was shown.
+  const unwon = stakesGoBack(f.unwonContests);
+  const ask = [golf && "ask" in golf ? golf.ask : "", unwon && `${unwon} You can still name a winner afterwards.`].filter(Boolean).join(" ");
+  return ask ? { ask } : null;
+}
+
+/** "Nobody is named as the winner of …, so every stake in it goes back." or "": said by closing a round and by completing. */
+function stakesGoBack(unwon: readonly string[]): string {
+  return unwon.length > 0 ? `Nobody is named as the winner of ${andList(unwon)}, so every stake in ${unwon.length === 1 ? "it" : "them"} goes back.` : "";
+}
+
 /**
  * WHAT COMPLETING ASKS OR REFUSES FIRST. The rounds nobody played (`completingCheckFor`), except that a cup's sessions
  * are told by the cup (`settleCup`): it names them, and says which team the points played give the cup to. Nothing scored
  * anywhere is refused as for any tournament. A cup with no point played is refused too, unless another round was played:
  * that round has a result to make final.
  */
-function completingOf(f: TournamentFacts): ReturnType<typeof completingCheckFor> {
+function completingTheGolf(f: TournamentFacts): ReturnType<typeof completingCheckFor> {
   const stages = f.rounds.map((r) => ({ id: r.id, type: r.type, position: r.position, closedAt: r.closed ? "closed" : null }));
   const results = new Set(f.rounds.filter((r) => r.hasResult).map((r) => r.id));
   const all = completingCheckFor(stages, results, f.knockout);
@@ -1465,8 +1485,7 @@ function possessives(names: readonly string[]): string {
  * making the cut.
  */
 export function roundCloseCheck(r: RoundCloseFacts): { refuse: string } | { ask: string } | null {
-  const unwon = r.unwonContests.length;
-  const goesBack = unwon > 0 ? `Nobody is named as the winner of ${andList(r.unwonContests)}, so every stake in ${unwon === 1 ? "it" : "them"} goes back.` : "";
+  const goesBack = stakesGoBack(r.unwonContests);
   const also = goesBack ? ` ${goesBack}` : "";
   if (r.disputed > 0) {
     const one = r.disputed === 1;
@@ -1578,7 +1597,7 @@ export function launchDialogOf(st: TournamentStatus, launched: boolean): LaunchC
  * launch dialog says from the whole status.
  */
 export function setupFlowOf(f: SetupSideFacts): SetupFlow | null {
-  const st = tournamentStatus({ ...f, today: "", knockout: null, cupDecided: null, cupSettles: null, review: { pendingConfirmations: 0, disputed: 0 } });
+  const st = tournamentStatus({ ...f, today: "", knockout: null, cupDecided: null, cupSettles: null, unwonContests: [], review: { pendingConfirmations: 0, disputed: 0 } });
   return flowFromStatus(st, isLaunched(f.status));
 }
 

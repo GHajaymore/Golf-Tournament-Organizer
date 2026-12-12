@@ -63,6 +63,23 @@ describe("a status move is asked of the machine", () => {
     expect(ask(tournamentStatus(playedOut(FAMILY_FIXTURES.stroke())), "live", "completed")).toEqual({ kind: "complete", asks: null });
   });
 
+  it("the games nobody won are named, and their stakes go back, whether or not a round was missed (M1, 12 Dec)", () => {
+    const over = playedOut(FAMILY_FIXTURES.stroke());
+    const asks = (f: typeof over) => tournamentStatus(f).asks.complete;
+    expect(asks({ ...over, unwonContests: ["Closest to the pin (Round 1)"] })).toBe(
+      "Nobody is named as the winner of Closest to the pin (Round 1), so every stake in it goes back. You can still name a winner afterwards.",
+    );
+    expect(asks({ ...over, unwonContests: ["Closest to the pin", "Best shirt"] })).toBe(
+      "Nobody is named as the winner of Closest to the pin and Best shirt, so every stake in them goes back. You can still name a winner afterwards.",
+    );
+    const missed = launched(facts({ rounds: [round({ id: "r1", position: 0, hasResult: true, closed: true }), round({ id: "r2", position: 1 })], unwonContests: ["Best shirt"] }));
+    expect(asks(missed)).toMatch(/^Round 2 has no scores\..* Nobody is named as the winner of Best shirt,/);
+    // Nothing scored is refused, and the games are not what stops it.
+    const unplayed = tournamentStatus(launched(facts({ unwonContests: ["Best shirt"] })));
+    expect(unplayed.refusals.complete).not.toBeNull();
+    expect(unplayed.asks.complete).toBeNull();
+  });
+
   it("the question is asked whatever the button of the moment — a live league's button may be a day to set", () => {
     const league = launched(FAMILY_FIXTURES.league());
     const weeks = league.rounds.map((r, i) => ({ ...r, hasResult: i === 0, closed: i === 0, scheduled: i !== 1 }));

@@ -31,7 +31,7 @@ const session = { email: `${TAG}.sec@example.invalid`.toLowerCase(), name: `${TA
 vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
-const { setRoundClosed } = await import("@/app/actions/tournament");
+const { setRoundClosed, setEventStatus } = await import("@/app/actions/tournament");
 const { moneyFor } = await import("../services/expenses");
 const { eventReport } = await import("../services/event-report");
 
@@ -195,7 +195,14 @@ describe("a contest across the whole tournament", () => {
       expect(await setRoundClosed(stageId, false)).toEqual({ ok: true });
       expect(await setRoundClosed(stageId, true)).toEqual({ ok: true });
 
-      await prisma.event.update({ where: { id: eventId }, data: { status: "completed" } });
+      // Completing is its close, so completing asks, by name, and changes nothing until it is answered (M1).
+      expect(await setEventStatus(eventId, "completed")).toEqual({
+        ok: false,
+        needsUnplayedConfirm: true,
+        error: `Nobody is named as the winner of ${TAG} best shirt, so every stake in it goes back. You can still name a winner afterwards.`,
+      });
+      expect(await standsAt()).toBe("open");
+      expect(await setEventStatus(eventId, "completed", false, true)).toMatchObject({ ok: true });
       expect(await standsAt()).toBe("nobody-won");
       expect((await moneyFor(eventId, at("abe"))).waitingContests).toEqual([]);
       expect(await figures(eventId), "a game nobody won moved somebody").toEqual(before);
@@ -203,7 +210,7 @@ describe("a contest across the whole tournament", () => {
       // Abe + $15, everybody else - $5, on top of what the round's own game did.
       expect(await figures(eventId)).toEqual({ abe: before.abe + 1_500, bea: before.bea - 500, cal: before.cal - 500, dot: before.dot - 500 });
     } finally {
-      await prisma.event.update({ where: { id: eventId }, data: { status: "live" } });
+      await prisma.event.update({ where: { id: eventId }, data: { status: "live", completedAt: null } });
       await prisma.contest.delete({ where: { id: whole } });
     }
   });
