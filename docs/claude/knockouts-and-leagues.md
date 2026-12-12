@@ -311,3 +311,19 @@ A round-robin match entered as a Final result adds its margin to hole difference
 **In a table, a phoned-in pairing counts when it is FINISHED (9 Dec; 12 Dec).** `PairingCard.resultOnly` is a REQUIRED field (null for a card), so both tables and the meeting card read it, and no table written later can read the invented card. Under a point a match, holes, and holes with a bonus a Final result is over at once and counts from its margin. Under Nassau it is finished once its nines are GIVEN, or at once when it was halved (half a point a nine, 1.5 each). While a nine waits NOTHING of it is in the table, not even the overall, and the row says "Not in the table yet. Waiting on the front and back nine." (`nassauPointsWaiting`). Closing the round does NOT halve a waiting nine: the walk-in rule is for a card the players stopped marking, and a nine nobody reported was played. Tests: `a-phoned-in-result-counts-when-it-is-finished.test.ts`.
 
 **A forfeit cannot overturn it.** One stored on a Final result is ignored: the match was decided and its nines were played, so nothing is conceded (Rule 3.2b(1)). The desk's hole card for a Final result is blank and says "Final result only. No hole-by-hole card." (`cardToTapFrom`), as the player's card is; a tap starts a real card from nothing. A Final result's nines are stored only where a Nassau reads the match (`finalResultWrite` asks `ninesAskedFor`), and a player's result write loses to a sign-off that landed first (`updateMany` where not confirmed; `a-result-write-loses-to-a-sign-off.test.ts`).
+## A team cup cut short is settled on the points played (N-CUPFIN, 12 Dec 2026)
+
+A cup whose last session was never played, made final by the Committee, read "open" for ever: no winner, no season
+places, no final report. The Golf Product Lead's ruling, held by `settleCup` in `domain/cup.ts`:
+
+- **The Rules decide a match, the Committee decides the cup.** A lead with holes left is no point to anybody, however big
+  (Rule 3.2a(3)); a conceded match counts in full (3.2b). "Make results final" is the Committee deciding.
+- Completed, only decided points count. The team ahead wins; level, the holder keeps it; with no holder it is shared. The
+  typed points to win no longer apply, unless the cup was already won on them.
+- **Not completed, nothing changes**: the cup is open while a point can still be played. Reopen puts it back.
+- The box names what was not played and who that gives the cup to (`settlement.ask`); every reader says it after
+  (`settlement.decidedOn`). No point played: the press is refused (`NO_CUP_RESULT`), through the state machine's
+  `cupSettles` fact.
+- One loader, `cupBoard`: its `tally`, `target`, `verdict` and match states are the settled ones once completed, so a
+  reader never works the verdict out again. Test: `matrix-cup-cut-short.test.ts` (a second route: halve every match not
+  played), `a-cup-cut-short-is-settled.audit.test.ts`.

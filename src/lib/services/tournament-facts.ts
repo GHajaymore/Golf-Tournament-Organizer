@@ -608,9 +608,12 @@ async function withLiveFacts(eventId: string, c: Core, today: string, opts: { re
   const state = live && (opts.review || c.hasBracket) ? await loadEventState(eventId) : null;
 
   let cupDecided: boolean | null = null;
+  let cupSettles: TournamentFacts["cupSettles"] = null;
   if (c.hasCup && live) {
     const board = await cupBoard(eventId, { staff: true });
     cupDecided = board.ok ? board.board.verdict.kind !== "open" : false;
+    // What making the results final would settle: the board's own answer, so the box and the result after it agree.
+    if (board.ok) cupSettles = { ask: board.board.settlement.ask, refuse: board.board.settlement.refuse };
   }
 
   return {
@@ -620,6 +623,7 @@ async function withLiveFacts(eventId: string, c: Core, today: string, opts: { re
       ? { draws: state ? bracketDraws(state.brackets).map(drawFacts) : [], thirdPlace: c.thirdPlace }
       : null,
     cupDecided,
+    cupSettles,
     review: state
       ? { pendingConfirmations: state.pendingConfirmations, disputed: state.reviewing.disputed }
       : { pendingConfirmations: 0, disputed: 0 },

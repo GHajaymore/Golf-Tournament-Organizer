@@ -47,9 +47,12 @@ export function CupView({ result, staff }: { result: CupBoardResult; staff: bool
     <div data-cup-view="">
       <CupScoreboard board={result.board} />
       <p style={{ margin: "12px 0 0" }}>
-        <Link href="/cup/report" className="btn" style={{ minHeight: 44, display: "inline-flex", alignItems: "center" }}>
-          {result.board.verdict.kind === "open" ? "The report so far" : "Final report"}
-        </Link>
+        {/* A cup made final with no point played has no report (`finalReport`). */}
+        {!(result.board.settled && result.board.settlement.nothing) && (
+          <Link href="/cup/report" className="btn" style={{ minHeight: 44, display: "inline-flex", alignItems: "center" }}>
+            {result.board.verdict.kind === "open" ? "The report so far" : "Final report"}
+          </Link>
+        )}
         {/* The Print kit with the cup's own sheets ticked: a card per match, both nines on it,
             and the cart signs. From the session with sides, which carries the singles on its card. */}
         {staff && result.board.sessions.length > 0 && (

@@ -176,7 +176,7 @@ export default async function ReportsPage({
 
   if (cup) {
     const final = event.status === "completed" && cup.outcome !== "open";
-    snapshotTitle = final ? "Final result" : "The cup so far";
+    snapshotTitle = cup.outcome === "not-played" ? "Not played" : final ? "Final result" : "The cup so far";
     board = (
       <EmbeddedBoard note={cupResultNote(cup)}>
         <div style={{ overflowX: "auto" }}>
