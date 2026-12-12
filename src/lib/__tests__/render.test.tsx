@@ -10251,7 +10251,7 @@ describe("the Disqualification panel in a league (2026-10-08)", () => {
 /**
  * WHAT A CARD-SETTLED POT PAID, on the organizer's Prizes screen (2026-10-09,
  * grid cell T59). It showed the stake and who was in, never the outcome — the
- * thing the committee pays out. The figures come from `sidePotResults`.
+ * thing the committee pays out. The figures come from `sidePotStates`.
  */
 describe("a settled side bet on the Prizes screen", () => {
   const field = [

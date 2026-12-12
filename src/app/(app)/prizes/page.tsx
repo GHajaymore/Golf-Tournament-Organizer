@@ -133,6 +133,9 @@ export default async function PrizesPage({
   const potStates = week ? await sidePotStates(session.eventId, week.id) : null;
   // Why no pot can be worked out from this round's cards, or null — asked once, for the panel and both kinds of pot.
   const noCardPots = week ? perPlayerPotRefusal(week) : null;
+  // A pot already staked stays on the screen whatever the round now says: hidden, its stake could not be
+  // seen or taken off (the round may have been set to one card for the side afterwards).
+  const skinsShown = skinsGames.filter((g) => !noCardPots || g.view.buyInCents > 0 || g.view.stakeNote !== "");
 
   /**
    * The field a pot draws its members from, and a name for an id.
@@ -357,21 +360,17 @@ export default async function PrizesPage({
           </p>
         </section>
       )}
-      {/* A pot already staked stays on the screen whatever the round now says: hidden, its stake could
-          not be seen or taken off (the round may have been set to one card for the side afterwards). */}
       {fieldGamesHere &&
         week &&
-        skinsGames
-          .filter((g) => !noCardPots || g.view.buyInCents > 0 || g.view.stakeNote !== "")
-          .map((g) => (
-            <SkinsPotClient
-              key={g.key}
-              rounds={weeks.map((s) => ({ stageId: s.id, label: roundLabel(weeks, s.id) }))}
-              activeStageId={week.id}
-              view={g.view}
-              locked={moneyLocked}
-            />
-          ))}
+        skinsShown.map((g) => (
+          <SkinsPotClient
+            key={g.key}
+            rounds={weeks.map((s) => ({ stageId: s.id, label: roundLabel(weeks, s.id) }))}
+            activeStageId={week.id}
+            view={g.view}
+            locked={moneyLocked}
+          />
+        ))}
       {/* Side bets sit with the skins pot for the same stated reason: they are
           a payout, and this is where a club comes to settle up. Per round,
           because closest-to-the-pin is a hole on a day rather than a

@@ -124,7 +124,7 @@ export interface SideGameView {
   /**
    * What the pot paid, once its round is final — each player's net, named
    * (2026-10-09, grid cell T59). Absent while it can still change. See
-   * `sidePotResults`: the same pass that pays the players' Money screens.
+   * `sidePotStates`: the same pass that pays the players' Money screens.
    */
   result?: Array<{ playerId: string; name: string; netCents: number }>;
   /** No result because a card on its round is in dispute (`sidePotStates`), not because one is missing. */

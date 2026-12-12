@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { PrismaClient } from "@prisma/client";
-import { roundMoneyFor, sidePotResults } from "@/lib/services/expenses";
+import { roundMoneyFor, sidePotStates } from "@/lib/services/expenses";
 
 /**
  * THE ORGANIZER SEES WHAT A CARD-SETTLED POT PAID (2026-10-09, grid cell T59).
@@ -9,7 +9,7 @@ import { roundMoneyFor, sidePotResults } from "@/lib/services/expenses";
  * A $5 Twos pot, four in, the round closed: Ann made two twos, Bea one. Each
  * player's Money screen had the right figure; the committee's Prizes screen
  * showed only the stake and who was in, so whoever pays out at the bar had no
- * screen naming who made the twos. `sidePotResults` reads the same pass that
+ * screen naming who made the twos. `sidePotStates` reads the same pass that
  * pays the players, and this pins the two to each other.
  *
  *   npx vitest run --config vitest.audit.config.ts
@@ -70,7 +70,7 @@ afterAll(async () => {
 
 describe("a Twos pot once the round is closed", () => {
   it("is on the organizer's screen, paying exactly what each player's own screen says", async () => {
-    const nets = (await sidePotResults(eventId, stageId)).get(gameId);
+    const nets = (await sidePotStates(eventId, stageId)).results.get(gameId);
     expect(nets, "the organizer has no result for the pot").toBeDefined();
     const of = (n: string) => nets!.find((x) => x.playerId === ids[n])?.netCents ?? 0;
     expect(of("Ann")).toBeGreaterThan(of("Bea"));
@@ -90,7 +90,7 @@ describe("a Twos pot once the round is closed", () => {
       data: { strokes: JSON.stringify(PARS.map((p, h) => (h < 9 ? p : null))), status: "entered" },
     });
     try {
-      expect((await sidePotResults(eventId, stageId)).has(gameId)).toBe(false);
+      expect((await sidePotStates(eventId, stageId)).results.has(gameId)).toBe(false);
     } finally {
       await prisma.scorecard.updateMany({ where: { stageId, playerId: ids.Dan }, data: { strokes: JSON.stringify(PARS), status: "approved" } });
       await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });

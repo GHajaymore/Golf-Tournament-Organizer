@@ -21,7 +21,7 @@ vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 const { clearRoundScores, generateNextRound, setRoundClosed } = await import("@/app/actions/tournament");
 const { strokeCutField } = await import("@/lib/services/stroke-cut");
 const { loadEventState } = await import("@/lib/services/tournament");
-const { sidePotResults } = await import("@/lib/services/expenses");
+const { sidePotStates } = await import("@/lib/services/expenses");
 const { writeScorecard } = await import("@/lib/services/scorecard-write");
 const { DEFAULT_SETTINGS } = await import("@/lib/tournament-settings");
 const { correctionColumns } = await import("./correction-fixture");
@@ -177,10 +177,10 @@ describe("clearing a round a cut was made into", () => {
     await prisma.sideGameEntry.createMany({ data: [t.p[0], t.p[1]].map((playerId) => ({ sideGameId: pot.id, playerId, confirmed: true })) });
     await clearRoundScores(t.r2);
     await t.type(t.p[0], FULL);
-    expect((await sidePotResults(t.eventId, t.r2)).size, "one card of two in").toBe(0);
+    expect((await sidePotStates(t.eventId, t.r2)).results.size, "one card of two in").toBe(0);
     // CONTROL: both in, and the pot is settled.
     await t.type(t.p[1], new Array(18).fill(4));
-    expect((await sidePotResults(t.eventId, t.r2)).size).toBe(1);
+    expect((await sidePotStates(t.eventId, t.r2)).results.size).toBe(1);
   });
 });
 

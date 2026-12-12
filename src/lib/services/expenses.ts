@@ -572,7 +572,7 @@ async function gameNets(
   const matchBetsDecided = new Map<string, Set<string>>();
   const inDispute = new Set<string>();
   let heldForDispute = false;
-  // Each card-settled pot's own outcome, as it is added in — see `sidePotResults`.
+  // Each card-settled pot's own outcome, as it is added in — see `sidePotStates`.
   const sidePots: SidePotOutcome[] = [];
   /**
    * The itemised half.
@@ -1111,13 +1111,9 @@ async function gameNets(
  * full ledger), the organizer had no screen naming who made the twos or who
  * is owed what, the very thing they pay out at the bar. Read off `gameNets`,
  * the same pass that pays the players, so the two cannot disagree; a pot that
- * is not final yet is simply absent.
+ * is not final yet is simply absent, and `inDispute` names the ones silent
+ * because a card in them is in dispute, so the screen can say so.
  */
-export async function sidePotResults(eventId: string, stageId: string): Promise<Map<string, Net[]>> {
-  return (await sidePotStates(eventId, stageId)).results;
-}
-
-/** The same, and which of the pots are silent because a card in them is in dispute. */
 export async function sidePotStates(
   eventId: string,
   stageId: string,

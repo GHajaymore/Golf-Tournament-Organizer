@@ -162,11 +162,14 @@ const NOT_YET_PASSING_THE_START: Record<string, number> = {
   "src/lib/domain/single-match.ts": 1,
   "src/lib/domain/standings.ts": 4, // holesDiffOn indexes countedHoles by hole number: map back before passing
   "src/lib/domain/team-match-standings.ts": 2,
-  "src/lib/services/expenses.ts": 1, // the money gate
+  // The money gate, and which bets on a match are decided (11 Dec 2026): it must read a match as `matchBetNets`
+  // (derived-games.ts, above) pays it, from the 1st today, so the two are wired together or not at all.
+  "src/lib/services/expenses.ts": 2,
   "src/lib/services/head-to-head.ts": 1,
   "src/lib/services/league.ts": 1,
   "src/lib/services/live-board.ts": 1, // by name: `roundMatchIsOver = storedMatchIsOver`
   "src/lib/services/match-from-cards.ts": 2,
+  "src/lib/services/round-field.ts": 1, // which matches still owe a card: wired with the money gate, for the same reason
   "src/lib/services/single-match.ts": 2,
   "src/lib/services/tournament-facts.ts": 2,
   "src/lib/services/tournament-result.ts": 2,

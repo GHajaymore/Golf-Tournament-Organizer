@@ -42,6 +42,7 @@ const fake = vi.hoisted(() => {
     scorecard: { findMany: async () => db.cards },
     teamScorecard: { findMany: async () => db.teamCards },
     matchScorecard: { findMany: none },
+    match: { findMany: none },
     tee: { findMany: none },
     group: { findMany: none },
     roundHandicap: { findMany: none },
@@ -50,6 +51,18 @@ const fake = vi.hoisted(() => {
   return { db, prisma };
 });
 vi.mock("@/lib/db", () => ({ prisma: fake.prisma }));
+// What `roundFieldFor` reads of the loaded event, for a round that is nobody's matches and no cut's: it is counted in its
+// confirmed players, unless one card is kept for the side. Who it waits for on real rows: `pots-wait-for-a-dispute.audit.test.ts`.
+vi.mock("@/lib/services/tournament", async (real) => ({
+  ...(await real<object>()),
+  loadEventState: async () => {
+    const confirmed = fake.db.players.filter((p) => p.status === "confirmed");
+    return {
+      event: fake.db.event, stages: [fake.db.stage], matches: [], confirmed, cutMade: () => false,
+      roundFieldSize: () => (fake.db.stage.format === "Foursomes" ? null : confirmed.length),
+    };
+  },
+}));
 
 const { skinsPotFor } = await import("@/lib/services/skins-pot");
 
