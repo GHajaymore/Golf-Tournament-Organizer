@@ -111,6 +111,10 @@ export function TeeEditor({
     }
   };
 
+  // The preview and the save both use the par the round is priced from: the card's, where there is one.
+  const draftCard = cardOfSet(tees.find((t) => t.id === editing)?.pars ?? null);
+  const previewPar = teeParToStore(draftCard, figureOr(readWhole(draft.par), 0));
+
   const save = () => {
     setError("");
     setErrorFromSave(true);
@@ -151,9 +155,6 @@ export function TeeEditor({
   // What the numbers currently entered would do to a mid-handicapper.
   const previewSlope = figureOr(readWhole(draft.slopeRating), 0);
   const previewRating = figureOr(readDecimal(draft.courseRating), 0);
-  // The preview prices off the par the round will, which is the par that is stored: the card's, where there is one.
-  const draftCard = cardOfSet(tees.find((t) => t.id === editing)?.pars ?? null);
-  const previewPar = teeParToStore(draftCard, figureOr(readWhole(draft.par), 0));
   const preview =
     previewSlope > 0 && previewPar > 0
       ? courseHandicap(14, { slopeRating: previewSlope, courseRating: previewRating, par: previewPar })
