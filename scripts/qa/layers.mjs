@@ -602,6 +602,7 @@ const TYPICAL_MINUTES = [
   [/^(scenario-[cd]|safari)/, 8],
   [/^mutation/, 8],
 ];
+/** @param {{ id: string }} part @returns {number} */
 export const typicalMinutes = (part) => TYPICAL_MINUTES.find(([re]) => re.test(part.id))?.[1] ?? 4;
 /** A round's parts, longest first (stable: equal parts keep the layers' order). */
 export const longestFirst = (parts) => parts.map((p, i) => [p, i]).sort((a, b) => typicalMinutes(b[0]) - typicalMinutes(a[0]) || a[1] - b[1]).map(([p]) => p);

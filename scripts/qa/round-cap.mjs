@@ -88,6 +88,12 @@ function roundsInFlight(ask) {
  * How many rounds are in flight, this one included: the rounds on OTHER commits, plus this commit's set (the
  * larger of the round/* refs pointing at it and the runs registered on it, once the refs' runs have had up to
  * 30 seconds to appear). `sleep(seconds)` is injected so a test need not wait.
+ *
+ * @param {string} repo
+ * @param {{ sha?: string, runId?: string }} here
+ * @param {(args: string[]) => { status: number | null, stdout: string, stderr: string }} [gh]
+ * @param {(seconds: number) => unknown} [sleep]
+ * @returns {number}
  */
 export function countRounds(repo, { sha, runId }, gh = (args) => spawnSync("gh", args, { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }), sleep = (s) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, s * 1000)) {
   const ask = (path) => {
