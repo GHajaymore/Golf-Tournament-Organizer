@@ -365,7 +365,10 @@ export function HoleByHoleCard({
     if (!solo && settle.refused()) return;
     set(playerId, v, false);
     if (!solo && v !== null && v * 10 > MAX_STROKES_PER_HOLE) advanceFrom(place);
+    setWaiting(!solo && v !== null && v * 10 <= MAX_STROKES_PER_HOLE ? { id: playerId, hole, v } : null);
   };
+  /** The 1, 2 or 3 just typed, for whom and on which hole: what the line under the pad says is still to come. */
+  const [waiting, setWaiting] = useState<{ id: string; hole: number; v: number } | null>(null);
 
   /**
    * SAY THE HOLE. One press, one hole, the whole group. What was heard is
@@ -729,6 +732,16 @@ export function HoleByHoleCard({
 
         {/* BELOW THE PAD, because they come and go when they like: a refusal is several lines, arrives a second
             after the press and leaves with the next one, and a partner may sign on their own phone at any time. */}
+        {/* A 1, 2 OR 3 TYPED: more may follow (a 10), so the card waits, and says so. Held at two lines, always, so the
+            words arriving move no key. A polite live region, so a screen reader hears it once. It goes with the next
+            digit, a tap on a name, Enter or the light moving on: it is only true of the lit player's own figure. */}
+        {!solo && (
+          <p data-waiting-digit aria-live="polite" style={{ margin: "8px 0 0", minHeight: 42, fontSize: 14, lineHeight: 1.45 }}>
+            {lit && waiting && waiting.id === lit.id && waiting.hole === hole && strokesOf(lit.id)[hole] === waiting.v
+              ? `${labelOf(lit.id)}: ${waiting.v} so far. Type another digit for 10 or more, or tap the next name.`
+              : ""}
+          </p>
+        )}
         {sync?.[hole] === "refused" && <HoleSyncWords sync="refused" refusal={refusal} />}
         {players.map((p, n) => p.signed && (
           <p key={p.id} style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.45 }}>

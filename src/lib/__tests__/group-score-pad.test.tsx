@@ -304,6 +304,35 @@ describe("putting a score right", () => {
     expect(solo.other().getAttribute("aria-label")).toBe("Strokes on hole 1");
   });
 
+  it("a 1, 2 or 3 typed says the card is waiting, in the room it always holds; the next digit, a tap or the move on clears it", async () => {
+    const c = await open();
+    const waiting = "Ann: 1 so far. Type another digit for 10 or more, or tap the next name.";
+    const line = () => c.find("waiting", (n) => n.getAttribute("data-waiting-digit") !== null);
+    expect(line().textContent, "held, and empty, before any digit").toBe("");
+    expect(readSource("src/components/HoleByHoleCard.tsx").split("<p data-waiting-digit")[1].split(">")[0], "two lines held").toContain("minHeight: 42");
+    expect(line().getAttribute("aria-live")).toBe("polite");
+    type(c, "1");
+    expect(line().textContent).toBe(waiting);
+    type(c, "10");
+    expect(line().textContent, "the next digit").toBe("");
+    c.wait(450);
+    expect(c.scores()).toBe("Ben, hole 1");
+    type(c, "2");
+    expect(line().textContent).toBe("Ben: 2 so far. Type another digit for 10 or more, or tap the next name.");
+    c.press(c.tile("Cy"));
+    expect(line().textContent, "a tap on a name").toBe("");
+    type(c, "4");
+    expect(line().textContent, "a figure no digit follows is not waiting").toBe("");
+  });
+
+  it("after the pad moves on, the live line names who is lit now", async () => {
+    const c = await open();
+    type(c, "4");
+    c.wait(450);
+    expect(c.text()).toContain("Ann 4, par. Now Ben.");
+    expect(c.scores()).toBe("Ben, hole 1");
+  });
+
   it("Other opened straight after a key is for the player just pressed: the card does not move under it", async () => {
     const c = await open();
     c.tap(4);

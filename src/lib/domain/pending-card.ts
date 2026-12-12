@@ -689,3 +689,23 @@ export function pendingKey(stageId: string, playerId: string): string {
   // Sunday's the moment both were unsent.
   return `tourneyhq:pending-card:${stageId}:${playerId}`;
 }
+
+/**
+ * HOLES THIS PHONE HOLDS FOR THE GROUP'S PARTNERS, NOT SENT (c2b-3). A partner's card is kept on the phone from the
+ * first press until the club has it (`pendingKey`), and is sent only while the group's screen is open, so a scorer who
+ * looks at Me after a reload may think the group is saved. `read` is the phone's store (passed in, so this is told what
+ * is there and never reaches for it: the server has no store, and a read at render time would draw two screens).
+ */
+export function partnersHoldUnsent(
+  stageId: string,
+  partnerIds: readonly string[],
+  read: (key: string) => string | null,
+): boolean {
+  return partnerIds.some((id) => {
+    const raw = read(pendingKey(stageId, id));
+    return raw !== null && raw !== "";
+  });
+}
+
+/** What Me says while `partnersHoldUnsent`. */
+export const GROUP_KEPT_ON_PHONE = "Scores for your group are kept on this phone and not sent. Open Group to send them.";
