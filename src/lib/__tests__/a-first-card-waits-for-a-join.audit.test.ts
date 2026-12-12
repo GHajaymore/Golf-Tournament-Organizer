@@ -130,9 +130,10 @@ async function pressedDuring<T>(eventId: string, change: (tx: Prisma.Transaction
       pressed = press();
       pressed.catch(() => {});
       let waiting = 0;
-      for (let i = 0; i < 100 && waiting === 0; i += 1) {
+      // `pg_locks`, never `pg_stat_activity`: that is read once a transaction, so a connection opened since is not in it.
+      for (let i = 0; i < 200 && waiting === 0; i += 1) {
         await new Promise((done) => setTimeout(done, 25));
-        [{ n: waiting }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_stat_activity WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`;
+        [{ n: waiting }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND ${pid}::int = ANY(pg_blocking_pids(pid))`;
       }
       expect(waiting, "the two writes never overlapped").toBeGreaterThan(0);
     },
