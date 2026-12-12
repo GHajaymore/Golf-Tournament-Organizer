@@ -1,5 +1,5 @@
 import { isFinished } from "./lifecycle-state";
-import { matchIsOver, resolveMatch, type MatchResolution } from "./match";
+import { matchIsOver, resolveMatch, storedMatchStart, type MatchResolution } from "./match";
 import { nassauIsDecided, playNassau } from "./nassau";
 import type { HoleResult } from "./types";
 
@@ -226,7 +226,8 @@ export function nineUnfinished({ holes, startHole, rule }: Pick<PairingCard, "ho
 /** The same question of a stored result, for the round being closed. One that cannot be read halves nothing. */
 export function storedNineUnfinished(holes: string, startHole: number): boolean {
   try {
-    return nineUnfinished({ holes: JSON.parse(holes) as HoleResult[], startHole, rule: "to-the-closeout" }) !== null;
+    const read = JSON.parse(holes) as HoleResult[];
+    return nineUnfinished({ holes: read, startHole: storedMatchStart(read, startHole), rule: "to-the-closeout" }) !== null;
   } catch {
     return false;
   }

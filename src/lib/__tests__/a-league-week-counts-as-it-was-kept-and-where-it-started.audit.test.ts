@@ -245,6 +245,15 @@ describe("a week sent off the 10th", () => {
     expect((await meeting("match")).complete).toBe(false);
   });
 
+  it("a result given as a winner and a margin is that result, whichever tee they went off", async () => {
+    // "3&2" as it is stored: thirteen halves, then home's three, the 17th and 18th blank. 3 + 13/2 = 9.5 v 6.5.
+    await sheet(weekId, week, 10);
+    await keep(week[0], H(13) + "AAA" + "..");
+    await keep(week[1], HALVED);
+    expect(await meeting("holes")).toEqual({ complete: true, points: [18.5, 15.5] });
+    expect(await pairs(week[0], "holes")).toEqual([[1, 9.5], [1, 6.5]]);
+  });
+
   it("a Nassau is not Played while its FRONT nine is live, and the close is told it would halve one", async () => {
     await sheet(weekId, week, 10);
     await keep(week[0], WALKED_IN);

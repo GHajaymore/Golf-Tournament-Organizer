@@ -23,6 +23,7 @@ import {
   type LeaguePointsSystem,
   type PairingResult,
 } from "../domain/league-meeting";
+import { storedMatchStart } from "../domain/match";
 import { leaguePairingHoles } from "../domain/league-pairing-holes";
 import { matchKeptBy } from "../domain/match-kept-by";
 import { parseTeeSheet, startHoleOfMatch } from "../domain/tee-sheet";
@@ -314,27 +315,28 @@ export async function leagueMeetings(
     if (!a || !b || !a.club || !b.club) continue;
 
     const [ballsA, ballsB] = [ballsFor(a.id), ballsFor(b.id)];
+    // Off the lowest handicap in the four, not each side's full-allowance
+    // net — see `matchHolesOffTheLow`. This decides the match and the league
+    // points, and nothing else: the week sheet's own figures come from
+    // `week-view.ts`, which still reads `aggregateTeamCard`.
+    //
+    // A result in dispute is held: no holes, so no league points, until the
+    // committee settles it (`heldFromBoard`, domain/board-hold.ts).
+    const holes = heldFromBoard(m.scoreStatus)
+      ? []
+      : leaguePairingHoles({
+          keptBy,
+          stored: m.holes,
+          holeCount: card.pars.length,
+          anyCardEntered: anyCardEntered(ballsA) || anyCardEntered(ballsB),
+          fromCards: () => matchHolesOffTheLow(ballsA, ballsB, card.strokeIndex, card.pars.length, countBest),
+        });
     const played: PairingResult = {
       parentA: a.club.id,
       parentB: b.club.id,
-      // Off the lowest handicap in the four, not each side's full-allowance
-      // net — see `matchHolesOffTheLow`. This decides the match and the league
-      // points, and nothing else: the week sheet's own figures come from
-      // `week-view.ts`, which still reads `aggregateTeamCard`.
-      //
-      // A result in dispute is held: no holes, so no league points, until the
-      // committee settles it (`heldFromBoard`, domain/board-hold.ts).
-      holes: heldFromBoard(m.scoreStatus)
-        ? []
-        : leaguePairingHoles({
-            keptBy,
-            stored: m.holes,
-            holeCount: card.pars.length,
-            anyCardEntered: anyCardEntered(ballsA) || anyCardEntered(ballsB),
-            fromCards: () => matchHolesOffTheLow(ballsA, ballsB, card.strokeIndex, card.pars.length, countBest),
-          }),
+      holes,
       // A week goes off in a shotgun, so most of its four-balls do not start on the 1st.
-      startHole: startHoleOfMatch(sheet, [...a.members, ...b.members].map((x) => x.playerId)),
+      startHole: storedMatchStart(holes, startHoleOfMatch(sheet, [...a.members, ...b.members].map((x) => x.playerId))),
       rule,
       roundClosed,
       forfeitedBy: forfeitingSide(onBoard(m)),

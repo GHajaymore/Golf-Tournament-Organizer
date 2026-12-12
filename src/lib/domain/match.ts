@@ -367,6 +367,26 @@ export function marginToHoles(
   return holes;
 }
 
+/**
+ * THE HOLE TO READ A STORED MATCH FROM, where the tee sheet says its group went off `startHole` (12 Dec 2026).
+ *
+ * The group's own start, but for a result that came in as a WINNER AND A MARGIN. `marginToHoles` writes that out as a
+ * card from the 1st, wins last, whatever tee the group went off, and read from the 10th it is another match: "3&2"
+ * never finishes (the two blanks fall in the middle) and "2 UP" reads 2&1. So a card that is over read from the 1st
+ * goes back to the 1st when
+ *   - it is not over from the group's start. No card really played from there can do that: up by more than 18 - j after
+ *     holes 1 to j, with the holes from the start to the 18th already behind it, is up by more than the S - 1 - j left
+ *     even if every one of those went the other way;
+ *   - or it is exactly the card `marginToHoles` writes for its own result.
+ */
+export function storedMatchStart(holes: HoleResult[], startHole: number): number {
+  if (startHole === 1 || !matchIsOver(holes, 1)) return startHole;
+  if (!matchIsOver(holes, startHole)) return 1;
+  const { winner, resultText } = resolveMatch(holes, 1);
+  const writtenOut = winner === null ? null : marginToHoles(winner, resultText, holes.length);
+  return writtenOut?.every((h, i) => h === holes[i]) ? 1 : startHole;
+}
+
 /*
  * NO SPOKEN MATCH RESULTS (Ajay, 2026-11-09). A match hole is one tap (A / Halved / B) and a
  * result is a winner and a margin; neither is dictated. The readers that turned a sentence into a

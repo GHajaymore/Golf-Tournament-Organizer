@@ -13,6 +13,7 @@ import { countbackCompare } from "../domain/stroke-countback";
 import { oneCardPerSide } from "../domain/team-entry";
 import { teamMatchStandings, type TeamMatchStanding } from "../domain/team-match-standings";
 import { forfeitingSide, isLeaguePointsSystem, leagueHolesRuleFor } from "../domain/league-meeting";
+import { storedMatchStart } from "../domain/match";
 import { parseTeeSheet, startHoleOfMatch } from "../domain/tee-sheet";
 import { onBoard } from "../domain/board-hold";
 import type { HoleResult } from "../domain/types";
@@ -792,7 +793,10 @@ export async function teamMatchBoard(
       teamAId: m.teamAId,
       teamBId: m.teamBId,
       holes: holeResults,
-      startHole: startHoleOfMatch(sheet, [...(onSide.get(m.teamAId) ?? []), ...(onSide.get(m.teamBId) ?? [])]),
+      startHole: storedMatchStart(
+        holeResults,
+        startHoleOfMatch(sheet, [...(onSide.get(m.teamAId) ?? []), ...(onSide.get(m.teamBId) ?? [])]),
+      ),
       roundClosed,
       rule,
       forfeitedBy: forfeitingSide(onBoard(m)),
