@@ -387,7 +387,7 @@ test("PART A, the player: a Stableford on two phones, a pick-up on three cards, 
   let day: Day | undefined;
   try {
     day = await buildDay(mark, today);
-    const { eventId, stageId, ids } = day;
+    const { eventId, stageId } = day;
 
     // The treasurer's desk presses the gross pot's buy-in and who paid in, before the first tee.
     const deskCtx = await newContext(browser, baseURL, testInfo);
@@ -625,8 +625,9 @@ test("PART A, the player: a Stableford on two phones, a pick-up on three cards, 
 
     // A10 and A11: the gross skins, in dollars, and the settle-up.
     await openPrizes(desk, stageId);
-    await expect(skinsCardOf(desk).getByText("Provisional — some holes have no score yet."), "a CLOSED round's pot is still provisional").toHaveCount(0);
     const won = await skinsTable(desk);
+    await expect(skinsCardOf(desk).getByText("4 × $18.00"), "the closed pot has not drawn").toBeVisible();
+    await expect(skinsCardOf(desk).getByText("Provisional — some holes have no score yet."), "a CLOSED round's pot is still provisional").toHaveCount(0);
     expect(Object.fromEntries(won), "A10 and A11 the skins, won and net").toEqual({
       "zz Ann": { skins: 3, won: 1200, net: -600 },
       "zz Bea": { skins: 1, won: 400, net: -1400 },
