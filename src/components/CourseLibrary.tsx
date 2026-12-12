@@ -39,9 +39,6 @@ const CourseSearch = dynamic(() => orNeedsSignal(() => import("./CourseSearch").
   loading: () => <PanelLoading />,
 });
 
-/** How many holes this course's card has: nine on a nine-hole course, eighteen where no card is stored yet. */
-const holesOn = (c: ClubCourse) => c.pars.length || BLANK.length;
-
 /** The result of asking the directory whether a course has changed. */
 interface SourceCheck {
   courseId: string;
@@ -54,6 +51,8 @@ interface SourceCheck {
 }
 
 const BLANK = new Array(18).fill("");
+/** How many holes this course's card has: nine on a nine-hole course, eighteen where no card is stored yet. */
+const holesOn = (c: ClubCourse) => c.pars.length || BLANK.length;
 
 /**
  * The club's courses, and which of them this tournament is played on.
