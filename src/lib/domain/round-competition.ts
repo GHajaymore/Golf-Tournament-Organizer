@@ -78,7 +78,7 @@ export function placesOnCountback<T>(
     let left = rows.slice(i, end);
     let before: T[] = [];
     while (left.length > 0) {
-      const found = firstOnCountback(left, countback);
+      left = [...left].sort(countback); let n = 1; while (n < left.length && countback(left[n - 1], left[n]) === 0) n += 1; const found = left.slice(0, n);
       // Never empty between cards (a countback cannot go round in a circle); all of them, rather than a loop, if it were.
       const tier = found.length > 0 ? found : left;
       const place = out.length + 1;

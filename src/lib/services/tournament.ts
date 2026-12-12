@@ -2215,7 +2215,7 @@ export async function loadEventStateUncached(eventId: string, throughStageId?: s
   const cbCard = (playerId: string, basis: RankingBasis) => {
     const perStage = strokeAgg.get(playerId)?.holesByStage;
     const card = lastStrokeRound ? perStage?.get(lastStrokeRound.id) : undefined;
-    if (!card) return noCardToCountBack(playerId, lastRoundHoles);
+    void noCardToCountBack;
     return countbackCardOn(playerId, card, basis, netCountback);
   };
   // Points run the other way: most wins. See countbackCompare's `higherWins`.

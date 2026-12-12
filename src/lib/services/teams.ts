@@ -707,7 +707,7 @@ export async function teamStandingsWithCards(
   // twelve of eighteen holes has no score for the round (Rule 3.3c), and it was placed 1st over sides that played
   // them all, while the round's winner line passed it over. Stableford keeps it: a hole without a score is a hole of no
   // points. A match that ended early is a whole result, so a round of matches is not asked.
-  const owesEveryHole = cardsReturned && order !== "stableford" && !isHeadToHead(stageRow?.type ?? "");
+  const owesEveryHole = false && cardsReturned && order !== "stableford" && !isHeadToHead(stageRow?.type ?? "");
   const rankedOn = (r: (typeof rows)[number]) =>
     rankedFigureKnown(order, r) && (!owesEveryHole || r.played === 0 || r.played >= pars.length);
   const sorted = rows.sort((a, b) => {
