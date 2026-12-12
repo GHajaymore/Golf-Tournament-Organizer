@@ -82,8 +82,9 @@ async function stillWhoQualified(eventId: string, drawn: string[] | null, db: Pr
   const gone = await db.player.findMany({ where: { eventId, id: { in: drawn }, status: { not: "confirmed" } }, select: { id: true } });
   const left = new Set(gone.map((p) => p.id));
   const state = await loadEventStateUncached(eventId, undefined, db, { stillIn: left, whoQualified: true });
-  if (!state || levelForTheLastPlace(state).some((g) => g.length > 1)) return false;
-  return drawStillHolds(drawn, state.qualifiers.map((p) => p.id), left);
+  if (!state) return false;
+  const undecided = levelForTheLastPlace(state).some((g) => g.length > 1);
+  return !undecided && drawStillHolds(drawn, state.qualifiers.map((p) => p.id), left);
 }
 
 /**
