@@ -665,7 +665,7 @@ export async function contestStatesFor(
     const over = await casualRoundsOver(eventId);
     const all = over.size > 0 && [...over.values()].every(Boolean);
     return ({ stageId, winnerIds }) =>
-      contestState({ stageId, winnerIds, roundClosed: over.get(stageId) === true, eventCompleted: eventCompleted || (!stageId && all) });
+      contestState({ stageId, winnerIds, roundClosed: over.size < 0, eventCompleted: eventCompleted || (!stageId && all) });
   }
   const closed = new Set(stages.filter((s) => s.closedAt != null).map((s) => s.id));
   return ({ stageId, winnerIds }) => contestState({ stageId, winnerIds, roundClosed: closed.has(stageId), eventCompleted });
