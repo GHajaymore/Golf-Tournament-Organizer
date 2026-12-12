@@ -1,0 +1,127 @@
+name: Check (ours)
+# Made by check.sh from ci.yml's own unit job. A check/** branch is throwaway: types, lint, every unit and audit test.
+on:
+  push:
+    branches: ["check/**"]
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
+  PRISMA_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
+  SHADOW_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_shadow
+  ADMIN_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+  NEXT_TELEMETRY_DISABLED: "1"
+  NODE_OPTIONS: --max-old-space-size=6144
+jobs:
+  types:
+    name: Types and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tourneyhq_ci
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Create shadow database
+        run: |
+          echo 'CREATE DATABASE tourneyhq_shadow;' > /tmp/shadow.sql
+          npx prisma db execute --url "$ADMIN_DATABASE_URL" --file /tmp/shadow.sql
+      - name: Check for schema drift
+        run: >-
+          npx prisma migrate diff
+          --from-migrations prisma/migrations
+          --to-schema-datamodel prisma/schema.prisma
+          --shadow-database-url "$SHADOW_DATABASE_URL"
+          --exit-code
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Lint
+        run: npx next lint
+  unit:
+    name: Unit tests ${{ matrix.n }}/2
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tourneyhq_ci
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Create shadow database
+        run: |
+          echo 'CREATE DATABASE tourneyhq_shadow;' > /tmp/shadow.sql
+          npx prisma db execute --url "$ADMIN_DATABASE_URL" --file /tmp/shadow.sql
+      - name: Check for schema drift
+        run: >-
+          npx prisma migrate diff
+          --from-migrations prisma/migrations
+          --to-schema-datamodel prisma/schema.prisma
+          --shadow-database-url "$SHADOW_DATABASE_URL"
+          --exit-code
+      - name: Test
+        run: npx vitest run --shard=${{ matrix.n }}/2
+  audit:
+    name: Real rows ${{ matrix.n }}/3
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tourneyhq_ci
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Create shadow database
+        run: |
+          echo 'CREATE DATABASE tourneyhq_shadow;' > /tmp/shadow.sql
+          npx prisma db execute --url "$ADMIN_DATABASE_URL" --file /tmp/shadow.sql
+      - name: Check for schema drift
+        run: >-
+          npx prisma migrate diff
+          --from-migrations prisma/migrations
+          --to-schema-datamodel prisma/schema.prisma
+          --shadow-database-url "$SHADOW_DATABASE_URL"
+          --exit-code
+      - name: Test against real rows
+        run: npx vitest run --config vitest.audit.config.ts --shard=${{ matrix.n }}/3
