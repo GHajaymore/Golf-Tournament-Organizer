@@ -26,7 +26,7 @@ const files = (dir: string): string[] =>
 const COMPARED = /[=!]==?\s*(?:stablefordPickUp|netDoubleBogey)\(|(?:stablefordPickUp|netDoubleBogey)\((?:[^()]|\([^()]*\))*\)\s*[=!]==?/;
 
 /** The three card screens still compare for themselves; slice 2 moves them to the marks and empties this list. */
-const STILL_COMPARING = ["src/components/GroupScoring.tsx", "src/components/PlayClient.tsx", "src/components/PlayerCard.tsx"];
+const STILL_COMPARING = ["src/components/GroupScoring.tsx", "src/components/PlayCardStep.tsx", "src/components/PlayerCard.tsx"];
 
 /** Who touches the stored marks, and why. */
 const READS_MARKS: Record<string, string> = {
