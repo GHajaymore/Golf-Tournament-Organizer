@@ -3,6 +3,7 @@ import { byAddress } from "@/lib/domain/my-entry";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { archiveRefusalFor, assertEventWritable } from "@/lib/services/club-archive";
 import { isContestKind, CONTEST_LABEL } from "@/lib/domain/contests";
 import { SPONSOR_NAME_MAX, sponsorUrl } from "@/lib/domain/contest-board";
@@ -33,7 +34,7 @@ export interface ContestResult {
 const NAME_MAX = 60;
 
 async function requireStaff(): Promise<{ eventId: string; name: string }> {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session?.eventId) throw new Error("Not signed in");
   // `role`, not `viewRole` — see the note on `requireStaff` in card-photo.ts.
   if (session.role !== "admin" && session.role !== "assistant") {

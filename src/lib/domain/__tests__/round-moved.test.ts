@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { roundMovedNotice, noticesOffWords, type RoundMove } from "../round-moved";
+import { roundMovedNotice, roundsMovedNotice, noticesOffWords, type RoundMove } from "../round-moved";
 
 /**
  * A MOVED ROUND IS NEWS ONLY WHEN SOMEBODY COULD HAVE PLANNED AROUND IT
@@ -60,6 +60,30 @@ describe("roundMovedNotice", () => {
 
   it("a one-round event says 'Your round'", () => {
     expect(roundMovedNotice({ ...base, roundLabel: "" })?.title).toBe("Your round has moved to 28 Nov 2026");
+  });
+});
+
+describe("roundsMovedNotice: one press, one notice", () => {
+  const { before, after, roundLabel, ...of } = base;
+  const one = { before, after, roundLabel };
+  const other = { before: "2026-11-14", after: "2026-11-21", roundLabel: "Round 1" };
+
+  it("one round says exactly what it says on its own", () => {
+    expect(roundsMovedNotice({ ...of, moves: [one] })).toEqual(roundMovedNotice(base));
+  });
+
+  it("two rounds: each one's new day, in one notice", () => {
+    expect(roundsMovedNotice({ ...of, moves: [other, one] })).toEqual({
+      title: "Your rounds have moved",
+      body: "Round 1 is now on 21 Nov 2026 and Round 2 is now on 28 Nov 2026. · zz Autumn Medal",
+    });
+  });
+
+  it("a round that is no news is left out, and none at all is no notice", () => {
+    expect(roundsMovedNotice({ ...of, moves: [{ ...other, before: "" }, one] })?.title).toBe("Round 2 has moved to 28 Nov 2026");
+    expect(roundsMovedNotice({ ...of, moves: [{ ...one, after: one.before }] })).toBeNull();
+    expect(roundsMovedNotice({ ...of, told: false, moves: [other, one] })).toBeNull();
+    expect(roundsMovedNotice({ ...of, moves: [] })).toBeNull();
   });
 });
 

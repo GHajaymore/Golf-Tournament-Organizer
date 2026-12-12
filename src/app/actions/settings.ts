@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { assertEventWritable } from "@/lib/services/club-archive";
 import { cleanSettings, usesAccessCodes, houseDefaultsOf, houseDefaultColumns, type TournamentSettings } from "@/lib/tournament-settings";
 import { lockoutRefusal, revokesCodes } from "@/lib/domain/access-lockout";
@@ -44,7 +45,7 @@ async function refresh() {
 /** Organizer of the tournament currently open. Assistants don't reshape the
  *  rules of an event — that's the same line Event setup already draws. */
 async function requireOrganizer(): Promise<string> {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
   if (session.role !== "admin") throw new Error("Organizer access required");
   await assertEventWritable(session.eventId);
@@ -161,7 +162,7 @@ export async function regenerateRoundCode(stageId: string): Promise<SettingsResu
  * adjusted a club preference.
  */
 export async function saveOrganizationDefaults(input: Partial<TournamentSettings>): Promise<SettingsResult> {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
 
   // House defaults belong to the club, so this is the club's rule — the same

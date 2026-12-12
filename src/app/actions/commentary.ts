@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { assertEventWritable } from "@/lib/services/club-archive";
 import { loadEventState, computeHighlights } from "@/lib/services/tournament";
 import { entitlementForEvent } from "@/lib/services/entitlements";
@@ -10,7 +10,7 @@ import { aiJobOn } from "@/lib/ai-config";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 async function requireStaff() {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
   if (session.role !== "admin" && session.role !== "assistant") throw new Error("Organizer access required");
   await assertEventWritable(session.eventId);

@@ -1208,5 +1208,8 @@
 {"k":"help:sent:did the committee correct a hole?","t":"did the committee correct a hole? your card shows the new score and names the hole.","w":16},
 {"k":"help:sent:both changed one hole? the club's","t":"both changed one hole? the club's stands until you tap use theirs or keep mine.","w":15},
 {"k":"help:sent:keeping a partner's card? theirs stands.","t":"keeping a partner's card? theirs stands. press your score again if it is right.","w":14},
-{"k":"help:sent:corrected as you press certify my","t":"corrected as you press certify my card? check the hole, then press it again.","w":14}
+{"k":"help:sent:corrected as you press certify my","t":"corrected as you press certify my card? check the hole, then press it again.","w":14},
+{"k":"guide:create:steps:the two days: the last day follows the","t":"the two days: the last day follows the first until you set it yourself. a last day before the first is refused","w":83},
+{"k":"guide:faq:faq:“another event is open in this browser now”","t":"“Another event is open in this browser now”","w":8},
+{"k":"guide:faq:faq:“another event is open in this browser now”:answer:you opened another event in a second tab ~f39d81d14f","t":"you opened another event in a second tab or window, or the one on this screen was deleted on another device. n","w":58}
 ]

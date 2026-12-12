@@ -3,9 +3,9 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { readSource, readVerbatim } from "./source";
 // Plain JavaScript on purpose, as in qa-framework.test.ts: the pipeline runs on a bare runner.
-import { ABROAD, ARITHMETIC, ARITHMETIC_KEEPS_THREE_ROUNDS, CRAWL_PARTS, SCHEDULES, crawlNeeded, layersFor, partsFor, roundPlan, targetLine, tierOf } from "../../../scripts/qa/layers.mjs";
+import { ABROAD, ARITHMETIC, ARITHMETIC_KEEPS_THREE_ROUNDS, CRAWL_PARTS, SCHEDULES, crawlNeeded, layersFor, longestFirst, partsFor, roundPlan, targetLine, tierOf, typicalMinutes } from "../../../scripts/qa/layers.mjs";
 import { ARITHMETIC_CORE } from "../../../scripts/qa/mutation-ratchet.mjs";
-import { ACCOUNT_JOBS, RESERVED, countRunning, roundCap } from "../../../scripts/qa/round-cap.mjs";
+import { ACCOUNT_JOBS, CAP_FALLBACK, RESERVED, SHARED, countRounds, roundCap } from "../../../scripts/qa/round-cap.mjs";
 import { activeEntries, quarantineProblems, quarantinedBy, readQuarantine } from "../../../scripts/qa/quarantine.mjs";
 import { infraReason } from "../../../scripts/qa/infra.mjs";
 import { ROUNDS_AT_ONCE, cleanNightlyShas, commitsWaiting, decideDeploy, mustSucceed, nightlyNeeded, nightlyWait, nudgeNightly } from "../../../scripts/qa/deploy-rules.mjs";
@@ -172,56 +172,169 @@ describe("targeted rounds (2026-11-01: specs-by-area.mjs)", () => {
   });
 });
 
-describe("the round's own cap on parts at a time (Ajay, 2026-10-31)", () => {
-
-  it("is 40 − running − 11, held between 6 and 16, and 12 when nothing could be counted", () => {
-    expect(roundCap(2).cap).toBe(16);
-    expect(roundCap(14).cap).toBe(15);
-    expect(roundCap(19).cap).toBe(10);
-    expect(roundCap(19).reason).toContain("40 − 19 job(s) already running");
-    expect(roundCap(26).cap).toBe(6);
-    expect(roundCap(60).cap).toBe(6);
-    expect(roundCap(Number.NaN).cap).toBe(12);
-    expect(roundCap(-1).cap).toBe(12);
+describe("the round's own cap on parts at a time (Ajay, 2026-10-31; by rounds in flight since 12 Dec 2026)", () => {
+  it("is floor(29 / rounds in flight), held between 7 and 20, and a third of 29 when nothing could be counted", () => {
+    expect(SHARED).toBe(ACCOUNT_JOBS - RESERVED);
+    expect(SHARED).toBe(29);
+    expect(roundCap(1).cap).toBe(20);
+    expect(roundCap(1).reason).toContain("held to the most, 20");
+    expect(roundCap(2).cap).toBe(14);
+    expect(roundCap(3).cap).toBe(9);
+    expect(roundCap(3).reason).toContain("3 round(s) in flight together share 29 of the 40");
+    expect(roundCap(4).cap).toBe(7);
+    expect(roundCap(5).cap).toBe(7);
+    expect(roundCap(5).reason).toContain("held to the least, 7");
+    expect(roundCap(50).cap).toBe(7);
+    // CONTROLS: nothing countable, and nothing that is a count at all.
+    expect(CAP_FALLBACK).toBe(9);
+    for (const bad of [Number.NaN, 0, -1, 2.5, undefined as unknown as number]) expect(roundCap(bad).cap, String(bad)).toBe(CAP_FALLBACK);
   });
 
-  it("leaves room: with two rounds and ~3 other running jobs, one PR CI (10 jobs) and the deploy (1) still fit in the account", () => {
-    // A PR's CI run is DERIVED from ci.yml (unit + build + one job per e2e matrix line), so adding a
-    // shard cannot leave the reserve behind. Comment lines are not jobs.
+  it("one round alone, three together, and a fourth: the machines held by parts never reach into the 11 kept free, until a fourth", () => {
+    for (const rounds of [1, 2, 3]) expect(rounds * roundCap(rounds).cap, `${rounds} round(s)`).toBeLessThanOrEqual(SHARED);
+    // A fourth takes the least share: 4 x 7 = 28 still fits. A fifth could not, and is held to the same 7 (parts queue, none is lost).
+    expect(4 * roundCap(4).cap).toBeLessThanOrEqual(SHARED);
+    expect(CAP_FALLBACK * 3, "three rounds that all fell back still fit").toBeLessThanOrEqual(SHARED);
+    // The 11 kept free are one PR's CI run (10 jobs: unit, build, one per e2e shard) and the deploy (1).
     const yml = readVerbatim(".github/workflows/ci.yml")
       .split("\n")
       .filter((l) => !l.trimStart().startsWith("#"))
       .join("\n");
     const shards = (yml.match(/^\s*-\s*\{\s*project:/gm) ?? []).length;
     expect(shards, "no e2e matrix found in ci.yml").toBeGreaterThan(0);
-    const ci = 2 + shards;
-    const deploy = 1;
-    const other = 3;
-    const first = roundCap(1).cap;
-    const second = roundCap(first + other).cap;
-    expect(first + second + other + ci + deploy).toBeLessThanOrEqual(ACCOUNT_JOBS);
-    expect(RESERVED, "the reserve no longer covers one CI run and the deploy").toBeGreaterThanOrEqual(ci + deploy);
+    expect(RESERVED, "the reserve no longer covers one CI run and the deploy").toBeGreaterThanOrEqual(2 + shards + 1);
   });
 
-  it("counts the in-progress jobs of in-progress runs, and throws (so the fallback is taken) when GitHub does not answer", () => {
-    const answers: Record<string, unknown> = {
-      "repos/x/y/actions/runs?status=in_progress&per_page=100": { workflow_runs: [{ id: 1 }, { id: 2 }] },
-      "repos/x/y/actions/runs/1/jobs?filter=latest&per_page=100": { jobs: [{ status: "in_progress" }, { status: "queued" }, { status: "completed" }] },
-      "repos/x/y/actions/runs/2/jobs?filter=latest&per_page=100": { jobs: [{ status: "in_progress" }, { status: "in_progress" }] },
-    };
-    const fake = (args: string[]) => (answers[args[1]] ? { status: 0, stdout: JSON.stringify(answers[args[1]]), stderr: "" } : { status: 1, stdout: "", stderr: "HTTP 403" });
-    const gh = fake as unknown as Parameters<typeof countRunning>[1];
-    expect(countRunning("x/y", gh)).toBe(3);
-    expect(() => countRunning("x/z", gh)).toThrow(/403/);
+  /** A fake `gh api` over a table of answers; every ask is recorded. */
+  const fakeGh = (answers: Record<string, unknown>, asked: string[] = []) =>
+    ((args: string[]) => {
+      asked.push(args[1]);
+      return answers[args[1]] !== undefined ? { status: 0, stdout: JSON.stringify(answers[args[1]]), stderr: "" } : { status: 1, stdout: "", stderr: "HTTP 403" };
+    }) as unknown as Parameters<typeof countRounds>[2];
+  const runsUrl = (status: string) => `repos/x/y/actions/runs?status=${status}&per_page=100`;
+  const refsUrl = "repos/x/y/git/matching-refs/heads/round/";
+  const run = (id: number, path: string, sha: string) => ({ id, path: `.github/workflows/${path}`, head_sha: sha });
+  const table = (inFlight: Record<string, unknown[]>, refs: unknown[] = []) => ({
+    [runsUrl("in_progress")]: { workflow_runs: inFlight.in_progress ?? [] },
+    [runsUrl("queued")]: { workflow_runs: inFlight.queued ?? [] },
+    [runsUrl("pending")]: { workflow_runs: inFlight.pending ?? [] },
+    [runsUrl("waiting")]: { workflow_runs: inFlight.waiting ?? [] },
+    [refsUrl]: refs,
+  });
+  const noSleep = () => {};
+
+  it("counts the rounds in flight: Round, Nightly and Weekly runs in any waiting or running state, never CI", () => {
+    const answers = table({
+      in_progress: [run(1, "round.yml", "aaa"), run(2, "ci.yml", "bbb"), run(3, "nightly.yml", "ccc")],
+      queued: [run(4, "weekly.yml", "ddd"), run(2, "ci.yml", "bbb"), run(3, "nightly.yml", "ccc")],
+      pending: [run(5, "round.yml", "eee")],
+    });
+    // This run is 1 (sha aaa): the other rounds are 3 (nightly), 4 (weekly), 5; the CI run 2 is not a round; run 3 is counted once.
+    expect(countRounds("x/y", { sha: "aaa", runId: "1" }, fakeGh(answers), noSleep)).toBe(4);
+    expect(roundCap(4).cap).toBe(7);
+    // Alone: this run only, whatever CI is doing (33 CI jobs beside it, the 11 Dec case, change nothing).
+    expect(countRounds("x/y", { sha: "aaa", runId: "1" }, fakeGh(table({ in_progress: [run(1, "round.yml", "aaa"), run(9, "ci.yml", "zzz")] })), noSleep)).toBe(1);
+    // A run the API has not listed yet is still counted: this one.
+    expect(countRounds("x/y", { sha: "aaa", runId: "1" }, fakeGh(table({})), noSleep)).toBe(1);
+  });
+
+  it("three pushed in the same second each see three: it waits for the sisters' runs, 30 seconds at most", () => {
+    const sha = "abc";
+    const refs = [1, 2, 3].map((n) => ({ ref: `refs/heads/round/set-${n}`, object: { sha } }));
+    // Only itself is registered at first; the sisters appear on the second look.
+    let looks = 0;
+    const slept: number[] = [];
+    const gh = ((args: string[]) => {
+      if (args[1] === refsUrl) return { status: 0, stdout: JSON.stringify(refs), stderr: "" };
+      if (args[1] === runsUrl("in_progress")) {
+        looks += 1;
+        const here = looks === 1 ? [run(1, "round.yml", sha)] : [run(1, "round.yml", sha), run(2, "round.yml", sha), run(3, "round.yml", sha)];
+        return { status: 0, stdout: JSON.stringify({ workflow_runs: here }), stderr: "" };
+      }
+      return { status: 0, stdout: JSON.stringify({ workflow_runs: [] }), stderr: "" };
+    }) as unknown as Parameters<typeof countRounds>[2];
+    const rounds = countRounds("x/y", { sha, runId: "1" }, gh, (s: number) => slept.push(s));
+    expect(rounds).toBe(3);
+    expect(slept).toEqual([5]);
+    expect(roundCap(rounds).cap).toBe(9);
+    // CONTROL: a stale ref (a round pushed on this commit last week) costs the wait and no more: after 30 seconds the runs that exist are the count.
+    const stale = table({ in_progress: [run(1, "round.yml", sha)] }, refs);
+    const sleptStale: number[] = [];
+    expect(countRounds("x/y", { sha, runId: "1" }, fakeGh(stale), (s: number) => sleptStale.push(s))).toBe(1);
+    expect(sleptStale.reduce((a, b) => a + b, 0)).toBe(30);
+    // CONTROL: the wait is bounded; with no sisters on this commit there is none at all.
+    const none: number[] = [];
+    expect(countRounds("x/y", { sha, runId: "1" }, fakeGh(table({ in_progress: [run(1, "round.yml", sha)] })), (s: number) => none.push(s))).toBe(1);
+    expect(none).toEqual([]);
+  });
+
+  it("a later round beside one already running is counted with it, and gets the share of the rounds there are now", () => {
+    const answers = table({ in_progress: [run(1, "round.yml", "first"), run(2, "round.yml", "second")] }, [{ ref: "refs/heads/round/b-1", object: { sha: "second" } }]);
+    const rounds = countRounds("x/y", { sha: "second", runId: "2" }, fakeGh(answers), noSleep);
+    expect(rounds).toBe(2);
+    expect(roundCap(rounds).cap).toBe(14);
+  });
+
+  it("throws (so the fallback is taken) when GitHub does not answer", () => {
+    expect(() => countRounds("x/y", { sha: "aaa", runId: "1" }, fakeGh({}), noSleep)).toThrow(/403/);
   });
 
   it("round.yml feeds it into max-parallel through the plan job, and prints it", () => {
     const round = readVerbatim(".github/workflows/round.yml");
-    expect(round).toContain("max-parallel: ${{ fromJSON(needs.plan.outputs.cap || '12') }}");
+    expect(round).toContain("max-parallel: ${{ fromJSON(needs.plan.outputs.cap || '9') }}");
     expect(round).toContain("cap: ${{ steps.cap.outputs.cap }}");
     expect(round).toContain("node scripts/qa/round-cap.mjs");
     expect(round).toContain("Parts at a time:");
     expect(round).not.toMatch(/max-parallel: \d+/);
+    // The plan job lists the parts longest first, because GitHub starts a matrix in list order.
+    expect(readSource("scripts/qa/round.mjs")).toContain("longestFirst(partsFor(ROUND, PLAN))");
+  });
+});
+
+describe("the parts of a round are cut so that none is long, and the longest start first (12 Dec 2026)", () => {
+  type P = { id: string; layer: string; args: string };
+  const sharesOf = (parts: P[], layer: string, size: string) => parts.filter((p) => p.layer === layer && p.args.includes(`--projects=${size}`) && /--shard=/.test(p.args));
+
+  it("the long suites are cut into the shares measured to bring each under about 28 minutes", () => {
+    const parts = partsFor(1, { schedule: "nightly", countries: "all" }) as P[];
+    const of = (layer: string, size: string) => sharesOf(parts, layer, size).length;
+    expect(of("suite", "phone")).toBe(4);
+    expect(of("suite", "small-phone")).toBe(3);
+    expect(of("suite", "desktop")).toBe(4);
+    expect(of("iphone", "phone")).toBe(4);
+    expect(of("firefox", "phone")).toBe(4);
+    expect(of("firefox", "small-phone")).toBe(3);
+    expect(of("firefox", "desktop")).toBe(4);
+    // CONTROL: a targeted round's shards stay as they are, one machine per size.
+    const targeted = partsFor(1, { schedule: "pr", target: "bracket", crawl: true }) as P[];
+    expect(sharesOf(targeted, "suite", "phone")).toHaveLength(0);
+  });
+
+  it("the shares of one size are every spec file once, whatever the share count (no test is dropped by cutting finer)", async () => {
+    const mod = (await import("../../../scripts/qa/time-shard.mjs")) as unknown as { specFiles: () => string[]; shardFiles: (p: string, i: number, n: number) => string[] };
+    const all = mod.specFiles();
+    for (const [project, n] of [["phone", 4], ["small-phone", 3], ["desktop", 4]] as const) {
+      const seen = Array.from({ length: n }, (_, i) => mod.shardFiles(project, i + 1, n)).flat();
+      expect(seen.length, `${project}/${n} deals a file twice or drops one`).toBe(all.length);
+      expect([...new Set(seen)].sort()).toEqual([...all].sort());
+    }
+  });
+
+  it("the desktop's shares are cut by time like the phones', not by Playwright's test count", () => {
+    expect(readSource("scripts/qa/round.mjs")).not.toContain('projects[0] !== "desktop"');
+  });
+
+  it("the matrix is listed longest first, and nothing is added or lost by ordering it", () => {
+    const parts = partsFor(1, { schedule: "nightly", countries: "all" }) as P[];
+    const ordered = longestFirst(parts) as P[];
+    expect(ordered.map((p) => p.id).sort()).toEqual(parts.map((p) => p.id).sort());
+    const minutes = ordered.map((p) => typicalMinutes(p));
+    expect(minutes, "not longest first").toEqual([...minutes].sort((a, b) => b - a));
+    // The re-cut parts are the front of the list; the short scenarios are the end of it.
+    expect(ordered[0].layer === "iphone" || ordered[0].layer === "firefox").toBe(true);
+    expect(ordered.slice(-4).every((p) => p.layer === "scenarios" || p.layer === "dependencies" || p.id === "mutation")).toBe(true);
+    // CONTROL: the scenarios are not the longest.
+    expect(typicalMinutes({ id: "scenario-j" })).toBeLessThan(typicalMinutes({ id: "suite-phone-1of4" }));
   });
 });
 

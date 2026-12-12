@@ -46,14 +46,14 @@ describe("the tournament's dates", () => {
      * HTTP endpoint, and this one decides what a whole membership is told
      * about when they are playing.
      */
-    expect(body("setTournamentDates")).toMatch(/requireAdminEvent\(\)/);
+    expect(body("setTournamentDates")).toMatch(/const gate = await adminEventOrRefusal\(\);\s+if \("refused" in gate\) return/);
   });
 
   it("keeps the control the organizer uses off the lock too", () => {
     // The screen calls the unlocked action rather than the locked bulk save,
     // or the button is there and does nothing on a live tournament.
     const setup = readSource("src", "components", "EventSetupClient.tsx");
-    expect(setup).toMatch(/setTournamentDates\(f\.startOn, f\.endOn, f\.datesTentative, f\.dates\)/);
+    expect(setup).toMatch(/setTournamentDates\(sent\.startOn, sent\.endOn, sent\.datesTentative\)/);
   });
 
   it("is what the launch gate reads, so the two cannot drift", () => {

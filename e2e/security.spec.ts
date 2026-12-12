@@ -325,7 +325,7 @@ test("a page on another site cannot act as somebody who is signed in here", asyn
   }
   // CONTROL: the same person, from THIS site, is let through to the action (which may then refuse the empty call in words).
   const own = await me.post("/dashboard", {
-    headers: { "next-action": ids[0], origin: new URL(baseURL!).origin, "content-type": "text/plain;charset=UTF-8", accept: "text/x-component" },
+    headers: { "next-action": ids[0], "x-shown-event": made!.eventId, origin: new URL(baseURL!).origin, "content-type": "text/plain;charset=UTF-8", accept: "text/x-component" },
     data: "[]",
     maxRedirects: 0,
   });

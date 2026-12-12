@@ -9,6 +9,7 @@ import { saidAfterPress } from "@/lib/after-the-press";
 import { leaveOnEnter } from "@/lib/leave-on-enter";
 import { decimalPoint } from "@/lib/domain/decimal-text";
 import { readHandicapIndex } from "@/lib/domain/handicap-label";
+import { pressFailure } from "@/lib/domain/shown-event";
 
 export interface CasualPlayer {
   id: string;
@@ -101,8 +102,8 @@ export function CasualRoundPanel({
         const refused = refusalOf(await fn());
         if (refused) setError(refused);
         router.refresh();
-      } catch {
-        setError("Couldn't save that.");
+      } catch (e) {
+        setError(pressFailure(e, "Couldn't save that."));
       }
     });
 
@@ -132,8 +133,8 @@ export function CasualRoundPanel({
         const refused = refusalOf(res);
         if (refused) setError(refused);
         router.refresh();
-      } catch {
-        setError("Couldn't save that.");
+      } catch (e) {
+        setError(pressFailure(e, "Couldn't save that."));
       }
     });
 

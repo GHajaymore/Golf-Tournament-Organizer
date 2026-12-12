@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { mayChangeMembership, type MembershipVerdict } from "@/lib/domain/membership-rule";
 import { prisma } from "@/lib/db";
 import { sendStaffInviteEmail } from "@/lib/email";
@@ -54,7 +55,7 @@ export interface OrgResult {
  * settings.ts held identical copies of it and one of them was a club takeover.
  */
 async function currentOrganization() {
-  return organizationAccess(await getSession());
+  return organizationAccess(await sessionOnScreen());
 }
 
 /**

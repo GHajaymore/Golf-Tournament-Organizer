@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { prisma } from "@/lib/db";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { seatRefusalFor } from "@/lib/services/limits";
@@ -139,7 +140,7 @@ export async function askToJoinNamesake(orgName: string, note: string): Promise<
  * the alternatives are.
  */
 export async function approveJoinRequest(requestId: string, role: string): Promise<JoinResult> {
-  const org = await organizationAccess(await getSession());
+  const org = await organizationAccess(await sessionOnScreen());
   if (!org) return { ok: false, error: "No organization found for this tournament." };
   if (!org.canEdit) return { ok: false, error: "Only a Commissioner or Admin can answer this." };
 
@@ -199,7 +200,7 @@ export async function approveJoinRequest(requestId: string, role: string): Promi
  * bearable — and a club that declined by mistake sees the new ask.
  */
 export async function declineJoinRequest(requestId: string): Promise<JoinResult> {
-  const org = await organizationAccess(await getSession());
+  const org = await organizationAccess(await sessionOnScreen());
   if (!org) return { ok: false, error: "No organization found for this tournament." };
   if (!org.canEdit) return { ok: false, error: "Only a Commissioner or Admin can answer this." };
 
@@ -231,7 +232,7 @@ export async function declineJoinRequest(requestId: string): Promise<JoinResult>
  * marked dismissed, so the same pair is never raised twice (`noteNamesake` leaves a dismissed one alone).
  */
 export async function dismissNamesakeNotice(noticeId: string): Promise<JoinResult> {
-  const org = await organizationAccess(await getSession());
+  const org = await organizationAccess(await sessionOnScreen());
   if (!org) return { ok: false, error: "No organization found for this tournament." };
   if (!org.canEdit) return { ok: false, error: "Only a Commissioner or Admin can answer this." };
 

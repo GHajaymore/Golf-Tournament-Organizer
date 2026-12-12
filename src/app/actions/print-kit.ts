@@ -1,6 +1,6 @@
 "use server";
 import { headers } from "next/headers";
-import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { prisma } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { printKit, savePrintLog, stampWords } from "@/lib/services/print-kit";
@@ -15,7 +15,7 @@ export type RecordPrintedResult =
   | { ok: false; error: string };
 
 async function requireStaffSession() {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
   if (session.role !== "admin" && session.role !== "assistant") {
     throw new Error("Organizer access required");

@@ -1,7 +1,7 @@
 import { byAddress } from "../domain/my-entry";
 import "server-only";
 import { prisma } from "../db";
-import { getSession } from "../auth";
+import { sessionOrRefusal } from "@/lib/services/shown-event";
 import { parseTeeSheet } from "../domain/tee-sheet";
 import { archiveRefusalFor } from "./club-archive";
 
@@ -93,7 +93,9 @@ async function stageInEvent(eventId: string, stageId: string): Promise<boolean> 
 }
 
 export async function requirePotAccess(stageId: string, groupKey: string): Promise<PotAccess> {
-  const session = await getSession();
+  const press = await sessionOrRefusal();
+  if ("refused" in press) return no(press.refused);
+  const { session } = press;
   if (!session?.eventId) return no("Not signed in");
   const eventId = session.eventId;
   if (!(await stageInEvent(eventId, stageId))) return no("Round not found");

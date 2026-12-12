@@ -1681,7 +1681,13 @@ rule by hand in every entry order and sweeps for a second copy. Long form:
 and the cut's countback is the board's: hole-by-hole net at the time. `a-tie-at-the-cut.audit.test.ts` builds its net fixtures so the
 fractional method agrees, and says so.
 
-## A stale tab's Launch still launches the tournament the session names — OPEN, owner S4; must close before the sign-in hold lifts (2026-12-08)
+## A stale tab's Launch still launches the tournament the session names — CLOSED 2026-12-12 (was: OPEN, owner S4, 2026-12-08)
+
+**Closed by the one rule for every press** (`docs/one-rule-one-place.md`, "which event a press is for"): the browser says which
+event its screen shows on every server action, and `launchTournament`, like every other organizer action that writes, takes its
+session through `sessionOnScreen`, which refuses when another is open. No shown id is passed by a caller, so neither Launch
+mount had to change. Proved by `a-press-lands-on-the-event-it-shows.audit.test.ts` and `e2e/right-event-right-dates.spec.ts`.
+What follows is the entry as it was.
 
 F2 (#1553) made Complete and Reopen carry the id of the tournament on screen.
 `setEventStatus(shownEventId, …)` now goes through `adminForPress`, which refuses

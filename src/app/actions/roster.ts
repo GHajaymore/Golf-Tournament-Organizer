@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { syncPlayerAccount } from "@/lib/services/player-access";
 import { upsertMember, entryContactNeeds } from "@/lib/services/roster";
@@ -40,7 +41,7 @@ export interface RosterResult {
 
 /** The club whose roster the current tournament draws from, for staff only. */
 async function requireRosterOrg(): Promise<{ organizationId: string; eventId: string }> {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
   /**
    * A CLUB WITH NO TOURNAMENT YET — the one every new club is in.

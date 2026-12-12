@@ -292,7 +292,7 @@ describe("the screens draw the lock their actions ask", () => {
     expect(hook).toMatch(/export function useCaughtUp\(\)/);
     // Refreshed, and the press ends at the banner's way out (PR 9b, design §4f; test plan B20).
     expect(hook).toMatch(/if \(!res\.ok && res\.lock\) \{\s*router\.refresh\(\);\s*focusScopeLockBanner\(\);/);
-    expect(hook).toMatch(/const res = caughtUp\(await fn\(\)\);/);
+    expect(hook).toMatch(/const res = caughtUp\(await inWords\(fn\)\);/);
     // The 5a client's own copy is gone (PR 9b): it takes the one catch-up.
     const teams = readSource("src", "components", "TeamsClient.tsx");
     expect(teams).toMatch(/const caughtUp = useCaughtUp\(\);/);

@@ -10,6 +10,7 @@ import {
   type ArchiveState,
 } from "../domain/club-archive";
 import { clubDayInWords } from "../domain/club-clock";
+import { OTHER_EVENT_WORDS, isOtherEventError } from "../domain/shown-event";
 
 /**
  * THE ARCHIVE OF A LAPSED PAID CLUB — the I/O half. The rule, and what it
@@ -91,8 +92,12 @@ export async function assertEventWritable(eventId: string): Promise<void> {
   if (refusal) throw new ArchivedTournament(refusal);
 }
 
-/** The archive's sentence when `e` is its refusal, or null for anything else. */
+/**
+ * The sentence to say where the press was, when `e` is what a staff gate refuses with: the archive's, or the one for a screen showing
+ * another event than the open one (`services/shown-event.ts`, 12 Dec 2026: the same gates throw both). Null for anything else.
+ */
 export function archiveRefusalOf(e: unknown): string | null {
+  if (isOtherEventError(e)) return OTHER_EVENT_WORDS;
   return e instanceof ArchivedTournament ? e.message : null;
 }
 

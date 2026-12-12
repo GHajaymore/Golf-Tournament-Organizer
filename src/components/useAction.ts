@@ -2,6 +2,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { focusScopeLockBanner } from "./scope-lock-focus";
+import { OTHER_EVENT_WORDS, isOtherEventError } from "@/lib/domain/shown-event";
 
 /**
  * Call a server action, keep the screen disabled while it runs, and say so if
@@ -63,6 +64,16 @@ export function useCaughtUp() {
   };
 }
 
+/** A press from a screen showing another event than the open one, where the action throws its gate's refusal: in words, beside the press. */
+async function inWords<T extends { ok: boolean; error?: string; lock?: unknown }>(fn: () => Promise<T>): Promise<T | { ok: false; error: string; lock?: undefined }> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (!isOtherEventError(e)) throw e;
+    return { ok: false, error: OTHER_EVENT_WORDS };
+  }
+}
+
 export function useAction({ refresh = false }: { refresh?: boolean } = {}) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
@@ -82,7 +93,7 @@ export function useAction({ refresh = false }: { refresh?: boolean } = {}) {
   ) =>
     startTransition(async () => {
       setError("");
-      const res = caughtUp(await fn());
+      const res = caughtUp(await inWords(fn));
       if (!res.ok) {
         setError(res.error ?? "Couldn't save that.");
         return;

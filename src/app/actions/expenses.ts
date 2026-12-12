@@ -1,7 +1,7 @@
 "use server";
 import { byAddress } from "@/lib/domain/my-entry";
 import { isExpenseCategory } from "@/lib/domain/expense-categories";
-import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { assertEventWritable } from "@/lib/services/club-archive";
 import { prisma } from "@/lib/db";
 import { revalidatePath } from "next/cache";
@@ -83,7 +83,7 @@ const DESCRIPTION_MAX = 80;
 
 /** Who is signed in, and whether they run this tournament. */
 async function requireEventSession() {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session?.eventId) throw new Error("Not authenticated");
   const isStaff = session.role === "admin" || session.role === "assistant";
   // Every action in this file writes the tournament's money records, which a
