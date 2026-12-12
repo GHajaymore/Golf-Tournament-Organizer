@@ -489,8 +489,9 @@ describe("the arithmetic is written once and handed the unrounded figure", () =>
     expect(eventReader.slice(0, 1600)).toMatch(/withSideFigures\(own, figures\)/);
     // The board's state reads every row of the event, whole (no `select` to forget a column), through it.
     const board = codeOf.get("src/lib/services/tournament.ts")!;
-    expect(board).toMatch(/prisma\.roundHandicap\.findMany\(\{ where: \{ eventId \} \}\)/);
-    expect(board).toMatch(/const roundHandicapBy = await eventRoundHandicapRows\(eventId, stages, roundHandicaps\);/);
+    // (On `db`: the shared client for a screen, the transaction a cut is made in; T1, 11 Dec 2026.)
+    expect(board).toMatch(/db\.roundHandicap\.findMany\(\{ where: \{ eventId \} \}\)/);
+    expect(board).toMatch(/const roundHandicapBy = await eventRoundHandicapRows\(eventId, stages, roundHandicaps, db\);/);
     // And the freeze writes the two in one statement, both ways it can write.
     expect(rows).toMatch(/frozen: valueFor\(p\),\s*frozenExact: exactFor\(p\),/);
     expect(rows).toMatch(

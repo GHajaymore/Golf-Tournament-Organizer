@@ -60,9 +60,16 @@ describe("the actions ask the machine", () => {
     // The answer must be exactly `true` (#1553 security review): a crafted "false" is truthy and is not a yes.
     expect(src).toMatch(/if \(request\.asks && confirmUnplayed !== true\) return \{ ok: false, needsUnplayedConfirm: true, error: request\.asks \};/);
     const close = src.slice(src.indexOf("export async function setRoundClosed("));
-    const cut = close.indexOf("await strokeCutRefusal(eventId, stage.id)");
+    const cut = close.indexOf("await strokeCutRefusal(eventId, stage.id, tx)");
     const check = close.indexOf("roundCloseCheck(facts)");
-    const write = close.indexOf("prisma.stage.update(");
+    const write = close.indexOf("tx.stage.updateMany(");
+    // T1: every check is asked under the event's lock, on the transaction that writes the mark.
+    const lock = close.indexOf("await lockEventFirst(tx, eventId)");
+    const completed = close.indexOf("await refuseIfCompleted(eventId, \"rounds\", \"change a round's finished mark\", tx)");
+    expect(lock).toBeGreaterThan(-1);
+    expect(completed).toBeGreaterThan(lock);
+    expect(cut).toBeGreaterThan(completed);
+    expect(close).toMatch(/await roundCloseFactsFor\(eventId, stage\.id, tx\)/);
     // The cut's refusal stays, and is asked first; both before anything is written.
     // B113: the confirm must be the BOOLEAN true (a public endpoint takes whatever it is sent), so a truthy string never skips the question.
     expect(cut).toBeGreaterThan(-1);

@@ -21,7 +21,7 @@ import { boardChanged } from "@/lib/services/board-refresh";
 import { cardRefusal } from "@/lib/domain/scorecard-parse";
 import { prizeStructure, prizeStructureLines } from "@/lib/domain/prize-structures";
 import { looksLikeSkillPrize, onePrizeRefusal, onePrizeTickRefusal, type PrizeHolding } from "@/lib/domain/one-prize";
-import { enteredCardCount, lockEventFirst, redrawRefusalFor, refusedIfBusy } from "@/lib/services/round-cards";
+import { EVENT_BUSY_REFUSAL, enteredCardCount, lockEventFirst, redrawRefusalFor, refusedIfBusy } from "@/lib/services/round-cards";
 import { oneCardPerSide, teamEntryChoices, type TeamEntryMode } from "@/lib/domain/team-entry";
 import { prisma } from "@/lib/db";
 // No `createSession` or `destroySession` here on purpose: deleting a
@@ -31,7 +31,7 @@ import { getSession, setActiveEvent } from "@/lib/auth";
 import { screensShownForAction } from "@/lib/services/screens-shown";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { regenerateGroupsAndSchedule, generateCutRound, repairPlayerPairings, scoredMatchCount, roundRobinCutAfter } from "@/lib/services/regroup";
-import { applyStrokeCut, applyCutLeftOwing, applyCutOwedInto, strokeCutField, strokeCutRefusal, strokeCutOutcomeOf } from "@/lib/services/stroke-cut";
+import { applyStrokeCut, applyCutLeftOwing, applyCutOwedInto, recordStrokeCut, strokeCutField, strokeCutRefusal, strokeCutOutcomeOf, type StrokeCutMade } from "@/lib/services/stroke-cut";
 import { STAND_IN_MARK, tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
 import { isStandingsOverChoice, standingsOverFor, standingsOverForGap } from "@/lib/domain/standings-over";
 import { keepsASeason, leagueOf, standingsOverRefusal } from "@/lib/domain/league-of";
@@ -112,7 +112,7 @@ import {
   FROZEN_HANDICAP_REFUSAL,
 } from "@/lib/domain/round-handicap";
 import { overridesAfterFormatChange, playingHandicapInRound, sidesOfRound } from "@/lib/round-allowance";
-import { cutsMadeAfter } from "@/lib/domain/cut-ready";
+import { cutGaveOutCards, cutsMadeAfter, hasAnyStroke } from "@/lib/domain/cut-ready";
 import { clearedTally, cutMadeRefusal, finishedRefusal, signedOffRefusal } from "@/lib/domain/clear-scores";
 import { isTournamentShape, isMatch, type TournamentShape } from "@/lib/tournament-shape";
 import { scoringForNewRound, eventAnswerNow, roundsToMoveWith, roundScoring, isScoreKeeping, isEndCheck, entryRefusalFor } from "@/lib/domain/round-scoring";
@@ -180,7 +180,7 @@ import {
 } from "@/lib/domain/tournament-status";
 import { endOfClubDay } from "@/lib/domain/club-clock";
 import { zoneOfEvent } from "@/lib/services/club-clock";
-import { roundCloseFactsFor, roundsWithResultIn } from "@/lib/services/tournament-facts";
+import { roundCloseFactsFor, roundsWithResultIn, type LockDb } from "@/lib/services/tournament-facts";
 import { basisFor, isStablefordFormat } from "@/lib/domain/week-basis";
 import { flightDefaultFor, followFlightDefault } from "@/lib/services/flight-default";
 import { bracketDraws, tieByKey, tieReportRefusal, marginWords } from "@/lib/domain/my-tie";
@@ -2536,19 +2536,37 @@ export async function setStageCut(stageId: string, enabled: boolean, mode: strin
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "rounds", "change the cut");
   if (locked) return locked;
-  await prisma.stage.updateMany({
-    where: { id: stageId, eventId },
-    data: {
-      cutEnabled: enabled,
-      cutMode: mode === "percent" ? "percent" : "count",
-      cutCount: Math.max(1, Math.round(count)),
-      cutPercent: Math.min(100, Math.max(1, Math.round(percent))),
-    },
-  });
-  // A cut set on a round whose round before is ALREADY closed (a committee
-  // correction after Round 1): closing is what makes a cut, and that press is
-  // in the past, so it is made now or never (`applyCutOwedInto`).
-  if (enabled) await applyCutOwedInto(eventId, stageId);
+  /**
+   * The setting and the cut it may owe, in one transaction under the event's lock, with completion asked again there (T1):
+   * a tournament completed since the first look has its result final.
+   */
+  const set = await refusedIfBusy(
+    () =>
+      prisma.$transaction(
+        async (tx) => {
+          await lockEventFirst(tx, eventId);
+          const completed = await refuseIfCompleted(eventId, "rounds", "change the cut", tx);
+          if (completed) return completed;
+          await tx.stage.updateMany({
+            where: { id: stageId, eventId },
+            data: {
+              cutEnabled: enabled,
+              cutMode: mode === "percent" ? "percent" : "count",
+              cutCount: Math.max(1, Math.round(count)),
+              cutPercent: Math.min(100, Math.max(1, Math.round(percent))),
+            },
+          });
+          // A cut set on a round whose round before is ALREADY closed (a committee
+          // correction after Round 1): closing is what makes a cut, and that press is
+          // in the past, so it is made now or never (`applyCutOwedInto`).
+          return { ok: true as const, cut: enabled ? await applyCutOwedInto(tx, eventId, stageId) : null };
+        },
+        { maxWait: 5_000, timeout: 15_000 },
+      ),
+    EVENT_BUSY_REFUSAL,
+  );
+  if (!set.ok) return set;
+  await recordStrokeCut(eventId, set.cut);
   await refresh();
   return { ok: true };
 }
@@ -3483,15 +3501,18 @@ export async function removeStage(stageId: string, force = false): Promise<{ ok:
   // `records`: the expenses, funds, contests and side games tied to this round,
   // which the purge also removes, so the warning says so.
   const tied = { eventId, stageId };
-  const [cards, stakes, ...kinds] = await Promise.all([
-    enteredCardCount(eventId, stageId),
-    prisma.skinsEntry.count({ where: { pot: { eventId, stageId }, confirmed: true } }),
-    prisma.expense.count({ where: tied }),
-    prisma.tournamentFund.count({ where: tied }),
-    prisma.contest.count({ where: tied }),
-    prisma.sideGame.count({ where: tied }),
-  ]);
-  const records = kinds.reduce((a, b) => a + b, 0);
+  /** The stakes paid and the money records the purge takes with the round: asked before the press, and again under the lock. */
+  const moneyHeld = async (db: LockDb) => {
+    const [stakes, ...kinds] = await Promise.all([
+      db.skinsEntry.count({ where: { pot: { eventId, stageId }, confirmed: true } }),
+      db.expense.count({ where: tied }),
+      db.tournamentFund.count({ where: tied }),
+      db.contest.count({ where: tied }),
+      db.sideGame.count({ where: tied }),
+    ]);
+    return { stakes, records: kinds.reduce((a, b) => a + b, 0) };
+  };
+  const [cards, { stakes, records }] = await Promise.all([enteredCardCount(eventId, stageId), moneyHeld(prisma)]);
   /**
    * The purge destroys money records, which an Assistant Organizer may not do
    * (the Organizer and the club's Commissioner may), whether or not the
@@ -3521,11 +3542,33 @@ export async function removeStage(stageId: string, force = false): Promise<{ ok:
    * the round and the person, never a player.
    */
   const words = await roundWordsFor(eventId, stageId);
-  if (await purgeRound(eventId, stageId)) {
+  let owed: StrokeCutMade | null = null;
+  const gone = await refusedIfBusy(
+    () =>
+      purgeRound(eventId, stageId, async (tx) => {
+        // A cut that followed this round now follows the round before it; if that
+        // round is already closed, nothing else would ever make it (G3). Made with
+        // the delete, under the same lock (T1).
+        owed = await applyCutLeftOwing(tx, eventId, owned.position);
+      }, async (tx) => {
+        // Asked again under the lock: the tournament completed, or a score or a money record added, while this waited. The
+        // figures are the ones the questions above were asked on, so a person never deletes more than they were told of.
+        const completed = await refuseIfCompleted(eventId, "rounds", "delete a round", tx);
+        if (completed) return completed.error;
+        if ((await enteredCardCount(eventId, stageId, tx)) > cards) {
+          return "A score was entered on this round a moment ago, so it was not deleted. Clear its scores on Score entry first.";
+        }
+        const now = await moneyHeld(tx);
+        return now.stakes > stakes || now.records > records
+          ? "A money record was added to this round a moment ago, so it was not deleted. Press Delete again to see what goes with it."
+          : null;
+      }),
+    EVENT_BUSY_REFUSAL,
+  );
+  if (typeof gone === "object") return gone;
+  if (gone) {
     await logAudit(eventId, "Round deleted", words);
-    // A cut that followed this round now follows the round before it; if that
-    // round is already closed, nothing else would ever make it (G3).
-    await applyCutLeftOwing(eventId, owned.position);
+    await recordStrokeCut(eventId, owed);
   }
   await followFlightDefault(eventId, flightsBefore);
   await refresh();
@@ -8158,19 +8201,38 @@ export async function clearRoundScores(
    * (`cutsMadeAfter`, the one answer), and its way out is the rounds rule's.
    * Then the round marked finished: it is unmarked on Rounds, on the record.
    */
-  const stages = await prisma.stage.findMany({
-    where: { eventId },
-    select: { id: true, position: true, type: true, format: true, cutEnabled: true, cutMadeAt: true, closedAt: true },
-  });
-  const label = roundLabel(stages, stageId) || roundKicker(stage.description, stage.type);
-  if (cutsMadeAfter(stages).has(stageId)) return { ok: false, cleared: 0, error: cutMadeRefusal(label) };
-  if (stage.closedAt) return { ok: false, cleared: 0, error: finishedRefusal(label) };
+  const settled = async (db: LockDb): Promise<string | null> => {
+    const stages = await db.stage.findMany({
+      where: { eventId },
+      select: { id: true, position: true, type: true, format: true, cutEnabled: true, cutMadeAt: true, closedAt: true },
+    });
+    const label = roundLabel(stages, stageId) || roundKicker(stage.description, stage.type);
+    if (cutsMadeAfter(stages).has(stageId)) return cutMadeRefusal(label);
+    return stages.find((s) => s.id === stageId)?.closedAt ? finishedRefusal(label) : null;
+  };
+  const shut = await settled(prisma);
+  if (shut) return { ok: false, cleared: 0, error: shut };
 
   const busy = await refusedIfBusy(() =>
     prisma.$transaction(
       async (tx): Promise<ClearScoresOutcome & { tally?: ClearTally }> => {
         // LOCK ORDER (B140): Event first, like the redraws, before any Match or card row below.
         await lockEventFirst(tx, eventId);
+
+        /**
+         * AND ASKED AGAIN UNDER IT (T1, 11 Dec 2026; the league draw's pattern, B124). The answers above were read before
+         * the lock: a colleague can complete the tournament, mark this round finished or make the cut out of it while this
+         * waits, and each takes the same lock (`setRoundClosed`, `applyStrokeCut`; completing writes the Event row itself).
+         * This deletes results, so it is refused in the same words on what stands now, and nothing is written.
+         */
+        const completed = await refuseIfCompleted(eventId, "rounds", "clear scores", tx);
+        if (completed) return { ...completed, cleared: 0 };
+        const shutNow = await settled(tx);
+        if (shutNow) return { ok: false, cleared: 0, error: shutNow };
+
+        // This round's players' cards next, before any is judged: an approval, or a hole on a card already there, is an
+        // UPDATE, which waits for no Event lock. Waited for here, it is then seen below (as `generateCutRound` does).
+        await tx.$queryRaw`SELECT id FROM "Scorecard" WHERE "eventId" = ${eventId} AND "stageId" = ${stageId} ORDER BY id FOR UPDATE`;
 
         /**
          * A COMMITTEE-APPROVED CARD IS A RESULT, and this refuses to erase one.
@@ -8250,9 +8312,27 @@ export async function clearRoundScores(
         if (signedOff > 0) return { ok: false, cleared: 0, error: signedOffRefusal(signedOff) };
 
         // ── Players' cards ──────────────────────────────────────────────────
-        const cards = await tx.scorecard.deleteMany({
-          where: { eventId, stageId, ...(whole ? {} : { playerId: { in: scoped } }) },
+        const whose = { eventId, stageId, ...(whole ? {} : { playerId: { in: scoped } }) };
+        /**
+         * A ROUND A CUT WAS MADE INTO KEEPS ITS FIELD. Who made the cut is recorded only as who holds a card for the round
+         * (`strokeCutField`), so deleting the cards sent every survivor home: the board read "Missed the cut" over the
+         * whole field, no player could keep a card, and the first card typed back in was the whole field, so its pots
+         * paid. A clear takes scores, not players: whoever held a card gets one back, blank, and nobody else does.
+         */
+        const rounds = await tx.stage.findMany({
+          where: { eventId },
+          select: { id: true, position: true, type: true, format: true, cutEnabled: true, cutMadeAt: true, closedAt: true },
         });
+        const cameThrough = cutGaveOutCards(rounds, stageId)
+          ? await tx.scorecard.findMany({ where: whose, select: { playerId: true, strokes: true } })
+          : null;
+        const cards = await tx.scorecard.deleteMany({ where: whose });
+        if (cameThrough && cameThrough.length > 0) {
+          const blank = JSON.stringify(new Array(holesPlayed(stage.holes)).fill(null));
+          await tx.scorecard.createMany({ data: cameThrough.map((c) => ({ eventId, stageId, playerId: c.playerId, strokes: blank })) });
+        }
+        // A blank card is no score: it is not counted, and a clear of nothing leaves no audit line.
+        const playerCards = cameThrough ? cameThrough.filter((c) => hasAnyStroke(c.strokes)).length : cards.count;
 
         // ── Side cards: every one of the round's, or a selection's ──────────
         const matchIds = matches.map((m) => m.id);
@@ -8310,7 +8390,7 @@ export async function clearRoundScores(
           where: whole ? { match: { eventId, stageId } } : { matchId: { in: matchIds } },
         });
 
-        const tally: ClearTally = { playerCards: cards.count, sideCards: sideCards.count, matches: matches.filter(held).length, playoffs: 0, kept: 0 };
+        const tally: ClearTally = { playerCards, sideCards: sideCards.count, matches: matches.filter(held).length, playoffs: 0, kept: 0 };
 
         if (whole) {
           // Clearing the WHOLE round un-plays it, so the handicaps it froze are
@@ -8345,9 +8425,10 @@ export async function clearRoundScores(
       },
       { maxWait: 5_000, timeout: 15_000 },
     ),
+    EVENT_BUSY_REFUSAL,
   );
   if (!("cleared" in busy)) return { ok: false, cleared: 0, error: busy.error };
-  if (!busy.ok) return { ok: false, cleared: 0, error: busy.error };
+  if (!busy.ok) return busy;
   const cleared = busy.cleared;
 
   /**
@@ -8852,35 +8933,64 @@ export async function setRoundClosed(
   });
   if (!stage) return { ok: false, error: "That round isn't in this tournament." };
 
-  // A completed tournament's rounds are closed and final: neither ticking nor unticking "finished" is open, Reopen is the way out (WA-7).
-  const completed = await refuseIfCompleted(eventId, "rounds", "change a round's finished mark");
-  if (completed) return { ok: false, error: completed.error };
+  /**
+   * ONE TRANSACTION, THE EVENT LOCKED FIRST, EVERY CHECK ASKED INSIDE IT (T1, 11 Dec 2026). The mark was one bare write
+   * after its checks: a colleague's clear, a re-worked allowance or Complete could commit in between, and the round was
+   * closed, and its cut made, on scores that had just gone. Now they queue on one lock, and whoever comes second is
+   * judged on what the first left. The cut is made in the same transaction, so a round is never closed without it.
+   * Nothing is written on a refusal; the record and the screens are told after it commits.
+   */
+  const done = await refusedIfBusy(
+    () =>
+      prisma.$transaction(
+        async (tx): Promise<{ ok: false; error: string; needsUnsignedConfirm?: boolean } | { ok: true; cut: StrokeCutMade | null }> => {
+          await lockEventFirst(tx, eventId);
 
-  // Closing a round that a cut is taken out of IS approving the cut, and a cut
-  // is only made on final cards (Ajay, 2026-10-05). Refused before anything is
-  // written, so a round is never closed without its cut. See `strokeCutRefusal`.
-  if (closed) {
-    const refusal = await strokeCutRefusal(eventId, stage.id);
-    if (refusal) return { ok: false, error: refusal };
-    /**
-     * AND ANY ROUND, OVER CARDS STILL OUTSTANDING (panel 8.1, TD Q4; state
-     * machine PR 4). A disputed card or result is REFUSED until the committee
-     * rules on it; a card not yet approved (or, where players sign, not yet
-     * signed) is ASKED about, naming whose — closing leaves that card as it
-     * stands, and it can still be approved or signed afterwards. A public
-     * endpoint, so a caller that did not ask is answered with the question, as
-     * completing answers `confirmUnplayed`.
-     */
-    const facts = await roundCloseFactsFor(eventId, stage.id);
-    const check = facts ? roundCloseCheck(facts) : null;
-    if (check && "refuse" in check) return { ok: false, error: check.refuse };
-    if (check && "ask" in check && confirmUnsigned !== true) return { ok: false, needsUnsignedConfirm: true, error: check.ask };
-  }
+          // A completed tournament's rounds are closed and final: neither ticking nor unticking "finished" is open, Reopen is the way out (WA-7).
+          const completed = await refuseIfCompleted(eventId, "rounds", "change a round's finished mark", tx);
+          if (completed) return { ok: false, error: completed.error };
 
-  await prisma.stage.update({
-    where: { id: stage.id },
-    data: { closedAt: closed ? new Date() : null },
-  });
+          // Closing a round that a cut is taken out of IS approving the cut, and a cut
+          // is only made on final cards (Ajay, 2026-10-05). Refused before anything is
+          // written, so a round is never closed without its cut. See `strokeCutRefusal`.
+          if (closed) {
+            const refusal = await strokeCutRefusal(eventId, stage.id, tx);
+            if (refusal) return { ok: false, error: refusal };
+            /**
+             * AND ANY ROUND, OVER CARDS STILL OUTSTANDING (panel 8.1, TD Q4; state
+             * machine PR 4). A disputed card or result is REFUSED until the committee
+             * rules on it; a card not yet approved (or, where players sign, not yet
+             * signed) is ASKED about, naming whose — closing leaves that card as it
+             * stands, and it can still be approved or signed afterwards. A public
+             * endpoint, so a caller that did not ask is answered with the question, as
+             * completing answers `confirmUnplayed`.
+             */
+            const facts = await roundCloseFactsFor(eventId, stage.id, tx);
+            const check = facts ? roundCloseCheck(facts) : null;
+            if (check && "refuse" in check) return { ok: false, error: check.refuse };
+            if (check && "ask" in check && confirmUnsigned !== true) return { ok: false, needsUnsignedConfirm: true, error: check.ask };
+          }
+
+          // Deleting a round waits for the same lock, so it may have gone while this waited: said in words, never thrown.
+          const marked = await tx.stage.updateMany({
+            where: { id: stage.id, eventId },
+            data: { closedAt: closed ? new Date() : null },
+          });
+          if (marked.count === 0) return { ok: false, error: "That round isn't in this tournament." };
+          /**
+           * AND CLOSING A ROUND MAKES THE CUT OUT OF IT — Ajay's call, 2026-09-26.
+           * If the next round is cut into ("top 16"), the survivors, with ties, get
+           * its cards and nobody else does. See `applyStrokeCut`. Only on closing:
+           * re-opening a round leaves the field as it is, and closing it again after a
+           * correction re-applies the cut to the corrected standings.
+           */
+          return { ok: true, cut: closed ? await applyStrokeCut(tx, eventId, stage.id) : null };
+        },
+        { maxWait: 5_000, timeout: 15_000 },
+      ),
+    EVENT_BUSY_REFUSAL,
+  );
+  if (!done.ok) return done;
 
   const which =
     stage.description ||
@@ -8899,14 +9009,7 @@ export async function setRoundClosed(
       ? `Closed ${which}. Anybody without a complete card for it no longer holds a place on a stroke board.`
       : `Re-opened ${which}.`,
   );
-  /**
-   * AND CLOSING A ROUND MAKES THE CUT OUT OF IT — Ajay's call, 2026-09-26.
-   * If the next round is cut into ("top 16"), the survivors, with ties, get
-   * its cards and nobody else does. See `applyStrokeCut`. Only on closing:
-   * re-opening a round leaves the field as it is, and closing it again after a
-   * correction re-applies the cut to the corrected standings.
-   */
-  if (closed) await applyStrokeCut(eventId, stage.id);
+  await recordStrokeCut(eventId, done.cut);
   await refresh();
   return { ok: true };
 }

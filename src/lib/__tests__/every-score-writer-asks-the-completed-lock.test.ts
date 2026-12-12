@@ -62,8 +62,6 @@ const EXEMPT: Record<string, string> = {
   "tournament.ts approveSignup": "admits a pending entry; asks the field lock (`fieldRefusal`)",
   "tournament.ts applyManualCount": "sets the field limit and who is waitlisted; asks the field lock (`refuseIfLocked(eventId, \"field\")`)",
   "tournament.ts reinstateWithdrawn": "puts a withdrawn entry back; asks the field lock (`fieldRefusal`)",
-  // Already asks the rounds scope, in full (launched or completed): `refuseIfLocked(eventId, "rounds", …)`.
-  "tournament.ts clearRoundScores": "asks the rounds lock, which a completed tournament holds",
   // Refuses a finished event in its own words, naming Reopen (`isFinished(event.status)`), before any write.
   "committee-figure.ts correctRoundStrokes": "refuses a finished tournament itself: \"Results are released. Reopen…\"",
 };

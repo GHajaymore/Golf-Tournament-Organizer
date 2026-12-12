@@ -464,7 +464,6 @@ describe("a transaction stays on its own connection", () => {
         "src/lib/services/intake-lock.ts",
         "src/lib/services/purge.ts",
         "src/lib/services/regroup.ts",
-        "src/lib/services/stroke-cut.ts",
         "src/lib/services/billing.ts",
         "src/app/actions/tournament.ts",
         "src/app/actions/owner.ts",
@@ -472,9 +471,10 @@ describe("a transaction stays on its own connection", () => {
         "src/app/actions/player-index.ts",
       ]),
     );
-    // The helpers handed a client: the shape the first defect hid in.
+    // The helpers handed a client: the shape the first defect hid in. (The stroke cut had a transaction of its own until
+    // 11 Dec 2026, T1; it is made on the closing round's now, so it is found here, as a helper.)
     expect(helpers.map((h) => h.label.split(" ").slice(1).join(" "))).toEqual(
-      expect.arrayContaining(["liftArchive(tx)", "deleteRoundRows(tx)", "prizeHoldings(tx)", "lockEventForPrizes(tx)", "prizeWinnerNames(tx)", "findDuplicate(db) =>"]),
+      expect.arrayContaining(["applyStrokeCut(tx)", "applyCutOwedInto(tx)", "liftArchive(tx)", "deleteRoundRows(tx)", "prizeHoldings(tx)", "lockEventForPrizes(tx)", "prizeWinnerNames(tx)", "findDuplicate(db) =>"]),
     );
   });
 

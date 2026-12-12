@@ -1,4 +1,4 @@
-import { isIndividualStrokeRound, isPlayingRound, seededFromQualifiers } from "../stage-types";
+import { generatesPairings, isIndividualStrokeRound, isPlayingRound, seededFromQualifiers } from "../stage-types";
 import type { CutRule, CutLineKind } from "./cut";
 import { roundLabel } from "./round-label";
 
@@ -68,6 +68,30 @@ export function cutsMadeAfter(
 ): Set<string> {
   const rounds = [...stages].filter((s) => isPlayingRound(s.type)).sort((a, b) => a.position - b.position);
   return new Set(rounds.flatMap((r, i) => (i > 0 && cutHasBeenMade(r, rounds[i - 1]) ? [rounds[i - 1].id] : [])));
+}
+
+/**
+ * WHETHER THE CUT INTO THIS ROUND HAS BEEN MADE, asked of the tournament's rounds: `cutHasBeenMade` with the playing
+ * round before it, as `cutsMadeAfter` pairs them. Then the round's field IS whoever holds a card for it, so a card taken
+ * away takes a player out of the round.
+ */
+export function cutMadeInto(stages: Parameters<typeof cutsMadeAfter>[0], roundId: string): boolean {
+  const rounds = [...stages].filter((s) => isPlayingRound(s.type)).sort((a, b) => a.position - b.position);
+  const i = rounds.findIndex((r) => r.id === roundId);
+  return i > 0 && cutHasBeenMade(rounds[i], rounds[i - 1]);
+}
+
+/**
+ * WHETHER THIS ROUND'S CARDS WERE GIVEN OUT BY A CUT, so that they record who came through it: what a clear must give
+ * back blank (`clearRoundScores`). A cut made on cards (`cutMadeInto`), or one taken on a round robin's table into a round
+ * that draws no pairings, where giving out the cards IS making the cut (`generateCutRound`). A cut round that draws
+ * pairings keeps its field in its matches, which a clear never removes.
+ */
+export function cutGaveOutCards(stages: Parameters<typeof cutsMadeAfter>[0], roundId: string): boolean {
+  if (cutMadeInto(stages, roundId)) return true;
+  const round = stages.find((s) => s.id === roundId);
+  if (!round?.cutEnabled || generatesPairings(round.type) || seededFromQualifiers(round.type)) return false;
+  return cutFeederOf([...stages].sort((a, b) => a.position - b.position), roundId)?.kind === "table";
 }
 
 /**
