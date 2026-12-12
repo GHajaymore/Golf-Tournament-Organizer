@@ -7,17 +7,20 @@ import type { EventState } from "./tournament";
 import { parseStrokeCards, playingStages } from "./tournament";
 import { tournamentResult, type OutingLine, type RoundOutcome } from "../domain/tournament-result";
 import { roundLabel } from "../domain/round-label";
-import { isManualFormat, needsTeams, boardKind } from "../formats";
+import { isManualFormat, needsTeams, boardKind, stablefordTableFor } from "../formats";
 import { skinsBoard, nassauBoard } from "./points-standings";
-import { roundUnit } from "../domain/round-unit";
+import { roundUnit, holesToWinRound } from "../domain/round-unit";
 import { isHeadToHead } from "../stage-types";
 import { resolveMatch, matchIsOver } from "../domain/match";
 import { aggregateStroke } from "../domain/stroke-agg";
-import { holeStrokesReceived, stablefordPointsForHole, allocationHoles } from "../domain";
+import { holeStrokesReceived, stablefordPointsForHole, modifiedStablefordForHole, allocationHoles } from "../domain";
 import { holesPlayed } from "../domain/handicap";
 import { roundCard } from "./course-resolution";
 import { teamStandings } from "./teams";
 import { cardsOnBoard, onBoard } from "../domain/board-hold";
+import { countbackCardOn, countbackCompare, countbackOnBoard, netCountbackMethodFor, type RankingBasis } from "../domain/stroke-countback";
+import { standingsUnit } from "../format-chain";
+import { roundStandsAlone, firstOnCountback } from "../domain/round-competition";
 
 /**
  * WHAT HAPPENED, ROUND BY ROUND — the day's result for any kind of play.
@@ -159,6 +162,11 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
       nassauByStage.set(stage.id, await nassauBoard(state.event.id, stage.id));
     }
   }
+
+  // The rounds the board adds into one total, and how this event counts back a
+  // net card: both the board's own answers, read once for every round below.
+  const summedIds = state.strokeRounds.map((s) => s.id);
+  const netCountback = netCountbackMethodFor(state.event.createdAt);
 
   const outcomes: RoundOutcome[] = stages.map((stage) => {
     const label = roundLabel(state.stages, stage.id) || stage.description || stage.type;
@@ -306,12 +314,17 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
       const best = unit.higherWins
         ? Math.max(...played.map(value))
         : Math.min(...played.map(value));
+      const levelSides = played.filter((t) => value(t) === best);
+      // FC1 for sides: a round that is its own competition names the sides the
+      // team board places first, read off the board's own place (`teamStandings`
+      // counts a side's card back); a leg shares, as an individual one does.
+      const sideWinners = roundStandsAlone(stage.id, summedIds, state.event)
+        ? firstOnCountback(levelSides, (a, b) => (a.place ?? Infinity) - (b.place ?? Infinity))
+        : levelSides;
       return {
         kind: "team",
         label,
-        winners: played
-          .filter((t) => value(t) === best)
-          .map((t) => ({ name: t.name, score: `${best} ${unit.label}` })),
+        winners: sideWinners.map((t) => ({ name: t.name, score: `${best} ${unit.label}` })),
         unofficial: !stage.closedAt && state.event.status !== "completed",
       };
     }
@@ -331,7 +344,13 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
       courseFor,
       handicapFor: (playerId) => state.strokeHandicapFor(playerId, stage.id),
       holeStrokesReceived,
-      stablefordPointsForHole: (strokes, par, hs) => stablefordPointsForHole(strokes, par, hs),
+      // Modified Stableford is a different TABLE: scored on the standard one,
+      // the round's winner was not the board's (B65, F1).
+      stablefordPointsForHole: stablefordTableFor(
+        () => stage.format,
+        stablefordPointsForHole,
+        modifiedStablefordForHole,
+      ),
       allocationHoles,
     });
 
@@ -359,11 +378,17 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
 
     const unit = roundUnit(stage);
     const basis = (stage.scoringBasis ?? "net").toLowerCase();
+    const toWin = holesToWinRound(stage);
     const scored = [...agg.entries()]
-      // Only a complete card can win a round: ranking a fourteen-hole card
-      // against an eighteen-hole one presents two numbers as comparable when
-      // they are not (Rule 3.3c, and `isRanked` says the same).
-      .filter(([, row]) => row.thru >= holes)
+      // On strokes (and Modified Stableford) only a complete card can win a
+      // round: a fourteen-hole card is not a score beside an eighteen-hole one
+      // (Rule 3.3c). On standard Stableford a blank hole scores zero and the
+      // card stands (Rule 21.1b), so a short card is ranked on what it holds,
+      // as the board ranks it (B65).
+      .filter(([, row]) => row.thru >= toWin)
+      // A withdrawn or disqualified player is no contender: the board lists
+      // them at its foot, unplaced, whatever their card holds (B65, F2).
+      .filter(([playerId]) => !withdrawn.has(playerId))
       .map(([playerId, row]) => ({
         playerId,
         value: unit.higherWins
@@ -379,9 +404,39 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
     const best = unit.higherWins
       ? Math.max(...scored.map((s) => s.value))
       : Math.min(...scored.map((s) => s.value));
-    const winners = scored
-      .filter((s) => s.value === best)
-      .map((s) => ({ name: nameOf.get(s.playerId) ?? "—", score: String(best) }));
+    const level = scored.filter((s) => s.value === best);
+    /**
+     * THE BOARD'S WINNER, NOT EVERY LEVEL CARD (FC1, the Golf Pro's ruling of
+     * 8 Dec 2026). Asked AFTER who may win (above, #1467): among the cards that
+     * may, a round that is a competition in its own right is decided by its
+     * Terms, the board's countback, so two level cards it separates give ONE
+     * winner. It named both, "Tied", under a board that placed one 1st.
+     *
+     * The countback is the board's own, never a copy: the card built by
+     * `countbackCardOn` off this round's holes (net by fractions of the playing
+     * handicap the round gave, par strokes and all, in an event made from
+     * 2026-11-09), compared by `countbackCompare` over this round's holes. A
+     * LEG of a medal is added to another round and awards nothing, so its level
+     * cards stay shared and nobody counts them back (`roundStandsAlone`). A tie
+     * the countback cannot break is shared too, whatever order the cards are in.
+     */
+    const rankingBasis: RankingBasis = unit.higherWins ? "stableford" : basis === "gross" ? "gross" : "net";
+    const countbackCard = (playerId: string) =>
+      countbackCardOn(playerId, agg.get(playerId)?.holesByStage.get(stage.id), rankingBasis, netCountback);
+    // And the cards read as the board reads them (`countbackOnBoard`, 9 Dec 2026): a pick-up is 0 points on a
+    // standard Stableford round once it is closed or the event completed, so a back-nine pick-up the board
+    // counts back is counted back here too, never "Tied" beside one player placed 1st.
+    const cbOn = countbackOnBoard({
+      basis: rankingBasis,
+      modified: standingsUnit(stage.format, stage.scoringBasis ?? "") === "modified Stableford points",
+      cardsReturned: stage.closedAt != null || state.event.status === "completed",
+    });
+    const decided = roundStandsAlone(stage.id, summedIds, state.event)
+      ? firstOnCountback(level, (a, b) =>
+          countbackCompare(countbackCard(a.playerId), countbackCard(b.playerId), holes, cbOn),
+        )
+      : level;
+    const winners = decided.map((s) => ({ name: nameOf.get(s.playerId) ?? "—", score: String(best) }));
 
     // A round played by sides is reported as sides won it — the card above is
     // still one player's, so the name is theirs; the kind is what stops a

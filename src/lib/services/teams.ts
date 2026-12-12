@@ -9,7 +9,8 @@ import { hasLeftTheField } from "../domain/left-the-field";
 import { roundHandicapRows } from "./round-handicap";
 import { weekBasis, compareTeamRows, rankedFigureKnown } from "../domain/week-basis";
 import { toParOnBasis } from "../domain/ranked-score";
-import { countbackCompare } from "../domain/stroke-countback";
+import { countbackCompare, countbackOnBoard } from "../domain/stroke-countback";
+import { standingsUnit } from "../format-chain";
 import { oneCardPerSide } from "../domain/team-entry";
 import { teamMatchStandings, type TeamMatchStanding } from "../domain/team-match-standings";
 import { isLeaguePointsSystem } from "../domain/league-meeting";
@@ -548,8 +549,12 @@ export async function teamStandingsWithCards(
     // How the committee said this round is written down — read HERE, at the
     // sink, so none of the eight callers can forget it (`oneCardPerSide`).
     // And the round's TYPE, for the allowance: a four-ball is 85% at stroke
-    // play and 90% in a match.
-    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { scoreInput: true, type: true } }),
+    // play and 90% in a match. And whether the cards are in (the round closed,
+    // or the event completed), for the countback's reading of a blank.
+    prisma.stage.findFirst({
+      where: { id: stageId, eventId },
+      select: { scoreInput: true, type: true, closedAt: true, event: { select: { status: true } } },
+    }),
   ]);
   /**
    * ONE CARD FOR THE SIDE ON A TWO-BALL ROUND (2026-10-10): the committee's
@@ -683,8 +688,19 @@ export async function teamStandingsWithCards(
     // (whose nets are unknown) is still counted back, and a hole nobody holed out on is null.
     holes: r.holes.map((h) => (h.gross == null ? null : order === "stableford" ? h.points : order === "gross" ? h.gross : h.net)),
   });
+  // The cards read as every other board reads them (`countbackOnBoard`, 9 Dec 2026, #1653), from the same facts as
+  // the round's winner line and the league night: on a STANDARD Stableford round whose cards are in (the round
+  // closed, or the event completed) a hole nobody on the side holed out is 0 points at every step (Rule 21.1b);
+  // while the round is live the same blank may be a hole not yet played, so it reads open; Modified Stableford
+  // reads open, as its board does. Read open whatever the round, a closed team Stableford tie with a back-nine
+  // blank was shared here and decided on the round line beside it.
+  const cbOn = countbackOnBoard({
+    basis: order,
+    modified: standingsUnit(format, basis) === "modified Stableford points",
+    cardsReturned: stageRow?.closedAt != null || stageRow?.event.status === "completed",
+  });
   const countback = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
-    countbackCompare(cb(a), cb(b), pars.length, order === "stableford");
+    countbackCompare(cb(a), cb(b), pars.length, cbOn);
   // A SIDE IS NEVER RANKED ON A PARTIAL FIGURE (P44-B1b): one whose ranked figure cannot be worked (a net
   // round with a returned hole the strokes cannot be placed on, a Stableford round with a hole scoring
   // nothing for want of a par) follows the sides that are known, with no place, rather than topping the

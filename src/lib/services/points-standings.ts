@@ -281,7 +281,7 @@ export async function modifiedStablefordBoard(
   // leaderboard breaks a Stableford tie — never to the lower gross.
   type Row = (typeof rows)[number];
   const countback = (a: Row, b: Row) =>
-    countbackCompare({ playerId: a.playerId, total: 0, holes: a.holePoints }, { playerId: b.playerId, total: 0, holes: b.holePoints }, pars.length, true);
+    countbackCompare({ playerId: a.playerId, total: 0, holes: a.holePoints }, { playerId: b.playerId, total: 0, holes: b.holePoints }, pars.length, "points, cards open"); // Modified: the board's own reading (`countbackOnBoard`)
   const sorted = rows.sort((a, b) => {
     if (a.played === 0 !== (b.played === 0)) return a.played === 0 ? 1 : -1;
     return b.points - a.points || countback(a, b) || a.name.localeCompare(b.name);

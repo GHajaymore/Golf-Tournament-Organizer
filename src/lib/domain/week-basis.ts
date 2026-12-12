@@ -1,5 +1,5 @@
 import { lookupFormat } from "@/lib/formats";
-import { countbackCompare, type CountbackCard } from "./stroke-countback";
+import { countbackCompare, countbackOnBoard, type CountbackCard } from "./stroke-countback";
 
 /**
  * What a league night is decided on, and what to call it.
@@ -228,8 +228,13 @@ export function nightFigureOf(basis: WeekBasis, r: { gross: number; net: number;
  * figure — see `cbCard` in `tournament.ts`. The primary figure is unchanged;
  * only the tiebreak moves, onto the shared `countbackCompare`, so the sheet and
  * the board cannot order two level players differently.
+ *
+ * `cards` is REQUIRED (9 Dec 2026, the third reads of #1653): the night's cards
+ * are read as the board reads them (`countbackOnBoard`), so a standard
+ * Stableford pick-up is 0 points once the night is closed and a step holding a
+ * blank waits while it is open.
  */
-export function compareNight(basis: WeekBasis, holeCount: number, a: NightRow, b: NightRow): number {
+export function compareNight(basis: WeekBasis, holeCount: number, a: NightRow, b: NightRow, cards: NightCards): number {
   const fa = nightFigureOf(basis, a);
   const fb = nightFigureOf(basis, b);
   const primary = basis === "stableford" ? fb - fa : fa - fb;
@@ -238,8 +243,15 @@ export function compareNight(basis: WeekBasis, holeCount: number, a: NightRow, b
     a.countback,
     b.countback,
     holeCount,
-    basis === "stableford",
+    countbackOnBoard({ basis, modified: cards.modified, cardsReturned: cards.returned }),
   );
+}
+
+/** The night's facts the countback reads its blanks by: a Modified Stableford table, and the cards in. */
+export interface NightCards {
+  modified: boolean;
+  /** The night's round is closed, or the event completed. */
+  returned: boolean;
 }
 
 /**
@@ -247,8 +259,8 @@ export function compareNight(basis: WeekBasis, holeCount: number, a: NightRow, b
  * countback that cannot separate them, the same tie the board shows. Used to
  * assign shared places, so the places match the order `compareNight` produced.
  */
-export function nightLevel(basis: WeekBasis, holeCount: number, a: NightRow, b: NightRow): boolean {
-  return nightFigureOf(basis, a) === nightFigureOf(basis, b) && compareNight(basis, holeCount, a, b) === 0;
+export function nightLevel(basis: WeekBasis, holeCount: number, a: NightRow, b: NightRow, cards: NightCards): boolean {
+  return nightFigureOf(basis, a) === nightFigureOf(basis, b) && compareNight(basis, holeCount, a, b, cards) === 0;
 }
 
 /** Whether two rows finished level on the night's own figure. */

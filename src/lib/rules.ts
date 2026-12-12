@@ -1,6 +1,6 @@
 import { isStablefordFormat, isStablefordRound, weekBasis } from "./domain/week-basis";
 import { needsTeams } from "./formats";
-import type { NetCountbackMethod } from "./domain/stroke-countback";
+import type { CountbackRounds, NetCountbackMethod } from "./domain/stroke-countback";
 import { tiebreakerLabel, type TiebreakerKey } from "@/lib/domain/types";
 import { roundIsStroke, lookupStageType } from "@/lib/stage-types";
 import { cutRuleWords, type CutTieRule } from "@/lib/domain/cut-ready";
@@ -213,6 +213,12 @@ export interface TermsInput {
    * Required, so the sheet cannot state the fractions for an event the board counts back hole by hole.
    */
   netCountback: NetCountbackMethod;
+  /**
+   * Whether the board sums several stroke rounds, and so counts back on the better LAST ROUND first —
+   * `countbackRoundsOver(state.strokeRounds.length)`, the board's own answer (9 Dec 2026, #1653).
+   * Required, so the sheet cannot state the one-round ladder for a 36-hole event the board decides on round 2.
+   */
+  countbackRounds: CountbackRounds;
 }
 
 /** Which tier-1 rule a format is played under, where one names it directly. */
@@ -366,11 +372,14 @@ export function tournamentTerms(input: TermsInput): TermItem[] {
     out.push({
       label: "Ties",
       value:
-        // Short enough to read on a phone (2026-10-06); the ladder itself is
-        // unchanged, and still the one `stroke-countback.ts` applies.
-        (input.holes === 9
-          ? "Countback: last 6 and 3 holes, then the final hole."
-          : "Countback: last 9, 6 and 3 holes, then the final hole.") +
+        // Short enough to read on a phone (2026-10-06); the ladder is the one
+        // `stroke-countback.ts` applies. Over several rounds the better last
+        // round comes first (9 Dec 2026), its own sentence so none reaches 12 words.
+        (input.countbackRounds === "several rounds"
+          ? `Countback: the better last round first. Then its last ${input.holes === 9 ? "6" : "9, 6"}, 3 and final hole.`
+          : input.holes === 9
+            ? "Countback: last 6 and 3 holes, then the final hole."
+            : "Countback: last 9, 6 and 3 holes, then the final hole.") +
         " A tie after that is shared.",
       rule: "decidingTies",
     });
@@ -383,10 +392,13 @@ export function tournamentTerms(input: TermsInput): TermItem[] {
     if (byFractions) {
       out.push({
         label: "Net countback",
+        // Over several rounds the last round's step comes first, with all of the handicap off (9 Dec 2026).
         value:
-          input.holes === 9
-            ? "With ⅔, ⅓ and 1/9 of the playing handicap off."
-            : "With ½, ⅓, ⅙ and 1/18 of the playing handicap off.",
+          input.countbackRounds === "several rounds"
+            ? `Handicap off: all of it on the round. Then ${input.holes === 9 ? "⅔, ⅓ and 1/9" : "½, ⅓, ⅙ and 1/18"}.`
+            : input.holes === 9
+              ? "With ⅔, ⅓ and 1/9 of the playing handicap off."
+              : "With ½, ⅓, ⅙ and 1/18 of the playing handicap off.",
         rule: "decidingTies",
       });
     }
