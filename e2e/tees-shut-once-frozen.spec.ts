@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "./coverage";
+import { test, expect, type Locator, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, returnCard, signIn, centre, CARD_PARS, type Club } from "./rounds-fixture";
 import { pressRadio } from "./press-radio";
@@ -102,6 +102,18 @@ async function medalAt(c: Club, name: string, status: string, at: Awaited<Return
   return made;
 }
 
+/**
+ * The reason is on the screen with the shut box in the middle of it. Scrolled and looked at TOGETHER, until the page has
+ * settled: on a phone Score entry swaps its wide card for the hole just after it opens, and a scroll made before the swap
+ * is left pointing at nothing on WebKit, which keeps no scroll anchor (nightly G120-1, 12 Dec 2026).
+ */
+async function saidBeside(box: Locator, door: Locator) {
+  await expect(async () => {
+    await centre(box);
+    await expect(door).toBeInViewport({ timeout: 500 });
+  }, "the reason is not on the screen beside the shut box").toPass({ timeout: 10_000 });
+}
+
 /** Score entry, opened on one round. */
 async function entryOn(page: Page, stageId: string) {
   await page.goto(`/entry?round=${stageId}&bust=${Date.now()}`);
@@ -152,7 +164,7 @@ test("a scored round's tees are drawn shut with the reason; an unscored round's 
     await expect(tees, "Score entry offers Tees on a round whose handicaps are frozen").toBeDisabled();
     const door = page.getByTestId("tees-door");
     await expect(door).toContainText(FROZEN);
-    await expect(door).toBeInViewport();
+    await saidBeside(tees, door);
 
     // Round 2, the same tournament: no card, so its own tees still change.
     tees = await entryOn(page, r2.id);
@@ -167,7 +179,7 @@ test("a scored round's tees are drawn shut with the reason; an unscored round's 
     let box = await playedFrom(page);
     await expect(box, "Played from is offered while a scored round would be reached").toBeDisabled();
     await expect(page.getByTestId("default-tee-door")).toContainText(FROZEN);
-    await expect(page.getByTestId("default-tee-door")).toBeInViewport();
+    await saidBeside(box, page.getByTestId("default-tee-door"));
     expect((await prisma.event.findUniqueOrThrow({ where: { id: scored.event.id } })).defaultTeeId).toBe(at.white.id);
 
     // D6: the POLICY of who may play other tees is drawn shut too, with the reason, never offered and then refused
@@ -181,7 +193,7 @@ test("a scored round's tees are drawn shut with the reason; an unscored round's 
     }
     await centre(policyRadios.first());
     await expect(page.getByTestId("default-tee-door")).toContainText(FROZEN);
-    await expect(page.getByTestId("default-tee-door")).toBeInViewport();
+    await saidBeside(policyRadios.first(), page.getByTestId("default-tee-door"));
     expect((await prisma.event.findUniqueOrThrow({ where: { id: scored.event.id } })).teePolicy).toBe("own");
 
     // ── the medal with no card anywhere ─────────────────────────────────────
@@ -288,7 +300,7 @@ for (const rule of ["balanced", "manual"] as const) {
       await centre(flightBox);
       await expect(flightBox, "a flight's Tees is offered while a scored round would be reached").toBeDisabled();
       await expect(page.getByTestId("flight-tees-door").first()).toContainText(FROZEN);
-      await expect(page.getByTestId("flight-tees-door").first()).toBeInViewport();
+      await saidBeside(flightBox, page.getByTestId("flight-tees-door").first());
 
       await gotoEntries(page);
       const playerBox = page.getByLabel(`Tees for ${firstPlayer(scored).name}`, { exact: true }).first();
