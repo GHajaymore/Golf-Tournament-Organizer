@@ -161,8 +161,9 @@ export async function moneyPeople(eventId: string) {
  * "paid but gone"); this writes the default one down as taken, at the moment
  * they leave, so it becomes that same case. A contest the same as a pot, and a
  * disqualification the same as a withdrawal (12 Dec 2026). ONLY on rounds they
- * PLAYED (`whoPlayed`): an entrant who withdraws before a round never put
- * money into its pot. A row that already exists — taken, owed, or opted out — is a
+ * PLAYED: a card for a game the cards settle, as it charges everybody else
+ * (`whoHasACard`); a card or a match for a contest (`whoPlayed`). An entrant who
+ * withdraws before a round never put money into its pot. A row that already exists — taken, owed, or opted out — is a
  * decision somebody made, and is left as it is.
  *
  * The Nassau and the match bet are left out: they are settled by the match,
@@ -170,7 +171,8 @@ export async function moneyPeople(eventId: string) {
  */
 export async function keepDefaultStakes(eventId: string, playerId: string, db: Db = prisma): Promise<void> {
   const own = { entrants: { where: { playerId }, select: { id: true } } };
-  const [played, games, contests] = await Promise.all([
+  const [carded, played, games, contests] = await Promise.all([
+    whoHasACard(eventId, db),
     whoPlayed(eventId, db),
     db.sideGame.findMany({
       where: { eventId, entryMode: "opt-out", kind: { notIn: ["nassau", "match"] } },
@@ -179,7 +181,7 @@ export async function keepDefaultStakes(eventId: string, playerId: string, db: D
     db.contest.findMany({ where: { eventId, entryMode: "opt-out" }, select: { id: true, stageId: true, ...own } }),
   ]);
   const playedIn = (stageId: string) => played.get(stageId)?.has(playerId) ?? false;
-  const unsaid = games.filter((g) => g.entrants.length === 0 && playedIn(g.stageId));
+  const unsaid = games.filter((g) => g.entrants.length === 0 && carded.get(g.stageId)?.has(playerId));
   // Another group's pot was never offered to him, so he has no stake in it to keep.
   const grouped = unsaid.some((g) => g.groupKey !== "");
   const [sheets, field] = grouped
@@ -202,30 +204,39 @@ export async function keepDefaultStakes(eventId: string, playerId: string, db: D
   }
 }
 
-/**
- * WHO HAS PLAYED EACH ROUND: a score on their own card, on a match card or on a side's card, or a hole recorded in a
- * match of theirs. Asked of a stake, never of a board: a match scored hole by hole holds no card at all, and the two who
- * played it had still paid into the closest to the pin.
- */
-export async function whoPlayed(eventId: string, db: Db = prisma): Promise<Map<string, Set<string>>> {
-  const [cards, sideCards, matchCards, matches, teams] = await Promise.all([
+type ByRound = Map<string, Set<string>>;
+const say = (out: ByRound, stageId: string, playerId: string | null) => {
+  if (stageId && playerId) out.set(stageId, (out.get(stageId) ?? new Set()).add(playerId));
+};
+
+/** WHO HAS A SCORE IN EACH ROUND: on their own card, on a match card, or on a side's card filed under them. */
+async function whoHasACard(eventId: string, db: Db): Promise<ByRound> {
+  const [cards, sideCards, matchCards] = await Promise.all([
     db.scorecard.findMany({ where: { eventId }, select: { stageId: true, playerId: true, strokes: true } }),
     db.teamScorecard.findMany({ where: { eventId }, select: { stageId: true, playerId: true, strokes: true } }),
     db.matchScorecard.findMany({ where: { eventId }, select: { slot: true, strokes: true, match: { select: { stageId: true, playerAId: true, playerBId: true } } } }),
+  ]);
+  const out: ByRound = new Map();
+  for (const c of [...cards, ...sideCards]) if (hasAStroke(c.strokes)) say(out, c.stageId, c.playerId);
+  for (const c of matchCards) if (hasAStroke(c.strokes)) say(out, c.match.stageId, c.slot === "A" ? c.match.playerAId : c.match.playerBId);
+  return out;
+}
+
+/**
+ * WHO HAS PLAYED EACH ROUND: a score of theirs, or a hole recorded in a match of theirs. Asked of a contest's stake, never
+ * of a board: a match scored hole by hole holds no card at all, and the two who played it had still paid into the closest
+ * to the pin.
+ */
+export async function whoPlayed(eventId: string, db: Db = prisma): Promise<ByRound> {
+  const [out, matches, teams] = await Promise.all([
+    whoHasACard(eventId, db),
     db.match.findMany({ where: { eventId }, select: { stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true } }),
     db.team.findMany({ where: { eventId }, select: { id: true, members: { select: { playerId: true } } } }),
   ]);
-  const out = new Map<string, Set<string>>();
-  const say = (stageId: string, playerId: string | null) => {
-    if (!stageId || !playerId) return;
-    out.set(stageId, (out.get(stageId) ?? new Set()).add(playerId));
-  };
-  for (const c of [...cards, ...sideCards]) if (hasAStroke(c.strokes)) say(c.stageId, c.playerId);
-  for (const c of matchCards) if (hasAStroke(c.strokes)) say(c.match.stageId, c.slot === "A" ? c.match.playerAId : c.match.playerBId);
   const members = new Map(teams.map((t) => [t.id, t.members.map((m) => m.playerId)]));
   for (const m of matches) {
     if (!hasAResult(m.holes)) continue;
-    for (const id of [m.playerAId, m.playerBId, ...(members.get(m.teamAId) ?? []), ...(members.get(m.teamBId) ?? [])]) say(m.stageId, id);
+    for (const id of [m.playerAId, m.playerBId, ...(members.get(m.teamAId) ?? []), ...(members.get(m.teamBId) ?? [])]) say(out, m.stageId, id);
   }
   return out;
 }

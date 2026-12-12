@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import { useState, useTransition } from "react";
 import { recordSettlement, removeSettlement } from "@/app/actions/expenses";
 import type { MoneyView } from "@/lib/services/expenses";
@@ -10,6 +9,7 @@ import { THE_POT } from "@/lib/domain/pot-in-hand";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
+import Link from "./RoomLink";
 
 /**
  * The ledger, for whoever is running it.

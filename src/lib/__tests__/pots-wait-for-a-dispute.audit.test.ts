@@ -225,7 +225,8 @@ describe.each(KEPT_ON_CARDS)("a skins pot on a round kept as: %s", (shape) => {
     const view = await pot(r);
     expect(view.result!.provisional).toBe(false);
     expect(view.inDispute).toBe(false);
-    expect(view.transfers.map((t) => t.cents)).toEqual([1000, 1000, 1000]);
+    // All four stakes are ticked as paid in, so the organizer pays Ann the $40 and nobody else pays (M3).
+    expect(view.transfers.map((t) => t.cents)).toEqual([4000]);
     expect(await ledger(r)).toEqual(takesIt("Ann"));
   });
 

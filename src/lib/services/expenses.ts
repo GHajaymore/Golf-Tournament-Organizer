@@ -593,7 +593,7 @@ export async function playedOnceRoundIsOver(
 }
 
 /**
- * Whose stake an everyone-in pot on this round takes once it is settled: everybody who played it (`whoPlayed`). A match
+ * Whose stake an everyone-in CONTEST on this round takes once it is settled: everybody who played it (`whoPlayed`). A match
  * scored hole by hole holds no card, and its players had played. A tournament completed before the correction keeps the
  * pot it published, read off the cards alone.
  */
@@ -881,7 +881,7 @@ async function gameNets(
        * shape, one file over. `roundStrokes` is the single reader both now
        * ask, so the next pot written cannot inherit it.
        */
-      const [cards, played] = await Promise.all([roundStrokes(eventId), whoPlayed(eventId)]);
+      const cards = await roundStrokes(eventId);
       /**
        * The fixtures, for the other half of "is this round finished".
        *
@@ -1187,14 +1187,15 @@ async function gameNets(
           waiting = true;
           continue;
         }
-        // And who it CHARGES: in an opt-out pot, only those who played the
-        // round — a late entrant or a no-show owes nothing for it.
+        // And who it CHARGES: in an opt-out pot, only those with a card in the
+        // round — a late entrant or a no-show owes nothing for it. The cards
+        // settle it, so a player who handed none in is not in it.
         const entrantIds = potMembership(
           mode,
           audience,
           game.entrants,
           stakeholderIds,
-          playersOf(game.stageId, state.event, cards, played),
+          playedOn(game.stageId, cards),
         ).entrants;
         const potCards = cards
           .filter((c) => c.stageId === game.stageId && entrantIds.includes(c.playerId))

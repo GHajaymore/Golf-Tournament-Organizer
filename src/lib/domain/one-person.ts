@@ -14,12 +14,12 @@ export function onePerson(
   entries: ReadonlyArray<{ id: string; name: string; email: string | null; status: string }>,
 ): (id: string) => string {
   const same = new Map<string, (typeof entries)[number][]>();
-  for (const e of entries) {
-    const email = (e.email ?? "").trim().toLowerCase();
-    const name = e.name.trim().toLowerCase();
+  for (const entry of entries) {
+    const email = (entry.email ?? "").trim().toLowerCase();
+    const name = entry.name.trim().toLowerCase();
     if (!email || !name) continue;
     const key = JSON.stringify([email, name]);
-    same.set(key, [...(same.get(key) ?? []), e]);
+    same.set(key, [...(same.get(key) ?? []), entry]);
   }
   const readAs = new Map<string, string>();
   const standing = (e: { status: string }) => (e.status === "confirmed" ? 0 : hasLeftTheField(e.status) ? 2 : 1);

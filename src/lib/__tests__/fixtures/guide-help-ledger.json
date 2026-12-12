@@ -1251,7 +1251,6 @@
 {"k":"help:board:a cup cut short is decided","t":"a cup cut short is decided on the points played.","w":10},
 {"k":"guide:money:list:a conceded match pays as a won one.","t":"a conceded match pays as a won one. under a nassau the side that conceded also loses every leg not yet decided","w":71},
 {"k":"help:money:you conceded? you lose the match,","t":"you conceded? you lose the match, and any nassau nine not yet decided.","w":13},
-{"k":"help:board:paid your stake in? the organizer","t":"paid your stake in? the organizer pays the winners.","w":9},
 {"k":"help:withdraw:a stake in a round you","t":"a stake in a round you had started stays in.","w":10},
 {"k":"guide:field:steps:a stake stays in. somebody who had already","t":"a stake stays in. somebody who had already played the round leaves their money in its pots and contests, the o","w":32},
 {"k":"guide:money:list:a payment is recorded once. if the other","t":"a payment is recorded once. if the other player, or you, already recorded it, pressing again says it is alread","w":61},
@@ -1262,5 +1261,6 @@
 {"k":"help:money:picked up a hole? you can't","t":"picked up a hole? you can't win low gross or low net.","w":12},
 {"k":"guide:start:steps:pick the currency before any money is recorded.","t":"pick the currency before any money is recorded. once somebody has paid, or a launched tournament has a priced ","w":56},
 {"k":"guide:draw:list:if only the organizers add them, press add","t":"if only the organizers add them, press add a shared cost on the ledger. it opens your own money screen, and yo","w":44},
-{"k":"guide:money:list:a group's pot whose own players have all","t":"a group's pot whose own players have all finished is paid while others are still out, and leaves the figure a ","w":45}
+{"k":"guide:money:list:a group's pot whose own players have all","t":"a group's pot whose own players have all finished is paid while others are still out, and leaves the figure a ","w":45},
+{"k":"help:board:paid your stake in? the {organizer}","t":"paid your stake in? the {organizer} pays the winners.","w":9}
 ]

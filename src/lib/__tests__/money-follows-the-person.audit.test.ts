@@ -100,7 +100,7 @@ describe("money follows the person", () => {
   });
 
   it("a beaten player removed before launch stays in the draw, beaten", async () => {
-    const e = await club.event({ status: "draft" });
+    const e = await club.event({ status: "draft", bracketMode: "single", qualifyPerGroup: 4 });
     await e.stage({ type: "Bracket Stage", format: "Match Play" });
     // Four seeds: 1 v 4 and 2 v 3. Ann (1) beat Dot (4).
     await prisma.bracketWinner.create({ data: { eventId: e.eventId, key: "winners-0-0", winnerId: e.id.Ann, result: "3&2" } });

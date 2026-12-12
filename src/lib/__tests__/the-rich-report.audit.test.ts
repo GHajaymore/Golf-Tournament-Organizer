@@ -211,7 +211,8 @@ describe("money is reported only once the amount cannot change — at the sink",
     expect(r.onTheCourse[0]).toEqual({ what: "Twos", who: `${NAMES[0]} (2), ${NAMES[1]} and ${NAMES[3]}`, detail: "4 twos, $5.00 each" });
     expect(r.onTheCourse.map((c) => c.what)).toEqual(["Twos", "Nearest the pin, hole 3", "Longest drive, hole 9"]);
     expect(r.settleUp?.lines.length).toBeGreaterThan(0);
-    expect(r.standing?.length).toBe(10);
+    // Ten players, and the organizer who holds the stakes paid in.
+    expect(r.standing?.length).toBe(11);
     expect(r.moneyPending).toBe("");
     // The standing and the payments are one set of balances: what is paid in is paid out.
     const cents = (s: string) => Math.round(Number(s.replace(/[^\d.]/g, "")) * 100) * (s.startsWith("−") ? -1 : 1);

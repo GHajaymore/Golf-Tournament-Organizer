@@ -169,7 +169,9 @@ describe("a contest on one round", () => {
     expect(await figures(eventId)).toEqual(SQUARE);
     const report = await eventReport(eventId, { kind: "staff", email: session.email });
     expect(report!.moneyPending).toBe("");
-    expect(report!.settleUp?.lines.length, "a game nobody won still holds the settle-up back").toBe(3);
+    // $20 of stakes in the organizer's hand goes back, and the $10 each owed to Abe for the cart comes off it: Abe is paid
+    // $35 ($30 and his own stake) by the pot and by those who still owe $5, so four payments.
+    expect(report!.settleUp?.lines.length, "a game nobody won still holds the settle-up back").toBe(4);
   });
 
   it("a winner found after the close is named, and the money follows the name", async () => {
