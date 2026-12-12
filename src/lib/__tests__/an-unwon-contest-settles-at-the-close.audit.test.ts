@@ -101,7 +101,12 @@ beforeAll(async () => {
     data: WHO.map((who) => ({ eventId, stageId, playerId: player[who], strokes: fours(18), status: "approved", approvedBy: "zz", approvedAt: new Date() })),
   });
   // A shared cost, so there is a settle-up to hold back: Abe paid $40 for four, so the others owe him $10 each.
-  await prisma.expense.create({ data: { eventId, description: `${TAG} cart`, amountCents: 4_000, paidBy: player.abe, createdBy: at("abe") } });
+  await prisma.expense.create({
+    data: {
+      eventId, description: `${TAG} cart`, amountCents: 4_000, paidBy: player.abe, createdBy: at("abe"),
+      shares: { create: WHO.map((who) => ({ playerId: player[who], weight: 1 })) },
+    },
+  });
 });
 
 afterAll(async () => {
