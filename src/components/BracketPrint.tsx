@@ -1,4 +1,4 @@
-import type { BracketView } from "@/lib/domain";
+import type { BracketView } from "@/lib/domain/bracket";
 import { drawSections, layoutSection, type DrawSection } from "@/lib/domain/bracket-layout";
 import { marginWords } from "@/lib/domain/my-tie";
 

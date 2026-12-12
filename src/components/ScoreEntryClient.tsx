@@ -4,12 +4,12 @@ import Link from "@/components/RoomLink";
 import {
   resolveMatch,
   matchIsOver,
-  parseStrokesTranscript,
   deriveNetHoles,
   matchStrokesGiven,
   matchStandingText,
-  type HoleResult,
-} from "@/lib/domain";
+} from "@/lib/domain/match";
+import { parseStrokesTranscript } from "@/lib/domain/stroke";
+import type { HoleResult } from "@/lib/domain/types";
 import { useFormatting } from "@/components/CurrencyProvider";
 import { useDistanceWords } from "@/components/DistanceUnitProvider";
 import { CoursePicker } from "@/components/CoursePicker";

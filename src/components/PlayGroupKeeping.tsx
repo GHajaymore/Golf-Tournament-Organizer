@@ -17,7 +17,7 @@ import {
   youKeepSentence,
   type KeepingRole,
 } from "@/lib/domain/keeping-words";
-import type { HoleResult } from "@/lib/domain";
+import type { HoleResult } from "@/lib/domain/types";
 import type { KeptMatch } from "@/lib/services/match-card";
 
 /**

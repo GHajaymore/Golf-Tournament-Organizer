@@ -11,7 +11,7 @@ import {
   parseStrokesTranscript,
   stablefordPointsForHole,
   modifiedStablefordForHole,
-} from "@/lib/domain";
+} from "@/lib/domain/stroke";
 import { boardKind } from "@/lib/formats";
 import { cardTotals, TOTAL_LABEL } from "@/lib/domain/card-totals";
 import { isCardLocked } from "@/lib/domain/card-approval";

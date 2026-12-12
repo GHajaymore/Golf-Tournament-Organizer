@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { setBracketWinner, setBracketResult } from "@/app/actions/tournament";
-import type { BracketMatch, BracketView } from "@/lib/domain";
+import type { BracketMatch, BracketView } from "@/lib/domain/bracket";
 import { tieNotReady } from "@/lib/domain/bracket";
 import {
   drawSections,

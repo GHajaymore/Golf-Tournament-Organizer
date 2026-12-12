@@ -6,7 +6,7 @@ import { StrokePad } from "./StrokePad";
 import { useDistanceWords } from "./DistanceUnitProvider";
 import { useSeenOnce } from "./useSeenOnce";
 import { usePageIsLive } from "./usePageIsLive";
-import { toParText } from "@/lib/domain";
+import { toParText } from "@/lib/domain/stroke";
 import { distinctLabels } from "@/lib/format";
 import { MAX_STROKES_PER_HOLE, scoreMark, scoreWord } from "@/lib/domain/score-payload";
 import { Icon } from "./Icon";
