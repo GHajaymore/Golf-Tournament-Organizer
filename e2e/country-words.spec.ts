@@ -48,7 +48,7 @@ type Want = {
   never: RegExp;
 };
 
-const WANT: Record<"us" | "uk", Want> = {
+const WANT: Record<"us" | "uk" | "au", Want> = {
   us: {
     country: "US",
     settings: "League settings",
@@ -75,6 +75,21 @@ const WANT: Record<"us" | "uk", Want> = {
     help: "Ask your organiser.",
     never: /\b(golf groups?|foursome|organizer|honors)\b/i,
   },
+  // Australia (#970): the outfit is a "golf group", never "society", and never
+  // the code key "golfGroup" (a camelCase word reaching the screen).
+  au: {
+    country: "AU",
+    settings: "Golf group settings",
+    preview: /Screens say cart, your fourball, golf group, golf day and organiser\./,
+    tagline: "Leagues and golf groups",
+    honours: "From a name to the honours board",
+    guideWhere: "Club → Club settings (or Golf group settings)",
+    guideWords: "Your club reads cart, fourball, golf group and golf day today.",
+    casual: "A match, a stroke round or a fourball",
+    waiting: "the organiser will confirm your place",
+    help: "Ask your organiser.",
+    never: /\b(societ(y|ies)|foursome|organizer|honors)\b|golfGroup/i,
+  },
 };
 
 test.describe.configure({ timeout: 180_000 });
@@ -91,7 +106,7 @@ async function go(page: Page, path: string) {
   await expect(page.locator("main h1").first()).toBeVisible();
 }
 
-for (const register of ["us", "uk"] as const) {
+for (const register of ["us", "uk", "au"] as const) {
   test(`a ${register.toUpperCase()} club reads its own golf on every screen that names it`, async ({ page, context, browser, baseURL }, testInfo) => {
     test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
     const want = WANT[register];
