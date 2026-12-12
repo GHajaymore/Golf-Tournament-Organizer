@@ -41,8 +41,8 @@ describe("a league pairing's holes are read only through the closeout rule", () 
     expect(rawPairingHoleReads("for (const h of p.holes) {}")).toEqual(["p.holes"]);
     expect(rawPairingHoleReads("pairing.holes.filter((h) => h === 'A')")).toEqual(["pairing.holes"]);
     expect(rawPairingHoleReads("countedHoles(p.holes)")).toEqual([]);
-    expect(rawPairingHoleReads("pairingHolesWon(p.holes).a")).toEqual([]);
-    expect(rawPairingHoleReads("const [a, b] = pairingPoints(p.holes, system, closed, bonus);")).toEqual([]);
+    expect(rawPairingHoleReads("pairingHolesWon(p.holes, rule).a")).toEqual([]);
+    expect(rawPairingHoleReads("const [a, b] = pairingPoints(p.holes, system, rule, closed, bonus);")).toEqual([]);
     expect(rawPairingHoleReads("matchIsOver(p.holes) && resolveMatch(p.holes)")).toEqual([]);
   });
 

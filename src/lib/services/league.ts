@@ -12,9 +12,12 @@ import { roundHandicapExactOf } from "../domain/round-handicap";
 import { sharedBallRound } from "../domain/shared-ball";
 import { hasLeftTheField } from "../domain/left-the-field";
 import {
+  LEAGUE_POINTS_TO_CLOSEOUT_FROM,
+  leagueHolesRuleFor,
   meetingPoints,
   meetingsIn,
   pairingHolesWon,
+  type LeagueHolesRule,
   type LeaguePointsSystem,
   type PairingResult,
 } from "../domain/league-meeting";
@@ -105,6 +108,8 @@ export interface LeagueMeeting {
   short: boolean;
   /** The organizer has closed the week, which settles a Nassau whose players walked in (`pairingPoints`). */
   roundClosed: boolean;
+  /** Which holes count here: a tournament finished before the correction keeps its figures (`leagueHolesRuleFor`). */
+  rule: LeagueHolesRule;
   /**
    * Every pairing has a decided result, read with `matchIsOver` so an
    * unplayed card is not a finished one. A play-off meeting only sends a club
@@ -336,13 +341,14 @@ export async function leagueMeetings(
   }
 
   const roundClosed = stage.closedAt != null;
+  const rule = leagueHolesRuleFor(event);
   return meetingsIn(pairings).map(([clubAId, clubBId]) => {
     const own = pairings.filter(
       (p) =>
         (p.clubA === clubAId && p.clubB === clubBId) ||
         (p.clubA === clubBId && p.clubB === clubAId),
     );
-    const scored = meetingPoints(own, system, roundClosed, matchBonus);
+    const scored = meetingPoints(own, system, rule, roundClosed, matchBonus);
     const by = new Map(scored.map((s) => [s.teamId, s.points]));
     const expectedPairings = event.leaguePairs;
     return {
@@ -360,6 +366,7 @@ export async function leagueMeetings(
       // club about its own league.
       short: expectedPairings > 0 && own.length < expectedPairings,
       roundClosed,
+      rule,
       complete: own.length > 0 && own.every((p) => matchIsOver(p.holes)),
     };
   });
@@ -389,6 +396,13 @@ export interface LeagueTable {
    * the order above is the order the play-offs are seeded in.
    */
   unsettled: number;
+  /**
+   * The points on it changed when the rule was corrected: a tournament begun
+   * before `LEAGUE_POINTS_TO_CLOSEOUT_FROM`, still on the corrected rule,
+   * scored by holes, with holes played on after a match was won. The table says
+   * so in one line, because a club that read it last week will see it differ.
+   */
+  corrected: boolean;
 }
 
 /**
@@ -580,7 +594,7 @@ export async function leagueTable(
     select: { id: true, name: true },
     orderBy: { position: "asc" },
   });
-  if (clubs.length === 0) return { rows: [], orderNote: "", unsettled: 0 };
+  if (clubs.length === 0) return { rows: [], orderNote: "", unsettled: 0, corrected: false };
 
   /**
    * THE SEASON ONLY. A play-off meeting decides who goes through, not where
@@ -609,6 +623,7 @@ export async function leagueTable(
    */
   const meetingsAWeek = Math.floor(clubs.length / 2);
   let unsettled = 0;
+  let playedOn = false;
 
   for (const stageId of season) {
     const week = await leagueMeetings(eventId, stageId, system, matchBonus);
@@ -645,7 +660,8 @@ export async function leagueTable(
        * the two can never disagree about what happened on a hole.
        */
       for (const p of m.pairings) {
-        const won = pairingHolesWon(p.holes);
+        const won = pairingHolesWon(p.holes, m.rule);
+        if (won.playedOn > 0) playedOn = true;
         const [home, away] = p.clubA === m.clubAId ? [won.a, won.b] : [won.b, won.a];
         add(holesWon, m.clubAId, home);
         add(holesLost, m.clubAId, away);
@@ -692,5 +708,10 @@ export async function leagueTable(
     chain,
     h2h,
   );
-  return { rows, orderNote: clubOrderNote(chain, tiebreakerLabel), unsettled };
+  const corrected =
+    playedOn &&
+    (system === "holes" || system === "holes-and-match") &&
+    !!event &&
+    event.createdAt.getTime() < LEAGUE_POINTS_TO_CLOSEOUT_FROM.getTime();
+  return { rows, orderNote: clubOrderNote(chain, tiebreakerLabel), unsettled, corrected };
 }

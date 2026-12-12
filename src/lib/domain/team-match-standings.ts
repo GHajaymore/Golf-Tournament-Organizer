@@ -1,5 +1,5 @@
 import { resolveMatch, matchIsOver } from "./match";
-import { pairingPoints, type LeaguePointsSystem } from "./league-meeting";
+import { pairingPoints, type LeagueHolesRule, type LeaguePointsSystem } from "./league-meeting";
 import type { HoleResult } from "./types";
 
 /**
@@ -45,6 +45,8 @@ export interface TeamMatchPairing {
    * walked in, and this table and the league's must agree about one four-ball (`pairingPoints`).
    */
   roundClosed: boolean;
+  /** Which holes count (`leagueHolesRuleFor` the tournament). REQUIRED, for the same reason. */
+  rule: LeagueHolesRule;
 }
 
 export interface TeamMatchStanding {
@@ -95,7 +97,7 @@ export function teamMatchStandings(
     const a = of(p.teamAId);
     const b = of(p.teamBId);
 
-    const [pa, pb] = pairingPoints(p.holes, system, p.roundClosed, matchBonus);
+    const [pa, pb] = pairingPoints(p.holes, system, p.rule, p.roundClosed, matchBonus);
     a.points += pa;
     b.points += pb;
 

@@ -12,7 +12,7 @@ import { toParOnBasis } from "../domain/ranked-score";
 import { countbackCompare } from "../domain/stroke-countback";
 import { oneCardPerSide } from "../domain/team-entry";
 import { teamMatchStandings, type TeamMatchStanding } from "../domain/team-match-standings";
-import { isLeaguePointsSystem } from "../domain/league-meeting";
+import { isLeaguePointsSystem, leagueHolesRuleFor } from "../domain/league-meeting";
 import { onBoard } from "../domain/board-hold";
 import type { HoleResult } from "../domain/types";
 import {
@@ -750,10 +750,11 @@ export async function teamMatchBoard(
       where: { eventId, stageId, NOT: { teamAId: "" } },
       select: { teamAId: true, teamBId: true, holes: true, scoreStatus: true },
     }),
-    prisma.event.findUnique({ where: { id: eventId }, select: { leaguePoints: true } }),
+    prisma.event.findUnique({ where: { id: eventId }, select: { leaguePoints: true, status: true, completedAt: true } }),
     prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { closedAt: true } }),
   ]);
   const roundClosed = stage?.closedAt != null;
+  const rule = leagueHolesRuleFor(event ?? { status: "", completedAt: null });
 
   const pairings = matches.map((m) => {
     let holeResults: HoleResult[] = [];
@@ -765,7 +766,7 @@ export async function teamMatchBoard(
       // take the whole board down over one row.
       holeResults = [];
     }
-    return { teamAId: m.teamAId, teamBId: m.teamBId, holes: holeResults, roundClosed };
+    return { teamAId: m.teamAId, teamBId: m.teamBId, holes: holeResults, roundClosed, rule };
   });
 
   const system = isLeaguePointsSystem(event?.leaguePoints) ? event.leaguePoints : "match";

@@ -1,3 +1,4 @@
+import { isFinished } from "./lifecycle-state";
 import { matchIsOver, resolveMatch, type MatchResolution } from "./match";
 import { playNassau } from "./nassau";
 import type { HoleResult } from "./types";
@@ -101,6 +102,30 @@ function split(aWon: number, bWon: number, halved: number, stake: number): [numb
   return [aWon * stake + (halved * stake) / 2, bWon * stake + (halved * stake) / 2];
 }
 
+/** Which holes of a four-ball a league's points are worked on. */
+export type LeagueHolesRule = "to-the-closeout" | "whole-card";
+
+/**
+ * LEAGUE POINTS STOP AT THE CLOSEOUT FROM THIS MOMENT, in every tournament not
+ * already completed (the Golf Product Lead, 12 Dec 2026). One completed before
+ * it keeps the whole card, the rule its table and its prizes were decided on:
+ * points are worked from the cards on every read, so correcting the rule for
+ * everybody would silently re-order a finished season. The same shape as
+ * `NET_COUNTBACK_FRACTIONS_FROM`, asked of the COMPLETION rather than the
+ * creation because a season still being played should finish on the Rules, and
+ * its table says its points were corrected (`LeagueTable.corrected`).
+ * Reopening a finished one clears its day, so it then reads the Rules.
+ */
+export const LEAGUE_POINTS_TO_CLOSEOUT_FROM = new Date("2026-12-12T00:00:00Z");
+
+/** The rule one tournament's points are worked on. Completed with no day kept means long before this one. */
+export function leagueHolesRuleFor(event: { status: string; completedAt: Date | null }): LeagueHolesRule {
+  if (!isFinished(event.status)) return "to-the-closeout";
+  return event.completedAt && event.completedAt.getTime() >= LEAGUE_POINTS_TO_CLOSEOUT_FROM.getTime()
+    ? "to-the-closeout"
+    : "whole-card";
+}
+
 /**
  * THE HOLES OF ONE PAIRING THAT COUNT: won by each side and halved, up to and
  * including the hole the match was won on.
@@ -117,9 +142,17 @@ function split(aWon: number, bWon: number, halved: number, stake: number): [numb
  *
  * The ONE answer, for the points below and for the league table's holes won and
  * lost: `a-league-pairing-is-read-only-up-to-its-closeout.test.ts` refuses a
- * reader that walks the card itself.
+ * reader that walks the card itself. `rule` is REQUIRED, so no reader can
+ * forget that a tournament finished before the correction keeps its figures.
  */
-export function pairingHolesWon(holes: HoleResult[]): { a: number; b: number; halved: number; playedOn: number } {
+export function pairingHolesWon(
+  holes: HoleResult[],
+  rule: LeagueHolesRule,
+): { a: number; b: number; halved: number; playedOn: number } {
+  if (rule === "whole-card") {
+    const count = (who: HoleResult) => holes.filter((h) => h === who).length;
+    return { a: count("A"), b: count("B"), halved: count("H"), playedOn: 0 };
+  }
   const r = resolveMatch(holes);
   return {
     a: r.holesWonA,
@@ -140,12 +173,23 @@ function matchPoint(result: MatchResolution): [number, number] {
  * A Nassau whose overall match is won with its back nine still undecided. The
  * front nine cannot be the one left: the earliest an eighteen is won is the
  * 10th (10&8). The meeting card says it beside the result (N-F4), since a point
- * nobody has yet is a figure nobody can see.
+ * nobody has yet is a figure nobody can see. Never so under the whole-card rule,
+ * which paid a nine on whatever had been played of it.
  */
-export function backNineUnfinished(holes: HoleResult[]): boolean {
+export function backNineUnfinished(holes: HoleResult[], rule: LeagueHolesRule): boolean {
+  if (rule === "whole-card") return false;
   const { segments } = playNassau(holes);
   const over = (key: "back" | "overall") => segments.find((s) => s.key === key)?.result?.complete ?? false;
   return segments.length > 1 && over("overall") && !over("back");
+}
+
+/** The same question of a stored result, for the round being closed. One that cannot be read halves nothing. */
+export function storedBackNineUnfinished(holes: string): boolean {
+  try {
+    return backNineUnfinished(JSON.parse(holes) as HoleResult[], "to-the-closeout");
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -164,13 +208,26 @@ export function backNineUnfinished(holes: HoleResult[]): boolean {
  * for the committee.
  */
 function nassauPoints(holes: HoleResult[], roundClosed: boolean): [number, number] {
-  const walkedIn = roundClosed && backNineUnfinished(holes);
+  const walkedIn = roundClosed && backNineUnfinished(holes, "to-the-closeout");
   let a = 0;
   let b = 0;
   for (const { result } of playNassau(holes).segments) {
     const [pa, pb]: [number, number] = result?.complete ? matchPoint(result) : walkedIn ? [0.5, 0.5] : [0, 0];
     a += pa;
     b += pb;
+  }
+  return [a, b];
+}
+
+/** A Nassau as it was paid before `LEAGUE_POINTS_TO_CLOSEOUT_FROM`: each nine, and the card, to whoever led it. */
+function wholeCardNassauPoints(holes: HoleResult[]): [number, number] {
+  let a = 0;
+  let b = 0;
+  for (const segment of holes.length > 9 ? [holes.slice(0, 9), holes.slice(9, 18), holes] : [holes]) {
+    if (!segment.some((h) => h !== null)) continue;
+    const won = pairingHolesWon(segment, "whole-card");
+    a += won.a > won.b ? 1 : won.a === won.b ? 0.5 : 0;
+    b += won.b > won.a ? 1 : won.a === won.b ? 0.5 : 0;
   }
   return [a, b];
 }
@@ -185,6 +242,9 @@ function nassauPoints(holes: HoleResult[], roundClosed: boolean): [number, numbe
  *   holes-and-match  the same, and the bonus once the match is over.
  *   nassau           three matches, each to its own closeout (`nassauPoints`).
  *
+ * `rule` is REQUIRED (`leagueHolesRuleFor` the tournament): the above is the
+ * corrected rule, and one finished before it keeps the whole card.
+ *
  * `roundClosed` is REQUIRED (whether the organizer has closed the round,
  * `Stage.closedAt`), so a reader cannot forget that a close settles a Nassau
  * whose players walked in, and two screens cannot disagree about one four-ball.
@@ -192,10 +252,11 @@ function nassauPoints(holes: HoleResult[], roundClosed: boolean): [number, numbe
 export function pairingPoints(
   holes: HoleResult[],
   system: LeaguePointsSystem,
+  rule: LeagueHolesRule,
   roundClosed: boolean,
   matchBonus: number = DEFAULT_MATCH_BONUS,
 ): [number, number] {
-  const won = pairingHolesWon(holes);
+  const won = pairingHolesWon(holes, rule);
   // `matchIsOver`, not `resolved.complete`: an empty card has no holes left
   // to play, so `resolveMatch` calls it complete — and a halved one.
   const over = matchIsOver(holes);
@@ -211,7 +272,7 @@ export function pairingPoints(
     return [a + pa * matchBonus, b + pb * matchBonus];
   }
 
-  if (system === "nassau") return nassauPoints(holes, roundClosed);
+  if (system === "nassau") return rule === "whole-card" ? wholeCardNassauPoints(holes) : nassauPoints(holes, roundClosed);
 
   // "match": one point, and an unfinished pairing is worth nothing yet.
   return over ? matchPoint(resolveMatch(holes)) : [0, 0];
@@ -225,13 +286,13 @@ export function pairingPoints(
  * meeting IS. That keeps the rule above — matches sharing a pair of parents —
  * in one place and out of the arithmetic.
  *
- * Nothing here is stored. A meeting's points are worked from its cards each time
- * they are read, so a meeting finished before 11 Dec 2026 reads the corrected
- * figure too; its cards, its match results and who recorded what are untouched.
+ * Nothing here is stored: a meeting's points are worked from its cards each time
+ * they are read, on the rule its tournament reads (`leagueHolesRuleFor`).
  */
 export function meetingPoints(
   pairings: readonly PairingResult[],
   system: LeaguePointsSystem,
+  rule: LeagueHolesRule,
   roundClosed: boolean,
   matchBonus: number = DEFAULT_MATCH_BONUS,
 ): MeetingPoints[] {
@@ -242,7 +303,7 @@ export function meetingPoints(
   };
 
   for (const p of pairings) {
-    const [a, b] = pairingPoints(p.holes, system, roundClosed, matchBonus);
+    const [a, b] = pairingPoints(p.holes, system, rule, roundClosed, matchBonus);
     add(p.parentA, a);
     add(p.parentB, b);
   }

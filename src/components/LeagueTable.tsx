@@ -19,6 +19,7 @@ export function LeagueTable({
   rows,
   pointsLabel,
   orderNote,
+  corrected,
 }: {
   rows: LeagueTableRow[];
   /** What the column is counting, in the words the league chose. */
@@ -29,6 +30,8 @@ export function LeagueTable({
    * club that finishes below another deserves to know which rule did it.
    */
   orderNote?: string;
+  /** Holes played after a match was won used to count in this table (`LeagueTable.corrected`). REQUIRED: never dropped. */
+  corrected: boolean;
 }) {
   // Printed "T12", as the note above has always promised — see `placeTexts`.
   const places = placeTexts(
@@ -101,6 +104,11 @@ export function LeagueTable({
           ))}
         </tbody>
       </table>
+      {corrected && (
+        <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0", lineHeight: 1.55 }}>
+          Points corrected: holes played after a match was won no longer count.
+        </p>
+      )}
       {orderNote && (
         <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0", lineHeight: 1.55 }}>
           {orderNote}

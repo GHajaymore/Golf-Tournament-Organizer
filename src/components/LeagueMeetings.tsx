@@ -84,7 +84,7 @@ export function LeagueMeetings({
               <tbody>
                 {m.pairings.map((p, i) => {
                   const resolved = resolveMatch(p.holes);
-                  const [a, b] = pairingPoints(p.holes, system, m.roundClosed, matchBonus);
+                  const [a, b] = pairingPoints(p.holes, system, m.rule, m.roundClosed, matchBonus);
                   /**
                    * The two sides may be stored either way round — `parentA`
                    * is whichever side the fixture named first, not whichever
@@ -120,7 +120,7 @@ export function LeagueMeetings({
                             ? `${resolved.lead === 0 ? "AS" : `${Math.abs(resolved.lead)} UP`} thru ${resolved.played}`
                             : "—"}
                         {/* A match won before the 18th reads finished, and under a Nassau a point may still be out. */}
-                        {system === "nassau" && backNineUnfinished(p.holes) && (
+                        {system === "nassau" && backNineUnfinished(p.holes, m.rule) && (
                           <div className="text-muted" style={{ fontSize: 13 }}>
                             {m.roundClosed ? "back nine halved" : "back nine unfinished"}
                           </div>
@@ -140,12 +140,12 @@ export function LeagueMeetings({
           {/* Why the points are fewer than the holes on the card, said where they are read: a four-ball played in
               after it was won. Not for a Nassau, whose holes after the closeout do count, for the back nine. */}
           {(system === "holes" || system === "holes-and-match") &&
-            m.pairings.some((p) => pairingHolesWon(p.holes).playedOn > 0) && (
+            m.pairings.some((p) => pairingHolesWon(p.holes, m.rule).playedOn > 0) && (
               <div className="text-muted" style={{ fontSize: 13, marginTop: 6 }}>
                 Holes played after a match was won are not counted.
               </div>
             )}
-          {system === "nassau" && m.pairings.some((p) => backNineUnfinished(p.holes)) && (
+          {system === "nassau" && m.pairings.some((p) => backNineUnfinished(p.holes, m.rule)) && (
             <div className="text-muted" style={{ fontSize: 13, marginTop: 6 }}>
               {m.roundClosed
                 ? "The round was closed with a back nine unfinished, so its point is halved."

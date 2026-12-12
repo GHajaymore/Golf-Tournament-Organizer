@@ -32,6 +32,7 @@ import {
 } from "../domain/tournament-status";
 import { isMatch, reviewsScores } from "../tournament-shape";
 import { leagueOf } from "../domain/league-of";
+import { storedBackNineUnfinished } from "../domain/league-meeting";
 import { asksTeeSheet, generatesPairings, isKnockoutRound, isPlayingRound } from "../stage-types";
 import { TEAM_FORMAT_NAMES } from "../formats";
 import { roundsMissingCards } from "./round-card-lines";
@@ -540,7 +541,7 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
     db.teamScorecard.groupBy({ by: ["stageId"], where: { eventId, stageId } }),
     db.match.findMany({
       where: { eventId, stageId },
-      select: { id: true, eventId: true, stageId: true, round: true, playerAId: true, playerBId: true, holes: true, forfeitedBy: true },
+      select: { id: true, eventId: true, stageId: true, round: true, playerAId: true, playerBId: true, teamAId: true, holes: true, forfeitedBy: true },
     }),
     db.bracketWinner.count({ where: { eventId } }),
   ]);
@@ -569,6 +570,11 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
     staffApproves,
     disputed: split.disputed.length + disputedMatches,
     played,
+    // A live tournament always reads the corrected rule, and a completed one's rounds cannot be closed.
+    halvedNines:
+      event.leaguePoints === "nassau"
+        ? matches.filter((m) => m.teamAId !== "" && storedBackNineUnfinished(m.holes)).length
+        : 0,
   };
 }
 
