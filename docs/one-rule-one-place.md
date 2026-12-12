@@ -326,9 +326,9 @@ handicap readers became one (counted off the diff, not the inventory). The four
   `domain/card-gross.ts`. A gross total is a stroke play score, which needs every hole holed
   out (Rule 3.3c), so a card with a pick-up has points and no gross total. Asked today by
   a side's card on the phone, and by the board, the report and best gross through
-  `hasAStrokeTotal` (`domain/stroke-total.ts`). Still adding the figures up for themselves,
-  and to ask it next: the low gross and low net pots (`grossOf` in `domain/derived-games.ts`)
-  and the running Gross on a player's own phone (`PlayerCard.tsx`).
+  `hasAStrokeTotal` (`domain/stroke-total.ts`), and by the low gross and low net pots
+  (`lowScoreWinners`). Still adding the figures up for itself, and to ask it next: the running
+  Gross on a player's own phone (`PlayerCard.tsx`).
 - **What a person typed in a score box** (C0, 12 Dec 2026): `readTypedScore` in
   `domain/score-payload.ts`, with the memory of what was typed since the box was opened in
   `components/useTypedScore.ts`. The score pad's one box and every box of the full card ask
