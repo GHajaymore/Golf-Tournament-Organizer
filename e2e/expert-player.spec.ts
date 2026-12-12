@@ -776,6 +776,8 @@ test("CONTROL C2, the player: a score HOLED in exactly the pick-up figure is a s
     await toggle.click();
     await expect(rowScore(ann.page, "ann", 5, "not scored"), "undoing the pick-up did not clear the hole").toBeVisible({ timeout: 10_000 });
     await scoreFor(ann.page, NAME.ann, 5, 6);
+    // All four are in, so the card moves on to 6 by itself. A tap on the strip in that instant is lost: the strip slides under it.
+    await onHole(ann.page, 6);
     await groupToHole(ann.page, 5);
     toggle = await groupToggle(ann.page, "ann", 5);
     // By the Rules (3.3b, 21.1b) the row shows 6: she holed out, and a skin goes to a score made.
