@@ -6,6 +6,7 @@ import { statusCard } from "./end-early";
 import { pressRadio } from "./press-radio";
 import { CARD_PARS, CARD_SI, COMPETITION_TEE, saturdayAfter } from "./standard-setup-proof";
 import { clubToday } from "../src/lib/domain/club-clock";
+import { GROUNDS } from "./the-bar";
 
 /**
  * THE PREVIEW WALK, ON A PHONE (12 Dec 2026): an organizer makes one tournament, sets it up, launches it a week early, publishes its
@@ -14,7 +15,7 @@ import { clubToday } from "../src/lib/domain/club-clock";
  *
  * WHERE THE APP SAYS SOMETHING THE PAGE DOES NOT, THE APP'S TRUE WORDS ARE ASSERTED HERE, marked "THE APP:", never bent to the page.
  *
- * THE PICTURES: `testInfo.attach` (walk-02 to walk-10), from files under `test-results/standard-setup-under-ten-preview-walk/`. CI keeps
+ * THE PICTURES: `testInfo.attach` (walk-02 to walk-10, and eight of the Rounds timeline and the public board a week before play, `fourPictures`), from files under `test-results/standard-setup-under-ten-preview-walk/`. CI keeps
  * a failed shard's test-results only; the one folder it keeps green or red is `test-results/standard-setup-under-ten-*`, so they are
  * written there and come out in the artifact `standard-setup-proof-phone-<n>of3`.
  *
@@ -47,6 +48,24 @@ async function picture(page: Page, testInfo: TestInfo, name: string) {
   const path = join(testInfo.project.outputDir, "standard-setup-under-ten-preview-walk", `${name}.png`);
   await page.screenshot({ path, fullPage: true, animations: "disabled" });
   await testInfo.attach(name, { path, contentType: "image/png" });
+}
+
+/**
+ * One screen at 393 and at 320 wide, on both grounds: four pictures, `<name>-393-light` to `<name>-320-dark`. `ready` is asked again
+ * before each, so no picture is of a half-drawn screen. The phone is put back as the walk holds it.
+ */
+async function fourPictures(page: Page, testInfo: TestInfo, name: string, ready: () => Promise<void>) {
+  for (const width of [393, 320]) {
+    await page.setViewportSize({ width, height: 852 });
+    for (const ground of GROUNDS) {
+      await page.emulateMedia({ colorScheme: ground });
+      await ready();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await picture(page, testInfo, `${name}-${width}-${ground}`);
+    }
+  }
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.emulateMedia({ colorScheme: testInfo.project.use.colorScheme ?? null });
 }
 
 /** "Menu" on the bottom bar: the drawer, once it has finished sliding in. */
@@ -256,6 +275,32 @@ test("the preview walk, steps 2 to 10: make it, set it up, launch it early, publ
       // THE APP: one quiet button stays on the card, "More" (it holds "End this event early…").
       await expect(card.getByRole("button", { name: "More actions", exact: true })).toBeVisible();
       await picture(page, testInfo, "walk-08");
+
+      // Two screens the walk does not press its way to, as they stand a week before play: UI/UX signs them from these eight pictures.
+      await page.goto("/stages?view=timeline");
+      await live(page);
+      await fourPictures(page, testInfo, "walk-08-rounds", async () => {
+        const chip = page.locator(".rt-hero-step .tag");
+        await expect(chip, "the timeline's chip is not the title's word").toHaveText(/^\s*Upcoming\s*$/, { timeout: 30_000 });
+        await expect(chip.locator("svg"), "the chip keeps the live dot before the day").toHaveCount(0);
+        await expect(chip).toBeVisible();
+      });
+      // A new event's board is for its players until the club opens it to everybody: opened on the row for these four, and put back.
+      const was = await prisma.event.findUniqueOrThrow({ where: { id: await eventId() }, select: { id: true, shareToken: true, leaderboardVisibility: true } });
+      await prisma.event.update({ where: { id: was.id }, data: { leaderboardVisibility: "public" } });
+      await page.goto(`/live/${was.shareToken}`);
+      await fourPictures(page, testInfo, "walk-08-board", async () => {
+        const head = page.locator("main header").filter({ has: page.locator("h1") });
+        await expect(head.locator("h1"), "the public board is not open").toHaveText(EVENT, { timeout: 30_000 });
+        await expect(head.locator("div").first(), "the board's word a week before play").toHaveText(/^\s*Upcoming\s*$/);
+        // The board's last line, once its clock runs: "Live · updated …" is for a day of play.
+        await expect(page.locator("main").getByText(/^Updated /), "the board's last line is not drawn").toBeVisible({ timeout: 20_000 });
+        await expect(page.locator("main").getByText(/Live · updated/)).toHaveCount(0);
+      });
+      await prisma.event.update({ where: { id: was.id }, data: { leaderboardVisibility: was.leaderboardVisibility } });
+      await page.goto("/dashboard");
+      await expect(page.locator("main h1").first()).toHaveText(`${EVENT} · Upcoming`, { timeout: 30_000 });
+      await live(page);
     });
 
     await test.step("step 9: the menu, top to bottom, in the order an event runs", async () => {
