@@ -140,7 +140,12 @@ async function closeRound(desk: Page, stageId: string): Promise<string> {
     )
     .toBe(true)
     .catch(async (e) => {
-      throw new Error(`${e}\nTHE CLOSE SECTION SAYS: ${flat(await section.innerText().catch(() => "?"))}`);
+      const mine = await prisma.stage.findUnique({ where: { id: stageId }, select: { eventId: true } });
+      const all = mine ? await prisma.stage.findMany({ where: { eventId: mine.eventId }, select: { id: true, closedAt: true } }) : [];
+      const ticked = await screen.finishedTick(section).isChecked().catch(() => "?");
+      throw new Error(
+        `${e}\nTHE CLOSE SECTION SAYS: ${flat(await section.innerText().catch(() => "?"))}\nTICK CHECKED: ${ticked}; ASKED FOR ${stageId}; STAGES: ${JSON.stringify(all)}; URL ${desk.url()}`,
+      );
     });
   return "closed by the tick";
 }
