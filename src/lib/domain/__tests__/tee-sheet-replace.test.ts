@@ -16,6 +16,7 @@ import {
   replaceCandidates,
   replaceRefusal,
   replaceWillSay,
+  standInPastCap,
   swapPairMember,
   voidedGamesWords,
   type ReplaceCandidate,
@@ -299,5 +300,20 @@ describe("the words", () => {
       "Bea takes Ann’s place in Group 2, 8:10 AM, playing off 12.4; Ann comes off the sheet and is marked out for the week, and their side-game entries for this round are marked out (what they paid stays on the record).",
     );
     expect(replaceWillSay({ absentee: "Ann", sub: "Rob", group: "Group 1", time: "", handicap: "no index", figure: null, inSides: true, weekly: false })).toContain("playing off no index (gross only), keeping the pair and its match; Ann comes off the sheet and is withdrawn from the field (the row is kept), and their side-game entries");
+  });
+});
+
+describe("a guest put in for an absentee, and the plan's field cap (H17 F12)", () => {
+  const ask = (confirmed: number, absenteeLeaves: boolean) => standInPastCap({ confirmed, absenteeLeaves, cap: 10, absentee: "Ann" });
+  it("where the absentee stays for the other weeks the guest is one more: ten is the last place, an eleventh is refused in words", () => {
+    expect(ask(9, false)).toBeNull();
+    expect(ask(10, false)).toBe(
+      "Your plan holds up to 10 players in a tournament and this one has 10. Ann keeps their place for the other weeks, so a guest would be one more. Choose somebody already in the field, or upgrade for a bigger field.",
+    );
+  });
+  it("where the absentee leaves the field the swap is one for one, even in a field a smaller plan has left over its cap", () => {
+    expect(ask(10, true)).toBeNull();
+    expect(ask(14, true)).toBeNull();
+    expect(ask(14, false)).not.toBeNull();
   });
 });
