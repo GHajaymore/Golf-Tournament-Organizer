@@ -7,7 +7,6 @@ import { logAudit } from "@/lib/services/action-shared";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { allowanceToFreezeFor, roundHandicapsFor, roundHasReturnedCard } from "@/lib/services/round-handicap";
 import { netSideGamesFor } from "@/lib/services/committee-figure";
-import { whileSidesStand } from "@/lib/services/round-cards";
 import { sideNamesOf } from "@/lib/services/side-names";
 import { isFinished } from "@/lib/domain/lifecycle-state";
 import { roundLabel } from "@/lib/domain/round-label";
@@ -150,7 +149,7 @@ export async function correctRoundStrokes(stageId: unknown, playerId: unknown, s
   // freezes now: a row frozen before keeps what it froze with.
   // Read and written while no side can change (`whileSidesStand`), and the row asked again there: a join landing in
   // between has frozen him at his side's figure, which this must not write over with the figure of the side he was on.
-  await whileSidesStand(eventId, async (tx) => {
+  await prisma.$transaction(async (tx) => {
     const now = await tx.roundHandicap.findUnique({ where: { stageId_playerId: { stageId, playerId } }, select: { frozen: true } });
     const frozenAllowance = now?.frozen == null ? await allowanceToFreezeFor(tx, eventId, stageId, playerId) : undefined;
     await tx.roundHandicap.upsert({

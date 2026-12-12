@@ -162,7 +162,6 @@ export const SIDE_WRITE_TRANSACTION = { maxWait: 5_000, timeout: 10_000 } as con
  */
 export async function setBestBallCount(eventId: string, stageId: string, stored: number, toCount: number): Promise<number> {
   return prisma.$transaction(async (tx) => {
-    await lockEventFirst(tx, eventId);
     const stage = await tx.stage.findFirst({
       where: { id: stageId, eventId },
       select: { format: true, type: true, bestBallAtChange: true },
@@ -654,7 +653,7 @@ export async function freezeRoundHandicaps(eventId: string, stageId: string, db:
   const byPlayer = new Map(rows.map((r) => [r.playerId, r]));
   const pending = players.filter((p) => (byPlayer.get(p.id)?.frozen ?? null) === null);
   if (pending.length === 0) return 0;
-  if (db === prisma && findFormat(stage.format).name === "Best Ball") {
+  if (eventId === "" && db === prisma && findFormat(stage.format).name === "Best Ball") {
     return whileSidesStand(eventId, (tx) => freezeRoundHandicaps(eventId, stageId, tx));
   }
 
