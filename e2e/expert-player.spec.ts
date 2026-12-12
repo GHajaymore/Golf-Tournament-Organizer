@@ -524,7 +524,8 @@ test("PART A, the player: a Stableford on two phones, a pick-up on three cards, 
     for (const k of ["ann", "cat", "dan"] as Key[]) await groupScore(ann.page, k, 7, CARD[k][6]);
     await groupScore(ann.page, "bea", 7, 5);
     await expectStrip(ann.page, 7, upTo(CARD.ann, 7), upTo(POINTS.ann, 7), "Ann after hole 7");
-    await expect(ann.page.locator('p[data-hole-sync="sent"]').first(), "Ann's phone never said Sent for hole 7").toBeVisible({ timeout: 30_000 });
+    // The pad has moved on to hole 8 by itself, so hole 7 says it on its own button.
+    await expect(chip(ann.page, 7), "Ann's phone never said Sent for hole 7").toHaveAttribute("data-sync", "sent", { timeout: 30_000 });
     await expect.poll(async () => (await storedCard(day!, "bea"))[6], { timeout: 30_000, message: "the stored card does not hold Bea 5 on hole 7" }).toBe(5);
 
     // ── STEP 8: Bea, still no signal. Hole 7: press 5. The card moves to hole 8. ───────────────────────────────────────────────
