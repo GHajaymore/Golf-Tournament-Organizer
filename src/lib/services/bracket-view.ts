@@ -16,6 +16,22 @@ import { formattingForEvent } from "@/lib/services/organization";
 import { thirdPlaceCard } from "@/lib/domain/knockout-ties";
 import { levelAtTheLine } from "@/lib/domain/bracket-board-words";
 
+/** Who is level for the last qualifying place, a list per line, while the draw can still move. */
+export function levelForTheLastPlace(state: EventState): string[][] {
+  if (isStraightKnockout(state.stages) || state.drawFrozen || !qualifyingWasPlayed(state.stages, state.roundsWithResults)) return [];
+  const named = (s: { player: { name: string }; rank: number | null }) => ({ name: s.player.name, rank: s.rank });
+  if (state.event.qualifyMode === "overall") {
+    const rows = state.qualifiesOnCards ? state.strokeStandings.map(named) : state.overall.map(named);
+    return [levelAtTheLine(rows, state.event.qualifyOverall)];
+  }
+  return state.groups.map((g) => {
+    const rows = state.qualifiesOnCards
+      ? state.strokeStandings.filter((s) => s.player.groupId === g.id).map(named)
+      : (state.groupStandings.find((gs) => gs.group.id === g.id)?.ranked ?? []).map(named);
+    return levelAtTheLine(rows, state.event.qualifyPerGroup);
+  });
+}
+
 /**
  * WHAT THE BRACKET'S READ HALF DRAWS (R11), loaded once for the two places that draw it: the Bracket screen
  * (`/bracket`, which keeps the staff's writes) and the board's Bracket view (`/leaderboard?view=bracket`, read-only).
@@ -77,20 +93,7 @@ export async function bracketViewFor(state: EventState, who: { isStaff: boolean 
    * LEVEL FOR THE LAST QUALIFYING PLACE (G2): the knockout's line is the first N of the standings, and two who share the last place
    * are not decided by it. Named, one list per line (the one overall line, or each flight's), and only while the draw can still move.
    */
-  const levelAtLine: string[][] = (() => {
-    if (isStraightKnockout(state.stages) || state.drawFrozen || !qualifyingWasPlayed(state.stages, state.roundsWithResults)) return [];
-    const named = (s: { player: { name: string }; rank: number | null }) => ({ name: s.player.name, rank: s.rank });
-    if (state.event.qualifyMode === "overall") {
-      const rows = state.qualifiesOnCards ? state.strokeStandings.map(named) : state.overall.map(named);
-      return [levelAtTheLine(rows, state.event.qualifyOverall)];
-    }
-    return state.groups.map((g) => {
-      const rows = state.qualifiesOnCards
-        ? state.strokeStandings.filter((s) => s.player.groupId === g.id).map(named)
-        : (state.groupStandings.find((gs) => gs.group.id === g.id)?.ranked ?? []).map(named);
-      return levelAtTheLine(rows, state.event.qualifyPerGroup);
-    });
-  })();
+  const levelAtLine = levelForTheLastPlace(state);
   /**
    * THE PLAY-BY DATES (the panel, 2026-10-23): each round's date from the knockout's own round, worded the club's way and
    * judged "Overdue" against the club's day.

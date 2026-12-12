@@ -409,8 +409,9 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
   // A casual round is over when every card is in: nobody presses Complete on a Saturday four-ball.
   const over = completed || (knockout && finishingPositions(state).length > 0) || (casual && board.allIn);
   const placesKnown = !knockout || over;
-  let first = placesKnown && ranks.length ? placeAt(ranks[0]) : null;
-  const second = placesKnown && ranks.length > 1 ? placeAt(ranks[1]) : null;
+  // A knockout whose winner was disqualified has nobody first, and its runner-up is still second.
+  let first = placesKnown && ranks.length ? placeAt(knockout ? 1 : ranks[0]) : null;
+  const second = placesKnown && ranks.length > (knockout ? 0 : 1) ? placeAt(knockout ? 2 : ranks[1]) : null;
 
   // A champion the committee CONFIRMED for the honours board is the record.
   const confirmed = completed

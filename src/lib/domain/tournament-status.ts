@@ -38,7 +38,7 @@ import { setupFlow, type SetupFacts, type SetupFlow, type SetupStep } from "./se
 import { needsStrokesWarning, unratedTeesTodo, type LaunchCheck, type UnratedTees } from "./launch-check";
 import { SINK_LIVE, needsFigureTodo, type NeedsStrokes } from "./committee-figure";
 import { completingCheckFor, finishRefusal, playRefusal, reopenedCutRefusal, statusMove } from "./phase-gate";
-import type { BracketView } from "./bracket";
+import { finalDecided, type BracketView } from "./bracket";
 import { screenName } from "@/lib/nav";
 import { hasKnockoutStage, isKnockoutRound, isStraightKnockout } from "@/lib/stage-types";
 
@@ -386,7 +386,8 @@ function playersAre(n: number): string {
 /**
  * A DRAW, AS THE MACHINE COUNTS IT — from the view `bracketDraws` hands over.
  *
- * Decided is the bracket's own champion (a winner recorded in its Final).
+ * Decided is a winner recorded in its Final (whoever holds the title after it:
+ * a champion since disqualified leaves the Final played and the title vacant).
  * Entrants are counted so a draw of ONE is not waited on for ever: the bracket
  * never crowns a champion of a final nobody played (`matrix.test.ts`), so the
  * second half of a two-qualifier split would hold play over open indefinitely.
@@ -394,7 +395,7 @@ function playersAre(n: number): string {
 export function drawFacts(d: { label: string; view: BracketView }): DrawFacts {
   const ids = new Set<string>();
   for (const r of d.view.rounds) for (const m of r.matches) for (const s of [m.a, m.b]) if (s.playerId) ids.add(s.playerId);
-  return { label: d.label, entrants: ids.size, finalDecided: !!d.view.champion?.playerId };
+  return { label: d.label, entrants: ids.size, finalDecided: finalDecided(d.view) };
 }
 
 /**
@@ -1148,6 +1149,7 @@ export function tournamentStatus(f: TournamentFacts): TournamentStatus {
       ? completingCheckFor(
           f.rounds.map((r) => ({ id: r.id, type: r.type, position: r.position, closedAt: r.closed ? "closed" : null })),
           new Set(f.rounds.filter((r) => r.hasResult).map((r) => r.id)),
+          f.knockout,
         )
       : null;
   const cutAgain = reopenedCutRefusal(f.rounds);

@@ -39,6 +39,7 @@ export type NoChampionReason =
   | "no-results"
   | "tied"
   | "unconfirmed"
+  | "vacant"
   | "cup-halved"
   | "cup-open";
 
@@ -66,6 +67,7 @@ export const CHAMPION_REFUSAL: Record<NoChampionReason, string> = {
   "no-results": "No ranked results yet — nobody can be named from an empty board.",
   tied: "Two or more players finished level. The committee decides this one — a countback, a play-off, or a shared title.",
   unconfirmed: "Nobody has confirmed this result yet.",
+  vacant: "The player who won was disqualified. The committee decides who has the title.",
   "cup-halved": "The cup was halved — neither team reached the points to win, so nobody is named on the board.",
   "cup-open": "The cup still has points to be decided. A team goes on the board once one of them has won it.",
 };
@@ -106,8 +108,11 @@ export function suggestCupChampion(
 export function suggestChampion(input: {
   completed: boolean;
   positions: readonly FinishingPosition[];
+  /** The knockout's winner has been disqualified (`vacateTitle`): whoever is placed next is not the champion. */
+  vacant: boolean;
 }): ChampionSuggestion {
   if (!input.completed) return { ok: false, reason: "not-completed", tied: [] };
+  if (input.vacant) return { ok: false, reason: "vacant", tied: [] };
 
   const ranked = input.positions.filter((p) => Number.isFinite(p.rank) && p.rank > 0);
   if (ranked.length === 0) return { ok: false, reason: "no-results", tied: [] };

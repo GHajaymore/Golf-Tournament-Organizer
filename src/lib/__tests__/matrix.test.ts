@@ -43,7 +43,7 @@ import {
   type TournamentSettings,
 } from "@/lib/tournament-settings";
 import type { Role } from "@/lib/roles";
-import { bracketSizeFor, buildBracket, seedOrder, drawBrackets, firstRoundLosers, bracketFinishOrderAll, flightKind } from "@/lib/domain/bracket";
+import { bracketSizeFor, buildBracket, seedOrder, drawBrackets, knockoutProgress, plateField, bracketFinishOrderAll, flightKind, type DrawSeat } from "@/lib/domain/bracket";
 import { planFlights, proposeShapes } from "@/lib/domain/bracket-flights";
 import { laterTieHold, type Draws } from "@/lib/domain/knockout-ties";
 
@@ -2884,19 +2884,23 @@ describe("a bracket never crowns a champion of a final nobody played", () => {
   it("does not crown the loser of the first match as plate champion", () => {
     /**
      * The reported path, in full. Four players; the first first-round match is
-     * decided; `firstRoundLosers` therefore holds exactly one name, and that
-     * name is somebody who has just LOST.
+     * decided; the plate therefore holds exactly one name, and that name is
+     * somebody who has just LOST. Asked of the two places as they are drawn and,
+     * as it was until 12 Dec 2026, of the one name alone.
      */
     const players = field(4);
     const main = buildBracket("winners", players, {});
     const firstMatch = main.rounds[0].matches[0];
     const winnerId = firstMatch.a.playerId!;
     const settled = buildBracket("winners", players, { [firstMatch.key]: winnerId });
-    const losers = firstRoundLosers(settled, new Map(players.map((p) => [p.id, p])));
+    const places = plateField(settled, new Map(players.map((p) => [p.id, p])));
+    const losers = places.filter((s) => !("waitingOn" in s));
 
+    expect(places.length, "two first-round ties, two places").toBe(2);
     expect(losers.length, "exactly one player has lost so far").toBe(1);
-    const plate = buildBracket("consolation", losers, {});
-    expect(plate.champion, "the plate crowned a player who has only lost").toBeNull();
+    for (const seats of [places, losers]) {
+      expect(buildBracket("consolation", seats, {}).champion, "the plate crowned a player who has only lost").toBeNull();
+    }
   });
 
   it("does not crown both halves of a two-qualifier split", () => {
@@ -3950,15 +3954,15 @@ describe("a knockout is over when every draw's Final is decided, in every mode",
   const winnersIn = (kind: string, winners: Record<string, string>) => Object.keys(winners).filter((k) => k.startsWith(`${kind}-`)).length;
 
   /** Decide ties in order, top seed through, leaving `stopShort` ties undecided. */
-  const playOut = (kind: Parameters<typeof buildBracket>[0], players: Player[], winners: Record<string, string>, fieldComplete = true, stopShort = 0) => {
+  const playOut = (kind: Parameters<typeof buildBracket>[0], players: DrawSeat[], winners: Record<string, string>, stopShort = 0) => {
     const total = Math.max(0, players.length - 1);
     for (let guard = 0; guard < 200 && winnersIn(kind, winners) < total - stopShort; guard++) {
-      const view = buildBracket(kind, players, winners, fieldComplete);
+      const view = buildBracket(kind, players, winners);
       const tie = view.rounds.flatMap((r) => r.matches).find((m) => m.a.playerId && m.b.playerId && !m.winnerId);
       if (!tie) break;
       winners[tie.key] = tie.a.playerId!;
     }
-    return buildBracket(kind, players, winners, fieldComplete);
+    return buildBracket(kind, players, winners);
   };
 
   type Mode = "single" | "split" | "plate" | "flights";
@@ -3967,27 +3971,27 @@ describe("a knockout is over when every draw's Final is decided, in every mode",
     const players = field(n);
     const winners: Record<string, string> = {};
     const left = (i: number) => (short(i) ? 1 : 0);
-    if (mode === "single") return [{ label: "", players, view: playOut("winners", players, winners, true, left(0)), results: winners }];
+    if (mode === "single") return [{ label: "", players, view: playOut("winners", players, winners, left(0)), results: winners }];
     if (mode === "split") {
       const d = drawBrackets(players, "split");
       return [
-        { label: d.mainLabel, players: d.main, view: playOut("winners", d.main, winners, true, left(0)), results: winners },
-        { label: d.secondLabel, players: d.second, view: playOut("consolation", d.second, winners, true, left(1)), results: winners },
+        { label: d.mainLabel, players: d.main, view: playOut("winners", d.main, winners, left(0)), results: winners },
+        { label: d.secondLabel, players: d.second, view: playOut("consolation", d.second, winners, left(1)), results: winners },
       ];
     }
     if (mode === "plate") {
-      const main = playOut("winners", players, winners, true, left(0));
-      const losers = firstRoundLosers(main, new Map(players.map((p) => [p.id, p])));
+      const main = playOut("winners", players, winners, left(0));
+      const losers = plateField(main, new Map(players.map((p) => [p.id, p]))).flatMap((s) => ("waitingOn" in s ? [] : [s]));
       return [
         { label: "Main draw", players, view: main, results: winners },
-        { label: "Plate", players: losers, view: playOut("consolation", losers, winners, false, left(1)), results: winners },
+        { label: "Plate", players: losers, view: playOut("consolation", losers, winners, left(1)), results: winners },
       ];
     }
     // Three flights, top-down, each its own knockout.
     const size = Math.ceil(n / 3);
     return [0, 1, 2].map((i) => {
       const own = players.slice(i * size, (i + 1) * size);
-      return { label: `Flight ${i + 1}`, players: own, view: playOut(flightKind(i), own, winners, true, left(i)), results: winners };
+      return { label: `Flight ${i + 1}`, players: own, view: playOut(flightKind(i), own, winners, left(i)), results: winners };
     });
   };
 
@@ -4329,7 +4333,7 @@ describe("an upstream edit to the field, every family × every step (J12)", () =
     expect(fieldChangeAllowed(knockout, "add")).toEqual({
       ok: false,
       scope: "field",
-      says: "The draw is made, so nobody can join the knockout. Add them as a reserve: they wait on the waiting list. To draw it again, clear its results on the Bracket.",
+      says: "The draw is made, so nobody can join the knockout. Add them as a reserve: they wait on the waiting list. To let them in, clear its results on the Bracket first.",
       wayOut: { says: "Add them as a reserve on Entries", href: "/registration" },
     });
   });
@@ -5287,6 +5291,48 @@ describe("an upstream edit to the tee sheet, every round type × step × publish
 });
 
 /**
+ * A PLATE'S PLACES BELONG TO THE TIES OF THE MAIN DRAW (12 Dec 2026). It was seeded
+ * from the losers known so far, so it was drawn again at every first-round result.
+ */
+describe("a plate's places belong to the ties of the main draw, at every field size and in any order", () => {
+  // The Rules route: a first-round tie puts one player out and a bye nobody, so a draw of n on a
+  // sheet of S sends n − S/2 into the plate, and main draw and plate are n − 1 and that less 1 ties.
+  const sheet = (n: number) => 2 ** Math.max(1, Math.ceil(Math.log2(n)));
+  for (const n of FIELD_SIZES.filter((x) => x >= 2)) {
+    it(`${n} players: once two are drawn against each other in the plate, they stay so`, () => {
+      const players = field(n);
+      const byId = new Map(players.map((p) => [p.id, p]));
+      const entrants = n - sheet(n) / 2;
+      let seed = n;
+      const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+      for (let order = 0; order < 6; order += 1) {
+        const winners: Record<string, string> = {};
+        const pairs = new Map<string, string>();
+        for (;;) {
+          const main = buildBracket("winners", players, winners);
+          const places = plateField(main, byId);
+          expect(places.length).toBe(entrants);
+          const plate = buildBracket("consolation", places, winners);
+          expect(knockoutProgress(main, plate).total, "every tie is counted from the start").toBe(n - 1 + Math.max(0, entrants - 1));
+          for (const m of plate.rounds[0].matches) {
+            if (!m.a.playerId || !m.b.playerId) continue;
+            const pair = `${m.a.playerId} v ${m.b.playerId}`;
+            expect(pairs.get(m.key) ?? pair, `${m.key} moved (n=${n}, order ${order})`).toBe(pair);
+            pairs.set(m.key, pair);
+          }
+          const byes = plate.rounds[0].matches.filter((m) => m.a.bye || m.b.bye).length;
+          expect(byes, "a short plate's gaps are byes, and nothing else is").toBe(sheet(entrants) - entrants);
+          const open = [main, plate].flatMap((v) => v.rounds[0].matches).filter((m) => m.a.playerId && m.b.playerId && !m.winnerId);
+          if (open.length === 0) break;
+          const m = open[Math.floor(next() * open.length)];
+          winners[m.key] = next() < 0.5 ? m.a.playerId! : m.b.playerId!;
+        }
+      }
+    });
+  }
+});
+
+/**
  * TAKING A KNOCKOUT RESULT BACK, AT EVERY FIELD SIZE AND IN ANY ORDER (cut 3,
  * 2026-11-14; Rules 3.2a(4) and 3.2b).
  *
@@ -5316,10 +5362,9 @@ describe("taking a knockout result back, at every field size and in any order", 
   const build = (players: Player[], winners: Record<string, string>, plate: boolean): Draws => {
     const main = buildBracket("winners", players, winners);
     if (!plate) return [{ label: "", view: main }];
-    const losers = firstRoundLosers(main, new Map(players.map((p) => [p.id, p])));
     return [
       { label: "Main draw", view: main },
-      { label: "Plate", view: buildBracket("consolation", losers, winners, false) },
+      { label: "Plate", view: buildBracket("consolation", plateField(main, new Map(players.map((p) => [p.id, p]))), winners) },
     ];
   };
 

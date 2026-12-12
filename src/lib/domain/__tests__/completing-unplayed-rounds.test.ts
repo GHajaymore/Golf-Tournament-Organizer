@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { completingRoundsCheck, roundsInWords, NOTHING_SCORED } from "../phase-gate";
+import { completingRoundsCheck, roundsInWords, unfinishedKnockoutAsk, NOTHING_SCORED } from "../phase-gate";
 
 /**
  * COMPLETING WITH ROUNDS NOBODY HAS PLAYED (2026-10-31). Worked from the panel's ruling, not from
@@ -39,6 +39,26 @@ describe("completingRoundsCheck", () => {
 
   it("says nothing about a tournament with no playing rounds", () => {
     expect(completingRoundsCheck([])).toBeNull();
+  });
+});
+
+describe("completing a knockout whose Final has not been played (12 Dec 2026)", () => {
+  const d = (label: string, finalDecided: boolean, entrants = 8) => ({ label, entrants, finalDecided });
+  it("says nothing once every Final is decided, and does not wait for a draw of one", () => {
+    expect(unfinishedKnockoutAsk([d("", true)])).toBeNull();
+    expect(unfinishedKnockoutAsk([d("Flight A", true, 2), d("Flight B", false, 1)])).toBeNull();
+  });
+  it("names which Finals, and what completing gives", () => {
+    expect(unfinishedKnockoutAsk([d("", false)])).toBe(
+      "The knockout is not finished: its Final has no result. Completing now names no champion and gives nobody a place.",
+    );
+    // The main draw is decided, so its places stand; only the plate has no champion.
+    expect(unfinishedKnockoutAsk([d("Main draw", true), d("Plate", false)])).toBe(
+      "The knockout is not finished: the Plate Final has no result. Completing now names no champion there.",
+    );
+    expect(unfinishedKnockoutAsk([d("Flight 1", false), d("Flight 2", true), d("Flight 3", false)])).toBe(
+      "The knockout is not finished: the Flight 1 and Flight 3 Finals have no result. Completing now names no champion and gives nobody a place.",
+    );
   });
 });
 

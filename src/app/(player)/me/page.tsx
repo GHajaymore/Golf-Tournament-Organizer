@@ -904,6 +904,11 @@ export default async function PlayTodayPage() {
               <p style={{ margin: "4px 0 0", fontFamily: "var(--font-heading)", fontSize: 20, lineHeight: 1.25 }}>
                 {myTieLine(round.tie)}
               </p>
+              {round.tie.intoThePlate && (
+                <p className="text-muted" style={{ margin: "6px 0 0", fontSize: 13, lineHeight: 1.5 }}>
+                  {round.tie.intoThePlate}
+                </p>
+              )}
               {/* HEAD-TO-HEAD — what every golfer asks about the draw. Only
                   before the tie, and only when they have met in a match here. */}
               {tieHistory && (
