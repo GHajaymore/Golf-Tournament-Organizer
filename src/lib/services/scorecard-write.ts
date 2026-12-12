@@ -5,7 +5,7 @@ import { cleanStrokes, strokeFault } from "@/lib/domain/score-payload";
 import { isCardLocked, statusAfterEdit, LOCKED_CARD_REFUSAL } from "@/lib/domain/card-approval";
 import { mayReportPartialCard, type TournamentSettings } from "@/lib/tournament-settings";
 import { freezeRoundHandicaps } from "@/lib/services/round-handicap";
-import { scoreWrite } from "@/lib/services/side-in-round";
+import { cardOfRow, scoreWrite, type ScoreDb } from "@/lib/services/side-in-round";
 import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { isReturnedCard } from "@/lib/domain/round-handicap";
 import { holesPlayed } from "../domain/handicap";
@@ -353,9 +353,10 @@ export async function writeScorecard(input: {
   if (compareAndSwap) return swapCard({ eventId, round, playerId, existing, clean, cleanMarks, reset, roundHoles });
 
   const card = clean;
-  // What the row held, as `changed` above was asked of it: a card sent again with the same strokes saves no hole,
-  // so it neither retracts a signature nor starts the player's side (`savesAHole`, A062).
-  const before = async () => storedStrokes;
+  // What the row holds, read inside the write's transaction (Best Ball only): a card sent again with the same strokes
+  // saves no hole, so it does not start the player's side (`savesAHole`, A062).
+  const before = async (db: ScoreDb) =>
+    cardOfRow(await db.scorecard.findUnique({ where: { stageId_playerId: { stageId, playerId } }, select: { strokes: true } }));
   const saved = await scoreWrite(eventId, round, { teamId: null, playerIds: [playerId], card, before }, async (db) => ({
     landed: true,
     result: await db.scorecard.upsert({

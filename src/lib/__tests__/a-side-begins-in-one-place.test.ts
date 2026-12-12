@@ -4,7 +4,7 @@ import { BLANK_CARD_WRITES, notABlankCard } from "./blank-card-writes";
 import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
- * A BEST BALL SIDE BEGINS IN ONE PLACE (A062 slice 1, GPL ruling 10 Dec 2026; PE design sections 2 and 7).
+ * A BEST BALL SIDE BEGINS IN ONE PLACE (A062, GPL ruling 10 Dec 2026; PE design sections 2 and 7).
  *
  * A side has begun a round when a hole score is saved for one of its members while he is on the side (or on
  * the side's own card). That instant is recorded by ONE writer, `scoreWrite` in `services/side-in-round.ts`,
@@ -18,7 +18,8 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  *      begins, that a write which did not land or an empty card stamps nothing, that a side already begun is
  *      left alone, and that every other format pays nothing — no transaction, no extra query. Slice 2 (the second
  *      read of #1721): the same card sent again stamps nothing (F1), a card emptied that leaves its side with no
- *      card starts the side again (F2), and the transaction's limits are said (F3).
+ *      card starts the side again (F2), and the transaction's limits are said (F3). N-BBSTART (12 Dec 2026), when a
+ *      figure began to read the start: one side's saves go one at a time, the locks before any read.
  */
 
 /* ── 1. The sweeps ──────────────────────────────────────────────────────── */
@@ -118,14 +119,6 @@ export function upsertsNotReadingTheirOwnRow(file: string, src: string): string[
   return out;
 }
 
-/**
- * Upserts allowed a `before` that is not a read of their row in the transaction, by name, with the reason.
- */
-const PRIOR_CARD_ALLOWED: Record<string, string> = {
-  "src/lib/services/scorecard-write.ts: scorecard {stageId_playerId:{stageId,playerId}}":
-    "writeScorecard passes the stored card it read for `changed`, so the signature rule and the stamp agree; read before the transaction opens (window N1 in docs/claude/handicaps-and-tees.md)",
-};
-
 describe("the sweeps: one writer of when a side began, and every card write goes through it", () => {
   it("control: the sweep sees the lines this replaced, and passes the wrapped form", () => {
     // The exact unwrapped writes the four save paths held before A062 (play.ts, tournament.ts, scorecard-write.ts).
@@ -191,8 +184,10 @@ describe("the sweeps: one writer of when a side began, and every card write goes
 
   it("every upserting card write reads its own row for what it held (F1 at every door)", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const listed = files("src").flatMap((f) => upsertsNotReadingTheirOwnRow(f, readSource(f)));
-    expect(listed.filter((w) => !(w in PRIOR_CARD_ALLOWED)), "the `before` of an upsert must read db.<model>.findUnique with the upsert's own where").toEqual([]);
-    for (const name of Object.keys(PRIOR_CARD_ALLOWED)) expect(listed, `${name} is allowed but no longer exists`).toContain(name);
+    // No door is excused (12 Dec 2026): `writeScorecard`'s plain save read its card before the transaction opened, and a
+    // clear landing in between lost the side its start (window N1).
+    expect(listed, "the `before` of an upsert must read db.<model>.findUnique with the upsert's own where").toEqual([]);
+    expect([...readSource("src/lib/services/scorecard-write.ts").matchAll(/\bscoreWrite\s*\(/g)].length, "the player's own card is not swept").toBeGreaterThan(1);
     // The sweep reads the doors it is for: the one writer of a side's card (whole, and against what was read), the console's
     // import of a file, and no write of its own left in the round code (12 Dec 2026: both go to `writeTeamCard`).
     const seen = (f: string) => [...readSource(f).matchAll(/\bscoreWrite\s*\(/g)].length;
@@ -228,6 +223,10 @@ describe("the sweeps: one writer of when a side began, and every card write goes
     expect(body(t, "export async function clearRoundScores("), "clearing chosen players must start a side left with no card again").toMatch(
       /sidesLeftWithoutACardStartAgain\(tx, eventId, \{ id: stageId, format: stage\.format \}, \{ teamId: null, playerIds: scoped \}\)/,
     );
+    // N-BBSTART: whether a side has begun is asked of its recorded start, never of when its row was made.
+    const changed = body(rh, "async function sideMembershipChanged(");
+    expect(changed).toMatch(/sideInRound\.findUnique\(/);
+    expect(changed, "a side made early is not a side that has started").not.toMatch(/createdAt|frozenAt/);
     // "Has this side a card in" has one answer: the membership writer asks the same function the save path does.
     expect(body(rh, "async function sidePlayedIn("), "sidePlayedIn must ask sidesHoldingACard").toMatch(/sidesHoldingACard\(/);
   });
@@ -244,8 +243,14 @@ const db = vi.hoisted(() => {
     teamCards: [] as Array<{ teamId: string; strokes: string }>,
     ownCards: [] as Array<{ playerId: string; strokes: string }>,
     options: [] as unknown[],
+    /** Each lock taken, with how much had been done by then: kept beside the log, so the steps read as they ran. */
+    locks: [] as Array<{ sql: string; after: string[] }>,
   };
   const tx = {
+    $queryRaw: async (text: TemplateStringsArray) => {
+      state.locks.push({ sql: text.join("?").replace(/\s+/g, " ").trim(), after: [...log] });
+      return [];
+    },
     team: {
       findMany: async () => {
         log.push("team.findMany");
@@ -325,6 +330,7 @@ beforeEach(() => {
   db.state.teamCards = [];
   db.state.ownCards = [];
   db.state.options = [];
+  db.state.locks = [];
 });
 
 describe("the writer's rule", () => {
@@ -342,6 +348,23 @@ describe("the writer's rule", () => {
   it("Best Ball: a member's first score stamps his side, inside the card's own transaction", async () => {
     expect(await scoreWrite("zz-event", BEST_BALL, { teamId: null, playerIds: ["a1"], card: ONE_HOLE, before: NO_CARD }, writing())).toBe("zz-result");
     expect(db.log).toEqual(["BEGIN", "write (in the transaction)", "team.findMany", "createMany A", "updateMany A", "COMMIT"]);
+  });
+
+  it("one side's saves go one at a time: the Event, then its sides' rows, locked before the card is read; nothing in any other format", async () => {
+    const before = vi.fn(async () => {
+      db.log.push("read what the row held");
+      return null;
+    });
+    await scoreWrite("zz-event", BEST_BALL, { teamId: null, playerIds: ["a1"], card: ONE_HOLE, before }, writing());
+    expect(db.state.locks.map((l) => l.after)).toEqual([["BEGIN"], ["BEGIN"]]);
+    expect(db.log.slice(0, 3)).toEqual(["BEGIN", "read what the row held", "write (in the transaction)"]);
+    const [event, sides] = db.state.locks.map((l) => l.sql);
+    // LOCK ORDER (B140): the Event first. KEY SHARE waits for a press that holds it FOR UPDATE and not for another card.
+    expect(event).toMatch(/FROM "Event" .* FOR KEY SHARE$/);
+    expect(sides).toMatch(/FROM "Team" t .* ORDER BY t\."id" FOR NO KEY UPDATE OF t$/);
+    db.state.locks = [];
+    await scoreWrite("zz-event", { id: ROUND, format: "Four-Ball" }, { teamId: null, playerIds: ["a1"], card: ONE_HOLE, before }, writing());
+    expect(db.state.locks).toEqual([]);
   });
 
   it("F3: the transaction's limits are said, not Prisma's defaults (2 s to connect, 5 s to finish)", async () => {

@@ -142,37 +142,33 @@ new figure from then on. Completion and the finished round are asked again under
 before the transaction (its insert waits on the locked Event row). The line shows after a join and a removal, so its words
 are true for both and tell the secretary to leave a withdrawal alone; a press that RAISES the figure says so in the
 confirm (GPL, 11 Dec). `rework-side-allowance.audit.test.ts` (the Golf Pro's table), a cell in `matrix.test.ts`.
-**That is a side that has BEGUN** (`bestBallSideHasBegun`, 10 Dec): there when the round froze (`Team.createdAt`
-no later than the round's earliest `frozenAt`), or with a returned card of its own since. A side made up after
-the freeze and not yet played never froze as a side, so every member's stored figure was written for something
-else (the round's 85 for a player on no side, the side he left, or the side of ONE he was while partners were
+**That is a side that has BEGUN** (`bestBallSideHasBegun`; N-BBSTART, 12 Dec 2026): it has scored, a hole saved for a
+member while he is on it (`SideInRound.beganAt`), and still holds a card. Being there when another group's card froze
+the round does not begin it, nor does a card a player returned before he was put on it. Until it begins, every
+member's stored figure was written for something else (the round's 85 for a player on no side, the side he left, or the side of ONE he was while partners were
 added one by one, which each partner then inherited: a late four at best 1 played 85, not 75). At each join or
 removal (`joinerTakesSideFigure`, `sideLostAMember` from `removeTeamMember`, each in the press's transaction) such a side is written the figure for
-its shape on EVERY member (`figureAfterSideChange`); once it returns a card it is fixed like any other.
-`best-ball-late-side-from-off-side.audit.test.ts`, and a cell in `matrix-best-ball-allowance.test.ts`. Not
-caught: a side created EMPTY before the freeze and filled after it reads as begun (membership has no timestamp).
-**WHEN a side began is RECORDED** (A062, GPL ruling 10 Dec; record only until a reader asks it): `SideInRound.beganAt`,
+its shape on EVERY member (`figureAfterSideChange`); once it scores it is fixed like any other.
+`best-ball-late-side-from-off-side.audit.test.ts`, and a cell in `matrix-best-ball-allowance.test.ts`. It was asked of
+`Team.createdAt` until 12 Dec, so a side made EMPTY before the first card and filled after it played 85 for a four's 75.
+An audit that needs a side under way saves its score through `scoreForASide`: a row made straight on the table begins nobody.
+**WHEN a side began is RECORDED** (A062, GPL ruling 10 Dec; read since N-BBSTART): `SideInRound.beganAt`,
 written by ONE wrap of every card write, `scoreWrite` (`services/side-in-round.ts`), in the card's own transaction
 (`SCORE_WRITE_TRANSACTION`: 10 s to finish, 5 s for a connection, never Prisma's 5 s/2 s defaults; measured 10 Dec at
 a 3.5 ms median, 5.9 ms max on the dev database). It stamps only when a hole score is SAVED (`savesAHole`): the same
 card sent again (a replay, save-and-certify, a file imported twice) starts nothing, so every caller says what the row
 held (`ScoredBy.before`, required): a compare-and-swap the strokes it compared, the round code's and the console's
-side cards and both imports a read of their own row in the transaction (a sweep holds the key to the upsert's), and
-`writeScorecard`'s plain save the card it read for `changed`, before the transaction. A card emptied that leaves its
+side cards, `writeScorecard`'s plain save and both imports a read of their own row in the transaction (a sweep holds
+the key to the upsert's). A card emptied that leaves its
 side holding no returned card (`sidesHoldingACard`, also the answer `sidePlayedIn` asks) takes the start away
 (`sidesLeftWithoutACardStartAgain`, also after the committee clears chosen players); so does a side emptied of
-members, the only member of a side of one substituted, and the whole round cleared. Not caught, and to be settled
-before a reader asks the stamp:
+members, the only member of a side of one substituted, and the whole round cleared. **One side's saves go one at a
+time** (`oneSaveASide`, before any read): the Event row FOR KEY SHARE, so a save waits for a join, a removal or a clear in
+hand (`lockEventFirst`) and not for another card, then the rows of the card's sides in id order. That closed the three
+windows that LOST a start while nothing read it: an empty save landing between `writeScorecard`'s read and its write, an
+empty save beside a partner's first save, and the committee's clear of chosen players beside either. Not caught:
 - a side still holding a card a member entered BEFORE he joined keeps its start (errs toward begun; the committee's
-  re-work, F-1515-2, whose test plan carries it by name);
-- three windows LOSE a start (nothing locks the card's row or the round; one fix for N2 and N3 is to lock the round's
-  `Stage` row at the start of both paths): **N1** `writeScorecard`'s plain save reads the stored card before its
-  transaction, so an empty save committing in between leaves it comparing against a stale card, and the old strokes
-  re-sent save "no hole"; **N2** an empty save racing a partner's first save, where the clearer cannot see the
-  partner's uncommitted card and the partner's transaction saw the start as there; **N3** the committee's per-player
-  clear deleted, then cleared, with no transaction; since N4 (11 Dec) both are in the clear's one transaction, so
-  only N2's window is left to it (a partner's save not yet committed while it reads). Each heals at the side's
-  next saved hole, not if that was its last hole or a file.
+  re-work, F-1515-2, whose test plan carries it by name).
 
 **Clearing a whole round un-plays it for everybody** (N4, GPL ruling 11 Dec 2026; `clearRoundScores`): players'
 cards, SIDE CARDS (`TeamScorecard`, which it never touched before, so the freeze and the starts went while the side

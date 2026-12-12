@@ -43,6 +43,7 @@ const { correctRoundStrokes } = await import("@/app/actions/committee-figure");
 const { writeScorecard } = await import("@/lib/services/scorecard-write");
 const { freezeRoundHandicaps, joinerTakesSideFigure, roundHandicapsFor, setBestBallCount, sideLostAMember } = await import("@/lib/services/round-handicap");
 const { DEFAULT_SETTINGS } = await import("@/lib/tournament-settings");
+const { scoreForASide } = await import("./side-card-fixture");
 
 const prisma = new PrismaClient();
 const INDEX = { one: 12.4, two: 18.7, three: 5.2, four: 14.6, scorer: 20.3, none: 0 } as const;
@@ -195,8 +196,17 @@ describe("the round's first card lands while a side is being changed", () => {
     expect(await figures(r, ["one", "two", "three", "four"])).toEqual(all(["one", "two", "three", "four"], 85));
   });
 
-  it("the other order: the join waits for the freeze, finds the round begun, and takes the side's 100% with his partners", async () => {
+  it("the other order, the side not yet scored: the join waits for the freeze, and all three play a three's 85% (N-BBSTART)", async () => {
     const r = await roundWith(2, ["one", "two"]);
+    session.eventId = r.eventId;
+    const joined = await pressedDuring(r.eventId, (tx) => freezeRoundHandicaps(r.eventId, r.stageId, tx), () => addTeamMember(r.teamId, r.p.three), "KEY SHARE");
+    expect(joined).toEqual({ ok: true });
+    expect(await figures(r, ["one", "two", "three"])).toEqual(all(["one", "two", "three"], 85));
+  });
+
+  it("the other order, the side already scoring: the join waits for the freeze and takes the side's 100% with his partners", async () => {
+    const r = await roundWith(2, ["one", "two"]);
+    await scoreForASide({ ...r, playerId: r.p.one }, ONE_HOLE);
     session.eventId = r.eventId;
     const joined = await pressedDuring(r.eventId, (tx) => freezeRoundHandicaps(r.eventId, r.stageId, tx), () => addTeamMember(r.teamId, r.p.three), "KEY SHARE");
     expect(joined.ok, JSON.stringify(joined)).toBe(true);
@@ -216,6 +226,7 @@ describe("the same overlap at the other two writes worked out from a round's sid
 
   it("the committee's strokes for a player frozen by the join: his side's 100% stays, not the 85% of a player on no side", async () => {
     const r = await roundWith(2, ["one", "two"]);
+    await scoreForASide({ ...r, playerId: r.p.one }, ONE_HOLE);
     await r.firstCard();
     // He was entered after the round froze: a card is in and he has no frozen handicap yet.
     await prisma.roundHandicap.deleteMany({ where: { stageId: r.stageId, playerId: r.p.none } });

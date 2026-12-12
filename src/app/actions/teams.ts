@@ -290,8 +290,7 @@ export async function addTeamMember(teamId: string, playerId: string): Promise<T
 
   // ON THE SIDE AND AT ITS FIGURE, OR NEITHER. In a Best Ball round already under way the joiner — moved, substituted
   // or added late — plays at THIS side's frozen allowance, and nobody on it is re-priced (Golf Pro ruling
-  // golfpro-f1515-1); a side made up after the round froze, and not yet played, is priced at its shape, every member at
-  // once. One transaction under the event's lock: a failure leaves him off the side, and the press can be made again.
+  // golfpro-f1515-1); a side that has not scored yet is priced at its shape, every member at once. One transaction under the event's lock: a failure leaves him off the side, and the press can be made again.
   const busy = await refusedIfBusy(() =>
     prisma.$transaction(async (tx) => {
       await lockEventFirst(tx, eventId);
@@ -353,8 +352,8 @@ export async function removeTeamMember(
     if (cards > 0) return { ok: false, needsConfirm: true, cards };
   }
 
-  // A side that has begun keeps its frozen figure (golfpro-f1515-1); one made up after the round froze, and not
-  // yet played, is priced at the shape it is now (`figureAfterSideChange`). In one transaction, as the join is: he
+  // A side that has begun keeps its frozen figure (golfpro-f1515-1); one that has not
+  // scored yet is priced at the shape it is now (`figureAfterSideChange`). In one transaction, as the join is: he
   // is off and those left are at their figure, or he is still on.
   const busy = await refusedIfBusy(() =>
     prisma.$transaction(async (tx) => {

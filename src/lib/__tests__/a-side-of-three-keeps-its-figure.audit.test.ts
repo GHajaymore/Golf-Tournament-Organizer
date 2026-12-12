@@ -6,8 +6,8 @@ import { PrismaClient } from "@prisma/client";
  * A SIDE OF THREE THAT KEEPS A FOUR'S FIGURE, AND ONE THAT DOES NOT, ON REAL ROWS AND EVERY SCREEN (N-BB2, 12 Dec 2026).
  *
  * Best Ball, best 1 at stroke play, unrated, so the index IS the Course Handicap. Appendix C prices a four at 75%; it
- * has no row for a three, which plays 85% by club convention. A side keeps the figure it froze at (golfpro-f1515-1), so
- * a four that loses a partner after the round's first card is a THREE AT 75%, beside a three drawn as one at 85%. Two
+ * has no row for a three, which plays 85% by club convention. A side that has scored keeps its figure (golfpro-f1515-1), so
+ * a four that loses a partner after its own first score is a THREE AT 75%, beside a three drawn as one at 85%. Two
  * sides of one size at two figures is where a screen that asks the size, and not the side's rows, says the wrong one.
  *
  * Rules of Handicapping 6.2a, in whole numbers: tenths x percent is an exact count of thousandths, a half upwards.
@@ -38,6 +38,7 @@ const { sideReworkLinesFor } = await import("@/lib/services/side-rework-lines");
 const { teamsForStage } = await import("@/lib/services/teams");
 const { bestBallAllowanceSaid, teamAllowanceShort, teamAllowanceWords } = await import("@/lib/round-allowance");
 const { clubToday } = await import("@/lib/domain/club-clock");
+const { scoreForASide } = await import("./side-card-fixture");
 
 const prisma = new PrismaClient();
 const FIVES = JSON.stringify(new Array(18).fill(5));
@@ -130,6 +131,8 @@ beforeAll(async () => {
   // The round's first card, from a player on no side: it freezes everybody at his side's figure.
   await prisma.scorecard.create({ data: { eventId, stageId, playerId: p.first, strokes: FIVES } });
   await freezeRoundHandicaps(eventId, stageId);
+  // Team 7 is out: its own first score is in, so it has a figure to keep. Team 8 has yet to tee off.
+  await scoreForASide({ eventId, stageId, teamId: side.kept, playerId: p.k1 });
 });
 
 afterAll(async () => {
@@ -140,7 +143,7 @@ afterAll(async () => {
   }
 });
 
-describe("a four loses a partner after the round's first card", () => {
+describe("a four loses a partner after its own first score", () => {
   beforeAll(async () => {
     expect(await priced(["k1", "k2", "k3", "k4"])).toEqual(at(["k1", "k2", "k3", "k4"], 75));
     const gone = await removeTeamMember(side.kept, p.k4);

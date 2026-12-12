@@ -472,13 +472,32 @@ describe("a side made up after the round froze is worked out from its shape unti
     expect(figureAfterSideChange(ROUND(STROKE, 1), { joining: true, others: B, sizeAfter: 4 }, true, false)).toEqual({ figure: null, everyone: false });
   });
 
-  it("which sides have begun: there when the round froze, or played since; a round with no frozen instant changes nothing", () => {
-    const froze = new Date("2026-12-10T09:00:00Z");
-    expect(bestBallSideHasBegun(new Date("2026-12-10T08:00:00Z"), froze, false)).toBe(true);
-    expect(bestBallSideHasBegun(froze, froze, false)).toBe(true);
-    expect(bestBallSideHasBegun(new Date("2026-12-10T09:30:00Z"), froze, false)).toBe(false);
-    expect(bestBallSideHasBegun(new Date("2026-12-10T09:30:00Z"), froze, true)).toBe(true);
-    expect(bestBallSideHasBegun(new Date("2026-12-10T09:30:00Z"), null, false)).toBe(true);
+  it("which sides have begun (N-BBSTART): one that scored while it had a member and still holds a card, and no other", () => {
+    const scored = new Date("2026-12-10T08:05:00Z");
+    const begun: string[] = [];
+    for (const beganAt of [null, scored]) {
+      for (const thereAtFreeze of [false, true]) {
+        for (const members of [0, 1, 2, 3, 4]) {
+          for (const holdsCard of [false, true]) {
+            if (bestBallSideHasBegun({ beganAt, thereAtFreeze, members, holdsCard })) begun.push(`${beganAt ? "scored" : "never scored"} ${thereAtFreeze ? "there" : "late"} ${members} ${holdsCard ? "card" : "no card"}`);
+          }
+        }
+      }
+    }
+    // Written out: never a side that has not scored (its players' cards from before, or its being there when another group
+    // started, start nobody), never one whose only score was cleared, never an empty one.
+    expect(begun).toEqual([
+      "scored late 1 card", "scored late 2 card", "scored late 3 card", "scored late 4 card",
+      "scored there 1 card", "scored there 2 card", "scored there 3 card", "scored there 4 card",
+    ]);
+  });
+
+  it("a side there when the round froze, filled to four before it scores, ends at Appendix C's 75 whatever its rows said", () => {
+    for (const held of [85, 100, 75]) {
+      const others = ["p1", "p2", "p3"].map(() => ({ frozen: 12, frozenAllowance: held }));
+      const begun = bestBallSideHasBegun({ beganAt: null, thereAtFreeze: true, members: 4, holdsCard: true });
+      expect(figureAfterSideChange(ROUND(STROKE, 1), { joining: true, others, sizeAfter: 4 }, false, begun), `held ${held}`).toEqual({ figure: 75, everyone: true });
+    }
   });
 });
 

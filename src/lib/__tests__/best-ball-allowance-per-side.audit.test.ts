@@ -4,6 +4,7 @@ import { PrismaClient } from "@prisma/client";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
+import { scoreForASide } from "./side-card-fixture";
 import { freezeRoundHandicaps, joinerTakesSideFigure, roundHandicapsFor } from "../services/round-handicap";
 import { teamsForStage, teamStandings } from "../services/teams";
 
@@ -220,6 +221,8 @@ describe("a partner who has withdrawn does not change the side", () => {
 describe("F-1515-1: a side changed after its first card keeps its frozen figure", () => {
   // Runs after "the freeze writes each player's side figure": the mixed round is frozen, A at 75, B at 85.
   it("P4 moved from the four to the three joins at the three's 85 [s3]; the four's others stay at 75", async () => {
+    // Side B is out: its own first score is in (N-BBSTART: a side not yet scored would be priced again as a four).
+    await scoreForASide({ eventId, stageId: stage.mixed, teamId: side.B, playerId: player.b1 });
     await prisma.teamMember.deleteMany({ where: { teamId: side.A, playerId: player.a4 } });
     await prisma.teamMember.create({ data: { teamId: side.B, playerId: player.a4, position: 3 } });
     await joinerTakesSideFigure(prisma, eventId, side.B, player.a4);

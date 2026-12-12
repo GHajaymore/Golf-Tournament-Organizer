@@ -237,10 +237,10 @@ export async function allowanceToFreezeFor(db: ScoreDb, eventId: string, stageId
 /**
  * A PLAYER HAS JOINED A SIDE — moved from another, a substitute, a late add — in a
  * round already under way (Golf Pro ruling golfpro-f1515-1). On a side that has
- * BEGUN (`bestBallSideHasBegun`: it was there when the round froze, or it has played)
+ * BEGUN (`bestBallSideHasBegun`: a hole score has been saved for one of its members on it)
  * he joins at the RECEIVING side's frozen figure, written on his row, so one side
- * holds one figure and nobody already on it is re-priced. On a side made up after the
- * freeze and not yet played, the whole side is written the figure for its shape now
+ * holds one figure and nobody already on it is re-priced. On a side not yet begun,
+ * whenever it was made, the whole side is written the figure for its shape now
  * (`figureAfterSideChange`), so a side built one player at a time ends at its own
  * shape's figure, never the side of one it started as.
  *
@@ -311,8 +311,8 @@ async function writeSideFigure(db: ScoreDb, eventId: string, stageId: string, pl
 
 /**
  * A PLAYER HAS LEFT A SIDE (removed under a correction). A side that has begun keeps
- * the figure it froze at and nothing is written (golfpro-f1515-1 (a)); a side made up
- * after the freeze and not yet played is written the figure for the shape it is now.
+ * the figure it froze at and nothing is written (golfpro-f1515-1 (a)); a side not yet
+ * begun is written the figure for the shape it is now.
  * Call it after the membership row is gone, on the transaction that took it (`db`, as `joinerTakesSideFigure`).
  * Returns how many rounds were written.
  */
@@ -328,18 +328,9 @@ async function sidePlayedIn(db: ScoreDb, eventId: string, stageId: string, teamI
   return (await sidesHoldingACard(db, eventId, stageId, [{ id: teamId, memberIds }])).has(teamId);
 }
 
-/** The instant a round froze: the earliest `frozenAt` of its frozen rows (null when none was written). */
-function roundFrozeAt(rows: readonly { frozen: number | null; frozenAt: Date | null }[]): Date | null {
-  let first: Date | null = null;
-  for (const r of rows) {
-    if (typeof r.frozen === "number" && r.frozenAt && (first === null || r.frozenAt.getTime() < first.getTime())) first = r.frozenAt;
-  }
-  return first;
-}
-
 /** The one writer behind a join and a removal: asks `figureAfterSideChange` for every frozen Best Ball round of the side. */
 async function sideMembershipChanged(db: ScoreDb, eventId: string, teamId: string, joiner: string | null): Promise<number> {
-  const team = await db.team.findFirst({ where: { id: teamId, eventId }, select: { stageId: true, createdAt: true } });
+  const team = await db.team.findFirst({ where: { id: teamId, eventId }, select: { stageId: true } });
   if (!team) return 0;
   // A SIDE EMPTIED OF EVERY MEMBER STARTS AGAIN (A062): after a removal that leaves nobody, and on a join that
   // leaves the joiner alone — the backstop for a side emptied without passing here (a deleted `Player` row
@@ -360,7 +351,7 @@ async function sideMembershipChanged(db: ScoreDb, eventId: string, teamId: strin
     if (findFormat(stage.format).name !== "Best Ball") continue;
     const before = await db.roundHandicap.findMany({
       where: { eventId, stageId: stage.id },
-      select: { playerId: true, frozen: true, frozenAllowance: true, frozenAt: true },
+      select: { playerId: true, frozen: true, frozenAllowance: true },
     });
     if (!before.some((r) => typeof r.frozen === "number")) continue;
     const pinned = roundKeepsTheFigureItBeganAt(stage.bestBallAtChange, before);
@@ -368,7 +359,13 @@ async function sideMembershipChanged(db: ScoreDb, eventId: string, teamId: strin
     // The side AS DRAWN, every member, withdrawn or not (as `drawnSidesOf` reads it).
     const side = (await db.teamMember.findMany({ where: { teamId }, select: { playerId: true } })).map((m) => m.playerId);
     if (joiner && !side.includes(joiner)) continue;
-    const begun = bestBallSideHasBegun(team.createdAt, roundFrozeAt(before), await sidePlayedIn(db, eventId, stage.id, teamId, side));
+    const start = await db.sideInRound.findUnique({ where: { stageId_teamId: { stageId: stage.id, teamId } }, select: { beganAt: true, thereAtFreeze: true } });
+    const begun = bestBallSideHasBegun({
+      beganAt: start?.beganAt ?? null,
+      thereAtFreeze: start?.thereAtFreeze ?? false,
+      members: side.length,
+      holdsCard: await sidePlayedIn(db, eventId, stage.id, teamId, side),
+    });
     const byPlayer = new Map(before.map((r) => [r.playerId, r]));
     const change = figureAfterSideChange(
       { format: stage.format, type: stage.type, countBest: effectiveCountBest(stage.format, stage.countBest) },
