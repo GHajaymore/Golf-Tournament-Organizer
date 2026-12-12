@@ -15,7 +15,8 @@ let session: { eventId: string; email: string; viewRole: string; name: string; r
 vi.mock("@/lib/auth", () => ({ getSession: async () => session }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
-const { setBracketWinner } = await import("@/app/actions/tournament");
+const { setBracketWinner, removeSignup } = await import("@/app/actions/tournament");
+const { keepPublishedDraw } = await import("../services/knockout-result");
 
 /**
  * A draw is an event, not a query.
@@ -202,15 +203,17 @@ describe("a knockout draw survives what happens to the qualifying afterwards", (
     expect(after!.qualifiers.map((p) => p.id)).not.toContain(ids[4]);
   });
 
-  it("re-seeds freely while the bracket has not started", async () => {
+  it("re-seeds freely while the event is a draft with no result", async () => {
     /**
      * The other half of the rule, and the reason this is not simply "freeze the
-     * bracket". Before anybody has played, a late entry or a corrected score
-     * SHOULD change who is in the knockout — freezing at creation would lock in
-     * a draw made from an empty round robin, which is fault D7 wearing a
-     * different hat.
+     * bracket". Before it is published to the players, a late entry or a
+     * corrected score SHOULD change who is in the knockout — freezing at
+     * creation would lock in a draw made from an empty round robin, which is
+     * fault D7 wearing a different hat. "While the bracket has not started"
+     * until 12 Dec 2026, when ruling 14 moved the line to publication.
      */
     const { eventId, rr, flight, ids } = await seedKnockout();
+    expect((await prisma.event.findUnique({ where: { id: eventId }, select: { status: true } }))!.status).toBe("draft");
     const before = await loadEventState(eventId);
     expect(before!.qualifiers.map((p) => p.id)).not.toContain(ids[4]);
 
@@ -237,6 +240,25 @@ describe("a knockout draw survives what happens to the qualifying afterwards", (
 
     const after = await loadEventState(eventId);
     expect(after!.qualifiers.map((p) => p.id)).toContain(ids[4]);
+  });
+
+  it("is fixed once it is published to the players, with nothing played: a withdrawal moves nobody (ruling 14)", async () => {
+    const { eventId, rr, ids } = await seedKnockout();
+    await prisma.event.update({ where: { id: eventId }, data: { status: "live" } });
+    const draft = (await loadEventState(eventId))!.qualifiers.map((p) => p.id);
+    // Live with the round robin still open: the draw is provisional, and nothing is written down.
+    await keepPublishedDraw(eventId);
+    expect((await prisma.event.findUnique({ where: { id: eventId }, select: { bracketDraw: true } }))!.bracketDraw).toBe("");
+    await prisma.stage.update({ where: { id: rr }, data: { closedAt: new Date() } });
+    await keepPublishedDraw(eventId);
+    const drawn = (await loadEventState(eventId))!.qualifiers.map((p) => p.id);
+    expect(drawn).toEqual(draft);
+
+    const said = await removeSignup(drawn[1]);
+    expect(said).toMatchObject({ ok: true, outcome: "withdrawn" });
+    const after = (await loadEventState(eventId))!;
+    expect(after.qualifiers.map((p) => p.id), "his tie is a walkover, and P5 does not come in").toEqual(drawn);
+    expect(after.qualifiers.map((p) => p.id)).not.toContain(ids[4]);
   });
 });
 

@@ -2292,6 +2292,7 @@ export async function setQualifyPerGroup(n: number): Promise<{ ok: boolean; erro
     where: { id: eventId },
     data: { qualifyPerGroup: Math.min(3, Math.max(1, Math.round(n))) },
   });
+  await drawAgain(eventId);
   await refresh();
   return { ok: true };
 }
@@ -3132,6 +3133,7 @@ export async function saveTiebreakers(order: string[]): Promise<{ ok: boolean; e
     where: { id: eventId },
     data: { tiebreakers: JSON.stringify(valid) },
   });
+  await drawAgain(eventId);
   await refresh();
   return { ok: true };
 }
@@ -3147,6 +3149,7 @@ export async function setQualifyMode(mode: string, overall: number): Promise<{ o
       qualifyOverall: Math.max(1, Math.round(overall)),
     },
   });
+  await drawAgain(eventId);
   await refresh();
   return { ok: true };
 }
@@ -4894,6 +4897,12 @@ export async function setBracketWinner(key: string, winnerId: string): Promise<{
   return { ok: true };
 }
 
+/** Who is in a published knockout may have changed by the Committee's own act: with nothing played, draw it again (`keepPublishedDraw`). */
+async function drawAgain(eventId: string): Promise<void> {
+  const { keepPublishedDraw } = await import("@/lib/services/knockout-result");
+  await keepPublishedDraw(eventId, { again: true });
+}
+
 /**
  * THE ONE WRITE OF A KNOCKOUT RESULT — the console's click and a player's
  * approved report both come through here, so the draw is frozen the same way
@@ -4914,14 +4923,17 @@ async function recordBracketWinner(eventId: string, key: string, winnerId: strin
    *
    * So the draw is written down here, before the result that ends the
    * re-seeding, and it is the draw the organizer was looking at when they
-   * clicked. Nothing else in the app writes it.
+   * clicked. A draw published to the players was written down then
+   * (`keepPublishedDraw`); this is the one whose first result came before that,
+   * and, with nothing played yet, it keeps anybody the Committee let in since.
    */
   if (!existing) {
     const event = await prisma.event.findUnique({
       where: { id: eventId },
       select: { bracketDraw: true },
     });
-    if (event && !event.bracketDraw) {
+    const unplayed = (await prisma.bracketWinner.count({ where: { eventId } })) === 0;
+    if (event && (!event.bracketDraw || (unplayed && !parseFlightPlan(event.bracketDraw)))) {
       const state = await loadEventState(eventId);
       if (state && state.qualifiers.length > 0) {
         await prisma.event.update({
@@ -6512,6 +6524,8 @@ async function launchNow(eventId: string): Promise<{ ok: boolean; error?: string
   });
   // THE TRAIL (PR 5b; panel 8.0 F1): launching wrote no line of its own, so
   // Recent changes could not say who declared the tournament live, or when.
+  // A straight knockout's draw is published by this press: from here a withdrawal is a walkover.
+  await drawAgain(eventId);
   await logAudit(eventId, "tournament-launched", "Launched the tournament. Setup is locked; a committee correction opens one part of it.");
   await refresh();
   return { ok: true };
@@ -6997,23 +7011,25 @@ export async function setBracketMode(mode: string): Promise<{ ok: boolean; error
   if (locked) return locked;
   if (!isBracketMode(mode)) return { ok: false, error: "Unknown bracket arrangement." };
   /**
-   * INTO OR OUT OF FLIGHTS, ONLY BEFORE A RESULT (2026-10-12).
+   * ANY CHANGE OF ARRANGEMENT, ONLY BEFORE A RESULT (12 Dec 2026; into and out
+   * of flights since 2026-10-12).
    *
-   * Between the three older arrangements a change with results on the board has
-   * always been allowed, and a result that no longer fits its tie is simply not
-   * shown (`claimedWinner`). A knockout in flights keeps its results under one
-   * key word per flight, so the same change would leave a flight's results
-   * sitting under ties of a different draw altogether. So that one change waits
-   * until the results are cleared — and takes the stored draw with it either
-   * way: a division into flights means nothing to one bracket, and a flat
-   * list means nothing to flights.
+   * Results are kept by their place in the draw, and another arrangement is
+   * another draw: one bracket turned into two flights put the ties of the top
+   * half where half the results no longer fitted, so ties that had been played
+   * read as unplayed and their winners were out of the next round. The Terms of
+   * the Competition are not changed once play has begun (Committee Procedures
+   * 5A), so it waits until the results are cleared, in setup and under a
+   * correction too. Into or out of flights takes the stored draw with it: a
+   * division means nothing to one bracket, and a flat list nothing to flights.
    */
   const current = await prisma.event.findUnique({ where: { id: eventId }, select: { bracketMode: true } });
+  if (current && current.bracketMode !== mode && (await prisma.bracketWinner.count({ where: { eventId } })) > 0) {
+    return { ok: false, error: "This knockout has results. Clear them before changing how the field is divided." };
+  }
   if (current && current.bracketMode !== mode && (mode === "flights" || current.bracketMode === "flights")) {
-    if ((await prisma.bracketWinner.count({ where: { eventId } })) > 0) {
-      return { ok: false, error: "This knockout has results. Clear them before changing how the field is divided." };
-    }
     await prisma.event.update({ where: { id: eventId }, data: { bracketMode: mode, bracketDraw: "" } });
+    await drawAgain(eventId);
     await logAudit(eventId, "knockout.arrangement", `Knockout arrangement set to ${mode}`);
     await refresh();
     return { ok: true };
@@ -9035,6 +9051,8 @@ export async function setRoundClosed(
       : `Re-opened ${which}.`,
   );
   await recordStrokeCut(eventId, done.cut);
+  // Closing the last round before a knockout publishes its draw; re-opening one takes an unplayed draw back.
+  await drawAgain(eventId);
   await refresh();
   return { ok: true };
 }

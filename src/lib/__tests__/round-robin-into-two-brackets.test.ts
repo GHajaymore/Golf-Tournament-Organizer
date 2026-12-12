@@ -3,7 +3,7 @@ import { computeStandings } from "../domain/standings";
 import {
   buildBracket,
   drawBrackets,
-  firstRoundLosers,
+  plateField,
   pickQualifiers,
   bracketFinishOrder,
   knockoutProgress,
@@ -227,7 +227,7 @@ describe("round robin rounds into a main and a consolation knockout", () => {
     }
 
     const main = buildBracket("winners", qualifiers, winners);
-    const losers = firstRoundLosers(main, byId);
+    const losers = plateField(main, byId).flatMap((s) => ("waitingOn" in s ? [] : [s]));
     expect(losers, "eight matches produce eight losers").toHaveLength(8);
 
     const consolation = buildBracket("consolation", losers, {});

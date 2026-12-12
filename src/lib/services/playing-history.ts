@@ -156,6 +156,10 @@ export async function withdrawEntry(
   player: { id: string; status: string },
   opts: { launched: boolean; mustKeep?: boolean },
 ): Promise<{ played: boolean; keep: boolean }> {
+  // A published knockout draw stands (ruling 14): written down before he goes, so that his tie is a
+  // walkover and nobody else's moves. And after, where his going settled who is in it.
+  const { keepPublishedDraw } = await import("./knockout-result");
+  if (opts.launched) await keepPublishedDraw(eventId, { db });
   const played = await hasPlayingHistory(eventId, player.id, db);
   const keep = !!opts.mustKeep || played || (opts.launched && player.status === "confirmed");
   if (keep) {
@@ -164,5 +168,6 @@ export async function withdrawEntry(
   } else {
     await db.player.delete({ where: { id: player.id } });
   }
+  if (opts.launched) await keepPublishedDraw(eventId, { db });
   return { played, keep };
 }

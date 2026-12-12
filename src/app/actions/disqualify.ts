@@ -6,6 +6,10 @@ import { assertEventWritable } from "@/lib/services/club-archive";
 import { logAudit } from "@/lib/services/action-shared";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
+import { keepPublishedDraw } from "@/lib/services/knockout-result";
+import { loadEventStateUncached } from "@/lib/services/tournament";
+import { bracketDraws, myTie } from "@/lib/domain/my-tie";
+import { KNOCKOUT_STAGE_TYPES } from "@/lib/stage-types";
 
 /**
  * DISQUALIFICATION — the committee's ruling (2026-10-08).
@@ -25,6 +29,11 @@ import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
  * is required and goes into the audit line, because "why was I disqualified?"
  * is the first question and the committee must be able to answer it.
  * Reinstating undoes a ruling made in error.
+ *
+ * IN A KNOCKOUT (12 Dec 2026) he keeps his place on the draw sheet and holds no
+ * place in the result (`finishingPositions`, `vacateTitle`). His open tie is a
+ * walkover (Rule 3.2a(3)), and recording it is the Committee's: the app says which
+ * tie, and gives nobody a tie or a title by itself.
  */
 async function requireStaffEvent(): Promise<string> {
   const session = await getSession();
@@ -41,7 +50,7 @@ const REASON_MAX = 200;
 export async function disqualifyPlayer(
   playerId: string,
   reason: string,
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true; said: string } | { ok: false; error: string }> {
   const eventId = await requireStaffEvent();
   // A disqualification takes the result off every board, so after the close it goes through Reopen, on the record.
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "disqualify a player");
@@ -53,11 +62,27 @@ export async function disqualifyPlayer(
   if (!player) return { ok: false, error: "That player isn't in this tournament." };
   if (player.status !== "confirmed") return { ok: false, error: `${player.name} isn't in the field.` };
 
+  // A published draw is written down first, as for a withdrawal: his tie is a walkover, and no other tie moves.
+  await keepPublishedDraw(eventId);
   await prisma.player.update({ where: { id: player.id }, data: { status: "disqualified" } });
   await logAudit(eventId, "disqualified", `${player.name} was disqualified: ${why}`);
   boardChanged(eventId);
   revalidatePath("/", "layout");
-  return { ok: true };
+  return { ok: true, said: await knockoutWords(eventId, player) };
+}
+
+/** What the Committee has to do next about his knockout, or "" where he has no tie open and no title. */
+async function knockoutWords(eventId: string, player: { id: string; name: string }): Promise<string> {
+  if ((await prisma.stage.count({ where: { eventId, type: { in: [...KNOCKOUT_STAGE_TYPES] } } })) === 0) return "";
+  const state = await loadEventStateUncached(eventId);
+  if (!state) return "";
+  const draws = bracketDraws(state.brackets);
+  if (draws.some((d) => d.view.titleVacant && d.view.rounds[d.view.rounds.length - 1]?.matches[0]?.winnerId === player.id)) return `${player.name} had won the Final. The title is the Committee's to give.`;
+  const tie = myTie(draws, player.id);
+  if (tie?.state !== "to-play" || (!tie.opponent && !tie.waitingOn)) return "";
+  return tie.opponent
+    ? `${player.name}'s tie with ${tie.opponent} is a walkover. Record it on the Bracket: ${tie.opponent} goes through.`
+    : `${player.name}'s next tie is a walkover. Record it on the Bracket once his opponent is known.`;
 }
 
 export async function reinstatePlayer(playerId: string): Promise<{ ok: true } | { ok: false; error: string }> {

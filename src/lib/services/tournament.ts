@@ -79,7 +79,10 @@ import {
   cutLineShape,
   buildBracket,
   drawBrackets,
-  firstRoundLosers,
+  plateField,
+  drawIsPublished,
+  knockoutPlacesRuleFor,
+  vacateTitle,
   flightKind,
   knockoutProgress,
   isBracketMode,
@@ -911,7 +914,7 @@ export interface EventState {
    */
   flights?: { plan: FlightPlan; unplaced: Player[]; departedIds: string[] } | null;
   /**
-   * The draw has been fixed by its first recorded result, so who qualified is
+   * The draw has been fixed, by being published or by its first recorded result, so who qualified is
    * no longer a live question — see `drawnIds` in `loadEventState`. Optional
    * only for hand-built test states.
    */
@@ -2998,19 +3001,25 @@ export async function loadEventStateUncached(eventId: string, throughStageId?: s
    * Meanwhile a winner who happened to survive the reshuffle sat in a slot
    * against an opponent they had never played.
    *
-   * `event.bracketDraw` is written once, by the first recorded result. From
-   * then on the draw is what it was on the day. Players are looked up in the
-   * FULL field rather than the confirmed one on purpose: a player who withdraws
-   * after the draw stays in it and is beaten by walkover, which is what the
-   * Rules expect and what the sheet on the noticeboard already says.
+   * `event.bracketDraw` is written when the draw is PUBLISHED to the players
+   * (`drawIsPublished`; `keepPublishedDraw` writes it), or by the first recorded
+   * result if that comes first. From then on the draw is what it was on the day.
+   * Players are looked up in the FULL field rather than the confirmed one on
+   * purpose: a player who withdraws after the draw stays in it and is beaten by
+   * walkover, which is what the Rules expect and what the sheet on the
+   * noticeboard already says. A player whose row is gone keeps his place by name, so
+   * that nobody else's tie moves up into it.
    */
   const drawnIds = parseBracketDraw(event.bracketDraw);
+  const inTheDraw = (id: string): Player => domainById.get(id) ?? { id, name: "Withdrawn player", handicap: 0, seed: 0 };
   const domainById = new Map(
     players.map((p) => [p.id, toDomainPlayer(p, hcpOf(p))] as const),
   );
-  const qualifiers = drawnIds
-    ? drawnIds.map((id) => domainById.get(id)).filter((p): p is Player => !!p)
-    : liveQualifiers;
+  // Somebody the Committee let into a straight knockout after it was drawn (a
+  // correction, before any result) goes in at the foot, which moves nobody.
+  const letIn =
+    drawnIds && bracketIdx === 0 && bracketWinners.length === 0 ? liveQualifiers.filter((p) => !drawnIds.includes(p.id)) : [];
+  const qualifiers = drawnIds ? [...drawnIds.map(inTheDraw), ...letIn] : liveQualifiers;
 
   const advTotals = overall
     .filter((rp) => qualifierIds.has(rp.player.id))
@@ -3056,13 +3065,15 @@ export async function loadEventStateUncached(eventId: string, throughStageId?: s
    * and the screen offers the ways to divide the field.
    */
   const flightPlan = mode === "flights" ? parseFlightPlan(event.bracketDraw) : null;
+  const drawStands = bracketWinners.length > 0 || drawIsPublished(event, stages);
   const firstDraw = drawBrackets(mode === "flights" ? [] : qualifiers, mode);
   const flightDraws = flightPlan
     ? flightPlan.brackets.map((b, i) => ({
         label: b.name,
         view: buildBracket(
           flightKind(i),
-          b.playerIds.map((id) => domainById.get(id)).filter((p): p is Player => !!p),
+          // Before it is published or played a division closes up over somebody removed; after, nobody moves.
+          drawStands ? b.playerIds.map(inTheDraw) : b.playerIds.map((id) => domainById.get(id)).filter((p): p is Player => !!p),
           winnersMap,
         ),
       }))
@@ -3070,13 +3081,14 @@ export async function loadEventStateUncached(eventId: string, throughStageId?: s
   const mainBracket = flightDraws ? flightDraws[0].view : buildBracket("winners", firstDraw.main, winnersMap);
   const secondField =
     mode === "plate"
-      ? firstRoundLosers(mainBracket, new Map(qualifiers.map((p) => [p.id, p])))
+      ? plateField(mainBracket, new Map(qualifiers.map((p) => [p.id, p])))
       : firstDraw.second;
+  // A title won by a player since disqualified is nobody's to show, unless it was published before the rule.
+  const ruledOut = new Set(knockoutPlacesRuleFor(event) === "from-the-draw" ? players.filter((p) => p.status === "disqualified").map((p) => p.id) : []);
+  for (const d of flightDraws ?? []) d.view = vacateTitle(d.view, ruledOut);
   const brackets: EventState["brackets"] = {
-    winners: mainBracket,
-    // A plate's field grows with the main draw's results, so its gaps are not
-    // byes yet; a split's second half is seeded once and its byes are real.
-    consolation: flightDraws?.[1]?.view ?? buildBracket("consolation", secondField, winnersMap, mode !== "plate"),
+    winners: flightDraws?.[0]?.view ?? vacateTitle(mainBracket, ruledOut),
+    consolation: flightDraws?.[1]?.view ?? vacateTitle(buildBracket("consolation", secondField, winnersMap), ruledOut),
     mainLabel: flightDraws ? flightDraws[0].label : firstDraw.mainLabel,
     secondLabel: flightDraws ? (flightDraws[1]?.label ?? "") : firstDraw.secondLabel,
     ...(flightDraws ? { draws: flightDraws } : {}),
@@ -3353,7 +3365,7 @@ export async function loadEventStateUncached(eventId: string, throughStageId?: s
     qualifyingCutoff,
     brackets,
     flights,
-    // One bracket is frozen by its first result, which is when its draw is written down. A division into
+    // One bracket is frozen when its draw is written down: published, or its first result. A division into
     // flights is written down when it is made, and is fixed from the first result in any of its flights.
     drawFrozen: flightPlan ? bracketWinners.length > 0 : drawnIds !== null,
     qualifyingSettled,

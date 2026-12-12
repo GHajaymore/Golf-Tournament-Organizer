@@ -94,7 +94,7 @@ describe("a result may be changed or taken back only while its winner has not pl
   it("holds the main draw's first round once its plate has a result", () => {
     const main = buildBracket("winners", field("p", 8), { "winners-0-0": "p1", "winners-0-1": "p4", "winners-0-2": "p3", "winners-0-3": "p2" });
     const losers = main.rounds[0].matches.map((m) => field("p", 8).find((p) => p.id === (m.winnerId === m.a.playerId ? m.b.playerId : m.a.playerId))!);
-    const plate = buildBracket("consolation", losers, { "consolation-0-0": losers[0].id }, false);
+    const plate = buildBracket("consolation", losers, { "consolation-0-0": losers[0].id });
     const draws = [
       { label: "Main draw", view: main },
       { label: "Plate", view: plate },

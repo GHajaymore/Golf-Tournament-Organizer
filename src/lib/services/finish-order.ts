@@ -1,5 +1,7 @@
 import "server-only";
-import { bracketFinishOrderAll, bracketFinishOrderCombined } from "../domain/bracket";
+import { bracketFinishOrderAll, bracketFinishOrderCombined, knockoutPlacesRuleFor, knockoutProgress } from "../domain/bracket";
+import { bracketDraws } from "../domain/my-tie";
+import { hasKnockoutStage } from "../stage-types";
 import { thirdPlaceCard } from "../domain/knockout-ties";
 import type { loadEventState } from "./tournament";
 import type { FinishingPosition } from "../domain/honours";
@@ -49,7 +51,14 @@ function thirdPlaceWinner(state: EventState): string | null {
  * Three sources, in the order they answer:
  *
  *   1. A KNOCKOUT is decided by its draw — the one place the result was already
- *      written down and the one place nobody looked.
+ *      written down and the one place nobody looked. While its Final is still to
+ *      play NOBODY has a place (12 Dec 2026): it fell through to the round before
+ *      it, so a medal's winner, beaten in the quarter-finals, was champion until
+ *      the Final was in. Only a tournament COMPLETED with no tie ever played (the
+ *      knockout abandoned) is decided on the rounds before it, as Complete says.
+ *      A disqualified player holds no place (Rule 1.3c), and nobody moves up into
+ *      the one he had: that, and the title, are the Committee's to give.
+ *      `knockoutPlacesRuleFor` keeps a result published before that day.
  *   2. STROKE play ranks on the stroke standings, where `ranked` already means
  *      "holds a position" and a card that stopped short does not.
  *   3. Everything else ranks on the chained round-robin standings, filtered to
@@ -70,6 +79,13 @@ export function finishingPositions(state: EventState): FinishingPosition[] {
   const fromBracket = state.brackets.draws
     ? bracketFinishOrderAll(state.brackets.draws.map((d) => d.view))
     : bracketFinishOrderCombined(state.brackets.winners, state.brackets.consolation, thirdPlaceWinner(state));
+  if (hasKnockoutStage(state.stages) && knockoutPlacesRuleFor(state.event) === "from-the-draw") {
+    const abandoned = state.event.status === "completed" && knockoutProgress(...bracketDraws(state.brackets).map((d) => d.view)).decided === 0;
+    if (!abandoned) {
+      const ruledOut = new Set(state.players.filter((p) => p.status === "disqualified").map((p) => p.id));
+      return fromBracket.filter((p) => !ruledOut.has(p.playerId));
+    }
+  }
   if (fromBracket.length > 0) return fromBracket;
 
   if (state.isStroke) {

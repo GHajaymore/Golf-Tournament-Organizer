@@ -17,7 +17,7 @@ import { drawnDraws } from "../domain/my-tie";
 import { seededDraws } from "../domain/draw-seeding";
 import { parsePlayBy, roundPlayBy, toPlay, latestResults, resultLine, type PlayBy } from "../domain/knockout-play-by";
 import { marginWords } from "../domain/my-tie";
-import { stillInTheDraw } from "../domain/bracket";
+import { stillInTheDraw, TITLE_VACANT_WORDS } from "../domain/bracket";
 import { formattingForEvent } from "./organization";
 import { bracketResults } from "./bracket-results";
 import type { BracketView } from "../domain/bracket";
@@ -524,7 +524,9 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
             ties: g.ties.map((m) => ({ key: m.key, pair: `${m.a.name} v ${m.b.name}` })),
           })),
           waiting: ready.waiting,
-          champions: draws.filter((d) => d.view.champion?.playerId).map((d) => ({ draw: d.label, name: d.view.champion!.name })),
+          champions: draws
+            .filter((d) => d.view.champion?.playerId || d.view.titleVacant)
+            .map((d) => ({ draw: d.label, name: d.view.champion?.name ?? TITLE_VACANT_WORDS })),
         }
       : null;
 
