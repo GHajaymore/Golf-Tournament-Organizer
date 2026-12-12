@@ -25,8 +25,8 @@ class FakeNode {
   selected = 0;
   constructor(public ownerDocument: FakeDocument) {}
   get tagName() { return this.nodeName; }
-  get firstChild() { return this.childNodes[0] ?? null; }
-  get lastChild() { return this.childNodes.at(-1) ?? null; }
+  get firstChild(): FakeNode | null { return this.childNodes[0] ?? null; }
+  get lastChild(): FakeNode | null { return this.childNodes.at(-1) ?? null; }
   get children() { return this.childNodes.filter((c) => c.nodeType === 1); }
   get textContent(): string { return this.nodeType === 3 ? this.nodeValue : this.childNodes.map((c) => c.textContent).join(""); }
   set textContent(v: string) { this.childNodes = v === "" ? [] : [this.ownerDocument.createTextNode(v)]; }

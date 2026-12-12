@@ -250,6 +250,14 @@ describe("the pad's colours, both grounds", () => {
       note("pressed fill", contrastRatio(toHex(fill), toHex(key)));
       // One rule for the key and its word, so one sum.
       note("pressed label", ratio(PRESSED, "color", fill));
+      // A group's names above the pad (C2b): whose score it takes has to be read in the sun too.
+      const tile = over(resolve(colourOf(".sc-tile", "background"), vars), hex("#000000"));
+      note("tile edge", ratio(".sc-tile", "border", tile));
+      note("lit edge", ratio('.sc-tile[aria-current="true"]', "border-color", tile));
+      note("name", ratio(".sc-tile", "color", tile));
+      note("progress", ratio(".sc-tile small", "color", tile));
+      note("shots", ratio(".sc-tile i", "color", tile));
+      note("lit name and shots", ratio(".sc-who", "color", tile));
     }
     return { low, clubs: clubs.length };
   }
@@ -257,8 +265,8 @@ describe("the pad's colours, both grounds", () => {
   it.each([LIGHT_GROUND, DARK_GROUND])("on the $key ground", (ground) => {
     const { low, clubs } = worst(ground);
     expect(clubs, "CONTROL: the sweep tried a real number of clubs").toBeGreaterThan(80);
-    for (const part of ["edge", "pressed fill"]) expect(low[part], part).toBeGreaterThanOrEqual(3);
-    for (const part of ["figure", "word", "typed figure", "pressed label"]) expect(low[part], part).toBeGreaterThanOrEqual(SUNLIGHT_RATIO);
+    for (const part of ["edge", "pressed fill", "tile edge", "lit edge"]) expect(low[part], part).toBeGreaterThanOrEqual(3);
+    for (const part of ["figure", "word", "typed figure", "pressed label", "name", "progress", "shots", "lit name and shots"]) expect(low[part], part).toBeGreaterThanOrEqual(SUNLIGHT_RATIO);
   });
 
   it("CONTROL: the hairline the pad used to be drawn with is refused by the same sum", () => {
@@ -271,9 +279,9 @@ describe("the pad's colours, both grounds", () => {
     expect(declarationsOf(css, ".sc-pad input")).toMatchObject({ position: "absolute", inset: "0", width: "100%", height: "100%" });
   });
 
-  it("tokens only: no hex and no opacity in any rule of the pad", () => {
-    const rules = [...css.matchAll(/([^{}]*\.sc-pad[^{}]*)\{([^{}]*)\}/g)];
-    expect(rules.length).toBeGreaterThanOrEqual(7);
+  it("tokens only: no hex and no opacity in any rule of the pad or the names above it", () => {
+    const rules = [...css.matchAll(/([^{}]*\.sc-(?:pad|tile|who)[^{}]*)\{([^{}]*)\}/g)];
+    expect(rules.length).toBeGreaterThanOrEqual(17);
     for (const [, selector, body] of rules) expect(body, selector).not.toMatch(/#[0-9a-f]{3}|opacity|\brgb|\bhsl/i);
   });
 });

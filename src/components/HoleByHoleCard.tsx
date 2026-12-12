@@ -318,6 +318,7 @@ export function HoleByHoleCard({
   };
   // The lit card was signed, or is not on the card any more: the pad is somebody else's now, and a tap on its way
   // was not meant for them. Before the browser can deliver one.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- asked on every draw; it ends at once when the two agree, which its own write makes them
   useLayoutEffect(() => {
     if (place.lit === litId) return;
     cancelAdvance();
