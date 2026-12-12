@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { pairTotals, type PairRoundRow } from "../pair-totals";
-import { compareTeamRows, teamPlaceValue } from "../week-basis";
-import { placesByValue } from "../flight-places";
+import { pairTotals as totalsOf, type PairRoundRow } from "../pair-totals";
+import { compareTeamRows, type WeekBasis } from "../week-basis";
 
 /**
  * A 36-HOLE PAIRS EVENT IS WON ON THE TOTAL, AND A LIVE TEAM BOARD READS
@@ -22,8 +21,14 @@ const row = (over: Partial<PairRoundRow> & { memberIds: string[]; name: string }
   points: 0,
   played: 18,
   toPar: 0,
+  holes: [],
   ...over,
 });
+
+const TERMS = { modified: false, everyRoundCounts: false };
+/** Rounds of eighteen, the cards not in unless said. */
+const pairTotals = (rounds: PairRoundRow[][], basis: WeekBasis, returned = false, terms = TERMS) =>
+  totalsOf(rounds.map((rows) => ({ rows, holes: 18, returned })), basis, terms);
 
 describe("a team board while the round is on", () => {
   // Par 36 out, 72 round. Ash & Bo are through 9 in 33 net (three under);
@@ -43,7 +48,7 @@ describe("a team board while the round is on", () => {
 
   it("places on the figure it ranks on: four under through 9 shares the place with four under round", () => {
     const outIn32 = { gross: 37, net: 32, points: 0, toPar: -4 };
-    expect(placesByValue([round, outIn32], (r) => teamPlaceValue("net", r), () => true)).toEqual([1, 1]);
+    expect(compareTeamRows("net", round, outIn32)).toBe(0);
   });
 });
 
@@ -84,5 +89,71 @@ describe("a two-round pairs event", () => {
 
   it("CONTROL: one round is not a total", () => {
     expect(pairTotals([r1], "net")).toEqual([]);
+  });
+});
+
+/**
+ * A LEVEL TOTAL IS COUNTED BACK ON THE LAST ROUND (11 Dec 2026), as a player's is: Committee Procedures 5A(6), "the best
+ * score for the last round", then, level there, its last 9, 6, 3 and the last hole. Par 4 everywhere, gross.
+ */
+describe("pairs level on the total over two rounds", () => {
+  type H = number | null;
+  const card = (changed: Record<number, H> = {}): H[] => Array.from({ length: 18 }, (_, i) => (i + 1 in changed ? changed[i + 1] : 4));
+  const total = (h: H[]) => h.reduce<number>((a, b) => a + (b ?? 0), 0);
+  const points = (s: H) => (s == null ? 0 : Math.max(0, 6 - s));
+  /** A side's round worked from its card: gross, to par over the holes it holds, Stableford at 2 a par. */
+  const played = (name: string, ids: string[], h: H[]): PairRoundRow => {
+    const n = h.filter((s) => s != null).length;
+    return row({
+      name, memberIds: ids, gross: total(h), net: total(h), played: n, toPar: total(h) - 4 * n, points: h.reduce<number>((a, s) => a + points(s), 0),
+      holes: h.map((s) => ({ gross: s, net: s, points: points(s) })),
+    });
+  };
+  const places = (rows: ReturnType<typeof pairTotals>) => rows.map((r) => [r.name, r.place]);
+  const LEVEL = card();
+
+  it("the better last round wins, though the other pair has the better last nine of it", () => {
+    // Ants 74 + 70, the 70 with a five at the 10th: last nine 37. Bees 70 + 74, last nine 35. Both 144.
+    const ants = [card({ 1: 5, 2: 5 }), card({ 1: 3, 2: 3, 3: 3, 10: 5 })];
+    const bees = [card({ 1: 3, 2: 3 }), card({ 1: 5, 2: 5, 3: 5, 10: 3 })];
+    expect([...ants, ...bees].map(total)).toEqual([74, 70, 70, 74]);
+    const r = (i: number) => [played("Bees", ["b"], bees[i]), played("Ants", ["a"], ants[i])];
+    expect(places(pairTotals([r(0), r(1)], "gross", true))).toEqual([["Ants", 1], ["Bees", 2]]);
+  });
+
+  it("level on the last round too: its last nine; level there as well: the place is shared", () => {
+    // Round 2 is 72 each: Cubs 37 out and 35 home, Dogs and Elks 36 and 36.
+    const r1 = [played("Dogs", ["d"], LEVEL), played("Elks", ["e"], LEVEL), played("Cubs", ["c"], LEVEL)];
+    const r2 = [played("Dogs", ["d"], LEVEL), played("Elks", ["e"], LEVEL), played("Cubs", ["c"], card({ 1: 5, 10: 3 }))];
+    expect(places(pairTotals([r1, r2], "gross", true))).toEqual([["Cubs", 1], ["Dogs", 2], ["Elks", 2]]);
+  });
+
+  it("a pair with no card, or a short one, for a round whose cards are in holds no place (Rules 3.3a, 3.3c)", () => {
+    // Ants 66 in round 1 (-6) and nothing after; Bees 70 and 71 (-3); Cubs 66 then twelve 4s (-6 through 30).
+    const r1 = [played("Ants", ["a"], card({ 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3 })), played("Bees", ["b"], card({ 1: 3, 2: 3 })), played("Cubs", ["c"], card({ 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3 }))];
+    const blank: H[] = card(Object.fromEntries(Array.from({ length: 18 }, (_, i) => [i + 1, null])));
+    const short: H[] = card(Object.fromEntries([13, 14, 15, 16, 17, 18].map((h) => [h, null])));
+    const r2 = [played("Ants", ["a"], blank), played("Bees", ["b"], card({ 1: 3 })), played("Cubs", ["c"], short)];
+    expect(places(pairTotals([r1, r2], "gross", true))).toEqual([["Bees", 1], ["Ants", null], ["Cubs", null]]);
+    // CONTROL: the round still on, they are ahead of Bees and share the lead for now.
+    expect(places(pairTotals([r1, r2], "gross", false))).toEqual([["Ants", 1], ["Cubs", 1], ["Bees", 3]]);
+  });
+
+  it("CONTROL: a last round nobody has played decides nothing, even in a completed event: the total is shared", () => {
+    const blank: H[] = card(Object.fromEntries(Array.from({ length: 18 }, (_, i) => [i + 1, null])));
+    const r1 = [played("Ants", ["a"], LEVEL), played("Bees", ["b"], card({ 1: 5, 10: 3 }))];
+    const r2 = [played("Ants", ["a"], blank), played("Bees", ["b"], blank)];
+    expect(places(pairTotals([r1, r2], "gross", true))).toEqual([["Ants", 1], ["Bees", 1]]);
+  });
+
+  it("Stableford: most points in the last round; a missed round costs its points in a season and the total in one competition", () => {
+    // Level on 72: Ants 35 + 37, Bees 37 + 35. Cubs 72 in round 1 and no card in round 2: 72 as well.
+    const blank: H[] = card(Object.fromEntries(Array.from({ length: 18 }, (_, i) => [i + 1, null])));
+    const twos = card(Object.fromEntries(Array.from({ length: 18 }, (_, i) => [i + 1, 2])));
+    const r1 = [played("Ants", ["a"], card({ 1: 5 })), played("Bees", ["b"], card({ 1: 3 })), played("Cubs", ["c"], twos)];
+    const r2 = [played("Ants", ["a"], card({ 1: 3 })), played("Bees", ["b"], card({ 1: 5 })), played("Cubs", ["c"], blank)];
+    expect(pairTotals([r1, r2], "stableford").map((r) => r.points)).toEqual([72, 72, 72]);
+    expect(places(pairTotals([r1, r2], "stableford", true))).toEqual([["Ants", 1], ["Bees", 2], ["Cubs", 3]]);
+    expect(places(pairTotals([r1, r2], "stableford", true, { modified: false, everyRoundCounts: true }))).toEqual([["Ants", 1], ["Bees", 2], ["Cubs", null]]);
   });
 });

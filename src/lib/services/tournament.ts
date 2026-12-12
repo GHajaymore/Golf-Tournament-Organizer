@@ -58,8 +58,13 @@ import {
   fromTheOtherSide,
   compareOnBasis,
   levelOnBasis,
+  countbackRoundsOver,
+  countbackOnBoard,
+  noCardToCountBack,
+  type CountbackRounds,
   type RankingBasis,
 } from "../domain/stroke-countback";
+import { placesOnCountback } from "../domain/round-competition";
 import { reviewQueue, type ReviewQueue } from "../domain/review-queue";
 import { bracketDraws, openTieReport } from "../domain/my-tie";
 import { parseFlightPlan, planAgainstField, type FlightPlan } from "../domain/bracket-flights";
@@ -2210,16 +2215,26 @@ export async function loadEventStateUncached(eventId: string, throughStageId?: s
   const cbCard = (playerId: string, basis: RankingBasis) => {
     const perStage = strokeAgg.get(playerId)?.holesByStage;
     const card = lastStrokeRound ? perStage?.get(lastStrokeRound.id) : undefined;
+    if (!card) return noCardToCountBack(playerId, lastRoundHoles);
     return countbackCardOn(playerId, card, basis, netCountback);
   };
   // Points run the other way: most wins. See countbackCompare's `higherWins`.
   // The decision with its working (`countbackDecision`, the domain's
   // `countbackBetween`), so the place a board prints and the sentence saying
   // what decided it are one call.
+  // The last round's score is compared first only where the board sums more than one stroke round
+  // (`CountbackRounds`): one round's score is the total the two are already level on.
+  const cbRounds: CountbackRounds = countbackRoundsOver(strokeRounds.length);
+  // And a hole with no points on it is a pick-up worth 0 only once the cards are in: the last round closed or the
+  // event completed. While the round is open the same blank may be a hole not yet played (`CountbackOn`, 9 Dec).
+  // Only a round somebody PLAYED has cards to be in: a last round rained off is nobody's zero.
+  const lastRoundPlayed =
+    lastStrokeRound !== null && [...strokeAgg.values()].some((a) => (a.holesPlayedByStage.get(lastStrokeRound.id) ?? 0) > 0);
+  const cardsReturned = lastRoundPlayed && (lastStrokeRound?.closedAt != null || event.status === "completed");
+  const cbOn = (basis: RankingBasis) =>
+    countbackOnBoard({ basis, modified: strokeUnit === "modified Stableford points", cardsReturned });
   const cbDecide = (a: ReturnType<typeof cbCard>, b: ReturnType<typeof cbCard>, basis: RankingBasis) =>
-    countbackDecision(a, b, lastRoundHoles, basis === "stableford");
-  const cbCompare = (a: ReturnType<typeof cbCard>, b: ReturnType<typeof cbCard>, basis: RankingBasis) =>
-    cbDecide(a, b, basis).order;
+    countbackDecision(a, b, lastRoundHoles, cbRounds, cbOn(basis));
 
   /**
    * THE HOLES A PLAYER IS MEASURED OVER — which is NOT the holes they played.
@@ -2539,7 +2554,7 @@ export async function loadEventStateUncached(eventId: string, throughStageId?: s
    * countback on the gross cards — the board's ladder, not a second one.
    */
   const orderOn = (basis: RankingBasis): StrokeStanding[] => {
-  const ordered: StrokeStanding[] = confirmed
+  const byFigure: StrokeStanding[] = confirmed
     .map(standingOf)
     .sort((x, y) => {
       // Unranked rows go to the bottom, together — a player who returned no
@@ -2569,76 +2584,47 @@ export async function loadEventStateUncached(eventId: string, throughStageId?: s
         if (xMissed) return compareOnBasis(x, y, basis);
         return 0;
       }
-      /**
-       * Level on the score — go to the countback, WHATEVER the basis.
-       *
-       * Stableford used to `return y.points - x.points` and stop there. A
-       * comparator that returns 0 leaves a stable sort in array order, which is
-       * seed order — so two players on 36 points were ordered by who signed up
-       * first. The rank pass below then asked `countbackCompare`, got a
-       * non-zero answer off their differing last nines, and concluded they were
-       * NOT level: ranks 1 and 2, printed as a clean result.
-       *
-       * So the sort and the rank pass disagreed about what "separated" means.
-       * The number on the sheet came from the countback; the order it was
-       * applied to came from the entry list, and the countback's own answer
-       * about who was ahead was never read.
-       *
-       * The ladder is the standard one — last 9, 6, 3, then the last hole —
-       * read off the LAST round's card, which is what "the last nine" means to
-       * a committee.
-       */
-      const byScore = compareOnBasis(x, y, basis);
-      if (byScore !== 0) return byScore;
-      return cbCompare(cbCard(x.player.id, basis), cbCard(y.player.id, basis), basis);
+      // The figure only. Level on it is the countback's to part, below, WHATEVER the basis: Stableford once stopped
+      // here, and players on 36 points each were listed in the order they signed up under ranks that said otherwise.
+      return compareOnBasis(x, y, basis);
     })
     .map((s) => ({ ...s, rank: 0 }));
 
   /**
-   * A tie the countback cannot break stays a tie.
+   * A tie the countback cannot break stays a tie: everybody still level shares the position and the next player is
+   * numbered past all of them, T1, T1, then 3rd. That is what a results sheet prints, and what tells a committee it
+   * has a play-off to run.
    *
-   * Everybody still level shares the position and the next player is numbered
-   * past all of them — T1, T1, then 3rd. That is what a results sheet prints,
-   * and what tells a committee it has a play-off to run. Numbering them 1 and
-   * 2 was the original defect: an order invented out of nothing and presented
-   * as a result.
+   * The order of the level rows AND their places are one answer, `placesOnCountback` (11 Dec 2026). They were a sort
+   * on the countback and then a comparison of neighbours, and a card the countback cannot read (a player still out)
+   * is level with everybody, so the two disagreed and the entry order decided who led.
    *
-   * A second pass rather than inside the map, because a shared rank has to
-   * look back at the rank already given — which is a fact about the finished
-   * list, not about the row being built.
+   * The ladder is read off the LAST round's card, which is what "the last nine" means to a committee.
    */
-  for (let i = 0; i < ordered.length; i += 1) {
-    const s = ordered[i];
-    // No position for a player who is on the sheet without one — nobody who
-    // returned nothing, and nobody whose card stopped short. Zero rather than a
-    // number, so a reader that forgets to check cannot quietly present a place
-    // that was never awarded.
-    if (!s.ranked) {
-      s.rank = 0;
-      continue;
-    }
-    const prev = i > 0 ? ordered[i - 1] : null;
-    // Level on the basis this competition is decided by, through the same
-    // reader the sort uses. It was `prev.gross === s.gross && prev.net ===
-    // s.net` — BOTH, so on a gross competition two players level on gross and
-    // apart on net were declared not tied and the countback never ran. See
-    // `scoreOnBasis`.
-    const sameScore = prev !== null && prev.ranked && levelOnBasis(prev, s, basis);
-    // The same comparison the sort used, through the same helper — these two
-    // reading the countback differently is exactly what produced a rank the
-    // order did not support. Kept, with its working, on both rows: what the
-    // board says decided a tie is this decision and no other.
-    const decision = sameScore ? cbDecide(cbCard(prev!.player.id, basis), cbCard(s.player.id, basis), basis) : null;
-    const level = sameScore && decision!.order === 0;
-    s.rank = level ? ordered[i - 1].rank : i + 1;
-    if (decision) {
-      // The round the countback read, named where the board holds more than one.
-      const round = strokeRounds.length > 1 && lastStrokeRound ? nameOfRound(lastStrokeRound.id) : "";
-      prev!.tiedWith = [...(prev!.tiedWith ?? []), { name: s.player.name, decision, round }];
-      s.tiedWith = [...(s.tiedWith ?? []), { name: prev!.player.name, decision: fromTheOtherSide(decision), round }];
-    }
+  const cards = new Map(byFigure.map((s) => [s.player.id, cbCard(s.player.id, basis)]));
+  const decide = (x: StrokeStanding, y: StrokeStanding) => cbDecide(cards.get(x.player.id)!, cards.get(y.player.id)!, basis);
+  const placed = placesOnCountback(
+    byFigure.filter((s) => s.ranked),
+    // Level on the basis this competition is decided by, through the reader the sort uses. It was gross AND net, so
+    // two players level on gross in a gross competition and apart on net were declared not tied. See `scoreOnBasis`.
+    (x, y) => levelOnBasis(x, y, basis),
+    (x, y) => decide(x, y).order,
+  );
+  for (const { row: s, place, above } of placed) {
+    s.rank = place;
+    if (!above) continue;
+    // The decision that gave the place, with its working, on both rows: what the board says decided a tie is this
+    // decision and no other.
+    const decision = decide(above, s);
+    // The round the countback read, named where the board holds more than one.
+    const round = strokeRounds.length > 1 && lastStrokeRound ? nameOfRound(lastStrokeRound.id) : "";
+    const wholeRound = decision.decidedBy?.holes === lastRoundHoles;
+    above.tiedWith = [...(above.tiedWith ?? []), { name: s.player.name, decision, round, wholeRound }];
+    s.tiedWith = [...(s.tiedWith ?? []), { name: above.player.name, decision: fromTheOtherSide(decision), round, wholeRound }];
   }
-  return ordered;
+  // No position for a player who is on the sheet without one: nobody who returned nothing, and nobody whose card
+  // stopped short. Zero rather than a number, so a reader that forgets to check cannot present a place never awarded.
+  return [...placed.map((p) => p.row), ...byFigure.filter((s) => !s.ranked)];
   };
   const strokeStandings = orderOn(rankingBasis);
   const strokeOrders = new Map<RankingBasis, StrokeStanding[]>([[rankingBasis, strokeStandings]]);
@@ -2654,7 +2640,7 @@ export async function loadEventStateUncached(eventId: string, throughStageId?: s
     const a = strokeStandings.find((s) => s.player.id === aheadId);
     const b = strokeStandings.find((s) => s.player.id === behindId);
     if (!a || !b || !a.ranked || !b.ranked || !levelOnBasis(a, b, rankingBasis)) return null;
-    const step = countbackStep(cbCard(aheadId, rankingBasis), cbCard(behindId, rankingBasis), lastRoundHoles, rankingBasis === "stableford");
+    const step = countbackStep(cbCard(aheadId, rankingBasis), cbCard(behindId, rankingBasis), lastRoundHoles, cbRounds, cbOn(rankingBasis));
     return step && step.compare < 0 ? countbackStepWords(step.holes, lastRoundHoles) : null;
   };
 

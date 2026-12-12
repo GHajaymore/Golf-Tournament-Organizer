@@ -364,6 +364,8 @@ export interface TieWith {
   decision: CountbackDecision;
   /** The round whose card the countback read, where the board holds more than one; "" otherwise. */
   round?: string;
+  /** Decided on that round's own score, the first step over several rounds, rather than on holes at the end of it. */
+  wholeRound?: boolean;
 }
 
 /**
@@ -386,6 +388,11 @@ export function tieWorking(
     const of = t.round ? ` of ${t.round}` : "";
     if (d.decidedBy) {
       const ahead = d.order < 0;
+      if (t.wholeRound) {
+        return `Level with ${t.name} on ${score}; ${ahead ? "ahead" : "behind"} on the last round${t.round ? `, ${t.round}` : ""}: ${unit(
+          d.decidedBy.a,
+        )} to ${unit(d.decidedBy.b)}.`;
+      }
       return `Level with ${t.name} on ${score}; ${ahead ? "ahead" : "behind"} on the countback over ${stepWords(d.decidedBy.holes)}${of}: ${unit(
         d.decidedBy.a,
       )} to ${unit(d.decidedBy.b)}.`;

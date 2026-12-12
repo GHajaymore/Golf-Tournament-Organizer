@@ -110,7 +110,7 @@
 {"k":"guide:rounds:steps:the bin on a round's card deletes it","t":"the bin on a round's card deletes it for good, with its handicaps and money records; there is no undo. a round","w":102},
 {"k":"guide:rounds:steps:changing a round once it is under way.","t":"changing a round once it is under way. until a round has scores, its format, holes, handicap allowance, scorin","w":363},
 {"k":"guide:rounds:steps:under customize this round is what clubs, leagues","t":"under customize this round is what clubs, leagues and {golfgroups} vary — above all for a field of mixed abili","w":77},
-{"k":"guide:rounds:steps:ties is first under customize this round, and","t":"ties is first under customize this round, and its closed bar says so. each tie question the round raises is on","w":291},
+{"k":"guide:rounds:steps:ties is first under customize this round, and","t":"ties is first under customize this round, and its closed bar says so. each tie question the round raises is on","w":304},
 {"k":"guide:rounds:steps:a round with matches also asks how players","t":"a round with matches also asks how players keep their matches, under customize this round: tap who won each ho","w":125},
 {"k":"guide:rounds:steps:on the day appears once the tournament is","t":"on the day appears once the tournament is live or the round has a card: is this round over? and the scoring wi","w":30},
 {"k":"guide:rounds:steps:each format comes with the usual handicap allowance","t":"each format comes with the usual handicap allowance (stroke play 95%, foursomes 50%, a four-ball 85% at stroke","w":637},
@@ -356,8 +356,8 @@
 {"k":"guide:money:where:set up → prizes & payouts (the same","t":"set up → prizes & payouts (the same screen you set money up on in part 5, before launch)","w":19},
 {"k":"guide:money:tip:how money works and the prize list are","t":"how money works and the prize list are set up before you launch, in part 5. this part is what you do with them","w":36},
 {"k":"guide:money:h:prizes","t":"prizes","w":1},
-{"k":"guide:money:steps:once results are in, pick each prize's winner","t":"once results are in, pick each prize's winner — the list shows finishing places to help. a prize for best gros","w":48},
-{"k":"guide:money:steps:how a tie on the leaderboard is decided.","t":"how a tie on the leaderboard is decided. players level on a stroke round are separated on the last nine holes,","w":158},
+{"k":"guide:money:steps:once results are in, pick each prize's winner","t":"once results are in, pick each prize's winner — the list shows finishing places to help. a prize for best gros","w":59},
+{"k":"guide:money:steps:how a tie on the leaderboard is decided.","t":"how a tie on the leaderboard is decided. players level on a stroke round are separated on the last nine holes,","w":238},
 {"k":"guide:money:steps:if nobody may take home two placing prizes,","t":"if nobody may take home two placing prizes, tick one prize per player above the list. the lines are then shown","w":137},
 {"k":"guide:money:h:skins","t":"skins","w":1},
 {"k":"guide:money:steps:set the buy-in and holes (full round, front","t":"set the buy-in and holes (full round, front or back nine), then save.","w":13},
@@ -1208,5 +1208,6 @@
 {"k":"help:sent:did the committee correct a hole?","t":"did the committee correct a hole? your card shows the new score and names the hole.","w":16},
 {"k":"help:sent:both changed one hole? the club's","t":"both changed one hole? the club's stands until you tap use theirs or keep mine.","w":15},
 {"k":"help:sent:keeping a partner's card? theirs stands.","t":"keeping a partner's card? theirs stands. press your score again if it is right.","w":14},
-{"k":"help:sent:corrected as you press certify my","t":"corrected as you press certify my card? check the hole, then press it again.","w":14}
+{"k":"help:sent:corrected as you press certify my","t":"corrected as you press certify my card? check the hole, then press it again.","w":14},
+{"k":"help:rules:ties: the better last round, when","t":"ties: the better last round, when there are several. then its last 9, 6, 3, 1.","w":16}
 ]

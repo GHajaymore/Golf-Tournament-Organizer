@@ -8,6 +8,7 @@ import { modifiedStablefordForHole, holeStrokesReceived } from "../domain/stroke
 import type { HoleResult } from "../domain/types";
 import { holesPlayed } from "../domain/handicap";
 import { countbackCompare } from "../domain/stroke-countback";
+import { placesOnCountback } from "../domain/round-competition";
 import { strokeHandicapResolver } from "./tournament";
 import { roundHandicapRows } from "./round-handicap";
 import { roundCourseHandicaps, flightTeeByPlayer, FIELD_PLAYER, TEE_CARD } from "./handicaps";
@@ -281,17 +282,17 @@ export async function modifiedStablefordBoard(
   // leaderboard breaks a Stableford tie — never to the lower gross.
   type Row = (typeof rows)[number];
   const countback = (a: Row, b: Row) =>
-    countbackCompare({ playerId: a.playerId, total: 0, holes: a.holePoints }, { playerId: b.playerId, total: 0, holes: b.holePoints }, pars.length, true);
+    countbackCompare({ playerId: a.playerId, total: 0, holes: a.holePoints }, { playerId: b.playerId, total: 0, holes: b.holePoints }, pars.length, "points, cards open"); // Modified: the board's own reading (`countbackOnBoard`)
   const sorted = rows.sort((a, b) => {
     if (a.played === 0 !== (b.played === 0)) return a.played === 0 ? 1 : -1;
-    return b.points - a.points || countback(a, b) || a.name.localeCompare(b.name);
+    return b.points - a.points || a.name.localeCompare(b.name);
   });
-  const places: (number | null)[] = [];
-  sorted.forEach((r, i) => {
-    if (r.played === 0) return places.push(null);
-    const prev = i > 0 ? sorted[i - 1] : null;
-    const level = prev !== null && prev.played > 0 && prev.points === r.points && countback(prev, r) === 0;
-    places.push(level ? places[i - 1] : i + 1);
-  });
-  return sorted.map(({ holePoints: _holePoints, ...r }, i) => ({ ...r, place: places[i] }));
+  return [
+    ...placesOnCountback(
+      sorted.filter((r) => r.played > 0),
+      (a, b) => a.points === b.points,
+      countback,
+    ),
+    ...sorted.filter((r) => r.played === 0).map((row) => ({ row, place: null })),
+  ].map(({ row: { holePoints: _holePoints, ...r }, place }) => ({ ...r, place }));
 }

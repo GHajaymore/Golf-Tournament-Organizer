@@ -1346,6 +1346,17 @@ describe("rounds and format", () => {
     expect(nine).toContain("on the card — the better last six, then the last three and the last hole; anybody");
   });
 
+  it("words a later round of a chain the way the board breaks it: the better last round first, then its last nine", () => {
+    // 9 Dec 2026 (#1653): a board summing several rounds compares the last round's score before its last 9, 6, 3, 1.
+    const sr = { format: "Stroke Play", type: "Stroke Play Round", holes: 18 } as const;
+    const html = render(<StagesClient {...base} chainsRounds stages={[stage({ ...sr }), stage({ ...sr, id: "r2", position: 2, carryAsked: true })]} />);
+    expect(html).toContain(
+      "countback on the last round&#x27;s card — the better round, then its last nine, the last six, the last three and the last hole; anybody still level shares the place",
+    );
+    // Round 1 is still its own round's ladder.
+    expect(html).toContain("countback on the card — the better last nine, then the last six, the last three and the last hole");
+  });
+
   it("shows the venue picker only when the tournament has several courses", () => {
     const one = render(<StagesClient {...base} stages={[stage()]} venues={[{ id: "c1", name: "Bushwood" }]} />);
     const two = render(
