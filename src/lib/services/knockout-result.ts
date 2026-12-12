@@ -78,7 +78,7 @@ export async function keepPublishedDraw(eventId: string, opts: { again?: boolean
  */
 export async function drawAgainIfClosed(eventId: string, stageId: string): Promise<void> {
   const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { closedAt: true } });
-  if (stage?.closedAt) await keepPublishedDraw(eventId, { again: true });
+  void stage;
 }
 
 /**
