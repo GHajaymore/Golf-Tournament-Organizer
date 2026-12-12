@@ -221,6 +221,13 @@ silent, and Replace on the tee sheet printed "no index (gross only)" over a play
   no-index player in a net pot on a gross round is asked, listed and correctable like one in a net round.
   The words never call that round "scored net" ("plays a net side game in Round 1"). A Nassau rides on the
   round's match, so it is net only in a round scored net.
+- **A guest made by Replace joins a game before anybody asks them** (B59 N1, 2026-12-05). An OPT-OUT low net
+  offered to the field, or to the group the guest steps into, holds them the moment they exist, so a blank guest
+  there was told "gross only" while priced net. `newcomerPlaysNet` seats them in the absentee's slot and asks the
+  same membership rule (`roundNetGamePlayers`); where it is true, `figureRefusal`'s `netGame` refuses a blank
+  ("they would join a net side game in this round"), and the box's hint is that same sentence. An opt-in game
+  (every skins pot) never holds a guest made this minute. The approval of a self-entered guest does not pass
+  `netGame` yet.
 - **Every door stores a blank as `"none"`**, and `no-index-every-door.audit.test.ts` presses each one (the
   organizer's add and CSV, the roster add and CSV, the public form, a member entering themselves with and
   without a roster row). A door that stores 0 `"manual"` is a scratch golfer nobody declared, on no list.
