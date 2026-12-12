@@ -17,10 +17,8 @@ import { isSkinsScope, skinsGameLabel } from "../domain/skins-pot";
 import { DERIVED_LABEL, isDerivedKind } from "../domain/derived-games";
 import { roundLabel } from "../domain/round-label";
 import { holesPlayed } from "../domain/handicap";
-import { pickedUpHoles } from "../domain/card-points";
+import { pickedUpHoles, pointsTableOf } from "../domain/card-points";
 import { storedPickUpMarks } from "../domain/pick-up-mark";
-import { isStablefordRound } from "../domain/week-basis";
-import { boardKind } from "../formats";
 import { sharedBallRound } from "../domain/shared-ball";
 import { cleanIsoDate, shortDate } from "../domain/round-dates";
 import { parseDeadlineIso } from "../deadline";
@@ -118,10 +116,10 @@ export async function highlightRoundsFor(state: EventState): Promise<HighlightRo
      * was said about is read from its figure, off the player's own strokes on it
      * (`pickedUpHoles`). A double bogey somebody holed is in the highlights.
      */
-    const stableford = isStablefordRound(stage.scoringBasis, stage.format) && boardKind(stage.format) !== "modified-stableford";
+    const table = pointsTableOf(stage.scoringBasis, stage.format);
     const pickedUp = (playerId: string, strokes: (number | null)[], marks: string | null) =>
-      stableford
-        ? pickedUpHoles(strokes, card.pars, card.holeDifficulty, state.strokeHandicapFor(playerId, stage.id), holes, storedPickUpMarks(marks, holes))
+      table
+        ? pickedUpHoles(strokes, card.pars, card.holeDifficulty, state.strokeHandicapFor(playerId, stage.id), holes, storedPickUpMarks(marks, holes), table)
         : undefined;
     return {
       stageId: stage.id,

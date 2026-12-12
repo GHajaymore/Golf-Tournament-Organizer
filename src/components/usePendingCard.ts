@@ -292,7 +292,9 @@ export function usePendingCard<T>({
     }
     // `holding` is a dependency, not a value read at push time: the hole that
     // completes the card flips it false in the same render that schedules the
-    // send, so the debounced attempt has to be the new one.
+    // send, so the debounced attempt has to be the new one (`latestAttempt`: the
+    // timer held the old one, which was still holding, and a finished card sat
+    // on the phone until the next retry).
   }, [enabled, holding, key, send]);
   latestAttempt.current = attempt;
 
@@ -320,9 +322,9 @@ export function usePendingCard<T>({
       setHeld(false);
 
       if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(attempt, debounceMs);
+      timer.current = setTimeout(() => void latestAttempt.current(), debounceMs);
     },
-    [attempt, debounceMs, key, queued],
+    [debounceMs, key, queued],
   );
 
   /** Retry on a schedule, and immediately when the signal comes back. */

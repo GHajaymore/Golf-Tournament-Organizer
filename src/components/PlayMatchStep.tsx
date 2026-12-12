@@ -6,6 +6,8 @@ import { MatchStrokeKeeper } from "./MatchStrokeKeeper";
 import { Shell, type PlayProps } from "./PlayShell";
 import { forgetUnsent, usePlayKeeper } from "./usePlayKeeper";
 import { cardOpen } from "@/lib/play-files";
+import type { CardCell } from "@/lib/domain/card-write";
+import type { HoleResult } from "@/lib/domain/types";
 import { leavePlay, savePlayMatchHoles, savePlayMatchResult, savePlayMatchCard } from "@/app/actions/play";
 
 /**
@@ -101,8 +103,8 @@ export function PlayMatchStep(props: PlayProps) {
       />
     ) : null;
   const matchCheck = props.endCheck ? <EndCheckPanel check={props.endCheck} /> : null;
-  const keptHoles = async (matchId: string, holes: Array<"A" | "B" | "H" | null>) => {
-    const res = await savePlayMatchHoles(matchId, holes, keeperOpts());
+  const keptHoles = async (matchId: string, holes: HoleResult[], readHoles: HoleResult[]) => {
+    const res = await savePlayMatchHoles(matchId, holes, { ...keeperOpts(), readHoles });
     heardKeeper(res);
     return res;
   };
@@ -116,12 +118,12 @@ export function PlayMatchStep(props: PlayProps) {
    * server last said it held it, taken into its own screen after each accepted save — and hands it here as `read`,
    * so a stale phone writes only the holes it changed and never over a newer hole (`writeWhatChanged`).
    */
-  const keepMatchCard = async (matchId: string, strokes: (number | null)[], read: (number | null)[], extra?: { playerId?: string }) => {
+  const keepMatchCard = async (matchId: string, strokes: CardCell[], read: CardCell[], extra?: { playerId?: string }) => {
     const res = await savePlayMatchCard(matchId, strokes, { ...keeperOpts(), ...extra, read });
     heardKeeper(res);
     return res;
   };
-  const keptCard = (matchId: string, strokes: (number | null)[], read: (number | null)[]) => keepMatchCard(matchId, strokes, read);
+  const keptCard = (matchId: string, strokes: CardCell[], read: CardCell[]) => keepMatchCard(matchId, strokes, read);
 
   if (following && props.match) {
     return (

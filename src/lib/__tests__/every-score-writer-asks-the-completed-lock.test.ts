@@ -23,7 +23,7 @@ import { readSource } from "./source";
  * `RoundHandicap.frozenAllowance` for `reworkSideAllowance`.
  */
 const WRITES =
-  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|bracketWinner|bracketReport|leaguePlayoffHole|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(prisma|tx|db)\.player\.(update|updateMany)\(\s*\{[^;]*\bstatus\b|\b(writeScorecard|certifyCard|clearTieResult|recordBracketWinner|reworkSide)\(/;
+  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|bracketWinner|bracketReport|leaguePlayoffHole|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(prisma|tx|db)\.player\.(update|updateMany)\(\s*\{[^;]*\bstatus\b|\b(writeScorecard|writeTeamCard|writeMatchSideCard|certifyCard|clearTieResult|recordBracketWinner|reworkSide)\(/;
 /** The one completed-tournament check (or its completion-only sibling, which a league's `sides` lock and a cup's lock use). */
 const ASKS = /\brefuseScoreWriteIfCompleted\(|\brefuseIfCompleted\(|\bwriteScorecard\(/;
 

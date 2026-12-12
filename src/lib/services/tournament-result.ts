@@ -7,13 +7,15 @@ import type { EventState } from "./tournament";
 import { parseStrokeCards, playingStages } from "./tournament";
 import { tournamentResult, type OutingLine, type RoundOutcome } from "../domain/tournament-result";
 import { roundLabel } from "../domain/round-label";
-import { isManualFormat, needsTeams, boardKind } from "../formats";
+import { isManualFormat, needsTeams, boardKind, stablefordTableFor } from "../formats";
+import { pointsTableOf } from "../domain/card-points";
+import { skinsRoundClosed } from "../domain/skins";
 import { skinsBoard, nassauBoard } from "./points-standings";
 import { roundUnit } from "../domain/round-unit";
 import { isHeadToHead } from "../stage-types";
 import { resolveMatch, matchIsOver } from "../domain/match";
 import { aggregateStroke } from "../domain/stroke-agg";
-import { holeStrokesReceived, stablefordPointsForHole, allocationHoles } from "../domain";
+import { holeStrokesReceived, stablefordPointsForHole, modifiedStablefordForHole, allocationHoles } from "../domain";
 import { holesPlayed } from "../domain/handicap";
 import { roundCard } from "./course-resolution";
 import { teamStandings } from "./teams";
@@ -52,7 +54,7 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
   const [cardRows, courses, teamNameOf] = await Promise.all([
     prisma.scorecard.findMany({
       where: { eventId: state.event.id },
-      select: { playerId: true, stageId: true, strokes: true, status: true },
+      select: { playerId: true, stageId: true, strokes: true, pickUpMarks: true, status: true },
     }),
     prisma.course.findMany({
       where: { ...playedOnBy(state.event.id) },
@@ -331,8 +333,11 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
       courseFor,
       handicapFor: (playerId) => state.strokeHandicapFor(playerId, stage.id),
       holeStrokesReceived,
-      stablefordPointsForHole: (strokes, par, hs) => stablefordPointsForHole(strokes, par, hs),
+      // The table THIS round is scored on, as the board's: a Modified round named its winner on the standard table here.
+      stablefordPointsForHole: stablefordTableFor(() => stage.format, stablefordPointsForHole, modifiedStablefordForHole),
       allocationHoles,
+      // A hole picked up scores as one whatever its figure (`pickedUpPoints`), as on the board.
+      unholed: () => ({ table: pointsTableOf(stage.scoringBasis, stage.format), closed: skinsRoundClosed(stage, state.event) }),
     });
 
     /**

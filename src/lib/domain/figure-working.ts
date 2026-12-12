@@ -20,11 +20,11 @@
  * The citation is said in words beside the sentence, never linked: a figure is
  * read on a tee, and the Rules are a long way from there.
  */
-import { holeStrokesReceived, stablefordPointsForHole, modifiedStablefordForHole, toParText } from "./stroke";
+import { holeStrokesReceived, stablefordPointsForHole, modifiedStablefordForHole, toParText, pickedUpPoints, MODIFIED_STABLEFORD_WORST } from "./stroke";
 import { holesPlayed, wholeStrokes } from "./handicap";
 import type { CountbackDecision } from "./stroke-countback";
 import type { HandicapSource } from "./round-handicap";
-import { cardPoints, type PointsTable } from "./card-points";
+import { cardPoints, cardBlanksCharged, type PointsTable } from "./card-points";
 import { holeNumber } from "./hole-number";
 import { holeOnCard, strokesOnCardHole } from "./hole-on-card";
 import { DEFAULT_LOCALE } from "./locale";
@@ -341,6 +341,19 @@ export function pointsOnHole(
   return { points, net, says: `${from}: ${pts}${why}.`, cite: CITE.stableford };
 }
 
+/** A hole picked up, in a sentence: the points it scores and why, whatever figure is recorded for it. */
+export function pickedUpOnHole(gross: number, table: PointsTable): Working {
+  return table === "modified"
+    ? {
+        says: `Picked up: −${-pickedUpPoints(table)} points, the worst score on the scale, because the hole was not holed out. ${gross} is recorded for the handicap.`,
+        cite: CITE.modified,
+      }
+    : {
+        says: `Picked up: 0 points, because the hole was not holed out. ${gross}, a net double bogey, is recorded for the handicap.`,
+        cite: CITE.stableford,
+      };
+}
+
 /** "1st", "2nd", "3rd", "4th" — a place, as a results sheet says it. */
 export function ordinal(n: number): string {
   const teen = n % 100 >= 11 && n % 100 <= 13;
@@ -500,6 +513,10 @@ export interface CardWorkingInput {
   playingHandicap?: number | null;
   handicapParts?: HandicapParts | null;
   pointsTable?: PointsTable | null;
+  /** The holes picked up, per hole (`cardPickUps`). REQUIRED: each scores as a pick-up whatever its figure. */
+  pickedUp: readonly boolean[];
+  /** No more holes are coming for this card (the round is closed): a blank then scores as `cardPoints` says. REQUIRED. */
+  roundOver: boolean;
   firstHole?: number;
   locale?: string;
 }
@@ -520,9 +537,10 @@ export function cardWorking(c: CardWorkingInput): {
 } {
   const playing = c.playingHandicap ?? null;
   const figures = cardFigures(c.strokes, c.pars, c.strokeIndex, c.shotsPerHole, playing, c.holes);
-  const points = c.pointsTable
-    ? cardPoints(c.strokes.slice(0, c.holes), c.pars, c.strokeIndex, c.shotsPerHole, playing, c.holes, c.pointsTable)
-    : 0;
+  const onCard = [c.strokes.slice(0, c.holes), c.pars, c.strokeIndex, c.shotsPerHole, playing, c.holes] as const;
+  const unholed = { pickedUp: c.pickedUp, over: c.roundOver };
+  const points = c.pointsTable ? cardPoints(...onCard, c.pointsTable, unholed) : 0;
+  const blanks = c.pointsTable ? cardBlanksCharged(...onCard, c.pointsTable, unholed) : 0;
   const hasSi = c.strokeIndex.some((n) => typeof n === "number" && n > 0);
   const hole = (i: number): string => {
     const lines: string[] = [];
@@ -548,7 +566,7 @@ export function cardWorking(c: CardWorkingInput): {
       } else if (here === null) {
         lines.push(`${NOT_ON_CARD.indexPoints} (${cite})`);
       } else {
-        const p = pointsOnHole(g, onCard.par, here, c.pointsTable);
+        const p = c.pickedUp[i] ? pickedUpOnHole(g, c.pointsTable) : pointsOnHole(g, onCard.par, here, c.pointsTable);
         lines.push(`${p.says} (${p.cite})`);
       }
     }
@@ -568,8 +586,8 @@ export function cardWorking(c: CardWorkingInput): {
     pointsWhy:
       c.pointsTable && c.pars.length > 0
         ? figures.noPar.length === 0 && figures.noIndex.length === 0
-          ? pointsTotalWorking(points, figures.played, c.pointsTable)
-          : pointsShortWorking(points, figures, first, c.pointsTable)
+          ? pointsTotalWorking(points, figures.played, c.pointsTable, blanks)
+          : pointsShortWorking(points, figures, first, c.pointsTable, blanks)
         : null,
   };
 }
@@ -597,13 +615,13 @@ function noNetWorking(fig: CardFigures, first: number): Working {
  * played holes it cannot count. The total is `cardPoints`' own figure, which
  * adds nothing on such a hole.
  */
-function pointsShortWorking(points: number, fig: CardFigures, first: number, table: PointsTable): Working {
+function pointsShortWorking(points: number, fig: CardFigures, first: number, table: PointsTable, blanks: number): Working {
   const short = [...new Set([...fig.noPar, ...fig.noIndex])].sort((a, b) => a - b);
   const scored = fig.played - short.length;
   const what =
     fig.noIndex.length === 0 ? "no par" : fig.noPar.length === 0 ? "no stroke index" : "no par or no stroke index";
   return {
-    says: `${points} ${points === 1 ? "point" : "points"} over the ${scored} ${scored === 1 ? "hole" : "holes"} the round's card can score. ${holesHave(short, first)} ${what} on it, so ${
+    says: `${points} ${points === 1 ? "point" : "points"} over the ${scored} ${scored === 1 ? "hole" : "holes"} the round's card can score${blanksCharged(blanks)}. ${holesHave(short, first)} ${what} on it, so ${
       short.length === 1 ? "it scores" : "they score"
     } nothing until the committee adds ${fig.noIndex.length === 0 ? "the par" : fig.noPar.length === 0 ? "the index" : "them"} from the club's scorecard.`,
     cite: table === "modified" ? CITE.modified : CITE.stableford,
@@ -611,15 +629,24 @@ function pointsShortWorking(points: number, fig: CardFigures, first: number, tab
 }
 
 /**
+ * THE BLANK HOLES A TOTAL CHARGED (Golf Pro, 8 Dec 2026): on a closed Modified
+ * round each is -3 (`blankHolePoints`), so the sentence says the total holds them.
+ */
+function blanksCharged(blanks: number): string {
+  if (blanks === 0) return "";
+  return `, and −${-MODIFIED_STABLEFORD_WORST} for ${blanks === 1 ? "the hole" : `each of the ${blanks} holes`} left blank, as a hole not holed out once the round is closed`;
+}
+
+/**
  * A POINTS TOTAL — what the figure counts. The per-hole points are each
  * explained on the card; this says what the total is a total of.
  */
-export function pointsTotalWorking(points: number, played: number, table: PointsTable): Working | null {
+export function pointsTotalWorking(points: number, played: number, table: PointsTable, blanks: number): Working | null {
   if (played === 0) return null;
   const holes = `${played} ${played === 1 ? "hole" : "holes"}`;
   return table === "modified"
     ? {
-        says: `${points} points over the ${holes} played, each hole scored on the Modified Stableford scale against its net score. Tap a hole on the full card to see its points.`,
+        says: `${points} points over the ${holes} played, each hole scored on the Modified Stableford scale against its net score${blanksCharged(blanks)}. Tap a hole on the full card to see its points.`,
         cite: CITE.modified,
       }
     : {

@@ -63,6 +63,32 @@ export async function deriveMatchFromItsCards(
   match: MatchRow,
   enteredBy: { name: string; playerId: string },
 ): Promise<void> {
+  const cards = async () =>
+    JSON.stringify(await prisma.matchScorecard.findMany({ where: { matchId: match.id }, orderBy: { slot: "asc" }, select: { slot: true, strokes: true } }));
+  await untilTheCardsStandStill(cards, () => deriveMatchOnce(eventId, match, enteredBy));
+}
+
+/**
+ * THE RESULT IS WORKED FROM THE CARDS AS THEY STAND WHEN IT IS STORED (N-F1b, 12 Dec 2026).
+ *
+ * Both sides save the 18th in the same second. Each save stores its own card, reads both and stores the result; the one
+ * that read before the other's card landed could store last, and the match stayed decided without a score that was in.
+ * So the cards are read again AFTER the result is stored, and where one has moved the result is worked again. A stale
+ * result is always followed by its own second look, which then finds the newer card, whoever stored last. No lock: a
+ * lock on the event would hold up every card save in the round. The limit only stops a card that never stands still,
+ * and the save that moved it last does this look of its own.
+ */
+export async function untilTheCardsStandStill(cards: () => Promise<string>, derive: () => Promise<void>): Promise<void> {
+  let before = await cards();
+  for (let i = 0; i < 5; i += 1) {
+    await derive();
+    const now = await cards();
+    if (now === before) return;
+    before = now;
+  }
+}
+
+async function deriveMatchOnce(eventId: string, match: MatchRow, enteredBy: { name: string; playerId: string }): Promise<void> {
   const matchId = match.id;
   const [cardA, cardB, playerA, playerB, event, stage] = await Promise.all([
     prisma.matchScorecard.findUnique({ where: { matchId_slot: { matchId, slot: "A" } } }),
@@ -227,6 +253,20 @@ export async function deriveMatchFromItsCards(
  * result), and a signature given for an earlier scoreline stood on a new one.
  */
 export async function recomputeTeamMatch(
+  eventId: string,
+  match: { id: string; stageId: string; teamAId: string; teamBId: string },
+  formatName: string,
+  holeCount: number,
+  enteredBy: { name: string; playerId: string },
+): Promise<void> {
+  const cards = async () =>
+    JSON.stringify(
+      await prisma.teamScorecard.findMany({ where: { matchId: match.id }, orderBy: { id: "asc" }, select: { id: true, strokes: true, pickedUp: true } }),
+    );
+  await untilTheCardsStandStill(cards, () => recomputeTeamMatchOnce(eventId, match, formatName, holeCount, enteredBy));
+}
+
+async function recomputeTeamMatchOnce(
   eventId: string,
   match: { id: string; stageId: string; teamAId: string; teamBId: string },
   formatName: string,

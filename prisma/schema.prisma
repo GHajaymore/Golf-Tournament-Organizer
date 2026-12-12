@@ -2773,7 +2773,8 @@ model TeamScorecard {
   strokes  String @default("[]")
   /**
    * JSON array of booleans, one per hole: this ball PICKED UP there (2026-10-06).
-   * Match play only. Kept beside `strokes` rather than as a sentinel inside it,
+   * A match, or a stroke round where each partner plays their own ball (`sideTakesPickUps`).
+   * Kept beside `strokes` rather than as a sentinel inside it,
    * so every reader of strokes — medal totals, standings, the printed card —
    * still sees "no score" and nothing else: only the match recompute knows a
    * side that picked up on a hole has conceded it. Empty array on every row

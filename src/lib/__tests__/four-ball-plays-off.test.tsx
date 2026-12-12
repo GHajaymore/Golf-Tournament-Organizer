@@ -48,7 +48,7 @@ const textOf = (html: string) => {
 
 const formatOf = (name: string, sharesOneCard: boolean) => ({
   name, desc: "", min: 2, max: 2, sharesOneCard, allowance: 85, recommendedAllowance: 85,
-  allowanceOverridden: false, allowanceIsConvention: false,
+  allowanceOverridden: false, allowanceIsConvention: false, bestBall: null,
   shares: null, recommendedShares: null, sharesOverridden: false,
   countBest: null, countBestOverridden: false, maxCountBest: 2,
 });
@@ -83,7 +83,7 @@ describe("Teams screen: Plays off", () => {
 const entryScreen = (name: string, own: boolean) =>
   textOf(
     renderToStaticMarkup(
-      <TeamEntryClient
+      <TeamEntryClient stageId="r1"
         round={name} note="" holes={18} pars={PARS} strokeIndex={SI}
         teams={[{
           teamId: "t1", teamName: "Side A", matchId: "m1", opponentName: "Side B", playingHandicap: SIDE,
@@ -142,7 +142,7 @@ describe("Printed tee-sheet card: the side's figure", () => {
 const matchEntry = (own: boolean) =>
   textOf(
     renderToStaticMarkup(
-      <TeamEntryClient
+      <TeamEntryClient stageId="r1"
         round="x" note="" holes={18} pars={PARS} strokeIndex={SI}
         teams={[{
           teamId: "t1", teamName: "Side A", matchId: "m1", opponentName: "Side B", playingHandicap: 12, matchLow: 5,

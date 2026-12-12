@@ -122,6 +122,8 @@ const workingOf = (c: Case) =>
     playingHandicap: c.parts.playing,
     handicapParts: c.parts,
     pointsTable: c.points ?? null,
+    pickedUp: [],
+    roundOver: false,
   });
 
 /**

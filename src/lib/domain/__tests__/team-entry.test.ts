@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
+  holesWithNoSideScore,
+  noSideScoreWords,
+  sideTakesPickUps,
   teamEntryChoices,
   declaredTeamEntry,
   resolveTeamEntry,
@@ -320,5 +323,43 @@ describe("why a round offers no choice", () => {
     for (const f of GOLF_FORMATS.filter((x) => !needsTeams(x.name))) {
       expect(teamEntryFixedReason(f.name), f.name).toBe("");
     }
+  });
+});
+
+/**
+ * PICKING UP ON A SIDE'S CARD (12 Dec 2026), from the Rules: in four-ball stroke play one partner holing out is enough
+ * for the side's score (Rule 23.2a), and a side nobody holes out for has none (Rule 3.3c, the committee's). In a match a
+ * ball may always be picked up (Rule 3.2b). A side on one ball holes it out on every hole.
+ */
+describe("a ball picked up on a side's card", () => {
+  it("is taken in a match, and in stroke play where each partner plays their own ball", () => {
+    expect(sideTakesPickUps(true, false)).toBe(true);
+    expect(sideTakesPickUps(true, true)).toBe(true);
+    expect(sideTakesPickUps(false, false)).toBe(true);
+    expect(sideTakesPickUps(false, true), "the side's one ball in stroke play").toBe(false);
+  });
+
+  // Hole 1: both holed. 2: Ann 5, Ben up. 3: both up. 4: Ann up, Ben still to score. 5: nobody has played it.
+  const ann = { strokes: [4, 5, null, null, null], pickedUp: [false, false, true, true, false] };
+  const ben = { strokes: [5, null, null, null, null], pickedUp: [false, true, true, false, false] };
+
+  it("better ball: no score only where both picked up; a partner still to score leaves the hole open", () => {
+    expect(holesWithNoSideScore([ann, ben], 5, 1)).toEqual([2]);
+  });
+  it("both balls count: one picked up is enough", () => {
+    expect(holesWithNoSideScore([ann, ben], 5, 2)).toEqual([1, 2]);
+  });
+  it("best two of three: one up leaves two scores, two up leaves one", () => {
+    const cy = { strokes: [4, 4, 4, 4, 4], pickedUp: [] };
+    expect(holesWithNoSideScore([ann, ben, cy], 5, 2)).toEqual([2]);
+  });
+  it("CONTROL: a side playing on alone, and a blank nobody picked up, name nothing", () => {
+    expect(holesWithNoSideScore([{ strokes: [null, 4], pickedUp: [false, false] }], 2, 1)).toEqual([]);
+    expect(holesWithNoSideScore([{ strokes: [4, 4] }, { strokes: [null, null] }], 2, 1)).toEqual([]);
+  });
+  it("the committee is told which holes, and that the total leaves them out", () => {
+    expect(noSideScoreWords([])).toBe("");
+    expect(noSideScoreWords([12])).toBe("No score for the side on hole 12: too many partners picked up. The side's total leaves it out, so the committee decides what stands.");
+    expect(noSideScoreWords([3, 12, 14])).toMatch(/^No score for the side on holes 3, 12 and 14: .* leaves them out/);
   });
 });

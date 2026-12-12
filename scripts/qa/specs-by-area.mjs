@@ -509,6 +509,8 @@ export const FULL_ONLY = [
   "e2e/player-journey.spec.ts",
   // C2a (11 Dec): a member's one-press pad: key sizes, the first answer within 100 ms, the read-back, a score put right.
   "e2e/one-press-score-pad.spec.ts",
+  // N-PK2, N-PK3 (12 Dec): Picked up taken back and holed in the same figure is a score; the desk's Full card puts a wrong X right.
+  "e2e/stableford-pick-up-is-marked.spec.ts",
   // C2b (11 Dec): a group's card on one phone: 72 presses for four, a double tap is one score, no key moves, offline, refused, a pick-up.
   "e2e/group-score-pad.spec.ts",
   "e2e/pot-on-the-scores.spec.ts",
@@ -558,6 +560,10 @@ export const FULL_ONLY = [
   "e2e/slow-signal-scoring.spec.ts",
   // 6 Dec 2026: staff save a card they read before a phone saved a hole: the phone's hole survives, the same hole on both is chosen, never overwritten.
   "e2e/stale-card-save.spec.ts",
+  // C0 (12 Dec 2026): a figure typed on the full card replaces the score held: a 3 over a 2 is never a 23.
+  "e2e/full-card-typed-scores.spec.ts",
+  // The player expert (12 Dec 2026): a Stableford on two phones with a lost signal, and a four-ball card at the desk (scoring and money: shared ground).
+  "e2e/expert-player.spec.ts",
   // A062 slice 1 (QA gate 1 of #1721): a Best Ball member's score saved on Score entry lands, shows on reload, and begins only that side.
   "e2e/best-ball-card-saves.spec.ts",
   // G571-4: a hole save replayed after the committee's sign-off is refused; a save lost to no signal does not strand the next tap.

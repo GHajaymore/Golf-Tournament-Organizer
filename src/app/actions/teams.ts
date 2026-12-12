@@ -8,12 +8,13 @@ import { sessionOnScreen } from "@/lib/services/shown-event";
 import { assertEventWritable } from "@/lib/services/club-archive";
 import { sideSizeRange, needsTeams, findFormat } from "@/lib/formats";
 import { effectiveAllowance, effectiveCountBest, snakeDraw } from "@/lib/services/teams";
-import { FOUR_BALL_MATCH_PLAY, FOUR_BALL_STROKE_PLAY, roundTakesAllowance } from "@/lib/round-allowance";
+import { FOUR_BALL_MATCH_PLAY, FOUR_BALL_STROKE_PLAY, roundTakesAllowance, teamAllowanceShort } from "@/lib/round-allowance";
 import {
   bestBallCountChange,
   drawnSidesTakeTheirFigure,
   joinerTakesSideFigure,
   reworkSide,
+  bestBallSheetFacts,
   setBestBallCount,
   SIDE_WRITE_TRANSACTION,
   sideCardCount,
@@ -40,7 +41,7 @@ import { refuseIfCompleted, refuseIfLocked } from "@/lib/services/tournament-sta
 import { afterTermChange, beforeTermChange } from "@/lib/services/round-change";
 import { logAudit, roundWordsFor } from "@/lib/services/action-shared";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
-import { enteredCardCount, lockEventFirst, REDRAW_BUSY_REFUSAL, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock, refusedIfBusy } from "@/lib/services/round-cards";
+import { enteredCardCount, EVENT_BUSY_REFUSAL, lockEventFirst, REDRAW_BUSY_REFUSAL, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock, refusedIfBusy } from "@/lib/services/round-cards";
 import { isLeaguePointsSystem, LEAGUE_SIDES_REFUSAL } from "@/lib/domain/league-meeting";
 import { TEAM_SESSION as CUP_SESSION } from "@/lib/services/cup";
 import { generatesPairings, isHeadToHead } from "@/lib/stage-types";
@@ -290,8 +291,7 @@ export async function addTeamMember(teamId: string, playerId: string): Promise<T
 
   // ON THE SIDE AND AT ITS FIGURE, OR NEITHER. In a Best Ball round already under way the joiner — moved, substituted
   // or added late — plays at THIS side's frozen allowance, and nobody on it is re-priced (Golf Pro ruling
-  // golfpro-f1515-1); a side made up after the round froze, and not yet played, is priced at its shape, every member at
-  // once. One transaction under the event's lock: a failure leaves him off the side, and the press can be made again.
+  // golfpro-f1515-1); a side that has not scored yet is priced at its shape, every member at once. One transaction under the event's lock: a failure leaves him off the side, and the press can be made again.
   const busy = await refusedIfBusy(() =>
     prisma.$transaction(async (tx) => {
       await lockEventFirst(tx, eventId);
@@ -353,8 +353,8 @@ export async function removeTeamMember(
     if (cards > 0) return { ok: false, needsConfirm: true, cards };
   }
 
-  // A side that has begun keeps its frozen figure (golfpro-f1515-1); one made up after the round froze, and not
-  // yet played, is priced at the shape it is now (`figureAfterSideChange`). In one transaction, as the join is: he
+  // A side that has begun keeps its frozen figure (golfpro-f1515-1); one that has not
+  // scored yet is priced at the shape it is now (`figureAfterSideChange`). In one transaction, as the join is: he
   // is off and those left are at their figure, or he is still on.
   const busy = await refusedIfBusy(() =>
     prisma.$transaction(async (tx) => {
@@ -689,7 +689,7 @@ export async function setStageAllowance(
   }
   const current = await prisma.stage.findUnique({
     where: { id: stageId },
-    select: { format: true, handicapAllowance: true, type: true, scoringBasis: true },
+    select: { format: true, handicapAllowance: true, type: true, scoringBasis: true, countBest: true },
   });
   const next = Math.round(percent);
   if (next > 0 && current && !roundTakesAllowance(current)) {
@@ -710,11 +710,15 @@ export async function setStageAllowance(
   const gate = await beforeTermChange(eventId, stageId, { kind: "allowance" }, { changed: !!current && (was !== now || perSide), force });
   if ("refused" in gate) return gate.refused;
   if ("asked" in gate) return gate.asked;
+  // Recent changes says what the sides played and what they play now: in Best Ball each side's own, read as the card,
+  // the print and the report read it (`teamAllowanceShort`), so fours at 75% are never recorded as having been at 85%.
+  const sheet = current && gate.go ? await bestBallSheetFacts(eventId, { id: stageId, ...current }) : null;
+  const said = (handicapAllowance: number, figure: number) => (sheet && current ? teamAllowanceShort({ ...current, handicapAllowance }, sheet) : `${figure}%`);
   await prisma.stage.update({
     where: { id: stageId },
     data: { handicapAllowance: next },
   });
-  await afterTermChange(eventId, gate.go, `${await roundWordsFor(eventId, stageId)}: handicap allowance ${was}% → ${now}%`);
+  await afterTermChange(eventId, gate.go, `${await roundWordsFor(eventId, stageId)}: handicap allowance ${said(current?.handicapAllowance ?? 0, was)} → ${said(next, now)}`);
   await refresh();
   return { ok: true };
 }
@@ -796,7 +800,11 @@ export async function setStageCountBest(
       await refresh();
       return { ok: true };
     }
-    await setBestBallCount(eventId, stageId, Math.round(count), toCount);
+    const busy = await refusedIfBusy(async () => {
+      await setBestBallCount(eventId, stageId, Math.round(count), toCount);
+      return null;
+    }, EVENT_BUSY_REFUSAL);
+    if (busy) return busy;
     if (plan) await afterTermChange(eventId, gate.go, countChangeAuditLine(label, fromCount, toCount, plan));
     await refresh();
     return gate.go && plan ? { ok: true, done: countChangeDone(label, toCount, gate.go.cards, plan) } : { ok: true };

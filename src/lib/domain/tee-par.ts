@@ -67,12 +67,16 @@ export function teeCard(
 }
 
 /**
- * True when a typed tee par is not the card's: the warning on the tee editor. Never a refusal: the
- * strokes are worked from the card either way, and the warning says so.
+ * THE PAR A SET OF TEES IS STORED WITH, at every door a person types one at (F3): the card's, whatever was
+ * typed. The typed figure is used only where there is no card to add up, and there a nine's par (27 to 45) is
+ * stored for the EIGHTEEN, exactly as `scoredCardPar` counts a nine-hole card, because every rating this app
+ * holds is an eighteen-hole rating. A card added later then changes nothing.
+ *
+ * The directory import is not this: it keeps the par each set was published with (the Golf Pro, 9 Dec 2026).
  */
-export function teeParDisagrees(stored: { par: number }, card: { pars: readonly number[] } | null): boolean {
-  if (!usablePars(card?.pars)) return false;
-  return scoredCardPar(card, stored) !== stored.par;
+export function teeParToStore(card: { pars: readonly number[] } | null, typed: number): number {
+  const whole = Math.round(typed);
+  return scoredCardPar(card, { par: whole >= 27 && whole <= 45 ? 2 * whole : whole });
 }
 
 /**

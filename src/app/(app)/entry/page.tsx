@@ -43,10 +43,11 @@ import { standingRows } from "@/lib/services/tournament";
 import { usesStandardBoard } from "@/lib/formats";
 import type { VoiceContext } from "@/lib/domain/voice-query";
 import { courseModeOf, needsVenue } from "@/lib/domain/venue";
-import { resolveTeamEntry, teamEntryNote } from "@/lib/domain/team-entry";
+import { holesWithNoSideScore, noSideScoreWords, resolveTeamEntry, sideTakesPickUps, teamEntryNote } from "@/lib/domain/team-entry";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { handicapsForRound, teesForEvent, teeForPlay } from "@/lib/services/handicaps";
-import { firstHoleOf } from "@/lib/domain/hole-number";
+import { firstHoleOf, holeNumber } from "@/lib/domain/hole-number";
+import { weekBasis } from "@/lib/domain/week-basis";
 import { TEAM_SESSION, cupSessionsFor } from "@/lib/services/cup";
 import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
 import { CupSessionNav } from "@/components/CupSessionNav";
@@ -71,6 +72,9 @@ import { cardsReturned } from "@/lib/domain/cards-returned";
 import { closingKind, closingTickShown } from "@/lib/domain/closing-words";
 import { playersWithNoCard } from "@/lib/domain/missing-cards";
 import { isLaunched } from "@/lib/domain/lifecycle-state";
+import { keptCard, type KeptHole } from "@/lib/domain/phone-card";
+import { storedPickUpMarks } from "@/lib/domain/pick-up-mark";
+import { skinsRoundClosed } from "@/lib/domain/skins";
 import { roundUnderWay } from "@/lib/domain/round-under-way";
 import { fieldDoors } from "@/lib/domain/field-change";
 import { fieldFactsFor } from "@/lib/services/field-change";
@@ -541,7 +545,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         return new Array(holeCount).fill(null);
       }
     };
-    /** The holes this card picked up on — match play's "X". */
+    /** The holes this card picked up on, its "X". */
     const picksOf = (teamId: string, matchId: string, playerId: string): boolean[] => {
       const row = cards.find((c) => c.teamId === teamId && c.matchId === matchId && c.playerId === playerId);
       try {
@@ -710,6 +714,18 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         netKnown: card.netKnown,
         played: card.played,
         matchLine: matchLineOf(matchId),
+        // Said to whoever keeps the side's card, never skipped in silence. Not in a match (the hole is conceded) and not
+        // on points (the hole is worth none).
+        noScore:
+          teamMatchPlay || sideOnly || weekBasis(activeStage.scoringBasis, activeStage.format) === "stableford"
+            ? ""
+            : noSideScoreWords(
+                holesWithNoSideScore(
+                  cardRows.filter((c) => !t.members.find((m) => m.playerId === c.playerId)?.withdrawn),
+                  holeCount,
+                  effectiveCountBest(activeStage.format, activeStage.countBest),
+                ).map((h) => holeNumber(h, firstHoleOf(teamCard))),
+              ),
       });
     };
 
@@ -754,6 +770,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
 
     const teamEntry = (
         <TeamEntryClient
+          stageId={activeStage.id}
           casual={casualRound}
           // A cup session by the name the club gave it — "Saturday foursomes" —
           // with the format beside it; any other team round by its format.
@@ -768,9 +785,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
           note={teamEntryNote(activeStage.format, activeStage.scoreInput, activeStage.scoringBasis)}
           holes={holeCount}
           firstHole={firstHoleOf(teamCard)}
-          // Against an opponent, a side can pick up — and has conceded the
-          // hole when nobody on it is left in. Never on a team medal.
-          pickUp={teamMatchPlay && stageMatches.length > 0}
+          // Against an opponent, and on a stroke round where each partner plays their own ball. Never on one ball's medal card.
+          pickUp={sideTakesPickUps(teamMatchPlay, sideOnly) && (!teamMatchPlay || stageMatches.length > 0)}
           meId={casualRound ? (await hostPlayerId()) : undefined}
         />
     );
@@ -1059,13 +1075,15 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       const distanceUnit = await distanceUnitFor(roundCourse, state.event.organizationId);
 
       const cards = await prisma.scorecard.findMany({ where: { eventId: session.eventId, stageId: stage.id } });
-      const cardsByPlayer: Record<string, (number | null)[]> = {};
+      const cardsByPlayer: Record<string, KeptHole[]> = {};
       // Where each card is between "written down" and "accepted". Sent so the
       // approval panel can show the split without a second round trip.
       const cardStatus: Record<string, string> = {};
       for (const c of cards) {
         try {
-          cardsByPlayer[c.playerId] = JSON.parse(c.strokes) as (number | null)[];
+          // With what was said of each hole, so the committee sees a pick-up as one and can put it right (N-PK3).
+          const strokes = JSON.parse(c.strokes) as (number | null)[];
+          cardsByPlayer[c.playerId] = keptCard(strokes, storedPickUpMarks(c.pickUpMarks, strokes.length), strokes.length);
         } catch {
           cardsByPlayer[c.playerId] = [];
         }
@@ -1292,6 +1310,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
           holes: holeCount,
           stageId: stage.id,
           cardsByPlayer,
+          over: skinsRoundClosed(stage, state.event),
           cardStatus,
           // What each player plays off IN THIS ROUND, from the round's own resolver (READ only): the figure the net is worked from,
           // frozen at the first card, so the picker never prints a live index beside a net worked from another (WA-5).
@@ -1499,6 +1518,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         name: c.name,
         city: c.city,
         hasCard: c.hasCard,
+        // Its pars, so a set typed there is judged against the card it is played on.
+        pars: c.pars,
         // The sets it is played from. Carried so the open-course prompt can
         // offer a tee BOX rather than only a free-text set — a course the
         // club already has usually already has its ratings too.

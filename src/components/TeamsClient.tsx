@@ -23,7 +23,7 @@ import {
 import { leaveOnEnter } from "@/lib/leave-on-enter";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { SIDE_NAME_MAX } from "@/lib/domain/typed-limits";
-import { playsOffWords } from "@/lib/round-allowance";
+import { playsOffWords, type BestBallAllowanceSaid } from "@/lib/round-allowance";
 import Link from "@/components/RoomLink";
 
 export interface TeamMemberRow {
@@ -75,6 +75,8 @@ export interface FormatInfo {
    *  doesn't aggregate separate balls. */
   countBest: number | null;
   countBestOverridden: boolean;
+  /** A Best Ball round's allowance in words, where no one figure is true of every side (`bestBallAllowanceSaid`); null for any other. */
+  bestBall: BestBallAllowanceSaid | null;
   maxCountBest: number;
   allowanceIsConvention: boolean;
 }
@@ -269,6 +271,11 @@ export function TeamsClient({
           {format.shares && (format.sharesOverridden || !format.allowanceOverridden) ? (
             <>
               Handicap split <b style={{ color: "var(--color-text)" }}>{format.shares.join(" / ")}</b>
+            </>
+          ) : format.bestBall ? (
+            <>
+              Handicap allowance <b style={{ color: "var(--color-text)" }}>{format.bestBall.figure}</b>
+              {format.bestBall.rest.replace(/\.$/, "")}
             </>
           ) : (
             <>

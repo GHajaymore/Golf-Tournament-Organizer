@@ -145,6 +145,10 @@ describe("what a press and a typed figure send", () => {
   describe.each<Caret>(["over it", "after it", "before it"])("the box opened on a score, the caret %s", (caret) => {
     const typed = (held: number | null, ...does: string[]) => typeInto(held, caret, ["open", ...does]);
 
+    it("a letter or a space typed beside the score is not that score said again", () => {
+      for (const junk of ["x", " ", "b"]) expect(typed(6, junk), JSON.stringify(junk)).toEqual({ shows: "6", sent: [] });
+    });
+
     it("the first figure typed replaces the score, and nothing else is ever sent", () => {
       expect(typed(6, "9")).toEqual({ shows: "9", sent: [9] });
       expect(typed(1, "2"), "never a 12 or a 21").toEqual({ shows: "2", sent: [2] });
@@ -215,34 +219,121 @@ describe("what a press and a typed figure send", () => {
   });
 });
 
-/** The grid moves on after one figure, so a 10 there is a 0 typed after the 1 it holds: what stands in the box is read first. */
-describe("a score box in a grid (ScoreCell)", () => {
-  const type = (held: number | null, text: string, data: string | null) => {
-    const sent: (number | null)[] = [];
-    const next = { focus: vi.fn(), select: vi.fn() };
-    let cell: ReactNode = null;
-    const Probe = () => ((cell = ScoreCell({ hole: 0, value: held, par: 4, onSet: (v) => sent.push(v) })), null);
-    renderToStaticMarkup(<Probe />);
+/**
+ * C0, 12 Dec 2026. THE FULL CARD'S BOXES (ScoreCell). A tap on a held 2 and a 3 typed was saved as a 23: the tap selected
+ * nothing, and the card kept no memory of what was typed. By hand, what a person means by it: the box was opened on a
+ * score, so the figure typed is the score, whatever it held and wherever the caret is. A 1 may be the start of a 10, so
+ * it waits for the next figure; any other figure is the whole score and the card moves on to the next hole.
+ */
+function typeInGrid(start: number | "X" | null, caret: Caret, does: string[], how: { composing?: boolean; noData?: boolean; picksUp?: boolean } = {}) {
+  const sent: (number | null)[] = [];
+  const picks: boolean[] = [];
+  let shows = "";
+  let moves = 0;
+  let selected = 0;
+  const next = { focus: () => void (moves += 1), select: () => {} };
+  function Holder() {
+    const [held, setHeld] = useState(start === "X" ? 7 : start);
+    const [up, setUp] = useState(start === "X");
+    const [at, setAt] = useState(0);
+    const cell = ScoreCell({ hole: 6, value: held, par: 4, pickedUp: up, onSet: (v) => (sent.push(v), setHeld(v)), ...(how.picksUp === false ? {} : { onPickUp: (on: boolean) => (picks.push(on), setUp(on)) }) });
+    const { box } = parts(cell);
+    const was = String((box.props as { value?: unknown }).value ?? "");
+    shows = was;
+    if (at === does.length) return null;
+    const did = does[at];
+    setAt(at + 1);
+    if (did === "open") {
+      const thumb = { currentTarget: { select: () => void (selected += 1) } };
+      box.props.onFocus!(thumb);
+      (box.props.onClick as (e: unknown) => void)(thumb);
+      return null;
+    }
+    const over = caret === "over it" && does[at - 1] === "open";
+    const i = caret === "before it" && does[at - 1] === "open" ? 0 : was.length;
+    const text = did === "Backspace" ? (over ? "" : was.slice(0, -1)) : over ? did : was.slice(0, i) + did + was.slice(i);
     const target: Record<string, unknown> = { value: text };
     target.closest = () => ({ querySelectorAll: () => [target, next] });
-    parts(cell).box.props.onChange!({ target, currentTarget: target, nativeEvent: { inputType: data ? "insertText" : "deleteContentBackward", data } });
-    return { sent, movedOn: next.focus.mock.calls.length === 1 };
-  };
+    const nativeEvent = did === "Backspace" ? { inputType: "deleteContentBackward", data: null } : how.noData ? { inputType: "insertFromPaste", data: null } : { inputType: "insertText", data: how.composing ? text : did, isComposing: !!how.composing };
+    const e = { target, currentTarget: target, nativeEvent };
+    box.props.onInput?.(e);
+    if (text !== was) box.props.onChange!(e);
+    return null;
+  }
+  renderToStaticMarkup(<Holder />);
+  return { shows, sent, moves, picks, selected };
+}
 
-  it("a figure typed beside the one held replaces it where the two make no score, and moves on", () => {
-    expect(type(6, "69", "9")).toEqual({ sent: [9], movedOn: true });
-    expect(type(5, "45", "4")).toEqual({ sent: [4], movedOn: true });
+describe("a score box in a grid (ScoreCell)", () => {
+  describe.each<Caret>(["over it", "after it", "before it"])("tapped on a score, the caret %s", (caret) => {
+    const typed = (held: number | "X" | null, ...does: string[]) => typeInGrid(held, caret, ["open", ...does]);
+
+    it("the figure typed is the score: over a 2, a 3 is a 3 and never a 23", () => {
+      for (const held of [1, 2, 3, 6, 10, 12]) {
+        for (const figure of [2, 3, 4, 9]) {
+          const want = { shows: String(figure), moves: 1 };
+          expect(typed(held, String(figure)), `${figure} over ${held}`).toMatchObject(want);
+        }
+      }
+      expect(typed(2, "3").sent).toEqual([3]);
+      expect(typed(3, "0"), "a 0 over a 3 is no score, and never a 30").toMatchObject({ shows: "3", sent: [], moves: 0 });
+    });
+
+    it("1 waits, and 10, 11 and 12 are typed as they are said, over nothing, a 1 and a 6", () => {
+      for (const held of [null, 1, 6]) {
+        expect(typed(held, "1"), `1 over ${held}`).toMatchObject({ shows: "1", moves: 0 });
+        for (const n of ["0", "1", "2"]) expect(typed(held, "1", n), `1${n} over ${held}`).toMatchObject({ shows: `1${n}`, moves: 1 });
+      }
+    });
+
+    it("a 1 left and opened again is a score held, like any other", () => {
+      expect(typed(6, "1", "open", "5")).toMatchObject({ shows: "5", sent: [1, 5], moves: 1 });
+    });
+
+    it("deleting clears it, all of it, and stays on the hole: a 10 is never left a 1", () => {
+      for (const held of [6, 10]) expect(typed(held, "Backspace")).toMatchObject({ shows: "", sent: [null], moves: 0 });
+    });
+
+    it("a letter, a space or no score at all changes nothing and does not move on", () => {
+      for (const junk of ["a", " ", "-", "0", "99"]) expect(typed(6, junk), JSON.stringify(junk)).toEqual({ shows: "6", sent: [], moves: 0, picks: [], selected: 2 });
+    });
+
+    it("an X over a score is the pick-up, where the card takes one, and nothing where it does not", () => {
+      for (const x of ["x", "X"]) {
+        expect(typed(6, x)).toMatchObject({ shows: "X", sent: [], moves: 0, picks: [true] });
+        expect(typeInGrid(6, caret, ["open", x], { picksUp: false })).toMatchObject({ shows: "6", sent: [], moves: 0 });
+      }
+    });
+
+    it("a score over an X takes the pick-up back; deleting it does too; a letter leaves it", () => {
+      expect(typed("X", "5")).toMatchObject({ shows: "5", sent: [5], moves: 1, picks: [false] });
+      expect(typed("X", "1", "0")).toMatchObject({ shows: "10", sent: [1, 10], picks: [false] });
+      expect(typed("X", "Backspace")).toMatchObject({ shows: "", sent: [null], picks: [false] });
+      expect(typed("X", "a")).toMatchObject({ shows: "X", sent: [], picks: [] });
+    });
   });
 
-  it("what is no score never clears the one held; emptying does", () => {
-    expect(type(6, "60", "0")).toEqual({ sent: [], movedOn: false });
-    expect(type(6, "0", "0")).toEqual({ sent: [], movedOn: false });
-    expect(type(6, "", null)).toEqual({ sent: [null], movedOn: false });
+  it("the same score typed over itself is that hole done: on to the next, and nothing new is sent", () => {
+    expect(typeInGrid(4, "over it", ["open", "4"])).toMatchObject({ shows: "4", sent: [], moves: 1 });
   });
 
-  it("CONTROL: one figure still moves on, and 10, 11 and 12 can still be typed", () => {
-    expect(type(null, "4", "4")).toEqual({ sent: [4], movedOn: true });
-    for (const n of [0, 1, 2]) expect(type(1, `1${n}`, String(n))).toEqual({ sent: [10 + n], movedOn: false });
+  it("the last box of the card has nowhere to go, and a second figure there is the score", () => {
+    expect(typeInGrid(null, "after it", ["open", "2", "3"])).toMatchObject({ shows: "3", sent: [2, 3] });
+  });
+
+  it("a keyboard that composes is read the same", () => {
+    expect(typeInGrid(2, "after it", ["open", "3"], { composing: true })).toMatchObject({ shows: "3", sent: [3] });
+    expect(typeInGrid(6, "after it", ["open", "1", "0"], { composing: true })).toMatchObject({ shows: "10", sent: [1, 10] });
+  });
+
+  it("a paste that does not say what it put in: the whole box is read first (12 over a 1 read as a 2, 10 as nothing)", () => {
+    for (const figure of ["12", "10"]) expect(typeInGrid(1, "over it", ["open", figure], { noData: true })).toMatchObject({ shows: figure, moves: 1 });
+    expect(typeInGrid(6, "after it", ["open", "9"], { noData: true }), "69 is no score, so what was put in is").toMatchObject({ shows: "9", sent: [9] });
+    expect(typeInGrid(6, "after it", ["open", "b"], { noData: true }), "6b is not a 6").toMatchObject({ shows: "6", sent: [], moves: 0 });
+  });
+
+  it("CONTROL: a blank card fills in one pass, a hole a figure", () => {
+    expect(typeInGrid(null, "after it", ["open", "4"])).toMatchObject({ shows: "4", sent: [4], moves: 1 });
   });
 });
 
@@ -281,8 +372,9 @@ describe("the one-player card", () => {
     const third = { meId: "p1", startHole: 3 };
     expect(said(card(blank(), third))).toBe("Hole 2: no score yet. Now hole 3.");
     expect(said(card(blank(), { ...third, pickedUp: { p1: [false, true] } }))).toBe("Hole 2: picked up. Now hole 3.");
-    // Stableford works a pick-up out from the figure, so a double bogey that was PRESSED is marked too: the figure is what is read back.
-    expect(said(card([6], { pickedUp: { p1: [true] } }))).toBe("Hole 1: 6, double bogey. Now hole 2.");
+    // A hole is marked only when Picked up was pressed, so that is what is read back; the same figure put in as a score is a score.
+    expect(said(card([6], { pickedUp: { p1: [true] } }))).toBe("Hole 1: picked up. Now hole 2.");
+    expect(said(card([6], { pickedUp: { p1: [false] } }))).toBe("Hole 1: 6, double bogey. Now hole 2.");
   });
 
   it("the line above the pad holds its height on every hole of a card with shots, and is not drawn on one without", () => {

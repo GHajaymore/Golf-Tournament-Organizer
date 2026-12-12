@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { writeWhatChanged, cardConflictWords, adoptStored, takeInStored, takenInWords } from "../card-write";
+import { figuresOf } from "../phone-card";
 
 const N = null;
 
@@ -61,7 +62,7 @@ describe("takeInStored: how a phone takes in what the club holds", () => {
       expect(both, at).toEqual(clubChanged && phoneChanged && mine !== club ? [0] : []);
       expect(changed, at).toEqual(card[0] === mine ? [] : [{ index: 0, now: card[0], had: mine, both: both.length > 0 }]);
       // The point of it: the card sent next, with the club's as what was read, is never refused and never undoes the club's.
-      const next = writeWhatChanged({ read: [club], sent: card, stored: [club] });
+      const next = writeWhatChanged({ read: [club], sent: figuresOf(card), stored: [club] });
       expect(next.ok && (clubChanged ? next.card[0] === club : next.card[0] === mine), at).toBe(true);
     }
     expect(tried).toBe(64);

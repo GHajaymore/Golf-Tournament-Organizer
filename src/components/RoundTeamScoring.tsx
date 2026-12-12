@@ -5,6 +5,7 @@ import { useState } from "react";
 import { TEAM_ENTRY_MODES, type TeamEntryMode } from "@/lib/domain/team-entry";
 import { typedAllowance } from "@/lib/domain/team";
 import { allowanceSaid } from "@/lib/domain/allowance-words";
+import type { BestBallAllowanceSaid } from "@/lib/round-allowance";
 import { countIsTheAllowance } from "@/lib/domain/best-ball-count-change";
 import {
   setStageAllowance,
@@ -39,6 +40,8 @@ export interface RoundScoringInfo {
   allowanceOverridden: boolean;
   /** True where the recommendation is club convention, not a published rule. */
   allowanceIsConvention: boolean;
+  /** A Best Ball round's own words, where no one figure is true of every side (`bestBallAllowanceSaid`); null for any other. */
+  bestBall: BestBallAllowanceSaid | null;
   /** Per-player shares, best player first, or null for a format without a split. */
   shares: number[] | null;
   recommendedShares: number[] | null;
@@ -202,7 +205,9 @@ export function RoundTeamScoring({
   /** One ball per side — `countBest` is null exactly there (see the field). */
   const sharedBall = info.countBest === null;
   /** A Best Ball round with no committee figure: each side plays its own (`bestBallAllowance`, S7). */
-  const perSide = info.name === "Best Ball" && !info.allowanceOverridden;
+  const perSide = info.bestBall !== null && !info.allowanceOverridden;
+  /** What the round plays with no committee figure: one figure, or a Best Ball round's own words for its sides'. */
+  const ownFigure = info.bestBall?.ownFigures ?? `${info.recommendedAllowance}%`;
   const [allowance, setAllowance] = useState("");
   const [editingShares, setEditingShares] = useState(false);
   const [shares, setShares] = useState<string[]>([]);
@@ -274,9 +279,10 @@ export function RoundTeamScoring({
         <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
           {/* A BEST BALL ROUND IS PRICED PER SIDE (S7, PE review M2): no one figure is stated, because
               no one figure is true for every side (75% for a four at best 1, 85% for a three). */}
-          {perSide ? (
+          {info.bestBall ? (
             <>
-              Handicap allowance <b style={{ color: "var(--color-text)" }}>set for each side</b>, by its size and how many scores count. The rules sheet lists each.
+              Handicap allowance <b style={{ color: "var(--color-text)" }}>{info.bestBall.figure}</b>
+              {info.bestBall.rest}
             </>
           ) : (
           <>
@@ -360,14 +366,14 @@ export function RoundTeamScoring({
                 );
               }}
             >
-              {info.shares ? "Back to the split" : `Back to ${info.recommendedAllowance}%`}
+              {info.shares ? "Back to the split" : `Back to ${ownFigure}`}
             </button>
           )}
         </div>
       )}
       </>
       )}
-      {warning("allowance", `${info.allowance}%`)}
+      {warning("allowance", perSide ? ownFigure : `${info.allowance}%`)}
 
       {/* Only formats scored by a per-player split get this. A flat percentage
           cannot express greensomes' 60/40, and offering the control to a

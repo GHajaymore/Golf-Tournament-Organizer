@@ -21,10 +21,8 @@ import {
 } from "../domain/skins-pot";
 import { parseTeeSheet } from "../domain/tee-sheet";
 import { roundStrokes } from "./round-cards";
-import { boardKind } from "../formats";
 import { oneCardPerSide } from "../domain/team-entry";
-import { isStablefordRound } from "../domain/week-basis";
-import { pickedUpHoles } from "../domain/card-points";
+import { pickedUpHoles, pointsTableOf } from "../domain/card-points";
 import { storedPickUpMarks } from "../domain/pick-up-mark";
 
 /**
@@ -512,7 +510,7 @@ export async function skinsPotFor(
     });
 
   /**
-   * A STANDARD STABLEFORD PICK-UP IS NO SCORE HERE (Golf Pro, 6 Dec 2026). It is
+   * A STABLEFORD PICK-UP IS NO SCORE HERE, on either table (Golf Pro, 6 and 8 Dec 2026). It is
    * recorded as net double bogey (`stablefordPickUp`) so the card is complete,
    * but that is a handicap figure and not a score played: left in, it halved
    * a skin with somebody who really holed out at it and beat a worse score.
@@ -521,12 +519,11 @@ export async function skinsPotFor(
    * figure (`pickedUpHoles`). Over the whole round, before the pot's holes are
    * cut out.
    */
-  const stablefordRound =
-    isStablefordRound(stage.scoringBasis, stage.format) && boardKind(stage.format) !== "modified-stableford";
+  const table = pointsTableOf(stage.scoringBasis, stage.format);
   const cardFor = (p: (typeof inPot)[number]): (number | null)[] => {
     const full = strokesBy.get(p.id) ?? [];
-    if (!stablefordRound) return full.slice(from, to);
-    const up = pickedUpHoles(full, roundCard.pars, roundStrokeIndex, playingOff(p), roundHoles, storedPickUpMarks(marksBy.get(p.id), roundHoles));
+    if (!table) return full.slice(from, to);
+    const up = pickedUpHoles(full, roundCard.pars, roundStrokeIndex, playingOff(p), roundHoles, storedPickUpMarks(marksBy.get(p.id), roundHoles), table);
     return full.map((s, i) => (up[i] ? null : s)).slice(from, to);
   };
 

@@ -58,6 +58,7 @@ describe("rounds by tier (item A)", () => {
       "src/lib/services/course-resolution.ts",
       "src/lib/domain/team.ts",
       "src/lib/domain/pick-up-mark.ts", // was this hole picked up (A063)
+      "src/lib/domain/phone-card.ts", // the figure and the mark in one value, on every card screen
       "src/lib/domain/match.ts",
       "src/lib/domain/stroke-agg.ts",
       "src/lib/domain/stroke-countback.ts",

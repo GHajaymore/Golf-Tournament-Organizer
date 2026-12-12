@@ -33,6 +33,8 @@ import { formattingForEvent } from "./organization";
 import { standingsThroughRound } from "./standings-through";
 import { cardsOnBoard } from "../domain/board-hold";
 import { countbackCardOn, netCountbackMethodFor } from "../domain/stroke-countback";
+import { skinsRoundClosed } from "../domain/skins";
+import { pointsTableOf } from "../domain/card-points";
 
 /**
  * One week of a league, gathered in the order a member reads it.
@@ -280,6 +282,8 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
       modifiedStablefordForHole,
     ),
     allocationHoles,
+    // A pick-up, and a blank on a closed Modified night, score as a hole not holed out (Golf Pro, 8 Dec 2026).
+    unholed: () => ({ table: pointsTableOf(stage.scoringBasis, stage.format), closed: skinsRoundClosed(stage, state.event) }),
   });
 
   /**

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { HoleByHoleCard, type CardPlayer } from "@/components/HoleByHoleCard";
 import { GroupScoring, type PartnerSave } from "@/components/GroupScoring";
+import { figuresOf } from "@/lib/domain/phone-card";
 import { act, pressable } from "./pressable";
 import { readSource } from "./source";
 import { declarationsOf } from "./token-contrast";
@@ -378,12 +379,14 @@ describe("a pick-up", () => {
     expect(kept.sent.at(-1)).toEqual(["Ann", 1, "not X"]);
   });
 
-  it("a figure pressed at net double bogey is shown as that figure, never as X", () => {
+  it("a 6 nobody called a pick-up is a 6, and a pick-up is an X whatever figure is recorded beside it", () => {
     const html = renderToStaticMarkup(
-      <HoleByHoleCard players={FOUR.slice(0, 2)} holes={1} pars={[4]} yards={[]} strokeIndex={[]} cards={{ Ann: [6], Ben: [null] }} pickedUp={{ Ann: [true] }} onPickUp={() => {}} onSet={() => {}} />,
+      <HoleByHoleCard players={FOUR.slice(0, 2)} holes={1} pars={[4]} yards={[]} strokeIndex={[]} cards={{ Ann: [6], Ben: [6] }} pickedUp={{ Ann: [false], Ben: [true] }} onPickUp={() => {}} onSet={() => {}} />,
     );
     expect(html).toContain('aria-label="Ann Zz, hole 1, par 4: 6, double bogey"');
     expect(html).toMatch(/is-double">6<\/b>/);
+    expect(html).toContain('aria-label="Ben Zz, hole 1, par 4: picked up');
+    expect(html).toMatch(/<b class="sc-score">X<\/b>/);
   });
 });
 
@@ -560,7 +563,7 @@ describe("a partner's card that changed on their own phone", () => {
     const answers: Array<(a: Awaited<ReturnType<PartnerSave>>) => void> = [];
     const sent: (number | null)[][] = [];
     const save: PartnerSave = (_stage, _id, strokes) => {
-      sent.push(strokes);
+      sent.push(figuresOf(strokes));
       return new Promise((resolve) => answers.push(resolve));
     };
     const on = (drawn = await pressable(

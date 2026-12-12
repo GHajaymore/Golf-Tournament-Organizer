@@ -13,9 +13,8 @@ import { Icon } from "./Icon";
 import { cardTotals, TOTAL_LABEL } from "@/lib/domain/card-totals";
 import { computeStrokeCard, stablefordPointsForHole, modifiedStablefordForHole } from "@/lib/domain/stroke";
 import { toParText } from "@/lib/domain/stroke";
-import { boardKind } from "@/lib/formats";
-import { isStablefordRound } from "@/lib/domain/week-basis";
-import { stablefordPickUp } from "@/lib/domain/card-points";
+import { cardPickUps, pickUpFigure, pointsTableOf } from "@/lib/domain/card-points";
+import { answersOf, figuresOf, holedIn, keptCard, marksOf, pickedUpAt, type KeptHole } from "@/lib/domain/phone-card";
 import { certifyPrompt } from "@/lib/domain/card-approval";
 import { takenInWords } from "@/lib/domain/card-write";
 import { cardRevision, refusalWords } from "@/lib/domain/pending-card";
@@ -56,15 +55,17 @@ export function PlayCardStep(props: PlayProps) {
   const [certified, setCertified] = useState(props.signed === true);
   // The player's own card, for a round with no opponent in it. Sized to the
   // ROUND rather than to what arrived, so a short stored card still draws
-  // every hole the round is played over.
-  const [card, setCard] = useState<(number | null)[]>(() =>
+  // every hole the round is played over. Each hole is its figure and what was
+  // said of it in one value (`KeptHole`); `card` is the figures alone.
+  const [kept, setKept] = useState<KeptHole[]>(() =>
     Array.from({ length: props.holes || props.pars?.length || 18 }, (_, i) => props.card?.[i] ?? null),
   );
+  const card = figuresOf(kept);
   // The same card as of this instant: a save's answer may come between a press and the render that shows it.
-  const cardNow = useRef(card);
-  const putCard = (next: (number | null)[]) => {
+  const cardNow = useRef(kept);
+  const putCard = (next: KeptHole[]) => {
     cardNow.current = next;
-    setCard(next);
+    setKept(next);
   };
   /** The player and the club have each changed one hole: theirs to choose, as on My card. */
   const [question, setQuestion] = useState<CardQuestion | null>(null);
@@ -89,27 +90,32 @@ export function PlayCardStep(props: PlayProps) {
    * device copy.
    */
   const holeCount0 = props.holes || props.pars?.length || 18;
-  const fitted = (strokes: readonly (number | null)[] | undefined) =>
-    Array.from({ length: holeCount0 }, (_, i) => strokes?.[i] ?? null);
   // The card as the server held it when this page was drawn: every hole on it is "Sent".
-  const [drawnCard] = useState(() => fitted(props.card));
+  const [drawnCard] = useState<KeptHole[]>(() => Array.from({ length: holeCount0 }, (_, i) => props.card?.[i] ?? null));
   /**
    * A CARD SAVED BY ROUND CODE, the holder's own or (with `playerId`) a groupmate's, carrying the epoch and THE CARD THIS
    * PHONE READ, so the server writes only the holes this phone changed and only where the stored hole is still the one
    * read (`writeWhatChanged`). A hole the committee or the group's scorer saved since is not written over. Refused over a
-   * hole both changed, it answers with the club's card; any other refusal is its words.
+   * hole both changed, it answers with the club's card; any other refusal is its words. What was SAID of each hole goes
+   * beside its figure, for the card sent and the card read (A063).
    */
-  const saveByCode = async (strokes: (number | null)[], read: (number | null)[], playerId?: string): Promise<ClubAnswer> => {
-    const res = await savePlayCard(strokes, { ...keeperOpts(), read, ...(playerId ? { playerId } : {}) });
+  const saveByCode = async (sent: KeptHole[], read: KeptHole[], playerId?: string): Promise<ClubAnswer> => {
+    const res = await savePlayCard(figuresOf(sent), {
+      ...keeperOpts(),
+      read: figuresOf(read),
+      pickUps: marksOf(sent),
+      readPickUps: marksOf(read),
+      ...(playerId ? { playerId } : {}),
+    });
     heardKeeper(res);
-    const held = res.card ? fitted(res.card) : null;
+    const held = res.card ? keptCard(res.card, res.pickUps, holeCount0) : null;
     if (!res.ok) {
       if (!held) throw new Error(res.error ?? "Couldn't save that card.");
-      return { ok: false, conflict: { revision: cardRevision(held), strokes: held } };
+      return { ok: false, conflict: { revision: cardRevision(answersOf(held)), strokes: held } };
     }
     // READ BACK: the card as the row now holds it, so "Sent" is the record's word.
-    const stored = held ?? fitted(undefined);
-    return { ok: true, revision: cardRevision(stored), stored };
+    const stored = held ?? keptCard([], [], holeCount0);
+    return { ok: true, revision: cardRevision(answersOf(stored)), stored };
   };
   // What each answer does to the card on the screen, the retry's and Certify's included: `useClubCard`.
   const cardQueue = useClubCard({
@@ -200,12 +206,13 @@ export function PlayCardStep(props: PlayProps) {
    */
   // The handicap here is 0 and the strokes are the server's `shots`; a card
   // without a stroke index gives none rather than a fraction of one a hole.
+  const table = pointsTableOf(props.scoringBasis, props.roundFormat);
+  const pickedUp = cardPickUps(kept, pars, props.shots ?? [], holeCount, table);
   const totals = computeStrokeCard(card, pars, 0, props.strokeIndex ?? [], {
     shotsPerHole: props.shots,
-    pointsForHole:
-      boardKind(props.roundFormat ?? "") === "modified-stableford"
-        ? modifiedStablefordForHole
-        : stablefordPointsForHole,
+    pointsForHole: table === "modified" ? modifiedStablefordForHole : stablefordPointsForHole,
+    // A pick-up, and a blank on a closed round, as the board counts them.
+    unholed: { table, pickedUp, over: props.roundOver === true, holes: holeCount },
   });
   const shown = cardTotals(props.scoringBasis ?? "gross", props.roundFormat);
   const figure = (t: (typeof shown)[number]): string | number =>
@@ -257,7 +264,7 @@ export function PlayCardStep(props: PlayProps) {
   };
 
   /** One hole of this phone's own card, onto the phone now and to the server a moment later. */
-  const setMine = (hole: number, value: number | null) => {
+  const setMine = (hole: number, value: KeptHole) => {
     const next = Array.from({ length: holeCount }, (_, i) => cardNow.current[i] ?? null);
     next[hole] = value;
     putCard(next);
@@ -271,7 +278,7 @@ export function PlayCardStep(props: PlayProps) {
    * (2026-11-05): the same save, saying whose card it is. Refused in words when
    * the card has moved to another phone, like the scorer's own.
    */
-  const savePartnerByCode: PartnerSave = (_stage, partnerId, strokes, _revision, read) => saveByCode(strokes, read, partnerId);
+  const savePartnerByCode: PartnerSave = (_stage, partnerId, sent, _revision, read) => saveByCode(sent, read, partnerId);
   const keepsTheGroup = role === "keeper" && (props.partners?.length ?? 0) > 0;
   const bar =
     props.group && role ? (
@@ -351,7 +358,7 @@ export function PlayCardStep(props: PlayProps) {
             yards={props.yards ?? []}
             strokeIndex={props.strokeIndex ?? []}
             me={{ id: props.playerId ?? "me", name: props.playerName ?? "You", shotsOn: (h: number) => props.shots?.[h] ?? 0 }}
-            myStrokes={card}
+            myStrokes={kept}
             onSetMine={setMine}
             mySync={cardQueue.holes}
             myRefusal={cardQueue.refusal}
@@ -359,7 +366,7 @@ export function PlayCardStep(props: PlayProps) {
             holding={(s) => !!props.submitWhole && s.filter((v) => typeof v === "number" && v > 0).length < holeCount}
             firstHole={props.firstHole ?? 1}
             showVoice={props.voiceEntry ?? true}
-            offerPickUp={isStablefordRound(props.scoringBasis, props.roundFormat) && boardKind(props.roundFormat ?? "") !== "modified-stableford"}
+            pointsTable={table}
             savePartner={savePartnerByCode}
           />
         ) : (
@@ -376,7 +383,8 @@ export function PlayCardStep(props: PlayProps) {
           strokeIndex={props.strokeIndex ?? []}
           holes={holeCount}
           firstHole={props.firstHole ?? 1}
-          onSet={(_id, hole, value) => setMine(hole, value)}
+          // A score somebody put in: the hole was holed out in it, whatever the figure (A063).
+          onSet={(_id, hole, value) => setMine(hole, holedIn(value))}
           meId="me"
           showVoice={props.voiceEntry ?? true}
           // Where each hole is — on this phone, sent, or not sent — from the queue itself.
@@ -384,16 +392,17 @@ export function PlayCardStep(props: PlayProps) {
           refusal={cardQueue.refusal}
           // STABLEFORD PICK-UP (Rule 21.1b, 2026-10-08) — the round code is
           // how the charity day's Stableford is scored, so a player here may
-          // pick up exactly as on their own card: net double bogey, zero
-          // points, the card finished. Standard Stableford only.
-          {...(isStablefordRound(props.scoringBasis, props.roundFormat) &&
-          boardKind(props.roundFormat ?? "") !== "modified-stableford"
+          // pick up exactly as on their own card: net double bogey recorded,
+          // the worst points of the table, the card finished. It is a pick-up
+          // because it was pressed, never because of the figure.
+          {...(table
             ? {
-                pickedUp: {
-                  me: card.map((v, i) => v != null && v === stablefordPickUp(pars[i] ?? 4, props.shots?.[i] ?? 0)),
+                pickedUp: { me: pickedUp },
+                onPickUp: (_id: string, hole: number, on: boolean) => {
+                  const figure = pickUpFigure(pars, props.shots ?? [], hole, holeCount);
+                  if (on && figure === null) return;
+                  setMine(hole, on ? pickedUpAt(figure) : null);
                 },
-                onPickUp: (_id: string, hole: number, on: boolean) =>
-                  setMine(hole, on ? stablefordPickUp(pars[hole] ?? 4, props.shots?.[hole] ?? 0) : null),
               }
             : {})}
         />

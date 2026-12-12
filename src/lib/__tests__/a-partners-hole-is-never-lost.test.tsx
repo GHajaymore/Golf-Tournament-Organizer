@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GroupScoring, type PartnerSave } from "@/components/GroupScoring";
 import { cardRevision, keptHolesOver, NO_CARD_REVISION, pendingKey, unansweredKey } from "@/lib/domain/pending-card";
+import { figuresOf } from "@/lib/domain/phone-card";
 import { act, pressable } from "./pressable";
 import { readSource } from "./source";
 
@@ -35,8 +36,10 @@ const put = (card: Card, from: string): Answer => {
   club = card;
   return { ok: true, revision: cardRevision(card), stored: card };
 };
-const save: PartnerSave = (_stage, _id, card, from) =>
+/** The club here is asked about the figures; what is said of each hole is `the-mark-is-what-the-scorer-pressed.test.tsx`'s. */
+const save: PartnerSave = (_stage, _id, sent, from) =>
   new Promise((resolve, reject) => {
+    const card = figuresOf(sent);
     let said: Answer | null = null;
     const arrive = () => void (said ??= put(card, from));
     sends.push({ card, from, arrive, answer: (how) => (arrive(), how === "lost" ? reject(new TypeError("Failed to fetch")) : resolve(said!)) });
@@ -268,7 +271,7 @@ describe("holes kept on this phone and never sent", () => {
     lookAway();
     await openGroup();
     expect(ben(), "the partner's holes went with the screen").toEqual([5, 6, null]);
-    expect(keptCopy(), "never a moment with no copy on the phone").toBe("[5,6,null]");
+    expect(keptCopy(), "never a moment with no copy on the phone").toBe('["H5","H6",null]');
     await wait(700);
     await answer(1);
     expect(club).toEqual([5, 6, null]);
@@ -280,7 +283,7 @@ describe("holes kept on this phone and never sent", () => {
     lookAway();
     await openGroup();
     press(3, 4);
-    expect(keptCopy()).toBe("[5,6,4]");
+    expect(keptCopy()).toBe('["H5","H6","H4"]');
   });
 
   it("a tournament that takes whole cards keeps them, with no bad signal at all", async () => {
@@ -339,7 +342,7 @@ describe("holes kept on this phone and never sent", () => {
     await openGroup({ page: null });
     press(2, 6);
     await answer(0);
-    expect(keptCopy(), "the second hole was on the phone and nowhere else").toBe("[5,6,null]");
+    expect(keptCopy(), "the second hole was on the phone and nowhere else").toBe('["H5","H6",null]');
     await wait(700);
     await answer(1);
     await answer(2);

@@ -168,6 +168,7 @@ const NOT_YET_PASSING_THE_START: Record<string, number> = {
   "src/lib/services/live-board.ts": 1, // by name: `roundMatchIsOver = storedMatchIsOver`
   "src/lib/services/match-from-cards.ts": 2,
   "src/lib/services/single-match.ts": 2,
+  "src/lib/services/tapped-holes-write.ts": 1, // the same question play.ts and tournament.ts ask of a tapped match: wire the three together
   "src/lib/services/tournament-facts.ts": 2,
   "src/lib/services/tournament-result.ts": 2,
   "src/lib/services/tournament.ts": 5,

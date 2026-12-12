@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { scoredCardPar, teeCard, teeParDisagrees, frozenParWords } from "../tee-par";
+import { scoredCardPar, teeCard, frozenParWords } from "../tee-par";
 
 /**
  * GP-1a: the par a Course Handicap is worked from is the CARD's (Rules of Handicapping 6.1). Worked
@@ -43,14 +43,6 @@ describe("teeCard: a list of nine is not the card of an eighteen-hole course", (
     expect(teeCard(own, NINE)).toEqual({ pars: own });
     expect(teeCard([...own, ...own], NINE)).toEqual({ pars: [...own, ...own] });
     expect(teeCard(own, null)).toEqual({ pars: own });
-  });
-});
-
-describe("teeParDisagrees, the tee editor's warning", () => {
-  it("says so when a typed par is not the card's, and never when there is no card", () => {
-    expect(teeParDisagrees({ par: 72 }, { pars: new Array(18).fill(4) })).toBe(false);
-    expect(teeParDisagrees({ par: 70 }, { pars: new Array(18).fill(4) })).toBe(true);
-    expect(teeParDisagrees({ par: 70 }, null)).toBe(false);
   });
 });
 

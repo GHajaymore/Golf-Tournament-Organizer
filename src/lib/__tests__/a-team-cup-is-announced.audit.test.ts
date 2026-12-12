@@ -201,14 +201,26 @@ describe("a side that picks up has conceded the hole", () => {
     expect(JSON.parse(row.pickedUp)[1]).toBe(true);
   });
 
-  it("CONTROL: a medal refuses a pick-up — every hole is holed out", async () => {
+  // Rule 23.2a: in four-ball stroke play one partner holing out is enough, so the other may pick up. A side on one
+  // ball holes it out on every hole.
+  it("a four-ball medal takes a partner's pick-up; CONTROL: a side on one ball is refused one", async () => {
     await signIn("org");
-    const side = await prisma.team.create({
-      data: { eventId, stageId: medal, name: `${TAG} medal side`, members: { create: [{ playerId: p.a1, position: 0 }] } },
-    });
-    const r = await saveTeamScorecard(side.id, p.a1, "", card({ 0: 4 }), picked(3));
-    expect(r.ok).toBe(false);
-    expect(r.error).toMatch(/match play/);
+    const sideOf = (name: string) =>
+      prisma.team.create({ data: { eventId, stageId: medal, name: `${TAG} ${name}`, members: { create: [{ playerId: p.a1, position: 0 }] } } });
+    const own = await sideOf("medal side");
+    expect(await saveTeamScorecard(own.id, p.a1, "", card({ 0: 4 }), picked(3))).toEqual({ ok: true });
+    await prisma.team.delete({ where: { id: own.id } });
+
+    await prisma.stage.update({ where: { id: medal }, data: { format: "Foursomes" } });
+    try {
+      const one = await sideOf("one ball");
+      const r = await saveTeamScorecard(one.id, "", "", card({ 0: 4 }), picked(3));
+      expect(r.ok).toBe(false);
+      expect(r.error).toMatch(/no picking up on it/);
+      expect(await prisma.teamScorecard.count({ where: { teamId: one.id } })).toBe(0);
+    } finally {
+      await prisma.stage.update({ where: { id: medal }, data: { format: "Four-Ball" } });
+    }
   });
 });
 

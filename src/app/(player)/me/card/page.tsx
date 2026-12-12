@@ -1,9 +1,10 @@
 import { handicapsForRound, teesForEvent, teeForPlay } from "@/lib/services/handicaps";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { redirect } from "next/navigation";
-import { isManualFormat, needsTeams, boardKind } from "@/lib/formats";
+import { isManualFormat, needsTeams } from "@/lib/formats";
 import { oneCardPerSide } from "@/lib/domain/team-entry";
-import { isStablefordRound } from "@/lib/domain/week-basis";
+import { pointsTableOf } from "@/lib/domain/card-points";
+import { skinsRoundClosed } from "@/lib/domain/skins";
 import { roundIsStroke } from "@/lib/stage-types";
 import { requirePlayingViewer } from "@/lib/page-helpers";
 import { loadEventState, settingsOf } from "@/lib/services/tournament";
@@ -497,15 +498,14 @@ export default async function PlayCardPage() {
       handicapParts={known ? parts : null}
       tee={tee}
       // The table the round is decided on — the board's own reading of it
-      // (`isStablefordRound`, `boardKind`), so the card and the board count
+      // (`pointsTableOf`), so the card and the board count
       // the same points.
       pointsTable={
-        stage && isStablefordRound(stage.scoringBasis, stage.format)
-          ? boardKind(stage.format) === "modified-stableford"
-            ? "modified"
-            : "standard"
-          : null
+        stage ? pointsTableOf(stage.scoringBasis, stage.format) : null
       }
+      // Closed by the committee, or the event completed: a blank hole is then
+      // scored as the board scores it (`blankHolePoints`, -3 on Modified).
+      roundOver={!!stage && skinsRoundClosed(stage, state.event)}
       voiceEntry={settings.voiceEntry}
       // Where the committee cut the holes for this round, shown on each hole.
       pins={stage ? parsePinSheet(stage.pinSheet, holes) : []}
@@ -523,7 +523,7 @@ export default async function PlayCardPage() {
       // The club's badge at the head of the card, so the card a player holds
       // carries the mark that is on the paper one.
       brand={brand}
-      initialStrokes={me.round.card?.strokes ?? []}
+      initialStrokes={me.round.card?.kept ?? []}
       // Which version the screen loaded, so a save that would land on top of
       // somebody else’s change is refused rather than winning silently.
       //

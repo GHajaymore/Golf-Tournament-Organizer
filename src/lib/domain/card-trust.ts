@@ -65,6 +65,17 @@ export function needsStrokeIndex(strokeIndex: readonly number[] | null | undefin
   return strokeIndex.every((v) => !v);
 }
 
+/**
+ * AN INDEX THAT RUNS 1 TO 18 (OR 1 TO 9) IN HOLE ORDER, which is how a blank one was once filled in (S2b).
+ * No real card is indexed that way (the Golf Pro, 6 Dec 2026), and the strokes it gives fall on the wrong holes
+ * while every total looks ordinary. SAID, never acted on: such a card is already stored and rounds have been
+ * scored on it, so it is not rewritten, not treated as missing and not refused. Somebody puts it right.
+ */
+export function inHoleOrder(strokeIndex: readonly number[] | null | undefined): boolean {
+  if (!strokeIndex || (strokeIndex.length !== 9 && strokeIndex.length !== 18)) return false;
+  return strokeIndex.every((v, i) => v === i + 1);
+}
+
 export interface CardTrust {
   /** "manual" (typed on Courses), "entered-at-scoring" (typed by a scorer naming a venue) or "imported". */
   source: string;
@@ -138,6 +149,16 @@ export function cardTrustNote(
   }
 
   const verified = asDate(card.verifiedAt);
+  // Only while nobody has checked the card: somebody who held it beside the club's own has answered this.
+  if (!verified && inHoleOrder(strokeIndex)) {
+    const last = strokeIndex?.length ?? 18;
+    return {
+      level: "unchecked",
+      warn: true,
+      short: `The stroke index is 1 to ${last} in hole order. Check it on the scorecard.`,
+      text: `This card's stroke index is 1 to ${last} in hole order, which is how a blank one used to be filled in. Handicap strokes are falling on the first holes instead of the hardest ones. Copy the stroke index from the club's own scorecard, or press Verify card on Courses if it really reads that way.`,
+    };
+  }
   if (!verified) {
     // "imported" is the one origin that is not somebody typing: a card keyed
     // in at score entry ("entered-at-scoring") was described as imported, and

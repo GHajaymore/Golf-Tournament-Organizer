@@ -128,6 +128,7 @@ import { SideBetStart } from "@/components/SideBetStart";
 import { RoundMoney } from "@/components/RoundMoney";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import type { HoleResult } from "@/lib/domain/types";
+import { bestBallAllowanceSaid, type BestBallAllowanceSaid } from "@/lib/round-allowance";
 import { OPEN_DOORS } from "./field-doors";
 
 /**
@@ -395,7 +396,7 @@ describe("team screens", () => {
   const format = {
     name: "Four-Ball", desc: "Two against two.", min: 2, max: 2,
     sharesOneCard: false, allowance: 90, recommendedAllowance: 90,
-    allowanceOverridden: false, allowanceIsConvention: false,
+    allowanceOverridden: false, allowanceIsConvention: false, bestBall: null,
     // Four-Ball takes a flat percentage of the combined handicaps, so it has
     // no per-player split and the split control must not appear.
     shares: null, recommendedShares: null, sharesOverridden: false,
@@ -533,7 +534,7 @@ describe("team screens", () => {
     // The note comes from the rule rather than a literal, so a test cannot
     // pass while the screen says something the rule does not.
     const own = render(
-      <TeamEntryClient round="Four-Ball" note={teamEntryNote("Four-Ball")} holes={18}
+      <TeamEntryClient stageId="r1" round="Four-Ball" note={teamEntryNote("Four-Ball")} holes={18}
         pars={Array(18).fill(4)} strokeIndex={Array.from({ length: 18 }, (_, i) => i + 1)}
         teams={[{ teamId: "t1", teamName: "Side A", matchId: "m1", opponentName: "Side B",
           playingHandicap: 14, grossTotal: 0, netTotal: 0, played: 0,
@@ -543,7 +544,7 @@ describe("team screens", () => {
     expect(own).toContain("Ann");
 
     const shared = render(
-      <TeamEntryClient round="Scramble" note={teamEntryNote("Scramble")} holes={18}
+      <TeamEntryClient stageId="r1" round="Scramble" note={teamEntryNote("Scramble")} holes={18}
         pars={Array(18).fill(4)} strokeIndex={Array.from({ length: 18 }, (_, i) => i + 1)}
         teams={[{ teamId: "t1", teamName: "Side A", matchId: "", playingHandicap: 7,
           grossTotal: 0, netTotal: 0, played: 0,
@@ -558,7 +559,7 @@ describe("team screens", () => {
     // on the match and no strokes, so the side's row had nothing to total.
     const side = (matchLine?: string) =>
       render(
-        <TeamEntryClient round="Four-Ball" note={teamEntryNote("Four-Ball")} holes={9}
+        <TeamEntryClient stageId="r1" round="Four-Ball" note={teamEntryNote("Four-Ball")} holes={9}
           pars={Array(9).fill(4)} strokeIndex={Array.from({ length: 9 }, (_, i) => i + 1)}
           teams={[{ teamId: "t1", teamName: "Side A", matchId: "m1", opponentName: "Side B",
             playingHandicap: 14, grossTotal: 0, netTotal: 0, played: 0, matchLine,
@@ -597,7 +598,7 @@ describe("team screens", () => {
     expect(shots[0], "the fixture has to have a double for this to prove anything").toBe(2);
 
     const html = render(
-      <TeamEntryClient round="Four-Ball" note={teamEntryNote("Four-Ball")} holes={18}
+      <TeamEntryClient stageId="r1" round="Four-Ball" note={teamEntryNote("Four-Ball")} holes={18}
         pars={Array(18).fill(4)} strokeIndex={si}
         teams={[{ teamId: "t1", teamName: "Side A", matchId: "m1", opponentName: "Side B",
           playingHandicap: 18, grossTotal: 0, netTotal: 0, played: 0,
@@ -617,7 +618,7 @@ describe("team screens", () => {
     // A level round has no shots to show, and an empty row headed "Shots"
     // would be the card implying somebody was getting one.
     const html = render(
-      <TeamEntryClient round="Four-Ball" note={teamEntryNote("Four-Ball")} holes={18}
+      <TeamEntryClient stageId="r1" round="Four-Ball" note={teamEntryNote("Four-Ball")} holes={18}
         pars={Array(18).fill(4)} strokeIndex={Array.from({ length: 18 }, (_, i) => i + 1)}
         teams={[{ teamId: "t1", teamName: "Side A", matchId: "m1", opponentName: "Side B",
           playingHandicap: 0, grossTotal: 0, netTotal: 0, played: 0,
@@ -639,7 +640,7 @@ describe("team screens", () => {
      * that validates perfectly and is wrong by the side's handicap.
      */
     const html = render(
-      <TeamEntryClient round="Four-Ball" note={teamEntryNote("Four-Ball", "side-only")} holes={18}
+      <TeamEntryClient stageId="r1" round="Four-Ball" note={teamEntryNote("Four-Ball", "side-only")} holes={18}
         pars={Array(18).fill(4)} strokeIndex={Array.from({ length: 18 }, (_, i) => i + 1)}
         teams={[{ teamId: "t1", teamName: "Side A", matchId: "m1", opponentName: "Side B",
           playingHandicap: 14, grossTotal: 0, netTotal: 0, played: 0,
@@ -654,7 +655,7 @@ describe("team screens", () => {
 
   it("renders team entry with no sides drawn", () => {
     const html = render(
-      <TeamEntryClient round="Scramble" note={teamEntryNote("Scramble")} holes={18} pars={[]} strokeIndex={[]} teams={[]} />,
+      <TeamEntryClient stageId="r1" round="Scramble" note={teamEntryNote("Scramble")} holes={18} pars={[]} strokeIndex={[]} teams={[]} />,
     );
     expect(html).toContain("No sides drawn yet");
   });
@@ -2925,9 +2926,20 @@ describe("course card verification", () => {
     // name and its tees and nothing else. It used to print "72" — the sum of
     // the placeholder the service falls back to — presented as this course's
     // par, which is the exact mistake deleting the bundled courses was for.
-    const html = render(<CourseLibrary eventPick courses={[{ ...course, verified: false, hasCard: false }]} canEdit />);
+    const html = render(<CourseLibrary eventPick courses={[{ ...course, pars: [], yards: [], strokeIndex: [], verified: false, hasCard: false }]} canEdit />);
     expect(html).toContain("No card yet");
     expect(html).not.toContain(">72<");
+  });
+
+  it("shows the par of a course whose stroke index alone is missing, and says what is missing (S2b)", () => {
+    const html = render(
+      <CourseLibrary eventPick courses={[{ ...course, strokeIndex: [], verified: false, hasCard: false }]} canEdit openCourseId="c1" />,
+    );
+    expect(html).toContain("No stroke index yet");
+    expect(html).toContain(">72<");
+    // Its pars are in the boxes, and the index row is empty: a 1 to 18 nobody typed is never offered.
+    expect(html.match(/value="4"/g)).toHaveLength(18);
+    expect(html).not.toContain('value="18"');
   });
 
   it("opens the editor on the course score entry sent someone to correct", () => {
@@ -2941,17 +2953,17 @@ describe("course card verification", () => {
   });
 
   it("opens a cardless course on empty boxes, not on the placeholder", () => {
-    // clubCourses falls back to eighteen 4s and a 1-18 index so a cardless row
-    // stays editable. Loading that INTO the editor would present invented
-    // numbers as this course's card and invite somebody to save them.
+    // clubCourses fell back to eighteen 4s and a 1-18 index here until S2b. It
+    // hands over empty lists now, and an empty list is eighteen empty boxes.
     const html = render(
       <CourseLibrary eventPick
-        courses={[{ ...course, verified: false, hasCard: false }]}
+        courses={[{ ...course, pars: [], yards: [], strokeIndex: [], verified: false, hasCard: false }]}
         canEdit
         openCourseId="c1"
       />,
     );
     expect(html).not.toContain('value="4"');
+    expect(html).toContain('aria-label="Par, hole 18"');
   });
 
   it("offers paste inside the editor, not only as a way to create a course", () => {
@@ -4135,7 +4147,7 @@ describe("round handicap controls", () => {
   const info = (over: Record<string, unknown> = {}) => ({
     name: "Four-Ball",
     allowance: 90, recommendedAllowance: 90,
-    allowanceOverridden: false, allowanceIsConvention: false,
+    allowanceOverridden: false, allowanceIsConvention: false, bestBall: null as BestBallAllowanceSaid | null,
     shares: null as number[] | null, recommendedShares: null as number[] | null,
     sharesOverridden: false,
     countBest: 1 as number | null, countBestOverridden: false, maxSide: 2,
@@ -4180,7 +4192,8 @@ describe("round handicap controls", () => {
     const html = render(
       <RoundTeamScoring stageId="s1"
         info={info({ name: "Best Ball", maxSide: 4, countBest: 2, countBestOverridden: true,
-          allowance: 80, allowanceOverridden: true })} />,
+          allowance: 80, allowanceOverridden: true,
+          bestBall: bestBallAllowanceSaid({ format: "Best Ball", type: "Stroke Play Round", handicapAllowance: 80 }, null) })} />,
     );
     expect(html).toContain("best 2 of 4");
     expect(html).toContain("set by your committee");
@@ -4425,7 +4438,7 @@ describe("club convention vs published allowance", () => {
     const html = render(
       <RoundTeamScoring stageId="s1" info={{
         name: "Scramble", allowance: 25, recommendedAllowance: 25,
-        allowanceOverridden: false, allowanceIsConvention: true,
+        allowanceOverridden: false, allowanceIsConvention: true, bestBall: null,
         shares: null, recommendedShares: null, sharesOverridden: false,
         countBest: null, countBestOverridden: false, maxSide: 4,
         // A scramble is one ball, so there is no choice of card to offer.
@@ -4476,10 +4489,10 @@ describe("the organizer's Voice entry setting reaches the player's card", () => 
 
 describe("a Stableford card lets a player pick up (Rule 21.1b, 2026-10-08)", () => {
   /**
-   * In Stableford a player who cannot score a point may pick up; a medal must
-   * be holed out. So the control is on a STANDARD Stableford card and on no
-   * other — not a medal, and not modified Stableford, where a double bogey
-   * costs points and there is no "cannot score" to pick up from.
+   * In Stableford a player who can do no better on a hole may pick up; a medal
+   * must be holed out. So the control is on both Stableford tables (the
+   * Modified one since the Golf Pro's ruling of 8 Dec 2026: -3 is its floor)
+   * and on no medal card.
    */
   const card = async (pointsTable: "standard" | "modified" | null) => {
     const { PlayerCard } = await import("@/components/PlayerCard");
@@ -4498,9 +4511,12 @@ describe("a Stableford card lets a player pick up (Rule 21.1b, 2026-10-08)", () 
     expect(await card("standard")).toContain("N. Calloway picked up on hole 1");
   });
 
-  it("offers it on no medal card, and no modified Stableford card (controls)", async () => {
+  it("and on a Modified Stableford card", async () => {
+    expect(await card("modified")).toContain("N. Calloway picked up on hole 1");
+  });
+
+  it("offers it on no medal card (the control)", async () => {
     expect(await card(null)).not.toContain("picked up on hole");
-    expect(await card("modified")).not.toContain("picked up on hole");
   });
 });
 
@@ -10159,7 +10175,7 @@ describe("the group's cards offer a pick-up for every row on a Stableford round 
    * The marker keeping the foursome's cards is who records a partner's
    * pick-up (Rule 21.1b). One button above the pad, for whoever is lit.
    */
-  const group = async (offerPickUp: boolean) => {
+  const group = async (pointsTable: "standard" | "modified" | null) => {
     const { GroupScoring } = await import("@/components/GroupScoring");
     return render(
       <GroupScoring
@@ -10174,17 +10190,21 @@ describe("the group's cards offer a pick-up for every row on a Stableford round 
         mySync={new Array(18).fill("none")}
         partners={[{ id: "p2", name: "zz-Bea Partner", strokes: new Array(18).fill(null), revision: "" }]}
         holding={() => false}
-        offerPickUp={offerPickUp}
+        pointsTable={pointsTable}
       />,
     );
   };
 
   it("on a standard Stableford card", async () => {
-    expect(await group(true)).toMatch(/aria-label="zz-Ann Marker picked up on hole 1"/);
+    expect(await group("standard")).toMatch(/aria-label="zz-Ann Marker picked up on hole 1"/);
+  });
+
+  it("and on a Modified Stableford one (Golf Pro, 8 Dec 2026)", async () => {
+    expect(await group("modified")).toMatch(/aria-label="zz-Ann Marker picked up on hole 1"/);
   });
 
   it("and not on a medal card — the control", async () => {
-    expect(await group(false)).not.toContain("picked up");
+    expect(await group(null)).not.toContain("picked up");
   });
 });
 

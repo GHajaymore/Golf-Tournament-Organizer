@@ -616,7 +616,7 @@ describe("whether a card may be sent now", () => {
     const card = readSource("src", "components", "PlayerCard.tsx");
     const at = card.indexOf("await card.landed();");
     expect(at, "signing does not wait for a save that is out").toBeGreaterThan(0);
-    expect(card.indexOf("const res = await saveScorecard(stageId, playerId, sent, revision.current);", at), "the wait is not before the save it protects").toBeGreaterThan(at);
+    expect(card.indexOf("const res = await saveMine(sent);", at), "the wait is not before the save it protects").toBeGreaterThan(at);
   });
 });
 
@@ -783,7 +783,7 @@ describe("the marks on every card come from the queue that sends it", () => {
     // What it holds to send is set where the device copy is written, before any request.
     const push = hook.slice(hook.indexOf("const push = useCallback"));
     expect(push.indexOf("setOnPhone(next)")).toBeGreaterThan(push.indexOf("localStorage.setItem"));
-    expect(push.indexOf("setOnPhone(next)")).toBeLessThan(push.indexOf("setTimeout(attempt"));
+    expect(push.indexOf("setOnPhone(next)")).toBeLessThan(push.indexOf("setTimeout(() => void latestAttempt.current()"));
     // A read-back that disagrees with what was sent is not a landing.
     expect(hook).toContain("!sameCells(cellsOf.current(holds), cellsOf.current(sent))");
   });

@@ -5208,7 +5208,8 @@ describe("cell: a team side on a damaged card (P44-B1b)", () => {
 // Live, a hole with one score is "in progress" and nothing carries: A holds H1 only.
 import { playSkins } from "@/lib/domain/skins";
 import { skinsPot, holesUnplayedIn } from "@/lib/domain/skins-pot";
-import { pickedUpHoles } from "@/lib/domain/card-points";
+import { cardPoints, pickedUpHoles } from "@/lib/domain/card-points";
+import { cardGrossTotal } from "@/lib/domain/card-gross";
 
 describe("matrix: skins with a pick-up", () => {
   const cards = {
@@ -5252,7 +5253,7 @@ describe("matrix: skins with a pick-up", () => {
   it("a Stableford pick-up is no score: it neither beats a worse score nor halves a skin", () => {
     // Par 4, playing handicap 0: net double bogey is 6. B picked up (6), A holed out in 7.
     const pars = [4];
-    const up = (s: number | null) => pickedUpHoles([s], pars, [1], 0, 1, [null])[0];
+    const up = (s: number | null) => pickedUpHoles([s], pars, [1], 0, 1, [null], "standard")[0];
     expect(up(6)).toBe(true);
     expect(up(7)).toBe(false);
     const asPlayed = (s: number | null) => (up(s) ? null : s);
@@ -5284,7 +5285,7 @@ describe("matrix: skins with a pick-up", () => {
     for (const b of ["H", "P", "-"] as const) {
       it(`two 6s and a 7 with A ${a} and B ${b}: the skin goes to ${byHand(a, b) ?? "nobody, it carries"}`, () => {
         const card = (playerId: string, figure: number, word: Word) => {
-          const picked = pickedUpHoles([figure], [4], [1], 0, 1, [SAID[word]])[0];
+          const picked = pickedUpHoles([figure], [4], [1], 0, 1, [SAID[word]], "standard")[0];
           return { playerId, strokes: [picked ? null : figure], courseHandicap: 0 };
         };
         const o = playSkins([card("A", 6, a), card("B", 6, b), card("C", 7, "H")], 1, { net: false, settled: true });
@@ -5292,6 +5293,37 @@ describe("matrix: skins with a pick-up", () => {
         expect(o.holes[0].playerId).toBe(byHand(a, b));
         expect(o.holes[0].carried).toBe(byHand(a, b) === null);
       });
+    }
+  }
+
+  // N-PK2: the same three words on both Stableford tables, for a 5, a 6 and a 7 on that par 4. By hand (Rule 21.1b):
+  //   picked up: 0 on the standard table, -3 on the Modified one, whatever the figure.
+  //   holed: 5 is 1 and -1; 6 and 7 are 0 and -3. Nothing said: as holed, but standard's 6, its pick-up figure, is 0 too.
+  const POINTS = { standard: { 5: 1, 6: 0, 7: 0 }, modified: { 5: -1, 6: -3, 7: -3 } } as const;
+  for (const table of ["standard", "modified"] as const) {
+    for (const figure of [5, 6, 7] as const) {
+      for (const word of ["H", "P", "-"] as const) {
+        const want = word === "P" ? (table === "standard" ? 0 : -3) : POINTS[table][figure];
+        it(`${table} Stableford, a ${figure} on the par 4 said ${word}: ${want}`, () => {
+          const picked = pickedUpHoles([figure], [4], [1], 0, 1, [SAID[word]], table);
+          expect(cardPoints([figure], [4], [1], [0], 0, 1, table, { pickedUp: picked, over: false })).toBe(want);
+        });
+      }
+    }
+  }
+
+  // Golf ruling 6. The same 5, 6 and 7, said each way, as a card's gross total. By hand: a stroke play score needs the ball
+  // holed (Rule 3.3c), so only P has none; "-" is read from the figure, and only the standard table's 6 is its pick-up
+  // figure. On a round won on strokes nobody picks up (table null): the figure stands whatever was said.
+  for (const table of ["standard", "modified", null] as const) {
+    for (const figure of [5, 6, 7] as const) {
+      for (const word of ["H", "P", "-"] as const) {
+        const up = table !== null && (word === "P" || (word === "-" && table === "standard" && figure === 6));
+        it(`${table ?? "stroke play"}: a 3 and a ${figure} said ${word} is ${up ? "no gross total" : 3 + figure} gross`, () => {
+          const pickedUp = pickedUpHoles([3, figure], [4, 4], [1, 2], 0, 2, [false, SAID[word]], table);
+          expect(cardGrossTotal({ strokes: [3, figure], pickedUp, holes: 2 })).toEqual(up ? null : { total: 3 + figure, holed: 2 });
+        });
+      }
     }
   }
 });

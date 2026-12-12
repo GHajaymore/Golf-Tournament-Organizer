@@ -32,7 +32,7 @@ import { PlayoffDecision } from "@/components/PlayoffDecision";
 
 const FORMAT = {
   name: "Four-Ball", desc: "", min: 2, max: 2, sharesOneCard: false, allowance: 85, recommendedAllowance: 85,
-  allowanceOverridden: false, allowanceIsConvention: false,
+  allowanceOverridden: false, allowanceIsConvention: false, bestBall: null,
   shares: null, recommendedShares: null, sharesOverridden: false,
   countBest: null, countBestOverridden: false, maxCountBest: 2,
 };

@@ -28,6 +28,9 @@ import { holeStrokesReceived } from "@/lib/domain/stroke";
 import { isHeadToHead } from "@/lib/stage-types";
 import { needsTeams } from "@/lib/formats";
 import { signsCards } from "@/lib/tournament-shape";
+import { skinsRoundClosed } from "@/lib/domain/skins";
+import { figuresOf, keptCard, type KeptHole } from "@/lib/domain/phone-card";
+import { storedPickUpMarks } from "@/lib/domain/pick-up-mark";
 import { expiryNotice, expiryShort, hoursLeft } from "@/lib/domain/round-expiry";
 import { casualKeepRefusalFor } from "@/lib/services/close-terms";
 import { holesPlayed } from "@/lib/domain/handicap";
@@ -244,7 +247,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
       )
     : new Map<string, string>();
   const groupTitle = keeping ? await groupTitleFor(event.id, session.stageId, keeping.groupKey) : "";
-  const groupView = (cards?: Record<string, (number | null)[]>): GroupKeepingView | undefined =>
+  const groupView = (cards?: Record<string, KeptHole[]>): GroupKeepingView | undefined =>
     keeping
       ? {
           title: groupTitle,
@@ -282,7 +285,8 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
       where: { id: session.stageId },
       // `format` too: a Modified Stableford round is won on points whatever the
       // basis says, and `cardTotals` needs the format to know that.
-      select: { id: true, type: true, holes: true, nine: true, scoringBasis: true, format: true, courseId: true },
+      // `closedAt`: a closed round scores a blank as the board does (`blankHolePoints`).
+      select: { id: true, type: true, holes: true, nine: true, scoringBasis: true, format: true, courseId: true, closedAt: true },
     });
 
     /**
@@ -326,14 +330,21 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
       // erase a round somebody entered on the ninth tee.
       const existing = await prisma.scorecard.findFirst({
         where: { eventId: event.id, stageId: cardStage.id, playerId: session.playerId },
-        select: { strokes: true, status: true },
+        select: { strokes: true, pickUpMarks: true, status: true },
       });
-      let entered: (number | null)[] = [];
-      try {
-        entered = existing ? (JSON.parse(existing.strokes) as (number | null)[]) : [];
-      } catch {
-        entered = [];
-      }
+      const holeCount = holesPlayed(cardStage.holes);
+      // Each hole's figure with what was said of it, so a pick-up opens as one and a score as a score.
+      const keptOf = (row: { strokes: string; pickUpMarks: string | null } | null | undefined): KeptHole[] => {
+        let strokes: (number | null)[] = [];
+        try {
+          const v = JSON.parse(row?.strokes ?? "[]") as unknown;
+          strokes = Array.isArray(v) ? v.map((x) => (typeof x === "number" ? x : null)) : [];
+        } catch {
+          strokes = [];
+        }
+        return keptCard(strokes, storedPickUpMarks(row?.pickUpMarks, holeCount), holeCount);
+      };
+      const entered = keptOf(existing);
 
       /**
        * THE SHOTS THIS ROUND ACTUALLY ALLOCATES THIS PLAYER.
@@ -355,7 +366,6 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
        * in somebody's hand agreeing with the board they are on.
        */
       const cardState = await loadEventState(event.id);
-      const holeCount = holesPlayed(cardStage.holes);
       const playing = cardState?.strokeHandicapFor(session.playerId, cardStage.id) ?? 0;
       const shots = roundCard
         ? Array.from({ length: holeCount }, (_, h) =>
@@ -372,19 +382,11 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
       const mateCards = mates.length
         ? await prisma.scorecard.findMany({
             where: { eventId: event.id, stageId: cardStage.id, playerId: { in: mates } },
-            select: { playerId: true, strokes: true, status: true },
+            select: { playerId: true, strokes: true, pickUpMarks: true, status: true },
           })
         : [];
-      const strokesOf = (raw: string | undefined): (number | null)[] => {
-        try {
-          const v = JSON.parse(raw ?? "[]") as unknown;
-          return Array.isArray(v) ? v.map((x) => (typeof x === "number" ? x : null)) : [];
-        } catch {
-          return [];
-        }
-      };
-      const cardsByPlayer: Record<string, (number | null)[]> = Object.fromEntries(
-        mates.map((id) => [id, strokesOf(mateCards.find((c) => c.playerId === id)?.strokes)]),
+      const cardsByPlayer: Record<string, KeptHole[]> = Object.fromEntries(
+        mates.map((id) => [id, keptOf(mateCards.find((c) => c.playerId === id))]),
       );
       const partners: GroupPartner[] = iKeep
         ? mates
@@ -403,7 +405,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
               };
             })
         : [];
-      const ownComplete = entered.filter((h) => typeof h === "number" && h > 0).length >= holeCount;
+      const ownComplete = figuresOf(entered).filter((h) => h !== null && h > 0).length >= holeCount;
       const signsHere = signsCards(event.shape);
       const cardCheck: EndCheckView | undefined = signsHere
         ? { kind: "card", complete: ownComplete, status: existing?.status ?? "entered", disputable: checkOn }
@@ -439,6 +441,8 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
              format exists to stop a first-timer reading. */
           scoringBasis={cardStage.scoringBasis}
           roundFormat={cardStage.format}
+          // Closed, or the event completed: a blank then scores as the board scores it (`blankHolePoints`).
+          roundOver={skinsRoundClosed(cardStage, event)}
           shots={shots}
           /* Whether a signed card then waits for a committee. A casual round is
              set to player confirmation because there is not one. */

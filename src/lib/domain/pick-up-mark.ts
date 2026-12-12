@@ -14,7 +14,9 @@ import { writeWhatChanged, type CardCell, type HoleConflict } from "./card-write
  * Per hole: `true` picked up, `false` holed out, `null` not said (a row from before the mark, or a client that
  * sends none). Nothing is ever filled in by guessing: an old card reads exactly as it did.
  *
- * Not `TeamScorecard.pickedUp`, the match-play concession, which has no figure beside it at all.
+ * A card screen holds each hole's figure and its mark as one value (`KeptHole`, `phone-card.ts`).
+ *
+ * Not `TeamScorecard.pickedUp`, a partner's ball on a side's card, which has no figure beside it at all.
  * `a-pick-up-is-read-from-its-mark.test.ts` keeps this file the only one that decides.
  */
 export type PickUpMark = boolean | null;
@@ -56,6 +58,21 @@ export function storedPickUpMarks(json: string | null | undefined, holes: number
 /** What the column stores: NULL while nothing has been said of any hole, so an unmarked card stays an unmarked card. */
 export function pickUpMarksColumn(marks: Marks): string | null {
   return marks.some((m) => m !== null) ? JSON.stringify(marks) : null;
+}
+
+/**
+ * The marks of a match's or a side's card, worked from its stored strokes (12 Dec 2026). Those cards keep no mark because
+ * they need none: a ball picked up there has NO figure (`TeamScorecard.pickedUp`), so every number on one was put in as
+ * a score, whatever it is. Null is "read it from the figure", which took a four-ball partner's holed 6 for a pick-up.
+ */
+export function everyFigureHoled(strokesJson: string): string | null {
+  let list: unknown;
+  try {
+    list = JSON.parse(strokesJson);
+  } catch {
+    list = [];
+  }
+  return pickUpMarksColumn(Array.isArray(list) ? list.map((v) => (typeof v === "number" ? false : null)) : []);
 }
 
 /** The first hole (0-based) said to be picked up that has no figure recorded for it, or null. */

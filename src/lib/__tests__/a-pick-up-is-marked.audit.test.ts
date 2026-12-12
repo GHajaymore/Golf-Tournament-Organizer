@@ -227,6 +227,91 @@ describe("the skins pot: a $10 gross pot of three on a closed Stableford round",
   });
 });
 
+describe("a four-ball scored on points, with a $10 gross skins pot", () => {
+  /**
+   * Hole 1, par 4, nobody receives a stroke (a gross pot). Ann HOLED a 6 on her own card, her partner Bea picked up (no
+   * score on it, `pickedUp`), Cat holed an 8. The low score holed out is Ann's 6 (her team card's number was typed as a
+   * score, so its being net double bogey says nothing). Read from the figure it went to Cat.
+   */
+  it("Ann's holed 6 wins hole 1", async () => {
+    const stageId = (await prisma.stage.create({ data: { eventId, position: 2, type: "Stroke Play Round", format: "Four-Ball", holes: 18, scoringBasis: "stableford", handicapAllowance: 100, closedAt: new Date() } })).id;
+    try {
+      const side = async (name: string, who: string[]) =>
+        (await prisma.team.create({ data: { eventId, stageId, name: `${TAG} ${name}`, members: { create: who.map((w) => ({ playerId: id[w] })) } } })).id;
+      const one = await side("one", ["ann", "bea"]);
+      const two = await side("two", ["cat"]);
+      const file = (teamId: string, who: string, strokes: Card, up: number[] = []) =>
+        prisma.teamScorecard.create({ data: { eventId, stageId, teamId, playerId: id[who], strokes: JSON.stringify(strokes), pickedUp: JSON.stringify(PARS.map((_, i) => up.includes(i + 1))) } });
+      await file(one, "ann", on(PARS, { 1: 6 }) as Card);
+      await file(one, "bea", on<number | null>(PARS, { 1: null }), [1]);
+      await file(two, "cat", on(PARS, { 1: 8 }) as Card);
+      const pot = await prisma.skinsPot.create({ data: { eventId, stageId, buyInCents: 1000, net: false } });
+      await prisma.skinsEntry.createMany({ data: Object.values(id).map((playerId) => ({ potId: pot.id, playerId, confirmed: true })) });
+      const view = await skinsPotFor(eventId, stageId, false, "full", "");
+      expect(view?.holes.find((h) => h.hole === 1)?.playerId).toBe(id.ann);
+    } finally {
+      await prisma.skinsPot.deleteMany({ where: { stageId } });
+      await prisma.teamScorecard.deleteMany({ where: { stageId } });
+      await prisma.team.deleteMany({ where: { stageId } });
+      await prisma.stage.delete({ where: { id: stageId } });
+    }
+  });
+});
+
+describe("the answer a screen is given when both changed one hole, and a Modified round", () => {
+  const modified = async <T,>(run: (stageId: string) => Promise<T>): Promise<T> => {
+    await prisma.stage.update({ where: { id: stableford }, data: { format: "Modified Stableford" } });
+    try {
+      return await run(stableford);
+    } finally {
+      await prisma.stage.update({ where: { id: stableford }, data: { format: "Stableford" } });
+    }
+  };
+  const six = on(BLANK, { 5: 6 });
+  // The money tests above close the round, and a closed round takes nothing from a round code.
+  beforeAll(() => prisma.stage.update({ where: { id: stableford }, data: { closedAt: null } }));
+
+  it("names the marks of the card the club holds, so the screen shows the X and not a 6", async () => {
+    await given("ann", six, on(NONE, { 5: true }));
+    const typed = await saveScorecard(stableford, id.ann, on(BLANK, { 5: 7 }), undefined, BLANK, { pickUps: on(NONE, { 5: false }), readPickUps: NONE });
+    expect(typed.ok).toBe(false);
+    if (!typed.ok) expect([typed.conflict.strokes[4], typed.conflict.pickUps?.[4]]).toEqual([6, true]);
+    const many = await saveScorecards(stableford, [{ playerId: id.ann, strokes: on(BLANK, { 5: 7 }), read: BLANK, pickUps: on(NONE, { 5: false }), readPickUps: NONE }]);
+    expect(many[0].ok).toBe(false);
+    expect(many[0].pickUps).toEqual(on(NONE, { 5: true }));
+    asPlayer("ann");
+    const byCode = await savePlayCard(on(BLANK, { 5: 7 }), { read: BLANK, pickUps: on(NONE, { 5: false }), readPickUps: NONE });
+    expect([byCode.ok, byCode.pickUps?.[4]], byCode.error).toEqual([false, true]);
+  });
+
+  it("the console puts a wrong X right, and marks a hole that was typed as a number", async () => {
+    await given("ann", on(BLANK, { 5: 6, 7: 5 }), on(NONE, { 5: true, 7: false }));
+    const read = on(BLANK, { 5: 6, 7: 5 });
+    const res = await saveScorecard(stableford, id.ann, read, undefined, read, { pickUps: on(NONE, { 5: false, 7: true }), readPickUps: on(NONE, { 5: true, 7: false }) });
+    expect(res.ok).toBe(true);
+    expect((await stored("ann")).marks).toEqual(on(NONE, { 5: false, 7: true }));
+  });
+
+  it("a Modified round takes a pick-up too (Golf Pro, 8 Dec 2026)", async () => {
+    await modified(async (stageId) => {
+      expect((await saveScorecard(stageId, id.ann, six, undefined, BLANK, { pickUps: on(NONE, { 5: true }), readPickUps: NONE })).ok).toBe(true);
+      expect((await stored("ann")).marks).toEqual(on(NONE, { 5: true }));
+    });
+  });
+
+  it("a card with a pick-up on it, on a round since made Stroke Play, still takes the next hole", async () => {
+    await given("ann", six, on(NONE, { 5: true }));
+    await prisma.stage.update({ where: { id: stableford }, data: { format: "Stroke Play" } });
+    try {
+      const res = await saveScorecard(stableford, id.ann, on(six, { 6: 4 }), undefined, six, { pickUps: on(NONE, { 5: true, 6: false }), readPickUps: on(NONE, { 5: true }) });
+      expect(res.ok).toBe(true);
+      expect((await stored("ann")).strokes).toEqual(on(six, { 6: 4 }));
+    } finally {
+      await prisma.stage.update({ where: { id: stableford }, data: { format: "Stableford" } });
+    }
+  });
+});
+
 describe("the club handicap record: index 17.1 off 71.0 / 125 at 95%, a 6 on the par 4 at stroke index 18", () => {
   /**
    * Course handicap 17.1 x 125 / 113 + (71.0 - 72) = 17.916, so 18. Playing 17.916 x 0.95 = 17.02, so 17: no stroke
