@@ -52,10 +52,39 @@ const parButton = (page: Page): Locator => page.getByRole("button", { name: new 
 
 const picker = (page: Page): Locator => page.locator('select[id$="-entry-player"]');
 
-async function build(mark: string) {
+/**
+ * THE ROUND IS ORDINARY AND READY: a library course with its card, a stroke index and ONE tee set (as
+ * `entries-flight-tees.spec.ts` builds it), so Score entry has nothing to warn about and the E4 bar measures
+ * the screen a secretary meets on a round that is set up. `noCourse: true` leaves the round with no course
+ * at all, which is the other case: its warning stays ABOVE the card, by design.
+ */
+async function build(mark: string, opts: { noCourse?: boolean } = {}) {
   const club = await makeClub(mark);
   const made = await makeEvent(club, "Card First", { status: "live", stages: [{}], players: 4 });
-  return { club, eventId: made.event.id };
+  const eventId = made.event.id;
+  if (!opts.noCourse) {
+    const par = CARD_PARS.reduce((a, b) => a + b, 0);
+    const course = await prisma.course.create({
+      data: {
+        organizationId: club.orgId,
+        name: `${mark} Hollins Moss`,
+        pars: JSON.stringify(CARD_PARS),
+        strokeIndex: JSON.stringify(Array.from({ length: 18 }, (_, i) => i + 1)),
+        yards: JSON.stringify(new Array(18).fill(380)),
+      },
+    });
+    await prisma.tee.create({ data: { courseId: course.id, name: "White", gender: "any", courseRating: 69.8, slopeRating: 120, par } });
+    await prisma.eventCourse.create({ data: { eventId, courseId: course.id } });
+    await prisma.event.update({ where: { id: eventId }, data: { courseId: course.id, course: course.name } });
+  }
+  return { club, eventId };
+}
+
+/** The course rows are the club's, so they go with it; the club's drop does not reach them. */
+async function drop(mark: string) {
+  await prisma.tee.deleteMany({ where: { course: { name: { startsWith: mark } } } }).catch(() => {});
+  await dropClub(mark);
+  await prisma.course.deleteMany({ where: { name: { startsWith: mark } } }).catch(() => {});
 }
 
 async function open(page: Page) {
@@ -97,6 +126,10 @@ test("at 393x852 hole 1's pad is on the first screen, under the Player picker, a
     await shoot(page, "first-view-393");
     expect(pick!.y, "the Player picker is above hole 1's pad").toBeLessThan(pad!.y);
     expect(pad!.y, `hole 1's pad top (${pad!.y}px) must be under 771px at 393x852`).toBeLessThan(771);
+    // The voice row is not gone: on a phone it follows the pad, and every press is still there.
+    const voice = await page.getByRole("button", { name: /Voice entry/ }).boundingBox();
+    expect(voice, "Voice entry is not on the page").toBeTruthy();
+    expect(voice!.y, "on a phone Voice entry follows hole 1's pad").toBeGreaterThan(pad!.y);
 
     // Nothing is hidden: the tools are still on the page, below the card.
     const importBtn = page.getByRole("button", { name: /Import scores/ });
@@ -115,7 +148,7 @@ test("at 393x852 hole 1's pad is on the first screen, under the Player picker, a
     expect(measured, "the E4 measurement did not run").toBe(1);
   } finally {
     await prisma.$disconnect().catch(() => {});
-    await dropClub(mark);
+    await drop(mark);
   }
 });
 
@@ -151,7 +184,7 @@ test("turning the phone keeps a pasted import and draws the tools above the card
     expect(measured, "the turn measurements did not run").toBe(2);
   } finally {
     await prisma.$disconnect().catch(() => {});
-    await dropClub(mark);
+    await drop(mark);
   }
 });
 
@@ -169,7 +202,27 @@ test("at 1280 the tools stay above the card, as before", async ({ page, context,
     expect(imp!.y, "Import scores is above the card on a wide screen").toBeLessThan(box!.y);
     expect(await importFollowsPicker(page), "on a wide screen Import scores comes before the card in the DOM too").toBe(false);
   } finally {
-    await dropClub(mark);
+    await drop(mark);
+  }
+});
+
+test("a round with no course keeps its warning above the card on a phone", async ({ page, context, baseURL }, testInfo) => {
+  test.setTimeout(120_000);
+  const mark = markFor(testInfo.project.name, "nocourse");
+  try {
+    const { club, eventId } = await build(mark, { noCourse: true });
+    await signIn(context, baseURL!, club, eventId);
+    await page.setViewportSize({ width: 393, height: 852 });
+    await open(page);
+    const warning = page.getByText("No course set for this round");
+    await expect(warning, "the no-course warning is not drawn").toBeVisible({ timeout: 30_000 });
+    const warn = await warning.boundingBox();
+    const card = await picker(page).boundingBox();
+    expect(warn && card, "could not measure the warning and the Player picker").toBeTruthy();
+    expect(warn!.y, "the no-course warning stays above the card on a phone").toBeLessThan(card!.y);
+  } finally {
+    await prisma.$disconnect().catch(() => {});
+    await drop(mark);
   }
 });
 
@@ -183,6 +236,6 @@ test("at 320 Score entry does not scroll sideways", async ({ page, context, base
     // The shared check: it sets 320x568, reloads, and asserts the page, the screen and the named controls fit.
     await expectFitsAt320(page, page.locator("main"), "Score entry", [picker(page), parButton(page)]);
   } finally {
-    await dropClub(mark);
+    await drop(mark);
   }
 });
