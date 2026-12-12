@@ -75,7 +75,7 @@ async function home(page: Page, title: string) {
   await live(page);
 }
 
-test("the preview walk, steps 2 to 10: make it, set it up, launch it early, publish the tee sheet, read the menu, delete it", async ({ page, context, baseURL }, testInfo) => {
+test("the preview walk, steps 2 to 10: make it, set it up, publish it early, read the menu, delete it", async ({ page, context, baseURL }, testInfo) => {
   test.skip(testInfo.project.name !== "phone", "the walk page is written for a phone's bottom bar");
   test.setTimeout(300_000);
   const mark = `${MARK}-${testInfo.project.name}`;
@@ -130,7 +130,7 @@ test("the preview walk, steps 2 to 10: make it, set it up, launch it early, publ
       await expect(line.locator(".ls-chip").first(), "the line does not say Setting up").toHaveText("Setting up", { timeout: 30_000 });
       await expect(line, "the line does not say what is missing").toContainText("It needs its dates");
       await expect(line.getByRole("link", { name: "Open Event details" }).first()).toBeVisible();
-      // THE APP: the line holds a second button, a grey "Launch tournament" with its reason, beside "Open Event details".
+      // THE APP: the line holds a second button, a grey "Publish to players" with its reason, beside "Open Event details".
       const launch = line.getByRole("button", { name: "Publish to players" });
       await expect(launch).toBeVisible();
       await expect(launch, "Launch is not refused with nothing set up").toHaveAttribute("aria-disabled", "true");
@@ -191,7 +191,7 @@ test("the preview walk, steps 2 to 10: make it, set it up, launch it early, publ
       await expect(row("Flights").locator(".ls-row-word")).toBeVisible();
       await expect(row("Prizes & side games").locator(".ls-row-word")).toHaveText("Optional");
       await expect(row("Publish to players").locator(".ls-row-word")).toHaveText("Now");
-      // THE APP: the status card's tag says "Setting up" here, under a title that says "Ready to launch" (nothing is launched, so it is true).
+      // THE APP: the status card's tag says "Setting up" here, under a title that says "Ready to publish" (nothing is launched, so it is true).
       await expect(card.locator("[data-card-tag]")).toHaveText("Setting up");
       await picture(page, testInfo, "walk-05");
     });
@@ -208,17 +208,17 @@ test("the preview walk, steps 2 to 10: make it, set it up, launch it early, publ
       await picture(page, testInfo, "walk-06");
     });
 
-    await test.step("step 7: Launch tournament, a week early: Upcoming everywhere, never Live", async () => {
+    await test.step("step 7: Publish to players, a week early: Upcoming everywhere, never Live, and the sheet saved in step 6 is out", async () => {
       await home(page, `${EVENT} · Ready to publish`);
       await card.getByRole("button", { name: "Publish to players" }).click();
       const dialog = page.getByRole("dialog");
-      await expect(dialog.locator("#launch-dialog-title")).toHaveText(`Launch “${EVENT}”?`, { timeout: 20_000 });
+      await expect(dialog.locator("#launch-dialog-title")).toHaveText(`Publish “${EVENT}” to players?`, { timeout: 20_000 });
       // THE APP: Home's own box lists what is being launched. The three lists (what becomes fixed, what players see, what is not done)
       // are the box opened from the line in the other rooms, until the new Home is on (`LaunchConfirm`, `lists`).
       const facts = dialog.locator(".dialog-body");
       for (const fact of [new RegExp(`Dates\\s*.*\\b${dayNumber}\\b`), /Course\s*.*Larchmere Links/, /Registered players\s*2/, /Rounds\s*1/]) await expect(facts, "the box does not say what is being launched").toContainText(fact);
       await dialog.getByRole("button", { name: "Publish to players" }).click();
-      await expect(dialog, "the box stayed open: the launch was refused").toHaveCount(0, { timeout: 30_000 });
+      await expect(dialog, "the box stayed open: publishing was refused").toHaveCount(0, { timeout: 30_000 });
       await expect(page.locator("main h1").first()).toHaveText(`${EVENT} · Upcoming`, { timeout: 30_000 });
       expect((await made())?.status).toBe("live");
       // The card's tag is the title's word, with no dot: it said "Live" until 12 Dec 2026.
@@ -228,23 +228,17 @@ test("the preview walk, steps 2 to 10: make it, set it up, launch it early, publ
       await expect(page.getByRole("button", { name: /Suspend play/ }), "Suspend play is offered before the day").toHaveCount(0);
       await expect(card, "the card does not say what is fixed and what is open").toContainText(/Fixed: details, .* · Open: /);
       await expect(track.locator(".ls-now-kick")).toContainText("Now · Round 1");
-      await expect(card.getByRole("link", { name: "Publish the tee sheet" })).toBeVisible();
+      // S4: the one press sends the saved sheet too, says so where the press was, and leaves no second job to publish it.
+      await expect(page.locator("[data-published-line]")).toContainText("Tee times are out", { timeout: 20_000 });
+      expect((await sheet()).teeSheetPublished, "the press left the saved sheet a draft").toBe(true);
+      await expect(page.getByRole("link", { name: /^Publish .*tee times$/ })).toHaveCount(0);
       await picture(page, testInfo, "walk-07");
     });
 
-    await test.step("step 8: publish the tee sheet; Home has nothing to do until the day", async () => {
-      await card.getByRole("link", { name: "Publish the tee sheet" }).click();
-      await page.waitForURL(/\/foursomes/, { timeout: 30_000 });
-      // THE APP: a sheet saved in step 6 is published by "Publish this sheet", then "Publish the tee sheet". "Save & publish" is folded
-      // away behind "Re-draw this sheet" once a sheet is saved, and would draw a new one.
-      const publish = page.getByRole("button", { name: "Publish this sheet", exact: true });
-      await expect(publish, "a saved draft offers no Publish this sheet").toBeVisible({ timeout: 30_000 });
-      await expect(page.getByRole("button", { name: /Save & publish/ })).toHaveCount(0);
-      await live(page);
-      await publish.click();
-      await page.getByRole("button", { name: "Publish the tee sheet", exact: true }).click();
-      await expect(page.getByText(/Published to players/).first()).toBeVisible({ timeout: 20_000 });
-      expect((await sheet()).teeSheetPublished).toBe(true);
+    await test.step("step 8: the tee sheet says players have it; Home has nothing to do until the day", async () => {
+      await fromTheMenu(page, "Tee times & draw", "/foursomes");
+      await expect(page.getByText(/Published to players — this is the sheet they have/).first()).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByRole("button", { name: "Publish this sheet", exact: true })).toHaveCount(0);
       await picture(page, testInfo, "walk-08-sheet");
       await home(page, `${EVENT} · Upcoming`);
       const wait = new RegExp(`Round 1 tees off .*\\b${dayNumber}\\b.* · nothing to do until then`);

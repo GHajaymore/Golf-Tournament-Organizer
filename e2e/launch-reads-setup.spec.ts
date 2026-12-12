@@ -14,7 +14,7 @@ import { makeClub, dropClub, makeEvent, signIn, signInWith, sessionOf, addDays, 
  * A scramble ready to launch, with four players entered and no sides made. Until this
  * day Launch went through over it. Now, on the dashboard:
  *
- *   - Launch tournament is disabled, and the reason is said in place, naming Teams & pairs;
+ *   - Publish to players is disabled, and the reason is said in place, naming Teams & pairs;
  *   - nothing changes in the database;
  *   - once the sides are made, Launch opens its dialog, which lists FIRST what is still
  *     open (no name, no flights, no money answer, no tee sheet) with the rail's own count;
@@ -213,7 +213,8 @@ test.describe("@redesign Launch from the shell", () => {
       const players = home.launchList(dialog, "players");
       const seen = { staff: "Organizers only", participants: "Organizers and players", public: "Anyone with the link" }[visibility as "staff" | "participants" | "public"];
       await expect(players).toContainText(seen);
-      await expect(players).not.toContainText("Tee times are published");
+      await expect(players).not.toContainText("Tee times go out");
+      await expect(players).toContainText("no tee sheet is saved");
       await expect(players).toContainText("No message goes out");
       // 3. Not done yet, and not stopping you: the flights the fixture never made, with the way to them.
       const open = home.launchList(dialog, "open");
@@ -261,7 +262,7 @@ test.describe("@redesign Launch from the shell", () => {
         players: 4,
         event: { dates: "Soon", startOn: LATER, endOn: END, moneyMode: "none" },
       });
-      // Round 1's tee sheet is published, or the job is "Publish the tee sheet" (read from the fixture, not assumed).
+      // Round 1's tee sheet is published, or the job is "Publish Round 1's tee times" (read from the fixture, not assumed).
       await prisma.stage.update({ where: { id: made.stages[0].id }, data: { teeSheetPublished: true } });
       await signIn(context, baseURL!, club, made.event.id);
       const page = await context.newPage();

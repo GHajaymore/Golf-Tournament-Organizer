@@ -257,7 +257,7 @@ describe("per project: one press more breaches a measured ceiling; the ≤9 goal
     expect(standardSetupClaim(withCeilings(7, 8, null), true, [])).toBeNull();
     // A desk at 8 and a phone at 10 is not "under 10".
     expect(standardSetupClaimWhy(withCeilings(8, 10, 10), true, []).why).toBe("10 > 9");
-    // Today's desk figures (12 and 15) are no claim, whatever else holds.
+    // The desk figures before S4 (12 and 15) are no claim, whatever else holds.
     expect(standardSetupClaim(withCeilings(12, 15, 15), true, [])).toBeNull();
     // An open known finding holds the claim back even at 8.
     expect(standardSetupClaim(withCeilings(7, 8, 8), true, STANDARD_SETUP_KNOWN)).toBeNull();

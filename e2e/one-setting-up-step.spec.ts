@@ -12,7 +12,7 @@ import { expectLaunched } from "./end-early";
  * and offered "Start taking entries", then "Mark ready", then Launch. Now:
  *
  *   - the status reads "Setting up", and neither old button is anywhere on the page;
- *   - the one button is Launch tournament, refused in place with the gate's reason
+ *   - the one button is Publish to players, refused in place with the gate's reason
  *     (no dates) while setup cannot launch;
  *   - with the dates set, the same button launches it.
  *

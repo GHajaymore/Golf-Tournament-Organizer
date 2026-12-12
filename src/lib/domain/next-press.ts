@@ -4,7 +4,7 @@
  * The card, What's next and the head say the SAME next job, so the card works nothing out: it reads the event's one job
  * (`eventNext(...).job`) and turns its DOOR into what the card draws.
  *
- *   press  (Launch tournament, Make results final, Reopen)  the machine's own status move, `status.nextAction`, pressed here:
+ *   press  (Publish to players, Make results final, Reopen)  the machine's own status move, `status.nextAction`, pressed here:
  *                                                            its dialog, its refusal in place and its way out
  *   go     (a room that does the job)                        a link there, in the words the job gives
  *   none   (a wait)                                          its line, and no button
@@ -30,7 +30,7 @@ export type NextPress =
  * `endEarly`: whether the card already offers the machine's Complete behind "More" (`endEarlyOf`), so it is not drawn twice.
  *
  * The machine's own moves are never lost to the job's wording (the one-press journeys depend on them):
- *   - setting up, no interrupt pending: `Launch tournament`, refused in place with its way out, whatever room the job opens;
+ *   - setting up, no interrupt pending: `Publish to players`, refused in place with its way out, whatever room the job opens;
  *     with an interrupt pending the interrupt's door is the press and Launch is offered beside it (`launchOffered`);
  *   - an owed draw or week's day: its link, ahead of the round being played (an interrupt still goes first);
  *   - no round to deal with and Complete not offered elsewhere (nothing left to play): `Make results final`.

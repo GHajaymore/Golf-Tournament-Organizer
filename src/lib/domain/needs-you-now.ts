@@ -410,7 +410,7 @@ export function whatsNextLegacy(input: {
  * event's name, its phase and its one job; a job with a door has a button, and a job that waits (`quiet`) is a quiet line with none.
  * A complete event has no line at all, bar its share line inside the window (B32); a results-final event has its prizes to award.
  *
- * `door` is the event's own: `press` (Launch tournament, Make results final) opens that dialog on the event's home
+ * `door` is the event's own: `press` (Publish to players, Make results final) opens that dialog on the event's home
  * (`/dashboard?job=publish`), `go` opens the room that does the job. The refused job (a publish the machine refuses) offers its
  * way out instead of a press that would be refused.
  */
@@ -669,7 +669,7 @@ function jobsOf(t: TournamentJobFacts, today: string, day: (iso: string) => stri
  * action offers Complete from the first card, which at a two-day outing is one press from ending it
  * before day 2. By phase:
  *
- *   setting up        Launch tournament (refused in place, with its way out) — at once, not only in
+ *   setting up        Publish to players (refused in place, with its way out) — at once, not only in
  *                     the fortnight the home waits for
  *   published         Publish Round 1's tee times; with the sheet out, no button: "Round 1 tees off Sun 29 Nov"
  *   during play       Open score entry, "Round 1 · 18 of 24 cards in"; a dispute first ("Settle it")

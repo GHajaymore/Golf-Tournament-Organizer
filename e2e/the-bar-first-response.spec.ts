@@ -16,7 +16,7 @@ import { live } from "./live";
  *   Close Round, and its confirm            the dashboard's "ready to close" card, every card in
  *   Make results final, and its confirm     the status card, every round closed
  *   Award prizes, and choosing the winner   the home's job after the results are final; the prize's winner list
- *   Launch tournament, and its confirm      the status card of a set-up tournament, then its dialog
+ *   Publish to players, and its confirm     the status card of a set-up tournament, then its dialog
  *   a What's next row                       "Share the results" on a tournament completed lately
  *
  * The clock starts at the page's own `click` and stops at the first change to the document (or the page leaving); the
@@ -163,7 +163,7 @@ test.describe("F1 on the presses main has", () => {
     }
   });
 
-  test("Launch tournament, and its confirm", async ({ browser, baseURL }, testInfo) => {
+  test("Publish to players, and its confirm", async ({ browser, baseURL }, testInfo) => {
     test.setTimeout(180_000);
     const f: StatusFixture = await statusFixture(browser, baseURL, testInfo, {
       family: "barlaunch",

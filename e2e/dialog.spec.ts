@@ -142,15 +142,15 @@ test.describe("the launch dialog", () => {
       await prisma.event.update({ where: { id: data.eventId }, data: { status: "draft" } });
 
       await page.goto("/dashboard");
-      await expect(page.getByRole("button", { name: /^launch tournament$/i }).first(), "the dashboard has not drawn Publish to players").toBeVisible();
-      await page.getByRole("button", { name: /^launch tournament$/i }).first().click();
+      await expect(page.getByRole("button", { name: /^publish to players$/i }).first(), "the dashboard has not drawn Publish to players").toBeVisible();
+      await page.getByRole("button", { name: /^publish to players$/i }).first().click();
 
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
       // The tournament's name is IN the title, and the fixture's name is 59
       // characters — which is the whole reason this assertion is worth having
       // at 320px. See the note on the names in e2e/fixture.mjs.
-      await expect(dialog).toContainText(/launch/i);
+      await expect(dialog).toContainText(/publish/i);
       await fitsTheViewport(page, dialog, "the launch dialog");
     } finally {
       // Back to what the fixture seeds. These two must move together — see the

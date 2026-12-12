@@ -15,8 +15,8 @@ import { END_EARLY } from "../src/lib/domain/lifecycle-track";
  * answer — the stepper's current stop (`aria-current="step"`), the status card's button, and the
  * stepper's line on another screen:
  *
- *   setting up        Launch tournament; the stepper on Launch
- *   launched          Publish the tee sheet (a link to the tee sheet); then, the sheet out, NO button —
+ *   setting up        Publish to players; the stepper on that stop
+ *   published         Publish Round 1's tee times (a link to the tee sheet); then, the sheet out, NO button —
  *                     "Round 1 tees off …"
  *   day 1             Open score entry, "Round 1 · 4 of 6 cards in" — and never Make results final,
  *                     which the machine offers from the first card
@@ -78,7 +78,7 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     const page = await f.ctx.newPage();
     watchPageErrors(page, errors);
 
-    // SETTING UP: Launch, on the Launch stop.
+    // SETTING UP: Publish to players, on its own stop.
     let d = await dashboard(page);
     // S2 with A4 (the Golf Product Lead, 10 Dec 2026): the tee sheet not saved holds nothing, so Tee times & draw reads Done and
     // the Now is the Launch stop itself.
@@ -86,12 +86,12 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     await expect(d.stepper).toContainText(/Set up · \d+ of \d+ done/);
     await expect(page.getByRole("button", { name: "Publish to players" })).toBeVisible();
 
-    // LAUNCHED, BEFORE THE FIRST TEE: publish the tee sheet — a link, on the Tee times stop.
+    // PUBLISHED WITH NO SHEET, BEFORE THE FIRST TEE: publish Round 1's tee times — a link, on the Tee times stop.
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "live", launchedAt: new Date() } });
     d = await dashboard(page);
     // S2 (docs/navigation.md, "Upcoming"): the owed sheet is the ROUND's job, and Tee times & draw reads Not used once published.
     await expect(d.current).toContainText("Round 1");
-    await expect(page.getByRole("link", { name: /Publish the tee sheet/ }).first()).toHaveAttribute("href", "/foursomes");
+    await expect(page.getByRole("link", { name: /Publish Round 1's tee times/ }).first()).toHaveAttribute("href", "/foursomes");
     await noCompleteButMore(page);
 
     // The sheet out: no button at all, only when it tees off.
@@ -165,7 +165,7 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     await prisma.stage.update({ where: { id: r1 }, data: { closedAt: new Date() } });
     d = await dashboard(page);
     await expect(d.current).toContainText("Round 2");
-    await expect(page.getByRole("link", { name: /Publish the tee sheet/ }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: /Publish Round 2's tee times/ }).first()).toBeVisible();
     await noCompleteButMore(page);
     // The Saturday night the panel named: ending early is there, named for what it does, only when asked
     // for. Opened, not pressed — its question names Round 2 (`completing-asks-about-unplayed-rounds.spec.ts`).
