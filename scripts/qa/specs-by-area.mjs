@@ -91,6 +91,8 @@ export const AREAS = {
     specs: [
       "e2e/bracket-sections.spec.ts",
       "e2e/organizer-knockout.spec.ts",
+      // Fix group 4 (12 Dec 2026): a plate tie, completing before the Final, a finalist and a champion disqualified.
+      "e2e/a-knockout-is-not-over-until-the-final.spec.ts",
       "e2e/organizer-knockout-flights.spec.ts",
       "e2e/organizer-knockout-report.spec.ts",
       "e2e/knockout-flights-adjust.spec.ts",
