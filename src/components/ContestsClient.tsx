@@ -127,6 +127,8 @@ export interface SideGameView {
    * `sidePotResults`: the same pass that pays the players' Money screens.
    */
   result?: Array<{ playerId: string; name: string; netCents: number }>;
+  /** No result because a card on its round is in dispute (`sidePotStates`), not because one is missing. */
+  inDispute?: boolean;
   entryMode: string;
   excluded: { playerId: string; name: string }[];
 }
@@ -138,6 +140,7 @@ export function ContestsClient({
   sideGames,
   field,
   headToHead = true,
+  noCardPots = false,
   contestsApply = true,
   rows = "all",
   title,
@@ -194,6 +197,12 @@ export function ContestsClient({
    * than silently removing a bet somebody may have money on.
    */
   headToHead?: boolean;
+  /**
+   * This round's cards hold no individual scores (`perPlayerPotRefusal`), so no pot of theirs is offered: the
+   * screen says why above. A pot already staked stays, like a match bet on a round with no matches, because
+   * hidden it could not be taken off. The contests and the match bets do not read a player's score, and stay.
+   */
+  noCardPots?: boolean;
   /**
    * Whether NAME-A-WINNER contests belong on this screen at all.
    *
@@ -451,6 +460,9 @@ export function ContestsClient({
         </div>
       )}
 
+      {/* Nothing to head on a round whose cards settle no pot and that has no match to bet on. */}
+      {(!noCardPots || headToHead || sideGames.some((g) => g.buyInCents > 0 || g.stakeNote.trim() !== "")) && (
+      <>
       {/* The pots the CARDS settle. No winner is ever picked here, and that is
           the point: the scores name one. All an organizer sets is the stake
           and who is in. */}
@@ -461,15 +473,15 @@ export function ContestsClient({
               controls do. */}
           <SaveState status={saveStatus} />
         </span>
-        {/* One line, the rest an ⓘ away (2026-10-05). */}
-        <MoreInfo short="The cards pick the winner — set the stake and who's in." style={{ margin: "4px 0 10px" }}>
+        {/* One line, the rest an ⓘ away (2026-10-05). Not over a round whose cards pick nobody. */}
+        {!noCardPots && <MoreInfo short="The cards pick the winner — set the stake and who's in." style={{ margin: "4px 0 10px" }}>
           {/* Names only what is actually offered below. A round with no
               matches does not show the Nassau row, and a sentence advertising
               a bet the screen does not carry sends somebody looking for it. */}
           Low gross, low net, birdies, eagles, twos{headToHead ? " and the Nassau are" : " are"} worked out
           from the cards — set the stake and who is in, and the money follows the scoring. Nobody
           types a winner.
-        </MoreInfo>
+        </MoreInfo>}
 
         {DERIVED_ROWS.map((row) => {
           const game = sideGames.find((g) => g.kind === row.kind);
@@ -492,6 +504,7 @@ export function ContestsClient({
            */
           const cannotSettle = MATCH_ONLY.has(row.kind) && !headToHead;
           if (cannotSettle && !on) return null;
+          if (noCardPots && !betweenSides(row.kind) && !on) return null;
           if (rows === "on" && !on) return null;
           if (rows === "off" && on) return null;
           return (
@@ -705,9 +718,15 @@ export function ContestsClient({
                       says nothing about whether the pot has paid, and a private game waits for its own players
                       only. Not on a round of matches, which may be kept without a card; not for no stake, or
                       for nobody in. */}
-                  {contestsApply && !headToHead && game && !game.result && game.buyInCents > 0 && entered.size > 0 && !betweenSides(row.kind) && (
+                  {contestsApply && !headToHead && !noCardPots && game && !game.result && !game.inDispute && game.buyInCents > 0 && entered.size > 0 && !betweenSides(row.kind) && (
                     <p className="text-muted" style={{ margin: "8px 0 0", fontSize: 13, lineHeight: 1.5 }}>
                       Worked out once every card is in, or you close the round.
+                    </p>
+                  )}
+                  {/* Every card can be in and the pot still wait: for a dispute, on a round of matches too. */}
+                  {contestsApply && game && !game.result && game.inDispute && game.buyInCents > 0 && entered.size > 0 && (
+                    <p className="text-muted" style={{ margin: "8px 0 0", fontSize: 13, lineHeight: 1.5 }}>
+                      Not worked out yet: a card in this round is in dispute.
                     </p>
                   )}
                 </div>
@@ -716,6 +735,9 @@ export function ContestsClient({
           );
         })}
       </div>
+
+      </>
+      )}
 
       {/* The other half of the distinction, which had no name at all.
           "Settled by the scores" above is only meaningful against something,

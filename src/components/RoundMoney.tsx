@@ -77,13 +77,16 @@ export function RoundMoney({
    */
   const stillPlaying = view.rounds.filter((r) => !r.final && !r.sharedBall);
   const outstanding = stillPlaying.length > 0;
+  // Named, because "waiting for holes" is not true of it: every hole can be in.
+  const disputed = stillPlaying.filter((r) => r.inDispute);
   /**
    * SETTLED SIDE-BETS ON A ROUND STILL IN PLAY — a Nassau whose front nine is
-   * in. Its finished segments cannot change, so it is shown as a decided
-   * result while the rest of the round is still riding above. Only the Nassau
-   * qualifies (a pool pot can move on the last hole), and only its player's
-   * own figure — this is their screen. Not folded into the outing total; it
-   * flows there normally once the round finishes.
+   * in, or a match that is over while its round waits for a card. Neither can
+   * change, so it is shown as a decided result while the rest of the round is
+   * still riding above. Only the two bets on the match qualify (a pool pot can
+   * move on the last hole), and only its player's own figure — this is their
+   * screen. Not folded into the outing total; it flows there normally once the
+   * round finishes.
    */
   const settledLive = view.playerId ? view.rounds.filter((r) => r.settledSoFarCents !== 0) : [];
   /**
@@ -136,7 +139,8 @@ export function RoundMoney({
 
       {/*
         Already decided, on a round still being played. A Nassau front nine
-        that is in cannot be undone by a back nine nobody has started, so it is
+        that is in cannot be undone by a back nine nobody has started, nor a
+        match that is over by a partner's card, so it is
         shown as a settled result rather than held with the exposure above.
         It joins the round's payout and the outing total once the round is
         final; until then it lives here so a player can see what they have
@@ -157,7 +161,7 @@ export function RoundMoney({
           }}
         >
           <span className="text-muted" style={{ fontSize: 13, minWidth: 0, lineHeight: 1.5 }}>
-            {r.label} Nassau &mdash; settled so far
+            {r.label} {r.settledSoFarFrom.map((g) => (g === "nassau" ? "Nassau" : "match")).join(" and ")} &mdash; settled so far
           </span>
           <span
             style={{
@@ -225,6 +229,10 @@ export function RoundMoney({
           {!view.anyGame ? (
             <MoreInfo short={casual ? "No money game on this round." : "No side games in this tournament."}>
               Nothing to divide. Skins, pots and contests are set up per round, and none has been.
+            </MoreInfo>
+          ) : disputed.length > 0 ? (
+            <MoreInfo short={casual ? "Nothing settled yet: a score is in dispute." : `Nothing settled yet: a score in ${disputed.map((r) => r.label).join(" and ")} is in dispute.`}>
+              The pots wait until it is settled, because the amounts can still change.
             </MoreInfo>
           ) : outstanding || view.rounds.length === 0 ? (
             <MoreInfo short="Nothing settled yet.">
@@ -401,7 +409,9 @@ export function RoundMoney({
                  * instrument, and it reads as "nobody has teed off".
                  */
                 .map((r) =>
-                  r.matchesTotal > 0
+                  r.inDispute
+                    ? `${r.label} (a score is in dispute)`
+                    : r.matchesTotal > 0
                     ? `${r.label} (${r.matchesOver}/${r.matchesTotal} matches done)`
                     : `${r.label} (${r.holesReturned}/${r.holeCount} holes in)`,
                 )

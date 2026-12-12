@@ -151,9 +151,11 @@ export type PlayerStrokes = {
    * Somebody has said this card is WRONG. Present only when true, so every
    * other row keeps exactly the shape it had.
    *
-   * Only a stroke `Scorecard` can say so — the match and team tables carry no
-   * status. Money reads it: a disputed card's strokes can still change, so a
-   * round holding one is not final (see `roundMoneyFinality`).
+   * A stroke `Scorecard` says so itself. The match and team tables carry no
+   * status: their card is in dispute when the MATCH it was played in is
+   * (`Match.scoreStatus`), because what the two sides disagree about is the
+   * holes on it. Money reads it: a disputed card's strokes can still change, so
+   * a pot holding one waits (`roundMoneyFinality`, `gameNets`, `skinsPotFor`).
    */
   disputed?: true;
 };
@@ -205,7 +207,7 @@ export type PlayerStrokes = {
 export async function roundStrokes(eventId: string, stageId?: string): Promise<PlayerStrokes[]> {
   const round = stageId ? { stageId } : {};
 
-  const [stroke, match, team] = await Promise.all([
+  const [stroke, match, team, disputes] = await Promise.all([
     prisma.scorecard.findMany({
       where: { eventId, ...round },
       select: { playerId: true, stageId: true, strokes: true, status: true, pickUpMarks: true },
@@ -221,18 +223,23 @@ export async function roundStrokes(eventId: string, stageId?: string): Promise<P
       select: {
         slot: true,
         strokes: true,
-        match: { select: { stageId: true, playerAId: true, playerBId: true } },
+        match: { select: { stageId: true, playerAId: true, playerBId: true, scoreStatus: true } },
       },
     }),
     prisma.teamScorecard.findMany({
       where: { eventId, ...round },
-      select: { playerId: true, stageId: true, strokes: true },
+      select: { playerId: true, stageId: true, teamId: true, matchId: true, strokes: true },
+    }),
+    // The team matches, for whether one a side's cards were played in is disputed.
+    prisma.match.findMany({
+      where: { eventId, ...round, teamAId: { not: "" } },
+      select: { id: true, stageId: true, teamAId: true, teamBId: true, scoreStatus: true },
     }),
   ]);
 
   const seen = new Set<string>();
   const out: PlayerStrokes[] = [];
-  const take = (playerId: string | null, stage: string, strokes: string, pickUpMarks: string | null) => {
+  const take = (playerId: string | null, stage: string, strokes: string, pickUpMarks: string | null, held: boolean) => {
     // An empty id is not a player. It is what a team fixture stores, and a
     // strokes list keyed on "" is a junk row every later reader then has to
     // reason about — cheaper to refuse it here than to explain it there.
@@ -240,20 +247,23 @@ export async function roundStrokes(eventId: string, stageId?: string): Promise<P
     const key = `${stage}:${playerId}`;
     if (seen.has(key)) return;
     seen.add(key);
-    out.push({ playerId, stageId: stage, strokes, pickUpMarks });
+    out.push({ playerId, stageId: stage, strokes, pickUpMarks, ...(held ? { disputed: true as const } : {}) });
   };
 
   for (const c of stroke) {
-    take(c.playerId, c.stageId, c.strokes, c.pickUpMarks);
-    if (heldFromBoard(c.status)) {
-      const row = out.find((r) => r.playerId === c.playerId && r.stageId === c.stageId);
-      if (row) row.disputed = true;
-    }
+    take(c.playerId, c.stageId, c.strokes, c.pickUpMarks, heldFromBoard(c.status));
   }
   for (const c of match) {
-    take(c.slot === "A" ? c.match.playerAId : c.match.playerBId, c.match.stageId, c.strokes, null);
+    take(c.slot === "A" ? c.match.playerAId : c.match.playerBId, c.match.stageId, c.strokes, null, heldFromBoard(c.match.scoreStatus));
   }
-  for (const c of team) take(c.playerId, c.stageId, c.strokes, null);
+  // A team card may name its match or only its side and round.
+  const held = disputes.filter((m) => heldFromBoard(m.scoreStatus));
+  for (const c of team) {
+    const inDispute = held.some((m) =>
+      c.matchId ? m.id === c.matchId : m.stageId === c.stageId && (m.teamAId === c.teamId || m.teamBId === c.teamId),
+    );
+    take(c.playerId, c.stageId, c.strokes, null, inDispute);
+  }
 
   /**
    * A DISQUALIFIED PLAYER'S CARD WINS NOTHING (2026-10-08).
