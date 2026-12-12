@@ -74,6 +74,7 @@ describe("the sweep", () => {
     expect(files.length).toBeGreaterThan(150);
     expect(every.length).toBeGreaterThanOrEqual(16);
     expect(every.find((x) => x.id === "src/components/BracketClient.tsx#0")?.takesKey, "the knockout margin").toBe(true);
+    expect(every.find((x) => x.id === "src/components/SelfSavingNumber.tsx#0")?.takesKey, "the one self-saving number box").toBe(true);
   });
 
   it("every box that acts when it is left takes a key press, or says why Enter is not for it", () => {
