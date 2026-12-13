@@ -23,7 +23,7 @@ import { openCardOf, type OpenCard } from "../domain/tournament-switcher";
 import type { TournamentStep } from "../domain/tournament-step";
 import { tournamentStepsFor } from "./tournament-facts";
 import { cutIsMadeByTheDraw, cutIsRecorded } from "../domain/cut-ready";
-import { roundsDrawn } from "./stroke-cut";
+import { roundsDrawn } from "./cut-record";
 import { cutFieldOf } from "../domain/cut-field";
 import { isLaunched, openToMembers } from "../domain/lifecycle-state";
 import { golfRegister, golfTermsFor } from "../domain/golf-terms";
@@ -313,7 +313,7 @@ async function clubEventsUncached(email: string): Promise<ClubEventRow[]> {
       .map((s) => ({ eventId: e.id, stageId: s.id, stages: e.stages })),
   );
   // The matches only where a draw is what made the cut.
-  const cutDraws = await roundsDrawn(...new Set(cutRounds.filter((r) => cutIsMadeByTheDraw(r.stages, r.stageId)).map((r) => r.eventId)));
+  const cutDraws = await roundsDrawn(prisma, cutRounds.filter((r) => cutIsMadeByTheDraw(r.stages, r.stageId)).map((r) => r.eventId));
   const cutCards = cutRounds.length
     ? await prisma.scorecard.findMany({
         where: { stageId: { in: cutRounds.map((r) => r.stageId) } },

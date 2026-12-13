@@ -9,7 +9,7 @@ import {
 } from "../domain/cut-ready";
 import { holesToComplete } from "../domain/completed-round";
 import { holeReturned, returnedRound } from "../domain/stroke-agg";
-import { cutFieldOf, type CutMoment, type RoundsDrawn } from "../domain/cut-field";
+import { cutFieldOf, type CutMoment } from "../domain/cut-field";
 import { everyRoundCounts } from "../domain/league-of";
 import {
   strokeCutOutcome,
@@ -24,7 +24,7 @@ import { isPlayingRound, isIndividualStrokeRound } from "../stage-types";
 import { holesPlayed } from "../domain/handicap";
 import { logAudit } from "./action-shared";
 import { roundLabel, roundKicker } from "../domain/round-label";
-import { madeTheCutAndLeft } from "./cut-record";
+import { madeTheCutAndLeft, roundsDrawn } from "./cut-record";
 
 /**
  * THE STROKE-PLAY CUT, APPLIED — Ajay's decisions of 2026-09-26.
@@ -599,18 +599,6 @@ export async function toldCutField(eventId: string, stageId: string): Promise<Se
   return cutFieldIn(eventId, stageId, "recorded");
 }
 
-const NOTHING_DRAWN: RoundsDrawn = { matches: [], sides: [] };
-
-/** Every match of the tournaments asked for, and every side with its players, as `cutFieldOf` reads who was drawn. */
-export async function roundsDrawn(...eventIds: string[]): Promise<RoundsDrawn> {
-  if (eventIds.length === 0) return NOTHING_DRAWN;
-  const eventId = { in: eventIds };
-  const [matches, sides] = await Promise.all([
-    prisma.match.findMany({ where: { eventId }, select: { stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true } }),
-    prisma.team.findMany({ where: { eventId }, select: { id: true, members: { select: { playerId: true } } } }),
-  ]);
-  return { matches, sides };
-}
 
 async function cutFieldIn(eventId: string, stageId: string, moment: CutMoment): Promise<Set<string> | null> {
   const [stages, cards] = await Promise.all([
@@ -618,7 +606,8 @@ async function cutFieldIn(eventId: string, stageId: string, moment: CutMoment): 
     prisma.scorecard.findMany({ where: { eventId, stageId }, select: { stageId: true, playerId: true } }),
   ]);
   // The matches are read only where a draw is what makes the cut.
-  return cutFieldOf(stages, cards, cutIsMadeByTheDraw(stages, stageId) ? await roundsDrawn(eventId) : NOTHING_DRAWN, stageId, moment);
+  const drawn = await roundsDrawn(prisma, cutIsMadeByTheDraw(stages, stageId) ? [eventId] : []);
+  return cutFieldOf(stages, cards, drawn, stageId, moment);
 }
 
 /** What a player the cut left out is told at every door that writes a card. */

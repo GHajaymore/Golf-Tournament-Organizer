@@ -105,15 +105,18 @@ export async function drawSideMatches(
   });
 }
 
-/** The sides a round is played by (its own, else the tournament's: `sidesOfRound`), in draw order, with who is still in the field. */
-export async function sidesPlaying(eventId: string, stageId: string): Promise<CutSide[]> {
+/**
+ * The sides a round is played by (its own, else the tournament's: `sidesOfRound`), in draw order, with who is still in the
+ * field. `inTheCut`, where a cut is being made again, is everybody it counts: whoever made it and has left since is among them.
+ */
+async function sidesPlaying(eventId: string, stageId: string, inTheCut: ReadonlySet<string> | null): Promise<CutSide[]> {
   const teams = await prisma.team.findMany({
     where: { eventId, OR: [{ stageId }, { stageId: null }] },
     orderBy: [{ seed: "asc" }, { createdAt: "asc" }],
     select: { id: true, name: true, stageId: true, members: { select: { player: { select: { id: true, status: true, groupId: true } } } } },
   });
   return sidesOfRound(teams, stageId).map((t) => {
-    const here = t.members.map((m) => m.player).filter((p) => !hasLeftTheField(p.status));
+    const here = t.members.map((m) => m.player).filter((p) => !hasLeftTheField(p.status) || inTheCut?.has(p.id));
     return { id: t.id, name: t.name, playerIds: here.map((p) => p.id), flights: here.map((p) => p.groupId) };
   });
 }
@@ -127,8 +130,9 @@ export async function sideCutOutcome(
   eventId: string,
   feeder: { id: string; format: string; holes: number },
   next: CutStageFields,
+  inTheCut: ReadonlySet<string>,
 ): Promise<{ outcome: CutOutcome; names: Map<string, string> } | { refused: string }> {
-  const [table, sides] = await Promise.all([teamMatchBoard(eventId, feeder.id, feeder.format, 0, feeder.holes), sidesPlaying(eventId, feeder.id)]);
+  const [table, sides] = await Promise.all([teamMatchBoard(eventId, feeder.id, feeder.format, 0, feeder.holes), sidesPlaying(eventId, feeder.id, inTheCut)]);
   const rule = cutRuleOf(next);
   const read = sideCutRows(table, sides, rule.scope);
   if ("refused" in read) return read;
@@ -143,14 +147,14 @@ export async function sidesToDraw(
   eventId: string,
   stageId: string,
   label: string,
-  cut: { feederId: string; through: ReadonlySet<string> } | null,
+  cut: { feederId: string; through: ReadonlySet<string>; inTheCut: ReadonlySet<string> } | null,
 ): Promise<{ ids: string[] } | { refused: string }> {
-  const playing = await sidesPlaying(eventId, stageId);
+  const playing = await sidesPlaying(eventId, stageId, cut?.inTheCut ?? null);
   if (!cut) {
     return playing.length < 2 ? { refused: "Draw at least two sides before generating matches." } : { ids: playing.map((s) => s.id) };
   }
   if (cut.through.size < 2) return { refused: "Only one side goes through this cut, so there is nobody left to play. Widen the cut, or finish the tournament here." };
-  const through = (await sidesPlaying(eventId, cut.feederId)).filter((s) => cut.through.has(s.id));
+  const through = (await sidesPlaying(eventId, cut.feederId, cut.inTheCut)).filter((s) => cut.through.has(s.id));
   const found = sidesInNextRound(through, playing);
   if ("missing" in found) {
     return { refused: `${found.missing.name || "A side"} goes through, and ${label} has no side with its players. Add the side to ${label} on Teams & pairs, then draw the round.` };

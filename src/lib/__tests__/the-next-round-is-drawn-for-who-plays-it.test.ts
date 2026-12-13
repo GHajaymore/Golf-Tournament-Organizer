@@ -30,6 +30,45 @@ const SIX = ["0 v 1", "0 v 2", "0 v 3", "1 v 2", "1 v 3", "2 v 3"];
 const meet = (prefix: string) => F.sidesMeeting("r2").map((m) => m.split(`${prefix}t`).join(""));
 const singles = () => F.matches("r2").filter((m) => m.playerAId || m.playerBId).length;
 
+/**
+ * A PLACE WON IN THE CUT IS KEPT BY WHOEVER WON IT (the Golf Product Lead, 13 Dec 2026). Players and sides alike: they withdraw
+ * after the round is drawn, nobody is called up, and the opponent they were drawn against has a walkover.
+ */
+describe("a withdrawal after the matches of a cut round are drawn, and the round drawn again", () => {
+  it("players: a1 of group A withdraws; a1 still meets b1, and a2 is not brought in", async () => {
+    F.twoGroups({ type: "Round Robin", format: "Match Play", scoringBasis: "net", cutCount: 1 });
+    expect(await generateNextRound("r2")).toEqual({ ok: true });
+    expect(F.inMatches("r2")).toEqual(["a1", "b1"]);
+    F.set("Player", "a1", { status: "withdrawn" });
+    expect(await generateNextRound("r2", true)).toEqual({ ok: true });
+    expect([F.matches("r2").length, F.inMatches("r2")]).toEqual([1, ["a1", "b1"]]);
+    expect(await sheet("r2"), "a withdrawn player has no tee time").toEqual(["b1"]);
+  });
+
+  it("sides: both of side 0 withdraw; side 0 still meets side 1, and side 2 is not brought in", async () => {
+    F.fourSides(FOUR_BALL, { ...FOUR_BALL, cutEnabled: true, cutMode: "count", cutCount: 2 });
+    F.sideMatches("r1", "r1", true);
+    expect(await generateNextRound("r2")).toEqual({ ok: true });
+    for (const id of ["m0", "n0"]) F.set("Player", id, { status: "withdrawn" });
+    expect(await generateNextRound("r2", true)).toEqual({ ok: true });
+    expect(meet("r2")).toEqual(["0 v 1"]);
+    expect(await sheet("r2")).toEqual(["m1", "n1"]);
+  });
+
+  it("CONTROL: withdrawn before the cut is made, they never made it, and the next plays", async () => {
+    F.twoGroups({ type: "Round Robin", format: "Match Play", scoringBasis: "net", cutCount: 1 });
+    F.set("Player", "a1", { status: "withdrawn" });
+    expect(await generateNextRound("r2")).toEqual({ ok: true });
+    expect(F.inMatches("r2")).toEqual(["a2", "b1"]);
+
+    F.fourSides(FOUR_BALL, { ...FOUR_BALL, cutEnabled: true, cutMode: "count", cutCount: 2 });
+    F.sideMatches("r1", "r1", true);
+    for (const id of ["m0", "n0"]) F.set("Player", id, { status: "withdrawn" });
+    expect(await generateNextRound("r2")).toEqual({ ok: true });
+    expect(meet("r2")).toEqual(["1 v 2"]);
+  });
+});
+
 describe("a round of sides is drawn side against side (F1)", () => {
   it("its six matches stay six matches of sides, and a press that would remove them asks first, with the number", async () => {
     F.fourSides(FOUR_BALL, FOUR_BALL);

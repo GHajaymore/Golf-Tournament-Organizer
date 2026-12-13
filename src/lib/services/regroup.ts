@@ -7,7 +7,7 @@ import { enteredCardCount, lockEventFirst, redrawRefusalFor, redrawRefusalUnderL
 import { formGroups, roundRobinSchedule } from "../domain";
 import { nextRoundFlights, roundHasSomethingToCutOn, roundRobinCutOutcome, type CutOutcome, type CutTie } from "../domain/cut";
 import type { Stage as DbStage, Player as DbPlayer } from "@prisma/client";
-import { cutRuleOf, cutFeederOf, tableCutGivesCards, cutCannotBeMade, tableCutWaits } from "../domain/cut-ready";
+import { cutRuleOf, cutFeederOf, cutIsMadeByTheDraw, tableCutGivesCards, cutCannotBeMade, tableCutWaits } from "../domain/cut-ready";
 import { flightsPlayedIn } from "../domain/flights-then";
 import { isLeaguePointsSystem } from "../domain/league-meeting";
 import { drawSideMatches, sideCutOutcome, sidesToDraw } from "./draw-sides";
@@ -681,7 +681,8 @@ export async function generateCutRound(
   // A ROUND OF SIDES IS DRAWN SIDE AGAINST SIDE (H7 F1, 13 Dec 2026). Below, players are paired: run on a round of pairs it
   // deleted the pairs' matches and drew every player against every other, his own partner included.
   if (ofSides) {
-    const sides = await sidesToDraw(eventId, stage.id, label, cutFrom ? { feederId: cutFrom, through: survivorIds } : null);
+    const inTheCut = new Set(domainPlayers.map((p) => p.id));
+    const sides = await sidesToDraw(eventId, stage.id, label, cutFrom ? { feederId: cutFrom, through: survivorIds, inTheCut } : null);
     if ("refused" in sides) return { ok: false, reason: "cut-waits", error: sides.refused };
     const drawn = await drawSideMatches(eventId, stage, sides.ids, replace);
     if (!drawn) return { ok: true };
@@ -875,12 +876,13 @@ async function makeTheCutOnCards(eventId: string, stage: DbStage): Promise<CutRo
 }
 
 /**
- * THE PLAYERS A ROUND ROBIN'S CUT IS TAKEN AMONG: the confirmed field and, where the medal's cards have been given out
- * before, whoever made that cut and has left since (`madeTheCutAndLeft`, as a stroke cut made again counts them).
+ * THE PLAYERS A ROUND ROBIN'S CUT IS TAKEN AMONG: the confirmed field and, where the round's cards have been given out or
+ * its matches drawn before, whoever made that cut and has left since (`madeTheCutAndLeft`, as a stroke cut made again counts them).
  * `groupId` is carried through so a per-flight cut can be taken flight by flight.
  */
 async function inTheTableCut(eventId: string, stage: DbStage, allStages: DbStage[], entered: readonly DbPlayer[]): Promise<DomainPlayer[]> {
-  const left = tableCutGivesCards(allStages, stage.id) ? await madeTheCutAndLeft(prisma, eventId, stage) : new Set<string>();
+  const ofTheTable = tableCutGivesCards(allStages, stage.id) || cutIsMadeByTheDraw(allStages, stage.id) !== null;
+  const left = ofTheTable ? await madeTheCutAndLeft(prisma, eventId, stage) : new Set<string>();
   return entered
     .filter((p) => p.status === "confirmed" || left.has(p.id))
     .map((p) => ({ id: p.id, name: p.name, handicap: p.handicap, seed: p.seed, groupId: p.groupId }));
@@ -986,7 +988,7 @@ async function roundRobinCutFrom(
   // Out of a round robin of sides, the pairs' own table (H7 F1): their matches name no player, so every player stood level
   // on nought here and "and ties" sent the whole field through.
   if (needsTeams(lastPrior.format)) {
-    const made = await sideCutOutcome(eventId, lastPrior, stage);
+    const made = await sideCutOutcome(eventId, lastPrior, stage, new Set(domainPlayers.map((p) => p.id)));
     return "refused" in made ? { ok: false, reason: "cut-waits", error: made.refused } : { ok: true, feeder: lastPrior, ...made };
   }
   const contestedIds = new Set(
