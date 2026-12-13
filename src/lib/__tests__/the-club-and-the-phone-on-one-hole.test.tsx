@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PlayerCard } from "@/components/PlayerCard";
 import { cardRevision, overwritesUnseen } from "@/lib/domain/pending-card";
 import { act, pressable } from "./pressable";

@@ -270,6 +270,8 @@ function TapCard(props: MatchKeeperProps) {
   // a halved match's two nines net to nothing whichever way they went.
   const asksNines = !!m.asksNines && resultWinner !== "H";
 
+  // Names, never "us" and "them": see the note where the answers are drawn.
+  const [sideA, sideB] = matchSideLabels(m);
   /** The result as typed, written out as the club stores it; and a match's standing in golf's words. */
   const typed = () => fitCard<HoleResult>(marginToHoles(resultWinner, resultMargin, holeCount), holeCount);
   const standing = (match: HoleResult[], result: boolean) => matchStandingText(resolveMatch(match, result ? 1 : storedMatchStart(match, m.startHole ?? 1)), sideA, sideB);
@@ -361,7 +363,6 @@ function TapCard(props: MatchKeeperProps) {
    * side's button had been (2026-11-04). Now it never turns, and a cup's
    * answers are its teams — "Oaks won · Halved · Pines won" (`matchSideLabels`).
    */
-  const [sideA, sideB] = matchSideLabels(m);
   const marks = sideMarks(sideA, sideB);
   // Three results that cannot all be true are refused where the press is.
   const ninesProblem = asksNines ? ninesRefusal(resultWinner, nines, { a: sideA, b: sideB }) : null;
