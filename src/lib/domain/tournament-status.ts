@@ -934,9 +934,15 @@ export function completionLockOf(locks: Record<LockScope, Lock>, scope: LockScop
  * refusal elsewhere offered a correction — a way to wipe scores. This is asked
  * of the round's cards alone, before any lock, and its way out is the one that
  * leaves a record: clear the scores on Score entry.
+ *
+ * `cards` counts every result, a conceded match among them (`enteredCardCount`). `conceded` only changes the words: a
+ * round holding nothing but concessions has no scores to look for.
  */
-export function redrawRefusal(round: string, cards: number): string | null {
-  return cards > 0 ? `${round || "That round"} has scores — clear them on Score entry first.` : null;
+export function redrawRefusal(round: string, cards: number, conceded = 0): string | null {
+  if (cards <= 0) return null;
+  const where = round || "That round";
+  if (conceded < cards) return `${where} has scores — clear them on Score entry first.`;
+  return `${where} has ${conceded === 1 ? "a conceded match — clear it" : `${conceded} conceded matches — clear them`} on Score entry first.`;
 }
 
 /** One locked scope as a banner draws it and a refusal returns it — plain values a client can be handed. */

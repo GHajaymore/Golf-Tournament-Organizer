@@ -11,6 +11,7 @@ import { cutRuleOf, cutFeederOf, tableCutGivesCards, cutCannotBeMade, tableCutWa
 import { flightsPlayedIn } from "../domain/flights-then";
 import { isLeaguePointsSystem } from "../domain/league-meeting";
 import { drawSideMatches, sideCutOutcome, sidesToDraw } from "./draw-sides";
+import { matchResultStored } from "../domain/committee-figure";
 import { storedMatchIsOver } from "../domain/match";
 import { applyStrokeCut, recordStrokeCut, strokeCutRefusal, type StrokeCutMade } from "./stroke-cut";
 import type { FormationRule, FlightConfig, Player as DomainPlayer } from "../domain";
@@ -199,15 +200,7 @@ export async function resultsTheRepairDiscards(eventId: string, playerId: string
     where: { eventId, stageId: { in: drawable }, OR: [{ playerAId: playerId }, { playerBId: playerId }] },
     select: { holes: true, forfeitedBy: true, _count: { select: { matchScorecards: true } } },
   });
-  const holed = (json: string) => {
-    try {
-      const arr = JSON.parse(json) as unknown;
-      return Array.isArray(arr) && arr.some((v) => typeof v === "string" && v.trim() !== "");
-    } catch {
-      return false;
-    }
-  };
-  return mine.filter((m) => holed(m.holes) || m.forfeitedBy.trim() !== "" || m._count.matchScorecards > 0).length;
+  return mine.filter((m) => matchResultStored(m) || m._count.matchScorecards > 0).length;
 }
 
 export async function regenerateGroupsAndSchedule(eventId: string): Promise<void> {

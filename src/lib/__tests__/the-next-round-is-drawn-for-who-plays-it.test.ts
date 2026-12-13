@@ -140,6 +140,32 @@ describe("a round of sides is drawn side against side (F1)", () => {
   });
 });
 
+describe("a conceded match has been played: a redraw is refused, and says what is there", () => {
+  const CONCEDED = "Round 2 has a conceded match — clear it on Score entry first.";
+  it("of players: a1 concedes to b1 on the first tee, and Round 2 is not drawn again over it", async () => {
+    F.twoGroups({ type: "Round Robin", format: "Match Play", scoringBasis: "net", cutCount: 1 });
+    expect(await generateNextRound("r2")).toEqual({ ok: true });
+    const drawn = F.matches("r2")[0];
+    drawn.forfeitedBy = "a1";
+    for (const replace of [false, true]) expect(await generateNextRound("r2", replace)).toEqual({ ok: false, error: CONCEDED });
+    expect(F.matches("r2")).toEqual([expect.objectContaining({ id: drawn.id, forfeitedBy: "a1" })]);
+    drawn.forfeitedBy = "";
+    expect(await generateNextRound("r2", true), "CONTROL: the concession taken back").toEqual({ ok: true });
+  });
+
+  it("of sides, at either press: one conceded of six, and with a match played as well the round has scores", async () => {
+    F.fourSides(FOUR_BALL, FOUR_BALL);
+    F.sideMatches("r2", "r2", false);
+    F.set("Match", "r2m01", { forfeitedBy: "r2t1" });
+    F.set("Event", "e", { correctionScope: "sides", correctionBy: "zz", correctionReason: "zz", correctionUntil: new Date(Date.now() + 3_600_000) });
+    expect(error(await generateNextRound("r2", true))).toBe(CONCEDED);
+    expect(error(await generateTeamMatches("r2", true))).toBe(CONCEDED);
+    F.set("Match", "r2m23", { holes: won("A") });
+    expect(error(await generateNextRound("r2", true))).toBe("Round 2 has scores — clear them on Score entry first.");
+    expect([meet("r2"), F.row("Match", "r2m01").forfeitedBy]).toEqual([SIX, "r2t1"]);
+  });
+});
+
 describe("a cut no press would ever make is refused where it is set (decision 1)", () => {
   it("between two medals of pairs: in words, and nothing is saved", async () => {
     const MEDAL = { type: "Stroke Play Round", format: "Four-Ball" };
