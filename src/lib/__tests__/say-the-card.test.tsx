@@ -49,10 +49,7 @@ beforeEach(async () => {
   phone = await pressable(<i />);
   vi.stubGlobal("SpeechRecognition", Recogniser);
 });
-/** Every card here is left with scores on it, which go as it is left: the screen goes first, and the send is waited for. */
-afterEach(async () => {
-  phone.show(<i />);
-  await act(async () => void (await vi.advanceTimersByTimeAsync(5000)));
+afterEach(() => {
   phone.close();
   vi.unstubAllGlobals();
   vi.useRealTimers();

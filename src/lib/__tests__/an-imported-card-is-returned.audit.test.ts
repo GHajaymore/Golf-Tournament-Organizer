@@ -98,19 +98,14 @@ describe("a file of a night's cards", () => {
     expect((await statuses()).changed[0]).toBe("certified");
   });
 
-  it("takes no row holding a figure no golf hole could produce, and names the player and each hole", async () => {
+  it("stores a hole no golf hole could produce as blank, never as given", async () => {
     // The browser's parser checks a file before it is sent, which proves
     // nothing to the server: this is a public endpoint. A 0, a 31, a half and
-    // a word are not blanks (13 Dec 2026): a blank keeps the saved score, so the
-    // row is left out and said, whether or not there is a card there already.
+    // a word are each a blank hole, and the rest of the card stands.
     const sent: unknown[] = [0, 31, 4.5, "4", -2, ...new Array(13).fill(4)];
-    const cards = () => prisma.scorecard.findMany({ where: { stageId }, orderBy: { playerId: "asc" }, select: { playerId: true, strokes: true, status: true } });
-    const before = await cards();
-    const res = await importScores(stageId, "strokes", [p.new, p.accepted].map((playerId) => ({ playerId, strokes: sent as (number | null)[] })));
-    expect(res).toMatchObject({ ok: false, written: 0 });
-    expect(res.problems).toHaveLength(2);
-    for (const said of res.problems!) expect(said).toContain('hole 1 reads "0", hole 2 reads "31", hole 3 reads "4.5", hole 4 reads "4", hole 5 reads "-2". ');
-    expect(await cards()).toEqual(before);
+    await importScores(stageId, "strokes", [{ playerId: p.new, strokes: sent as (number | null)[] }]);
+    const card = await prisma.scorecard.findFirstOrThrow({ where: { stageId, playerId: p.new } });
+    expect(JSON.parse(card.strokes)).toEqual([null, null, null, null, null, ...new Array(13).fill(4)]);
   });
 
   it("CONTROL: leaves an unfinished card entered, a dispute disputed, an unchanged acceptance accepted", async () => {

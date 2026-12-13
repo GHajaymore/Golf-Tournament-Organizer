@@ -86,7 +86,7 @@ export async function writeTappedHoles(input: {
 }
 
 /** A row's holes, fitted to the round; anything that is not a result reads as blank. */
-export function storedHoles(json: string, holes: number): HoleResult[] {
+function storedHoles(json: string, holes: number): HoleResult[] {
   let raw: unknown = [];
   try {
     raw = JSON.parse(json);

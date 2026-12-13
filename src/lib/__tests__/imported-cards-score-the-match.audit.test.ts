@@ -1,8 +1,6 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
-import { marginToHoles } from "@/lib/domain/match";
-import { NO_NINES, resultOnlyColumn } from "@/lib/domain/result-only";
 
 /**
  * A FILE OF CARDS IMPORTED INTO A MATCH-PLAY ROUND SCORES ITS MATCHES
@@ -136,32 +134,12 @@ describe("a file of cards on a match-play night", () => {
     expect(await prisma.scorecard.count({ where: { stageId: n.stageId } }), "cards filed where no match reads them").toBe(0);
   });
 
-  it("leaves a match alone when only one of its cards is in the file — and says what it waits for", async () => {
+  it("leaves a match alone when only one of its cards is in the file — and says nothing is wrong", async () => {
     const n = await night("half");
     const res = await importScores(n.stageId, "strokes", [{ playerId: n.ids.cat, strokes: ANN }]);
     expect(res.ok).toBe(true);
     // One card decides no hole: every hole needs both.
     expect((await holesOf(n.second.id)).every((h) => h === null)).toBe(true);
-    expect(res.problems).toEqual([expect.stringMatching(/^1 match has no hole scored by both sides yet/)]);
-  });
-
-  it("a blank row, then one card and not the other's, over a signed-off result conceded too: the match row does not move", async () => {
-    const n = await night("wipes-nothing");
-    const result = JSON.stringify(marginToHoles("A", "3&2", 18));
-    await prisma.match.update({
-      where: { id: n.first.id },
-      data: { holes: result, resultOnly: resultOnlyColumn(marginToHoles("A", "3&2", 18), NO_NINES), scoreStatus: "confirmed", confirmedBy: "Zz Desk", forfeitedBy: n.ids.bea, attestedBy: JSON.stringify([n.ids.bea]) },
-    });
-    const row = () => prisma.match.findUniqueOrThrow({ where: { id: n.first.id } });
-    const before = await row();
-    const blank = await importScores(n.stageId, "strokes", [{ playerId: n.ids.ann, strokes: new Array(18).fill(null) }]);
-    expect(blank).toMatchObject({ ok: false, written: 0 });
-    expect(await prisma.matchScorecard.count({ where: { matchId: n.first.id } })).toBe(0);
-    expect(await importScores(n.stageId, "strokes", [{ playerId: n.ids.ann, strokes: ANN }])).toMatchObject({ ok: true, written: 1 });
-    expect(await row()).toEqual(before);
-    // CONTROL: the other card in, and the match is scored from the pair.
-    expect((await importScores(n.stageId, "strokes", [{ playerId: n.ids.bea, strokes: BEA }])).problems ?? []).toEqual([]);
-    expect([await holesOf(n.first.id), (await row()).forfeitedBy]).toEqual([BY_HAND, ""]);
   });
 
   it("names a player the round has not drawn in a match, instead of writing a card nobody reads", async () => {

@@ -72,8 +72,6 @@ export function useClubCard({
   wait?: (card: Card) => boolean;
 }) {
   const club = useRef({ card: drawn, revision });
-  /** The card as the club last said it, or as the page was drawn: what this phone has SEEN there, whatever `club` is read as. */
-  const seen = useRef<Card>(drawn);
   const open = useRef<{ base: Card; now: { card: Card; revision: string } } | null>(null);
 
   /**
@@ -107,29 +105,22 @@ export function useClubCard({
     }
   }, [memory]);
 
-  /**
-   * The last card this phone had stored, from this page or one left since (`landedKey`), and every card it had seen at
-   * the club before that save. A page drawn from one of those was read before the save landed, so what the club holds of
-   * it is this phone's own. A page drawn from any OTHER card has seen somebody else's change since: the same figure
-   * back again is then theirs, put back, and the player is asked (the review of #1774, finding 2).
-   */
+  /** The last card this phone had stored, from this page or one left since (`landedKey`). */
   const landed = landedKey(stageId, playerId);
-  type Landed = { card: Card; after: string[] };
-  const lastLanded = (): Landed | null => {
-    try {
-      const was = JSON.parse(window.sessionStorage.getItem(landed) ?? "null") as Partial<Landed> | null;
-      return was && Array.isArray(was.card) && Array.isArray(was.after) ? { card: was.card, after: was.after.map(String) } : null;
-    } catch {
-      return null;
-    }
-  };
   const rememberLanded = (card: Card | null) => {
     try {
-      const after = [...(lastLanded()?.after ?? []), revisionOf(seen.current)].slice(-MAX_STARTING_CARDS);
-      if (card) window.sessionStorage.setItem(landed, JSON.stringify({ card, after } satisfies Landed));
+      if (card) window.sessionStorage.setItem(landed, JSON.stringify(card));
       else window.sessionStorage.removeItem(landed);
     } catch {
       /* a blocked store: a score of this phone's own is then said as anybody's */
+    }
+  };
+  const lastLanded = (): Card | null => {
+    try {
+      const card: unknown = JSON.parse(window.sessionStorage.getItem(landed) ?? "null");
+      return Array.isArray(card) ? (card as Card) : null;
+    } catch {
+      return null;
     }
   };
 
@@ -150,7 +141,6 @@ export function useClubCard({
     open.current = null;
     ask?.(null);
     club.current = now;
-    seen.current = now.card;
     take(taken);
     // Exactly alike, what is said of each hole included: a 7 said to be holed over a 7 nobody spoke of still goes.
     if (cardRevision(taken.card) === cardRevision(now.card)) queue.settle(now.card);
@@ -179,20 +169,18 @@ export function useClubCard({
       return mine < sends.current.answered ? oldNews() : answer;
     };
     let res = await asked();
-    /** The last card this phone had stored, where this page was drawn before it was: each figure on it is this phone's own. */
-    const last = lastLanded();
-    const before = last && last.after.includes(revisionOf(seen.current)) ? fitted(last.card) : null;
-    /** A hole both changed, where the club's figure is the one this phone sent: nobody disagrees, the later press goes. */
-    const own = (i: number, now: KeptHole | undefined) => before !== null && sameAnswer(now, before[i]);
+    const before = lastLanded();
+    /** The card in the way is, hole for hole, the last one this phone had stored: nobody else has written since. */
+    let ours = false;
     if (!res.ok) {
       const holds = fitted(res.conflict.strokes);
-      // The club holds a card THIS phone sent, or one with nothing on it this card lacks: another phone entered the same
-      // score. Nobody is written over, so this one goes on from it, in the same press. Otherwise what it lacks is taken
-      // in first (below), never blanked.
-      const lacks = takeInStored({ shown: sent, base: read, stored: holds }).changed.some((c) => !c.both || !own(c.index, c.now));
-      if (unanswered.current.includes(revisionOf(holds)) || !lacks) {
+      ours = before !== null && revisionOf(holds) === revisionOf(fitted(before));
+      // The club holds a card THIS phone sent. Nobody else has written since, so this one goes on from it. Where a page
+      // since left sent it, only if this one lacks none of its holes: they are taken in first (below), never blanked.
+      const lacks = takeInStored({ shown: sent, base: read, stored: holds }).changed.some((c) => !c.both);
+      if (unanswered.current.includes(revisionOf(holds)) || (ours && !lacks)) {
         club.current = { card: holds, revision: res.conflict.revision };
-        seen.current = holds;
+        ours = false;
         res = await asked();
       }
     }
@@ -214,11 +202,10 @@ export function useClubCard({
     const base = club.current.card.map((held, i) => (took && (sent[i] ?? null) !== (read[i] ?? null) ? (sent[i] ?? null) : held));
     const found = takeInStored({ shown: shown(), base, stored: now.card });
     // A score this phone sent is not somebody else's: it is said as its own, and one pressed since goes over it unasked.
-    const mineAgain = found.both.filter((i) => own(i, now.card[i]));
     const taken: TakenIn = {
-      card: withMine({ ...found, both: mineAgain }, shown()),
-      changed: found.changed.filter((c) => !mineAgain.includes(c.index)).map((c) => (own(c.index, c.now) ? { ...c, ours: true } : c)),
-      both: found.both.filter((i) => !mineAgain.includes(i)),
+      card: ours ? withMine(found, shown()) : found.card,
+      changed: found.changed.filter((c) => !(ours && c.both)).map((c) => (before && sameAnswer(c.now, before[c.index]) ? { ...c, ours: true } : c)),
+      both: ours ? [] : found.both,
     };
     if (ask && taken.both.length > 0) {
       open.current = { base, now };
@@ -228,7 +215,6 @@ export function useClubCard({
     }
     if (took && taken.changed.length === 0 && revisionOf(now.card) === revisionOf(sent)) {
       club.current = now;
-      seen.current = now.card;
       open.current = null;
       ask?.(null);
       return { outcome: { serverHolds: now.card }, saved: "saved" };

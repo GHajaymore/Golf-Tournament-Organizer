@@ -13,7 +13,6 @@ import { matchStartsFor } from "@/lib/services/match-start";
 import { lineupHidden } from "@/lib/domain/cup-lineup";
 import { roundCodeName } from "@/lib/domain/round-label";
 import { matchIsOver } from "@/lib/domain/match";
-import { matchToOpen } from "@/lib/domain/my-match-open";
 import type { HoleResult } from "@/lib/domain";
 import { MatchKeeper } from "@/components/MatchKeeper";
 import { DistanceUnitProvider } from "@/components/DistanceUnitProvider";
@@ -105,8 +104,9 @@ export default async function MyMatchPage({ searchParams }: { searchParams: Prom
   };
   const startOf = await matchStartsFor(state.event.id);
   const { m: picked } = await searchParams;
-  // The one asked for; otherwise the first still being played; otherwise the last. Once open it stays open (`pin`, below).
-  const { match, pin } = matchToOpen({ mine: open, asked: picked, isOver: (x) => matchIsOver(holesOf(x.holes), startOf(x).startHole) });
+  // The one asked for; otherwise the first still being played; otherwise the last.
+  const match =
+    open.find((x) => x.id === picked) ?? open.find((x) => !matchIsOver(holesOf(x.holes), startOf(x).startHole)) ?? open[open.length - 1] ?? null;
 
   if (!match || !me.playerId) {
     return (
@@ -160,9 +160,6 @@ export default async function MyMatchPage({ searchParams }: { searchParams: Prom
       </div>
     );
   }
-
-  // The match is named in the address before its card is drawn, so winning it does not turn the card into the next one.
-  if (pin) redirect(`/me/match?m=${encodeURIComponent(match.id)}`);
 
   const holderSides = sides;
   // Side A first, as drawn: the card does not turn to face the player holding it.

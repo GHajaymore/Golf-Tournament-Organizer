@@ -109,9 +109,9 @@ export function PlayMatchStep(props: PlayProps) {
     heardKeeper(res);
     return res;
   };
-  const keptResult = async (matchId: string, winner: "A" | "B" | "H", margin: string, nines?: ResultOnly | null, startedFrom?: HoleResult[][]) => {
+  const keptResult = async (matchId: string, winner: "A" | "B" | "H", margin: string, nines?: ResultOnly | null) => {
     // The Nassau's nines where the form asked them (QS2).
-    const res = await savePlayMatchResult(matchId, winner, margin, { ...keeperOpts(), readHoles: startedFrom?.[0] }, nines);
+    const res = await savePlayMatchResult(matchId, winner, margin, keeperOpts(), nines);
     heardKeeper(res);
     return res;
   };

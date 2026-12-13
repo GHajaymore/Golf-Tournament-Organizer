@@ -339,18 +339,12 @@ export function TeamEntryClient({
       return (s.draft[key] ?? c.strokes).some((v) => v != null) || (pickUp && picksIn(s, key).some(Boolean));
     });
   /**
-   * One send at a time, each behind the last, and each taking the cards and
-   * what this phone has read of them only when its turn comes, as
-   * `StrokePlayEntry` does: the two move together (`heard`), so a hole the
-   * last answer brought in is never sent back as a blank.
+   * One send at a time, each behind the last, and each asking what has
+   * changed only when its turn comes — as `StrokePlayEntry` does.
    */
   const inFlight = useRef<Promise<unknown>>(Promise.resolve());
-  /** The screen as the last send took it: what its note, or its refusal, is about. */
-  const sentAs = useRef("");
-  const sendChanged = () => {
+  const sendChanged = (s: Snapshot) => {
     const run = inFlight.current.then(async () => {
-      const s: Snapshot = latest.current;
-      sentAs.current = JSON.stringify([s.draft, s.picks]);
       const changed = changedIn(s);
       if (changed.length === 0) return [];
       const whoOf = ({ t, c }: (typeof changed)[number]) => (c.playerId ? c.playerName : t.teamName);
@@ -390,7 +384,7 @@ export function TeamEntryClient({
     latest.current = { draft, picks };
   }, [draft, picks]);
   useSaveBeforeLeaving(() => {
-    if (casual) void sendChanged();
+    if (casual) void sendChanged(latest.current);
   });
   useEffect(() => {
     if (!casual || pending || refused.current === everything) return;
@@ -398,10 +392,9 @@ export function TeamEntryClient({
     if (changedIn(snapshot).length === 0) return;
     const timer = window.setTimeout(() => {
       startTransition(async () => {
-        const failed = await sendChanged();
-        const at = sentAs.current;
-        refused.current = failed.length ? at : "";
-        setAutoNote({ text: failed.length ? `Not saved — ${failed.join("; ")}` : "Saved.", at });
+        const failed = await sendChanged(snapshot);
+        refused.current = failed.length ? everything : "";
+        setAutoNote({ text: failed.length ? `Not saved — ${failed.join("; ")}` : "Saved.", at: everything });
       });
     }, 600);
     return () => window.clearTimeout(timer);

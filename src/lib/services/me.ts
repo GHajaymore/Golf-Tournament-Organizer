@@ -8,7 +8,7 @@ import { cardRevision } from "@/lib/domain/pending-card";
 import { answersOf, keptCard, type KeptHole } from "@/lib/domain/phone-card";
 import { storedPickUpMarks } from "@/lib/domain/pick-up-mark";
 import { needsTeams, ranksIndividuals } from "@/lib/formats";
-import { roundIsStroke, isKnockoutRound, isPlayingRound } from "@/lib/stage-types";
+import { roundIsStroke, isKnockoutRound } from "@/lib/stage-types";
 import { myTie, bracketDraws, type MyTie } from "@/lib/domain/my-tie";
 import { bracketResults } from "@/lib/services/bracket-results";
 import { strokeCutField, cutFeederName } from "@/lib/services/stroke-cut";
@@ -16,9 +16,6 @@ import { parseTeeSheet } from "@/lib/domain/tee-sheet";
 import { standingRows, settingsOf, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
 import { playersMayEnter } from "@/lib/domain/round-scoring";
 import { cardIsFinished, filledHoles } from "@/lib/domain/card-approval";
-import { hasAnyStroke } from "@/lib/domain/cut-ready";
-import { cardRoundFor } from "@/lib/domain/my-card-round";
-import { playingRoundDays } from "@/lib/domain/round-dates";
 import { positionLabel } from "@/lib/domain/shared-position";
 import { placesWithin } from "@/lib/domain/flight-places";
 import { flightLabel } from "@/lib/domain/flight-label";
@@ -352,16 +349,7 @@ export interface Me {
     flightPlace: string;
   } | null;
   round: MyRound | null;
-  /**
-   * The player's cards in other rounds (`cardRoundFor`). `onward`: the tournament's round, where the card asked for is an
-   * earlier one. `unsigned`: an earlier card of theirs not signed, and whether every hole of it is in. Null on a
-   * one-round event.
-   */
-  otherCards: { onward: OtherCard | null; unsigned: (OtherCard & { finished: boolean }) | null };
 }
-
-/** A round as a sentence names it. */
-export type OtherCard = { stageId: string; name: string };
 
 /**
  * This player's place within their own flight, worded — "2nd in Seniors",
@@ -410,12 +398,7 @@ export function flightStandings(
  * organizer who does not play, most often. The caller decides what to show;
  * this does not invent a player.
  */
-export async function meFor(
-  state: EventState,
-  who: Who | string,
-  /** My card's own reading: the round the address names, and a card not signed yet is not left behind (`cardRoundFor`). */
-  myCard?: { asked: string | undefined },
-): Promise<Me> {
+export async function meFor(state: EventState, who: Who | string): Promise<Me> {
   // An address on its own is an account (the shape every caller had before J39/J40).
   const ids = await myPlayerIdsFor(typeof who === "string" ? { email: who } : who, state.event.id);
   const playerId = [...ids][0] ?? null;
@@ -470,37 +453,7 @@ export async function meFor(
     }
   }
   if (!playerId || !stage) {
-    return { playerId, name: player?.name ?? "", standing: null, round: null, otherCards: { onward: null, unsigned: null } };
-  }
-  const otherCards: Me["otherCards"] = { onward: null, unsigned: null };
-  if (state.playRounds.length > 1) {
-    const cards = await prisma.scorecard.findMany({ where: { eventId: state.event.id, playerId }, select: { stageId: true, strokes: true, status: true } });
-    const isFull = (s: { id: string; holes: number }) => cardIsFinished(cards.find((c) => c.stageId === s.id)?.strokes, holesPlayed(s.holes));
-    const current = stage.id;
-    // A round's day, by the one rule, against the club's own today.
-    const dayOf = playingRoundDays(state.stages.filter((s) => isPlayingRound(s.type)), state.event.startOn);
-    const at = cardRoundFor({
-      rounds: state.playRounds.map((s) => {
-        const mine = cards.find((c) => c.stageId === s.id);
-        return {
-          id: s.id,
-          open: s.closedAt == null,
-          ownCard: roundIsStroke(s.type, s.format) && !needsTeams(s.format) && playersMayEnter(settingsOf(state.event), s),
-          begun: !!mine && hasAnyStroke(mine.strokes),
-          signed: mine?.status === "certified" || mine?.status === "approved",
-          finished: isFull(s),
-          playedToday: dayOf.get(s.id) === state.today,
-        };
-      }),
-      current,
-      asked: myCard ? myCard.asked : current,
-    });
-    stage = state.playRounds.find((s) => s.id === at.shown) ?? stage;
-    const named = (id: string | null): OtherCard | null => (id ? { stageId: id, name: roundNumberLabel(state, id) } : null);
-    otherCards.onward = named(at.onward);
-    const left = named(at.unsigned);
-    const leftRound = state.playRounds.find((s) => s.id === at.unsigned);
-    otherCards.unsigned = left && leftRound ? { ...left, finished: isFull(leftRound) } : null;
+    return { playerId, name: player?.name ?? "", standing: null, round: null };
   }
 
   const holes = holesPlayed(stage.holes);
@@ -805,6 +758,5 @@ export async function meFor(
       knockout: isKnockoutRound(stage.type),
       card,
     },
-    otherCards,
   };
 }

@@ -92,8 +92,6 @@ export type SaveCardResult =
     }
   | {
       ok: false;
-      /** Set where the card was drawn for another round (`drawnForAnother`): there is nothing to choose between, and these are the words. */
-      refused?: string;
       conflict: {
         strokes: (number | null)[];
         /** What the stored card says of each of those holes: a chooser shows a pick-up as one, and Use theirs keeps it. */
@@ -346,15 +344,13 @@ export async function writeScorecard(input: {
   const reset = existing && changed ? statusAfterEdit(existing.status) : null;
 
   /**
-   * A caller that said what it READ, or which card it was built on, writes through
-   * `swapCard`: conditional on the row still being the one compared above, so a save
-   * landing in between makes the update match nothing and the caller is told, never
-   * overwritten. The revision alone used to be compared and the card then upserted
-   * over whatever had landed since: two phones saving at once lost one of them, and
-   * both read "Sent" (H9 F8, 13 Dec 2026). The upsert below is every other caller's.
+   * A caller that said what it READ writes through `swapCard`: conditional on
+   * the row still being the one compared above, so a save landing in between
+   * makes the update match nothing and the caller is told, never overwritten.
+   * The upsert below is every other caller's, unchanged.
    */
   const pickUpMarks = pickUpMarksColumn(cleanMarks);
-  if (compareAndSwap || expected) return swapCard({ eventId, round, playerId, existing, clean, cleanMarks, reset, roundHoles });
+  if (compareAndSwap) return swapCard({ eventId, round, playerId, existing, clean, cleanMarks, reset, roundHoles });
 
   const card = clean;
   // What the row holds, read inside the write's transaction (Best Ball only): a card sent again with the same strokes
@@ -426,8 +422,7 @@ async function swapCard(input: {
   const landed = await scoreWrite(eventId, round, { teamId: null, playerIds: [playerId], card: clean, before }, async (db) => {
     if (existing) {
       const won = await db.scorecard.updateMany({
-        // Its status too: a signature or an approval landing in the gap was given for the card it was given for.
-        where: { id: existing.id, strokes: existing.strokes, pickUpMarks: existing.pickUpMarks, status: existing.status },
+        where: { id: existing.id, strokes: existing.strokes, pickUpMarks: existing.pickUpMarks },
         data: {
           strokes: JSON.stringify(clean),
           pickUpMarks,
@@ -442,13 +437,9 @@ async function swapCard(input: {
     return { landed: made.count > 0, result: made.count > 0 };
   });
   if (!landed) {
-    const now = await prisma.scorecard.findFirst({ where: { eventId, stageId, playerId }, select: { strokes: true, pickUpMarks: true, status: true } });
+    const now = await prisma.scorecard.findFirst({ where: { eventId, stageId, playerId }, select: { strokes: true, pickUpMarks: true } });
     const theirs = storedCard(now?.strokes ?? "[]", roundHoles);
     const theirMarks = storedPickUpMarks(now?.pickUpMarks ?? null, roundHoles);
-    // The same card from two phones is no disagreement: it is in.
-    if (now && cardRevision(theirs) === cardRevision(clean) && theirMarks.every((m, i) => m === cleanMarks[i])) {
-      return { ok: true, revision: cardRevision(cardCells(theirs, theirMarks)), status: now.status, stored: theirs, storedPickUps: theirMarks };
-    }
     return {
       ok: false,
       conflict: {

@@ -165,37 +165,15 @@ describe("a save that landed, whose answer was lost", () => {
     await answer(0, "lost");
     press(2, 6);
     lookAway();
-    // Leaving sends it, and this one is lost on the way: the copy on the phone is what is left.
-    expect(sends).toHaveLength(2);
     await openGroup({ page: null });
     expect(ben(), "the unsent holes are back").toEqual([5, 6, null]);
     press(3, 7);
     await wait(700);
+    await answer(1);
     await answer(2);
-    await answer(3);
     expect(club).toEqual([5, 6, 7]);
     expect(phone.text()).not.toContain("at the club or on another phone");
     expect([...phone.kept.keys()], "nothing is left behind on the phone").toEqual([]);
-  });
-
-  it("and what leaving sent lands while the card is open again: still this phone's own, and nothing is lost", async () => {
-    await openGroup();
-    press(1, 5);
-    await wait(700);
-    await answer(0);
-    const page = club;
-    press(2, 6);
-    lookAway();
-    await openGroup({ page });
-    press(3, 7);
-    await answer(1);
-    expect(club, "CONTROL: what leaving sent is in").toEqual([5, 6, null]);
-    await wait(700);
-    await answer(2);
-    if (sends.length > 3) await answer(3);
-    expect(club).toEqual([5, 6, 7]);
-    expect(ben()).toEqual([5, 6, 7]);
-    expect(phone.text()).not.toContain("at the club or on another phone");
   });
 
   it("given up on and answered late, it does not undo what a newer save was told", async () => {

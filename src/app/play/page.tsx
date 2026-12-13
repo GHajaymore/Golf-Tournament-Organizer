@@ -429,7 +429,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
       const ownComplete = figuresOf(entered).filter((h) => h !== null && h > 0).length >= holeCount;
       const signsHere = signsCards(event.shape);
       const cardCheck: EndCheckView | undefined = signsHere
-        ? { kind: "card", drawnFor: { stageId: session.stageId, playerId: session.playerId }, complete: ownComplete, status: existing?.status ?? "entered", disputable: checkOn }
+        ? { kind: "card", complete: ownComplete, status: existing?.status ?? "entered", disputable: checkOn }
         : undefined;
 
       return (

@@ -24,7 +24,6 @@
 import { parseCsv, splitCsvLine } from "../csv";
 import { marginRefusal } from "./match";
 import { lookupFormat } from "../formats";
-import { isStroke } from "./score-payload";
 
 /**
  * Commas, whatever the file arrived with.
@@ -91,7 +90,7 @@ export const IMPORT_SHAPES: ImportShapeInfo[] = [
         heading: "1 … 18",
         required: true,
         accepts:
-          "One column per hole, headed with the hole number. Strokes taken, 1–20. Leave blank or put a dash for a hole with no score: a score already saved for it stays.",
+          "One column per hole, headed with the hole number. Strokes taken, 1–20. Leave blank or put a dash for a hole not played.",
       },
       {
         heading: "Out, In, Total",
@@ -144,7 +143,7 @@ export const IMPORT_SHAPES: ImportShapeInfo[] = [
         heading: "1 … 18",
         required: true,
         accepts:
-          "Who won the hole: A or B, either player's name or first name, or 1 / 0. Halved is any of H, ½, 1/2, 0.5, half, halved or AS. Blank for a hole with no result: one already saved for it stays.",
+          "Who won the hole: A or B, either player's name or first name, or 1 / 0. Halved is any of H, ½, 1/2, 0.5, half, halved or AS. Blank for a hole not played.",
       },
     ],
     sampleRow: "Alex Vaughn,Sam Okafor,A,H,B,A,H,H,A,B,H,A,H,H,B,A,H,H,A,H",
@@ -313,53 +312,6 @@ export function resolvePlayer(
   return { error: `Nobody in this tournament is called "${raw.trim()}".` };
 }
 
-/** Said beside the count, before anything is written. */
-export const BLANK_KEEPS_WORDS =
-  "A hole left blank in the file keeps the score already saved for it. To take a score out, clear it on Score entry.";
-
-export const RESULT_REPLACES_WORDS = "A result in the file replaces anything already entered for that match, its holes included.";
-
-/** Said of a file of holes: they replace a result written out as holes, which nobody played one by one. */
-export const HOLES_REPLACE_RESULT_WORDS = "Where a match already has a final result, the holes in the file replace it.";
-
-/** Said after Import, of the matches whose rows had no hole filled in. */
-export const noHolesWords = (matches: number): string =>
-  matches === 1
-    ? "1 match has no hole filled in, so it was left as it is."
-    : `${matches} matches have no hole filled in, so they were left as they are.`;
-
-/** Said after Import of a file of cards on a match round: what its rows left as it was. */
-export function cardsLeftAloneWords(left: { blankRows: number; matches: number }): string[] {
-  const { blankRows, matches } = left;
-  const said: string[] = [];
-  if (blankRows > 0) said.push(`${blankRows} row${blankRows === 1 ? " has" : "s have"} no score filled in, so nothing was changed for ${blankRows === 1 ? "it" : "them"}.`);
-  if (matches > 0) said.push(`${matches} match${matches === 1 ? " has" : "es have"} no hole scored by both sides yet, so ${matches === 1 ? "it was left as it is" : "they were left as they are"}. The cards in the file are saved.`);
-  return said;
-}
-
-const NOT_A_SCORE_WORDS = "No card can hold that, so this row was not taken. Scores already saved stay.";
-
-/**
- * A FIGURE THAT CANNOT BE A SCORE IS NOT A BLANK (13 Dec 2026). A blank keeps the score saved for that hole; a 99, or a net
- * score whose shots make it more than a hole can be, was read as one, so the old score stayed and nobody was told. The row
- * is not taken at all, as the check before Import does: the rest of it over one old score would make a card nobody handed in.
- * `gross` is the figure as it would be stored. Null where every hole is a score or truly blank.
- */
-export function notScoresWords(who: string, figures: readonly unknown[], gross: (figure: number, hole: number) => number = (v) => v): string | null {
-  const wrong = figures.flatMap((v, i) => {
-    if (v === null || v === undefined || v === "") return [];
-    if (!isStroke(v)) return [`hole ${i + 1} reads "${String(v).slice(0, 12)}"`];
-    const stored = gross(v, i);
-    return isStroke(stored) ? [] : [`hole ${i + 1} is ${v} net, which is ${stored} gross`];
-  });
-  return wrong.length === 0 ? null : `${who}: ${wrong.join(", ")}. ${NOT_A_SCORE_WORDS}`;
-}
-
-/** A card from a file over the one the club holds: a blank hole says nothing, so the saved score stays (H9 F9, 13 Dec 2026). */
-export function blanksKeepSaved<C>(file: readonly (C | null)[], saved: readonly (C | null)[], holes: number): (C | null)[] {
-  return Array.from({ length: holes }, (_, i) => file[i] ?? saved[i] ?? null);
-}
-
 /** A hole's stroke count, or null for blank. Rejects anything absurd. */
 function readStroke(v: string): number | null | "bad" {
   const t = v.trim();
@@ -462,7 +414,7 @@ export function parseScoreCsv(
         if (v === "bad") {
           out.problems.push({
             row: line,
-            message: `Hole ${hole + 1} reads "${(row[c] ?? "").trim()}" — that isn't a stroke count. ${r.player.name}'s row is not taken, and scores already saved stay.`,
+            message: `Hole ${hole + 1} reads "${(row[c] ?? "").trim()}" — that isn't a stroke count.`,
           });
           bad = true;
           return;
