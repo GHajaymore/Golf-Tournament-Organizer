@@ -24,6 +24,7 @@
 import { parseCsv, splitCsvLine } from "../csv";
 import { marginRefusal } from "./match";
 import { lookupFormat } from "../formats";
+import { isStroke } from "./score-payload";
 
 /**
  * Commas, whatever the file arrived with.
@@ -327,6 +328,23 @@ export const noHolesWords = (matches: number): string =>
     ? "1 match has no hole filled in, so it was left as it is."
     : `${matches} matches have no hole filled in, so they were left as they are.`;
 
+/**
+ * A FIGURE THAT CANNOT BE A SCORE IS NOT A BLANK (13 Dec 2026). A blank keeps the score saved for that hole; a 99, or a net
+ * score whose shots make it more than a hole can be, was read as one, so the old score stayed and nobody was told. The row
+ * is not taken at all, as the check before Import does: the rest of it over one old score would make a card nobody handed in.
+ * `gross` is the figure as it would be stored. Null where every hole is a score or truly blank.
+ */
+export function notScoresWords(who: string, figures: readonly unknown[], gross: (figure: number, hole: number) => number = (v) => v): string | null {
+  const wrong = figures.flatMap((v, i) => {
+    if (v === null || v === undefined || v === "") return [];
+    if (!isStroke(v)) return [`hole ${i + 1} reads "${String(v).slice(0, 12)}"`];
+    const stored = gross(v, i);
+    return isStroke(stored) ? [] : [`hole ${i + 1} is ${v} net, which is ${stored} gross`];
+  });
+  return wrong.length === 0 ? null : `${who}: ${wrong.join(", ")}. ${NOT_A_SCORE_WORDS}`;
+}
+const NOT_A_SCORE_WORDS = "No card can hold that, so this row was not taken. Scores already saved stay.";
+
 /** A card from a file over the one the club holds: a blank hole says nothing, so the saved score stays (H9 F9, 13 Dec 2026). */
 export function blanksKeepSaved<C>(file: readonly (C | null)[], saved: readonly (C | null)[], holes: number): (C | null)[] {
   return Array.from({ length: holes }, (_, i) => file[i] ?? saved[i] ?? null);
@@ -434,7 +452,7 @@ export function parseScoreCsv(
         if (v === "bad") {
           out.problems.push({
             row: line,
-            message: `Hole ${hole + 1} reads "${(row[c] ?? "").trim()}" — that isn't a stroke count.`,
+            message: `Hole ${hole + 1} reads "${(row[c] ?? "").trim()}" — that isn't a stroke count. ${r.player.name}'s row is not taken, and scores already saved stay.`,
           });
           bad = true;
           return;

@@ -194,17 +194,39 @@ describe("importing net scores for a round played away", () => {
     expect(stored[0], "hole 1 got the shot, which is the TOURNAMENT's card, not this round's").toBe(4);
   });
 
-  it("a net 30 on the stroke hole is a gross of 31, which no card holds: a blank", async () => {
-    // And the same net on a hole with no shot is a gross of 30, which stands.
+  /** The card as its row holds it, or null where there is none. */
+  const storedCard = async () => {
+    const card = await prisma.scorecard.findFirst({ where: { eventId: ids.event, stageId: ids.awayStage, playerId: ids.player }, select: { strokes: true } });
+    return card && (JSON.parse(card.strokes) as (number | null)[]);
+  };
+  const clear = () => prisma.scorecard.deleteMany({ where: { eventId: ids.event, stageId: ids.awayStage, playerId: ids.player } });
+  const send = (net: (number | null)[]) => importScores(ids.awayStage, "net-strokes", [{ playerId: ids.player, strokes: net }]);
+
+  /**
+   * A FIGURE THAT CANNOT BE A SCORE IS NOT A BLANK (13 Dec 2026). A blank keeps the saved score, so reading the 31 as one
+   * left the old 5 on the 18th of a card that then read as finished, with nobody told.
+   */
+  it("a net 30 on the stroke hole is a gross of 31, which no card holds: the row is refused, named by player and hole", async () => {
     const net = [30, ...new Array(16).fill(4), 30];
-    const out = await importScores(ids.awayStage, "net-strokes", [{ playerId: ids.player, strokes: net }]);
-    expect(out.ok, `import refused: ${out.ok === false ? out.error : ""}`).toBe(true);
-    const card = await prisma.scorecard.findFirst({
-      where: { eventId: ids.event, stageId: ids.awayStage, playerId: ids.player },
-      select: { strokes: true },
-    });
-    const stored = JSON.parse(card!.strokes) as (number | null)[];
-    expect(stored[0], "no shot on hole 1 off the away card: 30 stands").toBe(30);
-    expect(stored[17], "the shot on hole 18 makes 31").toBeNull();
+    const refused = { ok: false, written: 0, problems: [expect.stringMatching(/One Shot: hole 18 is 30 net, which is 31 gross\. .*not taken\. Scores already saved stay\.$/)] };
+    // Over a saved card: every hole of it stays.
+    await clear();
+    expect((await send(new Array(18).fill(4))).ok).toBe(true);
+    const before = await storedCard();
+    expect(before?.[17]).toBe(5);
+    expect(await send(net)).toMatchObject(refused);
+    expect(await storedCard()).toEqual(before);
+    // With nothing saved: no card appears.
+    await clear();
+    expect(await send(net)).toMatchObject(refused);
+    expect(await storedCard()).toBeNull();
+  });
+
+  it("CONTROL: 30 gross stands on both holes, and a truly blank hole is blank", async () => {
+    await clear();
+    const out = await send([30, null, ...new Array(15).fill(4), 29]);
+    expect(out).toMatchObject({ ok: true, written: 1 });
+    expect(out.problems ?? []).toEqual([]);
+    expect(await storedCard()).toEqual([30, null, ...new Array(15).fill(4), 30]);
   });
 });

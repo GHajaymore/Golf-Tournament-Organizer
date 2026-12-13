@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { BLANK_KEEPS_WORDS, HOLES_REPLACE_RESULT_WORDS, noHolesWords, parseScoreCsv, RESULT_REPLACES_WORDS } from "@/lib/domain/score-import";
+import { BLANK_KEEPS_WORDS, HOLES_REPLACE_RESULT_WORDS, noHolesWords, notScoresWords, parseScoreCsv, RESULT_REPLACES_WORDS } from "@/lib/domain/score-import";
 import { pressable } from "./pressable";
 
 /**
@@ -17,7 +17,7 @@ const fake = vi.hoisted(() => {
     "stage.findFirst": () => ({ id: "s", eventId: "e", position: 0, type: state.type, format: state.format, holes: 9, nine: "front", scoringBasis: "gross", scoreInput: "", matchKeptBy: "", closedAt: null }),
     "stage.findUnique": () => answers["stage.findFirst"](undefined as never),
     "player.findMany": () => [{ id: "ann", name: "Ann Zz", status: "confirmed" }, { id: "ben", name: "Ben Zz", status: "confirmed" }],
-    "team.findMany": () => [{ id: "t", stageId: "s", members: [{ playerId: "ann" }, { playerId: "ben" }], rounds: [] }],
+    "team.findMany": () => [{ id: "t", name: "Oaks", stageId: "s", members: [{ playerId: "ann", player: { name: "Ann Zz" } }, { playerId: "ben", player: { name: "Ben Zz" } }], rounds: [] }],
     "match.findMany": () => (state.match ? [state.match] : []),
     "match.findFirst": () => state.match,
     "scorecard.findMany": () => (state.card ? [state.card] : []),
@@ -85,6 +85,33 @@ describe("a player's card", () => {
     fake.state.card = held([4, 5, 6, 3], "approved");
     await importScores("s", "strokes", file("Ann Zz,4,5,6,4"));
     expect([saved(fake.state.card), fake.state.card!.status]).toEqual([[4, 5, 6, 4], "certified"]);
+  });
+});
+
+describe("a figure that cannot be a score is not a blank", () => {
+  const junk = [{ playerId: "ann", strokes: [4, 31, n, 3, ...REST] }];
+  const said = 'Ann Zz: hole 2 reads "31". No card can hold that, so this row was not taken. Scores already saved stay.';
+  it("a player's row is left out and named, over a saved card and over none", async () => {
+    for (const card of [held([4, 6, 7, 5], "approved"), null]) {
+      fake.state.card = card && { ...card };
+      expect(await importScores("s", "strokes", junk)).toMatchObject({ ok: false, written: 0, problems: [said] });
+      expect(fake.state.card).toEqual(card);
+    }
+  });
+  it("and so is a partner's, on a side's card", async () => {
+    const side = held([4, 6, 7, 5]);
+    Object.assign(fake.state, { format: "Four-Ball", side: { ...side } });
+    expect(await importTeamScores("s", junk)).toMatchObject({ ok: false, written: 0, problems: [said] });
+    expect(fake.state.side).toEqual(side);
+  });
+  it("a net score is asked as the gross it makes, and a blank is never a fault", () => {
+    const shot = (v: number, i: number) => v + (i === 1 ? 1 : 0);
+    expect(notScoresWords("Ann Zz", [30, 30, n], shot)).toContain("Ann Zz: hole 2 is 30 net, which is 31 gross. ");
+    expect(notScoresWords("Ann Zz", [30, 29, n, undefined, ""], shot)).toBeNull();
+  });
+  it("the check before Import names the player and the hole, and says the saved scores stay", () => {
+    const res = parseScoreCsv("Player,1,2,3\nAnn Zz,4,99,\nBen Zz,4,5,", "net-strokes", FIELD, 3);
+    expect([res.ready, res.problems]).toEqual([1, [{ row: 2, message: 'Hole 2 reads "99" — that isn\'t a stroke count. Ann Zz\'s row is not taken, and scores already saved stay.' }]]);
   });
 });
 

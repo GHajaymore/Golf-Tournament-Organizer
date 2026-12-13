@@ -222,7 +222,7 @@ import { orgSetupState } from "@/lib/domain/org-setup";
 import { organizationWasNamed } from "@/lib/org-naming";
 import { cleanMatchTiebreakers, OFFERED_MATCH_TIEBREAKS } from "@/lib/domain/match-tiebreak";
 import { isCutScope, cutTieRuleOf, cutTieDecisionsOf } from "@/lib/domain/cut";
-import { blanksKeepSaved, importShapesFor, isStrokeShape, noHolesWords, type ScoreImportShape } from "@/lib/domain/score-import";
+import { blanksKeepSaved, importShapesFor, isStrokeShape, noHolesWords, notScoresWords, type ScoreImportShape } from "@/lib/domain/score-import";
 import { upsertMember, memberGender, organizationIdForEvent } from "@/lib/services/roster";
 import { placementOnApproval, parseHandicapInput, parseHandicapType } from "@/lib/domain/registration-intake";
 import {
@@ -8047,22 +8047,21 @@ export async function importScores(
         problems.push("A row named someone who isn't in this tournament's field.");
         continue;
       }
-      // Coerced hole by hole, never stored as-given: this is a public endpoint
+      // Asked hole by hole, never stored as-given: this is a public endpoint
       // and the parser's checks ran in the caller's browser, which proves
       // nothing here. A stroke is an integer a golf hole can produce or null;
       // the card is capped at the sizes a card can be.
-      const raw = (Array.isArray(row.strokes) ? row.strokes : [])
-        .slice(0, 18)
-        .map((v) => (isStroke(v) ? v : null));
+      const given = (Array.isArray(row.strokes) ? row.strokes : []).slice(0, 18);
+      const grossOf = (v: number, i: number) =>
+        isNet ? v + holeStrokesReceived(netHcp.get(row.playerId!) ?? 0, netSi[i] ?? 18, allocationHoles(netSi.length)) : v;
       // And the gross it converts back to is a stroke too: a net 30 off two
-      // shots is a 32 no card could hold, so it is a blank like any other.
-      let strokes = isNet
-        ? raw.map((v, i) => {
-            if (v === null) return null;
-            const gross = v + holeStrokesReceived(netHcp.get(row.playerId!) ?? 0, netSi[i] ?? 18, allocationHoles(netSi.length));
-            return isStroke(gross) ? gross : null;
-          })
-        : raw;
+      // shots is a 32 no card could hold. Not a blank: the row is named, and left out.
+      const notScores = notScoresWords(nameOf.get(row.playerId) ?? "A player", given, grossOf);
+      if (notScores) {
+        problems.push(notScores);
+        continue;
+      }
+      let strokes = given.map((v, i) => (isStroke(v) ? grossOf(v, i) : null));
       /**
        * A MATCH ROUND FILES ITS CARDS ON THE FIXTURE (2026-10-10).
        *
@@ -8311,7 +8310,7 @@ export async function importTeamScores(
   const holes = holesPlayed(stage.holes);
   const teams = await prisma.team.findMany({
     where: { eventId, OR: [{ stageId }, { stageId: null }] },
-    select: { id: true, members: { select: { playerId: true } } },
+    select: { id: true, name: true, members: { select: { playerId: true, player: { select: { name: true } } } } },
   });
   const teamById = new Map(teams.map((t) => [t.id, t]));
   const sideOf = new Map<string, string>();
@@ -8348,10 +8347,15 @@ export async function importTeamScores(
       problems.push(shared ? "Two rows were for the same side; the first was kept." : "Two rows were for the same player; the first was kept.");
       continue;
     }
-    // Coerced hole by hole, exactly as `importScores` does it.
-    const fromFile = (Array.isArray(row.strokes) ? row.strokes : [])
-      .slice(0, holes)
-      .map((v) => (isStroke(v) ? v : null));
+    // Asked hole by hole, exactly as `importScores` does it: a figure no card can hold is not a blank.
+    const given = (Array.isArray(row.strokes) ? row.strokes : []).slice(0, holes);
+    const side = teamById.get(teamId);
+    const notScores = notScoresWords((cardPlayer ? side?.members.find((m) => m.playerId === cardPlayer)?.player.name : side?.name) || "A side", given);
+    if (notScores) {
+      problems.push(notScores);
+      continue;
+    }
+    const fromFile = given.map((v) => (isStroke(v) ? v : null));
     const match = matchOf(teamId);
     const matchId = match?.id ?? "";
     // A blank leaves the saved hole as it is, as in `importScores`.
