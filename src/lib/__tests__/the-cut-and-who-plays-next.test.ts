@@ -559,3 +559,32 @@ describe("a player who missed the cut and started a card all the same (F7)", () 
     expect(await sheet("r2")).toEqual(["g1", "g2", "g3", "g5"]);
   });
 });
+
+/** Gold 68, 70, 75 and Silver 75, 76, 79, the top two of each flight through: g1, g2, s1, s2. g3 and s1 share third place overall. */
+describe("the notes about the line are about the cut's own line (review of #1780, S2)", () => {
+  const two = (cutScope: string) => {
+    F.base({ qualifyMode: "overall" });
+    F.flight("G", "Gold", 0);
+    F.flight("S", "Silver", 1);
+    F.stage("r1", 0);
+    F.stage("r2", 1, { cutEnabled: true, cutScope, cutMode: "count", cutCount: cutScope === "overall" ? 3 : 2, cutTies: "playoff" });
+    Object.entries({ g1: 68, g2: 70, g3: 75 }).forEach(([p, v], i) => { F.player(p, i + 1, { groupId: "G" }); F.card("r1", p, round(v)); });
+    Object.entries({ s1: 75, s2: 76, s3: 79 }).forEach(([p, v], i) => { F.player(p, i + 4, { groupId: "S" }); F.card("r1", p, round(v)); });
+  };
+  const said = async () => {
+    const s = await state("r1");
+    return [computeHighlights(s).filter((h) => h.kind === "cut").map((h) => h.text).join(" "), standingRows(s).filter((r) => r.tiedAtCut).map((r) => r.name).sort()];
+  };
+
+  it("two a flight, in an event whose knockout counts the whole field: no play-off is announced, for nobody needs one", async () => {
+    two("perFlight");
+    expect(await lit("r1")).toEqual(["g1", "g2", "s1", "s2"]);
+    // 79 against the 76 that is last in, in Silver: the nearest anybody is to a line, and true.
+    expect(await said()).toEqual(["zz s3 is 3 shots outside qualification.", []]);
+  });
+
+  it("CONTROL: the same cards and a cut of three across the field: g3 and s1 are level for it, and it is said", async () => {
+    two("overall");
+    expect((await said())[1]).toEqual(["zz g3", "zz s1"]);
+  });
+});

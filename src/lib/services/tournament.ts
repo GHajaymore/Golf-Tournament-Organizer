@@ -916,6 +916,12 @@ export interface EventState {
    */
   cutLineIsFinal: boolean;
   /**
+   * Whether the line the board lights is drawn across the whole field or in each flight: the cut's own setting where the
+   * round decides a cut, else the knockout's (`event.qualifyMode`). The notes read the knockout's for both, so a cut of two
+   * a flight told a club that the third in Gold and the second in Silver were tied for the last place.
+   */
+  cutLineScope: "overall" | "perFlight";
+  /**
    * How many results are waiting for a sign-off, across the whole tournament.
    *
    * The total; `reviewing` beside it says what it is made of, because "36" on
@@ -3529,6 +3535,7 @@ export async function loadEventStateUncached(
     qualifying,
     cutTiesUndecided,
     cutLineIsFinal: whoTheCutSent !== null,
+    cutLineScope: cutRule?.scope ?? (event.qualifyMode === "overall" ? "overall" : "perFlight"),
     pendingConfirmations,
     reviewing,
     resultsIn: played,
@@ -3738,7 +3745,7 @@ function boardRows(state: EventState, withDidNotStart: boolean): StandingRow[] {
   const tied = new Set(
     (state.cutLineIsFinal ? [] : cutLineTies(
       rankedForCut,
-      state.event.qualifyMode === "overall" ? "overall" : "perFlight",
+      state.cutLineScope,
     )).flatMap((t) => t.playerIds),
   );
   // AND A STROKE CUT'S TIE THE COMMITTEE HAS STILL TO SETTLE (2026-10-23).
@@ -4091,7 +4098,7 @@ function highlightsOf(state: EventState): Highlight[] {
         groupId: s.player.groupId,
         advancing: state.advancingIds.has(s.player.id),
       })),
-      state.event.qualifyMode === "overall" ? "overall" : "perFlight",
+      state.cutLineScope,
       stableford,
     );
     /**
@@ -4111,7 +4118,7 @@ function highlightsOf(state: EventState): Highlight[] {
         advancing: state.advancingIds.has(s.player.id),
         groupId: s.player.groupId,
       })),
-      state.event.qualifyMode === "overall" ? "overall" : "perFlight",
+      state.cutLineScope,
     );
     if (tiedAtLine.length > 0) {
       const nameOf = (id: string) => scored.find((s) => s.player.id === id)?.player.name ?? "—";
@@ -4232,7 +4239,7 @@ function highlightsOf(state: EventState): Highlight[] {
       groupId: rp.player.groupId,
       advancing: state.advancingIds.has(rp.player.id),
     })),
-    state.event.qualifyMode === "overall" ? "overall" : "perFlight",
+    state.cutLineScope,
     true,
   );
   if (bubble) {
@@ -4282,7 +4289,7 @@ function highlightsOf(state: EventState): Highlight[] {
           advancing: state.advancingIds.has(rp.player.id),
           groupId: rp.player.groupId,
         })),
-        state.event.qualifyMode === "overall" ? "overall" : "perFlight",
+        state.cutLineScope,
       ).flatMap((t) => t.playerIds),
     );
     const sharedPlace = sharedAtLine.has(bubble.firstOut.id) && sharedAtLine.has(bubble.lastIn.id);
