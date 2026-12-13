@@ -2626,12 +2626,12 @@ export async function setStageCut(stageId: string, enabled: boolean, mode: strin
 /** The record of a cut that was owed: what was made, or what holds it. Returns the words for the person who pressed, "" when it was made. */
 async function recordCutOwed(eventId: string, owed: CutOwed | null): Promise<string> {
   if (!owed) return "";
-  if ("held" in owed) {
-    await logAudit(eventId, "cut-waits", owed.held);
-    return `${owed.held} Home asks for it until it is made.`;
+  if (owed.cut) {
+    await recordStrokeCut(eventId, owed.cut);
+    return "";
   }
-  await recordStrokeCut(eventId, owed.cut);
-  return "";
+  await logAudit(eventId, "cut-waits", owed.why);
+  return owed.onHome ? `${owed.why} Home asks for it until it is made.` : owed.why;
 }
 
 /**

@@ -4,7 +4,7 @@ import { loadEventState, loadEventStateUncached, settingsOf, standingAfterRound 
 import type { LockDb } from "./tournament-facts";
 import { allowsAutoConfirm } from "../tournament-settings";
 import {
-  cardsThatStay, cutAgainst, cutBlockers, cutBlockedSentence, cutNotMadeWords, cutRuleOf, cutFeederOf, cutsToMakeAgain, finishFirstWords,
+  cardsTakenOutAsk, cardsThatStay, cutAgainst, cutBlockers, cutBlockedSentence, cutNotMadeWords, cutRuleOf, cutFeederOf, cutsToMakeAgain, finishFirstWords,
   hasAnyStroke, nobodyToCutWords, nothingToCutOn, roundsToFinishFirst, shortCardsAsk, shortForTheCut, type CountedRound,
 } from "../domain/cut-ready";
 import { holesToComplete } from "../domain/completed-round";
@@ -263,7 +263,11 @@ export async function strokeCutJudged(eventId: string, feederId: string, db: Loc
     return { ...none, refusal: nobodyToCutWords(round, on, nameOf(pair.all, pair.next)), finishFirst: { id: round.id, name: round.name } };
   }
   if (pair.next.cutMadeAt) return { ...none, made };
-  return { ...none, made, ask: shortCardsAsk(short.map((s) => ({ name: made.names.get(s.playerId) ?? "A player", round: s.round })), on) };
+  const named = (id: string) => made.names.get(id) ?? "A player";
+  // A first cut takes out every card of a player it leaves out, scored or not (`applyStrokeCut`): the scored ones are asked about.
+  const held = await db.scorecard.findMany({ where: { eventId, stageId: pair.next.id }, select: { playerId: true, strokes: true } });
+  const takenOut = cardsTakenOutAsk(cutAgainst(made.outcome, held).stay.map(named), nameOf(pair.all, pair.next));
+  return { ...none, made, ask: [shortCardsAsk(short.map((s) => ({ name: named(s.playerId), round: s.round })), on), takenOut].filter(Boolean).join(" ") };
 }
 
 /** "Ann", "Ann and Bob", "Ann, Bob and Cy". */
@@ -448,7 +452,7 @@ export async function applyStrokeCut(tx: Prisma.TransactionClient, eventId: stri
     const holes = holesOf(c.strokes);
     const played = holes.filter((h) => h !== "–").length;
     said.push(
-      `${name}'s ${nameOf(all, next)} card was taken out: they did not make the cut. It held ${played} ${played === 1 ? "hole" : "holes"} (${holes.join(" ")}), started before ${nameOf(all, feeder)} was closed. To put them back in, enter it again in Score entry.`,
+      `${name}'s ${nameOf(all, next)} card was taken out: they did not make the cut. It held ${played} ${played === 1 ? "hole" : "holes"} (${holes.join(" ")}), entered before this cut was made. To put them back in, enter it again in Score entry.`,
     );
   }
 
@@ -472,8 +476,8 @@ export async function applyStrokeCut(tx: Prisma.TransactionClient, eventId: stri
   return { through: through.size, said, stays };
 }
 
-/** A cut owed and made, or owed and held, with what holds it in words. */
-export type CutOwed = { cut: StrokeCutMade } | { held: string };
+/** A cut owed and made, or owed and held, with what holds it in words, and whether Home asks for it (`roundReadyForCut`). */
+export type CutOwed = { cut: StrokeCutMade } | { cut: null; why: string; onHome: boolean };
 
 /**
  * THE CUT A REMOVED ROUND LEFT OWING (15 Nov 2026, G3). A cut is found by
@@ -514,7 +518,11 @@ export async function applyCutOwedInto(tx: Prisma.TransactionClient, eventId: st
   // What the cut would do that nobody has been told is asked on the cut card, whose press makes it; neither door here can ask.
   const cut = refusal || ask ? null : await applyStrokeCut(tx, eventId, from.feeder.id);
   if (cut) return { cut };
-  return { held: cutNotMadeWords(nameOf(all, next), refusal ?? (ask || nothingToCutOn(nameOf(all, from.feeder)))) };
+  const into = nameOf(all, next);
+  const why = refusal ?? (ask || nothingToCutOn(nameOf(all, from.feeder)));
+  // A round finished already is not asked about on Home, so the way to its cut is said here.
+  const reopen = next.closedAt ? ` ${into} is finished: to make the cut, untick “This round is finished” on ${into}, and Home asks for it.` : "";
+  return { cut: null, why: cutNotMadeWords(into, why) + reopen, onHome: !next.closedAt };
 }
 
 /**

@@ -458,6 +458,59 @@ describe("a cut turned on after its round was finished (F6)", () => {
   });
 });
 
+describe("a cut made late, over cards already played (review of #1780, item 5)", () => {
+  // Top 3 of the eight: g1 68, g2 70, g3 71. Out: g4 to g8.
+  const OUT = ["g4", "g5", "g6", "g7", "g8"];
+  const ASK = "Making the cut removes 5 Round 2 cards that already have scores, because their players did not make it: " +
+    "zz g4, zz g5, zz g6, zz g7 and zz g8. The holes are kept in Recent changes.";
+  const allPlayRound2 = () => Object.keys(GOLD).forEach((p) => F.card("r2", p, round(72)));
+
+  it("held on one card while everybody plays Round 2: the press names the five cards it would remove, and the record is true", async () => {
+    eight({ cutEnabled: false });
+    F.card("r1", "g8", round(80), "certified");
+    await close("r1");
+    F.correcting();
+    expect((await setStageCut("r2", true, "count", 3, 50)).said).toContain("everybody is still in it");
+    allPlayRound2();
+    F.card("r1", "g8", round(80));
+
+    expect(await setRoundClosed("r1", true)).toEqual({ ok: false, needsUnsignedConfirm: true, error: `${ASK} Finish the round and make the cut anyway?` });
+    expect([F.holders("r2").length, F.row("Stage", "r2").cutMadeAt ?? null], "asked, and nothing removed").toEqual([8, null]);
+    expect((await strokeCutJudged("e", "r1")).ask, "Home's card shows it before the press").toBe(ASK);
+
+    expect(await setRoundClosed("r1", true, true)).toEqual({ ok: true });
+    expect(F.holders("r2")).toEqual(["g1", "g2", "g3"]);
+    const record = logged().filter((l) => l.includes("card was taken out"));
+    expect(record.map((l) => l.slice(3, 5))).toEqual(OUT);
+    for (const l of record) expect(l).toMatch(/It held 18 holes \([\d ]+\), entered before this cut was made\. To put them back in, enter it again in Score entry\.$/);
+  });
+
+  it("a cut set on a round already played is not made at that press: it waits, and says which cards it would remove", async () => {
+    eight({ cutEnabled: false });
+    await close("r1");
+    allPlayRound2();
+    F.correcting();
+    const WAITS = `The cut into Round 2 is not made yet, so everybody is still in it. ${ASK}`;
+    expect(await setStageCut("r2", true, "count", 3, 50)).toEqual({ ok: true, said: `${WAITS} Home asks for it until it is made.` });
+    expect(F.holders("r2").length).toBe(8);
+    expect((await state()).cutReady, "CONTROL: and Home does ask").toMatchObject({ owed: true });
+
+    F.set("Stage", "r2", { cutEnabled: false, closedAt: CLOSED });
+    expect((await setStageCut("r2", true, "count", 3, 50)).said).toBe(
+      `${WAITS} Round 2 is finished: to make the cut, untick “This round is finished” on Round 2, and Home asks for it.`,
+    );
+    expect(F.holders("r2").length).toBe(8);
+  });
+
+  it("CONTROL: a blank card goes without a question, and so does a cut whose players are the only ones to have started", async () => {
+    eight();
+    ["g1", "g2"].forEach((p) => F.card("r2", p, through(72, 3), "entered"));
+    F.card("r2", "g8", Array(18).fill(null), "pending");
+    expect(await setRoundClosed("r1", true)).toEqual({ ok: true });
+    expect(F.holders("r2")).toEqual(["g1", "g2", "g3"]);
+  });
+});
+
 describe("a player who missed the cut and started a card all the same (F7)", () => {
   const asPlayer = (id: string) => { who.session = { email: `${id}@example.invalid`, name: `zz ${id}`, eventId: "e", role: "player" }; };
   const keep = async (id: string) => {

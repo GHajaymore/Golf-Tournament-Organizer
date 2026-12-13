@@ -355,6 +355,21 @@ export function shortCardsAsk(short: readonly { name: string; round: CountedRoun
 }
 
 /**
+ * Asked before a FIRST cut takes out cards that hold scores, with the number and whose they are; "" for none (review of #1780,
+ * item 5). The cut had waited for one card to be approved while the screen said everybody was still in, all eight played
+ * Round 2, and the press that made it removed five complete cards and answered "done".
+ */
+export function cardsTakenOutAsk(names: readonly string[], nextName: string): string {
+  if (names.length === 0) return "";
+  const one = names.length === 1;
+  const who = names.length > 12 ? `${names.slice(0, 12).join(", ")} and ${names.length - 12} more` : andList(names);
+  return (
+    `Making the cut removes ${one ? `a ${nextName} card that already has` : `${names.length} ${nextName} cards that already have`} scores, ` +
+    `because ${one ? "its player did" : "their players did"} not make it: ${who}. The holes are kept in Recent changes.`
+  );
+}
+
+/**
  * Nobody can be placed at all, though holes were played: refused, because the round was marked finished with a plain "done",
  * no cut was made, and the whole field stayed in the next round (review of #1780, P4). With the way on.
  */

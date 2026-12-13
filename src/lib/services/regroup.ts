@@ -13,7 +13,7 @@ import { isLeaguePointsSystem } from "../domain/league-meeting";
 import { drawSideMatches, sideCutOutcome, sidesToDraw } from "./draw-sides";
 import { matchResultStored } from "../domain/committee-figure";
 import { storedMatchIsOver } from "../domain/match";
-import { applyStrokeCut, recordStrokeCut, strokeCutRefusal, type StrokeCutMade } from "./stroke-cut";
+import { applyStrokeCut, recordStrokeCut, strokeCutJudged, type StrokeCutMade } from "./stroke-cut";
 import type { FormationRule, FlightConfig, Player as DomainPlayer } from "../domain";
 import { needsTeams } from "../formats";
 import { generatesPairings, isPlayingRound, seededFromQualifiers } from "../stage-types";
@@ -825,8 +825,11 @@ async function makeTheCutOnCards(eventId: string, stage: DbStage): Promise<CutRo
     async (tx): Promise<{ error: string } | { cut: StrokeCutMade }> => {
       await lockEventFirst(tx, eventId);
       await tx.$queryRaw`SELECT id FROM "Scorecard" WHERE "eventId" = ${eventId} AND "stageId" = ${stage.id} ORDER BY id FOR UPDATE`;
-      const says = (await redrawRefusalUnderLock(tx, eventId, stage.id)) ?? (await strokeCutRefusal(eventId, line.feeder.id, tx));
-      if (says) return { error: says };
+      const scored = await redrawRefusalUnderLock(tx, eventId, stage.id);
+      if (scored) return { error: scored };
+      // This press cannot ask, so what the cut would do that nobody has been told is answered on the cut card, on Home.
+      const { refusal, ask } = await strokeCutJudged(eventId, line.feeder.id, tx);
+      if (refusal || ask) return { error: refusal ?? `${ask} Make the cut on the dashboard's cut card.` };
       const cut = await applyStrokeCut(tx, eventId, line.feeder.id);
       return cut ? { cut } : { error: `No ${from} card has been returned, so there is nothing to make the cut on.` };
     },

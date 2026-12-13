@@ -192,7 +192,12 @@ describe("whether a cut has been made", () => {
 
   it("is made when round 1 closes, and every reader then says the same field", async () => {
     await as("admin");
-    expect(await setRoundClosed(r1, true)).toEqual({ ok: true });
+    // C and D have holes in round 2 that the cut will take out: asked first, with the number and by name (review of #1780).
+    expect(await setRoundClosed(r1, true)).toEqual({
+      ok: false, needsUnsignedConfirm: true, error: expect.stringMatching(/^Making the cut removes 2 Round 2 cards that already have scores/),
+    });
+    expect((await round2()).cutField, "asked, and no cut made").toBeNull();
+    expect(await setRoundClosed(r1, true, true)).toEqual({ ok: true });
     const after = await round2();
     expect(after.cutField).toEqual([id.a, id.b].sort());
     expect(after.size, "the dashboard's field of round 2 is the field the cut made").toBe(2);
@@ -215,7 +220,7 @@ describe("whether a cut has been made", () => {
     expect(JSON.parse(aCard!.strokes)).toEqual(new Array(18).fill(4));
     const said = await prisma.auditLog.findMany({ where: { eventId, action: "cut-applied" }, select: { detail: true } });
     expect(said.map((l) => l.detail)).toContainEqual(
-      `${TAG} d's Round 2 card was taken out: they did not make the cut. It held 3 holes (5 5 5), started before Round 1 was closed. To put them back in, enter it again in Score entry.`,
+      `${TAG} d's Round 2 card was taken out: they did not make the cut. It held 3 holes (5 5 5), entered before this cut was made. To put them back in, enter it again in Score entry.`,
     );
     // And the cut is recorded.
     expect((await prisma.stage.findUnique({ where: { id: r2 }, select: { cutMadeAt: true } }))?.cutMadeAt).not.toBeNull();
