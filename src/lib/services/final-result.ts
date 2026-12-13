@@ -77,10 +77,12 @@ export async function landedMeanwhile(
   total: number,
   writing: { holes: HoleResult[]; resultOnly: string },
   startedFrom: unknown,
+  /** This door's save takes a concession off (`clearsConcession`). */
+  clears = false,
 ): Promise<ResultSaved | null> {
   if (startedFrom === undefined) return null;
-  const row = await prisma.match.findUnique({ where: { id: matchId }, select: { holes: true, resultOnly: true } });
-  const over = row ? resultOver({ row, total, writing, startedFrom }) : "write";
+  const row = await prisma.match.findUnique({ where: { id: matchId }, select: { holes: true, resultOnly: true, forfeitedBy: true } });
+  const over = row ? resultOver({ row, total, writing, startedFrom, undoesConcession: clears && row.forfeitedBy !== "" }) : "write";
   return over === "write" ? null : over === "already" ? { ok: true } : refusedOver(over);
 }
 

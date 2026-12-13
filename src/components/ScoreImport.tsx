@@ -3,6 +3,7 @@ import { useMemo, useState, useTransition } from "react";
 import { importScores, importTeamScores } from "@/app/actions/tournament";
 import {
   BLANK_KEEPS_WORDS,
+  HOLES_REPLACE_RESULT_WORDS,
   RESULT_REPLACES_WORDS,
   parseScoreCsv,
   importShapesFor,
@@ -119,7 +120,7 @@ function RoundImport({
           )
         : await importScores(stageId, active.key, rows);
       if (!res.ok) {
-        setError(res.error ?? "Nothing could be imported.");
+        setError(res.error ?? res.problems?.[0] ?? "Nothing could be imported.");
         return;
       }
       setResult({ written: res.written, problems: res.problems });
@@ -304,6 +305,7 @@ ${active.sampleRow}`}
             {parsed.ready} of {parsed.seen} row{parsed.seen === 1 ? "" : "s"} ready to import
           </strong>
           {active.key === "match-results" && parsed.ready > 0 && <p style={{ margin: "6px 0 0" }}>{RESULT_REPLACES_WORDS}</p>}
+          {parsed.matchRows.some((r) => r.holes?.some((h) => h !== null)) && <p style={{ margin: "6px 0 0" }}>{HOLES_REPLACE_RESULT_WORDS}</p>}
           {blanks > 0 && <p style={{ margin: "6px 0 0" }}>{BLANK_KEEPS_WORDS}</p>}
           {parsed.problems.length > 0 && (
             <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>

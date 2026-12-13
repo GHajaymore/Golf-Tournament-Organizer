@@ -222,7 +222,7 @@ import { orgSetupState } from "@/lib/domain/org-setup";
 import { organizationWasNamed } from "@/lib/org-naming";
 import { cleanMatchTiebreakers, OFFERED_MATCH_TIEBREAKS } from "@/lib/domain/match-tiebreak";
 import { isCutScope, cutTieRuleOf, cutTieDecisionsOf } from "@/lib/domain/cut";
-import { blanksKeepSaved, importShapesFor, isStrokeShape, type ScoreImportShape } from "@/lib/domain/score-import";
+import { blanksKeepSaved, importShapesFor, isStrokeShape, noHolesWords, type ScoreImportShape } from "@/lib/domain/score-import";
 import { upsertMember, memberGender, organizationIdForEvent } from "@/lib/services/roster";
 import { placementOnApproval, parseHandicapInput, parseHandicapType } from "@/lib/domain/registration-intake";
 import {
@@ -3792,7 +3792,9 @@ export async function applyMatchResult(
   // not a card, with any nines given (QS2) — the one writer, `finalResultWrite`.
   const written = await finalResultWrite({ match, winner, margin, total, nines });
   if (!written.ok) throw new Error(written.error);
-  const over = resultOver({ row: match, total, writing: written, startedFrom });
+  const concession = await clearsConcession(matchId);
+  const clears = concession.forfeitedBy !== undefined;
+  const over = resultOver({ row: match, total, writing: written, startedFrom, undoesConcession: clears && match.forfeitedBy !== "" });
   if (over === "already") return { ok: true };
   if (over !== "write") return refusedOver(over);
   /**
@@ -3807,10 +3809,10 @@ export async function applyMatchResult(
   const player = session.role === "player";
   const savedResult = await prisma.match.updateMany({
     where: { id: matchId, eventId, ...(player ? { scoreStatus: { not: "confirmed" } } : {}), ...(startedFrom !== undefined ? { holes: match.holes } : {}) },
-    data: { holes: JSON.stringify(written.holes), resultOnly: written.resultOnly, ...(await clearsConcession(matchId)), scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: session.name, enteredById: await authorPlayerId(eventId, session), attestedBy: "[]" },
+    data: { holes: JSON.stringify(written.holes), resultOnly: written.resultOnly, ...concession, scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: session.name, enteredById: await authorPlayerId(eventId, session), attestedBy: "[]" },
   });
   if (savedResult.count === 0) {
-    const meanwhile = await landedMeanwhile(matchId, total, written, startedFrom);
+    const meanwhile = await landedMeanwhile(matchId, total, written, startedFrom, clears);
     if (meanwhile) return meanwhile;
     throw new Error(SIGNED_OFF_MATCH_REFUSAL);
   }
@@ -8008,6 +8010,8 @@ export async function importScores(
   // Whether any imported card carried a stroke, rather than merely a row —
   // an import of blank cards is a field, not a round that has been played.
   let returned = false;
+  /** Rows of holes with no hole filled in: nothing was written for them. */
+  let leftAlone = 0;
   /**
    * A FILE OF CARDS IS THE ROUND'S RETURNED CARDS (2026-10-10).
    *
@@ -8179,6 +8183,11 @@ export async function importScores(
           ),
           holesPlayed(stage.holes),
         ) ?? [];
+      // A row with no hole filled in says nothing of its match: whatever is saved there stays, sign-off and concession too.
+      if (fileHoles.every((h) => h === null)) {
+        leftAlone += 1;
+        continue;
+      }
       // Over the holes tapped so far, as the row has them now; a Final result written out is not holes anybody played.
       const now = await prisma.match.findFirst({ where: { id: found.id, eventId }, select: { holes: true, resultOnly: true } });
       const tapped = now && !readResultOnly(now) ? storedHoles(now.holes, fileHoles.length) : [];
@@ -8230,6 +8239,7 @@ export async function importScores(
 
     problems.push("Unknown import shape.");
   }
+  if (leftAlone > 0) problems.push(noHolesWords(leftAlone));
 
   // Each match whose cards came in, derived once from BOTH its cards — after
   // the file, so a match with two rows in it is scored on the pair rather

@@ -94,6 +94,18 @@ describe.each(Object.entries(DOORS))("%s", (_door, save) => {
   });
 });
 
+it("the desk types the same result over a concession: the concession comes off; at the next press it is already there", async () => {
+  expect((await DOORS["the desk"](FOUR)).ok).toBe(true);
+  const saved = marginToHoles("A", "3&2", 18);
+  await prisma.match.update({ where: { id: matchId }, data: { forfeitedBy: ids[1] } });
+  expect(await DOORS["the desk"](saved)).toEqual({ ok: true });
+  const conceded = async () => (await prisma.match.findUniqueOrThrow({ where: { id: matchId } })).forfeitedBy;
+  expect([await conceded(), (await row()).holes]).toEqual(["", saved]);
+  await prisma.match.update({ where: { id: matchId }, data: { attestedBy: JSON.stringify([ids[1]]) } });
+  expect((await DOORS["the desk"](saved)).ok).toBe(true);
+  expect((await row()).attestedBy).toEqual([ids[1]]);
+});
+
 it("a result signed off since is refused as before, in the sign-off's words", async () => {
   await prisma.match.update({ where: { id: matchId }, data: { scoreStatus: "confirmed" } });
   expect(await keepMyMatchResult(matchId, "A", "3&2", null, [FOUR])).toEqual({ ok: false, error: SIGNED_OFF_MATCH_REFUSAL });

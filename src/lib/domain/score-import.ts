@@ -318,6 +318,15 @@ export const BLANK_KEEPS_WORDS =
 
 export const RESULT_REPLACES_WORDS = "A result in the file replaces anything already entered for that match, its holes included.";
 
+/** Said of a file of holes: they replace a result written out as holes, which nobody played one by one. */
+export const HOLES_REPLACE_RESULT_WORDS = "Where a match already has a final result, the holes in the file replace it.";
+
+/** Said after Import, of the matches whose rows had no hole filled in. */
+export const noHolesWords = (matches: number): string =>
+  matches === 1
+    ? "1 match has no hole filled in, so it was left as it is."
+    : `${matches} matches have no hole filled in, so they were left as they are.`;
+
 /** A card from a file over the one the club holds: a blank hole says nothing, so the saved score stays (H9 F9, 13 Dec 2026). */
 export function blanksKeepSaved<C>(file: readonly (C | null)[], saved: readonly (C | null)[], holes: number): (C | null)[] {
   return Array.from({ length: holes }, (_, i) => file[i] ?? saved[i] ?? null);

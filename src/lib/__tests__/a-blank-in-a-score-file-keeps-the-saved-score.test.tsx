@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { BLANK_KEEPS_WORDS, parseScoreCsv, RESULT_REPLACES_WORDS } from "@/lib/domain/score-import";
+import { BLANK_KEEPS_WORDS, HOLES_REPLACE_RESULT_WORDS, noHolesWords, parseScoreCsv, RESULT_REPLACES_WORDS } from "@/lib/domain/score-import";
 import { pressable } from "./pressable";
 
 /**
@@ -113,6 +113,22 @@ describe("the other cards a file can hold", () => {
     await importScores("s", "hole-results", [row]);
     expect(tapped()).toEqual(["A", n, n, "B"]);
   });
+
+  const written = ["A", "H", "H", "H", "H", "H", "H", "H", "H"];
+  const finalResult = { id: "m", eventId: "e", stageId: "s", playerAId: "ann", playerBId: "ben", holes: JSON.stringify(written), resultOnly: JSON.stringify({ card: written, front: n, back: n }), forfeitedBy: "", scoreStatus: "pending", confirmedById: n, confirmedBy: "", scoredAt: new Date(0), enteredBy: "Desk" };
+  const HELD: Record<string, Row> = {
+    "a final result": finalResult,
+    "a result signed off": { ...finalResult, scoreStatus: "confirmed", confirmedById: "u", confirmedBy: "Desk" },
+    "a match conceded": { ...finalResult, holes: JSON.stringify(["A", "B", n, n, n, n, n, n, n]), resultOnly: "", forfeitedBy: "ben" },
+  };
+  it.each(Object.entries(HELD))("who won each hole, a row with every hole blank, over %s: the match is as it was, and that is said", async (_what, held) => {
+    Object.assign(fake.state, { format: "Match Play", type: "Round Robin", match: { ...held } });
+    const rows = parseScoreCsv("Player A,Player B,1,2,3,4,5,6,7,8,9\nAnn Zz,Ben Zz,,,,,,,,,", "hole-results", FIELD, 9).matchRows;
+    expect(rows).toHaveLength(1);
+    const res = await importScores("s", "hole-results", rows.map((r) => ({ aId: r.aId, bId: r.bId, holes: r.holes })));
+    expect(fake.state.match).toEqual(held);
+    expect(res).toMatchObject({ ok: false, written: 0, problems: [noHolesWords(1)] });
+  });
 });
 
 describe("what the importer says before Import is pressed", () => {
@@ -131,6 +147,13 @@ describe("what the importer says before Import is pressed", () => {
     const full = await check("Stroke Play", `${head}Ann Zz,4,5,6,3,4,4,4,4,4`);
     expect(full).toContain("1 of 1 row ready to import");
     expect(full).not.toContain(BLANK_KEEPS_WORDS);
+  });
+  it("a file of holes says they replace a final result, and one with no hole filled in says nothing of it", async () => {
+    const head = "Player A,Player B,1,2,3,4,5,6,7,8,9\nAnn Zz,Ben Zz,";
+    const some = await check("Match Play", `${head}A,H,,,,,,,`, "Who won each hole");
+    expect(some).toContain(HOLES_REPLACE_RESULT_WORDS);
+    expect(some).toContain(BLANK_KEEPS_WORDS);
+    expect(await check("Match Play", `${head},,,,,,,,`, "Who won each hole")).not.toContain(HOLES_REPLACE_RESULT_WORDS);
   });
   it("a file of results says they replace what is there", async () => {
     expect(await check("Match Play", "Player A,Player B,Winner,Margin\nAnn Zz,Ben Zz,Ann Zz,3&2", "Final results only")).toContain(RESULT_REPLACES_WORDS);

@@ -18,7 +18,8 @@ export const refusedOver = (changed: ResultOver): ResultSaved => ({ ok: false, e
 
 /**
  *   "write"    nothing here the person has not seen, or a page from before this, which does not say
- *   "already"  the club holds this very result: its answer was lost, and writing it again would undo the other side's signature
+ *   "already"  the club holds this very result: its answer was lost, and writing it again would undo the other side's signature.
+ *              Never over a concession this save takes off: the same 3&2 typed again is how a wrong one is put right
  *   otherwise  what the club holds, for the person to be asked about
  */
 export function resultOver(input: {
@@ -28,8 +29,10 @@ export function resultOver(input: {
   writing: { holes: HoleResult[]; resultOnly: string };
   /** The match as the screen had it: any of these. Whatever was posted; what is no list of cards is a match nobody read. */
   startedFrom: unknown;
+  /** The row holds a concession, and this save takes it off. */
+  undoesConcession?: boolean;
 }): "write" | "already" | ResultOver {
-  const { row, total, writing, startedFrom } = input;
+  const { row, total, writing, startedFrom, undoesConcession = false } = input;
   if (startedFrom === undefined) return "write";
   let raw: unknown = [];
   try {
@@ -40,7 +43,7 @@ export function resultOver(input: {
   const stored = cleanHoleResults(raw, total) ?? [];
   if (stored.every((h) => h === null)) return "write";
   const held = cardRevision(stored);
-  if (held === cardRevision(writing.holes) && (row.resultOnly ?? "") === writing.resultOnly) return "already";
+  if (!undoesConcession && held === cardRevision(writing.holes) && (row.resultOnly ?? "") === writing.resultOnly) return "already";
   const from = cleanStartingCards(startedFrom, total, MAX_STARTING_CARDS);
   if (from?.some((card) => cardRevision(card) === held)) return "write";
   return { holes: stored, result: readResultOnly(row) !== null };

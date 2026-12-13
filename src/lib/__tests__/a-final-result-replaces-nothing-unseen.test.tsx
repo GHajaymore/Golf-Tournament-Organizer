@@ -199,6 +199,13 @@ describe("what a result may write over", () => {
     const same = written("A", "2&1");
     expect(over(same.holes, [BLANK], same.resultOnly)).toBe("already");
   });
+  it("the same result over a concession this save takes off is written; where another has been put there since, it is asked", () => {
+    const same = written("A", "2&1");
+    const row = { holes: JSON.stringify(same.holes), resultOnly: same.resultOnly };
+    const again = (startedFrom: unknown) => resultOver({ row, total: 6, writing: same, startedFrom, undoesConcession: true });
+    expect(again([same.holes])).toBe("write");
+    expect(again([BLANK])).toEqual({ holes: same.holes, result: true });
+  });
   it("a page from before this, which says nothing, is taken as it was", () => {
     expect(over(["A", n, n, n, n, n], undefined)).toBe("write");
   });
