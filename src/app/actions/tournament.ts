@@ -105,7 +105,7 @@ import { cleanHoleResults, cleanStartingCards, cleanStrokes, isStroke, strokeFau
 import { cardRevision, overwritesUnseenFromAll, unanchoredMatchSave, MATCH_CHANGED_ELSEWHERE, MAX_STARTING_CARDS, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
 import { cellsOfRow, sentCells, writeTeamCard } from "@/lib/services/team-card-write";
-import { writeTappedHoles } from "@/lib/services/tapped-holes-write";
+import { storedHoles, writeTappedHoles } from "@/lib/services/tapped-holes-write";
 import type { CardCell } from "@/lib/domain/card-write";
 import { cardCells, marksAfterWrite, pickUpMarksColumn, storedPickUpMarks, type PickUpMark } from "@/lib/domain/pick-up-mark";
 import { writeScorecard, certifyCard, assertSignsCards, assertRoundOpen, roundClosedRefusal, storedCard, type SaveCardResult } from "@/lib/services/scorecard-write";
@@ -222,7 +222,7 @@ import { orgSetupState } from "@/lib/domain/org-setup";
 import { organizationWasNamed } from "@/lib/org-naming";
 import { cleanMatchTiebreakers, OFFERED_MATCH_TIEBREAKS } from "@/lib/domain/match-tiebreak";
 import { isCutScope, cutTieRuleOf, cutTieDecisionsOf } from "@/lib/domain/cut";
-import { importShapesFor, isStrokeShape, type ScoreImportShape } from "@/lib/domain/score-import";
+import { blanksKeepSaved, importShapesFor, isStrokeShape, type ScoreImportShape } from "@/lib/domain/score-import";
 import { upsertMember, memberGender, organizationIdForEvent } from "@/lib/services/roster";
 import { placementOnApproval, parseHandicapInput, parseHandicapType } from "@/lib/domain/registration-intake";
 import {
@@ -238,7 +238,7 @@ import {
   FORMATION_RULES,
 } from "@/lib/domain";
 import type { FormationRule, HoleResult } from "@/lib/domain";
-import { NO_NINES, resultOnlyColumn } from "@/lib/domain/result-only";
+import { NO_NINES, readResultOnly, resultOnlyColumn } from "@/lib/domain/result-only";
 import { finalResultWrite, landedMeanwhile } from "@/lib/services/final-result";
 import { FORMAT_NAMES } from "@/lib/formats";
 import { findFormat, inputChoices, isPlayable, lookupFormat, needsTeams } from "@/lib/formats";
@@ -8019,15 +8019,16 @@ export async function importScores(
    * round that never read ready to close. An unfinished card stays entered,
    * and a disputed one keeps its dispute.
    *
+   * A BLANK SAYS NOTHING (H9 F9, 13 Dec 2026). A row with the 12th blank was
+   * written over a card whose 12th a phone had saved, and the score went with
+   * nobody told. A blank now leaves the saved hole as it is, on every kind of
+   * card a file holds (`blanksKeepSaved`), and the importer says so beside the
+   * count. A score is taken out on Score entry, never by a file.
+   *
    * And a file that CHANGES an accepted card sends it back to returned. The
    * strokes were overwritten under an "approved" status, so a result moved
    * without the committee seeing it move.
    */
-  const stored = new Map(
-    (
-      await prisma.scorecard.findMany({ where: { eventId, stageId }, select: { playerId: true, status: true, strokes: true } })
-    ).map((c) => [c.playerId, c]),
-  );
   const cardHoles = holesPlayed(stage.holes);
   const returnedBy = { certifiedBy: `${importedBy || "The committee"} (from a file)`, certifiedAt: new Date() };
 
@@ -8051,7 +8052,7 @@ export async function importScores(
         .map((v) => (isStroke(v) ? v : null));
       // And the gross it converts back to is a stroke too: a net 30 off two
       // shots is a 32 no card could hold, so it is a blank like any other.
-      const strokes = isNet
+      let strokes = isNet
         ? raw.map((v, i) => {
             if (v === null) return null;
             const gross = v + holeStrokesReceived(netHcp.get(row.playerId!) ?? 0, netSi[i] ?? 18, allocationHoles(netSi.length));
@@ -8082,11 +8083,12 @@ export async function importScores(
           );
           continue;
         }
-        const card = strokes.slice(0, cardHoles);
-        while (card.length < cardHoles) card.push(null);
         const slot = theirs[0].playerAId === row.playerId ? "A" : "B";
+        const key = { matchId_slot: { matchId: theirs[0].id, slot } };
+        const held = cardOfRow(await prisma.matchScorecard.findUnique({ where: key, select: { strokes: true } }));
+        const card = blanksKeepSaved(strokes.slice(0, cardHoles), held ?? [], cardHoles);
         await prisma.matchScorecard.upsert({
-          where: { matchId_slot: { matchId: theirs[0].id, slot } },
+          where: key,
           update: { strokes: JSON.stringify(card) },
           create: { eventId, matchId: theirs[0].id, slot, strokes: JSON.stringify(card) },
         });
@@ -8095,20 +8097,27 @@ export async function importScores(
         written += 1;
         continue;
       }
-      const before = stored.get(row.playerId);
+      const cardOf = row.playerId;
+      // The card as it is NOW: a file of a whole field takes a while to write, and a phone saves meanwhile.
+      const before = await prisma.scorecard.findUnique({ where: { stageId_playerId: { stageId, playerId: cardOf } }, select: { status: true, strokes: true } });
+      const fromFile = strokes;
+      const held = cardOfRow(before) ?? [];
+      strokes = blanksKeepSaved(fromFile, held, Math.max(fromFile.length, held.length));
       const json = JSON.stringify(strokes);
       const finished = filledHoles(strokes, cardHoles) >= cardHoles;
+      // Returned by this file only where the file says a score of it: a row of blanks is nobody's signed card.
+      const said = fromFile.some((s) => s !== null);
+      const same = strokes.every((s, i) => s === (held[i] ?? null));
       const status =
         before?.status === "disputed"
           ? null
           : before?.status === "approved"
-            ? before.strokes === json
+            ? same
               ? null
               : "certified"
-            : finished && before?.status !== "certified"
+            : finished && said && before?.status !== "certified"
               ? "certified"
               : null;
-      const cardOf = row.playerId;
       // What the row holds now, read inside the write's transaction (Best Ball only): a file imported twice starts no side.
       const was = async (db: ScoreDb) => cardOfRow(await db.scorecard.findUnique({ where: { stageId_playerId: { stageId, playerId: cardOf } }, select: { strokes: true } }));
       await scoreWrite(eventId, stage, { teamId: null, playerIds: [cardOf], card: strokes, before: was }, async (db) => {
@@ -8163,13 +8172,17 @@ export async function importScores(
       // dropped rather than stored.
       // Sized to the ROUND, as a typed result is: an empty row was stored as
       // [], which reads as a finished match, and stamped as scored.
-      const holes =
+      const fileHoles =
         cleanHoleResults(
           (Array.isArray(row.holes) ? row.holes : []).map((h) =>
             h === "A" || h === "B" || h === "H" ? (flipped ? flip(h) : h) : null,
           ),
           holesPlayed(stage.holes),
         ) ?? [];
+      // Over the holes tapped so far, as the row has them now; a Final result written out is not holes anybody played.
+      const now = await prisma.match.findFirst({ where: { id: found.id, eventId }, select: { holes: true, resultOnly: true } });
+      const tapped = now && !readResultOnly(now) ? storedHoles(now.holes, fileHoles.length) : [];
+      const holes = blanksKeepSaved(fileHoles, tapped, fileHoles.length);
       await prisma.match.updateMany({
         where: { id: found.id, eventId },
         data: { holes: JSON.stringify(holes), forfeitedBy: "", scoreStatus: "pending", scoredAt: matchIsOver(holes, startOf(found, holes).startHole) ? new Date() : null, confirmedById: null, confirmedBy: "", enteredBy: importedBy },
@@ -8326,11 +8339,14 @@ export async function importTeamScores(
       continue;
     }
     // Coerced hole by hole, exactly as `importScores` does it.
-    const strokes = (Array.isArray(row.strokes) ? row.strokes : [])
+    const fromFile = (Array.isArray(row.strokes) ? row.strokes : [])
       .slice(0, holes)
       .map((v) => (isStroke(v) ? v : null));
     const match = matchOf(teamId);
     const matchId = match?.id ?? "";
+    // A blank leaves the saved hole as it is, as in `importScores`.
+    const held = cardOfRow(await prisma.teamScorecard.findUnique({ where: { stageId_matchId_teamId_playerId: { stageId, matchId, teamId, playerId: cardPlayer } }, select: { strokes: true } })) ?? [];
+    const strokes = blanksKeepSaved(fromFile, held, Math.max(fromFile.length, held.length));
     // What the row holds now, read inside the write's transaction (Best Ball only): a file imported twice starts no side.
     const was = async (db: ScoreDb) =>
       cardOfRow(await db.teamScorecard.findUnique({ where: { stageId_matchId_teamId_playerId: { stageId, matchId, teamId, playerId: cardPlayer } }, select: { strokes: true } }));

@@ -2,6 +2,8 @@
 import { useMemo, useState, useTransition } from "react";
 import { importScores, importTeamScores } from "@/app/actions/tournament";
 import {
+  BLANK_KEEPS_WORDS,
+  RESULT_REPLACES_WORDS,
   parseScoreCsv,
   importShapesFor,
   isStrokeShape,
@@ -76,6 +78,9 @@ function RoundImport({
     () => (text.trim() ? parseScoreCsv(text, active.key, names, holes) : null),
     [text, active.key, names, holes],
   );
+
+  // A row with a hole left blank: what that does is said before Import is pressed.
+  const blanks = [...(parsed?.strokeRows.map((r) => r.strokes) ?? []), ...(parsed?.matchRows.map((r) => r.holes ?? []) ?? [])].filter((card) => (card as unknown[]).includes(null)).length;
 
   const readFile = (file: File) => {
     setError("");
@@ -298,6 +303,8 @@ ${active.sampleRow}`}
           <strong>
             {parsed.ready} of {parsed.seen} row{parsed.seen === 1 ? "" : "s"} ready to import
           </strong>
+          {active.key === "match-results" && parsed.ready > 0 && <p style={{ margin: "6px 0 0" }}>{RESULT_REPLACES_WORDS}</p>}
+          {blanks > 0 && <p style={{ margin: "6px 0 0" }}>{BLANK_KEEPS_WORDS}</p>}
           {parsed.problems.length > 0 && (
             <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
               {parsed.problems.slice(0, 8).map((p, i) => (

@@ -90,7 +90,7 @@ export const IMPORT_SHAPES: ImportShapeInfo[] = [
         heading: "1 … 18",
         required: true,
         accepts:
-          "One column per hole, headed with the hole number. Strokes taken, 1–20. Leave blank or put a dash for a hole not played.",
+          "One column per hole, headed with the hole number. Strokes taken, 1–20. Leave blank or put a dash for a hole with no score: a score already saved for it stays.",
       },
       {
         heading: "Out, In, Total",
@@ -143,7 +143,7 @@ export const IMPORT_SHAPES: ImportShapeInfo[] = [
         heading: "1 … 18",
         required: true,
         accepts:
-          "Who won the hole: A or B, either player's name or first name, or 1 / 0. Halved is any of H, ½, 1/2, 0.5, half, halved or AS. Blank for a hole not played.",
+          "Who won the hole: A or B, either player's name or first name, or 1 / 0. Halved is any of H, ½, 1/2, 0.5, half, halved or AS. Blank for a hole with no result: one already saved for it stays.",
       },
     ],
     sampleRow: "Alex Vaughn,Sam Okafor,A,H,B,A,H,H,A,B,H,A,H,H,B,A,H,H,A,H",
@@ -310,6 +310,17 @@ export function resolvePlayer(
   if (byId) return { player: byId };
 
   return { error: `Nobody in this tournament is called "${raw.trim()}".` };
+}
+
+/** Said beside the count, before anything is written. */
+export const BLANK_KEEPS_WORDS =
+  "A hole left blank in the file keeps the score already saved for it. To take a score out, clear it on Score entry.";
+
+export const RESULT_REPLACES_WORDS = "A result in the file replaces anything already entered for that match, its holes included.";
+
+/** A card from a file over the one the club holds: a blank hole says nothing, so the saved score stays (H9 F9, 13 Dec 2026). */
+export function blanksKeepSaved<C>(file: readonly (C | null)[], saved: readonly (C | null)[], holes: number): (C | null)[] {
+  return Array.from({ length: holes }, (_, i) => file[i] ?? saved[i] ?? null);
 }
 
 /** A hole's stroke count, or null for blank. Rejects anything absurd. */
