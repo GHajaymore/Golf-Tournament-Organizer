@@ -25,7 +25,6 @@ vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: 
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
 const { setEventStatus } = await import("@/app/actions/tournament");
-const { CUP_SETTLED_FROM } = await import("@/lib/domain/rule-dates");
 const { cupBoard, cupResult } = await import("@/lib/services/cup");
 const { reportFor, reportCardInput } = await import("@/lib/services/event-report");
 const { championFor } = await import("@/lib/services/honours");
@@ -105,8 +104,6 @@ async function readers(f: { eventId: string; seriesId: string }) {
 const finish = async (eventId: string) => {
   const asked = await setEventStatus(eventId, "completed");
   expect(await setEventStatus(eventId, "completed", false, true), "Complete anyway").toEqual({ ok: true });
-  // A cup completed before the day the rule begins keeps the old reading (the M2 cell below), and this run may be before it.
-  await prisma.event.updateMany({ where: { id: eventId, completedAt: { lt: CUP_SETTLED_FROM } }, data: { completedAt: CUP_SETTLED_FROM } });
   return asked;
 };
 
@@ -183,7 +180,7 @@ describe("a cup cut short", () => {
     const f = await cup("nothing", [STOPPED]);
     expect(await setEventStatus(f.eventId, "completed", false, true)).toEqual({ ok: false, error: NO_CUP_RESULT });
     expect((await prisma.event.findUniqueOrThrow({ where: { id: f.eventId } })).status).toBe("live");
-    await prisma.event.update({ where: { id: f.eventId }, data: { status: "completed", completedAt: CUP_SETTLED_FROM } });
+    await prisma.event.update({ where: { id: f.eventId }, data: { status: "completed", completedAt: new Date() } });
     const done = await readers(f);
     expect([done.result.outcome, done.report, done.oaks, done.pines]).toEqual(["not-played", null, [], []]);
     expect(done.champion).toMatchObject({ ok: false, reason: "cup-not-played" });

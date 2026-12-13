@@ -337,7 +337,7 @@ export async function leagueMeetings(
    */
   const weekHcp = courseHcpAt(null);
 
-  /** A gross week gives no strokes (`matchSideBalls`), except in a season completed before 15 Dec 2026, whose table gave them. */
+  /** A gross week gives no strokes (`matchSideBalls`), except in a season completed before 12 Dec 2026, whose table gave them. */
   const strokesGiven = completedBefore(event, LEAGUE_GROSS_LEVEL_FROM) ? STROKES_AS_PUBLISHED : undefined;
 
   /**

@@ -100,7 +100,7 @@ withdrawal a change, so saving any card gave everybody a new opponent (QA gate 1
   ever played is decided on the rounds before it.
 - **A disqualified player holds no place**, nobody moves up, and a title he won is vacant
   (`vacateTitle`: `champion` is null and the Final still counts as decided, `finalDecided`).
-- Both are dated: `knockoutPlacesRuleFor` keeps a tournament completed before 15 Dec 2026 as published (`RULES_CORRECTED_ON`, `rule-dates.ts`: one line for every corrected rule).
+- Both are dated: `knockoutPlacesRuleFor` keeps a tournament completed before 12 Dec 2026 as published (`RULES_CORRECTED_ON`, `rule-dates.ts`: one line for every corrected rule).
 - **The arrangement never changes over a result**, in setup or under a correction (`setBracketMode`).
 
 `a-knockout-draw-never-moves.test.ts` plays all of it, with draws worked by hand, over the real actions
@@ -229,7 +229,7 @@ decides, the result says why, and a chain with nothing left leaves the match hal
 `toughestHolesUnknown` (`domain/match-tiebreak.ts`) is the one answer, for a level match and for players level in the
 table (where one player's card cannot rank its holes the step is asked of nobody in that tie); the test is `onceEach`
 (`tee-index.ts`), asked of the figures as PRINTED, because `applyNine` ranks a nine and would mend a broken one. Rounds &
-formats warns beside the tie-break. **A result entered before 15 Dec 2026 keeps the order it was decided on**
+formats warns beside the tie-break. **A result entered before 12 Dec 2026 keeps the order it was decided on**
 (`decidedOnTheOldOrder`, off `Match.scoredAt`): the winner is worked out on read, so without it a finished match
 would have changed hands. `matrix-toughest-holes-*.test.ts`.
 
@@ -299,7 +299,7 @@ Rule 3.2a(3): a match is over when one side leads by more holes than remain. Lea
 
 Everything that decides a four-ball travels with its holes, in `PairingCard`, every field REQUIRED: `startHole`, `rule`, `roundClosed`, `forfeitedBy`. The **start hole** comes off the round's SAVED tee sheet (`startHoleOfMatch`: the group most of its players are in, 1 with no sheet), because a league goes off in a shotgun and Rule 3.2a(3) counts the holes left to PLAY. A result given as a winner and a margin is stored written out from the 1st, so it is read from the 1st (`storedMatchStart`). So the undecided nine may be the front one. A nine keeps its numbers wherever the group started; only its order changes (`playNassau(holes, startHole)`).
 
-The service works a pairing's `points` and `finished` and a screen prints them (the sweep refuses a screen that works them out). Both tables read one answer: the league's (`services/league.ts`, off the cards) and the pairs' (`teamMatchBoard`, off the stored match), which had also paid the standard bonus of 2 whatever the club had set. A tournament completed before 15 Dec 2026 keeps its old points arithmetic. **Not built:** a door to record a forfeit for a side in a league (`forfeitMatch` takes one only in a cup), though both tables honour one that is stored.
+The service works a pairing's `points` and `finished` and a screen prints them (the sweep refuses a screen that works them out). Both tables read one answer: the league's (`services/league.ts`, off the cards) and the pairs' (`teamMatchBoard`, off the stored match), which had also paid the standard bonus of 2 whatever the club had set. A tournament completed before 12 Dec 2026 keeps its old points arithmetic. **Not built:** a door to record a forfeit for a side in a league (`forfeitMatch` takes one only in a cup), though both tables honour one that is stored.
 
 **A league four-ball is read the way it was KEPT** (`leaguePairingHoles`, 12 Dec). The league worked every four-ball from stroke cards, so a week kept by "Tap who won each hole" read 0-0 for ever, though Rounds & formats offers that choice for any week. Kept by tapping, the stored holes are the match; kept on cards, the cards are, and a result given to a match with no card entered counts too.
 
