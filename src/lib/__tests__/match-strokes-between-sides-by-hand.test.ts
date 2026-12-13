@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
  */
 /* eslint-disable @typescript-eslint/no-explicit-any -- rows in memory, of every model at once */
 type Row = Record<string, any>;
-const db = vi.hoisted(() => ({ t: {} as Record<string, Record<string, any>[]> }));
+const db = vi.hoisted(() => ({ t: {} as Record<string, Record<string, any>[]>, beforeWrite: null as null | (() => void), afterWrite: null as null | (() => void) }));
 const matches = (r: Row, w: Row = {}): boolean =>
   Object.entries(w).every(([k, v]) => {
     if (k === "matchId_slot") return r.matchId === v.matchId && r.slot === v.slot;
@@ -27,12 +27,20 @@ vi.mock("@/lib/db", () => ({
       findUniqueOrThrow: async (a: Row = {}) => (db.t[model] ?? []).find((r) => matches(r, a.where))!,
       count: async (a: Row = {}) => (db.t[model] ?? []).filter((r) => matches(r, a.where)).length,
       update: async (a: Row) => Object.assign((db.t[model] ?? []).find((r) => matches(r, a.where))!, a.data),
+      updateMany: async (a: Row) => {
+        const once = (k: "beforeWrite" | "afterWrite") => { const f = db[k]; db[k] = null; f?.(); };
+        once("beforeWrite");
+        const rows = (db.t[model] ?? []).filter((r) => matches(r, a.where));
+        rows.forEach((r) => Object.assign(r, a.data));
+        once("afterWrite");
+        return { count: rows.length };
+      },
     }),
   }),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/services/tournament", () => ({ loadEventState: async () => ({ matchHandicapFor: () => 0 }) }));
-const { recomputeTeamMatch, deriveMatchFromItsCards } = await import("@/lib/services/match-from-cards");
+const { recomputeTeamMatch, deriveMatchFromItsCards, moveMatchTo, CARDS_NEED_A_FULL_CARD } = await import("@/lib/services/match-from-cards");
 const { leagueMeetings } = await import("@/lib/services/league");
 const { matchCardFor } = await import("@/lib/services/match-card");
 const { resolveMatch } = await import("@/lib/domain");
@@ -261,5 +269,113 @@ describe("a match made by Play a match at the away course, then the round moved 
     const s = holesWon(await storedHoles());
     const d = await matchCardFor({ match: db.t.match[0] as any });
     expect({ stored: s.A, phone: HOLES.filter((n) => d.match.sideShots!.find((x) => x.playerId === "a1")!.perHole[n - 1] > 0) }).toEqual({ stored: [5], phone: [5] });
+  });
+});
+
+/**
+ * CORRECTING WHERE A MATCH WAS PLAYED (F5). 15.2 (A) v 9.6 (B). At home 16 - 10 = 6 strokes, S.I. 1 to 6: holes 5 14 3 12 8 17.
+ * Away 20 - 13 = 7, S.I. 1 to 7: holes 13 4 11 2 15 6 17. Fives against fives, and B a 3 on 3, 5, 8, 12 and 14, where a stroke
+ * cannot save A. Home: A wins the 17th only, B 5&4. Away: A wins its seven stroke holes to B's five, 2&1. The winner changes.
+ */
+describe("correcting where a match was played, after its cards are in", () => {
+  const MOVER = { name: "zz mover", playerId: "x" };
+  const TO_AWAY = { courseId: "away", teeId: "aw", nine: "full" };
+  const B_CARD = fives({ 3: 3, 5: 3, 8: 3, 12: 3, 14: 3 });
+  const AT_HOME = { A: [17], B: [3, 5, 8, 12, 14] };
+  const AT_AWAY = { A: [2, 4, 6, 11, 13, 15, 17], B: [3, 5, 8, 12, 14] };
+  const row = () => db.t.match[0];
+  const won = () => holesWon(JSON.parse(row().holes));
+  const playedAtHome = async (b = B_CARD, stage: Row = {}) => {
+    expect(await singlesHoles("Match Play", "Round Robin", { x: 15.2, y: 9.6 }, fives({}), b, { stage })).toEqual(b === B_CARD ? AT_HOME : expect.anything());
+    Object.assign(row(), { scoreStatus: "confirmed", confirmedBy: "zz pro", confirmedById: "y", attestedBy: J(["y"]), enteredBy: "zz", enteredById: "" });
+  };
+  beforeEach(() => Object.assign(db, { beforeWrite: null, afterWrite: null }));
+
+  it("singles: the winner is worked again on the new card, and the old signatures go", async () => {
+    await playedAtHome();
+    const was = resolveMatch(JSON.parse(row().holes));
+    expect([was.winner, was.resultText]).toEqual(["B", "5&4"]);
+    const r = await moveMatchTo("e", "m", TO_AWAY, MOVER);
+    expect(won()).toEqual(AT_AWAY);
+    const now = resolveMatch(JSON.parse(row().holes));
+    expect([now.winner, now.resultText]).toEqual(["A", "2&1"]);
+    expect(r).toEqual({ ok: true, holes: JSON.parse(row().holes) });
+    expect(row()).toMatchObject({ ...TO_AWAY, scoreStatus: "pending", confirmedBy: "", confirmedById: null, attestedBy: "[]", enteredBy: "zz mover", enteredById: "x" });
+    // And back again: the same cards give the first result.
+    await moveMatchTo("e", "m", { courseId: null, teeId: null, nine: "full" }, MOVER);
+    expect(won()).toEqual(AT_HOME);
+  });
+
+  it("sides: 10 v 4 at home is six strokes, 13 v 6 away is seven, each on its own card", async () => {
+    rowsFor({}, {}, IDX);
+    returnCard("TA", CARD_A); returnCard("TB", fives({}));
+    expect(holesWon(await storedHoles())).toEqual({ A: [7, 8, 12, 14], B: [1, 2, 3, 4, 5, 6, 11, 13, 15] });
+    expect((await moveMatchTo("e", "m", TO_AWAY, MOVER)).ok).toBe(true);
+    expect(won()).toEqual({ A: [7, 8, 12, 14], B: [1, 3, 5] });
+  });
+
+  it("a hole won by the Committee's word, a Final result and a match with no cards stay as given: only the course moves", async () => {
+    await playedAtHome();
+    const ruled = JSON.parse(row().holes); ruled[0] = "A";
+    row().holes = J(ruled);
+    expect(await moveMatchTo("e", "m", TO_AWAY, MOVER)).toEqual({ ok: true });
+    expect(row()).toMatchObject({ ...TO_AWAY, holes: J(ruled), scoreStatus: "confirmed", confirmedBy: "zz pro" });
+
+    // Typed as B 5&4 over the cards, hole for hole what they give: still a result somebody gave.
+    await playedAtHome();
+    row().resultOnly = J({ card: JSON.parse(row().holes), front: null, back: null });
+    const typed = row().holes;
+    expect(await moveMatchTo("e", "m", TO_AWAY, MOVER)).toEqual({ ok: true });
+    expect(row()).toMatchObject({ ...TO_AWAY, holes: typed, scoreStatus: "confirmed" });
+
+    await playedAtHome();
+    db.t.matchScorecard = [];
+    expect(await moveMatchTo("e", "m", TO_AWAY, MOVER)).toEqual({ ok: true });
+    expect(row()).toMatchObject({ ...TO_AWAY, holes: typed, scoreStatus: "confirmed" });
+  });
+
+  it("a conceded match with its cards in and no holes stays conceded, with no holes", async () => {
+    await playedAtHome();
+    Object.assign(row(), { holes: J(new Array(18).fill(null)), forfeitedBy: "x" });
+    expect(await moveMatchTo("e", "m", TO_AWAY, MOVER)).toEqual({ ok: true });
+    expect(row()).toMatchObject({ holes: J(new Array(18).fill(null)), forfeitedBy: "x" });
+  });
+
+  it("the same holes on both cards: the sign-off stands", async () => {
+    await playedAtHome(fives({}).map(() => 3));
+    expect(await moveMatchTo("e", "m", TO_AWAY, MOVER)).toEqual({ ok: true });
+    expect(row()).toMatchObject({ ...TO_AWAY, scoreStatus: "confirmed", confirmedBy: "zz pro" });
+  });
+
+  it("a course with no stroke index cannot score a net match that has its cards in: refused, and nothing written", async () => {
+    await playedAtHome();
+    db.t.course[1].strokeIndex = "[]"; db.t.tee[1].course = db.t.course[1];
+    const before = J(row());
+    expect(await moveMatchTo("e", "m", TO_AWAY, MOVER)).toEqual({ ok: false, error: CARDS_NEED_A_FULL_CARD });
+    expect(J(row())).toBe(before);
+  });
+
+  it("cards saved before a net match had a course: naming it gives the result", async () => {
+    await playedAtHome();
+    Object.assign(db.t.event[0], { courseId: null, courseRef: null, course: "", courses: [], defaultTeeId: null });
+    Object.assign(row(), { holes: "[]", scoreStatus: "pending", confirmedBy: "", confirmedById: null });
+    expect((await moveMatchTo("e", "m", TO_AWAY, MOVER)).ok).toBe(true);
+    expect(won()).toEqual(AT_AWAY);
+  });
+
+  it("a card saved while the course is being corrected is in the result", async () => {
+    await playedAtHome();
+    // B's 3 at the 3rd becomes a 7 as the move is written: A wins that hole too.
+    db.afterWrite = () => { db.t.matchScorecard[1].strokes = J(B_CARD.map((s, i) => (i === 2 ? 7 : s))); };
+    expect((await moveMatchTo("e", "m", TO_AWAY, MOVER)).ok).toBe(true);
+    expect(won()).toEqual({ A: [2, 3, 4, 6, 11, 13, 15, 17], B: [5, 8, 12, 14] });
+  });
+
+  it("a hole tapped while the course is being corrected is not written over", async () => {
+    await playedAtHome();
+    const tapped = JSON.parse(row().holes); tapped[17] = "A";
+    db.beforeWrite = () => { row().holes = J(tapped); };
+    expect((await moveMatchTo("e", "m", TO_AWAY, MOVER)).ok).toBe(true);
+    expect(row()).toMatchObject({ ...TO_AWAY, holes: J(tapped) });
   });
 });

@@ -231,6 +231,7 @@ handicap readers became one (counted off the diff, not the inventory). The four
   and asks `leagueFixtureVenue` (`services/league.ts`, 12 Dec 2026): the fixture's
   own tees, or the week's for a season completed before that day, whose table stands
   (`a-league-fixture-on-its-own-tees.audit.test.ts`).
+- **Where one match was played, and its result with it** (13 Dec 2026): `moveMatchTo` in `services/match-from-cards.ts` is the one writer of a match's own course, set and nine once it exists, reached by `putMatchAt` in `actions/courses.ts` (Score entry's Played at, and the venue prompt). It works the saved cards again on the new card before it writes, leaves a result given by hand alone, and refuses a net move to a course that cannot place a stroke. `matchVenueRefusal` asks what a card save asks: the completed lock, and for a player the sink `assertOwnMatch`.
 - **The card a match is on, and whether it gives strokes at all** (13 Dec 2026): `matchPlayCard` in
   `services/course-resolution.ts` (the match's course, the round's, the tournament's, then the match's nine) and
   `playsOffInMatch` in `domain/match-entry.ts` (nought in a gross round). Singles asked both and sides neither: a gross

@@ -10,7 +10,7 @@ import { readSource } from "./source";
  * written is red here until it asks (`drawAgainIfClosed`) or is named below with the fact that makes it not need to.
  */
 const WRITES =
-  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(writeScorecard|writeTeamCard|writeMatchSideCard|writeTappedHoles|certifyCard|reworkSide|saveScorecard|saveTeamScorecard)\(/;
+  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(writeScorecard|writeTeamCard|writeMatchSideCard|writeTappedHoles|putMatchAt|certifyCard|reworkSide|saveScorecard|saveTeamScorecard)\(/;
 const ASKS = /\bdrawAgain(IfClosed)?\(/;
 
 function writers(files: Record<string, string>) {
@@ -27,12 +27,13 @@ const THE_PLAYERS_DOOR = "a player's door: a closed round takes no more scores f
 const THROUGH_THE_ONE = "each card goes through the one save, which asks";
 const A_DISPUTE = "changes nobody's score; the Committee settling it asks";
 const A_PAIRING = "makes or places a pairing; writes no result";
+const THE_VENUE = "through `putMatchAt`, the one write of a match's venue, which asks when the result moved";
 const EXEMPT: Record<string, string> = {
   "committee-figure.ts correctRoundStrokes": "refuses a closed round itself (`correctionClosedSaid`)",
   "courses.ts setEventCourses": "chooses courses; writes no score",
   "courses.ts setStageCourse": "refused once the round has a score (`roundRefusal`), so there is no result to correct",
-  "courses.ts setMatchCourse": A_PAIRING,
-  "courses.ts nameMatchVenue": A_PAIRING,
+  "courses.ts setMatchCourse": THE_VENUE,
+  "courses.ts nameMatchVenue": THE_VENUE,
   "cup.ts addCupMatch": A_PAIRING,
   "cup.ts removeCupMatch": "a cup is drawn by its captains; no knockout qualifies from it",
   "league.ts drawLeagueWeek": A_PAIRING,
@@ -86,6 +87,11 @@ describe("a score corrected after its round is closed asks the knockout draw aga
   it("names nobody who has gone, or who now asks", () => {
     const quiet = new Set(all.filter((w) => !ASKS.test(w.body)).map((w) => w.name));
     expect(Object.keys(EXEMPT).filter((n) => !quiet.has(n))).toEqual([]);
+  });
+
+  it("a match's venue corrected asks, through the one write behind both its doors", () => {
+    const put = readSource("src/app/actions/courses.ts").split("async function putMatchAt(")[1].split(/\n\}\r?\n/)[0];
+    expect(put).toMatch(/moveMatchTo\([\s\S]*drawAgainIfClosed\(/);
   });
 
   it("the points for a win ask too, as who qualifies does", () => {

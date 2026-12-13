@@ -1,5 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { unstable_rethrow } from "next/navigation";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { playedOnBy } from "@/lib/services/courses";
 import { prisma } from "@/lib/db";
@@ -15,6 +16,14 @@ import { settingsOf } from "@/lib/services/tournament";
 import { playerTeeCounts } from "@/lib/tournament-settings";
 import { entryRefusalFor } from "@/lib/domain/round-scoring";
 import { playsInMatch } from "@/lib/services/match-access";
+import { assertOwnMatch } from "@/lib/services/match-membership";
+import { moveMatchTo, type PlayedAt } from "@/lib/services/match-from-cards";
+import { drawAgainIfClosed } from "@/lib/services/knockout-result";
+import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
+import { myPlayerIdsFor } from "@/lib/services/me";
+import { logAudit } from "@/lib/services/action-shared";
+import type { HoleResult } from "@/lib/domain/types";
+import type { Session } from "@/lib/auth";
 import { hasUsableIndex, parseHoleArray } from "@/lib/courses";
 import { needsStrokeIndex } from "@/lib/domain/card-trust";
 import { teeCard, teeParToStore } from "@/lib/domain/tee-par";
@@ -72,6 +81,8 @@ export interface CourseResult {
   /** Some of those results are on a round or match, which cannot keep the old card. */
   cannotKeep?: boolean;
   courseId?: string;
+  /** The match's holes, worked again from its saved cards because the course they are scored on moved (F5). */
+  reworked?: HoleResult[];
   /** Taking the directory's card, which has no stroke index: the club's own was kept, and is not marked checked. */
   keptOwnIndex?: boolean;
 }
@@ -94,6 +105,40 @@ async function refresh() {
   revalidatePath("/", "layout");
   const session = await getSession();
   if (session?.eventId) boardChanged(session.eventId);
+}
+
+/**
+ * MAY THIS MATCH'S COURSE BE CORRECTED NOW, in words, or null (F5, 13 Dec 2026).
+ *
+ * The course decides who won each hole, so correcting it is a score write and asks what a card save asks: nobody once the
+ * tournament is completed; and a player, as ever, only in their own match, in an open round, on a result not signed off.
+ */
+async function matchVenueRefusal(session: Session, match: { id: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string }): Promise<string | null> {
+  if (session.role === "player") {
+    // S5. Any signed-in player could repoint ANYBODY's match at another course, which silently rescores it.
+    if (!(await playsInMatch(session.eventId, session.email, match))) return "That isn't your match.";
+    try {
+      await assertOwnMatch(session, session.eventId, match.id);
+    } catch (e) {
+      unstable_rethrow(e);
+      return e instanceof Error ? e.message : "That isn't your match.";
+    }
+  }
+  return refuseScoreWriteIfCompleted(session.eventId, "change where a match was played");
+}
+
+/** The one write behind both doors: the match moves, its result is worked again from its cards, and a closed round's draw is asked. */
+async function putMatchAt(session: Session, match: { id: string; stageId: string }, to: PlayedAt): Promise<CourseResult> {
+  const { eventId } = session;
+  const author = session.role === "player" ? ([...(await myPlayerIdsFor(session, eventId))][0] ?? "") : "";
+  const moved = await moveMatchTo(eventId, match.id, to, { name: session.name, playerId: author });
+  if (!moved.ok) return { ok: false, error: moved.error };
+  if (moved.holes) {
+    await logAudit(eventId, "score", "Where it was played was corrected; result worked again from the cards", { matchId: match.id });
+    await drawAgainIfClosed(eventId, match.stageId);
+  }
+  await refresh();
+  return { ok: true, ...(moved.holes ? { reworked: moved.holes } : {}) };
 }
 
 /** Organizer of the open tournament, plus the club that owns it. */
@@ -824,14 +869,9 @@ export async function setMatchCourse(
   if (entryRefused) return { ok: false, error: entryRefused };
   const archived = await archiveRefusalFor(session.eventId, session.role === "player" ? "player" : "organizer");
   if (archived) return { ok: false, error: archived };
-  // S5. This writes the same fields as nameMatchVenue and had none of its
-  // checks: any signed-in player could repoint ANYBODY's match at another
-  // course, which silently rescores it against a different par and stroke
-  // index. The venue decides where the shots fall, so this is a score edit
-  // wearing a dropdown.
-  if (session.role === "player" && !(await playsInMatch(session.eventId, session.email, match))) {
-    return { ok: false, error: "That isn't your match." };
-  }
+  // The venue decides where the shots fall, so this is a score edit wearing a dropdown, and asks what one asks.
+  const refused = await matchVenueRefusal(session, match);
+  if (refused) return { ok: false, error: refused };
 
   if (courseId) {
     /**
@@ -872,12 +912,7 @@ export async function setMatchCourse(
    * (`match-venue.audit.test.ts`). Kept while the course is the same.
    */
   const matchTee = teeAfterVenue({ courseId: match.courseId, teeId: match.teeId }, { courseId });
-  await prisma.match.update({
-    where: { id: matchId },
-    data: { courseId, nine: cleanNine(nine), teeId: matchTee },
-  });
-  await refresh();
-  return { ok: true };
+  return putMatchAt(session, match, { courseId, nine: cleanNine(nine), teeId: matchTee });
 }
 
 /* ── Tees, and the ratings that make a handicap mean something ──────────── */
@@ -1679,15 +1714,9 @@ export async function nameMatchVenue(matchId: string, input: NameVenueInput): Pr
   if (entryRefused) return { ok: false, error: entryRefused };
   const archived = await archiveRefusalFor(session.eventId, session.role === "player" ? "player" : "organizer");
   if (archived) return { ok: false, error: archived };
-  // A player may only speak for a match they are actually in. Without this,
-  // any signed-in player could repoint anyone's match at another course and
-  // silently rescore it against a different stroke index.
-  // The same rule as setMatchCourse above, from the same function. This copy
-  // read only the two PLAYER columns, which a team round leaves empty — so it
-  // refused every four-ball partner the venue of their own match.
-  if (session.role === "player" && !(await playsInMatch(session.eventId, session.email, match))) {
-    return { ok: false, error: "That isn't your match." };
-  }
+  // The same rule as setMatchCourse above, from the same function, and before a course or a set of tees is written.
+  const refused = await matchVenueRefusal(session, match);
+  if (refused) return { ok: false, error: refused };
 
   let courseId = input.courseId ?? "";
 
@@ -1858,17 +1887,12 @@ export async function nameMatchVenue(matchId: string, input: NameVenueInput): Pr
     create: { eventId: session.eventId, courseId },
   });
 
-  await prisma.match.update({
-    where: { id: matchId },
-    data: {
-      courseId,
-      // Only when this call settled one. Null would CLEAR a set recorded by an
-      // earlier correction, and "I only came to fix the course" must not
-      // quietly unprice the card.
-      ...(playedFrom ? { teeId: playedFrom } : {}),
-      nine: cleanNine(input.nine ?? "full"),
-    },
+  return putMatchAt(session, match, {
+    courseId,
+    // Only when this call settled one. Null would CLEAR a set recorded by an
+    // earlier correction, and "I only came to fix the course" must not
+    // quietly unprice the card. A set of another course goes with it (`teeAfterVenue`).
+    teeId: playedFrom ?? teeAfterVenue({ courseId: match.courseId, teeId: match.teeId }, { courseId }),
+    nine: cleanNine(input.nine ?? "full"),
   });
-  await refresh();
-  return { ok: true };
 }
