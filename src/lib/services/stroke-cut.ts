@@ -41,13 +41,13 @@ import { madeTheCutAndLeft, roundsDrawn } from "./cut-record";
  * through ("top 16 and ties") — since 2026-10-23 the default of three, the
  * organizer choosing per cut between that, a play-off and a countback
  * (`strokeCutOutcome`). A tie the chosen rule leaves to the committee holds the
- * cut until it is recorded (`strokeCutRefusal`).
+ * cut until it is recorded (`strokeCutJudged`).
  *
  * NOT by completing the tournament, which this comment used to claim and the
  * code never did. Ajay confirmed on 2026-10-05 that it should not: a cut is
  * made between rounds, by the committee, after every card is approved — and
  * since that day closing the round is refused until they are
- * (`strokeCutRefusal`), with the dashboard asking for it once they are
+ * (`strokeCutJudged`), with the dashboard asking for it once they are
  * (`roundReadyForCut`).
  *
  * Applied the way the round-robin path already does it: every survivor gets an
@@ -164,12 +164,9 @@ async function cutRoundAfter(
  *
  * Asked on `db`, the transaction that closes the round under the event's lock, so
  * the cards it judges are the cards the round is closed on.
+ *
+ * With the refusal: whether a tie is all that holds it, an earlier round to finish first, what has to be asked, and the cut.
  */
-export async function strokeCutRefusal(eventId: string, feederId: string, db: LockDb = prisma): Promise<string | null> {
-  return (await strokeCutJudged(eventId, feederId, db)).refusal;
-}
-
-/** A cut asked for: the refusal, whether a tie is all that holds it, an earlier round to finish first, and the cut. */
 export interface StrokeCutJudged {
   refusal: string | null;
   tied: boolean;

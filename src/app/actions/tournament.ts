@@ -9337,7 +9337,7 @@ export async function setRoundClosed(
 
           // Closing a round that a cut is taken out of IS approving the cut, and a cut
           // is only made on final cards (Ajay, 2026-10-05). Refused before anything is
-          // written, so a round is never closed without its cut. See `strokeCutRefusal`.
+          // written, so a round is never closed without its cut. See `strokeCutJudged`.
           if (closed) {
             const { refusal, finishFirst, ask } = await strokeCutJudged(eventId, stage.id, tx);
             if (refusal) return { ok: false, error: refusal, ...(finishFirst ? { finishFirst } : {}) };

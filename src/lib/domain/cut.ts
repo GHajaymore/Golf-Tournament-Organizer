@@ -267,7 +267,7 @@ export interface CutOutcome {
   through: Set<string>;
   /**
    * Ties still waiting on the committee. While any is here the cut CANNOT be
-   * made (`strokeCutRefusal`), and nobody in one may be told they are out —
+   * made (`strokeCutJudged`), and nobody in one may be told they are out —
    * they are neither in `through` nor out of it.
    */
   undecided: CutTie[];
@@ -415,7 +415,7 @@ function settlesTie(d: CutTieDecision, tie: CutTie, placed: ReadonlySet<string>)
  * WHO GOES THROUGH A CUT LINE — THE ONE ANSWER (2026-10-23; every kind of line
  * since J31, 2026-11-06).
  *
- * Every reader asks this: `applyStrokeCut` making the cut, `strokeCutRefusal`
+ * Every reader asks this: `applyStrokeCut` making the cut, `strokeCutJudged`
  * refusing it while a tie is unsettled, the dashboard's preview, and the board
  * lighting who is through (`advancingIds`, which the player app, the tee sheet
  * and the export read) — and a round robin's cut through `roundRobinCutOutcome`.

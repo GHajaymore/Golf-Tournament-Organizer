@@ -189,17 +189,17 @@ describe("a stroke-play cut", () => {
    * twelve holes — while the dashboard counted the confirmed field as all in.
    */
   it("is not held up by the card of a player who has left the field", async () => {
-    const { strokeCutRefusal } = await import("@/lib/services/stroke-cut");
+    const { strokeCutJudged } = await import("@/lib/services/stroke-cut");
     try {
       for (const gone of ["disqualified", "withdrawn"]) {
         await prisma.player.update({ where: { id: id.d }, data: { status: gone } });
-        expect(await strokeCutRefusal(eventId, r1), `${gone}: their card still blocks the cut`).toBeNull();
+        expect((await strokeCutJudged(eventId, r1)).refusal, `${gone}: their card still blocks the cut`).toBeNull();
       }
     } finally {
       await prisma.player.update({ where: { id: id.d }, data: { status: "confirmed" } });
     }
     // The control: back in the field, the same card is waiting on the committee.
-    expect(await strokeCutRefusal(eventId, r1)).toMatch(/1 card needs your approval/);
+    expect((await strokeCutJudged(eventId, r1)).refusal).toMatch(/1 card needs your approval/);
   });
 
   it("is asked for on the dashboard once every card is approved", async () => {
@@ -208,7 +208,7 @@ describe("a stroke-play cut", () => {
      * PLAYERS WITH NO CARD DO NOT HOLD IT UP, and are named (2026-10-09).
      * Walked on a 120-player championship: every returned card approved, and
      * no prompt, because one entrant never turned up. Closing was allowed
-     * (`strokeCutRefusal` waits on cards, not on people); the dashboard asked
+     * (`strokeCutJudged` waits on cards, not on people); the dashboard asked
      * for every entrant's card, so the two disagreed.
      *
      * The control is the other half of the same rule: with FOUR of eight
@@ -221,8 +221,8 @@ describe("a stroke-play cut", () => {
     expect(ready).toMatchObject({ feederId: r1, feederName: "Round 1", nextId: r2, nextName: "Round 2" });
     expect(ready!.noCard.sort()).toEqual([`${TAG} n1`, `${TAG} n2`, `${TAG} n3`]);
     // And the refusal agrees: nothing stands in the way of closing.
-    const { strokeCutRefusal } = await import("@/lib/services/stroke-cut");
-    expect(await strokeCutRefusal(eventId, r1)).toBeNull();
+    const { strokeCutJudged } = await import("@/lib/services/stroke-cut");
+    expect((await strokeCutJudged(eventId, r1)).refusal).toBeNull();
   });
 
   it("is made when round 1 closes: top 2 and ties get round 2 cards, nobody else", async () => {

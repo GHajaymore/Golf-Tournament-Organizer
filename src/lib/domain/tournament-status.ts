@@ -1486,7 +1486,7 @@ function possessives(names: readonly string[]): string {
  *              singles match only, so the question does not send a league's
  *              secretary looking for one.
  *
- * Asked after the cut's own refusal (`strokeCutRefusal`), which stays: a round
+ * Asked after the cut's own refusal (`strokeCutJudged`), which stays: a round
  * a cut is made from waits for every card to be final, because closing it IS
  * making the cut.
  */

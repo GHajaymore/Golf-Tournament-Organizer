@@ -906,7 +906,7 @@ export interface EventState {
    * under "ties go through", and wherever the line falls in a gap. Nobody in
    * one is in `advancingIds`, and nobody in one may be told they are out: the
    * board marks them `tiedAtCut`, and the cut cannot be made until they are
-   * settled (`strokeCutOutcome`, `strokeCutRefusal`).
+   * settled (`strokeCutOutcome`, `strokeCutJudged`).
    */
   cutTiesUndecided: CutTie[];
   /**
@@ -3392,7 +3392,7 @@ export async function loadEventStateUncached(
         }
       : boardProgressOfCards;
 
-  // Counted over the cards `strokeCutRefusal` judges — the field's, less anybody
+  // Counted over the cards `strokeCutJudged` judges — the field's, less anybody
   // who has left it — so the prompt appears exactly when closing the round would
   // be allowed. A player with no card is not waited on: they miss the cut, and
   // the prompt counts them against the field `roundProgress` reads for "Cards in".
