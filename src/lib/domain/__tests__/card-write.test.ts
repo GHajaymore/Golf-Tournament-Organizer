@@ -80,11 +80,5 @@ describe("takeInStored: how a phone takes in what the club holds", () => {
     const { changed } = takeInStored({ shown: [4, 5, 4], base: [4, N, 4], stored: [6, 7, N] });
     expect(takenInWords("Ben’s", changed, 10)).toBe("Ben’s card was changed at the club or on another phone. Hole 10 is now 6; hole 11 is now 7, you had 5; hole 12 is now blank. Check it.");
     expect(takenInWords("Ben’s", [])).toBe("");
-    // A score this phone sent itself is nobody else's change, and is said apart from one that is.
-    const ours = changed.map((c, i) => ({ ...c, both: false, ours: i === 0 }));
-    expect(takenInWords("Your", ours.slice(0, 1), 10)).toBe("Your card now has what this phone sent before the page was loaded again. Hole 10 is now 6. Check it.");
-    expect(takenInWords("Your", ours, 10)).toBe(
-      "Your card now has what this phone sent before the page was loaded again. Hole 10 is now 6. Your card was changed at the club or on another phone. Hole 11 is now 7; hole 12 is now blank. Check it.",
-    );
   });
 });

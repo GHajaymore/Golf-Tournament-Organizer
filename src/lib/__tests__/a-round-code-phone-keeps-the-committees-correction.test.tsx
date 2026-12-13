@@ -323,23 +323,6 @@ describe("B. a player's own card", () => {
     expect(phone.text()).toContain("Use theirs");
   });
 
-  it("the page loaded again while a save was on its way: its hole comes back with the next one, said as this phone's own", async () => {
-    await open();
-    const before = held.ann;
-    press("me", 3, 5);
-    await settle();
-    lookAway();
-    // Drawn from the card as it was read before that save was stored; the save was answered to the page since left.
-    await open({ card: before });
-    expect(shown("me"), "CONTROL: the new page does not have it").toEqual([4, 4, null, null]);
-    press("me", 4, 3);
-    await settle();
-    expect(held.ann).toEqual([4, 4, 5, 3]);
-    expect(shown("me")).toEqual([4, 4, 5, 3]);
-    expect(phone.text()).toContain("Your card now has what this phone sent before the page was loaded again. Hole 3 is now 5. Check it.");
-    expect(phone.text()).not.toContain("at the club");
-  });
-
   it("CONTROL: nobody corrected anything: one hole is one save, and nothing is said", async () => {
     await open();
     press("me", 3, 5);

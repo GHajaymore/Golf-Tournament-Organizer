@@ -4,7 +4,7 @@ import { usePendingCard, type PendingCard } from "./usePendingCard";
 import { takeInStored, type TakenIn } from "@/lib/domain/card-write";
 import { differsOnlyWhereUntouched } from "@/lib/domain/match-card-base";
 import { answersOf, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
-import { cardRevision, clearedSince, landedKey, MAX_STARTING_CARDS, unansweredKey, type SendOutcome } from "@/lib/domain/pending-card";
+import { cardRevision, clearedSince, MAX_STARTING_CARDS, unansweredKey, type SendOutcome } from "@/lib/domain/pending-card";
 
 /** Each hole's figure and what was said of it, in one value (`KeptHole`): the mark goes wherever the score goes. */
 type Card = KeptHole[];
@@ -26,9 +26,8 @@ const withMine = (taken: TakenIn, shown: Card): Card => taken.card.map((v, i) =>
 
 /**
  * A STROKE CARD KEPT ON A PHONE, IN STEP WITH THE CLUB'S (11 Dec 2026): `usePendingCard`, and what is done with each
- * answer. For a partner's card (`GroupScoring`) and a player's own, by round code (`PlayCardStep`) or signed in
- * (`PlayerCard`), so that the first send, the retry, "Try saving again", Certify and a copy found on the phone all take
- * the club's card in one way.
+ * answer. For a partner's card (`GroupScoring`) and a player's own by round code (`PlayCardStep`), so that the first
+ * send, the retry, "Try saving again", Certify and a copy found on the phone all take the club's card in one way.
  *
  * WHAT THE PHONE HAS READ MOVES ON ONLY TOGETHER WITH WHAT IT SHOWS. `club` is the first, `shown()` the second, and
  * they change here and nowhere else, in one breath (`takeInStored`). When they came apart the committee's correction
@@ -48,7 +47,6 @@ export function useClubCard({
   shown,
   take,
   ask,
-  wait,
 }: {
   stageId: string;
   playerId: string;
@@ -68,8 +66,6 @@ export function useClubCard({
    * and the club keeps its figure. Left out for somebody else's card: the club's figure is taken, and said.
    */
   ask?: (question: CardQuestion | null) => void;
-  /** The screen has a question of its own open about this card: nothing goes until it is answered, and everything is kept. */
-  wait?: (card: Card) => boolean;
 }) {
   const club = useRef({ card: drawn, revision });
   const open = useRef<{ base: Card; now: { card: Card; revision: string } } | null>(null);
@@ -104,25 +100,6 @@ export function useClubCard({
       /* nothing readable to remember */
     }
   }, [memory]);
-
-  /** The last card this phone had stored, from this page or one left since (`landedKey`). */
-  const landed = landedKey(stageId, playerId);
-  const rememberLanded = (card: Card | null) => {
-    try {
-      if (card) window.sessionStorage.setItem(landed, JSON.stringify(card));
-      else window.sessionStorage.removeItem(landed);
-    } catch {
-      /* a blocked store: a score of this phone's own is then said as anybody's */
-    }
-  };
-  const lastLanded = (): Card | null => {
-    try {
-      const card: unknown = JSON.parse(window.sessionStorage.getItem(landed) ?? "null");
-      return Array.isArray(card) ? (card as Card) : null;
-    } catch {
-      return null;
-    }
-  };
 
   // Set below, on every render: sending takes the answer in, and taking it in settles the queue that sends.
   const send = useRef<(card: Card) => Promise<SendOutcome<Card>>>(async () => "sent");
@@ -169,18 +146,11 @@ export function useClubCard({
       return mine < sends.current.answered ? oldNews() : answer;
     };
     let res = await asked();
-    const before = lastLanded();
-    /** The card in the way is, hole for hole, the last one this phone had stored: nobody else has written since. */
-    let ours = false;
     if (!res.ok) {
       const holds = fitted(res.conflict.strokes);
-      ours = before !== null && revisionOf(holds) === revisionOf(fitted(before));
-      // The club holds a card THIS phone sent. Nobody else has written since, so this one goes on from it. Where a page
-      // since left sent it, only if this one lacks none of its holes: they are taken in first (below), never blanked.
-      const lacks = takeInStored({ shown: sent, base: read, stored: holds }).changed.some((c) => !c.both);
-      if (unanswered.current.includes(revisionOf(holds)) || (ours && !lacks)) {
+      // The club holds a card THIS phone sent. Nobody else has written since, so this one goes on from it.
+      if (unanswered.current.includes(revisionOf(holds))) {
         club.current = { card: holds, revision: res.conflict.revision };
-        ours = false;
         res = await asked();
       }
     }
@@ -193,20 +163,13 @@ export function useClubCard({
     const now = res.ok
       ? { card: fitted(res.stored), revision: res.revision }
       : { card: fitted(res.conflict.strokes), revision: res.conflict.revision };
-    if (res.ok) rememberLanded(revisionOf(now.card) === revisionOf(sent) ? now.card : null);
     // Taken, and a hole this phone sent is not in the row: not landed, whatever the answer called itself. The queue says so.
     if (res.ok && !differsOnlyWhereUntouched(sent, read, now.card)) return { outcome: { serverHolds: now.card }, saved: "not-saved" };
 
     // What the screen is built on: the card it last took in, with the holes this save wrote.
     const took = res.ok;
     const base = club.current.card.map((held, i) => (took && (sent[i] ?? null) !== (read[i] ?? null) ? (sent[i] ?? null) : held));
-    const found = takeInStored({ shown: shown(), base, stored: now.card });
-    // A score this phone sent is not somebody else's: it is said as its own, and one pressed since goes over it unasked.
-    const taken: TakenIn = {
-      card: ours ? withMine(found, shown()) : found.card,
-      changed: found.changed.filter((c) => !(ours && c.both)).map((c) => (before && sameAnswer(c.now, before[c.index]) ? { ...c, ours: true } : c)),
-      both: ours ? [] : found.both,
-    };
+    const taken = takeInStored({ shown: shown(), base, stored: now.card });
     if (ask && taken.both.length > 0) {
       open.current = { base, now };
       ask({ mine: withMine(taken, shown()), theirs: taken.card });
@@ -223,7 +186,7 @@ export function useClubCard({
     return { outcome: { serverHolds: now.card, theirsWins: true }, saved: taken.changed.length > 0 ? "changed" : took ? "saved" : "not-saved" };
   };
 
-  send.current = async (card) => (wait?.(card) ? "held" : (await exchange(card, () => new Promise<never>(() => {}))).outcome);
+  send.current = async (card) => (await exchange(card, () => new Promise<never>(() => {}))).outcome;
 
   return {
     ...queue,
@@ -243,7 +206,6 @@ export function useClubCard({
     saveNow: async (): Promise<SavedNow> => {
       await queue.landed();
       const sent = [...shown()];
-      if (wait?.(sent)) return "asking";
       const { outcome, saved } = await exchange(sent, () => Promise.reject(new Error("A newer score went in first. Press again.")));
       // The same card may still be in the queue, from a send that failed: it is in now, unless a hole was pressed since.
       if (typeof outcome === "object" && !outcome.theirsWins && saved === "saved" && cardRevision(shown()) === cardRevision(sent)) {

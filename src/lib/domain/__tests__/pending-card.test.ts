@@ -618,13 +618,9 @@ describe("whether a card may be sent now", () => {
     expect(hook).toContain("if (goAgain) void latestAttempt.current();");
     // And signing a card waits for a hole that is still on its way.
     const card = readSource("src", "components", "PlayerCard.tsx");
-    const saves = card.indexOf("await card.saveNow()");
-    expect(saves, "signing does not save the card first").toBeGreaterThan(0);
-    expect(card.indexOf("await certifyScorecard(", saves), "the card is signed before it is saved").toBeGreaterThan(saves);
-    const club = readSource("src", "components", "useClubCard.ts");
-    const at = club.indexOf("await queue.landed();", club.indexOf("saveNow: async"));
+    const at = card.indexOf("await card.landed();");
     expect(at, "signing does not wait for a save that is out").toBeGreaterThan(0);
-    expect(club.indexOf("await exchange(sent", at), "the wait is not before the save it protects").toBeGreaterThan(at);
+    expect(card.indexOf("const res = await saveMine(sent);", at), "the wait is not before the save it protects").toBeGreaterThan(at);
   });
 });
 

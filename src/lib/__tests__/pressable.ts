@@ -76,8 +76,6 @@ export type Pressable = FakeNode;
 export async function pressable(element: ReactElement) {
   const doc = new FakeDocument();
   const kept = new Map<string, string>();
-  /** The tab's own store: it outlives the page, so a test that draws the screen again has loaded it again. */
-  const tab = new Map<string, string>();
   const was: Record<string, unknown> = {};
   const set = (k: string, v: unknown) => {
     was[k] = (globalThis as Record<string, unknown>)[k];
@@ -87,7 +85,6 @@ export async function pressable(element: ReactElement) {
   set("HTMLIFrameElement", class {});
   set("IS_REACT_ACT_ENVIRONMENT", true);
   set("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
-  set("sessionStorage", { getItem: (k: string) => tab.get(k) ?? null, setItem: (k: string, v: string) => void tab.set(k, v), removeItem: (k: string) => void tab.delete(k) });
   set("addEventListener", () => {});
   set("removeEventListener", () => {});
   set("window", globalThis);
@@ -107,7 +104,6 @@ export async function pressable(element: ReactElement) {
     box,
     show,
     kept,
-    tab,
     find,
     text: () => box.textContent,
     /** A control by the name a person or a screen reader has for it. */
