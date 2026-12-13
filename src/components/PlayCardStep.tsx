@@ -18,7 +18,7 @@ import { cardPickUps, pickUpFigure, pointsTableOf } from "@/lib/domain/card-poin
 import { answersOf, figuresOf, holedIn, keptCard, marksOf, pickedUpAt, type KeptHole } from "@/lib/domain/phone-card";
 import { certifyPrompt } from "@/lib/domain/card-approval";
 import { takenInWords } from "@/lib/domain/card-write";
-import { cardRevision, refusalWords } from "@/lib/domain/pending-card";
+import { cardRevision, noSignal, NOT_SIGNED_NO_SIGNAL, refusalWords } from "@/lib/domain/pending-card";
 import { cardOpen, untilItComes } from "@/lib/play-files";
 
 /**
@@ -94,6 +94,11 @@ export function PlayCardStep(props: PlayProps) {
   // The card as the server held it when this page was drawn: every hole on it is "Sent".
   const [drawnCard] = useState<KeptHole[]>(() => Array.from({ length: holeCount0 }, (_, i) => props.card?.[i] ?? null));
   /**
+   * The round and player this page was drawn for, the phone's own card whichever card is saved. The round code's save
+   * goes to the round the phone is signed in to NOW, so a tab left open on an earlier round is refused (`drawnForAnother`).
+   */
+  const [drawnFor] = useState(() => (props.stageId && props.playerId ? { stageId: props.stageId, playerId: props.playerId } : undefined));
+  /**
    * A CARD SAVED BY ROUND CODE, the holder's own or (with `playerId`) a groupmate's, carrying the epoch and THE CARD THIS
    * PHONE READ, so the server writes only the holes this phone changed and only where the stored hole is still the one
    * read (`writeWhatChanged`). A hole the committee or the group's scorer saved since is not written over. Refused over a
@@ -106,6 +111,7 @@ export function PlayCardStep(props: PlayProps) {
       read: figuresOf(read),
       pickUps: marksOf(sent),
       readPickUps: marksOf(read),
+      drawnFor,
       ...(playerId ? { playerId } : {}),
     });
     heardKeeper(res);
@@ -236,14 +242,20 @@ export function PlayCardStep(props: PlayProps) {
       try {
         saved = await cardQueue.saveNow();
       } catch (e) {
-        setError(refusalWords(e instanceof Error ? e.message : "") || "Couldn't save that card.");
+        setError(noSignal(e) ? NOT_SIGNED_NO_SIGNAL : refusalWords(e instanceof Error ? e.message : "") || "Couldn't save that card.");
         return;
       }
       // Signing says these scores are right (Rule 3.3b), so the player reads what the club changed before they sign it.
       if (saved === "changed") setClubChanged((said) => said.replace(/Check it\.$/, "Check it, then certify."));
       if (saved === "not-saved") setError("Couldn't save that card.");
       if (saved !== "saved") return;
-      const res = await certifyPlayCard();
+      let res: Awaited<ReturnType<typeof certifyPlayCard>>;
+      try {
+        res = await certifyPlayCard(drawnFor);
+      } catch (e) {
+        setError(noSignal(e) ? NOT_SIGNED_NO_SIGNAL : "Couldn't certify that card. Press Certify again.");
+        return;
+      }
       if (!res.ok) {
         setError(res.error ?? "Couldn't certify that card.");
         return;

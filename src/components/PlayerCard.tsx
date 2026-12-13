@@ -11,13 +11,14 @@ import { RuleCite } from "@/components/RuleCite";
 import { toParText } from "@/lib/domain/stroke";
 import { takenInWords } from "@/lib/domain/card-write";
 import { cardGrossTotal } from "@/lib/domain/card-gross";
-import { cardRevision, clearedSince, foundOnThePhone, GROUP_KEPT_ON_PHONE, partnersHoldUnsent, stillAsked } from "@/lib/domain/pending-card";
+import { cardRevision, clearedSince, foundOnThePhone, GROUP_KEPT_ON_PHONE, noSignal, NOT_SIGNED_NO_SIGNAL, partnersHoldUnsent, stillAsked } from "@/lib/domain/pending-card";
 import { cardPickUps, pickUpFigure, type PointsTable } from "@/lib/domain/card-points";
 import { answersOf, figuresOf, holedIn, keptCard, marksOf, pickedUpAt, saysMore, type KeptHole } from "@/lib/domain/phone-card";
 import { cardWorking, strokesOnHole, type HandicapParts, type Working } from "@/lib/domain/figure-working";
 import { FigureWhy } from "./FigureWhy";
 import { useFormatting } from "./CurrencyProvider";
 import { certifyPrompt, certifiedNote } from "@/lib/domain/card-approval";
+import type { DrawnFor } from "@/lib/domain/card-drawn-for";
 import { Icon } from "./Icon";
 import { MicNote } from "./MicNote";
 import { startDictation, type Dictation } from "@/lib/dictation";
@@ -55,7 +56,15 @@ import type { PinSheet } from "@/lib/domain/pin-sheet";
  * Certify stays a button, and stays deliberate. Saving is bookkeeping;
  * certifying is a statement under Rule 3.3b that these hole scores are right.
  */
-export function PlayerCard({
+export function PlayerCard(props: PlayerCardProps) {
+  // One player's card in one round and no other's. It is all state, and the page is drawn again by every save: the save of
+  // the last hole drew the next round's heading over these scores, and Certify signed them as that round's (13 Dec 2026).
+  return <OneCard key={`${props.stageId}:${props.playerId}`} {...props} />;
+}
+
+type PlayerCardProps = Parameters<typeof OneCard>[0];
+
+function OneCard({
   stageId,
   playerId,
   playerName,
@@ -248,6 +257,8 @@ export function PlayerCard({
   // As of now, for the send: a press and its debounce fall between renders.
   const foundNow = useRef(found);
   foundNow.current = found;
+  /** The round and player these holes are entered for, as drawn: the server refuses them for any other (`drawnForAnother`). */
+  const [drawnFor] = useState<DrawnFor>(() => ({ stageId, playerId }));
   /** The card as the server held it when this screen was drawn — the queue's starting point for "Sent". */
   const [drawnCard] = useState<KeptHole[]>(() => Array.from({ length: holes }, (_, i) => initialStrokes[i] ?? null));
 
@@ -332,7 +343,8 @@ export function PlayerCard({
     holding: !savePartial && !complete,
     // Each hole's figure with what was said of it, and the club's answer read the same way (A063).
     write: async (value, _read, revision) => {
-      const res = await saveScorecard(stageId, playerId, figuresOf(value), revision, undefined, { pickUps: marksOf(value) });
+      const res = await saveScorecard(stageId, playerId, figuresOf(value), revision, undefined, { pickUps: marksOf(value), drawnFor });
+      if (!res.ok && res.refused) throw new Error(res.refused);
       if (!res.ok) return { ok: false, conflict: { revision: res.conflict.revision, strokes: keptCard(res.conflict.strokes, res.conflict.pickUps, holes) } };
       setError("");
       /**
@@ -661,12 +673,16 @@ export function PlayerCard({
         if (saved === "changed") setClubChanged((said) => said.replace(/Check it\.$/, "Check it, then certify."));
         if (saved === "not-saved") setError("Couldn't save that card.");
         if (saved !== "saved") return;
-        await certifyScorecard(stageId, playerId);
+        const signed = await certifyScorecard(stageId, playerId, drawnFor);
+        if (!signed.ok) {
+          setError(signed.error ?? "Couldn't certify that card.");
+          return;
+        }
         setClubChanged("");
         setState("certified");
         setNote(certifiedNote(staffApproves));
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Couldn't certify that card.");
+        setError(noSignal(e) ? NOT_SIGNED_NO_SIGNAL : e instanceof Error ? e.message : "Couldn't certify that card.");
       }
     });
 

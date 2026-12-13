@@ -205,6 +205,10 @@ export function noSignal(error: unknown): boolean {
 /** Said of a Save that met no signal, where the browser's own words were "Failed to fetch". */
 export const NO_SIGNAL_WORDS = "not saved, because there is no signal.";
 
+/** Said of Certify with no signal. The holes are kept and go by themselves; a signature is pressed, never sent later. */
+export const NOT_SIGNED_NO_SIGNAL =
+  "Not certified, because there is no signal. Your scores are still on this phone. Press Certify again when the signal is back.";
+
 export interface PendingState {
   /** Holes typed and not yet confirmed by the server. */
   queued: boolean;

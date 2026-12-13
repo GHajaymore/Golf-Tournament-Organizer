@@ -510,8 +510,6 @@ export default async function PlayCardPage({ searchParams }: { searchParams: Pro
     <DistanceUnitProvider unit={unit}>
     <OtherRoundCard key={`over:${shown}`} place="over" offer={offer} />
     <PlayerCard
-      // This player's card in this round and no other's: everything it holds is state, the scores included.
-      key={`${shown}:${me.playerId}`}
       stageId={me.round.stageId}
       playerId={me.playerId}
       playerName={me.name}
