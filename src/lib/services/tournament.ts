@@ -910,6 +910,12 @@ export interface EventState {
    */
   cutTiesUndecided: CutTie[];
   /**
+   * The cut the board's round decides HAS BEEN MADE (`cutField`), so `advancingIds`
+   * is who it sent through and are still in the field: no more a forecast, and
+   * nothing at the line is still to be decided (H7 F9).
+   */
+  cutLineIsFinal: boolean;
+  /**
    * How many results are waiting for a sign-off, across the whole tournament.
    *
    * The total; `reviewing` beside it says what it is made of, because "36" on
@@ -2940,6 +2946,7 @@ export async function loadEventStateUncached(
   // → `cutDecidedBy`), the answer the rules sheet prints — past a medal too.
   const cut = currentRoundCutOf(playRounds, activePlayIdx);
   const cutRule = cut?.rule ?? null;
+  const whoTheCutSent = cut ? cutField(cut.next.id, "made") : null;
   // Whether anybody CAN advance — see `EventState.qualifying`.
   const qualifying = hasKnockout || !!cutRule;
   {
@@ -2956,6 +2963,15 @@ export async function loadEventStateUncached(
      */
     if (!cut || !cutRule) {
       advancingIds = hasKnockout ? qualifierIds : new Set<string>();
+    } else if (whoTheCutSent) {
+      /**
+       * ONCE THE CUT IS MADE THE BOARD LIGHTS WHO IT SENT THROUGH, worked out
+       * again by nobody (H7 F9). It ranked the players still in the field, so a
+       * qualifier who withdrew lit the next player on the list as going through,
+       * who was in no round; and a cut to the top 40% was taken a second time, of
+       * the players the first had left.
+       */
+      advancingIds = new Set(confirmed.filter((p) => whoTheCutSent.has(p.id)).map((p) => p.id));
     } else {
       // A cut on a CARD is lit off the stroke standings, a cut on a TABLE off
       // the chained standings — asked of `cut.kind` alone, never of the
@@ -3512,6 +3528,7 @@ export async function loadEventStateUncached(
     qualifierIds: hasKnockout ? qualifierIds : new Set<string>(),
     qualifying,
     cutTiesUndecided,
+    cutLineIsFinal: whoTheCutSent !== null,
     pendingConfirmations,
     reviewing,
     resultsIn: played,
@@ -3717,11 +3734,12 @@ function boardRows(state: EventState, withDidNotStart: boolean): StandingRow[] {
         advancing: state.advancingIds.has(r.player.id),
         groupId: r.player.groupId,
       }));
+  // Once the cut is made there is nothing to play off: whoever is level with the last of them was settled, or went through too.
   const tied = new Set(
-    cutLineTies(
+    (state.cutLineIsFinal ? [] : cutLineTies(
       rankedForCut,
       state.event.qualifyMode === "overall" ? "overall" : "perFlight",
-    ).flatMap((t) => t.playerIds),
+    )).flatMap((t) => t.playerIds),
   );
   // AND A STROKE CUT'S TIE THE COMMITTEE HAS STILL TO SETTLE (2026-10-23).
   // Nobody in it is lit, so the shared-place reading above cannot see it: the
@@ -3899,10 +3917,13 @@ export interface Highlight {
  * result the draw is frozen (`event.bracketDraw`) and has answered it. The
  * seeded Summer Knockout printed that sentence to its players on 2026-09-26
  * directly above a draw with both named players already in it.
+ *
+ * NOR ONCE THE CUT IS MADE (H7 F9): a play-off recorded and the cut made, the
+ * board of the round it was taken on still said "the app has not".
  */
 export function computeHighlights(state: EventState): Highlight[] {
   const all = highlightsOf(state);
-  return state.drawFrozen ? all.filter((h) => h.kind !== "cut") : all;
+  return state.drawFrozen || state.cutLineIsFinal ? all.filter((h) => h.kind !== "cut") : all;
 }
 
 /**
@@ -4030,7 +4051,7 @@ function highlightsOf(state: EventState): Highlight[] {
       });
       return out;
     }
-    const lastIn = state.qualifyingSettled || !lineDrawn ? undefined : advancing[advancing.length - 1];
+    const lastIn = state.qualifyingSettled || state.cutLineIsFinal || !lineDrawn ? undefined : advancing[advancing.length - 1];
     /**
      * ON THE BOARD'S OWN BASIS, like the Leader line above (2026-09-28). This
      * always quoted the net, so a GROSS championship read "holds the final
@@ -4195,7 +4216,7 @@ function highlightsOf(state: EventState): Highlight[] {
   // watch. Once the knockout is under way nobody is on a bubble: the
   // qualifiers are in the draw and half of them are out of it again.
   const advancing = state.overall.filter((rp) => state.advancingIds.has(rp.player.id));
-  const lastIn = state.qualifyingSettled ? undefined : advancing[advancing.length - 1];
+  const lastIn = state.qualifyingSettled || state.cutLineIsFinal ? undefined : advancing[advancing.length - 1];
   if (lastIn) {
     out.push({ icon: "🎯", title: "Qualification watch", text: `${lastIn.player.name} holds the final qualifying spot on ${fmt(lastIn.stats.totalPoints)} pts.` });
   }

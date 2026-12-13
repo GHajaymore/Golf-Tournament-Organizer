@@ -16,8 +16,8 @@ vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn, revali
 vi.mock("@/lib/auth", () => ({ getSession: async () => who.session, setActiveEvent: async () => {} }));
 vi.mock("@/lib/services/push", async (real) => ({ ...(await real<object>()), sendPushTo: async () => {} }));
 
-const { saveScorecard, setRoundClosed, setStageCut, settleCutTie } = await import("@/app/actions/tournament");
-const { loadEventState } = await import("@/lib/services/tournament");
+const { generateNextRound, saveScorecard, setRoundClosed, setStageCut, settleCutTie } = await import("@/app/actions/tournament");
+const { computeHighlights, loadEventState, standingRows } = await import("@/lib/services/tournament");
 const { cutNowOf } = await import("@/lib/services/cut-now");
 const { sheetFieldFor } = await import("@/lib/services/sheet-field");
 const { liveBoard } = await import("@/lib/services/live-board");
@@ -129,12 +129,48 @@ describe("the cut made, and made again after the committee changed something", (
     F.player("dq", 11, { status: "disqualified" }); F.card("r1", "dq", round(69));
     expect(await close("r1")).toEqual({ ok: true });
     expect(await sheet("r2")).toEqual(["p1", "p2", "p3", "p4", "p5"]);
+    expect(await lit("r1"), "and the board of round one lights those five, not 40% of the five").toEqual(["p1", "p2", "p3", "p4", "p5"]);
     F.set("Player", "p8", { status: "withdrawn" });
     F.set("Player", "p2", { status: "withdrawn" });
     expect(await cutNowOf("e")).toBeNull();
+    expect(await lit("r1")).toEqual(["p1", "p3", "p4", "p5"]);
     await open("r1");
     await close("r1");
     expect(await sheet("r2")).toEqual(["p1", "p3", "p4", "p5"]);
+  });
+
+  it("two a group to a medal, and a qualifier of group A withdraws: third place is not lit as going through", async () => {
+    F.twoGroups({});
+    expect(await generateNextRound("r2")).toEqual({ ok: true });
+    expect(await lit("r1")).toEqual(["a1", "a2", "b1", "b2"]);
+    F.set("Player", "a1", { status: "withdrawn" });
+    expect([await lit("r1"), await sheet("r2")]).toEqual([["a2", "b1", "b2"], ["a2", "b1", "b2"]]);
+  });
+
+  it("once a play-off is recorded and the cut made, round one's board no longer says the app has not decided", async () => {
+    eight({ cutCount: 4, cutTies: "playoff" }); // g4 and g5 level on 72 for the one place
+    const said = async () => {
+      const s = await state("r1");
+      return [computeHighlights(s).some((h) => h.kind === "cut"), standingRows(s).filter((r) => r.tiedAtCut).map((r) => r.name)];
+    };
+    expect(await said()).toEqual([true, ["zz g4", "zz g5"]]);
+    await settleCutTie("r1", ["g4", "g5"], ["g4"]);
+    expect(await close("r1")).toEqual({ ok: true });
+    expect(await said()).toEqual([false, []]);
+    expect(await lit("r1")).toEqual(["g1", "g2", "g3", "g4"]);
+    // Round one opened again: the board is a forecast once more, by the scores and the play-off as recorded.
+    await open("r1");
+    F.card("r1", "g3", round(79));
+    expect([...(await state("r1")).advancingIds].sort()).toEqual(["g1", "g2", "g4", "g5"]);
+  });
+
+  it("round one corrected after round two is finished: the cut is left as it was played, and Home does not ask for it", async () => {
+    eight();
+    await close("r1");
+    ["g1", "g2", "g3"].forEach((p) => F.card("r2", p, round(72)));
+    await close("r2");
+    F.card("r1", "g8", round(70)); // would have gone through
+    expect([await cutNowOf("e"), await sheet("r2")]).toEqual([null, ["g1", "g2", "g3"]]);
   });
 
   // x: six birdies and three doubles, 72, 36 points, +3 modified. y: one birdie, 71, 37 points, +2.
