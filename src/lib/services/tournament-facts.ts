@@ -32,6 +32,7 @@ import {
   type RoundFacts,
   type SetupSideFacts,
   type TournamentFacts,
+  type TournamentStatus,
 } from "../domain/tournament-status";
 import { isMatch, reviewsScores } from "../tournament-shape";
 import { leagueOf } from "../domain/league-of";
@@ -45,7 +46,7 @@ import { unratedTeesFact, hasTypedCard } from "../domain/launch-check";
 import { teesUnchosenFact } from "../domain/setup-flow";
 import { needsStrokesFact } from "../domain/committee-figure";
 import { needsStrokesFor, type NeedsStrokesRound } from "./committee-figure";
-import { loadEventState, settingsOf } from "./tournament";
+import { loadEventState, loadEventStateUncached, settingsOf } from "./tournament";
 import { cupBoard } from "./cup";
 
 /**
@@ -140,6 +141,20 @@ export async function tournamentStepsFor(days: ReadonlyMap<string, string>): Pro
     out.set(id, stepOf(tournamentStatus(await withLiveFacts(id, c, days.get(id) ?? "", { review: false }))));
   }
   return out;
+}
+
+/**
+ * WHERE ONE TOURNAMENT IS, ASKED UNDER THE EVENT LOCK (L2, 13 Dec 2026): the same batch and the same rule as
+ * `tournamentStepsFor`, read on the caller's transaction and never from the request's cache, which would repeat the
+ * answer the caller had before it took the lock. A knockout's draws are the standings', so its state is built on that
+ * client too. A cup's verdict is not read (its board reads off the transaction): `cupDecided` is false, so a cup is over
+ * here only when every session is closed, which is what an award asks of one (`prizeAwardRefusal`).
+ */
+export async function tournamentStatusUnderLock(db: LockDb, eventId: string, today: string): Promise<{ facts: TournamentFacts; status: TournamentStatus } | null> {
+  const c = (await readCore([eventId], { setupChecks: false }, db)).get(eventId);
+  if (!c) return null;
+  const facts = await withLiveFacts(eventId, c, today, { review: false, under: db });
+  return { facts, status: tournamentStatus(facts) };
 }
 
 /* ------------------------------------------------------------- the batch */
@@ -268,11 +283,11 @@ function counts(rows: ReadonlyArray<{ eventId: string; _count: number }>): (id: 
   return (id) => m.get(id) ?? 0;
 }
 
-async function readCore(eventIds: readonly string[], opts: { setupChecks: boolean } = { setupChecks: true }): Promise<Map<string, Core>> {
+async function readCore(eventIds: readonly string[], opts: { setupChecks: boolean } = { setupChecks: true }, db: LockDb = prisma): Promise<Map<string, Core>> {
   const ids = [...new Set(eventIds)];
   const out = new Map<string, Core>();
   if (ids.length === 0) return out;
-  const events = await prisma.event.findMany({
+  const events = await db.event.findMany({
     where: { id: { in: ids } },
     select: {
       id: true,
@@ -316,7 +331,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
        * each round ("when is it?", "has it got fixtures?"). Ordered, because
        * `roundLabel` numbers a round by where it sits among the others.
        */
-      prisma.stage.findMany({
+      db.stage.findMany({
         where: inEvents,
         orderBy: { position: "asc" },
         select: {
@@ -338,31 +353,31 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
           teeId: true,
         },
       }),
-      prisma.player.groupBy({ by: ["eventId"], where: { ...inEvents, status: "confirmed" }, _count: true }),
+      db.player.groupBy({ by: ["eventId"], where: { ...inEvents, status: "confirmed" }, _count: true }),
       /**
        * FLIGHTS, not every Group row: a match carrier is a player-less row a
        * play-off creates to hold its fixture, and counting it passed the
        * flights step on a phantom.
        */
-      prisma.group.groupBy({ by: ["eventId"], where: { ...inEvents, isCarrier: false }, _count: true }),
-      prisma.eventCourse.groupBy({ by: ["eventId"], where: inEvents, _count: true }),
+      db.group.groupBy({ by: ["eventId"], where: { ...inEvents, isCarrier: false }, _count: true }),
+      db.eventCourse.groupBy({ by: ["eventId"], where: inEvents, _count: true }),
       // The club's money answer, which the tournament inherits unless it says otherwise.
-      prisma.organization.findMany({
+      db.organization.findMany({
         where: { id: { in: [...new Set(events.map((e) => e.organizationId))] } },
         select: { id: true, moneyMode: true },
       }),
-      prisma.team.groupBy({ by: ["eventId"], where: inEvents, _count: true }),
-      prisma.player.groupBy({ by: ["eventId"], where: { ...inEvents, status: "confirmed", teamMemberships: { none: {} } }, _count: true }),
-      prisma.player.groupBy({ by: ["eventId"], where: { ...inEvents, status: "confirmed", groupId: null }, _count: true }),
+      db.team.groupBy({ by: ["eventId"], where: inEvents, _count: true }),
+      db.player.groupBy({ by: ["eventId"], where: { ...inEvents, status: "confirmed", teamMemberships: { none: {} } }, _count: true }),
+      db.player.groupBy({ by: ["eventId"], where: { ...inEvents, status: "confirmed", groupId: null }, _count: true }),
       // Has a round been played: which rounds hold a card, not the cards.
-      prisma.scorecard.groupBy({ by: ["eventId", "stageId"], where: inEvents }),
-      prisma.teamScorecard.groupBy({ by: ["eventId", "stageId"], where: inEvents }),
-      prisma.match.findMany({
+      db.scorecard.groupBy({ by: ["eventId", "stageId"], where: inEvents }),
+      db.teamScorecard.groupBy({ by: ["eventId", "stageId"], where: inEvents }),
+      db.match.findMany({
         where: inEvents,
         select: { id: true, eventId: true, stageId: true, round: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true, forfeitedBy: true },
       }),
-      prisma.matchScorecard.findMany({ where: inEvents, select: { eventId: true, matchId: true, slot: true, strokes: true } }),
-      prisma.bracketWinner.groupBy({ by: ["eventId"], where: inEvents, _count: true }),
+      db.matchScorecard.findMany({ where: inEvents, select: { eventId: true, matchId: true, slot: true, strokes: true } }),
+      db.bracketWinner.groupBy({ by: ["eventId"], where: inEvents, _count: true }),
       // The launch gate's card fact, from the same reader the launch action refuses on.
       // Not asked for the step alone (`tournamentStepsFor`): a missing card holds launch, it never moves a step.
       opts.setupChecks
@@ -442,7 +457,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
   for (const event of events) {
     const id = event.id;
     const stages = stagesOf.get(id) ?? [];
-    const matches = await withMatchStarts(id, event, stages, matchesOf.get(id) ?? []);
+    const matches = await withMatchStarts(id, event, stages, matchesOf.get(id) ?? [], db);
     const groups = groupsIn(id);
     const unplaced = unplacedIn(id);
     const played = roundsWithResultsFrom({
@@ -611,15 +626,20 @@ async function unwonContestsOf(eventId: string, where: { stageId?: string }, db:
   );
 }
 
-/** The three facts only a live tournament's whole state knows — see the note on `tournamentFactsFor`. */
-async function withLiveFacts(eventId: string, c: Core, today: string, opts: { review: boolean } = { review: true }): Promise<TournamentFacts> {
+/**
+ * The three facts only a live tournament's whole state knows — see the note on `tournamentFactsFor`. `under`: the transaction
+ * it is asked on (`tournamentStatusUnderLock`); then the state is read fresh there and the cup's board is not read.
+ */
+async function withLiveFacts(eventId: string, c: Core, today: string, opts: { review: boolean; under?: LockDb } = { review: true }): Promise<TournamentFacts> {
   const live = isLaunched(c.facts.status) && !isFinished(c.facts.status);
   // For the step alone the review queue is not asked, so the state is built only for a knockout's draws.
-  const state = live && (opts.review || c.hasBracket) ? await loadEventState(eventId) : null;
+  const asked = live && (opts.review || c.hasBracket);
+  const state = !asked ? null : opts.under ? await loadEventStateUncached(eventId, undefined, opts.under) : await loadEventState(eventId);
 
   let cupDecided: boolean | null = null;
   let cupSettles: TournamentFacts["cupSettles"] = null;
-  if (c.hasCup && live) {
+  if (c.hasCup && live && opts.under) cupDecided = false;
+  else if (c.hasCup && live) {
     const board = await cupBoard(eventId, { staff: true });
     cupDecided = board.ok ? board.board.verdict.kind !== "open" : false;
     // What making the results final would settle: the board's own answer, so the box and the result after it agree.

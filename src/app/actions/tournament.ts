@@ -85,7 +85,7 @@ import { SECURE_COOKIES } from "@/lib/secure-cookies";
 import { refusalFor, fieldCapFor, seatRefusalFor } from "@/lib/services/limits";
 import { wipesOnCloseFor } from "@/lib/services/close-terms";
 import { WIPE_ON_CLOSE, roundWindowRefusal, closesAtOnComplete, reopenRefusal, wipesOnClose } from "@/lib/domain/close-terms";
-import { dayAtClubForEvent, clubDayForEvent } from "@/lib/services/club-clock";
+import { dayAtClubForEvent, clubDayForEvent, todayForEvent } from "@/lib/services/club-clock";
 import { entriesChange } from "@/lib/registration";
 import { parseSetupAnswers, draftFromAnswers } from "@/lib/domain/setup-questions";
 import { createAnswersRefusal, setupAnswersFor } from "@/lib/domain/create-answers";
@@ -194,7 +194,7 @@ import {
 } from "@/lib/domain/tournament-status";
 import { endOfClubDay } from "@/lib/domain/club-clock";
 import { zoneOfEvent } from "@/lib/services/club-clock";
-import { roundCloseFactsFor, roundsWithResultIn, type LockDb } from "@/lib/services/tournament-facts";
+import { roundCloseFactsFor, roundsWithResultIn, tournamentStatusUnderLock, type LockDb } from "@/lib/services/tournament-facts";
 import { basisFor, isStablefordFormat } from "@/lib/domain/week-basis";
 import { flightDefaultFor, followFlightDefault } from "@/lib/services/flight-default";
 import { bracketDraws, tieByKey, tieReportRefusal, marginWords } from "@/lib/domain/my-tie";
@@ -6885,8 +6885,11 @@ export async function setPrizeWinner(
   /**
    * AN AWARD WAITS FOR THE RESULT (walk A, WA-1): a recorded award names a winner to every entrant, so it is made once play is
    * over (every round closed) or after completion, never while a card can still change the order. Taking an award BACK is never
-   * refused. One predicate (`prizeAwardRefusal`), asked here, the sink, and drawn by the screens from the same answer.
+   * refused. One predicate (`prizeAwardRefusal`), asked here, the sink, and drawn by the screens from the same answer. And
+   * asked AGAIN under the Event lock below (L2): a round re-opened between this look and that lock has taken every award
+   * back, and this one would land after it and stand over an open round.
    */
+  const today = await todayForEvent(eventId);
   if (id) {
     const told = await tournamentStatusNow(eventId);
     const waits = told ? prizeAwardRefusal(prizeAwardWhenOf(told)) : null;
@@ -6899,22 +6902,34 @@ export async function setPrizeWinner(
    * awards pressed at once on two phones cannot both see the player holding
    * nothing. `choose` tells the screen the remedy is another name, not a reload.
    */
-  const outcome = await prisma.$transaction(async (tx) => {
-    await lockEventForPrizes(tx, eventId);
-    const event = await tx.event.findUnique({ where: { id: eventId }, select: { onePrizePerPlayer: true } });
-    const holdings = await prizeHoldings(tx, eventId);
-    if (!holdings.some((p) => p.id === prizeId)) return { ok: false, error: "That prize isn't in this tournament." };
-    const refusal = onePrizeRefusal({
-      on: !!event?.onePrizePerPlayer,
-      prizes: holdings,
-      prizeId,
-      playerId: id,
-      playerName: awardedTo?.name ?? "",
-    });
-    if (refusal) return { ok: false, error: refusal, choose: true };
-    await tx.prize.updateMany({ where: { id: prizeId, eventId }, data: { winnerId: id || null } });
-    return { ok: true };
-  });
+  const outcome = await refusedIfBusy(
+    () =>
+      prisma.$transaction(
+        async (tx): Promise<{ ok: boolean; error?: string; choose?: boolean }> => {
+          await lockEventFirst(tx, eventId);
+          if (id) {
+            const told = await tournamentStatusUnderLock(tx, eventId, today);
+            const waits = told ? prizeAwardRefusal(prizeAwardWhenOf(told)) : null;
+            if (waits) return { ok: false, error: waits };
+          }
+          const event = await tx.event.findUnique({ where: { id: eventId }, select: { onePrizePerPlayer: true } });
+          const holdings = await prizeHoldings(tx, eventId);
+          if (!holdings.some((p) => p.id === prizeId)) return { ok: false, error: "That prize isn't in this tournament." };
+          const refusal = onePrizeRefusal({
+            on: !!event?.onePrizePerPlayer,
+            prizes: holdings,
+            prizeId,
+            playerId: id,
+            playerName: awardedTo?.name ?? "",
+          });
+          if (refusal) return { ok: false, error: refusal, choose: true };
+          await tx.prize.updateMany({ where: { id: prizeId, eventId }, data: { winnerId: id || null } });
+          return { ok: true };
+        },
+        { maxWait: 5_000, timeout: 15_000 },
+      ),
+    EVENT_BUSY_REFUSAL,
+  );
   if (!outcome.ok) return outcome;
   await logAudit(eventId, "prize.winner", awardedTo ? `Awarded to ${awardedTo.name}` : "Winner cleared");
   await refresh();
