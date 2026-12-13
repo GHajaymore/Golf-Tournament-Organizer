@@ -294,7 +294,7 @@
 {"k":"guide:day:steps:for match play, filter to awaiting approval and","t":"for match play, filter to awaiting approval and press approve n shown results.","w":13},
 {"k":"guide:day:steps:a team match round or a cup session","t":"a team match round or a cup session kept by tapping who won each hole — the singles too — lists its matches wi","w":74},
 {"k":"guide:day:h:leaderboard and the unexpected","t":"leaderboard and the unexpected","w":4},
-{"k":"guide:day:list:a pairs event over more than one round","t":"a pairs event over more than one round shows the pairs' total over n rounds above the round's own board — on t","w":227},
+{"k":"guide:day:list:a pairs event over more than one round","t":"a pairs event over more than one round shows the pairs' total over n rounds above the round's own board — on t","w":297},
 {"k":"guide:day:list:every figure explains itself. a figure with a","t":"every figure explains itself. a figure with a dotted line under it opens one sentence of working and the rule ","w":148},
 {"k":"guide:day:list:leaderboard refreshes every 30 seconds and shows live","t":"leaderboard refreshes every 30 seconds and shows live or final. for the group chat, set who can see the leader","w":73},
 {"k":"guide:day:list:commentary: under the leaderboard, write a line —","t":"commentary: under the leaderboard, write a line — a run of birdies, a delay, where the cut is falling — and pr","w":62},
@@ -1264,5 +1264,16 @@
 {"k":"guide:draw:list:if only the organizers add them, press add","t":"if only the organizers add them, press add a shared cost on the ledger. it opens your own money screen, and yo","w":44},
 {"k":"guide:money:list:a group's pot whose own players have all","t":"a group's pot whose own players have all finished is paid while others are still out, and leaves the figure a ","w":45},
 {"k":"help:board:paid your stake in? the {organizer}","t":"paid your stake in? the {organizer} pays the winners.","w":9},
-{"k":"help:board:the settle-up says when a game","t":"the settle-up says when a game is not final yet.","w":10}
+{"k":"help:board:the settle-up says when a game","t":"the settle-up says when a game is not final yet.","w":10},
+{"k":"guide:day:list:rounds scored in different ways. points and strokes","t":"rounds scored in different ways. points and strokes cannot be added, so the overall result is the total of the","w":178},
+{"k":"guide:special:steps:a medal week in a stableford season has","t":"a medal week in a stableford season has its own sheet and its own winner, headed own result. the season table ","w":32},
+{"k":"guide:special:steps:disqualified for one week only? each week of","t":"disqualified for one week only? each week of a season is its own competition, so do not press disqualify: it t","w":71},
+{"k":"help:which-rounds-count","t":"Why is a round not in my total?","w":8},
+{"k":"help:which-rounds-count:points and strokes cannot be added.","t":"points and strokes cannot be added.","w":6},
+{"k":"help:which-rounds-count:the total adds the rounds scored","t":"the total adds the rounds scored the same way.","w":9},
+{"k":"help:which-rounds-count:any other round has its own","t":"any other round has its own result and its own winner.","w":11},
+{"k":"help:which-rounds-count:the line under the board names","t":"the line under the board names the rounds that count.","w":10},
+{"k":"help:which-rounds-count:your place is your place on","t":"your place is your place on that total.","w":8},
+{"k":"help:which-rounds-count:playing in pairs? a new partner","t":"playing in pairs? a new partner makes a new pair.","w":10},
+{"k":"help:which-rounds-count:a new pair has round scores,","t":"a new pair has round scores, and no total.","w":9}
 ]

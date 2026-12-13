@@ -409,6 +409,21 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
     ],
   },
   {
+    // ROUNDS SCORED IN DIFFERENT WAYS (ruling 1 of 13 Dec 2026, hunt H5 F1): the total and a round's own result.
+    id: "which-rounds-count",
+    question: "Why is a round not in my total?",
+    href: "/me/board",
+    steps: [
+      "Points and strokes cannot be added.",
+      "The total adds the rounds scored the same way.",
+      "Any other round has its own result and its own winner.",
+      "The line under the board names the rounds that count.",
+      "Your place is your place on that total.",
+      "Playing in pairs? A new partner makes a new pair.",
+      "A new pair has round scores, and no total.",
+    ],
+  },
+  {
     id: "weeks",
     question: "How do I say which league weeks I'm playing?",
     href: "/me/calendar",
@@ -582,7 +597,7 @@ export const PLAYER_HELP_GROUPS: readonly { title: string; ids: readonly string[
     title: "On the course",
     ids: ["card", "sent", "match", "who-keeps", "end-check", "suspended", "strokes", "working", "uncarded", "knockout", "rules"],
   },
-  { title: "After the round", ids: ["sign", "wrong", "board", "money", "messages"] },
+  { title: "After the round", ids: ["sign", "wrong", "board", "which-rounds-count", "money", "messages"] },
   { title: "Your account", ids: ["email-code", "other-devices", "switch"] },
 ];
 

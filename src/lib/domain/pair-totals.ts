@@ -134,10 +134,10 @@ export const noPairHasATotal = (holes: readonly number[]): string =>
 export const newPairWords = (t: { pair: string; leaves: string; played: number; round: number; holes: readonly number[] }): string =>
   `${t.pair} played Round ${t.played} with ${t.leaves}. With a new partner it is a new pair: it will have a Round ${t.round} score and no ${t.holes.reduce((s, h) => s + h, 0)}-hole total. The other pairs keep theirs.`;
 
+const keyOf = (memberIds: readonly string[]) => [...memberIds].sort().join("|");
+
 /** The same side in another round: the same players, whatever the row is called. */
 export const samePair = (a: readonly string[], b: readonly string[]): boolean => a.length > 0 && keyOf(a) === keyOf(b);
-
-const keyOf = (memberIds: readonly string[]) => [...memberIds].sort().join("|");
 
 export function pairTotals(rounds: readonly PairRound[], basis: WeekBasis, terms: PairTotalTerms): PairTotal[] {
   if (rounds.length < 2) return [];

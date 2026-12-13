@@ -155,6 +155,8 @@ export const AREAS = {
       "e2e/organizer-rounds-screen.spec.ts",
       // B152-c: one competition or a season, asked where the rounds are made, changed on Rounds, followed by the board.
       "e2e/one-competition-or-a-season.spec.ts",
+      // H5 F1: a medal week in a Stableford season: told on Rounds, its own result on the board, the week sheet and the report.
+      "e2e/a-season-with-a-medal-week.spec.ts",
       "e2e/stages-scoring-setup.spec.ts",
       // R4: the redesigned Rounds & formats says its lock once, and draws no control a lock would refuse.
       "e2e/rounds-locked-once.spec.ts",

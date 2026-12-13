@@ -64,14 +64,14 @@ const strokeBasis = (s: OverallStage): "gross" | "net" | null => {
   return b === "gross" ? "gross" : b === "both" ? null : "net";
 };
 
+const ADDS: ReadonlySet<StandingsUnit> = new Set(["strokes", "Stableford points", "modified Stableford points"]);
+
 /** A round each player is ranked alone in, on a card the app adds up. */
 export function ranksPlayersAlone(s: OverallStage): boolean {
   if (!isPlayingRound(s.type) || isManualFormat(s.format) || !roundIsStroke(s.type, s.format)) return false;
   const kind = boardKindForRound(s.format, s.type);
   return (kind === "standard" || kind === "modified-stableford") && ADDS.has(standingsUnit(s.format, s.scoringBasis));
 }
-const ADDS: ReadonlySet<StandingsUnit> = new Set(["strokes", "Stableford points", "modified Stableford points"]);
-
 /** The kind most of `rounds` are; level counts go to the kind met first. */
 function mostOf<T, K>(rounds: readonly T[], kindOf: (r: T) => K): K | null {
   const counts = new Map<K, number>();
@@ -183,6 +183,9 @@ export function totalNote(stages: readonly OverallStage[], o: OverallRounds<Over
   return [total, ...other, ...alone].join(" ");
 }
 
+const leadBasisRound = (stages: readonly OverallStage[], o: OverallRounds<OverallStage>): string =>
+  nameOf(stages, o.counting.find((s) => strokeBasis(s) === o.basis) ?? o.lead!);
+
 /**
  * WHEN THE ROUND IS SAVED, AND ON ROUNDS WHILE IT STAYS SO: what the organizer is told about each round that is not scored
  * the way the overall is. Keyed by round, so the notice sits on the round it is about.
@@ -238,6 +241,3 @@ export function roundNotices(stages: readonly OverallStage[], o: OverallRounds<O
   }
   return out;
 }
-
-const leadBasisRound = (stages: readonly OverallStage[], o: OverallRounds<OverallStage>): string =>
-  nameOf(stages, o.counting.find((s) => strokeBasis(s) === o.basis) ?? o.lead!);

@@ -334,3 +334,17 @@ places, no final report. The Golf Product Lead's ruling, held by `settleCup` in 
 - One loader, `cupBoard`: its `tally`, `target`, `verdict` and match states are the settled ones once completed, so a
   reader never works the verdict out again. Test: `matrix-cup-cut-short.test.ts` (a second route: halve every match not
   played), `a-cup-cut-short-is-settled.audit.test.ts`.
+
+## A season whose weeks are scored in different ways (13 Dec 2026)
+
+A medal as week four of a Stableford season turned the whole table to strokes, and with no card in yet the table vanished.
+The Golf Product Lead's ruling, held by `overallRounds` in `domain/overall-rounds.ts`:
+
+- Points and strokes are never added. The total is the rounds scored the way MOST of the event's rounds are scored, set up or
+  played; level counts go to the earliest round's way. So it moves only when a round is added or edited, never when a card
+  comes in. Every other round stands alone: its own sheet, its own winner, and a line that says so.
+- Gross and net do add: the total is on the basis of most rounds, and a round's own sheet keeps its own basis.
+- Rounds played in sides stand alone beside rounds of single players. Match play rounds stay outside, as before.
+- Each week is its own competition: a disqualification for one week is that week's card cleared (`clearRoundScores` with
+  the player chosen), and the whole-event press says it takes every week.
+- A pair is its two players. A new partner is a new pair: a score in each round and no total; the others keep theirs.

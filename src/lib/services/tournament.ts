@@ -3670,6 +3670,20 @@ export async function loadEventStateUncached(
  * itself, which is the rule it was always testing.
  */
 
+const pointedAt = (round: DbStage) => ({
+  activeStage: round,
+  boardStage: round,
+  boardIsStroke: roundIsStroke(round.type, round.format),
+});
+
+/** The state read on another table. `roundThru` stays the state's: it answers for every round, counted or not. */
+const onTable = (state: EventState, table: StrokeTable, tableIs: EventState["tableIs"]): EventState => ({
+  ...state,
+  ...table,
+  roundThru: state.roundThru,
+  tableIs,
+});
+
 /**
  * Build format-aware standings rows for the leaderboard/dashboard tables.
  *
@@ -3731,20 +3745,6 @@ export function withBoardRound(state: EventState, stageId: string | undefined): 
   const table = own ? state.tableOfRound(picked.id) : state.overallTable();
   return table ? onTable(view, table, own ? "round" : "overall") : view;
 }
-
-const pointedAt = (round: DbStage) => ({
-  activeStage: round,
-  boardStage: round,
-  boardIsStroke: roundIsStroke(round.type, round.format),
-});
-
-/** The state read on another table. `roundThru` stays the state's: it answers for every round, counted or not. */
-const onTable = (state: EventState, table: StrokeTable, tableIs: EventState["tableIs"]): EventState => ({
-  ...state,
-  ...table,
-  roundThru: state.roundThru,
-  tableIs,
-});
 
 /**
  * THE OVERALL, whatever round the board is on: what the champion, the places, the season's points, the report and the
