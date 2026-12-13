@@ -67,6 +67,10 @@ export function cutIsRecorded(stages: ReadonlyArray<CutStage>, roundId: string):
   return recordedCuts(stages).some(({ round }) => round.id === roundId);
 }
 
+export type CutStage = { id: string; position: number; type: string; format: string; cutEnabled: boolean; cutMadeAt: Date | null; closedAt: Date | null };
+
+const inPlayingOrder = <S extends { position: number }>(stages: ReadonlyArray<S>): S[] => [...stages].sort((a, b) => a.position - b.position);
+
 /**
  * A CUT ON A ROUND ROBIN'S TABLE INTO A ROUND OF MATCHES, players' or sides': it is made by drawing them, and nothing else
  * records it. Who is in the round is then who is in its matches (`cutFieldOf`). Until 13 Dec 2026 nobody asked, so a sheet
@@ -78,10 +82,6 @@ export function cutIsMadeByTheDraw<R extends { id: string; position: number; typ
   const line = cutFeederOf(inPlayingOrder(stages), roundId);
   return line?.kind === "table" ? line.feeder : null;
 }
-
-export type CutStage = { id: string; position: number; type: string; format: string; cutEnabled: boolean; cutMadeAt: Date | null; closedAt: Date | null };
-
-const inPlayingOrder = <S extends { position: number }>(stages: ReadonlyArray<S>): S[] => [...stages].sort((a, b) => a.position - b.position);
 
 /**
  * EVERY CUT THAT HAS BEEN RECORDED, whatever the round before it is doing today: the part of `cutHasBeenMade` that

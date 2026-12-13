@@ -545,7 +545,8 @@ export async function strokeCutNotMade(tx: Prisma.TransactionClient, eventId: st
     }
     await tx.stage.update({ where: { id: pair.next.id }, data: { cutMadeAt: null } });
   }
-  return cutNotMadeWords(into, nothingToCutOn(nameOf(pair.all, pair.feeder)));
+  const says = cutNotMadeWords(into, nothingToCutOn(nameOf(pair.all, pair.feeder)));
+  return says;
 }
 
 /**
