@@ -12,7 +12,7 @@
  */
 import type { Match as MatchRow } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { COURSE_REF, roundCard, cardForMatch, courseForMatch } from "@/lib/services/course-resolution";
+import { COURSE_REF, cardForMatch, courseForMatch, matchPlayCard } from "@/lib/services/course-resolution";
 import { playedOnBy } from "@/lib/services/courses";
 import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, FIELD_PLAYER, TEE_CARD } from "@/lib/services/handicaps";
 import { roundHandicapRows } from "@/lib/services/round-handicap";
@@ -319,23 +319,29 @@ async function recomputeTeamMatchOnce(
    */
   const matchVenue = await prisma.match.findUnique({
     where: { id: match.id },
-    select: { teeId: true, courseId: true },
+    select: { teeId: true, courseId: true, nine: true },
   });
   /**
-   * The round's card, for the same reason the net import needs it.
+   * The card this match was played on, for the same reason the net import needs it.
    *
    * This scored a team match off `resolveCourse(event)` — the tournament's
    * venue — so a side playing a round somewhere else received its strokes on
    * the holes that are hardest at HOME. The comment above already establishes
    * the principle for the allowance and the nine ("the round's own handicap
    * settings, not just the format's defaults"); the venue belongs with them.
+   *
+   * And the MATCH's own, where it names one (13 Dec 2026): this read the fixture's tees for what each side plays off and
+   * the round's card for the holes those strokes fall on. `matchPlayCard` is the one answer, the league's and the desk's.
    */
   const roundVenue = stage?.courseId
     ? await prisma.course.findFirst({
         where: { id: stage.courseId, ...playedOnBy(eventId) },
       })
     : null;
-  const course = roundCard(stage, event, roundVenue);
+  const ownVenue = matchVenue?.courseId
+    ? await prisma.course.findFirst({ where: { id: matchVenue.courseId, ...playedOnBy(eventId) } })
+    : null;
+  const course = matchPlayCard({ match: ownVenue, round: roundVenue }, matchVenue, stage, event);
   // A net team match needs the stroke index to place a stroke; a card with pars only scores gross.
   if (isNetBasis(stage?.scoringBasis ?? "") && needsStrokeIndex(course.strokeIndex)) {
     throw new Error(NO_INDEX_NET_WORDS);

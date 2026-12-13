@@ -50,6 +50,7 @@ export function asksBeforeWriting(body: string): boolean {
 const EXEMPT: Record<string, string> = {
   // Pairings and venues: set-up of the draw, which the draw / cup / sides locks ask. They write no stroke and no result.
   "courses.ts setEventCourses": "chooses courses; writes no score",
+  "courses.ts setStageCourse": "moves a round, and the matches following it, before it has a score and before completion; asks `roundRefusal`",
   "courses.ts setMatchCourse": "names a match's venue; writes no score",
   "courses.ts nameMatchVenue": "names a match's venue; writes no score",
   "match-setup.ts createMatch": "creates a pairing; asks the draw lock",
@@ -142,6 +143,7 @@ describe("every result writer asks the one completed-tournament check", () => {
   it("the exemptions that rest on another lock really ask it", () => {
     const body = (name: string) => writers.find((w) => w.name === name)!.body;
     expect(body("clearRoundScores")).toMatch(/refuseIfLocked\(eventId, "rounds"/);
+    expect(body("setStageCourse")).toMatch(/roundRefusal\(eventId, stageId, \{ kind: "round-tees" \}\)[\s\S]*stage\.update\(/);
     expect(body("correctRoundStrokes")).toMatch(/isFinished\(event\.status\)[\s\S]*Reopen the tournament/);
     for (const entry of ["updateSignup", "approveSignup", "reinstateWithdrawn"]) expect(body(entry), entry).toMatch(/fieldRefusal\(eventId/);
   });

@@ -309,6 +309,8 @@ A round robin, a knockout, a cup and a league all go off a split or a shotgun, a
 
 **The league's own-tees date is asked of `Event.completedAt` too** (`leagueFixtureVenue(match, event)`), no longer of the match: in a season still in play every week is priced by one rule.
 
+**And on the fixture's own CARD, and level in a gross week (13 Dec 2026).** The points read a fixture's own tees and put the strokes on the week's card, so a foursomes won 1 up at another club gave the points to the side that lost. `leagueFixtureVenue` names the nine too, and the holes come from `matchPlayCard`, as the stored result's do. A gross week gives nobody a stroke (`matchSideBalls` asks the basis); a season completed before the day keeps its table (`LEAGUE_GROSS_LEVEL_FROM`), and one in play says "a gross match gives no strokes" under it.
+
 ## A phoned-in result has no holes (QS3, 8 Dec)
 
 A round-robin match entered as a Final result adds its margin to hole difference (`holesDiffOf`, via `resultOnlyLead`) and NO holes won or lost. A tie-break step that counts holes (fewest holes lost, toughest N) is skipped for a whole tied group when anyone in it has a result-only match, recorded as `stepsNotUsed` and said under the table (`matchTableNotes`); a point a hole (`holeRatioPts`) gives such a match its result points only, with a note. An all-square final result goes to no countback: `breakMatchTie(..., resultOnly=true)` returns `needsManualResult` with `RESULT_ONLY_COUNTBACK`. The interclub table reads the stored match whenever no card has been entered (`leaguePairingHoles`), and its mark with it.

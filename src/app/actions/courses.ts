@@ -4,7 +4,7 @@ import { boardChanged } from "@/lib/services/board-refresh";
 import { playedOnBy } from "@/lib/services/courses";
 import { prisma } from "@/lib/db";
 import { canKeepHistory, playedOnCourse } from "@/lib/services/course-played";
-import { lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
+import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { acrossRoundsRefusal, roundRefusal } from "@/lib/services/round-change";
 import { isDistanceUnit } from "@/lib/domain/distance-unit";
 import { getSession } from "@/lib/auth";
@@ -34,7 +34,8 @@ import {
   type CardDifference,
   type DirectoryHit,
 } from "@/lib/domain/course-directory";
-import { importedTee, matchCourse, teeAfterVenue, teeProblems } from "@/lib/domain/venue";
+import { importedTee, matchCourse, matchesFollowingTheRound, teeAfterVenue, teeProblems } from "@/lib/domain/venue";
+import { isMatch } from "@/lib/tournament-shape";
 import { libraryOrganizationFor, organizationIdsForPlayer } from "@/lib/services/organization";
 import { addCourseToLibrary } from "@/lib/services/course-library";
 import { holesPlayed } from "@/lib/domain/handicap";
@@ -747,7 +748,8 @@ export async function setStageCourse(
    * when the tournament is at the course the round was already on, and the
    * tees chosen on Score entry stay (Fable's review of #1159: 12 became 10).
    */
-  const home = (await prisma.event.findUnique({ where: { id: eventId }, select: { courseId: true } }))?.courseId ?? null;
+  const event = await prisma.event.findUnique({ where: { id: eventId }, select: { courseId: true, shape: true } });
+  const home = event?.courseId ?? null;
   const playedNow = stage.courseId ?? home;
   const playedNext = courseId ?? home;
   if (playedNext && teeId) {
@@ -773,10 +775,18 @@ export async function setStageCourse(
     });
   }
 
-  await prisma.stage.update({
-    where: { id: stageId },
-    data: { courseId, teeId: roundTee, ...(nine === undefined ? {} : { nine: cleanNine(nine) }) },
-  });
+  const nextNine = nine === undefined ? stage.nine : cleanNine(nine);
+  const busy = await refusedIfBusy(() => prisma.$transaction(async (tx) => {
+    // Event first, as every writer that goes on to lock its matches does (B140).
+    await lockEventFirst(tx, eventId);
+    await tx.stage.update({ where: { id: stageId }, data: { courseId, teeId: roundTee, nine: nextNine } });
+    // And the matches that were only following it, in the same write: never a round at one club and its match at another.
+    const matches = await tx.match.findMany({ where: { eventId, stageId }, select: { id: true, courseId: true, teeId: true, nine: true } });
+    for (const m of matchesFollowingTheRound(isMatch(event?.shape), { courseId: stage.courseId, nine: stage.nine }, { courseId, nine: nextNine }, matches)) {
+      await tx.match.update({ where: { id: m.id }, data: m.data });
+    }
+  }), EVENT_BUSY_REFUSAL);
+  if (busy) return busy;
   await refresh();
   return { ok: true };
 }

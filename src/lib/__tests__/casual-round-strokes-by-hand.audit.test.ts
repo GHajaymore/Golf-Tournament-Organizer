@@ -7,6 +7,7 @@ vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: 
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
 const { createMatch } = await import("@/app/actions/match-setup");
+const { setStageCourse } = await import("@/app/actions/courses");
 const { QUICK_ROUND_FORMATS, planMatch, matchNeedsCard } = await import("@/lib/domain/quick-match");
 const { loadEventState } = await import("@/lib/services/tournament");
 const { matchCardFor } = await import("@/lib/services/match-card");
@@ -550,6 +551,48 @@ describe("a net round with no course is told it needs one, never scored gross", 
     );
     expect(resolved.net).toBe(true);
     expect(resolved.problem).toMatch(/no stroke index/);
+  });
+});
+
+// ─── The round's course is changed after it was set up ───────────────────────
+describe("a casual round moved to another course takes its match with it (F2, 13 Dec 2026)", () => {
+  // Set up at the rated course and moved to the unrated one. From the pencil table: 9 and 15 become 8 and 12, so Birch's six
+  // strokes become four; the foursomes sides 12 and 25 become 10 and 21, so thirteen become eleven.
+  const NINE = SHAPES[1];
+  async function moved(r: Round, nine?: string): Promise<Round> {
+    session!.eventId = r.eventId;
+    expect(await setStageCourse(r.stage.id, courseIds.unrated, nine)).toEqual({ ok: true });
+    return {
+      ...r,
+      stage: await prisma.stage.findUniqueOrThrow({ where: { id: r.stage.id } }),
+      match: await prisma.match.findFirstOrThrow({ where: { eventId: r.eventId } }),
+      state: (await loadEventState(r.eventId))!,
+    };
+  }
+  it(`${MATCH_PLAY}: the strokes are the new course's, and the match names no course of its own`, async () => {
+    const r = await setUp({ format: MATCH_PLAY, who: [ALDER, BIRCH], shape: SHAPES[0], courseId: courseIds.rated, useHandicaps: true, label: "moved singles" });
+    expect((await singlesShots(r))!.get(BIRCH.name)).toEqual(dealt(6, SI));
+    const after = await moved(r);
+    expect((await singlesShots(after))!.get(BIRCH.name)).toEqual(dealt(4, SI));
+    expect(after.match!.courseId).toBeNull();
+  });
+  it("a match made before this fix, with the course copied onto it, moves as well", async () => {
+    const r = await setUp({ format: FOURSOMES, who: [ALDER, BIRCH, CEDAR, DAMSON], shape: SHAPES[0], courseId: courseIds.rated, useHandicaps: true, label: "moved foursomes" });
+    await prisma.match.update({ where: { id: r.match!.id }, data: { courseId: courseIds.rated } });
+    const after = await moved(r);
+    const { shots } = await sideCardShots(after);
+    expect(shots!.get(CEDAR.name)).toEqual(dealt(11, SI));
+    expect(shots!.get(ALDER.name)).toEqual(dealt(0, SI));
+  });
+  it("the nine goes with it, and a set of tees somebody named for the match does not", async () => {
+    const r = await setUp({ format: MATCH_PLAY, who: [ALDER, BIRCH], shape: NINE, courseId: courseIds.rated, useHandicaps: true, label: "moved nine" });
+    const after = await moved(r, "back");
+    expect([after.stage.nine, after.match!.nine, after.match!.courseId]).toEqual(["back", "back", null]);
+    const named = await setUp({ format: MATCH_PLAY, who: [ALDER, BIRCH], shape: NINE, courseId: courseIds.rated, useHandicaps: true, label: "named tees" });
+    const tee = await prisma.tee.findFirstOrThrow({ where: { courseId: courseIds.rated, gender: "any" } });
+    await prisma.match.update({ where: { id: named.match!.id }, data: { courseId: courseIds.rated, teeId: tee.id } });
+    const kept = await moved(named, "back");
+    expect([kept.match!.courseId, kept.match!.teeId, kept.match!.nine]).toEqual([courseIds.rated, tee.id, "front"]);
   });
 });
 

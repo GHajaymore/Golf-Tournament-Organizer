@@ -377,6 +377,43 @@ export function teeAfterVenue(
   return sameCourse && next.courseId ? now.teeId ?? null : null;
 }
 
+/**
+ * THE MATCHES THAT MOVE WITH THEIR ROUND, when the round is put on another course or another nine (13 Dec 2026).
+ *
+ * A match with no course of its own follows its round and needs nothing written. "Play a match" used to write the round's
+ * course on the match as well, so a round moved afterwards left its match at the old club: priced off the old tees, and
+ * its strokes on the old card's holes, with no screen to put it right.
+ *
+ * HOW A FOLLOWER IS TOLD FROM A CHOICE, off the rows. In a casual round no screen asks where the match was played, so a
+ * course on its match was copied there and follows; a set of tees is only ever named by a person (`nameMatchVenue`), so a
+ * match with one keeps its venue. In every other tournament the only writers of a match's course are the presses that
+ * name it, so it is always kept, the round's own course included.
+ *
+ * The nine is the same question: a casual match still on the nine the round was on goes to the round's new one, and a
+ * match somebody put on the other nine stays there. Written out rather than left to inherit, because Score entry asks
+ * which nine of a match that names none.
+ *
+ * Returns what to write, for the matches that move and no others.
+ */
+export function matchesFollowingTheRound(
+  casual: boolean,
+  round: { courseId: string | null; nine: string },
+  next: { courseId: string | null; nine: string },
+  matches: ReadonlyArray<{ id: string; courseId: string | null; teeId: string | null; nine: string }>,
+): Array<{ id: string; data: { courseId?: null; nine?: string } }> {
+  if (!casual) return [];
+  const courseMoves = (round.courseId ?? null) !== (next.courseId ?? null);
+  const nineMoves = round.nine !== next.nine;
+  return matches.flatMap((m) => {
+    if (m.teeId) return [];
+    const data = {
+      ...(courseMoves && m.courseId ? { courseId: null } : {}),
+      ...(nineMoves && m.nine === round.nine ? { nine: next.nine } : {}),
+    };
+    return Object.keys(data).length > 0 ? [{ id: m.id, data }] : [];
+  });
+}
+
 /** The figures of a set of tees, as somebody typed them or a directory sent them. */
 export interface TeeFigures {
   name: string;

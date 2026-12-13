@@ -231,6 +231,13 @@ handicap readers became one (counted off the diff, not the inventory). The four
   and asks `leagueFixtureVenue` (`services/league.ts`, 12 Dec 2026): the fixture's
   own tees, or the week's for a season completed before that day, whose table stands
   (`a-league-fixture-on-its-own-tees.audit.test.ts`).
+- **The card a match is on, and whether it gives strokes at all** (13 Dec 2026): `matchPlayCard` in
+  `services/course-resolution.ts` (the match's course, the round's, the tournament's, then the match's nine) and
+  `playsOffInMatch` in `domain/match-entry.ts` (nought in a gross round). Singles asked both and sides neither: a gross
+  foursomes of two level cards was stored as lost by 14 holes, and one at its own course had that course's handicaps on
+  the round's holes. The stored result, the league, Score entry and the cup's card lines ask `matchPlayCard`; the
+  stored result, the league, Score entry and the printed card ask the basis. Printed cards are still the round's card.
+- **Which matches move with their round** (13 Dec 2026): `matchesFollowingTheRound` in `domain/venue.ts`.
 - **A side's name** (2026-11-06): `sideNamesOf(eventId, teamIds)` in
   `services/side-names.ts` — a team match (four-ball, foursomes, a cup's) leaves
   `playerAId`/`playerBId` empty, and its sides are named by the team's own name

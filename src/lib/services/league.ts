@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "../db";
-import { COURSE_REF, roundCard } from "./course-resolution";
+import { COURSE_REF, cleanNine, matchPlayCard, roundCard } from "./course-resolution";
 import { playedOnBy } from "./courses";
 import { matchHolesOffTheLow, type MatchBall } from "../domain/team";
 import { NO_PAR_STROKES, type CourseHandicaps } from "../domain/handicap";
@@ -174,15 +174,16 @@ export interface LeagueMeeting {
  */
 
 /**
- * The venue ONE league fixture is priced at: its own tees and course where it names either, else null, the week's.
+ * The venue ONE league fixture is played at: its own tees, course and nine where it names any of them, else null, the week's.
  * Also null throughout a season COMPLETED before `LEAGUE_OWN_TEES_FROM` (rule-dates.ts): its table was published on the
  * week's strokes, is never stored, and a finished season does not change because the app did. One still in play, or
  * reopened, is priced right for every week of it, and its table says its points were corrected. `event` is REQUIRED.
  */
-export function leagueFixtureVenue(match: MatchVenue, event: CompletedOn): MatchVenue | null {
-  if (!match.teeId && !match.courseId) return null;
+export function leagueFixtureVenue(match: MatchVenue & { nine: string }, event: CompletedOn): (MatchVenue & { nine: string }) | null {
+  // "full" is the absence of a nine, not a choice of one (`nineForMatch`).
+  if (!match.teeId && !match.courseId && cleanNine(match.nine) === "full") return null;
   if (completedBefore(event, LEAGUE_OWN_TEES_FROM)) return null;
-  return { teeId: match.teeId, courseId: match.courseId };
+  return { teeId: match.teeId, courseId: match.courseId, nine: match.nine };
 }
 
 export async function leagueMeetings(
@@ -235,6 +236,16 @@ export async function leagueMeetings(
     ? await prisma.course.findFirst({ where: { id: stage.courseId, ...playedOnBy(eventId) } })
     : null;
   const card = roundCard(stage, event, weekVenue);
+  /**
+   * AND THE CARD ONE FIXTURE IS PLAYED ON, where it names its own course or nine (13 Dec 2026): its strokes fall on that
+   * card's holes, as the stored result places them. The points read the fixture's tees and the week's card until then.
+   */
+  const ownVenueIds = [...new Set(matches.flatMap((m) => (m.courseId ? [m.courseId] : [])))];
+  const ownVenues = new Map(
+    (ownVenueIds.length ? await prisma.course.findMany({ where: { id: { in: ownVenueIds }, ...playedOnBy(eventId) } }) : []).map((c) => [c.id, c]),
+  );
+  const cardAt = (venue: ReturnType<typeof leagueFixtureVenue>) =>
+    venue ? matchPlayCard({ match: ownVenues.get(venue.courseId ?? "") ?? null, round: weekVenue }, venue, stage, event) : card;
   const countBest = effectiveCountBest(stage.format, stage.countBest);
 
   const cards = await prisma.teamScorecard.findMany({ where: { eventId, stageId } });
@@ -356,19 +367,20 @@ export async function leagueMeetings(
     //
     // A result in dispute is held: no holes, so no league points, until the
     // committee settles it (`heldFromBoard`, domain/board-hold.ts).
-    const holesOff = (courseHcp: CourseHandicaps, given = strokesGiven) => {
+    const holesOff = (courseHcp: CourseHandicaps, on: typeof card, given = strokesGiven) => {
       if (heldFromBoard(m.scoreStatus)) return [];
       const [ballsA, ballsB] = [ballsFor(a.id, courseHcp, given), ballsFor(b.id, courseHcp, given)];
       return leaguePairingHoles({
         keptBy,
         stored: m.holes,
-        holeCount: card.pars.length,
+        holeCount: on.pars.length,
         anyCardEntered: anyCardEntered(ballsA) || anyCardEntered(ballsB),
-        fromCards: () => matchHolesOffTheLow(ballsA, ballsB, card.strokeIndex, card.pars.length, countBest),
+        fromCards: () => matchHolesOffTheLow(ballsA, ballsB, on.strokeIndex, on.pars.length, countBest),
       });
     };
     const ownHcp = venue ? courseHcpAt(venue) : weekHcp;
-    const holes = holesOff(ownHcp);
+    const ownCard = cardAt(venue);
+    const holes = holesOff(ownHcp, ownCard);
     const [clubA, clubB] = [a.club.id, b.club.id];
     const cardOf = (holes: PairingResult["holes"], startHole: number): PairingResult => ({
       parentA: clubA,
@@ -389,11 +401,11 @@ export async function leagueMeetings(
     const corrected: PointsCorrection[] = [];
     if (played.startHole !== 1 && differs(cardOf(holes, 1))) corrected.push("play-order");
     if (!isNetBasis(stage.scoringBasis) && strokesGiven === undefined) {
-      const withStrokes = holesOff(ownHcp, STROKES_AS_PUBLISHED);
+      const withStrokes = holesOff(ownHcp, ownCard, STROKES_AS_PUBLISHED);
       if (differs(cardOf(withStrokes, startOf(m, withStrokes).startHole))) corrected.push("gross");
     }
     if (venue) {
-      const onTheWeeks = holesOff(weekHcp);
+      const onTheWeeks = holesOff(weekHcp, card);
       if (differs(cardOf(onTheWeeks, startOf(m, onTheWeeks).startHole))) corrected.push("own-tees");
     }
     pairings.push({

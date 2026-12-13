@@ -36,6 +36,7 @@ const { recomputeTeamMatch, deriveMatchFromItsCards } = await import("@/lib/serv
 const { leagueMeetings } = await import("@/lib/services/league");
 const { matchCardFor } = await import("@/lib/services/match-card");
 const { resolveMatch } = await import("@/lib/domain");
+const { matchesFollowingTheRound } = await import("@/lib/domain/venue");
 
 // Home 71/124/70.3, away 72/138/73.6, forward 73/118/71.6.
 const HP = [4, 4, 4, 3, 5, 3, 4, 4, 4, 4, 4, 5, 3, 4, 4, 4, 4, 4];
@@ -93,7 +94,7 @@ describe("a tie of sides at its own course", () => {
     expect(holesWon(h)).toEqual({ A: [7, 8, 12, 14], B: [1, 3, 5] });
     expect(resolveMatch(h)).toMatchObject({ winner: "A", resultText: "1 UP" });
   });
-  it.skip("the fixture names the away course: A 1 up, holes as the away card", async () => {
+  it("the fixture names the away course: A 1 up, holes as the away card", async () => {
     returnCard("TA", CARD_A); returnCard("TB", fives({}));
     const h = await storedHoles();
     expect({ ...holesWon(h), r: resolveMatch(h).winner + resolveMatch(h).resultText }).toEqual({ A: [7, 8, 12, 14], B: [1, 3, 5], r: "A1 UP" });
@@ -189,7 +190,7 @@ describe("sides, by hand", () => {
     // 60% of 3.36 + 40% of 26.51 = 12.62 = 13; 60% of 9.83 + 40% of 15.98 = 12.29 = 12
     expect(holesWon(await storedHoles())).toEqual({ A: holesUpToIndex(HSI, 1), B: [] });
   });
-  it.skip("nine holes, the fixture on the back nine and the round on the front", async () => {
+  it("nine holes, the fixture on the back nine and the round on the front", async () => {
     rowsFor({ format: "Foursomes", holes: 9, nine: "front" }, { nine: "back" }, { a1: 3.7, a2: 24.8, b1: 15.2, b2: 24.8 });
     db.t.course[0].strokeIndex = J([7, 11, 3, 15, 1, 17, 9, 5, 13, 18, 16, 14, 12, 10, 8, 6, 4, 2]);
     returnCard("TA", fives({}).slice(0, 9)); returnCard("TB", fives({}).slice(0, 9));
@@ -197,6 +198,8 @@ describe("sides, by hand", () => {
     const b = holesWon(JSON.parse(db.t.match[0].holes)).B;
     const d = await matchCardFor({ match: db.t.match[0] as any });
     expect(b).toEqual(d.match.sideShots!.find((s) => s.playerId === "b1")!.perHole.flatMap((n, i) => (n > 0 ? [i + 1] : [])));
+    // By hand: B receives 4, and that card's hardest four of the back nine are the 15th to the 18th.
+    expect(b).toEqual([6, 7, 8, 9]);
   });
   for (const [start, blanks, last] of [[10, [8, 9], 7], [14, [12, 13], 11]] as const) {
     it(`off the ${start}: 3 up with two to play is over on the ${last}th`, async () => {
@@ -221,7 +224,7 @@ describe("the league table", () => {
     const r = await leagueMeetings("e", "s", "match" as any, 0);
     return r[0] as any;
   };
-  it.skip("fixture at the away course: club A won its match", async () => {
+  it("fixture at the away course: club A won its match", async () => {
     const c = await meeting({ courseId: "away", teeId: "aw" }, {}, IDX, CARD_A, fives({}));
     const r = await meeting({}, AWAY, IDX, CARD_A, fives({}));
     expect([r.pointsA, r.pointsB]).toEqual([c.pointsA, c.pointsB]);
@@ -239,13 +242,21 @@ describe("the league table", () => {
   });
 });
 describe("a match made by Play a match at the away course, then the round moved home", () => {
-  // createMatch writes the course on BOTH rows; setStageCourse moves the round's alone.
-  it.skip("singles: 15.2 gets 6 on the HOME card", async () => {
-    const r = await singlesHoles("Match Play", "Round Robin", { x: 15.2, y: 9.6 }, fives({}), fives({}), { stage: { courseId: "home" }, match: { courseId: "away" } });
+  // The rows as createMatch used to write them: the course on BOTH. The round's press then moves the match with it.
+  const moveHome = () => {
+    const [stage, match] = [db.t.stage[0], db.t.match[0]];
+    const next = { courseId: "home", nine: "full" };
+    for (const m of matchesFollowingTheRound(true, stage as any, next, [match as any])) Object.assign(match, m.data);
+    Object.assign(stage, next);
+  };
+  const MADE_AWAY = { stage: { courseId: "away" }, match: { courseId: "away" } };
+  it("singles: 15.2 gets 6 on the HOME card", async () => {
+    const r = await singlesHoles("Match Play", "Round Robin", { x: 15.2, y: 9.6 }, fives({}), fives({}), { ...MADE_AWAY, tune: moveHome });
     expect(r).toEqual({ A: holesUpToIndex(HSI, 6), B: [] });
   });
-  it.skip("foursomes: A 13, B 12 on the home card, one stroke on the 5th", async () => {
-    rowsFor({ format: "Greensomes", courseId: "home" }, { courseId: "away" }, { a1: 3.7, a2: 24.8, b1: 9.6, b2: 15.2 });
+  it("greensomes: A 13, B 12 on the home card, one stroke on the 5th", async () => {
+    rowsFor({ format: "Greensomes", ...MADE_AWAY.stage }, MADE_AWAY.match, { a1: 3.7, a2: 24.8, b1: 9.6, b2: 15.2 });
+    moveHome();
     returnCard("TA", fives({})); returnCard("TB", fives({}));
     const s = holesWon(await storedHoles());
     const d = await matchCardFor({ match: db.t.match[0] as any });

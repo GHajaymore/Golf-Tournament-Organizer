@@ -248,11 +248,12 @@ describe("a league fixture played from its own tees", () => {
 });
 
 describe("leagueFixtureVenue", () => {
-  it("is the fixture's own tees or course, and the week's (null) when it names neither or the season was completed before", () => {
+  it("is the fixture's own tees, course or nine, and the week's (null) when it names neither or the season was completed before", () => {
     const inPlay = { status: "live", completedAt: null };
-    expect(leagueFixtureVenue({ teeId: "t", courseId: null }, inPlay)).toEqual({ teeId: "t", courseId: null });
-    expect(leagueFixtureVenue({ teeId: null, courseId: "c" }, { status: "completed", completedAt: AFTER })).toEqual({ teeId: null, courseId: "c" });
-    expect(leagueFixtureVenue({ teeId: null, courseId: null }, inPlay)).toBeNull();
-    expect(leagueFixtureVenue({ teeId: "t", courseId: "c" }, { status: "completed", completedAt: BEFORE })).toBeNull();
+    expect(leagueFixtureVenue({ teeId: "t", courseId: null, nine: "full" }, inPlay)).toEqual({ teeId: "t", courseId: null, nine: "full" });
+    expect(leagueFixtureVenue({ teeId: null, courseId: null, nine: "back" }, inPlay)).toEqual({ teeId: null, courseId: null, nine: "back" });
+    expect(leagueFixtureVenue({ teeId: null, courseId: "c", nine: "" }, { status: "completed", completedAt: AFTER })).toEqual({ teeId: null, courseId: "c", nine: "" });
+    expect(leagueFixtureVenue({ teeId: null, courseId: null, nine: "full" }, inPlay)).toBeNull();
+    expect(leagueFixtureVenue({ teeId: "t", courseId: "c", nine: "back" }, { status: "completed", completedAt: BEFORE })).toBeNull();
   });
 });

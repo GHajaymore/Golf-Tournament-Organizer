@@ -22,6 +22,7 @@ import {
 } from "@/lib/formats";
 import { sideHandicap, aggregateTeamCard, singleBallTeamCard, matchHolesOffTheLow } from "@/lib/domain/team";
 import { matchSideBalls } from "@/lib/services/match-side-balls";
+import { matchPlayCard } from "@/lib/services/course-resolution";
 import { STAGE_TYPES, generatesPairings, isPlayingRound, stageTypeInfo, roundIsStroke, isHeadToHead, boardKindForRound } from "@/lib/stage-types";
 import {
   LEADERBOARD_VISIBILITY,
@@ -3416,6 +3417,53 @@ describe("a league week on a shared ball, on every one-ball format and side size
     // "both" and "stableford" are net rounds: only Gross is level.
     for (const basis of ["both", "stableford"]) expect(match(basis)).toBe(match("net"));
   });
+});
+
+/**
+ * THE CARD A MATCH IS PLAYED ON, over who named the course, how many holes and which nine (F3, 13 Dec 2026).
+ *
+ * Worked by naming the holes, not by narrowing a card: three courses whose index tells them apart (the home card counts
+ * 1 to 18 up, the round's down, the match's in odds then evens), and a foursomes side owed three strokes must get them on
+ * the three holes written here for each cell.
+ */
+describe("a match's strokes fall on its own card", () => {
+  const UP = Array.from({ length: 18 }, (_, i) => i + 1);
+  const DOWN = [...UP].reverse();
+  const ODDS = [1, 3, 5, 7, 9, 11, 13, 15, 17, 2, 4, 6, 8, 10, 12, 14, 16, 18];
+  const club = (name: string, si: number[]) => ({ id: name, name, city: "", pars: JSON.stringify(new Array(18).fill(4)), yards: "[]", strokeIndex: JSON.stringify(si) });
+  const [home, round, own] = [club("home", UP), club("round", DOWN), club("own", ODDS)];
+  const event = { course: "home", city: "", customPars: "", customYards: "", customStrokeIndex: "", courseRef: home, courses: [] };
+  // [who names a course, holes, the round's nine, the match's nine, the three holes by their number on the course]
+  const CELLS: Array<["nobody" | "round" | "match" | "both", 18 | 9, string, string, number[]]> = [
+    ["nobody", 18, "full", "full", [1, 2, 3]],
+    ["round", 18, "full", "full", [16, 17, 18]],
+    ["match", 18, "full", "full", [1, 2, 10]],
+    ["both", 18, "full", "full", [1, 2, 10]],
+    ["nobody", 9, "front", "back", [10, 11, 12]],
+    ["round", 9, "front", "full", [7, 8, 9]],
+    ["round", 9, "front", "back", [16, 17, 18]],
+    ["round", 9, "back", "front", [7, 8, 9]],
+    ["match", 9, "back", "full", [10, 11, 12]],
+    ["both", 9, "back", "front", [1, 2, 3]],
+  ];
+  for (const [named, holes, roundNine, matchNine, want] of CELLS) {
+    it(`course named by ${named}, ${holes} holes, round ${roundNine}, match ${matchNine}`, () => {
+      const venue = { match: named === "match" || named === "both" ? own : null, round: named === "round" || named === "both" ? round : null };
+      const card = matchPlayCard(venue, { nine: matchNine }, { holes, nine: roundNine }, event);
+      const level = JSON.stringify(new Array(holes).fill(5));
+      const side = (exact: number) =>
+        matchSideBalls(
+          { format: "Foursomes", handicapAllowance: 0, allowanceWeights: [], scoreInput: "", scoringBasis: "net" },
+          [{ playerId: "", strokes: level, pickedUp: "[]" }],
+          ["p", "q"].map((playerId) => ({ playerId, exact, withdrawn: false })),
+          () => 0,
+        );
+      const won = matchHolesOffTheLow(side(0), side(3), card.strokeIndex, card.pars.length);
+      const first = (matchNine === "full" ? roundNine : matchNine) === "back" ? 10 : 1;
+      expect(won.flatMap((h, i) => (h === "B" ? [i + first] : []))).toEqual(want);
+      expect(won.filter((h) => h === "H")).toHaveLength(holes - 3);
+    });
+  }
 });
 
 /**
