@@ -118,17 +118,9 @@ async function deriveMatchOnce(eventId: string, match: MatchRow, enteredBy: { na
     match.courseId ? prisma.course.findUnique({ where: { id: match.courseId } }) : null,
     stage?.courseId ? prisma.course.findUnique({ where: { id: stage.courseId } }) : null,
   ]);
-  const resolved = courseForMatch(matchVenue, stageVenue, {
-    course: event?.course ?? "",
-    city: event?.city ?? "",
-    customPars: event?.customPars ?? "",
-    customYards: event?.customYards ?? "",
-    customStrokeIndex: event?.customStrokeIndex ?? "",
-    // Passed explicitly: this site builds the fields by hand rather than
-    // handing the row over, so without this line it would go on resolving by
-    // name however the query above changed.
-    courseRef: event?.courseRef ?? null,
-  });
+  // The event ROW, never its fields copied out: the copy left `courses` behind, so a tournament whose one course is in its
+  // list and not chosen on it was refused here ("there is no course card") while every other reader played it there.
+  const resolved = event ? courseForMatch(matchVenue, stageVenue, event) : null;
   // Handicap strokes only apply when the round is scored Net — a Gross round
   // uses the same card, decided scratch (lower strokes wins the hole).
   //

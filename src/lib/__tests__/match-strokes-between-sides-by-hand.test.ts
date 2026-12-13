@@ -159,7 +159,7 @@ describe("singles, by hand", () => {
     const r = await singlesHoles("Match Play", "Round Robin", { x: 15.2, y: 9.6 }, fives({}).slice(0, 9), fives({}).slice(0, 9), { stage: { holes: 9, nine: "back" } });
     expect(r).toEqual({ A: [3, 5, 8], B: [] });
   });
-  it.skip("a net tournament whose only venue is in its course list, with no course chosen on it", async () => {
+  it("a net tournament whose only venue is in its course list, with no course chosen on it", async () => {
     const r = await singlesHoles("Match Play", "Round Robin", { x: 15.2, y: 9.6 }, fives({}), fives({}), {
       tune: () => Object.assign(db.t.event[0], { courseId: null, courseRef: null, course: "", courses: [{ course: db.t.course[0] }] }),
     });

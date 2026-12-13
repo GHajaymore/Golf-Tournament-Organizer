@@ -237,6 +237,8 @@ handicap readers became one (counted off the diff, not the inventory). The four
   foursomes of two level cards was stored as lost by 14 holes, and one at its own course had that course's handicaps on
   the round's holes. The stored result, the league, Score entry and the cup's card lines ask `matchPlayCard`; the
   stored result, the league, Score entry and the printed card ask the basis. Printed cards are still the round's card.
+  Every reader hands the resolver the event ROW with `COURSE_REF`: net singles copied its fields out, lost the list of
+  venues, and refused a card at a tournament played on its one venue (`a-rounds-card-is-built-one-way.test.ts`).
 - **Which matches move with their round** (13 Dec 2026): `matchesFollowingTheRound` in `domain/venue.ts`.
 - **A side's name** (2026-11-06): `sideNamesOf(eventId, teamIds)` in
   `services/side-names.ts` — a team match (four-ball, foursomes, a cup's) leaves
