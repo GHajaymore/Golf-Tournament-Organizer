@@ -1,4 +1,5 @@
 import { cutAfterRound } from "@/lib/domain/cut-ready";
+import { carryAfterRound } from "@/lib/format-chain";
 import { playedOnBy } from "@/lib/services/courses";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { redirect } from "next/navigation";
@@ -108,8 +109,7 @@ export default async function PlayRulesPage() {
         bestBall,
         tiebreakers,
         cutAfter: cutAfterRound(state.playRounds, stage.id),
-        carryForwardEnabled: stage.carryForwardEnabled,
-        carryForwardPct: stage.carryForwardPct,
+        carryAfter: carryAfterRound(state.playRounds, stage.id),
         netCountback: netCountbackMethodOn(state.event, stage.format),
         countbackRounds: state.countbackRounds,
       })

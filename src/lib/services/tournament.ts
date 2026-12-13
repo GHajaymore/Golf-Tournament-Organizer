@@ -938,6 +938,8 @@ export interface EventState {
   overallCutoff: number | null;
   /** Whether the knockout's field comes from a round's CARDS (a medal or a Stableford) rather than match points. */
   qualifiesOnCards: boolean;
+  /** The order the qualifiers were taken in, on the qualifying round's own scoring: `strokeStandings` unless the rounds differ. */
+  qualifyingStandings: StrokeStanding[];
   /** The qualifying line in the qualifier's own unit — see where it is computed. Null before anybody qualifies. */
   qualifyingCutoff: { kind: "pts" | "stableford" | "toPar"; value: number } | null;
   /**
@@ -3629,6 +3631,7 @@ export async function loadEventStateUncached(
     overallCutoff,
     qualifiesOnCards,
     qualifyingCutoff,
+    qualifyingStandings: qualifyingOrder,
     brackets,
     flights,
     // One bracket is frozen when its draw is written down: published, or its first result. A division into

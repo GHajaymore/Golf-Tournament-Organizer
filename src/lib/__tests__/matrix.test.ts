@@ -4101,7 +4101,7 @@ describe("what a team board and the rules sheet say about handicap, on every tea
   const stated = (format: string, type: string) =>
     tournamentTerms({
       format, type, holes: 18, scoringBasis: "net", handicapAllowance: 0, countBest: 0,
-      tiebreakers: [], cutAfter: null, carryForwardEnabled: false, carryForwardPct: 0, netCountback: "fractions", countbackRounds: "one round",
+      tiebreakers: [], cutAfter: null, carryAfter: null, netCountback: "fractions", countbackRounds: "one round",
     }).find((t) => t.label === "Handicap allowance")?.value;
   it("Appendix C: a four-ball stroke round states 85%", () => {
     expect(stated("Four-Ball", "Stroke Play Round")).toContain("85%");
@@ -4158,8 +4158,7 @@ describe("what a team board and the rules sheet say about handicap, on every tea
             countBest: 0,
             tiebreakers: [],
             cutAfter: null,
-            carryForwardEnabled: false,
-            carryForwardPct: 0, netCountback: "fractions", countbackRounds: "one round",
+            carryAfter: null, netCountback: "fractions", countbackRounds: "one round",
           }).find((t) => t.label === "Handicap allowance")?.value;
           expect(words, "the rules sheet states no allowance").toBeTruthy();
           if (!format.weightsBySideSize) expect(words).toContain(`${recommendedAllowance(format.name, type)}%`);

@@ -4,7 +4,7 @@ import { playingStages } from "./tournament";
 import { teamStandingsWithCards } from "./teams";
 import { boardKindForRound } from "../stage-types";
 import { weekBasis, type WeekBasis } from "../domain/week-basis";
-import { pairTotals, type PairTotal } from "../domain/pair-totals";
+import { noPairHasATotal, pairTotals, type PairTotal } from "../domain/pair-totals";
 import { roundNumber } from "../domain/round-label";
 import { standingsUnit } from "../format-chain";
 import { holesPlayed } from "../domain/handicap";
@@ -16,6 +16,8 @@ export interface EventPairTotals {
   /** "R1", "R2" … one per team round, numbered as the tournament numbers it (`roundNumber`). */
   labels: string[];
   rows: PairTotal[];
+  /** The sentence shown in place of a total, where no pair has one: nobody is then named champion (ruling 4). Null otherwise. */
+  none: string | null;
 }
 
 /**
@@ -24,8 +26,9 @@ export interface EventPairTotals {
  * Each round is read by `teamStandingsWithCards` on `strokeCourseFor`, the same reader
  * and the same card the round's own board uses, so a round's figure in the
  * total is the figure on that round's board. Null when there is no total to
- * show: fewer than two team rounds, rounds on different bases, partners
- * changed between rounds, or no card returned anywhere.
+ * show: fewer than two team rounds drawn, rounds on different bases, or no card
+ * returned anywhere. Where every pair changed a partner there is a total to ask
+ * after and nobody who has one: `none` says so.
  */
 export async function eventPairTotals(state: EventState): Promise<EventPairTotals | null> {
   const rounds = playingStages(state.stages).filter((s) => boardKindForRound(s.format, s.type) === "team");
@@ -47,7 +50,7 @@ export async function eventPairTotals(state: EventState): Promise<EventPairTotal
         r.allowanceWeights,
         r.countBest,
       );
-      return { rows: sides, holes: holesPlayed(card.pars.length), returned: r.closedAt != null || state.event.status === "completed" };
+      return { rows: sides, holes: holesPlayed(card.pars.length), number: roundNumber(state.stages, r.id), returned: r.closedAt != null || state.event.status === "completed" };
     }),
   );
   const rows = pairTotals(perRound, basis, {
@@ -56,5 +59,8 @@ export async function eventPairTotals(state: EventState): Promise<EventPairTotal
     rules: boardRulesFor(state.event),
   });
   if (!rows.some((r) => r.played > 0)) return null;
-  return { basis, labels: rounds.map((r) => `R${roundNumber(state.stages, r.id)}`), rows };
+  const none = rows.every((r) => r.noTotal !== null)
+    ? noPairHasATotal(perRound.filter((r) => r.rows.some((row) => row.memberIds.length > 0)).map((r) => r.holes))
+    : null;
+  return { basis, none, labels: rounds.map((r) => `R${roundNumber(state.stages, r.id)}`), rows };
 }

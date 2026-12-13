@@ -10297,17 +10297,19 @@ describe("the Disqualification panel in a league (2026-10-08)", () => {
    * panel takes a player out of the WHOLE season. It says so before anybody
    * presses it, with the per-week remedy. A one-off tournament does not.
    */
-  const panel = async (league: boolean) => {
+  const panel = async (season: string | null) => {
     const { DisqualifyPanel } = await import("@/components/DisqualifyPanel");
-    return render(<DisqualifyPanel field={[{ id: "p1", name: "zz-Ann" }]} disqualified={[]} league={league} />);
+    return render(<DisqualifyPanel field={[{ id: "p1", name: "zz-Ann" }]} disqualified={[]} season={season} />);
   };
 
   it("warns that it removes them from the whole season", async () => {
-    expect(await panel(true)).toMatch(/takes them out of the whole season/);
+    const out = await panel("zz-Tuesday league");
+    expect(out).toContain("This takes a player out of every week of zz-Tuesday league. They will hold no place in the table.");
+    expect(out).toContain("For one week only, do not disqualify: clear their card for that week");
   });
 
   it("and says nothing of seasons on an ordinary tournament — the control", async () => {
-    expect(await panel(false)).not.toMatch(/season/);
+    expect(await panel(null)).not.toMatch(/season|every week/);
   });
 });
 

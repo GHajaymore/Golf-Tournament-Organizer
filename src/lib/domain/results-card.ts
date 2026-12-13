@@ -236,6 +236,8 @@ export interface BoardKindView {
   pairTotals: {
     basis: WeekBasis;
     labels: readonly string[];
+    /** The sentence in place of a total, where no pair has one. */
+    none: string | null;
     rows: readonly (Parameters<typeof sideRowsForCard>[0][number] & { memberIds: readonly string[] })[];
   } | null;
   holeCount: number;
@@ -256,6 +258,7 @@ export function rowsForBoardKind(
   if (view.kind === "team-match") return { rows: [], note: "Open the board for the matches." };
   if (view.teamRound) {
     const totals = view.pairTotals;
+    if (totals?.none) return { rows: [], note: totals.none };
     const basis = totals?.basis ?? view.teamBasis;
     const pair = (ids: readonly string[]) => [...ids].sort().join("|");
     // "Thru" is today's round, as on every board: each pair's holes in the round being played.

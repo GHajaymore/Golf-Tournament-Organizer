@@ -295,7 +295,7 @@ export default async function RegistrationPage() {
           // A league is a field that changes week to week — attendance tracked
           // per round. Not "more than one stroke round": a 36-hole
           // championship is that too, and there a DQ IS for every round.
-          league={tracksPerRound(settingsOf(state.event).attendanceMode as AttendanceMode)}
+          season={tracksPerRound(settingsOf(state.event).attendanceMode as AttendanceMode) ? state.event.name : null}
         />
       )}
       {/* WHO WITHDREW (2026-10-09, grid cell T45). Removing a player who has

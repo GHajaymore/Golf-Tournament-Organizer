@@ -96,7 +96,7 @@ describe("each rule, completed the moment before the line and the moment after",
     const rounds = [
       [row("Ants", 73, 18), row("Bees", 74, 18), row("Cubs", 69, 18)],
       [row("Ants", 73, 18), row("Bees", 72, 18), row("Cubs", 0, 0)],
-    ].map((rows) => ({ rows, holes: 18, returned: true }));
+    ].map((rows, i) => ({ rows, holes: 18, number: i + 1, returned: true }));
     const places = onBoth((rules) =>
       pairTotals(rounds, "gross", { modified: false, everyRoundCounts: true, rules }).map((r) => `${r.name} ${r.place ?? "none"}`),
     );

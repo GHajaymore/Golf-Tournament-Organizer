@@ -275,6 +275,8 @@ export interface ReportStandingSide {
   pointsKnown?: boolean;
   /** The side has no score for the round (`sideHasNoScore`). */
   noScore?: boolean;
+  /** Why a pair has no total over the rounds (`PairTotal.noTotal`). */
+  noTotal?: string | null;
 }
 
 /**
@@ -457,7 +459,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
     place: sidePlaces[i] ?? "",
     name: namedAfterPlayers(s.name, s.members) || s.members.length === 0 ? s.name : `${s.name} (${s.members.join(", ")})`,
     cells: s.played === 0 ? columns.map(() => "") : sideCells(s),
-    note: s.place === null ? (s.played === 0 ? "No return" : "Not placed") : "",
+    note: s.place !== null ? "" : s.noTotal ? s.noTotal.replace(/\.$/, "") : s.played === 0 ? "No return" : "Not placed",
     first: !!first && s.place !== null && s.place === ranks[0],
   }));
   // The position and the to-par through the board's own readers: "T2" is
@@ -835,7 +837,9 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
     story,
     storyByOrganizer: recap.length > 0,
     facts,
-    rankedBy: team
+    rankedBy: totals?.none
+      ? ""
+      : team
       ? `Ranked by ${teamBasis === "stableford" ? "Stableford points" : `${teamBasis} strokes`}${totals ? ", every round added together" : ""}`
       : anyResult
         ? `Ranked by ${board.unit}`
@@ -844,7 +848,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
     // STRAIGHT knockout has no such round (2026-10-23: a draw of 129 printed
     // "The qualifying round" over 129 rows of dashes): its draw is the result.
     boardTitle: knockout ? "The qualifying round" : team ? "The sides" : "The leaderboard",
-    totalNote: casual ? "" : board.totalNote,
+    totalNote: casual ? "" : (totals?.none ?? board.totalNote),
     columns,
     // No empty tables (the report while it is played): sides only once one has
     // played, players only once there is a result — and never for a straight

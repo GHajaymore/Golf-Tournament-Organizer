@@ -28,7 +28,7 @@ const row = (over: Partial<PairRoundRow> & { memberIds: string[]; name: string }
 const TERMS = { modified: false, everyRoundCounts: false, rules: "corrected" as const };
 /** Rounds of eighteen, the cards not in unless said. */
 const pairTotals = (rounds: PairRoundRow[][], basis: WeekBasis, returned = false, terms: PairTotalTerms = TERMS) =>
-  totalsOf(rounds.map((rows) => ({ rows, holes: 18, returned })), basis, terms);
+  totalsOf(rounds.map((rows, i) => ({ rows, holes: 18, number: i + 1, returned })), basis, terms);
 
 describe("a team board while the round is on", () => {
   // Par 36 out, 72 round. Ash & Bo are through 9 in 33 net (three under);

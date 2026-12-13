@@ -14,11 +14,16 @@ import { countbackBetween, countbackOnBoard, countbackRoundsOver, noCardToCountB
  *
  * A side is the same side when it has the same PLAYERS, not the same row id:
  * each round draws its own sides (`autoDrawTeams` fills every same-format
- * round), so a pair is matched across rounds by its member ids. Totals are
- * only offered when every round holds the same pairs — if the partners were
- * changed between rounds there is no pair to total, and inventing one would be
- * a result nobody played for. Rounds must share a basis for the same reason:
- * net strokes and Stableford points do not add.
+ * round), so a pair is matched across rounds by its member ids. Rounds must
+ * share a basis: net strokes and Stableford points do not add.
+ *
+ * THE TOTAL IS PER PAIR, NOT ALL OR NOTHING (ruling 4, 13 Dec 2026). A pair is
+ * its two named players, so a pair with a new partner is a new pair: it has a
+ * score in each round and no total, and the reason is said beside it
+ * (`noTotal`). Every pair that played every round together keeps its total, and
+ * the title is decided among those. One partner replaced on Sunday used to take
+ * the total away from the whole field, and Sunday's best pair was named the
+ * 36-hole champion. An event completed before that line keeps what it published.
  *
  * Ranked as the round boards are (`compareTeamRows`): relative to par while
  * anybody is still out, points for Stableford.
@@ -35,6 +40,8 @@ export interface PairRound {
   rows: readonly PairRoundRow[];
   /** The round's holes. */
   holes: number;
+  /** Its number in the tournament, for the words: "the pair changed after Round 1". */
+  number: number;
   /** The cards are in: the round is closed, or the event completed. */
   returned: boolean;
 }
@@ -105,6 +112,8 @@ export interface PairTotal {
    * -6 was placed above another pair's two rounds of -3.
    */
   place: number | null;
+  /** Why the pair has no total, in the words every screen prints beside it; null where it played every round together. */
+  noTotal: string | null;
   /** Each sum covers every round it is added over (`TeamStanding`'s flags, all rounds). */
   grossKnown: boolean;
   netKnown: boolean;
@@ -115,16 +124,32 @@ export interface PairTotal {
 const countsIn = (basis: WeekBasis, r: PairRoundRow): boolean =>
   !r.noScore && (r.played === 0 || rankedFigureKnown(basis, r));
 
+/** Ruling 4's sentence, where every pair changed: "No 36-hole total: no pair played both rounds together." */
+export const noPairHasATotal = (holes: readonly number[]): string =>
+  `No ${holes.reduce((s, h) => s + h, 0)}-hole total: no pair played ${holes.length === 2 ? "both" : `all ${holes.length}`} rounds together.`;
+
+/**
+ * Said on the Replace press, before it: what a new partner costs a pair that has already played a round (ruling 4).
+ */
+export const newPairWords = (t: { pair: string; leaves: string; played: number; round: number; holes: readonly number[] }): string =>
+  `${t.pair} played Round ${t.played} with ${t.leaves}. With a new partner it is a new pair: it will have a Round ${t.round} score and no ${t.holes.reduce((s, h) => s + h, 0)}-hole total. The other pairs keep theirs.`;
+
+/** The same side in another round: the same players, whatever the row is called. */
+export const samePair = (a: readonly string[], b: readonly string[]): boolean => a.length > 0 && keyOf(a) === keyOf(b);
+
 const keyOf = (memberIds: readonly string[]) => [...memberIds].sort().join("|");
 
 export function pairTotals(rounds: readonly PairRound[], basis: WeekBasis, terms: PairTotalTerms): PairTotal[] {
   if (rounds.length < 2) return [];
   const keyed = rounds.map((r) => r.rows.filter((row) => row.memberIds.length > 0));
   const keys = keyed.map((rows) => new Set(rows.map((r) => keyOf(r.memberIds))));
-  const first = keys[0];
-  if (first.size === 0) return [];
-  // The same pairs in every round, or there is nothing to total.
-  if (!keys.every((k) => k.size === first.size && [...k].every((x) => first.has(x)))) return [];
+  // The rounds whose sides are drawn: a Sunday not drawn yet costs nobody the total so far.
+  const drawn = keys.flatMap((k, i) => (k.size > 0 ? [i] : []));
+  if (terms.rules === "as-published") {
+    // As it was published: the same pairs in every round, or no total at all.
+    const first = keys[0];
+    if (first.size === 0 || !keys.every((k) => k.size === first.size && [...k].every((x) => first.has(x)))) return [];
+  } else if (drawn.length < 2) return [];
 
   // A round nobody played has no cards to be in, whatever the event's status.
   const isIn = rounds.map((r, i) => r.returned && keyed[i].some((row) => row.played > 0));
@@ -132,9 +157,29 @@ export function pairTotals(rounds: readonly PairRound[], basis: WeekBasis, terms
   // that is one competition; none in a Stableford season, where a round missed costs its points (`noReturnRound`).
   const owed = (i: number) => (basis !== "stableford" ? rounds[i].holes : terms.everyRoundCounts ? 1 : 0);
 
+  /** Why this pair has no total, or null: the first drawn round it is not in, and whether one of the two was in it with somebody else. */
+  const missing = (key: string, memberIds: readonly string[]): string | null => {
+    const inRound = (i: number) => keys[i].has(key);
+    const brokeUpIn = (i: number) => keyed[i].some((row) => row.memberIds.some((id) => memberIds.includes(id)));
+    for (const [at, i] of drawn.entries()) {
+      if (inRound(i)) continue;
+      const own = drawn.findIndex(inRound);
+      if (brokeUpIn(i)) {
+        // The change is after the last round BEFORE it: the one this pair played, or the one it was not yet a pair in.
+        const before = own < at ? drawn[at - 1] : drawn[own - 1];
+        return `No total: the ${memberIds.length > 2 ? "side" : "pair"} changed after Round ${rounds[before].number}.`;
+      }
+      // Not in the draw of a round nobody has played yet, or of one week of a Stableford season: the week costs its points.
+      if (owed(i) === 0) continue;
+      if (isIn[i] || keyed[i].some((row) => row.played > 0)) return `No total: did not play Round ${rounds[i].number}.`;
+    }
+    return null;
+  };
+
   // Names and sides as the last round drew them; the countback reads the last round that COUNTED (a Sunday rained off
   // is not a round of the competition, `roundsOfTheCompetition`).
-  const last = keyed[keyed.length - 1];
+  const sides = new Map<string, PairRoundRow>();
+  for (const rows of [...keyed].reverse()) for (const row of rows) if (!sides.has(keyOf(row.memberIds))) sides.set(keyOf(row.memberIds), row);
   const counted = roundsOfTheCompetition(
     rounds.map((r, i) => ({ i, over: r.returned, played: keyed[i].some((row) => row.played > 0) })),
     terms.rules,
@@ -148,25 +193,28 @@ export function pairTotals(rounds: readonly PairRound[], basis: WeekBasis, terms
       return [key, side.holes.length > 0 ? sideCountbackCard(basis, key, side.holes, side.countbackHandicap ?? null) : noCardToCountBack(key, lastHoles)] as const;
     }),
   );
-  const totals = last.map((side): Omit<PairTotal, "place"> => {
-    const key = keyOf(side.memberIds);
-    const own = keyed.map((rows) => rows.find((r) => keyOf(r.memberIds) === key)!);
-    if (terms.rules === "as-published" || own.every((r, i) => !isIn[i] || r.played >= owed(i))) returnedAll.add(key);
+  const totals = [...sides].map(([key, side]): Omit<PairTotal, "place"> => {
+    const each = keyed.map((rows) => rows.find((r) => keyOf(r.memberIds) === key) ?? null);
+    const own = each.filter((r): r is PairRoundRow => r !== null);
+    const noTotal = terms.rules === "as-published" ? null : missing(key, side.memberIds);
+    const whole = noTotal === null;
+    if (terms.rules === "as-published" || (whole && each.every((r, i) => !isIn[i] || (r?.played ?? 0) >= owed(i)))) returnedAll.add(key);
     return {
       key,
       name: side.name,
       members: side.members,
       memberIds: side.memberIds,
-      rounds: own.map((r) => (r.played > 0 && rankedFigureKnown(basis, r) ? valueOnBasis(basis, r) : null)),
+      noTotal,
+      rounds: each.map((r) => (r && r.played > 0 && rankedFigureKnown(basis, r) ? valueOnBasis(basis, r) : null)),
       gross: own.reduce((s, r) => s + r.gross, 0),
       net: own.reduce((s, r) => s + r.net, 0),
       points: own.reduce((s, r) => s + r.points, 0),
       played: own.reduce((s, r) => s + r.played, 0),
       toPar: own.reduce((s, r) => s + (r.played > 0 ? r.toPar : 0), 0),
-      ranked: own.every((r) => countsIn(basis, r)),
-      grossKnown: own.every((r) => !r.noScore && r.grossKnown !== false),
-      netKnown: own.every((r) => !r.noScore && r.netKnown !== false),
-      pointsKnown: own.every((r) => r.pointsKnown !== false),
+      ranked: whole && own.every((r) => countsIn(basis, r)),
+      grossKnown: whole && own.every((r) => !r.noScore && r.grossKnown !== false),
+      netKnown: whole && own.every((r) => !r.noScore && r.netKnown !== false),
+      pointsKnown: whole && own.every((r) => r.pointsKnown !== false),
     };
   });
   const holdsPlace = (r: (typeof totals)[number]) => r.played > 0 && r.ranked && returnedAll.has(r.key);

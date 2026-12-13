@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { leaderboardRounds } from "../leaderboard-rounds";
+import { overallRounds } from "../overall-rounds";
 import { withBoardRound, type EventState } from "@/lib/services/tournament";
 
 /**
@@ -9,45 +10,56 @@ import { withBoardRound, type EventState } from "@/lib/services/tournament";
  * The seeded Festival of Formats ends in a round scored by hand, and the board
  * showed that round alone: rounds 1–10 could not be reached from the console.
  */
-const s = (id: string, format: string, type = "Stroke Play Round") => ({ id, type, format });
+const s = (id: string, format: string, type = "Stroke Play Round", scoringBasis = "net") => ({ id, type, format, scoringBasis });
+const rounds = (stages: ReturnType<typeof s>[]) => leaderboardRounds(stages, overallRounds(stages, "corrected"));
 
 describe("which rounds the leaderboard offers", () => {
   it("offers every round when the last is scored by hand (the Festival)", () => {
-    const rounds = leaderboardRounds([
+    const offered = rounds([
       s("r1", "Modified Stableford"),
       s("r2", "Skins"),
       s("r3", "Four-Ball"),
       s("r4", "Other (scored by hand)"),
     ]);
-    expect(rounds.map((r) => r.stageId)).toEqual(["r1", "r2", "r3", "r4"]);
-    expect(rounds[0].label).toBe("Round 1 · Modified Stableford");
+    expect(offered.map((r) => r.stageId)).toEqual(["r1", "r2", "r3", "r4"]);
+    expect(offered[0].label).toBe("Round 1 · Modified Stableford");
   });
 
   it("offers each team round, since each is a board of its own", () => {
-    expect(leaderboardRounds([s("a", "Four-Ball"), s("b", "Foursomes")])).toHaveLength(2);
+    expect(rounds([s("a", "Four-Ball"), s("b", "Foursomes")])).toHaveLength(2);
   });
 
   it("offers nothing on a plain two-round medal — one board serves both (the control)", () => {
     // Without this, "offer every round always" passes both cases above.
-    expect(leaderboardRounds([s("a", "Stroke Play"), s("b", "Stroke Play")])).toEqual([]);
+    expect(rounds([s("a", "Stroke Play"), s("b", "Stroke Play")])).toEqual([]);
   });
 
   it("offers nothing on a league of Stableford weeks, or with one round", () => {
-    expect(leaderboardRounds([s("a", "Stableford"), s("b", "Stableford"), s("c", "Stableford")])).toEqual([]);
-    expect(leaderboardRounds([s("a", "Skins")])).toEqual([]);
+    expect(rounds([s("a", "Stableford"), s("b", "Stableford"), s("c", "Stableford")])).toEqual([]);
+    expect(rounds([s("a", "Skins")])).toEqual([]);
   });
 
   it("offers a league's two weeks only when one of them is a board of its own (a stroke week and a Skins night), never two stroke weeks", () => {
     // The league spec on the redesigned board presses this picker, so its second week is a Skins night.
-    expect(leaderboardRounds([s("w1", "Stroke Play"), s("w2", "Skins")]).map((r) => r.stageId)).toEqual(["w1", "w2"]);
-    expect(leaderboardRounds([s("w1", "Stroke Play"), s("w2", "Stroke Play")])).toEqual([]);
+    expect(rounds([s("w1", "Stroke Play"), s("w2", "Skins")]).map((r) => r.stageId)).toEqual(["w1", "w2"]);
+    expect(rounds([s("w1", "Stroke Play"), s("w2", "Stroke Play")])).toEqual([]);
+  });
+
+  it("offers the overall first, then each round, where the rounds are scored in different ways (ruling 1)", () => {
+    const list = [s("w1", "Stableford"), s("w2", "Stableford"), s("w3", "Stroke Play")];
+    expect(rounds(list).map((r) => [r.stageId, r.label])).toEqual([
+      ["overall", "Overall"],
+      ["w1", "Round 1 · Stableford"],
+      ["w2", "Round 2 · Stableford"],
+      ["w3", "Round 3 · Stroke Play"],
+    ]);
   });
 
   it("does not offer a stage nobody plays", () => {
-    const rounds = leaderboardRounds([s("a", "Skins"), s("cut", "", "Retired Stage Type"), s("b", "Four-Ball")]);
-    expect(rounds.map((r) => r.stageId)).toEqual(["a", "b"]);
+    const offered = rounds([s("a", "Skins"), s("cut", "", "Retired Stage Type"), s("b", "Four-Ball")]);
+    expect(offered.map((r) => r.stageId)).toEqual(["a", "b"]);
     // And numbers the rounds as golf does, past the stage nobody plays.
-    expect(rounds[1].label).toBe("Round 2 · Four-Ball");
+    expect(offered[1].label).toBe("Round 2 · Four-Ball");
   });
 });
 
