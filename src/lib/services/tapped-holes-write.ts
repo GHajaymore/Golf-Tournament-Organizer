@@ -2,6 +2,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { matchStartsFor } from "@/lib/services/match-start";
+import { markScoreDay } from "@/lib/services/score-day";
 import { tapConflictWords, writeWhatChanged } from "@/lib/domain/card-write";
 import { matchIsOver } from "@/lib/domain/match";
 import { SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
@@ -80,7 +81,11 @@ export async function writeTappedHoles(input: {
         attestedBy: "[]",
       },
     });
-    if (won.count > 0) return { ok: true, holes: verdict.card };
+    if (won.count > 0) {
+      // A hole won, lost or halved is a day of play (`markScoreDay`); a hole only cleared is not. Both doors come through here.
+      if (verdict.wrote.some((n) => verdict.card[n] !== null)) await markScoreDay(eventId, row.stageId);
+      return { ok: true, holes: verdict.card };
+    }
   }
   return { ok: false, error: "This match is being changed on another phone. Try again in a moment." };
 }

@@ -66,7 +66,7 @@ test("each control behind a locked side, pressed on a screen drawn before the lo
   // The fixture's facts, read from the fixture.
   const ev = club.events.find((e) => e.slug === "fourball")!;
   const event = await prisma.event.findUniqueOrThrow({ where: { id: ev.id } });
-  expect(event.status, "the seeded four-ball is not launched").toBe("live");
+  expect(event.status, "the seeded four-ball is not published").toBe("live");
   const stage = await prisma.stage.findFirstOrThrow({ where: { eventId: ev.id, position: 0 } });
   expect(stage.format, "the seeded four-ball's first round is not a four-ball").toBe("Four-Ball");
   const side = await prisma.team.findFirstOrThrow({

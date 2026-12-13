@@ -156,7 +156,7 @@ test("a countback pressed after the tournament was launched in another tab says 
     await saidBeside(
       card.getByRole("alert").filter({ hasText: /Locked because the tournament is live/ }),
       card.getByText("A match all square after 18").first(),
-      "a countback refused after launch",
+      "a countback refused after publishing",
     );
     expect(await stored(event.id), "a refused save was stored").toEqual([]);
   } finally {

@@ -5,7 +5,7 @@ import { PrismaClient } from "@prisma/client";
 /**
  * THE MORNING OF PLAY, AGAINST REAL ROWS — day-of field changes, PR A.
  *
- * A stroke medal launched as `launchTournament` leaves it (live, setup
+ * A stroke medal launched as `publishToPlayers` leaves it (live, setup
  * locked), with a field of three and two on the waiting list. Through the real
  * actions and real sessions, in the order a desk meets them:
  *
@@ -224,17 +224,17 @@ describe("a launched stroke medal, before anybody has played", () => {
   it("what stays locked refuses in words, and changes nothing", async () => {
     expect(await updateSignup(ids.cat, { name: `${TAG} renamed` })).toEqual({
       ok: false,
-      error: "A player’s details are locked once the tournament is launched. To correct one, an Organizer can make a committee correction to the field on the dashboard.",
+      error: "A player’s details are locked once the tournament is published. To correct one, an Organizer can make a committee correction to the field on the dashboard.",
     });
     expect((await prisma.player.findUniqueOrThrow({ where: { id: ids.cat } })).name).toBe(`${TAG} cat`);
     const bulk =
-      "Importing a list or removing several players at once is locked once the tournament is launched. Withdraw players one at a time, or ask an Organizer to make a committee correction to the field on the dashboard.";
+      "Importing a list or removing several players at once is locked once the tournament is published. Withdraw players one at a time, or ask an Organizer to make a committee correction to the field on the dashboard.";
     expect((await importCsvSignups(`name,email\n${TAG} csv,${at("csv")}\n`)).error).toBe(bulk);
     expect(await removeSignups([ids.cat])).toEqual({ deleted: 0, withdrawn: 0, missing: 0, error: bulk });
     expect(await statusOf("cat")).toBe("confirmed");
     expect(await movePlayerToGroup(ids.cat, flightA)).toEqual({
       ok: false,
-      error: "Flights are fixed once the tournament is launched. To move a player, an Organizer can make a committee correction to the flights on the dashboard.",
+      error: "Flights are fixed once the tournament is published. To move a player, an Organizer can make a committee correction to the flights on the dashboard.",
     });
     expect((await prisma.player.findUniqueOrThrow({ where: { id: ids.cat } })).groupId).toBe(flightB);
     // Who qualifies is setup, and stays locked — returned in words, never thrown (state machine PR 5b).
@@ -373,7 +373,7 @@ describe("once Round 1 has a card", () => {
       // The flights' change is not the field's: still refused, naming the part to open.
       expect(await movePlayerToGroup(ids.cat, flightA)).toEqual({
         ok: false,
-        error: "Flights are fixed once the tournament is launched. To move a player, an Organizer can make a committee correction to the flights on the dashboard.",
+        error: "Flights are fixed once the tournament is published. To move a player, an Organizer can make a committee correction to the flights on the dashboard.",
       });
     } finally {
       expect(await endCorrection()).toEqual({ ok: true });

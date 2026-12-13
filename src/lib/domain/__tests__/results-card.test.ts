@@ -123,6 +123,15 @@ describe("a public card is worth looking at", () => {
     expect(done.kind === "standings" && done.live).toBe(false);
   });
 
+  it("a round nobody closed is not live the day after, with a card still part filled (N-NOTCLOSED)", () => {
+    const on = (phase: BoardForCard["phase"]) => {
+      const c = resultsCard(board({ phase }), "public", "Demo Golf Club");
+      return c.kind === "standings" && c.live;
+    };
+    expect(on("live")).toBe(true);
+    for (const phase of ["upcoming", "between-rounds", "play-over"] as const) expect(on(phase), phase).toBe(false);
+  });
+
   it("leaves unranked players off", () => {
     // Withdrawn, no-return, not started: they are not in the standings on the
     // page, so they are not in the picture of it.

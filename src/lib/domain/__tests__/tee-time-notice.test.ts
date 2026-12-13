@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { teeTimeNotices } from "../tee-time-notice";
+import { takenBackFrom, takenBackWords, teeTimeNotices } from "../tee-time-notice";
 import type { TeeSheet } from "../tee-sheet";
 
 /**
@@ -85,5 +85,24 @@ describe("teeTimeNotices", () => {
     expect(notices.some((n) => n.playerId === "bob")).toBe(false);
     // And nobody else moved, so it is silent.
     expect(notices).toEqual([]);
+  });
+});
+
+/**
+ * A PUBLISHED SHEET TAKEN BACK (S4 slice 3). Everybody it gave a time is told, each once, and the words promise only what the
+ * app then does: the next publish sends them a time.
+ */
+describe("a sheet taken back", () => {
+  it("tells everybody it gave a time, once each, in sheet order", () => {
+    const s = sheet([
+      { time: "8:00 AM", startHole: 1, playerIds: ["ann", "bob"] },
+      { time: "8:10 AM", startHole: 1, playerIds: ["cid", "ann"] },
+    ]);
+    expect(takenBackFrom(s)).toEqual(["ann", "bob", "cid"]);
+    expect(takenBackFrom(sheet([]))).toEqual([]);
+  });
+  it("says the time is being changed and a new one will follow, naming the round where there is more than one", () => {
+    expect(takenBackWords("Round 2", "zz Medal")).toEqual({ title: "Your tee time is being changed", body: "Round 2 · a new time will follow · zz Medal" });
+    expect(takenBackWords("", "")).toEqual({ title: "Your tee time is being changed", body: "a new time will follow · your tournament" });
   });
 });

@@ -337,6 +337,17 @@ export function sideGraphic(input: {
   // left out whole (P44-B1b), as the hole strip is, rather than printed with a figure made up.
   const pars = input.holes.map((_, i) => holeOnCard({ pars: input.pars, strokeIndex: [] }, i, input.holes.length).par);
   if (pars.some((p) => p === null)) return null;
+  // WHO IS WHO IS THE PLAYER, NOT THE NAME (S3, H2 fault 11): two partners with one first name were one person to a count by
+  // name, so each was told his ball "alone counted" on all of the holes. Held by id; a clash of names is told apart on the page.
+  const partnerIds = [...new Set(input.holes.map((h) => h.playerId).filter(Boolean))];
+  const firstNames = partnerIds.map((id) => input.names.get(id) ?? "");
+  const shown = new Map(
+    partnerIds.map((id, i) => {
+      const name = firstNames[i];
+      const clash = name !== "" && firstNames.filter((n) => n === name).length > 1;
+      return [id, clash ? `${name} (${firstNames.slice(0, i + 1).filter((n) => n === name).length})` : name] as const;
+    }),
+  );
   const holes: SideHole[] = input.holes.map((h, i) => {
     const score = net ? h.net : h.gross;
     const par = pars[i] as number;
@@ -344,13 +355,14 @@ export function sideGraphic(input: {
       hole: input.firstHole + i,
       par,
       score,
-      by: input.shared ? "" : input.level?.[i] && score !== null ? BOTH : (input.names.get(h.playerId) ?? ""),
+      by: input.shared ? "" : input.level?.[i] && score !== null ? BOTH : (shown.get(h.playerId) ?? ""),
       toPar: score === null ? null : score - par,
     };
   });
   if (holes.filter((h) => h.score !== null).length < 2) return null;
-  const partners = [...new Set(input.holes.map((h) => h.playerId).filter(Boolean))].map((id) => input.names.get(id) ?? "");
-  const counted = input.shared ? [] : partners.map((name) => ({ name, holes: holes.filter((h) => h.by === name).length }));
+  const counted = input.shared
+    ? []
+    : partnerIds.map((id) => ({ name: shown.get(id) ?? "", holes: input.holes.filter((h, i) => h.playerId === id && holes[i].by !== BOTH).length }));
   const both = holes.filter((h) => h.by === BOTH).length;
   const under = holes.filter((h) => h.toPar !== null && h.toPar < 0).length;
   const caption = input.shared

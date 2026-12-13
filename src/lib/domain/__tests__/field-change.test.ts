@@ -248,10 +248,10 @@ describe("the words", () => {
 
   it("details and bulk say what stays open instead", () => {
     expect(says("stroke", "live", "edit")).toBe(
-      "A player’s details are locked once the tournament is launched. To correct one, an Organizer can make a committee correction to the field on the dashboard.",
+      "A player’s details are locked once the tournament is published. To correct one, an Organizer can make a committee correction to the field on the dashboard.",
     );
     expect(says("stroke", "live", "bulk")).toBe(
-      "Importing a list or removing several players at once is locked once the tournament is launched. Withdraw players one at a time, or ask an Organizer to make a committee correction to the field on the dashboard.",
+      "Importing a list or removing several players at once is locked once the tournament is published. Withdraw players one at a time, or ask an Organizer to make a committee correction to the field on the dashboard.",
     );
   });
 

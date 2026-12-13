@@ -41,6 +41,7 @@ import { completingCheckFor, finishRefusal, playRefusal, reopenedCutRefusal, sta
 import { finalDecided, type BracketView } from "./bracket";
 import { screenName } from "@/lib/nav";
 import { hasKnockoutStage, isKnockoutRound, isStraightKnockout } from "@/lib/stage-types";
+import { playDayOf, type PlayPhase, type RoundToday } from "./play-day";
 
 /* ------------------------------------------------------------------ facts */
 
@@ -63,6 +64,10 @@ export interface RoundFacts {
   scheduled: boolean;
   /** The day it is played on (`Stage.playedOn`, an ISO day), "" when it has none. A day, never an instant. */
   playedOn: string;
+  /** The last CLUB day a score went onto one of its cards (`services/score-day.ts`), "" when none is recorded. */
+  scoredOn: string;
+  /** The day it must be finished by (`roundDueDay`), "" when it has none. */
+  playBy: string;
   /** The scheduler draws its pairings (`generatesPairings`). */
   drawsPairings: boolean;
   /** Its field is the survivors of a cut, so it cannot be drawn during setup. */
@@ -304,6 +309,8 @@ export interface StatusRound {
   id: string;
   label: string;
   state: "not-started" | "under-way" | "closed";
+  /** What the round is called TODAY (`playDayOf`): in play, to come, or waiting to be closed. `state` asks only whether it has results. */
+  today: RoundToday;
   needs: RoundNeed[];
   /**
    * The round's OWN settings the machine asks of it (course, format, date): what the needs ring counts
@@ -320,8 +327,13 @@ export interface TournamentStatus {
   step: Step;
   /** "Setting up" | "Live" | "Play over" | "Completed", with " · results in" / " · Suspended". */
   chip: string;
-  /** The second line under the chip: what made play over, and that results are not released. */
+  /** The second line under the chip: what made play over, and that results are not released; or, once the last day of play has gone by with a round not closed, "Round 2 is still open". */
   chipDetail: string;
+  /**
+   * WHETHER GOLF IS BEING PLAYED TODAY (`playDayOf`, the one rule): upcoming, live, between rounds, or play over. Worked out from the
+   * rounds whatever the step is; a reader uses it while the event is launched and not over, or being played before launch.
+   */
+  play: PlayPhase;
   /** Results are in and it was never launched (absorbs `lifecycleMismatch`). */
   underWayUnlaunched: boolean;
   /** For `eventPhase` (the journey card that also read it is deleted, B5). */
@@ -482,7 +494,7 @@ export function setupFactsOf(f: SetupSideFacts): SetupFacts {
       scorable: r.scorable,
       cutFed: r.cutFed,
       matches: r.matches,
-      ...(r.teeSheetSaved === null ? {} : { teeSheetSaved: r.teeSheetSaved, teeSheetPublished: r.teeSheetPublished }),
+      ...(r.teeSheetSaved === null ? {} : { teeSheetSaved: r.teeSheetSaved }),
     })),
     groups: f.groups,
     named: f.named,
@@ -597,15 +609,15 @@ function familyHolds(f: TournamentFacts, family: Family): Hold[] {
       href: "/registration",
       refusal:
         family === "match"
-          ? "A match needs two players, and only one is entered. Add the other on Entries, then launch."
-          : "A knockout needs at least two players, and only one is entered. Add more on Entries, then launch.",
+          ? "A match needs two players, and only one is entered. Add the other on Entries, then publish."
+          : "A knockout needs at least two players, and only one is entered. Add more on Entries, then publish.",
     });
   }
   const unmade = matchNotMade(f, family);
   if (unmade) {
     holds.push({
       href: "/stages",
-      refusal: `${unmade.label || "The match"} has no match made yet, so there is nothing to score. Make it on Rounds & formats, then launch.`,
+      refusal: `${unmade.label || "The match"} has no match made yet, so there is nothing to score. Make it on Rounds & formats, then publish.`,
     });
   }
   if (family === "league") {
@@ -613,32 +625,32 @@ function familyHolds(f: TournamentFacts, family: Family): Hold[] {
     if (week && !week.scheduled) {
       holds.push({
         href: "/stages",
-        refusal: `${week.label || "The next week"} has no day and no deadline, so nobody knows when to play it. Give it one on Rounds & formats, then launch.`,
+        refusal: `${week.label || "The next week"} has no day and no deadline, so nobody knows when to play it. Give it one on Rounds & formats, then publish.`,
       });
     }
   }
   if (f.cup && f.cup.flights === 2 && f.cup.unplaced > 0) {
     holds.push({
       href: "/cup",
-      refusal: `${playersAre(f.cup.unplaced)} not on a team, so they cannot be picked for a session. Put them on one on Team cup, then launch.`,
+      refusal: `${playersAre(f.cup.unplaced)} not on a team, so they cannot be picked for a session. Put them on one on Team cup, then publish.`,
     });
   }
   if (f.teams.needed && !f.cup && f.teams.sides > 0 && f.teams.unsided > 0) {
     holds.push({
       href: "/teams",
-      refusal: `${playersAre(f.teams.unsided)} not on a side, so their team rounds cannot be scored. Put them on one on Teams & pairs, then launch.`,
+      refusal: `${playersAre(f.teams.unsided)} not on a side, so their team rounds cannot be scored. Put them on one on Teams & pairs, then publish.`,
     });
   }
   if (family === "roundRobinFlights") {
     if (f.groups === 0) {
       holds.push({
         href: "/grouping",
-        refusal: "A round robin is played in flights, and none are made yet. Make them on Flights, then launch.",
+        refusal: "A round robin is played in flights, and none are made yet. Make them on Flights, then publish.",
       });
     } else if (f.unplacedInFlights > 0) {
       holds.push({
         href: "/grouping",
-        refusal: `${playersAre(f.unplacedInFlights)} in no flight, so they have no matches. Put them in one on Flights, then launch.`,
+        refusal: `${playersAre(f.unplacedInFlights)} in no flight, so they have no matches. Put them in one on Flights, then publish.`,
       });
     }
   }
@@ -1063,8 +1075,9 @@ export function correctionWords(c: Pick<CorrectionFacts, "by" | "reason">): stri
  * (`until` is `endOfClubDay`, an instant): never the server's day of that
  * instant, which for a club in Florida is already tomorrow.
  */
-export function correctionOpenedLine(c: Pick<CorrectionFacts, "scope" | "by" | "reason" | "until">, timeZone: string): string {
-  const ends = formatDayAt(new Date(new Date(c.until).getTime() - 1), undefined, timeZone || undefined);
+export function correctionOpenedLine(c: Pick<CorrectionFacts, "scope" | "by" | "reason" | "until">, timeZone: string, locale: string): string {
+  // The club's own notation (S5, H18 F7): "7 Nov 2026" at a British club, "Nov 7, 2026" at an American one. `locale` is required.
+  const ends = formatDayAt(new Date(new Date(c.until).getTime() - 1), locale, timeZone || undefined);
   return `${c.by} opened ${SCOPE_WORDS[c.scope].toLowerCase()} for a correction: ${c.reason} — until midnight on ${ends}, club time`;
 }
 /**
@@ -1092,9 +1105,9 @@ const CUT_AGAIN_WAY_OUT: WayOut = { says: "Open Rounds & formats", href: "/stage
  * tournament is never Launch — but the actions now return them to a second
  * tab, a double press or a caller that is not a screen.
  */
-export const ALREADY_LAUNCHED = "This tournament has already been launched, so there is nothing to launch.";
+export const ALREADY_LAUNCHED = "This tournament has already been published to players, so there is nothing to publish.";
 export const ALREADY_COMPLETED = "This tournament is already completed. To change a result, reopen it on the dashboard.";
-export const NOT_LAUNCHED_TO_COMPLETE = "This tournament hasn’t been launched yet, so there is nothing to complete. Launch it from the dashboard first.";
+export const NOT_LAUNCHED_TO_COMPLETE = "This tournament hasn’t been published to players yet, so there is nothing to complete. Publish it from the dashboard first.";
 export const NOT_COMPLETED_TO_REOPEN = "This tournament isn’t completed, so there is nothing to reopen.";
 /**
  * A CASUAL ROUND IS NEVER COMPLETED (Tournament Director, 16 Nov). It has no
@@ -1106,7 +1119,7 @@ export const NOT_COMPLETED_TO_REOPEN = "This tournament isn’t completed, so th
  */
 export const CASUAL_IS_NEVER_COMPLETED = "A casual round is not completed: keep it, or it ends when its time is up.";
 /** The launch dialog's warning for a tournament whose last day has gone by unlaunched — and the Tournaments list's word (PR 6). */
-export const DATES_PASSED_UNLAUNCHED = "Its dates have passed and it was never launched.";
+export const DATES_PASSED_UNLAUNCHED = "Its dates have passed and it was never published to players.";
 
 /**
  * A ROUND WHOSE DAY HAS GONE BY UNLAUNCHED (the TD's list 3, #1339; PE ruling F1). The rule beside
@@ -1123,8 +1136,8 @@ function roundDayPassedWarning(f: TournamentFacts, launched: boolean): StatusWar
   const one = due.length === 1;
   return {
     says: one
-      ? `${label(due[0])} was due on ${formatDay(due[0].playedOn)}, which has passed. Launch to take its scores, or change its day.`
-      : `${andList(due.map((r) => `${label(r)} (${formatDay(r.playedOn)})`))} were due on days that have passed. Launch to take their scores, or change their days.`,
+      ? `${label(due[0])} was due on ${formatDay(due[0].playedOn)}, which has passed. Publish to take its scores, or change its day.`
+      : `${andList(due.map((r) => `${label(r)} (${formatDay(r.playedOn)})`))} were due on days that have passed. Publish to take their scores, or change their days.`,
     fix: `${one ? "Change its day" : "Change their days"} on ${screenName("/stages")}`,
     href: "/stages",
     screen: screenName("/stages"),
@@ -1220,7 +1233,7 @@ export function tournamentStatus(f: TournamentFacts): TournamentStatus {
       nextAction = {
         kind: "launch",
         // A control is not renamed by the state it is pressed in (PM/UX ruling, PR 3): the button is
-        // "Launch tournament" whether or not results are in. "It's being played" is said by the
+        // "Publish to players" whether or not results are in. "It's being played" is said by the
         // chip ("Setting up · results in") and the card's notice (`underWay`), never by the button.
         label: LAUNCH_WORDS.act,
         href: DASHBOARD,
@@ -1306,7 +1319,7 @@ export function tournamentStatus(f: TournamentFacts): TournamentStatus {
   if (!launched && /^\d{4}-\d{2}-\d{2}$/.test(last) && last < f.today) {
     warnings.push({
       says: DATES_PASSED_UNLAUNCHED,
-      fix: `Launch it or change its dates on ${screenName("/event")}`,
+      fix: `Publish it or change its dates on ${screenName("/event")}`,
       href: "/event",
       screen: screenName("/event"),
       afterLaunch: "open",
@@ -1323,6 +1336,15 @@ export function tournamentStatus(f: TournamentFacts): TournamentStatus {
       ? new Map<string, { needs: RoundNeed[]; asked: RoundNeedKey[] }>()
       : roundNeedsOf(f, family, launched);
 
+  const play = playDayOf({
+    rounds: f.rounds.filter((r) => r.playing).map((r) => ({ ...r, knockout: isKnockoutRound(r.type) })),
+    startOn: f.startOn,
+    endOn: f.endOn,
+    league: family === "league",
+    suspended: f.playSuspended,
+    today: f.today,
+  });
+
   const chip =
     step === "setting-up"
       ? `Setting up${underWayUnlaunched ? " · results in" : ""}`
@@ -1336,7 +1358,9 @@ export function tournamentStatus(f: TournamentFacts): TournamentStatus {
     family,
     step,
     chip,
-    chipDetail: step === "play-over" ? playOverWords(f, family) : "",
+    chipDetail: step === "play-over" ? playOverWords(f, family) : step === "live" && family !== "casual" ? play.stillOpen : "",
+    // A casual round has no event answer: it is live until it is kept or its time runs out, and keeps its own chip.
+    play: family === "casual" ? "live" : play.phase,
     underWayUnlaunched,
     journey: finished ? "results" : launched || anyResult ? "play" : current === null ? "launch" : "setup",
     setup: { steps, done: steps.filter((s) => s.done).length, of: steps.length, current },
@@ -1346,6 +1370,7 @@ export function tournamentStatus(f: TournamentFacts): TournamentStatus {
         id: r.id,
         label: r.label,
         state: r.closed ? "closed" : r.hasResult ? "under-way" : "not-started",
+        today: family === "casual" && !r.closed ? "live" : (play.rounds.get(r.id) ?? "upcoming"),
         needs: needsByRound.get(r.id)?.needs ?? [],
         asked: needsByRound.get(r.id)?.asked ?? [],
         kind: playedAsMatches(r) ? "match" : "stroke",
@@ -1645,7 +1670,7 @@ export function underWayNotice(f: TournamentFacts, st: TournamentStatus): { titl
   if (!st.underWayUnlaunched) return null;
   const played = f.rounds.filter((r) => r.hasResult).map((r) => r.label || "A round");
   return {
-    title: `${andList(played)} ${played.length === 1 ? "has" : "have"} results in, but this tournament hasn’t been launched`,
+    title: `${andList(played)} ${played.length === 1 ? "has" : "have"} results in, but this tournament hasn’t been published to players`,
     detail:
       `Scoring works either way, so nothing is stuck — but ` +
       `${f.confirmed > 0 ? `the ${f.confirmed} in the field can` : "anyone in the field can"} ` +

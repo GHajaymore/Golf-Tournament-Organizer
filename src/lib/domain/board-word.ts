@@ -10,16 +10,18 @@
  *   1. the committee has closed it, or the event is completed       Final           grey
  *   2. before the first day                                          Upcoming        grey
  *   3. between days of play                                          Between rounds  grey
- *   4. a day of play, every card in                                  All in          accent
- *   5. a day of play, cards still out                                Live            accent
+ *   4. the last day of play gone by, not closed, a card missing      Unofficial      grey
+ *   5. a day of play (or the last one gone by), every card in        All in          accent
+ *   6. a day of play, cards still out                                Live            accent
  *
  * Pure: no directive, no clock, no I/O. `phase` is told, never worked out here; `null` is a round with no event answer (a casual round),
  * which keeps the board's own chip as it was.
  */
 import type { EventPhase } from "./event-next";
+import type { PlayPhase } from "./play-day";
 
 export interface BoardWord {
-  /** The chip: "Final", "Upcoming", "Between rounds", "All in" or "Live". */
+  /** The chip: "Final", "Upcoming", "Between rounds", "Unofficial", "All in" or "Live". */
   word: string;
   /** The dot: the accent for a day of play, grey for everything else. */
   dot: "accent" | "grey";
@@ -34,6 +36,7 @@ export const BOARD_WORDS = {
   upcoming: "Upcoming",
   between: "Between rounds",
   allIn: "All in",
+  unofficial: "Unofficial",
   live: "Live",
 } as const;
 
@@ -65,19 +68,20 @@ export function boardWordOf(input: {
   if (phase === "between-rounds") {
     return { word: BOARD_WORDS.between, dot: "grey", kicker: "Leaderboard", sentence: SENTENCE.soFar };
   }
-  // A day of play (or "play over" with the round not yet closed, or no event answer at all): every card in, or cards still out.
-  if (allIn || phase === "play-over") return { word: BOARD_WORDS.allIn, dot: "accent", kicker: "Leaderboard", sentence: SENTENCE.soFar };
+  // The last day of play has gone by and the committee has not closed the round: the scores so far stand, and nobody is on the course.
+  if (phase === "play-over" && !allIn) return { word: BOARD_WORDS.unofficial, dot: "grey", kicker: "Leaderboard", sentence: SENTENCE.soFar };
+  // A day of play (or the last one gone by, or no event answer at all): every card in, or cards still out.
+  if (allIn) return { word: BOARD_WORDS.allIn, dot: "accent", kicker: "Leaderboard", sentence: SENTENCE.soFar };
   return { word: BOARD_WORDS.live, dot: "accent", kicker: "Live now", sentence: SENTENCE.live };
 }
 
 /**
  * THE PHASE THE BOARD READS. An event nobody launched can still be played ("Setting up · results in"): with scores on the board it is not
- * "Upcoming". A round with results and still open is play under way, as `eventNext` reads a launched event; otherwise it is between rounds.
+ * "Upcoming": it is whatever `playDayOf` says of its rounds today (`eventNext(...).play`), the same answer a launched event is given.
  */
-export function boardPhaseOf(phase: EventPhase | null, rounds: readonly { hasResult: boolean; closed: boolean }[]): EventPhase | null {
-  if (phase !== "setting-up" && phase !== "ready") return phase;
-  if (rounds.some((r) => r.hasResult && !r.closed)) return "live";
-  return rounds.some((r) => r.hasResult) ? "between-rounds" : phase;
+export function boardPhaseOf(next: { phase: EventPhase; play: PlayPhase } | null, anyResult: boolean): EventPhase | null {
+  if (!next) return null;
+  return (next.phase === "setting-up" || next.phase === "ready") && anyResult ? next.play : next.phase;
 }
 
 /**

@@ -32,6 +32,7 @@ import { writeMatchSideCard } from "@/lib/services/match-side-card";
 import { writeTappedHoles } from "@/lib/services/tapped-holes-write";
 import { sentCells, strokesOfCells, writeTeamCard } from "@/lib/services/team-card-write";
 import type { CardCell } from "@/lib/domain/card-write";
+import { markScoreDay } from "@/lib/services/score-day";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { drawnForAnother, type DrawnFor } from "@/lib/domain/card-drawn-for";
 import { refusedOver, resultOver, type ResultOver } from "@/lib/domain/result-over-holes";
@@ -409,6 +410,7 @@ export async function savePlayMatchHoles(
       attestedBy: "[]",
     },
   });
+  if (clean.some((h) => h !== null) && JSON.stringify(clean) !== match.holes) await markScoreDay(session.eventId, match.stageId);
   await logAudit(session.eventId, "score", "Entered via round code", { matchId, actor: session.playerName });
 
   // The standings just moved, so the crowd watching the public board should
@@ -554,6 +556,7 @@ export async function savePlayMatchResult(
     },
   });
   if (savedResult.count === 0) return (await landedMeanwhile(matchId, total, written, startedFrom)) ?? { ok: false, error: SIGNED_OFF_MATCH_REFUSAL };
+  await markScoreDay(session.eventId, match.stageId);
   await logAudit(session.eventId, "score", `Result entered via round code: ${winner === "H" ? "halved" : margin || "1 UP"}`, { matchId, actor: session.playerName });
   boardChanged(session.eventId);
   revalidatePath("/", "layout");

@@ -195,7 +195,7 @@ describe("adding a round asks one rule: refused only once completed (TD ruling o
 describe("the completion-only reader (B115): a live league is drawn every week, a finished one is not", () => {
   it("is open before launch and while live, for every scope, and set only once completed", () => {
     for (const scope of LOCK_SCOPES) {
-      expect(completionLockOf(locksFor(facts()), scope), `${scope} before launch`).toBeNull();
+      expect(completionLockOf(locksFor(facts()), scope), `${scope} before publishing`).toBeNull();
       expect(completionLockOf(locksFor(launched(facts())), scope), `${scope} while live`).toBeNull();
     }
     expect(completionLockOf(locksFor(completed(facts())), "sides")).toMatchObject({ scope: "sides", by: "completed", correctable: false });
@@ -269,11 +269,13 @@ describe("the committee correction opens one scope (TD Q2, panel 8.1)", () => {
    */
   it("the opening line says until when, by the club's day; the closing line says Done or replaced", () => {
     const c = { scope: "field" as LockScope, by: "A. Organizer", reason: "A walk-in after the first card", until: "2026-11-08T05:00:00.000Z" };
-    expect(correctionOpenedLine(c, "America/New_York")).toBe(
+    expect(correctionOpenedLine(c, "America/New_York", "en-US")).toBe(
       "A. Organizer opened the field for a correction: A walk-in after the first card — until midnight on Nov 7, 2026, club time",
     );
     // Auckland is ahead: 11:00 UTC on the 8th is midnight ending the 8th there.
-    expect(correctionOpenedLine({ ...c, until: "2026-11-08T11:00:00.000Z" }, "Pacific/Auckland")).toMatch(/until midnight on Nov 8, 2026, club time$/);
+    expect(correctionOpenedLine({ ...c, until: "2026-11-08T11:00:00.000Z" }, "Pacific/Auckland", "en-US")).toMatch(/until midnight on Nov 8, 2026, club time$/);
+    // S5: written in the club's own notation, not the server's. A British club reads the day before the month.
+    expect(correctionOpenedLine({ ...c, until: "2026-11-08T00:00:00.000Z" }, "Europe/London", "en-GB")).toMatch(/until midnight on 7 Nov 2026, club time$/);
     expect(correctionClosedLine(c, "A. Organizer")).toBe("A. Organizer closed the correction A. Organizer opened on the field");
     expect(correctionClosedLine(c, "B. Deputy", "replaced")).toBe("B. Deputy closed the correction A. Organizer opened on the field to open another");
   });

@@ -103,12 +103,11 @@ export function handCompared(src: string): string[] {
 }
 
 /**
- * THE THREE FILES ALLOWED ONE, exactly, each for its reason. A fourth file is a decision for
+ * THE TWO FILES ALLOWED ONE (three until 11 Dec 2026: the member's list band reads `playDayOf`'s answer now, N-LIVE), exactly, each for its reason. A further file is a decision for
  * the tournament director, not an edit (the test caps the map); a count that changes, either
  * way, fails — a listed comparison that has gone says "lower the count, or delete the line".
  */
 const HAND_COMPARED_EXCEPTIONS: Readonly<Record<string, { count: number; reason: string }>> = {
-  "src/lib/domain/club-event-card.ts": { count: 2, reason: "the member's list band reads the stored word, by PR 6's ruling" },
   "src/lib/domain/landing-event.ts": { count: 1, reason: "the landing page's demo ordering" },
   "src/lib/domain/owner-metrics.ts": { count: 1, reason: "a count row keyed by status — not a tournament being asked where it is" },
 };
@@ -355,8 +354,8 @@ describe("class D — a tournament's stored status is not compared by hand", () 
     }
   });
 
-  it("only the three listed files compare one, each exactly as often as listed", () => {
-    expect(Object.keys(HAND_COMPARED_EXCEPTIONS).length, "a fourth exception is the tournament director's decision, not an edit").toBeLessThanOrEqual(3);
+  it("only the two listed files compare one, each exactly as often as listed", () => {
+    expect(Object.keys(HAND_COMPARED_EXCEPTIONS).length, "a third exception is the tournament director's decision, not an edit").toBeLessThanOrEqual(2);
     const found: string[] = [];
     for (const f of swept()) {
       const hits = handCompared(readSource(f));

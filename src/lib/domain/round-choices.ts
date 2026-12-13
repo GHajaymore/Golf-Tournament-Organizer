@@ -45,7 +45,7 @@ const HINTS: Record<string, string> = {
   "Chapman / Pinehurst": "both drive, swap, choose one ball, then alternate",
   Greensomes: "both drive, choose one ball, then alternate",
   Scramble: "best shot every time",
-  "Texas Scramble": "a scramble with a minimum of drives each",
+  "Texas Scramble": "a scramble with a minimum of drives each (the Committee sets it)",
 };
 
 /**

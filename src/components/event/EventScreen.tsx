@@ -22,6 +22,7 @@ import { EventTees, type TeeOption } from "./EventTees";
 import { EventVenues } from "./EventVenues";
 import { EventWhat } from "./EventWhat";
 import { EventWhen } from "./EventWhen";
+import { datesStayBehindWords } from "@/lib/domain/dates-stay-behind";
 import { onlyDays, useEventDays } from "./use-event-days";
 import { EventWhere, type CourseOption } from "./EventWhere";
 
@@ -46,6 +47,12 @@ export interface EventScreenForm {
 export interface EventScreenProps {
   initial: EventScreenForm;
   locale?: string;
+  /** The club's day (never the browser's): a day long gone is asked about beside its box (`yearCheck`). */
+  today: string;
+  /** The day entries close, as stored: it does not move with the event's days. */
+  regDeadline: string;
+  /** The event holds a knockout: its play-by dates stay when the days move, and the screen says so. */
+  hasKnockout: boolean;
   /** The details are locked: the values read as text and only the dates are kept, by the one Save. */
   locked: boolean;
   canEdit: boolean;
@@ -75,7 +82,7 @@ const MarkChip = ({ mark }: { mark: Mark | null }) =>
   mark === null ? null : (
     <span
       data-mark={mark}
-      style={{ marginLeft: 8, padding: "1px 8px", borderRadius: 999, border: "1px solid var(--color-warning)", color: "var(--color-warning)", fontSize: "0.8125rem", whiteSpace: "nowrap", fontWeight: 400 }}
+      style={{ marginLeft: 8, padding: "1px 8px", borderRadius: 999, border: "1px solid var(--color-warning)", color: "var(--color-warning)", fontSize: "0.8125rem", display: "inline-block", maxWidth: "calc(100% - 8px)", boxSizing: "border-box", overflowWrap: "anywhere", fontWeight: 400 }}
     >
       {MARK_WORDS[mark]}
     </span>
@@ -278,10 +285,13 @@ export function EventScreen(p: EventScreenProps) {
                 onEnd={days.onEnd}
                 onTentative={(v) => set("datesTentative", v)}
                 onSaveDates={null}
+                today={p.today}
+                kept={{ start: p.initial.startOn, end: p.initial.endOn }}
+                stays={datesStayBehindWords({ regDeadline: p.regDeadline, hasKnockout: p.hasKnockout, locale })}
               />
               {locked && (
                 <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
-                  The days and the tees can still change after launch. Press Save to keep a change.
+                  The days and the tees can still change after publishing. Press Save to keep a change.
                 </p>
               )}
             </div>

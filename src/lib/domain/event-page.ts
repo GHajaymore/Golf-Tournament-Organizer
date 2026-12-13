@@ -19,6 +19,7 @@
  */
 
 import { isFinished } from "./lifecycle-state";
+import { PLAY_WORDS } from "./play-day";
 import type { TournamentStep } from "./tournament-step";
 
 export type EventPhase = "before" | "during" | "after";
@@ -36,6 +37,16 @@ export type EventPhase = "before" | "during" | "after";
  */
 export function eventPhase(journey: TournamentStep["journey"]): EventPhase {
   return journey === "results" ? "after" : journey === "play" ? "during" : "before";
+}
+
+/**
+ * The line over the event's name. "Under way" only on a day of play (`step.play`, the one rule `playDayOf`; the Golf Product Lead, 11 Dec
+ * 2026): it was said from the launch press on, so a page opened a week early read "Under way" over a board that said Upcoming.
+ */
+export function eventKicker(phase: EventPhase, play: TournamentStep["play"]): string {
+  if (phase === "after") return "Finished";
+  if (phase === "before" || play === "upcoming") return "Coming up";
+  return play === "live" ? "Under way" : play === "between-rounds" ? PLAY_WORDS[play] : "Play complete";
 }
 
 export type EventSection = "report" | "entries" | "board" | "clubhouse";

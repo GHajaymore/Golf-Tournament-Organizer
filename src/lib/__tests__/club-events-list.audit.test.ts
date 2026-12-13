@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { clubToday } from "@/lib/domain/club-clock";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { clubEventsFor } from "@/lib/services/club-events";
@@ -72,7 +73,7 @@ beforeAll(async () => {
   await cleanup();
 
   const org = await prisma.organization.create({
-    data: { name: `${TAG} club`, kind: "club" },
+    data: { name: `${TAG} club`, kind: "club", timeZone: "UTC" },
     select: { id: true },
   });
 
@@ -116,7 +117,8 @@ beforeAll(async () => {
     [1, [4, 5, 3, 4, ...new Array(14).fill(null)], "entered"],
   ] as const) {
     const round = await prisma.stage.create({
-      data: { eventId: id.entered, position, type: "Stroke Play Round", format: "Stroke Play", holes: 18, scoringBasis: "net" },
+      // Round 2 is played today, at the club: that, and not the launch, is what "On now" means (N-LIVE, 11 Dec 2026).
+      data: { eventId: id.entered, position, type: "Stroke Play Round", format: "Stroke Play", holes: 18, scoringBasis: "net", playedOn: position === 1 ? clubToday("UTC") : "" },
       select: { id: true },
     });
     await prisma.scorecard.create({
@@ -234,14 +236,15 @@ describe("what a member is told about each of their club's tournaments", () => {
     /**
      * Found 2026-09-27: "when" was read off the band, the band says "entered"
      * for the member's own tournaments, and so "On now" listed only the ones
-     * the member was NOT in — empty for a member playing in five. The fixture's
-     * tournaments are live unless they say otherwise; the control is the open
-     * one beside it, live and not entered, which was always filed correctly.
+     * the member was NOT in — empty for a member playing in five. The control
+     * is the open one beside it: launched, and not being played today.
      */
     const byId = await rows();
     expect(byId.get(id.entered)!.band, "the band still leads with their place").toBe("entered");
-    expect(byId.get(id.entered)!.when, "and it is on now, like any live one").toBe("now");
-    expect(byId.get(id.open)!.when, "the control").toBe("now");
+    expect(byId.get(id.entered)!.when, "and it is on now, its round being today").toBe("now");
+    expect(byId.get(id.entered)!.step?.play).toBe("live");
+    expect(byId.get(id.open)!.when, "launched, and nothing played today: not On now").toBe("upcoming");
+    expect(byId.get(id.open)!.bandLabel).not.toBe("On now");
     expect(byId.get(id.finished)!.when).toBe("finished");
   });
 

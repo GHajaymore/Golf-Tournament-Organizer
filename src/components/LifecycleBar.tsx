@@ -16,6 +16,7 @@ import { MoreInfo } from "./MoreInfo";
 import { RefusedAction } from "./RefusedAction";
 import { CorrectionButton, CorrectionOpenLine } from "./CommitteeCorrection";
 import { LaunchConfirm } from "./launch/LaunchConfirm";
+import type { PlayersSee } from "@/lib/domain/launch-lists";
 
 /**
  * WHAT THE STATE MACHINE SAYS ABOUT THIS TOURNAMENT, as this card draws it
@@ -44,6 +45,7 @@ export function LifecycleBar({
   isAdmin,
   summary,
   launchOpen,
+  players = [],
   deletesOnComplete = false,
   keepOffer,
   closesOn,
@@ -150,6 +152,8 @@ export function LifecycleBar({
    * 2026-10-31). Refusals disable the button instead; these never do.
    */
   launchOpen?: Pick<LaunchCheck, "warnings" | "stepsOpen" | "steps">;
+  /** What players see the moment Publish to players is pressed (`publishSayingsFor`): said in the dialog, sheet by sheet. */
+  players?: readonly PlayersSee[];
 }) {
   const [confirming, setConfirming] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -196,7 +200,7 @@ export function LifecycleBar({
    *
    * It was a ladder of `if`s here, and being local is what let it be wrong:
    * on a draft tournament with results in it, it offered "Start taking
-   * entries" while the warning underneath offered "Launch tournament", so the
+   * entries" while the warning underneath offered "Publish to players", so the
    * card and the banner disagreed about the next step in the space of two
    * inches. One function answers it now, and the dashboard reads the same one
    * to decide whether its own header still deserves a primary button.
@@ -324,7 +328,7 @@ export function LifecycleBar({
           )}
           {isAdmin && launchBeside && launchBeside.enabled && (
             <button type="button" className="btn btn-secondary" disabled={pending} onClick={() => pressMove(launchBeside)}>
-              <Icon name="rocket-launch" /> {launchBeside.label}
+              <Icon name="paper-plane-tilt" /> {launchBeside.label}
             </button>
           )}
           {isAdmin && action && action.enabled && (action.kind === "draw" || action.kind === "schedule") && (
@@ -341,7 +345,7 @@ export function LifecycleBar({
               disabled={pending}
               onClick={() => pressMove(action)}
             >
-              {action.kind === "launch" && <Icon name="rocket-launch" />} {action.label}
+              {action.kind === "launch" && <Icon name="paper-plane-tilt" />} {action.label}
             </button>
           )}
           {/* THE OVERFLOW (the PM, 10 Nov): a quiet "More", holding the one early, destructive action. */}
@@ -381,14 +385,14 @@ export function LifecycleBar({
         {/* REFUSED IN PLACE (PR 3, `RefusedAction`): the button the machine
             refuses, its reason directly under it, ending in the way out. It
             was a disabled button with the reason in a tooltip and a second
-            card below — "Not yet — launch tournament" — saying it again. */}
+            card below — "Not yet — publish to players" — saying it again. */}
         {isAdmin && launchBeside && !launchBeside.enabled && (
-          <RefusedAction label={launchBeside.label} icon="rocket-launch" reason={launchBeside.disabledBecause ?? ""} wayOut={launchBeside.wayOut} primary={false} />
+          <RefusedAction label={launchBeside.label} icon="paper-plane-tilt" reason={launchBeside.disabledBecause ?? ""} wayOut={launchBeside.wayOut} primary={false} />
         )}
         {isAdmin && action && !action.enabled && (
           <RefusedAction
             label={action.label}
-            icon={action.kind === "launch" ? "rocket-launch" : action.kind === "complete" ? "check-circle" : undefined}
+            icon={action.kind === "launch" ? "paper-plane-tilt" : action.kind === "complete" ? "check-circle" : undefined}
             reason={action.disabledBecause ?? ""}
             wayOut={action.wayOut}
           />
@@ -636,7 +640,7 @@ export function LifecycleBar({
         </div>
       )}
 
-      {confirming && <LaunchConfirm summary={summary} launchOpen={launchOpen} onClose={() => setConfirming(false)} />}
+      {confirming && <LaunchConfirm summary={{ ...summary, eventId }} launchOpen={launchOpen} players={players} onClose={() => setConfirming(false)} />}
     </>
   );
 }

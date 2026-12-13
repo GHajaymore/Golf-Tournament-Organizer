@@ -132,7 +132,9 @@ export function standInDb() {
         return keys.map((k) => {
           const mine = rows.filter((r) => JSON.stringify(a.by.map((b) => r[b])) === k);
           const all = new Proxy({}, { get: (_x, p) => (typeof p === "string" && p !== "then" ? mine.length : undefined) });
-          return { ...Object.fromEntries(a.by.map((b) => [b, mine[0][b]])), _count: (a as Row)._count === true ? mine.length : all };
+          // `_max` / `_min` over a column (a Date compares by its instant): the last score's day is read this way (`lastScoredAt`).
+          const edge = (k: "_max" | "_min") => ((a as Row)[k] ? { [k]: Object.fromEntries(Object.keys((a as Row)[k] as Row).map((c) => { const v = mine.map((r) => r[c]).filter((x) => x != null) as (number | Date)[]; const at = (x: number | Date) => +x; return [c, v.length ? v.reduce((m, x) => ((k === "_max" ? at(x) > at(m) : at(x) < at(m)) ? x : m)) : null]; })) } : {});
+          return { ...Object.fromEntries(a.by.map((b) => [b, mine[0][b]])), _count: (a as Row)._count === true ? mine.length : all, ...edge("_max"), ...edge("_min") };
         });
       };
       if (op === "count") return async (a?: Args) => find(model, { where: a?.where }).length;

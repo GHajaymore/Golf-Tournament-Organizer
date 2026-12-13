@@ -891,12 +891,12 @@ test("PART B, the player: the four-ball card at the desk: three sides, a partner
       await expect(sideCard(side.name).getByText(side.playsOff, { exact: true }), `B1 ${side.name}`).toBeVisible({ timeout: 20_000 });
     }
 
-    // ── STEP 2: launch from the dashboard ────────────────────────────────────────────────────────────────────────────────────────
+    // ── STEP 2: publish to players from the dashboard ────────────────────────────────────────────────────────────────────────────────────────
     await desk.goto(`/dashboard?bust=${Date.now()}`);
-    const launch = desk.getByRole("button", { name: "Launch tournament" }).first();
-    await expect(launch, "Launch tournament is not offered").toBeEnabled({ timeout: 30_000 });
+    const launch = desk.getByRole("button", { name: "Publish to players" }).first();
+    await expect(launch, "Publish to players is not offered").toBeEnabled({ timeout: 30_000 });
     await launch.click();
-    await desk.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
+    await desk.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
     await expect.poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: eventId } })).status, { timeout: 30_000, message: "the press did not launch it" }).toBe("live");
 
     // ── STEP 3: Entries: Withdraw zz Fay, then Withdraw ──────────────────────────────────────────────────────────────────────────────

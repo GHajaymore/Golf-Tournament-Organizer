@@ -124,10 +124,10 @@ describe("a launched event with a saved tee sheet, by whose day is set", () => {
     await launchedWith("no-day", "", [""]);
   }, 120_000);
 
-  it("the event dated, the round blank: Upcoming, and the job is Publish the tee sheet for the event's day", async () => {
+  it("the event dated, the round blank: Upcoming, and the job is Publish Round 1's tee times for the event's day", async () => {
     const n = await jobOf("blank");
     expect(n.phase).toBe("upcoming");
-    expect(n.job).toMatchObject({ key: "tee-sheet", action: "Publish the tee sheet", text: `Round 1 tee sheet for ${shortDate("2026-11-14", "en-US")} is not published` });
+    expect(n.job).toMatchObject({ key: "tee-sheet", action: "Publish Round 1's tee times", text: `Round 1 tee sheet for ${shortDate("2026-11-14", "en-US")} is not published` });
   });
 
   it("the tee times room's own reading (`openTournamentJob`) says the same", async () => {
@@ -157,8 +157,9 @@ describe("a launched event with a saved tee sheet, by whose day is set", () => {
 
   it("no day anywhere: no sheet is asked for, as before", async () => {
     const n = await jobOf("no-day");
-    expect(n.phase).toBe("live");
-    expect(n.job.key).toBe("cards");
+    // Nobody said when, and nothing is in: not Live (N-LIVE, 11 Dec 2026). The way in to scoring stays open.
+    expect(n.phase).toBe("upcoming");
+    expect(n.job).toMatchObject({ key: "cards", action: "Open score entry" });
   });
 
   it("What's next files that line under the event's day, not under today", async () => {

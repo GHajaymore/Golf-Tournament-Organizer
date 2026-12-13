@@ -3,7 +3,7 @@ import { ACT_WORDS, PHASE_WORDS, STOP_ORDER, STOP_SCOPE, countWords, eventNext, 
 import { tournamentStatus } from "../tournament-status";
 import { pressOf } from "../next-press";
 import { FAMILIES, FAMILY_FIXTURES, launched } from "./tournament-facts-fixtures";
-import { ALL_CELLS, LAUNCHED_LATER_ROUND_UNDATED, CELL_FAMILIES, CELL_PHASES, TODAY, cellOf, day, type Cell } from "./event-next-fixtures";
+import { ALL_CELLS, LAUNCHED_LATER_ROUND_UNDATED, CELL_FAMILIES, CELL_PHASES, TODAY, cellOf, day, sheetTakenBack, type Cell } from "./event-next-fixtures";
 
 /**
  * `eventNext`, cell by cell: every phase of four families, the job's precedence, the entries hinge (GP-6),
@@ -152,7 +152,7 @@ describe("the job: interrupts first, then the first stop not done", () => {
     const n = eventNext({ status: c.status, facts: { ...c.next, board, nextSheet: { ...c.next.nextSheet!, published: false } }, today: TODAY, day })!;
     expect(n.phase).toBe("between-rounds");
     expect(n.job.key).toBe("tee-sheet");
-    expect(n.job.action).toBe("Publish the tee sheet");
+    expect(n.job.action).toBe("Publish Round 2's tee times");
   });
 
   it("play over: the job is Make results final, refused in place with the machine's words", () => {
@@ -188,10 +188,12 @@ describe("Upcoming lasts until the club's own day (A6)", () => {
 
   it("the same event is Live on its own day, in the club's calendar", () => {
     const c = cellOf("stroke", "upcoming")!;
-    const sameDay = eventNext({ status: c.status, facts: c.next, today: c.next.rounds[0].day, day })!;
+    // The machine is told the day too: it is what says whether golf is being played today (`status.play`).
+    const told = (today: string) => eventNext({ status: tournamentStatus({ ...c.tf, today }), facts: c.next, today, day })!;
+    const sameDay = told(c.next.rounds[0].day);
     expect(sameDay.phase).toBe("live");
     expect(sameDay.playStopOffered).toBe(true);
-    const dayBefore = eventNext({ status: c.status, facts: c.next, today: "2026-11-08", day })!;
+    const dayBefore = told("2026-11-08");
     expect(dayBefore.phase).toBe("upcoming");
   });
 
@@ -199,7 +201,19 @@ describe("Upcoming lasts until the club's own day (A6)", () => {
     const c = cellOf("stroke", "upcoming")!;
     const owed = eventNext({ status: c.status, facts: { ...c.next, nextSheet: { ...c.next.nextSheet!, published: false } }, today: TODAY, day })!;
     expect(owed.job.key).toBe("tee-sheet");
-    expect(owed.job.action).toBe("Publish the tee sheet");
+    expect(owed.job.action).toBe("Publish Round 1's tee times");
+  });
+
+  it("a sheet taken back on the morning of the round is the job until somebody starts; never saved, or a card under way, it is the cards", () => {
+    const back = read(sheetTakenBack());
+    expect(back.phase).toBe("live");
+    expect(back.job.key).toBe("tee-sheet");
+    expect(back.job.action).toBe("Publish Round 1's tee times");
+    expect(back.job.door).toEqual({ kind: "go", href: "/foursomes" });
+    // Published without tee times on purpose: scoring stays the way in on the day.
+    expect(read(sheetTakenBack({ saved: false })).job.action).toBe("Open score entry");
+    // A player is out: the cards are the job, whatever the sheet says.
+    expect(read(sheetTakenBack({ started: true })).job.action).toBe("Open score entry");
   });
 
   it("a launched event whose sheet is not out has its Now on the ROUND, not on Tee times (the stepper and menu spec words, S2)", () => {
@@ -370,7 +384,7 @@ describe("the finish: Make results final -> Winners & money -> Complete (WA-10)"
 describe("what a round under way waits for is closing-words' one answer (B139)", () => {
   const underWay = (family: "knockout" | "flightedKnockout" | "stroke") => {
     const base = launched(FAMILY_FIXTURES[family]());
-    const tf = { ...base, rounds: base.rounds.map((r) => ({ ...r, hasResult: true, closed: false })) };
+    const tf = { ...base, rounds: base.rounds.map((r) => ({ ...r, hasResult: true, closed: false, playedOn: TODAY })) };
     const cell = cellOf("knockout", "ready")!;
     return eventNext({ status: tournamentStatus(tf), facts: { ...cell.next, rounds: tf.rounds.map((r) => ({ id: r.id, day: "", teeSheetSaved: r.teeSheetSaved, teeSheetPublished: true })) }, today: TODAY, day })!;
   };

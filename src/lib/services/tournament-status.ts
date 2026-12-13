@@ -43,7 +43,7 @@ export const tournamentStatusFor = cache(
 
 /**
  * WHAT AN ACTION ASKS OF A TOURNAMENT (PR 4) — the same answer the screen
- * drew, on the club's own day. `launchTournament` and `setEventStatus` refuse
+ * drew, on the club's own day. `publishToPlayers` and `setEventStatus` refuse
  * exactly what the dashboard's button refuses, in the same words, because they
  * read the same `refusals`.
  */

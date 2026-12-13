@@ -65,7 +65,7 @@ export function daysInWords(start: string, end: string, locale: string, had: { s
 
 export const LAST_BEFORE_FIRST = "The last day is before the first day. Change one of them, then save.";
 export const DAY_NOT_READ = "That is not a day on the calendar. Check the year, then save.";
-export const LAUNCHED_NEEDS_A_DAY = "This event is launched, so it needs a first day. Pick one, then save.";
+export const LAUNCHED_NEEDS_A_DAY = "This event is published, so it needs a first day. Pick one, then save.";
 
 /** The days to keep, or why they are not kept. A blank last day is a one-day event, kept as such so every reader finds two days. */
 export function daysToKeep(input: { startOn: unknown; endOn: unknown; launched: boolean; hadFirst: boolean }):

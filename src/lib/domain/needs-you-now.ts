@@ -1,7 +1,7 @@
 import type { ReviewQueue } from "./review-queue";
 import type { EventNext, EventPhase, NextJobKey } from "./event-next";
 import { GUEST_WORDS } from "./guest-entry";
-import { LAUNCH_WORDS } from "./launch-words";
+import { LAUNCH_WORDS, publishTimesAct } from "./launch-words";
 import type { TournamentStatus, WayOut } from "./tournament-status";
 import { addDays, shortDate } from "./round-dates";
 import { CORRECT_STROKES, GIVE_STROKES, NEEDS_STROKES_ANCHOR, scratchJobSaid, strokesJobSaid } from "./committee-figure";
@@ -352,7 +352,7 @@ function lifecycleJob(t: TournamentJobFacts, today: string, day: (iso: string) =
     const soon = !!first && first <= addDays(today, LAUNCH_AHEAD_DAYS) && last >= today;
     // The home waits for the fortnight; the tournament's own button does not (`tournamentJob`).
     if (window && !soon && !st.underWayUnlaunched) return null;
-    const lead = st.underWayUnlaunched ? "Results are in · not launched" : first ? `Starts ${day(first)}` : "No dates yet";
+    const lead = st.underWayUnlaunched ? "Results are in · not published" : first ? `Starts ${day(first)}` : "No dates yet";
     const due = first && first > today ? first : today;
     if (!next.enabled) return { ...base, key: "launch", due, ...refused(lead) };
     return { ...base, key: "launch", text: `${lead}${st.underWayUnlaunched ? "" : ` · ${LAUNCH_WORDS.phase.toLowerCase()}`}`, href: "/dashboard", action: next.label, due };
@@ -410,7 +410,7 @@ export function whatsNextLegacy(input: {
  * event's name, its phase and its one job; a job with a door has a button, and a job that waits (`quiet`) is a quiet line with none.
  * A complete event has no line at all, bar its share line inside the window (B32); a results-final event has its prizes to award.
  *
- * `door` is the event's own: `press` (Launch tournament, Make results final) opens that dialog on the event's home
+ * `door` is the event's own: `press` (Publish to players, Make results final) opens that dialog on the event's home
  * (`/dashboard?job=publish`), `go` opens the room that does the job. The refused job (a publish the machine refuses) offers its
  * way out instead of a press that would be refused.
  */
@@ -587,7 +587,7 @@ function jobsOf(t: TournamentJobFacts, today: string, day: (iso: string) => stri
         key: "tee-sheet",
         text: `${sheet.round} tee sheet for ${day(sheet.day)} is not published`,
         href: "/foursomes",
-        action: "Publish the tee sheet",
+        action: publishTimesAct(sheet.round),
         due: sheet.day,
         ...(sheet.roundId ? { roundId: sheet.roundId } : {}),
       });
@@ -669,9 +669,9 @@ function jobsOf(t: TournamentJobFacts, today: string, day: (iso: string) => stri
  * action offers Complete from the first card, which at a two-day outing is one press from ending it
  * before day 2. By phase:
  *
- *   setting up        Launch tournament (refused in place, with its way out) — at once, not only in
+ *   setting up        Publish to players (refused in place, with its way out) — at once, not only in
  *                     the fortnight the home waits for
- *   launched          Publish the tee sheet; with the sheet out, no button: "Round 1 tees off Sun 29 Nov"
+ *   published         Publish Round 1's tee times; with the sheet out, no button: "Round 1 tees off Sun 29 Nov"
  *   during play       Open score entry, "Round 1 · 18 of 24 cards in"; a dispute first ("Settle it")
  *   every card in     Close Round 1 (opens it on Rounds & formats)
  *   between rounds    Generate Round 2 pairings when a draw is owed; else the tee sheet; else waiting

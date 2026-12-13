@@ -36,7 +36,7 @@ export class HomeScreen {
 
   /** The Now press: a button while the machine allows it, drawn refused (`aria-disabled`) while it does not (on the dashboard). */
   launchButton(): Locator {
-    return this.shellLaunch().getByRole("button", { name: "Launch tournament" });
+    return this.shellLaunch().getByRole("button", { name: "Publish to players" });
   }
 
   /** The launch dialog the press opens (the only dialog open). */

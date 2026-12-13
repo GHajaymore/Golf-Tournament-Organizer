@@ -17,8 +17,9 @@ import { eventBand, bandLabelFor, BAND_LABEL, type EventBand } from "@/lib/domai
 
 const shut = (regState: string) =>
   bandLabelFor(
-    eventBand({ eventStatus: "draft", regState, canEnter: false, entered: false }),
+    eventBand({ eventStatus: "draft", regState, canEnter: false, entered: false, play: null }),
     regState,
+    null,
   );
 
 describe("the label says which door is shut", () => {
@@ -48,7 +49,7 @@ describe("the label says which door is shut", () => {
     // THE CONTROL: this changes the CLOSED band only. A band that is not shut
     // takes its label from the table exactly as before.
     for (const band of ["entered", "waiting", "open", "soon", "live", "finished"] as EventBand[]) {
-      expect(bandLabelFor(band, "anything"), band).toBe(BAND_LABEL[band]);
+      expect(bandLabelFor(band, "anything", "between-rounds"), band).toBe(BAND_LABEL[band]);
     }
   });
 
@@ -64,9 +65,10 @@ describe("the label says which door is shut", () => {
       canEnter: false,
       entered: false,
       waiting: true,
+      play: null,
     });
     expect(waiting).toBe("waiting");
-    expect(bandLabelFor(waiting, "full")).toBe("On the waiting list");
+    expect(bandLabelFor(waiting, "full", null)).toBe("On the waiting list");
   });
 
   it("still says Finished when the golf is over, whatever entries did", () => {
@@ -77,7 +79,8 @@ describe("the label says which door is shut", () => {
       regState: "closed-finished",
       canEnter: false,
       entered: false,
+      play: null,
     });
-    expect(bandLabelFor(band, "closed-finished")).toBe("Finished");
+    expect(bandLabelFor(band, "closed-finished", null)).toBe("Finished");
   });
 });

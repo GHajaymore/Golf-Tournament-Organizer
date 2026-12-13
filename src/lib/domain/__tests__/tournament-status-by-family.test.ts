@@ -160,7 +160,7 @@ function walk(family: Family, title: string, stages: Stage[]) {
   });
 }
 
-const launch: Next = { kind: "launch", enabled: true, label: "Launch tournament" };
+const launch: Next = { kind: "launch", enabled: true, label: "Publish to players" };
 const reopen: Next = { kind: "reopen", enabled: true, label: "Reopen tournament" };
 const nothingScored: Next = { kind: "complete", enabled: false, blocked: /^Nothing has been scored yet/, wayOut: "/entry" };
 
@@ -199,7 +199,8 @@ walk("stroke", "a 36-hole club championship from first screen to reopened", [
   },
   {
     name: "round 1 closed, round 2 under way: nothing left to ask about",
-    f: patch(live(medal()), [{ hasResult: true, closed: true }, { hasResult: true }]),
+    // Scores went onto Round 2's cards today: with none today it would be waiting to be closed (`play-day.test.ts`).
+    f: patch(live(medal({ today: "2026-11-03" })), [{ hasResult: true, closed: true }, { hasResult: true, scoredOn: "2026-11-03" }]),
     step: "live",
     next: { kind: "complete", enabled: true, asks: null },
     locked: allBy("launch"),
@@ -454,7 +455,7 @@ walk("roundRobinFlights", "nine players in a four and a five", [
   },
 ]);
 
-walk("roundRobinFlights", "a second round added after launch needs its pairings drawn", [
+walk("roundRobinFlights", "a second round added after publishing needs its pairings drawn", [
   {
     name: "round 1 closed, round 2 added with no pairings: the next action is to draw them",
     f: {
@@ -1168,7 +1169,7 @@ describe("the scoring gate — play is refused only before launch, and never onc
       const launched = stage.f.status !== "draft";
       const scored = stage.f.rounds.some((r) => r.hasResult);
       if (launched || scored) expect(st.refusals.play).toBeNull();
-      else expect(st.refusals.play).toMatch(/hasn’t been launched yet/);
+      else expect(st.refusals.play).toMatch(/hasn’t been published to players yet/);
     });
   }
 });
@@ -1185,7 +1186,7 @@ describe("results before launch: every format, the same answer (a played-but-nev
       expect(st.step).toBe("setting-up");
       expect(st.underWayUnlaunched).toBe(true);
       expect(st.chip).toBe("Setting up · results in");
-      expect(st.nextAction).toMatchObject({ kind: "launch", label: "Launch tournament" });
+      expect(st.nextAction).toMatchObject({ kind: "launch", label: "Publish to players" });
       expect(st.refusals.play).toBeNull();
       expect(st.journey).toBe("play");
     });

@@ -55,7 +55,7 @@ describe("searching the guide", () => {
   });
 
   it("prints the guide's button and bold marks as plain words", () => {
-    expect(plainGuideText("Tap [[Launch tournament]] when **everything** is set.")).toBe("Tap Launch tournament when everything is set.");
+    expect(plainGuideText("Tap [[Publish to players]] when **everything** is set.")).toBe("Tap Publish to players when everything is set.");
     expect(index.some((e) => e.text.includes("[[") || e.text.includes("**"))).toBe(false);
   });
 });

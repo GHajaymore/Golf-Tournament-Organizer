@@ -324,7 +324,7 @@ export function CreateEvent({
         </div>
         {!ctx.home && where === "one" && (
           <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0" }}>
-            No home course yet. Nothing to do now: the course is added on Event, and it reads &ldquo;Required before launch&rdquo; until it is.
+            No home course yet. Nothing to do now: the course is added on Event, and it reads &ldquo;Required before publishing&rdquo; until it is.
           </p>
         )}
       </div>

@@ -37,14 +37,14 @@ vi.mock("next/navigation", () => ({ redirect: () => {} }));
 import { sign } from "@/lib/auth";
 import { sessionValue } from "@/lib/domain/session-token";
 import { OTHER_EVENT_WORDS } from "@/lib/domain/shown-event";
-import { setEventStatus, launchTournament } from "@/app/actions/tournament";
+import { setEventStatus, publishToPlayers } from "@/app/actions/tournament";
 
 const prisma = new PrismaClient();
 const MARK = `zz-f2-status-${process.pid}`;
 const at = (who: string) => `${MARK}-${who}@example.invalid`;
 const STALE_WORDS = OTHER_EVENT_WORDS;
 const NOT_ORGANIZER = "Only an Organizer can complete or reopen this tournament.";
-const LAUNCH_HAS_ITS_OWN_PRESS = "Use “Launch tournament” on the dashboard to launch this tournament.";
+const LAUNCH_HAS_ITS_OWN_PRESS = "Use “Publish to players” to publish this tournament.";
 
 let orgId = "";
 let callerId = "";
@@ -143,7 +143,7 @@ describe("launching has one door", () => {
     expect(await setEventStatus(c, "live")).toEqual({ ok: false, error: LAUNCH_HAS_ITS_OWN_PRESS });
     expect(await stateOf(c), "the status door launched the draft").toEqual(before);
     // CONTROL: the draft really could be launched, through its one door.
-    expect(await launchTournament()).toEqual({ ok: true });
+    expect(await publishToPlayers(c)).toMatchObject({ ok: true });
     expect((await stateOf(c)).status).toBe("live");
   });
 });

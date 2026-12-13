@@ -33,13 +33,16 @@ export function nextFactsOf(f: TournamentFacts, over: Partial<EventNextFacts> = 
   };
 }
 
+/** The machine is told the same day as `eventNext`, as the app tells it: it says whether golf is being played today (`playDayOf`). */
+const on = (f: TournamentFacts, today: string): TournamentFacts => ({ ...f, today });
+
 /** `eventNext` for facts, or null for a casual round. */
 export function eventNextOfFacts(f: TournamentFacts, over: Partial<EventNextFacts> = {}, today = TRACK_TODAY): EventNext | null {
-  return eventNext({ status: tournamentStatus(f), facts: nextFactsOf(f, over), today, day: dayWords });
+  return eventNext({ status: tournamentStatus(on(f, today)), facts: nextFactsOf(f, over), today, day: dayWords });
 }
 
 /** The track for facts, or null for a casual round. */
 export function trackOfFacts(f: TournamentFacts, over: Partial<EventNextFacts> = {}, today = TRACK_TODAY): LifecycleTrack | null {
   const next = eventNextOfFacts(f, over, today);
-  return next ? trackFrom(next, tournamentStatus(f)) : null;
+  return next ? trackFrom(next, tournamentStatus(on(f, today))) : null;
 }

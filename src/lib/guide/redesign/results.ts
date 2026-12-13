@@ -21,7 +21,7 @@ export const RESULTS_GUIDE: GuideVariant = {
         { kind: "where", text: "Afterwards → Results" },
         {
           kind: "p",
-          text: "The last act of a tournament has one name everywhere: **Make results final**. It completes the tournament: the boards read Final, and the final report and the money are then final. It is the same press as Home's, and it asks first about a round nobody played. Results shows it once play is over, to the Organizer.",
+          text: "The last act of a tournament has one name everywhere: **Make results final**. It completes the tournament: the boards read Final, the final report and the money are then final, and what you offered (the prize list, pots, side games and their stakes) can no longer change; who won, who has paid and settling up are still recorded. It is the same press as Home's, and it asks first about a round nobody played. Results shows it once play is over, to the Organizer.",
         },
         {
           kind: "steps",

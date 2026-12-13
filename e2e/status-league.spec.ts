@@ -61,7 +61,7 @@ test("a league needs only its next week dated, and a medal of the same rounds is
     await expectTournamentSays(page, {
       chip: "Setting up",
       lock: "open",
-      nextAction: "Launch tournament",
+      nextAction: "Publish to players",
       refused: {
         because: "Round 1 has no day and no deadline, so nobody knows when to play it.",
         wayOut: { says: "Open Rounds & formats", href: "/stages" },
@@ -75,10 +75,10 @@ test("a league needs only its next week dated, and a medal of the same rounds is
     await expectTournamentSays(page, {
       chip: "Setting up",
       lock: "open",
-      nextAction: "Launch tournament",
+      nextAction: "Publish to players",
       refused: null,
       setup: { ready: true, done: 4, of: 5, optional: ["Flights"] },
-      home: { text: "ready to launch", action: "Launch tournament" },
+      home: { text: "ready to publish", action: "Publish to players" },
       part: "Set up",
     });
     // On the track on Home (the set-up rail is deleted, B5): Rounds & formats reads Done though later weeks have no day yet.
@@ -90,23 +90,23 @@ test("a league needs only its next week dated, and a medal of the same rounds is
     await expectTournamentSays(page, {
       chip: "Setting up",
       lock: "open",
-      nextAction: "Launch tournament",
+      nextAction: "Publish to players",
       refused: null,
       setup: { ready: true, done: 3, of: 5, optional: ["Rounds & formats", "Flights"] },
-      home: { text: "ready to launch", action: "Launch tournament" },
+      home: { text: "ready to publish", action: "Publish to players" },
       part: "Set up",
     });
     await prisma.event.update({ where: { id: f.eventId }, data: { attendanceMode: "opt-out" } });
 
     // The launch dialog names the later weeks — never "some rounds" — and launching is not held.
     await page.goto(`/dashboard?bust=${Date.now()}`);
-    await page.getByRole("button", { name: "Launch tournament" }).first().click();
+    await page.getByRole("button", { name: "Publish to players" }).first().click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("region", { name: "Still open" })).toContainText(
       "Round 2 and Round 3 have no day or deadline yet. Only the next week needs one now; give the others theirs as the season goes.",
       { timeout: 15_000 },
     );
-    await dialog.getByRole("button", { name: "Launch tournament" }).click();
+    await dialog.getByRole("button", { name: "Publish to players" }).click();
     await expect.poll(f.status, { timeout: 20_000, message: "the press did not launch it" }).toBe("live");
 
     // Launched, week 1 still to play (J13): live, locked by the launch, and nothing to complete yet.
