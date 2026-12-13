@@ -156,7 +156,7 @@ describe("a match tapped on a phone is a day of play (both doors end in writeTap
     await prisma.scorecard.deleteMany({ where: { eventId: e.id } });
     const today = clubToday(AUCKLAND);
     await prisma.event.update({ where: { id: e.id }, data: { startOn: addDays(today, 7), endOn: addDays(today, 7) } });
-    const stage = await prisma.stage.update({ where: { id: e.rounds[0] }, data: { type: "Match Play Round", format: "Match Play", playedOn: "" } });
+    const stage = await prisma.stage.update({ where: { id: e.rounds[0] }, data: { type: "Round Robin", format: "Match Play", playedOn: "" } });
     const group = await prisma.group.create({ data: { eventId: e.id, name: `${TAG} flight`, position: 0 } });
     const m = await prisma.match.create({ data: { eventId: e.id, stageId: stage.id, groupId: group.id, round: 1, playerAId: e.players[0], playerBId: e.players[1], holes: "[]" } });
     return { e, matchId: m.id, today };
