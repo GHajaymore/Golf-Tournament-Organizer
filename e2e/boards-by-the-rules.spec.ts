@@ -498,13 +498,13 @@ test("every team board the seeded club has prints the gross and net its cards an
        * round counted in points. A side that shares one ball is given the average
        * of its players' (Golf Product Lead, 13 Dec 2026), after its shares and
        * before its one rounding — but not in a tournament completed before
-       * 12 Dec 2026, which keeps what it published.
+       * 15 Dec 2026, which keeps what it published.
        */
       const field = await prisma.player.findMany({ where: { eventId: ev.id, status: "confirmed" }, include: { group: true } });
       const fieldPars = field.map((x) => teeFor(x)?.par).filter((n): n is number => typeof n === "number" && n > 0);
       const lowestPar = fieldPars.length > 0 ? Math.min(...fieldPars) : null;
       const pointsRound = stage.scoringBasis.trim().toLowerCase() === "stableford";
-      const publishedBefore = event.status === "completed" && (event.completedAt === null || event.completedAt < new Date("2026-12-12T00:00:00Z"));
+      const publishedBefore = event.status === "completed" && (event.completedAt === null || event.completedAt < new Date("2026-12-15T00:00:00Z"));
       const parStrokesFor = (t: Tee | null) =>
         !pointsRound && !(shared && publishedBefore) && holes === 18 && t && lowestPar !== null && t.par > lowestPar ? t.par - lowestPar : 0;
       const teams = await prisma.team.findMany({

@@ -11,7 +11,7 @@ import {
 import { meetingPoints, pairingOf, pairingPoints } from "../../__tests__/pairing-card";
 import type { HoleResult } from "../types";
 
-/** How a league's holes are counted in every event not finished before 12 Dec 2026 (`leagueHolesRuleFor`). */
+/** How a league's holes are counted in every event not finished before 15 Dec 2026 (`leagueHolesRuleFor`). */
 const NOW = "to-the-closeout";
 
 /**

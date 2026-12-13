@@ -522,7 +522,7 @@ Rule 6.2b(i) speaks of a player; a side's share is CONGU's guidance (v1.7,
 2024): "half the combined adjustments for each side" in foursomes and
 greensomes, 25% for a scramble of four. None where the round's RESULT is points
 (a match in a round left on points still gets them) or over nine holes. A
-tournament completed before 12 Dec 2026 keeps its figures
+tournament completed before 15 Dec 2026 keeps its figures
 (`SIDE_PAR_STROKES_FROM`).
 
 **THE ORGANIZER DECIDES THE TEES, AT THREE LEVELS** (Ajay, 2026-10-13): the

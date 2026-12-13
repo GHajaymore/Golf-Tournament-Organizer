@@ -16,7 +16,7 @@ import type { HoleResult } from "../domain/types";
  *   F1  a Nassau segment that is NOT over scores nothing, as a match-system pairing of the same card does.
  */
 
-/** How a league's holes are counted in every event not finished before 12 Dec 2026 (`leagueHolesRuleFor`). */
+/** How a league's holes are counted in every event not finished before 15 Dec 2026 (`leagueHolesRuleFor`). */
 const NOW = "to-the-closeout";
 
 const card = (s: string): HoleResult[] =>
