@@ -89,12 +89,41 @@ describe("the pairs that played both rounds together keep their total", () => {
     expect((await report()).first?.names).toEqual(["Pair X"]);
   });
 
+  it("B2: alone on Saturday, his partner there on Sunday: the same pair, and it has won", async () => {
+    weekend({ ...UNTOUCHED, X: { who: X, card: c(ONE, -3) } });
+    fake.db.TeamMember = fake.db.TeamMember.filter((m) => !(m.teamId === fake.db.Team.find((t) => t.stageId === "r1" && t.name === "Pair X")!.id && m.playerId === "x2"));
+    // X 66 + 68 = 134, against 139 and 140.
+    expect(await table()).toEqual(["Pair X x1+x2 1 66/68 134", "Pair Y y1+y2 2 68/71 139", "Pair Z z1+z2 3 70/70 140"]);
+    const r = await report();
+    expect([r.first, JSON.stringify(r).includes("pair changed")]).toEqual([{ names: ["Pair X"], figure: "gross 134" }, false]);
+  });
+
+  it("B1: one of three pairs unchanged: the pairs were drawn again, and nobody is named", async () => {
+    // X is together both days: 66 + 77 = 143. Y and Z have swapped partners.
+    weekend({ X: { who: X, card: c(ONE, 6) }, Y: { who: ["y1", "z2"], card: c(ONE, 0) }, Z: { who: ["z1", "y2"], card: c(ONE, -1) } });
+    const none = "No 36-hole total: the pairs changed from round to round. Each round has its own result.";
+    const t = await totals();
+    expect([t.none, t.rows.filter((r) => r.place !== null || r.ranked || r.noTotal === null)]).toEqual([none, []]);
+    const r = await report();
+    expect([r.first, r.totalNote]).toEqual([null, none]);
+    expect(JSON.stringify(r)).not.toContain("143");
+  });
+
+  it("B1: exactly half unchanged is not more than half; and a pair that stayed at home has changed nobody's partner", async () => {
+    weekend({ Y: UNTOUCHED.Y, X: { who: ["x1", "sub"], card: c(ONE, -4) } });
+    expect((await totals()).rows.filter((r) => r.noTotal === null)).toEqual([]);
+    weekend({ Y: UNTOUCHED.Y });
+    expect((await table())[0]).toBe("Pair Y y1+y2 1 68/71 139");
+  });
+
   it("CONTROL: two partners who part do not both take the total on, whoever comes with them", async () => {
     weekend({ ...UNTOUCHED, X: { who: ["x1"], card: c(ONE, -3) }, W: { who: ["x2"], card: c(ONE, -6) } });
-    expect((await table()).slice(0, 2)).toEqual(["Pair Y y1+y2 1 68/71 139", "Pair Z z1+z2 2 70/70 140"]);
-    expect((await totals()).rows.slice(2).map((r) => r.noTotal)).toEqual([CHANGED, CHANGED, CHANGED]);
+    // Two of Sunday's four pairs are new, so nobody has a total (B1); these three for the reason that is their own.
+    const parted = async () => (await totals()).rows.filter((r) => r.noTotal === CHANGED).map((r) => r.memberIds.join("+"));
+    expect((await totals()).rows.filter((r) => r.place !== null)).toEqual([]);
+    expect((await parted()).sort()).toEqual(["x1", "x1+x2", "x2"]);
     weekend({ ...UNTOUCHED, X: { who: ["x1"], card: c(ONE, -3) }, W: { who: ["x2", "sub"], card: c(ONE, -6) } });
-    expect((await table())[0]).toBe("Pair Y y1+y2 1 68/71 139");
+    expect((await parted()).sort()).toEqual(["x1", "x1+x2", "x2+sub"]);
   });
 
   it("the same two names written in the other order are the same pair", async () => {
@@ -162,6 +191,14 @@ describe("a season whose pairs change has week winners and no total", () => {
     expect(cardRows(rowsForBoardKind((await liveBoard("e"))! as never, false).rows!)).toEqual(["Pair ann+dan 1", "Pair eve+fay 2", "Pair bea+cat 3"]);
   });
 
+  it("B1 over two weeks: the one pair drawn together twice, last both times, is named nowhere", async () => {
+    season([REDRAWN[0], [["ann", "bea", 31], ["cat", "eve", 36], ["dan", "fay", 33]]]);
+    const t = await totals();
+    expect([t.none, t.rows.filter((r) => r.noTotal === null || r.place !== null)]).toEqual([NONE, []]);
+    const r = await report();
+    expect([r.first, r.totalNote, JSON.stringify(r).includes("61")]).toEqual([null, NONE, false]);
+  });
+
   it("A3-b CONTROL: the same pairs every week have a total of four weeks, and the best is champion", async () => {
     const same = (points: [number, number, number][]) => season(points.map(([x, y, z]) => [["ann", "bea", x], ["cat", "dan", y], ["eve", "fay", z]]));
     same([[30, 38, 34], [35, 33, 37], [31, 36, 33], [39, 32, 35]]);
@@ -186,6 +223,9 @@ describe("what a new partner costs is said on the press", () => {
       "Pair X played Round 1 with zz x2. With a new partner it is a new pair: it will have a Round 2 score and no 36-hole total. The other pairs keep theirs.",
     );
     expect((await world()).x1).toContain("with zz x1.");
+    // Y changed already: with X changed too it is two of three, and nobody would have a total.
+    fake.db.TeamMember = fake.db.TeamMember.map((m) => (m.playerId === "y2" && m.teamId === fake.db.Team.find((t) => t.stageId === "r2" && t.name === "Pair Y")!.id ? { ...m, playerId: "sub" } : m));
+    expect((await world()).x2).toContain("no 36-hole total. Half the pairs or more will have changed, so no pair will have one.");
   });
 
   it("CONTROL: not for a pair that has not played the other round, nor for rounds that are not added together", async () => {

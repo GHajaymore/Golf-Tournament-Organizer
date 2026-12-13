@@ -2257,7 +2257,7 @@ export async function loadEventStateUncached(
     gross: grossBasis,
     inFlight,
     otherLegs = [],
-    final = null,
+    cuts = [],
   }: {
     /** The round whose unit the table is in. */
     unitOf: DbStage | null;
@@ -2272,8 +2272,8 @@ export async function loadEventStateUncached(
      * as they did on the board that night. The table after round one parted them on countback, under a line that said Tied.
      */
     otherLegs?: DbStage[];
-    /** The cut into these rounds, where they are scored another way than the rounds before: its round, and the table it was taken on. */
-    final?: { into: DbStage; cutTable: () => StrokeTable } | null;
+    /** The cut into these rounds, where they are scored another way than the rounds before, and any cut after it: its round, and the table it was taken on. */
+    cuts?: { into: DbStage; table: () => StrokeTable }[];
   }): StrokeTable => {
   const strokeRoundIds = new Set(strokeRounds.map((s) => s.id));
   const strokeUnit: StandingsUnit = unitOf ? standingsUnit(unitOf.format, unitOf.scoringBasis) : "strokes";
@@ -2849,27 +2849,35 @@ export async function loadEventStateUncached(
   /**
    * THOSE WHO MISSED THE CUT INTO A FINAL SCORED ANOTHER WAY, behind every player who made it and in their order at the cut
    * (13 Dec 2026). The final alone ranks the qualifiers, so there is no one figure to place the others on: the place is
-   * the line's and the score printed is the one they had at it. Level at the cut is level here.
+   * the line's and the score printed is the one they had at it. Level at the cut is level here. After a second cut, who
+   * missed that one made the first: ahead of everybody who did not, on the score they had when they were cut.
    *
    * While the final is still open every qualifier is ahead of them, card or no card; once it is over, every one with a place.
    */
   const behindTheCut = (rows: StrokeStanding[]): StrokeStanding[] => {
-    if (!final || !cutMadeInto(final.into)) return rows;
-    const through = new Set(scorecards.filter((c) => c.stageId === final.into.id).map((c) => c.playerId));
-    const at = final.cutTable();
-    const out = at.strokeStandings.filter((s) => s.ranked && !through.has(s.player.id));
+    const made = cuts
+      .filter((c) => cutMadeInto(c.into))
+      .map((c) => ({ ...c, through: new Set(scorecards.filter((k) => k.stageId === c.into.id).map((k) => k.playerId)) }));
+    if (made.length === 0) return rows;
+    const { through } = made[made.length - 1];
     const rowOf = new Map(rows.map((r) => [r.player.id, r]));
     const over = event.status === "completed" || strokeRounds.every((s) => s.closedAt != null);
     const inIt = rows.filter((r) => through.has(r.player.id));
     const ahead = inIt.filter((r) => !over || r.ranked);
-    const ids = new Set(out.map((s) => s.player.id));
-    const placed = out.flatMap((s) => {
-      const row = rowOf.get(s.player.id);
-      if (!row) return [];
-      const value = valueOnBasis(at.strokeRankingBasis, s);
-      const figure = at.strokeRankingBasis === "stableford" ? `${value} ${value === 1 ? "point" : "points"}` : `${at.strokeRankingBasis} ${value}`;
-      return [{ ...row, ranked: true, rank: ahead.length + 1 + out.filter((o) => o.rank < s.rank).length, cutScore: figure }];
-    });
+    const placed: StrokeStanding[] = [];
+    for (const [i, cut] of [...made.entries()].reverse()) {
+      const at = cut.table();
+      const before = ahead.length + placed.length;
+      const out = at.strokeStandings.filter(
+        (s) => s.ranked && !cut.through.has(s.player.id) && made.slice(0, i).every((c) => c.through.has(s.player.id)) && rowOf.has(s.player.id),
+      );
+      for (const s of out) {
+        const value = valueOnBasis(at.strokeRankingBasis, s);
+        const figure = at.strokeRankingBasis === "stableford" ? `${value} ${value === 1 ? "point" : "points"}` : `${at.strokeRankingBasis} ${value}`;
+        placed.push({ ...rowOf.get(s.player.id)!, ranked: true, rank: before + 1 + out.filter((o) => o.rank < s.rank).length, cutScore: figure });
+      }
+    }
+    const ids = new Set(placed.map((s) => s.player.id));
     return [...ahead, ...placed, ...rows.filter((r) => !ids.has(r.player.id) && !ahead.includes(r))];
   };
   const strokeStandings = behindTheCut(orderOn(rankingBasis));
@@ -2948,7 +2956,7 @@ export async function loadEventStateUncached(
         gross: o.basis === "gross",
         inFlight: boardStage,
         otherLegs: o === overallOf ? legsBeside(o.counting.filter(within)) : [],
-        final: o.qualifying.length > 0 ? { into: o.counting[0], cutTable: () => cutTableOf(o.qualifying[o.qualifying.length - 1]) } : null,
+        cuts: o.cuts.map(({ into, feeder }) => ({ into, table: () => cutTableOf(feeder) })),
       });
     if (!overallOf.lead) return null;
     if (!overallMade) {

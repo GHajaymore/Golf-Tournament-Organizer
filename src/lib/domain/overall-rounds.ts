@@ -59,6 +59,8 @@ export interface OverallRounds<T extends OverallStage> {
   alone: T[];
   /** The rounds that only decide who makes the cut into a final scored another way, in play order. */
   qualifying: T[];
+  /** The cut into that final and every cut taken on cards after it, in play order; none without such a final. */
+  cuts: { into: T; feeder: T }[];
   /** Over with no card on them: cancelled, and no round of the competition. Never in the words. */
   rainedOff: T[];
   /** While no round of the total has a card and another has: what the played rounds make between themselves. */
@@ -107,7 +109,7 @@ function mostOf<T, K>(rounds: readonly T[], kindOf: (r: T) => K): K | null {
   return best;
 }
 
-const NONE = { counting: [], lead: null, unit: null, basis: null, alone: [], qualifying: [], rainedOff: [], soFar: null, onOtherBasis: [], differ: false, opensEachRound: false };
+const NONE = { counting: [], lead: null, unit: null, basis: null, alone: [], qualifying: [], cuts: [], rainedOff: [], soFar: null, onOtherBasis: [], differ: false, opensEachRound: false };
 
 /**
  * `rules` is REQUIRED (`boardRulesFor`): an event completed before the line keeps the board it was published on, the unit
@@ -140,6 +142,7 @@ export function overallRounds<T extends OverallStage>(stages: readonly T[], rule
   const counting = own.filter((s) => unitOf(s) === unit && inOrder.indexOf(s) >= from);
   const said = counting.filter((s) => kept.has(s));
   const qualifying = final ? held.filter((s) => inOrder.indexOf(s) < from && unitOf(s) === unitOf(final.feeder)) : [];
+  const cuts = final ? cutInto.filter((c) => c.at >= final.at).map((c) => ({ into: held[c.at], feeder: c.feeder })) : [];
   const basis =
     unit === "strokes"
       ? (mostOf(
@@ -155,7 +158,7 @@ export function overallRounds<T extends OverallStage>(stages: readonly T[], rule
   const toTheCut = qualifying.filter((s) => facts(s).played);
   const begun = toTheCut.length > 0 ? toTheCut : held.filter((s) => facts(s).played);
   const soFar = begun.length > 0 && !counting.some((s) => facts(s).played) ? overallRounds(begun, rules, facts) : null;
-  return { counting, lead: said[0], unit, basis, alone, qualifying, rainedOff, soFar, onOtherBasis, differ, opensEachRound };
+  return { counting, lead: said[0], unit, basis, alone, qualifying, cuts, rainedOff, soFar, onOtherBasis, differ, opensEachRound };
 }
 
 /** The counting rounds the words name: those that were or will be played. */

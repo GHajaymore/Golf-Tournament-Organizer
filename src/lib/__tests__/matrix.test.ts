@@ -7316,13 +7316,32 @@ describe("matrix: a round rained off, and a cut into a final", () => {
       }
     expect(finals).toBeGreaterThan(50);
   });
+
+  it("two cuts: every cut from the final's on is kept, in order, and none where no final is scored another way", () => {
+    let two = 0;
+    for (const mix of all)
+      for (let one = 1; one < mix.length; one += 1)
+        for (let next = one + 1; next < mix.length; next += 1) {
+          const stages = stagesOf(mix, one).map((s, i) => ({ ...s, cutEnabled: i === one || i === next }));
+          const said = overallRounds(stages, "corrected", toPlay);
+          // The final starts at the last cut the scoring changes over, to the way most of what follows the last cut is scored.
+          const after = mix.slice(next);
+          const top = Math.max(...after.map((w) => after.filter((x) => x === w).length));
+          const way = after.find((w) => after.filter((x) => x === w).length === top)!;
+          const at = [next, one].find((c) => mix[c - 1] !== way);
+          const want = at === undefined ? [] : [one, next].filter((c) => c >= at);
+          expect(said.cuts.map((c) => [c.feeder.id, c.into.id]), `${mix.join(" ")}, cuts into ${one + 1} and ${next + 1}`).toEqual(want.map((c) => [`r${c}`, `r${c + 1}`]));
+          if (want.length === 2) two += 1;
+        }
+    expect(two).toBeGreaterThan(20);
+  });
 });
 
 /**
  * A PAIRS TOTAL, PAIR BY PAIR: one to eight pairs over two rounds, with none, one, or all of them changed on the second
  * day. Pair k returns 70 + k and then 80 - 2k, so its total is 150 - k and the order of the totals is the reverse of round
  * one's. The pairs that stayed together are placed as if the others had never entered; the changed ones have a score in
- * each round, no total and no place.
+ * each round, no total and no place. With half of them or more changed the pairs were drawn again, and nobody has a total.
  */
 describe("matrix: a pairs total is per pair, at every field size", () => {
   const sideOf = (name: string, memberIds: string[], gross: number): PairRoundRow => ({
@@ -7338,8 +7357,10 @@ describe("matrix: a pairs total is per pair, at every field size", () => {
           { rows: pairs.map((k) => sideOf(`P${k}`, [`a${k}`, k < changed ? `sub${k}` : `b${k}`], 80 - 2 * k)), holes: 18, number: 2, returned: true },
         ];
         const out = pairTotals(rounds, "gross", { modified: false, rules: "corrected" });
-        const kept = pairs.slice(Math.min(changed, n)).reverse();
+        const again = changed * 2 >= n && changed > 0;
+        const kept = again ? [] : pairs.slice(Math.min(changed, n)).reverse();
         expect(out.filter((r) => r.place !== null).map((r) => [r.name, r.place, r.gross])).toEqual(kept.map((k, i) => [`P${k}`, i + 1, 150 - k]));
-        expect(out.filter((r) => r.place === null).map((r) => r.noTotal)).toEqual(new Array(2 * Math.min(changed, n)).fill("No total: the pair changed after Round 1."));
+        expect(out.filter((r) => r.noTotal === "No total: the pair changed after Round 1.")).toHaveLength(2 * Math.min(changed, n));
+        expect(out.filter((r) => r.noTotal === "No total: the pairs were drawn again.")).toHaveLength(again ? n - Math.min(changed, n) : 0);
       });
 });

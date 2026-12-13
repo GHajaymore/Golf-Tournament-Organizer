@@ -402,7 +402,8 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
       return at.length ? { names: at.map((s) => s.name), figure: sharedFigure(at.map((s) => sideFigure(s, teamBasis))) } : null;
     }
     const at = rows.filter((r) => r.ranked && r.rank === rank);
-    return at.length ? { names: at.map((r) => r.name), figure: sharedFigure(at.map((r) => rowFigure(r, basis))) } : null;
+    // "Shared second, on Missed the cut (34 points)" is no score: the table beside the sentence says it.
+    return at.length ? { names: at.map((r) => r.name), figure: at.some((r) => r.cutScore) ? "" : sharedFigure(at.map((r) => rowFigure(r, basis))) } : null;
   };
   const ranks = (
     knockout

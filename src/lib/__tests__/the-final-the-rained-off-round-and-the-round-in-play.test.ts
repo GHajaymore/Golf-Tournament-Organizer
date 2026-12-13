@@ -140,6 +140,46 @@ describe("A1: a cut into a final scored another way: the final decides", () => {
     expect((await shared()).rows.map((x) => `${x.place} ${x.name} ${x.score}`)).toEqual(["1 zz bea +3", "2 zz ann +5", "3 zz cat Missed the cut"]);
   });
 
+  it("two cuts (B3): the finalists, then who missed the second cut, then who missed the first, on every reader", async () => {
+    base({ status: "completed" });
+    const cut = { cutEnabled: true, cutScope: "overall", cutMode: "count", cutTies: "ties", cutMadeAt: CLOSED, closedAt: CLOSED };
+    stage("r1", 1, { ...S, closedAt: CLOSED });
+    stage("r2", 2, { ...cut, cutCount: 3 });
+    stage("r3", 3, { ...cut, cutCount: 2 });
+    field(SCRATCH, "ann", "bea", "cat", "dan");
+    for (const [i, p] of ["ann", "bea", "cat", "dan"].entries()) card("r1", p, c(ONE, i)); // 36, 35, 34, 33
+    card("r2", "ann", c(ONE, 3)); // 74
+    card("r2", "bea", c(ONE, 1)); // 72
+    card("r2", "cat", c(ONE, 5)); // 76
+    card("r3", "ann", c(ONE, 3)); // 74, so 148
+    card("r3", "bea", c(ONE, 3)); // 74, so 146
+    expect(await board(undefined, "net")).toEqual(["bea 1 146", "ann 2 148", "cat 3 Missed the cut (net 76)", "dan 4 Missed the cut (33 points)"]);
+    const places = ["zz bea 1", "zz ann 2", "zz cat 3", "zz dan 4"];
+    expect(finishingPositions(await load()).map((p) => `${p.name} ${p.rank}`)).toEqual(places);
+    expect(prizeFieldFor(await load(), { step: "completed" } as never).players.map((p) => `${p.name} ${p.place}`)).toEqual(places);
+    expect((await report()).rows.map((x) => `${x.name} ${x.place}`)).toEqual(places);
+    expect([(await phone("cat")).place, (await phone("dan")).place]).toEqual(["3", "4"]);
+    // While the second cut is still to be made there is one, and Cat is in the field.
+    fake.db.Event[0].status = "live";
+    Object.assign(fake.db.Stage[1], { closedAt: null });
+    Object.assign(fake.db.Stage[2], { closedAt: null, cutMadeAt: null });
+    fake.db.Scorecard = fake.db.Scorecard.filter((k) => k.stageId !== "r3");
+    expect(await board(undefined, "net")).toEqual(["bea 1 72", "ann 2 74", "cat 3 76", "dan 4 Missed the cut (33 points)"]);
+  });
+
+  it("second place missed the cut: the sentence names them and gives no score (T4)", async () => {
+    base({ status: "completed" });
+    stage("r1", 1, { ...S, closedAt: CLOSED });
+    stage("r2", 2, { cutEnabled: true, cutScope: "overall", cutMode: "count", cutCount: 2, cutTies: "ties", cutMadeAt: CLOSED, closedAt: CLOSED });
+    field(SCRATCH, "ann", "bea", "cat", "dan");
+    for (const [p, over] of [["ann", 0], ["bea", 1], ["cat", 2], ["dan", 2]] as const) card("r1", p, c(ONE, over));
+    card("r2", "ann", c(ONE, 3)); // 74
+    card("r2", "bea", new Array(18).fill(null)); // no return: no place
+    const r = await report();
+    expect(r.story[0]).toBe("zz ann won on net 74. zz cat and zz dan shared second.");
+    expect(r.rows.map((x) => [x.name, x.place, x.note])).toEqual([["zz ann", "1", ""], ["zz cat", "T2", "Missed the cut (34 points)"], ["zz dan", "T2", "Missed the cut (34 points)"], ["zz bea", "", expect.any(String)]]);
+  });
+
   it("the final being played: everybody in it is ahead of those who are not, card or no card", async () => {
     event({ bea: FINAL.bea });
     expect(await board(undefined, "net")).toEqual(["bea 1 74", "ann - 0", "cat 3 Missed the cut (68 points)"]);

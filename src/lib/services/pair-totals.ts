@@ -4,7 +4,7 @@ import { playingStages } from "./tournament";
 import { teamStandingsWithCards } from "./teams";
 import { boardKindForRound } from "../stage-types";
 import { weekBasis, type WeekBasis } from "../domain/week-basis";
-import { noPairHasASeasonTotal, noPairHasATotal, pairTotals, pairsChanged, type PairTotal } from "../domain/pair-totals";
+import { DRAWN_AGAIN, noPairHasASeasonTotal, noPairHasATotal, noTotalDrawnAgain, pairTotals, pairsChanged, type PairTotal } from "../domain/pair-totals";
 import { roundNumber } from "../domain/round-label";
 import { standingsUnit } from "../format-chain";
 import { holesPlayed } from "../domain/handicap";
@@ -59,10 +59,13 @@ export async function eventPairTotals(state: EventState): Promise<EventPairTotal
   });
   if (!rows.some((r) => r.played > 0)) return null;
   const season = state.event.standingsOver === "season" || keepsASeason(state.event);
+  const played = perRound.filter((r) => r.rows.some((row) => row.memberIds.length > 0) && (!r.returned || r.rows.some((row) => row.played > 0))).map((r) => r.holes);
   const none = !rows.every((r) => r.noTotal !== null)
     ? null
     : season
       ? noPairHasASeasonTotal(pairsChanged(rows))
-      : noPairHasATotal(perRound.filter((r) => r.rows.some((row) => row.memberIds.length > 0) && (!r.returned || r.rows.some((row) => row.played > 0))).map((r) => r.holes));
+      : rows.some((r) => r.noTotal === DRAWN_AGAIN)
+        ? noTotalDrawnAgain(played)
+        : noPairHasATotal(played);
   return { basis, none, labels: rounds.map((r) => `R${roundNumber(state.stages, r.id)}`), rows };
 }

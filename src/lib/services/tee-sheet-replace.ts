@@ -13,7 +13,7 @@ import { playingStages } from "./tournament";
 import { boardKindForRound } from "../stage-types";
 import { weekBasis } from "../domain/week-basis";
 import { roundNumber } from "../domain/round-label";
-import { newPairWords, samePair } from "../domain/pair-totals";
+import { newPairWords, pairsWereDrawnAgain, samePair } from "../domain/pair-totals";
 
 /**
  * THE FACTS A REPLACEMENT IS CHOSEN AND REFUSED ON, read once for the screen
@@ -57,18 +57,29 @@ async function newPairWarnings(eventId: string, stageId: string, sides: RoundSid
   const bases = new Set(rounds.map((r) => weekBasis(r.scoringBasis, r.format)));
   if (rounds.length < 2 || bases.size > 1 || !rounds.some((r) => r.id === stageId)) return {};
   const said: Record<string, string> = {};
+  const changed = new Set<string>();
+  const costs: { side: string; player: string; words: Omit<Parameters<typeof newPairWords>[0], "othersKeep"> }[] = [];
   for (const r of rounds) {
     if (r.id === stageId) continue;
     const then = await sidesOfStage(eventId, r.id);
+    const players = new Set(then.flatMap((t) => t.members.map((m) => m.playerId)));
     for (const side of sides) {
       const ids = side.members.map((m) => m.playerId);
       const same = then.find((t) => samePair(t.members.map((m) => m.playerId), ids));
+      // One partner there without the other is the same pair still.
+      const still = then.some((t) => {
+        const was = t.members.map((m) => m.playerId);
+        return was.length > 0 && (was.every((id) => ids.includes(id)) || ids.every((id) => was.includes(id)));
+      });
+      if (!still && ids.some((id) => players.has(id))) changed.add(side.id);
       if (!same || !(await sidesHavePlay(eventId, r.id, [same.id]))) continue;
       const names = await prisma.player.findMany({ where: { eventId, id: { in: ids } }, select: { id: true, name: true } });
       for (const p of names)
-        said[p.id] ??= newPairWords({ pair: side.name, leaves: p.name, played: roundNumber(stages, r.id), round: roundNumber(stages, stageId), holes: rounds.map((x) => x.holes) });
+        costs.push({ side: side.id, player: p.id, words: { pair: side.name, leaves: p.name, played: roundNumber(stages, r.id), round: roundNumber(stages, stageId), holes: rounds.map((x) => x.holes) } });
     }
   }
+  for (const { side, player, words } of costs)
+    said[player] ??= newPairWords({ ...words, othersKeep: !pairsWereDrawnAgain(new Set([...changed, side]).size, sides.length) });
   return said;
 }
 

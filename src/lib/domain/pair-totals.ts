@@ -27,7 +27,9 @@ import { countbackBetween, countbackOnBoard, countbackRoundsOver, noCardToCountB
  *
  * "EVERY ROUND" IS EVERY ROUND ANYBODY PLAYED, in a season of weeks as in a weekend (added 13 Dec): two players drawn
  * together in weeks 1 and 3 of four have no season total, and a round rained off costs nobody one, whoever was named for
- * it. A pair whose partner was taken off with nobody in his place is still that pair (`pairKeys`).
+ * it. A pair whose partner was taken off with nobody in his place is still that pair, and so is one whose partner was added
+ * (`pairKeys`). And where half the latest round's pairs or more have changed, the pairs were drawn again and nobody has one
+ * (`pairsWereDrawnAgain`).
  *
  * Ranked as the round boards are (`compareTeamRows`): relative to par while
  * anybody is still out, points for Stableford.
@@ -140,41 +142,60 @@ export const noPairHasASeasonTotal = (changed: boolean): string =>
 /**
  * Said on the Replace press, before it: what a new partner costs a pair that has already played a round (ruling 4).
  */
-export const newPairWords = (t: { pair: string; leaves: string; played: number; round: number; holes: readonly number[] }): string =>
-  `${t.pair} played Round ${t.played} with ${t.leaves}. With a new partner it is a new pair: it will have a Round ${t.round} score and no ${t.holes.reduce((s, h) => s + h, 0)}-hole total. The other pairs keep theirs.`;
+export const newPairWords = (t: { pair: string; leaves: string; played: number; round: number; holes: readonly number[]; othersKeep: boolean }): string =>
+  `${t.pair} played Round ${t.played} with ${t.leaves}. With a new partner it is a new pair: it will have a Round ${t.round} score and no ${t.holes.reduce((s, h) => s + h, 0)}-hole total. ${t.othersKeep ? "The other pairs keep theirs." : "Half the pairs or more will have changed, so no pair will have one."}`;
 
 const keyOf = (memberIds: readonly string[]) => [...memberIds].sort().join("|");
+
+/**
+ * THE PAIRS WERE DRAWN AGAIN, so nobody has a total (ruling B1, 13 Dec 2026): pair totals exist only while more than half of
+ * the latest round's pairs are the pairs of the rounds before. Of two weeks' redrawn pairs the one drawn together twice was
+ * named first, last both weeks. A pair that missed a round has changed nobody's partner and is not counted as changed.
+ */
+export const DRAWN_AGAIN = "No total: the pairs were drawn again.";
+export const pairsWereDrawnAgain = (changed: number, pairs: number): boolean => changed > 0 && changed * 2 >= pairs;
+
+/** `DRAWN_AGAIN` in one sentence, where the rounds are not the weeks of a season. */
+export const noTotalDrawnAgain = (holes: readonly number[]): string =>
+  `No ${holes.reduce((s, h) => s + h, 0)}-hole total: the pairs changed from round to round. Each round has its own result.`;
 
 /** The same side in another round: the same players, whatever the row is called. */
 export const samePair = (a: readonly string[], b: readonly string[]): boolean => a.length > 0 && keyOf(a) === keyOf(b);
 
 /**
- * WHICH PAIR EACH SIDE IS, round by round: its players, whatever the row is called. A side of some of an earlier pair's
- * players and nobody new is still that pair, because a partner taken off with nobody in his place is no new partner, and
- * the rounds already played were theirs. Not where the missing partner is on another side that round: they have parted, and
- * two people cannot both take the pair's total on.
+ * WHICH PAIR EACH SIDE IS, round by round: its players, whatever the row is called. It is a NEW pair only when somebody came
+ * in FOR somebody (rulings A3 and B2, 13 Dec 2026). One partner may play for the side for all of a round (Rule 23.4), so a
+ * side of some of an earlier pair's players and nobody new is still that pair, and so is a side of all of them and a partner
+ * who was not there before. Not where the missing partner, or the added one, has played for another side: they have parted,
+ * and two people cannot both take the pair's total on.
  */
 function pairKeys(rounds: readonly (readonly PairRoundRow[])[], rules: BoardRules): Map<PairRoundRow, string> {
-  const out = new Map<PairRoundRow, string>();
-  const known: { key: string; members: readonly string[] }[] = [];
+  const pairs: { members: readonly string[] }[] = [];
+  const of = new Map<PairRoundRow, { members: readonly string[] }>();
   for (const rows of rounds) {
-    const met: typeof known = [];
+    const before = [...pairs].reverse();
+    const grown: [{ members: readonly string[] }, readonly string[]][] = [];
     for (const row of rows) {
-      const exact = keyOf(row.memberIds);
-      const short =
-        rules === "as-published" || known.some((k) => k.key === exact)
+      const ids = row.memberIds;
+      const has = (xs: readonly string[], id: string) => xs.includes(id);
+      const playsElsewhere = (id: string) => rows.some((r) => r !== row && has(r.memberIds, id));
+      const pair =
+        before.find((k) => keyOf(k.members) === keyOf(ids)) ??
+        (rules === "as-published"
           ? undefined
-          : [...known].reverse().find(
-              (k) =>
-                row.memberIds.every((id) => k.members.includes(id)) &&
-                !rows.some((other) => other !== row && other.memberIds.some((id) => k.members.includes(id))),
-            );
-      out.set(row, short?.key ?? exact);
-      if (!short) met.push({ key: exact, members: row.memberIds });
+          : (before.find((k) => ids.every((id) => has(k.members, id)) && !k.members.some(playsElsewhere)) ??
+            before.find(
+              (k) => k.members.every((id) => has(ids, id)) && ids.every((id) => has(k.members, id) || !before.some((o) => has(o.members, id))),
+            )));
+      const mine = pair ?? { members: ids };
+      if (!pair) pairs.push(mine);
+      else if (ids.length > mine.members.length) grown.push([mine, ids]);
+      of.set(row, mine);
     }
-    known.push(...met.filter((m) => !known.some((k) => k.key === m.key)));
+    // After the round is read: every side of it is compared with the pairs as they were before it.
+    for (const [pair, ids] of grown) pair.members = ids;
   }
-  return out;
+  return new Map([...of].map(([row, pair]) => [row, keyOf(pair.members)]));
 }
 
 /** Whether anybody has had two partners: some player is in two of the pairs. */
@@ -204,11 +225,16 @@ export function pairTotals(rounds: readonly PairRound[], basis: WeekBasis, terms
   // The holes a round owes before its side has a total: all of them on strokes (Rule 3.3c), any at all on Stableford.
   const owed = (i: number) => (basis !== "stableford" ? rounds[i].holes : 1);
 
+  /** Whether any of the pair played a round with, or for, somebody else. */
+  const brokeUpIn = (key: string, i: number) => !keys[i].has(key) && keyed[i].some((row) => row.memberIds.some((id) => key.split("|").includes(id)));
+  const latest = [...keys[asked[asked.length - 1]]];
+  const drawnAgain =
+    terms.rules === "corrected" && pairsWereDrawnAgain(latest.filter((key) => asked.some((i) => brokeUpIn(key, i))).length, latest.length);
+
   /** Why this pair has no total, or null: the first played round it is not in, and whether one of the two was in it with somebody else. */
   const missing = (key: string): string | null => {
     const memberIds = key.split("|");
     const inRound = (i: number) => keys[i].has(key);
-    const brokeUpIn = (i: number) => keyed[i].some((row) => row.memberIds.some((id) => memberIds.includes(id)));
     for (const [at, i] of asked.entries()) {
       if (inRound(i)) {
         // In the draw of a Stableford round and never out in it. On strokes the round's own card says so (`noScore`).
@@ -217,7 +243,7 @@ export function pairTotals(rounds: readonly PairRound[], basis: WeekBasis, terms
         continue;
       }
       const own = asked.findIndex(inRound);
-      if (brokeUpIn(i)) {
+      if (brokeUpIn(key, i)) {
         // The change is after the last round BEFORE it: the one this pair played, or the one it was not yet a pair in.
         const before = own < at ? asked[at - 1] : asked[own - 1];
         return `No total: the ${memberIds.length > 2 ? "side" : "pair"} changed after Round ${rounds[before].number}.`;
@@ -225,7 +251,7 @@ export function pairTotals(rounds: readonly PairRound[], basis: WeekBasis, terms
       // Not in the draw of a round nobody has played yet.
       if (isIn[i] || keyed[i].some((row) => row.played > 0)) return `No total: did not play Round ${rounds[i].number}.`;
     }
-    return null;
+    return drawnAgain ? DRAWN_AGAIN : null;
   };
 
   // Names and sides as the last round drew them; the countback reads the last round that COUNTED (a Sunday rained off

@@ -113,6 +113,11 @@ describe("a link inside the console keeps the preview on (WA-36)", () => {
     WHOLE_TREE_SWEEP_TIMEOUT,
   );
 
+  it("TotalNote is excused only because the console's board hands it the preview", () => {
+    const board = readSource("src/app/(app)/leaderboard/default-board.tsx");
+    expect([...board.matchAll(/<OwnResultHeading\b[^>]*>/g)].map((m) => m[0])).toEqual([expect.stringContaining("carry={previewCarry}")]);
+  });
+
   it("HELD only names files that still exist and still offend (the list only shrinks)", () => {
     const still = new Set<string>();
     for (const file of Object.keys(HELD)) {
