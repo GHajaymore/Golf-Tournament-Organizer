@@ -291,6 +291,28 @@ describe("F6: a share carried, level to the last decimal", () => {
   });
 });
 
+describe("F6: a point carried beside tenths of a point a hole", () => {
+  it("0.5 + 2 holes and 7 holes are both 0.7, and level is level", async () => {
+    // A club that gives a tenth of a point for each hole won and nothing for the match. In a computer 0.5 + 2 x 0.1 is
+    // 0.7 and 7 x 0.1 is 0.7000000000000001, which placed Bea above Ann on the same points.
+    base({ format: "match", winPts: 0, tiePts: 0, lossPts: 0, holeRatioPts: 0.1, bonusPts: 0, playPts: 0, maxPerMatch: 0, tiebreakers: "[]" });
+    fake.add("Group", { id: "g", eventId: "e", name: "Flight I", position: 1 });
+    ["ann", "bea", "cat", "dan"].forEach((p, i) => player(p, 0, i + 1, { groupId: "g" }));
+    stage("r1", 1, { type: "Round Robin", format: "Match Play", closedAt: CLOSED });
+    stage("r2", 2, { type: "Round Robin", format: "Match Play", carryForwardAsked: true, carryForwardEnabled: true, carryForwardPct: 50 });
+    const m = (s: string, a: string, b: string, won: number) =>
+      fake.add("Match", { id: `${s}${a}${b}`, eventId: "e", stageId: s, groupId: "g", playerAId: a, playerBId: b, holes: JSON.stringify(Array.from({ length: 18 }, (_, i) => (i < won ? "A" : "H"))), round: 1, scoreStatus: "confirmed" });
+    m("r1", "ann", "cat", 5); // five up with the rest halved until it was won: 0.5, half of it 0.25
+    m("r2", "bea", "dan", 7);
+    m("r2", "ann", "cat", 2);
+    const points = async () => Object.fromEntries((await load()).overall.map((r) => [r.player.id, [r.rank, r.stats.totalPoints]]));
+    expect((await points()).ann).toEqual([2, 0.45]); // 0.25 + 0.2, against Bea's 0.7
+    fake.db.Stage[1].carryForwardPct = 100;
+    const { ann, bea } = await points();
+    expect([ann, bea]).toEqual([[1, 0.7], [1, 0.7]]);
+  });
+});
+
 describe("F7: the prize list is by the place, not by the line", () => {
   it("two level on 72 are joint winners, and the next is third", async () => {
     base({ status: "completed" });
