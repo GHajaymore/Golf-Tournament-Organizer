@@ -80,6 +80,19 @@ export interface ExportRowStatus {
 }
 
 /**
+ * THE OFFICE CODE OF A ROW: "DQ", "WD", "DNS" or "" (6 Dec 2026, C3 gate). ONE function and ONE order (disqualified,
+ * then withdrew, then did not start) for the export and for every sheet that prints a code in place of a position.
+ */
+export function officeCode(
+  r: Pick<ExportRowStatus, "disqualified" | "withdrew" | "didNotStart">,
+): "DQ" | "WD" | "DNS" | "" {
+  if (r.disqualified) return "DQ";
+  if (r.withdrew) return "WD";
+  if (r.didNotStart) return "DNS";
+  return "";
+}
+
+/**
  * A ROW'S STATUS IN THE STANDINGS EXPORT (2026-10-08).
  *
  * The same reasons the boards print, in the copy that outlives the screen: a
@@ -88,9 +101,8 @@ export interface ExportRowStatus {
  * qualifying place is neither Advancing nor Eliminated until it is settled.
  */
 export function exportStatus(r: ExportRowStatus, qualifying = true): string {
-  if (r.disqualified) return "DQ";
-  if (r.withdrew) return "WD";
-  if (r.didNotStart) return "DNS";
+  const code = officeCode(r);
+  if (code) return code;
   if (r.missedCut) return "Missed the cut";
   // A player with no card for a closed round did not play it — the board's
   // own words (grid cell T48), not "Eliminated".
