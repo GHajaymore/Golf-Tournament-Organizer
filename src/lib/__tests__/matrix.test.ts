@@ -7439,9 +7439,12 @@ describe("cell: a match's strokes are the difference of the two whole playing ha
       expect(won).toEqual(SI.map((s) => (s <= c.receives ? "B" : "H")));
       const dots = sideMatchShots({ ball: "own", players: [{ playerId: "a", name: "a", playing: a }, { playerId: "b", name: "b", playing: b }], strokeIndex: SI });
       expect(dots.map((r) => r.perHole.reduce((n, x) => n + x, 0))).toEqual([0, c.receives]);
-      expect([a, b]).toEqual(c.plays);
     });
   }
+
+  it("and each playing handicap is a whole number before any difference is taken", () => {
+    for (const c of CELLS) expect([inTheApp(c, c.low), inTheApp(c, c.high)], c.r).toEqual(c.plays);
+  });
 
   it("CONTROL: the first four tell the two ways apart, and the fifth does not", () => {
     expect(CELLS.map((c) => c.otherWay - c.receives)).toEqual([1, 1, 1, 1, 0]);

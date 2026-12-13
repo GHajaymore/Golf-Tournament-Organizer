@@ -367,7 +367,7 @@ describe("a four-ball match off tees of a higher par, whatever its round was lef
     Object.fromEntries((await teamsForStage("e", "s", format, allowance, 18, [], null)).flatMap((t) => t.members.map((m) => [m.playerId, m.playing])));
   for (const format of ["Four-Ball", "Best Ball"]) {
     for (const basis of ["stableford", "net", "both"]) {
-      it(`${format}, ${basis}: 15 v 9, six strokes, on S.I. 1 to 6, in the stored match and the league`, async () => {
+      it(`${format}, ${basis}: 15 v 9, six strokes, on S.I. 1 to 6, in the stored match`, async () => {
         rowsFor({ format, scoringBasis: basis, countBest: 1 }, {}, FOUR_OFF); b1Forward();
         expect(await playing(format)).toMatchObject({ a1: 9, b1: 15 });
         returnCard("TA", fives({}), "a1"); returnCard("TB", fives({}), "b1");
@@ -375,7 +375,7 @@ describe("a four-ball match off tees of a higher par, whatever its round was lef
       });
     }
   }
-  it("the league table: B, a hole down with four strokes, halves with six, and the table says why its points moved", async () => {
+  it("the league table: B loses by a hole on four strokes and wins by one on six, and the table says why its points moved", async () => {
     // A one better on the five holes after S.I. 6, so it wins five of them outright; B wins its stroke holes.
     const seven = holesUpToIndex(HSI, 11).filter((n) => HSI[n - 1] > 6);
     const table = async (event: Row = {}) => {
