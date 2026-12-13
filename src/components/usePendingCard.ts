@@ -1,7 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef } from "react";
-import { useStateHere } from "./useStateHere";
-import { useSaveBeforeLeaving } from "./useSaveBeforeLeaving";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   clubHeldKey,
   holeSyncs,
@@ -141,21 +139,21 @@ export function usePendingCard<T>({
   const key = pendingKey(stageId, playerId);
   const heldKey = clubHeldKey(stageId, playerId);
 
-  const [queued, setQueued] = useStateHere(false);
-  const [sending, setSending] = useStateHere(false);
-  const [refused, setRefused] = useStateHere(false);
-  const [held, setHeld] = useStateHere(false);
-  const [online, setOnline] = useStateHere(true);
-  const [recovered, setRecovered] = useStateHere<T | null>(null);
-  const [recoveredOver, setRecoveredOver] = useStateHere<T | null>(null);
+  const [queued, setQueued] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [refused, setRefused] = useState(false);
+  const [held, setHeld] = useState(false);
+  const [online, setOnline] = useState(true);
+  const [recovered, setRecovered] = useState<T | null>(null);
+  const [recoveredOver, setRecoveredOver] = useState<T | null>(null);
   /** The card the queue holds to send — `value` below, as something a render can read. Null: nothing waiting. */
-  const [onPhone, setOnPhone] = useStateHere<T | null>(null);
+  const [onPhone, setOnPhone] = useState<T | null>(null);
   /** What the server last said it holds: as drawn, then as each answered send read it back. */
-  const [onServer, setOnServer] = useStateHere<T | null>(drawnFrom);
-  const [refusal, setRefusal] = useStateHere("");
+  const [onServer, setOnServer] = useState<T | null>(drawnFrom);
+  const [refusal, setRefusal] = useState("");
   /** The device would not take the last write — private browsing, or a full store. */
-  const [unkept, setUnkept] = useStateHere(false);
-  const [, tick] = useStateHere(0);
+  const [unkept, setUnkept] = useState(false);
+  const [, tick] = useState(0);
 
   const value = useRef<T | null>(null);
   /** The device copy as this screen last found or wrote it. */
@@ -176,7 +174,7 @@ export function usePendingCard<T>({
   const holdsNow = useCallback((card: T) => {
     clubNow.current = card;
     setOnServer(card);
-  }, [setOnServer]);
+  }, []);
   /** The copy and what it was made over, gone together. */
   const forget = useCallback(() => {
     try {
@@ -203,7 +201,7 @@ export function usePendingCard<T>({
       // A malformed or unreadable entry is not worth failing a round over.
       // The card on the server is still there; this was only the safety net.
     }
-  }, [key, heldKey, setOnline, setRecovered, setRecoveredOver]);
+  }, [key, heldKey]);
 
   const attempt = useCallback(async () => {
     if (!enabled || holding || value.current === null) return;
@@ -335,7 +333,7 @@ export function usePendingCard<T>({
     // send, so the debounced attempt has to be the new one (`latestAttempt`: the
     // timer held the old one, which was still holding, and a finished card sat
     // on the phone until the next retry).
-  }, [enabled, holding, key, heldKey, forget, holdsNow, send, setHeld, setOnPhone, setQueued, setRefusal, setRefused, setSending]);
+  }, [enabled, holding, key, heldKey, forget, holdsNow, send]);
   latestAttempt.current = attempt;
 
   const push = useCallback(
@@ -366,12 +364,9 @@ export function usePendingCard<T>({
       setHeld(false);
 
       if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => {
-        timer.current = null;
-        void latestAttempt.current();
-      }, debounceMs);
+      timer.current = setTimeout(() => void latestAttempt.current(), debounceMs);
     },
-    [debounceMs, key, heldKey, queued, setHeld, setOnPhone, setQueued, setRefused, setUnkept],
+    [debounceMs, key, heldKey, queued],
   );
 
   /** Retry on a schedule, and immediately when the signal comes back. */
@@ -450,22 +445,14 @@ export function usePendingCard<T>({
       window.removeEventListener("offline", sleep);
       clearInterval(t);
     };
-  }, [attempt, queued, sending, held, holding, setOnline, tick]);
+  }, [attempt, queued, sending, held, holding]);
 
-  /**
-   * THE LAST TAP GOES WHEN THE SCREEN IS LEFT, OR THE PHONE LOCKED (13 Dec 2026). It used to wait out its 0.6 seconds on a
-   * timer that was stopped with the screen: the 18th, then Board, and the club never had the 18th. Only a tap that has not
-   * been tried yet: it is on the phone already, so one that fails here is found again when the card is opened, as one that
-   * failed before is. There it is looked at against what the club holds by then, which nobody is here to see now.
-   */
-  useSaveBeforeLeaving(() => {
-    // One is out: the newest goes behind it by itself (`goAgain`).
-    if (inFlight.current) return;
-    if (timer.current === null) return;
-    clearTimeout(timer.current);
-    timer.current = null;
-    void latestAttempt.current();
-  });
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
 
   // The card the queue holds, or — with nothing waiting — the server's, which is then what the phone shows.
   const phoneCells = onPhone !== null ? cells(onPhone) : onServer !== null ? cells(onServer) : [];

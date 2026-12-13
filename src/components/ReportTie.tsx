@@ -2,7 +2,6 @@
 import { useState, useTransition } from "react";
 import { reportBracketResult } from "@/app/actions/tournament";
 import { tieReportSentence } from "@/lib/domain/my-tie";
-import { inWords } from "./useAction";
 
 /**
  * A PLAYER REPORTS THEIR KNOCKOUT TIE, and the club approves it (Ajay,
@@ -39,7 +38,7 @@ export function ReportTie({
   const submit = () => {
     setError("");
     startTransition(async () => {
-      const r = await inWords(() => reportBracketResult(tieKey, winner, margin));
+      const r = await reportBracketResult(tieKey, winner, margin);
       if (r.ok) setOpen(false);
       else setError(r.error ?? "That didn't save. Try again.");
     });

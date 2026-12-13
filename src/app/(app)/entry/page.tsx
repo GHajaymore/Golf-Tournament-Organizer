@@ -784,8 +784,6 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
 
     const teamEntry = (
         <TeamEntryClient
-          // This round's cards and no other's: the round is changed by a link, which keeps a screen's state.
-          key={activeStage.id}
           stageId={activeStage.id}
           casual={casualRound}
           // A cup session by the name the club gave it — "Saturday foursomes" —

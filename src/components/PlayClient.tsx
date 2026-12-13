@@ -138,7 +138,7 @@ export function PlayClient(props: PlayProps) {
           it is signed), so a different screen must be a fresh one. */}
       {/* The page's one main landmark, drawn here so the page's own source can be seen to have it (`every-page-has-a-main`). */}
       <main>
-        <Screen key={`${props.stage}:${props.stageId ?? ""}:${props.playerId ?? ""}:${props.match?.id ?? ""}`} {...props} />
+        <Screen key={`${props.stage}:${props.stageId ?? ""}:${props.playerId ?? ""}`} {...props} />
       </main>
     </>
   );

@@ -21,7 +21,7 @@ vi.mock("@/components/HoleByHoleCard", () => ({ HoleByHoleCard: (p: unknown) => 
 vi.mock("@/components/ScorecardTable", () => ({ ScorecardTable: () => null }));
 vi.mock("@/app/actions/tournament", () => ({
   saveScorecard: async (_stage: string, _player: string, strokes: Card, revision: string) => club.save!(strokes, revision),
-  certifyScorecard: async () => (club.signed.push(1), { ok: true }),
+  certifyScorecard: async () => void club.signed.push(1),
   disputeScorecard: vi.fn(),
 }));
 

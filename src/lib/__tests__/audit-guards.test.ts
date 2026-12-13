@@ -1893,7 +1893,7 @@ describe("the pending-card queue never clears a card it did not send", () => {
     const card = readSource("src", "components", "PlayerCard.tsx");
     const certify = card.slice(card.indexOf("const certify ="));
     // Nothing is signed that the save did not take whole: a correction taken in is read first.
-    expect(certify).toMatch(/const saved = await card\.saveNow\(\);[\s\S]{0,400}if \(saved !== "saved"\) return;\s*const signed = await certifyScorecard\(/);
+    expect(certify).toMatch(/const saved = await card\.saveNow\(\);[\s\S]{0,400}if \(saved !== "saved"\) return;\s*await certifyScorecard\(/);
     const club = readSource("src", "components", "useClubCard.ts");
     const saveNow = club.slice(club.indexOf("saveNow: async"));
     expect(saveNow).toMatch(/const sent = \[\.\.\.shown\(\)\];/);

@@ -14,7 +14,6 @@ import {
   type NineResult,
   type ResultOnly,
 } from "@/lib/domain/result-only";
-import { refusedOver, resultOver, type ResultSaved } from "@/lib/domain/result-over-holes";
 import type { HoleResult } from "@/lib/domain/types";
 
 /**
@@ -66,24 +65,6 @@ export async function finalResultWrite(input: {
     if (refused) return { ok: false, error: refused };
   }
   return { ok: true, holes, resultOnly: resultOnlyColumn(holes, nines), nines };
-}
-
-/**
- * A result whose write found the row changed since it was read: what another phone put there meanwhile, to be asked about,
- * or the same result already stored. Null where the holes are as they were, so it was the sign-off that stopped it.
- */
-export async function landedMeanwhile(
-  matchId: string,
-  total: number,
-  writing: { holes: HoleResult[]; resultOnly: string },
-  startedFrom: unknown,
-  /** This door's save takes a concession off (`clearsConcession`). */
-  clears = false,
-): Promise<ResultSaved | null> {
-  if (startedFrom === undefined) return null;
-  const row = await prisma.match.findUnique({ where: { id: matchId }, select: { holes: true, resultOnly: true, forfeitedBy: true } });
-  const over = row ? resultOver({ row, total, writing, startedFrom, undoesConcession: clears && row.forfeitedBy !== "" }) : "write";
-  return over === "write" ? null : over === "already" ? { ok: true } : refusedOver(over);
 }
 
 async function sideNames(match: { eventId: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string }): Promise<{ a: string; b: string }> {

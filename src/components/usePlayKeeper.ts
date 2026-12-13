@@ -1,6 +1,5 @@
 "use client";
-import { useEffect, useRef } from "react";
-import { useStateHere } from "./useStateHere";
+import { useEffect, useRef, useState } from "react";
 import { keepingRole } from "@/lib/domain/keeping-words";
 import { clubHeldKey, pendingKey } from "@/lib/domain/pending-card";
 import type { GroupKeepingView } from "./PlayGroupKeeping";
@@ -16,16 +15,16 @@ import type { GroupKeepingView } from "./PlayGroupKeeping";
  * the new keeper. Reset whenever the server says who keeps it.
  */
 export function usePlayKeeper(group: GroupKeepingView | undefined) {
-  const [epoch, setEpoch] = useStateHere<number | null>(group?.epoch ?? null);
+  const [epoch, setEpoch] = useState<number | null>(group?.epoch ?? null);
   const epochNow = useRef(epoch);
   epochNow.current = epoch;
-  const [refusedBy, setRefusedBy] = useStateHere<string | null>(null);
+  const [refusedBy, setRefusedBy] = useState<string | null>(null);
   const keeperNow = group?.keeperId ?? null;
   const epochDrawn = group?.epoch ?? null;
   useEffect(() => {
     setEpoch(epochDrawn);
     setRefusedBy(null);
-  }, [keeperNow, epochDrawn, setEpoch, setRefusedBy]);
+  }, [keeperNow, epochDrawn]);
   const role = group ? keepingRole({ me: group.me, keeperId: keeperNow, refusedBy }) : null;
   const following = role === "follower";
   // A following phone is drawn again as the scores go in: <FollowRefresh /> in its view.
