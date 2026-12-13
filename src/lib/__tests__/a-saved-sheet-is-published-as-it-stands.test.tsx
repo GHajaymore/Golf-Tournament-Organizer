@@ -84,6 +84,28 @@ describe("a saved draft is published as it stands", () => {
   });
 });
 
+describe("a sheet a group has started from is not offered a re-draw", () => {
+  /** The same saved sheet each time; only whether Group 1 has teed off differs. */
+  const sheet = (locks?: Record<number, string>) =>
+    renderToStaticMarkup(<FoursomeMaker players={field} stageId="s1" savedAt="2026-10-17T22:00:00.000Z" savedGroups={CUP} locks={locks} />);
+
+  it("once a group has teed off, the re-draw is gone and the screen says why", () => {
+    const html = sheet({ 0: "Group 1 has teed off." });
+    expect(html).not.toContain("Re-draw this sheet");
+    expect(html).not.toContain("Re-draw it to change it");
+    expect(html).toContain("data-redraw-shut");
+    expect(html).toContain("cannot be drawn again");
+  });
+
+  it("CONTROL: before anybody has started, the same sheet offers the re-draw and not the reason", () => {
+    for (const html of [sheet(), sheet({})]) {
+      expect(html).toContain("Re-draw this sheet");
+      expect(html).toContain("Re-draw it to change it");
+      expect(html).not.toContain("data-redraw-shut");
+    }
+  });
+});
+
 describe("the line under the draw says what is on screen", () => {
   it("the sheet just published is the sheet they have — never 'a new draw'", () => {
     const line = sheetStatusLine({ published: true, onScreenIsSaved: true });

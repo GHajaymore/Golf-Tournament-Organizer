@@ -26,9 +26,12 @@ const { writeTappedHoles } = await import("@/lib/services/tapped-holes-write");
 
 const prisma = new PrismaClient();
 const TAG = "zz-not-closed";
-/** Two clubs whose calendars are never the same day as each other for long: the day asked about is each club's own. */
-const AUCKLAND = "Pacific/Auckland";
-const HONOLULU = "Pacific/Honolulu";
+/**
+ * Two clubs whose calendars are NEVER on the same day: UTC+14 and UTC-11, twenty-five hours apart, and neither changes its clock. The day
+ * asked about is each club's own. (Auckland and Honolulu share a day for an hour or two from 10:00 UTC, when this test would have failed.)
+ */
+const KIRITIMATI = "Pacific/Kiritimati";
+const PAGO_PAGO = "Pacific/Pago_Pago";
 
 async function clean() {
   await prisma.event.deleteMany({ where: { name: { startsWith: TAG } } });
@@ -90,13 +93,13 @@ const said = async (eventId: string, today: string) => {
 
 const marks = (eventId: string) => prisma.auditLog.count({ where: { eventId, action: SCORE_DAY_ACTION } });
 
-let nz = "";
-let hi = "";
+let ahead = "";
+let behind = "";
 
 beforeAll(async () => {
   await clean();
-  nz = (await prisma.organization.create({ data: { name: `${TAG} Auckland club`, kind: "club", timeZone: AUCKLAND }, select: { id: true } })).id;
-  hi = (await prisma.organization.create({ data: { name: `${TAG} Honolulu club`, kind: "club", timeZone: HONOLULU }, select: { id: true } })).id;
+  ahead = (await prisma.organization.create({ data: { name: `${TAG} Kiritimati club`, kind: "club", timeZone: KIRITIMATI }, select: { id: true } })).id;
+  behind = (await prisma.organization.create({ data: { name: `${TAG} Pago Pago club`, kind: "club", timeZone: PAGO_PAGO }, select: { id: true } })).id;
 }, 60_000);
 
 afterAll(async () => {
@@ -109,22 +112,22 @@ afterAll(async () => {
 
 describe("the day after a round nobody closed", () => {
   it("two rounds: Live on the day, Between rounds the next, and the one job is Close Round 1", async () => {
-    const e = await medal(nz, "two", "2026-12-12", "2026-12-19");
+    const e = await medal(ahead, "two", "2026-12-12", "2026-12-19");
     expect(await said(e.id, "2026-12-11")).toMatchObject({ phase: "upcoming", suspend: false });
     expect(await said(e.id, "2026-12-12")).toMatchObject({ phase: "live", suspend: true });
     expect(await said(e.id, "2026-12-13")).toMatchObject({ phase: "between-rounds", detail: "", job: "Close Round 1", suspend: false });
   });
 
   it("one round: Play over, the line names the round, and the job closes it", async () => {
-    const e = await medal(nz, "one", "2026-12-12", null);
+    const e = await medal(ahead, "one", "2026-12-12", null);
     expect(await said(e.id, "2026-12-13")).toEqual({ phase: "play-over", detail: "Round 1 is still open", job: "Close Round 1", text: "Round 1 · all 2 cards in", suspend: false });
   });
 });
 
 describe("a score that goes on later is a day of play, in the club's own day", () => {
   it("marks the day once, and only for a hole that was saved", async () => {
-    const today = clubToday(AUCKLAND);
-    const e = await medal(nz, "typed", addDays(today, -3), null);
+    const today = clubToday(KIRITIMATI);
+    const e = await medal(ahead, "typed", addDays(today, -3), null);
     expect((await said(e.id, today)).phase).toBe("play-over");
     // The same card sent again saves no hole: nobody played, and nobody typed a score.
     await saveHole(e, CARD);
@@ -139,22 +142,22 @@ describe("a score that goes on later is a day of play, in the club's own day", (
   });
 
   it("the same instant is a different day at each club, and each is told its own", async () => {
-    const at = { nz: clubToday(AUCKLAND), hi: clubToday(HONOLULU) };
-    expect(at.nz, "Auckland is always a day ahead of Honolulu, or two").not.toBe(at.hi);
-    const e = await medal(hi, "honolulu", addDays(at.hi, -3), null);
+    const at = { ahead: clubToday(KIRITIMATI), behind: clubToday(PAGO_PAGO) };
+    expect(at.ahead, "Kiritimati is always a day ahead of Pago Pago, or two").not.toBe(at.behind);
+    const e = await medal(behind, "pago-pago", addDays(at.behind, -3), null);
     await saveHole(e, [6, ...CARD.slice(1)]);
     expect((await lastScoredAt([e.id])).get(e.rounds[0])).toBeInstanceOf(Date);
-    expect((await said(e.id, at.hi)).phase).toBe("live");
-    expect((await said(e.id, at.nz)).phase, "Auckland's today is not a day this club played").toBe("play-over");
+    expect((await said(e.id, at.behind)).phase).toBe("live");
+    expect((await said(e.id, at.ahead)).phase, "Kiritimati's today is not a day this club played").toBe("play-over");
   });
 });
 
 describe("a match tapped on a phone is a day of play (both doors end in writeTappedHoles)", () => {
   /** An undated match round with one match between two players, nothing tapped. */
   async function matchRound(name: string) {
-    const e = await medal(nz, name, "2026-12-01", null);
+    const e = await medal(ahead, name, "2026-12-01", null);
     await prisma.scorecard.deleteMany({ where: { eventId: e.id } });
-    const today = clubToday(AUCKLAND);
+    const today = clubToday(KIRITIMATI);
     await prisma.event.update({ where: { id: e.id }, data: { startOn: addDays(today, 7), endOn: addDays(today, 7) } });
     const stage = await prisma.stage.update({ where: { id: e.rounds[0] }, data: { type: "Round Robin", format: "Match Play", playedOn: "" } });
     const group = await prisma.group.create({ data: { eventId: e.id, name: `${TAG} flight`, position: 0 } });
