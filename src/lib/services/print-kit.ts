@@ -1002,7 +1002,9 @@ async function pricedRound(state: EventState, stage: Stage) {
       : matchStrokesPerHole(playsOff(id), low, cardStrokeIndex);
   };
   const kitPlayers = new Map<string, KitPlayer>();
-  for (const p of state.confirmed) {
+  // Nobody who missed the cut into this round is on its paper, whatever the saved sheet still holds (H7 F4).
+  const cut = state.cutField(stage.id, "recorded");
+  for (const p of state.confirmed.filter((x) => !cut || cut.has(x.id))) {
     const confirmed = (p.handicapSource ?? "") !== "none";
     const low = lowForPlayer.get(p.id);
     kitPlayers.set(p.id, {

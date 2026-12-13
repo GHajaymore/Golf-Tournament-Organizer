@@ -6,7 +6,7 @@ import { matchIsOver, resolveMatch } from "../domain/match";
 import { withMatchStarts } from "./match-start";
 import { onBoard } from "../domain/board-hold";
 import { isFinished } from "@/lib/domain/lifecycle-state";
-import { cutHasBeenMade } from "../domain/cut-ready";
+import { cutFieldOf } from "../domain/cut-field";
 import { qualifyingRoundOf } from "../domain/qualifying-round";
 import { roundLabel } from "../domain/round-label";
 import {
@@ -168,22 +168,20 @@ export async function singleMatchFor(eventId: string, stageId: string): Promise<
     /**
      * EACH ROUND'S OWN FIELD, for who is unaccounted for in it (Golf Pro
      * follow-up "no card row", 8 Dec 2026): the confirmed field — or, once
-     * the cut into the round has been made (`cutHasBeenMade`, the one answer),
+     * the cut into the round has been made (`cutFieldOf`, the one answer),
      * those who made it, who are the ones holding a card for it — less anybody
      * out on that week. A player who missed the cut never holds the final.
      */
-    const fieldOf = (s: (typeof feeding)[number], own: ReadonlyArray<{ playerId: string }>): string[] => {
-      const cutInto = cutHasBeenMade(state.stages, s.id);
-      const holders = new Set(own.map((c) => c.playerId));
+    const fieldOf = (s: (typeof feeding)[number]): string[] => {
+      const cut = cutFieldOf(state.stages, cards, s.id, "made");
       const out = state.outOn(s.id);
-      return [...field].filter((id) => (!cutInto || holders.has(id)) && !out.has(id));
+      return [...field].filter((id) => (!cut || cut.has(id)) && !out.has(id));
     };
     const rounds: FeedingRound[] = feeding.map((s) => {
       const label = roundLabel(state.stages, s.id) || "the round before";
       const closed = !!s.closedAt;
-      const own = cards.filter((c) => c.stageId === s.id && field.has(c.playerId));
       return onCards
-        ? cardRoundFeeding({ stageId: s.id, label, closed, fieldIds: fieldOf(s, own), field, cards, matchCards, matches })
+        ? cardRoundFeeding({ stageId: s.id, label, closed, fieldIds: fieldOf(s), field, cards, matchCards, matches })
         : { label, closed, kind: "matches", matches: matches.filter((m) => m.stageId === s.id).map(storedResult) };
     });
     standingHeld = standingHeldBy(rounds, !allowsAutoConfirm(settingsOf(state.event)));

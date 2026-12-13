@@ -22,7 +22,7 @@ import { toParText, isBracketMode, drawBrackets } from "@/lib/domain";
 import { RoundAvailability } from "@/components/RoundAvailability";
 import { isStablefordRound } from "@/lib/domain/week-basis";
 import { availabilityFor } from "@/lib/services/availability";
-import { parseTeeSheet, groupForPlayer, type TeeSheet } from "@/lib/domain/tee-sheet";
+import { parseTeeSheet, groupForPlayer, teeSheetAsPlayed, type TeeSheet } from "@/lib/domain/tee-sheet";
 import { currentRoundCut, qualifyingCutoffText, cutTieRuleOf, cutTieRuleWords } from "@/lib/domain/cut";
 import { cutRuleOf, cutRuleWords } from "@/lib/domain/cut-ready";
 import { cutIfTheyStarted, staysOverThisCut, strokeCutJudged } from "@/lib/services/stroke-cut";
@@ -704,8 +704,11 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
     for (let i = rounds.length - 1; i >= 0; i -= 1) {
       const r = rounds[i];
       if (!r.teeSheetPublished) continue;
-      const sheet = parseTeeSheet(r.teeSheet);
-      if (!sheet) continue;
+      const stored = parseTeeSheet(r.teeSheet);
+      if (!stored) continue;
+      // Nobody who missed the cut is listed with a tee time, on a sheet published before it was made.
+      const made = state.cutField(r.id, "recorded");
+      const sheet = made ? { ...stored, groups: teeSheetAsPlayed(stored, made).groups.filter((g) => g.playerIds.length > 0) } : stored;
       let mine: string | null = null;
       for (const id of myIds) {
         const g = groupForPlayer(sheet, id);

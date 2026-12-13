@@ -1,0 +1,140 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cutFixture, round, SECRETARY } from "./cut-fixture";
+
+/**
+ * A SHEET SAVED BEFORE THE CUT, PUBLISHED AFTER IT (hunt H7, F4, 13 Dec 2026). Round two's sheet was saved on Thursday for all
+ * eight; on Friday the cut sent through g1, g2 and g3 (68, 70, 71). Publish answered "done": five players who were out were sent
+ * a tee time, g1's phone named g4 as his partner, and the printed cards had all eight. Save had refused the same sheet all along.
+ *
+ * The real actions over a database in memory; the names below are typed from the totals, never asked of the code.
+ */
+const fake = await vi.hoisted(async () => (await import("./stand-in-db")).standInDb());
+const told = vi.hoisted(() => ({ keys: [] as string[] }));
+vi.mock("@/lib/db", () => ({ prisma: fake.prisma }));
+vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn, revalidatePath: () => {}, revalidateTag: () => {} }));
+vi.mock("@/lib/auth", () => ({ getSession: async () => SECRETARY, setActiveEvent: async () => {} }));
+vi.mock("@/lib/services/push", async (real) => ({
+  ...(await real<object>()),
+  sendPushTo: async (keys: string[]) => void told.keys.push(keys[0].split("@")[0]),
+}));
+
+const { setRoundClosed } = await import("@/app/actions/tournament");
+const { saveTeeSheet, setTeeSheetPublished } = await import("@/app/actions/tee-sheet");
+const { loadEventState } = await import("@/lib/services/tournament");
+const { meFor } = await import("@/lib/services/me");
+const { printKit } = await import("@/lib/services/print-kit");
+const { roundTeeSheet } = await import("@/lib/services/group-keeping");
+const { sheetCutRefusal } = await import("@/lib/services/sheet-field");
+const { liveBoard } = await import("@/lib/services/live-board");
+
+const F = cutFixture(fake);
+const TOTALS: Record<string, number> = { g1: 68, g2: 70, g3: 71, g4: 72, g5: 72, g6: 75, g7: 76, g8: 80 };
+const ALL = Object.keys(TOTALS);
+const OUT = ["g4", "g5", "g6", "g7", "g8"];
+const sheetOf = (...groups: string[][]) => ({ savedAt: "", groups: groups.map((playerIds, i) => ({ name: `Group ${i + 1}`, time: `08:${i}0`, startHole: 1, playerIds })) }) as never;
+const THURSDAY = sheetOf(ALL.slice(0, 4), ALL.slice(4));
+const close = () => setRoundClosed("r1", true, true);
+const me = async (id: string) => (await meFor((await loadEventState("e"))!, `${id}@example.invalid`)).round;
+/** Whose names the round's paper carries anywhere. */
+const onPaper = async () => {
+  const text = JSON.stringify(await printKit("e", { stageId: "r2", origin: "http://zz.invalid" } as never));
+  return ALL.filter((p) => text.includes(`zz ${p}`));
+};
+
+beforeEach(() => {
+  F.clear();
+  told.keys = [];
+  F.base();
+  F.stage("r1", 0);
+  F.stage("r2", 1, { cutEnabled: true, cutScope: "overall", cutMode: "count", cutCount: 3, cutTies: "ties" });
+  ALL.forEach((p, i) => { F.player(p, i + 1); F.card("r1", p, round(TOTALS[p])); });
+});
+
+describe("a sheet saved for the whole field, and then the cut", () => {
+  it("is not published: refused with the names of those who are out, and nobody is told a time", async () => {
+    expect(await saveTeeSheet("r2", THURSDAY, false)).toEqual({ ok: true });
+    await close();
+    expect(await setTeeSheetPublished("r2", true)).toEqual({
+      ok: false,
+      error: "zz g4, zz g5, zz g6, zz g7 and zz g8 missed the cut, so this tee sheet can't be used as it is. Draw the groups again for the players who made it.",
+    });
+    expect([F.row("Stage", "r2").teeSheetPublished, told.keys]).toEqual([false, []]);
+  });
+
+  it("is refused in the same words by Save, published or not", async () => {
+    await close();
+    const why = await sheetCutRefusal("e", "r2", THURSDAY, "not shown");
+    expect(why).toContain("zz g4");
+    for (const publish of [false, true]) expect(await saveTeeSheet("r2", THURSDAY, publish)).toEqual({ ok: false, error: why });
+  });
+
+  it("the three drawn again are published, and those three are told", async () => {
+    await saveTeeSheet("r2", THURSDAY, false);
+    await close();
+    expect(await saveTeeSheet("r2", sheetOf(["g1", "g2", "g3"]), false)).toEqual({ ok: true });
+    expect((await setTeeSheetPublished("r2", true)).ok).toBe(true);
+    expect(told.keys.sort()).toEqual(["g1", "g2", "g3"]);
+  });
+
+  it("while round one is open again it is still refused, with round one to be finished first", async () => {
+    await saveTeeSheet("r2", THURSDAY, false);
+    await close();
+    await setRoundClosed("r1", false);
+    const res = await setTeeSheetPublished("r2", true);
+    expect(res.ok).toBe(false);
+    expect((res as { error: string }).error).toContain("Round 1 is open again: mark it finished, then draw the groups again.");
+    expect(told.keys).toEqual([]);
+  });
+
+  it("CONTROL: before the cut the whole field is published and told; a withdrawn player still on a sheet does not hold it", async () => {
+    F.set("Player", "g8", { status: "withdrawn" });
+    F.set("Stage", "r2", { teeSheet: JSON.stringify(THURSDAY) });
+    expect((await setTeeSheetPublished("r2", true)).ok).toBe(true);
+    expect(told.keys).toEqual(expect.arrayContaining(ALL.slice(0, 7)));
+  });
+});
+
+describe("a sheet published before the cut was made still holds everybody", () => {
+  beforeEach(async () => {
+    await saveTeeSheet("r2", THURSDAY, true);
+    await close();
+  });
+
+  it("g1 is out with g2 and g3; g4 has no tee time and reads that he missed the cut", async () => {
+    expect((await me("g1"))!.group!.partners).toEqual(["zz g2", "zz g3"]);
+    const four = (await me("g4"))!;
+    expect([four.group, four.cutOut]).toEqual([null, "Round 1"]);
+  });
+
+  it("g1 may keep the cards of g2 and g3, and is not offered g4's", async () => {
+    const { partnerCardsFor } = await import("@/lib/services/group-cards");
+    const confirmed = ALL.map((id) => ({ id, name: `zz ${id}` }));
+    const partners = await partnerCardsFor({ eventId: "e", stage: F.row("Stage", "r2") as never, playerId: "g1", holes: 18, confirmed });
+    expect(partners.map((p) => p.id)).toEqual(["g2", "g3"]);
+  });
+
+  it("the paper has the three, with a sheet and with none", async () => {
+    expect(await onPaper()).toEqual(["g1", "g2", "g3"]);
+    F.set("Stage", "r2", { teeSheet: "", teeSheetPublished: false });
+    expect((await onPaper()).filter((p) => OUT.includes(p))).toEqual([]);
+  });
+
+  it("the round code's groups and the scorer's group hold the three, and the groups keep their places", async () => {
+    expect((await roundTeeSheet("e", "r2"))!.groups.map((g) => g.playerIds)).toEqual([["g1", "g2", "g3"], []]);
+  });
+
+  it("a change to it tells nobody who is out", async () => {
+    told.keys = [];
+    const { notifyTeeTimesPublished } = await import("@/lib/services/tee-time-notify");
+    await notifyTeeTimesPublished({ eventId: "e", stageId: "r2", previous: null, next: THURSDAY, firstPublish: true, roundLabel: "Round 2", eventName: "zz event" });
+    expect(told.keys.sort()).toEqual(["g1", "g2", "g3"]);
+  });
+});
+
+it("a qualifier withdraws: the next player is not lit on round one's public board, nor called up on his phone", async () => {
+  await close();
+  F.set("Player", "g2", { status: "withdrawn" });
+  const rows = (await liveBoard("e", "r1"))!.rows;
+  expect(rows.filter((r) => r.advancing).map((r) => r.name)).toEqual(["zz g1", "zz g3"]);
+  expect((await me("g4"))!.cutOut).toBe("Round 1");
+});

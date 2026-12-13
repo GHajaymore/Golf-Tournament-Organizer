@@ -29,3 +29,20 @@ export function cutFieldOf(
   if (!decided) return null;
   return new Set(cards.filter((c) => c.stageId === roundId).map((c) => c.playerId));
 }
+
+/** As many names as a refusal reads out before it counts the rest: half a field can miss a cut. */
+const NAMED = 4;
+
+/**
+ * WHY A TEE SHEET IS NOT SAVED OR PUBLISHED: players on it who missed the cut, by name, and the way out; "" where there are none
+ * (H7 F4). `reopened` is the round the cut was taken out of while it is open for a correction, or "": until it is finished again
+ * the groups would be drawn from everybody, so drawing again is not yet the way out.
+ */
+export function missedTheCutOnSheet(names: readonly string[], reopened: string): string {
+  if (names.length === 0) return "";
+  const rest = names.length - NAMED;
+  const said = rest > 1 ? [...names.slice(0, NAMED), `${rest} others`] : [...names];
+  const who = said.length === 1 ? said[0] : `${said.slice(0, -1).join(", ")} and ${said[said.length - 1]}`;
+  const next = reopened ? `${reopened} is open again: mark it finished, then draw the groups again.` : "Draw the groups again for the players who made it.";
+  return `${who} missed the cut, so this tee sheet can't be used as it is. ${next}`;
+}

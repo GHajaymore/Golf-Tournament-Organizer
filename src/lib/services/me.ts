@@ -487,7 +487,7 @@ export async function meFor(state: EventState, who: Who | string): Promise<Me> {
         // The course's number for it — the 12th, not "3", on a back nine.
         startHoleNumber: startHoleNumber(mine.startHole, firstHoleForRound(stage)),
         partners: mine.playerIds
-          .filter((id) => id !== playerId)
+          .filter((id) => id !== playerId && (!cutField || cutField.has(id)))
           .map((id) => state.confirmed.find((p) => p.id === id)?.name)
           .filter((n): n is string => !!n),
       }

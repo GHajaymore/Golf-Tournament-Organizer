@@ -22,7 +22,8 @@ import { seasonWindow, type SeasonWindow } from "../domain/club-season";
 import { openCardOf, type OpenCard } from "../domain/tournament-switcher";
 import type { TournamentStep } from "../domain/tournament-step";
 import { tournamentStepsFor } from "./tournament-facts";
-import { cutHasBeenMade } from "../domain/cut-ready";
+import { cutIsRecorded } from "../domain/cut-ready";
+import { cutFieldOf } from "../domain/cut-field";
 import { isLaunched, openToMembers } from "../domain/lifecycle-state";
 import { golfRegister, golfTermsFor } from "../domain/golf-terms";
 import { fieldCapFor } from "./limits";
@@ -300,13 +301,13 @@ async function clubEventsUncached(email: string): Promise<ClubEventRow[]> {
    * 120-player championship the morning after the cut: everybody who missed it
    * read "You’re in · Playing now" over a Today that said "Missed the cut".
    *
-   * A round whose cut has been made (`cutHasBeenMade`, the one answer; this
-   * list worked it out for itself until 12 Dec 2026) belongs to the members
-   * holding a card for it. Asked of the round still open only, so once the
-   * committee closes it the tournament reads as everybody else's does.
+   * Who is in a round a cut was made into is `cutFieldOf`'s answer, as the
+   * players were told it ("recorded"): this list worked it out for itself until
+   * 12 Dec 2026. Asked of the round still open only, so once the committee
+   * closes it the tournament reads as everybody else's does.
    */
   const cutRounds = events.flatMap((e) =>
-    e.stages.filter((s) => s.closedAt == null && cutHasBeenMade(e.stages, s.id)).map((s) => ({ eventId: e.id, stageId: s.id })),
+    e.stages.filter((s) => s.closedAt == null && cutIsRecorded(e.stages, s.id)).map((s) => ({ eventId: e.id, stageId: s.id, stages: e.stages })),
   );
   const cutCards = cutRounds.length
     ? await prisma.scorecard.findMany({
@@ -318,8 +319,8 @@ async function clubEventsUncached(email: string): Promise<ClubEventRow[]> {
   const cutOutIn = new Set(
     cutRounds
       .filter((r) => {
-        const own = cutCards.filter((c) => c.stageId === r.stageId);
-        return own.length > 0 && !own.some((c) => mineIds.has(c.playerId));
+        const field = cutFieldOf(r.stages, cutCards, r.stageId, "recorded");
+        return !!field && field.size > 0 && ![...field].some((id) => mineIds.has(id));
       })
       .map((r) => r.eventId),
   );

@@ -25,7 +25,8 @@ import {
   type CutTie,
 } from "../domain/cut";
 import { roundLabel, roundKicker } from "../domain/round-label";
-import { roundReadyForCut, cutProgress, cutHasBeenMade, cutFeederOf } from "../domain/cut-ready";
+import { roundReadyForCut, cutProgress, cutFeederOf } from "../domain/cut-ready";
+import { cutFieldOf, type CutMoment } from "../domain/cut-field";
 import { flightsAsOf } from "../domain/flights-then";
 import { cleanMatchTiebreakers, type MatchTiebreakKey } from "../domain/match-tiebreak";
 import { unitIsNet, toParOnBasis } from "../domain/ranked-score";
@@ -850,11 +851,16 @@ export interface EventState {
    */
   roundFieldSize: (stageId: string) => number | null;
   /**
-   * Whether the cut into this round has been made (`cutHasBeenMade`), from the
-   * rows already loaded — the same answer `strokeCutField` gives the player app.
-   * Once it has, the round's field is whoever holds a card for it.
+   * Whether the cut into this round has been made: `cutField(stageId, "made")`
+   * is not null.
    */
   cutMade: (stageId: string) => boolean;
+  /**
+   * WHO IS IN A ROUND A CUT WAS MADE INTO (`cutFieldOf`, the one answer), from
+   * the rows already loaded; null where no cut decides it. "made" or "recorded":
+   * see `CutMoment`.
+   */
+  cutField: (stageId: string, moment: CutMoment) => ReadonlySet<string> | null;
   /**
    * Holes this player has on ONE round's card (2026-10-08).
    *
@@ -1840,8 +1846,14 @@ export async function loadEventStateUncached(
    * `done` is kept as an alias of `certified` so every existing reader keeps
    * compiling while they are moved over one at a time.
    */
-  /** See `cutHasBeenMade`: one answer for the board, the money and the player app. */
-  const cutMadeInto = (s: { id: string }): boolean => cutHasBeenMade(stages, s.id);
+  /** `cutFieldOf` on this event's rows: one answer for the board, the money and the player app. */
+  const cutFields = new Map<string, ReadonlySet<string> | null>();
+  const cutField = (stageId: string, moment: CutMoment): ReadonlySet<string> | null => {
+    const key = `${moment} ${stageId}`;
+    if (!cutFields.has(key)) cutFields.set(key, cutFieldOf(stages, scorecards, stageId, moment));
+    return cutFields.get(key) ?? null;
+  };
+  const cutMadeInto = (s: { id: string }): boolean => cutField(s.id, "made") !== null;
   const roundProgress = (s: DbStage) => {
     /**
      * A TEAM ROUND FILES ITS CARDS SOMEWHERE ELSE, and is counted in SIDES.
@@ -2544,10 +2556,10 @@ export async function loadEventStateUncached(
    */
   const cutAfter = new Map<string, string>();
   for (const round of playRounds) {
-    if (!strokeRoundIds.has(round.id) || !cutMadeInto(round)) continue;
+    const field = strokeRoundIds.has(round.id) ? cutField(round.id, "made") : null;
+    if (!field) continue;
     // The round the cut was taken out of, which need not be the one beside it (`cutFeederOf`).
     const feeder = cutFeederOf(playRounds, round.id)!.feeder;
-    const field = new Set(scorecards.filter((c) => c.stageId === round.id).map((c) => c.playerId));
     for (const p of confirmed) {
       if (!field.has(p.id) && !cutAfter.has(p.id)) cutAfter.set(p.id, nameOfRound(feeder.id));
     }
@@ -2570,8 +2582,8 @@ export async function loadEventStateUncached(
   // Started = a hole entered; the committee's NR mark (RULING started-mark) is to be added to this test.
   const firstStrokeRound = [...strokeRounds].reverse().find((r) => cutMadeInto(r)) ?? strokeRounds[0];
   const madeCutFields = playRounds
-    .filter((r, i) => i > 0 && strokeRoundIds.has(r.id) && cutMadeInto(r))
-    .map((r) => new Set(scorecards.filter((c) => c.stageId === r.id).map((c) => c.playerId)));
+    .filter((r, i) => i > 0 && strokeRoundIds.has(r.id))
+    .flatMap((r) => cutField(r.id, "made") ?? []);
   const teedOffFirst = new Set(
     firstStrokeRound
       ? [...scorecards, ...joinedMatchCards]
@@ -3377,8 +3389,8 @@ export async function loadEventStateUncached(
    */
   const noCardIn = (r: DbStage): Player[] => {
     const own = cutCards(r);
-    const holders = new Set(own.map((c) => c.playerId));
-    const field = cutMadeInto(r) ? confirmed.filter((p) => holders.has(p.id)) : confirmed;
+    const made = cutField(r.id, "made");
+    const field = confirmed.filter((p) => !made || made.has(p.id));
     const out = outOn(r.id);
     const played = new Set(own.filter((c) => hasAnyHole(c.strokes)).map((c) => c.playerId));
     return field.filter((p) => !played.has(p.id) && !out.has(p.id));
@@ -3492,6 +3504,7 @@ export async function loadEventStateUncached(
       const s = playRounds.find((r) => r.id === stageId);
       return !!s && cutMadeInto(s);
     },
+    cutField,
     roundThru: (playerId: string, stageId: string) => strokeAgg.get(playerId)?.holesPlayedByStage.get(stageId) ?? 0,
     outOn,
     advancingCount,

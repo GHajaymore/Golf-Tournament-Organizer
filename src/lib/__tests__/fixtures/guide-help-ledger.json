@@ -1267,5 +1267,6 @@
 {"k":"help:board:the settle-up says when a game","t":"the settle-up says when a game is not final yet.","w":10},
 {"k":"guide:field:steps:disqualifying somebody who won nearest the pin, the","t":"disqualifying somebody who won nearest the pin, the longest drive or another game you name the winner of takes","w":135},
 {"k":"help:money:winner disqualified? the {organizer} names the","t":"winner disqualified? the {organizer} names the winner again. their stake stays in.","w":12},
-{"k":"guide:rounds:steps:a cut taken on two or more rounds","t":"a cut taken on two or more rounds together asks for the earlier rounds to be marked finished first. it names t","w":84}
+{"k":"guide:rounds:steps:a cut taken on two or more rounds","t":"a cut taken on two or more rounds together asks for the earlier rounds to be marked finished first. it names t","w":84},
+{"k":"guide:draw:steps:a sheet saved before a cut is not","t":"a sheet saved before a cut is not published after it while it still holds players who missed the cut. the scre","w":59}
 ]

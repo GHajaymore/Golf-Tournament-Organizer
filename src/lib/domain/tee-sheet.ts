@@ -302,7 +302,7 @@ export function teeSheetDrift(sheet: TeeSheet, confirmedIds: Set<string>): TeeSh
  * sheet — so a withdrawn name never appears in a group. The stored JSON is
  * left alone; this is a view, not a migration.
  */
-export function teeSheetAsPlayed(sheet: TeeSheet, confirmedIds: Set<string>): TeeSheet {
+export function teeSheetAsPlayed(sheet: TeeSheet, confirmedIds: ReadonlySet<string>): TeeSheet {
   return {
     ...sheet,
     groups: sheet.groups.map((g) => ({
