@@ -209,13 +209,15 @@ test.describe("@redesign Launch from the shell", () => {
       for (const word of ["Details", "Rounds", "The field", "Flights", "Sides"]) await expect(fixed, `${word} is not named as fixed`).toContainText(word);
       await expect(fixed, "money is named as fixed though launch does not lock it").not.toContainText("Money");
       await expect(fixed, "the Rounds line does not say a round stays open until it has scores").toContainText(/Until a round has scores/);
-      // 2. What players see: the board's visibility as the event stores it, no tee times (none published), and no message.
+      // 2. What players see: the board's visibility as the event stores it, and the tee times the press publishes. The fixture
+      // SAVES Round 1's sheet and publishes none (`readyEvent`), so the one press shows it and tells the players on it.
       const players = home.launchList(dialog, "players");
       const seen = { staff: "Organizers only", participants: "Organizers and players", public: "Anyone with the link" }[visibility as "staff" | "participants" | "public"];
       await expect(players).toContainText(seen);
-      await expect(players).not.toContainText("Tee times go out");
-      await expect(players).toContainText("no tee sheet is saved");
-      await expect(players).toContainText("No message goes out");
+      await expect(players).toContainText("Tee times go out");
+      await expect(players, "the box says no sheet is saved over a saved one").not.toContainText("no tee sheet is saved");
+      await expect(players).toContainText("is sent their tee time");
+      await expect(players, "the box says no message goes out over a published sheet").not.toContainText("No message goes out");
       // 3. Not done yet, and not stopping you: the flights the fixture never made, with the way to them.
       const open = home.launchList(dialog, "open");
       await expect(open).toContainText("There are no flights");
