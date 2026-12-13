@@ -219,6 +219,8 @@ handicap readers became one (counted off the diff, not the inventory). The four
   `a-withdrawn-partner-is-not-in-the-stored-match.test.ts` works it in whole
   numbers and sweeps for any other call of `sidePlayingHandicap` (with a
   control); its `.audit` twin files the match on real rows.
+  **2026-12-13: and the strokes for tees of a higher par** where the side shares a
+  ball, the average of its partners' (`sideParStrokes`), each with `parStrokes` REQUIRED.
   **2026-12-08: and off the tees the MATCH was played from.** `teamsForStage`
   takes the match as a REQUIRED last argument (null where no one match is
   priced, and in the printed kit, the one known exception: it deals on the

@@ -217,7 +217,7 @@ describe("every engine receives a Course Handicap, not an Index", () => {
     // FA1b (2026-12-08) the members reach it through `matchSideBalls`, the one
     // builder of a side's balls, which the league table uses too.
     expect(recompute).toMatch(
-      /members\.map\(\(m\) => \(\{\s*playerId: m\.playerId,\s*exact: playsOffExact\(m\.player\),\s*withdrawn: hasLeftTheField\(m\.player\.status\),?\s*\}\)\)/,
+      /members\.map\(\(m\) => \(\{\s*playerId: m\.playerId,\s*exact: playsOffExact\(m\.player\),\s*withdrawn: hasLeftTheField\(m\.player\.status\),\s*parStrokes: roundParStrokesOf\(teamRound\.get\(m\.playerId\), teamHcp\.parStrokes\(m\.playerId\)\),?\s*\}\)\)/,
     );
     expect(recompute).toMatch(/return matchSideBalls\(/);
     expect(read("src/lib/services/match-side-balls.ts")).toMatch(/sideHandicapFromPartners\(partners, round\)/);

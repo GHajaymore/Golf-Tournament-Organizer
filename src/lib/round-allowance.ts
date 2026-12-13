@@ -594,14 +594,37 @@ export function effectiveAllowance(format: string, override: number, stageType: 
  *         every player plays their own ball and one or more count
  *         (four-ball, best ball, a shamble)
  *   no    Stableford and Modified Stableford, by the Rule
- *   no    a side that shares one ball (foursomes, greensomes, a scramble).
- *         Its handicap is a share of its players' and Appendix C says how the
- *         shares are taken; what a difference in pars adds to a side is a
- *         committee's procedure this app does not have. Written down in
- *         `docs/deferred-register.md`, and nought until it is decided.
+ *   no    a player whose side shares one ball (foursomes, greensomes, a
+ *         scramble). He has no ball of his own to give them to: the SIDE takes
+ *         them, in `sideParStrokes` below
  *   no    a round scored by hand, which this app does not price.
  */
 export function parStrokesApply(format: string, scoringBasis: string | null | undefined): boolean {
+  return findFormat(format).ball !== "single" && countedInStrokes(format, scoringBasis);
+}
+
+/**
+ * THE STROKES FOR THE PARS OF A SIDE THAT SHARES ONE BALL (Golf Product Lead, ruling 5, 13 Dec 2026): the AVERAGE of its
+ * players' own, each against the lowest par the field is playing. `sideHandicapFromPartners` adds it whole to the side's share,
+ * before the one rounding, so a half from partners on different pars is kept until then. Nobody else adds it.
+ *
+ * Rule 6.2b(i) gives the difference in pars and adds it AFTER the allowance; it speaks of a player and not of a side. The side's
+ * figure is CONGU's (Guidance on the Rules of Handicapping, v1.7, 2024): "half the combined adjustments for each side" in
+ * foursomes and greensomes, a quarter for a scramble of four. That is the average. A scramble of two or three is by the same reasoning.
+ *
+ * `partners` are the players who PLAY. None where the round is counted against par, and nought over nine holes, whose pars no
+ * tee says (`CourseHandicaps.parStrokes`).
+ */
+export function sideParStrokes(
+  round: { format: string; scoringBasis: string | null | undefined },
+  partners: readonly number[],
+): number {
+  if (partners.length === 0 || findFormat(round.format).ball !== "single" || !countedInStrokes(round.format, round.scoringBasis)) return NO_PAR_STROKES;
+  return partners.reduce((sum, n) => sum + n, 0) / partners.length;
+}
+
+/** Rule 6.2b's own question: is the result counted in strokes, and not against the par of each player's tees? */
+function countedInStrokes(format: string, scoringBasis: string | null | undefined): boolean {
   if (isManualFormat(format)) return false;
   const f = findFormat(format);
   if (f.engine === "stableford" || f.engine === "modified-stableford") return false;
@@ -611,9 +634,7 @@ export function parStrokesApply(format: string, scoringBasis: string | null | un
   // not optional: a caller with only the format in hand would give a points
   // round a stroke the Rule withholds.
   const basis = (scoringBasis ?? "").trim().toLowerCase();
-  if (basis === "stableford" || basis === "modified-stableford") return false;
-  if (f.ball === "single") return false;
-  return true;
+  return basis !== "stableford" && basis !== "modified-stableford";
 }
 
 /**

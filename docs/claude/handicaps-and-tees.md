@@ -492,6 +492,17 @@ golf professional what the tests left out, not by any test.
 - A round that has frozen keeps what it froze (`RoundHandicap.frozenParStrokes`).
   A round frozen before that column existed reads nought and keeps its nets.
 
+**A side that shares one ball** (foursomes, greensomes, a scramble) is given the
+AVERAGE of its playing partners' strokes for the pars, added whole after the
+shares and before the one rounding (`sideParStrokes`, added in
+`sideHandicapFromPartners` and nowhere else). 9.6 and 15.2 both off par 73
+against par 71: 11.55 + 2 = 14; with only the 15.2 on par 73, 12.15 + 1 = 13.
+Rule 6.2b(i) speaks of a player; a side's share is CONGU's guidance (v1.7,
+2024): "half the combined adjustments for each side" in foursomes and
+greensomes, 25% for a scramble of four. None by points or over nine holes. A
+tournament completed before 12 Dec 2026 keeps its figures
+(`SIDE_PAR_STROKES_FROM`).
+
 **THE ORGANIZER DECIDES THE TEES, AT THREE LEVELS** (Ajay, 2026-10-13): the
 tournament's; a flight may override; the organizer may move one player. Where the
 course has a ladies' set, a woman nobody has put elsewhere plays it — a DEFAULT

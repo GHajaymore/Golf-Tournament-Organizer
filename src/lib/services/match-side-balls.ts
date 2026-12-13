@@ -26,6 +26,8 @@ export interface SidePartner {
   exact: number;
   /** Withdrawn or disqualified (`hasLeftTheField`). REQUIRED of every partner. */
   withdrawn: boolean;
+  /** Their own strokes for tees of a higher par (`roundParStrokesOf`): a shared ball takes the side's average of them. */
+  parStrokes: number;
 }
 
 /** The round's settings that decide what a side's balls are. */

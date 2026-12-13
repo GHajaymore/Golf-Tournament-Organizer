@@ -10,9 +10,9 @@ import { isNetBasis } from "../domain/match-entry";
 import { playingHandicapInRound } from "../round-allowance";
 import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, FIELD_PLAYER, TEE_CARD } from "./handicaps";
 import { roundHandicapRows } from "./round-handicap";
-import { roundHandicapExactOf } from "../domain/round-handicap";
+import { roundHandicapExactOf, roundParStrokesOf } from "../domain/round-handicap";
 import { hasLeftTheField } from "../domain/left-the-field";
-import { completedBefore, LEAGUE_GROSS_LEVEL_FROM, LEAGUE_OWN_TEES_FROM, LEAGUE_POINTS_TO_CLOSEOUT_FROM, type CompletedOn } from "../domain/rule-dates";
+import { completedBefore, LEAGUE_GROSS_LEVEL_FROM, LEAGUE_OWN_TEES_FROM, LEAGUE_POINTS_TO_CLOSEOUT_FROM, SIDE_PAR_STROKES_FROM, type CompletedOn } from "../domain/rule-dates";
 import {
   leagueHolesRuleFor,
   finishedPairingHoles,
@@ -333,7 +333,10 @@ export async function leagueMeetings(
   /** A gross week gives no strokes (`matchSideBalls`), except in a season completed before 12 Dec 2026, whose table gave them. */
   const strokesGiven = completedBefore(event, LEAGUE_GROSS_LEVEL_FROM) ? STROKES_AS_PUBLISHED : undefined;
 
-  const ballsFor = (teamId: string, courseHcp: CourseHandicaps, given = strokesGiven): MatchBall[] => {
+  /** A side sharing one ball takes the strokes for the pars, but for the same kind of season. */
+  const sidesTakePars = !completedBefore(event, SIDE_PAR_STROKES_FROM);
+
+  const ballsFor = (teamId: string, courseHcp: CourseHandicaps, given = strokesGiven, pars = sidesTakePars): MatchBall[] => {
     const side = sideById.get(teamId);
     // Every drawn partner a ball, with their pick-ups: the stored match's own builder.
     return matchSideBalls(
@@ -343,6 +346,7 @@ export async function leagueMeetings(
         playerId: m.playerId,
         exact: exactAt(courseHcp)(m.playerId),
         withdrawn: hasLeftTheField(m.player.status),
+        parStrokes: pars ? roundParStrokesOf(teamRound.get(m.playerId), courseHcp.parStrokes(m.playerId)) : NO_PAR_STROKES,
       })),
       playsOffAt(courseHcp),
       given,
@@ -367,9 +371,9 @@ export async function leagueMeetings(
     //
     // A result in dispute is held: no holes, so no league points, until the
     // committee settles it (`heldFromBoard`, domain/board-hold.ts).
-    const holesOff = (courseHcp: CourseHandicaps, on: typeof card, given = strokesGiven) => {
+    const holesOff = (courseHcp: CourseHandicaps, on: typeof card, given = strokesGiven, pars = sidesTakePars) => {
       if (heldFromBoard(m.scoreStatus)) return [];
-      const [ballsA, ballsB] = [ballsFor(a.id, courseHcp, given), ballsFor(b.id, courseHcp, given)];
+      const [ballsA, ballsB] = [ballsFor(a.id, courseHcp, given, pars), ballsFor(b.id, courseHcp, given, pars)];
       return leaguePairingHoles({
         keptBy,
         stored: m.holes,
@@ -403,6 +407,10 @@ export async function leagueMeetings(
     if (!isNetBasis(stage.scoringBasis) && strokesGiven === undefined) {
       const withStrokes = holesOff(ownHcp, ownCard, STROKES_AS_PUBLISHED);
       if (differs(cardOf(withStrokes, startOf(m, withStrokes).startHole))) corrected.push("gross");
+    }
+    if (sidesTakePars) {
+      const without = holesOff(ownHcp, ownCard, strokesGiven, false);
+      if (differs(cardOf(without, startOf(m, without).startHole))) corrected.push("side-pars");
     }
     if (venue) {
       const onTheWeeks = holesOff(weekHcp, card);

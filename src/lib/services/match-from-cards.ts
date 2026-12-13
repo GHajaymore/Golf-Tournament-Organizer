@@ -16,7 +16,7 @@ import { COURSE_REF, cardForMatch, courseForMatch, matchPlayCard } from "@/lib/s
 import { playedOnBy } from "@/lib/services/courses";
 import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, FIELD_PLAYER, TEE_CARD } from "@/lib/services/handicaps";
 import { roundHandicapRows } from "@/lib/services/round-handicap";
-import { roundHandicapExactOf } from "@/lib/domain/round-handicap";
+import { roundHandicapExactOf, roundParStrokesOf } from "@/lib/domain/round-handicap";
 import { playingHandicapInRound, singlesMatchPricing } from "@/lib/round-allowance";
 import { effectiveCountBest } from "@/lib/services/teams";
 import { matchSideBalls } from "@/lib/services/match-side-balls";
@@ -495,6 +495,7 @@ async function sidesHolesAt(
         playerId: m.playerId,
         exact: playsOffExact(m.player),
         withdrawn: hasLeftTheField(m.player.status),
+        parStrokes: roundParStrokesOf(teamRound.get(m.playerId), teamHcp.parStrokes(m.playerId)),
       })),
       // One player's ball: the round's pricing of their converted figures.
       (id) => {

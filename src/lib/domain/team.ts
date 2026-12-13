@@ -319,18 +319,20 @@ export function sideHandicap(
   courseHandicaps: number[],
   allowancePct: number,
   weights?: number[],
+  /** The side's strokes for tees of a higher par (`sideParStrokes`): added after the shares, whole, before the one rounding. */
+  forThePars = 0,
 ): number {
   if (courseHandicaps.length === 0) return 0;
   const sorted = [...courseHandicaps].sort((a, b) => a - b); // best player first
   if (!weights || weights.length === 0) {
     const combined = sorted.reduce((sum, h) => sum + h, 0);
-    return wholeStrokes((combined * allowancePct) / 100);
+    return wholeStrokes((combined * allowancePct) / 100 + forThePars);
   }
   // Weighted: each weight is a percentage applied to one player's handicap,
   // in ability order. Extra players beyond the weight list contribute nothing,
   // which is how a 4-person scramble table (25/20/15/10) is meant to behave.
   const total = sorted.reduce((sum, h, i) => sum + (h * (weights[i] ?? 0)) / 100, 0);
-  return wholeStrokes(total);
+  return wholeStrokes(total + forThePars);
 }
 
 /**

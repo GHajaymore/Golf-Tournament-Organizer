@@ -3356,7 +3356,7 @@ describe("a league week on a shared ball, on every one-ball format and side size
     for (let size = 1; size <= max; size += 1) {
       it(`${format.name}, side of ${size}`, () => {
         const tenths = TENTHS.slice(0, size);
-        const partners = tenths.map((t) => ({ playerId: `p${t}`, exact: t / 10, withdrawn: false }));
+        const partners = tenths.map((t) => ({ playerId: `p${t}`, exact: t / 10, withdrawn: false, parStrokes: 0 }));
         const round = { format: format.name, handicapAllowance: 0, allowanceWeights: [] as number[], scoreInput: "", scoringBasis: "net" };
         const balls = matchSideBalls(round, [{ playerId: "", strokes: LEVEL, pickedUp: "[]" }], partners, noPlayer);
 
@@ -3382,7 +3382,7 @@ describe("a league week on a shared ball, on every one-ball format and side size
         const scratch = matchSideBalls(
           round,
           [{ playerId: "", strokes: LEVEL, pickedUp: "[]" }],
-          [{ playerId: "s0", exact: 0, withdrawn: false }],
+          [{ playerId: "s0", exact: 0, withdrawn: false, parStrokes: 0 }],
           noPlayer,
         );
         const holes = matchHolesOffTheLow(scratch, balls, SI, 18);
@@ -3394,7 +3394,7 @@ describe("a league week on a shared ball, on every one-ball format and side size
         // THE SAME CARDS IN A GROSS ROUND: a scratch match gives no strokes, so level gross is eighteen halves (F1, 13 Dec 2026).
         const gross = { ...round, scoringBasis: "gross" };
         const level = (who: typeof partners) => matchSideBalls(gross, [{ playerId: "", strokes: LEVEL, pickedUp: "[]" }], who, noPlayer);
-        const halves = matchHolesOffTheLow(level([{ playerId: "s0", exact: 0, withdrawn: false }]), level(partners), SI, 18);
+        const halves = matchHolesOffTheLow(level([{ playerId: "s0", exact: 0, withdrawn: false, parStrokes: 0 }]), level(partners), SI, 18);
         expect(halves).toEqual(new Array(18).fill("H"));
       });
     }
@@ -3408,7 +3408,7 @@ describe("a league week on a shared ball, on every one-ball format and side size
       matchSideBalls(
         { format: "Four-Ball", handicapAllowance: 0, allowanceWeights: [], scoreInput: "", scoringBasis },
         ids.map((playerId) => ({ playerId, strokes: LEVEL, pickedUp: "[]" })),
-        ids.map((playerId) => ({ playerId, exact: playing[playerId], withdrawn: false })),
+        ids.map((playerId) => ({ playerId, exact: playing[playerId], withdrawn: false, parStrokes: 0 })),
         (id) => playing[id],
       );
     const match = (basis: string) => matchHolesOffTheLow(side(basis, ["a1", "a2"]), side(basis, ["b1", "b2"]), SI, 18).map((h) => h ?? "-").join("");
@@ -3455,7 +3455,7 @@ describe("a match's strokes fall on its own card", () => {
         matchSideBalls(
           { format: "Foursomes", handicapAllowance: 0, allowanceWeights: [], scoreInput: "", scoringBasis: "net" },
           [{ playerId: "", strokes: level, pickedUp: "[]" }],
-          ["p", "q"].map((playerId) => ({ playerId, exact, withdrawn: false })),
+          ["p", "q"].map((playerId) => ({ playerId, exact, withdrawn: false, parStrokes: 0 })),
           () => 0,
         );
       const won = matchHolesOffTheLow(side(0), side(3), card.strokeIndex, card.pars.length);
@@ -3549,7 +3549,7 @@ describe("a side short of its counting scores, in a match", () => {
   it("a league week counting two awards nothing on a partner not yet entered", () => {
     const round = { format: "Four-Ball", handicapAllowance: 0, allowanceWeights: [] as number[], scoreInput: "", scoringBasis: "net" };
     const off = () => 0;
-    const drawn = (...ids: string[]) => ids.map((playerId) => ({ playerId, exact: 0, withdrawn: false }));
+    const drawn = (...ids: string[]) => ids.map((playerId) => ({ playerId, exact: 0, withdrawn: false, parStrokes: 0 }));
     const card = (playerId: string, strokes: string) => ({ playerId, strokes, pickedUp: "[]" });
     const b = matchSideBalls(round, [card("b1", "[4]"), card("b2", "[5]")], drawn("b1", "b2"), off);
     const blank = matchSideBalls(round, [card("a1", "[4]"), card("a2", "[null]")], drawn("a1", "a2"), off);
@@ -3672,22 +3672,22 @@ describe("a partner who has left the field, in a match", () => {
     const round = { format: "Best Ball", handicapAllowance: 0, allowanceWeights: [] as number[], scoreInput: "", scoringBasis: "net" };
     const off = () => 0;
     const bCards = [{ playerId: "b1", strokes: "[4,4]", pickedUp: "[]" }, { playerId: "b2", strokes: "[5,5]", pickedUp: "[]" }];
-    const bPartners = [{ playerId: "b1", exact: 0, withdrawn: false }, { playerId: "b2", exact: 0, withdrawn: false }];
+    const bPartners = [{ playerId: "b1", exact: 0, withdrawn: false, parStrokes: 0 }, { playerId: "b2", exact: 0, withdrawn: false, parStrokes: 0 }];
     const aCards = [{ playerId: "a1", strokes: "[4,4]", pickedUp: "[]" }, { playerId: "a2", strokes: "[4,null]", pickedUp: "[]" }];
     const b = matchSideBalls(round, bCards, bPartners, off);
     // a2 played hole 1 and withdrew: hole 1 A 8 v 9, hole 2 A cannot return two.
-    const gone = matchSideBalls(round, aCards, [{ playerId: "a1", exact: 0, withdrawn: false }, { playerId: "a2", exact: 0, withdrawn: true }], off);
+    const gone = matchSideBalls(round, aCards, [{ playerId: "a1", exact: 0, withdrawn: false, parStrokes: 0 }, { playerId: "a2", exact: 0, withdrawn: true, parStrokes: 0 }], off);
     expect(matchHolesOffTheLow(gone, b, [1, 2], 2, 2)).toEqual(["A", "B"]);
     // CONTROL: a2 still playing, the blank is waited on.
-    const playing = matchSideBalls(round, aCards, [{ playerId: "a1", exact: 0, withdrawn: false }, { playerId: "a2", exact: 0, withdrawn: false }], off);
+    const playing = matchSideBalls(round, aCards, [{ playerId: "a1", exact: 0, withdrawn: false, parStrokes: 0 }, { playerId: "a2", exact: 0, withdrawn: false, parStrokes: 0 }], off);
     expect(matchHolesOffTheLow(playing, b, [1, 2], 2, 2)).toEqual(["A", null]);
     // A shared ball whose every partner has left concedes; one partner left plays on.
     const foursomes = { format: "Foursomes", handicapAllowance: 0, allowanceWeights: [] as number[], scoreInput: "", scoringBasis: "net" };
     const blankShared = [{ playerId: "", strokes: "[null]", pickedUp: "[]" }];
-    const theirs = matchSideBalls(foursomes, [{ playerId: "", strokes: "[5]", pickedUp: "[]" }], [{ playerId: "c1", exact: 0, withdrawn: false }, { playerId: "c2", exact: 0, withdrawn: false }], off);
-    const allGone = matchSideBalls(foursomes, blankShared, [{ playerId: "d1", exact: 0, withdrawn: true }, { playerId: "d2", exact: 0, withdrawn: true }], off);
+    const theirs = matchSideBalls(foursomes, [{ playerId: "", strokes: "[5]", pickedUp: "[]" }], [{ playerId: "c1", exact: 0, withdrawn: false, parStrokes: 0 }, { playerId: "c2", exact: 0, withdrawn: false, parStrokes: 0 }], off);
+    const allGone = matchSideBalls(foursomes, blankShared, [{ playerId: "d1", exact: 0, withdrawn: true, parStrokes: 0 }, { playerId: "d2", exact: 0, withdrawn: true, parStrokes: 0 }], off);
     expect(matchHolesOffTheLow(allGone, theirs, [1], 1, 1)).toEqual(["B"]);
-    const oneGone = matchSideBalls(foursomes, blankShared, [{ playerId: "d1", exact: 0, withdrawn: true }, { playerId: "d2", exact: 0, withdrawn: false }], off);
+    const oneGone = matchSideBalls(foursomes, blankShared, [{ playerId: "d1", exact: 0, withdrawn: true, parStrokes: 0 }, { playerId: "d2", exact: 0, withdrawn: false, parStrokes: 0 }], off);
     expect(matchHolesOffTheLow(oneGone, theirs, [1], 1, 1)).toEqual([null]);
   });
 });
@@ -3754,7 +3754,7 @@ describe("a league week scores its pairing as the stored match does", () => {
     return matchSideBalls(
       r,
       filed,
-      side.map((p) => ({ playerId: p.id, exact: p.off ?? 0, withdrawn: p.left ?? false })),
+      side.map((p) => ({ playerId: p.id, exact: p.off ?? 0, withdrawn: p.left ?? false, parStrokes: 0 })),
       (id) => off.get(id) ?? 0,
     );
   };
@@ -5206,7 +5206,7 @@ describe("the allowance a round plays at, on every format, stage type and field 
       "Four-Ball": true,
       "Best Ball": true,
       Shamble: true,
-      // A shared ball: not decided (`docs/deferred-register.md`), nought for now.
+      // A shared ball: the SIDE is given them, not its players (the cell "a side sharing one ball, off tees of a higher par").
       Foursomes: false,
       "Alternate Shot": false,
       "Chapman / Pinehurst": false,
@@ -7019,7 +7019,7 @@ describe("cell: a side match's tap card prices a one-ball side as the SIDE (four
           cells += 1;
           const exact = (i: number) => courseHandicapExact(i, WHITES);
           const priced = (pair: [number, number]) =>
-            sideHandicapFromPartners(pair.map((i) => ({ exact: exact(i), withdrawn: false })), { format, handicapAllowance: 0, allowanceWeights: null });
+            sideHandicapFromPartners(pair.map((i) => ({ exact: exact(i), withdrawn: false, parStrokes: 0 })), { format, handicapAllowance: 0, allowanceWeights: null, scoringBasis: "net" });
           const [pa, pb] = [sideOnPaper(a, shares), sideOnPaper(b, shares)];
           expect([priced(a), priced(b)], "each side plays off").toEqual([pa, pb]);
           const rows = sideMatchShots({
@@ -7150,8 +7150,8 @@ describe("cell: a side match on its own tees is priced off the match's set, not 
       holes: 18,
     });
     return sideHandicapFromPartners(
-      pair.map((_, k) => ({ exact: hcp.exact(`${side}${k}`)!, withdrawn: false })),
-      { format, handicapAllowance: 0, allowanceWeights: null },
+      pair.map((_, k) => ({ exact: hcp.exact(`${side}${k}`)!, withdrawn: false, parStrokes: 0 })),
+      { format, handicapAllowance: 0, allowanceWeights: null, scoringBasis: "net" },
     );
   };
   let cells = 0;
@@ -7199,6 +7199,105 @@ describe("cell: a side match on its own tees is priced off the match's set, not 
       expect(differs, v.label).toBe(true);
     }
     expect(cells).toBe(Object.keys(SHARES).length * VENUES.length * DRAWS.length);
+  });
+});
+
+/**
+ * A SIDE SHARING ONE BALL, OFF TEES OF A HIGHER PAR (Golf Product Lead, ruling 5, 13 Dec 2026; Rule 6.2b(i) for the strokes,
+ * CONGU's guidance v1.7 for a side's share of them). The side gets the average of its partners' strokes for the pars, added whole
+ * after the shares, and is rounded once. Worked here in whole numbers: a course handicap x 1,130 is exact, the shares are in
+ * hundredths and the pars are divided by the size of the side only at the end.
+ */
+describe("cell: a side sharing one ball, off tees of a higher par", () => {
+  // Home par 71, forward par 73; a middle set of par 72 rated so that 15.2 is the same 14.47257 as off the forward set.
+  const SET = {
+    home: { courseRating: 70.3, slopeRating: 124, par: 71 },
+    forward: { courseRating: 71.6, slopeRating: 118, par: 73 },
+    middle: { courseRating: 70.6, slopeRating: 118, par: 72 },
+  } as const;
+  type Tee = keyof typeof SET;
+  type Partner = readonly [index: number, tee: Tee, withdrawn?: boolean];
+  const tees = teeViewsOf({
+    id: "zz", name: "zz", pars: "[]", yards: "[]", strokeIndex: "[]",
+    tees: (Object.keys(SET) as Tee[]).map((id, position) => ({ id, courseId: "zz", name: id, position, gender: "any", pars: "[]", yards: "[]", strokeIndex: "[]", ...SET[id] })),
+  });
+  const SHARES: Record<string, number[]> = {
+    Foursomes: [50, 50], "Alternate Shot": [50, 50], Greensomes: [60, 40], "Chapman / Pinehurst": [60, 40],
+    "Scramble of two": [35, 15], "Scramble of four": [25, 20, 15, 10],
+  };
+  const x1130 = ([index, t]: Partner) => Math.round(index * 10) * SET[t].slopeRating + (Math.round(SET[t].courseRating * 10) - SET[t].par * 10) * 113;
+  const halfUp = (n: number, d: number) => Math.floor((2 * n + d) / (2 * d)) + 0;
+  /** The Rules' figure. `lowest` is the lowest par anybody in the field plays. */
+  const onPaper = (game: string, side: readonly Partner[], lowest: number, given = true) => {
+    const shares = [...side].map(x1130).sort((a, b) => a - b).reduce((sum, c, i) => sum + c * SHARES[game][i], 0);
+    const pars = given ? side.reduce((sum, [, t]) => sum + SET[t].par - lowest, 0) : 0;
+    return halfUp(shares * side.length + pars * 113_000, 113_000 * side.length);
+  };
+  /** The app's figure, through the round's own handicaps: somebody else in the field is on the home set. */
+  const inTheApp = (game: string, side: readonly Partner[], round: { scoringBasis?: string; holes?: number; handicapAllowance?: number } = {}) => {
+    const players = side.map(([handicap, teeId], k) => ({ id: `p${k}`, handicap, teeId, gender: null }));
+    const hcp = roundCourseHandicaps({
+      tees, players, field: [...players, { id: "zz-other", handicap: 9.6, teeId: "home", gender: null }], flightTeeOf: new Map(), match: null,
+      stage: { courseId: "zz", teeId: null }, event: { defaultTeeId: "home", courseId: "zz", teePolicy: "own" }, holes: round.holes ?? 18,
+    });
+    return sideHandicapFromPartners(
+      side.map(([, , gone], k) => ({ exact: hcp.exact(`p${k}`)!, withdrawn: gone ?? false, parStrokes: hcp.parStrokes(`p${k}`) })),
+      { format: game.startsWith("Scramble") ? "Scramble" : game, handicapAllowance: round.handicapAllowance ?? 0, allowanceWeights: null, scoringBasis: round.scoringBasis ?? "net" },
+    );
+  };
+  const HOME: Partner[] = [[9.6, "home"], [15.2, "home"]];
+  const FORWARD: Partner[] = [[9.6, "forward"], [15.2, "forward"]];
+  const MIXED: Partner[] = [[9.6, "home"], [15.2, "forward"]];
+
+  // The ruling's own cells, by hand. Home 9.83451 and 15.97965; forward 8.62478 and 14.47257.
+  for (const [cell, game, side, plays, opponents, theyPlay] of [
+    ["5-a: both forward, 11.54867 + 2", "Foursomes", FORWARD, 14, HOME, 13],
+    ["5-b: one forward, 12.15354 + 1, and the match is level", "Foursomes", MIXED, 13, HOME, 13],
+    ["5-c: both forward, 10.96390 + 2", "Greensomes", FORWARD, 13, HOME, 12],
+    ["5-d: both forward, 5.18956 + 2", "Scramble of two", FORWARD, 7, HOME, 6],
+    ["5-e: pars of 71 and 72, 12.15354 + a half, rounded once", "Foursomes", [[9.6, "home"], [15.2, "middle"]], 13, HOME, 13],
+  ] as const) {
+    it(`${cell}: ${game}`, () => {
+      expect([inTheApp(game, side), inTheApp(game, opponents)]).toEqual([plays, theyPlay]);
+      expect([onPaper(game, side, 71), onPaper(game, opponents, 71)]).toEqual([plays, theyPlay]);
+    });
+  }
+
+  it("5-f: counted against par there are none, and none over nine holes, whose pars no tee says", () => {
+    for (const scoringBasis of ["stableford", "modified-stableford"]) expect(inTheApp("Foursomes", FORWARD, { scoringBasis })).toBe(12);
+    // Half of 8.62478 and of 14.47257, then half of the two together: 5.774.
+    expect(inTheApp("Foursomes", FORWARD, { holes: 9 })).toBe(6);
+  });
+
+  it("a partner who has left the field is in neither the shares nor the average, and a committee's own percentage keeps the strokes whole", () => {
+    // 35% and 15% of the two who play, 3.44208 + 2.17089, and the average of 0 and 2.
+    expect(inTheApp("Scramble of two", [[9.6, "home"], [15.2, "forward"], [26.7, "forward", true]])).toBe(7);
+    // 40% of 23.09735 is 9.23894; two for the pars, not 40% of two.
+    expect(inTheApp("Foursomes", FORWARD, { handicapAllowance: 40 })).toBe(11);
+  });
+
+  it("every game, every pair of sets, every index: the paper's figure", () => {
+    let moved = 0, halves = 0, cells = 0;
+    const indexes = [-2.4, 0, 3.7, 9.6, 12.1, 15.2, 18.5, 24.8, 36];
+    const sets = Object.keys(SET) as Tee[];
+    for (const game of Object.keys(SHARES)) {
+      const four = SHARES[game].length === 4;
+      for (const a of indexes) for (const b of indexes) for (const ta of sets) for (const tb of sets) {
+        const side: Partner[] = four ? [[a, ta], [b, tb], [11.3, "home"], [20.6, "middle"]] : [[a, ta], [b, tb]];
+        const want = onPaper(game, side, 71);
+        expect(inTheApp(game, side), `${game}: ${JSON.stringify(side)}`).toBe(want);
+        cells += 1;
+        if (want !== onPaper(game, side, 71, false)) moved += 1;
+        const none = onPaper(game, side, 71, false);
+        // Rounded first and the average rounded after it, a half becomes a whole stroke.
+        const sum = side.reduce((n, [, t]) => n + SET[t].par - 71, 0);
+        if (sum % side.length !== 0 && want !== none + halfUp(sum, side.length)) halves += 1;
+      }
+    }
+    expect(cells).toBe(6 * 81 * 9);
+    // The sweep can tell: most sides move, and many would be a stroke out if rounded twice.
+    expect(moved).toBeGreaterThan(cells / 2);
+    expect(halves).toBeGreaterThan(200);
   });
 });
 

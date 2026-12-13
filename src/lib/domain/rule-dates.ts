@@ -28,6 +28,9 @@ export const LEAGUE_OWN_TEES_FROM = new Date(RULES_CORRECTED_ON);
 /** A gross league match gives nobody a stroke (`matchSideBalls`). Asked of the completion. */
 export const LEAGUE_GROSS_LEVEL_FROM = new Date(RULES_CORRECTED_ON);
 
+/** A side sharing one ball takes the strokes for tees of a higher par (`sideParStrokes`). Asked of the completion. */
+export const SIDE_PAR_STROKES_FROM = new Date(RULES_CORRECTED_ON);
+
 /** A match is read from the hole its group went off (`matchStartsIn`). Asked of the completion. */
 export const MATCH_PLAY_ORDER_FROM = new Date(RULES_CORRECTED_ON);
 

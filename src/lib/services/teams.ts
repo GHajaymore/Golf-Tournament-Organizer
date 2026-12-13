@@ -3,8 +3,10 @@ import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, TEE_CARD } fro
 import { playedOnBy } from "./courses";
 import { prisma } from "../db";
 import { findFormat, sideSizeRange } from "../formats";
-import { committeeSplitInForce, effectiveAllowance, playingHandicapPartsInRound, recommendedAllowance } from "../round-allowance";
-import { holesPlayed } from "../domain/handicap";
+import { committeeSplitInForce, effectiveAllowance, playingHandicapPartsInRound, recommendedAllowance, sideParStrokes } from "../round-allowance";
+import { holesPlayed, NO_PAR_STROKES } from "../domain/handicap";
+import { roundParStrokesOf } from "../domain/round-handicap";
+import { completedBefore, SIDE_PAR_STROKES_FROM } from "../domain/rule-dates";
 import { hasLeftTheField } from "../domain/left-the-field";
 import { roundHandicapRows } from "./round-handicap";
 import { weekBasis, compareTeamRows, rankedFigureKnown, sideCountbackCard } from "../domain/week-basis";
@@ -171,9 +173,11 @@ export async function teamsForStage(
     }),
     prisma.event.findUnique({
       where: { id: eventId },
-      select: { defaultTeeId: true, courseId: true, teePolicy: true },
+      select: { defaultTeeId: true, courseId: true, teePolicy: true, status: true, completedAt: true },
     }),
   ]);
+  // A tournament completed before a shared ball was given these keeps the figures it published.
+  const givesThePars = !event || !completedBefore(event, SIDE_PAR_STROKES_FROM);
 
   const rows = await prisma.team.findMany({
     where: { eventId, OR: [{ stageId }, { stageId: null }] },
@@ -275,8 +279,12 @@ export async function teamsForStage(
       members,
       allowance: allowances[0] ?? effectiveAllowance(format, allowanceOverride, stage?.type),
       playingHandicap: sideHandicapFromPartners(
-        members.map((m) => ({ exact: m.handicapExact, withdrawn: m.withdrawn })),
-        { format, handicapAllowance: allowanceOverride, allowanceWeights: weightsOverride },
+        members.map((m) => ({
+          exact: m.handicapExact,
+          withdrawn: m.withdrawn,
+          parStrokes: givesThePars ? roundParStrokesOf(round.get(m.playerId), courseHcp.parStrokes(m.playerId)) : NO_PAR_STROKES,
+        })),
+        { format, handicapAllowance: allowanceOverride, allowanceWeights: weightsOverride, scoringBasis: stage?.scoringBasis },
       ),
     };
   });
@@ -342,6 +350,12 @@ export function partnersWhoPlay<T extends { withdrawn: boolean }>(members: reado
  * the partners who ACTUALLY PLAY (`partnersWhoPlay`), each at the figure BEFORE
  * any allowance (Rule 6.2a: the allowance is the last step, rounded once).
  *
+ * AND THE STROKES FOR TEES OF A HIGHER PAR where the side shares a ball: the
+ * average of those same partners', added after the shares (`sideParStrokes`).
+ * `parStrokes` is REQUIRED of every partner, as `CourseHandicaps.parStrokes`
+ * or what the round froze gives it, and `scoringBasis` says whether the round
+ * takes them.
+ *
  * `withdrawn` is REQUIRED of every partner, so a caller cannot hand over a list
  * that forgot who left. That is how the stored match came to disagree with the
  * Teams screen and the league table until 2026-11-04: `recomputeTeamMatch`
@@ -355,14 +369,16 @@ export function partnersWhoPlay<T extends { withdrawn: boolean }>(members: reado
  * call of `sidePlayingHandicap` in the app.
  */
 export function sideHandicapFromPartners(
-  partners: readonly { exact: number; withdrawn: boolean }[],
-  round: { format: string; handicapAllowance: number; allowanceWeights?: number[] | null },
+  partners: readonly { exact: number; withdrawn: boolean; parStrokes: number }[],
+  round: { format: string; handicapAllowance: number; allowanceWeights?: number[] | null; scoringBasis: string | null | undefined },
 ): number {
+  const playing = partnersWhoPlay(partners);
   return sidePlayingHandicap(
-    partnersWhoPlay(partners).map((p) => p.exact),
+    playing.map((p) => p.exact),
     round.format,
     round.handicapAllowance,
     round.allowanceWeights,
+    sideParStrokes(round, playing.map((p) => p.parStrokes)),
   );
 }
 
@@ -381,28 +397,30 @@ export function sidePlayingHandicap(
   format: string,
   allowanceOverride = 0,
   weightsOverride?: number[] | null,
+  /** What `sideHandicapFromPartners`, the one caller, adds after the shares. */
+  forThePars = NO_PAR_STROKES,
 ): number {
   const f = findFormat(format);
   // A committee's own split is the most specific thing they can say, so it
   // wins: it is only ever settable on formats that use one, and a club that
   // has typed "55 / 45" has said something a single percentage cannot.
   const committee = committeeSplitInForce(format, weightsOverride, courseHandicaps.length);
-  if (committee) return sideHandicap(courseHandicaps, 0, committee);
+  if (committee) return sideHandicap(courseHandicaps, 0, committee, forThePars);
   // A flat override replaces the whole scheme, including the scramble
   // weights: a committee that says "40%" means 40% of the combined handicaps,
   // not 40% layered on top of a descending table they never mentioned.
-  if (allowanceOverride > 0) return sideHandicap(courseHandicaps, allowanceOverride);
+  if (allowanceOverride > 0) return sideHandicap(courseHandicaps, allowanceOverride, undefined, forThePars);
   // A format that declares per-player shares (greensomes' 60/40) is scored by
   // that split, not by a flat percentage of the combined handicaps — applying
   // `allowance` here instead would hand the side far too many shots.
   const declared = f.weightsBySideSize?.[courseHandicaps.length];
-  if (declared) return sideHandicap(courseHandicaps, 0, declared);
+  if (declared) return sideHandicap(courseHandicaps, 0, declared, forThePars);
   if (/scramble/i.test(f.name)) {
     const weights =
       courseHandicaps.length >= 4 ? SCRAMBLE_WEIGHTS_4 : courseHandicaps.length === 3 ? SCRAMBLE_WEIGHTS_3 : SCRAMBLE_WEIGHTS_2;
-    return sideHandicap(courseHandicaps, 0, weights);
+    return sideHandicap(courseHandicaps, 0, weights, forThePars);
   }
-  return sideHandicap(courseHandicaps, f.allowance);
+  return sideHandicap(courseHandicaps, f.allowance, undefined, forThePars);
 }
 
 /**

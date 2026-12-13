@@ -1483,12 +1483,24 @@ schema change, and its own decision. The tees the ROUND is played from are now
 kept when the nine changes (`a-rounds-tees-survive-its-nine.audit.test.ts`, and a
 `matrix.test.ts` cell); which nine-hole figures those tees carry is this entry.
 
-**A side that shares one ball gives none either** (foursomes, greensomes, a
-scramble). Appendix C says how the side's handicap is taken from its players';
-what a difference in pars adds to a SIDE is a committee procedure the app does
-not have, and the cases are thin: two partners sharing a ball play the same
-tees except in mixed foursomes, where the tees differ by player and the par
-usually does not.
+**A side that shares one ball is given its strokes for the pars** (foursomes,
+greensomes, a scramble): decided and built 13 Dec 2026, the average of its
+partners' (`sideParStrokes`, `docs/claude/handicaps-and-tees.md`).
+
+**A match at another course keeps the NUMBER of strokes the round froze** (found
+13 Dec 2026, read in the code, not shown by a run). A round's first card freezes
+each player's handicap at the ROUND's course (`RoundHandicap.frozen`), and a
+frozen figure is read before the one worked from a match's own course or tees. The
+strokes fall on the right card, but 15.2 against 9.6 at a harder course than the
+round's still gives the round's 6 where that course gives 7. The index and the tee
+a round froze with are not stored (`frozenIndex`, `frozenTeeId`, named in
+`docs/one-rule-one-place.md`), and dropping the freeze instead would move a league
+table each time an index changes. It needs those two columns.
+
+**A foursomes match takes the difference of two ROUNDED side handicaps**, as a
+four-ball match does of its balls. The USGA's committee guidance takes the
+allowance of the unrounded difference, which can be one stroke different. Not
+decided.
 
 **The field whose lowest par counts is everybody confirmed in the tournament**,
 not the survivors of a cut and not the players with a card in. So after a cut

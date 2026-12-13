@@ -43,6 +43,7 @@ vi.mock("@/lib/services/tournament", () => ({ loadEventState: async () => ({ mat
 const { recomputeTeamMatch, deriveMatchFromItsCards, moveMatchTo, CARDS_NEED_A_FULL_CARD } = await import("@/lib/services/match-from-cards");
 const { leagueMeetings } = await import("@/lib/services/league");
 const { matchCardFor } = await import("@/lib/services/match-card");
+const { teamsForStage } = await import("@/lib/services/teams");
 const { resolveMatch } = await import("@/lib/domain");
 const { matchesFollowingTheRound } = await import("@/lib/domain/venue");
 
@@ -228,9 +229,40 @@ describe("sides, by hand", () => {
   }
 });
 
+/**
+ * B, 9.6 and 15.2, both off the forward set of par 73 (8.62, 14.47: half of 23.10 is 11.55, and two for the pars, 13.55 = 14)
+ * against the same two indexes off the home set of par 71 (9.83, 15.98: 12.91 = 13). B receives one, on the hole of S.I. 1.
+ */
+describe("a side sharing one ball off tees of a higher par", () => {
+  const MIXED = { a1: 9.6, a2: 15.2, b1: 9.6, b2: 15.2 };
+  const bForward = () => { addForwardTee(); for (const p of db.t.player) if (p.id.startsWith("b")) p.teeId = "fw"; };
+  const side = async () => (await teamsForStage("e", "s", "Foursomes", 0, 18, [], null)).map((t) => t.playingHandicap);
+  for (const [basis, figures, b] of [["net", [13, 14], [5]], ["stableford", [13, 12], []]] as const) {
+    it(`${basis}: ${figures[0]} v ${figures[1]} on the Teams screen, the stored match and the phone`, async () => {
+      rowsFor({ scoringBasis: basis }, {}, MIXED); bForward();
+      expect(await side()).toEqual(figures);
+      returnCard("TA", fives({})); returnCard("TB", fives({}));
+      const h = holesWon(await storedHoles());
+      // By points the side off the LOWER figure is B, so A receives the one.
+      expect(h).toEqual(basis === "net" ? { A: [], B: b } : { A: [5], B: [] });
+      const shots = (await matchCardFor({ match: db.t.match[0] as any })).match.sideShots!;
+      const dots = (id: string) => shots.find((s) => s.playerId === id)!.perHole.flatMap((n, i) => (n > 0 ? [i + 1] : []));
+      expect({ A: dots("a1"), B: dots("b1") }).toEqual(h);
+    });
+  }
+  it("a tournament completed before the rule was corrected keeps the side figures it published", async () => {
+    rowsFor({}, {}, MIXED); bForward();
+    Object.assign(db.t.event[0], { status: "completed", completedAt: new Date("2026-12-01T12:00:00Z") });
+    expect(await side()).toEqual([13, 12]);
+    db.t.event[0].completedAt = new Date("2026-12-20T12:00:00Z");
+    expect(await side()).toEqual([13, 14]);
+  });
+});
+
 describe("the league table", () => {
-  const meeting = async (stage: Row, match: Row, idx: Record<string, number>, a: number[], b: number[], event: Row = {}) => {
+  const meeting = async (stage: Row, match: Row, idx: Record<string, number>, a: number[], b: number[], event: Row = {}, forward = false) => {
     rowsFor(stage, match, idx);
+    if (forward) { addForwardTee(); for (const p of db.t.player) if (p.id.startsWith("b")) p.teeId = "fw"; }
     Object.assign(db.t.event[0], event);
     db.t.team.forEach((t, i) => Object.assign(t, { clubGroupId: "c" + i, club: { id: "c" + i, name: "zz club " + i } }));
     returnCard("TA", a); returnCard("TB", b);
@@ -242,6 +274,17 @@ describe("the league table", () => {
     const c = await meeting({ courseId: "away", teeId: "aw" }, {}, IDX, CARD_A, fives({}));
     const r = await meeting({}, AWAY, IDX, CARD_A, fives({}));
     expect([r.pointsA, r.pointsB]).toEqual([c.pointsA, c.pointsB]);
+  });
+  it("foursomes, level cards, club B on the par 73 set: B wins by its one stroke, and the table says what was corrected", async () => {
+    const idx = { a1: 9.6, a2: 15.2, b1: 9.6, b2: 15.2 };
+    const now = await meeting({}, {}, idx, fives({}), fives({}), {}, true);
+    expect([now.pointsA, now.pointsB]).toEqual([0, 1]);
+    expect(now.pairings[0].corrected).toEqual(["side-pars"]);
+    // Published before: 13 against 12, so A had the stroke.
+    const finished = { status: "completed", completedAt: new Date("2026-12-01T12:00:00Z") };
+    const then = await meeting({}, {}, idx, fives({}), fives({}), finished, true);
+    expect([then.pointsA, then.pointsB]).toEqual([1, 0]);
+    expect(then.pairings[0].corrected).toEqual([]);
   });
   it("gross week, level cards: the match is halved", async () => {
     const r = await meeting({ scoringBasis: "gross" }, {}, { a1: 3.7, a2: 9.6, b1: 15.2, b2: 24.8 }, fives({}), fives({}));
