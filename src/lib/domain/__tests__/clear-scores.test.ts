@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { clearedTally, clearedWords, keptWords, cutMadeRefusal, finishedRefusal, playoffsLine, selectionLines, sideCardsLine, signedOffRefusal, type ClearSide } from "../clear-scores";
+import { clearedTally, clearedWords, keptWords, cutMadeRefusal, finishedRefusal, paymentsLine, playoffsLine, selectionLines, sideCardsLine, signedOffRefusal, type ClearSide } from "../clear-scores";
 
 /** The words of a clear (N4, GPL ruling 11 Dec 2026): what the confirm says goes, the done line, the refusals. */
 
@@ -75,5 +75,13 @@ describe("the done line, the record and the refusals", () => {
     const all = [sideCardsLine(2, 2), ...selectionLines(["p1"], nameOf, [side("A", ["p1"], true)], []), clearedTally({ playerCards: 1, sideCards: 1, matches: 1, playoffs: 1, kept: 1 })].join(" ");
     expect(all).toMatch(/side card/);
     expect(all).not.toMatch(/team card/i);
+  });
+});
+
+describe("the confirm names payments already recorded, only when there are some (T5)", () => {
+  it("says nothing with none, and says they stay recorded with some", () => {
+    expect(paymentsLine(0)).toBeNull();
+    expect(paymentsLine(1)).toBe("1 payment already recorded stays recorded.");
+    expect(paymentsLine(3)).toBe("3 payments already recorded stay recorded.");
   });
 });

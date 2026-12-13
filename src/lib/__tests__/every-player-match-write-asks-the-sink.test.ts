@@ -22,7 +22,7 @@ const ASKS_THE_SINK = /\b(?:mayWriteMatch|assertOwnMatch|roundClosedRefusal)\s*\
 // Any client name: `prisma`, a transaction's `tx`, `db`, a callback's `t` ... a writer inside `$transaction` is a writer.
 // A side card is written through `writeMatchSideCard` (services/match-side-card.ts), the one writer of it: calling it is writing.
 const WRITES =
-  /\b[A-Za-z_$][\w$]*\.(?:match|matchScorecard|teamScorecard)\.(?:update|updateMany|upsert|create|createMany|delete|deleteMany)\b|\bwriteMatchSideCard\s*\(/;
+  /\b[A-Za-z_$][\w$]*\.(?:match|matchScorecard|teamScorecard)\.(?:update|updateMany|upsert|create|createMany|delete|deleteMany)\b|\bwriteMatchSideCard\s*\(|\bwriteTeamCard\s*\(/;
 // A CALL to a staff gate, never a role comparison: `applyMatchResult` compares roles to let staff skip ONE check and is a
 // player's door, so a comparison would excuse the very action this sweep is for (found by the mutation below).
 const STAFF_ONLY = /\b(?:requireAdmin|requireStaff|requireAdminEvent|requireStaffEvent)\s*\(/;

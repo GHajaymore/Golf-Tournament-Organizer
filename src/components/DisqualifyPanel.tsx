@@ -33,12 +33,14 @@ export function DisqualifyPanel({
   const [playerId, setPlayerId] = useState("");
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
+  const [said, setSaid] = useState("");
   const [pending, startTransition] = useTransition();
   const chosen = field.find((p) => p.id === playerId);
 
-  const run = (fn: () => Promise<{ ok: true } | { ok: false; error: string }>, after?: () => void) =>
+  const run = (fn: () => Promise<{ ok: true; said?: string } | { ok: false; error: string }>, after?: () => void) =>
     startTransition(async () => {
       const res = await fn();
+      setSaid(res.ok ? (res.said ?? "") : "");
       if (res.ok) {
         setError("");
         after?.();
@@ -113,6 +115,11 @@ export function DisqualifyPanel({
       {error && (
         <p role="alert" style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>
           {error}
+        </p>
+      )}
+      {said && (
+        <p role="status" style={{ fontSize: 13, margin: 0, fontWeight: 600 }}>
+          {said}
         </p>
       )}
       {disqualified.length > 0 && (

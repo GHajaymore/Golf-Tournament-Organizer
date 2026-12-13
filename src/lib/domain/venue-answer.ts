@@ -24,14 +24,14 @@ export interface VenueAnswerIn {
   /** The set picked from the course's own tees; "" is "another set", whose figures are `tee`. */
   teeId: string;
   /** The typed set, already read and checked; ignored when `teeId` is set. */
-  tee?: { name: string; courseRating: number; slopeRating: number; par: number };
+  tee?: { name: string; courseRating: number; slopeRating: number };
   nine: "full" | "front" | "back";
 }
 
 export interface VenueAnswerOut {
   courseId?: string;
   newCourse?: { name: string; city: string; address: string; pars: number[]; yards: number[]; strokeIndex: number[] };
-  tee?: { name: string; courseRating: number; slopeRating: number; par: number };
+  tee?: { name: string; courseRating: number; slopeRating: number };
   teeId?: string;
   nine: string;
 }

@@ -7,7 +7,7 @@ import { orgSetupState } from "@/lib/domain/org-setup";
 import { clubToday } from "@/lib/domain/club-clock";
 import { golfRegister } from "@/lib/domain/golf-terms";
 import { resolveLocale } from "@/lib/domain/locale";
-import { teeViewsOf } from "@/lib/services/handicaps";
+import { cardParOf, teeViewsOf } from "@/lib/services/handicaps";
 import { Lockup } from "@/components/Lockup";
 import { LOGO_SIZE } from "@/components/Logo";
 import { SetupQuestions, type SetupCourse, type SetupOrg } from "@/components/SetupQuestions";
@@ -95,7 +95,8 @@ export default async function NewTournamentPage() {
       gender: t.gender,
       courseRating: t.courseRating,
       slopeRating: t.slopeRating,
-      par: t.par,
+      // The par the round is scored and priced from: the card's (F3).
+      par: cardParOf(t),
       rated: t.rated,
       pars: t.pars,
       yards: t.yards,

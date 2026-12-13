@@ -86,6 +86,9 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
   const ev = club.events.find((e) => e.slug === "medal")!;
   const event = await prisma.event.findUniqueOrThrow({ where: { id: ev.id } });
   expect(event.status, "the seeded medal is not published").toBe("live");
+  // The club's clock is set. Where it is not, an organizer's first screen offers the browser's own (`ClubClockAdopter`) and is drawn
+  // again by the answer: it caught up with the lock before the press, and its Save was rightly off (Firefox, nightly 49000180385).
+  await prisma.organization.update({ where: { id: event.organizationId }, data: { timeZone: "UTC" } });
   expect(event.correctionScope, "the seeded medal already has a correction open").toBeNull();
   /**
    * THE OLD BLANKET FLAG, ON (9b): this file's copy of the medal is made a tournament unlocked

@@ -21,7 +21,7 @@ import type { MatchTiebreakKey } from "@/lib/domain/match-tiebreak";
 import { isStablefordFormat } from "@/lib/domain/week-basis";
 import type { SingleMatchView } from "@/lib/services/single-match";
 import { BRACKET_MODES } from "@/lib/domain/bracket";
-import type { TiebreakerKey } from "@/lib/domain";
+import type { TiebreakerKey } from "@/lib/domain/types";
 import { type RoundFacts } from "@/lib/rounds-timeline";
 import type { RoundStepView } from "@/lib/domain/timeline-step";
 import { useFormatting } from "@/components/CurrencyProvider";
@@ -100,6 +100,8 @@ export interface RoundCardProps {
   venues: Array<{ id: string; name: string; cardNote?: PickedCardNote | null }>;
   /** The tournament's own course, named only when there is more than one. */
   homeVenue: string;
+  /** Why this round's card cannot say which its toughest holes are (`toughestHolesUnknown`), or "" when it can. */
+  toughestUnknown: string;
   /** Ways this round doesn't fit the one before it. */
   chainWarnings: string[];
   /** False for a single-round tournament, which has no next round. */
@@ -133,6 +135,7 @@ export function useRoundCtx(props: RoundCardProps) {
   flightCount,
   venues,
   homeVenue,
+  toughestUnknown,
   chainWarnings,
   chainsRounds,
   expanded,
@@ -710,6 +713,7 @@ export function useRoundCtx(props: RoundCardProps) {
     flightCount,
     venues,
     homeVenue,
+    toughestUnknown,
     chainWarnings,
     chainsRounds,
     expanded,

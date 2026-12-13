@@ -36,6 +36,16 @@ export function matchTieInWords(seq: readonly MatchTiebreakKey[], holes: number)
   return `${steps.map((k) => MATCH_WORDS[k]).join(", then ")}; still level, it stays halved`;
 }
 
+/**
+ * THE WARNING AT SET-UP that a step on the toughest holes will not be counted (Golf Pro, 9 Dec 2026: told when the
+ * tie-break is chosen, not at the tie), or "" where no step asks for them or the round's card can order its holes.
+ * `why` is `toughestHolesUnknown`'s answer for the card this round is played on.
+ */
+export function toughestStepNote(steps: readonly string[], why: string): string {
+  if (!why || !steps.some((k) => toughestN(k) !== null)) return "";
+  return `The toughest holes will not be counted in this round: ${why}. The next step decides. Put the club's stroke index on the course's card to use them.`;
+}
+
 const TABLE_WORDS: Record<string, string> = {
   "head-to-head": "head-to-head",
   "most-wins": "most wins",

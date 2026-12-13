@@ -4,6 +4,7 @@ import { organizationAllows } from "./entitlements";
 import { loadEventState } from "./tournament";
 import { finishingPositions } from "./finish-order";
 import { cupResult } from "./cup";
+import { championsToConfirmAgain } from "./confirm-again";
 import {
   suggestChampion,
   suggestCupChampion,
@@ -25,7 +26,9 @@ import {
  * Only the first is the board. The second is a proposal, and it is recomputed
  * every time precisely because it is not the record: a scoring correction
  * should change what the app SUGGESTS and must never change what a club has
- * already hung on the wall.
+ * already hung on the wall. REOPENING the tournament is the one thing that takes
+ * a name down (`takeBackAwards`): the committee has said the result may be wrong,
+ * so the club confirms it again, and is told whose name it was.
  */
 
 /** A confirmed line on the board, exactly as it was recorded. */
@@ -41,6 +44,8 @@ export interface PendingChampion {
   dates: string;
   year: number;
   suggestion: ChampionSuggestion;
+  /** The champion a reopening took off the board, and why: to be confirmed again. Absent where none was. */
+  confirmAgain?: string;
 }
 
 /**
@@ -122,7 +127,7 @@ async function suggestionFor(eventId: string, completed: boolean): Promise<Champ
   if (cup) return suggestCupChampion(completed, cup);
   const state = await loadEventState(eventId);
   return state
-    ? suggestChampion({ completed, positions: positionsFrom(state) })
+    ? suggestChampion({ completed, positions: positionsFrom(state), vacant: !!state.brackets.winners.titleVacant })
     : { ok: false, reason: "no-results", tied: [] };
 }
 
@@ -174,12 +179,14 @@ export async function championSuggestions(organizationId: string): Promise<Pendi
   // parallel and keep event order.
   const unconfirmed = events.filter((event) => !confirmed.has(event.id));
   const suggestions = await Promise.all(unconfirmed.map((event) => suggestionFor(event.id, true)));
+  const again = await championsToConfirmAgain(unconfirmed.map((event) => event.id));
   const pending: PendingChampion[] = unconfirmed.map((event, i) => ({
     eventId: event.id,
     eventName: event.name,
     dates: event.dates,
     year: honoursYear(event.dates, event.completedAt),
     suggestion: suggestions[i],
+    ...(again.has(event.id) ? { confirmAgain: again.get(event.id) } : {}),
   }));
   return pending;
 }

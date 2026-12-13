@@ -33,7 +33,7 @@
 // NOT on this list, and two copies of that is two answers.
 import { PRE_LAUNCH_STATUSES } from "./lifecycle-state";
 import { missingCardsRefusal } from "./round-card-status";
-import { isPlayingRound } from "@/lib/stage-types";
+import { isKnockoutRound, isPlayingRound } from "@/lib/stage-types";
 import { roundNumber, type NumberedStage } from "./round-label";
 
 export interface LaunchFacts {
@@ -276,12 +276,49 @@ export function roundsInWords(numbers: number[]): string {
 export function completingCheckFor(
   stages: readonly (NumberedStage & { id: string; closedAt?: Date | string | null })[],
   roundsWithResults: ReadonlySet<string>,
+  /** The knockout's draws, or null where the tournament has none. */
+  knockout: { draws: readonly KnockoutDrawFact[] } | null,
 ): { refuse: string } | { ask: string } | null {
-  return completingRoundsCheck(
+  const rounds = completingRoundsCheck(
     stages
       .filter((s) => isPlayingRound(s.type))
       .map((s) => ({ number: roundNumber(stages, s.id), hasResult: roundsWithResults.has(s.id), closed: s.closedAt != null })),
   );
+  if (rounds) return rounds;
+  const begun = stages.some((s) => isKnockoutRound(s.type) && roundsWithResults.has(s.id));
+  const ask = knockout && begun ? unfinishedKnockoutAsk(knockout.draws) : null;
+  return ask ? { ask } : null;
+}
+
+/** A draw as completing judges it: `DrawFacts`, which the state machine already reads. */
+export interface KnockoutDrawFact {
+  /** "", "Plate", "Flight 2": as the draw is named on screen. */
+  label: string;
+  /** Players in it; a draw of one has no tie to play. */
+  entrants: number;
+  /** Its Final has a winner. */
+  finalDecided: boolean;
+}
+
+/**
+ * COMPLETING A KNOCKOUT WHOSE FINAL HAS NOT BEEN PLAYED (12 Dec 2026). It was let
+ * through without a word, and then the winner of the medal before it was named
+ * champion and the season table filled in the medal's order. A committee may
+ * abandon a knockout, so it is ASKED, and told what it gets: no champion and no
+ * places (`finishingPositions` gives none). Null when every Final is decided.
+ */
+export function unfinishedKnockoutAsk(draws: readonly KnockoutDrawFact[]): string | null {
+  const open = draws.filter((d) => d.entrants >= 2 && !d.finalDecided);
+  if (open.length === 0) return null;
+  const mainOpen = open.includes(draws[0]);
+  const named = draws.length > 1 ? open.map((d) => d.label).filter(Boolean) : [];
+  const what =
+    named.length === 0
+      ? "The knockout is not finished: its Final has no result."
+      : named.length === 1
+        ? `The knockout is not finished: the ${named[0]} Final has no result.`
+        : `The knockout is not finished: the ${named.slice(0, -1).join(", ")} and ${named[named.length - 1]} Finals have no result.`;
+  return `${what} Completing now names no champion${mainOpen ? " and gives nobody a place" : " there"}.`;
 }
 
 export function completingRoundsCheck(rounds: CompletingRound[]): { refuse: string } | { ask: string } | null {
@@ -293,6 +330,23 @@ export function completingRoundsCheck(rounds: CompletingRound[]): { refuse: stri
   return {
     ask: `${roundsInWords(unplayed)} ${one ? "has" : "have"} no scores. Completing will close ${one ? "it" : "them"} as not played, and results will be decided on the rounds played.`,
   };
+}
+
+/**
+ * COMPLETING OVER A CUT THAT IS WAITING TO BE MADE AGAIN (11 Dec 2026) is REFUSED, as a result nobody has settled is
+ * (`finishRefusal`), and for the same reason: who made the cut decides who holds a place, and a pot.
+ *
+ * A round re-opened after its cut (`cutsToMakeAgain`) is made again by marking it finished. Completing closes every
+ * open round and makes no cut (Ajay, 5 Oct 2026), so it closed them over the OLD one: players read "Missed the cut" who
+ * had made it, on a card corrected since. Refused rather than made here, because marking the round finished IS
+ * the committee approving the cut. A cut never made at all is not this: completing makes none, and nobody has missed it.
+ *
+ * The first such round only, in play order: the cut after a later one is drawn from the field this one settles.
+ */
+export function reopenedCutRefusal(rounds: readonly { label: string; cutToMakeAgain: boolean }[]): string | null {
+  const round = rounds.find((r) => r.cutToMakeAgain)?.label;
+  if (!round) return null;
+  return `${round} was re-opened after its cut was made, so who made the cut isn’t settled. Tick “This round is finished” on ${round} on Rounds & formats to make the cut again, then finish.`;
 }
 
 /** Every status a tournament can hold, in the order it passes through them. */

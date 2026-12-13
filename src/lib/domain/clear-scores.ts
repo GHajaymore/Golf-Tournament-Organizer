@@ -8,6 +8,20 @@
  * confirm and the refusal cannot drift apart. "Side cards" everywhere, never "team cards".
  */
 
+/**
+ * A MATCH WITH NO RESULT, whole: no hole, no concession (Rule 3.2b makes one a result), nobody's confirmation or
+ * attestation. What every clear of a match writes, so one of them cannot forget a half the other took away.
+ */
+export const noResult = (holes: number) => ({
+  holes: JSON.stringify(new Array(holes).fill(null)),
+  forfeitedBy: "",
+  scoreStatus: "pending",
+  scoredAt: null,
+  confirmedById: null,
+  confirmedBy: "",
+  attestedBy: "[]",
+});
+
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** The panel's paragraph: what goes, what stays. */
@@ -41,6 +55,15 @@ export function playoffsLine(playoffs: number, kept: number): string | null {
     ...(kept > 0 ? [`${plural(kept, "committee decision is", "committee decisions are")} kept: ${staysAsDecided(kept)}`] : []),
   ];
   return lines.length ? lines.join(" ") : null;
+}
+
+/**
+ * In the confirm, when the tournament already holds recorded payments (T5): a clear never touches them. Null when there
+ * are none, so the line is never said for nothing.
+ */
+export function paymentsLine(payments: number): string | null {
+  if (payments <= 0) return null;
+  return `${plural(payments, "payment already recorded stays", "payments already recorded stay")} recorded.`;
 }
 
 /** A side of a team round, as the selection's confirm needs it. `oneCard`: the side keeps ONE card (a shared ball). */

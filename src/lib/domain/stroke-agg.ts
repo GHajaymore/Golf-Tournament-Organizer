@@ -15,12 +15,16 @@
  * whether a round is nine holes or eighteen are facts about the event, not
  * about addition.
  */
+import { blankHolePoints, pickedUpPoints } from "./stroke";
+import type { PickUpMark } from "./pick-up-mark";
 
 export interface StrokeCard {
   playerId: string;
   stageId: string;
   /** Per hole; null where nothing has been entered yet. */
   strokes: (number | null)[];
+  /** What the scorer said of each hole (`storedPickUpMarks`). Absent: nothing said (a match side's card carries none). */
+  marks?: readonly PickUpMark[];
   /**
    * No more holes are coming for this card.
    *
@@ -135,6 +139,13 @@ export interface StrokeAggOptions {
     stageId: string,
   ) => number;
   allocationHoles: (holes: number) => number;
+  /**
+   * HOLES NOT HOLED OUT, per ROUND: the Stableford table it is scored on (null: no points) and whether it is CLOSED.
+   * A hole marked picked up is worth `pickedUpPoints` whatever its figure, and on a Modified round that is over a
+   * blank on a card with any score is -3 (`blankHolePoints`, Golf Pro, 8 Dec 2026), in the total and the countback.
+   * A card that is `finished` is over whatever this says. Absent: every figure is a score and a blank adds nothing.
+   */
+  unholed?: (stageId: string) => { table: "standard" | "modified" | null; closed: boolean };
 }
 
 export const emptyAgg = (): StrokeAgg => ({
@@ -216,6 +227,7 @@ export function aggregateStroke(cards: StrokeCard[], opts: StrokeAggOptions): Ma
       points: Array.from({ length: card.strokes.length }, () => null) as (number | null)[],
     };
 
+    const round = opts.unholed?.(card.stageId) ?? { table: null, closed: false };
     let returned = 0;
     card.strokes.forEach((s, i) => {
       if (!holeReturned(s)) return;
@@ -225,12 +237,23 @@ export function aggregateStroke(cards: StrokeCard[], opts: StrokeAggOptions): Ma
       a.parThru += pars[i] ?? 0;
       const holeStrokes = opts.holeStrokesReceived(handicap, holeDifficulty[i] ?? 18, alloc);
       a.strokesReceived += holeStrokes;
-      const holePoints = opts.stablefordPointsForHole(s, pars[i] ?? 0, holeStrokes, card.stageId);
+      const holePoints =
+        round.table && card.marks?.[i] === true
+          ? pickedUpPoints(round.table)
+          : opts.stablefordPointsForHole(s, pars[i] ?? 0, holeStrokes, card.stageId);
       a.points += holePoints;
       perHole.gross[i] = s;
       perHole.net[i] = s - holeStrokes;
       perHole.points[i] = holePoints;
     });
+
+    // A blank on a card no more holes are coming for (`blankHolePoints`). Not a hole played: `thru` stays.
+    const blank = blankHolePoints(round.table, round.closed || card.finished === true, returned > 0);
+    for (let i = 0; blank !== null && i < pars.length; i += 1) {
+      if (holeReturned(card.strokes[i])) continue;
+      a.points += blank;
+      perHole.points[i] = blank;
+    }
 
     // The round's own card decides how many holes are owed, not the length of
     // whatever array was stored — a nine-hole round played off an eighteen-hole

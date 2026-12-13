@@ -257,7 +257,12 @@ describe("what the money header is over", () => {
     // Neither reader may go back to asking the rounds directly.
     expect(src, "a second copy of the question is back").not.toContain("view.rounds.some((r) => !r.final)");
     expect(src, "the header stopped reading the shared list").toContain("const outstanding = stillPlaying.length > 0");
-    expect(src, "the footer stopped reading the shared list").toContain("{stillPlaying");
+    // The footer splits the SAME list in two (9 Dec 2026, #1659): a round waiting only on a Final result's Nassau
+    // nines is named for them, and the rest are "Still being played". Both halves are cut from `stillPlaying`, so
+    // together they are exactly what the header counts as outstanding.
+    expect(src, "the nines line stopped reading the shared list").toContain("const waitingOnNines = stillPlaying.filter(");
+    expect(src, "the footer stopped reading the shared list").toContain("const onTheCourse = stillPlaying.filter((r) => !waitingOnNines.includes(r))");
+    expect(src, "the footer lists something other than its half of the list").toContain("{onTheCourse");
   });
 
   it("changes no arithmetic", () => {

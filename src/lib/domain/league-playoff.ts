@@ -169,6 +169,19 @@ export function standingDecision(
 }
 
 /**
+ * A committee decision that a clear kept, on a meeting that is open again.
+ *
+ * `standingDecision` says nothing while the meeting is open, so the organizer was told "one decision was kept" and
+ * could see none. True only for an override (a play-off hole goes with the clear) naming one of the two clubs, on a
+ * meeting that is not over. It applies again by itself once the meeting is complete.
+ */
+export function keptDecisionAwaitingReplay(m: PlayoffMeeting, outcome: MeetingOutcome | undefined): boolean {
+  if (!outcome || outcome.complete) return false;
+  if (!outcome.overrode) return false;
+  return outcome.holeWinner === m.clubA || outcome.holeWinner === m.clubB;
+}
+
+/**
  * A meeting that is over, level, and waiting on a play-off hole.
  *
  * The state the screen has to show and the draw has to refuse on: everything

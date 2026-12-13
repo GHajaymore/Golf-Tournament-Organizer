@@ -89,9 +89,11 @@ describe("aggregateStats: the record and the points, worked by hand", () => {
     const st = aggregateStats([player("a", 1), player("b", 2), player("c", 3)], [match("a", "b", "AAH-")], S, { a: 3 });
     expect(st.get("a")).toEqual({
       playerId: "a", played: 1, playedForPoints: 1, wins: 1, losses: 0, ties: 0, holesWon: 2, holesLost: 0, points: 20, totalPoints: 23,
+      resultOnlyLead: 0, resultOnlyMatches: 0,
     });
     expect(st.get("b")).toEqual({
       playerId: "b", played: 1, playedForPoints: 1, wins: 0, losses: 1, ties: 0, holesWon: 0, holesLost: 2, points: 15, totalPoints: 15,
+      resultOnlyLead: 0, resultOnlyMatches: 0,
     });
     expect(st.get("c")).toMatchObject({ played: 0, wins: 0, points: 10, totalPoints: 10 });
   });

@@ -8,8 +8,8 @@
  * behind two rounds). Changed 12 Dec 2026 (Ajay: "keep the 3 rounds but you can increase the GitHub testing
  * machines", then "optimize it", then "other checks must never wait behind three rounds"):
  *
- *     SHARED = 40 − 11 reserved = 29 machines, shared by every ROUND in flight together
- *     cap    = clamp(floor(29 / rounds in flight, counting this one), at least 7, at most 20)
+ *     SHARED = 40 − 12 reserved = 28 machines, shared by every ROUND in flight together
+ *     cap    = clamp(floor(28 / rounds in flight, counting this one), at least 7, at most 20)
  *
  * The eleven reserved are for what must never wait behind a round: ONE PR's CI run (10 jobs at once: unit,
  * build, eight e2e shards) and the deploy job (1).
@@ -32,7 +32,7 @@
  *
  * WHEN A LATER ROUND STARTS BESIDE ONE THAT ALREADY TOOK MORE: it gets the share for the rounds there are now
  * (14 of two, 9 of three, at least 7), and the account is a little over until the first one's parts end: the
- * first holds up to 20 and the second 14, 34 of the 29, so for that stretch a CI run's last jobs wait for a part to
+ * first holds up to 20 and the second 14, 34 of the 28, so for that stretch a CI run's last jobs wait for a part to
  * finish (a part ends about every minute at that load). Parts above the free machines only queue; none is lost.
  *
  * WHY 20 AT MOST. From a simulation on measured part minutes (a PR round of 42 parts, longest first, the 4 to 6
@@ -42,7 +42,7 @@
  * round nothing over its old 57). Three together at 9 each: about 86 minutes, the 2,160 machine-minutes of
  * three rounds on 27 machines, with the 11 left free for other checks. The figures are in the pull request.
  *
- * ANY ERROR (no token, no `gh`, the API refusing or rate-limited): the fallback is 9, a third of 29, so that
+ * ANY ERROR (no token, no `gh`, the API refusing or rate-limited): the fallback is 9, a third of 28, so that
  * three rounds that all fell back still fit; it says so.
  */
 import { appendFileSync } from "node:fs";
@@ -51,7 +51,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const ACCOUNT_JOBS = 40;
-export const RESERVED = 11;
+export const RESERVED = 12;
 /** The machines every round in flight shares. */
 export const SHARED = ACCOUNT_JOBS - RESERVED;
 export const CAP_MIN = 7;

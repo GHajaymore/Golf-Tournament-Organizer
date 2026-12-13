@@ -22,7 +22,7 @@ vi.mock("@/components/StrokePad", async (original) => {
 });
 
 type PadProps = Parameters<typeof StrokePad>[0];
-const padProps = (over: Partial<PadProps> = {}): PadProps => ({ label: "Score for hole 7", boxLabel: "Strokes on hole 7", par: 4, strokes: null, onPick: () => {}, onDone: () => {}, live: true, holding: false, ...over });
+const padProps = (over: Partial<PadProps> = {}): PadProps => ({ label: "Score for hole 7", boxLabel: "Strokes on hole 7", par: 4, strokes: null, onPick: () => {}, onDone: () => {}, onType: () => {}, live: true, holding: false, ...over });
 const draw = (over: Partial<PadProps> = {}) => renderToStaticMarkup(<StrokePad {...padProps(over)} />);
 /** The cells in order, as a person reads them: "4 Par". */
 const cells = (html: string) =>
@@ -145,6 +145,10 @@ describe("what a press and a typed figure send", () => {
   describe.each<Caret>(["over it", "after it", "before it"])("the box opened on a score, the caret %s", (caret) => {
     const typed = (held: number | null, ...does: string[]) => typeInto(held, caret, ["open", ...does]);
 
+    it("a letter or a space typed beside the score is not that score said again", () => {
+      for (const junk of ["x", " ", "b"]) expect(typed(6, junk), JSON.stringify(junk)).toEqual({ shows: "6", sent: [] });
+    });
+
     it("the first figure typed replaces the score, and nothing else is ever sent", () => {
       expect(typed(6, "9")).toEqual({ shows: "9", sent: [9] });
       expect(typed(1, "2"), "never a 12 or a 21").toEqual({ shows: "2", sent: [2] });
@@ -190,6 +194,15 @@ describe("what a press and a typed figure send", () => {
     expect(select, "and the press, which may put the caret back").toHaveBeenCalledTimes(2);
   });
 
+  it("the box opened says so, so the card does not move from under what is typed", () => {
+    const onType = vi.fn();
+    const { box } = elements({ onType });
+    const at = { currentTarget: { select: () => {} } };
+    box.props.onFocus!(at);
+    (box.props.onClick as (e: unknown) => void)(at);
+    expect(onType).toHaveBeenCalledTimes(2);
+  });
+
   it("Enter finishes a typed score, and does nothing in an empty box", () => {
     const onDone = vi.fn();
     elements({ onDone }).box.props.onKeyDown!({ key: "Enter" });
@@ -206,34 +219,121 @@ describe("what a press and a typed figure send", () => {
   });
 });
 
-/** The grid moves on after one figure, so a 10 there is a 0 typed after the 1 it holds: what stands in the box is read first. */
-describe("a score box in a grid (ScoreCell)", () => {
-  const type = (held: number | null, text: string, data: string | null) => {
-    const sent: (number | null)[] = [];
-    const next = { focus: vi.fn(), select: vi.fn() };
-    let cell: ReactNode = null;
-    const Probe = () => ((cell = ScoreCell({ hole: 0, value: held, par: 4, onSet: (v) => sent.push(v) })), null);
-    renderToStaticMarkup(<Probe />);
+/**
+ * C0, 12 Dec 2026. THE FULL CARD'S BOXES (ScoreCell). A tap on a held 2 and a 3 typed was saved as a 23: the tap selected
+ * nothing, and the card kept no memory of what was typed. By hand, what a person means by it: the box was opened on a
+ * score, so the figure typed is the score, whatever it held and wherever the caret is. A 1 may be the start of a 10, so
+ * it waits for the next figure; any other figure is the whole score and the card moves on to the next hole.
+ */
+function typeInGrid(start: number | "X" | null, caret: Caret, does: string[], how: { composing?: boolean; noData?: boolean; picksUp?: boolean } = {}) {
+  const sent: (number | null)[] = [];
+  const picks: boolean[] = [];
+  let shows = "";
+  let moves = 0;
+  let selected = 0;
+  const next = { focus: () => void (moves += 1), select: () => {} };
+  function Holder() {
+    const [held, setHeld] = useState(start === "X" ? 7 : start);
+    const [up, setUp] = useState(start === "X");
+    const [at, setAt] = useState(0);
+    const cell = ScoreCell({ hole: 6, value: held, par: 4, pickedUp: up, onSet: (v) => (sent.push(v), setHeld(v)), ...(how.picksUp === false ? {} : { onPickUp: (on: boolean) => (picks.push(on), setUp(on)) }) });
+    const { box } = parts(cell);
+    const was = String((box.props as { value?: unknown }).value ?? "");
+    shows = was;
+    if (at === does.length) return null;
+    const did = does[at];
+    setAt(at + 1);
+    if (did === "open") {
+      const thumb = { currentTarget: { select: () => void (selected += 1) } };
+      box.props.onFocus!(thumb);
+      (box.props.onClick as (e: unknown) => void)(thumb);
+      return null;
+    }
+    const over = caret === "over it" && does[at - 1] === "open";
+    const i = caret === "before it" && does[at - 1] === "open" ? 0 : was.length;
+    const text = did === "Backspace" ? (over ? "" : was.slice(0, -1)) : over ? did : was.slice(0, i) + did + was.slice(i);
     const target: Record<string, unknown> = { value: text };
     target.closest = () => ({ querySelectorAll: () => [target, next] });
-    parts(cell).box.props.onChange!({ target, currentTarget: target, nativeEvent: { inputType: data ? "insertText" : "deleteContentBackward", data } });
-    return { sent, movedOn: next.focus.mock.calls.length === 1 };
-  };
+    const nativeEvent = did === "Backspace" ? { inputType: "deleteContentBackward", data: null } : how.noData ? { inputType: "insertFromPaste", data: null } : { inputType: "insertText", data: how.composing ? text : did, isComposing: !!how.composing };
+    const e = { target, currentTarget: target, nativeEvent };
+    box.props.onInput?.(e);
+    if (text !== was) box.props.onChange!(e);
+    return null;
+  }
+  renderToStaticMarkup(<Holder />);
+  return { shows, sent, moves, picks, selected };
+}
 
-  it("a figure typed beside the one held replaces it where the two make no score, and moves on", () => {
-    expect(type(6, "69", "9")).toEqual({ sent: [9], movedOn: true });
-    expect(type(5, "45", "4")).toEqual({ sent: [4], movedOn: true });
+describe("a score box in a grid (ScoreCell)", () => {
+  describe.each<Caret>(["over it", "after it", "before it"])("tapped on a score, the caret %s", (caret) => {
+    const typed = (held: number | "X" | null, ...does: string[]) => typeInGrid(held, caret, ["open", ...does]);
+
+    it("the figure typed is the score: over a 2, a 3 is a 3 and never a 23", () => {
+      for (const held of [1, 2, 3, 6, 10, 12]) {
+        for (const figure of [2, 3, 4, 9]) {
+          const want = { shows: String(figure), moves: 1 };
+          expect(typed(held, String(figure)), `${figure} over ${held}`).toMatchObject(want);
+        }
+      }
+      expect(typed(2, "3").sent).toEqual([3]);
+      expect(typed(3, "0"), "a 0 over a 3 is no score, and never a 30").toMatchObject({ shows: "3", sent: [], moves: 0 });
+    });
+
+    it("1 waits, and 10, 11 and 12 are typed as they are said, over nothing, a 1 and a 6", () => {
+      for (const held of [null, 1, 6]) {
+        expect(typed(held, "1"), `1 over ${held}`).toMatchObject({ shows: "1", moves: 0 });
+        for (const n of ["0", "1", "2"]) expect(typed(held, "1", n), `1${n} over ${held}`).toMatchObject({ shows: `1${n}`, moves: 1 });
+      }
+    });
+
+    it("a 1 left and opened again is a score held, like any other", () => {
+      expect(typed(6, "1", "open", "5")).toMatchObject({ shows: "5", sent: [1, 5], moves: 1 });
+    });
+
+    it("deleting clears it, all of it, and stays on the hole: a 10 is never left a 1", () => {
+      for (const held of [6, 10]) expect(typed(held, "Backspace")).toMatchObject({ shows: "", sent: [null], moves: 0 });
+    });
+
+    it("a letter, a space or no score at all changes nothing and does not move on", () => {
+      for (const junk of ["a", " ", "-", "0", "99"]) expect(typed(6, junk), JSON.stringify(junk)).toEqual({ shows: "6", sent: [], moves: 0, picks: [], selected: 2 });
+    });
+
+    it("an X over a score is the pick-up, where the card takes one, and nothing where it does not", () => {
+      for (const x of ["x", "X"]) {
+        expect(typed(6, x)).toMatchObject({ shows: "X", sent: [], moves: 0, picks: [true] });
+        expect(typeInGrid(6, caret, ["open", x], { picksUp: false })).toMatchObject({ shows: "6", sent: [], moves: 0 });
+      }
+    });
+
+    it("a score over an X takes the pick-up back; deleting it does too; a letter leaves it", () => {
+      expect(typed("X", "5")).toMatchObject({ shows: "5", sent: [5], moves: 1, picks: [false] });
+      expect(typed("X", "1", "0")).toMatchObject({ shows: "10", sent: [1, 10], picks: [false] });
+      expect(typed("X", "Backspace")).toMatchObject({ shows: "", sent: [null], picks: [false] });
+      expect(typed("X", "a")).toMatchObject({ shows: "X", sent: [], picks: [] });
+    });
   });
 
-  it("what is no score never clears the one held; emptying does", () => {
-    expect(type(6, "60", "0")).toEqual({ sent: [], movedOn: false });
-    expect(type(6, "0", "0")).toEqual({ sent: [], movedOn: false });
-    expect(type(6, "", null)).toEqual({ sent: [null], movedOn: false });
+  it("the same score typed over itself is that hole done: on to the next, and nothing new is sent", () => {
+    expect(typeInGrid(4, "over it", ["open", "4"])).toMatchObject({ shows: "4", sent: [], moves: 1 });
   });
 
-  it("CONTROL: one figure still moves on, and 10, 11 and 12 can still be typed", () => {
-    expect(type(null, "4", "4")).toEqual({ sent: [4], movedOn: true });
-    for (const n of [0, 1, 2]) expect(type(1, `1${n}`, String(n))).toEqual({ sent: [10 + n], movedOn: false });
+  it("the last box of the card has nowhere to go, and a second figure there is the score", () => {
+    expect(typeInGrid(null, "after it", ["open", "2", "3"])).toMatchObject({ shows: "3", sent: [2, 3] });
+  });
+
+  it("a keyboard that composes is read the same", () => {
+    expect(typeInGrid(2, "after it", ["open", "3"], { composing: true })).toMatchObject({ shows: "3", sent: [3] });
+    expect(typeInGrid(6, "after it", ["open", "1", "0"], { composing: true })).toMatchObject({ shows: "10", sent: [1, 10] });
+  });
+
+  it("a paste that does not say what it put in: the whole box is read first (12 over a 1 read as a 2, 10 as nothing)", () => {
+    for (const figure of ["12", "10"]) expect(typeInGrid(1, "over it", ["open", figure], { noData: true })).toMatchObject({ shows: figure, moves: 1 });
+    expect(typeInGrid(6, "after it", ["open", "9"], { noData: true }), "69 is no score, so what was put in is").toMatchObject({ shows: "9", sent: [9] });
+    expect(typeInGrid(6, "after it", ["open", "b"], { noData: true }), "6b is not a 6").toMatchObject({ shows: "6", sent: [], moves: 0 });
+  });
+
+  it("CONTROL: a blank card fills in one pass, a hole a figure", () => {
+    expect(typeInGrid(null, "after it", ["open", "4"])).toMatchObject({ shows: "4", sent: [4], moves: 1 });
   });
 });
 
@@ -272,8 +372,9 @@ describe("the one-player card", () => {
     const third = { meId: "p1", startHole: 3 };
     expect(said(card(blank(), third))).toBe("Hole 2: no score yet. Now hole 3.");
     expect(said(card(blank(), { ...third, pickedUp: { p1: [false, true] } }))).toBe("Hole 2: picked up. Now hole 3.");
-    // Stableford works a pick-up out from the figure, so a double bogey that was PRESSED is marked too: the figure is what is read back.
-    expect(said(card([6], { pickedUp: { p1: [true] } }))).toBe("Hole 1: 6, double bogey. Now hole 2.");
+    // A hole is marked only when Picked up was pressed, so that is what is read back; the same figure put in as a score is a score.
+    expect(said(card([6], { pickedUp: { p1: [true] } }))).toBe("Hole 1: picked up. Now hole 2.");
+    expect(said(card([6], { pickedUp: { p1: [false] } }))).toBe("Hole 1: 6, double bogey. Now hole 2.");
   });
 
   it("the line above the pad holds its height on every hole of a card with shots, and is not drawn on one without", () => {
@@ -293,11 +394,13 @@ describe("the one-player card", () => {
     // One hole on the card, so a scored hole is the one shown: the last hole, where nothing moves on and no second tap is held.
     expect(line(card([5], { holes: 1, sync: ["phone"] }))).toContain("On your phone");
     expect(card(blank()), "staff have no queue, so no empty line").not.toContain("sc-sync");
-    // The room held is the line's own: 8px of margin and 1.45 of 14px, and the card's 8px gap given back. Twice the
+    // The room held is the line's own: 8px of margin and 1.45 of 14px, the margin kept inside it (`flow-root`). Twice the
     // words' height where they take two lines: 244px of them, in a round code's card 92px narrower than the phone.
+    // It is UNDER the pad (12 Dec 2026): above it, its blank was 21px (41 at 320) of the way to the last key.
     const css = readSource("src/app/design-system.css");
     const NARROW = /@media \(max-width: (\d+)px\) \{ \.sc-sync \{ min-height: (\d+)px; \} \}/;
-    expect(declarationsOf(css.replace(NARROW, ""), ".sc-sync")).toMatchObject({ "min-height": `${Math.ceil(8 + 14 * 1.45)}px`, "margin-top": "-8px" });
+    expect(declarationsOf(css.replace(NARROW, ""), ".sc-sync")).toMatchObject({ "min-height": `${Math.ceil(8 + 14 * 1.45)}px`, display: "flow-root" });
+    expect(card(blank(), { sync: ["none", ...rest] }).indexOf("sc-sync"), "the line is under the pad, where it takes no height from the keys' way").toBeGreaterThan(card(blank(), { sync: ["none", ...rest] }).indexOf('class="sc-pad"'));
     const narrow = NARROW.exec(css);
     expect(Number(narrow?.[1])).toBeGreaterThanOrEqual(244 + 92);
     expect(Number(narrow?.[2])).toBe(Math.ceil(8 + 2 * 14 * 1.45));
@@ -315,16 +418,10 @@ describe("the one-player card", () => {
     expect(card(blank())).not.toContain("picked up on hole");
   });
 
-  it("the group's card is untouched by this slice: steppers, no pad, no read-back", () => {
-    const html = card(blank(), { players: [{ id: "p1", name: "zz-Ann" }, { id: "p2", name: "zz-Bea" }], cards: { p1: [5], p2: [4] } });
-    expect(html).toContain("One more stroke for zz-Bea on hole 2");
-    expect(html).not.toContain("sc-pad");
-    expect(said(html)).toBe("no line");
-  });
-
-  it("what was heard is fixed with the control that is there", () => {
-    const src = readSource("src/components/HoleByHoleCard.tsx");
-    expect(src).toContain('solo ? "Check it, and tap the right score to fix it." : "Check and fix with − and +."');
+  it("one player is drawn no tiles and no name: the card is as it was (the group's is `group-score-pad.test.tsx`)", () => {
+    const html = card([5]);
+    expect(html).not.toMatch(/sc-tile|Score for zz-Ann|aria-current="true" aria-label="zz-Ann/);
+    expect(html).toContain('aria-label="Strokes on hole 2"');
   });
 
   it("the pad arrives with the card: with no signal a chunk never fetched cannot be", () => {
@@ -369,6 +466,13 @@ describe("the pad's colours, both grounds", () => {
       note("pressed fill", contrastRatio(toHex(fill), toHex(key)));
       // One rule for the key and its word, so one sum.
       note("pressed label", ratio(PRESSED, "color", fill));
+      // A group's names above the pad (C2b): whose score it takes has to be read in the sun too.
+      const tile = over(resolve(colourOf(".sc-tile", "background"), vars), BLACK);
+      note("tile edge", ratio(".sc-tile", "border", tile));
+      note("lit edge", ratio('.sc-tile[aria-current="true"]', "border-color", tile));
+      note("name", ratio(".sc-tile", "color", tile));
+      note("shots", ratio(".sc-tile i", "color", tile));
+      note("lit name and shots", ratio(".sc-who", "color", tile));
     }
     return { low, clubs: clubs.length };
   }
@@ -376,8 +480,8 @@ describe("the pad's colours, both grounds", () => {
   it.each([LIGHT_GROUND, DARK_GROUND])("on the $key ground", (ground) => {
     const { low, clubs } = worst(ground);
     expect(clubs, "CONTROL: the sweep tried a real number of clubs").toBeGreaterThan(80);
-    for (const part of ["edge", "pressed fill"]) expect(low[part], part).toBeGreaterThanOrEqual(3);
-    for (const part of ["figure", "word", "typed figure", "pressed label"]) expect(low[part], part).toBeGreaterThanOrEqual(SUNLIGHT_RATIO);
+    for (const part of ["edge", "pressed fill", "tile edge", "lit edge"]) expect(low[part], part).toBeGreaterThanOrEqual(3);
+    for (const part of ["figure", "word", "typed figure", "pressed label", "name", "shots", "lit name and shots"]) expect(low[part], part).toBeGreaterThanOrEqual(SUNLIGHT_RATIO);
   });
 
   it("CONTROL: the hairline the pad used to be drawn with is refused by the same sum", () => {
@@ -390,9 +494,9 @@ describe("the pad's colours, both grounds", () => {
     expect(declarationsOf(css, ".sc-pad input")).toMatchObject({ position: "absolute", inset: "0", width: "100%", height: "100%" });
   });
 
-  it("tokens only: no hex and no opacity in any rule of the pad", () => {
-    const rules = [...css.matchAll(/([^{}]*\.sc-pad[^{}]*)\{([^{}]*)\}/g)];
-    expect(rules.length).toBeGreaterThanOrEqual(7);
+  it("tokens only: no hex and no opacity in any rule of the pad or the names above it", () => {
+    const rules = [...css.matchAll(/([^{}]*\.sc-(?:pad|tile|who)[^{}]*)\{([^{}]*)\}/g)];
+    expect(rules.length).toBeGreaterThanOrEqual(17);
     for (const [, selector, body] of rules) expect(body, selector).not.toMatch(/#[0-9a-f]{3}|opacity|\brgb|\bhsl/i);
   });
 });

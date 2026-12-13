@@ -80,6 +80,7 @@ function randomFacts(next: () => number): TournamentFacts {
         }
       : null,
     cupDecided: base.cup ? pick([null, false, true]) : null,
+    cupSettles: base.cup ? pick([null, { ask: null, refuse: null }, { ask: "zz The singles were never played.", refuse: null }, { ask: null, refuse: "zz No match has been played." }]) : null,
     review: { pendingConfirmations: pick([0, 0, 1, 3]), disputed: pick([0, 0, 0, 1]) },
     correction: bool(0.1) ? { scope: pick(LOCK_SCOPES), by: "A. Organizer", reason: "An invented correction", until: "2026-11-03" } : null,
   };

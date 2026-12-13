@@ -84,7 +84,7 @@ import { type BracketMode } from "@/lib/domain/bracket";
 
 
 
-import type { TiebreakerKey } from "@/lib/domain";
+import type { TiebreakerKey } from "@/lib/domain/types";
 import { Icon } from "./Icon";
 import type { CutTieOnCard } from "./CutReadyCard";
 import { SidePanel } from "./SidePanel";
@@ -832,6 +832,7 @@ export function StagesClient({
   flightCount = 1,
   venues = [],
   homeVenue = "",
+  toughestUnknown = {},
   chainsRounds = true,
   activeStageId = null,
   roundsWithResults = [],
@@ -907,6 +908,8 @@ export function StagesClient({
   venues?: Array<{ id: string; name: string; cardNote?: PickedCardNote | null }>;
   /** The tournament's own course. Only used when `venues` has more than one. */
   homeVenue?: string;
+  /** Per round, why its card cannot say which its toughest holes are; a round left out has no such trouble. */
+  toughestUnknown?: Record<string, string>;
   /** Whether rounds feed each other — false for a single-round tournament. */
   chainsRounds?: boolean;
   /** The round actually being played, decided on the server so this screen
@@ -1067,6 +1070,7 @@ export function StagesClient({
             flightCount={flightCount}
             venues={venues}
             homeVenue={homeVenue}
+            toughestUnknown={toughestUnknown[s.id] ?? ""}
             chainWarnings={issuesForRound(chain, s.position).map((w) => w.message)}
             chainsRounds={chainsRounds}
           />

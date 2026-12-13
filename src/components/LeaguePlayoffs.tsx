@@ -80,6 +80,14 @@ export function LeaguePlayoffs({ playoffs }: { playoffs: Playoffs }) {
             </ul>
           )}
 
+          {/* A clear kept a committee decision and the meeting is open again:
+              say it is still there and when it applies. */}
+          {round.keptDecisions.map(([a, b]) => (
+            <p key={`${a}:${b}`} className="text-muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
+              {name(a)} v {name(b)}: Committee decision kept. It applies once this meeting has been played again.
+            </p>
+          ))}
+
           {/* Level, finished, and nobody through until somebody says who won
               the hole. Stated rather than left as a blank next round. */}
           {round.awaitingHole.length > 0 && (

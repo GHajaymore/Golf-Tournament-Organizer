@@ -284,6 +284,11 @@ export default async function PlayBoardPage({
             stage.countBest,
           )
         : null;
+    // Whose own match may offer "Add the nines" (QS2): the viewer's row, found as
+    // `me` is below, by the guest pass's entry or the registration email.
+    const ownId = state.players.find((p) =>
+      session.guest ? p.id === session.guest.playerId : !!session.email.trim() && p.email.trim().toLowerCase() === session.email.trim().toLowerCase(),
+    )?.id;
     // A round robin of team matches is decided on the matches, not the cards:
     // the same table the console leaderboard and /live draw.
     const matchRows =
@@ -335,7 +340,13 @@ export default async function PlayBoardPage({
             {points.kind === "skins" ? (
               <SkinsStandingsTable board={points.board} roundClosed={stage?.closedAt != null} />
             ) : points.kind === "nassau" ? (
-              <NassauMatches rows={points.rows} roundClosed={stage?.closedAt != null} />
+              <NassauMatches
+                rows={points.rows}
+                roundClosed={stage?.closedAt != null}
+                playerWords
+                // Their own match only: the same Final result form (QS2).
+                addNines={ownId ? { href: (matchId) => `/me/match?m=${encodeURIComponent(matchId)}`, onlyFor: ownId } : undefined}
+              />
             ) : (
               <ModifiedStablefordTable rows={points.rows} />
             )}

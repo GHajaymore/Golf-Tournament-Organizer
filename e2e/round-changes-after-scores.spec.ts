@@ -322,8 +322,11 @@ test("Best Ball: a side that began as a three takes a fourth, says it keeps 85, 
     data: { eventId, stageId: round.id, name, seed: 1, members: { create: [a, b, c].map((p, position) => ({ playerId: p.id, position })) } },
   });
   // The first member's card is in, and the round froze then: the three at a side of three's 85 (club convention),
-  // the player on no side at the round's 85. Each frozen figure is the player's index (`frozenExact`).
+  // the player on no side at the round's 85. Each frozen figure is the player's index (`frozenExact`). The side's START
+  // is recorded with the card, as every save records it (`SideInRound.beganAt`, N-BBSTART): a side with no start has not
+  // begun, and the fourth's joining would rightly price all four at 75.
   await prisma.teamScorecard.create({ data: { eventId, stageId: round.id, teamId: side.id, playerId: a.id, strokes: JSON.stringify(CARD_PARS.map((par) => par + 1)) } });
+  await prisma.sideInRound.create({ data: { eventId, stageId: round.id, teamId: side.id, beganAt: new Date(), thereAtFreeze: true } });
   for (const p of made.players) {
     await prisma.roundHandicap.create({
       data: { eventId, stageId: round.id, playerId: p.id, frozen: Math.round(p.handicap), frozenExact: p.handicap, frozenParStrokes: 0, frozenAllowance: 85, frozenAt: new Date() },

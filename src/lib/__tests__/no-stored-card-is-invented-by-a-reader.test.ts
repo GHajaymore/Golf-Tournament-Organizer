@@ -7,9 +7,9 @@ import { readSource } from "./source";
  * NO READER OF A STORED CARD INVENTS ONE (C2, step 4). A course row's `pars` / `strokeIndex` that does not
  * parse is "no card" (`parseHoleArray` is null). A reader that turns that null into a number-filled card
  * (`?? DEFAULT_PARS`, `|| [4, 4, ...]`, on a course's or an event's own card, directly or through a local
- * variable) scores against pars nobody played. The one allowed place is the display list in
- * `services/courses.ts`, which keeps a `hasCard` flag beside the placeholder so every scoring reader can
- * tell. The guarantee is the pairing, not the shape of the flag.
+ * variable) scores against pars nobody played. There is NO allowed place since S2b: the display list in
+ * `services/courses.ts` kept a placeholder with a `hasCard` flag beside it, and score entry's course prompt
+ * put the placeholder in its boxes and saved it as the event's card, stroke index 1 to 18.
  */
 const NOT_EMPTY = String.raw`(?!\[\s*\])\S`;
 const DIRECT = new RegExp(String.raw`parseHoleArray\([^)]*(?:pars|strokeindex)[^)]*\)\s*(?:\?\?|\|\|)\s*` + NOT_EMPTY, "gi");
@@ -55,19 +55,10 @@ describe("no reader invents a card for a course that has none", () => {
     expect(readSource("src", "lib", "services", "handicaps.ts").includes("parseHoleArray(c.pars) ?? []")).toBe(true);
   });
 
-  it("only services/courses.ts defaults a stored card, and every default there sits beside a hasCard", () => {
-    const offenders = sources()
-      .filter((f) => inventedReads(readSource(...f.split("/"))).length > 0)
-      .filter((f) => f !== "src/lib/services/courses.ts");
-    expect(offenders).toEqual([]);
-
-    const lines = readSource("src", "lib", "services", "courses.ts").split("\n");
-    const defaulted = lines
-      .map((l, i) => (inventedReads(l).length > 0 || /\?\?\s*DEFAULT_/.test(l) ? i : -1))
-      .filter((i) => i >= 0);
-    expect(defaulted.length).toBeGreaterThan(0);
-    for (const i of defaulted) {
-      expect(lines.slice(Math.max(0, i - 20), i + 21).join("\n"), `line ${i + 1} defaults a card with no hasCard beside it`).toMatch(/hasCard/);
-    }
+  it("nobody defaults a stored card, the club's own course list included", () => {
+    expect(sources().filter((f) => inventedReads(readSource(...f.split("/"))).length > 0)).toEqual([]);
+    // CONTROL: the list is among the files read, and hands over an empty list where there is nothing.
+    expect(sources()).toContain("src/lib/services/courses.ts");
+    expect(readSource("src", "lib", "services", "courses.ts")).toContain("parseHoleArray(c.strokeIndex) ?? []");
   });
 });

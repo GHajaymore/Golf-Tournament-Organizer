@@ -1,0 +1,75 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+/**
+ * A FINAL RESULT KEEPS ONLY THE NINES THE FORM ASKED FOR (Security SHOULD 1 on #1659, 9 Dec 2026).
+ *
+ * The Final result forms ask who won each nine only where a Nassau reads the match (`ninesAskedFor`: a Nassau side
+ * game with a stake on the round, or the tournament's league points counted in Nassau, over eighteen holes). The door
+ * itself is a "use server" export, so a direct call can send nines anyway. Kept, they would sit unread until somebody
+ * added a Nassau to the round, and then pay as "given". So the one writer, `finalResultWrite`, asks the same question
+ * and stores no nines where it is not asked. The database is a stand-in: the round's side games and the event's
+ * league points, as each case sets them. Invented sides: zz-Ann (A), zz-Bea (B).
+ */
+
+const db = vi.hoisted(() => ({
+  games: [] as Array<{ kind: string; stageId: string; buyInCents: number; stakeNote: string }>,
+  leaguePoints: "match",
+}));
+
+vi.mock("@/lib/db", () => ({
+  prisma: {
+    sideGame: { findMany: async () => db.games },
+    event: { findUnique: async () => ({ leaguePoints: db.leaguePoints }) },
+    player: {
+      findMany: async () => [
+        { id: "zz-a", name: "zz-Ann" },
+        { id: "zz-b", name: "zz-Bea" },
+      ],
+    },
+  },
+}));
+
+import { finalResultWrite } from "@/lib/services/final-result";
+
+const match = {
+  eventId: "zz-e",
+  stageId: "zz-s",
+  holes: JSON.stringify(new Array(18).fill(null)),
+  playerAId: "zz-a",
+  playerBId: "zz-b",
+  teamAId: "",
+  teamBId: "",
+};
+
+async function stored(nines: { front?: unknown; back?: unknown }) {
+  const r = await finalResultWrite({ match, winner: "A", margin: "2 UP", total: 18, nines });
+  if (!r.ok) throw new Error(r.error);
+  const mark = JSON.parse(r.resultOnly) as { front: unknown; back: unknown };
+  return { front: mark.front, back: mark.back, nines: r.nines };
+}
+
+beforeEach(() => {
+  db.games = [];
+  db.leaguePoints = "match";
+});
+
+describe("finalResultWrite stores the nines only where a Nassau reads the match", () => {
+  it("no Nassau on the round and match points: nines sent are NOT stored, and the result still saves", async () => {
+    expect(await stored({ front: "B", back: "A" })).toEqual({ front: null, back: null, nines: { front: null, back: null } });
+  });
+
+  it("a Nassau side game with a stake on this round: the nines sent are stored", async () => {
+    db.games = [{ kind: "nassau", stageId: "zz-s", buyInCents: 1000, stakeNote: "" }];
+    expect(await stored({ front: "B", back: "A" })).toEqual({ front: "B", back: "A", nines: { front: "B", back: "A" } });
+  });
+
+  it("league points counted in Nassau: the nines sent are stored", async () => {
+    db.leaguePoints = "nassau";
+    expect(await stored({ front: "B", back: "A" })).toEqual({ front: "B", back: "A", nines: { front: "B", back: "A" } });
+  });
+
+  it("a Nassau on ANOTHER round reads nothing here: not stored", async () => {
+    db.games = [{ kind: "nassau", stageId: "zz-other", buyInCents: 1000, stakeNote: "" }];
+    expect((await stored({ front: "B", back: "A" })).nines).toEqual({ front: null, back: null });
+  });
+});

@@ -3,6 +3,7 @@ import { watchPageErrors } from "./page-errors";
 import { seedCasual, teardownCasual } from "./casual-fixture.mjs";
 import { keepCardOf } from "./keep-on-play";
 import { expectAtLeastPx } from "./at-least-px";
+import { namesOnCard, padOn, parOnTile, scoreLit, tileOf, tiles } from "./score-pad";
 
 /**
  * A CASUAL ROUND, PLAYED THE WAY IT IS PLAYED: at the course, on a phone.
@@ -115,7 +116,7 @@ async function setUp(
 }
 
 /**
- * Every hole, every card on it: one tap makes par, a second drops a shot.
+ * Every hole, every card on it, one tap each.
  * The first side's cards come first on the hole, in the order they were typed.
  *
  * Then the card is READ BACK from a reload, which is the only proof it was
@@ -127,35 +128,35 @@ async function scoreEveryHole(page: Page, firstSideCards: number) {
 }
 
 /**
- * Every hole, every card on it, at par plus `toPar(hole, card)`: one tap makes
- * par, then one more per shot dropped or one fewer per shot saved. Cards come
- * on the hole in the order the players were typed.
+ * One hole, every card on it, at par plus `toPar(name, card)`: one tap each, and
+ * the light goes to the next player, and then the group to the next hole, by itself.
+ */
+async function scoreHole(page: Page, hole: number, names: string[], toPar: (name: string, card: number) => number) {
+  for (const [i, name] of names.entries()) {
+    await scoreLit(page, name, hole, (await parOnTile(page, name, hole)) + toPar(name, i));
+  }
+}
+
+/**
+ * Every hole, every card on it, at par plus `toPar(hole, card)`. Cards come on
+ * the hole in the order the players were typed, and nobody presses Next.
  */
 async function scoreHoles(page: Page, toPar: (hole: number, card: number) => number) {
   await page.goto("/entry");
-  const plus = page.getByRole("button", { name: /^One more stroke for/ });
-  const minus = page.getByRole("button", { name: /^One fewer stroke for/ });
-  await expect(plus.first(), "the hole-by-hole card did not open").toBeVisible({ timeout: 30_000 });
+  await expect(tiles(page).first(), "the hole-by-hole card did not open").toBeVisible({ timeout: 30_000 });
+  const names = await namesOnCard(page);
 
-  // ONE SCREEN (2026-10-06): on the first tee every player on the card is on
-  // the phone without scrolling — measured at 393x727, where the fourth row
-  // first ended at 808. A phone shorter than that (the 568px small-phone
-  // project) cannot hold four rows of 44px targets, and is not asked to.
+  // ONE SCREEN (2026-10-06): on the first tee every player on the card, and
+  // every score key, is on the phone without scrolling — measured at 393x727,
+  // where the fourth row first ended at 808. A phone shorter than that (the
+  // 568px small-phone project) cannot hold them, and is not asked to.
   const tall = page.viewportSize()!.height >= 727;
   if (tall) {
-    const last = await plus.last().boundingBox();
-    expect(last!.y + last!.height, "the last player on hole 1 is below the first screen").toBeLessThanOrEqual(727);
+    const last = await padOn(page, 1).boundingBox();
+    expect(last!.y + last!.height, "the last score key on hole 1 is below the first screen").toBeLessThanOrEqual(727);
   }
 
-  for (let hole = 1; hole <= 18; hole += 1) {
-    const n = await plus.count();
-    for (let i = 0; i < n; i += 1) {
-      await plus.nth(i).click();
-      const d = toPar(hole, i);
-      for (let k = 0; k < Math.abs(d); k += 1) await (d > 0 ? plus : minus).nth(i).click();
-    }
-    if (hole < 18) await page.getByRole("button", { name: /^Next/ }).click();
-  }
+  for (let hole = 1; hole <= 18; hole += 1) await scoreHole(page, hole, names, (_, card) => toPar(hole, card));
 
   // Every casual card keeps itself since 2026-10-06 — there is no Save button
   // to press, and the test must not find one: a card that needs one is a
@@ -165,10 +166,9 @@ async function scoreHoles(page: Page, toPar: (hole: number, card: number) => num
   await expect(page.getByText(/\bSaved\b/).first()).toBeVisible({ timeout: 30_000 });
 
   await page.goto(`/entry?bust=${Date.now()}`);
-  await expect(plus.first()).toBeVisible({ timeout: 30_000 });
-  const thru = [...(await page.locator("main").innerText()).matchAll(/thru (\d+)/g)].map((m) => Number(m[1]));
-  expect(thru.length, "the card shows nobody's progress").toBeGreaterThan(0);
-  expect(thru, "the card lost holes once the screen said Saved").toEqual(thru.map(() => 18));
+  await expect(tiles(page).first()).toBeVisible({ timeout: 30_000 });
+  // A tile carries no progress since 12 Dec 2026: the strip's chips say which holes are complete for everybody on the card.
+  await expect(page.getByRole("button", { name: /^Hole \d+, complete/ }), "the card lost holes once the screen said Saved").toHaveCount(18);
 }
 
 /**
@@ -202,9 +202,9 @@ async function roundScreen(page: Page) {
   // A friendly has no reviewer — #773.
   expect(text).not.toMatch(/awaiting review|confirm (the )?card|dispute/i);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("The round");
-  // A stroke card's steppers, or a gross match's "who won the hole".
+  // A stroke card's players, or a gross match's "who won the hole".
   await expect(
-    page.getByRole("button", { name: /^One more stroke for|^Hole \d+ (to |halved$)/ }).first(),
+    page.getByRole("button", { name: /^.+, hole \d+(, par \d+)?: |^Hole \d+ (to |halved$)/ }).first(),
     "the card is not on the round screen",
   ).toBeVisible();
   await expect(page.locator(".m-tabbar"), "a console tab bar beside the one screen").toHaveCount(0);
@@ -319,15 +319,13 @@ test.describe("a casual round at the course", () => {
      */
     await setUp(page, "Stroke Play", false, [ANN, BEA]);
     await page.goto(`/entry?bust=${Date.now()}`);
-    const plus = page.getByRole("button", { name: /^One more stroke for/ });
-    await expect(plus.first()).toBeVisible({ timeout: 30_000 });
+    await expect(tiles(page).first()).toBeVisible({ timeout: 30_000 });
     // More open first: it is beside the card and changes nothing on it.
     await page.locator("summary", { hasText: /^More:/ }).click();
     const leave = page.getByRole("link", { name: /Export this round/ });
     await expect(leave).toBeVisible();
     // Par for both, and straight out — no wait for "Saved".
-    await plus.nth(0).click();
-    await plus.nth(1).click();
+    await scoreHole(page, 1, [ANN, BEA], () => 0);
     /**
      * The waiting save goes AS the screen is left — which means its request
      * leaves just after the next screen has arrived, not before. This went
@@ -349,8 +347,8 @@ test.describe("a casual round at the course", () => {
 
     await expect(async () => {
       await page.goto(`/entry?bust=${Date.now()}`);
-      const card = await page.locator("main").innerText();
-      expect(card.match(/\bE thru 1\b/g)?.length ?? 0, "the hole entered before leaving was lost").toBe(2);
+      await expect(tiles(page).first()).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Hole 1, complete/ }), "the hole entered before leaving was lost").toBeVisible();
     }).toPass({ timeout: 20_000 });
   });
 
@@ -408,21 +406,9 @@ test.describe("a casual round at the course", () => {
     const play = async (from: number, to: number) => {
       await page.goto(`/entry?bust=${Date.now()}`);
       await page.locator(".hole-nav-btn").nth(from - 1).click();
-      for (let h = from; h <= to; h += 1) {
-        const plus = page.getByRole("button", { name: new RegExp(`^One more stroke for .* on hole ${h}$`) });
-        await expect(plus.first()).toBeVisible();
-        const names = await plus.evaluateAll((bs) =>
-          bs.map((b) => (b.getAttribute("aria-label") ?? "").replace(/^One more stroke for (.*) on hole \d+$/, "$1")),
-        );
-        for (const name of names) {
-          const more = page.getByRole("button", { name: `One more stroke for ${name} on hole ${h}` });
-          const fewer = page.getByRole("button", { name: `One fewer stroke for ${name} on hole ${h}` });
-          await more.click();
-          const d = toPar(h, name);
-          for (let k = 0; k < Math.abs(d); k += 1) await (d > 0 ? more : fewer).click();
-        }
-        if (h < 18) await page.getByRole("button", { name: /^Next/ }).click();
-      }
+      const names = await namesOnCard(page);
+      expect(names, "the card names nobody").not.toEqual([]);
+      for (let h = from; h <= to; h += 1) await scoreHole(page, h, names, (name) => toPar(h, name));
       await expect(page.getByText("Saving…")).toHaveCount(0, { timeout: 30_000 });
       await expect(page.getByText(/\bSaved\b/).first()).toBeVisible({ timeout: 30_000 });
     };
@@ -729,8 +715,9 @@ test.describe("a casual round at the course", () => {
         // Reached the host AS PLAYED — the round is followed hole by hole.
         await expect(async () => {
           await page.goto(`/entry?bust=${Date.now()}`);
-          const host = await page.locator("main").innerText();
-          expect(host).toMatch(new RegExp(`${name.split(" ")[0]}\\n[^\\n]*thru 18`));
+          await expect(tiles(page).first()).toBeVisible();
+          await page.getByRole("button", { name: /^Hole 18,/ }).click();
+          await expect(tileOf(page, name, 18), `${name}'s 18th is not on the host's card`).toHaveAttribute("aria-label", /: \d+/);
         }).toPass({ timeout: 30_000 });
         // A casual card is not signed (Ajay, 2026-10-07): the last hole in is
         // the card done, and it says so with nothing more to press.
@@ -872,7 +859,7 @@ test.describe("a casual round at the course", () => {
     await page.goto(`/entry?bust=${Date.now()}`);
     const beaRow = (hole: number) =>
       // The match card names its two players by first name.
-      page.getByRole("button", { name: new RegExp(`^One more stroke for Bea( Zed)? on hole ${hole}$`) }).locator("xpath=..");
+      tileOf(page, /Bea(?: Zed)?/, hole);
     await expect(beaRow(1)).toBeVisible({ timeout: 30_000 });
     await expect(beaRow(1), "the host's card gives Bea a shot on SI 7").not.toContainText("•");
     await page.getByRole("button", { name: /^Next/ }).click();
@@ -916,16 +903,13 @@ test.describe("a casual round at the course", () => {
      */
     await setUp(page, "Stroke Play", true, [ANN, BEA]);
     await page.goto(`/entry?bust=${Date.now()}`);
-    const plus = page.getByRole("button", { name: /^One more stroke for/ });
-    await expect(plus.first()).toBeVisible({ timeout: 30_000 });
-    await plus.nth(0).click();
-    await plus.nth(1).click();
+    await scoreHole(page, 1, [ANN, BEA], () => 0);
     await expect(page.getByText(/\bSaved\b/).first()).toBeVisible({ timeout: 30_000 });
 
     const beaDotsOn = async (hole: number) => {
       await page.goto(`/entry?bust=${Date.now()}`);
       await page.locator(".hole-nav-btn").nth(hole - 1).click();
-      const row = page.getByRole("button", { name: `One more stroke for ${BEA} on hole ${hole}` }).locator("xpath=..");
+      const row = tileOf(page, BEA, hole);
       await expect(row).toBeVisible();
       return ((await row.innerText()).match(/•/g) ?? []).length;
     };
@@ -1055,10 +1039,7 @@ test.describe("a casual round at the course", () => {
      */
     await setUp(page, "Stroke Play", false, [ANN, BEA]);
     await page.goto(`/entry?bust=${Date.now()}`);
-    const plus = page.getByRole("button", { name: /^One more stroke for/ });
-    await expect(plus.first()).toBeVisible({ timeout: 30_000 });
-    await plus.nth(0).click();
-    await plus.nth(1).click();
+    await scoreHole(page, 1, [ANN, BEA], () => 0);
     await expect(page.getByText(/\bSaved\b/).first()).toBeVisible({ timeout: 30_000 });
 
     await page.goto(`/entry?bust=${Date.now()}`);

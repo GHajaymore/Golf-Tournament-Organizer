@@ -217,11 +217,12 @@ describe("a season with play-offs", () => {
   it("seeds the semi-finals from the finished season, 1 v 4 and 2 v 3", async () => {
     await score(1, strength);
 
-    // Holes won only: clubs 0 and 1 won every hole of both meetings.
+    // Holes won only: clubs 0 and 1 won both meetings by sweeping every hole, which closes a
+    // match out 10&8 on the 10th: ten counted holes a meeting (Rule 3.2a(3)), 2 x 10 = 20.
     const table = (await leagueTable(session.eventId, "holes")).rows;
     expect(table.map((r) => [club.indexOf(r.clubId), r.points, r.won])).toEqual([
-      [0, 36, 2],
-      [1, 36, 2],
+      [0, 20, 2],
+      [1, 20, 2],
       [2, 0, 0],
       [3, 0, 0],
     ]);
@@ -272,7 +273,7 @@ describe("a season with play-offs", () => {
   it("leaves the season table alone — a semi-final is not a season week", async () => {
     const table = (await leagueTable(session.eventId, "holes")).rows;
     const three = table.find((r) => r.clubId === club[3]);
-    // Club 3 won eighteen holes in the semi-final; none of them count here.
+    // Club 3 won ten counted holes in the semi-final (10&8); none of them count here.
     expect(three).toMatchObject({ points: 0, played: 2, won: 0 });
   });
 
@@ -287,9 +288,9 @@ describe("a season with play-offs", () => {
     try {
       expect(await leaguePlayoffs(session.eventId, "holes")).toBeNull();
       const three = (await leagueTable(session.eventId, "holes")).rows.find((r) => r.clubId === club[3]);
-      // Now both play-off rounds count: eighteen holes from the semi-final,
+      // Now both play-off rounds count: ten holes from the semi-final (10&8),
       // none from the final, and two more meetings.
-      expect(three).toMatchObject({ points: 18, played: 4 });
+      expect(three).toMatchObject({ points: 10, played: 4 });
     } finally {
       await prisma.event.update({ where: { id: session.eventId }, data: { leaguePlayoffClubs: 4 } });
     }
@@ -317,9 +318,9 @@ describe("the committee's tiebreak chain decides a level table", () => {
     const top = rows.find((r) => r.clubId === club[0])!;
     const bottom = rows.find((r) => r.clubId === club[3])!;
     // Club 0 won every hole of both its meetings; club 3 lost every hole of
-    // both of its. Twelve pairings of eighteen holes either way.
-    expect([top.holesWon, top.holesLost]).toEqual([36, 0]);
-    expect([bottom.holesWon, bottom.holesLost]).toEqual([0, 36]);
+    // both of its. Two pairings, each closed out 10&8, so ten counted holes either way.
+    expect([top.holesWon, top.holesLost]).toEqual([20, 0]);
+    expect([bottom.holesWon, bottom.holesLost]).toEqual([0, 20]);
   });
 
   it("says which rule it used, in the committee's own words", async () => {

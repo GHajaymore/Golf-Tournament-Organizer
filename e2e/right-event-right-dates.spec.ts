@@ -2,6 +2,7 @@ import { test, expect, type BrowserContext, type Locator, type Page, type TestIn
 import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, sessionOf, addDays, type Club } from "./rounds-fixture";
 import { statusCard } from "./end-early";
 import { live } from "./live";
+import { watchPageErrors } from "./page-errors";
 import { pressRadio } from "./press-radio";
 import { clubToday } from "../src/lib/domain/club-clock";
 import { OTHER_EVENT_WORDS } from "../src/lib/domain/shown-event";
@@ -38,7 +39,7 @@ function walk(title: string, n: number, body: (w: World) => Promise<void>) {
     test.setTimeout(120_000);
     const mark = `${MARK}-${info.project.name.replace(/[^a-z]/gi, "").toLowerCase()}-${n}x`;
     const errors: string[] = [];
-    page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+    watchPageErrors(page, errors);
     try {
       const club = await makeClub(mark);
       const { timeZone } = await prisma.organization.findUniqueOrThrow({ where: { id: club.orgId }, select: { timeZone: true } });

@@ -1,5 +1,5 @@
 import { matchStandingText, resolveMatch } from "./match";
-import { countbackDetail } from "./match-tiebreak";
+import { countbackDetail, countbackPassedOver } from "./match-tiebreak";
 import { decidedOutcome, strokeIndexOfMatch, type MatchTiebreak } from "./standings";
 import type { HoleResult, Match } from "./types";
 
@@ -35,25 +35,33 @@ export interface MatchLineInput {
    * reader) says who the countback gave it to.
    */
   tiebreak?: MatchTiebreak;
+  /**
+   * The position on the card the match is read from (`matchStartsIn`): the hole its group went off, 1 for the first
+   * tee. Absent reads from the 1st, so a reader that has a stored match always hands it on.
+   */
+  startHole?: number;
 }
 
-export function matchLine({ aId, bId, aName, bName, holes, forfeitedBy = "", tiebreak }: MatchLineInput): string {
+export function matchLine({ aId, bId, aName, bName, holes, forfeitedBy = "", tiebreak, startHole }: MatchLineInput): string {
   if (forfeitedBy && (forfeitedBy === aId || forfeitedBy === bId)) {
     const aConceded = forfeitedBy === aId;
     return `${aConceded ? bName : aName} won — ${aConceded ? aName : bName} conceded`;
   }
-  const r = resolveMatch(holes);
+  const r = resolveMatch(holes, startHole);
   if (r.played === 0) return "Not started — no holes on the card yet";
   if (r.complete) {
+    const asMatch: Match = { id: "-", stageId: "-", groupId: "-", round: 0, playerAId: aId, playerBId: bId, holes, forfeitedBy: "", startHole };
     if (r.winner === "H" && tiebreak) {
-      const asMatch: Match = { id: "-", stageId: "-", groupId: "-", round: 0, playerAId: aId, playerBId: bId, holes, forfeitedBy: "" };
       const outcome = decidedOutcome(asMatch, tiebreak);
       if (outcome === "A" || outcome === "B") {
         const detail = countbackDetail(holes, strokeIndexOfMatch(tiebreak.strokeIndex, asMatch), tiebreak.sequence);
         return `${outcome === "A" ? aName : bName} won on the countback${detail ? ` (${detail})` : ""}`;
       }
     }
-    if (r.winner === "H") return `Halved — all square after ${r.played}`;
+    if (r.winner === "H") {
+      const why = tiebreak ? countbackPassedOver(holes, strokeIndexOfMatch(tiebreak.strokeIndex, asMatch), tiebreak.sequence) : "";
+      return `Halved — all square after ${r.played}${why ? ` (${why})` : ""}`;
+    }
     return `${r.winner === "A" ? aName : bName} won ${r.resultText}`;
   }
   if (r.lead === 0) return `All square through ${r.played}`;
@@ -72,7 +80,7 @@ export function matchLine({ aId, bId, aName, bName, holes, forfeitedBy = "", tie
  * 12" after three holes, and this has no hole numbers to say that with. Junk
  * in the column reads as nothing kept.
  */
-export function storedMatchLine(holesJson: string, aName: string, bName: string): string {
+export function storedMatchLine(holesJson: string, aName: string, bName: string, startHole = 1): string {
   let holes: HoleResult[];
   try {
     holes = JSON.parse(holesJson) as HoleResult[];
@@ -80,6 +88,6 @@ export function storedMatchLine(holesJson: string, aName: string, bName: string)
     return "";
   }
   if (!Array.isArray(holes)) return "";
-  const r = resolveMatch(holes);
+  const r = resolveMatch(holes, startHole);
   return r.played === 0 ? "" : matchStandingText(r, aName, bName);
 }

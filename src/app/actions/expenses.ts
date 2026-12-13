@@ -6,7 +6,7 @@ import { assertEventWritable } from "@/lib/services/club-archive";
 import { prisma } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { isIsoDate } from "@/lib/deadline";
-import { LEFT_THE_FIELD } from "@/lib/domain/left-the-field";
+import { moneyPeople } from "@/lib/services/playing-history";
 import {
   isValidAmount,
   MAX_EXPENSE_CENTS,
@@ -16,6 +16,8 @@ import {
 import { money as fmtMoney } from "@/lib/domain/money-format";
 import { currencyForEvent } from "@/lib/services/organization";
 import { moneyFor } from "@/lib/services/expenses";
+import { THE_POT, THE_POT_NAME } from "@/lib/domain/pot-in-hand";
+import { lockEventFirst } from "@/lib/services/round-cards";
 import { moneyRulesVersion } from "@/lib/domain/money-rules-version";
 import { logAudit } from "@/lib/services/action-shared";
 import { canAddExpense, resolveExpenseEntry } from "@/lib/domain/expense-entry";
@@ -100,13 +102,12 @@ async function requireEventSession() {
  * Returns null for somebody signed in but not entered, which is a real state:
  * an organizer who is not playing.
  */
-async function callerPlayer(eventId: string, email: string) {
+async function callerEntries(eventId: string, email: string): Promise<string[]> {
   const clean = (email ?? "").trim().toLowerCase();
-  if (!clean) return null;
-  return prisma.player.findFirst({
-    where: { eventId, ...byAddress(clean) },
-    select: { id: true },
-  });
+  if (!clean) return [];
+  // Every entry at that address: somebody who withdrew and entered again has two, and the money on either is theirs.
+  const mine = await prisma.player.findMany({ where: { eventId, ...byAddress(clean) }, select: { id: true } });
+  return mine.map((p) => p.id);
 }
 
 
@@ -196,17 +197,14 @@ async function cleanInput(
   // from the caller. An id the client invented simply is not in this set.
   //
   // TWO sets, because leaving the field separates two questions (2026-10-10).
-  // Who MAY be on a bill is everyone still playing and everyone who has left —
+  // Who MAY be on a bill (`moneyPeople`) is everyone still playing and everyone who has left —
   // withdrawn or disqualified — since a cart hired on Friday is still shared
   // by the player sent home on Saturday. This listed "confirmed, withdrawn"
   // only, so a disqualified player's share was dropped without a word and the
   // others were charged the whole bill, while the money screen went on listing
   // them by name. Who "everyone, evenly" MEANS is narrower: everyone PLAYING,
   // which is the rule `moneyFor` states — it charged whoever had withdrawn.
-  const field = await prisma.player.findMany({
-    where: { eventId, status: { in: ["confirmed", ...LEFT_THE_FIELD] } },
-    select: { id: true, status: true },
-  });
+  const field = await moneyPeople(eventId);
   const inField = new Set(field.map((p) => p.id));
   const playing = field.filter((p) => p.status === "confirmed");
 
@@ -462,6 +460,8 @@ export async function updateExpense(expenseId: string, input: ExpenseInput): Pro
 
   const clean = await cleanInput(eventId, input);
   if (!clean.ok) return { ok: false, error: clean.error };
+  // The round and the day stay as they are when the caller says nothing of them (H6 10).
+  const { stageId, spentOn, ...said } = clean.data;
 
   // Shares are replaced wholesale rather than merged: a diff would have to
   // decide what an absent id means, and "removed from the split" and "not
@@ -477,7 +477,9 @@ export async function updateExpense(expenseId: string, input: ExpenseInput): Pro
     prisma.expense.update({
       where: { id: expenseId },
       data: {
-        ...clean.data,
+        ...said,
+        ...(input.stageId === undefined ? {} : { stageId }),
+        ...(input.spentOn === undefined ? {} : { spentOn }),
         shares: { create: clean.shares },
         payments: { create: clean.payers },
       },
@@ -553,6 +555,8 @@ export async function recordSettlement(
     where: { eventId, id: { in: [fromPlayerId, toPlayerId] } },
     select: { id: true, name: true },
   });
+  // The pot the organizer holds is the one party that is not a player: it pays its winners (`pot-in-hand.ts`).
+  if (fromPlayerId === THE_POT || toPlayerId === THE_POT) both.push({ id: THE_POT, name: THE_POT_NAME });
   if (both.length !== 2) return { ok: false, error: "Both players have to be in this tournament." };
 
   /**
@@ -568,8 +572,8 @@ export async function recordSettlement(
    * the person who knows, and often is not one of the two.
    */
   if (!isStaff) {
-    const me = await callerPlayer(eventId, session.email);
-    if (!me || (me.id !== fromPlayerId && me.id !== toPlayerId)) {
+    const me = await callerEntries(eventId, session.email);
+    if (!me.includes(fromPlayerId) && !me.includes(toPlayerId)) {
       return {
         ok: false,
         error: "Only the two people involved, or an organizer, can record a settle-up.",
@@ -615,25 +619,42 @@ export async function recordSettlement(
    * a client that sent its own idea of the debt could write a settlement that
    * claims to have cleared one that never existed.
    */
+  const samePayment = { eventId, fromPlayerId, toPlayerId, cents: amount };
+  const recorded = await prisma.settlement.count({ where: samePayment });
   const view = await moneyFor(eventId, session.email, { isStaff });
   const standing = view.transfers.find(
     (t) => t.fromPlayerId === fromPlayerId && t.toPlayerId === toPlayerId,
   );
 
-  await prisma.settlement.create({
-    data: {
-      eventId,
-      fromPlayerId,
-      toPlayerId,
-      cents: amount,
-      recordedBy: session.name || session.email,
-      // Absent when the ledger shows nothing outstanding between these two —
-      // a real case (somebody settling ahead of an expense being entered), and
-      // one where a zero would claim the debt was nil rather than unknown.
-      owedCents: standing ? standing.cents : null,
-      rulesVersion: moneyRulesVersion(),
-    },
+  /**
+   * A PAYMENT IS RECORDED ONCE (H6 2, 12 Dec 2026). He pressed Mark settled, and a minute later the other of the two, or
+   * the treasurer, pressed it on a page opened before: two payments, and the winner told to give one back. So the same
+   * payment is taken again only where the ledger says that much is owed again.
+   */
+  const stands = (id: string) => view.standing.find((s) => s.playerId === id)?.netCents ?? 0;
+  if (recorded > 0 && Math.min(-stands(fromPlayerId), stands(toPlayerId)) < amount) {
+    revalidatePath("/", "layout");
+    return { ok: false, error: `${money(amount, currency)} from ${nameOf(fromPlayerId)} to ${nameOf(toPlayerId)} is already recorded.` };
+  }
+
+  const written = await prisma.$transaction(async (tx) => {
+    // Two presses together wait for one another here, and the second finds the first's row.
+    await lockEventFirst(tx, eventId);
+    if ((await tx.settlement.count({ where: samePayment })) !== recorded) return false;
+    await tx.settlement.create({
+      data: {
+        ...samePayment,
+        recordedBy: session.name || session.email,
+        // Absent when the ledger shows nothing outstanding between these two —
+        // a real case (somebody settling ahead of an expense being entered), and
+        // one where a zero would claim the debt was nil rather than unknown.
+        owedCents: standing ? standing.cents : null,
+        rulesVersion: moneyRulesVersion(),
+      },
+    });
+    return true;
   });
+  if (!written) return { ok: true };
 
   await logAudit(
     eventId,
@@ -667,13 +688,10 @@ export async function removeSettlement(settlementId: string): Promise<ExpenseRes
   // Undo button reads, so the screen can never show a button the server
   // refuses. It shipped enforced here and askable nowhere, which is why
   // nothing offered it at all.
-  const me = isStaff ? null : await callerPlayer(eventId, session.email);
-  const allowed = canUndoSettlement(existing, {
-    name: session.name,
-    email: session.email,
-    isStaff,
-    playerId: me?.id,
-  });
+  const me = isStaff ? [] : await callerEntries(eventId, session.email);
+  const allowed = [undefined, ...me].some((playerId) =>
+    canUndoSettlement(existing, { name: session.name, email: session.email, isStaff, playerId }),
+  );
   if (!allowed) {
     return {
       ok: false,

@@ -4,6 +4,7 @@ import { seedOrganizer, teardownOrganizer, medalEmail, MEDAL_PARS, MEDAL_COURSE,
 import { pressRadio } from "./press-radio";
 import { expectLaunched, pressComplete } from "./end-early";
 import { live } from "./live";
+import { pressSaveAndWaitForIt } from "./save-lands";
 
 /**
  * A CLUB MEDAL, RUN FROM NOTHING BY SOMEBODY WHO HAS NEVER USED THE APP.
@@ -114,8 +115,7 @@ test("a new organizer runs a net medal from nothing to a finished board", async 
     await open(page, "/event");
     await pressRadio(page.getByRole("radio", { name: /Anyone with the link/ }));
     const saveSettings = page.getByRole("button", { name: "Save settings" });
-    await saveSettings.click();
-    await expect(saveSettings).toHaveCount(0, { timeout: 20_000 });
+    await pressSaveAndWaitForIt(page, saveSettings);
   });
 
   await test.step("enter the field", async () => {

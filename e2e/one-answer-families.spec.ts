@@ -248,6 +248,8 @@ test("one answer in a team cup: set up, ready, upcoming, a match live, a session
     const done = await w.at("cup S4 live (session 1 finished)", ["close"], { locked: true });
     expect(done.primaries.some((p) => p.key === "close"), `the cup has no Close button when session 1 is finished: ${done.primaries.map((p) => p.name).join(" | ") || "no primary at all"}`).toBe(true);
     w.findings.push(...closeButtonFindings(done, "cup S4 live (session 1 finished)", "Session"));
+    // Session 1's lineup announced, as the press that makes results final needs: results nobody was shown give the cup no points.
+    await prisma.stage.update({ where: { id: s1 }, data: { lineupPublished: true } });
     await prisma.stage.updateMany({ where: { eventId: f.eventId }, data: { closedAt: new Date() } });
     await w.at("cup S5 both sessions closed", ["final"], { locked: true });
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "completed", completedAt: new Date() } });

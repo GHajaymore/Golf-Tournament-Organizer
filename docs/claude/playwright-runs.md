@@ -103,8 +103,8 @@ RED, on an end-to-end test, and had been for twenty minutes. Running five of six
 It seeds a real fixture through `e2e/fixture.mjs` and tears it down afterwards, so it needs a
 database it may write to. Never point it at anything but the development one.
 
-**CI's browser legs are SHARDS (2026-11-04).** `ci.yml`'s `e2e` job is EIGHT jobs since 2026-11-12: desktop and phone cut in
-three, small-phone in two, BY TIME (below; it was seven, by `--shard=i/n`, which balanced test count and
+**CI's browser legs are SHARDS (2026-11-04).** `ci.yml`'s `e2e` job is NINE jobs since 2026-12-12 (eight from 2026-11-12): desktop, phone and
+small-phone cut in three each, BY TIME (below; it was seven, by `--shard=i/n`, which balanced test count and
 left phone 2/2 at 39 minutes beside desktop 2/3 at 12). Each is its own machine with its own Postgres, seed
 and build, so `workers: 1` and one fixture per process still hold. They read as
 `End-to-end (desktop 2/3)`; a red one names its shard, and its trace is

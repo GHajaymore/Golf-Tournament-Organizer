@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { pressRadio } from "./press-radio";
+import { pressSaveAndWaitForIt } from "./save-lands";
 
 /**
  * THE LINK A CLUB SENDS ITS MEMBERS — `/live/<token>` — read as one of them.
@@ -21,8 +22,7 @@ export async function makeBoardPublic(page: Page) {
   await open(page, "/event");
   await pressRadio(page.getByRole("radio", { name: /Anyone with the link/ }));
   const save = page.getByRole("button", { name: "Save settings" });
-  await save.click();
-  await expect(save).toHaveCount(0, { timeout: 20_000 });
+  await pressSaveAndWaitForIt(page, save);
 }
 
 /** The public board's text, opened in a fresh context that holds no session. */

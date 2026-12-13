@@ -84,7 +84,8 @@ export function HonoursBoard({
       <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.6 }}>
         Every champion this {org.noun} has confirmed. Once a name is here it stays as it was recorded —
         it doesn&rsquo;t move when a member leaves the roster, a tournament is renamed, or the way a
-        round is scored is corrected later.
+        round is scored is corrected later. Reopening a tournament is the exception: its champion comes off
+        to be confirmed again.
       </p>
 
       {board.length === 0 ? (
@@ -173,6 +174,11 @@ export function HonoursBoard({
                 <span className="text-muted" style={{ marginLeft: 6, fontSize: 13 }}>
                   {p.dates || (p.year ? String(p.year) : "no dates")}
                 </span>
+                {p.confirmAgain && (
+                  <span data-confirm-again="" style={{ display: "block", fontSize: 13, overflowWrap: "anywhere" }}>
+                    {p.confirmAgain}
+                  </span>
+                )}
               </span>
 
               {p.suggestion.ok ? (

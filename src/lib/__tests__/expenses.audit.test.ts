@@ -308,6 +308,21 @@ describe("who may change a line", () => {
     expect(await prisma.expenseShare.count({ where: { expenseId: created.id! } })).toBe(0);
   });
 
+  it("keeps the round and the day a bill was for when its words are put right (H6 10)", async () => {
+    const stage = await prisma.stage.create({ data: { eventId, position: 90, type: "Stroke Play Round", format: "Stroke Play", holes: 18 } });
+    await signIn("sam");
+    const bill = { description: "Cart", amountCents: 4_000, paidBy: player.sam };
+    const { id } = await addExpense({ ...bill, stageId: stage.id, spentOn: "2026-05-14" });
+    expect((await nets()).expenses.find((e) => e.id === id), "the form is not told the round").toMatchObject({ stageId: stage.id });
+    await updateExpense(id!, { ...bill, description: "Cart hire" });
+    expect(await prisma.expense.findUniqueOrThrow({ where: { id } })).toMatchObject({ description: "Cart hire", stageId: stage.id, spentOn: "2026-05-14" });
+    // Moving it to every round is said out loud.
+    await updateExpense(id!, { ...bill, stageId: "" });
+    expect((await prisma.expense.findUniqueOrThrow({ where: { id } })).stageId).toBe("");
+    await removeExpense(id!);
+    await prisma.stage.delete({ where: { id: stage.id } });
+  });
+
   it("replaces the shares wholesale rather than merging them", async () => {
     await signIn("organizer");
     await updateExpense(lineId, {

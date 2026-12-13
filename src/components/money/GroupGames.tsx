@@ -109,7 +109,7 @@ export async function GroupGames({
    * takes an answer and then rejects it is worse than one that explains
    * itself" — and the panel was the only part that kept it.
    */
-  const noPerPlayerPot = week ? perPlayerPotRefusal(week.format) : null;
+  const noPerPlayerPot = week ? perPlayerPotRefusal(week) : null;
 
   const sheet = week ? parseTeeSheet(week.teeSheet ?? "") : null;
   // A group of one cannot run a skins game against itself. Filtering here
@@ -149,7 +149,8 @@ export async function GroupGames({
   const pots = week
     ? await Promise.all(
         groups.flatMap((g) =>
-          potsOfGroup(groupPotRows, g.name, true).map(async (game) => ({
+          // A pot already there is always shown; a new one is not offered where the action refuses it.
+          potsOfGroup(groupPotRows, g.name, !noPerPlayerPot).map(async (game) => ({
             group: g,
             key: potKey(g.name, game),
             view: await skinsPotFor(session.eventId, week.id, game.net, game.scope, g.name),
@@ -412,7 +413,7 @@ export async function GroupGames({
           ) : (
             <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>
               {cash.stake ? `${cash.stake} ` : ""}
-              {moneyWaitsFor(state, cash.nassau, cash.cardsOwed)}
+              {moneyWaitsFor(state, cash)}
             </p>
           )}
         </section>

@@ -65,6 +65,16 @@ export function visibleSaveNote(
 }
 
 /**
+ * WHICH CARDS A NOTE IS ABOUT, once the server has answered: the cards as they were SENT, each with what the club now
+ * holds of it (another phone's hole comes in with the answer). Never the screen as it stands when the answer lands: a
+ * score tapped while the save was going is on the screen and nowhere else, and a note that named it said "Saved." over
+ * a hole not yet sent (a casual round read 17 holes of 18 after it, 12 Dec 2026). Compared by `visibleSaveNote`.
+ */
+export function cardsAtTheClub<C>(sent: Record<string, C[]>, stored: Record<string, C[]>): string {
+  return JSON.stringify({ ...sent, ...stored });
+}
+
+/**
  * WHAT TO SAY WHEN APPROVED CARDS WERE SKIPPED (2026-10-08).
  *
  * An approved card is left alone rather than written — reopening it is the

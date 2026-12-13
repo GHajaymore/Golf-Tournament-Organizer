@@ -8,6 +8,7 @@ import {
   playoffRoundCount,
   playoffRoundName,
   splitSeason,
+  keptDecisionAwaitingReplay,
   standingDecision,
   type MeetingOutcome,
 } from "../league-playoff";
@@ -201,5 +202,22 @@ describe("a committee decision", () => {
     expect(standingDecision(m, { ...played, holeWinner: "seven" })).toBeNull();
     // A level meeting settled on the hole is said the same way (not an override).
     expect(standingDecision(m, { ...done("one", "four", 3, 3), holeWinner: "one" })?.overrode).toBe(false);
+  });
+});
+
+describe("a committee decision kept through a clear", () => {
+  const m = { seedA: 1, seedB: 4, clubA: "one", clubB: "four" };
+  const kept = { ...done("one", "four", 5, 1), complete: false, holeWinner: "four", overrode: true, note: "Ineligible player", decidedBy: "Sam" };
+
+  it("is owed a line while its meeting is open, so the organizer is told the decision is still there", () => {
+    expect(keptDecisionAwaitingReplay(m, kept)).toBe(true);
+  });
+
+  it("is not owed once the meeting is over again (the decision is then said as the result), nor for a play-off hole, nor for nobody", () => {
+    expect(keptDecisionAwaitingReplay(m, { ...kept, complete: true })).toBe(false);
+    expect(keptDecisionAwaitingReplay(m, { ...kept, overrode: false })).toBe(false);
+    expect(keptDecisionAwaitingReplay(m, { ...kept, holeWinner: "seven" })).toBe(false);
+    expect(keptDecisionAwaitingReplay(m, { ...kept, holeWinner: null })).toBe(false);
+    expect(keptDecisionAwaitingReplay(m, undefined)).toBe(false);
   });
 });

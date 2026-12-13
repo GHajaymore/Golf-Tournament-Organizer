@@ -65,6 +65,8 @@ export interface SkinsView {
     provisional: boolean;
     shares: SkinsShare[];
   } | null;
+  /** Provisional because an entrant's card is in dispute, so the card says that and not "no score yet". */
+  inDispute: boolean;
   transfers: Array<{ fromPlayerId: string; toPlayerId: string; cents: number }>;
   nameById: Record<string, string>;
   holes: SkinsHole[];
@@ -490,7 +492,8 @@ export function SkinsPotClient({
 
           {r.provisional && (
             <p style={{ fontSize: 13, margin: "0 0 10px", color: "var(--color-accent-200)" }}>
-              <Icon name="warning-circle" /> Provisional — some holes have no score yet.
+              <Icon name="warning-circle" />{" "}
+              {view.inDispute ? "Provisional: a card in this pot is in dispute." : "Provisional — some holes have no score yet."}
             </p>
           )}
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { tournamentStatus, tournamentFamily, setupFlowOf, statusCardOf, LOCK_SCOPES, type TournamentFacts } from "../tournament-status";
+import { tournamentStatus, tournamentFamily, setupFlowOf, statusCardOf, statusRequestOf, LOCK_SCOPES, type TournamentFacts } from "../tournament-status";
 import { FAMILY_FIXTURES, FAMILIES, facts, round, launched, playedOut, completed } from "./tournament-facts-fixtures";
 
 /**
@@ -150,6 +150,24 @@ describe("stroke play and Stableford", () => {
     const half = { ...blank, rounds: [{ ...blank.rounds[0], hasResult: true }, blank.rounds[1]] };
     expect(s(half).refusals.complete).toBeNull();
     expect(s(half).nextAction?.asks).toMatch(/^Round 2 has no scores/);
+  });
+
+  it("a round re-opened after its cut refuses Complete until the cut is made again, and says where (11 Dec 2026)", () => {
+    const at = (over: Partial<Parameters<typeof round>[0]>, review = { pendingConfirmations: 0, disputed: 0 }) =>
+      s({
+        ...launched(facts({ rounds: [round({ id: "r1", position: 0, hasResult: true, cutToMakeAgain: true, ...over }), round({ id: "r2", position: 1, hasResult: true, cutFed: true })] })),
+        review,
+      });
+    const st = at({});
+    expect(st.refusals.complete).toBe(
+      "Round 1 was re-opened after its cut was made, so who made the cut isn’t settled. Tick “This round is finished” on Round 1 on Rounds & formats to make the cut again, then finish.",
+    );
+    expect(st.nextAction).toMatchObject({ kind: "complete", enabled: false, disabledBecause: st.refusals.complete, wayOut: { href: "/stages" } });
+    expect(statusRequestOf(st, "live", "completed")).toEqual({ kind: "refuse", error: st.refusals.complete });
+    // A card to sign off comes first: the cut cannot be made again until it is, and its way out is Score entry.
+    expect(at({}, { pendingConfirmations: 1, disputed: 0 }).nextAction).toMatchObject({ disabledBecause: expect.stringMatching(/signed off/), wayOut: { href: "/entry" } });
+    // CONTROL: the same two rounds with no cut waiting complete.
+    expect(at({ cutToMakeAgain: false }).refusals.complete).toBeNull();
   });
 });
 

@@ -77,6 +77,35 @@ list (`scoreEntryTies`: reported first, then to play, then decided; every flight
 `recordTieResult`. The matrix's "taking a knockout result back" cell holds the rule to what the
 rebuild does, at every field size, in random orders.
 
+**THE DRAW IS FIXED WHEN IT IS PUBLISHED, NOT AT THE FIRST RESULT (ruling 14, 12 Dec 2026).**
+`drawIsPublished` (`domain/bracket.ts`) says when: launched, and every playing round before the
+knockout closed. `keepPublishedDraw` (`services/knockout-result.ts`) is the one writer, called by
+launching, closing or re-opening a round, leaving flights, the qualifying line and the tie-breakers,
+and around a withdrawal or a disqualification. It writes nothing while two are level for the last
+place. From then a withdrawal is a walkover and no other tie moves; somebody a correction lets in goes
+in at the foot; a stored id whose row is gone keeps its place by name. Until that day one withdrawal
+between launch and the first result drew everybody again.
+
+A score corrected in a closed round asks the draw again (`drawAgainIfClosed`), and it is made again only where
+WHO QUALIFIED, or their order, has changed: `stillWhoQualified` ranks those in the draw who have since left as if
+they had not, and counts a disputed score as it stands. Comparing with the field as it stands made every
+withdrawal a change, so saving any card gave everybody a new opponent (QA gate 1 on #1770, 12 Dec 2026).
+
+- **A plate's places belong to the first-round ties** (`plateField`), from the moment the main draw is
+  made. It was seeded from the losers known so far and so was drawn again at every result. A seat
+  waiting on a loser is `waiting`, never a bye and never "TBD"; a plate's gaps are byes from the start.
+- **While the Final is to play nobody has a place** (`finishingPositions`), and Complete asks
+  (`unfinishedKnockoutAsk`). It fell through to the round before the knockout, so the medal's winner was
+  champion, in the report and the season, until the Final was in. Only a knockout completed with no tie
+  ever played is decided on the rounds before it.
+- **A disqualified player holds no place**, nobody moves up, and a title he won is vacant
+  (`vacateTitle`: `champion` is null and the Final still counts as decided, `finalDecided`).
+- Both are dated: `knockoutPlacesRuleFor` keeps a tournament completed before 12 Dec 2026 as published (`RULES_CORRECTED_ON`, `rule-dates.ts`: one line for every corrected rule).
+- **The arrangement never changes over a result**, in setup or under a correction (`setBracketMode`).
+
+`a-knockout-draw-never-moves.test.ts` plays all of it, with draws worked by hand, over the real actions
+on a database in memory (`stand-in-db.ts`).
+
 ## A club league: what has been ARRANGED has not HAPPENED
 
 A league of clubs (flights as clubs, pairs nominated each week, `LeagueSection` on Teams & pairs)
@@ -158,6 +187,30 @@ left them out. All three now ask `sideHandicapFromPartners` (teams.ts), which
 requires `withdrawn` of every partner; a sweep refuses a fourth pricer
 (`a-withdrawn-partner-is-not-in-the-stored-match.test.ts`).
 
+**A PARTNER WHO HAS LEFT THE FIELD IS NOT WAITED ON** (FA1d, 2026-12-08). After FA1 a side
+short of its counting scores has no score for the hole, and a BLANK is a score still to come — so a
+withdrawn partner's blank card held every hole open counting two, the match never ended and the
+bracket stood still. `MatchBall.leftTheField` (set by `recomputeTeamMatch` and `leagueSideBalls` — since FA1b both
+through `matchSideBalls` — from `hasLeftTheField`) makes their blank an absence: holes they returned before leaving stand,
+then the side is represented by the partners left (Rule 23.4) and must still return the
+committee's count between them, or it has no score (never a shorter sum); nobody left concedes the
+hole. `teamProblems(teams, format, countBest)` — the count is REQUIRED — says when a side's players
+left are fewer than the count. Cells: the matrix's "a partner who has left the field, in a match";
+real rows: `a-withdrawn-partner-is-not-waited-on.audit.test.ts`.
+
+**A LEAGUE WEEK IS THE SAME MATCH AS THE STORED MATCH** (FA1b, 2026-12-08). The league table built
+its sides with its own copy of the balls (`leagueSideBalls`), and the copy differed from the stored
+match's: it dropped `pickedUp`, so a pick-up read as a blank (a side whose every ball picked up never
+conceded, and counting two a partner's pick-up left the hole open instead of losing it), and it made a
+ball only of a card that EXISTED, so a partner with no card yet left the side a ball short — counting
+two it LOST the hole to a partner who had simply not entered a score — and a withdrawn low handicap
+with no card dropped out of the low the strokes come off (Rule 3.2c, the Golf Pro's Q4 of 8 Dec).
+Both now build a side with `matchSideBalls` (`services/match-side-balls.ts`): every drawn partner a
+ball, card or none, with their pick-ups and whether they left; a shared ball or one card for the side
+is one ball. `TeamScorecard.pickedUp` is a REQUIRED field of its card argument. Cells: the matrix's
+"a league week scores its pairing as the stored match does", each held to the Rule and to the stored
+match's balls written out by hand, and a sweep that refuses a reader building its own `MatchBall`.
+
 **AN AWAY WEEK'S HALVED MATCH IS DECIDED ON THE AWAY CARD** (J26, 2026-11-06). A
 committee that settles a halve on "the toughest N holes" ranks holes by stroke
 index, and the index is the PLAYED course's. The standings, the week view, the
@@ -168,6 +221,17 @@ and all wrong. `matchCountbackIndex` (`course-resolution.ts`) is the one answer,
 taking the venue as a required argument; readers get it through
 `countbackCardsFor` / `state.countbackCardFor`. The long form is in
 `combination-sweep.md`, point 7.
+
+**AND ONLY ON A CARD THAT CAN SAY WHICH THEY ARE** (12 Dec 2026; Golf Pro, 9 Dec, rows 12 and 13). All zeros (how a
+card with no index is stored), a figure used twice or one outside 1 to 18 was still sorted, level holes fell back to
+hole order, and the match went to whoever won holes 1, 2 and 3. Now the step is NOT APPLIED, the committee's next step
+decides, the result says why, and a chain with nothing left leaves the match halved. `toughestHoles` /
+`toughestHolesUnknown` (`domain/match-tiebreak.ts`) is the one answer, for a level match and for players level in the
+table (where one player's card cannot rank its holes the step is asked of nobody in that tie); the test is `onceEach`
+(`tee-index.ts`), asked of the figures as PRINTED, because `applyNine` ranks a nine and would mend a broken one. Rounds &
+formats warns beside the tie-break. **A result entered before 12 Dec 2026 keeps the order it was decided on**
+(`decidedOnTheOldOrder`, off `Match.scoredAt`): the winner is worked out on read, so without it a finished match
+would have changed hands. `matrix-toughest-holes-*.test.ts`.
 
 ## A table's ties: decided over the whole level GROUP, never pair by pair
 
@@ -224,3 +288,49 @@ Golf Pro + Tournament Director: a GUEST made by "Replace [player] with…" score
 ## A round's due day is `roundDueDay` (2.1a, 21 Nov)
 
 Whether a round has a day asks `roundIsScheduled(playedOn, roundDueDay(stage))`, never the `deadline` alone: a knockout is dated through its play-by dates (`Stage.knockoutPlayBy`, `knockout-play-by.ts`), so its due day is the LATEST of them (the final's when set), else its deadline; every other round's is its deadline. A qualifier plus a knockout dated only on the Bracket's form used to read "has no date" and left Rounds & formats undone. `one-due-day.test.ts` refuses a second spelling. Still owed: `setKnockoutPlayBy` has no completed-event refusal yet.
+
+## A four-ball in a league counts up to the hole it was won on (N-S3, 11 Dec)
+
+Rule 3.2a(3): a match is over when one side leads by more holes than remain. League points and the table's "holes won and lost" walked the raw card, so a four-ball won 4&3 whose players played on gave the beaten side three points it had not won. `pairingHolesWon` (`domain/league-meeting.ts`) is the one answer to "which holes count", and `a-league-pairing-is-read-only-up-to-its-closeout.test.ts` refuses a reader that walks the card itself. Per system: a point a match reads the result; holes, and holes with a bonus, stop at the closeout; a **Nassau is three matches**, each to its OWN closeout, so holes after the 18's closeout still count for the back nine, and nothing scores on a lead. A nine still undecided once the overall match is won is pending until the round is closed, then half each (`roundClosed`, from `Stage.closedAt`; reopening takes it back), and the meeting card says which nine (`nineUnfinished`). An overall match itself undecided stays pending at the close. Closing the round asks first and says how many nines it halves (`RoundCloseFacts.halvedNines`). Nothing is stored, so the correction has a date: `LEAGUE_POINTS_TO_CLOSEOUT_FROM` (`domain/rule-dates.ts`, the one file holding every such date). A tournament COMPLETED before it keeps the whole-card points its prizes were given on (`leagueHolesRuleFor`); one still in play reads the Rules, and its league table says "Points corrected" once. Reopening a finished one clears its day, so it then reads the Rules.
+
+## A table counts a four-ball when it is FINISHED, every column at once (Golf Pro, 8 Dec; 12 Dec)
+
+`pairingPoints` is a four-ball AS IT STANDS; a table asks `finishedPairingPoints`, `finishedPairingHoles`, `pairingFinished` and `pairingWinner`. Until 8 Dec the points moved hole by hole under holes, holes with a bonus and Nassau, so a side showed Points 5 beside Played 0. Finished: the match is over; under a Nassau all three of its matches are, or the round is closed and the overall is over; or the side forfeited before it was decided (Rule 3.2b(1): a forfeit on a decided card is ignored). `LeagueMeeting.complete` is every pairing finished, so a meeting is not Played, has no winner and asks for no play-off hole while a nine is live; it used to ask `matchIsOver`, a second rule.
+
+Everything that decides a four-ball travels with its holes, in `PairingCard`, every field REQUIRED: `startHole`, `rule`, `roundClosed`, `forfeitedBy`. The **start hole** comes off the round's SAVED tee sheet (`startHoleOfMatch`: the group most of its players are in, 1 with no sheet), because a league goes off in a shotgun and Rule 3.2a(3) counts the holes left to PLAY. A result given as a winner and a margin is stored written out from the 1st, so it is read from the 1st (`storedMatchStart`). So the undecided nine may be the front one. A nine keeps its numbers wherever the group started; only its order changes (`playNassau(holes, startHole)`).
+
+The service works a pairing's `points` and `finished` and a screen prints them (the sweep refuses a screen that works them out). Both tables read one answer: the league's (`services/league.ts`, off the cards) and the pairs' (`teamMatchBoard`, off the stored match), which had also paid the standard bonus of 2 whatever the club had set. A tournament completed before 12 Dec 2026 keeps its old points arithmetic. **Not built:** a door to record a forfeit for a side in a league (`forfeitMatch` takes one only in a cup), though both tables honour one that is stored.
+
+**A league four-ball is read the way it was KEPT** (`leaguePairingHoles`, 12 Dec). The league worked every four-ball from stroke cards, so a week kept by "Tap who won each hole" read 0-0 for ever, though Rounds & formats offers that choice for any week. Kept by tapping, the stored holes are the match; kept on cards, the cards are, and a result given to a match with no card entered counts too.
+
+## Every reader starts a match where its group did (12 Dec)
+
+A round robin, a knockout, a cup and a league all go off a split or a shotgun, and a match walked from hole 1 was over on the wrong hole: won 5&4 off the 10th it is over on the 5th green, and from hole 1 those fourteen holes read 5 up with 4 blank in the middle, still being played. `matchStartsIn` (`domain/match-start.ts`) is the one answer, off the round's SAVED sheet, and gives two numbers: `wentOff` for a pad, `startHole` for a reader of the stored holes (1 for a Final result, which is written out from hole 1). `services/match-start.ts` reads the rows. `loadEventState` puts both on every match as it is built (`withMatchStarts`), so a board handed a match is handed its start; a save that holds only an id asks `matchStartsFor`. The sides are queried only where some group is off another hole. The winner never changes between the two orders, only whether the match is over, its margin, its holes and its points, so the date is asked of the completion (`MATCH_PLAY_ORDER_FROM`) and never of one match. A countback's "last nine" stays by hole NUMBER; toughest holes are looked up by number too, so they ask `countedOnTheCard`. `match-start-hole-is-passed.test.ts` refuses a reader that does not name its start; its list of files still owing one may only shrink.
+
+**The league's own-tees date is asked of `Event.completedAt` too** (`leagueFixtureVenue(match, event)`), no longer of the match: in a season still in play every week is priced by one rule.
+
+## A phoned-in result has no holes (QS3, 8 Dec)
+
+A round-robin match entered as a Final result adds its margin to hole difference (`holesDiffOf`, via `resultOnlyLead`) and NO holes won or lost. A tie-break step that counts holes (fewest holes lost, toughest N) is skipped for a whole tied group when anyone in it has a result-only match, recorded as `stepsNotUsed` and said under the table (`matchTableNotes`); a point a hole (`holeRatioPts`) gives such a match its result points only, with a note. An all-square final result goes to no countback: `breakMatchTie(..., resultOnly=true)` returns `needsManualResult` with `RESULT_ONLY_COUNTBACK`. The interclub table reads the stored match whenever no card has been entered (`leaguePairingHoles`), and its mark with it.
+
+**In a table, a phoned-in pairing counts when it is FINISHED (9 Dec; 12 Dec).** `PairingCard.resultOnly` is a REQUIRED field (null for a card), so both tables and the meeting card read it, and no table written later can read the invented card. Under a point a match, holes, and holes with a bonus a Final result is over at once and counts from its margin. Under Nassau it is finished once its nines are GIVEN, or at once when it was halved (half a point a nine, 1.5 each). While a nine waits NOTHING of it is in the table, not even the overall, and the row says "Not in the table yet. Waiting on the front and back nine." (`nassauPointsWaiting`). Closing the round does NOT halve a waiting nine: the walk-in rule is for a card the players stopped marking, and a nine nobody reported was played. Tests: `a-phoned-in-result-counts-when-it-is-finished.test.ts`.
+
+**A forfeit cannot overturn it.** One stored on a Final result is ignored: the match was decided and its nines were played, so nothing is conceded (Rule 3.2b(1)). The desk's hole card for a Final result is blank and says "Final result only. No hole-by-hole card." (`cardToTapFrom`), as the player's card is; a tap starts a real card from nothing. A Final result's nines are stored only where a Nassau reads the match (`finalResultWrite` asks `ninesAskedFor`), and a player's result write loses to a sign-off that landed first (`updateMany` where not confirmed; `a-result-write-loses-to-a-sign-off.test.ts`).
+## A team cup cut short is settled on the points played (N-CUPFIN, 12 Dec 2026)
+
+A cup whose last session was never played, made final by the Committee, read "open" for ever: no winner, no season
+places, no final report. The Golf Product Lead's ruling, held by `settleCup` in `domain/cup.ts`:
+
+- **The Rules decide a match, the Committee decides the cup.** A lead with holes left is no point to anybody, however big
+  (Rule 3.2a(3)); a conceded match counts in full (3.2b). "Make results final" is the Committee deciding.
+- Completed, only decided points count. The team ahead wins; level, the holder keeps it; with no holder it is shared. The
+  typed points to win no longer apply, unless the cup was already won on them.
+- **Completed before `CUP_SETTLED_FROM`** it reads as it was published: its Committee was never told who the points played
+  give it to. Reopen, then Make results final, says so and settles it.
+- **Not completed, nothing changes**: the cup is open while a point can still be played. Reopen puts it back.
+- The box names what was not played and who that gives the cup to (`settlement.ask`); every reader says it after
+  (`settlement.decidedOn`). No point played: the press is refused (`NO_CUP_RESULT`), through the state machine's
+  `cupSettles` fact.
+- One loader, `cupBoard`: its `tally`, `target`, `verdict` and match states are the settled ones once completed, so a
+  reader never works the verdict out again. Test: `matrix-cup-cut-short.test.ts` (a second route: halve every match not
+  played), `a-cup-cut-short-is-settled.audit.test.ts`.

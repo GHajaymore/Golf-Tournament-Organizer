@@ -88,6 +88,7 @@ const EXEMPT: Record<string, string> = {
   "src/components/DescribeTournament.tsx": "not rendered when locked",
   // WA-7: `setRoundClosed` now asks the `rounds` scope COMPLETION-ONLY (`refuseIfCompleted`). Completing closes every round.
   "src/components/CutReadyCard.tsx": "drawn only while the feeder round is open (`cutReady` skips a closed feeder, and completing closes every round)",
+  "src/components/CutOutOfStepCard.tsx": "drawn only for a cut round still open (`cutNowOf` skips a closed one, and completing closes every round)",
   "src/components/RoundReadyCard.tsx": "drawn only for a round ready to close, never on a completed tournament (the dashboard's `readyToClose` is null when `event.status === \"completed\"`)",
   // F-1515-2: `reworkSideAllowance` asks the `rounds` scope COMPLETION-ONLY (`refuseIfCompleted`).
   "src/components/SideAllowanceRework.tsx":
@@ -162,6 +163,11 @@ describe("every control that reaches a lock-refusing action knows the lock", () 
   });
 
   it("an exemption is still true", () => {
+    // The cut to make again: never for a round that is closed, and neither screen asks on a completed tournament.
+    expect(readSource("src", "lib", "services", "cut-now.ts")).toMatch(/if \(next\.closedAt \|\| !cutHasBeenMade\(stages, next\.id\)\) continue;/);
+    for (const screen of ["dashboard", "entry"]) {
+      expect(readSource("src", "app", "(app)", screen, "page.tsx"), screen).toMatch(/const cutNow =[^;]*state\.event\.status !== "completed"[^;]*cutNowOf\(/);
+    }
     // The two Delete presses: shut by `deleteShut`, which is the completed refusal, or the setup lock where no doors came.
     expect(readSource("src/components/rounds/use-round-ctx.tsx")).toMatch(/const deleteShut = doors \? doors\.delete === COMPLETED_ROUNDS : locked;/);
     for (const f of ["RoundDeleteButton", "RemoveWarning"]) {

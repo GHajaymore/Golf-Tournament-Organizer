@@ -53,6 +53,7 @@ const cards = (
   closed,
   kind: "cards",
   fieldIds: [...list.map((_, k) => `p${k}`), ...Array.from({ length: noRow }, (_, k) => `n${k}`)],
+  onMatches: { playerIds: [], matches: [] },
   cards: list.map((c, k) => ({ ...c, playerId: `p${k}` })),
 });
 
@@ -214,7 +215,7 @@ describe("follow-up: a player with no card holds the final until the round is cl
   it("5: a withdrawn player is not in the field, so their missing card holds nothing", () => {
     // The service hands over the confirmed field only (`fieldOf`); the
     // withdrawn player's row, if any, is not passed either.
-    const round: FeedingRound = { label: "Round 1", closed: false, kind: "cards", fieldIds: ["p0", "p1"], cards: TWO_IN.map((c, k) => ({ ...c, playerId: `p${k}` })) };
+    const round: FeedingRound = { label: "Round 1", closed: false, kind: "cards", fieldIds: ["p0", "p1"], onMatches: { playerIds: [], matches: [] }, cards: TWO_IN.map((c, k) => ({ ...c, playerId: `p${k}` })) };
     expect(standingHeldBy([round], STAFF)).toBe("");
   });
 
@@ -237,7 +238,7 @@ describe("follow-up: a player with no card holds the final until the round is cl
   it("10: after a cut the field is those who made it: a player who missed it never holds the final", () => {
     // Survivors p0, p1 hold cards (`applyStrokeCut` gives each one); the
     // player who missed the cut is simply not in the round's field.
-    const round: FeedingRound = { label: "Round 2", closed: false, kind: "cards", fieldIds: ["p0", "p1"], cards: TWO_IN.map((c, k) => ({ ...c, playerId: `p${k}` })) };
+    const round: FeedingRound = { label: "Round 2", closed: false, kind: "cards", fieldIds: ["p0", "p1"], onMatches: { playerIds: [], matches: [] }, cards: TWO_IN.map((c, k) => ({ ...c, playerId: `p${k}` })) };
     expect(standingHeldBy([round], STAFF)).toBe("");
     // A survivor who has not started still holds it.
     const blank = { ...round, cards: [...round.cards.slice(0, 1), { ...BLANK, playerId: "p1" }] };

@@ -176,7 +176,7 @@ export default async function ReportsPage({
 
   if (cup) {
     const final = event.status === "completed" && cup.outcome !== "open";
-    snapshotTitle = final ? "Final result" : "The cup so far";
+    snapshotTitle = cup.outcome === "not-played" ? "Not played" : final ? "Final result" : "The cup so far";
     board = (
       <EmbeddedBoard note={cupResultNote(cup)}>
         <div style={{ overflowX: "auto" }}>
@@ -299,7 +299,7 @@ export default async function ReportsPage({
               // A Best Ball side has no combined handicap (GPL 8(e)): the cell is empty.
               sideFigureCell(activeStage.format, t.playingHandicap),
               String(t.played),
-              t.played > 0 ? String(t.gross) : "",
+              t.played > 0 && t.grossKnown !== false ? String(t.gross) : "",
               t.played > 0 && (stableford ? t.pointsKnown : t.netKnown) !== false ? String(stableford ? t.points : t.net) : "",
               t.played > 0 && t.parKnown !== false ? toParText(t.toPar) : "",
             ]))(teams.map((t) => t.place)),

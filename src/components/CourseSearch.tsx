@@ -9,6 +9,7 @@ import {
 import { DIRECTORY_ATTRIBUTION } from "@/lib/domain/course-directory";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { Icon } from "./Icon";
+import { ImportedTeeFlags, type ImportedTeeFlag } from "./ImportedTeeFlags";
 
 /**
  * Look a course up instead of typing fifty-four numbers.
@@ -45,6 +46,8 @@ export function CourseSearch({ onImported }: { onImported?: (courseId: string) =
   const [askedMore, setAskedMore] = useState("");
   /** What the last import did, in the club's terms. */
   const [note, setNote] = useState<{ kind: "ok" | "partial"; text: string } | null>(null);
+  /** The tees the last import saved unrated or questioned; cleared by the next import. */
+  const [teeFlags, setTeeFlags] = useState<ImportedTeeFlag[]>([]);
   const [busyId, setBusyId] = useState("");
   /**
    * The row the arrow keys are on, or -1 for none.
@@ -138,6 +141,7 @@ export function CourseSearch({ onImported }: { onImported?: (courseId: string) =
   const importOne = (hit: DirectorySearchHit) => {
     setError("");
     setNote(null);
+    setTeeFlags([]);
     setBusyId(hit.id);
     startTransition(async () => {
       const res = await importCourseFromDirectory(hit.id);
@@ -146,8 +150,11 @@ export function CourseSearch({ onImported }: { onImported?: (courseId: string) =
         setError(res.error ?? "Couldn't import that course.");
         return;
       }
-      const tees = res.teeCount
-        ? `, with ${res.teeCount} rated tee ${res.teeCount === 1 ? "set" : "sets"}`
+      setTeeFlags(res.teeFlags ?? []);
+      // A set saved unrated is not a rated one: say how many came in rated, and name the rest below.
+      const rated = (res.teeCount ?? 0) - (res.teeFlags ?? []).filter((f) => f.kind === "refused").length;
+      const tees = rated > 0
+        ? `, with ${rated} rated tee ${rated === 1 ? "set" : "sets"}`
         : "";
       // Two genuinely different outcomes, said differently. "Imported" when
       // the card came with it; when the card was refused the club has a job
@@ -232,6 +239,8 @@ export function CourseSearch({ onImported }: { onImported?: (courseId: string) =
           <Icon name={note.kind === "ok" ? "ph ph-check-circle" : "ph ph-warning-circle"} /> {note.text}
         </p>
       )}
+
+      <ImportedTeeFlags flags={teeFlags} />
 
       {hits !== null && hits.length === 0 && !error && (
         // An ordinary answer, not a failure. Coverage is worldwide but uneven,

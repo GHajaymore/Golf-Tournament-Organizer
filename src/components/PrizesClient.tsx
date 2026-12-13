@@ -41,6 +41,8 @@ export interface PrizeRow {
   winnerId: string | null;
   /** Whether the line counts toward one prize per player (a placing prize). */
   counts: boolean;
+  /** Its winner was taken back by a reopened result: who it was and why (`prizesToConfirmAgain`). Absent on every other line. */
+  confirmAgain?: string;
 }
 
 /**
@@ -317,6 +319,11 @@ export function PrizesClient({
       {awardRefusal && !p.winnerId && (
         <span className="text-muted" data-award-waits="" style={{ fontSize: 13, flexBasis: "100%", minWidth: 0, overflowWrap: "anywhere" }}>
           {awardRefusal}
+        </span>
+      )}
+      {p.confirmAgain && !p.winnerId && (
+        <span data-confirm-again="" style={{ fontSize: 13, flexBasis: "100%", minWidth: 0, overflowWrap: "anywhere" }}>
+          {p.confirmAgain}
         </span>
       )}
       </>

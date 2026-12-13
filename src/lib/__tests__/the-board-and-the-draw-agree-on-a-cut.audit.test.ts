@@ -176,8 +176,12 @@ describe("the board and the draw agree on a round robin's cut", () => {
 
     const made = await roundRobinCutOf(t.eventId, r2);
     expect(made, "the draw has something to cut on").not.toBeNull();
+    const early = await generateCutRound(t.eventId, r2);
+    expect(early.ok === false && early.reason, "six matches still to play: nobody is level yet").toBe("cut-waits");
+    await prisma.stage.update({ where: { id: r1 }, data: { closedAt: new Date() } });
     const drawn = await generateCutRound(t.eventId, r2);
-    expect(drawn.ok === false && drawn.reason, "the draw refuses for a tie").toBe("cut-tie");
+    expect(drawn.ok === false && drawn.reason, "finished as it stands, the draw refuses for a tie").toBe("cut-tie");
+    await prisma.stage.update({ where: { id: r1 }, data: { closedAt: null } });
 
     const state = (await loadEventState(t.eventId))!;
     expect(sorted(state.advancingIds)).toEqual(sorted(made!.outcome.through));

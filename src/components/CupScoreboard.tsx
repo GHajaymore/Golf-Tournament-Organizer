@@ -8,6 +8,7 @@ export function cupVerdictLine(board: CupBoard): string {
   const [a, b] = board.teams;
   const name = (side: "A" | "B") => (side === "A" ? a.name : b.name);
   const v: CupVerdict = board.verdict;
+  if (board.settled && board.settlement.nothing) return "Not played.";
   if (v.kind === "won") return `${name(v.by)} win the cup.`;
   if (v.kind === "retained") {
     // Level only when every match is in; before that the holder has simply
@@ -61,6 +62,7 @@ export function CupScoreboard({ board }: { board: CupBoard }) {
         <TeamScore name={b.name} captain={b.captain} points={tally.b} />
       </div>
       <p style={{ margin: "10px 0 0", textAlign: "center", fontSize: 14 }}>{cupVerdictLine(board)}</p>
+      <CupDecidedOn board={board} />
       <p className="text-muted" style={{ margin: "2px 0 0", textAlign: "center", fontSize: 13 }}>
         {tally.decided} of {tally.total} {tally.total === 1 ? "match" : "matches"} decided
         {tally.inPlay > 0 ? ` · ${tally.inPlay} on the course` : ""}
@@ -76,14 +78,14 @@ export function CupScoreboard({ board }: { board: CupBoard }) {
           </h3>
           {/* A draft lineup reaches this component only on the staff board;
               everywhere else an unannounced session arrives empty. */}
-          {!s.published && s.matches.length > 0 && (
+          {!s.published && !board.settled && s.matches.length > 0 && (
             <p style={{ margin: "0 0 6px", fontSize: 13, color: "var(--color-warning)", fontWeight: 600 }}>
               Draft — only staff can see this lineup until it is announced.
             </p>
           )}
           {s.matches.length === 0 ? (
             <p className="text-muted" style={{ margin: 0, fontSize: 13 }}>
-              {s.published ? "Lineup not set yet." : "Lineup not announced yet."}
+              {board.settled ? "Not played." : s.published ? "Lineup not set yet." : "Lineup not announced yet."}
             </p>
           ) : (
             <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 6 }}>
@@ -124,7 +126,7 @@ export function CupScoreboard({ board }: { board: CupBoard }) {
                       textAlign: "center",
                       // A match on the course is the one people are watching:
                       // it reads as clearly as a finished one, never faintest.
-                      color: m.state.status === "not-started" ? "var(--color-neutral-500)" : "var(--color-text)",
+                      color: m.state.status === "not-started" || m.state.status === "not-played" ? "var(--color-neutral-500)" : "var(--color-text)",
                       fontWeight: m.state.status === "in-play" ? 600 : 400,
                     }}
                   >
@@ -162,7 +164,7 @@ export function CupScoreboard({ board }: { board: CupBoard }) {
                   {o.label} <span className="text-muted">· {cupPoints(o.points)} {o.points === 1 ? "point" : "points"}</span>
                 </span>
                 <span style={{ fontWeight: o.side ? 600 : 400, textAlign: "right" }}>
-                  {o.side ? board.teams[o.side === "A" ? 0 : 1].name : <span className="text-muted">To be decided</span>}
+                  {o.side ? board.teams[o.side === "A" ? 0 : 1].name : <span className="text-muted">{board.settled ? "Not awarded" : "To be decided"}</span>}
                 </span>
               </li>
             ))}
@@ -170,6 +172,20 @@ export function CupScoreboard({ board }: { board: CupBoard }) {
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * A CUP CUT SHORT SAYS SO, under its result: what was not played, and that the
+ * points played decided it (`settleCup`). Nothing while the cup can still be
+ * played, nor when every match was. The board's and the player's own card's.
+ */
+export function CupDecidedOn({ board }: { board: CupBoard }) {
+  if (!board.settled || !board.settlement.decidedOn) return null;
+  return (
+    <p data-cup-decided-on="" style={{ margin: "4px auto 0", textAlign: "center", fontSize: 14, lineHeight: 1.5, maxWidth: "52ch" }}>
+      {board.settlement.decidedOn}
+    </p>
   );
 }
 

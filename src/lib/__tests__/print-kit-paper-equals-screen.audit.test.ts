@@ -179,7 +179,7 @@ async function screenShots(stageId: string): Promise<{ byName: Map<string, numbe
   const matches = state.matches.filter((m) => m.stageId === stageId);
 
   if (needsTeams(stage.format)) {
-    const teams = await teamsForStage(eventId, stageId, stage.format, stage.handicapAllowance, holes, stage.allowanceWeights);
+    const teams = await teamsForStage(eventId, stageId, stage.format, stage.handicapAllowance, holes, stage.allowanceWeights, null);
     const byId = new Map(teams.map((t) => [t.id, t]));
     const shared = sharesOneCard(stage.format);
     // entry/page.tsx `lowInMatch`: zero on a medal; in a match the lowest of its sides or players.

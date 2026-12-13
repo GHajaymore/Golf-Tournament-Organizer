@@ -165,7 +165,7 @@ export async function saveSideGame(
 
   const stage = await prisma.stage.findFirst({
     where: { id: stageId, eventId },
-    select: { id: true, format: true, type: true },
+    select: { id: true, format: true, type: true, scoreInput: true, scoringBasis: true },
   });
   if (!stage) return { ok: false, error: "That round isn't in this tournament." };
   /**
@@ -187,9 +187,11 @@ export async function saveSideGame(
    * and setup writes them. The money screen then showed a stake box for a
    * bet that existed, and changing it was refused for want of "individual
    * scores" (sweep 1, a3, 2026-10-10).
+   *
+   * Only TURNING ONE ON is refused, as a match bet is below: a pot staked
+   * before the round was set to one card for the side must still come off.
    */
-  const refusal = MATCH_BETS.has(kind) ? null : perPlayerPotRefusal(stage.format);
-  if (refusal) return { ok: false, error: refusal };
+  const refusal = MATCH_BETS.has(kind) ? null : perPlayerPotRefusal(stage);
 
   const cents = Math.round(Number(buyInCents));
   if (!Number.isFinite(cents) || cents < 0 || cents > MAX_EXPENSE_CENTS) {
@@ -216,6 +218,7 @@ export async function saveSideGame(
    * caller written later.
    */
   const note = cents > 0 ? "" : (stakeNote ?? "").trim().slice(0, STAKE_NOTE_MAX);
+  if (refusal && (cents > 0 || note)) return { ok: false, error: refusal };
 
   /**
    * A MATCH BET NEEDS A MATCH (2026-09-29). A Nassau is three bets on one

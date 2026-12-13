@@ -28,6 +28,7 @@ export function TeamClearScores(props: {
   playerCards: number;
   playoffs: number;
   committeeDecisions: number;
+  payments: number;
   sides: ClearSide[];
   matches: ClearTeamMatch[];
 }) {

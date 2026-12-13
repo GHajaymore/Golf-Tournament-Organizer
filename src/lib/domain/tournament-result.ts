@@ -45,12 +45,15 @@ export type RoundOutcome =
   | { kind: "stroke"; label: string; winners: Winner[]; unit?: string; unofficial?: boolean }
   /** A round played by sides rather than by people. */
   | { kind: "team"; label: string; winners: Winner[]; unofficial?: boolean }
-  /** One match, decided or halved. */
+  /** One match, decided or halved. `margin` is CONCEDED where the loser gave it up. */
   | { kind: "match"; label: string; winner: string; loser: string; margin: string }
   /** Scored by hand — the committee posts the result. */
   | { kind: "manual"; label: string; note: string }
   /** Played, or not, but nothing settled yet. */
   | { kind: "pending"; label: string; note?: string };
+
+/** The margin of a match somebody conceded or withdrew from: it has no holes to state one in. */
+export const CONCEDED = "conceded";
 
 export interface OutingLine {
   /** The round, as the organizer named it. */
@@ -119,7 +122,9 @@ export function tournamentResult(rounds: readonly RoundOutcome[]): OutingLine[] 
             ? round.loser.trim()
               ? `${round.winner.trim() || "Both sides"} and ${round.loser.trim()} — halved`
               : "Halved"
-            : `${round.winner} beat ${round.loser} ${round.margin}`.trim(),
+            : round.margin === CONCEDED
+              ? `${round.winner} beat ${round.loser}, who conceded`
+              : `${round.winner} beat ${round.loser} ${round.margin}`.trim(),
           settled: true,
         };
       }

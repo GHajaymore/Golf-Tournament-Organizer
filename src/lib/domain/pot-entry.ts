@@ -203,5 +203,5 @@ export const POT_MODE_HELP: Record<PotEntryMode, string> = {
    * help is about, and is true of both audiences.
    */
   "opt-out":
-    "Everyone playing is in and counted as paid — the way a weekly league or a whole-field pot usually works. Take out anyone who isn't playing for it, or mark them unpaid if you haven't collected. Anyone entered later joins automatically.",
+    "Everyone playing is in — the way a weekly league or a whole-field pot usually works. Nobody pays in first: once the game is final, the settle-up says who owes the winners. Take out anyone who isn't playing for it. Anyone entered later joins automatically.",
 };

@@ -149,7 +149,7 @@ const NEEDS: Record<string, string[]> = {
   "round code": ["getPlaySession("],
   themselves: ["getSession(", ...ON_SCREEN, "requireEventSession(", "requireMembership(", "requireSession("],
   "their match": ["getSession(", ...ON_SCREEN, "requireScoreEntry", "requireEventSession("],
-  "the pot": ["requirePotAccess(", "requireGameAccess(", "canChangeExpense(", "canAddExpense(", "canUndoSettlement(", "callerPlayer(", "getSession(", ...ON_SCREEN],
+  "the pot": ["requirePotAccess(", "requireGameAccess(", "canChangeExpense(", "canAddExpense(", "canUndoSettlement(", "callerEntries(", "getSession(", ...ON_SCREEN],
   "club role": [".canEdit", "isOwner", "clubDeletionRefusal(", ".role"],
   organizer: ['role !== "admin"', 'role === "admin"', "isStaff", "requireMembership("],
   "the business": ["isOwner("],

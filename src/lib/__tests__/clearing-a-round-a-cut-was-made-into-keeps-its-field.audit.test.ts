@@ -21,10 +21,11 @@ vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 const { clearRoundScores, generateNextRound, setRoundClosed } = await import("@/app/actions/tournament");
 const { strokeCutField } = await import("@/lib/services/stroke-cut");
 const { loadEventState } = await import("@/lib/services/tournament");
-const { sidePotResults } = await import("@/lib/services/expenses");
+const { sidePotStates } = await import("@/lib/services/expenses");
 const { writeScorecard } = await import("@/lib/services/scorecard-write");
 const { DEFAULT_SETTINGS } = await import("@/lib/tournament-settings");
 const { correctionColumns } = await import("./correction-fixture");
+const { needsTeams } = await import("@/lib/formats");
 
 /** Round 1, best first. Cut to two: the first two go through, nobody level. */
 const TOTALS = [70, 72, 75, 80];
@@ -105,7 +106,9 @@ async function afterARoundRobin(format: string) {
       data: { eventId: t.eventId, stageId: t.r1, groupId: t.flights[0], round: 1, playerAId: t.p[a], playerBId: t.p[b], holes: JSON.stringify(["A", ...new Array(17).fill("H")]) },
     });
   }
-  expect(await generateNextRound(t.r2)).toEqual({ ok: true });
+  // A cut of players into sides is refused since 12 Dec 2026 (ruling 7): the cards an older one gave out are written here.
+  if (needsTeams(format)) await prisma.scorecard.createMany({ data: [t.p[0], t.p[1]].map((playerId) => ({ eventId: t.eventId, stageId: t.r2, playerId, strokes: BLANK })) });
+  else expect(await generateNextRound(t.r2)).toEqual({ ok: true });
   return t;
 }
 
@@ -177,10 +180,10 @@ describe("clearing a round a cut was made into", () => {
     await prisma.sideGameEntry.createMany({ data: [t.p[0], t.p[1]].map((playerId) => ({ sideGameId: pot.id, playerId, confirmed: true })) });
     await clearRoundScores(t.r2);
     await t.type(t.p[0], FULL);
-    expect((await sidePotResults(t.eventId, t.r2)).size, "one card of two in").toBe(0);
+    expect((await sidePotStates(t.eventId, t.r2)).results.size, "one card of two in").toBe(0);
     // CONTROL: both in, and the pot is settled.
     await t.type(t.p[1], new Array(18).fill(4));
-    expect((await sidePotResults(t.eventId, t.r2)).size).toBe(1);
+    expect((await sidePotStates(t.eventId, t.r2)).results.size).toBe(1);
   });
 });
 

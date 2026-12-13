@@ -4,6 +4,8 @@ import { useClubDistanceWords } from "@/components/DistanceUnitProvider";
 import { useId, useState, useTransition } from "react";
 import { saveCustomCourse } from "@/app/actions/tournament";
 import { parseCard, assignCardRows } from "@/lib/domain/scorecard-parse";
+import { cardBoxes } from "@/lib/domain/club-course-card";
+import { needsStrokeIndex } from "@/lib/domain/card-trust";
 import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { pasteSummary } from "@/lib/domain/card-paste";
 import { CourseSearch } from "@/components/CourseSearch";
@@ -60,6 +62,8 @@ export function CourseSetupPrompt({
   const [pasteProblems, setPasteProblems] = useState<string[]>([]);
   /** What the last paste read, in words. Empty before anything is pasted. */
   const [pasteSummaryText, setPasteSummaryText] = useState("");
+  /** A saved course whose card has a gap: the boxes are unfolded, because the next thing to do is in them. */
+  const [needsTyping, setNeedsTyping] = useState(false);
   const [pars, setPars] = useState<string[]>(BLANK_18);
   const [yards, setYards] = useState<string[]>(BLANK_18);
   const [strokeIndex, setStrokeIndex] = useState<string[]>(BLANK_18);
@@ -121,10 +125,11 @@ export function CourseSetupPrompt({
     // `parseInt("4x")` was a par of 4.
     const whole = (v: string) => figureOr(readWhole(v), Number.NaN);
     const parNums = pars.map(whole);
-    const yardNums = yards.map(whole);
+    // A length is optional, as on every other card: nothing is scored off it, and a blank is stored as none.
+    const yardNums = yards.map((v) => (v.trim() ? whole(v) : 0));
     const siNums = strokeIndex.map(whole);
     if (parNums.some((n) => !Number.isFinite(n) || n < 3 || n > 6)) return setError("Every hole needs a par between 3 and 6.");
-    if (yardNums.some((n) => !Number.isFinite(n) || n <= 0)) return setError(`Every hole needs a length in ${distance.noun}.`);
+    if (yardNums.some((n) => !Number.isFinite(n) || n < 0)) return setError(`A length in ${distance.noun} is a whole number like 400, or leave it empty.`);
     const siSet = new Set(siNums);
     if (siNums.some((n) => !Number.isFinite(n) || n < 1 || n > 18) || siSet.size !== 18) {
       return setError("Stroke index must use each number 1–18 exactly once.");
@@ -162,14 +167,22 @@ export function CourseSetupPrompt({
   const applySaved = (c: (typeof saved)[number]) => {
     setName(c.name);
     setCity(c.city);
-    setPars(c.pars.map(String));
-    setYards(c.yards.map(String));
-    setStrokeIndex(c.strokeIndex.map(String));
+    // What the club stored, and an empty box for what it has not: never hole order for a missing index (S2b).
+    setPars(cardBoxes(c.pars, 18));
+    setYards(cardBoxes(c.yards, 18));
+    setStrokeIndex(cardBoxes(c.strokeIndex, 18));
     setPasteProblems([]);
     // The paste summary describes a paste, and this is not one. Left behind it
     // would sit under the boxes saying "Read 18 pars" about a card the reader
     // has just replaced with a different course's.
-    setPasteSummaryText(`Filled from ${c.name}.`);
+    setPasteSummaryText(
+      c.pars.length === 0
+        ? `${c.name} has no card saved yet. Paste it above or type it below.`
+        : needsStrokeIndex(c.strokeIndex)
+          ? `Filled the pars from ${c.name}. It has no stroke index yet: type it from the club's scorecard.`
+          : `Filled from ${c.name}.`,
+    );
+    setNeedsTyping(c.pars.length === 0 || needsStrokeIndex(c.strokeIndex));
   };
 
   const paste = (
@@ -297,7 +310,7 @@ export function CourseSetupPrompt({
           hidden. A problem is not something to make somebody go looking for
           the evidence of. `open` is uncontrolled after the first render, so a
           reader can still fold it away again. */}
-      <details open={pasteProblems.length > 0}>
+      <details open={pasteProblems.length > 0 || needsTyping}>
         <summary style={{ cursor: "pointer", fontSize: 13, fontWeight: 600, marginBottom: 10 }}>
           {pasteProblems.length > 0 ? "Check the card below" : "Or type the card in by hand"}
         </summary>

@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { contestTitle, shownOnBoard, sponsorsToThank } from "@/lib/domain/contest-board";
+import { contestTitle, roundAndWholeEvent, shownOnBoard, sponsorsToThank } from "@/lib/domain/contest-board";
 
 export interface ContestBoardLine {
   id: string;
@@ -27,7 +27,7 @@ export async function contestBoard(
 ): Promise<{ lines: ContestBoardLine[]; thanks: Array<{ name: string; url: string }> }> {
   const contests = (
     await prisma.contest.findMany({
-      where: { eventId, ...(stageId === null ? {} : { stageId: { in: ["", stageId] } }) },
+      where: { eventId, ...(stageId === null ? {} : { stageId: { in: roundAndWholeEvent(stageId) } }) },
       orderBy: { createdAt: "asc" },
       select: { id: true, kind: true, name: true, hole: true, sponsorName: true, sponsorUrl: true, entrants: { where: { won: true }, select: { playerId: true } } },
     })

@@ -10,7 +10,7 @@ import {
   type ScoreImportShape,
   type FieldPlayer,
 } from "@/lib/domain/score-import";
-import type { HoleResult } from "@/lib/domain";
+import type { HoleResult } from "@/lib/domain/types";
 import { Icon } from "./Icon";
 
 /** A side, among the names a row can match — never a player id. */

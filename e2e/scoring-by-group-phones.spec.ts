@@ -2,6 +2,7 @@ import { test, expect, type Page, type BrowserContext } from "./coverage";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { keepCardOf } from "./keep-on-play";
+import { scoreFor, tileOf } from "./score-pad";
 
 /**
  * ONE PHONE KEEPS THE GROUP'S CARD, PRESSED ON TWO PHONES (2026-11-05, sprint 2
@@ -22,6 +23,7 @@ import { keepCardOf } from "./keep-on-play";
  *   Bram                 the end-of-round check: Confirm the result → confirmed
  *   (committee reopens)  Bram: That's not right → disputed, held off the board
  *   a stroke round       Bram follows the group's card and disputes his own card
+ *   the committee corrects a hole while the scorer is out: it stands, on both cards, and the scorer is told
  *
  * Its own club, tournament and invented people with @example.invalid
  * addresses, deleted afterwards. Two browser contexts at a phone's size,
@@ -30,9 +32,9 @@ import { keepCardOf } from "./keep-on-play";
  */
 
 /**
- * NOT SERIAL (2026-11-05). The three tests share one tournament but never one
+ * NOT SERIAL (2026-11-05). The tests share one tournament but never one
  * round: each has its own round, code and match (`matchStage`, `cardStage`,
- * `ballsStage`), and none reads what another wrote. So a failure in one must
+ * `deskStage`, `ballsStage`), and none reads what another wrote. So a failure in one must
  * not hide the next — in serial mode the first test's failure skipped the
  * other two on every device in three rounds. A failed test restarts the
  * worker, which seeds a fresh tournament (new codes) for the tests after it.
@@ -45,9 +47,10 @@ const code = () => "ZZ" + Array.from({ length: 6 }, () => ALPHABET[Math.floor(Ma
 const MATCH_CODE = code();
 const CARD_CODE = code();
 const BALLS_CODE = code();
+const DESK_CODE = code();
 const AILSA = "Ailsa Zzphones";
 const BRAM = "Bram Zzphones";
-const ids = { org: "", event: "", matchStage: "", cardStage: "", ballsStage: "", match: "", ballsMatch: "", ailsa: "", bram: "" };
+const ids = { org: "", event: "", matchStage: "", cardStage: "", deskStage: "", ballsStage: "", match: "", ballsMatch: "", ailsa: "", bram: "" };
 
 test.beforeAll(async () => {
   const org = await prisma.organization.create({ data: { name: `${MARK} society`, kind: "society" } });
@@ -129,6 +132,30 @@ test.beforeAll(async () => {
         nine: "front",
         scoringBasis: "gross",
         accessCode: CARD_CODE,
+        scoreKeeping: "group",
+        endCheck: "on",
+        teeSheetPublished: true,
+        teeSheet: JSON.stringify({
+          savedAt: new Date().toISOString(),
+          startType: "tee",
+          groups: [{ name: "Group 1", startHole: 1, time: "8:00 AM", playerIds: [ids.ailsa, ids.bram] }],
+        }),
+      },
+    })
+  ).id;
+  // The same again, for the round the committee corrects from the desk while it is being played.
+  ids.deskStage = (
+    await prisma.stage.create({
+      data: {
+        eventId: event.id,
+        position: 3,
+        type: "Stroke Play Round",
+        format: "Individual Stroke Play",
+        description: "Zz medal, corrected",
+        holes: 9,
+        nine: "front",
+        scoringBasis: "gross",
+        accessCode: DESK_CODE,
         scoreKeeping: "group",
         endCheck: "on",
         teeSheetPublished: true,
@@ -365,6 +392,74 @@ test("a stroke round: the scorer keeps the group's cards; the other player follo
     // A context Playwright already closed (a timed-out test) is not a second failure.
     await ailsa.ctx.close().catch(() => {});
     await bram.ctx.close().catch(() => {});
+  }
+  expect(errors).toEqual([]);
+});
+
+test("a hole the committee corrects stands: the scorer's next score, for a partner or for herself, does not put the old one back", async ({ browser, baseURL }) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  const ailsa = await newPhone(browser, baseURL!, errors, "Ailsa's phone, corrected");
+  const page = ailsa.page;
+  const where = (playerId: string) => ({ eventId: ids.event, stageId: ids.deskStage, playerId });
+  const holes = (...first: (number | null)[]) => JSON.stringify(Array.from({ length: 9 }, (_, i) => first[i] ?? null));
+  const stored = async (playerId: string) =>
+    (JSON.parse((await prisma.scorecard.findFirstOrThrow({ where: where(playerId) })).strokes) as (number | null)[]).slice(0, 4);
+  // The desk's correction is `saveScorecard` on Score entry; written here as its row, which is all it is to this phone.
+  const atTheDesk = (playerId: string, ...first: (number | null)[]) => prisma.scorecard.updateMany({ where: where(playerId), data: { strokes: holes(...first) } });
+  // Pressed again if it came just after the card moved on by itself: such a tap is ignored, as a person finds.
+  const toHole = (n: number) =>
+    expect(async () => {
+      await page.getByRole("button", { name: new RegExp(`^Hole ${n}, `) }).click();
+      await expect(tileOf(page, AILSA, n)).toBeVisible({ timeout: 1_500 });
+    }).toPass({ timeout: 20_000 });
+  const shows = (name: string, n: number, figure: number) => expect(tileOf(page, name, n)).toHaveAttribute("aria-label", new RegExp(`: ${figure}\\b`));
+  try {
+    for (const playerId of [ids.ailsa, ids.bram]) await prisma.scorecard.create({ data: { ...where(playerId), strokes: holes(4, 4) } });
+    await openRound(page, DESK_CODE, AILSA);
+    await expect(keeping(page)).toHaveAttribute("data-keeping", "keeper", { timeout: 30_000 });
+
+    await test.step("Bram's 2nd is corrected at the desk; Ailsa's next score for him goes beside it, and she is told", async () => {
+      await toHole(2);
+      await shows(BRAM, 2, 4);
+      await atTheDesk(ids.bram, 4, 6);
+      await toHole(3);
+      await scoreFor(page, BRAM, 3, 5);
+      await expect.poll(() => stored(ids.bram), { timeout: 20_000, message: "the scorer's phone wrote over the committee's correction" }).toEqual([4, 6, 5, null]);
+      await expect(page.getByRole("list", { name: "Your group’s cards" })).toContainText("Bram’s card was changed at the club or on another phone. Hole 2 is now 6. Check it.");
+      await toHole(2);
+      await shows(BRAM, 2, 6);
+    });
+
+    await test.step("her own 2nd is corrected: her next score lands at once, so nothing is left to send the old one again", async () => {
+      await shows(AILSA, 2, 4);
+      await atTheDesk(ids.ailsa, 4, 6);
+      await toHole(3);
+      await scoreFor(page, AILSA, 3, 5);
+      await expect(page.getByText("Your card was changed at the club or on another phone. Hole 2 is now 6. Check it.")).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByRole("button", { name: /^Hole 3, / }), "both cards on this hole are the club's, with nothing left to retry").toHaveAttribute("data-sync", "sent", { timeout: 20_000 });
+      expect(await stored(ids.ailsa)).toEqual([4, 6, 5, null]);
+      await toHole(2);
+      await shows(AILSA, 2, 6);
+    });
+
+    await test.step("both change one hole of her card: the club's stands until she chooses", async () => {
+      await toHole(4);
+      await atTheDesk(ids.ailsa, 4, 6, 5, 7);
+      await scoreFor(page, AILSA, 4, 5);
+      const chooser = page.getByRole("alertdialog", { name: "This card was changed somewhere else" });
+      await expect(chooser).toBeVisible({ timeout: 20_000 });
+      await expect(chooser.getByRole("row", { name: /^Mine/ })).toContainText("5");
+      await expect(chooser.getByRole("row", { name: /^Theirs/ })).toContainText("7");
+      expect(await stored(ids.ailsa)).toEqual([4, 6, 5, 7]);
+      await chooser.getByRole("button", { name: "Use theirs" }).click();
+      await expect(chooser).toBeHidden();
+      await toHole(4);
+      await shows(AILSA, 4, 7);
+      expect(await stored(ids.ailsa)).toEqual([4, 6, 5, 7]);
+    });
+  } finally {
+    await ailsa.ctx.close().catch(() => {});
   }
   expect(errors).toEqual([]);
 });

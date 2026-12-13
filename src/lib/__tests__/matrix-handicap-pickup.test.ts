@@ -79,7 +79,7 @@ function roundFor(strokes: (number | null)[], playing: number, si: readonly numb
     tee: TEE,
     feed: STABLEFORD,
     // What the service reads back: the card's marks, and its figures off the playing handicap where it says nothing.
-    pickedUp: pickedUpHoles(strokes, PARS, si, playing, 18, marks),
+    pickedUp: pickedUpHoles(strokes, PARS, si, playing, 18, marks, "standard"),
   };
 }
 

@@ -9,6 +9,7 @@ import { golfTermsForEvent } from "@/lib/services/organization";
 import { prisma } from "@/lib/db";
 import { sideNamesOf } from "@/lib/services/side-names";
 import { matchCardFor, matchStrokeCardFor } from "@/lib/services/match-card";
+import { matchStartsFor } from "@/lib/services/match-start";
 import { lineupHidden } from "@/lib/domain/cup-lineup";
 import { roundCodeName } from "@/lib/domain/round-label";
 import { matchIsOver } from "@/lib/domain/match";
@@ -101,10 +102,11 @@ export default async function MyMatchPage({ searchParams }: { searchParams: Prom
       return [];
     }
   };
+  const startOf = await matchStartsFor(state.event.id);
   const { m: picked } = await searchParams;
   // The one asked for; otherwise the first still being played; otherwise the last.
   const match =
-    open.find((x) => x.id === picked) ?? open.find((x) => !matchIsOver(holesOf(x.holes))) ?? open[open.length - 1] ?? null;
+    open.find((x) => x.id === picked) ?? open.find((x) => !matchIsOver(holesOf(x.holes), startOf(x).startHole)) ?? open[open.length - 1] ?? null;
 
   if (!match || !me.playerId) {
     return (

@@ -80,7 +80,7 @@ const allowances = async (keys: string[]) => {
   return keys.map((k) => list.find((r) => r.playerId === p[k])!.allowance);
 };
 const playing = async (teamId: string) =>
-  (await teamsForStage(eventId, stageId, "Best Ball", 0, 18, [])).find((t) => t.id === teamId)!.members.map((m) => m.playing);
+  (await teamsForStage(eventId, stageId, "Best Ball", 0, 18, [], null)).find((t) => t.id === teamId)!.members.map((m) => m.playing);
 
 beforeAll(async () => {
   await cleanup();

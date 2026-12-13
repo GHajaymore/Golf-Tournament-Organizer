@@ -88,10 +88,11 @@ describe("a skins pot with a disqualified player in it", () => {
     await prisma.player.update({ where: { id: ids.Ann }, data: { status: "disqualified" } });
     try {
       const net = await nets();
-      expect(net("Ann"), "a disqualified card collected a skin").toBe(-1000);
-      expect(net("Bea")).toBe(-1000);
+      // All three stakes are ticked, so the $30 is in the organizer's hand (M3) and nobody owes anything more.
+      expect(net("Ann"), "a disqualified card collected a skin").toBe(0);
+      expect(net("Bea")).toBe(0);
       // The 1st carries to the 2nd: Cat's birdie takes both skins and the $30.
-      expect(net("Cat")).toBe(2000);
+      expect(net("Cat")).toBe(3000);
     } finally {
       await prisma.player.update({ where: { id: ids.Ann }, data: { status: "confirmed" } });
     }
@@ -99,8 +100,9 @@ describe("a skins pot with a disqualified player in it", () => {
 
   it("pays Ann her skin while she is in the competition — the control", async () => {
     const net = await nets();
-    expect(net("Ann")).toBe(500);
-    expect(net("Cat")).toBe(500);
-    expect(net("Bea")).toBe(-1000);
+    // A skin each: $15 each out of the $30 paid in, and Bea's $10 is already there.
+    expect(net("Ann")).toBe(1500);
+    expect(net("Cat")).toBe(1500);
+    expect(net("Bea")).toBe(0);
   });
 });

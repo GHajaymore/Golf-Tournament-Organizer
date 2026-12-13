@@ -63,6 +63,23 @@ describe("a status move is asked of the machine", () => {
     expect(ask(tournamentStatus(playedOut(FAMILY_FIXTURES.stroke())), "live", "completed")).toEqual({ kind: "complete", asks: null });
   });
 
+  it("the games nobody won are named, and their stakes go back, whether or not a round was missed (M1, 12 Dec)", () => {
+    const over = playedOut(FAMILY_FIXTURES.stroke());
+    const asks = (f: typeof over) => tournamentStatus(f).asks.complete;
+    expect(asks({ ...over, unwonContests: ["Closest to the pin (Round 1)"] })).toBe(
+      "Nobody is named as the winner of Closest to the pin (Round 1), so every stake in it goes back. You can still name a winner afterwards.",
+    );
+    expect(asks({ ...over, unwonContests: ["Closest to the pin", "Best shirt"] })).toBe(
+      "Nobody is named as the winner of Closest to the pin and Best shirt, so every stake in them goes back. You can still name a winner afterwards.",
+    );
+    const missed = launched(facts({ rounds: [round({ id: "r1", position: 0, hasResult: true, closed: true }), round({ id: "r2", position: 1 })], unwonContests: ["Best shirt"] }));
+    expect(asks(missed)).toMatch(/^Round 2 has no scores\..* Nobody is named as the winner of Best shirt,/);
+    // Nothing scored is refused, and the games are not what stops it.
+    const unplayed = tournamentStatus(launched(facts({ unwonContests: ["Best shirt"] })));
+    expect(unplayed.refusals.complete).not.toBeNull();
+    expect(unplayed.asks.complete).toBeNull();
+  });
+
   it("the question is asked whatever the button of the moment — a live league's button may be a day to set", () => {
     const league = launched(FAMILY_FIXTURES.league());
     const weeks = league.rounds.map((r, i) => ({ ...r, hasResult: i === 0, closed: i === 0, scheduled: i !== 1 }));
@@ -176,7 +193,7 @@ describe("closing a round with cards outstanding (TD Q4, Rule 3.3b, Rule 20.2b)"
    * promises the card "counts once it is signed" — it already counts.
    */
   it("where the committee accepts cards: ASKED that it isn't approved, and that it can still be", () => {
-    const staff = { staffApproves: true, disputed: 0, played: true };
+    const staff = { staffApproves: true, disputed: 0, played: true, halvedNines: 0, unwonContests: [] as string[] };
     expect(roundCloseCheck({ ...staff, label: "Round 2", unsigned: ["Sam Reed"] })).toEqual({
       ask: "Sam Reed’s card isn’t approved yet. Close Round 2 anyway? You can still approve it afterwards.",
     });
@@ -193,7 +210,7 @@ describe("closing a round with cards outstanding (TD Q4, Rule 3.3b, Rule 20.2b)"
   });
 
   it("where players sign: ASKED that it isn't signed, and that it can still be", () => {
-    const players = { staffApproves: false, disputed: 0, played: true };
+    const players = { staffApproves: false, disputed: 0, played: true, halvedNines: 0, unwonContests: [] as string[] };
     expect(roundCloseCheck({ ...players, label: "Round 2", unsigned: ["Sam Reed"] })).toEqual({
       ask: "Sam Reed’s card isn’t signed yet. Close Round 2 anyway? It can still be signed afterwards.",
     });
@@ -206,10 +223,10 @@ describe("closing a round with cards outstanding (TD Q4, Rule 3.3b, Rule 20.2b)"
   });
 
   it("a disputed card or result is REFUSED until it is ruled on — and outranks an unsigned one", () => {
-    expect(roundCloseCheck({ label: "Round 2", unsigned: ["Sam Reed"], staffApproves: true, disputed: 1, played: true })).toEqual({
+    expect(roundCloseCheck({ label: "Round 2", unsigned: ["Sam Reed"], staffApproves: true, disputed: 1, played: true, halvedNines: 0, unwonContests: [] })).toEqual({
       refuse: "1 result in Round 2 is disputed, so the round can’t be closed yet. Settle it on Score entry, then close the round.",
     });
-    expect(roundCloseCheck({ label: "Round 2", unsigned: [], staffApproves: false, disputed: 2, played: true })).toEqual({
+    expect(roundCloseCheck({ label: "Round 2", unsigned: [], staffApproves: false, disputed: 2, played: true, halvedNines: 0, unwonContests: [] })).toEqual({
       refuse: "2 results in Round 2 are disputed, so the round can’t be closed yet. Settle them on Score entry, then close the round.",
     });
   });
@@ -222,20 +239,71 @@ describe("closing a round with cards outstanding (TD Q4, Rule 3.3b, Rule 20.2b)"
    */
   it("nothing played: ASKED, in words that say what to do if the round was rained off", () => {
     const base = { staffApproves: true, unsigned: [] as string[], disputed: 0 };
-    expect(roundCloseCheck({ ...base, label: "Round 2", played: false })).toEqual({
+    expect(roundCloseCheck({ ...base, label: "Round 2", played: false, halvedNines: 0, unwonContests: [] })).toEqual({
       ask: "Nobody has played a hole in Round 2 yet. Close it anyway? If play was rained off, keep it open and change its day on Rounds & formats instead.",
     });
     // CONTROL: the same round, played, closes without a word.
-    expect(roundCloseCheck({ ...base, label: "Round 2", played: true })).toBeNull();
+    expect(roundCloseCheck({ ...base, label: "Round 2", played: true, halvedNines: 0, unwonContests: [] })).toBeNull();
+  });
+
+  /**
+   * A NASSAU'S UNFINISHED BACK NINES (Golf Product Lead, 12 Dec 2026, from the Golf Pro's ruling of 8 Dec): closing the
+   * round halves each one, which is the Committee acting on an unfinished match, so it is told how many before it acts,
+   * and that a side that walked off has conceded, so its holes go to the other side first.
+   */
+  it("unfinished back nines: ASKED, with how many will be halved and the forfeit first", () => {
+    const base = { staffApproves: true, unsigned: [] as string[], disputed: 0, played: true, unwonContests: [] as string[] };
+    expect(roundCloseCheck({ ...base, label: "Week 2", halvedNines: 1 })).toEqual({
+      ask: "1 match has a nine unfinished: closing Week 2 halves it. If one side walked off, give the other side the holes left first. Close Week 2 anyway?",
+    });
+    expect(roundCloseCheck({ ...base, label: "Week 2", halvedNines: 3 })).toEqual({
+      ask: "3 matches have a nine unfinished: closing Week 2 halves each one. If one side walked off, give the other side the holes left first. Close Week 2 anyway?",
+    });
+    // With a card outstanding too, one question says both: one press must not answer something never shown.
+    expect(roundCloseCheck({ ...base, label: "Week 2", unsigned: ["Sam Reed"], halvedNines: 1 })).toEqual({
+      ask: "1 match has a nine unfinished: closing Week 2 halves it. If one side walked off, give the other side the holes left first. Sam Reed’s card isn’t approved yet. Close Week 2 anyway? You can still approve it afterwards.",
+    });
+    expect(roundCloseCheck({ ...base, label: "Week 2", disputed: 1, halvedNines: 1 })).toHaveProperty("refuse");
   });
 
   it("nothing played: a dispute still REFUSES first (the order is refusal, then this question)", () => {
-    const res = roundCloseCheck({ label: "Round 2", unsigned: [], staffApproves: true, disputed: 1, played: false });
+    const res = roundCloseCheck({ label: "Round 2", unsigned: [], staffApproves: true, disputed: 1, played: false, halvedNines: 0, unwonContests: [] });
     expect(res).toHaveProperty("refuse");
   });
 
+  /**
+   * A closest to the pin nobody won is ordinary, and closing the round is the organizer saying so. No Rule of Golf says
+   * where its stakes go (it is the Terms of the Competition's, Committee Procedures 5A), so the question says it before
+   * the press: every stake goes back. It is said beside any other question, never in place of one.
+   */
+  it("a staked contest nobody has won: ASKED by name, saying where the stakes go and that a winner can still be named", () => {
+    const base = { label: "Round 1", staffApproves: true, unsigned: [] as string[], disputed: 0, played: true, halvedNines: 0, unwonContests: [] };
+    expect(roundCloseCheck({ ...base, unwonContests: ["Closest to the pin, hole 7"] })).toEqual({
+      ask: "Nobody is named as the winner of Closest to the pin, hole 7, so every stake in it goes back. Close Round 1 anyway? You can still name a winner afterwards.",
+    });
+    expect(roundCloseCheck({ ...base, unwonContests: ["Long drive", "Nearest in two"] })).toEqual({
+      ask: "Nobody is named as the winner of Long drive and Nearest in two, so every stake in them goes back. Close Round 1 anyway? You can still name a winner afterwards.",
+    });
+  });
+
+  it("an unwon contest is said beside an unsigned card and beside a round nobody played, and a dispute still refuses", () => {
+    const base = { label: "Round 1", staffApproves: true, unsigned: ["Sam Reed"], disputed: 0, played: true, halvedNines: 0, unwonContests: ["Long drive"] };
+    // With a nine to halve too, one question says all three.
+    expect(roundCloseCheck({ ...base, unsigned: [], halvedNines: 1 })).toEqual({
+      ask: "1 match has a nine unfinished: closing Round 1 halves it. If one side walked off, give the other side the holes left first. Nobody is named as the winner of Long drive, so every stake in it goes back. Close Round 1 anyway? You can still name a winner afterwards.",
+    });
+    const goesBack = "Nobody is named as the winner of Long drive, so every stake in it goes back.";
+    expect(roundCloseCheck(base)).toEqual({
+      ask: `Sam Reed’s card isn’t approved yet. Close Round 1 anyway? You can still approve it afterwards. ${goesBack}`,
+    });
+    const unplayed = roundCloseCheck({ ...base, unsigned: [], played: false });
+    expect(unplayed).toHaveProperty("ask", expect.stringMatching(/^Nobody has played a hole in Round 1 yet\./));
+    expect(unplayed).toHaveProperty("ask", expect.stringContaining(goesBack));
+    expect(roundCloseCheck({ ...base, disputed: 1 })).toHaveProperty("refuse");
+  });
+
   it("CONTROL: every card final, nothing disputed — closing is not interrupted", () => {
-    expect(roundCloseCheck({ label: "Round 1", unsigned: [], staffApproves: true, disputed: 0, played: true })).toBeNull();
+    expect(roundCloseCheck({ label: "Round 1", unsigned: [], staffApproves: true, disputed: 0, played: true, halvedNines: 0, unwonContests: [] })).toBeNull();
   });
 
   it("which card is final is the cut's own split, so the cut and the close cannot disagree", () => {

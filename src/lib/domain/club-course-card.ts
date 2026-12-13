@@ -19,6 +19,17 @@ export type ClubCardToStore =
 
 const filled = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
 
+/**
+ * A stored column as the boxes of a card editor: a figure somebody entered, or an EMPTY box. The other half of
+ * the rule above, for every screen that opens a stored card: a missing stroke index arrives as `[]` or as the
+ * directory's eighteen zeros, and either is eighteen empty boxes, never 1 to 18 (S2b). Column by column, so a
+ * course whose index alone is missing keeps its pars in view. `holes` is the card's own length: a nine-hole course
+ * opens with nine boxes a row and saves as nine.
+ */
+export function cardBoxes(values: readonly number[], holes: number): string[] {
+  return Array.from({ length: holes }, (_, i) => (filled(values[i]) ? String(values[i]) : ""));
+}
+
 const anyFilled = (values: number[], holes: number): boolean => {
   for (let i = 0; i < holes; i++) if (filled(values[i])) return true;
   return false;

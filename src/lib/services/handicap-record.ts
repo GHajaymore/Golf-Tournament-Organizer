@@ -7,7 +7,7 @@ import { courseHandicap, courseHandicapExact, holesPlayed, teeIdFor, indexForHol
 import { resolveRoundHandicap } from "../domain/round-handicap";
 import { handicapCardFor } from "./handicap-card";
 import { feedsClubHandicap } from "../domain/handicap-feed";
-import { offersPickUp, pickedUpHoles } from "../domain/card-points";
+import { pickedUpHoles, pointsTableOf } from "../domain/card-points";
 import { storedPickUpMarks } from "../domain/pick-up-mark";
 import { playingHandicapInRound } from "../round-allowance";
 import {
@@ -271,6 +271,7 @@ export async function memberHandicapRecord(
       continue;
     }
 
+    const table = pointsTableOf(stage.scoringBasis, stage.format);
     rounds.push({
       playedOn: stage.playedOn || event.dates || "",
       strokes,
@@ -296,7 +297,7 @@ export async function memberHandicapRecord(
        * Off the ROUND'S card, not the tees' own: where nothing was said the figure is recognised by the par and
        * index it was WRITTEN with, and a pick-up is then counted on the tees' own card like every other hole.
        */
-      pickedUp: offersPickUp(stage.scoringBasis, stage.format)
+      pickedUp: table
         ? pickedUpHoles(
             strokes,
             scoredCard.pars,
@@ -308,6 +309,7 @@ export async function memberHandicapRecord(
             }),
             holes,
             storedPickUpMarks(card.pickUpMarks, holes),
+            table,
           )
         : [],
     });

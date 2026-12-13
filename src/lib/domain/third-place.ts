@@ -91,6 +91,22 @@ export function resolveThirdPlace(view: BracketView | null): ThirdPlaceResolutio
   return { pairing: { a: losers[0], b: losers[1] }, problem: "" };
 }
 
+/**
+ * WHETHER A KNOCKOUT PLAYS OFF FOR THIRD: switched on, and one draw.
+ *
+ * A knockout in several flights is a pure knockout in each, so the two beaten semi-finalists SHARE third in their own
+ * flight. The switch is kept on the round, and a field divided into flights afterwards left it on: the play-off could
+ * still be made, out of the first flight's semi-finals only, Score entry listed it, and the tournament waited for it
+ * for ever while the finishing order rightly never read it. Every reader asks this, so none can forget the flights.
+ */
+export function playsOffForThird(switchedOn: boolean, inFlights: boolean): boolean {
+  return switchedOn && !inFlights;
+}
+
+/** Why there is none, said where the control is and where it is refused. */
+export const THIRD_PLACE_IN_FLIGHTS =
+  "A knockout in several flights has no play-off for third: in each flight the two beaten semi-finalists share third.";
+
 /** How it reads on the bracket screen and the results sheet. */
 export const THIRD_PLACE_LABEL = "Play-off for third";
 

@@ -28,13 +28,13 @@ describe("what the venue prompt sends", () => {
   });
 
   it("a set picked wins over figures typed before it was picked", () => {
-    const sent = venueAnswer({ ...base, teeId: "zz-blue", tee: { name: "Old", courseRating: 70, slopeRating: 120, par: 72 } });
+    const sent = venueAnswer({ ...base, teeId: "zz-blue", tee: { name: "Old", courseRating: 70, slopeRating: 120 } });
     expect(sent.teeId).toBe("zz-blue");
     expect(sent.tee).toBeUndefined();
   });
 
   it("CONTROL: with no set picked, the typed figures travel and no id does", () => {
-    const tee = { name: "Gold", courseRating: 69.1, slopeRating: 118, par: 71 };
+    const tee = { name: "Gold", courseRating: 69.1, slopeRating: 118 };
     const sent = venueAnswer({ ...base, tee });
     expect(sent.teeId).toBeUndefined();
     expect(sent.tee).toEqual(tee);

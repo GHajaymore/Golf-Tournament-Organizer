@@ -38,11 +38,13 @@ const half = [...Array.from({ length: 9 }, () => 4), ...Array.from({ length: 9 }
 const wonMatch = (stageId: string) => ({
   stageId,
   holes: JSON.stringify([...Array.from({ length: 14 }, () => "A"), null, null, null, null]),
+  startHole: 1, scoreStatus: "pending",
 });
 /** A match one hole old — started, nowhere near over. */
 const startedMatch = (stageId: string) => ({
   stageId,
   holes: JSON.stringify(["A", ...Array.from({ length: 17 }, () => null)]),
+  startHole: 1, scoreStatus: "pending",
 });
 
 /**
@@ -342,7 +344,7 @@ describe("what the two readers now share", () => {
       stageId: "s1",
       holeCount: HOLES_18,
       cards: [],
-      matches: [{ stageId: "s1", holes: "not json" }],
+      matches: [{ stageId: "s1", holes: "not json", startHole: 1, scoreStatus: "pending" }],
       eventCompleted: false,
     });
     expect(r.final).toBe(false);
@@ -367,7 +369,7 @@ describe("a round carrying a Nassau", () => {
   const twelve = H("AAAAAHHHHAAA------"); // overall 8&6, back nine 3 up with 6 to play
   const eighteen = H("AAAAAHHHHAAABBBBBB"); // Bea takes the back 3 up
   const round = (holes: string, nassau: boolean) =>
-    roundMoneyFinality({ stageId: "s1", holeCount: HOLES_18, cards: [], matches: [{ stageId: "s1", holes }], eventCompleted: false, nassau });
+    roundMoneyFinality({ stageId: "s1", holeCount: HOLES_18, cards: [], matches: [{ stageId: "s1", holes, startHole: 1, scoreStatus: "pending" }], eventCompleted: false, nassau });
 
   it("is not final while the back nine is still being played for", () => {
     expect(round(twelve, true).final).toBe(false);
@@ -379,5 +381,26 @@ describe("a round carrying a Nassau", () => {
 
   it("is final once the back nine is decided too", () => {
     expect(round(eighteen, true).final).toBe(true);
+  });
+});
+
+/**
+ * A MATCH IN DISPUTE IS NOT OVER FOR MONEY (11 Dec 2026). Two matches, both won
+ * on the holes; one side says the second is wrong. Right by the final-only rule:
+ * not final, 1 of 2 over; the committee closing the round ends the wait.
+ */
+describe("a round with a match in dispute", () => {
+  const round = (second: object, more: object = {}) =>
+    roundMoneyFinality({ stageId: "s1", holeCount: HOLES_18, cards: [], matches: [wonMatch("s1"), { ...wonMatch("s1"), ...second }], eventCompleted: false, ...more });
+
+  it("is not final, whether the match was played out or conceded", () => {
+    expect(round({ startHole: 1, scoreStatus: "disputed" })).toMatchObject({ final: false, matchesOver: 1, matchesTotal: 2 });
+    expect(round({ startHole: 1, scoreStatus: "disputed", forfeitedBy: "p1" }).final).toBe(false);
+  });
+
+  it("is final once it is settled, or the round or the tournament is closed over it", () => {
+    expect(round({ startHole: 1, scoreStatus: "confirmed" }).final).toBe(true);
+    expect(round({ startHole: 1, scoreStatus: "disputed" }, { roundClosed: true }).final).toBe(true);
+    expect(round({ startHole: 1, scoreStatus: "disputed" }, { eventCompleted: true }).final).toBe(true);
   });
 });

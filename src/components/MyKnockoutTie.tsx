@@ -10,6 +10,7 @@ import type { PlayBy } from "@/lib/domain/knockout-play-by";
 export function MyKnockoutTie({
   heading,
   line,
+  intoThePlate,
   strokes,
   playBy,
   next,
@@ -18,6 +19,8 @@ export function MyKnockoutTie({
   heading: string;
   /** `myTieLine`: "Round 2 v Ann Ash", "Out in the semi-final · lost to …", "Champion". */
   line: string;
+  /** In the plate: the main-draw tie that put them there, in a sentence. "" otherwise. */
+  intoThePlate: string;
   /** `strokesWords`, or "" when there is no opponent yet or nothing to play. */
   strokes: string;
   playBy: PlayBy | null;
@@ -30,6 +33,7 @@ export function MyKnockoutTie({
         {heading}
       </h2>
       <p style={{ margin: 0, fontFamily: "var(--font-heading)", fontSize: 17, lineHeight: 1.35 }}>{line}</p>
+      {intoThePlate && <p style={{ margin: 0, fontSize: 14, color: "var(--color-neutral-400)" }}>{intoThePlate}</p>}
       {strokes && <p style={{ margin: 0, fontSize: 14 }}>{strokes}</p>}
       {playBy && (
         <p style={{ margin: 0, fontSize: 14 }}>
