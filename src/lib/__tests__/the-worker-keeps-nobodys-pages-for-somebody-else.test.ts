@@ -69,12 +69,12 @@ function fakeCaches(disk: Disk) {
 }
 
 /** One running worker: the real script, its handlers, and a network to answer it. */
-function worker(disk: Disk, net: { current: Net }) {
+function worker(disk: Disk, net: { current: Net }, claim: () => Promise<void> = () => Promise.resolve()) {
   const handlers: Record<string, (event: unknown) => void> = {};
   const self = {
     addEventListener: (type: string, fn: (event: unknown) => void) => void (handlers[type] = fn),
     skipWaiting: () => {},
-    clients: { claim: () => Promise.resolve(), matchAll: () => Promise.resolve([]), openWindow: () => Promise.resolve() },
+    clients: { claim, matchAll: () => Promise.resolve([]), openWindow: () => Promise.resolve() },
     location: { origin: ORIGIN },
     registration: { showNotification: () => Promise.resolve() },
   };
@@ -238,6 +238,20 @@ describe("a phone that already has the old cache on it", () => {
     await sw.activate();
     expect([...disk.caches.keys()]).toEqual([]);
     expect(await sw.get(PRIVATE[0])).toBe("LEFT TO THE BROWSER");
+  });
+
+  it("starts even when taking the open pages over never finishes, as Firefox can hold it, and it does ask to", async () => {
+    let asked = 0;
+    const disk = new Disk();
+    disk.caches.set("flights-v1", new Map([[ORIGIN + PRIVATE[0], page("whoever last used this phone")]]));
+    const sw = worker(disk, { current: OFFLINE }, () => {
+      asked += 1;
+      return new Promise<void>(() => {});
+    });
+    const started = await Promise.race([sw.activate().then(() => "started"), new Promise<string>((r) => setTimeout(() => r("still waiting"), 200))]);
+    expect(started, "the start waits on claim(), which waits on the page Firefox is holding: no page opens again").toBe("started");
+    expect(asked, "the open pages are no longer taken over").toBe(1);
+    expect([...disk.caches.keys()], "the old cache outlived the start").toEqual([]);
   });
 
   it("and still shows a pushed notification — the worker's other job is untouched", () => {
