@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useStateHere } from "./useStateHere";
 import Link from "next/link";
 import { useSeenOnce } from "./useSeenOnce";
 import { HoleByHoleCard } from "@/components/HoleByHoleCard";
@@ -210,13 +211,13 @@ function OneCard({
   signs?: boolean;
 }) {
   // Each hole's figure and what was said of it, in one value (`KeptHole`); `strokes` is the figures alone.
-  const [kept, setKept] = useState<KeptHole[]>(() =>
+  const [kept, setKept] = useStateHere<KeptHole[]>(() =>
     Array.from({ length: holes }, (_, i) => initialStrokes[i] ?? null),
   );
   const strokes = useMemo(() => figuresOf(kept), [kept]);
   const [pending, startTransition] = useTransition();
   const [note, setNote] = useState("");
-  const [state, setState] = useState(status);
+  const [state, setState] = useStateHere(status);
   /** Hole by hole for the round; the full card for checking it after. */
   const [view, setView] = useState<"hole" | "card">("hole");
   /** Keeping score for yourself, or for the whole group on this phone. */
@@ -247,13 +248,13 @@ function OneCard({
   // The "Read your 18 scores down the card" line, until the mic has been used
   // once on this phone — the same key the hole view's "Or say it" uses.
   const micHint = useSeenOnce("mic-hint");
-  const [error, setError] = useState("");
+  const [error, setError] = useStateHere("");
   /** The player and the club have each changed one hole: theirs to choose. The two cards differ on those holes only. */
-  const [question, setQuestion] = useState<CardQuestion | null>(null);
+  const [question, setQuestion] = useStateHere<CardQuestion | null>(null);
   /** What the club changed on this card while it was open, said until the next press. */
-  const [clubChanged, setClubChanged] = useState("");
+  const [clubChanged, setClubChanged] = useStateHere("");
   /** Holes found on this phone that say another score than the club's, as this screen was drawn: the player is asked. */
-  const [found, setFound] = useState<{ club: KeptHole[]; asked: number[]; cleared: boolean } | null>(null);
+  const [found, setFound] = useStateHere<{ club: KeptHole[]; asked: number[]; cleared: boolean } | null>(null);
   // As of now, for the send: a press and its debounce fall between renders.
   const foundNow = useRef(found);
   foundNow.current = found;

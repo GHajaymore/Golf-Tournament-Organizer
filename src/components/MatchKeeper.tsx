@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useStateHere } from "./useStateHere";
 import type { ReactNode } from "react";
 import { unstable_rethrow } from "next/navigation";
 import { usePendingCard } from "./usePendingCard";
@@ -124,7 +125,7 @@ function TapCard(props: MatchKeeperProps) {
    * holes changed here are written, and the answer brings the other phone's holes onto this screen.
    * Over a Final result the cells are blank and the base is the result written out, so the first tap replaces all of it.
    */
-  const [screen, setScreen] = useState<{ cells: HoleResult[]; base: HoleResult[] }>(() => ({ cells: phoned ? fitCard<HoleResult>([], holeCount) : drawn, base: drawn }));
+  const [screen, setScreen] = useStateHere<{ cells: HoleResult[]; base: HoleResult[] }>(() => ({ cells: phoned ? fitCard<HoleResult>([], holeCount) : drawn, base: drawn }));
   const holes = screen.cells;
   // Where the holes on the screen are read from: the hole this group went off, as every board reads the saved match.
   const readFrom = storedMatchStart(holes, m.startHole ?? 1);
@@ -136,7 +137,7 @@ function TapCard(props: MatchKeeperProps) {
     setScreen(next);
   };
   /** The match as the club holds it, where another phone gave a hole tapped here a different result: the person is asked. */
-  const [theirs, setTheirs] = useState<HoleResult[] | null>(null);
+  const [theirs, setTheirs] = useStateHere<HoleResult[] | null>(null);
   // One sender for the life of the card: it remembers what the club last answered and which holes are its own.
   const [sender, setSender] = useState(() => matchCardSender<HoleResult>(drawn, holeCount));
   const [error, setError] = useState("");

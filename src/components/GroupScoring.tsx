@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useStateHere } from "./useStateHere";
 import { HoleByHoleCard, type CardPlayer } from "@/components/HoleByHoleCard";
 import { saveScorecard } from "@/app/actions/tournament";
 import { useClubCard, type ClubAnswer } from "@/components/useClubCard";
@@ -140,13 +141,13 @@ function GroupCards({
   pointsTable = null,
   savePartner,
 }: GroupScoringProps) {
-  const [cards, setCards] = useState<Record<string, KeptHole[]>>(() =>
+  const [cards, setCards] = useStateHere<Record<string, KeptHole[]>>(() =>
     Object.fromEntries(partners.map((p) => [p.id, Array.from({ length: holes }, (_, i) => p.strokes[i] ?? null)])),
   );
   const [statuses, setStatuses] = useState<Record<string, SyncStatus>>({});
   /** Where each partner's holes are, as their own queue reports it. */
   const [partnerSync, setPartnerSync] = useState<Record<string, HoleSync[]>>({});
-  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [notes, setNotes] = useStateHere<Record<string, string>>({});
 
   const report = useCallback((id: string, s: SyncStatus, holesNow: HoleSync[]) => {
     setStatuses((prev) => (prev[id]?.label === s.label && prev[id]?.tone === s.tone ? prev : { ...prev, [id]: s }));
@@ -159,13 +160,13 @@ function GroupCards({
   const putCard = useCallback((id: string, card: KeptHole[]) => {
     cardsNow.current = { ...cardsNow.current, [id]: card };
     setCards(cardsNow.current);
-  }, []);
+  }, [setCards]);
   const takeTheirs = useCallback((id: string, name: string, taken: TakenIn) => {
     putCard(id, taken.card);
     if (taken.changed.length === 0) return;
     const then = taken.both.length > 0 ? "Check it, or press your score again." : "Check it.";
     setNotes((prev) => ({ ...prev, [id]: takenInWords(`${name.split(" ")[0]}’s`, taken.changed, firstHole, then) }));
-  }, [putCard, firstHole]);
+  }, [putCard, setNotes, firstHole]);
 
   const takeKept = useCallback((id: string, name: string, card: KeptHole[], said: string[]) => {
     putCard(id, card);
@@ -174,7 +175,7 @@ function GroupCards({
       ...prev,
       [id]: `${name.split(" ")[0]}: this phone had another score, not sent, for hole ${said.join(", ")}. The club’s is shown. Check it.`,
     }));
-  }, [putCard]);
+  }, [putCard, setNotes]);
 
   const setHole = (playerId: string, hole: number, value: KeptHole) => {
     if (playerId === me.id) {

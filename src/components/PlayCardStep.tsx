@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useStateHere } from "./useStateHere";
 import dynamic from "next/dynamic";
 import type { PartnerSave } from "./GroupScoring";
 import { Shell, type PlayProps } from "./PlayShell";
@@ -58,20 +59,20 @@ export function PlayCardStep(props: PlayProps) {
   // ROUND rather than to what arrived, so a short stored card still draws
   // every hole the round is played over. Each hole is its figure and what was
   // said of it in one value (`KeptHole`); `card` is the figures alone.
-  const [kept, setKept] = useState<KeptHole[]>(() =>
+  const [kept, setKept] = useStateHere<KeptHole[]>(() =>
     Array.from({ length: props.holes || props.pars?.length || 18 }, (_, i) => props.card?.[i] ?? null),
   );
   const card = figuresOf(kept);
   // The same card as of this instant: a save's answer may come between a press and the render that shows it.
   const cardNow = useRef(kept);
-  const putCard = (next: KeptHole[]) => {
+  const putCard = useCallback((next: KeptHole[]) => {
     cardNow.current = next;
     setKept(next);
-  };
+  }, [setKept]);
   /** The player and the club have each changed one hole: theirs to choose, as on My card. */
-  const [question, setQuestion] = useState<CardQuestion | null>(null);
+  const [question, setQuestion] = useStateHere<CardQuestion | null>(null);
   /** What the club changed on this card while it was open, said until the next press. */
-  const [clubChanged, setClubChanged] = useState("");
+  const [clubChanged, setClubChanged] = useStateHere("");
 
   /**
    * "SAVES AS YOU GO" — AND NOW IT DOES (2026-09-19).
@@ -166,7 +167,7 @@ export function PlayCardStep(props: PlayProps) {
     putCard(back);
     clearCardRecovered();
     takeUp(back, cardRecoveredOver ?? []);
-  }, [cardRecovered, cardRecoveredOver, clearCardRecovered, takeUp, holeCount0, following, drawnCard]);
+  }, [cardRecovered, cardRecoveredOver, clearCardRecovered, takeUp, putCard, holeCount0, following, drawnCard]);
 
   /**
    * THE CARD MOVED TO ANOTHER PHONE: this one's unsent holes are forgotten —

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MatchKeeper } from "@/components/MatchKeeper";
+import { PlayerCard } from "@/components/PlayerCard";
 import { writeWhatChanged } from "@/lib/domain/card-write";
 import type { HoleResult } from "@/lib/domain/types";
 import { act, pressable } from "./pressable";
@@ -12,6 +13,17 @@ import { act, pressable } from "./pressable";
  */
 const drawn = vi.hoisted(() => ({ now: null as unknown }));
 type Drawn = { onPick: (hole: number, v: HoleResult) => void };
+const own = vi.hoisted(() => ({ grid: null as unknown, strokes: [] as (number | null)[], slow: 200 }));
+vi.mock("@/components/HoleByHoleCard", () => ({ HoleByHoleCard: (p: unknown) => ((own.grid = p), null) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/" }));
+vi.mock("@/app/actions/tournament", () => ({
+  saveScorecard: async (_s: string, _p: string, strokes: (number | null)[]) => {
+    await new Promise((r) => setTimeout(r, own.slow));
+    own.strokes = strokes;
+    return { ok: true, revision: "r", status: "entered", stored: strokes, storedPickUps: [] };
+  },
+  saveScorecards: vi.fn(), certifyScorecard: vi.fn(), disputeScorecard: vi.fn(),
+}));
 vi.mock("@/components/HoleResultCard", () => ({ HoleResultCard: (p: unknown) => ((drawn.now = p), null) }));
 
 const n = null;
@@ -91,6 +103,45 @@ describe("the last hole, tapped, and the screen left at once", () => {
     await wait(5000);
     expect(club.tries).toBe(1);
     expect(JSON.stringify([...phone.kept])).toContain("A");
+  });
+
+  /**
+   * React looks at the event in hand (`window.event`) each time it is told of a change, so counting the looks counts the
+   * changes asked of a screen. In a test that has closed its window, one of those is an error after the last test.
+   */
+  const changesAsked = async (during: () => Promise<void>) => {
+    let asked = 0;
+    const was = Object.getOwnPropertyDescriptor(globalThis, "event");
+    Object.defineProperty(globalThis, "event", { configurable: true, get: () => void (asked += 1) });
+    await during();
+    if (was) Object.defineProperty(globalThis, "event", was);
+    else delete (globalThis as Record<string, unknown>).event;
+    return asked;
+  };
+  const myCard = (
+    <PlayerCard stageId="s1" playerId="ann" playerName="Ann Zz" roundLabel="Round 1" holes={4} pars={[4, 4, 4, 4]} yards={[]} strokeIndex={[1, 2, 3, 4]}
+      shotsPerHole={[0, 0, 0, 0]} status="entered" initialStrokes={[4, 5, 3, null]} />
+  );
+  type Pad = { onSet: (player: string, hole: number, v: number | null) => void };
+  const KEPT = {
+    "a match": { press: () => tap(6, "A"), held: () => club.holes[5], is: "A" },
+    "a player's own card": { press: () => (phone.show(myCard), act(() => (own.grid as Pad).onSet("ann", 3, 6))), held: () => own.strokes[3], is: 6 },
+  };
+  it.each(Object.entries(KEPT))("%s: the answer comes to a screen that is gone. The tap is at the club and off the phone, and the screen is told nothing", async (_name, card) => {
+    own.strokes = [];
+    card.press();
+    await wait(100);
+    expect([...phone.kept.keys()].length).toBeGreaterThan(0);
+    phone.show(<i />);
+    expect(await changesAsked(() => wait(5000))).toBe(0);
+    expect(card.held()).toBe(card.is);
+    expect([...phone.kept]).toEqual([]);
+  });
+  it.each(Object.entries(KEPT))("CONTROL, %s: on a screen still there, the same answer is told to it", async (_name, card) => {
+    card.press();
+    await wait(650);
+    expect(await changesAsked(() => wait(5000))).toBeGreaterThan(0);
+    expect(card.held()).toBe(card.is);
   });
 
   it("with nothing waiting, leaving sends nothing", async () => {

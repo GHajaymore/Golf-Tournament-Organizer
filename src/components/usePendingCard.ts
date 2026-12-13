@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { useStateHere } from "./useStateHere";
 import { useSaveBeforeLeaving } from "./useSaveBeforeLeaving";
 import {
   clubHeldKey,
@@ -140,21 +141,21 @@ export function usePendingCard<T>({
   const key = pendingKey(stageId, playerId);
   const heldKey = clubHeldKey(stageId, playerId);
 
-  const [queued, setQueued] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [refused, setRefused] = useState(false);
-  const [held, setHeld] = useState(false);
-  const [online, setOnline] = useState(true);
-  const [recovered, setRecovered] = useState<T | null>(null);
-  const [recoveredOver, setRecoveredOver] = useState<T | null>(null);
+  const [queued, setQueued] = useStateHere(false);
+  const [sending, setSending] = useStateHere(false);
+  const [refused, setRefused] = useStateHere(false);
+  const [held, setHeld] = useStateHere(false);
+  const [online, setOnline] = useStateHere(true);
+  const [recovered, setRecovered] = useStateHere<T | null>(null);
+  const [recoveredOver, setRecoveredOver] = useStateHere<T | null>(null);
   /** The card the queue holds to send — `value` below, as something a render can read. Null: nothing waiting. */
-  const [onPhone, setOnPhone] = useState<T | null>(null);
+  const [onPhone, setOnPhone] = useStateHere<T | null>(null);
   /** What the server last said it holds: as drawn, then as each answered send read it back. */
-  const [onServer, setOnServer] = useState<T | null>(drawnFrom);
-  const [refusal, setRefusal] = useState("");
+  const [onServer, setOnServer] = useStateHere<T | null>(drawnFrom);
+  const [refusal, setRefusal] = useStateHere("");
   /** The device would not take the last write — private browsing, or a full store. */
-  const [unkept, setUnkept] = useState(false);
-  const [, tick] = useState(0);
+  const [unkept, setUnkept] = useStateHere(false);
+  const [, tick] = useStateHere(0);
 
   const value = useRef<T | null>(null);
   /** The device copy as this screen last found or wrote it. */
@@ -175,7 +176,7 @@ export function usePendingCard<T>({
   const holdsNow = useCallback((card: T) => {
     clubNow.current = card;
     setOnServer(card);
-  }, []);
+  }, [setOnServer]);
   /** The copy and what it was made over, gone together. */
   const forget = useCallback(() => {
     try {
@@ -202,7 +203,7 @@ export function usePendingCard<T>({
       // A malformed or unreadable entry is not worth failing a round over.
       // The card on the server is still there; this was only the safety net.
     }
-  }, [key, heldKey]);
+  }, [key, heldKey, setOnline, setRecovered, setRecoveredOver]);
 
   const attempt = useCallback(async () => {
     if (!enabled || holding || value.current === null) return;
@@ -334,7 +335,7 @@ export function usePendingCard<T>({
     // send, so the debounced attempt has to be the new one (`latestAttempt`: the
     // timer held the old one, which was still holding, and a finished card sat
     // on the phone until the next retry).
-  }, [enabled, holding, key, heldKey, forget, holdsNow, send]);
+  }, [enabled, holding, key, heldKey, forget, holdsNow, send, setHeld, setOnPhone, setQueued, setRefusal, setRefused, setSending]);
   latestAttempt.current = attempt;
 
   const push = useCallback(
@@ -370,7 +371,7 @@ export function usePendingCard<T>({
         void latestAttempt.current();
       }, debounceMs);
     },
-    [debounceMs, key, heldKey, queued],
+    [debounceMs, key, heldKey, queued, setHeld, setOnPhone, setQueued, setRefused, setUnkept],
   );
 
   /** Retry on a schedule, and immediately when the signal comes back. */
@@ -449,7 +450,7 @@ export function usePendingCard<T>({
       window.removeEventListener("offline", sleep);
       clearInterval(t);
     };
-  }, [attempt, queued, sending, held, holding]);
+  }, [attempt, queued, sending, held, holding, setOnline, tick]);
 
   /**
    * THE LAST TAP GOES WHEN THE SCREEN IS LEFT, OR THE PHONE LOCKED (13 Dec 2026). It used to wait out its 0.6 seconds on a
