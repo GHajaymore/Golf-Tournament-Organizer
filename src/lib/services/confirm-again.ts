@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "./round-cards";
 import { getSession } from "@/lib/auth";
+import { logAudit } from "./action-shared";
 import {
   CHAMPION_CONFIRM_AGAIN,
   CONTEST_CONFIRM_AGAIN,
@@ -238,17 +239,22 @@ export async function resultsUnderAwards(eventId: string, stageId: string): Prom
  * A RESULT CORRECTED UNDER AN AWARD TAKES THE AWARD BACK (G4, 13 Dec 2026), as reopening it does: Ann's 70 won low gross and
  * was paid; corrected to 72 without reopening anything, the prize list and the report went on saying Ann. `stood` is
  * `resultsUnderAwards`, read before the write, so it is asked of what the save CHANGED: a group's cards saved again as
- * they were take nothing back. Called after the write by every press that asks the draw again
+ * they were take nothing back. Called after the write by every door that writes a result
  * (`a-corrected-card-asks-the-draw-again.test.ts`).
+ *
+ * `player`: a phone holding a round code, by the name of who is on it. His round is open, but a knockout decided in its
+ * Final has had its prizes given with its medal never closed. He is never told that his score was not saved, which is what
+ * a throw reads as there: what could not be taken back is put on the record for the Committee instead.
  */
-export async function takeBackAwardsIfChanged(eventId: string, stageId: string, stood: string | null, cause: Cause): Promise<void> {
+export async function takeBackAwardsIfChanged(eventId: string, stageId: string, stood: string | null, cause: Cause, player?: string): Promise<void> {
   if (stood === null || stood === (await resultsUnderAwards(eventId, stageId))) return;
   // The result is saved, so a tournament that is busy is asked again before it is said.
-  const actor = await actorName();
+  const actor = player ?? (await actorName());
   for (let tries = 0; tries < 3; tries += 1) {
     if ((await awardsTakenBack(eventId, cause, actor, async () => {})).ok) return;
   }
-  throw new Error(AWARDS_STILL_STAND);
+  if (player === undefined) throw new Error(AWARDS_STILL_STAND);
+  await logAudit(eventId, PRIZE_CONFIRM_AGAIN, AWARDS_STILL_STAND, { actor });
 }
 
 /** Who the line names, as `logAudit` names them. Read before a transaction opens, never inside one. */

@@ -36,7 +36,9 @@ import { holesPlayed } from "@/lib/domain/handicap";
 import { logAudit } from "@/lib/services/action-shared";
 import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
 import { keptByRefusal } from "@/lib/services/match-kept-by";
-import { deriveMatchFromItsCards, recomputeTeamMatch } from "@/lib/services/match-from-cards";
+import { clearsConcession, deriveMatchFromItsCards, recomputeTeamMatch } from "@/lib/services/match-from-cards";
+import { resultsUnderAwards, takeBackAwardsIfChanged } from "@/lib/services/confirm-again";
+import { SCORE_CORRECTED } from "@/lib/domain/confirm-again";
 import { oneCardPerSide } from "@/lib/domain/team-entry";
 import { groupNeedsName, type PlayGroup, type PlayTarget } from "@/lib/domain/play-groups";
 
@@ -354,6 +356,9 @@ export async function savePlayMatchHoles(
   if (!clean) {
     return { ok: false, error: "Those scores aren't valid. Reload the round and try again." };
   }
+  // A prize given on the result this changes is confirmed again, as at the desk; and a real result takes a concession off.
+  const stood = await resultsUnderAwards(session.eventId, match.stageId);
+  const concession = await clearsConcession(matchId);
   // A phone that says what it READ writes only the holes it changed (C2). One that does not is an older page: below.
   if (opts?.readHoles !== undefined) {
     const wrote = await writeTappedHoles({
@@ -365,8 +370,10 @@ export async function savePlayMatchHoles(
       sent: clean,
       mayBePartial: canPlayerSavePartial(settings),
       enteredBy: { name: session.playerName, playerId: session.playerId },
+      also: concession,
     });
     if (!wrote.ok) return wrote;
+    await takeBackAwardsIfChanged(session.eventId, match.stageId, stood, SCORE_CORRECTED, session.playerName);
     await logAudit(session.eventId, "score", "Entered via round code", { matchId, actor: session.playerName });
     boardChanged(session.eventId);
     revalidatePath("/", "layout");
@@ -386,6 +393,7 @@ export async function savePlayMatchHoles(
     select: { holes: true },
     data: {
       holes: JSON.stringify(clean),
+      ...concession,
       scoreStatus: "pending",
       scoredAt: complete ? new Date() : null,
       confirmedById: null,
@@ -400,6 +408,7 @@ export async function savePlayMatchHoles(
       attestedBy: "[]",
     },
   });
+  await takeBackAwardsIfChanged(session.eventId, match.stageId, stood, SCORE_CORRECTED, session.playerName);
   await logAudit(session.eventId, "score", "Entered via round code", { matchId, actor: session.playerName });
 
   // The standings just moved, so the crowd watching the public board should
@@ -519,11 +528,15 @@ export async function savePlayMatchResult(
    * told in words beside the press that the result has been signed off and an
    * organizer has to reopen it.
    */
+  const stood = await resultsUnderAwards(session.eventId, match.stageId);
+  const concession = await clearsConcession(matchId);
   const savedResult = await prisma.match.updateMany({
     where: { id: matchId, eventId: session.eventId, scoreStatus: { not: "confirmed" } },
     data: {
       holes: JSON.stringify(holes),
       resultOnly: written.resultOnly,
+      // A real result supersedes a concession, as at the desk (`applyMatchResult`): it was saved, said Saved, and the concession stood.
+      ...concession,
       scoreStatus: "pending",
       scoredAt: new Date(),
       confirmedById: null,
@@ -540,6 +553,7 @@ export async function savePlayMatchResult(
     },
   });
   if (savedResult.count === 0) return { ok: false, error: SIGNED_OFF_MATCH_REFUSAL };
+  await takeBackAwardsIfChanged(session.eventId, match.stageId, stood, SCORE_CORRECTED, session.playerName);
   await logAudit(session.eventId, "score", `Result entered via round code: ${winner === "H" ? "halved" : margin || "1 UP"}`, { matchId, actor: session.playerName });
   boardChanged(session.eventId);
   revalidatePath("/", "layout");
@@ -649,6 +663,7 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
   // A round a cut has been made into belongs to the players who made it, at this door as at the console's (`assertMayKeepCard`).
   const cutField = await strokeCutField(session.eventId, session.stageId);
   if (cutField && !cutField.has(asked)) return { ok: false, error: MISSED_THE_CUT_REFUSAL };
+  const stood = await resultsUnderAwards(session.eventId, session.stageId);
   let stored: (number | null)[] = [];
   let marks: (boolean | null)[] = [];
   try {
@@ -678,6 +693,7 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
     // for a player standing on the 18th green, not for a stack trace.
     return { ok: false, error: e instanceof Error ? e.message : "Couldn't save that card." };
   }
+  await takeBackAwardsIfChanged(session.eventId, session.stageId, stood, SCORE_CORRECTED, session.playerName);
 
   await logAudit(
     session.eventId,
@@ -843,6 +859,7 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
   }
 
   // The card as its row holds it after the write, read back for the phone's "Sent".
+  const stood = await resultsUnderAwards(session.eventId, match.stageId);
   let stored: (number | null)[] = [];
   let cells: CardCell[] | undefined;
   try {
@@ -888,6 +905,7 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
     return { ok: false, error: e instanceof Error ? e.message : "Couldn't save that card." };
   }
 
+  await takeBackAwardsIfChanged(session.eventId, match.stageId, stood, SCORE_CORRECTED, session.playerName);
   await logAudit(session.eventId, "score", "Card entered via round code", { matchId: match.id, actor: session.playerName });
   boardChanged(session.eventId);
   revalidatePath("/", "layout");
