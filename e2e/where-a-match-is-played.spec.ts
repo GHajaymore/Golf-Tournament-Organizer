@@ -2,6 +2,7 @@ import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { live } from "./live";
 import { EventScreen } from "./console/event";
+import { makeCommitteeCorrection } from "./committee-correction";
 import { prisma, makeClub, dropClub, makeEvent, signIn, centre, gotoStages, openRound, type Club } from "./rounds-fixture";
 
 /**
@@ -287,9 +288,11 @@ test("the round's first card is in: a match at another course still gives that c
     await test.step("the away course is unticked on Event: refused where it was pressed, and the match keeps it", async () => {
       const screen = new EventScreen(page);
       await screen.open();
+      // Live, so the courses are in words until the committee opens the part that holds them.
+      await makeCommitteeCorrection(page);
       const venues = screen.section("where").locator("[data-event-venues]");
       const tick = venues.getByLabel(away.name);
-      await expect(tick).toBeChecked();
+      await expect(tick).toBeChecked({ timeout: 30_000 });
       await expect(tick).toBeEnabled();
       await live(tick, "the away course's tick");
       await centre(tick);
