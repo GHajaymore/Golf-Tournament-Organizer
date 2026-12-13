@@ -22,6 +22,7 @@ const { tournamentStepsFor } = await import("@/lib/services/tournament-facts");
 const { scoreWrite, cardOfRow } = await import("@/lib/services/side-in-round");
 const { SCORE_DAY_ACTION, lastScoredAt } = await import("@/lib/services/score-day");
 const { recentChanges } = await import("@/lib/services/recent-changes");
+const { writeTappedHoles } = await import("@/lib/services/tapped-holes-write");
 
 const prisma = new PrismaClient();
 const TAG = "zz-not-closed";
@@ -145,5 +146,43 @@ describe("a score that goes on later is a day of play, in the club's own day", (
     expect((await lastScoredAt([e.id])).get(e.rounds[0])).toBeInstanceOf(Date);
     expect((await said(e.id, at.hi)).phase).toBe("live");
     expect((await said(e.id, at.nz)).phase, "Auckland's today is not a day this club played").toBe("play-over");
+  });
+});
+
+describe("a match tapped on a phone is a day of play (both doors end in writeTappedHoles)", () => {
+  /** An undated match round with one match between two players, nothing tapped. */
+  async function matchRound(name: string) {
+    const e = await medal(nz, name, "2026-12-01", null);
+    await prisma.scorecard.deleteMany({ where: { eventId: e.id } });
+    const today = clubToday(AUCKLAND);
+    await prisma.event.update({ where: { id: e.id }, data: { startOn: addDays(today, 7), endOn: addDays(today, 7) } });
+    const stage = await prisma.stage.update({ where: { id: e.rounds[0] }, data: { type: "Match Play Round", format: "Match Play", playedOn: "" } });
+    const m = await prisma.match.create({ data: { eventId: e.id, stageId: stage.id, groupId: "g", round: 1, playerAId: e.players[0], playerBId: e.players[1], holes: "[]" } });
+    return { e, matchId: m.id, today };
+  }
+  const tap = (e: { id: string }, matchId: string, sent: Array<"A" | "B" | "H" | null>, read: Array<"A" | "B" | "H" | null>) =>
+    writeTappedHoles({ eventId: e.id, matchId, holes: 18, firstHole: 1, read, sent, mayBePartial: true, enteredBy: { name: "Invented Player 1", playerId: "" } });
+
+  it("a hole won marks the day once and reads Live with Suspend offered; a hole only cleared marks nothing", async () => {
+    const { e, matchId, today } = await matchRound("tapped");
+    const blank = Array<null>(18).fill(null);
+    expect((await said(e.id, today)).phase).not.toBe("live");
+    const first = [...blank] as Array<"A" | "B" | "H" | null>;
+    first[0] = "A";
+    expect((await tap(e, matchId, first, blank)).ok).toBe(true);
+    expect(await marks(e.id), "a tapped hole is a day of play").toBe(1);
+    expect(await said(e.id, today)).toMatchObject({ phase: "live", suspend: true });
+    const second = [...first];
+    second[1] = "H";
+    expect((await tap(e, matchId, second, first)).ok).toBe(true);
+    expect(await marks(e.id), "one line for the day, however many holes").toBe(1);
+  });
+
+  it("clearing a hole leaves no mark", async () => {
+    const { e, matchId } = await matchRound("cleared");
+    await prisma.match.update({ where: { id: matchId }, data: { holes: JSON.stringify(["A", ...Array(17).fill(null)]) } });
+    const held = ["A", ...Array(17).fill(null)] as Array<"A" | "B" | "H" | null>;
+    expect((await tap(e, matchId, Array<null>(18).fill(null), held)).ok).toBe(true);
+    expect(await marks(e.id)).toBe(0);
   });
 });
