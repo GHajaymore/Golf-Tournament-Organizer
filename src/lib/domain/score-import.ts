@@ -328,6 +328,8 @@ export const noHolesWords = (matches: number): string =>
     ? "1 match has no hole filled in, so it was left as it is."
     : `${matches} matches have no hole filled in, so they were left as they are.`;
 
+const NOT_A_SCORE_WORDS = "No card can hold that, so this row was not taken. Scores already saved stay.";
+
 /**
  * A FIGURE THAT CANNOT BE A SCORE IS NOT A BLANK (13 Dec 2026). A blank keeps the score saved for that hole; a 99, or a net
  * score whose shots make it more than a hole can be, was read as one, so the old score stayed and nobody was told. The row
@@ -343,7 +345,6 @@ export function notScoresWords(who: string, figures: readonly unknown[], gross: 
   });
   return wrong.length === 0 ? null : `${who}: ${wrong.join(", ")}. ${NOT_A_SCORE_WORDS}`;
 }
-const NOT_A_SCORE_WORDS = "No card can hold that, so this row was not taken. Scores already saved stay.";
 
 /** A card from a file over the one the club holds: a blank hole says nothing, so the saved score stays (H9 F9, 13 Dec 2026). */
 export function blanksKeepSaved<C>(file: readonly (C | null)[], saved: readonly (C | null)[], holes: number): (C | null)[] {
