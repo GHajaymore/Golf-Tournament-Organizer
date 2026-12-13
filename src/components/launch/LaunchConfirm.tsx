@@ -4,7 +4,6 @@ import { usePathname } from "next/navigation";
 import Link from "@/components/RoomLink";
 import { publishToPlayers } from "@/app/actions/tournament";
 import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
-import { LAUNCH_DOES, VISIBILITY_IS_ELSEWHERE } from "@/lib/domain/lifecycle-state";
 import { warningText, launchRows, type LaunchCheck } from "@/lib/domain/launch-check";
 import { LAUNCH_LIST_HEADINGS, type LaunchLists, type PlayersSee } from "@/lib/domain/launch-lists";
 import { consoleUrl, type ConsoleMode } from "@/lib/console-url";
@@ -217,8 +216,7 @@ export function LaunchConfirm({
            * `player`. What was false is the implication that viewing waits
            * on it.
            */}
-          Every non-staff account gets the Player role. {LAUNCH_DOES}{" "}
-          {VISIBILITY_IS_ELSEWHERE}
+          Publishing opens scoring and fixes the set-up. After that, one part at a time changes with a committee correction.
           <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 6 }}>
             {[
               ["Dates", summary.dates || "—"],

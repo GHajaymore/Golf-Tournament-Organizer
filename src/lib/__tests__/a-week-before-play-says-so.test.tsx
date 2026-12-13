@@ -16,7 +16,7 @@ const { ScopeLockBanner } = await import("@/components/ScopeLockBanner");
 const { underWayHeading } = await import("@/components/scope-lock-rules");
 const { LiveRefresh, WAITING_FOR_PLAY_WORDS } = await import("@/components/LiveRefresh");
 const { PlayerLeaderboard, SCORES_WAIT_WORDS } = await import("@/components/PlayerLeaderboard");
-const { courseDayOf, FINAL_NEEDS_SCORES } = await import("@/lib/domain/timeline-step");
+const { courseDayOf } = await import("@/lib/domain/timeline-step");
 const { tournamentStatus } = await import("@/lib/domain/tournament-status");
 const { facts, launched, round } = await import("@/lib/domain/__tests__/tournament-facts-fixtures");
 
@@ -44,7 +44,8 @@ describe("a week before play", () => {
     const st = tournamentStatus(launched(nothing));
     const lead = courseDayOf(st).lead;
     expect(lead?.label).toBe("Make results final");
-    expect(lead?.note).toBe(FINAL_NEEDS_SCORES);
+    expect(lead?.note, "the refusal already says it, with its way out: no second line").toBeUndefined();
+    expect(lead?.disabledBecause).toBeTruthy();
     const scored = tournamentStatus(launched(facts({ status: "live", confirmed: 8, rounds: [round({ id: "r1", position: 0, hasResult: true })] })));
     expect(courseDayOf(scored).lead?.note).toBeUndefined();
   });

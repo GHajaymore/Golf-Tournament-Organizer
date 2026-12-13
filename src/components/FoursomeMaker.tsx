@@ -549,6 +549,12 @@ export function FoursomeMaker({
         </button>
       )}
 
+      {savedDraw && groupStarted && !publishDoor && (
+        <p className="card elev-sm text-muted" data-redraw-shut style={{ marginBottom: 16, fontSize: 14, lineHeight: 1.45, border: "1px dashed var(--color-divider)" }}>
+          A group has started, so this sheet cannot be drawn again. Move a group that has not started with the controls below.
+        </p>
+      )}
+
       {showDrawControls && (
       <div className="card elev-sm" style={{ marginBottom: 16, gap: 16 }}>
         {/* No way to shut it while the round has no sheet: there would be
@@ -923,7 +929,7 @@ export function FoursomeMaker({
                 published: saveState.published,
                 onScreenIsSaved: shown.source === "saved" || sameSheet(previewSheet, savedSnapshot),
               })}
-              {shown.source === "saved" ? " Re-draw it to change it." : ""}
+              {shown.source === "saved" && !groupStarted && !publishDoor ? " Re-draw it to change it." : ""}
             </>
           )}
         </p>

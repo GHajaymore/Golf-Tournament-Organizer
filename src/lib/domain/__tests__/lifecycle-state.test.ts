@@ -140,7 +140,8 @@ describe("what the app says launching does", () => {
      * `PRE_LAUNCH_STATUSES` above already exists to prevent for the status
      * list. Same fix, same reason.
      */
-    for (const p of LAUNCH_COPY) {
+    // The publish box says it in one short sentence of its own now (UI/UX U2, 13 Dec 2026): only the lifecycle file holds the long one.
+    for (const p of LAUNCH_COPY.filter((x) => x.endsWith("lifecycle-state.ts"))) {
       expect(src(p), `${p} does not read the shared sentence`).toMatch(/LAUNCH_DOES/);
     }
   });

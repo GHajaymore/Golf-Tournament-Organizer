@@ -70,12 +70,12 @@ export function EventWhen({
           <input aria-label="Tournament dates, last day" className="input" type="date" value={endOn} min={startOn || undefined} onChange={(e) => onEnd(e.target.value)} style={{ flex: 1, minWidth: 0 }} />
         </div>
         {(askFirst || askLast) && (
-          <p className="text-muted" role="status" data-year-check style={{ fontSize: 13, margin: "4px 0 0" }}>
+          <p role="status" data-year-check style={{ fontSize: 14, margin: "4px 0 0", color: "var(--color-text)" }}>
             {askFirst && askLast ? `First and last day: ${askFirst}` : askFirst ? `First day: ${askFirst}` : `Last day: ${askLast}`}
           </p>
         )}
         {stays && (startOn !== kept.start || endOn !== kept.end) && (
-          <p className="text-muted" data-dates-stay-behind style={{ fontSize: 13, margin: "4px 0 0" }}>{stays}</p>
+          <p data-dates-stay-behind style={{ fontSize: 14, margin: "4px 0 0", color: "var(--color-text)" }}>{stays}</p>
         )}
         {label && <p className="text-muted" style={{ fontSize: 13, margin: "4px 0 0" }}>{label}</p>}
         {/* TENTATIVE IS A REAL ANSWER (2026-09-19). A club fixes its calendar months before it fixes a

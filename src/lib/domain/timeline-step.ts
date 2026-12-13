@@ -67,7 +67,6 @@ export interface GuideLead {
 }
 
 /** Said under "Make results final" while no round has a score. */
-export const FINAL_NEEDS_SCORES = "Results can be made final once scores are in.";
 
 /** A round's stop on the spine: its chip, and the shape the spine draws it in. */
 export interface RoundStepView {
@@ -189,7 +188,6 @@ export function courseDayOf(st: TournamentStatus, here = "/stages"): CourseDay {
         action: null,
         disabledBecause: na.disabledBecause,
         wayOut,
-        ...(na.kind === "complete" && st.rounds.every((r) => r.state === "not-started") ? { note: FINAL_NEEDS_SCORES } : {}),
       };
     }
   }

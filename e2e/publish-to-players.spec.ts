@@ -131,6 +131,9 @@ test("one press takes the tournament live and gives players their tee times; tak
       // The sheet is saved, so there is no draw on a screen to save first.
       await expect(dialog.locator("[data-draw-saved-first]")).toHaveCount(0);
       expect(await stored(f), "opening the box published something").toEqual({ status: "draft", sheetOut: false });
+      // The next press is plain: both buttons are inside the first screen, at 393 and at 320, whatever the list holds (U1).
+      await expect(dialog.getByRole("button", { name: "Publish to players" }), "Publish to players is below the fold").toBeInViewport({ ratio: 1 });
+      await expect(dialog.getByRole("button", { name: "Cancel" }), "Cancel is below the fold").toBeInViewport({ ratio: 1 });
       await dialog.getByRole("button", { name: "Publish to players" }).click();
       await expect(dialog, "the box stayed open: publishing was refused").toHaveCount(0, { timeout: 30_000 });
       await expect(page.locator("[data-published-line]")).toContainText("Published to players. Tee times are out for Round 1.", { timeout: 20_000 });
