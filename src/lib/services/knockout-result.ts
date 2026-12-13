@@ -128,10 +128,11 @@ export async function drawAgainIfClosed(eventId: string, stageId: string): Promi
  * Change result on Score entry (`undoTieResult`). Not a server action: it
  * trusts its caller to have asked who may, and `resultHeldBecause` whether it may.
  *
- * Answers whether there was a result to take back.
+ * Answers whether there was a result to take back. Runs on the client it is given: the caller takes the awards given on
+ * the result back in the same transaction (`takeBackAwardsWith`).
  */
-export async function clearTieResult(eventId: string, key: string): Promise<boolean> {
-  const gone = await prisma.bracketWinner.deleteMany({ where: { eventId, key } });
+export async function clearTieResult(eventId: string, key: string, db: Prisma.TransactionClient): Promise<boolean> {
+  const gone = await db.bracketWinner.deleteMany({ where: { eventId, key } });
   if (gone.count === 0) return false;
   /**
    * Clearing the last result re-opens the draw.
@@ -144,26 +145,26 @@ export async function clearTieResult(eventId: string, key: string): Promise<bool
    * draw the players hold, and taking a result back gives nobody a new opponent,
    * the round before it re-opened meanwhile or not (G1).
    */
-  const remaining = await prisma.bracketWinner.count({ where: { eventId } });
+  const remaining = await db.bracketWinner.count({ where: { eventId } });
   if (remaining === 0) {
     // A FLAT draw is what the first result wrote down, and is what this
     // re-opens. A division into flights was made by the organizer before any
     // result and is not a by-product of one: clearing the last result leaves
     // it exactly as they arranged it.
-    const kept = await prisma.event.findUnique({ where: { id: eventId }, select: { status: true, bracketDraw: true } });
-    const stages = await prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, closedAt: true } });
-    const closedBefore = await roundsOnceClosed(eventId);
+    const kept = await db.event.findUnique({ where: { id: eventId }, select: { status: true, bracketDraw: true } });
+    const stages = await db.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, closedAt: true } });
+    const closedBefore = await roundsOnceClosed(eventId, db);
     const told = stages.map((s) => ({ type: s.type, closedAt: s.closedAt ?? closedBefore.get(s.id) ?? null }));
     if (kept && !parseFlightPlan(kept.bracketDraw) && !drawIsPublished(kept, told)) {
-      await prisma.event.update({ where: { id: eventId }, data: { bracketDraw: "" } });
+      await db.event.update({ where: { id: eventId }, data: { bracketDraw: "" } });
     }
   }
   return true;
 }
 
 /** The rounds the record says were closed at some time, and when last marked, by id: a re-opened one had published its draw. */
-async function roundsOnceClosed(eventId: string): Promise<Map<string, Date>> {
-  const lines = await prisma.auditLog.findMany({ where: { eventId, action: "round-closed", matchId: { not: null } }, select: { matchId: true, createdAt: true } });
+async function roundsOnceClosed(eventId: string, db: Prisma.TransactionClient): Promise<Map<string, Date>> {
+  const lines = await db.auditLog.findMany({ where: { eventId, action: "round-closed", matchId: { not: null } }, select: { matchId: true, createdAt: true } });
   return new Map(lines.map((l) => [l.matchId ?? "", l.createdAt]));
 }
 

@@ -93,7 +93,7 @@ describe("a score corrected after its round is closed asks the knockout draw aga
    * press moves no result that can have been awarded.
    */
   const COMPARES = /const stood = await resultsUnderAwards\(eventId, [\w.]+\);[\s\S]*takeBackAwardsIfChanged\(eventId, [\w.]+, stood, SCORE_CORRECTED\);\s*(if \(written > 0\) )?await drawAgainIfClosed\(/;
-  const TAKES_BACK = /\btakeBackAwards(First)?\(/;
+  const TAKES_BACK = /\btakeBackAwards(With)?\(/;
   const MOVES_NO_AWARD: Record<string, string> = {
     "teams.ts reworkSideAllowance": "refuses a finished round itself (`reworkFinishedRefusal`)",
     "tournament.ts setRoundHandicapOverride": "refused once a card is in (`roundHasReturnedCard`)",

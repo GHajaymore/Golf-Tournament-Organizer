@@ -8,7 +8,7 @@ import { boardChanged } from "@/lib/services/board-refresh";
 import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { keepPublishedDraw } from "@/lib/services/knockout-result";
 import { keepDefaultStakes, whoPlayed } from "@/lib/services/playing-history";
-import { takeBackAwardsFirst } from "@/lib/services/confirm-again";
+import { takeBackAwardsWith } from "@/lib/services/confirm-again";
 import { PLAYER_DISQUALIFIED, PLAYER_REINSTATED, skinsAgainWords } from "@/lib/domain/confirm-again";
 import { loadEventStateUncached } from "@/lib/services/tournament";
 import { bracketDraws, myTie } from "@/lib/domain/my-tie";
@@ -65,14 +65,22 @@ export async function disqualifyPlayer(
   if (!player) return { ok: false, error: "That player isn't in this tournament." };
   if (player.status !== "confirmed") return { ok: false, error: `${player.name} isn't in the field.` };
   // Prizes and a champion named with him in the order are confirmed again without him, and so is what was measured if HE won it.
-  const back = await takeBackAwardsFirst(eventId, PLAYER_DISQUALIFIED, { disqualified: player.id });
+  const back = await takeBackAwardsWith(
+    eventId,
+    PLAYER_DISQUALIFIED,
+    async (tx) => {
+      // A published draw is written down first, as for a withdrawal: his tie is a walkover, and no other tie moves.
+      await keepPublishedDraw(eventId, { db: tx });
+      // Asked again under the lock: withdrawn, or disqualified, by somebody else while this waited.
+      const out = await tx.player.updateMany({ where: { id: player.id, eventId, status: "confirmed" }, data: { status: "disqualified" } });
+      if (out.count === 0) return { ok: false, error: `${player.name} isn't in the field.` };
+      // Being disqualified is not a refund: what he was in by playing is written down as taken.
+      await keepDefaultStakes(eventId, player.id, tx);
+    },
+    { disqualified: player.id },
+  );
   if (!back.ok) return back;
 
-  // A published draw is written down first, as for a withdrawal: his tie is a walkover, and no other tie moves.
-  await keepPublishedDraw(eventId);
-  await prisma.player.update({ where: { id: player.id }, data: { status: "disqualified" } });
-  // Being disqualified is not a refund: what he was in by playing is written down as taken.
-  await keepDefaultStakes(eventId, player.id);
   await logAudit(eventId, "disqualified", `${player.name} was disqualified: ${why}`);
   // The skins need nobody: every hole is worked again without his card (`roundStrokes`). The record says it happened.
   if (await inSkinsHePlayed(eventId, player.id)) await logAudit(eventId, "skins.worked-again", skinsAgainWords(player.name));
@@ -113,10 +121,17 @@ export async function reinstatePlayer(playerId: string): Promise<{ ok: true } | 
   if (player.status !== "disqualified") return { ok: false, error: `${player.name} isn't disqualified.` };
   // His card is back in the order, so what was given without him is confirmed again: a contest his disqualification emptied
   // and the committee gave to somebody else too. Nothing is given back to him by the app.
-  const back = await takeBackAwardsFirst(eventId, PLAYER_REINSTATED, { reinstated: player.id });
+  const back = await takeBackAwardsWith(
+    eventId,
+    PLAYER_REINSTATED,
+    async (tx) => {
+      const back = await tx.player.updateMany({ where: { id: player.id, eventId, status: "disqualified" }, data: { status: "confirmed" } });
+      if (back.count === 0) return { ok: false, error: `${player.name} isn't disqualified.` };
+    },
+    { reinstated: player.id },
+  );
   if (!back.ok) return back;
 
-  await prisma.player.update({ where: { id: player.id }, data: { status: "confirmed" } });
   await logAudit(eventId, "reinstated", `${player.name} was reinstated — the disqualification was withdrawn.`, { matchId: player.id });
   boardChanged(eventId);
   revalidatePath("/", "layout");

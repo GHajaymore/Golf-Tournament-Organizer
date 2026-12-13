@@ -126,7 +126,7 @@ import { overridesAfterFormatChange, playingHandicapInRound, sidesOfRound } from
 import { cutChangesCompetitors, cutGaveOutCards, cutsMadeAfter, hasAnyStroke } from "@/lib/domain/cut-ready";
 import { clearedTally, cutMadeRefusal, finishedRefusal, noResult, signedOffRefusal } from "@/lib/domain/clear-scores";
 import { CARD_REOPENED, CONCESSION_RECORDED, CONCESSION_TAKEN_BACK, SCORE_CORRECTED, MATCH_CLEARED, MATCH_REOPENED, TIE_TAKEN_BACK, TOURNAMENT_REOPENED, roundReopened } from "@/lib/domain/confirm-again";
-import { actorName, resultsUnderAwards, takeBackAwards, takeBackAwardsFirst, takeBackAwardsIfChanged } from "@/lib/services/confirm-again";
+import { actorName, resultsUnderAwards, takeBackAwards, takeBackAwardsIfChanged, takeBackAwardsWith } from "@/lib/services/confirm-again";
 import { isTournamentShape, isMatch, type TournamentShape } from "@/lib/tournament-shape";
 import { scoringForNewRound, eventAnswerNow, roundsToMoveWith, roundScoring, isScoreKeeping, isEndCheck, entryRefusalFor } from "@/lib/domain/round-scoring";
 import { assertOwnMatch, playerRoundRefusal } from "@/lib/services/match-membership";
@@ -4033,26 +4033,24 @@ export async function forfeitMatch(matchId: string, forfeitedBy: string) {
     const won = concessionRefusal(holes, (await matchStartsFor(eventId))(match, holes).startHole);
     if (won) return { ok: false, error: won };
   }
+  const data = {
+    forfeitedBy,
+    // Recording a forfeit settles the match, so it is scored and dated like
+    // any other result. UNDOING one restores the card's own state rather
+    // than wiping it: the confirmation columns are left exactly as they
+    // were, because a forfeit entered against the wrong name and corrected a
+    // minute later must not cost a player the sign-off they gave.
+    ...(forfeitedBy
+      ? { scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: session?.name ?? "" }
+      : {}),
+  };
   // Recorded or taken back, the result moves, so a prize given on the old one is asked again (G4).
   if (forfeitedBy || match.forfeitedBy) {
-    const back = await takeBackAwardsFirst(eventId, forfeitedBy ? CONCESSION_RECORDED : CONCESSION_TAKEN_BACK);
+    const back = await takeBackAwardsWith(eventId, forfeitedBy ? CONCESSION_RECORDED : CONCESSION_TAKEN_BACK, async (tx) => {
+      await tx.match.update({ where: { id: matchId }, data });
+    });
     if (!back.ok) return back;
   }
-
-  await prisma.match.update({
-    where: { id: matchId },
-    data: {
-      forfeitedBy,
-      // Recording a forfeit settles the match, so it is scored and dated like
-      // any other result. UNDOING one restores the card's own state rather
-      // than wiping it: the confirmation columns are left exactly as they
-      // were, because a forfeit entered against the wrong name and corrected a
-      // minute later must not cost a player the sign-off they gave.
-      ...(forfeitedBy
-        ? { scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: session?.name ?? "" }
-        : {}),
-    },
-  });
   await logAudit(
     eventId,
     forfeitedBy ? "match.forfeit" : "match.forfeit.undo",
@@ -4992,14 +4990,15 @@ export async function reopenMatch(matchId: string): Promise<{ ok: boolean; error
   if (resultsClosed) return { ok: false, error: resultsClosed };
   const match = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { stageId: true, scoreStatus: true } });
   if (!match) return { ok: false, error: "That match isn't in this tournament." };
-  const back = await takeBackAwardsFirst(eventId, MATCH_REOPENED);
-  if (!back.ok) return back;
-  const moved = await prisma.match.updateMany({
-    where: { id: matchId, eventId },
-    data: { scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "" },
+  const back = await takeBackAwardsWith(eventId, MATCH_REOPENED, async (tx) => {
+    const moved = await tx.match.updateMany({
+      where: { id: matchId, eventId },
+      data: { scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "" },
+    });
+    // As `disputeMatch`: nothing reopened, nothing recorded, and no award taken back.
+    if (moved.count === 0) return { ok: false, error: "That match isn't in this tournament." };
   });
-  // As `disputeMatch`: nothing reopened, nothing recorded.
-  if (moved.count === 0) return { ok: false, error: "That match isn't in this tournament." };
+  if (!back.ok) return back;
   await logAudit(eventId, "reopen", "Organizer reopened the scorecard", { matchId });
   // A result that was in dispute counts again.
   if (match.scoreStatus === "disputed") await drawAgainIfClosed(eventId, match.stageId);
@@ -5044,24 +5043,27 @@ export async function setBracketWinner(key: string, winnerId: string): Promise<{
   const { clearTieResult, resultHeldBecause, syncThirdPlace, tieRoundWords } = await import("@/lib/services/knockout-result");
   const held = existing ? resultHeldBecause(state!, key) : null;
   if (held) return { ok: false, error: held.said };
-  if (existing) {
-    const back = await takeBackAwardsFirst(eventId, TIE_TAKEN_BACK);
-    if (!back.ok) return back;
-  }
-
   // Every press on the draw is on the record: who (the actor), when, and from what to what.
   const round = tieRoundWords(state!, key);
   const was = existing ? `${resultLine(round, { ...tie.match, winnerId: existing.winnerId })}${marginWords(existing.result)}` : "";
   if (existing?.winnerId === winnerId) {
     // Toggle off if the same slot is clicked again: the one delete, which
     // re-opens a draw left with no results (`clearTieResult`).
-    await clearTieResult(eventId, key);
+    const back = await takeBackAwardsWith(eventId, TIE_TAKEN_BACK, async (tx) => {
+      await clearTieResult(eventId, key, tx);
+    });
+    if (!back.ok) return back;
     await logAudit(eventId, "knockout.undo", `${was}: taken back on the draw`);
   } else {
     // A CHANGED winner does not inherit the margin: "3&2" was the other player's,
     // and "B beat A 3&2" would be a false result (review of #1143). Recorded
     // afresh it has none until the committee types one.
-    await recordBracketWinner(eventId, key, winnerId, existing ? "" : undefined);
+    if (existing) {
+      const back = await takeBackAwardsWith(eventId, TIE_TAKEN_BACK, async (tx) => {
+        await recordBracketWinner(eventId, key, winnerId, "", tx);
+      });
+      if (!back.ok) return back;
+    } else await recordBracketWinner(eventId, key, winnerId);
     const now = resultLine(round, { ...tie.match, winnerId });
     await logAudit(eventId, "knockout.result", existing ? `${now}, changed on the draw (was: ${was})` : `${now}, recorded on the draw (it had no result)`);
   }
@@ -5092,8 +5094,8 @@ async function drawAgainIfClosed(eventId: string, stageId: string): Promise<void
  * whichever of them records the first result. Not a server action: it trusts
  * its caller to have checked who may write.
  */
-async function recordBracketWinner(eventId: string, key: string, winnerId: string, result?: string) {
-  const existing = await prisma.bracketWinner.findFirst({ where: { eventId, key } });
+async function recordBracketWinner(eventId: string, key: string, winnerId: string, result?: string, db: Prisma.TransactionClient = prisma) {
+  const existing = await db.bracketWinner.findFirst({ where: { eventId, key } });
 
   /**
    * The first result is what makes the draw a draw.
@@ -5111,15 +5113,15 @@ async function recordBracketWinner(eventId: string, key: string, winnerId: strin
    * and, with nothing played yet, it keeps anybody the Committee let in since.
    */
   if (!existing) {
-    const event = await prisma.event.findUnique({
+    const event = await db.event.findUnique({
       where: { id: eventId },
       select: { bracketDraw: true },
     });
-    const unplayed = (await prisma.bracketWinner.count({ where: { eventId } })) === 0;
+    const unplayed = (await db.bracketWinner.count({ where: { eventId } })) === 0;
     if (event && (!event.bracketDraw || (unplayed && !parseFlightPlan(event.bracketDraw)))) {
       const state = await loadEventState(eventId);
       if (state && state.qualifiers.length > 0) {
-        await prisma.event.update({
+        await db.event.update({
           where: { id: eventId },
           data: { bracketDraw: serializeBracketDraw(state.qualifiers.map((p) => p.id)) },
         });
@@ -5129,9 +5131,9 @@ async function recordBracketWinner(eventId: string, key: string, winnerId: strin
 
   const margin = result === undefined ? {} : { result: cleanMargin(result) };
   if (existing) {
-    await prisma.bracketWinner.update({ where: { id: existing.id }, data: { winnerId, ...margin } });
+    await db.bracketWinner.update({ where: { id: existing.id }, data: { winnerId, ...margin } });
   } else {
-    await prisma.bracketWinner.create({ data: { eventId, key, winnerId, ...margin } });
+    await db.bracketWinner.create({ data: { eventId, key, winnerId, ...margin } });
   }
 }
 
@@ -8930,9 +8932,10 @@ export async function reopenScorecard(stageId: string, playerId: string): Promis
   });
   if (!card) throw new Error("There's no card to reopen.");
 
-  const back = await takeBackAwardsFirst(eventId, CARD_REOPENED);
+  const back = await takeBackAwardsWith(eventId, CARD_REOPENED, async (tx) => {
+    await tx.scorecard.update({ where: { id: card.id }, data: { status: "entered" } });
+  });
   if (!back.ok) return back;
-  await prisma.scorecard.update({ where: { id: card.id }, data: { status: "entered" } });
   await logAudit(eventId, "card.reopen", `${playerId}'s ${await roundWordsFor(eventId, stageId)} card reopened for correction`);
   // A card that was in dispute counts again.
   if (card.status === "disputed") await drawAgainIfClosed(eventId, stageId);

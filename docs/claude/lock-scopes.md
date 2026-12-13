@@ -87,7 +87,7 @@ The **ledger never locks**: settling up happens after the result is final. An aw
 declared from is reopened (the tournament, a round, a match, a card, a knockout result): `takeBackAwards` (`services/confirm-again.ts`)
 clears the champion and every prize a score can decide, with one line each on the record, and never a stake or a settlement. A prize measured on the course and a
 contest's winner go back on one ruling only, their own winner's disqualification (G3, `docs/claude/money.md`). So does a result that moves with nothing reopened (G4): a staff correction on a closed round
-(`takeBackAwardsIfChanged`, which compares the round before and after, so an unchanged save takes nothing back) and a concession. Nothing about money locks at launch. TourneyHQ still
+(`takeBackAwardsIfChanged`, which compares the round before and after, so an unchanged save takes nothing back) and a concession. The award and the write that moves it are one transaction (`takeBackAwardsWith`): both happen or neither does. Nothing about money locks at launch. TourneyHQ still
 only records money and never moves it (hard rule 7).
 
 | Side | Action | Why |

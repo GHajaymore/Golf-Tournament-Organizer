@@ -141,28 +141,57 @@ export async function contestsToConfirmAgain(eventId: string, db: Pick<Prisma.Tr
   return contestsTakenBack(contests.map((c) => ({ id: c.id, title: contestTitle(c) })), lines, (id) => names.get(id));
 }
 
+/** What the caller's own write answers when it finds nothing to write: the awards are then left as they were too. */
+type NotWritten = { ok: false; error: string };
+/** Thrown to end the transaction, and nothing else: never shown. */
+class Undone extends Error {
+  constructor(readonly answer: NotWritten) {
+    super("undone");
+  }
+}
+
 /**
- * The same, for a reopening that is one bare write and holds no transaction of its own. Asked once every check has passed
- * and BEFORE that write, so a tournament busy with another save refuses it in words and no award is left standing under it.
+ * THE AWARDS TAKEN BACK AND THE WRITE THAT MOVES THEM, AS ONE (S3 of the review of #1775, 13 Dec 2026). The caller's write
+ * ran after this had committed, so a write that then failed left the prize reading "Was Ann until a player was
+ * disqualified" with Ann still in the field, and between the two a second phone could award the old winner again. Now
+ * both commit or neither does, under the one Event lock an award is written under (`setPrizeWinner`).
+ *
+ * Asked once every check has passed. `write` uses the client it is handed and nothing else; the record and the screens
+ * are told after. A tournament busy with another save is refused in words, with nothing written.
  */
-export async function takeBackAwardsFirst(eventId: string, cause: Cause, ruling?: MeasuredRuling): Promise<{ ok: true } | { ok: false; error: string }> {
-  const [prizes, champions, contests] = await Promise.all([
-    prisma.prize.count({ where: { eventId, winnerId: { not: null } } }),
-    prisma.honoursEntry.count({ where: { eventId } }),
-    ruling ? prisma.contest.count({ where: { eventId, entrants: { some: { won: true } } } }) : 0,
-  ]);
-  if (prizes + champions + contests === 0) return { ok: true };
-  const actor = await actorName();
+export async function takeBackAwardsWith(
+  eventId: string,
+  cause: Cause,
+  write: (tx: Prisma.TransactionClient) => Promise<void | NotWritten>,
+  ruling?: MeasuredRuling,
+): Promise<{ ok: true } | NotWritten> {
+  return awardsTakenBack(eventId, cause, await actorName(), write, ruling);
+}
+
+async function awardsTakenBack(
+  eventId: string,
+  cause: Cause,
+  actor: string,
+  write: (tx: Prisma.TransactionClient) => Promise<void | NotWritten>,
+  ruling?: MeasuredRuling,
+): Promise<{ ok: true } | NotWritten> {
   const run = () =>
     prisma.$transaction(
       async (tx): Promise<{ ok: true }> => {
         await lockEventFirst(tx, eventId);
         await takeBackAwards(tx, eventId, cause, actor, ruling);
+        const answer = await write(tx);
+        if (answer) throw new Undone(answer);
         return { ok: true };
       },
       { maxWait: 5_000, timeout: 15_000 },
     );
-  return refusedIfBusy(run, EVENT_BUSY_REFUSAL);
+  try {
+    return await refusedIfBusy(run, EVENT_BUSY_REFUSAL);
+  } catch (e) {
+    if (e instanceof Undone) return e.answer;
+    throw e;
+  }
 }
 
 const AWARDS_STILL_STAND =
@@ -215,8 +244,9 @@ export async function resultsUnderAwards(eventId: string, stageId: string): Prom
 export async function takeBackAwardsIfChanged(eventId: string, stageId: string, stood: string | null, cause: Cause): Promise<void> {
   if (stood === null || stood === (await resultsUnderAwards(eventId, stageId))) return;
   // The result is saved, so a tournament that is busy is asked again before it is said.
+  const actor = await actorName();
   for (let tries = 0; tries < 3; tries += 1) {
-    if ((await takeBackAwardsFirst(eventId, cause)).ok) return;
+    if ((await awardsTakenBack(eventId, cause, actor, async () => {})).ok) return;
   }
   throw new Error(AWARDS_STILL_STAND);
 }
