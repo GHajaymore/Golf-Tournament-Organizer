@@ -2956,6 +2956,17 @@ model RoundHandicap {
   frozenPar Int?
 
   /**
+   * The Handicap Index this player's Course Handicap was worked from when the round froze (A065, 13 Dec 2026):
+   * the eighteen-hole index, a nine-hole one doubled. Written with `frozen`, in the same statement, and never
+   * rewritten. ONE reader asks for it: a match that names its own course or tees (`rowForMatch`), whose strokes are
+   * worked from this index at that course, where `frozen` is worked at the round's.
+   *
+   * Null on a committee's own figure, which was worked from no index and stands wherever the match is played; and on
+   * a round frozen before this column existed, whose matches keep the round's own figure as they always have.
+   */
+  frozenIndex Float?
+
+  /**
    * The allowance this player's own ball was RECOMMENDED when the round froze,
    * in per cent (2026-12-06, S7). For Best Ball it is the figure for the
    * player's side as drawn — its size and how many of its scores count

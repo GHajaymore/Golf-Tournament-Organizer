@@ -15,12 +15,14 @@ const matches = (r: Row, w: Row = {}): boolean =>
     if (k === "matchId_slot") return r.matchId === v.matchId && r.slot === v.slot;
     if (k === "OR") return (v as Row[]).some((x) => matches(r, x));
     if (v && typeof v === "object" && "in" in v) return v.in.includes(r[k]);
+    if (v && typeof v === "object" && "not" in v) return (r[k] ?? null) !== v.not;
     if (v === null || typeof v !== "object") return v === undefined || (r[k] ?? null) === v;
     return true; // relation filter
   });
 vi.mock("@/lib/db", () => ({
   prisma: new Proxy({}, {
-    get: (_t, model: string) => ({
+    get: (_t, model: string): any => model === "$transaction" ? async (writes: Promise<unknown>[]) => Promise.all(writes) : ({
+      createMany: async (a: Row) => { (db.t[model] ??= []).push(...a.data.map((d: Row) => ({ override: null, ...d }))); return { count: a.data.length }; },
       findMany: async (a: Row = {}) => (db.t[model] ?? []).filter((r) => matches(r, a.where)),
       findFirst: async (a: Row = {}) => (db.t[model] ?? []).find((r) => matches(r, a.where)) ?? null,
       findUnique: async (a: Row = {}) => (db.t[model] ?? []).find((r) => matches(r, a.where)) ?? null,
@@ -44,6 +46,7 @@ const { recomputeTeamMatch, deriveMatchFromItsCards, moveMatchTo, CARDS_NEED_A_F
 const { leagueMeetings } = await import("@/lib/services/league");
 const { matchCardFor } = await import("@/lib/services/match-card");
 const { teamsForStage } = await import("@/lib/services/teams");
+const { freezeRoundHandicaps } = await import("@/lib/services/round-handicap");
 const { resolveMatch } = await import("@/lib/domain");
 const { matchesFollowingTheRound } = await import("@/lib/domain/venue");
 
@@ -230,6 +233,98 @@ describe("sides, by hand", () => {
 });
 
 /**
+ * THE ROUND'S FIRST CARD IS IN, so everybody's handicap is frozen at the ROUND's course (13 Dec 2026, the review's M2).
+ *
+ * Frozen by the app's own freeze, which every card door runs before it works a result. The match is played away, so its
+ * strokes are worked there, from the index the round froze:
+ *   15.2 at home 15.98 = 16, away 18.56 + 1.6 = 20.16 = 20.    9.6 at home 9.83 = 10, away 11.72 + 1.6 = 13.32 = 13.
+ * Six strokes at home, seven away. The seventh falls on the 17th.
+ */
+describe("a match at its own course, in a round whose first card has frozen the handicaps", () => {
+  const SEVEN = [2, 4, 6, 11, 13, 15, 17];
+  const XY = { x: 15.2, y: 9.6 };
+  const frozen = () => freezeRoundHandicaps("e", "s");
+  const row = (id: string) => db.t.roundHandicap.find((r) => r.playerId === id)!;
+  const tuned = (after: () => void = () => {}, stage: Row = {}) => async (idx: Record<string, number> = XY) => {
+    rowsFor({ format: "Match Play", ...stage }, { ...AWAY, playerAId: "x", playerBId: "y", teamAId: "", teamBId: "" }, idx);
+    await frozen();
+    after();
+    const n = stage.holes ?? 18;
+    db.t.matchScorecard = [["A", fives({}).map((s) => s + (n === 9 ? 1 : 0))], ["B", fives({})]].map(([slot, s]) => ({ matchId: "m", slot, strokes: J((s as number[]).slice(0, n)) }));
+    await deriveMatchFromItsCards("e", db.t.match[0] as any, { name: "zz", playerId: "" });
+    return holesWon(JSON.parse(db.t.match[0].holes));
+  };
+
+  it("the freeze keeps the round's own course figure, and the index beside it", async () => {
+    rowsFor({}, AWAY, { a1: 15.2, b1: 9.6, a2: 3.7, b2: -1.8 });
+    Object.assign(db.t.player[0], { handicap: 7.6, handicapType: "9" });
+    await frozen();
+    // A nine-hole index of 7.6 is 15.2 over eighteen. The figures are the HOME course's.
+    expect(["a1", "b1", "a2", "b2"].map((id) => [row(id).frozen, row(id).frozenIndex])).toEqual([[16, 15.2], [10, 9.6], [3, 3.7], [-3, -1.8]]);
+  });
+  it("singles: seven strokes, not the round's six", async () => {
+    expect(await tuned()()).toEqual({ A: SEVEN, B: [] });
+  });
+  it("an index changed after the freeze moves nothing", async () => {
+    expect(await tuned(() => { db.t.player[0].handicap = 24.8; db.t.player[1].handicap = 0; })()).toEqual({ A: SEVEN, B: [] });
+  });
+  it("a committee's own figure stands wherever the match is played, given before the card or after it", async () => {
+    // 12 given to the 15.2 for the round, against 13 at the away course: the other man receives one, on S.I. 1, the 13th.
+    rowsFor({ format: "Match Play" }, {}, XY);
+    db.t.roundHandicap = [{ eventId: "e", stageId: "s", playerId: "x", override: 12, frozen: null }];
+    await frozen();
+    expect([row("x").frozen, row("x").frozenIndex]).toEqual([12, null]);
+    expect(await tuned(() => Object.assign(row("x"), { override: 12, frozen: 12, frozenExact: null }))()).toEqual({ A: [], B: [13] });
+  });
+  it("a round frozen before the index was kept: the match keeps the round's own figure, on the away card", async () => {
+    expect(await tuned(() => db.t.roundHandicap.forEach((r) => { r.frozenIndex = null; }))()).toEqual({ A: SEVEN.filter((n) => n !== 17), B: [] });
+  });
+  it("the strokes for the round's own pars do not follow a player to another course", async () => {
+    // Frozen off the forward set of par 73 he holds 2 for the pars. There is no such set away: 7, not 9.
+    const at = tuned();
+    rowsFor({}, {}, XY);
+    const r = async () => {
+      rowsFor({ format: "Match Play" }, { ...AWAY, playerAId: "x", playerBId: "y", teamAId: "", teamBId: "" }, XY);
+      addForwardTee(); db.t.player[0].teeId = "fw";
+      await frozen();
+      expect(row("x").frozenParStrokes).toBe(2);
+      db.t.matchScorecard = ["A", "B"].map((slot) => ({ matchId: "m", slot, strokes: J(fives({})) }));
+      await deriveMatchFromItsCards("e", db.t.match[0] as any, { name: "zz", playerId: "" });
+      return holesWon(JSON.parse(db.t.match[0].holes));
+    };
+    expect(await r()).toEqual(await at());
+    expect(await r()).toEqual({ A: SEVEN, B: [] });
+  });
+  it("nine holes: 24.8 v 5.0 is 16 - 4 = 12 away, where the round froze 13 - 2 = 11", async () => {
+    // Half the indexes, 12.4 and 2.5; away 36.8 / 138 / 36: 15.14 + 0.8 and 3.05 + 0.8. Two strokes on the nine's S.I. 1 to 3:
+    // the 4th, the 2nd and the 6th. A is one worse on every hole, so those three are what he wins.
+    expect(await tuned(() => expect([row("x").frozen, row("y").frozen]).toEqual([13, 2]), { holes: 9, nine: "front" })({ x: 24.8, y: 5 })).toEqual({ A: [2, 4, 6], B: [] });
+  });
+  it("foursomes: A 1 up in the stored match, the league table and on the phone, as with nothing frozen", async () => {
+    rowsFor({}, AWAY, IDX);
+    await frozen();
+    returnCard("TA", CARD_A); returnCard("TB", fives({}));
+    const h = await storedHoles();
+    expect({ ...holesWon(h), r: resolveMatch(h).winner + resolveMatch(h).resultText }).toEqual({ A: [7, 8, 12, 14], B: [1, 3, 5], r: "A1 UP" });
+    const a = (await matchCardFor({ match: db.t.match[0] as any })).match.sideShots!.find((s) => s.playerId === "a1")!;
+    expect(HOLES.filter((n) => a.perHole[n - 1] > 0)).toEqual(SEVEN);
+    // The side's figures on Score entry: 13 v 6 in this match, 10 v 4 in the round's other matches.
+    expect((await teamsForStage("e", "s", "Foursomes", 0, 18, [], AWAY)).map((t) => t.playingHandicap)).toEqual([13, 6]);
+    expect((await teamsForStage("e", "s", "Foursomes", 0, 18, [], null)).map((t) => t.playingHandicap)).toEqual([10, 4]);
+    db.t.team.forEach((t, i) => Object.assign(t, { clubGroupId: "c" + i, club: { id: "c" + i, name: "zz club " + i } }));
+    db.t.stage[0].closedAt = new Date("2026-12-12T20:00:00Z");
+    const [m] = (await leagueMeetings("e", "s", "match" as any, 0)) as any[];
+    expect([m.pointsA, m.pointsB]).toEqual([1, 0]);
+  });
+  it("four-ball at 90%: 15.2 v 3.7 is 18 - 6 = 12 away, where the round froze 14 - 3 = 11", async () => {
+    rowsFor({ format: "Four-Ball" }, AWAY, { a1: 15.2, a2: 24.8, b1: 3.7, b2: 24.8 });
+    await frozen();
+    returnCard("TA", fives({}), "a1"); returnCard("TB", fives({}), "b1");
+    expect(holesWon(await storedHoles())).toEqual({ A: holesUpToIndex(ASI, 12), B: [] });
+  });
+});
+
+/**
  * B, 9.6 and 15.2, both off the forward set of par 73 (8.62, 14.47: half of 23.10 is 11.55, and two for the pars, 13.55 = 14)
  * against the same two indexes off the home set of par 71 (9.83, 15.98: 12.91 = 13). B receives one, on the hole of S.I. 1.
  */
@@ -351,6 +446,15 @@ describe("correcting where a match was played, after its cards are in", () => {
     expect(r).toEqual({ ok: true, holes: JSON.parse(row().holes) });
     expect(row()).toMatchObject({ ...TO_AWAY, scoreStatus: "pending", confirmedBy: "", confirmedById: null, attestedBy: "[]", enteredBy: "zz mover", enteredById: "x" });
     // And back again: the same cards give the first result.
+    await moveMatchTo("e", "m", { courseId: null, teeId: null, nine: "full" }, MOVER);
+    expect(won()).toEqual(AT_HOME);
+  });
+
+  it("the same once the round has frozen: home's six strokes, then away's seven", async () => {
+    await playedAtHome();
+    await freezeRoundHandicaps("e", "s");
+    expect((await moveMatchTo("e", "m", TO_AWAY, MOVER)).ok).toBe(true);
+    expect(won()).toEqual(AT_AWAY);
     await moveMatchTo("e", "m", { courseId: null, teeId: null, nine: "full" }, MOVER);
     expect(won()).toEqual(AT_HOME);
   });

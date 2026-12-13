@@ -492,6 +492,16 @@ golf professional what the tests left out, not by any test.
 - A round that has frozen keeps what it froze (`RoundHandicap.frozenParStrokes`).
   A round frozen before that column existed reads nought and keeps its nets.
 
+**The freeze holds the INDEX too, for a match played somewhere else** (A065, 13 Dec 2026). A round's first card freezes every
+player's Course Handicap at the ROUND's course. A match that names its own course or tees was then given the round's number of
+strokes, dealt on the match's card: 15.2 v 9.6 gave 7 before the first card in the round and 6 after it. `RoundHandicap.frozenIndex`
+is the eighteen-hole index the freeze worked from, written and cleared in the same statements as `frozen`. `playersInMatch(players,
+rowOf, match)` in `domain/round-handicap.ts` is the ONE rule: where the match names its own course or tees, the player is priced
+from the frozen index at that course; otherwise from the round's frozen figure. So an index changed after the first card moves no
+match, at home or away. Two exceptions, both the round's own figure: a figure the committee gave (theirs, wherever the match is
+played), and a row frozen before the column existed (no index is kept, so there is nothing to work from). Every pricer of a match
+asks it, and `a-match-elsewhere-is-priced-one-way.test.ts` refuses one that does not.
+
 **A side that shares one ball** (foursomes, greensomes, a scramble) is given the
 AVERAGE of its playing partners' strokes for the pars, added whole after the
 shares and before the one rounding (`sideParStrokes`, added in

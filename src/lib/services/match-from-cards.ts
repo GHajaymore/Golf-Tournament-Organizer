@@ -16,7 +16,7 @@ import { COURSE_REF, cardForMatch, courseForMatch, matchPlayCard } from "@/lib/s
 import { playedOnBy } from "@/lib/services/courses";
 import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, FIELD_PLAYER, TEE_CARD } from "@/lib/services/handicaps";
 import { roundHandicapRows } from "@/lib/services/round-handicap";
-import { roundHandicapExactOf, roundParStrokesOf } from "@/lib/domain/round-handicap";
+import { playersInMatch, roundHandicapExactOf, roundParStrokesOf } from "@/lib/domain/round-handicap";
 import { playingHandicapInRound, singlesMatchPricing } from "@/lib/round-allowance";
 import { effectiveCountBest } from "@/lib/services/teams";
 import { matchSideBalls } from "@/lib/services/match-side-balls";
@@ -222,11 +222,24 @@ async function singlesHolesAt(eventId: string, row: MatchRow, at: PlayedAt): Pro
    * match result was decided by a handicap no screen was showing". That was true
    * of the tee POSITION fallback it fixed and stayed true of the venue.
    */
-  const netHcp = roundCourseHandicaps({
-    tees: netTees,
-    players: [playerA, playerB]
+  //
+  // What this ROUND says they play off, which is not always what the roster
+  // says. This path converts its own handicaps rather than going through the
+  // board's resolver, so without it a net match is the one round
+  // type that ignores an override — silently, and after the organizer has been
+  // shown a control that appeared to work. Read as THIS MATCH reads it (`playersInMatch`): the first card in the round froze
+  // everybody at the round's course, and a match played at another is worked from the index, not from that figure.
+  const netRound = await roundHandicapRows(eventId, match.stageId);
+  const priced = playersInMatch(
+    [playerA, playerB]
       .filter((x): x is NonNullable<typeof x> => !!x)
       .map((p) => ({ id: p.id, handicap: p.handicap, handicapType: p.handicapType, teeId: p.teeId, gender: p.gender })),
+    (id) => netRound.get(id),
+    match,
+  );
+  const netHcp = roundCourseHandicaps({
+    tees: netTees,
+    players: priced.players,
     // The lowest par being played is the field's, not this pair's (Rule 6.2b).
     field: await confirmedField(eventId),
     flightTeeOf: netFlightTee,
@@ -235,13 +248,6 @@ async function singlesHolesAt(eventId: string, row: MatchRow, at: PlayedAt): Pro
     event,
     holes: holeCount,
   });
-  // What this ROUND says they play off, which is not always what the roster
-  // says. This path converts its own handicaps rather than going through the
-  // board's resolver, so without these two lines a net match is the one round
-  // type that ignores an override — silently, and after the organizer has been
-  // shown a control that appeared to work.
-  const netRound = await roundHandicapRows(eventId, match.stageId);
-  //
   // And the PLAYING handicap, as the screens show it (`matchHandicapFor`): the
   // allowance, and the strokes for tees of a higher par (Rule 6.2b). This took
   // the round's figure alone, so a player shown a stroke for the pars had her
@@ -249,7 +255,7 @@ async function singlesHolesAt(eventId: string, row: MatchRow, at: PlayedAt): Pro
   const pricing = singlesMatchPricing(stage);
   const netFor = (p: { id: string; handicap: number } | null) =>
     p
-      ? playingHandicapInRound(pricing, netRound.get(p.id), {
+      ? playingHandicapInRound(pricing, priced.rowOf(p.id), {
           whole: netHcp.get(p.id) ?? p.handicap,
           exact: netHcp.exact(p.id) ?? p.handicap,
           parStrokes: netHcp.parStrokes(p.id),
@@ -441,9 +447,11 @@ async function sidesHolesAt(
     const teamFlightTee = await flightTeeByPlayer(eventId);
     // Match, then round, then event, venue-scoped — the same chain as the net
     // match path above, and the same reason: what this writes down is a result.
+    // Each partner as this match reads them: at the index the round froze, where it is played at a course of its own.
+    const priced = playersInMatch(members.map((m) => m.player), (id) => teamRound.get(id), matchVenue);
     const teamHcp = roundCourseHandicaps({
       tees: teeRows,
-      players: members.map((m) => m.player),
+      players: priced.players,
       field: teamField,
       flightTeeOf: teamFlightTee,
       match: matchVenue,
@@ -453,7 +461,7 @@ async function sidesHolesAt(
     });
     // Before rounding: both uses below take an allowance of it (Rule 6.2a).
     const playsOffExact = (p: { id: string; handicap: number }) =>
-      roundHandicapExactOf(teamRound.get(p.id), teamHcp.get(p.id) ?? p.handicap, teamHcp.exact(p.id) ?? p.handicap);
+      roundHandicapExactOf(priced.rowOf(p.id), teamHcp.get(p.id) ?? p.handicap, teamHcp.exact(p.id) ?? p.handicap);
     /**
      * THE SIDE AS BALLS, because this is a MATCH.
      *
@@ -495,13 +503,13 @@ async function sidesHolesAt(
         playerId: m.playerId,
         exact: playsOffExact(m.player),
         withdrawn: hasLeftTheField(m.player.status),
-        parStrokes: roundParStrokesOf(teamRound.get(m.playerId), teamHcp.parStrokes(m.playerId)),
+        parStrokes: roundParStrokesOf(priced.rowOf(m.playerId), teamHcp.parStrokes(m.playerId)),
       })),
       // One player's ball: the round's pricing of their converted figures.
       (id) => {
         const m = byId.get(id);
         if (!m) return 0;
-        return playingHandicapInRound(teamPricing, teamRound.get(m.player.id), {
+        return playingHandicapInRound(teamPricing, priced.rowOf(m.player.id), {
           whole: teamHcp.get(m.player.id) ?? m.player.handicap,
           exact: teamHcp.exact(m.player.id) ?? m.player.handicap,
           parStrokes: teamHcp.parStrokes(m.player.id),

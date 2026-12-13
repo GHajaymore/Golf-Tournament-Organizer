@@ -1487,15 +1487,15 @@ kept when the nine changes (`a-rounds-tees-survive-its-nine.audit.test.ts`, and 
 greensomes, a scramble): decided and built 13 Dec 2026, the average of its
 partners' (`sideParStrokes`, `docs/claude/handicaps-and-tees.md`).
 
-**A match at another course keeps the NUMBER of strokes the round froze** (found
-13 Dec 2026, read in the code, not shown by a run). A round's first card freezes
-each player's handicap at the ROUND's course (`RoundHandicap.frozen`), and a
-frozen figure is read before the one worked from a match's own course or tees. The
-strokes fall on the right card, but 15.2 against 9.6 at a harder course than the
-round's still gives the round's 6 where that course gives 7. The index and the tee
-a round froze with are not stored (`frozenIndex`, `frozenTeeId`, named in
-`docs/one-rule-one-place.md`), and dropping the freeze instead would move a league
-table each time an index changes. It needs those two columns.
+**A match at another course is worked from the index the round froze** (found and
+built 13 Dec 2026, `RoundHandicap.frozenIndex`, migration A065; the rule is in
+`docs/claude/handicaps-and-tees.md`). Two things are left as they are. A round whose
+first card came in before the column existed kept no index, so a match of it played
+elsewhere still gets the number of strokes the round's own course gives; clearing
+the round's scores and entering them again works it afresh. And the freeze does not
+hold which TEES a player was on (`frozenTeeId`, `docs/one-rule-one-place.md`): a
+player moved to other tees on the roster after the round's first card is priced off
+the new ones in a match played elsewhere that is worked again after the move.
 
 **A foursomes match takes the difference of two ROUNDED side handicaps**, as a
 four-ball match does of its balls. The USGA's committee guidance takes the

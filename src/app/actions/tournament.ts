@@ -1064,7 +1064,7 @@ export async function updateSignup(playerId: string, patch: SignupPatch): Promis
     if (isMatch(shape?.shape)) {
       await prisma.roundHandicap.updateMany({
         where: { eventId, playerId, frozen: { not: null } },
-        data: { frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null, frozenAt: null },
+        data: { frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null, frozenIndex: null, frozenAt: null },
       });
     }
   }
@@ -8604,7 +8604,7 @@ export async function clearRoundScores(
           // committee decision and survives.
           await tx.roundHandicap.updateMany({
             where: { eventId, stageId },
-            data: { frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null, frozenAllowance: null, frozenAt: null },
+            data: { frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null, frozenIndex: null, frozenAllowance: null, frozenAt: null },
           });
           /**
            * A LEAGUE PLAY-OFF HOLE SETTLED ON A LEVEL MEETING was decided on results that no longer exist: it goes

@@ -284,6 +284,7 @@ handicap readers became one (counted off the diff, not the inventory). The four
   entry. Both look like the spelling `left-the-field.ts` warns about, and both
   answer a different question. Do not "fix" them.
 
+- **What a match played at its own course or tees is priced from, once its round has frozen** (13 Dec 2026, A065): `playersInMatch(players, rowOf, match)` in `domain/round-handicap.ts`, all three required. The round's frozen INDEX at the match's course; the round's frozen figure everywhere else. Asked by every pricer of a match; `a-match-elsewhere-is-priced-one-way.test.ts` sweeps for one that does not, and `match-strokes-between-sides-by-hand.test.ts` works it by hand.
 - **Playing handicap in a round** (step 4): `roundPlayingHandicap`, required
   third argument; `tees-of-a-higher-par-get-their-strokes.test.ts` refuses the
   bare allowance anywhere a round is priced. Thirteen places, one function.

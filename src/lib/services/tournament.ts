@@ -6,7 +6,10 @@ import { playedOnBy } from "./courses";
 import { hasKnockoutStage, isKnockoutRound, isPlayingRound, roundIsStroke } from "../stage-types";
 import { qualifyingRoundOf } from "../domain/qualifying-round";
 import {
+  playersInMatch,
   roundHandicapKey,
+  rowForMatch,
+  type MatchPlace,
   type RoundHandicapRow,
 } from "../domain/round-handicap";
 import { carryUnitsCompatible, standingsUnit, type StandingsUnit } from "../format-chain";
@@ -1544,6 +1547,11 @@ export async function loadEventStateUncached(
    * deliberate act by a scorer rather than something every row acquires.
    */
   const courseHcpByMatch = new Map<string, CourseHandicaps>();
+  // With each Best Ball player's side figure (S7, PE M1): the board's rule, so every reader of this state agrees.
+  const roundHandicapBy = await eventRoundHandicapRows(eventId, stages, roundHandicaps, db);
+  /** A player's row as ONE MATCH reads it: worked again from the index the round froze, where the match is elsewhere. */
+  const rowInMatch = (m: { stageId: string } & MatchPlace, playerId: string) =>
+    rowForMatch(roundHandicapBy.get(roundHandicapKey(m.stageId, playerId)), m) ?? null;
   for (const m of matches) {
     if (!m.teeId && !m.courseId) continue;
     const stage = stages.find((s) => s.id === m.stageId);
@@ -1554,7 +1562,10 @@ export async function loadEventStateUncached(
     );
     courseHcpByMatch.set(
       m.id,
-      courseHandicapMap(withFlightTee, teeRatings, matchTee, holesPlayed(stage?.holes), teePolicy, fieldForPar),
+      courseHandicapMap(
+        playersInMatch(withFlightTee, (id) => roundHandicapBy.get(roundHandicapKey(m.stageId, id)), m).players,
+        teeRatings, matchTee, holesPlayed(stage?.holes), teePolicy, fieldForPar,
+      ),
     );
   }
   /**
@@ -2098,8 +2109,6 @@ export async function loadEventStateUncached(
   const stageById = new Map(stages.map((s) => [s.id, s]));
   /** For `matchHandicapFor`, which needs a match's round before it can price it. */
   const matchById = new Map(matches.map((m) => [m.id, m]));
-  // With each Best Ball player's side figure (S7, PE M1): the board's rule, so every reader of this state agrees.
-  const roundHandicapBy = await eventRoundHandicapRows(eventId, stages, roundHandicaps, db);
 
   /**
    * Playing Handicap, not Course Handicap: the format's allowance — 95% for an
@@ -3456,7 +3465,7 @@ export async function loadEventStateUncached(
       const own = courseHcpByMatch.get(matchId) ?? (pricing === round ? undefined : courseHcpByStage.get(m.stageId));
       if (!own) return handicapFor(playerId, m.stageId);
       // The pars of the tees THIS match was played from, since it named its own.
-      return playingHandicapInRound(pricing, roundHandicapBy.get(roundHandicapKey(m.stageId, playerId)) ?? null, {
+      return playingHandicapInRound(pricing, rowInMatch(m, playerId), {
         whole: own.get(playerId) ?? courseHcp.get(playerId) ?? 0,
         exact: own.exact(playerId) ?? courseHcp.exact(playerId) ?? 0,
         parStrokes: own.parStrokes(playerId),

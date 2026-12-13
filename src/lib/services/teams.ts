@@ -5,7 +5,7 @@ import { prisma } from "../db";
 import { findFormat, sideSizeRange } from "../formats";
 import { committeeSplitInForce, effectiveAllowance, playingHandicapPartsInRound, recommendedAllowance, sideParStrokes } from "../round-allowance";
 import { holesPlayed, NO_PAR_STROKES } from "../domain/handicap";
-import { roundParStrokesOf } from "../domain/round-handicap";
+import { playersInMatch, roundParStrokesOf } from "../domain/round-handicap";
 import { completedBefore, SIDE_PAR_STROKES_FROM } from "../domain/rule-dates";
 import { hasLeftTheField } from "../domain/left-the-field";
 import { roundHandicapRows } from "./round-handicap";
@@ -208,7 +208,16 @@ export async function teamsForStage(
   // event-wide set as well would field every pairing twice.
   const use = sidesOfRound(rows, stageId);
 
-  const allMembers = use.flatMap((t) => t.members.map((m) => m.player));
+  // What this round says its players play off, on top of the tee conversion.
+  // The side handicap shown here is the one an organizer reads out on the tee,
+  // so it has to answer the same way the round is scored. For ONE MATCH at its own course or tees, as that match is: from
+  // the index the round froze, not the figure it froze at its own course (`playersInMatch`).
+  const frozen = await roundHandicapRows(eventId, stageId);
+  const { players: allMembers, rowOf } = playersInMatch(
+    use.flatMap((t) => t.members.map((m) => m.player)),
+    (id) => frozen.get(id),
+    match,
+  );
   // A side's handicap is read out on the tee, so it has to be the one the
   // player's own flight plays off.
   const flightTee = await flightTeeByPlayer(eventId);
@@ -231,11 +240,6 @@ export async function teamsForStage(
      */
     holes,
   });
-  // What this round says its players play off, on top of the tee conversion.
-  // The side handicap shown here is the one an organizer reads out on the tee,
-  // so it has to answer the same way the round is scored.
-  const round = await roundHandicapRows(eventId, stageId);
-
   const ownBall = findFormat(format).ball !== "single";
   // The caller's format and allowance, which are the round's or what a screen
   // is previewing; the round's own kind and basis.
@@ -248,7 +252,7 @@ export async function teamsForStage(
       // The parts and the figure from one calculation: the round's handicap,
       // its allowance, and the strokes for tees of a higher par (Rule 6.2b),
       // where every player plays their own ball.
-      const priced = playingHandicapPartsInRound(pricing, round.get(m.playerId), {
+      const priced = playingHandicapPartsInRound(pricing, rowOf(m.playerId), {
         whole: courseHcp.get(m.playerId) ?? m.player.handicap,
         exact: courseHcp.exact(m.playerId) ?? m.player.handicap,
         parStrokes: courseHcp.parStrokes(m.playerId),
@@ -282,7 +286,7 @@ export async function teamsForStage(
         members.map((m) => ({
           exact: m.handicapExact,
           withdrawn: m.withdrawn,
-          parStrokes: givesThePars ? roundParStrokesOf(round.get(m.playerId), courseHcp.parStrokes(m.playerId)) : NO_PAR_STROKES,
+          parStrokes: givesThePars ? roundParStrokesOf(rowOf(m.playerId), courseHcp.parStrokes(m.playerId)) : NO_PAR_STROKES,
         })),
         { format, handicapAllowance: allowanceOverride, allowanceWeights: weightsOverride, scoringBasis: stage?.scoringBasis },
       ),

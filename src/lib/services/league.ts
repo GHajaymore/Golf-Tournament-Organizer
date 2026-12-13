@@ -10,7 +10,7 @@ import { isNetBasis } from "../domain/match-entry";
 import { playingHandicapInRound } from "../round-allowance";
 import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, FIELD_PLAYER, TEE_CARD } from "./handicaps";
 import { roundHandicapRows } from "./round-handicap";
-import { roundHandicapExactOf, roundParStrokesOf } from "../domain/round-handicap";
+import { playersInMatch, roundHandicapExactOf, roundParStrokesOf, type RoundHandicapRow } from "../domain/round-handicap";
 import { hasLeftTheField } from "../domain/left-the-field";
 import { completedBefore, LEAGUE_GROSS_LEVEL_FROM, LEAGUE_OWN_TEES_FROM, LEAGUE_POINTS_TO_CLOSEOUT_FROM, SIDE_PAR_STROKES_FROM, type CompletedOn } from "../domain/rule-dates";
 import {
@@ -186,6 +186,9 @@ export function leagueFixtureVenue(match: MatchVenue & { nine: string }, event: 
   return { teeId: match.teeId, courseId: match.courseId, nine: match.nine };
 }
 
+/** One venue's prices: its course handicaps, and the round's rows as a match there reads them (`playersInMatch`). */
+type PricedAt = { hcp: CourseHandicaps; rowOf: (playerId: string) => RoundHandicapRow | undefined };
+
 export async function leagueMeetings(
   eventId: string,
   stageId: string,
@@ -280,10 +283,12 @@ export async function leagueMeetings(
   const teamRound = await roundHandicapRows(eventId, stageId);
   const field = await confirmedField(eventId);
   /** One venue's course handicaps: the week's own (null), or the tees ONE fixture says it was played from. */
-  const courseHcpAt = (match: MatchVenue | null) =>
-    roundCourseHandicaps({
+  const courseHcpAt = (match: MatchVenue | null): PricedAt => {
+    // Each player as this fixture reads them: a week whose first card is in has frozen everybody at the WEEK's course.
+    const priced = playersInMatch(players, (id) => teamRound.get(id), match);
+    const hcp = roundCourseHandicaps({
       tees: teeRows,
-      players,
+      players: priced.players,
       field,
       flightTeeOf: teamFlightTee,
       match,
@@ -291,6 +296,8 @@ export async function leagueMeetings(
       event,
       holes: card.pars.length,
     });
+    return { hcp, rowOf: priced.rowOf };
+  };
   const handicapOf = new Map(players.map((p) => [p.id, p.handicap]));
   /** What a player plays off this week: the frozen round handicap if one was
    *  taken, else the Course Handicap, and only the raw index as a last resort;
@@ -298,8 +305,8 @@ export async function leagueMeetings(
    *  Asked only of a card that belongs to ONE player — a side's shared ball is
    *  priced from its partners in `matchSideBalls`. A two-ball round's one card
    *  for the side (gross only) has no player either, and plays off nothing. */
-  const playsOffAt = (courseHcp: CourseHandicaps) => (id: string): number =>
-    playingHandicapInRound(stage, teamRound.get(id), {
+  const playsOffAt = ({ hcp: courseHcp, rowOf }: PricedAt) => (id: string): number =>
+    playingHandicapInRound(stage, rowOf(id), {
       whole: courseHcp.get(id) ?? handicapOf.get(id) ?? 0,
       exact: courseHcp.exact(id) ?? handicapOf.get(id) ?? 0,
       parStrokes: id ? courseHcp.parStrokes(id) : NO_PAR_STROKES,
@@ -307,9 +314,9 @@ export async function leagueMeetings(
   /** The same player's figure BEFORE any allowance, for a side's share of it
    *  (Rules of Handicapping, Appendix C): frozen, then the committee's, then
    *  the Course Handicap — the chain `recomputeTeamMatch` walks. */
-  const exactAt = (courseHcp: CourseHandicaps) => (id: string): number =>
+  const exactAt = ({ hcp: courseHcp, rowOf }: PricedAt) => (id: string): number =>
     roundHandicapExactOf(
-      teamRound.get(id),
+      rowOf(id),
       courseHcp.get(id) ?? handicapOf.get(id) ?? 0,
       courseHcp.exact(id) ?? handicapOf.get(id) ?? 0,
     );
@@ -336,7 +343,7 @@ export async function leagueMeetings(
   /** A side sharing one ball takes the strokes for the pars, but for the same kind of season. */
   const sidesTakePars = !completedBefore(event, SIDE_PAR_STROKES_FROM);
 
-  const ballsFor = (teamId: string, courseHcp: CourseHandicaps, given = strokesGiven, pars = sidesTakePars): MatchBall[] => {
+  const ballsFor = (teamId: string, at: PricedAt, given = strokesGiven, pars = sidesTakePars): MatchBall[] => {
     const side = sideById.get(teamId);
     // Every drawn partner a ball, with their pick-ups: the stored match's own builder.
     return matchSideBalls(
@@ -344,11 +351,11 @@ export async function leagueMeetings(
       cards.filter((c) => c.teamId === teamId),
       (side?.members ?? []).map((m) => ({
         playerId: m.playerId,
-        exact: exactAt(courseHcp)(m.playerId),
+        exact: exactAt(at)(m.playerId),
         withdrawn: hasLeftTheField(m.player.status),
-        parStrokes: pars ? roundParStrokesOf(teamRound.get(m.playerId), courseHcp.parStrokes(m.playerId)) : NO_PAR_STROKES,
+        parStrokes: pars ? roundParStrokesOf(at.rowOf(m.playerId), at.hcp.parStrokes(m.playerId)) : NO_PAR_STROKES,
       })),
-      playsOffAt(courseHcp),
+      playsOffAt(at),
       given,
     );
   };
@@ -371,9 +378,9 @@ export async function leagueMeetings(
     //
     // A result in dispute is held: no holes, so no league points, until the
     // committee settles it (`heldFromBoard`, domain/board-hold.ts).
-    const holesOff = (courseHcp: CourseHandicaps, on: typeof card, given = strokesGiven, pars = sidesTakePars) => {
+    const holesOff = (at: PricedAt, on: typeof card, given = strokesGiven, pars = sidesTakePars) => {
       if (heldFromBoard(m.scoreStatus)) return [];
-      const [ballsA, ballsB] = [ballsFor(a.id, courseHcp, given, pars), ballsFor(b.id, courseHcp, given, pars)];
+      const [ballsA, ballsB] = [ballsFor(a.id, at, given, pars), ballsFor(b.id, at, given, pars)];
       return leaguePairingHoles({
         keptBy,
         stored: m.holes,
