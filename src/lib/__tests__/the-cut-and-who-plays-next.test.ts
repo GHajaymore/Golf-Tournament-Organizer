@@ -118,6 +118,23 @@ describe("the cut made, and made again after the committee changed something", (
     expect(await sheet("r2")).toEqual(without("g4", "g5"));
   });
 
+  it("three play off for the last place and a loser then withdraws: the play-off stands, and taking it back still works", async () => {
+    twoFlights({ cutTies: "playoff" });
+    F.card("r1", "g6", round(72)); // g4, g5 and g6 level for fourth
+    expect(await settleCutTie("r1", ["g4", "g5", "g6"], ["g4"])).toEqual({ ok: true });
+    expect(await close("r1")).toEqual({ ok: true });
+    F.set("Player", "g6", { status: "withdrawn" });
+    expect(await cutNowOf("e"), "Home does not ask about a cut that still fits").toBeNull();
+    await open("r1");
+    expect(await close("r1")).toEqual({ ok: true });
+    expect(await sheet("r2")).toEqual(without("g5"));
+    // Recorded again for the two who are left: the new answer is the only one.
+    await open("r1");
+    expect(await settleCutTie("r1", ["g4", "g5"], ["g5"])).toEqual({ ok: true });
+    expect(await close("r1")).toEqual({ ok: true });
+    expect(await sheet("r2")).toEqual(without("g4"));
+  });
+
   it("40% of the eleven who started is five places, before and after two withdrawals", async () => {
     F.base();
     F.stage("r1", 0);

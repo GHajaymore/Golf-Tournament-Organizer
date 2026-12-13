@@ -7833,7 +7833,8 @@ export async function settleCutTie(
   if (picked.length > 0 && picked.length !== tie.places) {
     return { ok: false, error: `Pick ${tie.places === 1 ? "the one player" : `the ${tie.places} players`} who went through — ${picked.length} ${picked.length === 1 ? "is" : "are"} ticked.` };
   }
-  const rest = cutTieDecisionsOf(made.next.cutTieDecisions).filter((d) => !same(d.tied));
+  // This answer replaces any recorded for a tie that held all of these players, one who has since withdrawn included.
+  const rest = cutTieDecisionsOf(made.next.cutTieDecisions).filter((d) => !tie.playerIds.every((id) => d.tied.includes(id)));
   const decisions = picked.length > 0 ? [...rest, { tied: [...tie.playerIds], through: picked }] : rest;
   await prisma.stage.updateMany({
     where: { id: made.next.id, eventId },
