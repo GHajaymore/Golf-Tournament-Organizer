@@ -350,7 +350,10 @@ describe("individual standings play off the Playing Handicap", () => {
     // Flights measure ability; the allowance is a competition condition. The
     // draw must not shrink because the medal plays at 95%.
     const src = read("src/lib/services/tournament.ts");
-    expect(src).toMatch(/const domainPlayers = confirmed\.map\(\(p\) => toDomainPlayer\(p, hcpOf\(p\)\)\)/);
+    expect(src).toMatch(/const domainPlayers = tableField\.map\(\(p\) => toDomainPlayer\(p, hcpOf\(p\)\)\)/);
+    // `tableField` is the confirmed field with the flight each player was in at that round, and nothing else of theirs changed.
+    expect(src).toMatch(/const tableField = fieldAsOf\([^;]*, confirmed\);/);
+    expect(src).toMatch(/field\.map\(\(p\) => \(\{ \.\.\.p, groupId: then\.get\(p\.id\) \?\? p\.groupId \}\)\) : field;/);
   });
 });
 

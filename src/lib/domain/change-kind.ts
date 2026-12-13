@@ -54,7 +54,8 @@ const SCORE_ACTIONS = [
   "keeper.takeover", "keeper.handover",
 ];
 const ROUND_ACTIONS = [
-  "round-closed", "cut-applied", "regenerate-flights", "play-suspended", "play-resumed",
+  // "cut-waits": a round finished, and why its cut was not made.
+  "round-closed", "cut-applied", "cut-waits", "regenerate-flights", "play-suspended", "play-resumed",
   // Who won the play-off or the draw for the last place at a cut.
   "cut-tie-settled",
   // Round-day set-up: where the holes are cut, and the time allowed.
