@@ -174,6 +174,9 @@ export function cutChangesCompetitors<R extends { id: string; type: string; form
   );
 }
 
+/** Ruling 2a, word for word. A cut of pairs between two rounds of cards comes after launch. */
+export const NO_CUT_AFTER_PAIRS = "A cut is made on players' own scores. This round is played in pairs, so there is no cut after it.";
+
 /**
  * WHY NO CUT CAN BE MADE INTO `roundId`, in words, or null: the one answer the set-up control, the press that sets a cut
  * and the press that makes one all ask (H7, 13 Dec 2026). Besides players into sides (above), the app makes a cut only
@@ -194,10 +197,8 @@ export function cutCannotBeMade<R extends { id: string; type: string; format: st
   const round = rounds[i];
   if (!round || i === 0 || seededFromQualifiers(round.type)) return null;
   const [from, into] = [roundLabel(rounds, rounds[i - 1].id), roundLabel(rounds, round.id)];
-  // Sides who return cards: their round is whoever has a side in it, so the sides are chosen where sides are made.
-  if (needsTeams(round.format) && !generatesPairings(round.type)) {
-    return `${into} is played by sides who return cards, and the app does not make a cut of sides into such a round. Leave ${into} without a cut, and on Teams & pairs keep only the sides that go through.`;
-  }
+  // Sides who return cards, in the words of the Golf Product Lead's ruling 2a (13 Dec 2026).
+  if (needsTeams(round.format) && !generatesPairings(round.type)) return NO_CUT_AFTER_PAIRS;
   if (cutFeederOf(rounds, roundId)) return null;
   return `${into} is a round of matches, and the app makes a cut into one only out of a round robin. ${from} is not one, so leave ${into} without a cut.`;
 }

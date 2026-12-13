@@ -279,7 +279,8 @@ describe("a cut no press would ever make is refused where it is set (decision 1)
     F.correcting();
     expect(await setStageCut("r2", true, "percent", 4, 50)).toEqual({
       ok: false,
-      error: "Round 2 is played by sides who return cards, and the app does not make a cut of sides into such a round. Leave Round 2 without a cut, and on Teams & pairs keep only the sides that go through.",
+      // The Golf Product Lead's sentence, word for word (ruling 2a, 13 Dec 2026).
+      error: "A cut is made on players' own scores. This round is played in pairs, so there is no cut after it.",
     });
     expect(F.row("Stage", "r2").cutEnabled).toBe(false);
     expect((await loadEventState("e"))!.cutReady).toBeNull();

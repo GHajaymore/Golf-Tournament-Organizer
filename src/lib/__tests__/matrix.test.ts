@@ -739,7 +739,10 @@ describe("the round a cut is taken out of, for every shape of tournament", () =>
       const stages = [from, into].map((s, i) => ({ id: `r${i + 1}`, ...s }));
       const says = cutCannotBeMade(stages, "r2");
       expect(says === null).toBe(can);
-      if (says) expect(says).toMatch(/^Round 2 is .*(eave Round 2 without a cut)/);
+      // Sides into sides who return cards: the ruled sentence (2a, 13 Dec 2026). Every other refusal names Round 2 and the way out.
+      const ruled = name.startsWith("pairs'") && name.endsWith(", pairs' medal") || name === "scramble, scramble";
+      if (ruled) expect(says).toBe("A cut is made on players' own scores. This round is played in pairs, so there is no cut after it.");
+      else if (says) expect(says).toMatch(/^Round 2 is .*(eave Round 2 without a cut)/);
       expect(cutCannotBeMade(stages, "r1"), "the first round is asked no cut").toBeNull();
     });
   }
