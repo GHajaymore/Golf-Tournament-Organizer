@@ -5,7 +5,7 @@ import { roundLabel } from "@/lib/domain/round-label";
 import { teeNamesForRound, teesForEvent, teeForPlay, roundCourseHandicaps, flightTeeByPlayer } from "@/lib/services/handicaps";
 import { bestBallSheetFacts, roundHandicapRows, type RoundHandicapRows } from "@/lib/services/round-handicap";
 import { roundHandicapExactOf, roundParStrokesOf } from "@/lib/domain/round-handicap";
-import { parStrokesApply, playingHandicapPartsInRound, singlesMatchPricing, teamAllowanceShort } from "@/lib/round-allowance";
+import { matchPricing, parStrokesApply, playingHandicapPartsInRound, teamAllowanceShort } from "@/lib/round-allowance";
 import { effectiveAllowance, effectiveCountBest, teamsForStage, type TeamView } from "@/lib/services/teams";
 import { findFormat, needsTeams, sharesOneCard } from "@/lib/formats";
 import { isHeadToHead } from "@/lib/stage-types";
@@ -918,8 +918,8 @@ async function pricedRound(state: EventState, stage: Stage) {
   const partsOf = (id: string) => partsIn(stage, id);
   /** What one player's own ball plays off in this round: allowance, rounded once, then those strokes. */
   const playsOff = (id: string): number => partsOf(id).playing;
-  /** And against one other player, which is match play whatever the round was left on. A side's partner is priced as the round is. */
-  const playsInTheirMatch = (id: string): number => partsIn(singlesMatchPricing(stage), id).playing;
+  /** And in their match, which is priced as a match whatever the round was left on: one player's, or a side's partner's. */
+  const playsInTheirMatch = (id: string): number => partsIn(matchPricing(stage, state.event), id).playing;
   const cardStrokeIndex = course.strokeIndex;
 
   const roundIsMatch = isHeadToHead(stage.type);
@@ -964,7 +964,7 @@ async function pricedRound(state: EventState, stage: Stage) {
     if (!a || !b) continue;
     const figures = teamRound!.sharedBall
       ? [a.playingHandicap, b.playingHandicap]
-      : [...a.members, ...b.members].map((x) => playsOff(x.playerId));
+      : [...a.members, ...b.members].map((x) => playsInTheirMatch(x.playerId));
     const low = Math.min(...figures.map((n) => Math.round(playsOffHere(n))));
     lowOf.set(a.id, low);
     lowOf.set(b.id, low);

@@ -4,7 +4,7 @@ import { roundCourseHandicaps as roundHandicaps, flightTeeByPlayer, FIELD_PLAYER
 import { prisma } from "../db";
 import { type CourseHandicaps } from "../domain/handicap";
 import { findFormat } from "../formats";
-import { playingHandicapPartsInRound } from "../round-allowance";
+import { playingHandicapPartsInRound, roundListPricing } from "../round-allowance";
 import {
   acceptsHandicapChange,
   exactHandicapToFreeze,
@@ -987,9 +987,12 @@ export async function roundHandicapsFor(eventId: string, stageId: string): Promi
       handicapAllowance: true,
       type: true,
       scoringBasis: true,
+      event: { select: { status: true, completedAt: true } },
     },
   });
   if (!stage) return [];
+  // Sides that play each other are priced as a match, as their result is. An individual round keeps the figure its board plays off.
+  const pricing = roundListPricing(stage, stage.event);
   const ownBall = findFormat(stage.format).ball !== "single";
 
   // Scored, whether or not anything is frozen. A round played before the freeze
@@ -1014,7 +1017,7 @@ export async function roundHandicapsFor(eventId: string, stageId: string): Promi
     const member = courseHcp.get(p.id) ?? p.handicap;
     // The parts this list shows and the figure they add up to, from the one
     // calculation the board prices the round with.
-    const { resolved, allowance, parStrokes, playing } = playingHandicapPartsInRound(stage, row, {
+    const { resolved, allowance, parStrokes, playing } = playingHandicapPartsInRound(pricing, row, {
       whole: member,
       exact: courseHcp.exact(p.id) ?? p.handicap,
       parStrokes: courseHcp.parStrokes(p.id),

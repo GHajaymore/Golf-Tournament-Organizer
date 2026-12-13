@@ -32,7 +32,7 @@ import { roundReadyForCut, cutProgress, cutHasBeenMade, cutFeederOf } from "../d
 import { cleanMatchTiebreakers, type MatchTiebreakKey } from "../domain/match-tiebreak";
 import { unitIsNet, toParOnBasis } from "../domain/ranked-score";
 import { prisma } from "../db";
-import { playingHandicapInRound, playingHandicapPartsInRound, sidesOfRound, singlesMatchPricing } from "../round-allowance";
+import { playingHandicapInRound, playingHandicapPartsInRound, sidesOfRound, matchPricing } from "../round-allowance";
 import { sideCardState } from "../domain/side-card";
 import { eventRoundHandicapRows } from "./round-handicap";
 import type { HandicapParts, TieWith } from "../domain/figure-working";
@@ -3459,9 +3459,9 @@ export async function loadEventStateUncached(
     matchHandicapFor: (playerId: string, matchId: string) => {
       const m = matchById.get(matchId);
       if (!m) return 0;
-      // One player against another is match play, whatever the round was left on: then the round's own map, priced as a match.
+      // A match is priced as a match, whatever the round was left on: then the round's own map, priced so.
       const round = stageById.get(m.stageId);
-      const pricing = singlesMatchPricing(round);
+      const pricing = matchPricing(round, event);
       const own = courseHcpByMatch.get(matchId) ?? (pricing === round ? undefined : courseHcpByStage.get(m.stageId));
       if (!own) return handicapFor(playerId, m.stageId);
       // The pars of the tees THIS match was played from, since it named its own.

@@ -83,10 +83,15 @@ print. The control was missing while the guide said it was there: **a sentence i
 names a control is a claim about a screen, and `guide-steps.test.ts` checks the buttons it names,
 not the place it says they are.**
 
-**A match of one player against another is match play, whatever its round was left on** (13 Dec 2026). An old round robin
+**A match is priced as a match, whatever its round was left on** (13 Dec 2026). An old round robin
 can still hold Stroke Play or Stableford. Its BOARD is a medal (`roundIsStroke`) and keeps 95%; a match drawn in it is won hole
-by hole, so it is priced at 100% and gives the strokes for tees of a higher par (`singlesMatchPricing`, asked by the stored
-result, `matchHandicapFor` and the printed card). Never put this in `recommendedAllowance`: the medal asks that too.
+by hole, so it is priced at 100% and gives the strokes for tees of a higher par. The same for sides (Golf Product Lead, ruling
+3): a four-ball, best ball or shared-ball match in a round left on points is won on the lower net score, Rule 6.2b(i)'s case,
+so it gets those strokes too. 15.2 off par 73 v 9.6 off par 71, four-ball 90%: 13.03 + 2 = 15 v 9, six strokes; it gave four.
+`matchPricing(round, event)` in `round-allowance.ts` is the one answer, asked by the stored result, the league table,
+`matchHandicapFor`, the sides on a screen and the printed card; a tournament completed before the date in `rule-dates.ts` keeps
+what it published. Never put this in `recommendedAllowance`: the medal asks that too. A round whose RESULT is points gives
+none, as before: a Stableford medal played in sides, and `teamStandings` counted over any round.
 
 **AND THE FIGURE ITSELF DEPENDS ON THE ROUND, NOT ONLY ON THE FORMAT.** Appendix C gives a
 four-ball 85% at stroke play and 90% in a match. The format table holds one number per format and
@@ -509,7 +514,8 @@ shares and before the one rounding (`sideParStrokes`, added in
 against par 71: 11.55 + 2 = 14; with only the 15.2 on par 73, 12.15 + 1 = 13.
 Rule 6.2b(i) speaks of a player; a side's share is CONGU's guidance (v1.7,
 2024): "half the combined adjustments for each side" in foursomes and
-greensomes, 25% for a scramble of four. None by points or over nine holes. A
+greensomes, 25% for a scramble of four. None where the round's RESULT is points
+(a match in a round left on points still gets them) or over nine holes. A
 tournament completed before 12 Dec 2026 keeps its figures
 (`SIDE_PAR_STROKES_FROM`).
 

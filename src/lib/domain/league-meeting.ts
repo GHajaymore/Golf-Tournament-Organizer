@@ -156,7 +156,7 @@ const POINTS_CORRECTIONS = {
   "gross": "a gross match gives no strokes",
   "own-tees": "a pair that played off its own tees takes those tees' strokes",
   "play-order": PLAY_ORDER_CORRECTED,
-  "side-pars": "a side sharing one ball takes the strokes for tees of a higher par",
+  "side-pars": "a side takes the strokes for tees of a higher par",
   "to-the-closeout": "holes played after a match was won no longer count",
 } as const;
 

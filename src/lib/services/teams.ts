@@ -3,7 +3,7 @@ import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, TEE_CARD } fro
 import { playedOnBy } from "./courses";
 import { prisma } from "../db";
 import { findFormat, sideSizeRange } from "../formats";
-import { committeeSplitInForce, effectiveAllowance, playingHandicapPartsInRound, recommendedAllowance, sideParStrokes } from "../round-allowance";
+import { committeeSplitInForce, effectiveAllowance, matchPricing, playingHandicapPartsInRound, recommendedAllowance, sideParStrokes } from "../round-allowance";
 import { holesPlayed, NO_PAR_STROKES } from "../domain/handicap";
 import { playersInMatch, roundParStrokesOf } from "../domain/round-handicap";
 import { completedBefore, SIDE_PAR_STROKES_FROM } from "../domain/rule-dates";
@@ -146,6 +146,24 @@ export async function teamsForStage(
   weightsOverride: number[] | null | undefined,
   match: MatchVenue | null,
 ): Promise<PricedTeamView[]> {
+  return pricedSides(eventId, stageId, format, allowanceOverride, holes, weightsOverride, match, "as-played");
+}
+
+/**
+ * `teamsForStage`, saying what the sides are priced FOR. "as-played": sides that play each other are priced as a match
+ * (`matchPricing`). "points-board": `teamStandings` counts each side's own card against par, so a round left on points gives
+ * no strokes for tees of a higher par there (Rule 6.2b(ii)), whatever its matches are given. The two differ nowhere else.
+ */
+async function pricedSides(
+  eventId: string,
+  stageId: string,
+  format: string,
+  allowanceOverride: number,
+  holes: number,
+  weightsOverride: number[] | null | undefined,
+  match: MatchVenue | null,
+  priceFor: "as-played" | "points-board",
+): Promise<PricedTeamView[]> {
   // Side handicaps are built from Course Handicaps, not roster Indexes — a
   // foursomes pair off the blues receives different strokes to the same pair
   // off the reds, which is the whole reason tees are rated.
@@ -242,8 +260,10 @@ export async function teamsForStage(
   });
   const ownBall = findFormat(format).ball !== "single";
   // The caller's format and allowance, which are the round's or what a screen
-  // is previewing; the round's own kind and basis.
-  const pricing = { format, type: stage?.type, scoringBasis: stage?.scoringBasis, handicapAllowance: allowanceOverride };
+  // is previewing; the round's own kind and basis. Sides that play each other are priced as a match, so one left on points
+  // still gives the strokes for the pars; a points medal comes back as it is.
+  const asStored = { format, type: stage?.type, scoringBasis: stage?.scoringBasis, handicapAllowance: allowanceOverride };
+  const pricing = priceFor === "as-played" ? matchPricing(asStored, event) : asStored;
 
   return use.map((t) => {
     // What each member's ball is priced at — one figure for the side (S7).
@@ -288,7 +308,7 @@ export async function teamsForStage(
           withdrawn: m.withdrawn,
           parStrokes: givesThePars ? roundParStrokesOf(rowOf(m.playerId), courseHcp.parStrokes(m.playerId)) : NO_PAR_STROKES,
         })),
-        { format, handicapAllowance: allowanceOverride, allowanceWeights: weightsOverride, scoringBasis: stage?.scoringBasis },
+        { format, handicapAllowance: allowanceOverride, allowanceWeights: weightsOverride, scoringBasis: pricing.scoringBasis },
       ),
     };
   });
@@ -654,7 +674,7 @@ export async function teamStandingsWithCards(
     // The card's own length. This passed a hard 18 until 2026-08-09, which
     // priced a nine-hole team round off eighteen-hole handicaps.
     // A medal's sides: no one match is priced here.
-    teamsForStage(eventId, stageId, format, allowanceOverride, holesPlayed(pars.length), weightsOverride, null),
+    pricedSides(eventId, stageId, format, allowanceOverride, holesPlayed(pars.length), weightsOverride, null, "points-board"),
     prisma.teamScorecard.findMany({ where: { eventId, stageId } }),
     // How the committee said this round is written down — read HERE, at the
     // sink, so none of the eight callers can forget it (`oneCardPerSide`).

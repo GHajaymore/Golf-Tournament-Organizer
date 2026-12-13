@@ -7,7 +7,7 @@ import { NO_PAR_STROKES, type CourseHandicaps } from "../domain/handicap";
 import { effectiveCountBest, type MatchVenue } from "./teams";
 import { matchSideBalls, STROKES_AS_PUBLISHED } from "./match-side-balls";
 import { isNetBasis } from "../domain/match-entry";
-import { playingHandicapInRound } from "../round-allowance";
+import { matchPricing, playingHandicapInRound } from "../round-allowance";
 import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, FIELD_PLAYER, TEE_CARD } from "./handicaps";
 import { roundHandicapRows } from "./round-handicap";
 import { playersInMatch, roundHandicapExactOf, roundParStrokesOf, type RoundHandicapRow } from "../domain/round-handicap";
@@ -305,8 +305,8 @@ export async function leagueMeetings(
    *  Asked only of a card that belongs to ONE player — a side's shared ball is
    *  priced from its partners in `matchSideBalls`. A two-ball round's one card
    *  for the side (gross only) has no player either, and plays off nothing. */
-  const playsOffAt = ({ hcp: courseHcp, rowOf }: PricedAt) => (id: string): number =>
-    playingHandicapInRound(stage, rowOf(id), {
+  const playsOffAt = ({ hcp: courseHcp, rowOf }: PricedAt, round: typeof stage) => (id: string): number =>
+    playingHandicapInRound(round, rowOf(id), {
       whole: courseHcp.get(id) ?? handicapOf.get(id) ?? 0,
       exact: courseHcp.exact(id) ?? handicapOf.get(id) ?? 0,
       parStrokes: id ? courseHcp.parStrokes(id) : NO_PAR_STROKES,
@@ -340,14 +340,19 @@ export async function leagueMeetings(
   /** A gross week gives no strokes (`matchSideBalls`), except in a season completed before 12 Dec 2026, whose table gave them. */
   const strokesGiven = completedBefore(event, LEAGUE_GROSS_LEVEL_FROM) ? STROKES_AS_PUBLISHED : undefined;
 
-  /** A side sharing one ball takes the strokes for the pars, but for the same kind of season. */
+  /**
+   * A side sharing one ball takes the strokes for the pars, and so does every side in a week left on points, whose holes are
+   * won in net strokes all the same (`matchPricing`); but for the same kind of season.
+   */
   const sidesTakePars = !completedBefore(event, SIDE_PAR_STROKES_FROM);
+  const asAMatch = matchPricing(stage, event);
 
   const ballsFor = (teamId: string, at: PricedAt, given = strokesGiven, pars = sidesTakePars): MatchBall[] => {
     const side = sideById.get(teamId);
+    const round = pars ? asAMatch : stage;
     // Every drawn partner a ball, with their pick-ups: the stored match's own builder.
     return matchSideBalls(
-      stage,
+      round,
       cards.filter((c) => c.teamId === teamId),
       (side?.members ?? []).map((m) => ({
         playerId: m.playerId,
@@ -355,7 +360,7 @@ export async function leagueMeetings(
         withdrawn: hasLeftTheField(m.player.status),
         parStrokes: pars ? roundParStrokesOf(at.rowOf(m.playerId), at.hcp.parStrokes(m.playerId)) : NO_PAR_STROKES,
       })),
-      playsOffAt(at),
+      playsOffAt(at, round),
       given,
     );
   };

@@ -55,7 +55,7 @@ import { findFormat, needsTeams, sideSizeRange } from "@/lib/formats";
 import { teamEntryChoices, resolveTeamEntry, sideOnlyCost, teamEntryFixedReason } from "@/lib/domain/team-entry";
 import { effectiveAllowance, effectiveCountBest, recommendedAllowance, snakeDraw } from "@/lib/services/teams";
 import type { RoundScoringInfo } from "@/components/RoundTeamScoring";
-import { bestBallAllowanceSaid, individualAllowanceFor, type BestBallSheetPriced } from "@/lib/round-allowance";
+import { bestBallAllowanceSaid, individualAllowanceFor, roundListPricing, type BestBallSheetPriced } from "@/lib/round-allowance";
 import { drawBrackets, isBracketMode } from "@/lib/domain/bracket";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
 import { TimelineHero, TimelineStep } from "@/components/RoundsTimeline";
@@ -252,7 +252,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
           {
             stageId: r.stageId,
             label: r.label,
-            pricing: { format: s.format, type: s.type, scoringBasis: s.scoringBasis, handicapAllowance: s.handicapAllowance },
+            pricing: roundListPricing({ format: s.format, type: s.type, scoringBasis: s.scoringBasis, handicapAllowance: s.handicapAllowance }, state.event),
             sideGame: r.sideGame,
             // Before the round's first card, Give; after it (frozen at the scratch figure, or a late
             // entrant the next card will freeze), the staff correction with a reason.

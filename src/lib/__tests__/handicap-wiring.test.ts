@@ -305,13 +305,13 @@ describe("every engine receives a Course Handicap, not an Index", () => {
     // And since 2026-10-14 the PLAYING handicap the screens show, through the one
     // place a round is priced: the allowance and the strokes for the pars with it.
     // And as MATCH PLAY, whatever format the round was left on (F6, 13 Dec 2026).
-    expect(save).toMatch(/const pricing = singlesMatchPricing\(stage\);/);
+    expect(save).toMatch(/const pricing = matchPricing\(stage, event\);/);
     // The round's row for the player, as this match reads it (`playersInMatch`): the same row, but where the match is at its own course.
     expect(save).toMatch(/const priced = playersInMatch\([\s\S]{0,400}\(id\) => netRound\.get\(id\),\s*match,\s*\)/);
     expect(save).toMatch(/playingHandicapInRound\(pricing, priced\.rowOf\(p\.id\), \{/);
     const state = readSource("src/lib/services/tournament.ts");
-    expect(state.slice(state.indexOf("matchHandicapFor: (playerId: string, matchId: string) => {"))).toMatch(/singlesMatchPricing\(round\)[\s\S]{0,400}playingHandicapInRound\(pricing,/);
-    expect(readSource("src/lib/services/print-kit.ts")).toMatch(/playsInTheirMatch = \(id: string\): number => partsIn\(singlesMatchPricing\(stage\), id\)\.playing/);
+    expect(state.slice(state.indexOf("matchHandicapFor: (playerId: string, matchId: string) => {"))).toMatch(/matchPricing\(round, event\)[\s\S]{0,400}playingHandicapInRound\(pricing,/);
+    expect(readSource("src/lib/services/print-kit.ts")).toMatch(/playsInTheirMatch = \(id: string\): number => partsIn\(matchPricing\(stage, state\.event\), id\)\.playing/);
     expect(save).toMatch(/whole: netHcp\.get\(p\.id\) \?\? p\.handicap,/);
     expect(save).toMatch(/parStrokes: netHcp\.parStrokes\(p\.id\),/);
     expect(save).toMatch(/netMode \? netFor\(playerA\) : 0/);

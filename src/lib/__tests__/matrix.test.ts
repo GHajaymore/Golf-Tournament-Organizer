@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { TeamStandingsTable } from "@/components/TeamLeaderboard";
 import { tournamentTerms } from "@/lib/rules";
-import { recommendedAllowance, parStrokesApply, playingHandicapInRound, singlesMatchPricing } from "@/lib/round-allowance";
+import { recommendedAllowance, parStrokesApply, playingHandicapInRound, matchPricing } from "@/lib/round-allowance";
 import { describe, it, expect } from "vitest";
 import { readSource } from "./source";
 import {
@@ -5181,15 +5181,17 @@ describe("the allowance a round plays at, on every format, stage type and field 
           const round = { format, type, scoringBasis, handicapAllowance: 0 };
           const at = `${format}, ${type}, ${scoringBasis}`;
           if (!INDIVIDUAL_NET.includes(format)) {
-            expect(singlesMatchPricing(round), at).toBe(round);
+            // A side's own format stands; only a points basis, which no match is won on, is set aside where sides meet.
+            const points = scoringBasis === "stableford" && needsTeams(format) && isHeadToHead(type);
+            expect(matchPricing(round, null), at).toEqual(points ? { ...round, scoringBasis: "net" } : round);
             continue;
           }
           for (const exact of [-3.2, 0, 6.6, 12.4, 26.5, 31.5]) {
-            const playing = playingHandicapInRound(singlesMatchPricing(round), null, { whole: Math.floor(exact + 0.5), exact, parStrokes: 1 });
+            const playing = playingHandicapInRound(matchPricing(round, null), null, { whole: Math.floor(exact + 0.5), exact, parStrokes: 1 });
             expect(playing, `${at}, ${exact}`).toBe(Math.floor(exact + 0.5) + 1);
           }
           // The committee's own figure still wins: 80% of 26.5 is 21.2, and one for the par.
-          expect(playingHandicapInRound(singlesMatchPricing({ ...round, handicapAllowance: 80 }), null, { whole: 27, exact: 26.5, parStrokes: 1 }), at).toBe(22);
+          expect(playingHandicapInRound(matchPricing({ ...round, handicapAllowance: 80 }, null), null, { whole: 27, exact: 26.5, parStrokes: 1 }), at).toBe(22);
         }
       }
     }

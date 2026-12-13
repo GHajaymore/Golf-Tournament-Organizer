@@ -115,6 +115,15 @@ describe("every pricer of a match asks it", () => {
     ]);
   });
 
+  it("and each of them, and the printed card, prices it as a match, whatever its round was left on", () => {
+    // `matchPricing`: one left on points or on strokes is still won hole by hole (Rule 6.2b(i), Appendix C).
+    for (const f of ["league", "match-from-cards", "teams", "tournament", "print-kit"]) {
+      expect(callsOf(readSource(`src/lib/services/${f}.ts`), "matchPricing").length, f).toBeGreaterThan(0);
+    }
+    // Both halves of the stored result: one player against another, and side against side.
+    expect(callsOf(readSource("src/lib/services/match-from-cards.ts"), "matchPricing")).toHaveLength(2);
+  });
+
   it("and none of them prices that match off the round's own rows", () => {
     // The row a match is priced with comes back from the rule. Read straight from the round's map it still holds the course
     // figure the round froze.

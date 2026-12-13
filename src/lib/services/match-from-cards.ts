@@ -17,7 +17,7 @@ import { playedOnBy } from "@/lib/services/courses";
 import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, FIELD_PLAYER, TEE_CARD } from "@/lib/services/handicaps";
 import { roundHandicapRows } from "@/lib/services/round-handicap";
 import { playersInMatch, roundHandicapExactOf, roundParStrokesOf } from "@/lib/domain/round-handicap";
-import { playingHandicapInRound, singlesMatchPricing } from "@/lib/round-allowance";
+import { matchPricing, playingHandicapInRound } from "@/lib/round-allowance";
 import { effectiveCountBest } from "@/lib/services/teams";
 import { matchSideBalls } from "@/lib/services/match-side-balls";
 import { hasLeftTheField } from "@/lib/domain/left-the-field";
@@ -252,7 +252,7 @@ async function singlesHolesAt(eventId: string, row: MatchRow, at: PlayedAt): Pro
   // allowance, and the strokes for tees of a higher par (Rule 6.2b). This took
   // the round's figure alone, so a player shown a stroke for the pars had her
   // win stored as a half.
-  const pricing = singlesMatchPricing(stage);
+  const pricing = matchPricing(stage, event);
   const netFor = (p: { id: string; handicap: number } | null) =>
     p
       ? playingHandicapInRound(pricing, priced.rowOf(p.id), {
@@ -408,8 +408,8 @@ async function sidesHolesAt(
     throw new NoResultFromTheseCards(NO_INDEX_NET_WORDS);
   }
   // The format this match is scored under, which may be the tournament's where
-  // the round names none — so the round, with that format.
-  const teamPricing = stage ? { ...stage, format: formatName } : null;
+  // the round names none — so the round, with that format, and priced as a match: one left on points is still won hole by hole.
+  const teamPricing = stage ? matchPricing({ ...stage, format: formatName }, event) : null;
 
   /**
    * What each player on a side plays off in this round.
@@ -496,7 +496,7 @@ async function sidesHolesAt(
         handicapAllowance: stage?.handicapAllowance ?? 0,
         allowanceWeights: stage?.allowanceWeights,
         scoreInput: stage?.scoreInput,
-        scoringBasis: stage?.scoringBasis,
+        scoringBasis: teamPricing?.scoringBasis,
       },
       cards,
       members.map((m) => ({

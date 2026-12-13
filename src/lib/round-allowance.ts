@@ -2,6 +2,7 @@ import { findFormat, isManualFormat, isStrokeScored, needsTeams, sideSizeRange }
 import { isHeadToHead, isIndividualStrokeRound } from "./stage-types";
 import { NO_PAR_STROKES, roundPlayingHandicap } from "./domain/handicap";
 import { committeeWeights } from "./domain/team";
+import { completedBefore, MATCH_PRICING_FROM, type CompletedOn } from "./domain/rule-dates";
 import {
   resolveRoundHandicap,
   roundFrozenBeforeSideAllowance,
@@ -677,23 +678,40 @@ export interface RoundPricing {
 }
 
 /**
- * A MATCH OF ONE PLAYER AGAINST ANOTHER IS MATCH PLAY, WHATEVER FORMAT ITS ROUND WAS LEFT ON (13 Dec 2026).
+ * A MATCH IS PRICED AS A MATCH, WHATEVER ITS ROUND WAS LEFT ON (13 Dec 2026): how the HOLE is won decides, not what is stored.
  *
- * Appendix C: individual match play, 100%. A round robin from before the format list was narrowed can still hold Stroke Play
+ * ONE PLAYER AGAINST ANOTHER. Appendix C: individual match play, 100%. A round robin from before the format list was narrowed can still hold Stroke Play
  * or Stableford; its BOARD is a medal (`roundIsStroke`) and keeps the medal's 95%, but a match drawn in it is won hole by
  * hole, and was priced at that 95% too: 24.8 v 3.7 gave 22 strokes where the Rules give 24. So is the basis: a round left on
  * points counts against par and gives no strokes for tees of a higher par, and its matches, won in net strokes, do (6.2b).
  *
- * Asked by every reader of a SINGLES match: the stored result, `matchHandicapFor` (the phone, Score entry, the cup) and the
- * printed card. A match between sides is its own format already, and a committee's own figure still wins.
+ * SIDE AGAINST SIDE (Golf Product Lead, ruling 3, 13 Dec 2026): a four-ball, a best ball and a side sharing one ball are their
+ * own format already, so only the basis moves. In a head-to-head round left on points every hole is still won on the lower net
+ * score (`matchHolesOffTheLow` has no points route), which is Rule 6.2b(i)'s case: they get the strokes for tees of a higher par.
+ * 6.2b(ii) and (iii) withhold them where the RESULT is points, so a Stableford medal played in sides, which is not head to
+ * head, comes back as it went in: `teamsForStage` prices both and asks this of each.
+ *
+ * Asked by every reader of a match: the stored result, the league table, `matchHandicapFor` (the phone, Score entry, the cup),
+ * the sides on a screen and the printed card. A committee's own figure still wins. `event` is REQUIRED: a tournament
+ * completed before the correction keeps the strokes it published; null is only for a tournament that cannot be found.
  */
-export function singlesMatchPricing<R extends RoundPricing>(round: R): R;
-export function singlesMatchPricing<R extends RoundPricing>(round: R | null | undefined): R | null | undefined;
-export function singlesMatchPricing<R extends RoundPricing>(round: R | null | undefined): R | null | undefined {
-  if (!round || needsTeams(round.format) || isManualFormat(round.format)) return round;
+export function matchPricing<R extends RoundPricing>(round: R, event: CompletedOn | null): R;
+export function matchPricing<R extends RoundPricing>(round: R | null | undefined, event: CompletedOn | null): R | null | undefined;
+export function matchPricing<R extends RoundPricing>(round: R | null | undefined, event: CompletedOn | null): R | null | undefined {
+  if (!round || isManualFormat(round.format)) return round;
+  if (event && completedBefore(event, MATCH_PRICING_FROM)) return round;
   const points = /stableford/i.test(round.scoringBasis ?? "");
+  if (needsTeams(round.format)) return points && isHeadToHead(round.type ?? "") ? { ...round, scoringBasis: "net" } : round;
   if (!isStrokeScored(round.format) && !points) return round;
   return { ...round, format: "Match Play", scoringBasis: points ? "net" : round.scoringBasis };
+}
+
+/**
+ * WHAT "HANDICAPS FOR THIS ROUND" IS PRICED AS, and the strokes band above it: sides that play each other as their match is;
+ * an individual round as its own board is, which for an old round robin left on Stroke Play is the medal's figure.
+ */
+export function roundListPricing<R extends RoundPricing>(round: R, event: CompletedOn | null): R {
+  return needsTeams(round.format) ? matchPricing(round, event) : round;
 }
 
 /**

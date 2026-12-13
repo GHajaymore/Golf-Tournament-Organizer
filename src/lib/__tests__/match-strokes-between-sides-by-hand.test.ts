@@ -45,7 +45,7 @@ vi.mock("@/lib/services/tournament", () => ({ loadEventState: async () => ({ mat
 const { recomputeTeamMatch, deriveMatchFromItsCards, moveMatchTo, CARDS_NEED_A_FULL_CARD } = await import("@/lib/services/match-from-cards");
 const { leagueMeetings } = await import("@/lib/services/league");
 const { matchCardFor } = await import("@/lib/services/match-card");
-const { teamsForStage } = await import("@/lib/services/teams");
+const { teamsForStage, teamStandings } = await import("@/lib/services/teams");
 const { freezeRoundHandicaps } = await import("@/lib/services/round-handicap");
 const { resolveMatch } = await import("@/lib/domain");
 const { matchesFollowingTheRound } = await import("@/lib/domain/venue");
@@ -332,14 +332,14 @@ describe("a side sharing one ball off tees of a higher par", () => {
   const MIXED = { a1: 9.6, a2: 15.2, b1: 9.6, b2: 15.2 };
   const bForward = () => { addForwardTee(); for (const p of db.t.player) if (p.id.startsWith("b")) p.teeId = "fw"; };
   const side = async () => (await teamsForStage("e", "s", "Foursomes", 0, 18, [], null)).map((t) => t.playingHandicap);
-  for (const [basis, figures, b] of [["net", [13, 14], [5]], ["stableford", [13, 12], []]] as const) {
-    it(`${basis}: ${figures[0]} v ${figures[1]} on the Teams screen, the stored match and the phone`, async () => {
+  // Left on points the match is the same match (ruling 3, P3): its holes are won on the lower net score (Rule 6.2b(i)).
+  for (const basis of ["net", "stableford", "modified-stableford"]) {
+    it(`${basis}: 13 v 14 on the Teams screen, the stored match and the phone`, async () => {
       rowsFor({ scoringBasis: basis }, {}, MIXED); bForward();
-      expect(await side()).toEqual(figures);
+      expect(await side()).toEqual([13, 14]);
       returnCard("TA", fives({})); returnCard("TB", fives({}));
       const h = holesWon(await storedHoles());
-      // By points the side off the LOWER figure is B, so A receives the one.
-      expect(h).toEqual(basis === "net" ? { A: [], B: b } : { A: [5], B: [] });
+      expect(h).toEqual({ A: [], B: [5] });
       const shots = (await matchCardFor({ match: db.t.match[0] as any })).match.sideShots!;
       const dots = (id: string) => shots.find((s) => s.playerId === id)!.perHole.flatMap((n, i) => (n > 0 ? [i + 1] : []));
       expect({ A: dots("a1"), B: dots("b1") }).toEqual(h);
@@ -351,6 +351,59 @@ describe("a side sharing one ball off tees of a higher par", () => {
     expect(await side()).toEqual([13, 12]);
     db.t.event[0].completedAt = new Date("2026-12-20T12:00:00Z");
     expect(await side()).toEqual([13, 14]);
+  });
+});
+
+/**
+ * A FOUR-BALL MATCH IN A ROUND LEFT ON POINTS (Golf Product Lead, ruling 3, 13 Dec 2026). A hole is won on the lower net score,
+ * so a ball off tees of a higher par takes the difference in pars, whatever the round was left on. At 90%, by hand:
+ *   B's 15.2 off the forward set of par 73: 14.47257 x 0.9 = 13.02531, and 2 = 15.02531 = 15.
+ *   A's 9.6 off the home set of par 71: 9.83451 x 0.9 = 8.85106 = 9, the lowest of the four. B's ball receives 6, not 4.
+ */
+describe("a four-ball match off tees of a higher par, whatever its round was left on", () => {
+  const FOUR_OFF = { a1: 9.6, a2: 24.8, b1: 15.2, b2: 24.8 };
+  const b1Forward = () => { addForwardTee(); db.t.player.find((p) => p.id === "b1")!.teeId = "fw"; };
+  const playing = async (format = "Four-Ball", allowance = 0) =>
+    Object.fromEntries((await teamsForStage("e", "s", format, allowance, 18, [], null)).flatMap((t) => t.members.map((m) => [m.playerId, m.playing])));
+  for (const format of ["Four-Ball", "Best Ball"]) {
+    for (const basis of ["stableford", "net", "both"]) {
+      it(`${format}, ${basis}: 15 v 9, six strokes, on S.I. 1 to 6, in the stored match and the league`, async () => {
+        rowsFor({ format, scoringBasis: basis, countBest: 1 }, {}, FOUR_OFF); b1Forward();
+        expect(await playing(format)).toMatchObject({ a1: 9, b1: 15 });
+        returnCard("TA", fives({}), "a1"); returnCard("TB", fives({}), "b1");
+        expect(holesWon(await storedHoles())).toEqual({ A: [], B: holesUpToIndex(HSI, 6) });
+      });
+    }
+  }
+  it("the league table: B, a hole down with four strokes, halves with six, and the table says why its points moved", async () => {
+    // A one better on the five holes after S.I. 6, so it wins five of them outright; B wins its stroke holes.
+    const seven = holesUpToIndex(HSI, 11).filter((n) => HSI[n - 1] > 6);
+    const table = async (event: Row = {}) => {
+      rowsFor({ format: "Four-Ball", scoringBasis: "stableford" }, {}, FOUR_OFF); b1Forward();
+      Object.assign(db.t.event[0], event);
+      db.t.team.forEach((t, i) => Object.assign(t, { clubGroupId: "c" + i, club: { id: "c" + i, name: "zz club " + i } }));
+      returnCard("TA", fives(Object.fromEntries(seven.map((n) => [n, 4]))), "a1"); returnCard("TB", fives({}), "b1");
+      db.t.stage[0].closedAt = new Date("2026-12-20T20:00:00Z");
+      const [m] = (await leagueMeetings("e", "s", "match" as any, 0)) as any[];
+      return [m.pointsA, m.pointsB, m.pairings[0].corrected];
+    };
+    // Six holes to five: B's match. With four strokes it was five to four the other way.
+    expect(await table()).toEqual([0, 1, ["side-pars"]]);
+    expect(await table({ status: "completed", completedAt: new Date("2026-12-01T12:00:00Z") })).toEqual([1, 0, []]);
+  });
+  it("CONTROL (P4): a four-ball Stableford medal gives none, at 90% 13 and 9, and at its own 85% 12 and 8", async () => {
+    rowsFor({ format: "Four-Ball", type: "Stroke Play Round", scoringBasis: "stableford" }, {}, FOUR_OFF); b1Forward();
+    expect(await playing("Four-Ball", 90)).toMatchObject({ a1: 9, b1: 13 });
+    expect(await playing()).toMatchObject({ a1: 8, b1: 12 });
+  });
+  it("and a points board counted over a match round gives none either: the side is on 12 there and 14 in its match", async () => {
+    rowsFor({ scoringBasis: "stableford" }, {}, { a1: 9.6, a2: 15.2, b1: 9.6, b2: 15.2 }); addForwardTee();
+    for (const p of db.t.player) if (p.id.startsWith("b")) p.teeId = "fw";
+    db.t.stage[0].event = db.t.event[0];
+    returnCard("TA", fives({})); returnCard("TB", fives({}));
+    const rows = await teamStandings("e", "s", "Foursomes", HP, HSI, "stableford");
+    expect(Object.fromEntries(rows.map((r: any) => [r.teamId ?? r.id, r.playingHandicap]))).toEqual({ TA: 13, TB: 12 });
+    expect((await teamsForStage("e", "s", "Foursomes", 0, 18, [], null)).map((t) => t.playingHandicap)).toEqual([13, 14]);
   });
 });
 
