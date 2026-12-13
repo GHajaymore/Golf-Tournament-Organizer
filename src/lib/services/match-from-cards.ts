@@ -17,7 +17,7 @@ import { playedOnBy } from "@/lib/services/courses";
 import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, FIELD_PLAYER, TEE_CARD } from "@/lib/services/handicaps";
 import { roundHandicapRows } from "@/lib/services/round-handicap";
 import { roundHandicapExactOf } from "@/lib/domain/round-handicap";
-import { playingHandicapInRound } from "@/lib/round-allowance";
+import { playingHandicapInRound, singlesMatchPricing } from "@/lib/round-allowance";
 import { effectiveCountBest } from "@/lib/services/teams";
 import { matchSideBalls } from "@/lib/services/match-side-balls";
 import { hasLeftTheField } from "@/lib/domain/left-the-field";
@@ -246,9 +246,10 @@ async function singlesHolesAt(eventId: string, row: MatchRow, at: PlayedAt): Pro
   // allowance, and the strokes for tees of a higher par (Rule 6.2b). This took
   // the round's figure alone, so a player shown a stroke for the pars had her
   // win stored as a half.
+  const pricing = singlesMatchPricing(stage);
   const netFor = (p: { id: string; handicap: number } | null) =>
     p
-      ? playingHandicapInRound(stage, netRound.get(p.id), {
+      ? playingHandicapInRound(pricing, netRound.get(p.id), {
           whole: netHcp.get(p.id) ?? p.handicap,
           exact: netHcp.exact(p.id) ?? p.handicap,
           parStrokes: netHcp.parStrokes(p.id),

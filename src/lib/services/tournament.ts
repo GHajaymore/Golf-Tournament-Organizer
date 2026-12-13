@@ -29,7 +29,7 @@ import { roundReadyForCut, cutProgress, cutHasBeenMade, cutFeederOf } from "../d
 import { cleanMatchTiebreakers, type MatchTiebreakKey } from "../domain/match-tiebreak";
 import { unitIsNet, toParOnBasis } from "../domain/ranked-score";
 import { prisma } from "../db";
-import { playingHandicapInRound, playingHandicapPartsInRound, sidesOfRound } from "../round-allowance";
+import { playingHandicapInRound, playingHandicapPartsInRound, sidesOfRound, singlesMatchPricing } from "../round-allowance";
 import { sideCardState } from "../domain/side-card";
 import { eventRoundHandicapRows } from "./round-handicap";
 import type { HandicapParts, TieWith } from "../domain/figure-working";
@@ -3450,10 +3450,13 @@ export async function loadEventStateUncached(
     matchHandicapFor: (playerId: string, matchId: string) => {
       const m = matchById.get(matchId);
       if (!m) return 0;
-      const own = courseHcpByMatch.get(matchId);
+      // One player against another is match play, whatever the round was left on: then the round's own map, priced as a match.
+      const round = stageById.get(m.stageId);
+      const pricing = singlesMatchPricing(round);
+      const own = courseHcpByMatch.get(matchId) ?? (pricing === round ? undefined : courseHcpByStage.get(m.stageId));
       if (!own) return handicapFor(playerId, m.stageId);
       // The pars of the tees THIS match was played from, since it named its own.
-      return playingHandicapInRound(stageById.get(m.stageId), roundHandicapBy.get(roundHandicapKey(m.stageId, playerId)) ?? null, {
+      return playingHandicapInRound(pricing, roundHandicapBy.get(roundHandicapKey(m.stageId, playerId)) ?? null, {
         whole: own.get(playerId) ?? courseHcp.get(playerId) ?? 0,
         exact: own.exact(playerId) ?? courseHcp.exact(playerId) ?? 0,
         parStrokes: own.parStrokes(playerId),

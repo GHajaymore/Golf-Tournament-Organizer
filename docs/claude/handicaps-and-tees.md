@@ -83,6 +83,11 @@ print. The control was missing while the guide said it was there: **a sentence i
 names a control is a claim about a screen, and `guide-steps.test.ts` checks the buttons it names,
 not the place it says they are.**
 
+**A match of one player against another is match play, whatever its round was left on** (13 Dec 2026). An old round robin
+can still hold Stroke Play or Stableford. Its BOARD is a medal (`roundIsStroke`) and keeps 95%; a match drawn in it is won hole
+by hole, so it is priced at 100% and gives the strokes for tees of a higher par (`singlesMatchPricing`, asked by the stored
+result, `matchHandicapFor` and the printed card). Never put this in `recommendedAllowance`: the medal asks that too.
+
 **AND THE FIGURE ITSELF DEPENDS ON THE ROUND, NOT ONLY ON THE FORMAT.** Appendix C gives a
 four-ball 85% at stroke play and 90% in a match. The format table holds one number per format and
 for Four-Ball held the match-play one, so a four-ball medal was offered 90% as "the recommended

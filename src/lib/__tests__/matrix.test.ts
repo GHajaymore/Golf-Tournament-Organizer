@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { TeamStandingsTable } from "@/components/TeamLeaderboard";
 import { tournamentTerms } from "@/lib/rules";
-import { recommendedAllowance, parStrokesApply, playingHandicapInRound } from "@/lib/round-allowance";
+import { recommendedAllowance, parStrokesApply, playingHandicapInRound, singlesMatchPricing } from "@/lib/round-allowance";
 import { describe, it, expect } from "vitest";
 import { readSource } from "./source";
 import {
@@ -5168,6 +5168,32 @@ describe("the allowance a round plays at, on every format, stage type and field 
       });
     }
   }
+
+  /**
+   * ONE PLAYER AGAINST ANOTHER, on whatever format and basis its round was left (F6, 13 Dec 2026): Appendix C, individual match
+   * play 100%, and 6.2b's strokes for the pars, since a hole is won in net strokes. Worked here as course handicap + 1, with
+   * no percentage in it. The round's own board keeps the medal's 95% (the cells above). A team format is priced as itself.
+   */
+  it("a singles match plays off the whole course handicap and the strokes for the pars, whatever its round was left on", () => {
+    for (const format of FORMAT_NAMES) {
+      for (const type of STAGE_TYPES) {
+        for (const scoringBasis of ["gross", "net", "both", "stableford"]) {
+          const round = { format, type, scoringBasis, handicapAllowance: 0 };
+          const at = `${format}, ${type}, ${scoringBasis}`;
+          if (!INDIVIDUAL_NET.includes(format)) {
+            expect(singlesMatchPricing(round), at).toBe(round);
+            continue;
+          }
+          for (const exact of [-3.2, 0, 6.6, 12.4, 26.5, 31.5]) {
+            const playing = playingHandicapInRound(singlesMatchPricing(round), null, { whole: Math.floor(exact + 0.5), exact, parStrokes: 1 });
+            expect(playing, `${at}, ${exact}`).toBe(Math.floor(exact + 0.5) + 1);
+          }
+          // The committee's own figure still wins: 80% of 26.5 is 21.2, and one for the par.
+          expect(playingHandicapInRound(singlesMatchPricing({ ...round, handicapAllowance: 80 }), null, { whole: 27, exact: 26.5, parStrokes: 1 }), at).toBe(22);
+        }
+      }
+    }
+  });
 
   it("the strokes for a higher par (6.2b): stroke and match play in strokes, never points, never a shared ball", () => {
     const GIVES: Record<string, boolean> = {

@@ -156,10 +156,16 @@ describe("singles, by hand", () => {
   it("plus 1.8 v 3.7: six to the 3.7", async () => {
     expect(await singlesHoles("Match Play", "Round Robin", { x: -1.8, y: 3.7 }, fives({}), fives({}))).toEqual({ A: [], B: holesUpToIndex(HSI, 6) });
   });
-  for (const fmt of ["Skins"]) {
+  for (const fmt of ["Stroke Play", "Stableford", "Skins"]) {
     it(`old row, ${fmt} on a round robin: 24.8 v 3.7 is 27 - 3 = 24, two on S.I. 1-6`, async () => {
       // A one worse everywhere: A wins where it has two (S.I. 1-6), halves the rest.
       const r = await singlesHoles(fmt, "Round Robin", { x: 24.8, y: 3.7 }, fives({}).map((s) => s + 1), fives({}));
+      expect(r).toEqual({ A: holesUpToIndex(HSI, 6), B: [] });
+    });
+  }
+  for (const [fmt, basis] of [["Match Play", "net"], ["Stableford", "net"], ["Stroke Play", "stableford"]] as const) {
+    it(`${fmt}, ${basis}: 15.2 off the par 73 forward tee v 9.6 is 14 + 2 - 10 = 6, on S.I. 1-6`, async () => {
+      const r = await singlesHoles(fmt, "Round Robin", { x: 15.2, y: 9.6 }, fives({}), fives({}), { stage: { scoringBasis: basis }, tune: () => { addForwardTee(); db.t.player[0].teeId = "fw"; } });
       expect(r).toEqual({ A: holesUpToIndex(HSI, 6), B: [] });
     });
   }

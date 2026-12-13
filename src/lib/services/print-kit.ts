@@ -5,7 +5,7 @@ import { roundLabel } from "@/lib/domain/round-label";
 import { teeNamesForRound, teesForEvent, teeForPlay, roundCourseHandicaps, flightTeeByPlayer } from "@/lib/services/handicaps";
 import { bestBallSheetFacts, roundHandicapRows, type RoundHandicapRows } from "@/lib/services/round-handicap";
 import { roundHandicapExactOf, roundParStrokesOf } from "@/lib/domain/round-handicap";
-import { parStrokesApply, playingHandicapPartsInRound, teamAllowanceShort } from "@/lib/round-allowance";
+import { parStrokesApply, playingHandicapPartsInRound, singlesMatchPricing, teamAllowanceShort } from "@/lib/round-allowance";
 import { effectiveAllowance, effectiveCountBest, teamsForStage, type TeamView } from "@/lib/services/teams";
 import { findFormat, needsTeams, sharesOneCard } from "@/lib/formats";
 import { isHeadToHead } from "@/lib/stage-types";
@@ -909,14 +909,17 @@ async function pricedRound(state: EventState, stage: Stage) {
   const givesParStrokes = parStrokesApply(stage.format, stage.scoringBasis);
   const parStrokesOf = (id: string): number =>
     givesParStrokes ? roundParStrokesOf(roundHcpRows.get(id), courseHandicaps.parStrokes(id)) : NO_PAR_STROKES;
-  const partsOf = (id: string) =>
-    playingHandicapPartsInRound(stage, roundHcpRows.get(id), {
+  const partsIn = (round: typeof stage, id: string) =>
+    playingHandicapPartsInRound(round, roundHcpRows.get(id), {
       whole: courseHandicaps.get(id) ?? 0,
       exact: courseHandicaps.exact(id) ?? 0,
       parStrokes: courseHandicaps.parStrokes(id),
     });
+  const partsOf = (id: string) => partsIn(stage, id);
   /** What one player's own ball plays off in this round: allowance, rounded once, then those strokes. */
   const playsOff = (id: string): number => partsOf(id).playing;
+  /** And against one other player, which is match play whatever the round was left on. A side's partner is priced as the round is. */
+  const playsInTheirMatch = (id: string): number => partsIn(singlesMatchPricing(stage), id).playing;
   const cardStrokeIndex = course.strokeIndex;
 
   const roundIsMatch = isHeadToHead(stage.type);
@@ -977,7 +980,7 @@ async function pricedRound(state: EventState, stage: Stage) {
   if (matchPlay && teamRound && !teamRound.teams) {
     for (const m of matches) {
       if (!m.playerAId || !m.playerBId) continue;
-      const low = Math.min(Math.round(playsOffHere(playsOff(m.playerAId))), Math.round(playsOffHere(playsOff(m.playerBId))));
+      const low = Math.min(Math.round(playsOffHere(playsInTheirMatch(m.playerAId))), Math.round(playsOffHere(playsInTheirMatch(m.playerBId))));
       lowForPlayer.set(m.playerAId, low);
       lowForPlayer.set(m.playerBId, low);
       blockOf.set(m.playerAId, m.id);
@@ -1002,7 +1005,7 @@ async function pricedRound(state: EventState, stage: Stage) {
     const low = lowForPlayer.get(id);
     return low === undefined
       ? allocatedStrokes(frozenExactOf(id), partsOf(id).allowance, cardStrokeIndex, parStrokesOf(id))
-      : matchStrokesPerHole(playsOffHere(playsOff(id)), low, cardStrokeIndex);
+      : matchStrokesPerHole(playsOffHere(playsInTheirMatch(id)), low, cardStrokeIndex);
   };
   const kitPlayers = new Map<string, KitPlayer>();
   for (const p of state.confirmed) {
@@ -1014,9 +1017,9 @@ async function pricedRound(state: EventState, stage: Stage) {
       tee: teeNames.get(p.id) ?? "",
       confirmed,
       courseHandicap: partsOf(p.id).resolved.handicap,
-      playingHandicap: playsOff(p.id),
+      playingHandicap: low === undefined ? playsOff(p.id) : playsInTheirMatch(p.id),
       shots: shotsOf(p.id, confirmed),
-      matchStrokes: low === undefined ? null : matchStrokesCount(playsOffHere(playsOff(p.id)), low),
+      matchStrokes: low === undefined ? null : matchStrokesCount(playsOffHere(playsInTheirMatch(p.id)), low),
       sideName: sideOf.get(p.id) ?? blockOf.get(p.id) ?? "",
     });
   }

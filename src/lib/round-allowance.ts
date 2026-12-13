@@ -1,4 +1,4 @@
-import { findFormat, isManualFormat, needsTeams, sideSizeRange } from "./formats";
+import { findFormat, isManualFormat, isStrokeScored, needsTeams, sideSizeRange } from "./formats";
 import { isHeadToHead, isIndividualStrokeRound } from "./stage-types";
 import { NO_PAR_STROKES, roundPlayingHandicap } from "./domain/handicap";
 import { committeeWeights } from "./domain/team";
@@ -653,6 +653,26 @@ export interface RoundPricing {
   type: string | null | undefined;
   scoringBasis: string | null | undefined;
   handicapAllowance: number;
+}
+
+/**
+ * A MATCH OF ONE PLAYER AGAINST ANOTHER IS MATCH PLAY, WHATEVER FORMAT ITS ROUND WAS LEFT ON (13 Dec 2026).
+ *
+ * Appendix C: individual match play, 100%. A round robin from before the format list was narrowed can still hold Stroke Play
+ * or Stableford; its BOARD is a medal (`roundIsStroke`) and keeps the medal's 95%, but a match drawn in it is won hole by
+ * hole, and was priced at that 95% too: 24.8 v 3.7 gave 22 strokes where the Rules give 24. So is the basis: a round left on
+ * points counts against par and gives no strokes for tees of a higher par, and its matches, won in net strokes, do (6.2b).
+ *
+ * Asked by every reader of a SINGLES match: the stored result, `matchHandicapFor` (the phone, Score entry, the cup) and the
+ * printed card. A match between sides is its own format already, and a committee's own figure still wins.
+ */
+export function singlesMatchPricing<R extends RoundPricing>(round: R): R;
+export function singlesMatchPricing<R extends RoundPricing>(round: R | null | undefined): R | null | undefined;
+export function singlesMatchPricing<R extends RoundPricing>(round: R | null | undefined): R | null | undefined {
+  if (!round || needsTeams(round.format) || isManualFormat(round.format)) return round;
+  const points = /stableford/i.test(round.scoringBasis ?? "");
+  if (!isStrokeScored(round.format) && !points) return round;
+  return { ...round, format: "Match Play", scoringBasis: points ? "net" : round.scoringBasis };
 }
 
 /**
