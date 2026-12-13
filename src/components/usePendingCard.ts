@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSaveBeforeLeaving } from "./useSaveBeforeLeaving";
 import {
   clubHeldKey,
   holeSyncs,
@@ -364,7 +365,10 @@ export function usePendingCard<T>({
       setHeld(false);
 
       if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => void latestAttempt.current(), debounceMs);
+      timer.current = setTimeout(() => {
+        timer.current = null;
+        void latestAttempt.current();
+      }, debounceMs);
     },
     [debounceMs, key, heldKey, queued],
   );
@@ -447,12 +451,20 @@ export function usePendingCard<T>({
     };
   }, [attempt, queued, sending, held, holding]);
 
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
+  /**
+   * THE LAST TAP GOES WHEN THE SCREEN IS LEFT, OR THE PHONE LOCKED (13 Dec 2026). It used to wait out its 0.6 seconds on a
+   * timer that was stopped with the screen: the 18th, then Board, and the club never had the 18th. Only a tap that has not
+   * been tried yet: it is on the phone already, so one that fails here is found again when the card is opened, as one that
+   * failed before is. There it is looked at against what the club holds by then, which nobody is here to see now.
+   */
+  useSaveBeforeLeaving(() => {
+    // One is out: the newest goes behind it by itself (`goAgain`).
+    if (inFlight.current) return;
+    if (timer.current === null) return;
+    clearTimeout(timer.current);
+    timer.current = null;
+    void latestAttempt.current();
+  });
 
   // The card the queue holds, or — with nothing waiting — the server's, which is then what the phone shows.
   const phoneCells = onPhone !== null ? cells(onPhone) : onServer !== null ? cells(onServer) : [];
