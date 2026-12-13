@@ -31,7 +31,7 @@ import { ReportTie } from "@/components/ReportTie";
 import { EnterButton } from "@/components/EnterButton";
 import { RoundExpiryBanner } from "@/components/RoundExpiryBanner";
 import { expiryNotice, expiryShort, hoursLeft } from "@/lib/domain/round-expiry";
-import { otherRoundWords } from "@/lib/domain/my-card-round";
+import { earlierCard } from "@/lib/domain/my-card-round";
 import { notInItWords, signsCards } from "@/lib/tournament-shape";
 import { boardKindForRound, isStraightKnockout } from "@/lib/stage-types";
 import { casualKeepRefusalFor } from "@/lib/services/close-terms";
@@ -150,6 +150,7 @@ export default async function PlayTodayPage() {
    */
   const cupResult = state.stages.some((s) => s.type === TEAM_SESSION) ? await cupBoard(session.eventId) : null;
   const cup = cupResult?.ok ? cupResult.board : null;
+  const toSign = earlierCard(me.otherCards.unsigned, "today", signsCards(state.event.shape));
 
   const round = me.round;
   const card = round?.card ?? null;
@@ -676,14 +677,15 @@ export default async function PlayTodayPage() {
        * `cardState`, so "Finish my card" is never offered over a signed,
        * complete card, and the hole number is added, never substituted.
        */}
-      {/* An earlier card still to be signed (Rule 3.3b). My card stays on it; Today has moved on, so Today says it. */}
-      {me.otherCards.unsigned && signsCards(state.event.shape) && !cup && (
+      {/* An earlier card still to be signed (Rule 3.3b). Today has moved on, so Today says it, and only of a card with
+          every hole in: one with a hole missing cannot be signed, and My card names that one. */}
+      {toSign && !cup && (
         <section className="card elev-sm" aria-label="Your card in another round" style={{ marginTop: 12, gap: 8 }}>
           <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>
-            {otherRoundWords("unsigned", { shown: "", other: me.otherCards.unsigned.name, shownSigned: false, signs: true }).text}
+            {toSign.text}
           </p>
-          <Link className="btn btn-secondary" href={`/me/card?round=${encodeURIComponent(me.otherCards.unsigned.stageId)}`} style={{ alignSelf: "flex-start", minHeight: 44 }}>
-            Check it and sign it
+          <Link className="btn btn-secondary" href={toSign.href} style={{ alignSelf: "flex-start", minHeight: 44 }}>
+            {toSign.press}
           </Link>
         </section>
       )}

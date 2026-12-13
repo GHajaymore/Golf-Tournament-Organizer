@@ -6,7 +6,7 @@ import { PrismaClient } from "@prisma/client";
  * SATURDAY'S SCORES STAY SATURDAY'S (H9 F1, 13 Dec 2026), against real rows.
  *
  * A two-round medal with Sunday's tee sheet out. A card drawn for Saturday is refused for Sunday at all four doors that
- * save or sign a stroke card, in words, and neither round's row moves. My card stays on Saturday until it is signed.
+ * save or sign a stroke card, in words, and neither round's row moves. On Saturday, My card stays on it until it is signed.
  *
  *   npx vitest run --config vitest.audit.config.ts
  */
@@ -123,6 +123,12 @@ describe("a card drawn for Saturday, sent to Sunday", () => {
 });
 
 describe("My card, Saturday's card full and Sunday's sheet out", () => {
+  /** Saturday is today at the club, which says what today is. */
+  beforeEach(async () => {
+    const { today } = (await loadEventState(eventId))!;
+    await prisma.stage.update({ where: { id: sat }, data: { playedOn: today } });
+    await prisma.stage.update({ where: { id: sun }, data: { playedOn: "" } });
+  });
   const myCard = async (asked?: string) => {
     const me = await meFor((await loadEventState(eventId))!, annEmail, { asked });
     return { shown: me.round?.stageId === sat ? "sat" : "sun", onward: me.otherCards.onward?.stageId ?? null, unsigned: me.otherCards.unsigned?.stageId ?? null };
@@ -131,6 +137,28 @@ describe("My card, Saturday's card full and Sunday's sheet out", () => {
   it("stays on Saturday until it is signed, and offers Sunday", async () => {
     await played();
     expect(await myCard()).toEqual({ shown: "sat", onward: sun, unsigned: null });
+  });
+  it("opens Sunday's where Saturday is another day, or has none, with Saturday's named and whether it can be signed", async () => {
+    for (const playedOn of ["2020-01-04", ""]) {
+      await prisma.stage.update({ where: { id: sat }, data: { playedOn } });
+      await prisma.scorecard.deleteMany({ where: { eventId } });
+      await played();
+      expect(await myCard()).toEqual({ shown: "sun", onward: null, unsigned: sat });
+      // The save and the signature draw the page again with Saturday in the address: the player is not moved off it.
+      expect(await myCard(sat)).toEqual({ shown: "sat", onward: sun, unsigned: null });
+    }
+    const me = await meFor((await loadEventState(eventId))!, annEmail);
+    expect(me.otherCards.unsigned).toMatchObject({ stageId: sat, finished: true });
+  });
+  it("nine holes left over from an earlier day, and today's round not begun: today's, and the earlier is named as not finished", async () => {
+    const nine = JSON.stringify(SATURDAY.map((s, i) => (i < 9 ? s : null)));
+    const { today } = (await loadEventState(eventId))!;
+    await prisma.stage.update({ where: { id: sat }, data: { playedOn: "2020-01-04" } });
+    await prisma.stage.update({ where: { id: sun }, data: { playedOn: today } });
+    await prisma.scorecard.create({ data: { eventId, stageId: sat, playerId: ann, strokes: nine } });
+    const me = await meFor((await loadEventState(eventId))!, annEmail, { asked: undefined });
+    expect([me.round?.stageId, me.otherCards.onward]).toEqual([sun, null]);
+    expect(me.otherCards.unsigned).toMatchObject({ stageId: sat, finished: false });
   });
   it("opens Sunday's when the player asks for it, and Saturday's is still named", async () => {
     await played();

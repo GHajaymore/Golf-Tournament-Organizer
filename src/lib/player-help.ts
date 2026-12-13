@@ -290,7 +290,8 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
     href: "/me/card",
     steps: [
       "Finish every hole first.",
-      "Two rounds? My card stays on this one until you sign it.",
+      "Two rounds? My card stays on this one today, until you sign.",
+      "Another day? An earlier card not signed is named over this one.",
       "Tap [[Certify my card]].",
       "It then goes to your committee.",
       "Next round ready? Open its card from a button on this one.",

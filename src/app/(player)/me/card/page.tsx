@@ -20,7 +20,7 @@ import { dayAtClubForEvent } from "@/lib/services/club-clock";
 import { NO_CARD_REVISION } from "@/lib/domain/pending-card";
 import { PlayerCard } from "@/components/PlayerCard";
 import { OtherRoundCard } from "@/components/OtherRoundCard";
-import { otherRoundWords } from "@/lib/domain/my-card-round";
+import { earlierCard, otherRoundWords } from "@/lib/domain/my-card-round";
 import { roundLabel } from "@/lib/domain/round-label";
 import { DistanceUnitProvider } from "@/components/DistanceUnitProvider";
 import { partnerCardsFor } from "@/lib/services/group-cards";
@@ -134,6 +134,13 @@ export default async function PlayCardPage({ searchParams }: { searchParams: Pro
   }
 
   /**
+   * AN EARLIER CARD OF THEIRS, NOT SIGNED: named on every page below, the ones with no card to fill in included (the
+   * review of #1777). A player now in the knockout has a qualifier to sign and no card of their own in this round.
+   */
+  const earlier = earlierCard(me.otherCards.unsigned, "my card", signsCards(state.event.shape));
+  const overThePage = <OtherRoundCard place="over" offer={earlier} />;
+
+  /**
    * CUT AFTER THE ROUND BEFORE — no card to fill in, and the server refuses
    * one anyway (`assertMayKeepCard`). Said before the scoring pad is built,
    * because an 18-box grid with "Certify my card" under it is an invitation.
@@ -141,6 +148,7 @@ export default async function PlayCardPage({ searchParams }: { searchParams: Pro
   if (me.round.cutOut) {
     return (
       <div>
+        {overThePage}
         <h1 style={{ fontFamily: "var(--font-heading)", fontSize: 22, margin: 0 }}>My card</h1>
         <p style={{ marginTop: 10, fontSize: 14.5, lineHeight: 1.6, color: "var(--color-neutral-400)" }}>
           You didn&rsquo;t make the cut after {me.round.cutOut}, so there&rsquo;s no {me.round.name} card
@@ -168,6 +176,7 @@ export default async function PlayCardPage({ searchParams }: { searchParams: Pro
   if (me.round.closedWithout) {
     return (
       <div>
+        {overThePage}
         <h1 style={{ fontFamily: "var(--font-heading)", fontSize: 22, margin: 0 }}>My card</h1>
         <p style={{ marginTop: 10, fontSize: 14.5, lineHeight: 1.6, color: "var(--color-neutral-400)" }}>
           The {terms.organizer} has closed {me.round.closedWithout}, and there&rsquo;s no card from you for it, so
@@ -191,6 +200,7 @@ export default async function PlayCardPage({ searchParams }: { searchParams: Pro
   if (me.round.outThisWeek) {
     return (
       <div>
+        {overThePage}
         <h1 style={{ fontFamily: "var(--font-heading)", fontSize: 22, margin: 0 }}>My card</h1>
         <p style={{ marginTop: 10, fontSize: 14.5, lineHeight: 1.6, color: "var(--color-neutral-400)" }}>
           {me.round.closed ? (
@@ -222,6 +232,7 @@ export default async function PlayCardPage({ searchParams }: { searchParams: Pro
   if (entryRefused) {
     return (
       <div>
+        {overThePage}
         <h1 style={{ fontFamily: "var(--font-heading)", fontSize: 22, margin: 0 }}>My card</h1>
         <p style={{ marginTop: 10, fontSize: 14.5, lineHeight: 1.6, color: "var(--color-neutral-400)" }}>
           {entryRefused === ORGANIZER_KEEPS_THIS_ROUND
@@ -303,6 +314,7 @@ export default async function PlayCardPage({ searchParams }: { searchParams: Pro
   if (state.stages.some((s) => s.type === TEAM_SESSION)) {
     return (
       <div>
+        {overThePage}
         <h1 style={{ fontFamily: "var(--font-heading)", fontSize: 22, margin: 0 }}>My card</h1>
         <MoreInfo short="Your matches are scored on Today." style={{ marginTop: 10 }}>
           A cup is scored match by match, so there&rsquo;s no card of your own. Your matches — and the
@@ -337,6 +349,7 @@ export default async function PlayCardPage({ searchParams }: { searchParams: Pro
     const counts = stage ? effectiveCountBest(stage.format, stage.countBest) : 1;
     return (
       <div>
+        {overThePage}
         <h1 style={{ fontFamily: "var(--font-heading)", fontSize: 22, margin: 0 }}>My card</h1>
         {/* The short line is the answer — whose card it is, or the side's
             score once it is in, which is a result and never hidden. The why
@@ -408,19 +421,20 @@ export default async function PlayCardPage({ searchParams }: { searchParams: Pro
   const shown = me.round.stageId;
   const laterRound = state.playRounds.findIndex((s) => s.id === shown) < state.playRounds.length - 1;
   if (laterRound && asked !== shown) redirect(`/me/card?round=${encodeURIComponent(shown)}`);
-  const other = me.otherCards.onward ?? me.otherCards.unsigned;
+  const onward = me.otherCards.onward;
   const status = me.round.card?.status;
-  const offer = other
+  const offer = onward
     ? {
-        ...otherRoundWords(me.otherCards.onward ? "onward" : "unsigned", {
+        ...otherRoundWords("onward", {
           shown: roundLabel(state.stages, shown),
-          other: other.name,
+          other: onward.name,
           shownSigned: status === "certified" || status === "approved",
+          finished: (me.round.card?.filled ?? 0) >= me.round.holes,
           signs: signsCards(state.event.shape),
         }),
-        href: `/me/card?round=${encodeURIComponent(other.stageId)}`,
+        href: `/me/card?round=${encodeURIComponent(onward.stageId)}`,
       }
-    : null;
+    : earlier;
 
   const holes = me.round.holes;
 
