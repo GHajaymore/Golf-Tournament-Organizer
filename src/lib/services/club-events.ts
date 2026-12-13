@@ -22,7 +22,8 @@ import { seasonWindow, type SeasonWindow } from "../domain/club-season";
 import { openCardOf, type OpenCard } from "../domain/tournament-switcher";
 import type { TournamentStep } from "../domain/tournament-step";
 import { tournamentStepsFor } from "./tournament-facts";
-import { cutIsRecorded } from "../domain/cut-ready";
+import { cutIsMadeByTheDraw, cutIsRecorded } from "../domain/cut-ready";
+import { roundsDrawn } from "./stroke-cut";
 import { cutFieldOf } from "../domain/cut-field";
 import { isLaunched, openToMembers } from "../domain/lifecycle-state";
 import { golfRegister, golfTermsFor } from "../domain/golf-terms";
@@ -307,8 +308,12 @@ async function clubEventsUncached(email: string): Promise<ClubEventRow[]> {
    * closes it the tournament reads as everybody else's does.
    */
   const cutRounds = events.flatMap((e) =>
-    e.stages.filter((s) => s.closedAt == null && cutIsRecorded(e.stages, s.id)).map((s) => ({ eventId: e.id, stageId: s.id, stages: e.stages })),
+    e.stages
+      .filter((s) => s.closedAt == null && (cutIsRecorded(e.stages, s.id) || cutIsMadeByTheDraw(e.stages, s.id)))
+      .map((s) => ({ eventId: e.id, stageId: s.id, stages: e.stages })),
   );
+  // The matches only where a draw is what made the cut.
+  const cutDraws = await roundsDrawn(...new Set(cutRounds.filter((r) => cutIsMadeByTheDraw(r.stages, r.stageId)).map((r) => r.eventId)));
   const cutCards = cutRounds.length
     ? await prisma.scorecard.findMany({
         where: { stageId: { in: cutRounds.map((r) => r.stageId) } },
@@ -319,7 +324,7 @@ async function clubEventsUncached(email: string): Promise<ClubEventRow[]> {
   const cutOutIn = new Set(
     cutRounds
       .filter((r) => {
-        const field = cutFieldOf(r.stages, cutCards, r.stageId, "recorded");
+        const field = cutFieldOf(r.stages, cutCards, cutDraws, r.stageId, "recorded");
         return !!field && field.size > 0 && ![...field].some((id) => mineIds.has(id));
       })
       .map((r) => r.eventId),

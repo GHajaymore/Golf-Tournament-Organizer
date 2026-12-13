@@ -4,12 +4,12 @@ import { loadEventState, loadEventStateUncached, settingsOf, standingAfterRound 
 import type { LockDb } from "./tournament-facts";
 import { allowsAutoConfirm } from "../tournament-settings";
 import {
-  cardsTakenOutAsk, cardsThatStay, cutAgainst, cutBlockers, cutBlockedSentence, cutNotMadeWords, cutRuleOf, cutFeederOf, cutsToMakeAgain, finishFirstWords,
+  cardsTakenOutAsk, cardsThatStay, cutAgainst, cutBlockers, cutBlockedSentence, cutIsMadeByTheDraw, cutNotMadeWords, cutRuleOf, cutFeederOf, cutsToMakeAgain, finishFirstWords,
   hasAnyStroke, nobodyToCutWords, nothingToCutOn, roundsToFinishFirst, shortCardsAsk, shortForTheCut, type CountedRound,
 } from "../domain/cut-ready";
 import { holesToComplete } from "../domain/completed-round";
 import { holeReturned, returnedRound } from "../domain/stroke-agg";
-import { cutFieldOf, type CutMoment } from "../domain/cut-field";
+import { cutFieldOf, type CutMoment, type RoundsDrawn } from "../domain/cut-field";
 import { everyRoundCounts } from "../domain/league-of";
 import {
   strokeCutOutcome,
@@ -584,7 +584,8 @@ export async function applyCutLeftOwing(tx: Prisma.TransactionClient, eventId: s
 
 /**
  * Who may play `stageId`, when its field was decided by a cut that has been made, whether on the cards of the round before
- * or on a round robin's table, or null when the round is open to the whole field: `cutFieldOf` on this event's rows.
+ * or on a round robin's table, or null when the round is open to the whole field: `cutFieldOf` on this event's rows. A round
+ * of matches with a cut is played by who was drawn into it.
  */
 export async function strokeCutField(eventId: string, stageId: string): Promise<Set<string> | null> {
   return cutFieldIn(eventId, stageId, "made");
@@ -598,12 +599,26 @@ export async function toldCutField(eventId: string, stageId: string): Promise<Se
   return cutFieldIn(eventId, stageId, "recorded");
 }
 
+const NOTHING_DRAWN: RoundsDrawn = { matches: [], sides: [] };
+
+/** Every match of the tournaments asked for, and every side with its players, as `cutFieldOf` reads who was drawn. */
+export async function roundsDrawn(...eventIds: string[]): Promise<RoundsDrawn> {
+  if (eventIds.length === 0) return NOTHING_DRAWN;
+  const eventId = { in: eventIds };
+  const [matches, sides] = await Promise.all([
+    prisma.match.findMany({ where: { eventId }, select: { stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true } }),
+    prisma.team.findMany({ where: { eventId }, select: { id: true, members: { select: { playerId: true } } } }),
+  ]);
+  return { matches, sides };
+}
+
 async function cutFieldIn(eventId: string, stageId: string, moment: CutMoment): Promise<Set<string> | null> {
   const [stages, cards] = await Promise.all([
     prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: STAGE_SELECT }),
     prisma.scorecard.findMany({ where: { eventId, stageId }, select: { stageId: true, playerId: true } }),
   ]);
-  return cutFieldOf(stages, cards, stageId, moment);
+  // The matches are read only where a draw is what makes the cut.
+  return cutFieldOf(stages, cards, cutIsMadeByTheDraw(stages, stageId) ? await roundsDrawn(eventId) : NOTHING_DRAWN, stageId, moment);
 }
 
 /** What a player the cut left out is told at every door that writes a card. */

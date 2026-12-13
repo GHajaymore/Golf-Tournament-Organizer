@@ -5,7 +5,6 @@ import { oneCardPerSide } from "../domain/team-entry";
 import { sidesOfRound } from "../round-allowance";
 import { matchIsOver } from "../domain/match";
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "../domain/attendance";
-import { cutFieldOf } from "../domain/cut-field";
 import { settingsOf, type EventState, type HoleResultArr } from "./tournament";
 
 /**
@@ -105,7 +104,7 @@ async function playersOwingCardsInTheDraw(
  *   a skins pot      the same of its entrants, over the holes it is played on
  */
 export async function roundFieldFor(
-  state: Pick<EventState, "roundFieldSize" | "event" | "confirmed" | "stages" | "matches">,
+  state: Pick<EventState, "roundFieldSize" | "event" | "confirmed" | "stages" | "matches" | "cutField">,
   eventId: string,
   stageId: string,
   cards: ReadonlyArray<{ stageId: string; playerId: string; strokes: string }>,
@@ -139,7 +138,7 @@ export async function roundFieldFor(
   // which a round after a cut ALWAYS is, made or not: one card started in round
   // 2 before round 1 closed made that card the whole field, and its pots final
   // once it was finished (`a-cut-is-made-once-for-every-reader.audit.test.ts`).
-  const cut = cutFieldOf(state.stages, cards, stageId, "made");
+  const cut = state.cutField(stageId, "made");
   return new Set(ids.filter((id) => !cut || cut.has(id)));
 }
 

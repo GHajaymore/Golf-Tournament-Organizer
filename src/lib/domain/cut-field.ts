@@ -1,4 +1,4 @@
-import { cutHasBeenMade, cutIsRecorded, type CutStage } from "./cut-ready";
+import { cutHasBeenMade, cutIsMadeByTheDraw, cutIsRecorded, type CutStage } from "./cut-ready";
 
 /**
  * WHO IS IN A ROUND A CUT WAS MADE INTO: the one answer (hunt H7, 13 Dec 2026).
@@ -15,16 +15,43 @@ import { cutHasBeenMade, cutIsRecorded, type CutStage } from "./cut-ready";
  *               told or handed is asked on this: somebody who was told they missed the cut tapped three holes while Round 1
  *               was open for a correction, and was in Round 2 for good.
  *
+ * A ROUND OF MATCHES drawn out of a round robin's table has no card and no record: its field is who was drawn, a side's
+ * players where sides play, at both moments, because opening the round robin again does not undraw it. Matches that hold
+ * everybody who played the round robin are not a cut's, so a round drawn before its cut was set is still everybody's.
+ *
  * Null: no cut decides this round, so it is the whole field's.
  */
 export type CutMoment = "made" | "recorded";
 
+/** The matches of the rounds in question, and the sides in them: what says who was drawn. */
+export interface RoundsDrawn {
+  matches: ReadonlyArray<{ stageId: string; playerAId: string; playerBId: string; teamAId: string | null; teamBId: string | null }>;
+  sides: ReadonlyArray<{ id: string; members: ReadonlyArray<{ playerId: string }> }>;
+}
+
+/** Everybody in the matches of `roundId`, whether they play as themselves or in a side. */
+function playersDrawn({ matches, sides }: RoundsDrawn, roundId: string): Set<string> {
+  const own = matches.filter((m) => m.stageId === roundId);
+  const inSides = new Set(own.flatMap((m) => [m.teamAId, m.teamBId]));
+  return new Set([
+    ...own.flatMap((m) => [m.playerAId, m.playerBId].filter((id) => id !== "")),
+    ...sides.filter((s) => inSides.has(s.id)).flatMap((s) => s.members.map((m) => m.playerId)),
+  ]);
+}
+
 export function cutFieldOf(
   stages: ReadonlyArray<CutStage>,
   cards: ReadonlyArray<{ stageId: string; playerId: string }>,
+  /** This round's matches and those of the round robin before it. */
+  drawn: RoundsDrawn,
   roundId: string,
   moment: CutMoment,
 ): Set<string> | null {
+  const roundRobin = cutIsMadeByTheDraw(stages, roundId);
+  if (roundRobin) {
+    const field = playersDrawn(drawn, roundId);
+    return field.size > 0 && [...playersDrawn(drawn, roundRobin.id)].some((id) => !field.has(id)) ? field : null;
+  }
   const decided = moment === "made" ? cutHasBeenMade(stages, roundId) : cutIsRecorded(stages, roundId);
   if (!decided) return null;
   return new Set(cards.filter((c) => c.stageId === roundId).map((c) => c.playerId));

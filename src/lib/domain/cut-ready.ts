@@ -67,6 +67,18 @@ export function cutIsRecorded(stages: ReadonlyArray<CutStage>, roundId: string):
   return recordedCuts(stages).some(({ round }) => round.id === roundId);
 }
 
+/**
+ * A CUT ON A ROUND ROBIN'S TABLE INTO A ROUND OF MATCHES, players' or sides': it is made by drawing them, and nothing else
+ * records it. Who is in the round is then who is in its matches (`cutFieldOf`). Until 13 Dec 2026 nobody asked, so a sheet
+ * saved for all ten was published after two had been drawn, and the eight who were out were sent a tee time.
+ */
+export function cutIsMadeByTheDraw<R extends { id: string; position: number; type: string; format: string; cutEnabled: boolean }>(stages: ReadonlyArray<R>, roundId: string): R | null {
+  const round = stages.find((s) => s.id === roundId);
+  if (!round?.cutEnabled || !generatesPairings(round.type) || seededFromQualifiers(round.type)) return null;
+  const line = cutFeederOf(inPlayingOrder(stages), roundId);
+  return line?.kind === "table" ? line.feeder : null;
+}
+
 export type CutStage = { id: string; position: number; type: string; format: string; cutEnabled: boolean; cutMadeAt: Date | null; closedAt: Date | null };
 
 const inPlayingOrder = <S extends { position: number }>(stages: ReadonlyArray<S>): S[] => [...stages].sort((a, b) => a.position - b.position);

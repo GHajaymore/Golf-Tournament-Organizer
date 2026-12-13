@@ -7,8 +7,9 @@ const when = new Date("2026-06-06T18:00:00Z");
 const r1 = { id: "r1", position: 0, type: "Stroke Play Round", format: "Stroke Play", cutEnabled: false, cutMadeAt: null as Date | null, closedAt: when as Date | null };
 const r2 = { ...r1, id: "r2", position: 1, cutEnabled: true, cutMadeAt: when as Date | null, closedAt: null as Date | null };
 const cards = [{ stageId: "r1", playerId: "a" }, { stageId: "r1", playerId: "b" }, { stageId: "r2", playerId: "a" }];
+const NONE = { matches: [], sides: [] };
 const field = (stages: (typeof r1)[], moment: "made" | "recorded", id = "r2") => {
-  const f = cutFieldOf(stages, cards, id, moment);
+  const f = cutFieldOf(stages, cards, NONE, id, moment);
   return f && [...f];
 };
 
@@ -25,6 +26,37 @@ describe("who is in the round", () => {
       expect([field([r1, round], "made"), field([r1, round], "recorded")]).toEqual([null, null]);
     }
     expect(field([r1, r2], "recorded", "r1")).toBeNull();
+  });
+});
+
+describe("a round of matches with a cut out of a round robin: who was drawn", () => {
+  const robin = { ...r1, type: "Round Robin", format: "Match Play", closedAt: null };
+  const next = { ...robin, id: "r2", position: 1, cutEnabled: true };
+  const single = (stageId: string, playerAId: string, playerBId: string) => ({ stageId, playerAId, playerBId, teamAId: "", teamBId: "" });
+  const sides = (stageId: string, teamAId: string, teamBId: string) => ({ stageId, playerAId: "", playerBId: "", teamAId, teamBId });
+  const everybody = [single("r1", "a", "b"), single("r1", "c", "d"), single("r1", "a", "c")];
+  const both = (stages: (typeof r1)[], drawn: Parameters<typeof cutFieldOf>[2]) =>
+    (["made", "recorded"] as const).map((moment) => {
+      const f = cutFieldOf(stages, [], drawn, "r2", moment);
+      return f && [...f].sort();
+    });
+
+  it("is the players in its matches, with the round robin open or finished", () => {
+    const matches = [...everybody, single("r2", "a", "c")];
+    for (const feeder of [robin, { ...robin, closedAt: when }]) {
+      expect(both([feeder, next], { matches, sides: [] })).toEqual([["a", "c"], ["a", "c"]]);
+    }
+  });
+  it("is the players of the sides in its matches, each round with its own sides", () => {
+    const of = (id: string, ...ids: string[]) => ({ id, members: ids.map((playerId) => ({ playerId })) });
+    const pairs = { matches: [sides("r1", "p", "q"), sides("r1", "q", "s"), sides("r2", "P", "Q")], sides: [of("p", "a", "b"), of("q", "c", "d"), of("s", "e", "f"), of("P", "a", "b"), of("Q", "c", "d"), of("S", "e", "f")] };
+    expect(both([{ ...robin, format: "Four-Ball" }, { ...next, format: "Four-Ball" }], pairs)).toEqual([["a", "b", "c", "d"], ["a", "b", "c", "d"]]);
+  });
+  it("is everybody's before the draw, with no cut, and where the matches hold all who played the round robin", () => {
+    expect(both([robin, next], { matches: everybody, sides: [] })).toEqual([null, null]);
+    const one = [...everybody, single("r2", "a", "c")];
+    expect(both([robin, { ...next, cutEnabled: false }], { matches: one, sides: [] })).toEqual([null, null]);
+    expect(both([robin, next], { matches: [...everybody, single("r2", "a", "b"), single("r2", "c", "d")], sides: [] })).toEqual([null, null]);
   });
 });
 

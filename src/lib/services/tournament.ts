@@ -1856,7 +1856,7 @@ export async function loadEventStateUncached(
   const cutFields = new Map<string, ReadonlySet<string> | null>();
   const cutField = (stageId: string, moment: CutMoment): ReadonlySet<string> | null => {
     const key = `${moment} ${stageId}`;
-    if (!cutFields.has(key)) cutFields.set(key, cutFieldOf(stages, scorecards, stageId, moment));
+    if (!cutFields.has(key)) cutFields.set(key, cutFieldOf(stages, scorecards, { matches, sides: teamSides }, stageId, moment));
     return cutFields.get(key) ?? null;
   };
   const cutMadeInto = (s: { id: string }): boolean => cutField(s.id, "made") !== null;

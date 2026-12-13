@@ -6,7 +6,6 @@ import { matchIsOver, resolveMatch } from "../domain/match";
 import { withMatchStarts } from "./match-start";
 import { onBoard } from "../domain/board-hold";
 import { isFinished } from "@/lib/domain/lifecycle-state";
-import { cutFieldOf } from "../domain/cut-field";
 import { qualifyingRoundOf } from "../domain/qualifying-round";
 import { roundLabel } from "../domain/round-label";
 import {
@@ -173,7 +172,7 @@ export async function singleMatchFor(eventId: string, stageId: string): Promise<
      * out on that week. A player who missed the cut never holds the final.
      */
     const fieldOf = (s: (typeof feeding)[number]): string[] => {
-      const cut = cutFieldOf(state.stages, cards, s.id, "made");
+      const cut = state.cutField(s.id, "made");
       const out = state.outOn(s.id);
       return [...field].filter((id) => (!cut || cut.has(id)) && !out.has(id));
     };

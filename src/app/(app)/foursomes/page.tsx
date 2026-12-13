@@ -68,7 +68,7 @@ import { slotLocksFor } from "@/lib/services/tee-sheet-locks";
 import { moveModeOf } from "@/lib/domain/tee-sheet-moves";
 import { teeSheetDoorsFor } from "@/lib/services/tee-sheet-change";
 import { strokeCutField, strokeCutOutcomeOf, cutTieRefusal } from "@/lib/services/stroke-cut";
-import { cutFeederOf, tableCutGivesCards } from "@/lib/domain/cut-ready";
+import { cutFeederOf, cutIsMadeByTheDraw, tableCutGivesCards } from "@/lib/domain/cut-ready";
 import { shortDate } from "@/lib/domain/round-dates";
 import { roundCard } from "@/lib/services/course-resolution";
 import { formattingForEvent, golfTermsForEvent } from "@/lib/services/organization";
@@ -219,14 +219,15 @@ export default async function FoursomesPage({
    * round cannot be made, so the sheet below is still the whole field — and a
    * secretary drawing it should know why, and that nobody has been picked.
    */
-  const cutByTable = !!stage && tableCutGivesCards(state.playRounds, stage.id);
+  const cutByTable = !!stage && (tableCutGivesCards(state.playRounds, stage.id) || cutIsMadeByTheDraw(state.playRounds, stage.id) !== null);
   const cutWaiting = await (async () => {
     if (!stage || cutField || !stage.cutEnabled) return "";
-    // A cut on a round robin's table is made by giving out this round's cards: nothing is waiting on a card or a tie.
+    // A cut on a round robin's table is made by giving out this round's cards, or drawing its matches: nothing is waiting on a tie.
     if (cutByTable) {
       const name = roundLabel(state.stages, stage.id);
       const from = roundLabel(state.stages, cutFeederOf(state.playRounds, stage.id)?.feeder.id ?? "") || "the round robin";
-      return `It is taken on ${from}'s table, and giving out ${name}'s cards makes it. Until then this sheet is drawn from the whole field.`;
+      const press = tableCutGivesCards(state.playRounds, stage.id) ? `giving out ${name}'s cards` : `drawing ${name}'s matches`;
+      return `It is taken on ${from}'s table, and ${press} makes it. Until then this sheet is drawn from the whole field.`;
     }
     // The round a stroke cut into this one is taken out of (`cutFeederOf`, the
     // one answer to "which round decides a cut").
