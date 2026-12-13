@@ -31,6 +31,7 @@ import { ReportTie } from "@/components/ReportTie";
 import { EnterButton } from "@/components/EnterButton";
 import { RoundExpiryBanner } from "@/components/RoundExpiryBanner";
 import { expiryNotice, expiryShort, hoursLeft } from "@/lib/domain/round-expiry";
+import { otherRoundWords } from "@/lib/domain/my-card-round";
 import { notInItWords, signsCards } from "@/lib/tournament-shape";
 import { boardKindForRound, isStraightKnockout } from "@/lib/stage-types";
 import { casualKeepRefusalFor } from "@/lib/services/close-terms";
@@ -675,6 +676,18 @@ export default async function PlayTodayPage() {
        * `cardState`, so "Finish my card" is never offered over a signed,
        * complete card, and the hole number is added, never substituted.
        */}
+      {/* An earlier card still to be signed (Rule 3.3b). My card stays on it; Today has moved on, so Today says it. */}
+      {me.otherCards.unsigned && signsCards(state.event.shape) && !cup && (
+        <section className="card elev-sm" aria-label="Your card in another round" style={{ marginTop: 12, gap: 8 }}>
+          <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>
+            {otherRoundWords("unsigned", { shown: "", other: me.otherCards.unsigned.name, shownSigned: false, signs: true }).text}
+          </p>
+          <Link className="btn btn-secondary" href={`/me/card?round=${encodeURIComponent(me.otherCards.unsigned.stageId)}`} style={{ alignSelf: "flex-start", minHeight: 44 }}>
+            Check it and sign it
+          </Link>
+        </section>
+      )}
+
       {hero && (
         <ScoreboardCard
           headline={heroHeadline({
@@ -700,7 +713,8 @@ export default async function PlayTodayPage() {
           action={
             blankCard || cardState.action
               ? {
-                  href: "/me/card",
+                  // The round this card is, said: My card stays on an earlier one the player has not signed (`cardRoundFor`).
+                  href: state.playRounds.length > 1 && round ? `/me/card?round=${encodeURIComponent(round.stageId)}` : "/me/card",
                   label: blankCard
                     ? "Start my card"
                     : cardState.action === "Finish my card" && next !== null

@@ -92,6 +92,8 @@ export type SaveCardResult =
     }
   | {
       ok: false;
+      /** Set where the card was drawn for another round (`drawnForAnother`): there is nothing to choose between, and these are the words. */
+      refused?: string;
       conflict: {
         strokes: (number | null)[];
         /** What the stored card says of each of those holes: a chooser shows a pick-up as one, and Use theirs keeps it. */

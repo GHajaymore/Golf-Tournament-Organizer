@@ -10,6 +10,7 @@ import type { PinSheet } from "@/lib/domain/pin-sheet";
 import { cardPickUps, pickUpFigure, type PointsTable } from "@/lib/domain/card-points";
 import { figuresOf, holedIn, holeWords, keptCard, marksOf, pickedUpAt, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
 import { isPartnerCardSigned } from "@/lib/domain/card-approval";
+import type { DrawnFor } from "@/lib/domain/card-drawn-for";
 
 export interface GroupPartner {
   id: string;
@@ -39,60 +40,16 @@ export type PartnerSave = (
 ) => Promise<ClubAnswer>;
 
 /** The signed-in marker's door, with what was said of each hole beside its figure (A063). */
-const saveSignedIn = async (stageId: string, partnerId: string, card: KeptHole[], revision: string): Promise<ClubAnswer> => {
-  const res = await saveScorecard(stageId, partnerId, figuresOf(card), revision, undefined, { pickUps: marksOf(card) });
+const saveSignedIn = async (stageId: string, partnerId: string, card: KeptHole[], revision: string, drawnFor: DrawnFor): Promise<ClubAnswer> => {
+  const res = await saveScorecard(stageId, partnerId, figuresOf(card), revision, undefined, { pickUps: marksOf(card), drawnFor });
+  // Another round's card: nobody's figure to choose between, so it is a refusal in words and the holes stay on the phone.
+  if (!res.ok && res.refused) throw new Error(res.refused);
   return res.ok
     ? { ok: true, revision: res.revision, stored: keptCard(res.stored, res.storedPickUps, card.length) }
     : { ok: false, conflict: { revision: res.conflict.revision, strokes: keptCard(res.conflict.strokes, res.conflict.pickUps, card.length) } };
 };
 
-/**
- * ONE PHONE, THE WHOLE FOURSOME — the marker system on a screen.
- *
- * The player's OWN card is not kept here. It stays with `PlayerCard`, which
- * owns its queue, its conflict chooser and signing, and this component hands
- * its holes straight back through `onSetMine`. What this adds is the
- * partners: each gets a queue of its own (`PartnerQueue`), because each is a
- * separate card on the server with its own revision.
- *
- * A PARTNER'S CARD THAT CHANGED ELSEWHERE IS NEVER OVERWRITTEN. The partner
- * may be keeping their own card on their own phone as well. When a save comes
- * back with a card that is not the one sent, whether the club took it or not,
- * the holes changed there are shown and named (`useClubCard`), and where this
- * phone had changed the same one theirs stands: to put it back, the marker
- * presses it again, having now seen it. A hole only this phone changed goes.
- * Nobody's numbers are lost without a person seeing it happen. The
- * chooser `PlayerCard` shows for the player's own card is the right tool for
- * one's own numbers and the wrong one for somebody else's.
- *
- * HOLES THIS PHONE NEVER SENT ARE PUT BACK (11 Dec 2026). This component goes
- * when the player looks at Me or the full card, and with the page. What it had
- * not sent is still in the phone's store, and is taken up the next time it is
- * drawn (`keptHolesOver`): before, the next press for that partner wrote over it.
- *
- * Saving a partner's card is allowed by `saveScorecard` for the foursome on
- * the round's published tee sheet and nobody else; signing it is not.
- */
-export function GroupScoring({
-  stageId,
-  holes,
-  pars,
-  yards,
-  strokeIndex,
-  me,
-  myStrokes,
-  onSetMine,
-  mySync,
-  myRefusal = "",
-  partners,
-  holding,
-  startHole = 1,
-  showVoice = true,
-  pins = [],
-  firstHole = 1,
-  pointsTable = null,
-  savePartner,
-}: {
+type GroupScoringProps = {
   /**
    * How a partner's card is saved. The signed-in card's `saveScorecard` by
    * default; the round-code card passes its own (`savePlayCard` with the
@@ -129,7 +86,60 @@ export function GroupScoring({
   /** The tournament takes whole cards only: keep them on the phone until whole. */
   holding: (strokes: (number | null)[]) => boolean;
   startHole?: number;
-}) {
+};
+
+/**
+ * ONE PHONE, THE WHOLE FOURSOME — the marker system on a screen.
+ *
+ * The player's OWN card is not kept here. It stays with `PlayerCard`, which
+ * owns its queue, its conflict chooser and signing, and this component hands
+ * its holes straight back through `onSetMine`. What this adds is the
+ * partners: each gets a queue of its own (`PartnerQueue`), because each is a
+ * separate card on the server with its own revision.
+ *
+ * A PARTNER'S CARD THAT CHANGED ELSEWHERE IS NEVER OVERWRITTEN. The partner
+ * may be keeping their own card on their own phone as well. When a save comes
+ * back with a card that is not the one sent, whether the club took it or not,
+ * the holes changed there are shown and named (`useClubCard`), and where this
+ * phone had changed the same one theirs stands: to put it back, the marker
+ * presses it again, having now seen it. A hole only this phone changed goes.
+ * Nobody's numbers are lost without a person seeing it happen. The
+ * chooser `PlayerCard` shows for the player's own card is the right tool for
+ * one's own numbers and the wrong one for somebody else's.
+ *
+ * HOLES THIS PHONE NEVER SENT ARE PUT BACK (11 Dec 2026). This component goes
+ * when the player looks at Me or the full card, and with the page. What it had
+ * not sent is still in the phone's store, and is taken up the next time it is
+ * drawn (`keptHolesOver`): before, the next press for that partner wrote over it.
+ *
+ * Saving a partner's card is allowed by `saveScorecard` for the foursome on
+ * the round's published tee sheet and nobody else; signing it is not.
+ */
+export function GroupScoring(props: GroupScoringProps) {
+  // The group's cards in one round and no other's: they are state, and Round 2 is drawn in the same place.
+  return <GroupCards key={props.stageId} {...props} />;
+}
+
+function GroupCards({
+  stageId,
+  holes,
+  pars,
+  yards,
+  strokeIndex,
+  me,
+  myStrokes,
+  onSetMine,
+  mySync,
+  myRefusal = "",
+  partners,
+  holding,
+  startHole = 1,
+  showVoice = true,
+  pins = [],
+  firstHole = 1,
+  pointsTable = null,
+  savePartner,
+}: GroupScoringProps) {
   const [cards, setCards] = useState<Record<string, KeptHole[]>>(() =>
     Object.fromEntries(partners.map((p) => [p.id, Array.from({ length: holes }, (_, i) => p.strokes[i] ?? null)])),
   );
@@ -305,6 +315,7 @@ function PartnerQueue({
   const known = useRef(cardRevision(strokes ?? []));
 
   const [drawn] = useState(() => [...(strokes ?? [])]);
+  const [drawnFor] = useState<DrawnFor>(() => ({ stageId, playerId: partner.id }));
   const queue = useClubCard({
     stageId,
     playerId: partner.id,
@@ -313,7 +324,7 @@ function PartnerQueue({
     drawn,
     revision: partner.revision,
     write: (card, read, revision) =>
-      save ? save(stageId, partner.id, card, revision, read) : saveSignedIn(stageId, partner.id, card, revision),
+      save ? save(stageId, partner.id, card, revision, read) : saveSignedIn(stageId, partner.id, card, revision, drawnFor),
     shown,
     take: (taken) => {
       // Handed to the queue, where there is any of it to send, by `useClubCard`: not a change to send again.

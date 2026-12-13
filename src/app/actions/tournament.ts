@@ -244,6 +244,7 @@ import { FORMAT_NAMES } from "@/lib/formats";
 import { findFormat, inputChoices, isPlayable, lookupFormat, needsTeams } from "@/lib/formats";
 import type { MatchEntryMode } from "@/lib/domain/match-entry";
 import { holesPlayed } from "@/lib/domain/handicap";
+import { drawnForAnother, type DrawnFor } from "@/lib/domain/card-drawn-for";
 import { logAudit, roundWordsFor } from "@/lib/services/action-shared";
 import { acrossRoundsRefusal, afterTermChange, beforeTermChange, roundRefusal, roundVerdictFor } from "@/lib/services/round-change";
 import { filesMatches, goesWithItWords, redrawWords, SCHEDULES_WORDS } from "@/lib/domain/round-change";
@@ -4188,8 +4189,9 @@ export type { SaveCardResult };
  *   pickUps      per hole: true picked up, false holed out, null not said.
  *   readPickUps  the marks that went with the card it read.
  *   typed        its numbers were typed off a card, so each one it changes is a score somebody holed.
+ *   drawnFor     the round and player the card was drawn for (`domain/card-drawn-for.ts`): another one's is refused.
  */
-export type CardSays = { pickUps?: (boolean | null)[]; readPickUps?: (boolean | null)[]; typed?: boolean };
+export type CardSays = { pickUps?: (boolean | null)[]; readPickUps?: (boolean | null)[]; typed?: boolean; drawnFor?: DrawnFor };
 
 export async function saveScorecard(
   stageId: string,
@@ -4220,6 +4222,18 @@ export async function saveScorecard(
   await assertEventStage(eventId, stageId);
   await assertEventPlayer(eventId, playerId);
   await assertMayKeepCard(session, eventId, stageId, playerId);
+  // A card drawn for another round is refused in words, with this round's card as it stands. Nothing is written.
+  const anothers = drawnForAnother(says?.drawnFor, { stageId, playerId });
+  if (anothers) {
+    const [row, round] = await Promise.all([
+      prisma.scorecard.findFirst({ where: { eventId, stageId, playerId }, select: { strokes: true, pickUpMarks: true } }),
+      prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { holes: true } }),
+    ]);
+    const size = holesPlayed(round?.holes);
+    const held = storedCard(row?.strokes ?? "[]", size);
+    const marks = storedPickUpMarks(row?.pickUpMarks ?? null, size);
+    return { ok: false, refused: anothers, conflict: { strokes: held, pickUps: marks, revision: cardRevision(cardCells(held, marks)) } };
+  }
 
   /**
    * The write itself, in `services/scorecard-write.ts`.
@@ -8684,7 +8698,12 @@ export async function clearRoundScores(
  * assertOwnCard rather than staff-only. Certifying is not accepting; it makes
  * no result.
  */
-export async function certifyScorecard(stageId: string, playerId: string) {
+export async function certifyScorecard(
+  stageId: string,
+  playerId: string,
+  /** The round and player the card on the screen was drawn for: a signature is for the hole scores somebody was looking at. */
+  drawnFor?: DrawnFor,
+): Promise<{ ok: boolean; error?: string }> {
   const { eventId, session } = await requireScoreEntryForStage(stageId);
   // Thrown, not returned: the player card reads only a throw here, and signing is an acceptance.
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "certify a card");
@@ -8692,6 +8711,8 @@ export async function certifyScorecard(stageId: string, playerId: string) {
   await assertEventStage(eventId, stageId);
   await assertEventPlayer(eventId, playerId);
   await assertOwnCard(session, eventId, playerId);
+  const anothers = drawnForAnother(drawnFor, { stageId, playerId });
+  if (anothers) return { ok: false, error: anothers };
 
   /**
    * The signature itself, in `services/scorecard-write.ts`.

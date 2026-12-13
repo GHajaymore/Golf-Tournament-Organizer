@@ -33,6 +33,7 @@ import { writeTappedHoles } from "@/lib/services/tapped-holes-write";
 import { sentCells, strokesOfCells, writeTeamCard } from "@/lib/services/team-card-write";
 import type { CardCell } from "@/lib/domain/card-write";
 import { holesPlayed } from "@/lib/domain/handicap";
+import { drawnForAnother, type DrawnFor } from "@/lib/domain/card-drawn-for";
 import { logAudit } from "@/lib/services/action-shared";
 import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
 import { keptByRefusal } from "@/lib/services/match-kept-by";
@@ -118,6 +119,11 @@ export interface PlaySaveOptions {
    */
   pickUps?: (boolean | null)[];
   readPickUps?: (boolean | null)[];
+  /**
+   * The round and player this card was drawn for (`savePlayCard` only). The round written is the one the phone is
+   * signed in to NOW, so a tab left open on Round 1 while Round 2's code was typed in another would save to Round 2.
+   */
+  drawnFor?: DrawnFor;
 }
 
 /** The epoch as sent, or undefined — a `"use server"` argument is whatever was posted. */
@@ -572,6 +578,8 @@ export async function savePlayMatchResult(
 export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOptions): Promise<ClaimResult> {
   const session = await getPlaySession();
   if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
+  const anothers = drawnForAnother(opts?.drawnFor, { stageId: session.stageId, playerId: session.playerId });
+  if (anothers) return { ok: false, error: anothers };
   // Paused in a lapsed club's read-only archive (2026-10-21), said beside the press.
   const archived = await archiveRefusalFor(session.eventId, "player");
   if (archived) return { ok: false, error: archived };
@@ -709,9 +717,11 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
  * code holder has no account and the record's job is to say who claimed the
  * scores were right.
  */
-export async function certifyPlayCard(): Promise<ClaimResult> {
+export async function certifyPlayCard(drawnFor?: DrawnFor): Promise<ClaimResult> {
   const session = await getPlaySession();
   if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
+  const anothers = drawnForAnother(drawnFor, { stageId: session.stageId, playerId: session.playerId });
+  if (anothers) return { ok: false, error: anothers };
   // A signed card is an accepted one: a completed event takes no new signature until it is reopened.
   const resultsClosed = await refuseScoreWriteIfCompleted(session.eventId, "certify a card");
   if (resultsClosed) return { ok: false, error: resultsClosed };
