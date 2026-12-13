@@ -1,4 +1,5 @@
-import { test, expect } from "./coverage";
+import { test, expect, type Page } from "./coverage";
+import { live } from "./live";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
@@ -193,53 +194,50 @@ test("and sends it by itself when the signal comes back", async ({ page, context
 /**
  * The other half of scoring offline: the card can have MOVED while you were gone.
  *
- * A queued card is written whole, so replaying it replaces everything stored —
- * including a correction the committee made in the meantime. Nobody would see
- * it happen. The rule itself is asserted against real rows in
- * `card-conflict.audit.test.ts`; what these two prove is that the choice
- * actually reaches the person holding the phone, which is the only place it
- * can be made.
+ * Only the holes this phone changed are its own to send (13 Dec 2026). A hole only
+ * the committee changed is taken in and said; a hole BOTH changed is put to the
+ * person, and nothing is written over until they choose. The rule itself is
+ * asserted against real rows in `card-conflict.audit.test.ts`; what these prove
+ * is that it reaches the person holding the phone, which is the only place the
+ * choice can be made.
  */
+
+/** The hole the pad is on, 0 for the 1st: the one the next press scores. */
+async function holeOnThePad(page: Page): Promise<number> {
+  const at = page.locator('.hole-nav-btn[aria-current="true"]');
+  await expect(at, "no hole is open on the card").toHaveCount(1);
+  return Number(/^Hole (\d+)/.exec((await at.getAttribute("aria-label")) ?? "")?.[1]) - 1;
+}
 
 /** Edit the stored card behind the browser, the way an organizer would. Answers with the score it wrote. */
 async function committeeEdits(index: number, wanted: number): Promise<number> {
   const prisma = new PrismaClient();
   try {
-    const { stageId, playerId, strokes } = data.partialCard;
-    const stored = await prisma.scorecard.findFirst({ where: { stageId, playerId }, select: { strokes: true } });
-    const withScore = (score: number) => {
-      const card = [...strokes];
-      card[index] = score;
-      return card;
-    };
-    // The score asked for, unless the card stored already says exactly that: then one fewer, so the edit is an edit.
-    const says = (card: (number | null)[]) => !!stored && JSON.stringify(JSON.parse(stored.strokes)) === JSON.stringify(card);
-    const to = says(withScore(wanted)) ? wanted - 1 : wanted;
-    const next = withScore(to);
+    const { stageId, playerId } = data.partialCard;
+    const row = await prisma.scorecard.findFirstOrThrow({ where: { stageId, playerId }, select: { strokes: true } });
+    const card = JSON.parse(row.strokes) as (number | null)[];
     /**
-     * AN EDIT THAT CHANGES NOTHING IS NOT AN EDIT, AND THIS REFUSES TO MAKE ONE.
+     * AN EDIT THAT CHANGES NOTHING IS NOT AN EDIT: the score asked for, unless the card already says it, then one fewer.
      *
-     * A conflict is "the card stored is not the card this phone started from",
-     * judged on what the card SAYS. The second test below used to make the
-     * same correction as the first — the 1st to a 9 — over a card the first
-     * had already left saying exactly that, so the committee "edited" the card
-     * into itself and there was nothing to conflict with. It passed anyway,
-     * most nights, on an accident: the phone sent its card twice at once, and
-     * the second copy conflicted with the phone's own first. When the two did
-     * not overlap, no chooser came ("element(s) not found", twenty seconds of
-     * nothing); when a third copy followed, the chooser came and went
-     * ("element was detached"). Those are the two signatures CLAUDE.md carried
-     * for a year as an intermittent. Found 2026-10-13 by running the pair
-     * twenty-five times and reading what one failure had SENT.
+     * The second test below used to make the same correction as the first, over a card the first had already left saying
+     * exactly that, so there was nothing to conflict with, and it passed most nights on an accident (the phone sent its
+     * card twice at once and conflicted with itself). Found 2026-10-13 by running the pair twenty-five times.
      */
-    if (says(next)) {
-      throw new Error(`the committee's edit changes nothing: the card stored already has ${to} on hole ${index + 1}, so there is nothing for a phone to conflict with`);
-    }
-    await prisma.scorecard.updateMany({
-      where: { stageId, playerId },
-      data: { strokes: JSON.stringify(next) },
-    });
-    return to;
+    card[index] = card[index] === wanted ? wanted - 1 : wanted;
+    await prisma.scorecard.updateMany({ where: { stageId, playerId }, data: { strokes: JSON.stringify(card) } });
+    return card[index]!;
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+/** One hole as the club's row holds it. */
+async function storedHole(index: number): Promise<number | null> {
+  const prisma = new PrismaClient();
+  try {
+    const { stageId, playerId } = data.partialCard;
+    const row = await prisma.scorecard.findFirstOrThrow({ where: { stageId, playerId }, select: { strokes: true } });
+    return (JSON.parse(row.strokes) as (number | null)[])[index] ?? null;
   } finally {
     await prisma.$disconnect();
   }
@@ -249,13 +247,14 @@ test("a card changed while you were offline asks instead of overwriting", async 
   await page.goto("/me/card");
   await page.waitForLoadState("networkidle");
   await expect(page.getByText("Hole", { exact: true })).toBeVisible();
+  const hole = await holeOnThePad(page);
 
   await context.setOffline(true);
   await page.getByRole("button", { name: /^4Par$|Par$/ }).first().click();
   await expect(page.locator('[role="status"]')).toContainText(/no signal/i, { timeout: 10_000 });
 
-  // While the phone is out of coverage, the committee corrects the 1st.
-  const corrected = await committeeEdits(0, 9);
+  // While the phone is out of coverage, the committee enters 9 for the hole just scored here at par.
+  const corrected = await committeeEdits(hole, 9);
 
   await context.setOffline(false);
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
@@ -270,17 +269,42 @@ test("a card changed while you were offline asks instead of overwriting", async 
   // And it shows the hole in dispute rather than all eighteen — a decision
   // nobody can make by scanning two full rows on a phone.
   await expect(chooser).toContainText(String(corrected));
+  await expect(chooser.locator("thead th"), "the question is about one hole, and lists others").toHaveCount(2);
+  expect(await storedHole(hole), "the phone wrote over the committee's figure before anybody chose").toBe(corrected);
 });
 
-test("taking their card clears the queue without sending anything", async ({ page, context }) => {
+test("a hole only the committee changed is taken in and said, and yours goes too", async ({ page, context }) => {
   await page.goto("/me/card");
-  await page.waitForLoadState("networkidle");
+  await live(page.getByRole("button", { name: /Par$/ }), "the score pad");
+  const hole = await holeOnThePad(page);
+  expect(hole, "the hole scored here must not be the one the committee corrects").toBeGreaterThan(0);
 
   await context.setOffline(true);
   await page.getByRole("button", { name: /^4Par$|Par$/ }).first().click();
   await expect(page.locator('[role="status"]')).toContainText(/no signal/i, { timeout: 10_000 });
 
-  await committeeEdits(0, 9);
+  // While the phone is out of coverage, the committee corrects the 1st.
+  const corrected = await committeeEdits(0, 9);
+
+  await context.setOffline(false);
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+
+  await expect(page.getByText(`Your card was changed at the club or on another phone. Hole 1 is now ${corrected}.`)).toBeVisible({ timeout: 20_000 });
+  await expect.poll(() => storedHole(hole), { message: "the hole scored with no signal never reached the club", timeout: 20_000 }).not.toBeNull();
+  expect(await storedHole(0), "the committee's correction was written over").toBe(corrected);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+});
+
+test("taking their card clears the queue without sending anything", async ({ page, context }) => {
+  await page.goto("/me/card");
+  await page.waitForLoadState("networkidle");
+  const hole = await holeOnThePad(page);
+
+  await context.setOffline(true);
+  await page.getByRole("button", { name: /^4Par$|Par$/ }).first().click();
+  await expect(page.locator('[role="status"]')).toContainText(/no signal/i, { timeout: 10_000 });
+
+  const theirs = await committeeEdits(hole, 9);
 
   await context.setOffline(false);
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
@@ -341,4 +365,5 @@ test("taking their card clears the queue without sending anything", async ({ pag
       { timeout: 20_000 },
     )
     .toBe(0);
+  expect(await storedHole(hole), "taking their card sent something over it").toBe(theirs);
 });

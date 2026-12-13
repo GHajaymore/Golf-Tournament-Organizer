@@ -733,6 +733,16 @@ export function unansweredKey(stageId: string, playerId: string): string {
   return `tourneyhq:unanswered-card:${stageId}:${playerId}`;
 }
 
+/**
+ * The last card this phone sent and was told is stored, for as long as the tab lives (`sessionStorage`).
+ *
+ * A page loaded again while a save is on its way is drawn without that hole, and the save is answered to the page being
+ * left, so nothing is waiting to be sent and nothing says whose score the club then turns out to hold (F-CARD-1).
+ */
+export function landedKey(stageId: string, playerId: string): string {
+  return `tourneyhq:landed-card:${stageId}:${playerId}`;
+}
+
 /** Where one card's pending copy lives. One key per card, never per player. */
 export function pendingKey(stageId: string, playerId: string): string {
   // Both ids, because a player has a card per ROUND and a phone may hold
