@@ -43,7 +43,7 @@ import {
   type CardDifference,
   type DirectoryHit,
 } from "@/lib/domain/course-directory";
-import { importedTee, matchCourse, matchesFollowingTheRound, teeAfterVenue, teeProblems } from "@/lib/domain/venue";
+import { casualHomeAfter, importedTee, matchCourse, matchesFollowingTheRound, teeAfterVenue, teeProblems } from "@/lib/domain/venue";
 import { isMatch } from "@/lib/tournament-shape";
 import { libraryOrganizationFor, organizationIdsForPlayer } from "@/lib/services/organization";
 import { addCourseToLibrary } from "@/lib/services/course-library";
@@ -831,8 +831,16 @@ export async function setStageCourse(
     await tx.stage.update({ where: { id: stageId }, data: { courseId, teeId: roundTee, nine: nextNine } });
     // And the matches that were only following it, in the same write: never a round at one club and its match at another.
     const matches = await tx.match.findMany({ where: { eventId, stageId }, select: { id: true, courseId: true, teeId: true, nine: true } });
-    for (const m of matchesFollowingTheRound(isMatch(event?.shape), { courseId: stage.courseId, nine: stage.nine }, { courseId, nine: nextNine }, matches)) {
+    const following = matchesFollowingTheRound(isMatch(event?.shape), { courseId: stage.courseId, nine: stage.nine }, { courseId, nine: nextNine }, matches);
+    for (const m of following) {
       await tx.match.update({ where: { id: m.id }, data: m.data });
+    }
+    // And a casual round's home with it, or a new course with no tees on file is priced off the old one's.
+    const left = matches.map((m) => (following.some((f) => f.id === m.id && f.data.courseId === null) ? null : m.courseId));
+    const moved = casualHomeAfter(isMatch(event?.shape), await tx.stage.count({ where: { eventId } }), home, courseId, left);
+    if (moved) {
+      await tx.event.update({ where: { id: eventId }, data: { courseId: moved.courseId } });
+      await tx.eventCourse.deleteMany({ where: { eventId, courseId: { notIn: moved.keep } } });
     }
   }), EVENT_BUSY_REFUSAL);
   if (busy) return busy;

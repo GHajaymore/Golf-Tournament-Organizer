@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { matchesFollowingTheRound } from "../venue";
+import { casualHomeAfter, matchesFollowingTheRound } from "../venue";
+import { roundCourseHandicaps } from "@/lib/services/handicaps";
 
 /** Which matches go with their round when its course or its nine is changed (F2, 13 Dec 2026). */
 const m = (over: Partial<{ id: string; courseId: string | null; teeId: string | null; nine: string }> = {}) => ({ id: "m", courseId: null, teeId: null, nine: "full", ...over });
@@ -19,6 +20,41 @@ describe("a round put on another course", () => {
   it("leaves every match of a tournament that names a course: there, only a person names one", () => {
     const named = [m({ id: "away", courseId: "away" }), m({ id: "same", courseId: "old" }), m({ id: "none" })];
     expect(matchesFollowingTheRound(false, at("old"), at("new"), named)).toEqual([]);
+  });
+});
+
+describe("a casual round's home moves with it", () => {
+  it("is the new course, and the old one leaves the event", () => {
+    expect(casualHomeAfter(true, 1, "old", "new", [null])).toEqual({ courseId: "new", keep: ["new"] });
+    expect(casualHomeAfter(true, 1, null, "new", [])).toEqual({ courseId: "new", keep: ["new"] });
+  });
+  it("keeps the course of a match whose venue somebody named", () => {
+    expect(casualHomeAfter(true, 1, "old", "new", ["old", null])).toEqual({ courseId: "new", keep: ["new", "old"] });
+  });
+  it("moves nothing for a tournament, an event of two rounds, a round sent back to the event's course, or one already at home", () => {
+    expect(casualHomeAfter(false, 1, "old", "new", [null])).toBeNull();
+    expect(casualHomeAfter(true, 2, "old", "new", [null])).toBeNull();
+    expect(casualHomeAfter(true, 1, "old", null, [null])).toBeNull();
+    expect(casualHomeAfter(true, 1, "old", "old", [null])).toBeNull();
+  });
+  it("so a course with no tees is played off the index, as it is when the match is set up there", () => {
+    // 7.6 and 12.4 off 72.3 / 136, par 72: 1033.6/113 + 0.3 = 9.447 and 1686.4/113 + 0.3 = 15.224, so 9 and 15, six strokes.
+    // With no tees there is no conversion: 7.6 is 8 and 12.4 is 12, so four.
+    const white = { id: "w", courseId: "old", name: "White", courseRating: 72.3, slopeRating: 136, par: 72, position: 0, gender: "any", pars: "", course: { pars: JSON.stringify(Array(18).fill(4)) } };
+    const p = (id: string, handicap: number) => ({ id, handicap, handicapType: "18", teeId: null, gender: "" });
+    const players = [p("a", 7.6), p("b", 12.4)];
+    const strokes = (home: string, at: string, venues: string[]) => {
+      const h = roundCourseHandicaps({
+        tees: [white].filter((t) => venues.includes(t.courseId)), players, field: players, flightTeeOf: new Map(),
+        stage: { holes: 18, teeId: null, courseId: at }, event: { defaultTeeId: null, courseId: home, teePolicy: "own" },
+      });
+      return h.get("b")! - h.get("a")!;
+    };
+    expect(strokes("old", "old", ["old"])).toBe(6);
+    const moved = casualHomeAfter(true, 1, "old", "new", [null])!;
+    expect(strokes(moved.courseId, "new", moved.keep)).toBe(4);
+    // CONTROL: the old course left on the event is what kept the six.
+    expect(strokes("old", "new", ["old", "new"])).toBe(6);
   });
 });
 

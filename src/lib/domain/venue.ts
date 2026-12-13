@@ -414,6 +414,29 @@ export function matchesFollowingTheRound(
   });
 }
 
+/**
+ * A CASUAL ROUND'S HOME MOVES WITH IT (13 Dec 2026): the courses the event is played on, after its one round is put on another.
+ *
+ * A casual round is one round at one course, and "Play a match" writes that course three times: on the event, on the event's
+ * list of venues and on the round. Moving only the round left the old course on the other two, and where the NEW course has no
+ * tees on file `teeForPlay` ends at "the first set there is": the old course's. So a match moved from rated whites to a card
+ * with no tees kept six strokes where the same match set up there gives four. Moved whole, it is the round it would have been.
+ *
+ * Null when there is nothing to move: a tournament (its home is its own answer, and its other rounds read it), an event of
+ * several rounds, a round sent back to "the event's course", or a round already at home. `keep` is every course still played
+ * on, so a match that keeps a venue somebody named with its tees keeps that course's card and ratings too.
+ */
+export function casualHomeAfter(
+  casual: boolean,
+  rounds: number,
+  home: string | null,
+  next: string | null,
+  matchCourses: ReadonlyArray<string | null>,
+): { courseId: string; keep: string[] } | null {
+  if (!casual || rounds !== 1 || !next || next === home) return null;
+  return { courseId: next, keep: [...new Set([next, ...matchCourses.flatMap((c) => c ?? [])])] };
+}
+
 /** The figures of a set of tees, as somebody typed them or a directory sent them. */
 export interface TeeFigures {
   name: string;

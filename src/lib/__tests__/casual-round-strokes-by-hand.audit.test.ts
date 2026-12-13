@@ -575,6 +575,9 @@ describe("a casual round moved to another course takes its match with it (F2, 13
     const after = await moved(r);
     expect((await singlesShots(after))!.get(BIRCH.name)).toEqual(dealt(4, SI));
     expect(after.match!.courseId).toBeNull();
+    // The event goes too: the rated course left on its venues is whose tees a course with none would be priced off.
+    const event = await prisma.event.findUniqueOrThrow({ where: { id: r.eventId }, select: { courseId: true, courses: { select: { courseId: true } } } });
+    expect(event).toEqual({ courseId: courseIds.unrated, courses: [{ courseId: courseIds.unrated }] });
   });
   it("a match made before this fix, with the course copied onto it, moves as well", async () => {
     const r = await setUp({ format: FOURSOMES, who: [ALDER, BIRCH, CEDAR, DAMSON], shape: SHAPES[0], courseId: courseIds.rated, useHandicaps: true, label: "moved foursomes" });

@@ -244,7 +244,8 @@ handicap readers became one (counted off the diff, not the inventory). The four
   (`a-match-elsewhere-is-printed-on-its-own-card.test.ts`; on rows, `print-kit-paper-equals-screen.audit.test.ts`).
   Every reader hands the resolver the event ROW with `COURSE_REF`: net singles copied its fields out, lost the list of
   venues, and refused a card at a tournament played on its one venue (`a-rounds-card-is-built-one-way.test.ts`).
-- **Which matches move with their round** (13 Dec 2026): `matchesFollowingTheRound` in `domain/venue.ts`.
+- **Which matches move with their round** (13 Dec 2026): `matchesFollowingTheRound` in `domain/venue.ts`. A casual round's
+  home moves too (`casualHomeAfter`, the same file): the old course left on the event priced a new one with no tees.
 - **A side's name** (2026-11-06): `sideNamesOf(eventId, teamIds)` in
   `services/side-names.ts` — a team match (four-ball, foursomes, a cup's) leaves
   `playerAId`/`playerBId` empty, and its sides are named by the team's own name
