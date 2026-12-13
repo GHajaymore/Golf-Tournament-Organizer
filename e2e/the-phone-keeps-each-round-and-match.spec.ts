@@ -1,5 +1,5 @@
 import type { BrowserContextOptions } from "@playwright/test";
-import { test, expect, type Browser, type BrowserContext, type Page } from "./coverage";
+import { test, expect, closeAll, type Browser, type BrowserContext, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, makeEvent, dropClub, signIn, signInWith, memberSession, dayIn, CARD_PARS } from "./rounds-fixture";
 import { keepCardOf } from "./keep-on-play";
@@ -116,7 +116,7 @@ test("My card stays on Round 1 until it is signed, and Round 2 opens blank when 
     expect(await cardIn(1), "opening Round 2 stored a card").toBeNull();
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
-    await ctx.close();
+    await closeAll(ctx);
     await dropClub(mark);
   }
 });
@@ -162,7 +162,7 @@ test("Score entry: the next match pressed opens its own card, not the last one's
     expect(await holesOf(first), "the first match changed").toBe("AAA......");
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
-    await ctx.close();
+    await closeAll(ctx);
     await dropClub(mark);
   }
 });
@@ -222,7 +222,7 @@ test("My match: a match won stays on the screen, and a correction goes to it", a
     await expect(page.getByRole("button", { name: /^Hole \d, (won by|halved)/ })).toHaveCount(0);
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
-    await ctx.close();
+    await closeAll(ctx);
     await dropClub(mark);
   }
 });
@@ -268,7 +268,7 @@ test("a Final result asks before it replaces holes the opponent's phone has tapp
     expect(await holesOf(matches[0])).not.toContain("B");
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
-    await Promise.all([mine.close(), theirs.close()]);
+    await closeAll(mine, theirs);
     await dropClub(mark);
   }
 });
@@ -351,7 +351,7 @@ test("a casual round: the host's phone put away just after a tap wipes nothing a
     await expect(tileOf(host, ann.name, 2), "her 2nd is not on the host's card").toHaveAttribute("aria-label", new RegExp(`: ${second}\\b`), { timeout: 20_000 });
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
-    await Promise.all([hosts.close(), friends.close()]);
+    await closeAll(hosts, friends);
     await dropClub(mark);
   }
 });
