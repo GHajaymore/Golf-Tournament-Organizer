@@ -91,6 +91,15 @@ WHO QUALIFIED, or their order, has changed: `stillWhoQualified` ranks those in t
 they had not, and counts a disputed score as it stands. Comparing with the field as it stands made every
 withdrawal a change, so saving any card gave everybody a new opponent (QA gate 1 on #1770, 12 Dec 2026).
 
+**Re-opening the round takes nothing down (G1, 13 Dec 2026; Golf Product Lead).** It wiped the written draw, so the close
+had nothing to compare with and drew from the field as it stood: one withdrawal, the round re-opened and closed with no
+card changed, and a player had a new opponent. Now the players see the draw they were told while the round is open, and
+the close asks the one question: no tie has a result AND who qualified, or their order, has changed. `keepPublishedDraw`
+answers with a `DrawAsked`, and `drawAskedWords` is what the organizer reads beside the tick (the walkover by name, the
+draw changed, or the draw kept because a tie has a result). A `round-closed` line carries the round's id, so a result
+taken back while the round is open leaves a published draw standing (`clearTieResult`). A reserve is never automatic
+once the draw is published. Tests: `a-knockout-draw-never-moves.test.ts`, `a-corrected-card-asks-the-draw-again.audit.test.ts`.
+
 - **A plate's places belong to the first-round ties** (`plateField`), from the moment the main draw is
   made. It was seeded from the losers known so far and so was drawn again at every result. A seat
   waiting on a loser is `waiting`, never a bye and never "TBD"; a plate's gaps are byes from the start.

@@ -1,9 +1,9 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { drawIsPublished, drawStillHolds, parseBracketDraw, serializeBracketDraw } from "@/lib/domain/bracket";
+import { drawAskedWords, drawIsPublished, drawStillHolds, parseBracketDraw, serializeBracketDraw, type DrawAsked } from "@/lib/domain/bracket";
 import { parseFlightPlan } from "@/lib/domain/bracket-flights";
-import { bracketDraws, tieByKey } from "@/lib/domain/my-tie";
+import { bracketDraws, myTie, tieByKey } from "@/lib/domain/my-tie";
 import { drawRoundWords, laterTieHold, thirdPlaceFrom, type TieHold } from "@/lib/domain/knockout-ties";
 import { resolveThirdPlace, THIRD_PLACE_IN_FLIGHTS } from "@/lib/domain/third-place";
 import { logAudit } from "./action-shared";
@@ -47,28 +47,51 @@ export function tieRoundWords(state: EventState, key: string): string {
  * or while two are level for the last qualifying place: until that is settled
  * nobody can say who is in it.
  *
- * `again` is for an act that may have changed who is in it: a round closed or
- * re-opened, the line or the tie-breakers corrected, a card in a closed round. With
+ * RE-OPENING A ROUND TAKES NOTHING DOWN (G1, 13 Dec 2026). It wiped the draw, so the close had nothing to compare with
+ * and drew from the field as it stood: one withdrawal, a round re-opened and closed with no card changed, and somebody
+ * had a new opponent. The players go on seeing the draw they were told while the round is open, and the close asks.
+ *
+ * `again` is for an act that may have changed who is in it: a round closed, the
+ * line or the tie-breakers corrected, a card in a closed round. With
  * nothing played the draw is made again from the field as it stands, but only where who
  * qualified, or their order, has changed (`stillWhoQualified`): somebody leaving
  * the field is not such a change, and gives nobody a new opponent at the next save.
  */
-export async function keepPublishedDraw(eventId: string, opts: { again?: boolean; db?: Prisma.TransactionClient } = {}): Promise<void> {
+export async function keepPublishedDraw(eventId: string, opts: { again?: boolean; db?: Prisma.TransactionClient } = {}): Promise<DrawAsked> {
   const db = opts.db ?? prisma;
   const event = await db.event.findUnique({ where: { id: eventId }, select: { status: true, bracketMode: true, bracketDraw: true } });
-  if (!event || event.bracketMode === "flights" || (event.bracketDraw && !opts.again)) return;
+  if (!event || event.bracketMode === "flights" || (event.bracketDraw && !opts.again)) return "unasked";
   const stages = await db.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { type: true, closedAt: true } });
-  const published = drawIsPublished(event, stages);
-  if (!published && !event.bracketDraw) return;
+  if (!drawIsPublished(event, stages)) return "unasked";
   // A straight knockout has nothing before it to change who is in it: once written down, it stands.
-  if (published && event.bracketDraw && isStraightKnockout(stages)) return;
-  if ((await db.bracketWinner.count({ where: { eventId } })) > 0) return;
-  if (published && (await stillWhoQualified(eventId, parseBracketDraw(event.bracketDraw), db))) return;
+  if (event.bracketDraw && isStraightKnockout(stages)) return "unasked";
+  const drawn = parseBracketDraw(event.bracketDraw);
+  const played = (await db.bracketWinner.count({ where: { eventId } })) > 0;
+  if (drawn && (await stillWhoQualified(eventId, drawn, db))) return "stands";
+  if (played) return drawn ? "held" : "unasked";
   if (event.bracketDraw) await db.event.update({ where: { id: eventId }, data: { bracketDraw: "" } });
-  if (!published) return;
   const state = await loadEventStateUncached(eventId, undefined, db);
-  if (!state || state.qualifiers.length === 0 || levelForTheLastPlace(state).some((g) => g.length > 1)) return;
+  if (!state || state.qualifiers.length === 0 || levelForTheLastPlace(state).some((g) => g.length > 1)) return "level";
   await db.event.update({ where: { id: eventId }, data: { bracketDraw: serializeBracketDraw(state.qualifiers.map((p) => p.id)) } });
+  return drawn ? "drawn" : "published";
+}
+
+/** What the organizer is told once a round is closed again (`drawAskedWords`): who has gone since, whose tie is still open. */
+export async function drawAskedSaid(eventId: string, asked: DrawAsked): Promise<string> {
+  if (asked !== "stands") return drawAskedWords(asked, []);
+  const state = await loadEventStateUncached(eventId);
+  if (!state) return "";
+  const draws = bracketDraws(state.brackets);
+  const here = new Set(state.confirmed.map((p) => p.id));
+  return drawAskedWords(
+    asked,
+    state.players.flatMap((p) => {
+      if (p.status === "confirmed") return [];
+      const tie = myTie(draws, p.id);
+      // Both gone from one tie is nobody's walkover: the Committee decides it.
+      return tie?.state === "to-play" && here.has(tie.opponentId ?? "") ? [{ name: p.name, disqualified: p.status === "disqualified", opponent: tie.opponent }] : [];
+    }),
+  );
 }
 
 /**
@@ -77,8 +100,7 @@ export async function keepPublishedDraw(eventId: string, opts: { again?: boolean
  * with the field as it stands, every withdrawal would read as a change. Two level for the last place is a change too:
  * until that is settled nobody can say who qualified.
  */
-async function stillWhoQualified(eventId: string, drawn: string[] | null, db: Prisma.TransactionClient): Promise<boolean> {
-  if (!drawn) return false;
+async function stillWhoQualified(eventId: string, drawn: string[], db: Prisma.TransactionClient): Promise<boolean> {
   const gone = await db.player.findMany({ where: { eventId, id: { in: drawn }, status: { not: "confirmed" } }, select: { id: true } });
   const left = new Set(gone.map((p) => p.id));
   const state = await loadEventStateUncached(eventId, undefined, db, { stillIn: left, whoQualified: true });
@@ -119,7 +141,8 @@ export async function clearTieResult(eventId: string, key: string): Promise<bool
    * scores would be stuck with a bracket seeded from the wrong standings and
    * no way in the UI to say so. A bracket with no results has not started,
    * so there is no draw to protect. Unless it has been published: then it is the
-   * draw the players hold, and taking a result back gives nobody a new opponent.
+   * draw the players hold, and taking a result back gives nobody a new opponent,
+   * the round before it re-opened meanwhile or not (G1).
    */
   const remaining = await prisma.bracketWinner.count({ where: { eventId } });
   if (remaining === 0) {
@@ -128,12 +151,20 @@ export async function clearTieResult(eventId: string, key: string): Promise<bool
     // result and is not a by-product of one: clearing the last result leaves
     // it exactly as they arranged it.
     const kept = await prisma.event.findUnique({ where: { id: eventId }, select: { status: true, bracketDraw: true } });
-    const stages = await prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { type: true, closedAt: true } });
-    if (kept && !parseFlightPlan(kept.bracketDraw) && !drawIsPublished(kept, stages)) {
+    const stages = await prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, closedAt: true } });
+    const closedBefore = await roundsOnceClosed(eventId);
+    const told = stages.map((s) => ({ type: s.type, closedAt: s.closedAt ?? closedBefore.get(s.id) ?? null }));
+    if (kept && !parseFlightPlan(kept.bracketDraw) && !drawIsPublished(kept, told)) {
       await prisma.event.update({ where: { id: eventId }, data: { bracketDraw: "" } });
     }
   }
   return true;
+}
+
+/** The rounds the record says were closed at some time, and when last marked, by id: a re-opened one had published its draw. */
+async function roundsOnceClosed(eventId: string): Promise<Map<string, Date>> {
+  const lines = await prisma.auditLog.findMany({ where: { eventId, action: "round-closed", matchId: { not: null } }, select: { matchId: true, createdAt: true } });
+  return new Map(lines.map((l) => [l.matchId ?? "", l.createdAt]));
 }
 
 /**

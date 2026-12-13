@@ -555,6 +555,29 @@ export function drawStillHolds(
   return here(drawn) === here(qualified);
 }
 
+/**
+ * WHAT ASKING A PUBLISHED DRAW ANSWERED (G1; Golf Product Lead, 13 Dec 2026). Reopening a round, closing it, correcting a
+ * card, moving the line or the tie-breakers only ASK; a draw is made again when no tie has a result AND who qualified, or
+ * their order, has changed.
+ *
+ *   unasked    no draw stands to be asked about (none published, a straight knockout, flights the organizer made)
+ *   published  written down for the first time
+ *   stands     who qualified is who is drawn
+ *   drawn      made again, from the field as it stands
+ *   level      two are level for the last place, so nobody is drawn until that is settled
+ *   held       who qualified has changed, and a tie has a result
+ */
+export type DrawAsked = "unasked" | "published" | "stands" | "drawn" | "level" | "held";
+
+/** The line the organizer reads on closing the round again, or "" where nothing is new. */
+export function drawAskedWords(asked: DrawAsked, gone: ReadonlyArray<{ name: string; disqualified: boolean; opponent: string }>): string {
+  if (asked === "drawn") return "The draw has changed. Look at the Bracket and tell the players.";
+  if (asked === "held") return "Who qualified has changed, but the draw is kept because a tie has a result.";
+  if (asked !== "stands" || gone.length === 0) return "";
+  const each = gone.map((g) => `${g.name} ${g.disqualified ? "was disqualified" : "withdrew"}, so ${g.opponent} has a walkover.`);
+  return `The draw stands. ${each.join(" ")}`;
+}
+
 /** How many players a draw holds: the people in its first round, a bye being nobody. */
 function drawnInto(view: BracketView): number {
   let n = 0;

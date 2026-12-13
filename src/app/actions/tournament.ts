@@ -214,6 +214,7 @@ import {
   type FlightPlan,
   type FlightPlanResult,
 } from "@/lib/domain/bracket-flights";
+import type { DrawAsked } from "@/lib/domain/bracket";
 // The boundary's one margin rule — a player's report and the console's result
 // box keep the same text.
 import { cleanMargin } from "@/lib/domain/score-payload";
@@ -5074,9 +5075,9 @@ export async function setBracketWinner(key: string, winnerId: string): Promise<{
 }
 
 /** Who is in a published knockout may have changed by the Committee's own act: with nothing played, draw it again (`keepPublishedDraw`). */
-async function drawAgain(eventId: string): Promise<void> {
+async function drawAgain(eventId: string): Promise<DrawAsked> {
   const { keepPublishedDraw } = await import("@/lib/services/knockout-result");
-  await keepPublishedDraw(eventId, { again: true });
+  return keepPublishedDraw(eventId, { again: true });
 }
 
 /** The same, after a score is changed in a round the Committee has already closed (`knockout-result.ts`). */
@@ -9234,7 +9235,7 @@ export async function setRoundClosed(
    * export takes whatever it is sent, so anything but the boolean `true` is read as "not asked".
    */
   confirmUnsigned = false,
-): Promise<{ ok: boolean; error?: string; needsUnsignedConfirm?: boolean }> {
+): Promise<{ ok: boolean; error?: string; needsUnsignedConfirm?: boolean; said?: string }> {
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -9323,12 +9324,15 @@ export async function setRoundClosed(
     closed
       ? `Closed ${which}. Anybody without a complete card for it no longer holds a place on a stroke board.`
       : `Re-opened ${which}.`,
+    // The line's subject: a round re-opened had been closed, so its draw had been published (`clearTieResult`).
+    { matchId: stage.id },
   );
   await recordStrokeCut(eventId, done.cut);
-  // Closing the last round before a knockout publishes its draw; re-opening one takes an unplayed draw back.
-  await drawAgain(eventId);
+  // Closing the last round before a knockout publishes its draw, or asks the one the players hold; re-opening one moves nobody (G1).
+  const said = closed ? await (await import("@/lib/services/knockout-result")).drawAskedSaid(eventId, await drawAgain(eventId)) : "";
+  if (said) await logAudit(eventId, "round-closed", said, { matchId: stage.id });
   await refresh();
-  return { ok: true };
+  return said ? { ok: true, said } : { ok: true };
 }
 
 /**

@@ -49,13 +49,17 @@ export function RoundClosedControl({
   const words = closingWords(kind);
   /** The server's question — a card not yet approved or signed (`roundCloseCheck`) — while it is open. */
   const [asking, setAsking] = useState("");
+  /** What closing it did to a knockout's draw (`drawAskedWords`), or "". */
+  const [said, setSaid] = useState("");
   const close = (shut: boolean, confirmUnsigned = false) =>
     startTransition(async () => {
       setError("");
       setAsking("");
+      setSaid("");
       const res = await setRoundClosed(stageId, shut, confirmUnsigned);
       if (res.needsUnsignedConfirm) setAsking(res.error ?? "");
       else if (!res.ok) setError(res.error ?? "Couldn't save that.");
+      else setSaid(res.said ?? "");
     });
 
   return (
@@ -108,6 +112,12 @@ export function RoundClosedControl({
 
       {asking && (
         <RoundCloseAsk question={asking} pending={pending} onClose={() => close(true, true)} onKeepOpen={() => setAsking("")} />
+      )}
+
+      {said && (
+        <p role="status" data-draw-asked="" style={{ fontSize: 13, margin: 0, fontWeight: 600, overflowWrap: "anywhere" }}>
+          {said}
+        </p>
       )}
 
       {/* An alert, brought into view: it sits under the paragraph above, which on a phone is
