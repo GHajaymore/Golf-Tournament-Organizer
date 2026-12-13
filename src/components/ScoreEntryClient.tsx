@@ -785,6 +785,11 @@ export function ScoreEntryClient({
   // 821 and 900 the layout stacked but nothing scrolled, and the screen looked
   // completely unresponsive to a click.
   const openMatch = (id: string) => {
+    // A result typed for one match is not the next one's (H9 F2, 13 Dec 2026): "3&2" stayed in the box under new names.
+    if (id !== selectedId) {
+      setWinner("A");
+      setMargin("");
+    }
     setSelectedId(id);
     if (typeof window !== "undefined" && window.innerWidth <= ENTRY_STACK_WIDTH) {
       requestAnimationFrame(() =>

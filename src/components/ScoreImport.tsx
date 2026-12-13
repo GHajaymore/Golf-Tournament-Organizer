@@ -29,14 +29,7 @@ const SIDE = "side:";
  * report failures afterwards. On a tee sheet that means finding out at the
  * prizegiving that eleven cards never arrived.
  */
-export function ScoreImport({
-  stageId,
-  format,
-  holes,
-  field,
-  team,
-  onDone,
-}: {
+type ScoreImportProps = {
   /**
    * A TEAM ROUND (2026-10-10): its sides, and whether a side plays one ball.
    * Gross cards only — see `importTeamScores`. On a shared ball a row may
@@ -49,7 +42,21 @@ export function ScoreImport({
   holes: number;
   field: FieldPlayer[];
   onDone?: () => void;
-}) {
+};
+
+export function ScoreImport(props: ScoreImportProps) {
+  // A file pasted for one round is not the next round's: changing the round starts the import again.
+  return <RoundImport key={props.stageId} {...props} />;
+}
+
+function RoundImport({
+  stageId,
+  format,
+  holes,
+  field,
+  team,
+  onDone,
+}: ScoreImportProps) {
   const allowed = useMemo<ScoreImportShape[]>(() => (team ? ["strokes"] : importShapesFor(format)), [format, team]);
   const names = useMemo(
     () => (team?.shared ? [...team.sides.map((t) => ({ id: SIDE + t.id, name: t.name })), ...field] : field),

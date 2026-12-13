@@ -27,7 +27,12 @@ import type { KeptMatch, MatchStrokeCard } from "@/lib/services/match-card";
  * Shared by the round-code page and the player app, like `MatchKeeper`: each
  * hands in its own save, which answers a refusal in words.
  */
-export function MatchStrokeKeeper(props: {
+export function MatchStrokeKeeper(props: MatchStrokeKeeperProps) {
+  // One ball's card in one match and no other's: see `TapCard` in MatchKeeper.
+  return <StrokeCard key={`${props.match.id}:${props.holderId}`} {...props} />;
+}
+
+type MatchStrokeKeeperProps = {
   match: KeptMatch;
   card: MatchStrokeCard;
   holes: number;
@@ -49,7 +54,9 @@ export function MatchStrokeKeeper(props: {
   otherMatches?: Array<{ href: string; label: string }>;
   next?: ReactNode;
   footer?: ReactNode;
-}) {
+};
+
+function StrokeCard(props: MatchStrokeKeeperProps) {
   const holeCount = props.holes || props.pars.length || 18;
   // The card as the server held it when this was drawn: every hole on it is "Sent".
   const [drawn] = useState<CardCell[]>(() => Array.from({ length: holeCount }, (_, i) => props.card.strokes[i] ?? null));

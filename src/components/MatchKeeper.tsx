@@ -71,6 +71,16 @@ export interface MatchKeeperProps {
  * in or out.
  */
 export function MatchKeeper(props: MatchKeeperProps) {
+  return <TapCard key={props.match.id} {...props} />;
+}
+
+/**
+ * ONE MATCH'S CARD AND NO OTHER'S (H9 F2 and F3, 13 Dec 2026). Everything below is state: the holes, the result being
+ * typed, what this phone has sent. The page draws another match in the same place (staff press the next one; a player's
+ * page is drawn again by his own save) and React then keeps all of it, so match 1's holes stood under match 2's names
+ * and the next tap was stored on match 2. Keyed by the match HERE, so no page can forget.
+ */
+function TapCard(props: MatchKeeperProps) {
   const m = props.match;
   const fid = useId();
   // The round's own answer first. The card's length is a fallback for a caller

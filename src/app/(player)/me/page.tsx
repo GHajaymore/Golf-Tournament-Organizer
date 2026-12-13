@@ -920,6 +920,8 @@ export default async function PlayTodayPage() {
                   and the organizer approves before the draw moves. */}
               {round.tie.state === "to-play" && round.tie.opponentId && me.playerId && (
                 <ReportTie
+                  // One tie's report: the next opponent's form opens empty.
+                  key={round.tie.key}
                   tieKey={round.tie.key}
                   meId={me.playerId}
                   opponentId={round.tie.opponentId}
