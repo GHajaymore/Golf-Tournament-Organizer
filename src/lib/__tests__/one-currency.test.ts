@@ -205,6 +205,8 @@ describe("nothing reads a skins pot without saying whose it is", () => {
       "which rounds hold a staked pot, the club's or a group's: `gameNets` pays them all into the round's row, so any one of them waiting holds it. No pot is read from the answer.",
     "src/lib/services/money-recorded.ts({ where: priced, ...one })":
       "which tournaments hold a priced pot, the club's or a group's: either one holds the currency. No pot is read from the answer.",
+    "src/app/actions/disqualify.ts({ where: { eventId, entrants: { some: { playerId, confirmed: true } } }, select: { stageId: true } })":
+      "which rounds a disqualified player has paid into the skins of, the club's or a group's: whether the record says they were worked again. No pot is read from the answer.",
   };
 
   it("constrains groupKey on every skinsPot query that feeds money", () => {
