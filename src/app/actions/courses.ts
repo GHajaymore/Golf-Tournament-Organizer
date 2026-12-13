@@ -4,7 +4,7 @@ import { unstable_rethrow } from "next/navigation";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { playedOnBy } from "@/lib/services/courses";
 import { prisma } from "@/lib/db";
-import { canKeepHistory, playedOnCourse } from "@/lib/services/course-played";
+import { canKeepHistory, keepsItsCourse, playedOnCourse } from "@/lib/services/course-played";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { acrossRoundsRefusal, roundRefusal } from "@/lib/services/round-change";
 import { isDistanceUnit } from "@/lib/domain/distance-unit";
@@ -644,6 +644,8 @@ export async function setHomeCourse(courseId: string | null): Promise<CourseResu
  * One is the ordinary case and turns every picker off. More than one turns
  * them on: a per-round venue for a rotating event, a per-match one where
  * opponents choose their own.
+ *
+ * A course something was PLAYED on stays on the tournament (`keepsItsCourse`): its results are worked from that card.
  */
 export async function setEventCourses(courseIds: string[]): Promise<CourseResult> {
   const { organizationId, eventId } = await requireOrganizerOrg();
@@ -657,6 +659,8 @@ export async function setEventCourses(courseIds: string[]): Promise<CourseResult
   const busy = await refusedIfBusy(() => prisma.$transaction(async (tx) => {
     // LOCK ORDER (B140): Event first, like the redraws, before the Match rows below are locked.
     await lockEventFirst(tx, eventId);
+    const played = await keepsItsCourse(eventId, [...keep], tx);
+    if (played) return { ok: false as const, error: played };
     // Rounds and matches pointing at a course that's no longer on the event
     // fall back to inheriting rather than keeping a venue the organizer just
     // said isn't in use — and their tees go with the course, as `teeAfterVenue`
