@@ -7,6 +7,7 @@ import { holesDiffOf } from "./holes-diff";
 import { breakMatchTie, toughestHoles, type MatchTiebreakKey } from "./match-tiebreak";
 import { toughestN, DEFAULT_TIEBREAKERS, tiebreakerLabel } from "./types";
 import { placeByPointsThenSteps, type LevelStep } from "./level-places";
+import { withoutDust } from "./carry";
 import type {
   Match,
   Player,
@@ -252,7 +253,8 @@ export function aggregateStats(
     // pay the same as turning up once.
     s.points =
       (earned.get(s.playerId) ?? 0) + scoring.bonusPts + scoring.playPts * s.playedForPoints;
-    s.totalPoints = s.points + (carriedPoints[s.playerId] ?? 0);
+    // Compared exactly by the places (`placeByPointsThenSteps`), so level has to BE level.
+    s.totalPoints = withoutDust(s.points + (carriedPoints[s.playerId] ?? 0));
   }
 
   return stats;

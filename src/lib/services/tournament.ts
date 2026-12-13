@@ -3,14 +3,14 @@ import "server-only";
 import { cache } from "react";
 import { roundTeeId, teeForPlay, cardParOf, TEE_CARD } from "./handicaps";
 import { playedOnBy } from "./courses";
-import { hasKnockoutStage, isKnockoutRound, isPlayingRound, roundIsStroke } from "../stage-types";
+import { boardKindForRound, hasKnockoutStage, isKnockoutRound, isPlayingRound, roundIsStroke } from "../stage-types";
 import { qualifyingRoundOf } from "../domain/qualifying-round";
 import {
   roundHandicapKey,
   type RoundHandicapRow,
 } from "../domain/round-handicap";
 import { carryUnitsCompatible, standingsUnit, type StandingsUnit } from "../format-chain";
-import { boardKind, isManualFormat, needsTeams, stablefordTableFor } from "../formats";
+import { boardKind, isManualFormat, needsTeams, stablefordTableFor, type BoardKind } from "../formats";
 import { COURSE_REF, countbackCardsFor, roundCard } from "./course-resolution";
 import {
   strokeCutOutcome,
@@ -71,6 +71,8 @@ import {
 } from "../domain/stroke-countback";
 import { placesOnCountback, roundsOfTheCompetition } from "../domain/round-competition";
 import { boardRulesFor } from "../domain/board-rules";
+import { overallRounds, ranksPlayersAlone, totalNote, type OverallRounds } from "../domain/overall-rounds";
+import { carriedInto } from "../domain/carry";
 import { hasAStrokeTotal, type StrokeCardForTotal } from "../domain/stroke-total";
 import { reviewQueue, type ReviewQueue } from "../domain/review-queue";
 import { bracketDraws, openTieReport } from "../domain/my-tie";
@@ -867,6 +869,19 @@ export interface EventState {
    * so every board says what the public one already did.
    */
   outOn: (stageId: string) => ReadonlySet<string>;
+  /**
+   * WHICH ROUNDS MAKE THE OVERALL, on what basis, and which stand alone (`overallRounds`). The table above is the overall's
+   * unless `tableIs` says otherwise: "round" is one round's own, "board" the rounds scored as the board's round is (a
+   * board on a round of matches, an event published before the rule, a cut read in its feeder's unit).
+   */
+  overallRounds: OverallRounds<DbStage>;
+  tableIs: "overall" | "round" | "board";
+  /** "Total of Rounds 1 to 3 (Stableford). Round 4 (Medal, net) has its own result.", or "" where every round is scored one way. */
+  totalNote: string;
+  /** The overall's own table; null where no round ranks players alone. */
+  overallTable: () => StrokeTable | null;
+  /** One round's own table, in its own unit and on its own basis. */
+  tableOfRound: (stageId: string) => StrokeTable | null;
   advancingCount: number;
   /**
    * Who the BOARD lights: the cut the active round decides when there is one,
@@ -997,6 +1012,16 @@ export function playingStages(stages: DbStage[]): DbStage[] {
   return stages.filter((s) => isPlayingRound(s.type));
 }
 
+/** The points a round hands the next one: its share of the table, to the hundredth (`carriedInto`), in the same unit only. */
+function carriedBetween(stage: DbStage, next: DbStage | undefined, table: RankedPlayer[]): Record<string, number> {
+  if (!next || !carryUnitsCompatible(stage, next)) return {};
+  return carriedInto(
+    Object.fromEntries(table.map((rp) => [rp.player.id, rp.stats.totalPoints])),
+    next.carryForwardEnabled,
+    next.carryForwardPct,
+  );
+}
+
 /**
  * Chain standings through a sequence of Round Robin stages: each stage scores
  * only its own matches, carrying the previous stage's totalPoints forward
@@ -1030,14 +1055,12 @@ export function chainRoundStandings(
     const overall = computeStandings(domainPlayers, stageMatches, scoring, carryIn, countbackCard, matchTiebreakers);
     perStage.push(overall);
     const next = rrStages[i + 1];
-    // Points carry only between rounds counted in the same unit. Across a
+    // Points carry only between rounds counted in the same unit. Rounded to the hundredth by the one rule
+    // (`carriedInto`): 80% of 6 was 4.800000000000001, and two players level on 6.8 were placed apart. Across a
     // format boundary the survivors still advance (the cut is taken elsewhere),
     // but their match points are not scaled into a stroke round's totals — that
     // would be a meaningless number, and chainIssues surfaces the warning.
-    carried =
-      next?.carryForwardEnabled && carryUnitsCompatible(stage, next)
-        ? Object.fromEntries(overall.map((rp) => [rp.player.id, rp.stats.totalPoints * (next.carryForwardPct / 100)]))
-        : {};
+    carried = carriedBetween(stage, next, overall);
   }
   return perStage;
 }
@@ -1159,6 +1182,25 @@ export function strokeHandicapPartsResolver(
     };
   };
 }
+
+/** One stroke table: rounds added together on one basis, its places, and everything read beside them. Never mixed with another's. */
+export type StrokeTable = Pick<
+  EventState,
+  | "strokeStandings"
+  | "strokeStandingsOn"
+  | "noStrokeTotalIn"
+  | "strokeRankingBasis"
+  | "countbackBetween"
+  | "cutStarters"
+  | "withdrawnStandings"
+  | "didNotStartStandings"
+  | "strokeUnit"
+  | "strokeUnitLabel"
+  | "strokeRounds"
+  | "competitionRounds"
+  | "countbackRounds"
+  | "roundThru"
+>;
 
 /**
  * MEMOISED PER REQUEST, exactly as `clubEventsFor` is and for the same reason
@@ -1639,10 +1681,7 @@ export async function loadEventStateUncached(
     // Same rule as chainRoundStandings: carry points only when the two rounds
     // measure the same thing. Incompatible formats reset to zero here, the cut
     // having already carried the advancement.
-    carried =
-      next?.carryForwardEnabled && carryUnitsCompatible(stage, next)
-        ? Object.fromEntries(overall.map((rp) => [rp.player.id, rp.stats.totalPoints * (next.carryForwardPct / 100)]))
-        : {};
+    carried = carriedBetween(stage, next, overall);
   }
 
   const rrMatches = activeStage ? matches.filter((m) => m.stageId === activeStage.id) : [];
@@ -2181,20 +2220,33 @@ export async function loadEventStateUncached(
    * the same unit, and a hand-scored round is never added at all. It was the
    * choice of WHICH round sets the unit that was wrong, and it is the same
    * wrong question `boardIsStroke` exists for.
+   *
+   * AND THE BOARD'S ROUND IS NOT THE ANSWER EITHER where the rounds are scored
+   * in different ways (ruling 1, 13 Dec 2026): the board moves by itself, so a
+   * medal week coming up emptied three Stableford weeks out of a season.
+   * `overallRounds` decides which rounds are added and on what basis, from the
+   * rounds as they are set up, and each round's own table is this same function
+   * over that one round. The rounds and the basis are handed in, so nothing in
+   * here can choose them a second time.
    */
-  const strokeUnitStage =
-    (unitOfThatRound ? playRounds.find((s) => s.id === throughStageId) : undefined) ?? boardStage ?? playRounds[playRounds.length - 1] ?? null;
   const throughPosition = throughStageId ? stages.find((s) => s.id === throughStageId)?.position : undefined;
-  const strokeRounds = playRounds.filter(
-    (s) =>
-      !isManualFormat(s.format) &&
-      (!strokeUnitStage || carryUnitsCompatible(s, strokeUnitStage)) &&
-      (throughPosition === undefined || s.position <= throughPosition),
-  );
+  const boardRules = boardRulesFor(event);
+  const strokeTableOf = ({
+    unitOf,
+    rounds: strokeRounds,
+    gross: grossBasis,
+    inFlight,
+  }: {
+    /** The round whose unit the table is in. */
+    unitOf: DbStage | null;
+    /** The rounds added together. */
+    rounds: DbStage[];
+    gross: boolean;
+    /** The round being played now, whose unplayed holes are charged to nobody yet (`chargedHoles`). */
+    inFlight: DbStage | null;
+  }): StrokeTable => {
   const strokeRoundIds = new Set(strokeRounds.map((s) => s.id));
-  const strokeUnit = strokeUnitStage
-    ? standingsUnit(strokeUnitStage.format, strokeUnitStage.scoringBasis)
-    : "strokes";
+  const strokeUnit: StandingsUnit = unitOf ? standingsUnit(unitOf.format, unitOf.scoringBasis) : "strokes";
 
   /**
    * Every card the field has returned, whichever table it lives in.
@@ -2263,7 +2315,6 @@ export async function loadEventStateUncached(
   // whole of that round's point: a scratch competition ranked by net is a
   // different competition, and the board was silently running it.
   const stableford = strokeUnit === "Stableford points" || strokeUnit === "modified Stableford points";
-  const grossBasis = strokeUnitStage?.scoringBasis === "gross";
   /**
    * The one thing this competition is decided by, named once.
    *
@@ -2298,7 +2349,6 @@ export async function loadEventStateUncached(
    * The last round that COUNTED: one rained off is not a round of the competition (`roundsOfTheCompetition`). An event
    * completed before the line keeps the places it was published on (`boardRulesFor`).
    */
-  const boardRules = boardRulesFor(event);
   const playedIn = (roundId: string) => [...strokeAgg.values()].some((a) => (a.holesPlayedByStage.get(roundId) ?? 0) > 0);
   const competitionRounds = roundsOfTheCompetition(
     strokeRounds.map((s) => ({ stage: s, over: s.closedAt != null || event.status === "completed", played: playedIn(s.id) })),
@@ -2431,7 +2481,7 @@ export async function loadEventStateUncached(
    * is charged the whole round and the order is the points
    * (`a-short-card-is-judged-by-its-own-format.audit.test.ts`).
    */
-  const activeRoundId = isSeason || strokeUnitStage?.closedAt ? null : (strokeUnitStage?.id ?? null);
+  const activeRoundId = isSeason || inFlight?.closedAt ? null : (inFlight?.id ?? null);
   const levelRounds = strokeRounds.map((s) => ({ id: s.id, holes: holesPlayed(s.holes) }));
   const levelHoles = (a: StrokeAgg): number => chargedHoles(a, levelRounds, activeRoundId);
 
@@ -2778,6 +2828,78 @@ export async function loadEventStateUncached(
     const step = countbackStep(cbCard(aheadId, rankingBasis), cbCard(behindId, rankingBasis), lastRoundHoles, cbRounds, cbOn(rankingBasis));
     return step && step.compare < 0 ? countbackStepWords(step.holes, lastRoundHoles) : null;
   };
+  return {
+    strokeStandings,
+    strokeStandingsOn,
+    noStrokeTotalIn,
+    strokeRankingBasis: rankingBasis,
+    countbackBetween,
+    cutStarters,
+    withdrawnStandings,
+    didNotStartStandings,
+    strokeUnit,
+    strokeUnitLabel,
+    strokeRounds,
+    competitionRounds,
+    countbackRounds: cbRounds,
+    roundThru: (playerId: string, stageId: string) => strokeAgg.get(playerId)?.holesPlayedByStage.get(stageId) ?? 0,
+  };
+  };
+
+  const within = (s: DbStage) => throughPosition === undefined || s.position <= throughPosition;
+  /** The rounds scored in `round`'s unit, added up in it and on its basis: what a cut out of it is taken on. */
+  const tableInTheUnitOf = (round: DbStage | null, until: (s: DbStage) => boolean = within): StrokeTable =>
+    strokeTableOf({
+      unitOf: round,
+      rounds: playRounds.filter((s) => !isManualFormat(s.format) && (!round || carryUnitsCompatible(s, round)) && until(s)),
+      gross: round?.scoringBasis === "gross",
+      inFlight: round,
+    });
+  /**
+   * Which rounds make the overall. Asked only where the event is decided on cards: a league of matches has its table of
+   * points, and its medal night is the board's round as it always was.
+   */
+  const overallOf: OverallRounds<DbStage> =
+    isStroke || playRounds.every((s) => roundIsStroke(s.type, s.format))
+      ? overallRounds(stages, boardRules)
+      : overallRounds<DbStage>([], boardRules);
+  let overallMade: StrokeTable | null = null;
+  const overallTable = (): StrokeTable | null => {
+    if (!overallOf.lead) return null;
+    overallMade ??= strokeTableOf({
+      unitOf: overallOf.lead,
+      rounds: overallOf.counting.filter(within),
+      gross: overallOf.basis === "gross",
+      inFlight: boardStage,
+    });
+    return overallMade;
+  };
+  const ownTables = new Map<string, StrokeTable>();
+  /** ONE ROUND'S OWN TABLE, in its own unit and on its own basis, whatever the total is. Null for a round with no such table. */
+  const tableOfRound = (stageId: string): StrokeTable | null => {
+    const round = playRounds.find((s) => s.id === stageId);
+    if (!round || isManualFormat(round.format)) return null;
+    let made = ownTables.get(stageId);
+    if (!made) {
+      made = strokeTableOf({ unitOf: round, rounds: [round], gross: round.scoringBasis === "gross", inFlight: round });
+      ownTables.set(stageId, made);
+    }
+    return made;
+  };
+  const hasACard = (t: StrokeTable | null) => !!t && t.strokeStandings.some((s) => s.thru > 0);
+  /**
+   * THE TABLE THIS STATE IS READ ON: the overall, wherever the board's round is one scored on cards. Three exceptions.
+   * `unitOfThatRound` asks one round's unit by name. A board on a round of matches reads what it always did. And while
+   * no round of the overall has a card yet, a round that stands alone and is being played is all there is to show.
+   */
+  const askedFor = unitOfThatRound ? playRounds.find((s) => s.id === throughStageId) : undefined;
+  const { table, tableIs } = ((): { table: StrokeTable; tableIs: EventState["tableIs"] } => {
+    const total = askedFor || !boardIsStroke ? null : overallTable();
+    if (!total) return { table: tableInTheUnitOf(askedFor ?? boardStage ?? playRounds[playRounds.length - 1] ?? null), tableIs: "board" };
+    const own = boardStage && overallOf.differ && ranksPlayersAlone(boardStage) && within(boardStage) ? tableOfRound(boardStage.id) : null;
+    return own && !hasACard(total) && hasACard(own) ? { table: own, tableIs: "round" } : { table: total, tableIs: "overall" };
+  })();
+  const { strokeStandings } = table;
 
   /**
    * WHICH COMPETITION QUALIFIES THE DRAW — the round before the bracket, in
@@ -2798,6 +2920,8 @@ export async function loadEventStateUncached(
    */
   const qualifier = qualifyingRoundOf(feeders);
   const qualifiesOnCards = qualifier?.onCards ?? isStroke;
+  // In the qualifier's own unit where the rounds differ: a medal to qualify is ranked as the medal it is.
+  const qualifyingOrder = qualifier && overallOf.differ && table === overallMade ? tableInTheUnitOf(qualifier.round).strokeStandings : strokeStandings;
 
   // Qualification: format-aware — top N by net (stroke) or points (match), per flight or overall.
   let qualifierIds: Set<string>;
@@ -2806,7 +2930,7 @@ export async function loadEventStateUncached(
     // and a player with no position cannot take a qualifying place off somebody
     // who has one — which is exactly how a board and an engine come to disagree
     // about who advances.
-    const scored = strokeStandings.filter((s) => s.ranked);
+    const scored = qualifyingOrder.filter((s) => s.ranked);
     if (event.qualifyMode === "overall") {
       qualifierIds = new Set(scored.slice(0, event.qualifyOverall).map((s) => s.player.id));
     } else {
@@ -2980,8 +3104,11 @@ export async function loadEventStateUncached(
       // `applyStrokeCut` cut on the cards.
       const nextRound = cut.next;
       if (cut.kind === "card") {
+        // Where the rounds differ the cut is still taken on its feeder's own unit (`strokeCutOutcomeOf`), not the overall's.
+        const feeder = playRounds[activePlayIdx];
+        const cutOn = overallOf.differ && !askedFor ? tableInTheUnitOf(feeder, (s) => s.position <= feeder.position) : table;
         const outcome = strokeCutOutcome(
-          cutLineRows(strokeStandings, rankingBasis, cutStarters),
+          cutLineRows(cutOn.strokeStandings, cutOn.strokeRankingBasis, cutOn.cutStarters),
           cutRule,
           cutTieRuleOf(nextRound.cutTies),
           cutTieDecisionsOf(nextRound.cutTieDecisions),
@@ -3101,7 +3228,7 @@ export async function loadEventStateUncached(
   });
   // Seeded in the qualifier's own order — the same answer as who qualified.
   const liveQualifiers = qualifiesOnCards
-    ? strokeStandings.filter((s) => qualifierIds.has(s.player.id)).map((s) => toDomainPlayer(s.player, hcpOf(s.player)))
+    ? qualifyingOrder.filter((s) => qualifierIds.has(s.player.id)).map((s) => toDomainPlayer(s.player, hcpOf(s.player)))
     : overall.filter((rp) => qualifierIds.has(rp.player.id)).map((rp) => rp.player);
 
   /**
@@ -3154,7 +3281,7 @@ export async function loadEventStateUncached(
    */
   const qualifyingCutoff: EventState["qualifyingCutoff"] = (() => {
     if (!qualifiesOnCards) return overallCutoff === null ? null : { kind: "pts", value: overallCutoff };
-    const through = strokeStandings.filter((s) => qualifierIds.has(s.player.id) && s.ranked);
+    const through = qualifyingOrder.filter((s) => qualifierIds.has(s.player.id) && s.ranked);
     if (through.length === 0) return null;
     return isStablefordRound(qualifier?.round.scoringBasis, qualifier?.round.format)
       ? { kind: "stableford", value: Math.min(...through.map((s) => s.points)) }
@@ -3420,21 +3547,12 @@ export async function loadEventStateUncached(
     boardProgress,
     nextUnplayedRound,
     cutReady,
-    strokeStandings,
-    strokeStandingsOn,
-    noStrokeTotalIn,
-    strokeRankingBasis: rankingBasis,
-    countbackBetween,
-    cutStarters,
-    withdrawnStandings,
-    didNotStartStandings,
-    strokeUnit,
-    // Only "strokes" is ambiguous; points name themselves. Derived once above,
-    // so `boardIsNet` and this caption cannot disagree.
-    strokeUnitLabel,
-    strokeRounds,
-    competitionRounds,
-    countbackRounds: cbRounds,
+    ...table,
+    tableIs,
+    overallRounds: overallOf,
+    totalNote: totalNote(stages, overallOf),
+    overallTable,
+    tableOfRound,
     strokeHandicapFor: handicapFor,
     strokeHandicapPartsFor: handicapPartsFor,
     /**
@@ -3471,7 +3589,9 @@ export async function loadEventStateUncached(
       const s = playRounds.find((r) => r.id === stageId);
       return !!s && cutMadeInto(s);
     },
-    roundThru: (playerId: string, stageId: string) => strokeAgg.get(playerId)?.holesPlayedByStage.get(stageId) ?? 0,
+    // A round outside the table has its own: "how far is he round" is asked of the round being played, counted or not.
+    roundThru: (playerId: string, stageId: string) =>
+      (table.strokeRounds.some((s) => s.id === stageId) ? table : tableOfRound(stageId))?.roundThru(playerId, stageId) ?? 0,
     outOn,
     advancingCount,
     advancingIds,
@@ -3568,14 +3688,72 @@ export async function loadEventStateUncached(
  * so a hand-edited `?round=` cannot point the board at a cut or at nothing.
  */
 export function withBoardRound(state: EventState, stageId: string | undefined): EventState {
+  if (stageId === OVERALL_VIEW) return overallView(state);
   const picked = stageId ? state.stages.find((s) => s.id === stageId && isPlayingRound(s.type)) : undefined;
-  if (!picked) return state;
-  return {
-    ...state,
-    activeStage: picked,
-    boardStage: picked,
-    boardIsStroke: roundIsStroke(picked.type, picked.format),
-  };
+  // Nothing picked: the board's own round, or the overall where that round is not in it and has no board of its own.
+  if (!picked) return state.tableIs === "overall" && state.boardStage && ranksPlayersAlone(state.boardStage) ? overallView(state) : state;
+  const view: EventState = { ...state, ...pointedAt(picked) };
+  if (!state.overallRounds?.lead || !ranksPlayersAlone(picked)) return view;
+  /**
+   * A ROUND IS READ IN ITS OWN UNIT (ruling 1, 13 Dec 2026). Where the rounds are scored in different ways, picking Round 1
+   * showed the places and points of day two under Round 1's name. Where they are all scored one way the board is the total
+   * whichever is picked, as it always was.
+   */
+  const table = state.overallRounds.differ ? state.tableOfRound(picked.id) : state.overallTable();
+  return table ? onTable(view, table, state.overallRounds.differ ? "round" : "overall") : view;
+}
+
+const pointedAt = (round: DbStage) => ({
+  activeStage: round,
+  boardStage: round,
+  boardIsStroke: roundIsStroke(round.type, round.format),
+});
+
+/** The state read on another table. `roundThru` stays the state's: it answers for every round, counted or not. */
+const onTable = (state: EventState, table: StrokeTable, tableIs: EventState["tableIs"]): EventState => ({
+  ...state,
+  ...table,
+  roundThru: state.roundThru,
+  tableIs,
+});
+
+/**
+ * THE OVERALL, whatever round the board is on: what the champion, the places, the season's points, the report and the
+ * prize list are read from (ruling 1). The board may be on a scramble, a skins night or a medal that stands alone; none of
+ * them decides the event. Pointed at the last counting round with a result, so what is said beside the table ("all in",
+ * the round's length, its basis) is said of a round that is in it.
+ *
+ * The state itself where it already is that, which is every event whose rounds are scored one way, and a board on a round
+ * of matches, whose table is match points.
+ */
+export function overallView(state: EventState): EventState {
+  const o = state.overallRounds;
+  if (!o?.lead || !state.boardIsStroke) return state;
+  if (state.tableIs === "overall" && o.counting.some((s) => s.id === state.boardStage?.id)) return state;
+  const table = state.overallTable();
+  if (!table) return state;
+  const round = [...o.counting].reverse().find((s) => state.roundsWithResults.has(s.id)) ?? o.lead;
+  return onTable({ ...state, ...pointedAt(round) }, table, "overall");
+}
+
+/** `?round=overall`: the total, where the board's own round is not it. */
+export const OVERALL_VIEW = "overall";
+
+/**
+ * WHICH BOARD TO DRAW, the unit asked of the TABLE and not of the round on the board: a Modified Stableford season on its
+ * medal night is still a Modified Stableford table. A round with a board of its own (a side's, skins, a Nassau, by hand)
+ * keeps it.
+ */
+export function boardKindOf(state: EventState): BoardKind {
+  const kind = boardKindForRound(state.boardStage?.format, state.boardStage?.type);
+  if (!state.boardIsStroke || (kind !== "standard" && kind !== "modified-stableford")) return kind;
+  return state.strokeUnit === "modified Stableford points" ? "modified-stableford" : "standard";
+}
+
+/** Whether the board's table is ranked on points. The unit's word, never the board round's format beside another round's points. */
+export function boardIsStableford(state: EventState): boolean {
+  if (!state.boardIsStroke) return isStablefordRound(state.boardStage?.scoringBasis, state.boardStage?.format);
+  return state.strokeRankingBasis === "stableford";
 }
 
 /** The board's rows: the field, then WD, then DQ. Every board and screen reads this one. */
@@ -3752,7 +3930,7 @@ function boardRows(state: EventState, withDidNotStart: boolean): StandingRow[] {
       thru: s.thru,
       holesOwed: s.holesOwed,
       // Today's round, where there is more than one — see `roundThru`.
-      ...(state.boardStage && state.playRounds.length > 1
+      ...(state.boardStage && state.playRounds.length > 1 && state.strokeRounds.some((r) => r.id === state.boardStage!.id)
         ? { roundThru: state.roundThru(s.player.id, state.boardStage.id), roundHoles: holesPlayed(state.boardStage.holes) }
         : {}),
       missedRound: s.missedRound ?? "",
@@ -3899,7 +4077,7 @@ function highlightsOf(state: EventState): Highlight[] {
     // card that stopped short is not in one.
     const scored = state.strokeStandings.filter((s) => s.ranked);
     if (!scored.length) return out;
-    const stableford = isStablefordRound(state.activeStage?.scoringBasis, state.activeStage?.format);
+    const stableford = boardIsStableford(state);
     const lead = scored[0];
     // A COMPLETED tournament has a winner, not a leader (2026-10-09, grid
     // cell T59): "leads at -2" over a board headed Final.
