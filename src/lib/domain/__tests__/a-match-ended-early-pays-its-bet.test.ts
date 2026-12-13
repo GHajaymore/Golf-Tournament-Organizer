@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { matchBetNets, nassauNets } from "../derived-games";
 import { nassauStillOpen, nassauWithEndings, type MatchEnding } from "../nassau";
-import { marginToHoles } from "../match";
+import { concessionRefusal, marginToHoles } from "../match";
 import type { HoleResult } from "../types";
 
 /**
@@ -57,6 +57,25 @@ describe("a concession", () => {
     expect(ann(nassauNets(bet(phoned, by("A"), { front: null, back: null })))).toBe(1000);
     // Closing the round does not end the wait for them.
     expect(nassauStillOpen(nassauWithEndings(phoned, 1, { front: null, back: null }, by(null, true)), CLOSED)).toBe(true);
+  });
+});
+
+describe("a concession on a match that is over (G4, ruled 12 Dec 2026)", () => {
+  // Rule 3.2b(1): a player may concede the match at any time before it is decided. Counted by hand on an 18-hole card.
+  const ann2 = (s: string, from = 1) => concessionRefusal(card(s), from) !== null;
+
+  it("is refused once the card has won it, for either side, and whichever tee the group went off", () => {
+    expect(ann2("AAAAAHHHHHHHHH"), "5 up with 4 to play").toBe(true);
+    expect(ann2("BHHHHHHHHHHHHHHHHH"), "1 up after eighteen").toBe(true);
+    // Off the 10th: the back nine, then the 1st to the 5th. Ann has won 10 to 14 and halved the rest, 5 up with 4 to play.
+    expect(ann2("HHHHH....AAAAAHHHH", 10)).toBe(true);
+    expect(concessionRefusal(card("AAAAAHHHHHHHHH"), 1)).toMatch(/already won on its card/);
+  });
+
+  it("is taken while anything is left to decide, dormie included, and on a match level after eighteen", () => {
+    for (const s of ["", "AAAHHHHHHHH", "AAAAAHHHHHHHH", "H".repeat(18), "AB".repeat(9)]) expect(ann2(s), s || "nothing struck").toBe(false);
+    // The same fourteen holes of the last card, read off the 1st, leave 6 to 9 to play.
+    expect(ann2("HHHHH....AAAAAHHHH")).toBe(false);
   });
 });
 

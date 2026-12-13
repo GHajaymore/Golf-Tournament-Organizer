@@ -23,6 +23,9 @@ export const roundReopened = (round: string): Cause => `${round} was reopened`;
 export const MATCH_REOPENED: Cause = "a match result was reopened";
 export const MATCH_CLEARED: Cause = "a match was cleared";
 export const CONCESSION_TAKEN_BACK: Cause = "a concession was taken back";
+/** The same thing done the other way round (G4, 13 Dec 2026): nothing was reopened, and the result has still moved. */
+export const CONCESSION_RECORDED: Cause = "a concession was recorded";
+export const SCORE_CORRECTED: Cause = "a score was corrected";
 export const CARD_REOPENED: Cause = "a scorecard was reopened";
 export const TIE_TAKEN_BACK: Cause = "a knockout result was taken back";
 /** He has no result in the competition (Rule 1.3c), so a prize given on the old order may belong to the next. */

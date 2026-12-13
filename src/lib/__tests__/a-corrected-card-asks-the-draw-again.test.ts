@@ -87,6 +87,31 @@ describe("a score corrected after its round is closed asks the knockout draw aga
     expect(Object.keys(EXEMPT).filter((n) => !quiet.has(n))).toEqual([]);
   });
 
+  /**
+   * AND TAKES BACK A PRIZE GIVEN ON THE OLD RESULT (G4, 13 Dec 2026). Every writer that asks the draw compares the round as
+   * it stood before its write with the round after it, or takes the awards back outright, or is named here with why its
+   * press moves no result that can have been awarded.
+   */
+  const COMPARES = /const stood = await resultsUnderAwards\(eventId, [\w.]+\);[\s\S]*takeBackAwardsIfChanged\(eventId, [\w.]+, stood, SCORE_CORRECTED\);\s*(if \(written > 0\) )?await drawAgainIfClosed\(/;
+  const TAKES_BACK = /\btakeBackAwards(First)?\(/;
+  const MOVES_NO_AWARD: Record<string, string> = {
+    "teams.ts reworkSideAllowance": "refuses a finished round itself (`reworkFinishedRefusal`)",
+    "tournament.ts setRoundHandicapOverride": "refused once a card is in (`roundHasReturnedCard`)",
+    "tournament.ts confirmMatch": "settles a dispute by letting the score stand",
+    "tournament.ts approveScorecard": "settles a dispute by letting the score stand",
+  };
+  const standsUnder = (w: { name: string; body: string }) => ASKS.test(w.body) && !COMPARES.test(w.body) && !TAKES_BACK.test(w.body);
+
+  it("each one that asks the draw takes back a prize given on the result it changed, or says why it need not", () => {
+    expect(all.filter((w) => standsUnder(w) && !MOVES_NO_AWARD[w.name]).map((w) => w.name)).toEqual([]);
+    for (const known of ["saveScorecard", "saveMatchHoles", "applyMatchResult", "saveMatchScorecard", "saveTeamScorecard", "importScores", "importTeamScores"]) {
+      expect(all.find((w) => w.name === `tournament.ts ${known}`)!.body, known).toMatch(COMPARES);
+    }
+    // CONTROL: one that asks the draw and leaves the prize standing is seen.
+    const planted = writers({ "zz.ts": "\nexport async function zzSave() {\n  await writeScorecard({});\n  await drawAgainIfClosed(eventId, stageId);\n}\n" });
+    expect(planted.filter(standsUnder).map((w) => w.name)).toEqual(["zz.ts zzSave"]);
+  });
+
   it("the points for a win ask too, as who qualifies does", () => {
     const saveScoring = readSource("src/app/actions/tournament.ts").split("\nexport async function ").find((b) => b.startsWith("saveScoring("));
     expect(saveScoring).toMatch(ASKS);

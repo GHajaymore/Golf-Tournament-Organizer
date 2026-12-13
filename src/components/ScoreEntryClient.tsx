@@ -4,6 +4,7 @@ import Link from "@/components/RoomLink";
 import {
   resolveMatch,
   matchIsOver,
+  concessionRefusal,
   deriveNetHoles,
   matchStrokesGiven,
   matchStandingText,
@@ -2385,12 +2386,13 @@ export function ScoreEntryClient({
               in a hurry, which is why each button says whose concession it is
               and asks again before writing.
 
-              Organizer-only, matching the action. Hidden once one is recorded;
+              Organizer-only, matching the action, which refuses one on a match already
+              won on its card (`concessionRefusal`). Hidden then, and once one is recorded;
               the undo lives beside the status above, where the state is. */}
           {/* Folded on a casual round, under the question a friendly asks:
               the paragraph and two buttons were a third of the card, for the
               rare round that is given up. */}
-          {isAdmin && !active.forfeitedBy && foldIf(casual, "Somebody conceded?", (
+          {isAdmin && !active.forfeitedBy && !concessionRefusal(holes, storedMatchStart(holes, wentOff)) && foldIf(casual, "Somebody conceded?", (
             <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid var(--color-divider)" }}>
               <span className="card-kicker">Not played out</span>
               <p className="text-muted" style={{ fontSize: 13, margin: "4px 0 8px", lineHeight: 1.55 }}>

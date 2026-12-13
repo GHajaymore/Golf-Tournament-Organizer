@@ -86,7 +86,8 @@ At **completion** what was OFFERED locks, and Reopen unlocks it (`REOPEN_WAY_OUT
 The **ledger never locks**: settling up happens after the result is final. An award goes back to "confirm again" when what it was
 declared from is reopened (the tournament, a round, a match, a card, a knockout result): `takeBackAwards` (`services/confirm-again.ts`)
 clears the champion and every prize a score can decide, with one line each on the record, and never a prize measured on the course, a
-contest winner, a stake or a settlement. Nothing about money locks at launch. TourneyHQ still
+contest winner, a stake or a settlement. So does a result that moves with nothing reopened (G4): a staff correction on a closed round
+(`takeBackAwardsIfChanged`, which compares the round before and after, so an unchanged save takes nothing back) and a concession. Nothing about money locks at launch. TourneyHQ still
 only records money and never moves it (hard rule 7).
 
 | Side | Action | Why |

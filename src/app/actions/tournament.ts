@@ -125,8 +125,8 @@ import {
 import { overridesAfterFormatChange, playingHandicapInRound, sidesOfRound } from "@/lib/round-allowance";
 import { cutChangesCompetitors, cutGaveOutCards, cutsMadeAfter, hasAnyStroke } from "@/lib/domain/cut-ready";
 import { clearedTally, cutMadeRefusal, finishedRefusal, noResult, signedOffRefusal } from "@/lib/domain/clear-scores";
-import { CARD_REOPENED, CONCESSION_TAKEN_BACK, MATCH_CLEARED, MATCH_REOPENED, TIE_TAKEN_BACK, TOURNAMENT_REOPENED, roundReopened } from "@/lib/domain/confirm-again";
-import { actorName, takeBackAwards, takeBackAwardsFirst } from "@/lib/services/confirm-again";
+import { CARD_REOPENED, CONCESSION_RECORDED, CONCESSION_TAKEN_BACK, SCORE_CORRECTED, MATCH_CLEARED, MATCH_REOPENED, TIE_TAKEN_BACK, TOURNAMENT_REOPENED, roundReopened } from "@/lib/domain/confirm-again";
+import { actorName, resultsUnderAwards, takeBackAwards, takeBackAwardsFirst, takeBackAwardsIfChanged } from "@/lib/services/confirm-again";
 import { isTournamentShape, isMatch, type TournamentShape } from "@/lib/tournament-shape";
 import { scoringForNewRound, eventAnswerNow, roundsToMoveWith, roundScoring, isScoreKeeping, isEndCheck, entryRefusalFor } from "@/lib/domain/round-scoring";
 import { assertOwnMatch, playerRoundRefusal } from "@/lib/services/match-membership";
@@ -138,7 +138,7 @@ import { drainWaitlist, fieldLimitFor, promoteFromWaitlist } from "@/lib/service
 import { withEventIntakeLock } from "@/lib/services/intake-lock";
 import { closedRoundsMissedBy, fieldFactsFor, fieldRefusal, fieldVerdictFor } from "@/lib/services/field-change";
 import { reserveWords, unplacedWords, warnWords, type FieldWarn } from "@/lib/domain/field-change";
-import { storedMatchIsOver } from "@/lib/domain/match";
+import { concessionRefusal, storedMatchIsOver } from "@/lib/domain/match";
 import { LEFT_THE_FIELD } from "@/lib/domain/left-the-field";
 import { parseCsv, hasNameColumn, cell, type CsvTable } from "@/lib/csv";
 import { planCsvSignups, readChoices, maskEmail, maskHandicapId, type SignupRowPlan } from "@/lib/domain/csv-signups";
@@ -3624,6 +3624,7 @@ export async function saveMatchHoles(
   const roundHoles = holesPlayed(owner.stage?.holes);
   const clean = cleanHoleResults(holes, roundHoles);
   if (!clean) throw new Error("Each hole is won by one side or halved. Check the card and save again.");
+  const stood = await resultsUnderAwards(eventId, owner.stageId);
   if (read !== undefined) {
     const wrote = await writeTappedHoles({
       eventId,
@@ -3637,6 +3638,7 @@ export async function saveMatchHoles(
       also: await clearsConcession(matchId),
     });
     if (wrote.ok) {
+      await takeBackAwardsIfChanged(eventId, owner.stageId, stood, SCORE_CORRECTED);
       await drawAgainIfClosed(eventId, owner.stageId);
       await refresh();
     }
@@ -3734,9 +3736,20 @@ export async function saveMatchHoles(
   });
   if (written.count === 0 && startedFrom !== undefined) return { ok: false, error: MATCH_CHANGED_ELSEWHERE };
   if (written.count === 0) throw new Error(SIGNED_OFF_MATCH_REFUSAL);
+  await takeBackAwardsIfChanged(eventId, owner.stageId, stood, SCORE_CORRECTED);
   await drawAgainIfClosed(eventId, owner.stageId);
   await refresh();
   return { ok: true };
+}
+
+/** A stored JSON list, or an empty one where it cannot be read. */
+function parsedList(json: string): unknown[] {
+  try {
+    const parsed: unknown = JSON.parse(json);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
 }
 
 /** Existing hole count for a match, from its stored holes array (18 or 9 depending on the round). */
@@ -3798,11 +3811,13 @@ export async function applyMatchResult(
    * committee's decision — as before.
    */
   const player = session.role === "player";
+  const stood = await resultsUnderAwards(eventId, match.stageId);
   const savedResult = await prisma.match.updateMany({
     where: { id: matchId, eventId, ...(player ? { scoreStatus: { not: "confirmed" } } : {}) },
     data: { holes: JSON.stringify(written.holes), resultOnly: written.resultOnly, ...(await clearsConcession(matchId)), scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: session.name, enteredById: await authorPlayerId(eventId, session), attestedBy: "[]" },
   });
   if (savedResult.count === 0) throw new Error(SIGNED_OFF_MATCH_REFUSAL);
+  await takeBackAwardsIfChanged(eventId, match.stageId, stood, SCORE_CORRECTED);
   await drawAgainIfClosed(eventId, match.stageId);
   await refresh();
 }
@@ -4011,8 +4026,15 @@ export async function forfeitMatch(matchId: string, forfeitedBy: string) {
     };
   }
   if (forfeitedBy && match.forfeitedBy === forfeitedBy) return { ok: true };
-  if (!forfeitedBy && match.forfeitedBy) {
-    const back = await takeBackAwardsFirst(eventId, CONCESSION_TAKEN_BACK);
+  // A match already won on its card is over: nothing is left to concede (Rule 3.2b(1)).
+  if (forfeitedBy && !match.forfeitedBy) {
+    const holes = cleanHoleResults(parsedList(match.holes), matchHoleCount(match.holes)) ?? [];
+    const won = concessionRefusal(holes, (await matchStartsFor(eventId))(match, holes).startHole);
+    if (won) return { ok: false, error: won };
+  }
+  // Recorded or taken back, the result moves, so a prize given on the old one is asked again (G4).
+  if (forfeitedBy || match.forfeitedBy) {
+    const back = await takeBackAwardsFirst(eventId, forfeitedBy ? CONCESSION_RECORDED : CONCESSION_TAKEN_BACK);
     if (!back.ok) return back;
   }
 
@@ -4254,6 +4276,7 @@ export async function saveScorecard(
           prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { closedAt: true, nine: true } }),
         ])
       : null;
+  const stood = await resultsUnderAwards(eventId, stageId);
   const result = await writeScorecard({
     eventId,
     stageId,
@@ -4294,6 +4317,7 @@ export async function saveScorecard(
   // The cache belongs to the caller: this action serves the console, and the
   // play surface revalidates something else entirely.
   if (result.ok) {
+    await takeBackAwardsIfChanged(eventId, stageId, stood, SCORE_CORRECTED);
     await drawAgainIfClosed(eventId, stageId);
     await refresh(eventId);
   }
@@ -4416,6 +4440,7 @@ export async function saveMatchScorecard(
     if (filled < clean.length) throw new Error("Enter the full round, then submit it.");
   }
 
+  const stood = await resultsUnderAwards(eventId, match.stageId);
   const wrote = await writeMatchSideCard({
     eventId,
     stageId: match.stageId,
@@ -4430,6 +4455,7 @@ export async function saveMatchScorecard(
   if (!wrote.ok) return { ok: false, error: wrote.words, theirs: wrote.theirs };
   // The round is frozen by the writer, as for a stroke card.
   await deriveMatchFromItsCards(eventId, match, { name: session.name, playerId: await authorPlayerId(eventId, session) });
+  await takeBackAwardsIfChanged(eventId, match.stageId, stood, SCORE_CORRECTED);
   await drawAgainIfClosed(eventId, match.stageId);
   await refresh();
   return { ok: true };
@@ -4610,6 +4636,7 @@ export async function saveTeamScorecard(
   }
 
   // Only what this screen changed since it read the card, where it says what it read; and the round is frozen there.
+  const stood = await resultsUnderAwards(eventId, stageId);
   const wrote = await writeTeamCard({
     eventId,
     round: { id: stageId, format: stage.format },
@@ -4631,6 +4658,7 @@ export async function saveTeamScorecard(
     await recomputeTeamMatch(eventId, match, stage.format, holesPlayed(stage.holes), { name: session.name, playerId: await authorPlayerId(eventId, session) });
   }
 
+  await takeBackAwardsIfChanged(eventId, stageId, stood, SCORE_CORRECTED);
   await drawAgainIfClosed(eventId, stageId);
   await refresh();
   // The card as it stands goes back to a screen that says what it read: it may hold another phone's holes.
@@ -7995,6 +8023,7 @@ export async function importScores(
 
   const problems: string[] = [];
   let written = 0;
+  const stood = await resultsUnderAwards(eventId, stageId);
   // Whether any imported card carried a stroke, rather than merely a row —
   // an import of blank cards is a field, not a round that has been played.
   let returned = false;
@@ -8222,6 +8251,7 @@ export async function importScores(
   if (returned) await freezeRoundHandicaps(eventId, stageId);
   else if (written > 0) await handicapsFollowAgain(eventId, stageId);
 
+  if (written > 0) await takeBackAwardsIfChanged(eventId, stageId, stood, SCORE_CORRECTED);
   if (written > 0) await drawAgainIfClosed(eventId, stageId);
   await refresh();
   return { ok: written > 0, written, problems: problems.length ? problems : undefined };
@@ -8293,6 +8323,7 @@ export async function importTeamScores(
   const done = new Set<string>();
   const touched = new Map<string, (typeof matches)[number]>();
   let written = 0;
+  const stood = await resultsUnderAwards(eventId, stageId);
   let returned = false;
 
   for (const row of rows) {
@@ -8343,6 +8374,7 @@ export async function importTeamScores(
   const importer = (await getSession())?.name ?? "";
   for (const m of touched.values()) await recomputeTeamMatch(eventId, m, stage.format, holes, { name: `${importer || "The committee"} (from a file)`, playerId: "" });
 
+  if (written > 0) await takeBackAwardsIfChanged(eventId, stageId, stood, SCORE_CORRECTED);
   if (written > 0) await drawAgainIfClosed(eventId, stageId);
   await refresh();
   return { ok: written > 0, written, problems: problems.length ? problems : undefined };
