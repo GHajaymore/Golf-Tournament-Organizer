@@ -36,6 +36,7 @@ export const PLAYER_DISQUALIFIED: Cause = "a player was disqualified";
 export const PLAYER_REINSTATED: Cause = "a player was reinstated";
 
 const CHAMPION = "Champion";
+const AND = " and ";
 const UNTIL = ", until ";
 const AGAIN = ". Confirm the winner again.";
 
@@ -63,7 +64,6 @@ export function takenBackFrom(detail: string, what: string = CHAMPION): TakenBac
 /** A contest's winner, or the two who shared it: `winners` are players' ids, one line whoever held it. */
 export const contestTakenBackDetail = (title: string, winners: readonly string[], cause: Cause): string =>
   prizeTakenBackDetail(title, winners.join(AND), cause);
-const AND = " and ";
 /** The players a line names. */
 export const namedIn = (was: TakenBack): string[] => was.who.split(AND);
 

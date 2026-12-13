@@ -165,6 +165,9 @@ export async function takeBackAwardsFirst(eventId: string, cause: Cause, ruling?
   return refusedIfBusy(run, EVENT_BUSY_REFUSAL);
 }
 
+const AWARDS_STILL_STAND =
+  "The result is saved, but the prizes given on the old one could not be taken back just now. Check Prizes and award them again.";
+
 /**
  * THE ROUND'S RESULTS AS THEY ARE STORED, to be compared after a correction, or null when nothing has been awarded: then
  * there is nothing to take back, and a save on the course costs two counts. Holes as the board reads them, so a save that
@@ -217,8 +220,6 @@ export async function takeBackAwardsIfChanged(eventId: string, stageId: string, 
   }
   throw new Error(AWARDS_STILL_STAND);
 }
-const AWARDS_STILL_STAND =
-  "The result is saved, but the prizes given on the old one could not be taken back just now. Check Prizes and award them again.";
 
 /** Who the line names, as `logAudit` names them. Read before a transaction opens, never inside one. */
 export async function actorName(): Promise<string> {
