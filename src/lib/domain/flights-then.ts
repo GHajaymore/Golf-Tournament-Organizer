@@ -7,7 +7,8 @@
  *
  *   the cut     "top 1 of each flight", drawn a second time with nothing changed, read the new flights, where both group
  *               winners stand together: one was thrown out and two beaten players were in
- *   the boards  round one could no longer be shown by flight, the players left out having none
+ *   the boards  round one could no longer be shown by flight, the players left out having none. A medal's standings ask for
+ *               their own round; a round robin's ask for the round being played, whichever is picked
  *
  * The round's own matches still say: each is filed under the flight it was drawn in. A player with no match in the round
  * (a late entry) keeps the flight on the player.

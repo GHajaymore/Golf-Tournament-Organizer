@@ -1635,6 +1635,7 @@ export async function loadEventStateUncached(
   /**
    * THE FLIGHTS A STANDING IS OF (`flightsAsOf`, H7 F3 and F10): the round's own, where a round drawn since has put the
    * survivors in new ones and everybody else in none. `confirmed` keeps today's, for the screens that set flights up.
+   * The table here is the ACTIVE round's, whichever round is picked, so it has Round 1's flights only until Round 2 is the active one.
    */
   const flightIds = new Set(groups.map((g) => g.id));
   const fieldAsOf = (position: number, field: DbPlayer[]): DbPlayer[] => {
