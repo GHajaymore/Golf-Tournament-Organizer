@@ -7,7 +7,7 @@ import { isMatch } from "@/lib/tournament-shape";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { redirect } from "next/navigation";
 import { requirePlayingViewer } from "@/lib/page-helpers";
-import { boardIsStableford, boardKindOf, loadEventState, shownRoundOf, standingRows, settingsOf, cutLineNote, withBoardRound } from "@/lib/services/tournament";
+import { boardIsStableford, boardKindOf, loadEventState, ownResultHeading, shownRoundOf, standingRows, settingsOf, cutLineNote, withBoardRound } from "@/lib/services/tournament";
 import { leaderboardRounds } from "@/lib/domain/leaderboard-rounds";
 import { RoundPicker } from "@/components/RoundPicker";
 import { canSeeLeaderboard, isLeaderboardPublic } from "@/lib/tournament-settings";
@@ -30,7 +30,7 @@ import {
   MOD_STABLEFORD_NOTE,
 } from "@/components/PointsLeaderboard";
 import { skinsBoard, nassauBoard, modifiedStablefordOn } from "@/lib/services/points-standings";
-import { TotalNote } from "@/components/TotalNote";
+import { OwnResultHeading, TotalNote } from "@/components/TotalNote";
 import { OVERALL_VIEW } from "@/lib/domain/overall-rounds";
 import { weekBasis } from "@/lib/domain/week-basis";
 import { ResultLines } from "@/components/ResultLines";
@@ -87,7 +87,7 @@ export default async function PlayBoardPage({
   // field whether or not there is a board to rank yet. See `CommentaryFeed`.
   const said = <CommentaryFeed eventId={session.eventId} organizer={terms.organizer} />;
   const choices = leaderboardRounds(loaded.stages, loaded.overallRounds);
-  const picker =
+  const roundPicker =
     choices.length > 1 ? (
       <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 0 14px", flexWrap: "wrap" }}>
         <span style={{ fontSize: 13, color: "var(--color-neutral-400)" }}>Showing</span>
@@ -99,6 +99,13 @@ export default async function PlayBoardPage({
         />
       </div>
     ) : null;
+  // And over a round being played that is not in the total, which this tab opens on: what it is, and the total one press away.
+  const picker = (
+    <>
+      {roundPicker}
+      <OwnResultHeading heading={ownResultHeading(state)} />
+    </>
+  );
 
   if (!canSeeLeaderboard(settingsOf(state.event), session.viewRole)) {
     return (

@@ -11,11 +11,14 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  * and a medal followed by a scramble had two champions. `overallRounds` (domain/overall-rounds.ts) answers now, asked once
  * by `loadEventState`; everybody else reads `state`, or the overall by name (`overallView`, `OVERALL_VIEW`).
  *
- * Four shapes are refused, anywhere in `src`:
+ * Six shapes are refused, anywhere in `src`:
  *   1. asking `overallRounds` a second time, with stages of one's own choosing;
  *   2. adding cards up over rounds (`aggregateStroke`) outside the one table and the two readers of ONE round;
  *   3. taking how a board is ranked from the round on the board, except where the board is that one round's sides;
- *   4. a Modified Stableford table of one round's cards outside `modifiedStablefordOn`, which knows the total.
+ *   4. a Modified Stableford table of one round's cards outside `modifiedStablefordOn`, which knows the total;
+ *   5. the public board asked for with no round, beside a result: it opens on the round being played. The page a club sends
+ *      and the card that previews it are asked the same way, so the two cannot differ, and nobody else is;
+ *   6. gross or net read off the round on the board, for a table whose basis is `strokeRankingBasis`.
  * And every place that names the EVENT's winner reads the overall by name.
  */
 const SRC = join(process.cwd(), "src");
@@ -27,7 +30,7 @@ const files = (dir: string): string[] =>
   });
 
 const SHAPES = {
-  "asks which rounds count": { re: /(?<!function )\boverallRounds(?:<\w+>)?\(/g, allowed: { "src/lib/services/tournament.ts": 2 } },
+  "asks which rounds count": { re: /(?<!function )\boverallRounds(?:<\w+>)?\(/g, allowed: { "src/lib/services/tournament.ts": 2, "src/lib/domain/overall-rounds.ts": 1 } }, // itself, of the rounds played so far
   "adds cards up": {
     re: /(?<!function )\baggregateStroke\(/g,
     allowed: {
@@ -46,6 +49,14 @@ const SHAPES = {
       "src/lib/services/tournament.ts": 1, // `boardIsStableford`, for a board with no cards to rank
     },
   },
+  "takes the board with no round for the event's": {
+    re: /(?<!function )\bliveBoard\(\s*[\w.!]+\s*\)/g,
+    allowed: { "src/app/live/[token]/event/page.tsx": 1, "src/app/live/[token]/opengraph-image.tsx": 1 },
+  },
+  "reads gross or net off the board's round": {
+    re: /\bstate\.boardStage\??\.scoringBasis\b/g,
+    allowed: { "src/lib/services/tournament.ts": 1 }, // `boardIsStableford`, for a board with no cards to rank
+  },
   "one round's Modified Stableford": { re: /(?<!function )\bmodifiedStablefordBoard\(/g, allowed: { "src/lib/services/points-standings.ts": 1 } },
 } as const satisfies Record<string, { re: RegExp; allowed: Record<string, number> }>;
 
@@ -61,7 +72,7 @@ describe("the overall is asked in one place", () => {
     });
 
   it("CONTROL: each shape is seen when somebody writes it again", () => {
-    const again = "const a = overallRounds(stages, rules); aggregateStroke(cards, o); isStablefordRound(state.boardStage?.scoringBasis, f); await modifiedStablefordBoard(e, r);";
+    const again = "const a = overallRounds(stages, rules); aggregateStroke(cards, o); isStablefordRound(state.boardStage?.scoringBasis, f); await modifiedStablefordBoard(e, r); await liveBoard(event.id);";
     for (const { re } of Object.values(SHAPES)) expect([...again.matchAll(re)]).toHaveLength(1);
   });
 

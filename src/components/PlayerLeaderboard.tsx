@@ -1,4 +1,4 @@
-import { rankedScore, unitIsNet } from "@/lib/domain/ranked-score";
+import { missedTheCut, rankedScore, unitIsNet } from "@/lib/domain/ranked-score";
 import { holdsPosition, placeText, sharedRanks } from "@/lib/domain/shared-position";
 import { cutLineIndex } from "@/lib/domain/cut";
 import { todaysThru } from "@/lib/domain/scoreboard";
@@ -49,6 +49,7 @@ function cardState(r: StandingRow, holes: number): string {
    * it has itself called "not started" — see `absent` on StandingRow.
    */
   if (r.absent) return "not playing this week";
+  if (r.cutScore) return missedTheCut(r.cutScore).replace("Missed", "missed");
   // Nothing at all, on a round the committee has CLOSED: they did not play it,
   // and nobody is still to walk in (grid cell T48, 2026-10-08).
   if (r.thru <= 0 && r.missedRound) return `didn't play ${r.missedRound}`;

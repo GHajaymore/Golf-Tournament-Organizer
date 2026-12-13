@@ -4,11 +4,11 @@ import { playingStages } from "./tournament";
 import { teamStandingsWithCards } from "./teams";
 import { boardKindForRound } from "../stage-types";
 import { weekBasis, type WeekBasis } from "../domain/week-basis";
-import { noPairHasATotal, pairTotals, type PairTotal } from "../domain/pair-totals";
+import { noPairHasASeasonTotal, noPairHasATotal, pairTotals, pairsChanged, type PairTotal } from "../domain/pair-totals";
 import { roundNumber } from "../domain/round-label";
 import { standingsUnit } from "../format-chain";
 import { holesPlayed } from "../domain/handicap";
-import { everyRoundCounts } from "../domain/league-of";
+import { keepsASeason } from "../domain/league-of";
 import { boardRulesFor } from "../domain/board-rules";
 
 export interface EventPairTotals {
@@ -55,12 +55,14 @@ export async function eventPairTotals(state: EventState): Promise<EventPairTotal
   );
   const rows = pairTotals(perRound, basis, {
     modified: standingsUnit(rounds[0].format, rounds[0].scoringBasis) === "modified Stableford points",
-    everyRoundCounts: everyRoundCounts(state.event),
     rules: boardRulesFor(state.event),
   });
   if (!rows.some((r) => r.played > 0)) return null;
-  const none = rows.every((r) => r.noTotal !== null)
-    ? noPairHasATotal(perRound.filter((r) => r.rows.some((row) => row.memberIds.length > 0)).map((r) => r.holes))
-    : null;
+  const season = state.event.standingsOver === "season" || keepsASeason(state.event);
+  const none = !rows.every((r) => r.noTotal !== null)
+    ? null
+    : season
+      ? noPairHasASeasonTotal(pairsChanged(rows))
+      : noPairHasATotal(perRound.filter((r) => r.rows.some((row) => row.memberIds.length > 0) && (!r.returned || r.rows.some((row) => row.played > 0))).map((r) => r.holes));
   return { basis, none, labels: rounds.map((r) => `R${roundNumber(state.stages, r.id)}`), rows };
 }

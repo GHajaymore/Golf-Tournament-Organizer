@@ -11,6 +11,7 @@ import { holesPlayed } from "../domain/handicap";
 import { roundLabel } from "../domain/round-label";
 import { marginWords } from "../domain/my-tie";
 import { holdsPosition, placeText, sharedRanks } from "../domain/shared-position";
+import { missedTheCut } from "../domain/ranked-score";
 import {
   countbackWords,
   leadFigure,
@@ -176,9 +177,9 @@ export async function leadFor(input: {
     const out: LeadLine[] = [];
     ranks.forEach((rank, i) => {
       const at = ordered.filter((o) => o.rank === rank);
-      const figures = at.map((o) => leadFigure(o.row, basis));
+      const figures = at.map((o) => (o.row.cutScore ? missedTheCut(o.row.cutScore) : leadFigure(o.row, basis)));
       // Shared on the ranked figure and apart on the other one: say the ranked one.
-      const ranked = at.map((o) => placeFigure(o.row, basis));
+      const ranked = at.map((o) => (o.row.cutScore ? missedTheCut(o.row.cutScore) : placeFigure(o.row, basis)));
       // Placed apart from the place below on the same figure: the board's countback did it, and says where.
       const nextRank = all[i + 1];
       const below = nextRank ? ordered.filter((o) => o.rank === nextRank) : [];
@@ -348,7 +349,8 @@ export async function picturesFor(input: {
   } else if (kind === "stableford") {
     hero = pointsGraphic(
       rows
-        .filter((r) => holdsPosition(r))
+        // A bar for the points the event is decided on: nobody who missed the cut into it has any.
+        .filter((r) => holdsPosition(r) && !r.cutScore)
         .map((r) => ({
           place: placeText(r, input.shared),
           name: r.name,

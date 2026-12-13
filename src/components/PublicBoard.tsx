@@ -17,7 +17,7 @@ import { EmbeddedBoard } from "@/components/EmbeddedBoard";
 import { TeamMatchLeaderboard } from "@/components/TeamMatchLeaderboard";
 import { PlayerLeaderboard } from "@/components/PlayerLeaderboard";
 import { TheDraw } from "@/components/TheDraw";
-import { TotalNote } from "@/components/TotalNote";
+import { OwnResultHeading, TotalNote } from "@/components/TotalNote";
 import { OVERALL_VIEW } from "@/lib/domain/overall-rounds";
 import { KnockoutNews } from "@/components/KnockoutNews";
 import { OrgBrand } from "@/components/OrgBrand";
@@ -235,6 +235,7 @@ export async function PublicBoard({
             </div>
           )}
         </header>
+        {!cup.ok && <OwnResultHeading heading={board.ownResult} press={!clubhouse} />}
       </>
   );
 

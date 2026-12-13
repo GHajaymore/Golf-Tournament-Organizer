@@ -98,7 +98,7 @@ describe("each rule, completed the moment before the line and the moment after",
       [row("Ants", 73, 18), row("Bees", 72, 18), row("Cubs", 0, 0)],
     ].map((rows, i) => ({ rows, holes: 18, number: i + 1, returned: true }));
     const places = onBoth((rules) =>
-      pairTotals(rounds, "gross", { modified: false, everyRoundCounts: true, rules }).map((r) => `${r.name} ${r.place ?? "none"}`),
+      pairTotals(rounds, "gross", { modified: false, rules }).map((r) => `${r.name} ${r.place ?? "none"}`),
     );
     // Ants and Bees are both two over. Bees had the better last round; Cubs never went out on Sunday.
     expect(places).toEqual([["Cubs 1", "Ants 2", "Bees 2"], ["Bees 1", "Ants 2", "Cubs none"]]);

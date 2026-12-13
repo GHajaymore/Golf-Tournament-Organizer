@@ -8,8 +8,10 @@ import { watchPageErrors } from "./page-errors";
  *
  * Three Stableford weeks are played. He adds the club's medal as week four and is told, on Rounds, that points and strokes
  * cannot be added and that the medal will have its own result. On the night, before a card is in, the season is still the
- * season. The medal is then played and won by somebody else: its sheet says so, the season does not move, and the report
- * names the season's winner with the medal's winner on the medal's own line. The whole table used to vanish that night.
+ * season. The medal is then played: the board opens on it, says it is not in the total, and has the season one press away
+ * (ruling A2). Somebody else wins it: its sheet says so, the season does not move, and once the week is closed the board
+ * opens on the season again. The report names the season's winner with the medal's winner on the medal's own line. The
+ * whole table used to vanish that night.
  *
  *   before   Rounds → Add a round           after   the board, the week sheet, the final report
  *
@@ -125,14 +127,23 @@ test("the season stands through its medal week, and the medal has its own winner
       await post(weeks[3], second.id, 4);
       await post(weeks[3], third.id, -1);
       await page.goto(`/leaderboard?bust=${Date.now()}`);
+      const heading = page.locator("[data-own-result]");
+      await expect(heading, "the board does not say whose table it opened on").toContainText("Round 4, Medal (net). Own result, not in the total.");
+      const medal = page.locator("main table tbody tr");
+      await expect(medal.first(), "the medal's own board does not lead with its winner").toContainText(third.name);
+      await expect(medal.first()).toContainText("70");
+      const overall = heading.getByRole("link", { name: "Overall", exact: true });
+      await live(overall);
+      await overall.click();
+      await expect(page).toHaveURL(/round=overall/);
       await inThisOrder(page, "main", season);
+      await expect(page.getByText(under)).toBeVisible();
+      await expect(heading, "the season is headed as the medal").toHaveCount(0);
       const picker = page.getByLabel("Which round the leaderboard shows");
       await live(picker);
       await picker.selectOption(weeks[3]);
       await expect(page).toHaveURL(new RegExp(`round=${weeks[3]}`));
-      const medal = page.locator("main table tbody tr");
-      await expect(medal.first(), "the medal's own board does not lead with its winner").toContainText(third.name);
-      await expect(medal.first()).toContainText("70");
+      await expect(medal.first()).toContainText(third.name);
       await page.goto(`/week?round=${weeks[3]}&bust=${Date.now()}`);
       await expect(page.locator(".card", { has: page.locator(".card-title", { hasText: /^Own result$/ }) }).locator("tbody tr").first()).toContainText(third.name);
       await inThisOrder(page, ".card:has(.card-title:text-is('Season standings going into this week'))", season);
@@ -141,8 +152,15 @@ test("the season stands through its medal week, and the medal has its own winner
       await inThisOrder(page, ".card:has(.card-title:text-is('Standings after this week'))", season);
     });
 
-    await test.step("the report names the season's winner, and the medal's on its own line", async () => {
+    await test.step("the week is closed: the board opens on the season again", async () => {
       await prisma.stage.update({ where: { id: weeks[3] }, data: { closedAt: new Date() } });
+      await page.goto(`/leaderboard?bust=${Date.now()}`);
+      await inThisOrder(page, "main", season);
+      await expect(page.getByText(under)).toBeVisible();
+      await expect(page.locator("[data-own-result]")).toHaveCount(0);
+    });
+
+    await test.step("the report names the season's winner, and the medal's on its own line", async () => {
       await prisma.event.update({ where: { id: eventId }, data: { status: "completed", completedAt: new Date() } });
       await page.goto(`/reports/final?bust=${Date.now()}`);
       const report = page.locator(".fr-page");

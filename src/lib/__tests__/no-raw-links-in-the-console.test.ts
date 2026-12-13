@@ -31,6 +31,7 @@ const HELD: Record<string, string> = {};
 const PLAYER_SIDE: Record<string, string> = {
   "src/components/PlayerCard.tsx": "the player's own card (/me/card): its links go to /rules and the player's report, not to a room",
   "src/components/PublicBoard.tsx": "the public board (/live, /play/board): no console, no preview",
+  "src/components/TotalNote.tsx": "shared with the public board and the player's Board tab; the console's caller (default-board) hands it the preview as `carry`, as it does the round picker",
   "src/components/CardTrustNote.tsx": "shared with the player's card; the console's caller (stages) passes `fix` already carrying the preview",
 };
 

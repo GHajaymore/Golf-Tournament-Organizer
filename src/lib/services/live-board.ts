@@ -9,7 +9,7 @@ import type { EventPhase } from "../domain/event-next";
 import { eventNextFor } from "./event-next";
 import { todayForEvent } from "./club-clock";
 import { boardPhaseOf } from "../domain/board-word";
-import { boardIsStableford, boardKindOf, loadEventState, shownRoundOf, standingRows, cutLineNote, settingsOf, withBoardRound } from "./tournament";
+import { boardIsStableford, boardKindOf, loadEventState, ownResultHeading, shownRoundOf, standingRows, cutLineNote, settingsOf, withBoardRound } from "./tournament";
 import { OVERALL_VIEW } from "../domain/overall-rounds";
 import { leaderboardRounds } from "../domain/leaderboard-rounds";
 import { teamMatchBoard } from "./teams";
@@ -165,6 +165,8 @@ export interface LiveBoardView {
    */
   rounds: { stageId: string; label: string }[];
   shownStageId: string;
+  /** "Round 4, Medal (net). Own result, not in the total." over a round that stands alone; "" over every other board. */
+  ownResult: string;
   brand: Awaited<ReturnType<typeof brandForEvent>>;
   themeStyleSheet: string;
   colorScheme: string;
@@ -587,6 +589,7 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
         : roundKicker(activeStage?.description, activeStage ? roundNameFor(state.playRounds, activeStage) : ""),
     rounds,
     shownStageId: shownRoundOf(state),
+    ownResult: ownResultHeading(state),
     brand,
     themeStyleSheet: themeCss(theme, "#player-theme"),
     colorScheme: playerColorScheme(theme),
@@ -624,7 +627,7 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
  * entries — the shape number is the backstop for a local server, which has
  * no deployment id and keeps its cache across restarts.
  */
-export const LIVE_BOARD_SHAPE = 12; // 12: `totalNote`, and `shownStageId` may be "overall" (2026-12-13). 11: `teamRows[].noScore` and `cardIn`, `pairTotals` known flags, `teamRows[].notCounted`, `rows[].noStrokeTotal` (2026-12-12) and `pairTotals.rows[].place`, a pairs total placed by countback (2026-12-11). 10: `phase`, the event's one phase, for the board's word (2026-12-11); 9: `knockoutNews`, and each draw's `playBy` (2026-10-24); 8: `draws[].seeded`
+export const LIVE_BOARD_SHAPE = 13; // 13: `ownResult`, and `rows[].cutScore` (2026-12-13). 12: `totalNote`, and `shownStageId` may be "overall" (2026-12-13). 11: `teamRows[].noScore` and `cardIn`, `pairTotals` known flags, `teamRows[].notCounted`, `rows[].noStrokeTotal` (2026-12-12) and `pairTotals.rows[].place`, a pairs total placed by countback (2026-12-11). 10: `phase`, the event's one phase, for the board's word (2026-12-11); 9: `knockoutNews`, and each draw's `playBy` (2026-10-24); 8: `draws[].seeded`
 const deployment = process.env.VERCEL_DEPLOYMENT_ID ?? process.env.VERCEL_GIT_COMMIT_SHA ?? "local";
 
 /**

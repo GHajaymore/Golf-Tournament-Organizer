@@ -43,6 +43,7 @@ const totals = async () => (await eventPairTotals((await loadEventState("e"))!))
 const table = async () =>
   (await totals()).rows.map((r) => `${r.name} ${r.memberIds.slice().sort().join("+")} ${r.place ?? "-"} ${r.rounds.map((v) => v ?? "_").join("/")} ${r.ranked ? r.gross : (r.noTotal ?? "no total")}`);
 const report = async () => (await eventReport("e", { kind: "staff" } as never))!;
+const cardRows = (rows: readonly { name: string; rank: number }[]) => rows.map((r) => `${r.name} ${r.rank}`);
 const WON = "Pair Y won on gross 139. Pair Z was second, on gross 140.";
 const CHANGED = "No total: the pair changed after Round 1.";
 
@@ -71,7 +72,29 @@ describe("the pairs that played both rounds together keep their total", () => {
     expect([r.first, r.totalNote, r.rankedBy]).toEqual([null, none, ""]);
     expect(r.story.join()).not.toMatch(/won|led|leads/);
     expect(r.rounds.map((x) => x.result)).toEqual(["Pair X · 66 gross", "Pair X · 67 gross"]);
-    expect(rowsForBoardKind((await liveBoard("e"))! as never, false)).toEqual({ rows: [], note: none });
+    // The card sent to a chat holds the sides of the round on the board, as the page does (it was empty).
+    expect(cardRows(rowsForBoardKind((await liveBoard("e"))! as never, false).rows!)).toEqual(["Pair X 1", "Pair Z 2", "Pair Y 3"]);
+  });
+
+  it("a Sunday rained off costs nobody a total, whoever was named for it", async () => {
+    weekend({ Y: { who: Y, card: null }, Z: { who: Z, card: null }, X: { who: ["x1", "sub"], card: null } });
+    expect(await table()).toEqual(["Pair X x1+x2 1 66/_ 66", "Pair Y y1+y2 2 68/_ 68", "Pair Z z1+z2 3 70/_ 70"]);
+    expect((await report()).first).toEqual({ names: ["Pair X"], figure: "gross 66" });
+  });
+
+  it("a partner taken off with nobody in his place: the side is still the pair, for the round already played", async () => {
+    weekend({ ...UNTOUCHED, X: { who: ["x1"], card: c(ONE, -3) } });
+    // X 66 + 68 = 134, against 139 and 140.
+    expect(await table()).toEqual(["Pair X x1 1 66/68 134", "Pair Y y1+y2 2 68/71 139", "Pair Z z1+z2 3 70/70 140"]);
+    expect((await report()).first?.names).toEqual(["Pair X"]);
+  });
+
+  it("CONTROL: two partners who part do not both take the total on, whoever comes with them", async () => {
+    weekend({ ...UNTOUCHED, X: { who: ["x1"], card: c(ONE, -3) }, W: { who: ["x2"], card: c(ONE, -6) } });
+    expect((await table()).slice(0, 2)).toEqual(["Pair Y y1+y2 1 68/71 139", "Pair Z z1+z2 2 70/70 140"]);
+    expect((await totals()).rows.slice(2).map((r) => r.noTotal)).toEqual([CHANGED, CHANGED, CHANGED]);
+    weekend({ ...UNTOUCHED, X: { who: ["x1"], card: c(ONE, -3) }, W: { who: ["x2", "sub"], card: c(ONE, -6) } });
+    expect((await table())[0]).toBe("Pair Y y1+y2 1 68/71 139");
   });
 
   it("the same two names written in the other order are the same pair", async () => {
@@ -98,6 +121,59 @@ describe("the pairs that played both rounds together keep their total", () => {
   it("CONTROL: an event completed before the line keeps the board it published: no total", async () => {
     weekend(UNTOUCHED, { event: { completedAt: new Date("2026-11-20T20:00:00Z") } });
     expect(await eventPairTotals((await loadEventState("e"))!)).toBeNull();
+  });
+});
+
+/**
+ * A SEASON OF PAIRS (ruling A3). Four weeks of Stableford four-balls, six players, one point a hole off two over par: each
+ * week's score is 36 less the strokes over par, both partners on the same card.
+ */
+describe("a season whose pairs change has week winners and no total", () => {
+  const FIELD = ["ann", "bea", "cat", "dan", "eve", "fay"];
+  const season = (weeks: [string, string, number][][]) => {
+    base({ status: "completed", standingsOver: "season" });
+    field(SCRATCH, ...FIELD);
+    weeks.forEach((pairs, i) => {
+      const id = `w${i + 1}`;
+      stage(id, i + 1, { format: "Four-Ball", scoringBasis: "stableford", closedAt: CLOSED });
+      for (const [a, b, points] of pairs) side(id, `${a}+${b}`, [a, b], c(ONE, 36 - points));
+    });
+  };
+  const NONE = "No season total: the pairs changed from week to week. Each week has its own result.";
+  // Ann and Bea are together twice, last both times: 30 and 31.
+  const REDRAWN: [string, string, number][][] = [
+    [["ann", "bea", 30], ["cat", "dan", 38], ["eve", "fay", 34]],
+    [["ann", "cat", 35], ["bea", "eve", 33], ["dan", "fay", 37]],
+    [["ann", "bea", 31], ["cat", "eve", 36], ["dan", "fay", 33]],
+    [["ann", "dan", 39], ["bea", "cat", 32], ["eve", "fay", 35]],
+  ];
+
+  it("A3-a: redrawn every week: nobody has a total, two weeks together included, and each week has its winner", async () => {
+    season(REDRAWN);
+    const t = await totals();
+    expect(t.none).toBe(NONE);
+    expect(t.rows.filter((r) => r.noTotal === null || r.place !== null)).toEqual([]);
+    const r = await report();
+    expect([r.first, r.totalNote, r.lead]).toEqual([null, NONE, []]);
+    expect(JSON.stringify(r)).not.toContain("61");
+    expect(r.story.join(" ")).not.toMatch(/won|led|leads/);
+    expect(r.rounds.map((x) => x.result)).toEqual(["Pair cat+dan · 38 pts", "Pair dan+fay · 37 pts", "Pair cat+eve · 36 pts", "Pair ann+dan · 39 pts"]);
+    // The card a club sends is the last week's own sides.
+    expect(cardRows(rowsForBoardKind((await liveBoard("e"))! as never, false).rows!)).toEqual(["Pair ann+dan 1", "Pair eve+fay 2", "Pair bea+cat 3"]);
+  });
+
+  it("A3-b CONTROL: the same pairs every week have a total of four weeks, and the best is champion", async () => {
+    const same = (points: [number, number, number][]) => season(points.map(([x, y, z]) => [["ann", "bea", x], ["cat", "dan", y], ["eve", "fay", z]]));
+    same([[30, 38, 34], [35, 33, 37], [31, 36, 33], [39, 32, 35]]);
+    // 30 + 35 + 31 + 39 = 135, 38 + 33 + 36 + 32 = 139, 34 + 37 + 33 + 35 = 139: Eve and Fay had the better last week.
+    const t = await totals();
+    expect([t.none, t.rows.map((r) => [r.name, r.place, r.points])]).toEqual([null, [["Pair eve+fay", 1, 139], ["Pair cat+dan", 2, 139], ["Pair ann+bea", 3, 135]]]);
+    expect((await report()).first?.names).toEqual(["Pair eve+fay"]);
+  });
+
+  it("a pair that missed a week others played has no total, and the rest keep theirs", async () => {
+    season([[["ann", "bea", 30], ["cat", "dan", 38]], [["cat", "dan", 33]], [["ann", "bea", 40], ["cat", "dan", 36]]]);
+    expect((await totals()).rows.map((r) => [r.name, r.place, r.noTotal])).toEqual([["Pair cat+dan", 1, null], ["Pair ann+bea", null, "No total: did not play Round 2."]]);
   });
 });
 

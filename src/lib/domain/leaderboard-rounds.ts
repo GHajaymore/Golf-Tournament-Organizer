@@ -1,6 +1,6 @@
 import { boardKindForRound, isPlayingRound, roundIsStroke } from "@/lib/stage-types";
 import { roundNameFor } from "./round-label";
-import { OVERALL_VIEW, type OverallRounds, type OverallStage } from "./overall-rounds";
+import { OVERALL_VIEW, overallHasItsOwnTable, type OverallRounds, type OverallStage } from "./overall-rounds";
 
 /**
  * WHICH ROUNDS THE CONSOLE LEADERBOARD CAN BE ASKED FOR (Ajay, 2026-09-26).
@@ -42,5 +42,5 @@ export function leaderboardRounds(
   if (boards.size < 2 && !overall.opensEachRound) return [];
 
   const rounds = playing.map((s) => ({ stageId: s.id, label: roundNameFor(stages, s) }));
-  return overall.opensEachRound && overall.counting.length > 1 ? [{ stageId: OVERALL_VIEW, label: "Overall" }, ...rounds] : rounds;
+  return overallHasItsOwnTable(overall) ? [{ stageId: OVERALL_VIEW, label: "Overall" }, ...rounds] : rounds;
 }

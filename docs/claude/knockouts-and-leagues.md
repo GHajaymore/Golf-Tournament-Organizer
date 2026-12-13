@@ -347,4 +347,15 @@ The Golf Product Lead's ruling, held by `overallRounds` in `domain/overall-round
 - Rounds played in sides stand alone beside rounds of single players. Match play rounds stay outside, as before.
 - Each week is its own competition: a disqualification for one week is that week's card cleared (`clearRoundScores` with
   the player chosen), and the whole-event press says it takes every week.
-- A pair is its two players. A new partner is a new pair: a score in each round and no total; the others keep theirs.
+- A pair is its two players. A new partner is a new pair: a score in each round and no total; the others keep theirs. A pair
+  has a total only when it played EVERY played round; a partner absent, or taken out with nobody in his place, leaves the
+  same pair. Pairs drawn again each week make no season total and no champion (`noPairHasASeasonTotal`).
+- A round over with no card, rained off, is no round of the competition: it is left out before "most" is counted, it owes no
+  pair anything, and no words name it.
+- A CUT into a round scored another way makes that round the final: what is played after the cut decides, whatever "most"
+  says, and who missed it is placed behind in cut order with `cutScore` ("Missed the cut (68 points)"). With no cut nothing
+  says day two is a final, and "most, level to the earliest" stands. Scored the same way, the totals carry.
+- Until a counting round has a card the table is the played rounds' own (`tableIs: "so-far"`): no leader, no champion, no
+  prize places are read from it.
+- With no round picked the board, the television and the phone's Board tab open on a stand-alone round in play, under
+  `ownRoundHeading`, with Overall one press away; with none in play, on the overall (`withBoardRound`).

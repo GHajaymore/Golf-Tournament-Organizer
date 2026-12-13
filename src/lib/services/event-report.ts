@@ -26,7 +26,7 @@ import { finalReport, recapParagraphs, type FinalReport } from "./final-report";
 import { TEAM_SESSION } from "./cup";
 import { isMatch } from "../tournament-shape";
 import { roundLabel } from "../domain/round-label";
-import { holdsNoOverallTotal, rankedScore, unitIsNet } from "../domain/ranked-score";
+import { holdsNoOverallTotal, missedTheCut, rankedScore, unitIsNet } from "../domain/ranked-score";
 import { holdsPosition, placeText, sharedRanks } from "../domain/shared-position";
 import { placeTexts } from "../domain/flight-places";
 import { isStablefordRound } from "../domain/week-basis";
@@ -258,6 +258,9 @@ export function unrankedWords(r: StandingRow, completed: boolean): string {
   return unrankedNote(r) || (completed ? "No return" : "Not started");
 }
 
+/** What a placed row is placed on: the board's figure, or the score it missed the cut with (`StandingRow.cutScore`). */
+export const rowFigure = (r: StandingRow, basis: RankBasis): string => (r.cutScore ? missedTheCut(r.cutScore) : placeFigure(r, basis));
+
 /** A side on the report's table: the round's side, or a pair's total over every team round. */
 export interface ReportStandingSide {
   name: string;
@@ -399,7 +402,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
       return at.length ? { names: at.map((s) => s.name), figure: sharedFigure(at.map((s) => sideFigure(s, teamBasis))) } : null;
     }
     const at = rows.filter((r) => r.ranked && r.rank === rank);
-    return at.length ? { names: at.map((r) => r.name), figure: sharedFigure(at.map((r) => placeFigure(r, basis))) } : null;
+    return at.length ? { names: at.map((r) => r.name), figure: sharedFigure(at.map((r) => rowFigure(r, basis))) } : null;
   };
   const ranks = (
     knockout
@@ -418,7 +421,8 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
    */
   // A casual round is over when every card is in: nobody presses Complete on a Saturday four-ball.
   const over = completed || (knockout && finishingPositions(state).length > 0) || (casual && board.allIn);
-  const placesKnown = !knockout || over;
+  // Nor while no round of the total has a card: the table is the played rounds' own, and nobody leads the event on it.
+  const placesKnown = (!knockout || over) && state.tableIs !== "so-far";
   // A knockout whose winner was disqualified has nobody first, and its runner-up is still second.
   let first = placesKnown && ranks.length ? placeAt(knockout ? 1 : ranks[0]) : null;
   const second = placesKnown && ranks.length > (knockout ? 0 : 1) ? placeAt(knockout ? 2 : ranks[1]) : null;
@@ -468,7 +472,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
   // net board's to-par is net to par, as it is on the board.
   const playerRows: EventReportRow[] = rows.map((r) => {
     const thru = thruColumn ? [r.holesOwed > 0 && r.thru >= r.holesOwed ? "F" : String(r.thru)] : [];
-    const cells = !r.started
+    const cells = !r.started || r.cutScore
       ? columns.map(() => "")
       : !basis.isStroke
         ? [String(r.played), r.pts]
@@ -479,7 +483,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
       place: reportPlace(r, shared),
       name: r.name,
       cells,
-      note: r.ranked ? "" : unrankedWords(r, completed),
+      note: r.ranked && !r.cutScore ? "" : unrankedWords(r, completed),
       first: !!first && r.ranked && first.names.includes(r.name) && r.rank === ranks[0],
     };
   });
@@ -539,7 +543,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
           const top = f.rows.filter((r) => r.rank === 1);
           if (top.length === 0) return [];
           const row = rowById.get(top[0].id);
-          return [{ label: f.label, names: top.map((t) => nameOf.get(t.id) ?? "").filter(Boolean), figure: row ? placeFigure(row, basis) : "" }];
+          return [{ label: f.label, names: top.map((t) => nameOf.get(t.id) ?? "").filter(Boolean), figure: row ? rowFigure(row, basis) : "" }];
         })
       : [];
 
@@ -717,7 +721,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
     if (!basis.isStroke) return "";
     const winners = rows.filter((r) => r.ranked && r.rank === ranks[0]);
     const next = rows.find((r) => r.ranked && r.rank === ranks[1]);
-    if (winners.length !== 1 || !next) return "";
+    if (winners.length !== 1 || !next || next.cutScore) return "";
     const v = (r: StandingRow) => (basis.isStableford ? r.points : basis.isNet ? r.net : r.gross);
     const by = Math.abs(v(winners[0]) - v(next));
     if (by === 0) return "on countback";
@@ -726,7 +730,9 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
   // A casual match is summed up in the one line its own screen uses ("Bea Zed won 2&1").
   const lead = casualLine
     ? [{ label: "Overall", lines: [{ place: over ? "The match" : "So far", names: [casualLine], figure: "", how: "" }] }]
-    : await leadFor({
+    : state.tableIs === "so-far"
+      ? []
+      : await leadFor({
         state,
         board,
         rows,

@@ -132,7 +132,7 @@ export async function casualStanding(state: EventState): Promise<CasualStanding>
     rows: usesStandardBoard(state.boardStage?.format) ? standingRows(state).slice(0, 8) : [],
     isStroke: state.boardIsStroke,
     isStableford: boardIsStableford(state),
-    rankedOn: state.boardStage?.scoringBasis === "gross" ? "gross" : "net",
+    rankedOn: state.strokeRankingBasis === "gross" ? "gross" : "net",
   };
 }
 

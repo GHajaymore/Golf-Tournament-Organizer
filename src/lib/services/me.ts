@@ -13,7 +13,7 @@ import { myTie, bracketDraws, type MyTie } from "@/lib/domain/my-tie";
 import { bracketResults } from "@/lib/services/bracket-results";
 import { strokeCutField, cutFeederName } from "@/lib/services/stroke-cut";
 import { parseTeeSheet } from "@/lib/domain/tee-sheet";
-import { boardIsStableford, standingRows, settingsOf, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
+import { boardIsStableford, overallView, standingRows, settingsOf, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
 import { playersMayEnter } from "@/lib/domain/round-scoring";
 import { cardIsFinished, filledHoles } from "@/lib/domain/card-approval";
 import { positionLabel } from "@/lib/domain/shared-position";
@@ -633,6 +633,7 @@ export async function meFor(state: EventState, who: Who | string): Promise<Me> {
   // came to tell a player they were second while two others were equally
   // second. This function had the whole list in hand and passed on one row.
   const position = positionLabel(rows, playerId);
+  const figureOf = state.tableIs === "overall" || state.tableIs === "so-far" ? overallView(state) : state;
 
   return {
     playerId,
@@ -668,11 +669,12 @@ export async function meFor(state: EventState, who: Who | string): Promise<Me> {
           // the note on the field.
           note: snapshotStanding({
             status: state.event.status,
-            done: cardsIn(state.boardProgress, isMatch(state.event.shape)),
-            total: state.boardProgress.total,
-            unit: state.boardProgress.unit,
+            // Of the rounds the figure is made of: a medal in play that is not in the total does not change it.
+            done: cardsIn(figureOf.boardProgress, isMatch(state.event.shape)),
+            total: figureOf.boardProgress.total,
+            unit: figureOf.boardProgress.unit,
             casual: isMatch(state.event.shape),
-            roundClosed: state.boardStage?.closedAt != null,
+            roundClosed: figureOf.boardStage?.closedAt != null,
           }).note,
           flightPlace: playerId ? flightPlaceFor(state, playerId) : "",
         }

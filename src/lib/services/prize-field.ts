@@ -44,7 +44,9 @@ export interface PrizeField {
 export function prizeFieldFor(state: EventState, when: PrizeAwardWhen): PrizeField {
   const awardRefusal = prizeAwardRefusal(when);
   const field = fieldFor(state);
-  return awardRefusal ? { ...unplaced(field), awardRefusal } : { ...field, awardRefusal: null };
+  // Nobody has a place in the event while no round of its total has a card (`overallRounds`' `soFar`).
+  const noPlaces = awardRefusal !== null || overallView(state).tableIs === "so-far";
+  return { ...(noPlaces ? unplaced(field) : field), awardRefusal };
 }
 
 /** The same field with nobody placed, in name order: no result is final to order by. */

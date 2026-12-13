@@ -12,7 +12,8 @@ import { prisma } from "@/lib/db";
 import { StatCard, FactCard } from "@/components/PageHeader";
 import { LifecycleBar } from "@/components/LifecycleBar";
 import { LeaderboardTable } from "@/components/LeaderboardTable";
-import { boardIsStableford, settingsOf } from "@/lib/services/tournament";
+import { boardIsStableford, litAsAdvancing, settingsOf } from "@/lib/services/tournament";
+import { missedTheCut } from "@/lib/domain/ranked-score";
 import { canSeeLeaderboard, canEnterScores, allowsAutoConfirm } from "@/lib/tournament-settings";
 import { showBracket, bracketBadge } from "@/lib/bracket-visibility";
 import { standingRows } from "@/lib/services/tournament";
@@ -231,13 +232,14 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
             player: s.player,
             rank: s.ranked ? s.rank : 0,
             ranked: s.ranked,
-            started: s.thru > 0,
+            started: s.thru > 0 || !!s.cutScore,
             // To-par where there is a par, net where there is not — never the
             // gross wearing a plus sign. `toParShown` follows the board's basis
             // (net to-par on a net board); reading `toPar` here printed the
             // gross, so this card disagreed with the leaderboard above it.
-            figure:
-              s.thru > 0
+            figure: s.cutScore
+              ? missedTheCut(s.cutScore)
+              : s.thru > 0
                 ? stablefordBoard
                   ? `${s.points} pts`
                   : s.parKnown
@@ -659,7 +661,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
   // printed every player on 0-0-0 (see `straightKnockout`).
   const rows =
     usesStandardBoard(state.boardStage?.format) && !straightKnockout ? standingRows(state).slice(0, 8) : [];
-  const advancingIds = state.advancingIds;
+  const advancingIds = litAsAdvancing(state);
 
   // With no knockout to qualify into, the field advances by a per-round cut
   // instead — the cut out of the current round is the next round's, if it has

@@ -171,7 +171,7 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
   // net card: both the board's own answers, read once for every round below.
   // Less any rained off: 36 holes cut to 18 leave one round, which is no leg (`roundsOfTheCompetition`).
   // The OVERALL's rounds, whichever round's table the state was handed in on: one round's line may not depend on the view.
-  const summedIds = (state.overallTable() ?? state).competitionRounds.map((s) => s.id);
+  const summedIds = (state.overallTable()?.table ?? state).competitionRounds.map((s) => s.id);
   // The line follows the board in every event, old or new, so it reads the rules the board reads (`boardRulesFor`).
   const rules = boardRulesFor(state.event);
   const netCountback = netCountbackMethodFor(state.event.createdAt);

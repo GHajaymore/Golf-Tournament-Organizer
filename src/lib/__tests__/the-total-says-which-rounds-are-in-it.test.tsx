@@ -19,7 +19,17 @@ const { loadEventState } = await import("@/lib/services/tournament");
 const { WeekClient } = await import("@/components/WeekClient");
 const { PairTotalsTable } = await import("@/components/TeamLeaderboard");
 const { EventReport } = await import("@/components/EventReport");
-const words = (html: string) => html.replace(/<style[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;|&rsquo;/g, "'").replace(/\s+/g, " ");
+const { OwnResultHeading } = await import("@/components/TotalNote");
+const { LeaderboardTable } = await import("@/components/LeaderboardTable");
+const { PlayerLeaderboard } = await import("@/components/PlayerLeaderboard");
+const { standingRows } = await import("@/lib/services/tournament");
+/** What a reader of the page reads: the text between the tags, and nothing of a stylesheet. */
+const after = (part: string, end: string) => part.slice(part.indexOf(end) + end.length);
+const words = (html: string) => {
+  const [head, ...styled] = html.split("<style");
+  const [start, ...tagged] = [head, ...styled.map((p) => after(p, "</style>"))].join("").split("<");
+  return [start, ...tagged.map((p) => after(p, ">"))].join(" ").replaceAll("&#x27;", "'").replaceAll("&rsquo;", "'").split(/\s+/).join(" ");
+};
 const draw = (el: Parameters<typeof renderToStaticMarkup>[0]) => words(renderToStaticMarkup(el));
 beforeEach(clear);
 
@@ -81,6 +91,34 @@ describe("the pairs' totals table", () => {
   it("says the one sentence where nobody has one", async () => {
     const out = draw(<PairTotalsTable totals={await weekend({ X: ["x1", "y2"], Y: ["y1", "x2"] })} />);
     expect(out.trim()).toBe("No 36-hole total: no pair played both rounds together.");
+  });
+});
+
+describe("over a round being played that is not in the total", () => {
+  const heading = "Round 4, Medal (net). Own result, not in the total.";
+  it("says what it is, with the total one press away, and nothing to press on the clubhouse screen", () => {
+    const html = renderToStaticMarkup(<OwnResultHeading heading={heading} carry="preview=new" />);
+    expect(words(html).trim()).toBe(`${heading} Overall`);
+    expect(html).toContain('href="?preview=new&amp;round=overall"');
+    expect(draw(<OwnResultHeading heading={heading} press={false} />).trim()).toBe(heading);
+    expect(renderToStaticMarkup(<OwnResultHeading heading="" />)).toBe("");
+  });
+});
+
+describe("a player who missed the cut into a final scored another way", () => {
+  it("is third, with the words and no score, on the organizer's board and on the phone's", async () => {
+    base({ status: "completed" });
+    stage("r1", 1, { format: "Stableford", closedAt: CLOSED });
+    stage("r2", 2, { closedAt: CLOSED, cutEnabled: true, cutScope: "overall", cutMode: "count", cutCount: 2, cutTies: "ties", cutMadeAt: CLOSED });
+    field(SCRATCH, "ann", "bea", "cat");
+    for (const [p, over] of [["ann", 0], ["bea", 1], ["cat", 2]] as const) card("r1", p, c(ONE, over)); // 36, 35, 34
+    card("r2", "ann", c(ONE, 5)); // 76
+    card("r2", "bea", c(ONE, 3)); // 74
+    const rows = standingRows((await loadEventState("e"))!);
+    expect(draw(<LeaderboardTable isStroke rows={rows} />)).toMatch(/3 zz cat Missed the cut \(34 points\)( —)+/);
+    const phone = draw(<PlayerLeaderboard isStroke rows={rows} holes={18} unit="net strokes" />);
+    expect(phone).toMatch(/3 zz cat missed the cut \(34 points\) –/);
+    expect(phone).not.toContain("not started");
   });
 });
 

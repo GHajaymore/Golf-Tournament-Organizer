@@ -60,7 +60,7 @@ import { TEAM_SESSION } from "./cup";
  */
 
 export interface SeasonFigure {
-  label: "Gross" | "Net" | "Points" | "Played";
+  label: "Gross" | "Net" | "Points" | "Played" | "Missed the cut";
   value: string;
 }
 
@@ -346,6 +346,7 @@ async function resultOn(
       ],
     };
   }
+  if (row.cutScore) return { kind: "place", place, state, figures: [{ label: "Missed the cut", value: row.cutScore }] };
   const figures: SeasonFigure[] = board.isStableford
     ? [
         { label: "Points", value: String(row.points) },

@@ -99,7 +99,7 @@ describe("ruling 1: scores add only with scores of the same kind", () => {
     league();
     card("w4", "cat", c(ONE, -1)); // 70
     card("w4", "ann", c(ONE, 2)); // 73
-    expect(await board(undefined, "points")).toEqual(SEASON);
+    expect(await board("overall", "points")).toEqual(SEASON);
     const w4 = await sheet("w4");
     expect(w4.week.slice(0, 2)).toEqual(["cat 1 70", "ann 2 73"]);
     expect(w4.table).toEqual(SEASON);
@@ -145,6 +145,7 @@ describe("ruling 1: scores add only with scores of the same kind", () => {
 
   it("1-d: a round picked on the board is read in its own unit, even where the total is of the others", async () => {
     twoDays(true, true); // Stableford, medal, medal: the total is the medals', and Round 1 is picked
+    fake.db.Event[0].status = "live"; // the last medal is still to play: completed without it, it is a round of nothing
     expect(await board("r1", "points")).toEqual(["bea 1 40", "ann 2 36", "cat 3 30"]);
     expect((await liveBoard("e", "r1"))!.isStableford).toBe(true);
     expect(await board("overall", "net")).toEqual(["ann 1 70", "cat 2 72", "bea 3 75"]);

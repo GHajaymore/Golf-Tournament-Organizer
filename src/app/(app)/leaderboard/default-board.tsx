@@ -4,7 +4,7 @@ import { cupBoard, TEAM_SESSION, type CupBoardResult } from "@/lib/services/cup"
 import { CupScoreboard } from "@/components/CupScoreboard";
 import { scoringMismatch } from "@/lib/domain/scoring-mismatch";
 import { isHeadToHead, isPlayingRound } from "@/lib/stage-types";
-import { boardIsStableford, boardKindOf, computeHighlights, resultsSheetRows, shownRoundOf, standingRows, settingsOf, withBoardRound } from "@/lib/services/tournament";
+import { boardIsStableford, boardKindOf, computeHighlights, ownResultHeading, resultsSheetRows, shownRoundOf, standingRows, settingsOf, withBoardRound } from "@/lib/services/tournament";
 import { leaderboardRounds } from "@/lib/domain/leaderboard-rounds";
 import { RoundPicker } from "@/components/RoundPicker";
 import { canSeeLeaderboard } from "@/lib/tournament-settings";
@@ -17,7 +17,7 @@ import { LeaderboardBoard } from "@/components/LeaderboardBoard";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import { eventNextFor } from "@/lib/services/event-next";
 import { TeamLeaderboard } from "@/components/TeamLeaderboard";
-import { TotalNote } from "@/components/TotalNote";
+import { OwnResultHeading, TotalNote } from "@/components/TotalNote";
 import { weekBasis } from "@/lib/domain/week-basis";
 import { SkinsLeaderboard, NassauLeaderboard, ModifiedStablefordLeaderboard } from "@/components/PointsLeaderboard";
 import { skinsBoard, nassauBoard, modifiedStablefordOn } from "@/lib/services/points-standings";
@@ -91,9 +91,12 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
         />
       </div>
     ) : null;
+  // A round being played that is not in the total opens on its own table, and says so (`withBoardRound`).
+  const ownResult = <OwnResultHeading heading={ownResultHeading(state)} carry={previewCarry} />;
   const withPicker = (board: React.ReactNode) => (
     <>
       {picker}
+      {ownResult}
       {board}
       <TotalNote note={state.totalNote} />
     </>
@@ -332,7 +335,7 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
     // What the board can truthfully say about flights and a cut — see
     // `BoardCopyInput`. One flight is no flights; no lit row is no line.
     flighted: state.groups.length > 1,
-    advancing: state.advancingIds.size > 0,
+    advancing: rows.some((r) => r.advancing),
   };
   const commentary = await prisma.commentary.findMany({
     where: { eventId: session.eventId },
@@ -352,6 +355,7 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
   return (
     <>
       {picker}
+      {ownResult}
       <div
         style={{
           display: "flex",

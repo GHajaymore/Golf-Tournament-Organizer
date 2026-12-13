@@ -11,7 +11,7 @@ import { withBoardRound, type EventState } from "@/lib/services/tournament";
  * showed that round alone: rounds 1–10 could not be reached from the console.
  */
 const s = (id: string, format: string, type = "Stroke Play Round", scoringBasis = "net") => ({ id, type, format, scoringBasis });
-const rounds = (stages: ReturnType<typeof s>[]) => leaderboardRounds(stages, overallRounds(stages, "corrected"));
+const rounds = (stages: ReturnType<typeof s>[]) => leaderboardRounds(stages, overallRounds(stages, "corrected", () => ({ over: false, played: false })));
 
 describe("which rounds the leaderboard offers", () => {
   it("offers every round when the last is scored by hand (the Festival)", () => {

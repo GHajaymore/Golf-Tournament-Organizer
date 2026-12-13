@@ -7220,11 +7220,12 @@ describe("matrix: which rounds make the overall, every mix of two to four rounds
     return real.find((v) => real.filter((x) => x === v).length === top) ?? null;
   };
   const all = [2, 3, 4].flatMap(mixes);
+  const toPlay = () => ({ over: false, played: false });
 
   it("counts the rounds of the way most rounds are, on the basis most of those are", () => {
     expect(all).toHaveLength(25 + 125 + 625);
     for (const mix of all) {
-      const said = overallRounds(stagesOf(mix), "corrected");
+      const said = overallRounds(stagesOf(mix), "corrected", toPlay);
       const way = most(mix.map((w) => WAYS[w].adds));
       const inIt = mix.flatMap((w, i) => (way !== null && WAYS[w].adds === way ? [`r${i + 1}`] : []));
       expect(said.counting.map((s) => s.id), mix.join(" ")).toEqual(inIt);
@@ -7236,8 +7237,8 @@ describe("matrix: which rounds make the overall, every mix of two to four rounds
   it("says so for every round left out, and nothing where they are all scored one way", () => {
     for (const mix of all) {
       const stages = stagesOf(mix);
-      const said = overallRounds(stages, "corrected");
-      const note = totalNote(stages, said);
+      const said = overallRounds(stages, "corrected", toPlay);
+      const note = totalNote(stages, said, false);
       const oneWay = new Set(mix).size === 1;
       expect(note === "", mix.join(" ")).toBe(oneWay || mix.every((w) => w === "scramble"));
       if (!said.lead) continue;
@@ -7250,10 +7251,70 @@ describe("matrix: which rounds make the overall, every mix of two to four rounds
   it("a round that stands alone moves nothing: without it the total is of the same rounds", () => {
     for (const mix of all) {
       const stages = stagesOf(mix);
-      const said = overallRounds(stages, "corrected");
+      const said = overallRounds(stages, "corrected", toPlay);
       for (const odd of said.alone)
-        expect(overallRounds(stages.filter((s) => s.id !== odd.id), "corrected").counting.map((s) => s.id), `${mix.join(" ")} less ${odd.id}`).toEqual(said.counting.map((s) => s.id));
+        expect(overallRounds(stages.filter((s) => s.id !== odd.id), "corrected", toPlay).counting.map((s) => s.id), `${mix.join(" ")} less ${odd.id}`).toEqual(said.counting.map((s) => s.id));
     }
+  });
+});
+
+/**
+ * WHICH ROUNDS, WITH ONE RAINED OFF AND WITH A CUT (13 Dec 2026): every mix of two to four rounds again, reached another way.
+ *
+ *   A round closed with no card on it is no round of the competition: the answer is the answer of the same event set up
+ *   without it, whichever round it was.
+ *   A cut taken on cards, into rounds of which most are scored another way than the round it was taken out of: the event is
+ *   the event of the rounds from the cut on, as if the ones before had never been in it. Scored the same way, the cut
+ *   changes nothing about what is added.
+ */
+describe("matrix: a round rained off, and a cut into a final", () => {
+  const WAYS = { medal: ["Stroke Play", "strokes"], points: ["Stableford", "points"], modified: ["Modified Stableford", "modified"] } as const;
+  type Way = keyof typeof WAYS;
+  const names = Object.keys(WAYS) as Way[];
+  const mixes = (n: number): Way[][] => (n === 0 ? [[]] : mixes(n - 1).flatMap((m) => names.map((w) => [...m, w])));
+  const all = [2, 3, 4].flatMap(mixes);
+  const stagesOf = (mix: Way[], cutAt = -1) =>
+    mix.map((w, i) => ({ id: `r${i + 1}`, type: "Stroke Play Round", position: i + 1, format: WAYS[w][0], scoringBasis: "net", cutEnabled: i === cutAt }));
+  const ids = (xs: readonly { id: string }[]) => xs.map((x) => x.id);
+  const toPlay = () => ({ over: false, played: false });
+
+  it("a rained-off round neither decides the event nor is named beside it", () => {
+    let moved = 0;
+    for (const mix of all)
+      mix.forEach((_, off) => {
+        const stages = stagesOf(mix);
+        const facts = (s: { id: string }) => (s.id === `r${off + 1}` ? { over: true, played: false } : { over: true, played: true });
+        const said = overallRounds(stages, "corrected", facts);
+        const without = overallRounds(stages.filter((_, i) => i !== off), "corrected", facts);
+        const key = `${mix.join(" ")}, round ${off + 1} rained off`;
+        expect(ids(said.counting).filter((id) => id !== `r${off + 1}`), key).toEqual(ids(without.counting));
+        expect([said.unit, ids(said.alone), said.differ, said.soFar], key).toEqual([without.unit, ids(without.alone), without.differ, null]);
+        expect(totalNote(stages, said, false), key).not.toMatch(new RegExp(`(^|\\D)${off + 1}(\\D|$)`));
+        if (overallRounds(stages, "corrected", toPlay).unit !== said.unit) moved += 1;
+      });
+    // The sweep holds mixes where leaving it out is what decides: a medal rained off before one Stableford.
+    expect(moved).toBeGreaterThan(20);
+  });
+
+  it("the final decides where it is scored another way, and the totals carry where it is not", () => {
+    let finals = 0;
+    for (const mix of all)
+      for (let cut = 1; cut < mix.length; cut += 1) {
+        const stages = stagesOf(mix, cut);
+        const said = overallRounds(stages, "corrected", toPlay);
+        const after = mix.slice(cut);
+        const top = Math.max(...after.map((w) => after.filter((x) => x === w).length));
+        const way = after.find((w) => after.filter((x) => x === w).length === top)!;
+        const another = mix[cut - 1] !== way;
+        const key = `${mix.join(" ")}, cut into round ${cut + 1}`;
+        expect(ids(said.counting), key).toEqual(mix.flatMap((w, i) => (w === way && (!another || i >= cut) ? [`r${i + 1}`] : [])));
+        expect(ids(said.qualifying), key).toEqual(another ? mix.flatMap((w, i) => (i < cut && w === mix[cut - 1] ? [`r${i + 1}`] : [])) : []);
+        // Every round is said once: it makes the total, it leads to the cut, or it has its own result.
+        expect([...ids(said.counting), ...ids(said.qualifying), ...ids(said.alone)].sort(), key).toEqual(ids(stages));
+        expect(/who makes the cut/.test(totalNote(stages, said, false)), key).toBe(another);
+        if (another) finals += 1;
+      }
+    expect(finals).toBeGreaterThan(50);
   });
 });
 
@@ -7276,7 +7337,7 @@ describe("matrix: a pairs total is per pair, at every field size", () => {
           { rows: pairs.map((k) => sideOf(`P${k}`, [`a${k}`, `b${k}`], 70 + k)), holes: 18, number: 1, returned: true },
           { rows: pairs.map((k) => sideOf(`P${k}`, [`a${k}`, k < changed ? `sub${k}` : `b${k}`], 80 - 2 * k)), holes: 18, number: 2, returned: true },
         ];
-        const out = pairTotals(rounds, "gross", { modified: false, everyRoundCounts: true, rules: "corrected" });
+        const out = pairTotals(rounds, "gross", { modified: false, rules: "corrected" });
         const kept = pairs.slice(Math.min(changed, n)).reverse();
         expect(out.filter((r) => r.place !== null).map((r) => [r.name, r.place, r.gross])).toEqual(kept.map((k, i) => [`P${k}`, i + 1, 150 - k]));
         expect(out.filter((r) => r.place === null).map((r) => r.noTotal)).toEqual(new Array(2 * Math.min(changed, n)).fill("No total: the pair changed after Round 1."));

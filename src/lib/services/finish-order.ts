@@ -91,7 +91,10 @@ export function finishingPositions(state: EventState): FinishingPosition[] {
   if (fromBracket.length > 0) return fromBracket;
 
   if (state.isStroke) {
-    return overallView(state).strokeStandings
+    const overall = overallView(state);
+    // No round of the total has a card yet: the table is the played rounds' own, and holds no place in the event.
+    if (overall.tableIs === "so-far") return [];
+    return overall.strokeStandings
       .filter((s) => s.ranked)
       .map((s) => ({ playerId: s.player.id, name: s.player.name, rank: s.rank }));
   }
