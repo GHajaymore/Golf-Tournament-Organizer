@@ -3,7 +3,7 @@ import { playedOnBy } from "./courses";
 import { roundTeeId, flightTeeByPlayer, cardParOf, TEE_CARD } from "./handicaps";
 import "server-only";
 import { prisma } from "../db";
-import { enteredCardCount, lockEventFirst, redrawRefusalUnderLock } from "./round-cards";
+import { enteredCardCount, lockEventFirst, redrawRefusalFor, redrawRefusalUnderLock } from "./round-cards";
 import { formGroups, roundRobinSchedule } from "../domain";
 import { nextRoundFlights, roundHasSomethingToCutOn, roundRobinCutOutcome, type CutOutcome, type CutTie } from "../domain/cut";
 import type { Stage as DbStage, Player as DbPlayer } from "@prisma/client";
@@ -33,10 +33,9 @@ import { forgetTableCutsFrom, madeTheCutAndLeft, recordTableCut } from "./cut-re
  * here; they're built by generateNextRound once the previous round's results
  * decide who advances.
  *
- * This is the intended-destructive "Generate flights" action: it discards any
- * existing round-robin matches (and their scores), since roster/rule changes
- * invalidate the schedule. In production this would be guarded once live scores
- * exist (see handoff README); the UI previews the result before committing.
+ * It replaces the single players' round-robin matches, since roster and rule changes
+ * invalidate the schedule. `regenGroups` asks first with the number and is refused once
+ * one of them is played or conceded (`told`); a round of sides keeps its matches.
  */
 /**
  * How many real results this event already holds, anywhere.
@@ -203,9 +202,38 @@ export async function resultsTheRepairDiscards(eventId: string, playerId: string
   return mine.filter((m) => matchResultStored(m) || m._count.matchScorecards > 0).length;
 }
 
-export async function regenerateGroupsAndSchedule(eventId: string): Promise<void> {
+/**
+ * A round of single players' matches that making the flights again removes: what the flights' own matches are, and the
+ * matches of a round that waits for a cut, whose field the new flights change. NOT a round of sides: its matches are drawn
+ * from its sides, on Teams & pairs, and no flight changes one. They used to go too, twelve at a press, and nothing drew
+ * them again (review of #1780, item 4).
+ */
+const redrawnWithTheFlights = (s: { type: string; format: string }): boolean => s.type === "Round Robin" && !needsTeams(s.format);
+
+/** What making the flights again would remove, before anybody is asked: the first of those rounds with a result, or how many matches. */
+export async function matchesTheFlightsReplace(eventId: string): Promise<{ played: string } | { existing: number; drawnLater: string[] }> {
+  const stages = await prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, format: true, cutEnabled: true } });
+  const redrawn = stages.filter(redrawnWithTheFlights);
+  for (const s of redrawn) {
+    const played = await redrawRefusalFor(eventId, s.id);
+    if (played) return { played };
+  }
+  const drawn = await prisma.match.findMany({ where: { eventId, stageId: { in: redrawn.map((s) => s.id) } }, select: { stageId: true } });
+  const later = redrawn.filter((s) => s.cutEnabled && drawn.some((m) => m.stageId === s.id));
+  return { existing: drawn.length, drawnLater: later.map((s) => roundLabel(stages, s.id)) };
+}
+
+export async function regenerateGroupsAndSchedule(
+  eventId: string,
+  /**
+   * How many drawn matches the person was told would go. Given, the press is refused over a result, and asked again if more
+   * are drawn by now; both under the lock, where a tap or a colleague's draw in flight has been waited for. Not given, the
+   * caller has asked its own question (`applyManualCount`).
+   */
+  told?: number,
+): Promise<{ played: string } | { existing: number } | null> {
   const event = await prisma.event.findUnique({ where: { id: eventId }, include: COURSE_REF });
-  if (!event) return;
+  if (!event) return null;
 
   const formationRule = event.formationRule as FormationRule;
   const config: FlightConfig = {
@@ -299,10 +327,7 @@ export async function regenerateGroupsAndSchedule(eventId: string): Promise<void
   }));
   const groups = formGroups(domainPlayers, formationRule, config);
 
-  const rrStages = await prisma.stage.findMany({
-    where: { eventId, type: "Round Robin" },
-    orderBy: { position: "asc" },
-  });
+  const rrStages = allStages.filter(redrawnWithTheFlights);
 
   /**
    * The groups that already exist, so they can be REUSED rather than replaced.
@@ -342,8 +367,16 @@ export async function regenerateGroupsAndSchedule(eventId: string): Promise<void
     select: { id: true },
   });
 
-  await prisma.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx) => {
     await lockEventFirst(tx, eventId); // LOCK ORDER (B140): Event before any Match row, as the redraws do.
+    if (told !== undefined) {
+      for (const s of rrStages) {
+        const played = await redrawRefusalUnderLock(tx, eventId, s.id);
+        if (played) return { played };
+      }
+      const existing = await tx.match.count({ where: { eventId, stageId: { in: rrStages.map((s) => s.id) } } });
+      if (existing > told) return { existing };
+    }
     if (rrStages.length) {
       await tx.match.deleteMany({ where: { eventId, stageId: { in: rrStages.map((s) => s.id) } } });
       // A cut taken on those matches was taken on nothing that is still here.
@@ -465,6 +498,7 @@ export async function regenerateGroupsAndSchedule(eventId: string): Promise<void
         }
       }
     }
+    return null;
   });
 }
 

@@ -14,7 +14,7 @@ vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn, revali
 vi.mock("@/lib/auth", () => ({ getSession: async () => SECRETARY, setActiveEvent: async () => {} }));
 vi.mock("@/lib/services/push", async (real) => ({ ...(await real<object>()), sendPushTo: async () => {} }));
 
-const { setStageCut, settleCutTie, generateNextRound } = await import("@/app/actions/tournament");
+const { setStageCut, settleCutTie, generateNextRound, regenGroups } = await import("@/app/actions/tournament");
 const { generateTeamMatches } = await import("@/app/actions/teams");
 const { loadEventState, standingRows } = await import("@/lib/services/tournament");
 const { cutNowOf } = await import("@/lib/services/cut-now");
@@ -163,6 +163,72 @@ describe("a conceded match has been played: a redraw is refused, and says what i
     F.set("Match", "r2m23", { holes: won("A") });
     expect(error(await generateNextRound("r2", true))).toBe("Round 2 has scores — clear them on Score entry first.");
     expect([meet("r2"), F.row("Match", "r2m01").forfeitedBy]).toEqual([SIX, "r2t1"]);
+  });
+});
+
+describe("Generate flights, over matches already drawn (review of #1780, item 4)", () => {
+  const correcting = () =>
+    F.set("Event", "e", { correctionScope: "flights", correctionBy: "zz", correctionReason: "zz", correctionUntil: new Date(Date.now() + 3_600_000) });
+  const all = () => (fake.db.Match ?? []).map((m) => m.id as string).sort();
+  const SINGLES = { type: "Round Robin", format: "Match Play", scoringBasis: "net" };
+  /** Two groups of five with nothing played: ten matches each in Round 1, and the cut round holding one drawn match. */
+  const nothingPlayed = (r1 = NOT_PLAYED) => {
+    F.twoGroups({ ...SINGLES, cutCount: 1 });
+    for (const m of F.matches("r1")) m.holes = r1;
+    fake.add("Match", { id: "r2x", eventId: "e", stageId: "r2", groupId: "GA", round: 1, playerAId: "a1", playerBId: "b1", holes: NOT_PLAYED });
+    correcting();
+  };
+
+  it("two rounds of pairs keep their six matches each, and nothing is asked: no flight draws one", async () => {
+    F.fourSides(FOUR_BALL, FOUR_BALL);
+    F.sideMatches("r1", "r1", false);
+    F.sideMatches("r2", "r2", false);
+    correcting();
+    const before = all();
+    expect(await regenGroups("balanced", "count", 2)).toEqual({ ok: true });
+    expect(all()).toEqual(before);
+    expect(new Set(fake.db.Player.map((p) => p.groupId)).size, "CONTROL: the flights were made, two of them").toBe(2);
+  });
+
+  it("singles are asked about with the number, and drawn again on a yes", async () => {
+    nothingPlayed();
+    const before = all();
+    expect(await regenGroups("balanced", "count", 2)).toEqual({
+      ok: false, needsConfirm: true, drawnMatches: 21, scoredMatches: 0,
+      says: "21 matches already drawn are removed, and the round robin is drawn again for the new flights. Round 2 waits for its cut, so draw it again on Tee times & draw.",
+    });
+    expect(all(), "asked, and nothing removed").toEqual(before);
+    // A yes to fewer than there are is no yes to these.
+    expect(await regenGroups("balanced", "count", 2, true, 20)).toMatchObject({ ok: false, needsConfirm: true, drawnMatches: 21 });
+    expect(all()).toEqual(before);
+
+    expect(await regenGroups("balanced", "count", 2, true, 21)).toEqual({ ok: true });
+    // Two flights of five, ten matches each, by hand: 2 x (5 x 4 / 2).
+    expect([F.matches("r1").length, F.matches("r2").length, all().some((id) => before.includes(id))]).toEqual([20, 0, false]);
+  });
+
+  it.each([
+    ["a conceded match in Round 2", () => F.set("Match", "r2x", { forfeitedBy: "a1" }), "Round 2 has a conceded match — clear it on Score entry first."],
+    ["one match played in Round 1", () => F.set("Match", "r1a1a2", { holes: won("A") }), "Round 1 has scores — clear them on Score entry first."],
+  ])("%s: refused, also on a yes, and every match is still there", async (_, result, why) => {
+    nothingPlayed();
+    result();
+    const before = all();
+    for (const force of [false, true]) expect(await regenGroups("balanced", "count", 2, force, 21)).toEqual({ ok: false, error: why });
+    expect(all()).toEqual(before);
+  });
+
+  it("a medal's scores are not matches: asked, told they stay, and they do", async () => {
+    F.base();
+    F.stage("r1", 0);
+    for (let i = 1; i <= 4; i++) { F.player(`p${i}`, i); F.card("r1", `p${i}`, PARS); }
+    correcting();
+    expect(await regenGroups("balanced", "count", 2)).toEqual({
+      ok: false, needsConfirm: true, drawnMatches: 0, scoredMatches: 4,
+      says: "Scores are already in. They stay, but anything decided flight by flight is then read by the new flights.",
+    });
+    expect(await regenGroups("balanced", "count", 2, true)).toEqual({ ok: true });
+    expect(F.holders("r1").length).toBe(4);
   });
 });
 

@@ -36,7 +36,9 @@ import { screensShownForAction } from "@/lib/services/screens-shown";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { cookies } from "next/headers";
 import { AFTER_DELETE, DELETED_COOKIE, DELETED_LINE_LIFETIME, deletedLine } from "@/lib/domain/deleted-words";
-import { regenerateGroupsAndSchedule, generateCutRound, repairPlayerPairings, scoredMatchCount, roundRobinCutAfter } from "@/lib/services/regroup";
+import { flightsAgainWords } from "@/lib/domain/draw-readiness";
+import { plural } from "@/lib/format";
+import { regenerateGroupsAndSchedule, matchesTheFlightsReplace, generateCutRound, repairPlayerPairings, scoredMatchCount, roundRobinCutAfter } from "@/lib/services/regroup";
 import { applyStrokeCut, applyCutLeftOwing, applyCutOwedInto, MISSED_THE_CUT_REFUSAL, recordStrokeCut, staysInTheCutAsMade, strokeCutJudged, strokeCutNotMade, strokeCutOutcomeOf, toldCutField, type CutOwed, type StrokeCutMade } from "@/lib/services/stroke-cut";
 import { STAND_IN_MARK, tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
 import { isStandingsOverChoice, standingsOverFor, standingsOverForGap } from "@/lib/domain/standings-over";
@@ -1927,7 +1929,7 @@ export async function applyManualCount(target: number, force = false): Promise<R
     data: { playerCountMode: "manual", manualPlayerCount: t },
   });
   const busy = await refusedIfBusy(() => regenerateGroupsAndSchedule(eventId));
-  if (busy) return busy;
+  if (busy && "ok" in busy) return busy;
   if (scored > 0) {
     await logAudit(eventId, "resize-field", `Resized field to ${t}, discarding ${scored} scored matches`);
   }
@@ -1945,19 +1947,13 @@ export interface RegenResult {
    *  Call again with `force` to go ahead anyway. */
   needsConfirm?: boolean;
   scoredMatches?: number;
+  /** Generate flights only: how many drawn matches the press would remove, and what is at stake in words. */
+  drawnMatches?: number;
+  says?: string;
   error?: string;
 }
 
-/**
- * Rebuild flights and the round-robin schedule.
- *
- * This deletes every Round Robin match and recreates them, so on a tournament
- * that is part-played it destroys results. `assertUnlocked` does not catch
- * that: it keys off `Event.status`, which stays "draft" until someone presses
- * Launch — a tournament can be most of the way played and still be unlocked.
- *
- * So the guard is on scored matches, and the organizer has to confirm.
- */
+/** What making the flights again would do, said before it does it (`flightsAgainWords`, with the number). */
 export interface MovePlayerResult {
   ok: boolean;
   error?: string;
@@ -2154,6 +2150,8 @@ export async function regenGroups(
   mode = "auto",
   value = 0,
   force = false,
+  /** How many drawn matches the question named: more than that by now, and it is asked again. */
+  told = 0,
 ): Promise<RegenResult> {
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "flights", "make the flights again");
@@ -2174,10 +2172,20 @@ export async function regenGroups(
     return { ok: false, error: `"${mode}" isn't a flight-size setting this tournament can use.` };
   }
 
+  /**
+   * NEVER OVER A MATCH PLAYED OR CONCEDED, AND NEVER WITHOUT THE NUMBER (review of #1780, item 4). This deleted every round
+   * robin's matches, asked only where a hole was scored, and then threw those results away on a yes. A round with a result is
+   * refused in the redraw rule's own words, whose way out leaves a record; matches drawn and not played are asked about; and
+   * a round of sides keeps its matches, which no flight draws (`matchesTheFlightsReplace`).
+   */
+  const replaces = await matchesTheFlightsReplace(eventId);
+  if ("played" in replaces) return { ok: false, error: replaces.played };
   const scored = await scoredMatchCount(eventId);
-  if (scored > 0 && !force) {
-    return { ok: false, needsConfirm: true, scoredMatches: scored };
-  }
+  const ask = (existing: number): RegenResult => ({
+    ok: false, needsConfirm: true, drawnMatches: existing, scoredMatches: scored, says: flightsAgainWords(existing, replaces.drawnLater, scored > 0),
+  });
+  const agreed = typeof told === "number" && Number.isFinite(told) ? told : 0;
+  if (force !== true ? replaces.existing > 0 || scored > 0 : replaces.existing > agreed) return ask(replaces.existing);
 
   await prisma.event.update({
     where: { id: eventId },
@@ -2187,10 +2195,17 @@ export async function regenGroups(
       flightValue: Math.max(0, Math.round(value)),
     },
   });
-  const busy = await refusedIfBusy(() => regenerateGroupsAndSchedule(eventId));
-  if (busy) return busy;
-  if (scored > 0) {
-    await logAudit(eventId, "regenerate-flights", `Rebuilt flights, discarding ${scored} scored matches`);
+  const held = await refusedIfBusy(() => regenerateGroupsAndSchedule(eventId, agreed));
+  // Scored, or drawn, while this waited for the lock: nothing was changed but the rule, which is asked for again.
+  if (held) return "played" in held ? { ok: false, error: held.played } : "existing" in held ? ask(held.existing) : held;
+  if (replaces.existing > 0 || scored > 0) {
+    await logAudit(
+      eventId,
+      "regenerate-flights",
+      replaces.existing > 0
+        ? `Made the flights again: ${plural(replaces.existing, "drawn match", "drawn matches")} removed, none of them played`
+        : "Made the flights again with scores already in. No score was removed",
+    );
   }
   await refresh();
   return { ok: true };
