@@ -461,7 +461,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Waiting on the Nassau nines? A match came in as a final result. Its money is added once the nines are in.",
       "You conceded? You lose the match, and any Nassau nine not yet decided.",
       "Closest to the pin says Leading until the round is closed.",
-      "Winner disqualified? The organizer names the winner again. Their stake stays in.",
+      "Winner disqualified? The {organizer} names the winner again. Their stake stays in.",
       "No money moves before then.",
       "Nobody won it? Every stake goes back.",
       "TourneyHQ records money. It never moves it.",
