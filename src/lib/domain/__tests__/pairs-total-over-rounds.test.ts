@@ -73,12 +73,16 @@ describe("a two-round pairs event", () => {
     ]);
   });
 
-  it("offers no total when the partners changed between rounds", () => {
+  it("gives no total and no place to a side whose partners changed, and says why (ruling 4, 13 Dec 2026)", () => {
     const swapped = [
       row({ name: "Ann & Cal", memberIds: ["ann", "cal"] }),
       row({ name: "Ben & Dee", memberIds: ["ben", "dee"] }),
     ];
-    expect(pairTotals([r1, swapped], "net")).toEqual([]);
+    const all = pairTotals([r1, swapped], "net");
+    expect(all.map((t) => [t.ranked, t.place, t.noTotal !== null])).toEqual(all.map(() => [false, null, true]));
+    expect(new Set(all.map((t) => t.name)).size, "the two old pairs and the two new").toBe(4);
+    // An event completed before the line keeps what it published: no totals table at all.
+    expect(pairTotals([r1, swapped], "net", false, { ...TERMS, rules: "as-published" })).toEqual([]);
   });
 
   it("totals Stableford points, most first", () => {
