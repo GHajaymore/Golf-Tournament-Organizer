@@ -3,7 +3,7 @@ import { bracketFinishOrderAll, bracketFinishOrderCombined, knockoutPlacesRuleFo
 import { bracketDraws } from "../domain/my-tie";
 import { hasKnockoutStage } from "../stage-types";
 import { thirdPlaceCard } from "../domain/knockout-ties";
-import type { loadEventState } from "./tournament";
+import { overallView, type loadEventState } from "./tournament";
 import type { FinishingPosition } from "../domain/honours";
 
 type EventState = NonNullable<Awaited<ReturnType<typeof loadEventState>>>;
@@ -60,7 +60,9 @@ function thirdPlaceWinner(state: EventState): string | null {
  *      the one he had: that, and the title, are the Committee's to give.
  *      `knockoutPlacesRuleFor` keeps a result published before that day.
  *   2. STROKE play ranks on the stroke standings, where `ranked` already means
- *      "holds a position" and a card that stopped short does not.
+ *      "holds a position" and a card that stopped short does not. On the OVERALL's
+ *      (`overallView`), never the board round's: a scramble or a medal that stands
+ *      alone decides its own day and not the event (ruling 1, 13 Dec 2026).
  *   3. Everything else ranks on the chained round-robin standings, filtered to
  *      players who actually played, and re-indexed so the survivors run 1..N
  *      without a gap where an absentee was — while KEEPING any tie that
@@ -89,7 +91,7 @@ export function finishingPositions(state: EventState): FinishingPosition[] {
   if (fromBracket.length > 0) return fromBracket;
 
   if (state.isStroke) {
-    return state.strokeStandings
+    return overallView(state).strokeStandings
       .filter((s) => s.ranked)
       .map((s) => ({ playerId: s.player.id, name: s.player.name, rank: s.rank }));
   }

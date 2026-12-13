@@ -71,7 +71,7 @@ import {
 } from "../domain/stroke-countback";
 import { placesOnCountback, roundsOfTheCompetition } from "../domain/round-competition";
 import { boardRulesFor } from "../domain/board-rules";
-import { overallRounds, ranksPlayersAlone, totalNote, type OverallRounds } from "../domain/overall-rounds";
+import { OVERALL_VIEW, overallRounds, ranksPlayersAlone, totalNote, type OverallRounds } from "../domain/overall-rounds";
 import { carriedInto } from "../domain/carry";
 import { hasAStrokeTotal, type StrokeCardForTotal } from "../domain/stroke-total";
 import { reviewQueue, type ReviewQueue } from "../domain/review-queue";
@@ -3699,8 +3699,9 @@ export function withBoardRound(state: EventState, stageId: string | undefined): 
    * showed the places and points of day two under Round 1's name. Where they are all scored one way the board is the total
    * whichever is picked, as it always was.
    */
-  const table = state.overallRounds.differ ? state.tableOfRound(picked.id) : state.overallTable();
-  return table ? onTable(view, table, state.overallRounds.differ ? "round" : "overall") : view;
+  const own = state.overallRounds.opensEachRound;
+  const table = own ? state.tableOfRound(picked.id) : state.overallTable();
+  return table ? onTable(view, table, own ? "round" : "overall") : view;
 }
 
 const pointedAt = (round: DbStage) => ({
@@ -3736,8 +3737,11 @@ export function overallView(state: EventState): EventState {
   return onTable({ ...state, ...pointedAt(round) }, table, "overall");
 }
 
-/** `?round=overall`: the total, where the board's own round is not it. */
-export const OVERALL_VIEW = "overall";
+/** What the round picker stands on: the total, where it can be picked, or the round the board shows. */
+export function shownRoundOf(state: EventState): string {
+  const total = state.tableIs === "overall" && state.overallRounds.opensEachRound && state.overallRounds.counting.length > 1;
+  return total && state.boardStage && ranksPlayersAlone(state.boardStage) ? OVERALL_VIEW : (state.boardStage?.id ?? "");
+}
 
 /**
  * WHICH BOARD TO DRAW, the unit asked of the TABLE and not of the round on the board: a Modified Stableford season on its

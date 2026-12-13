@@ -13,7 +13,7 @@ import { myTie, bracketDraws, type MyTie } from "@/lib/domain/my-tie";
 import { bracketResults } from "@/lib/services/bracket-results";
 import { strokeCutField, cutFeederName } from "@/lib/services/stroke-cut";
 import { parseTeeSheet } from "@/lib/domain/tee-sheet";
-import { standingRows, settingsOf, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
+import { boardIsStableford, standingRows, settingsOf, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
 import { playersMayEnter } from "@/lib/domain/round-scoring";
 import { cardIsFinished, filledHoles } from "@/lib/domain/card-approval";
 import { positionLabel } from "@/lib/domain/shared-position";
@@ -24,7 +24,6 @@ import { roundLabel, roundKicker } from "@/lib/domain/round-label";
 import { myMatchView, type MyMatchView } from "@/lib/domain/my-match";
 import type { HoleResult } from "@/lib/domain/types";
 import { holesPlayed } from "../domain/handicap";
-import { isStablefordRound } from "../domain/week-basis";
 import { firstHoleForRound, startHoleNumber } from "../domain/hole-number";
 
 /**
@@ -654,15 +653,15 @@ export async function meFor(state: EventState, who: Who | string): Promise<Me> {
           // disagree about what number a player is ranked on.
           scoreText: rankedScore(standing, {
             isStroke: state.boardIsStroke,
-            isStableford: isStablefordRound(stage.scoringBasis, stage.format),
+            isStableford: boardIsStableford(state),
           }).text,
           record: state.boardIsStroke ? "" : standing.record,
           scoreLabel: withStrokeBasis(
             rankedScore(standing, {
               isStroke: state.boardIsStroke,
-              isStableford: isStablefordRound(stage.scoringBasis, stage.format),
+              isStableford: boardIsStableford(state),
             }),
-            state.boardIsStroke && !isStablefordRound(stage.scoringBasis, stage.format),
+            state.boardIsStroke && !boardIsStableford(state),
             state.strokeUnitLabel,
           ),
           // The board's own progress, through the rule `/reports` reads. See

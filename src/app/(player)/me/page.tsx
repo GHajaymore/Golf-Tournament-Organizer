@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { requirePlayerViewer, guestIsWaiting } from "@/lib/page-helpers";
-import { loadEventState, settingsOf } from "@/lib/services/tournament";
+import { boardIsStableford, boardKindOf, loadEventState, settingsOf } from "@/lib/services/tournament";
 import { allowsAutoConfirm } from "@/lib/tournament-settings";
 import { cardStanding } from "@/lib/domain/card-approval";
 import { announcementsFor } from "@/lib/services/announcements";
@@ -248,7 +248,7 @@ export default async function PlayTodayPage() {
   const boardRows =
     canSeeLeaderboard(settingsOf(state.event), session.viewRole) &&
     boardStage &&
-    boardKindForRound(boardStage.format, boardStage.type) === "standard" &&
+    boardKindOf(state) === "standard" &&
     // A straight knockout ranks nobody — the draw is the standings, and Board
     // shows it. See `isStraightKnockout`.
     !isStraightKnockout(state.stages)
@@ -352,7 +352,7 @@ export default async function PlayTodayPage() {
 
   const shown = leadersWithYou(boardRows, me.playerId ?? "", 5);
   const shownNames = boardNames(shown.map((s) => s.row.name));
-  const isStableford = isStablefordRound(boardStage?.scoringBasis, boardStage?.format);
+  const isStableford = boardIsStableford(state);
   const leaders: LeaderTile[] = shown.map(({ row, gap }, i) => ({
     id: row.id,
     pos: positionLabel(row, boardRows),

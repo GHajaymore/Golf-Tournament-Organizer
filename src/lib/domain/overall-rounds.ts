@@ -48,7 +48,15 @@ export interface OverallRounds<T extends OverallStage> {
   onOtherBasis: T[];
   /** Whether the rounds differ at all: a notice is owed, and each round's own table can be opened. */
   differ: boolean;
+  /**
+   * Whether picking a round opens THAT round's table rather than the total: where the rounds differ, and over several
+   * rounds of Modified Stableford, whose boards were always one a round and had no total at all.
+   */
+  opensEachRound: boolean;
 }
+
+/** `?round=overall`: the total, where the board's own round is not it. */
+export const OVERALL_VIEW = "overall";
 
 /** The two scorings of a stroke round that are said to somebody; "both" is neither. */
 const strokeBasis = (s: OverallStage): "gross" | "net" | null => {
@@ -73,7 +81,7 @@ function mostOf<T, K>(rounds: readonly T[], kindOf: (r: T) => K): K | null {
   return best;
 }
 
-const NONE = { counting: [], lead: null, unit: null, basis: null, alone: [], onOtherBasis: [], differ: false };
+const NONE = { counting: [], lead: null, unit: null, basis: null, alone: [], onOtherBasis: [], differ: false, opensEachRound: false };
 
 /**
  * `rules` is REQUIRED (`boardRulesFor`): an event completed before the line keeps the board it was published on, the unit
@@ -100,7 +108,9 @@ export function overallRounds<T extends OverallStage>(stages: readonly T[], rule
       : null;
   const alone = played.filter((s) => !counting.includes(s));
   const onOtherBasis = basis === null ? [] : counting.filter((s) => strokeBasis(s) !== null && strokeBasis(s) !== basis);
-  return { counting, lead: counting[0], unit, basis, alone, onOtherBasis, differ: alone.length + onOtherBasis.length > 0 };
+  const differ = alone.length + onOtherBasis.length > 0;
+  const opensEachRound = differ || (unit === "modified Stableford points" && counting.length > 1);
+  return { counting, lead: counting[0], unit, basis, alone, onOtherBasis, differ, opensEachRound };
 }
 
 /* ------------------------------------------------------------------------ */

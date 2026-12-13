@@ -15,7 +15,7 @@ import { holesPlayed } from "../domain/handicap";
 import { countbackCompare } from "../domain/stroke-countback";
 import { placesOnCountback } from "../domain/round-competition";
 import { boardRulesFor } from "../domain/board-rules";
-import { strokeHandicapResolver } from "./tournament";
+import { strokeHandicapResolver, type EventState } from "./tournament";
 import { roundHandicapRows } from "./round-handicap";
 import { sideNamesOf } from "./side-names";
 import { roundCourseHandicaps, flightTeeByPlayer, FIELD_PLAYER, TEE_CARD } from "./handicaps";
@@ -334,4 +334,32 @@ export async function modifiedStablefordBoard(
     ),
     ...sorted.filter((r) => r.played === 0).map((row) => ({ row, place: null })),
   ].map(({ row: { holePoints: _holePoints, ...r }, place }) => ({ ...r, place }));
+}
+
+/**
+ * THE MODIFIED STABLEFORD TABLE ON THE BOARD: one round's own, or the total of the rounds added together.
+ *
+ * Every board asked for the board round's table alone, so an event of two rounds opened on whoever won the second while
+ * its report and honours named the leader of both (+18 then -1 is 17, and it read second on -1). The total is the state's
+ * own (`strokeStandings`), so the board and the report cannot add up two ways.
+ */
+export async function modifiedStablefordOn(state: EventState): Promise<ModStablefordRow[]> {
+  const stage = state.boardStage;
+  if (!stage) return [];
+  if (state.tableIs !== "overall" || state.strokeRounds.length < 2) {
+    const round = state.strokeRounds.length === 1 ? state.strokeRounds[0] : stage;
+    const card = state.strokeCourseFor(round.id);
+    return modifiedStablefordBoard(state.event.id, round.id, card.pars, card.holeDifficulty);
+  }
+  return state.strokeStandings.map((s) => ({
+    playerId: s.player.id,
+    name: s.player.name,
+    handicap: s.player.handicap,
+    handicapType: s.player.handicapType,
+    handicapSource: s.player.handicapSource,
+    points: s.points,
+    played: s.thru,
+    gross: s.gross,
+    place: s.ranked ? s.rank : null,
+  }));
 }

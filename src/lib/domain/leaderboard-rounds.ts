@@ -1,5 +1,6 @@
 import { boardKindForRound, isPlayingRound, roundIsStroke } from "@/lib/stage-types";
 import { roundNameFor } from "./round-label";
+import { OVERALL_VIEW, type OverallRounds, type OverallStage } from "./overall-rounds";
 
 /**
  * WHICH ROUNDS THE CONSOLE LEADERBOARD CAN BE ASKED FOR (Ajay, 2026-09-26).
@@ -17,10 +18,15 @@ import { roundNameFor } from "./round-label";
  * a round scored by hand) is a separate board, and that is when there is a
  * choice.
  *
+ * AND WHERE THE ROUNDS ARE SCORED IN DIFFERENT WAYS (ruling 1, 13 Dec 2026): a round is read in its own unit, so picking
+ * one opens its own table, and "Overall" opens the total of the rounds that make it. `overall` is REQUIRED
+ * (`state.overallRounds`): a league with one medal week could not open its three Stableford weeks anywhere.
+ *
  * Returns [] when there is no choice, so a caller renders nothing.
  */
 export function leaderboardRounds(
   stages: readonly { id: string; type: string; format: string }[],
+  overall: OverallRounds<OverallStage>,
 ): { stageId: string; label: string }[] {
   const playing = stages.filter((s) => isPlayingRound(s.type));
   if (playing.length < 2) return [];
@@ -33,7 +39,8 @@ export function leaderboardRounds(
       return kind === "standard" ? `standings:${roundIsStroke(s.type, s.format)}` : `own:${s.id}`;
     }),
   );
-  if (boards.size < 2) return [];
+  if (boards.size < 2 && !overall.opensEachRound) return [];
 
-  return playing.map((s) => ({ stageId: s.id, label: roundNameFor(stages, s) }));
+  const rounds = playing.map((s) => ({ stageId: s.id, label: roundNameFor(stages, s) }));
+  return overall.opensEachRound && overall.counting.length > 1 ? [{ stageId: OVERALL_VIEW, label: "Overall" }, ...rounds] : rounds;
 }
