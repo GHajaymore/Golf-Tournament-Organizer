@@ -195,6 +195,9 @@ async function onTheBlues(format: string, who: Golfer[], label: string, ownTees:
 }
 type Round = Awaited<ReturnType<typeof onTheBlues>>;
 
+/** One side's names, as the slip is read by. */
+const paired = (...who: Golfer[]) => who.map((g) => g.name).sort().join(" & ");
+
 /** The tap card's shots (`matchCardFor`), by player name. */
 async function tapCard(r: Round) {
   const card = await matchCardFor({ match: r.match });
@@ -371,7 +374,6 @@ async function slip(r: Round): Promise<Map<string, string>> {
   if (page.doc !== "slips") throw new Error("not a slip");
   return new Map(page.slip.sides.map((s) => [[...s.players].sort().join(" & "), s.strokes]));
 }
-const paired = (...who: Golfer[]) => who.map((g) => g.name).sort().join(" & ");
 
 /** Score entry's four-ball card, as `/entry` composes it: each ball's `playing` from `teamsByMatch`, off the lowest of the four. */
 async function scoreEntryFourBall(r: Round) {
