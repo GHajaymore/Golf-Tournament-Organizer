@@ -39,6 +39,9 @@ import { consoleScreens, playerScreens } from "./routes";
 // /interest since 2026-10-21: the early-list form is a public page, in the sitemap and allowed to crawlers.
 const PUBLIC = ["/", "/faq", "/privacy", "/terms", "/interest"];
 
+// EXPERIMENT ONLY: does the Firefox stall on /faq -> /privacy need the service worker?
+test.use({ serviceWorkers: "block" });
+
 type Head = {
   status: number;
   lang: string;
