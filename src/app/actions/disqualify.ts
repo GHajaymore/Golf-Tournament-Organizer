@@ -6,12 +6,13 @@ import { assertEventWritable } from "@/lib/services/club-archive";
 import { logAudit } from "@/lib/services/action-shared";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
-import { keepPublishedDraw } from "@/lib/services/knockout-result";
+import { disqualifiedInDraw, keepPublishedDraw } from "@/lib/services/knockout-result";
 import { keepDefaultStakes, whoPlayed } from "@/lib/services/playing-history";
 import { takeBackAwardsWith } from "@/lib/services/confirm-again";
 import { PLAYER_DISQUALIFIED, PLAYER_REINSTATED, skinsAgainWords } from "@/lib/domain/confirm-again";
 import { loadEventStateUncached } from "@/lib/services/tournament";
 import { bracketDraws, myTie } from "@/lib/domain/my-tie";
+import type { DisqualifiedInDraw } from "@/lib/domain/disqualified-in-the-draw";
 import { KNOCKOUT_STAGE_TYPES } from "@/lib/stage-types";
 
 /**
@@ -36,7 +37,9 @@ import { KNOCKOUT_STAGE_TYPES } from "@/lib/stage-types";
  * IN A KNOCKOUT (12 Dec 2026) he keeps his place on the draw sheet and holds no
  * place in the result (`finishingPositions`, `vacateTitle`). His open tie is a
  * walkover (Rule 3.2a(3)), and recording it is the Committee's: the app says which
- * tie, and gives nobody a tie or a title by itself.
+ * tie, and gives nobody a tie or a title by itself. Disqualified for his QUALIFYING
+ * card he never qualified, and the Committee says so by closing that round again
+ * (`disqualifiedInDraw`); this press moves nobody.
  */
 async function requireStaffEvent(): Promise<string> {
   const session = await sessionOnScreen();
@@ -53,7 +56,7 @@ const REASON_MAX = 200;
 export async function disqualifyPlayer(
   playerId: string,
   reason: string,
-): Promise<{ ok: true; said?: string } | { ok: false; error: string }> {
+): Promise<{ ok: true; said?: string; inDraw?: DisqualifiedInDraw } | { ok: false; error: string }> {
   const eventId = await requireStaffEvent();
   // A disqualification takes the result off every board, so after the close it goes through Reopen, on the record.
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "disqualify a player");
@@ -86,6 +89,9 @@ export async function disqualifyPlayer(
   if (await inSkinsHePlayed(eventId, player.id)) await logAudit(eventId, "skins.worked-again", skinsAgainWords(player.name));
   boardChanged(eventId);
   revalidatePath("/", "layout");
+  // In a draw qualifying made, the two answers and the way to the second (G1 addendum); in any other, what his tie is now.
+  const inDraw = (await disqualifiedInDraw(eventId)).find((d) => d.playerId === player.id);
+  if (inDraw) return { ok: true, inDraw };
   const said = await knockoutWords(eventId, player);
   return said ? { ok: true, said } : { ok: true };
 }

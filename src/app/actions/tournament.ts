@@ -9332,8 +9332,8 @@ export async function setRoundClosed(
   );
   await recordStrokeCut(eventId, done.cut);
   // Closing the last round before a knockout publishes its draw, or asks the one the players hold; re-opening one moves nobody (G1).
-  const { drawAskedSaid } = await import("@/lib/services/knockout-result");
-  const said = closed ? await drawAskedSaid(eventId, await drawAgain(eventId)) : "";
+  const { closingAsksTheDraw } = await import("@/lib/services/knockout-result");
+  const said = closed ? await closingAsksTheDraw(eventId) : "";
   if (said) await logAudit(eventId, "round-closed", said, { matchId: stage.id });
   await refresh();
   return said ? { ok: true, said } : { ok: true };

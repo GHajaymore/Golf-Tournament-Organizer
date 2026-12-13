@@ -39,7 +39,8 @@ const { tournamentFactsFor } = await import("@/lib/services/tournament-facts");
 const { tournamentStatus } = await import("@/lib/domain/tournament-status");
 const T = await import("@/app/actions/tournament");
 const { undoTieResult } = await import("@/app/actions/knockout-results");
-const { disqualifyPlayer } = await import("@/app/actions/disqualify");
+const { disqualifyPlayer, reinstatePlayer } = await import("@/app/actions/disqualify");
+const { disqualifiedInDraw } = await import("@/lib/services/knockout-result");
 const { bracketDraws, myTie, myTieLine } = await import("@/lib/domain/my-tie");
 const { KNOCKOUT_PLACES_FROM_THE_DRAW_FROM } = await import("@/lib/domain/rule-dates");
 
@@ -300,6 +301,109 @@ describe("the qualifying round re-opened and closed again asks the draw, and onl
     await win("winners-0-0", "p01", "p04", "p04");
     expect((await undoTieResult({ key: "winners-0-0", players: ["p01", "p04"] })).ok).toBe(true);
     expect(event().bracketDraw).toBe("");
+  });
+});
+
+/**
+ * A QUALIFIER DISQUALIFIED AFTER THE DRAW IS OUT (G1 addendum; Golf Product Lead, 13 Dec 2026). Eight in a medal, 71 to 78,
+ * the first four through: p01 v p04, p02 v p03. p03 goes. By hand: for his medal card he has no score in it (Rule 1.3c), so
+ * p01 71, p02 72, p04 74 and p05 75 are the four, and the sheet is 1 v 4, 2 v 3: p01 v p05, p02 v p04. For anything else he
+ * qualified, and p02 has a walkover (Rule 3.2a(3)). Closing the round again is the press that says which.
+ */
+describe("a qualifier disqualified after the draw is published: his going moves nobody, and closing the round again brings the next in", () => {
+  const FOUR = ["p01 v p04", "p02 v p03"];
+  const AS_PUBLISHED = JSON.stringify(["p01", "p02", "p03", "p04"]);
+  const ADVICE = (comesIn: string) =>
+    "zz p03 is still in the draw, and the draw has not changed. If he was disqualified for his card in Round 1, reopen Round 1 " +
+    `and close it again: ${comesIn}. If it was for anything else, leave it: zz p02 has a walkover.`;
+  async function published() {
+    medalThenFour();
+    expect(await T.setRoundClosed("s0", true)).toEqual({ ok: true });
+    expect(event().bracketDraw).toBe(AS_PUBLISHED);
+  }
+  const ruledOut = async (id = "p03") => {
+    const r = await disqualifyPlayer(id, "zz signed for a wrong score");
+    if (!r.ok) throw new Error(r.error);
+    return r.inDraw;
+  };
+  const closeAgain = async () => {
+    expect(await T.setRoundClosed("s0", false)).toEqual({ ok: true });
+    return T.setRoundClosed("s0", true);
+  };
+
+  it("G1-f: the draw stands as published, both answers are said with the round to re-open, and an unrelated card moves nobody", async () => {
+    await published();
+    expect(await ruledOut()).toEqual({ playerId: "p03", said: ADVICE("zz p05 comes in and the draw is made again"), round: { stageId: "s0", name: "Round 1", open: false } });
+    expect(event().bracketDraw).toBe(AS_PUBLISHED);
+    for (const c of fake.db.Scorecard as Row[]) c.status = "certified";
+    expect(await T.saveScorecard("s0", "p07", JSON.parse(gross(76)))).toMatchObject({ ok: true });
+    expect(event().bracketDraw).toBe(AS_PUBLISHED);
+    expect(await round()).toEqual(FOUR);
+  });
+
+  it("G1-g: re-opened and closed with no card changed, p05 is in for him", async () => {
+    await published();
+    await ruledOut();
+    expect(await T.setRoundClosed("s0", false)).toEqual({ ok: true });
+    expect(await round(), "while it is open the players see the draw they were told").toEqual(FOUR);
+    expect(await disqualifiedInDraw("e")).toEqual([
+      { playerId: "p03", said: "zz p03 is still in the draw. Round 1 is open: when you close it, zz p05 comes in and the draw is made again.", round: { stageId: "s0", name: "Round 1", open: true } },
+    ]);
+    expect(await T.setRoundClosed("s0", true)).toEqual({ ok: true, said: "The draw has changed: zz p05 is in for zz p03. Look at the Bracket and tell the players." });
+    expect(event().bracketDraw).toBe(JSON.stringify(["p01", "p02", "p04", "p05"]));
+    expect(await round()).toEqual(["p01 v p05", "p02 v p04"]);
+    expect(await disqualifiedInDraw("e"), "nothing is left to say").toEqual([]);
+    expect(await closeAgain(), "and closing once more moves nobody").toEqual({ ok: true });
+  });
+
+  it("G1-g, with a tie decided: the draw is kept, and the Committee has a walkover to record", async () => {
+    await published();
+    await win("winners-0-0", "p01", "p04", "p01");
+    expect(await ruledOut()).toEqual({
+      playerId: "p03", round: null,
+      said: "zz p03 is still in the draw. A tie has been played, so the draw stands and zz p02 has a walkover. Record it on the Bracket.",
+    });
+    expect(await closeAgain()).toEqual({
+      ok: true,
+      said: "Who qualified has changed, but the draw is kept because a tie has a result. zz p03 was disqualified, so zz p02 has a walkover.",
+    });
+    expect(await round()).toEqual(["p01 v p04 > p01", "p02 v p03"]);
+  });
+
+  it("p05 and p06 level on 75 for the place: no name is given, and the close says the draw waits", async () => {
+    await published();
+    (fake.db.Scorecard[5] as Row).strokes = gross(75);
+    expect((await ruledOut())?.said).toBe(ADVICE("the next qualifier comes in and the draw is made again"));
+    expect(await closeAgain()).toEqual({ ok: true, said: "Two players are level for the last qualifying place, so the draw waits until that is settled." });
+    expect(event().bracketDraw).toBe("");
+  });
+
+  it("with nobody left to come in, he is out of it and the first seed has the bye", async () => {
+    await published();
+    for (const n of [5, 6, 7, 8]) (fake.db.Player.find((p) => p.id === P(n)) as Row).status = "withdrawn";
+    expect((await ruledOut())?.said).toBe(ADVICE("the draw is made again without him"));
+    expect(await closeAgain()).toEqual({ ok: true, said: "The draw has changed: zz p03 is out of it. Look at the Bracket and tell the players." });
+    expect(event().bracketDraw).toBe(JSON.stringify(["p01", "p02", "p04"]));
+  });
+
+  it("p02 has withdrawn as well: their tie is nobody's walkover, and two come in for the two", async () => {
+    await published();
+    await T.removeSignup("p02");
+    expect((await ruledOut())?.said).toBe(
+      "zz p03 is still in the draw, and the draw has not changed. If he was disqualified for his card in Round 1, reopen Round 1 and close it " +
+        "again: zz p05 and zz p06 come in and the draw is made again. If it was for anything else, leave it: his tie is the Committee's to decide.",
+    );
+    expect((await closeAgain()).said).toBe("The draw has changed: zz p05 and zz p06 are in for zz p02 and zz p03. Look at the Bracket and tell the players.");
+  });
+
+  it("CONTROL: not one of those who qualified, or reinstated, and there is nothing to say and nobody moves", async () => {
+    await published();
+    expect(await ruledOut("p07")).toBeUndefined();
+    await ruledOut();
+    expect(await reinstatePlayer("p03")).toEqual({ ok: true });
+    expect(await disqualifiedInDraw("e")).toEqual([]);
+    expect(await closeAgain()).toEqual({ ok: true });
+    expect(await round()).toEqual(FOUR);
   });
 });
 

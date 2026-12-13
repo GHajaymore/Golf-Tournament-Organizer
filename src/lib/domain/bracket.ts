@@ -572,10 +572,10 @@ export type DrawAsked = "unasked" | "published" | "stands" | "drawn" | "level" |
 /** The line the organizer reads on closing the round again, or "" where nothing is new. */
 export function drawAskedWords(asked: DrawAsked, gone: ReadonlyArray<{ name: string; disqualified: boolean; opponent: string }>): string {
   if (asked === "drawn") return "The draw has changed. Look at the Bracket and tell the players.";
-  if (asked === "held") return "Who qualified has changed, but the draw is kept because a tie has a result.";
-  if (asked !== "stands" || gone.length === 0) return "";
+  if (asked === "level") return "Two players are level for the last qualifying place, so the draw waits until that is settled.";
   const each = gone.map((g) => `${g.name} ${g.disqualified ? "was disqualified" : "withdrew"}, so ${g.opponent} has a walkover.`);
-  return `The draw stands. ${each.join(" ")}`;
+  if (asked === "held") return ["Who qualified has changed, but the draw is kept because a tie has a result.", ...each].join(" ");
+  return asked === "stands" && each.length > 0 ? ["The draw stands.", ...each].join(" ") : "";
 }
 
 /** How many players a draw holds: the people in its first round, a bye being nobody. */

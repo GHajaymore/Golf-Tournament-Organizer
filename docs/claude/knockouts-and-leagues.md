@@ -100,6 +100,14 @@ draw changed, or the draw kept because a tie has a result). A `round-closed` lin
 taken back while the round is open leaves a published draw standing (`clearTieResult`). A reserve is never automatic
 once the draw is published. Tests: `a-knockout-draw-never-moves.test.ts`, `a-corrected-card-asks-the-draw-again.audit.test.ts`.
 
+**A disqualified qualifier: the CLOSE press decides, and only that one** (G1 addendum, 13 Dec 2026). The app cannot know why he
+was disqualified. For his qualifying card he has no score in the round (Rule 1.3c), so the next player comes in; for anything
+after it he qualified and his opponent has a walkover. So the Disqualify press and a card save move nobody (he is ranked as if
+he were here), and closing the round again leaves him out of who qualified (`keepPublishedDraw`, `closing`). One who WITHDREW is
+ranked on every press. Both answers are said beside the press and on the Bracket (`disqualifiedInDraw`, `DisqualifiedInDrawAdvice`)
+with one button that re-opens the round and closes it; it is advice, never a What's next job. Two level for the last place on
+that close take the draw down, and the close says so.
+
 - **A plate's places belong to the first-round ties** (`plateField`), from the moment the main draw is
   made. It was seeded from the losers known so far and so was drawn again at every result. A seat
   waiting on a loser is `waiting`, never a bye and never "TBD"; a plate's gaps are byes from the start.

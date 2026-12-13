@@ -164,7 +164,7 @@ test("a knockout with a plate: completed too early, a finalist disqualified, and
     await test.step("a finalist is disqualified: the walkover is said, recorded by the secretary, and decides the Final", async () => {
       const panel = await disqualify(s4.name);
       await expect(
-        panel.getByRole("status").filter({ hasText: `${s4.name}'s tie with ${s2.name} is a walkover. Record it on the Bracket: ${s2.name} goes through.` }),
+        panel.getByRole("status").filter({ hasText: `${s4.name} is still in the draw. A tie has been played, so the draw stands and ${s2.name} has a walkover. Record it on the Bracket.` }),
       ).toBeVisible({ timeout: 20_000 });
       expect(await prisma.bracketWinner.count({ where: { eventId: f.eventId, key: "winners-1-0" } }), "the app gave the Final by itself").toBe(0);
       await toPlay();

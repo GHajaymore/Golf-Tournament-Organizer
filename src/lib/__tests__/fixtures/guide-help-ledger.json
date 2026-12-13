@@ -1237,7 +1237,7 @@
 {"k":"help:match:not sure? leave them. the nines","t":"not sure? leave them. the nines wait until you add them.","w":11},
 {"k":"help:money:waiting on the nassau nines? a","t":"waiting on the nassau nines? a match came in as a final result. its money is added once the nines are in.","w":22},
 {"k":"help:match:starting on another hole? your card","t":"starting on another hole? your card opens there and counts from there.","w":12},
-{"k":"guide:special:steps:the draw is fixed once players can see","t":"the draw is fixed once players can see it: when you launch, or, after a qualifying round, when that round is","w":135},
+{"k":"guide:special:steps:the draw is fixed once players can see","t":"the draw is fixed once players can see it: when you launch, or, after a qualifying round, when that round is","w":151},
 {"k":"guide:special:steps:nobody is champion, or holds a place, until","t":"nobody is champion, or holds a place, until the final has a result. if you complete the tournament before that","w":50},
 {"k":"guide:special:steps:in a main + plate knockout each place","t":"in a main + plate knockout each place in the plate belongs to one first-round tie and reads loser of its two p","w":47},
 {"k":"help:knockout:lost in the first round? your","t":"lost in the first round? your plate tie shows here.","w":10},
@@ -1266,5 +1266,6 @@
 {"k":"help:board:paid your stake in? the {organizer}","t":"paid your stake in? the {organizer} pays the winners.","w":9},
 {"k":"help:board:the settle-up says when a game","t":"the settle-up says when a game is not final yet.","w":10},
 {"k":"guide:field:steps:disqualifying somebody who won nearest the pin, the","t":"disqualifying somebody who won nearest the pin, the longest drive or another game you name the winner of takes","w":135},
-{"k":"help:money:winner disqualified? the {organizer} names the","t":"winner disqualified? the {organizer} names the winner again. their stake stays in.","w":12}
+{"k":"help:money:winner disqualified? the {organizer} names the","t":"winner disqualified? the {organizer} names the winner again. their stake stays in.","w":12},
+{"k":"guide:special:steps:a player in the draw is disqualified. the","t":"a player in the draw is disqualified. the draw does not change by itself, because the app cannot know what it ","w":107}
 ]

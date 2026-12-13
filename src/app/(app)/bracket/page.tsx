@@ -17,6 +17,8 @@ import { BracketFlights } from "@/components/BracketFlights";
 import { ScopeLockBanner } from "@/components/ScopeLockBanner";
 import { BracketView } from "@/components/boards/BracketView";
 import { BracketReports, type BracketReportRow } from "@/components/BracketReports";
+import { DisqualifiedInDrawAdvice } from "@/components/DisqualifiedInDrawAdvice";
+import { disqualifiedInDraw } from "@/lib/services/knockout-result";
 import { openTieReport } from "@/lib/domain/my-tie";
 import { toPlay, playByFormRounds } from "@/lib/domain/knockout-play-by";
 import { KnockoutToPlay } from "@/components/KnockoutToPlay";
@@ -146,6 +148,8 @@ export default async function BracketPage() {
               the same picker on Rounds & formats draws. Never the draw's: a knockout in flights keeps that open while live. */}
           <BracketModePicker mode={mode} secondLabel={secondLabel} readOnly={!isAdmin} locked={(await scopeLockFor(session.eventId, "rounds")) !== null} />
           <BracketReports rows={reports} />
+          {/* A player disqualified since the draw was made: the two answers, and the press that says which (G1 addendum). */}
+          {isStaff && <DisqualifiedInDrawAdvice rows={await disqualifiedInDraw(session.eventId)} card />}
           {/* THE DRAW'S LOCK, SAID WITH ITS WAY OUT (J13 finding 2). Open after launch, shut at the first result: the
               machine's own `locks.draw` answer (`scopeLockFor`), never worked out here. The flights panel keeps its
               sentence beside the control it greys; this is the way out. */}

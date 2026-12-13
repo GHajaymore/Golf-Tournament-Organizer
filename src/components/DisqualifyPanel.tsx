@@ -1,7 +1,9 @@
 "use client";
 import { useId, useState, useTransition } from "react";
 import { disqualifyPlayer, reinstatePlayer } from "@/app/actions/disqualify";
+import type { DisqualifiedInDraw } from "@/lib/domain/disqualified-in-the-draw";
 import { ConfirmButton } from "./ConfirmButton";
+import { DisqualifiedInDrawAdvice } from "./DisqualifiedInDrawAdvice";
 
 /**
  * The committee's ruling: disqualify a player, with the reason on the record,
@@ -34,13 +36,16 @@ export function DisqualifyPanel({
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const [said, setSaid] = useState("");
+  /** He is in a draw that qualifying made: what the Committee can do about it, until the next ruling. */
+  const [inDraw, setInDraw] = useState<DisqualifiedInDraw | null>(null);
   const [pending, startTransition] = useTransition();
   const chosen = field.find((p) => p.id === playerId);
 
-  const run = (fn: () => Promise<{ ok: true; said?: string } | { ok: false; error: string }>, after?: () => void) =>
+  const run = (fn: () => Promise<{ ok: true; said?: string; inDraw?: DisqualifiedInDraw } | { ok: false; error: string }>, after?: () => void) =>
     startTransition(async () => {
       const res = await fn();
       setSaid(res.ok ? (res.said ?? "") : "");
+      setInDraw(res.ok ? (res.inDraw ?? null) : null);
       if (res.ok) {
         setError("");
         after?.();
@@ -122,6 +127,7 @@ export function DisqualifyPanel({
           {said}
         </p>
       )}
+      {inDraw && <DisqualifiedInDrawAdvice key={inDraw.playerId} rows={[inDraw]} />}
       {disqualified.length > 0 && (
         <ul aria-label="Disqualified" style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 6 }}>
           {disqualified.map((p) => (

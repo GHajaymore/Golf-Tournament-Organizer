@@ -13,6 +13,7 @@ vi.mock("@/lib/auth", () => ({ getSession: async () => session }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (f: unknown) => f }));
 
 import { disputeScorecard, removeSignup, saveScorecard, setBracketWinner, setRoundClosed } from "@/app/actions/tournament";
+import { disqualifyPlayer } from "@/app/actions/disqualify";
 import { levelForTheLastPlace } from "../services/bracket-view";
 import { loadEventStateUncached } from "../services/tournament";
 
@@ -117,6 +118,21 @@ describe("a qualifying card corrected after its round is closed", () => {
     expect(await setRoundClosed(medal, true, true)).toEqual({ ok: true, said: "The draw has changed. Look at the Bracket and tell the players." });
     // Ann 70, Eve 71, Bob 72, Dee 77, Cal being out of the field.
     expect(await draw(eventId)).toEqual({ ties: ["Ann v Dee", "Eve v Bob"], level: false, written: true });
+  });
+
+  /** G1 addendum: he has no score in the medal (Rule 1.3c), so Ann 70, Bob 72, Dee 77 and Eve 78 are the four. Never by his going alone. */
+  it("Cal disqualified for his medal card: nobody moves until the round is closed again, and then Eve is in for him", async () => {
+    const { eventId, medal, id } = await closedMedal();
+    expect(await disqualifyPlayer(id.Cal, "zz signed for a wrong score")).toMatchObject({
+      ok: true, inDraw: { playerId: id.Cal, said: expect.stringContaining(`close it again: ${TAG} Eve comes in and the draw is made again.`), round: { stageId: medal, open: false } },
+    });
+    expect((await draw(eventId)).ties).toEqual(PUBLISHED);
+    expect((await setRoundClosed(medal, false)).ok).toBe(true);
+    expect(await setRoundClosed(medal, true, true)).toEqual({
+      ok: true, said: `The draw has changed: ${TAG} Eve is in for ${TAG} Cal. Look at the Bracket and tell the players.`,
+    });
+    // First against fourth, second against third.
+    expect(await draw(eventId)).toEqual({ ties: ["Ann v Eve", "Bob v Dee"], level: false, written: true });
   });
 
   it("a card put in dispute gives nobody a new opponent", async () => {
