@@ -17,7 +17,7 @@ import { toParText } from "@/lib/domain/stroke";
 import { cardPickUps, pickUpFigure, pointsTableOf } from "@/lib/domain/card-points";
 import { answersOf, figuresOf, holedIn, keptCard, marksOf, pickedUpAt, type KeptHole } from "@/lib/domain/phone-card";
 import { certifyPrompt } from "@/lib/domain/card-approval";
-import { takenInWords } from "@/lib/domain/card-write";
+import { askedNow, takenInWords } from "@/lib/domain/card-write";
 import { cardRevision, noSignal, NOT_SIGNED_NO_SIGNAL, refusalWords } from "@/lib/domain/pending-card";
 import { cardOpen, untilItComes } from "@/lib/play-files";
 
@@ -231,6 +231,8 @@ export function PlayCardStep(props: PlayProps) {
           ? totals.points
           : toParText(totals.toPar);
 
+  /** The question as it stands: a hole scored again under it shows the new score. */
+  const open = question && askedNow(question, kept);
   const certifyCard = () => {
     setError("");
     startTransition(async () => {
@@ -423,11 +425,11 @@ export function PlayCardStep(props: PlayProps) {
 
         {/* The club and the player each changed one hole: the same chooser as My card, above the line and the
             button that mean nothing until it is answered. Brought into view, as a refusal is. */}
-        {question && (
+        {open && (
           <div ref={bringIntoView}>
             <CardConflict
-              mine={question.mine}
-              theirs={question.theirs}
+              mine={open.mine}
+              theirs={open.theirs}
               pars={pars}
               firstHole={props.firstHole ?? 1}
               busy={pending}

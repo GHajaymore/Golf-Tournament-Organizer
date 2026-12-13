@@ -9,7 +9,7 @@ import { useClubCard, type CardQuestion } from "@/components/useClubCard";
 import { CardConflict } from "@/components/CardConflict";
 import { RuleCite } from "@/components/RuleCite";
 import { toParText } from "@/lib/domain/stroke";
-import { takenInWords } from "@/lib/domain/card-write";
+import { askedNow, takenInWords } from "@/lib/domain/card-write";
 import { cardGrossTotal } from "@/lib/domain/card-gross";
 import { cardRevision, clearedSince, foundOnThePhone, GROUP_KEPT_ON_PHONE, noSignal, NOT_SIGNED_NO_SIGNAL, partnersHoldUnsent, stillAsked } from "@/lib/domain/pending-card";
 import { cardPickUps, pickUpFigure, type PointsTable } from "@/lib/domain/card-points";
@@ -440,8 +440,9 @@ function OneCard({
    * than two that alternate, and `CardConflict` holds no state, so nothing is
    * preserved across the flip that should not be.
    */
-  const chooser = question
-    ? { kind: "conflict" as const, ...question, onKeepMine: card.keepMine, onTakeTheirs: card.useTheirs }
+  const open = question && askedNow(question, kept);
+  const chooser = open
+    ? { kind: "conflict" as const, ...open, onKeepMine: card.keepMine, onTakeTheirs: card.useTheirs }
     : found && stillAsked(found, kept)
       ? {
           // A hole the club had and has cleared was sent once, and somebody took it out: the words say that, not "never sent".
