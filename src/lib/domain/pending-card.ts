@@ -205,6 +205,14 @@ export function noSignal(error: unknown): boolean {
 /** Said of a Save that met no signal, where the browser's own words were "Failed to fetch". */
 export const NO_SIGNAL_WORDS = "not saved, because there is no signal.";
 
+/** Said of a press that met no signal and is not sent later: a result, a hand-over, a confirmation. */
+export const NO_SIGNAL_PRESS_AGAIN =
+  "Not saved, because there is no signal. What you entered is still on this screen. Press it again when the signal is back.";
+
+/** Said of Certify with no signal. The holes are kept and go by themselves; a signature is pressed, never sent later. */
+export const NOT_SIGNED_NO_SIGNAL =
+  "Not certified, because there is no signal. Your scores are still on this phone. Press Certify again when the signal is back.";
+
 export interface PendingState {
   /** Holes typed and not yet confirmed by the server. */
   queued: boolean;
@@ -731,6 +739,16 @@ export const stillAsked = (open: { club: readonly KeptHole[]; asked: readonly nu
  */
 export function unansweredKey(stageId: string, playerId: string): string {
   return `tourneyhq:unanswered-card:${stageId}:${playerId}`;
+}
+
+/**
+ * The last card this phone sent and was told is stored, for as long as the tab lives (`sessionStorage`).
+ *
+ * A page loaded again while a save is on its way is drawn without that hole, and the save is answered to the page being
+ * left, so nothing is waiting to be sent and nothing says whose score the club then turns out to hold (F-CARD-1).
+ */
+export function landedKey(stageId: string, playerId: string): string {
+  return `tourneyhq:landed-card:${stageId}:${playerId}`;
 }
 
 /** Where one card's pending copy lives. One key per card, never per player. */

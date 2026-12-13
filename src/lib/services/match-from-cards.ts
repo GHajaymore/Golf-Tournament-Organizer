@@ -62,11 +62,24 @@ export async function deriveMatchFromItsCards(
   eventId: string,
   match: MatchRow,
   enteredBy: { name: string; playerId: string },
-): Promise<void> {
+  opts: FromAFile = {},
+): Promise<boolean> {
   const cards = async () =>
     JSON.stringify(await prisma.matchScorecard.findMany({ where: { matchId: match.id }, orderBy: { slot: "asc" }, select: { slot: true, strokes: true } }));
-  await untilTheCardsStandStill(cards, () => deriveMatchOnce(eventId, match, enteredBy));
+  let stored = false;
+  await untilTheCardsStandStill(cards, async () => {
+    stored = (await deriveMatchOnce(eventId, match, enteredBy, opts.onlyIfScored === true && !stored)) || stored;
+  });
+  return stored;
 }
+
+/**
+ * A FILE OF CARDS CHANGES A MATCH ONLY WHERE IT SCORES ONE (QA's gate on #1777, 13 Dec 2026). With a blank row, or one
+ * side's card and not the other's, no hole has a winner, and the match was stored blank: a Final result, the tapped holes,
+ * the sign-off and a concession went with nobody told. `onlyIfScored`, which only the importer gives: where the cards
+ * decide no hole, the match row is not touched, and the answer is false. Every other save is as it was.
+ */
+type FromAFile = { onlyIfScored?: boolean };
 
 /**
  * THE RESULT IS WORKED FROM THE CARDS AS THEY STAND WHEN IT IS STORED (N-F1b, 12 Dec 2026).
@@ -88,7 +101,7 @@ export async function untilTheCardsStandStill(cards: () => Promise<string>, deri
   }
 }
 
-async function deriveMatchOnce(eventId: string, match: MatchRow, enteredBy: { name: string; playerId: string }): Promise<void> {
+async function deriveMatchOnce(eventId: string, match: MatchRow, enteredBy: { name: string; playerId: string }, onlyIfScored: boolean): Promise<boolean> {
   const matchId = match.id;
   const [cardA, cardB, playerA, playerB, event, stage] = await Promise.all([
     prisma.matchScorecard.findUnique({ where: { matchId_slot: { matchId, slot: "A" } } }),
@@ -232,6 +245,7 @@ async function deriveMatchOnce(eventId: string, match: MatchRow, enteredBy: { na
     roundCard.strokeIndex,
     holeCount,
   );
+  if (onlyIfScored && holes.every((h) => h === null)) return false;
   // `matchIsOver`, not `resolveMatch(...).complete`: an empty card reads as
   // complete and halved there, and would be stamped scored (2026-10-23).
   const complete = matchIsOver(holes, (await matchStartsFor(eventId))(match, holes).startHole);
@@ -240,6 +254,7 @@ async function deriveMatchOnce(eventId: string, match: MatchRow, enteredBy: { na
     where: { id: matchId },
     data: { holes: JSON.stringify(holes), ...(await clearsConcession(matchId)), scoreStatus: "pending", scoredAt: complete ? new Date() : null, confirmedById: null, confirmedBy: "", enteredBy: enteredBy.name, enteredById: enteredBy.playerId, attestedBy: "[]" },
   });
+  return true;
 }
 
 /**
@@ -258,12 +273,17 @@ export async function recomputeTeamMatch(
   formatName: string,
   holeCount: number,
   enteredBy: { name: string; playerId: string },
-): Promise<void> {
+  opts: FromAFile = {},
+): Promise<boolean> {
   const cards = async () =>
     JSON.stringify(
       await prisma.teamScorecard.findMany({ where: { matchId: match.id }, orderBy: { id: "asc" }, select: { id: true, strokes: true, pickedUp: true } }),
     );
-  await untilTheCardsStandStill(cards, () => recomputeTeamMatchOnce(eventId, match, formatName, holeCount, enteredBy));
+  let stored = false;
+  await untilTheCardsStandStill(cards, async () => {
+    stored = (await recomputeTeamMatchOnce(eventId, match, formatName, holeCount, enteredBy, opts.onlyIfScored === true && !stored)) || stored;
+  });
+  return stored;
 }
 
 async function recomputeTeamMatchOnce(
@@ -272,9 +292,10 @@ async function recomputeTeamMatchOnce(
   formatName: string,
   holeCount: number,
   enteredBy: { name: string; playerId: string },
-): Promise<void> {
+  onlyIfScored: boolean,
+): Promise<boolean> {
   const event = await prisma.event.findUnique({ where: { id: eventId }, include: COURSE_REF });
-  if (!event) return;
+  if (!event) return false;
   // The round's own handicap settings, not just the format's defaults. This
   // used to score off `format.allowance` and an unoverridden side handicap,
   // which meant a committee that set its own allowance saw it honoured on the
@@ -456,6 +477,7 @@ async function recomputeTeamMatchOnce(
     course.pars.length,
     effectiveCountBest(formatName, stage?.countBest ?? 0),
   );
+  if (onlyIfScored && holes.every((h) => h === null)) return false;
   /**
    * `matchIsOver`, not `resolveMatch(...).complete` (2026-10-23).
    * `matchHolesOffTheLow` returns `[]` for two sides with nobody on them, and
@@ -485,4 +507,5 @@ async function recomputeTeamMatchOnce(
       attestedBy: "[]",
     },
   });
+  return true;
 }

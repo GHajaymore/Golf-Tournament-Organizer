@@ -133,11 +133,20 @@ export function twoAnswers<C extends AnyHole>(input: {
   return { mine: adopted, theirs: adopted.map((mine, i) => (both[i] ? (stored[i] ?? null) : mine)) };
 }
 
+/**
+ * A question still open, with this phone's figures as they are NOW on the holes it asks about: one scored again under it
+ * is what Keep mine sends, so it is what is shown. Null: nothing asked about differs any more.
+ */
+export function askedNow<C extends AnyHole>(question: { mine: readonly C[]; theirs: readonly C[] }, shown: readonly C[]): { mine: C[]; theirs: C[] } | null {
+  const mine = question.mine.map((was, i) => (sameHole(was, question.theirs[i]) ? was : shown[i]));
+  return mine.some((m, i) => !sameHole(m, question.theirs[i])) ? { mine, theirs: [...question.theirs] } : null;
+}
+
 export type TakenIn<C extends KeptHole = KeptHole> = {
   /** The card the screen holds now. Where it differs from the club's, it is this phone's and still to be sent. */
   card: (C | null)[];
-  /** Holes whose score on the screen is now another one: each is said. */
-  changed: { index: number; now: KeptHole; had: KeptHole; both: boolean }[];
+  /** Holes whose score on the screen is now another one: each is said. `ours`: this phone sent it, from a page since left. */
+  changed: { index: number; now: KeptHole; had: KeptHole; both: boolean; ours?: boolean }[];
   /** Of those, the holes BOTH changed. The club's figure is on `card`; the person may still ask for theirs. */
   both: number[];
 };
@@ -173,11 +182,21 @@ export function takeInStored(input: Takes<KeptHole>): TakenIn {
   return { card, changed, both };
 }
 
-/** What `takeInStored` changed, said at the card: each hole, its figure now, and the one this phone had where both changed it. */
+/**
+ * What `takeInStored` changed, said at the card: each hole, its figure now, and the one this phone had where both changed it.
+ * A score this phone sent itself, just before the page was loaded again, is nobody else's change and is not called one.
+ */
 export function takenInWords(whose: string, changed: TakenIn["changed"], firstHole = 1, then = "Check it."): string {
-  if (changed.length === 0) return "";
-  const holes = changed
-    .map((c) => `hole ${holeNumber(c.index, firstHole)} is now ${holeWords(c.now)}${c.both ? `, you had ${holeWords(c.had)}` : ""}`)
-    .join("; ");
-  return `${whose} card was changed at the club or on another phone. ${holes.charAt(0).toUpperCase()}${holes.slice(1)}. ${then}`;
+  const said = (holes: TakenIn["changed"], why: string): string[] => {
+    if (holes.length === 0) return [];
+    const each = holes
+      .map((c) => `hole ${holeNumber(c.index, firstHole)} is now ${holeWords(c.now)}${c.both ? `, you had ${holeWords(c.had)}` : ""}`)
+      .join("; ");
+    return [`${whose} card ${why}. ${each.charAt(0).toUpperCase()}${each.slice(1)}.`];
+  };
+  const parts = [
+    ...said(changed.filter((c) => c.ours), "now has what this phone sent before the page was loaded again"),
+    ...said(changed.filter((c) => !c.ours), "was changed at the club or on another phone"),
+  ];
+  return parts.length ? [...parts, then].join(" ") : "";
 }

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { useStateHere } from "./useStateHere";
 import type { ReactNode } from "react";
 import { usePendingCard } from "./usePendingCard";
 import { CardConflict } from "./CardConflict";
@@ -27,7 +28,12 @@ import type { KeptMatch, MatchStrokeCard } from "@/lib/services/match-card";
  * Shared by the round-code page and the player app, like `MatchKeeper`: each
  * hands in its own save, which answers a refusal in words.
  */
-export function MatchStrokeKeeper(props: {
+export function MatchStrokeKeeper(props: MatchStrokeKeeperProps) {
+  // One ball's card in one match and no other's: see `TapCard` in MatchKeeper.
+  return <StrokeCard key={`${props.match.id}:${props.holderId}`} {...props} />;
+}
+
+type MatchStrokeKeeperProps = {
   match: KeptMatch;
   card: MatchStrokeCard;
   holes: number;
@@ -49,13 +55,15 @@ export function MatchStrokeKeeper(props: {
   otherMatches?: Array<{ href: string; label: string }>;
   next?: ReactNode;
   footer?: ReactNode;
-}) {
+};
+
+function StrokeCard(props: MatchStrokeKeeperProps) {
   const holeCount = props.holes || props.pars.length || 18;
   // The card as the server held it when this was drawn: every hole on it is "Sent".
   const [drawn] = useState<CardCell[]>(() => Array.from({ length: holeCount }, (_, i) => props.card.strokes[i] ?? null));
   // THE SCREEN AND ITS BASE ARE ONE STATE, so they can never be read at different moments. `base` is the card as the
   // server last said it held it: moved on by each accepted save, and the screen takes that card in with it.
-  const [screen, setScreen] = useState<{ cells: CardCell[]; base: CardCell[] }>(() => ({
+  const [screen, setScreen] = useStateHere<{ cells: CardCell[]; base: CardCell[] }>(() => ({
     cells: drawn,
     base: drawn,
   }));
@@ -63,7 +71,7 @@ export function MatchStrokeKeeper(props: {
   const now = useRef(screen);
   now.current = screen;
   /** The card the club holds, where somebody else scored a hole this phone also scored: the person is asked. */
-  const [theirs, setTheirs] = useState<CardCell[] | null>(null);
+  const [theirs, setTheirs] = useStateHere<CardCell[] | null>(null);
   // One sender for the life of the card: it remembers what the server last answered and which holes are its own.
   const [sender] = useState(() => matchCardSender<CardCell>(drawn, holeCount));
   const card = screen.cells;
@@ -111,7 +119,7 @@ export function MatchStrokeKeeper(props: {
     setScreen({ cells: back, base: fitCard(kept.read ?? drawn, holeCount) });
     clearRecovered();
     push({ strokes: back, read: fitCard(kept.read ?? drawn, holeCount) });
-  }, [recovered, clearRecovered, push, holeCount, drawn]);
+  }, [recovered, clearRecovered, push, setScreen, holeCount, drawn]);
 
   /** The card to go on with, and what it has read: on the screen and in the queue in one breath. */
   function goOn(next: QueuedMatchCard<CardCell>) {

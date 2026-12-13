@@ -3,7 +3,7 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { keepGroup, handOverGroup, confirmPlayMatch, disputePlayMatch, disputePlayCard, certifyPlayCard } from "@/app/actions/play";
 import { Icon } from "./Icon";
-import { useAction } from "./useAction";
+import { inWords, useAction } from "./useAction";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { answerOf, figuresOf, type KeptHole } from "@/lib/domain/phone-card";
 import { matchStandingText, resolveMatch, storedMatchStart } from "@/lib/domain/match";
@@ -18,6 +18,7 @@ import {
   youKeepSentence,
   type KeepingRole,
 } from "@/lib/domain/keeping-words";
+import type { DrawnFor } from "@/lib/domain/card-drawn-for";
 import type { HoleResult } from "@/lib/domain/types";
 import type { KeptMatch } from "@/lib/services/match-card";
 
@@ -122,7 +123,7 @@ export function KeepingBar({
   const take = (takeOver: boolean) =>
     startTransition(async () => {
       setError("");
-      const res = await keepGroup({ takeOver });
+      const res: Awaited<ReturnType<typeof keepGroup>> = await inWords(() => keepGroup({ takeOver }));
       if (!res.ok || res.epoch === undefined) {
         // Refused in words, never silently: the server's own sentence.
         setError(res.error ?? "Couldn't take over the card.");
@@ -137,7 +138,7 @@ export function KeepingBar({
   const handTo = (to: string) =>
     startTransition(async () => {
       setError("");
-      const res = await handOverGroup(to);
+      const res = await inWords(() => handOverGroup(to));
       if (!res.ok) {
         setError(res.error ?? "Couldn't hand the card over.");
         return;
@@ -371,6 +372,8 @@ export type EndCheckView =
     }
   | {
       kind: "card";
+      /** The round and player this card is (`domain/card-drawn-for.ts`). */
+      drawnFor: DrawnFor;
       /** Every hole of this player's own card is in. */
       complete: boolean;
       status: string;
@@ -394,6 +397,8 @@ export function EndCheckPanel({ check }: { check: EndCheckView }) {
   const [asking, setAsking] = useState(false);
   const [status, setStatus] = useState<string>(check.status);
   const [agreed, setAgreed] = useState(check.kind === "match" ? check.agreed : false);
+  // Whose card, in which round, was on the screen when this was drawn: the one a signature is for.
+  const [drawnFor] = useState(check.kind === "card" ? check.drawnFor : undefined);
 
   /** Confirm or dispute; on yes, the panel says what is true now. */
   const run = (press: () => Promise<{ ok: boolean; error?: string; status?: string; agreed?: boolean }>, next: string) =>
@@ -496,7 +501,7 @@ export function EndCheckPanel({ check }: { check: EndCheckView }) {
         <>
           <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>Check your scores on the group&rsquo;s card, then confirm them.</p>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            <button type="button" className="btn btn-primary" style={{ minHeight: 48 }} disabled={pending} onClick={() => run(() => certifyPlayCard(), "certified")}>
+            <button type="button" className="btn btn-primary" style={{ minHeight: 48 }} disabled={pending} onClick={() => run(() => certifyPlayCard(drawnFor), "certified")}>
               <Icon name="check" /> Confirm my card
             </button>
             {check.disputable && (
