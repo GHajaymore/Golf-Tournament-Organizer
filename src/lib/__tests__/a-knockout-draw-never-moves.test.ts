@@ -285,6 +285,16 @@ describe("the qualifying round re-opened and closed again asks the draw, and onl
     expect(await close()).toEqual({ ok: true, said: STANDS });
   });
 
+  it("the qualifying line moved while the round is open, and moved back: nothing is drawn until the close asks", async () => {
+    await reopened(true);
+    expect((await T.openCorrection("rounds", "zz the line was typed wrongly")).ok).toBe(true);
+    for (const n of [5, 4]) {
+      expect((await T.setQualifyMode("overall", n)).ok).toBe(true);
+      expect(event().bracketDraw).toBe(AS_PUBLISHED);
+    }
+    expect(await close()).toEqual({ ok: true, said: STANDS });
+  });
+
   it("CONTROL: never published, a result taken back still opens the draw again", async () => {
     medalThenFour();
     await win("winners-0-0", "p01", "p04", "p04");
