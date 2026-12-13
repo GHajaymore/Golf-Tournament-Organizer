@@ -314,7 +314,9 @@ describe("a stroke-play cut", () => {
     });
     await prisma.scorecard.updateMany({ where: { stageId: r1, playerId: id.d }, data: { strokes: JSON.stringify(card(68)) } });
     expect(await setRoundClosed(r1, false)).toEqual({ ok: true });
-    expect(await setRoundClosed(r1, true)).toEqual({ ok: true });
+    // B is named: in the round, and not sent there by the cut made again (H7 F7).
+    const again = await setRoundClosed(r1, true);
+    expect([again.ok, again.said]).toEqual([true, expect.stringMatching(/is outside the cut and stays in Round 2, because that card already has scores\./)]);
     // Now D (68) and A (70) are the top 2. C's EMPTY card goes; B's card has a
     // score on it and is never removed — that is golf somebody played.
     expect(await r2Holders()).toEqual(["a", "b", "d"]);

@@ -1,0 +1,360 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cutFixture, PARS, round, SECRETARY, through } from "./cut-fixture";
+
+/**
+ * THE CUT, AND WHO PLAYS NEXT (hunt H7, 13 Dec 2026): a cut on cards, made by marking the round finished, then everything
+ * a committee does to it afterwards. The real actions over a database in memory; every expected field is worked by hand
+ * from the totals typed here, never by the code under test.
+ *
+ * GOLD  g1 68, g2 70, g3 71, g4 72, g5 72, g6 75, g7 76, g8 80.   SILVER  s1 69, s2 71, s3 73, s4 74, s5 77, s6 81.
+ * Top 4 of each flight and ties: g1 to g5 (g4 and g5 level on 72) and s1 to s4.
+ */
+const fake = await vi.hoisted(async () => (await import("./stand-in-db")).standInDb());
+const who = vi.hoisted(() => ({ session: null as unknown }));
+vi.mock("@/lib/db", () => ({ prisma: fake.prisma }));
+vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn, revalidatePath: () => {}, revalidateTag: () => {} }));
+vi.mock("@/lib/auth", () => ({ getSession: async () => who.session, setActiveEvent: async () => {} }));
+vi.mock("@/lib/services/push", async (real) => ({ ...(await real<object>()), sendPushTo: async () => {} }));
+
+const { saveScorecard, setRoundClosed, setStageCut, settleCutTie } = await import("@/app/actions/tournament");
+const { loadEventState } = await import("@/lib/services/tournament");
+const { cutNowOf } = await import("@/lib/services/cut-now");
+const { sheetFieldFor } = await import("@/lib/services/sheet-field");
+const { liveBoard } = await import("@/lib/services/live-board");
+const { meFor } = await import("@/lib/services/me");
+
+const F = cutFixture(fake);
+beforeEach(() => {
+  F.clear();
+  who.session = SECRETARY;
+});
+const CLOSED = new Date("2026-06-06T18:00:00Z");
+const close = (s: string) => setRoundClosed(s, true, true);
+const open = (s: string) => setRoundClosed(s, false);
+const sheet = async (s: string) => [...(await sheetFieldFor("e", s)).ids].sort();
+const error = (r: object) => ("error" in r ? (r.error as string) : "");
+const state = async (upTo?: string) => (await loadEventState("e", upTo))!;
+const logged = () => (fake.db.AuditLog ?? []).map((a) => a.detail as string);
+/** Who the public board of a round shows as going through. */
+const lit = async (s: string) => (await liveBoard("e", s))!.rows.filter((r) => r.advancing).map((r) => r.name.replace("zz ", "")).sort();
+
+const GOLD: Record<string, number> = { g1: 68, g2: 70, g3: 71, g4: 72, g5: 72, g6: 75, g7: 76, g8: 80 };
+const SILVER: Record<string, number> = { s1: 69, s2: 71, s3: 73, s4: 74, s5: 77, s6: 81 };
+const IN = ["g1", "g2", "g3", "g4", "g5", "s1", "s2", "s3", "s4"];
+const without = (...x: string[]) => IN.filter((p) => !x.includes(p));
+type More = Record<string, unknown>;
+
+/** Fourteen in two flights, top 4 of each and ties into round two. */
+function twoFlights(more: More = {}) {
+  F.base();
+  F.flight("G", "Gold", 0);
+  F.flight("S", "Silver", 1);
+  F.stage("r1", 0);
+  F.stage("r2", 1, { cutEnabled: true, cutScope: "perFlight", cutMode: "count", cutCount: 4, cutTies: "ties", ...more });
+  Object.entries(GOLD).forEach(([p, v], i) => { F.player(p, i + 1, { groupId: "G" }); F.card("r1", p, round(v)); });
+  Object.entries(SILVER).forEach(([p, v], i) => { F.player(p, i + 9, { groupId: "S" }); F.card("r1", p, round(v)); });
+}
+/** The eight of Gold, with a cut across the field: top 3 is g1, g2, g3. */
+function eight(more: More = {}) {
+  F.base();
+  F.stage("r1", 0);
+  F.stage("r2", 1, { cutEnabled: true, cutScope: "overall", cutMode: "count", cutCount: 3, cutTies: "ties", ...more });
+  Object.entries(GOLD).forEach(([p, v], i) => { F.player(p, i + 1); F.card("r1", p, round(v)); });
+}
+
+describe("the cut made, and made again after the committee changed something", () => {
+  it("nine go through: the cards, the sheet's field and the board say the same", async () => {
+    twoFlights();
+    expect([...(await state()).advancingIds].sort()).toEqual(IN);
+    expect(await close("r1")).toEqual({ ok: true });
+    expect([F.holders("r2"), await sheet("r2"), await lit("r1")]).toEqual([IN, IN, IN]);
+  });
+
+  it("a qualifier withdraws: nobody is called up, on the sheet, on Home or on round one's board", async () => {
+    twoFlights({ cutScope: "overall", cutCount: 5 }); // 68 69 70 71 71
+    await close("r1");
+    expect(F.holders("r2")).toEqual(["g1", "g2", "g3", "s1", "s2"]);
+    F.set("Player", "g1", { status: "withdrawn" });
+    expect(await sheet("r2")).toEqual(["g2", "g3", "s1", "s2"]);
+    expect(await cutNowOf("e")).toBeNull();
+    expect(await lit("r1")).toEqual(["g2", "g3", "s1", "s2"]);
+    await open("r1");
+    await close("r1");
+    expect(await sheet("r2")).toEqual(["g2", "g3", "s1", "s2"]);
+  });
+
+  it.each([
+    ["g4 corrected from 72 to 77 goes out", () => F.card("r1", "g4", round(77)), without("g4")],
+    ["g6 corrected from 75 to 71 comes in, and 72 is then fifth", () => F.card("r1", "g6", round(71)), ["g1", "g2", "g3", "g6", "s1", "s2", "s3", "s4"]],
+    ["the count put down to three", () => F.set("Stage", "r2", { cutCount: 3 }), ["g1", "g2", "g3", "s1", "s2", "s3"]],
+  ])("%s", async (_, change, field) => {
+    twoFlights();
+    await close("r1");
+    change();
+    expect(await cutNowOf("e"), "Home says it no longer matches").not.toBeNull();
+    expect(await close("r1")).toEqual({ ok: true });
+    expect(await sheet("r2")).toEqual(field);
+  });
+
+  it("a card handed in late, 72 in Silver, comes in and 74 goes out", async () => {
+    twoFlights();
+    F.player("s7", 15, { groupId: "S" });
+    await close("r1");
+    expect(await sheet("r2")).toEqual(IN);
+    F.card("r1", "s7", round(72));
+    await close("r1");
+    expect(await sheet("r2")).toEqual([...without("s4"), "s7"]);
+  });
+
+  it("a play-off settles the last place, and its winner then withdraws: nobody takes his place", async () => {
+    twoFlights({ cutTies: "playoff" });
+    expect(error(await close("r1"))).toContain("zz g4 and zz g5 are level for the last place.");
+    expect(await settleCutTie("r1", ["g4", "g5"], ["g4"])).toEqual({ ok: true });
+    expect(await close("r1")).toEqual({ ok: true });
+    expect(await sheet("r2")).toEqual(without("g5"));
+    F.set("Player", "g4", { status: "withdrawn" });
+    await open("r1");
+    expect(await close("r1")).toEqual({ ok: true });
+    expect(await sheet("r2")).toEqual(without("g4", "g5"));
+  });
+
+  it("40% of the eleven who started is five places, before and after two withdrawals", async () => {
+    F.base();
+    F.stage("r1", 0);
+    F.stage("r2", 1, { cutEnabled: true, cutMode: "percent", cutPercent: 40, cutScope: "overall", cutTies: "ties" });
+    [70, 72, 74, 75, 76, 78, 79, 81].forEach((v, i) => { F.player(`p${i + 1}`, i + 1); F.card("r1", `p${i + 1}`, round(v)); });
+    // A card with a hole missing, a withdrawal after nine and a disqualification all teed off: 8 + 3 = 11, and 40% is 4.4.
+    F.player("nr", 9); F.card("r1", "nr", round(80).map((v, i) => (i === 16 ? null : v)));
+    F.player("wd", 10, { status: "withdrawn" }); F.card("r1", "wd", through(72, 9));
+    F.player("dq", 11, { status: "disqualified" }); F.card("r1", "dq", round(69));
+    expect(await close("r1")).toEqual({ ok: true });
+    expect(await sheet("r2")).toEqual(["p1", "p2", "p3", "p4", "p5"]);
+    F.set("Player", "p8", { status: "withdrawn" });
+    F.set("Player", "p2", { status: "withdrawn" });
+    expect(await cutNowOf("e")).toBeNull();
+    await open("r1");
+    await close("r1");
+    expect(await sheet("r2")).toEqual(["p1", "p3", "p4", "p5"]);
+  });
+
+  // x: six birdies and three doubles, 72, 36 points, +3 modified. y: one birdie, 71, 37 points, +2.
+  it.each([["Stroke Play", "y"], ["Stableford", "y"], ["Modified Stableford", "x"]])("the winner of each flight at %s", async (format, wins) => {
+    const basis = format === "Stroke Play" ? "gross" : "net";
+    F.base();
+    ["F", "H"].forEach((f, i) => F.flight(f, f, i));
+    F.stage("r1", 0, { format, scoringBasis: basis });
+    F.stage("r2", 1, { format, scoringBasis: basis, cutEnabled: true, cutScope: "perFlight", cutMode: "count", cutCount: 1, cutTies: "ties" });
+    ["F", "H"].forEach((f, i) => {
+      F.player(`${f}x`, i * 2 + 1, { groupId: f });
+      F.player(`${f}y`, i * 2 + 2, { groupId: f });
+      F.card("r1", `${f}x`, PARS.map((p, h) => (h < 6 ? p - 1 : h < 9 ? p + 2 : p)));
+      F.card("r1", `${f}y`, PARS.map((p, h) => (h < 1 ? p - 1 : p)));
+    });
+    expect(await close("r1")).toEqual({ ok: true });
+    expect([F.holders("r2"), await lit("r1")]).toEqual([[`F${wins}`, `H${wins}`], [`F${wins}`, `H${wins}`]]);
+  });
+
+  it("the winner of each flight on net: 80 off ten beats 72 off nothing", async () => {
+    F.base();
+    ["F", "H"].forEach((f, i) => F.flight(f, f, i));
+    F.stage("r1", 0, { scoringBasis: "net" });
+    F.stage("r2", 1, { scoringBasis: "net", cutEnabled: true, cutScope: "perFlight", cutMode: "count", cutCount: 1, cutTies: "ties" });
+    ["F", "H"].forEach((f, i) => {
+      F.player(`${f}p`, i * 2 + 1, { groupId: f, handicap: 10 });
+      F.player(`${f}q`, i * 2 + 2, { groupId: f });
+      F.card("r1", `${f}p`, round(80));
+      F.card("r1", `${f}q`, round(72));
+    });
+    await close("r1");
+    expect(F.holders("r2")).toEqual(["Fp", "Hp"]);
+  });
+
+  it("a second cut, half of the five who started round two, one of them with no return and one withdrawn: three", async () => {
+    F.base();
+    F.flight("G", "Gold", 0);
+    F.stage("r1", 0);
+    F.stage("r2", 1, { cutEnabled: true, cutMode: "count", cutCount: 5, cutTies: "ties" });
+    F.stage("r3", 2, { cutEnabled: true, cutMode: "percent", cutPercent: 50, cutScope: "perFlight", cutTies: "ties" });
+    for (let i = 1; i <= 8; i++) { F.player(`q${i}`, i, { groupId: "G" }); F.card("r1", `q${i}`, round(70 + i)); }
+    await close("r1");
+    for (let i = 1; i <= 3; i++) F.card("r2", `q${i}`, round(70 + i));
+    F.card("r2", "q4", through(74, 13));
+    F.card("r2", "q5", through(75, 9));
+    F.set("Player", "q5", { status: "withdrawn" });
+    expect(await close("r2")).toEqual({ ok: true });
+    expect(F.holders("r3")).toEqual(["q1", "q2", "q3"]);
+  });
+
+  it("round one corrected after both cuts were made: both are made again, in order", async () => {
+    F.base();
+    F.stage("r1", 0);
+    F.stage("r2", 1, { cutEnabled: true, cutMode: "count", cutCount: 4, cutTies: "ties" });
+    F.stage("r3", 2, { cutEnabled: true, cutMode: "count", cutCount: 2, cutTies: "ties" });
+    for (let i = 1; i <= 6; i++) { F.player(`q${i}`, i); F.card("r1", `q${i}`, round(70 + i)); }
+    await close("r1");
+    for (let i = 1; i <= 4; i++) F.card("r2", `q${i}`, round(72));
+    await close("r2");
+    expect(F.holders("r3")).toEqual(["q1", "q2"]);
+    F.card("r1", "q2", round(78)); // q1 143, q3 145, q4 146, q2 150
+    await open("r1");
+    expect(error(await close("r2")), "round one is open, so round two waits for it").toContain("Mark Round 1 finished on Score entry first, then Round 2.");
+    await close("r1");
+    expect((await cutNowOf("e"))!.says).toContain("zz q3 goes through and has no Round 3 card, and zz q2 does not.");
+    expect(await close("r2")).toMatchObject({ ok: true });
+    expect(await sheet("r3")).toEqual(["q1", "q3"]);
+  });
+});
+
+describe("a cut on two rounds together asks for the first to be finished (F2, F5)", () => {
+  /** a 73+74 = 147, b 74+74 = 148, c 76+75 = 151, d 72 in round two. Top 2 is a and b: d has not completed the rounds. */
+  const FIRST = "Round 1 is not marked finished, and the cut after Round 2 is made on the rounds together. " +
+    "Until it is, the app cannot tell who missed it. Mark Round 1 finished on Score entry first, then Round 2.";
+  function three(d: (number | null)[] | null, r1: More = {}) {
+    F.base();
+    F.stage("r1", 0, r1);
+    F.stage("r2", 1);
+    F.stage("r3", 2, { cutEnabled: true, cutMode: "count", cutCount: 2, cutScope: "overall", cutTies: "ties" });
+    ([["a", 73, 74], ["b", 74, 74], ["c", 76, 75]] as const).forEach(([p, x, y], i) => { F.player(p, i + 1); F.card("r1", p, round(x)); F.card("r2", p, round(y)); });
+    F.player("d", 4);
+    if (d) F.card("r1", "d", d);
+    F.card("r2", "d", round(72));
+  }
+
+  it.each([["no card for round one", null], ["sixteen holes of round one", through(72, 16)]])("a player with %s: refused by name, with the round to open, then a and b go through", async (_, card) => {
+    three(card);
+    expect(await close("r2")).toEqual({ ok: false, error: FIRST, finishFirst: { id: "r1", name: "Round 1" } });
+    expect([F.holders("r3"), F.row("Stage", "r2").closedAt ?? null]).toEqual([[], null]);
+    expect(await close("r1")).toEqual({ ok: true });
+    expect(await close("r2")).toEqual({ ok: true });
+    expect(F.holders("r3")).toEqual(["a", "b"]);
+  });
+
+  it("CONTROL: with round one finished, or with nobody having played it, nothing is asked", async () => {
+    three(null, { closedAt: CLOSED });
+    expect(await close("r2")).toEqual({ ok: true });
+    expect(F.holders("r3")).toEqual(["a", "b"]);
+
+    three(null);
+    fake.db.Scorecard = fake.db.Scorecard.filter((c) => c.stageId !== "r1"); // rained off: 72, then 74 and 74
+    expect(await close("r2")).toEqual({ ok: true });
+    expect(F.holders("r3")).toEqual(["a", "b", "d"]);
+  });
+
+  it("half of the six who made the first cut, with round one open again: refused, then three of six and not six of twelve", async () => {
+    F.base();
+    F.stage("r1", 0);
+    F.stage("r2", 1, { cutEnabled: true, cutMode: "count", cutCount: 6, cutTies: "ties" });
+    F.stage("r3", 2, { cutEnabled: true, cutMode: "percent", cutPercent: 50, cutTies: "ties" });
+    const q = (i: number) => `q${String(i).padStart(2, "0")}`;
+    for (let i = 1; i <= 12; i++) { F.player(q(i), i); F.card("r1", q(i), round(70 + i)); }
+    await close("r1");
+    for (let i = 1; i <= 6; i++) F.card("r2", q(i), round(70 + i));
+    await open("r1");
+    expect(await close("r2")).toMatchObject({ ok: false, error: FIRST });
+    expect(F.holders("r3")).toEqual([]);
+    await close("r1");
+    expect(await close("r2")).toEqual({ ok: true });
+    expect(F.holders("r3")).toEqual(["q01", "q02", "q03"]);
+  });
+
+  it("a season's points, where a week not played costs nobody their total, is not asked to finish every week", async () => {
+    const POINTS = { format: "Stableford", scoringBasis: "net" };
+    three(null, POINTS);
+    F.set("Stage", "r2", POINTS);
+    F.set("Stage", "r3", POINTS);
+    expect(await close("r2")).toEqual({ ok: true });
+    three(null, POINTS);
+    F.set("Stage", "r2", POINTS);
+    F.set("Stage", "r3", POINTS);
+    F.set("Event", "e", { standingsOver: "competition" });
+    expect(error(await close("r2")), "CONTROL: the rounds are one competition").toBe(FIRST);
+  });
+});
+
+describe("a cut turned on after its round was finished (F6)", () => {
+  it("a card still to be approved holds it: the press says so, Home keeps asking, and the same press then makes it", async () => {
+    eight({ cutEnabled: false });
+    F.card("r1", "g8", round(80), "certified");
+    expect(await close("r1")).toEqual({ ok: true });
+    F.correcting();
+    const HELD = "The cut into Round 2 is not made yet, so everybody is still in it. 1 card needs your approval. The cut is made on Round 1's cards, so every card in it has to be final first.";
+    expect(await setStageCut("r2", true, "count", 3, 50)).toEqual({ ok: true, said: `${HELD} Home asks for it until it is made.` });
+    expect(logged()).toContain(HELD);
+    expect((await sheet("r2")).length).toBe(8);
+    expect((await state()).cutReady).toMatchObject({ feederId: "r1", nextId: "r2", owed: true });
+
+    F.card("r1", "g8", round(80));
+    expect((await state()).cutReady, "approved, and still asked for").toMatchObject({ owed: true });
+    expect(await close("r1")).toEqual({ ok: true });
+    expect(await sheet("r2")).toEqual(["g1", "g2", "g3"]);
+    expect((await state()).cutReady, "made, and no longer asked for").toBeNull();
+  });
+
+  it("a tie under a play-off holds it: the result can be recorded, though the round is closed, and the cut then made", async () => {
+    eight({ cutEnabled: false, cutTies: "playoff" });
+    await close("r1");
+    F.correcting();
+    expect((await setStageCut("r2", true, "count", 4, 50)).said).toContain("zz g4 and zz g5 are level for the last place. This cut settles a tie by play-off: record who won it on the dashboard's cut card, then approve the cut there.");
+    expect(await settleCutTie("r1", ["g4", "g5"], ["g4"])).toEqual({ ok: true });
+    expect(await close("r1")).toEqual({ ok: true });
+    expect(await sheet("r2")).toEqual(["g1", "g2", "g3", "g4"]);
+    expect(error(await settleCutTie("r1", ["g4", "g5"], ["g5"])), "CONTROL: made now, so closed").toContain("its cut has been made");
+  });
+
+  it("CONTROL: with nothing to hold it, it is made at the press, and says nothing more", async () => {
+    eight({ cutEnabled: false });
+    await close("r1");
+    F.correcting();
+    expect(await setStageCut("r2", true, "count", 3, 50)).toEqual({ ok: true });
+    expect(await sheet("r2")).toEqual(["g1", "g2", "g3"]);
+  });
+});
+
+describe("a player who missed the cut and started a card all the same (F7)", () => {
+  const asPlayer = (id: string) => { who.session = { email: `${id}@example.invalid`, name: `zz ${id}`, eventId: "e", role: "player" }; };
+  const keep = async (id: string) => {
+    asPlayer(id);
+    const r = await saveScorecard("r2", id, through(72, 3) as never).then((x) => ("error" in x ? String(x.error) : "kept"), (e: Error) => e.message);
+    who.session = SECRETARY;
+    return r;
+  };
+
+  it("cannot: his phone says he missed it and the door is shut, also while round one is open for a correction", async () => {
+    eight();
+    F.set("Event", "e", { scoreEntry: "players" });
+    await close("r1");
+    await open("r1");
+    expect(await keep("g8")).toBe("Only the players who made the cut have a card for this round.");
+    expect(await keep("g1"), "CONTROL: one who made it keeps his").toBe("kept");
+    const phone = async (id: string) => (await meFor(await state("r2"), `${id}@example.invalid`)).round;
+    expect([(await phone("g8"))?.cutOut, (await phone("g1"))?.cutOut]).toEqual(["Round 1", ""]);
+    await close("r1");
+    expect(await sheet("r2")).toEqual(["g1", "g2", "g3"]);
+  });
+
+  it("the committee puts a score in for him: the cut made again leaves the card and says whose it is", async () => {
+    eight();
+    await close("r1");
+    await open("r1");
+    F.card("r2", "g8", through(72, 3), "entered");
+    const STAYS = "zz g8 is outside the cut and stays in Round 2, because that card already has scores. To take that player out, clear the card on Score entry, then make the cut again.";
+    expect(await close("r1")).toEqual({ ok: true, said: STAYS });
+    expect(logged()).toContain(STAYS);
+    // The way out the words give: the card cleared is blank, and the cut made again takes it back.
+    F.card("r2", "g8", Array(18).fill(null), "pending");
+    expect((await cutNowOf("e"))!.says).toContain("zz g8 does not");
+    expect(await close("r1")).toEqual({ ok: true });
+    expect(await sheet("r2")).toEqual(["g1", "g2", "g3"]);
+  });
+
+  it("the cut turned off, a card started, and the cut turned on again: named at the press", async () => {
+    eight();
+    await close("r1");
+    F.correcting();
+    expect(await setStageCut("r2", false, "count", 3, 50)).toEqual({ ok: true });
+    expect((await sheet("r2")).length, "off, so the round is everybody's").toBe(8);
+    F.card("r2", "g5", through(72, 3), "entered");
+    expect((await setStageCut("r2", true, "count", 3, 50)).said).toMatch(/^zz g5 is outside the cut and stays in Round 2/);
+    expect(await sheet("r2")).toEqual(["g1", "g2", "g3", "g5"]);
+  });
+});

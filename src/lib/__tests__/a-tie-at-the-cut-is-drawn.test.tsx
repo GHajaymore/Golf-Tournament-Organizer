@@ -7,7 +7,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/app/actions/tournament", () => ({ setRoundClosed: vi.fn(), settleCutTie: vi.fn() }));
 
-import { CutReadyCard } from "@/components/CutReadyCard";
+import { CutHeldCard, CutReadyCard } from "@/components/CutReadyCard";
 import { PlayerLeaderboard } from "@/components/PlayerLeaderboard";
 import type { StandingRow } from "@/components/LeaderboardTable";
 
@@ -69,10 +69,31 @@ describe("the player's board, with a tie on the cut line", () => {
   });
 });
 
+describe("the cut card, held (H7 F2, F6)", () => {
+  it("says what holds it, goes to the round it is put right on, and offers no press that would be refused", () => {
+    const html = renderToStaticMarkup(
+      <CutHeldCard feederName="Round 2" nextName="Round 3" owed={false} says="Round 1 is not marked finished." at={{ id: "r1", name: "Round 1" }} />,
+    );
+    expect(text(html)).toMatch(/The cut after Round 2 is waiting\. Round 1 is not marked finished\. Open Round 1 on Score entry/);
+    expect(html).toContain('href="/entry?round=r1"');
+    expect(html).not.toContain("<button");
+    const owed = text(renderToStaticMarkup(<CutHeldCard feederName="Round 1" nextName="Round 2" owed says="1 card needs your approval." at={{ id: "r1", name: "Round 1" }} />));
+    expect(owed).toContain("Round 1 is finished and the cut into Round 2 is not made yet, so everybody is still in Round 2.");
+  });
+  it("a cut set after its round was finished says so, and does not offer to finish it again; who stays in is named", () => {
+    const html = text(renderToStaticMarkup(
+      <CutReadyCard owed stays="zz g8 is outside the cut." feederId="r1" feederName="Round 1" nextName="Round 2" rule="Top 3" through={3} missed={5} />,
+    ));
+    expect(html).toContain("Round 1 was finished before this cut was set, so it is not made yet and everybody is still in Round 2.");
+    expect(html).toContain("zz g8 is outside the cut.");
+    expect(html).toContain("Approving gives Round 2 cards to those going through.");
+  });
+});
+
 describe("the cut card, with a tie to settle", () => {
   const card = (chosen: string[]) =>
     renderToStaticMarkup(
-      <CutReadyCard
+      <CutReadyCard owed={false} stays=""
         feederId="r1"
         feederName="Round 1"
         nextName="Round 2"

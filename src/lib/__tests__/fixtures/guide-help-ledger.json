@@ -141,7 +141,7 @@
 {"k":"guide:rounds:steps:the cut is made when you mark that","t":"the cut is made when you mark that round finished. under play-off, or a countback that cannot separate them, t","w":81},
 {"k":"guide:rounds:steps:a round robin's cut takes the same three","t":"a round robin's cut takes the same three choices, under before the next round: ties go through (the default — ","w":215},
 {"k":"guide:rounds:steps:while that round is played, the rules sheet","t":"while that round is played, the rules sheet tells players what it is for: “top 16 and ties advance to the next","w":104},
-{"k":"guide:rounds:steps:until then the next round is open to","t":"until then the next round is open to everybody. a card somebody starts in it early is kept if they make the cu","w":49},
+{"k":"guide:rounds:steps:until then the next round is open to","t":"until then the next round is open to everybody. a card somebody starts in it early is kept if they make the cu","w":110},
 {"k":"guide:rounds:h:round codes — no accounts needed","t":"round codes — no accounts needed","w":6},
 {"k":"guide:rounds:steps:in tournament details → players & scoring, set","t":"in tournament details → players & scoring, set how players sign in to an access-code option.","w":16},
 {"k":"guide:rounds:steps:each round gets one code under round codes,","t":"each round gets one code under round codes, with copy, share and reissue. share sends a message — “scoring for","w":71},
@@ -220,7 +220,7 @@
 {"k":"guide:draw:where:set up → teams & pairs","t":"set up → teams & pairs","w":6},
 {"k":"guide:draw:steps:add each side with add team, or press","t":"add each side with add team, or press draw sides automatically to balance by handicap.","w":15},
 {"k":"guide:draw:steps:fill sides with add player; not on a","t":"fill sides with add player; not on a side yet shows who is left.","w":14},
-{"k":"guide:draw:steps:in a round robin of sides, press generate","t":"in a round robin of sides, press generate matches once there are at least two sides. a stroke-play round has n","w":30},
+{"k":"guide:draw:steps:in a round robin of sides, press generate","t":"in a round robin of sides, press generate matches once there are at least two sides. a stroke-play round has n","w":85},
 {"k":"guide:draw:steps:rename a side in its name box. taking","t":"rename a side in its name box. taking out a player who has returned a card asks first, because the side's scor","w":32},
 {"k":"guide:draw:steps:once the tournament is launched the sides lock.","t":"once the tournament is launched the sides lock. the banner at the top names the reason — sides · locked becaus","w":78},
 {"k":"guide:draw:steps:if another tab launched the tournament while this","t":"if another tab launched the tournament while this screen was open, a press here is refused in words — “locked ","w":56},
@@ -1225,7 +1225,7 @@
 {"k":"help:strokes:in a four-ball, one of you","t":"in a four-ball, one of you holing out is enough.","w":10},
 {"k":"help:strokes:miss a hole, and your side","t":"miss a hole, and your side has no score that round.","w":11},
 {"k":"help:strokes:in stableford a missed hole is","t":"in stableford a missed hole is only no points.","w":9},
-{"k":"guide:rounds:steps:a round robin cut into a stroke play","t":"a round robin cut into a stroke play round is cut when you give out that round's cards, on tee times & draw. f","w":130},
+{"k":"guide:rounds:steps:a round robin cut into a stroke play","t":"a round robin cut into a stroke play round is cut when you give out that round's cards, on tee times & draw. f","w":193},
 {"k":"guide:rounds:steps:before you approve a top n% cut, home's","t":"before you approve a top n% cut, home's cut card names any player with no card, how many starters the cut is t","w":45},
 {"k":"guide:rounds:steps:if a score is corrected after the cut","t":"if a score is corrected after the cut and different players would now go through, home and score entry name wh","w":88},
 {"k":"guide:special:steps:a four-ball's points and holes go into the","t":"a four-ball's points and holes go into the table when it is finished, not hole by hole: once it is won, or all","w":51},
@@ -1266,5 +1266,6 @@
 {"k":"help:board:paid your stake in? the {organizer}","t":"paid your stake in? the {organizer} pays the winners.","w":9},
 {"k":"help:board:the settle-up says when a game","t":"the settle-up says when a game is not final yet.","w":10},
 {"k":"guide:field:steps:disqualifying somebody who won nearest the pin, the","t":"disqualifying somebody who won nearest the pin, the longest drive or another game you name the winner of takes","w":135},
-{"k":"help:money:winner disqualified? the {organizer} names the","t":"winner disqualified? the {organizer} names the winner again. their stake stays in.","w":12}
+{"k":"help:money:winner disqualified? the {organizer} names the","t":"winner disqualified? the {organizer} names the winner again. their stake stays in.","w":12},
+{"k":"guide:rounds:steps:a cut taken on two or more rounds","t":"a cut taken on two or more rounds together asks for the earlier rounds to be marked finished first. it names t","w":84}
 ]

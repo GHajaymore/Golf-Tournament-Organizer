@@ -65,6 +65,8 @@ export function CutControl({
   const [ties, setTies] = useState<CutTieRule>(cutTieRuleOf(tieRule));
   const [saving, startTransition] = useTransition();
   const [refused, setRefused] = useState("");
+  /** What the save did besides saving: a cut it could not make yet, and why (`setStageCut`). */
+  const [said, setSaid] = useState("");
   const caughtUp = useCaughtUp();
   // "and anyone tied" only where the ties DO go through.
   const allTied = tiesGoThrough && ties === "ties";
@@ -109,6 +111,7 @@ export function CutControl({
     setN(nextN);
     setPct(nextPct);
     setRefused("");
+    setSaid("");
     startTransition(async () => {
       const stageId = await getStageId();
       const res = caughtUp(await setStageCut(stageId, nextOn, nextMode, nextN, nextPct));
@@ -117,7 +120,7 @@ export function CutControl({
       if (res && !res.ok) {
         setOn(enabled);
         setRefused(res.error ?? "That could not be changed.");
-      }
+      } else setSaid(res?.said ?? "");
     });
   };
 
@@ -160,6 +163,11 @@ export function CutControl({
       {refused && (
         <p role="alert" className="form-error" style={{ margin: 0, fontSize: 13 }} ref={bringIntoView}>
           {refused}
+        </p>
+      )}
+      {said && (
+        <p role="status" data-cut-said="" style={{ margin: 0, fontSize: 13, lineHeight: 1.55, overflowWrap: "anywhere" }}>
+          <Icon name="warning-circle" /> {said}
         </p>
       )}
       {on && (

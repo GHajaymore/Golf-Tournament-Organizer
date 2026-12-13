@@ -16,7 +16,7 @@ import { CutReadyCard } from "@/components/CutReadyCard";
  */
 const render = (noCard?: string[]) =>
   renderToStaticMarkup(
-    <CutReadyCard feederId="r1" feederName="Round 1" nextName="Round 2" rule="Top 60 and ties" through={61} missed={58} noCard={noCard} />,
+    <CutReadyCard owed={false} stays="" feederId="r1" feederName="Round 1" nextName="Round 2" rule="Top 60 and ties" through={61} missed={58} noCard={noCard} />,
   )
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ");
@@ -39,7 +39,7 @@ describe("the cut card", () => {
   it("a percentage cut says who is counted as not having started, what it is taken of, and what it would be", () => {
     const notStarted = { names: ["zz-Xanthe Quill", "zz-Yuri Blaine"], starters: 18, ifStarted: { starters: 20, through: 10 } };
     const text = renderToStaticMarkup(
-      <CutReadyCard feederId="r1" feederName="Round 1" nextName="Round 2" rule="Top 50% and ties" through={9} missed={9} noCard={notStarted.names} notStarted={notStarted} />,
+      <CutReadyCard owed={false} stays="" feederId="r1" feederName="Round 1" nextName="Round 2" rule="Top 50% and ties" through={9} missed={9} noCard={notStarted.names} notStarted={notStarted} />,
     ).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
     expect(text).toMatch(/zz-Xanthe Quill and zz-Yuri Blaine are counted as not having started, so the cut is taken of 18 starters\./);
     expect(text).toMatch(/If they teed off, enter the holes played first: the cut is then taken of 20, and 10 go through\./);

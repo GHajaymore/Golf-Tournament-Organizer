@@ -1,4 +1,5 @@
 "use client";
+import Link from "@/components/RoomLink";
 import { useState } from "react";
 import { setRoundClosed } from "@/app/actions/tournament";
 import { bringIntoView } from "@/lib/bring-into-view";
@@ -51,12 +52,16 @@ export function RoundClosedControl({
   const [asking, setAsking] = useState("");
   /** What closing it did to a knockout's draw (`drawAskedWords`), or "". */
   const [said, setSaid] = useState("");
+  /** The earlier round a refusal asks to be finished first (`roundsToFinishFirst`), for the way there. */
+  const [first, setFirst] = useState<{ id: string; name: string } | null>(null);
   const close = (shut: boolean, confirmUnsigned = false) =>
     startTransition(async () => {
       setError("");
       setAsking("");
       setSaid("");
+      setFirst(null);
       const res = await setRoundClosed(stageId, shut, confirmUnsigned);
+      setFirst(res.finishFirst ?? null);
       if (res.needsUnsignedConfirm) setAsking(res.error ?? "");
       else if (!res.ok) setError(res.error ?? "Couldn't save that.");
       else setSaid(res.said ?? "");
@@ -126,6 +131,14 @@ export function RoundClosedControl({
       {error && (
         <p className="form-error" role="alert" ref={bringIntoView}>
           <Icon name="warning-circle" /> {error}
+          {first && (
+            <>
+              {" "}
+              <Link href={`/entry?round=${encodeURIComponent(first.id)}`} style={{ color: "inherit", textDecoration: "underline" }}>
+                Open {first.name} on Score entry
+              </Link>
+            </>
+          )}
         </p>
       )}
     </div>

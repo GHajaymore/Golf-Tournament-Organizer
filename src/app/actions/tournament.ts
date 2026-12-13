@@ -37,7 +37,7 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { cookies } from "next/headers";
 import { AFTER_DELETE, DELETED_COOKIE, DELETED_LINE_LIFETIME, deletedLine } from "@/lib/domain/deleted-words";
 import { regenerateGroupsAndSchedule, generateCutRound, repairPlayerPairings, scoredMatchCount, roundRobinCutAfter } from "@/lib/services/regroup";
-import { applyStrokeCut, applyCutLeftOwing, applyCutOwedInto, MISSED_THE_CUT_REFUSAL, recordStrokeCut, strokeCutField, strokeCutRefusal, strokeCutOutcomeOf, type StrokeCutMade } from "@/lib/services/stroke-cut";
+import { applyStrokeCut, applyCutLeftOwing, applyCutOwedInto, MISSED_THE_CUT_REFUSAL, recordStrokeCut, staysInTheCutAsMade, strokeCutJudged, strokeCutOutcomeOf, toldCutField, type CutOwed, type StrokeCutMade } from "@/lib/services/stroke-cut";
 import { STAND_IN_MARK, tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
 import { isStandingsOverChoice, standingsOverFor, standingsOverForGap } from "@/lib/domain/standings-over";
 import { keepsASeason, leagueOf, standingsOverRefusal } from "@/lib/domain/league-of";
@@ -530,8 +530,11 @@ async function assertMayKeepCard(
    * here, on the server, because the screens are only the polite half: a
    * card for a player the cut left out would put them straight back on the
    * board. Staff are exempt — a committee may put somebody back in.
+   *
+   * As they were TOLD it (`toldCutField`): a player who missed the cut does not
+   * get a card because the round before is open for a correction (H7 F7).
    */
-  const field = await strokeCutField(eventId, stageId);
+  const field = await toldCutField(eventId, stageId);
   if (field && !field.has(playerId)) {
     throw new Error(MISSED_THE_CUT_REFUSAL);
   }
@@ -2562,7 +2565,11 @@ export async function setStageCarry(stageId: string, enabled: boolean, pct: numb
   return { ok: true };
 }
 
-export async function setStageCut(stageId: string, enabled: boolean, mode: string, count: number, percent: number): Promise<{ ok: boolean; error?: string; lock?: ScopeLock }> {
+/**
+ * `said`: what the press did besides saving, where that is not nothing (H7 F6, F7): what holds a cut it could not make yet,
+ * or who is in the round though the cut did not send them there. "Done" is said only when it was done.
+ */
+export async function setStageCut(stageId: string, enabled: boolean, mode: string, count: number, percent: number): Promise<{ ok: boolean; error?: string; lock?: ScopeLock; said?: string }> {
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "rounds", "change the cut");
   if (locked) return locked;
@@ -2587,6 +2594,7 @@ export async function setStageCut(stageId: string, enabled: boolean, mode: strin
             const league = await tx.event.findUnique({ where: { id: eventId }, select: { leaguePoints: true } });
             if (isLeaguePointsSystem(league?.leaguePoints)) return { ok: false as const, error: LEAGUE_CUT_REFUSAL };
           }
+          const was = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { cutEnabled: true } });
           await tx.stage.updateMany({
             where: { id: stageId, eventId },
             data: {
@@ -2599,16 +2607,31 @@ export async function setStageCut(stageId: string, enabled: boolean, mode: strin
           // A cut set on a round whose round before is ALREADY closed (a committee
           // correction after Round 1): closing is what makes a cut, and that press is
           // in the past, so it is made now or never (`applyCutOwedInto`).
-          return { ok: true as const, cut: enabled ? await applyCutOwedInto(tx, eventId, stageId) : null };
+          const owed = enabled ? await applyCutOwedInto(tx, eventId, stageId) : null;
+          // Turned on again over a cut already made, which stands: whoever started a card while it was off is named.
+          const stays = enabled && !was?.cutEnabled && !owed ? await staysInTheCutAsMade(tx, eventId, stageId) : "";
+          return { ok: true as const, owed, stays };
         },
         { maxWait: 5_000, timeout: 15_000 },
       ),
     EVENT_BUSY_REFUSAL,
   );
   if (!set.ok) return set;
-  await recordStrokeCut(eventId, set.cut);
+  const said = (await recordCutOwed(eventId, set.owed)) || set.stays;
+  if (set.stays) await logAudit(eventId, "cut-applied", set.stays, { matchId: stageId });
   await refresh();
-  return { ok: true };
+  return said ? { ok: true, said } : { ok: true };
+}
+
+/** The record of a cut that was owed: what was made, or what holds it. Returns the words for the person who pressed, "" when it was made. */
+async function recordCutOwed(eventId: string, owed: CutOwed | null): Promise<string> {
+  if (!owed) return "";
+  if ("held" in owed) {
+    await logAudit(eventId, "cut-waits", owed.held);
+    return `${owed.held} Home asks for it until it is made.`;
+  }
+  await recordStrokeCut(eventId, owed.cut);
+  return "";
 }
 
 /**
@@ -3585,7 +3608,7 @@ export async function removeStage(stageId: string, force = false): Promise<{ ok:
    * the round and the person, never a player.
    */
   const words = await roundWordsFor(eventId, stageId);
-  let owed: StrokeCutMade | null = null;
+  let owed: CutOwed | null = null;
   const gone = await refusedIfBusy(
     () =>
       purgeRound(eventId, stageId, async (tx) => {
@@ -3611,7 +3634,8 @@ export async function removeStage(stageId: string, force = false): Promise<{ ok:
   if (typeof gone === "object") return gone;
   if (gone) {
     await logAudit(eventId, "Round deleted", words);
-    await recordStrokeCut(eventId, owed);
+    // A cut left owing and held goes to Recent changes; this round's card is gone from the screen, and Home asks for the cut.
+    await recordCutOwed(eventId, owed);
   }
   await followFlightDefault(eventId, flightsBefore);
   await refresh();
@@ -7793,7 +7817,8 @@ export async function settleCutTie(
   });
   if (!feeder) return { ok: false, error: "That round isn't in this tournament." };
   const stroke = await strokeCutOutcomeOf(eventId, feeder.id);
-  if (stroke && feeder.closedAt) return { ok: false, error: "This round is closed, so its cut has been made. Re-open it to change who went through." };
+  // Closed and the cut made. One set after the round was closed may still be waiting on this very tie (H7 F6).
+  if (stroke && feeder.closedAt && stroke.next.cutMadeAt) return { ok: false, error: "This round is closed, so its cut has been made. Re-open it to change who went through." };
   const made = stroke ?? (await roundRobinCutAfter(eventId, feeder.id));
   if (!made) return { ok: false, error: "There is no cut out of this round." };
   if (!stroke && (await enteredCardCount(eventId, made.next.id)) > 0) {
@@ -9255,7 +9280,7 @@ export async function setRoundClosed(
    * export takes whatever it is sent, so anything but the boolean `true` is read as "not asked".
    */
   confirmUnsigned = false,
-): Promise<{ ok: boolean; error?: string; needsUnsignedConfirm?: boolean; said?: string }> {
+): Promise<{ ok: boolean; error?: string; needsUnsignedConfirm?: boolean; said?: string; /** The earlier round a refusal asks to be finished first, for the link beside it. */ finishFirst?: { id: string; name: string } }> {
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -9287,7 +9312,7 @@ export async function setRoundClosed(
   const done = await refusedIfBusy(
     () =>
       prisma.$transaction(
-        async (tx): Promise<{ ok: false; error: string; needsUnsignedConfirm?: boolean } | { ok: true; cut: StrokeCutMade | null }> => {
+        async (tx): Promise<{ ok: false; error: string; needsUnsignedConfirm?: boolean; finishFirst?: { id: string; name: string } } | { ok: true; cut: StrokeCutMade | null }> => {
           await lockEventFirst(tx, eventId);
 
           // A completed tournament's rounds are closed and final: neither ticking nor unticking "finished" is open, Reopen is the way out (WA-7).
@@ -9298,8 +9323,8 @@ export async function setRoundClosed(
           // is only made on final cards (Ajay, 2026-10-05). Refused before anything is
           // written, so a round is never closed without its cut. See `strokeCutRefusal`.
           if (closed) {
-            const refusal = await strokeCutRefusal(eventId, stage.id, tx);
-            if (refusal) return { ok: false, error: refusal };
+            const { refusal, finishFirst } = await strokeCutJudged(eventId, stage.id, tx);
+            if (refusal) return { ok: false, error: refusal, ...(finishFirst ? { finishFirst } : {}) };
             /**
              * AND ANY ROUND, OVER CARDS STILL OUTSTANDING (panel 8.1, TD Q4; state
              * machine PR 4). A disputed card or result is REFUSED until the committee
@@ -9350,8 +9375,10 @@ export async function setRoundClosed(
   await recordStrokeCut(eventId, done.cut);
   // Closing the last round before a knockout publishes its draw, or asks the one the players hold; re-opening one moves nobody (G1).
   const { drawAskedSaid } = await import("@/lib/services/knockout-result");
-  const said = closed ? await drawAskedSaid(eventId, await drawAgain(eventId)) : "";
-  if (said) await logAudit(eventId, "round-closed", said, { matchId: stage.id });
+  const asked = closed ? await drawAskedSaid(eventId, await drawAgain(eventId)) : "";
+  if (asked) await logAudit(eventId, "round-closed", asked, { matchId: stage.id });
+  // Who the cut did not send on and is in the next round all the same (H7 F7), then what the draw asked.
+  const said = [done.cut?.stays ?? "", asked].filter(Boolean).join(" ");
   await refresh();
   return said ? { ok: true, said } : { ok: true };
 }

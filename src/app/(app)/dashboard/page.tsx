@@ -25,9 +25,9 @@ import { availabilityFor } from "@/lib/services/availability";
 import { parseTeeSheet, groupForPlayer, type TeeSheet } from "@/lib/domain/tee-sheet";
 import { currentRoundCut, qualifyingCutoffText, cutTieRuleOf, cutTieRuleWords } from "@/lib/domain/cut";
 import { cutRuleOf, cutRuleWords } from "@/lib/domain/cut-ready";
-import { cutIfTheyStarted, strokeCutOutcomeOf } from "@/lib/services/stroke-cut";
+import { cutIfTheyStarted, staysOverThisCut, strokeCutJudged } from "@/lib/services/stroke-cut";
 import { cutNowOf } from "@/lib/services/cut-now";
-import { CutReadyCard } from "@/components/CutReadyCard";
+import { CutHeldCard, CutReadyCard } from "@/components/CutReadyCard";
 import { CutOutOfStepCard } from "@/components/CutOutOfStepCard";
 import { RoundReadyCard } from "@/components/RoundReadyCard";
 import { missingFromRound, roundReadyToClose, roundReadyWord } from "@/lib/domain/round-ready";
@@ -322,9 +322,11 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
    */
   const cutPreview = await (async () => {
     if (!isStaff || !state.cutReady) return null;
-    // `strokeCutOutcomeOf` — the very answer the button makes the cut with,
+    // `strokeCutJudged` — the very answer the button makes the cut with,
     // ties and the committee's recorded play-offs included (2026-10-23).
-    const made = await strokeCutOutcomeOf(event.id, state.cutReady.feederId);
+    const { made, refusal, tied, finishFirst } = await strokeCutJudged(event.id, state.cutReady.feederId);
+    // Held by a card, or by an earlier round still open (H7 F2, F6): what holds it, and no figures, which it would change.
+    if (refusal && !tied) return { ...state.cutReady, held: { says: refusal, at: finishFirst ?? { id: state.cutReady.feederId, name: state.cutReady.feederName } } };
     if (!made) return null;
     const rule = cutRuleOf(made.next);
     const tieRule = cutTieRuleOf(made.next.cutTies);
@@ -340,8 +342,12 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
       by: t.by,
       chosen,
     });
+    // Made before and about to be made again: who stays in though the cut does not send them on (H7 F7).
+    const stays = await staysOverThisCut(event.id, made);
     return {
       ...state.cutReady,
+      held: null,
+      stays,
       rule: cutRuleWords(rule, tieRule === "ties"),
       tieRule: cutTieRuleWords(tieRule, "card"),
       through,
@@ -888,8 +894,12 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
         >
           {/* ONE expression, so nothing to show is `null` and not `[null, null]`
               — NeedsYouNow hides itself only when its children are empty. */}
-          {cutPreview ? (
+          {cutPreview?.held ? (
+            <CutHeldCard feederName={cutPreview.feederName} nextName={cutPreview.nextName} owed={cutPreview.owed} says={cutPreview.held.says} at={cutPreview.held.at} />
+          ) : cutPreview ? (
             <CutReadyCard
+              owed={cutPreview.owed}
+              stays={cutPreview.stays}
               feederId={cutPreview.feederId}
               feederName={cutPreview.feederName}
               nextName={cutPreview.nextName}

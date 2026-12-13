@@ -62,7 +62,12 @@ export function cutHasBeenMade(stages: ReadonlyArray<CutStage>, roundId: string)
   return !!cut && (cut.kind === "table" || !!cut.feeder.closedAt);
 }
 
-type CutStage = { id: string; position: number; type: string; format: string; cutEnabled: boolean; cutMadeAt: Date | null; closedAt: Date | null };
+/** Whether a cut into this round was ever recorded, whatever the round before it is doing today. Ask `cutFieldOf` for who is in it. */
+export function cutIsRecorded(stages: ReadonlyArray<CutStage>, roundId: string): boolean {
+  return recordedCuts(stages).some(({ round }) => round.id === roundId);
+}
+
+export type CutStage = { id: string; position: number; type: string; format: string; cutEnabled: boolean; cutMadeAt: Date | null; closedAt: Date | null };
 
 const inPlayingOrder = <S extends { position: number }>(stages: ReadonlyArray<S>): S[] => [...stages].sort((a, b) => a.position - b.position);
 
@@ -126,7 +131,7 @@ export function cutsToMakeAgain(stages: ReadonlyArray<CutStage>): Set<string> {
  * blank card off anybody the corrected cut leaves out, so a card given back while it is open costs nothing.
  */
 export function cutGaveOutCards(stages: ReadonlyArray<CutStage>, roundId: string): boolean {
-  if (recordedCuts(stages).some(({ round }) => round.id === roundId)) return true;
+  if (cutIsRecorded(stages, roundId)) return true;
   const round = stages.find((s) => s.id === roundId);
   if (!round?.cutEnabled || generatesPairings(round.type) || seededFromQualifiers(round.type)) return false;
   return cutFeederOf(inPlayingOrder(stages), roundId)?.kind === "table";
@@ -214,25 +219,76 @@ export interface CutOutOfStep {
   level: string[];
 }
 
-/**
- * WHETHER A CUT ALREADY MADE STILL FITS THE SCORES (hunt H3, F7): who goes through now, against who holds a card for the
- * round. Null when making it again would change nobody. A player who has played a hole in the round and is no longer
- * through is told, but is not by themselves a reason to make it again, since that would not move them.
- */
-export function cutOutOfStep(
-  now: { through: ReadonlySet<string>; undecided: ReadonlyArray<{ playerIds: readonly string[] }> },
-  cards: ReadonlyArray<{ playerId: string; strokes: string }>,
-): CutOutOfStep | null {
+type CutAsItStands = { through: ReadonlySet<string>; undecided: ReadonlyArray<{ playerIds: readonly string[] }> };
+
+/** Who goes through now, against who holds a card for the round: what making the cut again would do with each of them. */
+export function cutAgainst(now: CutAsItStands, cards: ReadonlyArray<{ playerId: string; strokes: string }>): CutOutOfStep {
   const holding = new Set(cards.map((c) => c.playerId));
   const level = now.undecided.flatMap((t) => [...t.playerIds]);
   const out = cards.filter((c) => !now.through.has(c.playerId) && !level.includes(c.playerId));
-  const step = {
+  return {
     comeIn: [...now.through].filter((id) => !holding.has(id)),
     goOut: out.filter((c) => !hasAnyStroke(c.strokes)).map((c) => c.playerId),
     stay: out.filter((c) => hasAnyStroke(c.strokes)).map((c) => c.playerId),
     level,
   };
+}
+
+/**
+ * WHETHER A CUT ALREADY MADE STILL FITS THE SCORES (hunt H3, F7): `cutAgainst`, or null when making it again would change
+ * nobody. A player who has played a hole in the round and is no longer through is told, but is not by themselves a reason
+ * to make it again, since that would not move them: the press that makes the cut names them (`cardsThatStay`).
+ */
+export function cutOutOfStep(now: CutAsItStands, cards: ReadonlyArray<{ playerId: string; strokes: string }>): CutOutOfStep | null {
+  const step = cutAgainst(now, cards);
   return step.comeIn.length + step.goOut.length + step.level.length > 0 ? step : null;
+}
+
+/**
+ * THE PLAYERS WHO STAY IN A ROUND THE CUT DID NOT SEND THEM TO, in words, with the way out, or "" (H7 F7). Their card has
+ * scores on it, so making the cut again leaves it (`applyStrokeCut`), and until 13 Dec 2026 nobody was told: they were in
+ * the round, on its sheet and ranked.
+ */
+export function cardsThatStay(names: readonly string[], nextName: string): string {
+  if (names.length === 0) return "";
+  const who = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  const one = names.length === 1;
+  return (
+    `${who} ${one ? "is" : "are"} outside the cut and ${one ? "stays" : "stay"} in ${nextName}, because ${one ? "that card already has" : "those cards already have"} scores. ` +
+    `To take ${one ? "that player" : "them"} out, clear ${one ? "the card" : "the cards"} on Score entry, then make the cut again.`
+  );
+}
+
+/**
+ * THE EARLIER ROUNDS TO FINISH BEFORE A CUT IS MADE ON SEVERAL ROUNDS TOGETHER (H7 F2 and F5, decided 13 Dec 2026), in
+ * playing order.
+ *
+ * Only a round the committee has marked finished can be missed, so with Round 1 never marked, a player with no card for
+ * it, or sixteen holes of one, was ranked on Round 2 alone and sent through, and a player who had played both went home.
+ * And with Round 1 opened again after its own cut, a percentage cut after Round 2 was taken of everybody the first cut had
+ * sent home. The app does not guess who missed a round: it asks for the round to be finished first, by name.
+ *
+ * A round nobody has a score in is not asked for: it may have been rained off. Nor, where a round not returned costs
+ * nobody their total (a season's points), is one that made no cut of its own.
+ */
+export function roundsToFinishFirst<R extends { id: string; closedAt: Date | string | null }>(
+  /** The rounds the cut is decided on, in playing order, up to and including the one being finished. */
+  rounds: readonly R[],
+  feederId: string,
+  facts: { played: (roundId: string) => boolean; missingOneCosts: boolean; cutToMakeAgain: ReadonlySet<string> },
+): R[] {
+  const before = rounds.slice(0, Math.max(0, rounds.findIndex((r) => r.id === feederId)));
+  return before.filter((r) => !r.closedAt && facts.played(r.id) && (facts.missingOneCosts || facts.cutToMakeAgain.has(r.id)));
+}
+
+/** What the press that finishes `feeder` says while an earlier round is open. */
+export function finishFirstWords(earlier: readonly string[], feeder: string): string {
+  const which = earlier.length === 1 ? earlier[0] : `${earlier.slice(0, -1).join(", ")} and ${earlier[earlier.length - 1]}`;
+  const one = earlier.length === 1;
+  return (
+    `${which} ${one ? "is" : "are"} not marked finished, and the cut after ${feeder} is made on the rounds together. ` +
+    `Until ${one ? "it is" : "they are"}, the app cannot tell who missed ${one ? "it" : "one"}. Mark ${which} finished on Score entry first, then ${feeder}.`
+  );
 }
 
 /**
@@ -401,6 +457,8 @@ export interface CutRound {
   type: string;
   format: string;
   cutEnabled: boolean;
+  /** When the cut into this round was made, or null: a cut set after the round before was finished may still be owed. */
+  cutMadeAt: Date | string | null;
   closedAt: Date | string | null;
 }
 
@@ -515,18 +573,28 @@ export function hasAnyStroke(json: string): boolean {
   }
 }
 
-/** What the organizer is told when closing the round is refused. */
+/** What the organizer is told when closing the round is refused, or, on a round already closed, when its cut is. */
 export function cutBlockedSentence(
   b: ReturnType<typeof cutBlockers>,
   feederName: string,
+  alreadyClosed: boolean,
 ): string {
   const parts: string[] = [];
   if (b.awaitingApproval) parts.push(`${b.awaitingApproval} ${b.awaitingApproval === 1 ? "card needs" : "cards need"} your approval`);
   if (b.notReturned) parts.push(`${b.notReturned} ${b.notReturned === 1 ? "card hasn't" : "cards haven't"} been signed by the player`);
   if (b.disputed) parts.push(`${b.disputed} ${b.disputed === 1 ? "card is" : "cards are"} disputed`);
-  return `${parts.join(", ")}. Closing ${feederName} makes the cut, so every card in it has to be final first.`;
+  return alreadyClosed
+    ? `${parts.join(", ")}. The cut is made on ${feederName}'s cards, so every card in it has to be final first.`
+    : `${parts.join(", ")}. Closing ${feederName} makes the cut, so every card in it has to be final first.`;
 }
 
+/**
+ * AND A CUT SET AFTER ITS ROUND WAS FINISHED (H7 F6). Finishing the round is the press that makes a cut, so one turned on
+ * afterwards, or left owing by a round removed between, is made there and then (`applyCutOwedInto`) unless a card or a tie
+ * holds it. Then nothing ever asked for it again: the whole field played Round 2 under a rules sheet saying "Top 3". So a
+ * finished round whose next round is cut into, has had no cut made and is still open is ready too, whatever its cards
+ * say: what holds it is said on the card, and the same press makes it.
+ */
 export function roundReadyForCut<R extends CutRound>(
   /** The rounds the field plays, in order (`playRounds`). */
   rounds: readonly R[],
@@ -535,9 +603,12 @@ export function roundReadyForCut<R extends CutRound>(
 ): { feeder: R; next: R } | null {
   for (let i = 0; i + 1 < rounds.length; i += 1) {
     const feeder = rounds[i];
-    if (feeder.closedAt) continue;
     const next = cutRoundAfter(rounds, feeder.id);
     if (!next) continue;
+    if (feeder.closedAt) {
+      if (!next.cutMadeAt && !next.closedAt && progress(feeder).total > 0) return { feeder, next };
+      continue;
+    }
     const p = progress(feeder);
     if (p.total > 0 && p.final >= p.total) return { feeder, next };
     // An earlier round still owing cards: any later cut waits behind it.

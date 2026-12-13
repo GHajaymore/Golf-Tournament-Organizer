@@ -237,7 +237,8 @@ describe("whether a cut has been made", () => {
     expect(await strokeCutField(eventId, r2), "re-opening round 1 did not open round 2").toBeNull();
     expect((await round2()).missedCut, "nobody has missed a cut that is being re-made").toEqual([]);
     const made = (await prisma.stage.findUnique({ where: { id: r2 }, select: { cutMadeAt: true } }))?.cutMadeAt;
-    expect(await setRoundClosed(r1, true)).toEqual({ ok: true });
+    const again = await setRoundClosed(r1, true);
+    expect([again.ok, again.said], "B is named as staying (H7 F7)").toEqual([true, expect.stringMatching(/is outside the cut and stays in Round 2/)]);
     const holders = (await prisma.scorecard.findMany({ where: { stageId: r2 }, select: { playerId: true } })).map((c) => c.playerId).sort();
     expect(holders, "C goes through; B keeps the card with a hole on it").toEqual([id.a, id.b, id.c].sort());
     // Recorded when it was FIRST made, and not moved by re-making it.

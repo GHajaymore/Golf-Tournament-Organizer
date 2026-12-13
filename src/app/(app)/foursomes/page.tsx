@@ -239,6 +239,7 @@ export default async function FoursomesPage({
       made.outcome.undecided,
       made.names,
       roundLabel(state.stages, feeder.id) || "the round before",
+      !!feeder.closedAt,
     )} Until then this sheet is drawn from the whole field.`;
   })();
 

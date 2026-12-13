@@ -703,6 +703,8 @@ export interface EventState {
     noCard: string[];
     /** The same players, by id: whether a percentage cut counts them is worked out from these (`cutIfTheyStarted`). */
     noCardIds: string[];
+    /** The round is finished already, and the cut set after that has not been made: it is owed, and may be held (H7 F6). */
+    owed: boolean;
   } | null;
   strokeStandings: StrokeStanding[];
   /**
@@ -3367,8 +3369,10 @@ export async function loadEventStateUncached(
     return field.filter((p) => !played.has(p.id) && !out.has(p.id));
   };
   const cardless = readyCut ? noCardIn(readyCut.feeder) : [];
+  // A round the committee has finished is over, however many never played it: its owed cut is asked for at once.
+  const owed = !!readyCut?.feeder.closedAt;
   const cutReady =
-    readyCut && cardless.length <= Math.max(3, Math.ceil(confirmed.length / 10))
+    readyCut && (owed || cardless.length <= Math.max(3, Math.ceil(confirmed.length / 10)))
       ? {
           feederId: readyCut.feeder.id,
           feederName: roundKicker(readyCut.feeder.description, roundLabel(stages, readyCut.feeder.id) || "This round"),
@@ -3376,6 +3380,7 @@ export async function loadEventStateUncached(
           nextName: roundKicker(readyCut.next.description, roundLabel(stages, readyCut.next.id) || "the next round"),
           noCard: cardless.map((p) => p.name),
           noCardIds: cardless.map((p) => p.id),
+          owed,
         }
       : null;
 
