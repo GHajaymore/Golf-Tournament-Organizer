@@ -93,6 +93,12 @@ so it gets those strokes too. 15.2 off par 73 v 9.6 off par 71, four-ball 90%: 1
 what it published. Never put this in `recommendedAllowance`: the medal asks that too. A round whose RESULT is points gives
 none, as before: a Stableford medal played in sides, and `teamStandings` counted over any round.
 
+**A match gives the difference of the two WHOLE playing handicaps** (Golf Product Lead, ruling 1, 13 Dec 2026): singles,
+four-ball and every side sharing one ball. Each figure is rounded once (Rule 6.2a), the lowest plays off nought and the others
+receive their own less his (Appendix C). The USGA's committee guidance, for US committees only, takes the allowance of the
+UNROUNDED difference and can be a stroke different; where the bodies differ the shared text decides, and "13 v 12, one
+stroke" is a sum a desk can check. `matrix.test.ts` holds four pairings where the two ways differ and one where they agree.
+
 **AND THE FIGURE ITSELF DEPENDS ON THE ROUND, NOT ONLY ON THE FORMAT.** Appendix C gives a
 four-ball 85% at stroke play and 90% in a match. The format table holds one number per format and
 for Four-Ball held the match-play one, so a four-ball medal was offered 90% as "the recommended

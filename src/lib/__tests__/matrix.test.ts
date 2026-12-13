@@ -98,7 +98,7 @@ import {
 } from "@/lib/services/teams";
 import * as leagueMeeting from "@/lib/domain/league-meeting";
 import { leagueHolesRuleFor, LEAGUE_POINTS_SYSTEMS, DEFAULT_MATCH_BONUS } from "@/lib/domain/league-meeting";
-import { LEAGUE_POINTS_TO_CLOSEOUT_FROM, MATCH_PLAY_ORDER_FROM } from "@/lib/domain/rule-dates";
+import { LEAGUE_POINTS_TO_CLOSEOUT_FROM, MATCH_PLAY_ORDER_FROM, MATCH_PRICING_FROM } from "@/lib/domain/rule-dates";
 import { matchStartsIn } from "@/lib/domain/match-start";
 import { pairingCard, pairingHolesWon, pairingPoints } from "./pairing-card";
 import { orderClubs, type ClubRecord, type HeadToHead } from "@/lib/domain/league-order";
@@ -7388,5 +7388,102 @@ describe("a match off any tee, through the sheet, the table and the words", () =
     expect(read(1, 10)).toMatchObject({ resultText: "7&6", holesWonA: 7, holesWonB: 0 });
     expect(read(1, 1).resultText).toBe("7&5");
     expect(read(0, 10).resultText).toBe("7&5");
+  });
+});
+
+/**
+ * HOW MANY STROKES A MATCH GIVES: THE DIFFERENCE OF THE WHOLE PLAYING HANDICAPS (Golf Product Lead, ruling 1, 13 Dec 2026).
+ *
+ * Rule 6.2a makes each player's, or each side's, Playing Handicap a whole number, and Appendix C has the lowest play off
+ * nought and the others receive their own less his. The USGA's committee guidance (US pages only) takes the allowance of the
+ * UNROUNDED difference instead, and the two can be a stroke apart. R1 to R4 are four such pairings; R5 is the USGA's own
+ * foursomes example, where they agree, so a test that cannot tell the two apart is seen. Worked in whole numbers: a course
+ * handicap x 11,300 is exact, and the shares are whole per cent.
+ */
+describe("cell: a match's strokes are the difference of the two whole playing handicaps", () => {
+  const HOME = { courseRating: 70.3, slopeRating: 124, par: 71 };
+  const RULE = { courseRating: 71.0, slopeRating: 125, par: 71 };
+  const USGA = { courseRating: 72.3, slopeRating: 135, par: 72 };
+  type Set = typeof HOME;
+  const SI = [7, 11, 3, 15, 1, 17, 9, 5, 13, 8, 12, 4, 16, 2, 18, 10, 6, 14];
+  const halfUp = (n: number, d: number) => Math.floor((2 * n + d) / (2 * d));
+  const x1130 = (index: number, t: Set) => Math.round(index * 10) * t.slopeRating + (Math.round(t.courseRating * 10) - t.par * 10) * 113;
+  /** A side's share x 113,000, lowest handicap first. */
+  const share = (side: number[], shares: number[], t: Set) => [...side].sort((a, b) => a - b).reduce((sum, i, k) => sum + x1130(i, t) * shares[k], 0);
+
+  const CELLS = [
+    { r: "R1", format: "Match Play", shares: [100], t: RULE, low: [8.6], high: [10.3], plays: [10, 11], receives: 1, otherWay: 2 },
+    { r: "R2", format: "Four-Ball", shares: [90], t: HOME, low: [9.6], high: [15.2], plays: [9, 14], receives: 5, otherWay: 6 },
+    { r: "R3", format: "Foursomes", shares: [50, 50], t: HOME, low: [4.2, 7.3], high: [9.6, 14.3], plays: [6, 12], receives: 6, otherWay: 7 },
+    { r: "R4", format: "Greensomes", shares: [60, 40], t: HOME, low: [4.2, 7.9], high: [9.6, 15.2], plays: [6, 12], receives: 6, otherWay: 7 },
+    { r: "R5", format: "Foursomes", shares: [50, 50], t: USGA, low: [8.4, 12.6], high: [11.4, 15.2], plays: [13, 16], receives: 3, otherWay: 3 },
+  ];
+  /** The app's figure for a ball: one player's own, or the side's where it is shared. */
+  const inTheApp = (c: (typeof CELLS)[number], side: number[]) => {
+    const round = { format: c.format, type: "Round Robin", scoringBasis: "net", handicapAllowance: 0 };
+    const exact = side.map((i) => courseHandicapExact(i, c.t));
+    if (side.length === 1) return playingHandicapInRound(matchPricing(round, null), null, { whole: Math.round(exact[0]), exact: exact[0], parStrokes: 0 });
+    return sideHandicapFromPartners(exact.map((e) => ({ exact: e, withdrawn: false, parStrokes: 0 })), { ...round, allowanceWeights: null });
+  };
+
+  for (const c of CELLS) {
+    it(`${c.r}: ${c.format}, ${c.low.join(" & ")} v ${c.high.join(" & ")}: ${c.plays.join(" v ")}, ${c.receives} received`, () => {
+      const [low, high] = [share(c.low, c.shares, c.t), share(c.high, c.shares, c.t)];
+      expect([halfUp(low, 113_000), halfUp(high, 113_000)], "by the Rules, on paper").toEqual(c.plays);
+      expect(halfUp(high - low, 113_000), "the other way, on paper").toBe(c.otherWay);
+
+      const [a, b] = [inTheApp(c, c.low), inTheApp(c, c.high)];
+      const fives = new Array(18).fill(5);
+      // Level cards: the side off the higher figure wins exactly the holes it is given a stroke on.
+      const won = matchHolesOffTheLow([{ strokes: fives, playingHandicap: a }], [{ strokes: fives, playingHandicap: b }], SI, 18);
+      expect(won).toEqual(SI.map((s) => (s <= c.receives ? "B" : "H")));
+      const dots = sideMatchShots({ ball: "own", players: [{ playerId: "a", name: "a", playing: a }, { playerId: "b", name: "b", playing: b }], strokeIndex: SI });
+      expect(dots.map((r) => r.perHole.reduce((n, x) => n + x, 0))).toEqual([0, c.receives]);
+      expect([a, b]).toEqual(c.plays);
+    });
+  }
+
+  it("CONTROL: the first four tell the two ways apart, and the fifth does not", () => {
+    expect(CELLS.map((c) => c.otherWay - c.receives)).toEqual([1, 1, 1, 1, 0]);
+  });
+});
+
+/**
+ * A MATCH IN A ROUND LEFT ON POINTS (Golf Product Lead, ruling 3, 13 Dec 2026). Every hole is won on the lower net score, so a
+ * ball off tees of a higher par takes the difference (Rule 6.2b(i)); a round whose RESULT is points does not give it (6.2b(ii)).
+ * 15.2 off the forward set of par 73 is 14.47257, 9.6 off the home set of par 71 is 9.83451.
+ */
+describe("cell: strokes for tees of a higher par, in a match and in a medal left on points", () => {
+  const plays = (type: string, scoringBasis: string, exact: number, parStrokes: number, handicapAllowance = 0, event: { status: string; completedAt: Date | null } | null = null) =>
+    playingHandicapInRound(matchPricing({ format: "Four-Ball", type, scoringBasis, handicapAllowance }, event), null, { whole: Math.round(exact), exact, parStrokes });
+  const FORWARD = 14.47257;
+  const LOW = 9.83451;
+
+  it("P1 and P2: every head-to-head round, on points or net: 13.02531 + 2 = 15 against 9", () => {
+    const matches = STAGE_TYPES.map((t) => (typeof t === "string" ? t : (t as { key: string }).key)).filter((t) => isHeadToHead(t));
+    expect(matches.length).toBeGreaterThan(2);
+    for (const type of matches) for (const basis of ["stableford", "modified-stableford", "net", "both"]) {
+      expect([plays(type, basis, FORWARD, 2), plays(type, basis, LOW, 0)], `${type}, ${basis}`).toEqual([15, 9]);
+    }
+  });
+
+  it("P3: foursomes, 9.6 and 15.2 off the forward set against the same two off the home set: 14 v 13", () => {
+    for (const scoringBasis of ["stableford", "net"]) {
+      const round = matchPricing({ format: "Foursomes", type: "Round Robin", scoringBasis, handicapAllowance: 0 }, null);
+      const side = (exacts: number[], pars: number) => sideHandicapFromPartners(exacts.map((exact) => ({ exact, withdrawn: false, parStrokes: pars })), { ...round, allowanceWeights: null });
+      expect([side([8.62478, 14.47257], 2), side([9.83451, 15.97965], 0)], scoringBasis).toEqual([14, 13]);
+    }
+  });
+
+  it("P4, CONTROL: a four-ball Stableford medal gives none: 13 and 9 at 90%", () => {
+    expect([plays("Stroke Play Round", "stableford", FORWARD, 2, 90), plays("Stroke Play Round", "stableford", LOW, 0, 90)]).toEqual([13, 9]);
+    expect(plays("Stroke Play Round", "net", FORWARD, 2, 90), "the same medal on net gives them").toBe(15);
+  });
+
+  it("a tournament completed before the rule was corrected keeps the strokes it published; reopened, it has the Rules'", () => {
+    const before = new Date(MATCH_PRICING_FROM.getTime() - 1);
+    expect(plays("Round Robin", "stableford", FORWARD, 2, 0, { status: "completed", completedAt: before })).toBe(13);
+    expect(plays("Round Robin", "stableford", FORWARD, 2, 0, { status: "completed", completedAt: MATCH_PRICING_FROM })).toBe(15);
+    expect(plays("Round Robin", "stableford", FORWARD, 2, 0, { status: "live", completedAt: null })).toBe(15);
   });
 });

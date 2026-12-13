@@ -1497,10 +1497,13 @@ hold which TEES a player was on (`frozenTeeId`, `docs/one-rule-one-place.md`): a
 player moved to other tees on the roster after the round's first card is priced off
 the new ones in a match played elsewhere that is worked again after the move.
 
-**A foursomes match takes the difference of two ROUNDED side handicaps**, as a
-four-ball match does of its balls. The USGA's committee guidance takes the
-allowance of the unrounded difference, which can be one stroke different. Not
-decided.
+**A match takes the difference of two WHOLE playing handicaps**: singles, a
+four-ball and every side sharing one ball. Decided 13 Dec 2026 (Golf Product
+Lead), and it is what the app does. The text both bodies share decides it: Rule
+6.2a rounds each Playing Handicap to a whole number, and Appendix C has the lowest
+play off nought and the others receive their own less his. The USGA's committee
+guidance (US pages only) takes the allowance of the unrounded difference, which can
+be one stroke different. After launch, if a US club asks: a club setting for it.
 
 **The field whose lowest par counts is everybody confirmed in the tournament**,
 not the survivors of a cut and not the players with a card in. So after a cut
