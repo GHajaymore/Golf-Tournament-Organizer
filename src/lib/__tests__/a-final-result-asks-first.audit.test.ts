@@ -28,6 +28,7 @@ const { SIGNED_OFF_MATCH_REFUSAL } = await import("@/lib/domain/pending-card");
 
 let eventId = "";
 let stageId = "";
+let groupId = "";
 let matchId = "";
 const ids: string[] = [];
 const email = (who: string) => `${TAG}.${who}@example.invalid`.toLowerCase();
@@ -47,13 +48,14 @@ beforeAll(async () => {
   });
   eventId = event.id;
   stageId = (await prisma.stage.create({ data: { eventId, position: 0, type: "Round Robin", format: "Match Play", holes: 18 } })).id;
+  groupId = (await prisma.group.create({ data: { eventId, name: `${TAG} flight`, position: 0 } })).id;
   for (const [i, who] of ["ann", "ben"].entries()) {
     ids.push((await prisma.player.create({ data: { eventId, name: `${TAG} ${who}`, email: email(who), seed: i + 1, status: "confirmed" } })).id);
   }
 });
 beforeEach(async () => {
   await prisma.match.deleteMany({ where: { eventId } });
-  matchId = (await prisma.match.create({ data: { eventId, stageId, groupId: "g1", round: 1, playerAId: ids[0], playerBId: ids[1], holes: JSON.stringify(FOUR), attestedBy: JSON.stringify([ids[1]]) } })).id;
+  matchId = (await prisma.match.create({ data: { eventId, stageId, groupId, round: 1, playerAId: ids[0], playerBId: ids[1], holes: JSON.stringify(FOUR), attestedBy: JSON.stringify([ids[1]]) } })).id;
   signedIn = { eventId, email: email("ann"), viewRole: "player", name: "Ann", role: "player" };
   code = { eventId, stageId, playerId: ids[0], playerName: "Ann", roundLabel: "Round 1" };
 });
