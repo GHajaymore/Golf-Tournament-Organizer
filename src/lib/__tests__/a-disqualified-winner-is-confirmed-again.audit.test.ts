@@ -146,13 +146,15 @@ describe("G3: his skins are worked again from the cards without his", () => {
       const { standing } = await moneyFor(e.eventId, "");
       return Object.fromEntries(WHO.map((w) => [w, standing.find((s) => s.playerId === e.id[w])?.netCents ?? 0]));
     };
-    expect(await nets(), "two skins, both Ann's: the $40").toEqual(ANN);
+    // A skins pot is entered by paying in, so the four $10 are cash in it already: whoever wins is owed from it, and nobody else owes.
+    const ALL_ANNS = { Ann: 4000, Bea: 0, Cat: 0, Dot: 0 };
+    expect(await nets(), "two skins, both Ann's: the $40").toEqual(ALL_ANNS);
     await disqualifyPlayer(e.id.Ann, "zz signed for a lower score");
-    // One skin each to Bea and Cat: $20 less their own $10. Ann and Dot have none, and have paid.
-    expect(await nets()).toEqual({ Ann: -1000, Bea: 1000, Cat: 1000, Dot: -1000 });
+    // One skin each to Bea and Cat: half of a pot that is still $40, so Ann's $10 has stayed in it and is not handed back.
+    expect(await nets()).toEqual({ Ann: 0, Bea: 2000, Cat: 2000, Dot: 0 });
     const lines = await prisma.auditLog.findMany({ where: { eventId: e.eventId, action: "skins.worked-again" } });
     expect(lines.map((l) => l.detail)).toEqual([`Skins worked again without ${TAG} Ann's card. His stake stays in.`]);
     await reinstatePlayer(e.id.Ann);
-    expect(await nets()).toEqual(ANN);
+    expect(await nets()).toEqual(ALL_ANNS);
   });
 });
