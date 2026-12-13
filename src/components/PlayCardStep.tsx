@@ -10,6 +10,7 @@ import { HoleByHoleCard } from "./HoleByHoleCard";
 import { useClubCard, type CardQuestion, type ClubAnswer } from "./useClubCard";
 import { CardConflict } from "./CardConflict";
 import { Icon } from "./Icon";
+import { cardGrossTotal } from "@/lib/domain/card-gross";
 import { cardTotals, TOTAL_LABEL } from "@/lib/domain/card-totals";
 import { computeStrokeCard, stablefordPointsForHole, modifiedStablefordForHole } from "@/lib/domain/stroke";
 import { toParText } from "@/lib/domain/stroke";
@@ -217,7 +218,7 @@ export function PlayCardStep(props: PlayProps) {
   const shown = cardTotals(props.scoringBasis ?? "gross", props.roundFormat);
   const figure = (t: (typeof shown)[number]): string | number =>
     t === "gross"
-      ? totals.gross || "—"
+      ? (cardGrossTotal({ strokes: card, pickedUp, holes: holeCount })?.total ?? "—")
       : t === "net"
         ? totals.net || "—"
         : t === "points"

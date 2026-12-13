@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { toParText } from "@/lib/domain/stroke";
 import { cardWorking, type HandicapParts } from "@/lib/domain/figure-working";
 import { useFormatting } from "./CurrencyProvider";
+import { cardGrossTotal } from "@/lib/domain/card-gross";
 import { cardHeading } from "@/lib/domain/card-heading";
 import { scoreMark, scoreWord } from "@/lib/domain/score-payload";
 import { useTypedScore } from "./useTypedScore";
@@ -470,6 +471,13 @@ export function ScorecardTable({
   });
   const fig = cw.figures;
   const { played, gross, parThru, received, net } = fig;
+  /**
+   * What these holes add up to, or nothing: a hole picked up has no score, so the nine it is on and the card have no total
+   * (`cardGrossTotal`, as the board says it), and a card with no gross has no net.
+   */
+  const total = (from: number, to: number) =>
+    cardGrossTotal({ strokes: strokes.slice(from, to), pickedUp: pickedUp.slice(from, to), holes: to - from })?.total ?? null;
+  const holed = total(0, holes);
   const hasShots = shotsPerHole.some((n) => (n ?? 0) !== 0);
 
   /**
@@ -479,7 +487,7 @@ export function ScorecardTable({
    */
   const whyId = useId();
   const [why, setWhy] = useState<{ kind: "hole"; i: number } | { kind: "net" } | { kind: "points" } | null>(null);
-  const netWhy = cw.net;
+  const netWhy = holed === null ? null : cw.net;
   const pointsWhy = cw.pointsWhy;
   const whyText =
     why?.kind === "hole"
@@ -701,10 +709,10 @@ export function ScorecardTable({
             <tr>
               <td>{scoreLabel}</td>
               {front.map((i) => cell(i))}
-              {isEighteen && <td className="sc-tot">{sum(strokes, 0, 9) || "—"}</td>}
+              {isEighteen && <td className="sc-tot">{total(0, 9) ?? "—"}</td>}
               {back.map((i) => cell(i))}
-              {isEighteen && <td className="sc-tot">{sum(strokes, 9, holes) || "—"}</td>}
-              <td className="sc-tot">{gross || "—"}</td>
+              {isEighteen && <td className="sc-tot">{total(9, holes) ?? "—"}</td>}
+              <td className="sc-tot">{holed ?? "—"}</td>
             </tr>
           </tbody>
         </table>
@@ -723,7 +731,7 @@ export function ScorecardTable({
         }}
       >
         <Total label="Holes in" value={`${played} of ${holes}`} />
-        <Total label="Gross" value={gross ? String(gross) : "—"} />
+        <Total label="Gross" value={holed === null ? "—" : String(holed)} />
         {/* A points round is decided on its points, so they take to-par's place. */}
         {pars.length > 0 && pointsTable && (
           <Total
@@ -740,10 +748,10 @@ export function ScorecardTable({
         {hasShots && (
           <Total
             label="Net"
-            value={gross && fig.netKnown ? String(net) : "—"}
+            value={holed !== null && fig.netKnown ? String(net) : "—"}
             hint={
-              playingHandicap != null && fig.netKnown
-                ? `${gross || 0} gross less ${Math.round(received)} of a ${playingHandicap} playing handicap`
+              playingHandicap != null && fig.netKnown && holed !== null
+                ? `${holed} gross less ${Math.round(received)} of a ${playingHandicap} playing handicap`
                 : undefined
             }
             {...(netWhy

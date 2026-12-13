@@ -99,6 +99,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Higher than the keys go? Tap Other and type it.",
       "In Stableford, did not finish the hole? Tap Picked up.",
       "Finished it? Press your score, however high. It counts as a score.",
+      "Picked up? Your card shows points and no gross total.",
       "Modified Stableford: a pick-up scores −3, like a double bogey.",
       "A hole left blank scores the same once the round closes.",
       "Four-ball, and you picked up? Tap Picked up. Your partner's score counts.",
