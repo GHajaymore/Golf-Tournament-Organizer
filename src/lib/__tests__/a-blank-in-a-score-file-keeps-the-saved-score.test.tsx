@@ -39,7 +39,7 @@ vi.mock("@/lib/auth", () => ({ getSession: async () => ({ eventId: "e", email: "
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 vi.mock("@/lib/services/tournament-status", async (orig) => ({ ...(await orig<object>()), refuseScoreWriteIfCompleted: async () => null }));
 vi.mock("@/lib/services/round-handicap", async (orig) => ({ ...(await orig<object>()), freezeRoundHandicaps: async () => {}, handicapsFollowAgain: async () => false }));
-vi.mock("@/lib/services/match-from-cards", async (orig) => ({ ...(await orig<object>()), deriveMatchFromItsCards: async () => {}, recomputeTeamMatch: async () => {} }));
+vi.mock("@/lib/services/match-from-cards", async (orig) => ({ ...(await orig<object>()), deriveMatchFromItsCards: async () => true, recomputeTeamMatch: async () => true }));
 const { importScores, importTeamScores } = await import("@/app/actions/tournament");
 const { ScoreImport } = await import("@/components/ScoreImport");
 
