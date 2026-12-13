@@ -1,6 +1,7 @@
 import type { EventReport as Report } from "@/lib/services/event-report";
 import { REPORT_CSS } from "@/lib/report/report-styles";
 import { listWords } from "@/lib/domain/final-report";
+import { TotalNote } from "@/components/TotalNote";
 import { ReportGraphic, graphicTitle } from "@/components/report/ReportGraphics";
 
 /**
@@ -362,6 +363,7 @@ export function EventReport({
                       </tbody>
                     </table>
                   </div>
+                  <TotalNote note={report.totalNote} />
                 </section>
               )}
 

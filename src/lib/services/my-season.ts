@@ -18,6 +18,7 @@ import { playerAppShut } from "../domain/lifecycle-state";
 import { money, minorUnitDigits } from "../domain/money-format";
 import { canSeeLeaderboard } from "../tournament-settings";
 import { isPlayingRound } from "../stage-types";
+import { OVERALL_VIEW } from "../domain/overall-rounds";
 import { clubEventsFor } from "./club-events";
 import { liveBoard, type LiveBoardView } from "./live-board";
 import { reportPlace, reportStandings, unrankedWords } from "./event-report";
@@ -295,7 +296,8 @@ async function resultOn(
   counted: CountedResult[],
 ): Promise<SeasonResult | null> {
   if (cup) return { kind: "board", note: "Team cup · see the board" };
-  const board = await liveBoard(eventId);
+  // The event's places are the overall's, whatever round its board is on (`overallView`).
+  const board = await liveBoard(eventId, OVERALL_VIEW);
   if (!board) return { kind: "board", note: "See the board" };
   if (board.manualFormat) return { kind: "manual" };
   if (board.draws.length > 0) return { kind: "board", note: "Knockout · see the draw" };

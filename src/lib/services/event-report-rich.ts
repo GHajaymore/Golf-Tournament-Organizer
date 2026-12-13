@@ -143,12 +143,13 @@ export async function leadFor(input: {
   if (input.kind === "team") {
     const placed = input.sides.filter((s) => s.place !== null && s.place <= 3);
     const ranks = [...new Set(placed.map((s) => s.place as number))].sort((a, b) => a - b).slice(0, 3);
+    // Named by the PLACE, never by the line's number: after two joint winners the next is third.
     const lines = ranks.map((rank, i) => {
       const at = placed.filter((s) => s.place === rank);
       const figures = at.map((s) => sideLeadFigure(s, input.teamBasis));
       const ranked = at.map((s) => sideFigure(s, input.teamBasis));
       return {
-        place: leadPlaceWords(i + 1, at.length > 1, over),
+        place: leadPlaceWords(rank, at.length > 1, over),
         names: at.map((s) =>
           s.members.length && !namedAfterPlayers(s.name, s.members) ? `${s.name} (${s.members.join(" & ")})` : s.name,
         ),
@@ -170,7 +171,8 @@ export async function leadFor(input: {
     places: number,
   ): LeadLine[] => {
     const all = [...new Set(ordered.filter((o) => o.rank > 0).map((o) => o.rank))].sort((a, b) => a - b);
-    const ranks = all.slice(0, places);
+    // Three places deep, not three lines: after three level at the top there is no second or third to list.
+    const ranks = all.filter((rank) => rank <= places);
     const out: LeadLine[] = [];
     ranks.forEach((rank, i) => {
       const at = ordered.filter((o) => o.rank === rank);
@@ -182,7 +184,7 @@ export async function leadFor(input: {
       const below = nextRank ? ordered.filter((o) => o.rank === nextRank) : [];
       const step = at.length === 1 && below.length > 0 ? state.countbackBetween(at[0].row.id, below[0].row.id) : null;
       out.push({
-        place: leadPlaceWords(i + 1, at.length > 1, over),
+        place: leadPlaceWords(rank, at.length > 1, over),
         names: at.map((o) => o.row.name),
         figure: figures.every((f) => f === figures[0])
           ? figures[0]
@@ -193,7 +195,7 @@ export async function leadFor(input: {
           step
             ? countbackWords(
                 step,
-                i + 1,
+                rank,
                 basis,
                 over,
                 below.map((b) => b.row.name),
@@ -235,13 +237,6 @@ export async function leadFor(input: {
       { place: "Winner", names: [champ], figure: figureOf([champ]), how: note || "won the play-off" },
       { place: rest.length > 1 ? "Joint second" : "Second", names: rest, figure: figureOf(rest), how: "lost the play-off" },
     );
-    // The board's second place is now third, and so on; the list stays three long.
-    if (overall[2])
-      overall[2] = {
-        ...overall[2],
-        place: overall[2].names.length > 1 ? "Joint third" : "Third",
-      };
-    overall.splice(3);
   }
   const groups: LeadGroup[] = overall.length ? [{ label: "Overall", lines: overall }] : [];
   if (!input.knockout && state.groups.length > 1) {

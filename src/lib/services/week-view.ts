@@ -148,6 +148,10 @@ export interface WeekView {
    * has not, and the natural reading is that the app lost a week.
    */
   standingsIncludeThisWeek: boolean;
+  /** This week is scored in a way the season's total cannot add (`overallRounds`): its sheet is its own result. */
+  ownResult: boolean;
+  /** Which weeks the season table is the total of, or "" where every week is scored one way. */
+  totalNote: string;
   /**
    * The skins games this round actually ran, in the order they are read.
    *
@@ -486,7 +490,8 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
     points: r.points,
     thru: r.thru,
     position: r.position,
-    ...(state.noStrokeTotalIn(r.playerId, stage.id) ? { noStrokeTotal: true } : {}),
+    // Asked of the week's own table: the board's holds no card of a round that is not in it.
+    ...((state.tableOfRound(stage.id) ?? state).noStrokeTotalIn(r.playerId, stage.id) ? { noStrokeTotal: true } : {}),
   }));
 
   /**
@@ -574,8 +579,15 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
   // nothing to the table however the league is scored — and the heading would
   // have said "after this week" over a column of dashes, which is the fault
   // the comment above was written for, arriving by a different door.
+  //
+  // AND A STROKE SEASON'S TABLE IS THE OVERALL'S ROUNDS (`overallRounds`): a medal week among Stableford weeks is not one.
+  const overall = state.overallRounds;
   const standingsIncludeThisWeek =
-    !team && (state.isStroke || state.rrStages.some((s) => s.id === stage.id));
+    !team &&
+    (state.isStroke
+      ? !overall.lead || overall.counting.some((s) => s.id === stage.id)
+      : state.rrStages.some((s) => s.id === stage.id));
+  const ownResult = !!overall.lead && overall.alone.some((s) => s.id === stage.id);
 
   /**
    * Every skins game this round actually ran, not a fixed gross-and-net pair.
@@ -641,6 +653,8 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
     basis,
     standings,
     standingsIncludeThisWeek,
+    ownResult,
+    totalNote: state.totalNote,
     skins,
     // A manual week is not "empty" — it has a result, just not one this app
     // knows. The screen says which, and they read differently.

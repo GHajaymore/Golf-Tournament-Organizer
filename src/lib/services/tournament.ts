@@ -69,7 +69,7 @@ import {
   type CountbackRounds,
   type RankingBasis,
 } from "../domain/stroke-countback";
-import { placesOnCountback, roundsOfTheCompetition } from "../domain/round-competition";
+import { placesOnCountback, roundsOfTheCompetition, roundStandsAlone } from "../domain/round-competition";
 import { boardRulesFor } from "../domain/board-rules";
 import { OVERALL_VIEW, overallRounds, ranksPlayersAlone, totalNote, type OverallRounds } from "../domain/overall-rounds";
 import { carriedInto } from "../domain/carry";
@@ -2236,6 +2236,7 @@ export async function loadEventStateUncached(
     rounds: strokeRounds,
     gross: grossBasis,
     inFlight,
+    otherLegs = [],
   }: {
     /** The round whose unit the table is in. */
     unitOf: DbStage | null;
@@ -2244,6 +2245,12 @@ export async function loadEventStateUncached(
     gross: boolean;
     /** The round being played now, whose unplayed holes are charged to nobody yet (`chargedHoles`). */
     inFlight: DbStage | null;
+    /**
+     * Rounds of the same competition that are NOT in this table, where it is read part-way: "after Round 1" of a 36-hole
+     * medal, or one leg's own sheet. A leg has no winner to break a tie for (Rule 3.3a), so level players share the place
+     * as they did on the board that night. The table after round one parted them on countback, under a line that said Tied.
+     */
+    otherLegs?: DbStage[];
   }): StrokeTable => {
   const strokeRoundIds = new Set(strokeRounds.map((s) => s.id));
   const strokeUnit: StandingsUnit = unitOf ? standingsUnit(unitOf.format, unitOf.scoringBasis) : "strokes";
@@ -2354,7 +2361,12 @@ export async function loadEventStateUncached(
     strokeRounds.map((s) => ({ stage: s, over: s.closedAt != null || event.status === "completed", played: playedIn(s.id) })),
     boardRules,
   ).map((r) => r.stage);
-  const lastStrokeRound = competitionRounds[competitionRounds.length - 1] ?? null;
+  // Those legs, less any rained off: with one still to count, or counted elsewhere, no card here is the last round's.
+  const legsElsewhere = roundsOfTheCompetition(
+    otherLegs.map((s) => ({ stage: s, over: s.closedAt != null || event.status === "completed", played: scorecards.some((c) => c.stageId === s.id && hasAnyHole(c.strokes)) })),
+    boardRules,
+  ).filter((r) => r.played || !r.over).map((r) => r.stage);
+  const lastStrokeRound = legsElsewhere[legsElsewhere.length - 1] ?? competitionRounds[competitionRounds.length - 1] ?? null;
   const lastRoundHoles = holesPlayed(lastStrokeRound?.holes);
   /**
    * On the basis the competition was RANKED on, which for a points
@@ -2863,6 +2875,12 @@ export async function loadEventStateUncached(
     isStroke || playRounds.every((s) => roundIsStroke(s.type, s.format))
       ? overallRounds(stages, boardRules)
       : overallRounds<DbStage>([], boardRules);
+  /** The counting rounds beside these, where the rounds are legs of one competition; none in a season, whose weeks are each their own. */
+  const legsBeside = (rounds: DbStage[]): DbStage[] => {
+    const counting = overallOf.counting;
+    if (rounds.length === 0 || roundStandsAlone(rounds[0].id, counting.map((s) => s.id), event)) return [];
+    return counting.filter((s) => !rounds.some((r) => r.id === s.id));
+  };
   let overallMade: StrokeTable | null = null;
   const overallTable = (): StrokeTable | null => {
     if (!overallOf.lead) return null;
@@ -2871,6 +2889,7 @@ export async function loadEventStateUncached(
       rounds: overallOf.counting.filter(within),
       gross: overallOf.basis === "gross",
       inFlight: boardStage,
+      otherLegs: legsBeside(overallOf.counting.filter(within)),
     });
     return overallMade;
   };
@@ -2881,7 +2900,13 @@ export async function loadEventStateUncached(
     if (!round || isManualFormat(round.format)) return null;
     let made = ownTables.get(stageId);
     if (!made) {
-      made = strokeTableOf({ unitOf: round, rounds: [round], gross: round.scoringBasis === "gross", inFlight: round });
+      made = strokeTableOf({
+        unitOf: round,
+        rounds: [round],
+        gross: round.scoringBasis === "gross",
+        inFlight: round,
+        otherLegs: overallOf.counting.some((s) => s.id === round.id) ? legsBeside([round]) : [],
+      });
       ownTables.set(stageId, made);
     }
     return made;
