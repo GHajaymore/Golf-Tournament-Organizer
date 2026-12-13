@@ -37,7 +37,7 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { cookies } from "next/headers";
 import { AFTER_DELETE, DELETED_COOKIE, DELETED_LINE_LIFETIME, deletedLine } from "@/lib/domain/deleted-words";
 import { regenerateGroupsAndSchedule, generateCutRound, repairPlayerPairings, scoredMatchCount, roundRobinCutAfter } from "@/lib/services/regroup";
-import { applyStrokeCut, applyCutLeftOwing, applyCutOwedInto, MISSED_THE_CUT_REFUSAL, recordStrokeCut, staysInTheCutAsMade, strokeCutJudged, strokeCutOutcomeOf, toldCutField, type CutOwed, type StrokeCutMade } from "@/lib/services/stroke-cut";
+import { applyStrokeCut, applyCutLeftOwing, applyCutOwedInto, MISSED_THE_CUT_REFUSAL, recordStrokeCut, staysInTheCutAsMade, strokeCutJudged, strokeCutNotMade, strokeCutOutcomeOf, toldCutField, type CutOwed, type StrokeCutMade } from "@/lib/services/stroke-cut";
 import { STAND_IN_MARK, tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
 import { isStandingsOverChoice, standingsOverFor, standingsOverForGap } from "@/lib/domain/standings-over";
 import { keepsASeason, leagueOf, standingsOverRefusal } from "@/lib/domain/league-of";
@@ -9313,7 +9313,7 @@ export async function setRoundClosed(
   const done = await refusedIfBusy(
     () =>
       prisma.$transaction(
-        async (tx): Promise<{ ok: false; error: string; needsUnsignedConfirm?: boolean; finishFirst?: { id: string; name: string } } | { ok: true; cut: StrokeCutMade | null }> => {
+        async (tx): Promise<{ ok: false; error: string; needsUnsignedConfirm?: boolean; finishFirst?: { id: string; name: string } } | { ok: true; cut: StrokeCutMade | null; notMade: string }> => {
           await lockEventFirst(tx, eventId);
 
           // A completed tournament's rounds are closed and final: neither ticking nor unticking "finished" is open, Reopen is the way out (WA-7).
@@ -9324,7 +9324,7 @@ export async function setRoundClosed(
           // is only made on final cards (Ajay, 2026-10-05). Refused before anything is
           // written, so a round is never closed without its cut. See `strokeCutRefusal`.
           if (closed) {
-            const { refusal, finishFirst } = await strokeCutJudged(eventId, stage.id, tx);
+            const { refusal, finishFirst, ask } = await strokeCutJudged(eventId, stage.id, tx);
             if (refusal) return { ok: false, error: refusal, ...(finishFirst ? { finishFirst } : {}) };
             /**
              * AND ANY ROUND, OVER CARDS STILL OUTSTANDING (panel 8.1, TD Q4; state
@@ -9338,7 +9338,9 @@ export async function setRoundClosed(
             const facts = await roundCloseFactsFor(eventId, stage.id, tx);
             const check = facts ? roundCloseCheck(facts) : null;
             if (check && "refuse" in check) return { ok: false, error: check.refuse };
-            if (check && "ask" in check && confirmUnsigned !== true) return { ok: false, needsUnsignedConfirm: true, error: check.ask };
+            // What the cut this makes would do, and nobody has been told (`StrokeCutJudged.ask`), then the round's own question: one flag, one sentence.
+            const asks = [ask, check && "ask" in check ? check.ask : ask && "Finish the round and make the cut anyway?"].filter(Boolean).join(" ");
+            if (asks && confirmUnsigned !== true) return { ok: false, needsUnsignedConfirm: true, error: asks };
           }
 
           // Deleting a round waits for the same lock, so it may have gone while this waited: said in words, never thrown.
@@ -9356,7 +9358,10 @@ export async function setRoundClosed(
            * re-opening a round leaves the field as it is, and closing it again after a
            * correction re-applies the cut to the corrected standings.
            */
-          return { ok: true, cut: closed ? await applyStrokeCut(tx, eventId, stage.id) : null };
+          const cut = closed ? await applyStrokeCut(tx, eventId, stage.id) : null;
+          // Finished, with a cut after it that could not be made: said, never a plain "done".
+          const notMade = closed && !cut ? await strokeCutNotMade(tx, eventId, stage.id) : "";
+          return { ok: true, cut, notMade };
         },
         { maxWait: 5_000, timeout: 15_000 },
       ),
@@ -9374,12 +9379,13 @@ export async function setRoundClosed(
     { matchId: stage.id },
   );
   await recordStrokeCut(eventId, done.cut);
+  if (done.notMade) await logAudit(eventId, "cut-waits", done.notMade);
   // Closing the last round before a knockout publishes its draw, or asks the one the players hold; re-opening one moves nobody (G1).
   const { drawAskedSaid } = await import("@/lib/services/knockout-result");
   const asked = closed ? await drawAskedSaid(eventId, await drawAgain(eventId)) : "";
   if (asked) await logAudit(eventId, "round-closed", asked, { matchId: stage.id });
   // Who the cut did not send on and is in the next round all the same (H7 F7), then what the draw asked.
-  const said = [done.cut?.stays ?? "", asked].filter(Boolean).join(" ");
+  const said = [done.cut?.stays ?? "", done.notMade, asked].filter(Boolean).join(" ");
   await refresh();
   return said ? { ok: true, said } : { ok: true };
 }

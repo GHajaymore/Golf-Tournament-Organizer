@@ -19,6 +19,7 @@ vi.mock("@/lib/services/push", async (real) => ({ ...(await real<object>()), sen
 const { generateNextRound, saveScorecard, setRoundClosed, setStageCut, settleCutTie } = await import("@/app/actions/tournament");
 const { computeHighlights, loadEventState, standingRows } = await import("@/lib/services/tournament");
 const { cutNowOf } = await import("@/lib/services/cut-now");
+const { strokeCutJudged } = await import("@/lib/services/stroke-cut");
 const { sheetFieldFor } = await import("@/lib/services/sheet-field");
 const { liveBoard } = await import("@/lib/services/live-board");
 const { meFor } = await import("@/lib/services/me");
@@ -250,7 +251,7 @@ describe("the cut made, and made again after the committee changed something", (
     expect(F.holders("r3")).toEqual(["q1", "q2"]);
     F.card("r1", "q2", round(78)); // q1 143, q3 145, q4 146, q2 150
     await open("r1");
-    expect(error(await close("r2")), "round one is open, so round two waits for it").toContain("Mark Round 1 finished on Score entry first, then Round 2.");
+    expect(error(await close("r2")), "round one is open, so round two waits for it").toBe("Finish Round 1 first. Round 2's cut counts Round 1's scores, and Round 1 is still open.");
     await close("r1");
     expect((await cutNowOf("e"))!.says).toContain("zz q3 goes through and has no Round 3 card, and zz q2 does not.");
     expect(await close("r2")).toMatchObject({ ok: true });
@@ -260,8 +261,8 @@ describe("the cut made, and made again after the committee changed something", (
 
 describe("a cut on two rounds together asks for the first to be finished (F2, F5)", () => {
   /** a 73+74 = 147, b 74+74 = 148, c 76+75 = 151, d 72 in round two. Top 2 is a and b: d has not completed the rounds. */
-  const FIRST = "Round 1 is not marked finished, and the cut after Round 2 is made on the rounds together. " +
-    "Until it is, the app cannot tell who missed it. Mark Round 1 finished on Score entry first, then Round 2.";
+  const RULED = "Finish Round 1 first. Round 2's cut counts Round 1's scores, and Round 1 is still open.";
+  const FIRST = `${RULED} If Round 1 will not count, clear its scores on Score entry instead, then finish Round 2.`;
   function three(d: (number | null)[] | null, r1: More = {}) {
     F.base();
     F.stage("r1", 0, r1);
@@ -303,7 +304,8 @@ describe("a cut on two rounds together asks for the first to be finished (F2, F5
     await close("r1");
     for (let i = 1; i <= 6; i++) F.card("r2", q(i), round(70 + i));
     await open("r1");
-    expect(await close("r2")).toMatchObject({ ok: false, error: FIRST });
+    // Its cut sent these six on, so it counts: no word about clearing it.
+    expect(await close("r2")).toMatchObject({ ok: false, error: RULED });
     expect(F.holders("r3")).toEqual([]);
     await close("r1");
     expect(await close("r2")).toEqual({ ok: true });
@@ -321,6 +323,99 @@ describe("a cut on two rounds together asks for the first to be finished (F2, F5
     F.set("Stage", "r3", POINTS);
     F.set("Event", "e", { standingsOver: "competition" });
     expect(error(await close("r2")), "CONTROL: the rounds are one competition").toBe(FIRST);
+  });
+});
+
+describe("a round stopped by rain with cards in it, and a cut that counts it (review of #1780, item 2)", () => {
+  /** Round 1 stopped: a 70 and b 71 are in, c and d have nine holes. Round 2: c 70, d 71, a 75, b 76. Top 2 after Round 2. */
+  const R1: Record<string, [number, number]> = { a: [70, 18], b: [71, 18], c: [72, 9], d: [73, 9] };
+  const R2: Record<string, number> = { c: 70, d: 71, a: 75, b: 76 };
+  function rained(r1 = R1, into = "r3") {
+    F.base();
+    F.stage("r1", 0);
+    F.stage("r2", 1);
+    F.stage("r3", 2);
+    F.set("Stage", into, { cutEnabled: true, cutMode: "count", cutCount: 2, cutScope: "overall", cutTies: "ties" });
+    Object.entries(r1).forEach(([p, [v, holes]], i) => { F.player(p, i + 1); F.card("r1", p, through(v, holes)); });
+    if (into === "r3") Object.entries(R2).forEach(([p, v]) => F.card("r2", p, round(v)));
+  }
+  /** What Clear scores does to a round of cards (`clearRoundScores`), once each approved card is opened again. */
+  const clearRound1 = () => { fake.db.Scorecard = fake.db.Scorecard.filter((c) => c.stageId !== "r1"); };
+  const ONE = "zz c and zz d have no full card for Round 1, so Round 2's cut leaves them out. " +
+    "If Round 1 was stopped and will not count, untick “This round is finished” on Round 1, clear its scores on Score entry, then finish Round 2.";
+
+  it("finished as told, Round 2 asks before it sends a and b; by the way out in the words, c and d go through", async () => {
+    rained();
+    expect(error(await close("r2"))).toMatch(/^Finish Round 1 first\..*If Round 1 will not count, clear its scores on Score entry instead/);
+    expect((await setRoundClosed("r1", true)).ok).toBe(true);
+    expect(await setRoundClosed("r2", true)).toEqual({ ok: false, needsUnsignedConfirm: true, error: `${ONE} Finish the round and make the cut anyway?` });
+    expect([F.holders("r3"), F.row("Stage", "r2").closedAt ?? null], "asked, and nothing written").toEqual([[], null]);
+
+    expect(await open("r1")).toEqual({ ok: true });
+    clearRound1();
+    expect(await setRoundClosed("r2", true)).toEqual({ ok: true });
+    expect(F.holders("r3")).toEqual(["c", "d"]);
+  });
+
+  it("Round 1 does count: the answer is yes, a and b go through, and finishing it again does not ask again", async () => {
+    rained();
+    await close("r1");
+    expect(await close("r2")).toEqual({ ok: true });
+    expect(F.holders("r3")).toEqual(["a", "b"]);
+    await open("r2");
+    expect(await setRoundClosed("r2", true)).toEqual({ ok: true });
+  });
+
+  it("everybody has nine holes: Round 2 is not finished with no cut made; it says why and how to go on", async () => {
+    rained({ a: [70, 9], b: [71, 9], c: [72, 9], d: [73, 9] });
+    await close("r1");
+    const said = "Nobody has a full card for every round Round 2's cut counts, so there is nobody to send through. " +
+      "If Round 1 was stopped and will not count, untick “This round is finished” on Round 1, clear its scores on Score entry, then finish Round 2.";
+    expect(await close("r2")).toEqual({ ok: false, error: said, finishFirst: { id: "r1", name: "Round 1" } });
+    expect(F.row("Stage", "r2").closedAt ?? null).toBeNull();
+    expect((await strokeCutJudged("e", "r2")).refusal, "and Home's held card says the same").toBe(said);
+    await open("r1");
+    clearRound1();
+    expect(await close("r2")).toEqual({ ok: true });
+    expect(F.holders("r3")).toEqual(["c", "d"]);
+  });
+
+  it("the cut straight after the stopped round: asked; its scores cleared, everybody plays Round 2 and the press says no cut was made", async () => {
+    rained(R1, "r2");
+    const NOT_MADE = "The cut into Round 2 is not made yet, so everybody is still in it. Nobody has a score in Round 1 yet, so there is nothing to make it on.";
+    expect(error(await setRoundClosed("r1", true))).toBe(
+      "zz c and zz d have no full card for Round 1, so Round 1's cut leaves them out. " +
+      "If Round 1 was stopped and will not count, clear its scores on Score entry, then finish Round 1. Finish the round and make the cut anyway?",
+    );
+    expect(await close("r1")).toEqual({ ok: true });
+    expect(await sheet("r2")).toEqual(["a", "b"]);
+    // Thought better of: opened again and cleared, the cut made on it no longer decides who plays.
+    await open("r1");
+    clearRound1();
+    expect(await close("r1")).toEqual({ ok: true, said: NOT_MADE });
+    expect(logged()).toContain(NOT_MADE);
+    expect(await sheet("r2")).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("nine holes each in the round before the cut: refused, and the words say everybody plays Round 2 once it is cleared", async () => {
+    rained({ a: [70, 9], b: [71, 9], c: [72, 9], d: [73, 9] }, "r2");
+    expect(error(await close("r1"))).toBe(
+      "Nobody has a full card for Round 1, so there is nobody to send through. " +
+      "If Round 1 was stopped and will not count, clear its scores on Score entry, then finish Round 1. Everybody then plays Round 2.",
+    );
+    clearRound1();
+    expect(await close("r1")).toMatchObject({ ok: true });
+    expect((await sheet("r2")).length).toBe(4);
+  });
+
+  it("a cut already made stands where the next round has been scored, and the press says so", async () => {
+    rained(R1, "r2");
+    await close("r1");
+    F.card("r2", "a", round(70));
+    await open("r1");
+    clearRound1();
+    expect(await close("r1")).toEqual({ ok: true, said: "Nobody has a score in Round 1 any more. Round 2 has scores, so the cut into it stands as it was made." });
+    expect(await sheet("r2")).toEqual(["a", "b"]);
   });
 });
 

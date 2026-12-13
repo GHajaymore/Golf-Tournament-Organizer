@@ -73,6 +73,7 @@ export function CutHeldCard({ feederName, nextName, owed, says, at }: {
 export function CutReadyCard({
   owed,
   stays,
+  ask,
   feederId,
   feederName,
   nextName,
@@ -88,6 +89,8 @@ export function CutReadyCard({
   owed: boolean;
   /** Who stays in the next round though this cut does not send them on (`cardsThatStay`), or "". */
   stays: string;
+  /** What making this cut would do that nobody has been told (`StrokeCutJudged.ask`), or "": shown here, and asked at the press. */
+  ask: string;
   feederId: string;
   feederName: string;
   nextName: string;
@@ -141,6 +144,7 @@ export function CutReadyCard({
         </p>
       )}
       {stays && <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>{stays}</p>}
+      {ask && !asking && <p data-cut-asks="" style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>{ask}</p>}
       {noCard.length > 0 && (
         <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>
           No card from {listOf(noCard)}. {noCard.length === 1 ? "That player misses" : "They miss"} the cut unless you

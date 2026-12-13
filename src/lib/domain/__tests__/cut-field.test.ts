@@ -42,9 +42,13 @@ describe("the earlier rounds to finish first", () => {
     expect(ask({ missingOneCosts: false, cutToMakeAgain: new Set(["b"]) })).toEqual(["b"]);
   });
   it("are named in the words", () => {
-    expect(finishFirstWords(["Round 1", "Round 2"], "Round 3")).toBe(
-      "Round 1 and Round 2 are not marked finished, and the cut after Round 3 is made on the rounds together. " +
-      "Until they are, the app cannot tell who missed one. Mark Round 1 and Round 2 finished on Score entry first, then Round 3.",
+    // The Golf Product Lead's sentence, word for word (ruling 2b, 13 Dec 2026), then the way on for a round that was stopped.
+    const RULED = "Finish Round 1 first. Round 2's cut counts Round 1's scores, and Round 1 is still open.";
+    expect(finishFirstWords(["Round 1"], "Round 2", false)).toBe(RULED);
+    expect(finishFirstWords(["Round 1"], "Round 2", true)).toBe(`${RULED} If Round 1 will not count, clear its scores on Score entry instead, then finish Round 2.`);
+    expect(finishFirstWords(["Round 1", "Round 2"], "Round 3", true)).toBe(
+      "Finish Round 1 and Round 2 first. Round 3's cut counts their scores, and they are still open. " +
+      "If one of them will not count, clear its scores on Score entry instead, then finish Round 3.",
     );
   });
 });

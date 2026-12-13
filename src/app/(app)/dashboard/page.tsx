@@ -324,7 +324,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
     if (!isStaff || !state.cutReady) return null;
     // `strokeCutJudged` — the very answer the button makes the cut with,
     // ties and the committee's recorded play-offs included (2026-10-23).
-    const { made, refusal, tied, finishFirst } = await strokeCutJudged(event.id, state.cutReady.feederId);
+    const { made, refusal, tied, finishFirst, ask } = await strokeCutJudged(event.id, state.cutReady.feederId);
     // Held by a card, or by an earlier round still open (H7 F2, F6): what holds it, and no figures, which it would change.
     if (refusal && !tied) return { ...state.cutReady, held: { says: refusal, at: finishFirst ?? { id: state.cutReady.feederId, name: state.cutReady.feederName } } };
     if (!made) return null;
@@ -348,6 +348,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
       ...state.cutReady,
       held: null,
       stays,
+      ask,
       rule: cutRuleWords(rule, tieRule === "ties"),
       tieRule: cutTieRuleWords(tieRule, "card"),
       through,
@@ -903,6 +904,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
             <CutReadyCard
               owed={cutPreview.owed}
               stays={cutPreview.stays}
+              ask={cutPreview.ask}
               feederId={cutPreview.feederId}
               feederName={cutPreview.feederName}
               nextName={cutPreview.nextName}
