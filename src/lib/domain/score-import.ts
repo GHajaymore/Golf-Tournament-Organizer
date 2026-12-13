@@ -328,6 +328,15 @@ export const noHolesWords = (matches: number): string =>
     ? "1 match has no hole filled in, so it was left as it is."
     : `${matches} matches have no hole filled in, so they were left as they are.`;
 
+/** Said after Import of a file of cards on a match round: what its rows left as it was. */
+export function cardsLeftAloneWords(left: { blankRows: number; matches: number }): string[] {
+  const { blankRows, matches } = left;
+  const said: string[] = [];
+  if (blankRows > 0) said.push(`${blankRows} row${blankRows === 1 ? " has" : "s have"} no score filled in, so nothing was changed for ${blankRows === 1 ? "it" : "them"}.`);
+  if (matches > 0) said.push(`${matches} match${matches === 1 ? " has" : "es have"} no hole scored by both sides yet, so ${matches === 1 ? "it was left as it is" : "they were left as they are"}. The cards in the file are saved.`);
+  return said;
+}
+
 const NOT_A_SCORE_WORDS = "No card can hold that, so this row was not taken. Scores already saved stay.";
 
 /**

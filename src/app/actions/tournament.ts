@@ -222,7 +222,7 @@ import { orgSetupState } from "@/lib/domain/org-setup";
 import { organizationWasNamed } from "@/lib/org-naming";
 import { cleanMatchTiebreakers, OFFERED_MATCH_TIEBREAKS } from "@/lib/domain/match-tiebreak";
 import { isCutScope, cutTieRuleOf, cutTieDecisionsOf } from "@/lib/domain/cut";
-import { blanksKeepSaved, importShapesFor, isStrokeShape, noHolesWords, notScoresWords, type ScoreImportShape } from "@/lib/domain/score-import";
+import { blanksKeepSaved, cardsLeftAloneWords, importShapesFor, isStrokeShape, noHolesWords, notScoresWords, type ScoreImportShape } from "@/lib/domain/score-import";
 import { upsertMember, memberGender, organizationIdForEvent } from "@/lib/services/roster";
 import { placementOnApproval, parseHandicapInput, parseHandicapType } from "@/lib/domain/registration-intake";
 import {
@@ -8012,6 +8012,8 @@ export async function importScores(
   let returned = false;
   /** Rows of holes with no hole filled in: nothing was written for them. */
   let leftAlone = 0;
+  /** On a match round: rows of a card with no score in them. Nothing is written for one, and its match is not worked again for it. */
+  let blankRows = 0;
   /**
    * A FILE OF CARDS IS THE ROUND'S RETURNED CARDS (2026-10-10).
    *
@@ -8084,6 +8086,10 @@ export async function importScores(
               ? `${who} isn't drawn in a match in this round, so there is no match for the card to score.`
               : `${who} plays more than one match in this round, and a card can't say which it is for — import who won each hole, or the results, for those.`,
           );
+          continue;
+        }
+        if (strokes.slice(0, cardHoles).every((s) => s === null)) {
+          blankRows += 1;
           continue;
         }
         const slot = theirs[0].playerAId === row.playerId ? "A" : "B";
@@ -8193,7 +8199,7 @@ export async function importScores(
       const holes = blanksKeepSaved(fileHoles, tapped, fileHoles.length);
       await prisma.match.updateMany({
         where: { id: found.id, eventId },
-        data: { holes: JSON.stringify(holes), forfeitedBy: "", scoreStatus: "pending", scoredAt: matchIsOver(holes, startOf(found, holes).startHole) ? new Date() : null, confirmedById: null, confirmedBy: "", enteredBy: importedBy },
+        data: { holes: JSON.stringify(holes), ...(await clearsConcession(found.id)), scoreStatus: "pending", scoredAt: matchIsOver(holes, startOf(found, holes).startHole) ? new Date() : null, confirmedById: null, confirmedBy: "", enteredBy: importedBy },
       });
       written += 1;
       continue;
@@ -8230,7 +8236,7 @@ export async function importScores(
         where: { id: found.id, eventId },
         // A result from a file is a result, not a card (QS2): no nines in it,
         // so any Nassau's front and back wait for somebody to add them.
-        data: { holes: JSON.stringify(synth), resultOnly: resultOnlyColumn(synth, NO_NINES), scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: importedBy },
+        data: { holes: JSON.stringify(synth), resultOnly: resultOnlyColumn(synth, NO_NINES), ...(await clearsConcession(found.id)), scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: importedBy },
       });
       written += 1;
       continue;
@@ -8243,10 +8249,13 @@ export async function importScores(
   // Each match whose cards came in, derived once from BOTH its cards — after
   // the file, so a match with two rows in it is scored on the pair rather
   // than twice on one and a half.
+  // A match with no hole both sides have scored is left as it is (`onlyIfScored`), and that is said.
+  let unscored = 0;
   for (const matchId of rescore) {
     const match = await prisma.match.findFirst({ where: { id: matchId, eventId } });
-    if (match) await deriveMatchFromItsCards(eventId, match, { name: `${importedBy || "The committee"} (from a file)`, playerId: "" });
+    if (match && !(await deriveMatchFromItsCards(eventId, match, { name: `${importedBy || "The committee"} (from a file)`, playerId: "" }, { onlyIfScored: true }))) unscored += 1;
   }
+  problems.push(...cardsLeftAloneWords({ blankRows, matches: unscored }));
 
   // An imported card is a returned card. Once, after the file rather than per
   // row: freezing is a fact about the round, and the first row already decided
@@ -8324,6 +8333,7 @@ export async function importTeamScores(
   const problems: string[] = [];
   const done = new Set<string>();
   const touched = new Map<string, (typeof matches)[number]>();
+  let blankRows = 0;
   let written = 0;
   let returned = false;
 
@@ -8358,6 +8368,11 @@ export async function importTeamScores(
     const fromFile = given.map((v) => (isStroke(v) ? v : null));
     const match = matchOf(teamId);
     const matchId = match?.id ?? "";
+    // In a side match a row with no score in it writes nothing, as in `importScores`.
+    if (match && fromFile.every((s) => s === null)) {
+      blankRows += 1;
+      continue;
+    }
     // A blank leaves the saved hole as it is, as in `importScores`.
     const held = cardOfRow(await prisma.teamScorecard.findUnique({ where: { stageId_matchId_teamId_playerId: { stageId, matchId, teamId, playerId: cardPlayer } }, select: { strokes: true } })) ?? [];
     const strokes = blanksKeepSaved(fromFile, held, Math.max(fromFile.length, held.length));
@@ -8381,7 +8396,11 @@ export async function importTeamScores(
   if (returned) await freezeRoundHandicaps(eventId, stageId);
   else if (written > 0) await handicapsFollowAgain(eventId, stageId);
   const importer = (await getSession())?.name ?? "";
-  for (const m of touched.values()) await recomputeTeamMatch(eventId, m, stage.format, holes, { name: `${importer || "The committee"} (from a file)`, playerId: "" });
+  let unscored = 0;
+  for (const m of touched.values()) {
+    if (!(await recomputeTeamMatch(eventId, m, stage.format, holes, { name: `${importer || "The committee"} (from a file)`, playerId: "" }, { onlyIfScored: true }))) unscored += 1;
+  }
+  problems.push(...cardsLeftAloneWords({ blankRows, matches: unscored }));
 
   if (written > 0) await drawAgainIfClosed(eventId, stageId);
   await refresh();
