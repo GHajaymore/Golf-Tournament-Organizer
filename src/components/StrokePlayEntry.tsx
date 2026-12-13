@@ -17,6 +17,7 @@ import { isCardLocked } from "@/lib/domain/card-approval";
 import { cardsAtTheClub, visibleSaveNote, lockedSaveNote, type SavedNote } from "@/lib/domain/save-note";
 import { saveScorecard, saveScorecards } from "@/app/actions/tournament";
 import { CardConflict } from "@/components/CardConflict";
+import { cardGrossTotal } from "@/lib/domain/card-gross";
 import { adoptStored, twoAnswers } from "@/lib/domain/card-write";
 import { cardPickUps, pickUpFigure, pointsTableOf } from "@/lib/domain/card-points";
 import { figureOf, figuresOf, holedIn, holeWords, keptCard, marksOf, pickedUpAt, type KeptHole } from "@/lib/domain/phone-card";
@@ -774,7 +775,7 @@ export function StrokePlayEntry({
                 }}
               >
                 {t === "gross"
-                  ? card.gross || "—"
+                  ? (cardGrossTotal({ strokes, pickedUp: pickedUpOn(playerId), holes })?.total ?? "—")
                   : !card.played
                     ? "—"
                     : t === "net"
