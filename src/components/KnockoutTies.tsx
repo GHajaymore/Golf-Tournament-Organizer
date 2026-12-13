@@ -4,7 +4,9 @@ import { recordTieResult, approveBracketReport, rejectBracketReport, keepMyMatch
 import { undoTieResult } from "@/app/actions/knockout-results";
 import { goesThroughWords, THIRD_PLACE_KEY, type EntryTie, type ThirdPlaceCard } from "@/lib/domain/knockout-ties";
 import { bringIntoView } from "@/lib/bring-into-view";
+import type { HoleResult } from "@/lib/domain/types";
 import { Icon } from "./Icon";
+import { inWords } from "./useAction";
 
 const HOW = [
   { key: "played", label: "Played" },
@@ -111,6 +113,9 @@ function RefusalLine({ refused }: { refused: Refusal }) {
   );
 }
 
+/** The play-off's result is offered on a match with no score in. One that has come in since is not written over (H9 F6). */
+const NOT_BEGUN: HoleResult[][] = [[]];
+
 function TieRow({ tie, said, onSaid }: { tie: EntryTie; said: string; onSaid: (s: string) => void }) {
   const [pending, start] = useTransition();
   const [how, setHow] = useState<How>("played");
@@ -121,7 +126,7 @@ function TieRow({ tie, said, onSaid }: { tie: EntryTie; said: string; onSaid: (s
 
   const act = (fn: () => Promise<{ ok: boolean; error?: string; said?: string; heldBy?: string }>, after: (said: string) => void) =>
     start(async () => {
-      const r = await fn();
+      const r: Awaited<ReturnType<typeof fn>> = await inWords(fn);
       if (r.ok) {
         setRefused(null);
         after(r.said ?? "");
@@ -258,7 +263,7 @@ function PlayoffRow({ p }: { p: ThirdPlaceCard }) {
   const pair = `${p.a.name} v ${p.b.name}`;
   const act = (fn: () => Promise<{ ok: boolean; error?: string }>, after: string) =>
     start(async () => {
-      const r = await fn();
+      const r: Awaited<ReturnType<typeof fn>> = await inWords(fn);
       if (r.ok) {
         setRefused("");
         setSaid(after);
@@ -296,7 +301,7 @@ function PlayoffRow({ p }: { p: ThirdPlaceCard }) {
                   className="btn btn-primary"
                   style={{ ...BIG, minWidth: 0, overflowWrap: "anywhere" }}
                   disabled={pending}
-                  onClick={() => act(() => keepMyMatchResult(p.matchId, side, margin), `Play-off for third: ${who.name} is third.`)}
+                  onClick={() => act(() => keepMyMatchResult(p.matchId, side, margin, null, NOT_BEGUN), `Play-off for third: ${who.name} is third.`)}
                 >
                   {who.name} won
                 </button>

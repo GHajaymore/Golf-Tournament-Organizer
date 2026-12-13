@@ -449,6 +449,8 @@ export const FULL_ONLY = [
   "e2e/honest-card.spec.ts",
   // F-CARD-1: a page loaded again while a hole's save is still on its way loses neither that hole nor the next one.
   "e2e/own-card-reload-keeps-the-hole.spec.ts",
+  // H9: a score stays with its round, its match and its player, when the next one comes up, a result is sent, or a phone is put away.
+  "e2e/the-phone-keeps-each-round-and-match.spec.ts",
   "e2e/hydration-recorder.spec.ts",
   // The form controls no test changed, the most important first: handicap type, two stakes, the scoring picker, a selection — each changed, its effect read.
   "e2e/important-controls-are-changed.spec.ts",

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useStateHere } from "./useStateHere";
 import Link from "next/link";
 import { useSeenOnce } from "./useSeenOnce";
 import { HoleByHoleCard } from "@/components/HoleByHoleCard";
@@ -9,15 +10,16 @@ import { useClubCard, type CardQuestion } from "@/components/useClubCard";
 import { CardConflict } from "@/components/CardConflict";
 import { RuleCite } from "@/components/RuleCite";
 import { toParText } from "@/lib/domain/stroke";
-import { takenInWords } from "@/lib/domain/card-write";
+import { askedNow, takenInWords } from "@/lib/domain/card-write";
 import { cardGrossTotal } from "@/lib/domain/card-gross";
-import { cardRevision, clearedSince, foundOnThePhone, GROUP_KEPT_ON_PHONE, partnersHoldUnsent, stillAsked } from "@/lib/domain/pending-card";
+import { cardRevision, clearedSince, foundOnThePhone, GROUP_KEPT_ON_PHONE, noSignal, NOT_SIGNED_NO_SIGNAL, partnersHoldUnsent, stillAsked } from "@/lib/domain/pending-card";
 import { cardPickUps, pickUpFigure, type PointsTable } from "@/lib/domain/card-points";
 import { answersOf, figuresOf, holedIn, keptCard, marksOf, pickedUpAt, saysMore, type KeptHole } from "@/lib/domain/phone-card";
 import { cardWorking, strokesOnHole, type HandicapParts, type Working } from "@/lib/domain/figure-working";
 import { FigureWhy } from "./FigureWhy";
 import { useFormatting } from "./CurrencyProvider";
 import { certifyPrompt, certifiedNote } from "@/lib/domain/card-approval";
+import type { DrawnFor } from "@/lib/domain/card-drawn-for";
 import { Icon } from "./Icon";
 import { MicNote } from "./MicNote";
 import { startDictation, type Dictation } from "@/lib/dictation";
@@ -55,7 +57,15 @@ import type { PinSheet } from "@/lib/domain/pin-sheet";
  * Certify stays a button, and stays deliberate. Saving is bookkeeping;
  * certifying is a statement under Rule 3.3b that these hole scores are right.
  */
-export function PlayerCard({
+export function PlayerCard(props: PlayerCardProps) {
+  // One player's card in one round and no other's. It is all state, and the page is drawn again by every save: the save of
+  // the last hole drew the next round's heading over these scores, and Certify signed them as that round's (13 Dec 2026).
+  return <OneCard key={`${props.stageId}:${props.playerId}`} {...props} />;
+}
+
+type PlayerCardProps = Parameters<typeof OneCard>[0];
+
+function OneCard({
   stageId,
   playerId,
   playerName,
@@ -201,13 +211,13 @@ export function PlayerCard({
   signs?: boolean;
 }) {
   // Each hole's figure and what was said of it, in one value (`KeptHole`); `strokes` is the figures alone.
-  const [kept, setKept] = useState<KeptHole[]>(() =>
+  const [kept, setKept] = useStateHere<KeptHole[]>(() =>
     Array.from({ length: holes }, (_, i) => initialStrokes[i] ?? null),
   );
   const strokes = useMemo(() => figuresOf(kept), [kept]);
   const [pending, startTransition] = useTransition();
   const [note, setNote] = useState("");
-  const [state, setState] = useState(status);
+  const [state, setState] = useStateHere(status);
   /** Hole by hole for the round; the full card for checking it after. */
   const [view, setView] = useState<"hole" | "card">("hole");
   /** Keeping score for yourself, or for the whole group on this phone. */
@@ -238,16 +248,18 @@ export function PlayerCard({
   // The "Read your 18 scores down the card" line, until the mic has been used
   // once on this phone — the same key the hole view's "Or say it" uses.
   const micHint = useSeenOnce("mic-hint");
-  const [error, setError] = useState("");
+  const [error, setError] = useStateHere("");
   /** The player and the club have each changed one hole: theirs to choose. The two cards differ on those holes only. */
-  const [question, setQuestion] = useState<CardQuestion | null>(null);
+  const [question, setQuestion] = useStateHere<CardQuestion | null>(null);
   /** What the club changed on this card while it was open, said until the next press. */
-  const [clubChanged, setClubChanged] = useState("");
+  const [clubChanged, setClubChanged] = useStateHere("");
   /** Holes found on this phone that say another score than the club's, as this screen was drawn: the player is asked. */
-  const [found, setFound] = useState<{ club: KeptHole[]; asked: number[]; cleared: boolean } | null>(null);
+  const [found, setFound] = useStateHere<{ club: KeptHole[]; asked: number[]; cleared: boolean } | null>(null);
   // As of now, for the send: a press and its debounce fall between renders.
   const foundNow = useRef(found);
   foundNow.current = found;
+  /** The round and player these holes are entered for, as drawn: the server refuses them for any other (`drawnForAnother`). */
+  const [drawnFor] = useState<DrawnFor>(() => ({ stageId, playerId }));
   /** The card as the server held it when this screen was drawn — the queue's starting point for "Sent". */
   const [drawnCard] = useState<KeptHole[]>(() => Array.from({ length: holes }, (_, i) => initialStrokes[i] ?? null));
 
@@ -332,7 +344,8 @@ export function PlayerCard({
     holding: !savePartial && !complete,
     // Each hole's figure with what was said of it, and the club's answer read the same way (A063).
     write: async (value, _read, revision) => {
-      const res = await saveScorecard(stageId, playerId, figuresOf(value), revision, undefined, { pickUps: marksOf(value) });
+      const res = await saveScorecard(stageId, playerId, figuresOf(value), revision, undefined, { pickUps: marksOf(value), drawnFor });
+      if (!res.ok && res.refused) throw new Error(res.refused);
       if (!res.ok) return { ok: false, conflict: { revision: res.conflict.revision, strokes: keptCard(res.conflict.strokes, res.conflict.pickUps, holes) } };
       setError("");
       /**
@@ -428,8 +441,9 @@ export function PlayerCard({
    * than two that alternate, and `CardConflict` holds no state, so nothing is
    * preserved across the flip that should not be.
    */
-  const chooser = question
-    ? { kind: "conflict" as const, ...question, onKeepMine: card.keepMine, onTakeTheirs: card.useTheirs }
+  const open = question && askedNow(question, kept);
+  const chooser = open
+    ? { kind: "conflict" as const, ...open, onKeepMine: card.keepMine, onTakeTheirs: card.useTheirs }
     : found && stillAsked(found, kept)
       ? {
           // A hole the club had and has cleared was sent once, and somebody took it out: the words say that, not "never sent".
@@ -661,12 +675,16 @@ export function PlayerCard({
         if (saved === "changed") setClubChanged((said) => said.replace(/Check it\.$/, "Check it, then certify."));
         if (saved === "not-saved") setError("Couldn't save that card.");
         if (saved !== "saved") return;
-        await certifyScorecard(stageId, playerId);
+        const signed = await certifyScorecard(stageId, playerId, drawnFor);
+        if (!signed.ok) {
+          setError(signed.error ?? "Couldn't certify that card.");
+          return;
+        }
         setClubChanged("");
         setState("certified");
         setNote(certifiedNote(staffApproves));
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Couldn't certify that card.");
+        setError(noSignal(e) ? NOT_SIGNED_NO_SIGNAL : e instanceof Error ? e.message : "Couldn't certify that card.");
       }
     });
 

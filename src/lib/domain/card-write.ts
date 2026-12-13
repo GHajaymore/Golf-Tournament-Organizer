@@ -133,6 +133,15 @@ export function twoAnswers<C extends AnyHole>(input: {
   return { mine: adopted, theirs: adopted.map((mine, i) => (both[i] ? (stored[i] ?? null) : mine)) };
 }
 
+/**
+ * A question still open, with this phone's figures as they are NOW on the holes it asks about: one scored again under it
+ * is what Keep mine sends, so it is what is shown. Null: nothing asked about differs any more.
+ */
+export function askedNow<C extends AnyHole>(question: { mine: readonly C[]; theirs: readonly C[] }, shown: readonly C[]): { mine: C[]; theirs: C[] } | null {
+  const mine = question.mine.map((was, i) => (sameHole(was, question.theirs[i]) ? was : shown[i]));
+  return mine.some((m, i) => !sameHole(m, question.theirs[i])) ? { mine, theirs: [...question.theirs] } : null;
+}
+
 export type TakenIn<C extends KeptHole = KeptHole> = {
   /** The card the screen holds now. Where it differs from the club's, it is this phone's and still to be sent. */
   card: (C | null)[];

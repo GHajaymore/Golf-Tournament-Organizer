@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useStateHere } from "./useStateHere";
 import dynamic from "next/dynamic";
 import type { PartnerSave } from "./GroupScoring";
 import { Shell, type PlayProps } from "./PlayShell";
@@ -17,8 +18,8 @@ import { toParText } from "@/lib/domain/stroke";
 import { cardPickUps, pickUpFigure, pointsTableOf } from "@/lib/domain/card-points";
 import { answersOf, figuresOf, holedIn, keptCard, marksOf, pickedUpAt, type KeptHole } from "@/lib/domain/phone-card";
 import { certifyPrompt } from "@/lib/domain/card-approval";
-import { takenInWords } from "@/lib/domain/card-write";
-import { cardRevision, refusalWords } from "@/lib/domain/pending-card";
+import { askedNow, takenInWords } from "@/lib/domain/card-write";
+import { cardRevision, noSignal, NOT_SIGNED_NO_SIGNAL, refusalWords } from "@/lib/domain/pending-card";
 import { cardOpen, untilItComes } from "@/lib/play-files";
 
 /**
@@ -58,20 +59,20 @@ export function PlayCardStep(props: PlayProps) {
   // ROUND rather than to what arrived, so a short stored card still draws
   // every hole the round is played over. Each hole is its figure and what was
   // said of it in one value (`KeptHole`); `card` is the figures alone.
-  const [kept, setKept] = useState<KeptHole[]>(() =>
+  const [kept, setKept] = useStateHere<KeptHole[]>(() =>
     Array.from({ length: props.holes || props.pars?.length || 18 }, (_, i) => props.card?.[i] ?? null),
   );
   const card = figuresOf(kept);
   // The same card as of this instant: a save's answer may come between a press and the render that shows it.
   const cardNow = useRef(kept);
-  const putCard = (next: KeptHole[]) => {
+  const putCard = useCallback((next: KeptHole[]) => {
     cardNow.current = next;
     setKept(next);
-  };
+  }, [setKept]);
   /** The player and the club have each changed one hole: theirs to choose, as on My card. */
-  const [question, setQuestion] = useState<CardQuestion | null>(null);
+  const [question, setQuestion] = useStateHere<CardQuestion | null>(null);
   /** What the club changed on this card while it was open, said until the next press. */
-  const [clubChanged, setClubChanged] = useState("");
+  const [clubChanged, setClubChanged] = useStateHere("");
 
   /**
    * "SAVES AS YOU GO" — AND NOW IT DOES (2026-09-19).
@@ -94,6 +95,11 @@ export function PlayCardStep(props: PlayProps) {
   // The card as the server held it when this page was drawn: every hole on it is "Sent".
   const [drawnCard] = useState<KeptHole[]>(() => Array.from({ length: holeCount0 }, (_, i) => props.card?.[i] ?? null));
   /**
+   * The round and player this page was drawn for, the phone's own card whichever card is saved. The round code's save
+   * goes to the round the phone is signed in to NOW, so a tab left open on an earlier round is refused (`drawnForAnother`).
+   */
+  const [drawnFor] = useState(() => (props.stageId && props.playerId ? { stageId: props.stageId, playerId: props.playerId } : undefined));
+  /**
    * A CARD SAVED BY ROUND CODE, the holder's own or (with `playerId`) a groupmate's, carrying the epoch and THE CARD THIS
    * PHONE READ, so the server writes only the holes this phone changed and only where the stored hole is still the one
    * read (`writeWhatChanged`). A hole the committee or the group's scorer saved since is not written over. Refused over a
@@ -106,6 +112,7 @@ export function PlayCardStep(props: PlayProps) {
       read: figuresOf(read),
       pickUps: marksOf(sent),
       readPickUps: marksOf(read),
+      drawnFor,
       ...(playerId ? { playerId } : {}),
     });
     heardKeeper(res);
@@ -160,7 +167,7 @@ export function PlayCardStep(props: PlayProps) {
     putCard(back);
     clearCardRecovered();
     takeUp(back, cardRecoveredOver ?? []);
-  }, [cardRecovered, cardRecoveredOver, clearCardRecovered, takeUp, holeCount0, following, drawnCard]);
+  }, [cardRecovered, cardRecoveredOver, clearCardRecovered, takeUp, putCard, holeCount0, following, drawnCard]);
 
   /**
    * THE CARD MOVED TO ANOTHER PHONE: this one's unsent holes are forgotten —
@@ -225,6 +232,8 @@ export function PlayCardStep(props: PlayProps) {
           ? totals.points
           : toParText(totals.toPar);
 
+  /** The question as it stands: a hole scored again under it shows the new score. */
+  const open = question && askedNow(question, kept);
   const certifyCard = () => {
     setError("");
     startTransition(async () => {
@@ -236,14 +245,20 @@ export function PlayCardStep(props: PlayProps) {
       try {
         saved = await cardQueue.saveNow();
       } catch (e) {
-        setError(refusalWords(e instanceof Error ? e.message : "") || "Couldn't save that card.");
+        setError(noSignal(e) ? NOT_SIGNED_NO_SIGNAL : refusalWords(e instanceof Error ? e.message : "") || "Couldn't save that card.");
         return;
       }
       // Signing says these scores are right (Rule 3.3b), so the player reads what the club changed before they sign it.
       if (saved === "changed") setClubChanged((said) => said.replace(/Check it\.$/, "Check it, then certify."));
       if (saved === "not-saved") setError("Couldn't save that card.");
       if (saved !== "saved") return;
-      const res = await certifyPlayCard();
+      let res: Awaited<ReturnType<typeof certifyPlayCard>>;
+      try {
+        res = await certifyPlayCard(drawnFor);
+      } catch (e) {
+        setError(noSignal(e) ? NOT_SIGNED_NO_SIGNAL : "Couldn't certify that card. Press Certify again.");
+        return;
+      }
       if (!res.ok) {
         setError(res.error ?? "Couldn't certify that card.");
         return;
@@ -411,11 +426,11 @@ export function PlayCardStep(props: PlayProps) {
 
         {/* The club and the player each changed one hole: the same chooser as My card, above the line and the
             button that mean nothing until it is answered. Brought into view, as a refusal is. */}
-        {question && (
+        {open && (
           <div ref={bringIntoView}>
             <CardConflict
-              mine={question.mine}
-              theirs={question.theirs}
+              mine={open.mine}
+              theirs={open.theirs}
               pars={pars}
               firstHole={props.firstHole ?? 1}
               busy={pending}

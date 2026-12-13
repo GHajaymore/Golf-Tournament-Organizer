@@ -2,6 +2,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { focusScopeLockBanner } from "./scope-lock-focus";
+import { noSignal, NO_SIGNAL_PRESS_AGAIN } from "@/lib/domain/pending-card";
 import { OTHER_EVENT_WORDS, isOtherEventError } from "@/lib/domain/shown-event";
 
 /**
@@ -64,11 +65,15 @@ export function useCaughtUp() {
   };
 }
 
-/** A press from a screen showing another event than the open one, where the action throws its gate's refusal: in words, beside the press. */
-async function inWords<T extends { ok: boolean; error?: string; lock?: unknown }>(fn: () => Promise<T>): Promise<T | { ok: false; error: string; lock?: undefined }> {
+/**
+ * A press's answer, in words beside it where the action threw: a screen showing another event than the open one, or no
+ * signal (H9 F7, 13 Dec 2026), which otherwise put the app's error page over everything the person had typed.
+ */
+export async function inWords<T extends { ok: boolean; error?: string }>(fn: () => Promise<T>): Promise<T | { ok: false; error: string; lock?: undefined }> {
   try {
     return await fn();
   } catch (e) {
+    if (noSignal(e)) return { ok: false, error: NO_SIGNAL_PRESS_AGAIN };
     if (!isOtherEventError(e)) throw e;
     return { ok: false, error: OTHER_EVENT_WORDS };
   }
