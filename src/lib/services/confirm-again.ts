@@ -5,7 +5,14 @@ import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "./round-cards
 import { getSession } from "@/lib/auth";
 import {
   CHAMPION_CONFIRM_AGAIN,
+  CONTEST_CONFIRM_AGAIN,
+  CONTEST_WINNERS,
+  PLAYER_DISQUALIFIED,
   PRIZE_CONFIRM_AGAIN,
+  contestTakenBackDetail,
+  contestsTakenBack,
+  measuredGoesBack,
+  namedIn,
   championTakenBackDetail,
   prizeTakenBackDetail,
   scoresDecideThePrize,
@@ -13,7 +20,9 @@ import {
   takenBackPrizeNotes,
   confirmAgainWords,
   type Cause,
+  type MeasuredRuling,
 } from "@/lib/domain/confirm-again";
+import { contestTitle } from "@/lib/domain/contest-board";
 import { cardCells, storedPickUpMarks } from "@/lib/domain/pick-up-mark";
 
 /**
@@ -21,48 +30,134 @@ import { cardCells, storedPickUpMarks } from "@/lib/domain/pick-up-mark";
  * club's board and every prize a score can decide, each with its line on the record in the same transaction, so an
  * award is never gone without the sentence that says why. See `domain/confirm-again.ts` for the rule and the words.
  *
- * WHAT IT NEVER TOUCHES: a prize measured on the course, a contest's winner, a stake, a fund line, a settlement. The
- * ledger is a record of what happened and no reopening changes it.
+ * WHAT IT NEVER TOUCHES: a stake, a fund line, a settlement. The ledger is a record of what happened and no reopening
+ * changes it. And a prize measured on the course, or a contest's winner, only on the one ruling that moves it
+ * (`MeasuredRuling`): its own winner's disqualification, and his reinstatement after it was given to somebody else.
  *
  * Runs on the caller's transaction, which holds the Event lock the awards are written under (`setPrizeWinner`).
  * Nothing awarded: two reads and no write.
  */
-export async function takeBackAwards(tx: Prisma.TransactionClient, eventId: string, cause: Cause, actor: string): Promise<number> {
+export async function takeBackAwards(tx: Prisma.TransactionClient, eventId: string, cause: Cause, actor: string, ruling?: MeasuredRuling): Promise<number> {
   const awarded = await tx.prize.findMany({
     where: { eventId, winnerId: { not: null } },
     orderBy: { position: "asc" },
     select: { id: true, category: true, winnerId: true },
   });
-  const prizes = awarded.filter((p) => scoresDecideThePrize(p.category));
+  // What was taken from him while he was disqualified: asked only of a reinstatement.
+  const his = ruling && "reinstated" in ruling ? await takenFrom(tx, eventId, ruling.reinstated) : [];
+  const prizes = awarded.filter(
+    (p) => scoresDecideThePrize(p.category) || (!!ruling && !!p.winnerId && measuredGoesBack(ruling, [p.winnerId], his.some((l) => l.prize === p.category))),
+  );
+  const contests = !ruling
+    ? []
+    : (await wonContests(tx, eventId)).filter((c) => measuredGoesBack(ruling, c.winners, his.some((l) => l.contestId === c.id)));
   const champions = await tx.honoursEntry.findMany({ where: { eventId }, select: { id: true, championName: true, note: true } });
-  if (prizes.length + champions.length === 0) return 0;
+  if (prizes.length + champions.length + contests.length === 0) return 0;
+  if (contests.length) await tx.contestEntry.updateMany({ where: { contestId: { in: contests.map((c) => c.id) } }, data: { won: false } });
   if (prizes.length) await tx.prize.updateMany({ where: { eventId, id: { in: prizes.map((p) => p.id) } }, data: { winnerId: null } });
   if (champions.length) await tx.honoursEntry.deleteMany({ where: { eventId, id: { in: champions.map((c) => c.id) } } });
   await tx.auditLog.createMany({
     data: [
       ...champions.map((c) => ({ eventId, actor, action: CHAMPION_CONFIRM_AGAIN, detail: championTakenBackDetail(c.note ? `${c.championName} (${c.note})` : c.championName, cause) })),
       ...prizes.map((p) => ({ eventId, actor, action: PRIZE_CONFIRM_AGAIN, detail: prizeTakenBackDetail(p.category, p.winnerId ?? "", cause) })),
+      // `matchId` is the line's subject: two contests may share a title, and only this one waits.
+      ...contests.map((c) => ({ eventId, actor, action: CONTEST_CONFIRM_AGAIN, matchId: c.id, detail: contestTakenBackDetail(c.title, c.winners, cause) })),
     ],
   });
-  return prizes.length + champions.length;
+  return prizes.length + champions.length + contests.length;
+}
+
+/** Every contest somebody is named as winning, with the title its line carries. */
+async function wonContests(db: Prisma.TransactionClient, eventId: string) {
+  const rows = await db.contest.findMany({
+    where: { eventId, entrants: { some: { won: true } } },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, kind: true, name: true, hole: true, buyInCents: true, entrants: { where: { won: true }, orderBy: { id: "asc" }, select: { playerId: true } } },
+  });
+  return rows.map((c) => ({ id: c.id, title: contestTitle(c), pot: c.buyInCents > 0, winners: c.entrants.map((e) => e.playerId) }));
+}
+
+/** The prizes and contests his standing disqualification took from him: the lines since he was last reinstated. */
+async function takenFrom(db: Prisma.TransactionClient, eventId: string, playerId: string): Promise<Array<{ prize: string | null; contestId: string | null }>> {
+  const back = await db.auditLog.findFirst({ where: { eventId, action: "reinstated", matchId: playerId }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
+  const lines = await db.auditLog.findMany({
+    where: { eventId, action: { in: [PRIZE_CONFIRM_AGAIN, CONTEST_CONFIRM_AGAIN] }, detail: { contains: playerId }, ...(back ? { createdAt: { gt: back.createdAt } } : {}) },
+    select: { matchId: true, detail: true },
+  });
+  return lines.flatMap((l) => {
+    const what = l.detail.slice(0, l.detail.lastIndexOf(": "));
+    const was = takenBackFrom(l.detail, what);
+    if (!was || was.cause !== PLAYER_DISQUALIFIED || !namedIn(was).includes(playerId)) return [];
+    return [l.matchId ? { prize: null, contestId: l.matchId } : { prize: what, contestId: null }];
+  });
+}
+
+/**
+ * THE WINNER TO CONFIRM AGAIN, for the one job What's next, the status card and the button all name (G3), or null. The
+ * contests that wait; and, once a prize can be awarded (`prizes`), the lines a ruling emptied that were measured on the
+ * course. The scored ones are awarded with the rest once the results are final, as they always were.
+ */
+export async function winnerToConfirmAgain(eventId: string, prizes: boolean): Promise<{ what: string; count: number; stageId: string } | null> {
+  const contests = await contestsToConfirmAgain(eventId);
+  const [waits, empty] = await Promise.all([
+    contests.size ? prisma.contest.findMany({ where: { id: { in: [...contests.keys()] } }, orderBy: { createdAt: "asc" }, select: { stageId: true, kind: true, name: true, hole: true } }) : [],
+    prizes ? prisma.prize.findMany({ where: { eventId, winnerId: null }, orderBy: { position: "asc" }, select: { id: true, category: true, winnerId: true } }) : [],
+  ]);
+  const measured = empty.filter((p) => !scoresDecideThePrize(p.category));
+  const notes = await prizesToConfirmAgain(eventId, measured);
+  const all = [...waits.map((c) => ({ what: contestTitle(c), stageId: c.stageId })), ...measured.filter((p) => notes.has(p.id)).map((p) => ({ what: p.category, stageId: "" }))];
+  return all.length ? { what: all[0].what, count: all.length, stageId: all[0].stageId } : null;
+}
+
+/** The measured prizes and contests each player is the recorded winner of, for the line said before he is disqualified. */
+export async function measuredHeldBy(eventId: string): Promise<Map<string, Array<{ what: string; pot: boolean }>>> {
+  const [prizes, contests] = await Promise.all([
+    prisma.prize.findMany({ where: { eventId, winnerId: { not: null } }, orderBy: { position: "asc" }, select: { category: true, winnerId: true } }),
+    wonContests(prisma, eventId),
+  ]);
+  const held = new Map<string, Array<{ what: string; pot: boolean }>>();
+  const say = (playerId: string, what: string, pot: boolean) => held.set(playerId, [...(held.get(playerId) ?? []), { what, pot }]);
+  for (const p of prizes) if (p.winnerId && !scoresDecideThePrize(p.category)) say(p.winnerId, p.category, false);
+  for (const c of contests) for (const id of c.winners) say(id, c.title, c.pot);
+  return held;
+}
+
+/**
+ * WHICH CONTESTS WAIT FOR THEIR WINNER TO BE CONFIRMED AGAIN, with the line said on each, by contest id. The one answer:
+ * `contestStatesFor` asks it for the money, the close for what it may settle, and What's next for the job.
+ */
+export async function contestsToConfirmAgain(eventId: string, db: Pick<Prisma.TransactionClient, "auditLog" | "contest" | "player"> = prisma): Promise<Map<string, string>> {
+  const lines = await db.auditLog.findMany({
+    where: { eventId, action: { in: [CONTEST_CONFIRM_AGAIN, CONTEST_WINNERS] }, matchId: { not: null } },
+    orderBy: { createdAt: "desc" },
+    select: { matchId: true, action: true, detail: true },
+  });
+  if (!lines.some((l) => l.action === CONTEST_CONFIRM_AGAIN)) return new Map();
+  const [contests, players] = await Promise.all([
+    db.contest.findMany({ where: { eventId, entrants: { none: { won: true } } }, orderBy: { createdAt: "asc" }, select: { id: true, kind: true, name: true, hole: true } }),
+    db.player.findMany({ where: { eventId }, select: { id: true, name: true } }),
+  ]);
+  const names = new Map(players.map((p) => [p.id, p.name]));
+  return contestsTakenBack(contests.map((c) => ({ id: c.id, title: contestTitle(c) })), lines, (id) => names.get(id));
 }
 
 /**
  * The same, for a reopening that is one bare write and holds no transaction of its own. Asked once every check has passed
  * and BEFORE that write, so a tournament busy with another save refuses it in words and no award is left standing under it.
  */
-export async function takeBackAwardsFirst(eventId: string, cause: Cause): Promise<{ ok: true } | { ok: false; error: string }> {
-  const [prizes, champions] = await Promise.all([
+export async function takeBackAwardsFirst(eventId: string, cause: Cause, ruling?: MeasuredRuling): Promise<{ ok: true } | { ok: false; error: string }> {
+  const [prizes, champions, contests] = await Promise.all([
     prisma.prize.count({ where: { eventId, winnerId: { not: null } } }),
     prisma.honoursEntry.count({ where: { eventId } }),
+    ruling ? prisma.contest.count({ where: { eventId, entrants: { some: { won: true } } } }) : 0,
   ]);
-  if (prizes + champions === 0) return { ok: true };
+  if (prizes + champions + contests === 0) return { ok: true };
   const actor = await actorName();
   const run = () =>
     prisma.$transaction(
       async (tx): Promise<{ ok: true }> => {
         await lockEventFirst(tx, eventId);
-        await takeBackAwards(tx, eventId, cause, actor);
+        await takeBackAwards(tx, eventId, cause, actor, ruling);
         return { ok: true };
       },
       { maxWait: 5_000, timeout: 15_000 },

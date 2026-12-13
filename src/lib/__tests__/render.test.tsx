@@ -10311,6 +10311,29 @@ describe("the Disqualification panel in a league (2026-10-08)", () => {
   });
 });
 
+describe("a contest whose winner was disqualified (G3, 13 Dec 2026)", () => {
+  const contest = (over: object) => ({
+    id: "k1", kind: "closest-pin", name: "Nearest the pin", hole: 0, buyInCents: 1000, entrantIds: ["p1", "p2"], winnerIds: [] as string[], potCents: 2000,
+    state: "confirm-again" as const, eventWide: false, pending: [], entryMode: "opt-out", excluded: [], disqualified: [{ id: "p1", name: "zz-Ann" }],
+    confirmAgain: "Was zz-Ann until a player was disqualified. Confirm the winner again.", ...over,
+  });
+  const html = async (over: object) => {
+    const { ContestsClient } = await import("@/components/ContestsClient");
+    return render(<ContestsClient roundLabel="Round 1" stageId="s1" field={[{ id: "p2", name: "zz-Bea", playing: true }]} contests={[contest(over)]} sideGames={[]} />);
+  };
+  it("says who it was, offers the disqualified player and 'Nobody won it'", async () => {
+    const shown = await html({});
+    expect(shown).toContain("Was zz-Ann until a player was disqualified. Confirm the winner again.");
+    expect(shown).toContain("zz-Ann · DQ");
+    expect(shown).toContain("Nobody won it");
+  });
+  it("named all the same: the Committee is told its terms decide", async () => {
+    const shown = await html({ winnerIds: ["p1"], state: "won", confirmAgain: undefined });
+    expect(shown).toContain("zz-Ann is disqualified. Your terms decide whether this stands.");
+    expect(shown).not.toContain("Confirm the winner again");
+  });
+});
+
 /**
  * WHAT A CARD-SETTLED POT PAID, on the organizer's Prizes screen (2026-10-09,
  * grid cell T59). It showed the stake and who was in, never the outcome — the

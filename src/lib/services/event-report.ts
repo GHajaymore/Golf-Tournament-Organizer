@@ -511,7 +511,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
       .filter((c) => c.entrants.length > 0)
       .map((c) => {
         const pot = money.contestPots.get(c.id) ?? 0;
-        const leading = contestStateOf({ stageId: c.stageId, winnerIds: c.entrants.map((e) => e.playerId) }) === "leading";
+        const leading = contestStateOf({ id: c.id, stageId: c.stageId, winnerIds: c.entrants.map((e) => e.playerId) }) === "leading";
         return {
           what: c.hole > 0 && !c.name.includes(String(c.hole)) ? `${c.name}, hole ${c.hole}` : c.name,
           who: listWords(c.entrants.map((e) => nameOf.get(e.playerId) ?? "").filter(Boolean)),

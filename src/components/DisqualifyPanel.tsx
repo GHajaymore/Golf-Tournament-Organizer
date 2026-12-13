@@ -24,8 +24,8 @@ export function DisqualifyPanel({
    * with the per-week remedy, rather than discovered on the season table.
    */
   league?: boolean;
-  /** Players still in the field, who may be ruled out. */
-  field: Array<{ id: string; name: string }>;
+  /** Players still in the field, who may be ruled out. `holds`: what each is the recorded winner of (`measuredHeldWords`). */
+  field: Array<{ id: string; name: string; holds?: string }>;
   /** Players already disqualified, who may be reinstated. */
   disqualified: Array<{ id: string; name: string }>;
 }) {
@@ -99,7 +99,7 @@ export function DisqualifyPanel({
           label="Disqualify"
           title={chosen ? `Disqualify ${chosen.name}` : "Disqualify"}
           confirmLabel="Disqualify"
-          note={chosen ? `${chosen.name} will show as DQ with no place.` : undefined}
+          note={chosen ? `${chosen.name} will show as DQ with no place.${chosen.holds ? ` ${chosen.holds}` : ""}` : undefined}
           disabled={pending || !chosen || !reason.trim()}
           onConfirm={() =>
             run(

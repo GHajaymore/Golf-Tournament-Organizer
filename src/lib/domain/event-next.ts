@@ -34,6 +34,7 @@ export const ACT_WORDS = {
   publish: LAUNCH_WORDS.act,
   final: "Make results final",
   award: "Award prizes",
+  confirmWinner: "Confirm the winner again",
   reopen: "Reopen results",
   closeRound: (label: string) => `Close ${label}`,
 } as const;
@@ -168,7 +169,7 @@ export interface Stop {
 
 /* -------------------------------------------------------------------- job */
 
-export type NextJobKey = ClubJobKey | "setup" | "publish" | "close-entries" | "final" | "award" | "share" | "lineup";
+export type NextJobKey = ClubJobKey | "setup" | "publish" | "close-entries" | "final" | "award" | "share" | "lineup" | "confirm-winner";
 
 export type JobDoor =
   | { kind: "press"; act: "publish" | "final" | "reopen" }
@@ -235,6 +236,8 @@ export interface EventNextFacts extends Omit<TournamentJobFacts, "status"> {
   unplacedInFlights: number;
   /** A team cup's next lineup, when a captain owes one. */
   lineup?: { roundId: string; round: string } | null;
+  /** A prize or contest whose winner a ruling took back, and nobody has answered since (`winnerToConfirmAgain`, G3). */
+  winnerAgain?: { what: string; count: number; stageId: string } | null;
   /** #1401's "results are ready to share" line, inside its window, as the complete phase's quiet job. */
   share?: { text: string; href: string } | null;
 }
@@ -497,6 +500,18 @@ export function eventNext(input: EventNextInput): EventNext | null {
     const entriesAt = idx("setup-entries");
     if ((facts.disputed ?? 0) > 0 && facts.board) {
       job = { ...base, key: "settle", text: `${plural(facts.disputed ?? 0, "disputed result", "disputed results")} to settle`, action: "Settle it", door: go("/entry"), roundId: facts.board.roundId ?? null, interrupt: true, stop: roundStop(facts.board.roundId) };
+    } else if (facts.winnerAgain) {
+      // Never ahead of a dispute, whose result may decide it; ahead of everything else, because its money waits on it.
+      const w = facts.winnerAgain;
+      job = {
+        ...base,
+        key: "confirm-winner",
+        text: w.count === 1 ? `${w.what} needs its winner confirmed again` : `${w.count} prizes need their winners confirmed again`,
+        action: ACT_WORDS.confirmWinner,
+        door: go(w.stageId ? `/prizes?round=${w.stageId}` : "/prizes"),
+        interrupt: true,
+        stop: !over ? roundStop(w.stageId) : winnersStop ? stops.indexOf(winnersStop) : idx("final"),
+      };
     } else if (facts.awaitingApproval > 0 && entriesAt >= 0) {
       const waiting = plural(facts.awaitingApproval, "entry awaiting approval", "entries awaiting approval");
       job = { ...base, key: "entries", text: entriesClosesWords && facts.entries.closesOn >= today ? `Entries close ${entriesClosesWords} · ${waiting}` : waiting, action: "Approve entries", door: go("/registration"), interrupt: true, stop: entriesAt };

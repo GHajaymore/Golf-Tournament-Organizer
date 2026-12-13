@@ -16,6 +16,7 @@ import { isStablefordRound } from "../domain/week-basis";
 import { storedMatchIsOver } from "../domain/match";
 import { playsOffForThird } from "../domain/third-place";
 import { contestTitle } from "../domain/contest-board";
+import { contestsToConfirmAgain } from "./confirm-again";
 import { isPotEntryMode, potMembership } from "../domain/pot-entry";
 import { bracketDraws } from "../domain/my-tie";
 import { roundDueDay } from "../domain/knockout-play-by";
@@ -569,7 +570,8 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
     }),
     db.bracketWinner.count({ where: { eventId } }),
     // This round's own: one across the whole tournament is decided when the tournament is completed.
-    unwonContestsOf(eventId, { stageId }, db).then((cs) => cs.map(contestTitle)),
+    // One whose winner was disqualified is not settled by the close: it waits for its winner (`contestState`).
+    Promise.all([unwonContestsOf(eventId, { stageId }, db), contestsToConfirmAgain(eventId, db)]).then(([cs, again]) => cs.filter((c) => !again.has(c.id)).map(contestTitle)),
   ]);
   const matchCards = await db.matchScorecard.findMany({
     where: { matchId: { in: matches.map((m) => m.id) } },
@@ -616,7 +618,7 @@ async function unwonContestsOf(eventId: string, where: { stageId?: string }, db:
   const contests = await db.contest.findMany({
     where: { eventId, ...where, buyInCents: { gt: 0 }, entrants: { none: { won: true } } },
     orderBy: { createdAt: "asc" },
-    select: { stageId: true, kind: true, name: true, hole: true, entryMode: true, entrants: { select: { playerId: true, confirmed: true, excluded: true } } },
+    select: { id: true, stageId: true, kind: true, name: true, hole: true, entryMode: true, entrants: { select: { playerId: true, confirmed: true, excluded: true } } },
   });
   if (contests.length === 0) return [];
   const everybody = await db.player.findMany({ where: { eventId }, select: { id: true, status: true } });
