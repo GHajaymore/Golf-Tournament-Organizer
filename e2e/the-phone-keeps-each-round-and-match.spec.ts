@@ -51,10 +51,12 @@ test("My card stays on Round 1 until it is signed, and Round 2 opens blank when 
   const errors: string[] = [];
   try {
     const club = await makeClub(mark, { timeZone: "UTC" });
-    const round = { scoringBasis: "gross", playedOn: dayIn("UTC") };
+    // Round 2 is tomorrow: with both on one day the calendar names the second before a score is in, and that is another fault.
+    const round = (on: Date) => ({ scoringBasis: "gross", playedOn: dayIn("UTC", on) });
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
     const { event, stages, players } = await makeEvent(club, "Two Round Medal", {
       status: "live",
-      stages: [round, round],
+      stages: [round(new Date()), round(tomorrow)],
       players: 1,
       event: { launchedAt: new Date(), scoreEntryBy: "players", scoreEntryWindow: "during" },
     });
@@ -340,6 +342,14 @@ test("a casual round: the host's phone put away just after a tap wipes nothing a
     await seen("hidden");
     letGo();
     await expect.poll(async () => (await stored())[0], { message: "the host's score never reached the club", timeout: 20_000 }).toBe(firstHole);
+    // Watched, not read once at the end: a phone that stays open puts her hole back a second after it wiped it. One that is
+    // really locked does not.
+    const gone: string[] = [];
+    for (const until = Date.now() + 4_000; Date.now() < until; await host.waitForTimeout(50)) {
+      const now = await stored();
+      if (now[1] !== second) gone.push(JSON.stringify(now));
+    }
+    expect(gone, "the hole she saved on her own phone was wiped while the host's phone was away").toEqual([]);
 
     // Out of the pocket for the 3rd. It goes behind whatever putting the phone away sent, so the card is settled after it.
     await seen("visible");
