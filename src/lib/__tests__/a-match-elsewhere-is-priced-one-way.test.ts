@@ -104,6 +104,7 @@ describe("every pricer of a match asks it", () => {
     expect(files.length).toBeGreaterThan(400);
     const found = files
       .filter((f) => f !== "src/lib/services/handicaps.ts") // `roundCourseHandicaps` and `teeForPlay` themselves
+      .filter((f) => f !== "src/lib/services/print-matches.ts") // the NAME of the tees on paper; its figures are asked of two of these (below)
       .map((f) => ({ f, ...pricers(readSource(f)) }))
       .filter((x) => x.prices > 0);
     expect(found.filter((x) => x.asks < x.prices)).toEqual([]);
@@ -117,9 +118,14 @@ describe("every pricer of a match asks it", () => {
 
   it("and each of them, and the printed card, prices it as a match, whatever its round was left on", () => {
     // `matchPricing`: one left on points or on strokes is still won hole by hole (Rule 6.2b(i), Appendix C).
-    for (const f of ["league", "match-from-cards", "teams", "tournament", "print-kit"]) {
+    for (const f of ["league", "match-from-cards", "teams", "tournament"]) {
       expect(callsOf(readSource(`src/lib/services/${f}.ts`), "matchPricing").length, f).toBeGreaterThan(0);
     }
+    // The printed card works none out: each match's figures are asked of the last two (`print-matches.ts`).
+    const paper = readSource("src/lib/services/print-matches.ts");
+    expect(callsOf(paper, "teamsByMatch")).toHaveLength(1);
+    expect(paper).toMatch(/state\.matchHandicapFor\(id, m\.id\)/);
+    expect(paper).not.toMatch(/playingHandicapInRound|playingHandicapPartsInRound|courseHandicaps/);
     // Both halves of the stored result: one player against another, and side against side.
     expect(callsOf(readSource("src/lib/services/match-from-cards.ts"), "matchPricing")).toHaveLength(2);
   });

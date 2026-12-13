@@ -126,9 +126,7 @@ export type MatchVenue = { teeId: string | null; courseId: string | null };
  * which model the other uses.
  *
  * `match` is REQUIRED, and null where no one match is being priced (the
- * Teams screen, a medal's sides, the tee sheet's pairs) and in ONE known
- * exception, the printed kit, which deals its matches on the round's card and
- * tees (owed; pinned by the audit test below). A pair in a league
+ * Teams screen, a medal's sides, the tee sheet's pairs). A pair in a league
  * with no fixed venue, or an away tie, names where it played and off which
  * set (`nameMatchVenue`), and the stored result prices the match off that
  * (`recomputeTeamMatch`). The tap card and Score entry read this function

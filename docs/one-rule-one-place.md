@@ -223,8 +223,7 @@ handicap readers became one (counted off the diff, not the inventory). The four
   ball, the average of its partners' (`sideParStrokes`), each with `parStrokes` REQUIRED.
   **2026-12-08: and off the tees the MATCH was played from.** `teamsForStage`
   takes the match as a REQUIRED last argument (null where no one match is
-  priced, and in the printed kit, the one known exception: it deals on the
-  round's card and tees and is owed the match's) and hands it to `roundCourseHandicaps`, the chain the stored result
+  priced) and hands it to `roundCourseHandicaps`, the chain the stored result
   walks; a reader of several matches asks `teamsByMatch`, keyed by the match.
   The tap card and Score entry priced a match that named its own set off the
   round's: 13 strokes on the card, 11 in the result
@@ -239,7 +238,10 @@ handicap readers became one (counted off the diff, not the inventory). The four
   `playsOffInMatch` in `domain/match-entry.ts` (nought in a gross round). Singles asked both and sides neither: a gross
   foursomes of two level cards was stored as lost by 14 holes, and one at its own course had that course's handicaps on
   the round's holes. The stored result, the league, Score entry and the cup's card lines ask `matchPlayCard`; the
-  stored result, the league, Score entry and the printed card ask the basis. Printed cards are still the round's card.
+  stored result, the league, Score entry and the printed card ask the basis. So does paper: `matchesOnPaper`
+  (`services/print-matches.ts`) is the one place a match is priced and dealt for the result slips, the cup match cards and the
+  signs, match by match, off `matchPlayCard`, `matchHandicapFor` and `teamsByMatch`
+  (`a-match-elsewhere-is-printed-on-its-own-card.test.ts`; on rows, `print-kit-paper-equals-screen.audit.test.ts`).
   Every reader hands the resolver the event ROW with `COURSE_REF`: net singles copied its fields out, lost the list of
   venues, and refused a card at a tournament played on its one venue (`a-rounds-card-is-built-one-way.test.ts`).
 - **Which matches move with their round** (13 Dec 2026): `matchesFollowingTheRound` in `domain/venue.ts`.

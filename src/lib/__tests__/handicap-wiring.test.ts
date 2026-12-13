@@ -287,7 +287,8 @@ describe("every engine receives a Course Handicap, not an Index", () => {
     // a future caller re-deriving the subtraction inline, which is exactly how
     // the three readers drifted apart in the first place.
     // The printed card is built in the Print kit's service since 2026-10-23.
-    const card = readSource("src/lib/services/print-kit.ts");
+    // The strokes of a match on paper are dealt in `print-matches.ts` since 13 Dec 2026, match by match.
+    const card = readSource("src/lib/services/print-matches.ts");
     const entry = readSource("src/app/(app)/entry/page.tsx");
     for (const src of [card, entry]) {
       expect(src).toMatch(/matchStrokesPerHole\(/);
@@ -311,7 +312,8 @@ describe("every engine receives a Course Handicap, not an Index", () => {
     expect(save).toMatch(/playingHandicapInRound\(pricing, priced\.rowOf\(p\.id\), \{/);
     const state = readSource("src/lib/services/tournament.ts");
     expect(state.slice(state.indexOf("matchHandicapFor: (playerId: string, matchId: string) => {"))).toMatch(/matchPricing\(round, event\)[\s\S]{0,400}playingHandicapInRound\(pricing,/);
-    expect(readSource("src/lib/services/print-kit.ts")).toMatch(/playsInTheirMatch = \(id: string\): number => partsIn\(matchPricing\(stage, state\.event\), id\)\.playing/);
+    // And paper asks that same figure, never one of its own.
+    expect(readSource("src/lib/services/print-matches.ts")).toMatch(/off\(state\.matchHandicapFor\(id, m\.id\)\)/);
     expect(save).toMatch(/whole: netHcp\.get\(p\.id\) \?\? p\.handicap,/);
     expect(save).toMatch(/parStrokes: netHcp\.parStrokes\(p\.id\),/);
     expect(save).toMatch(/netMode \? netFor\(playerA\) : 0/);

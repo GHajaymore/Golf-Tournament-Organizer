@@ -13,6 +13,7 @@ const { recomputeTeamMatch, deriveMatchFromItsCards } = await import("@/lib/serv
 const { loadEventState } = await import("@/lib/services/tournament");
 const { freezeRoundHandicaps } = await import("@/lib/services/round-handicap");
 const { teamsByMatch } = await import("@/lib/services/teams");
+const { printKit } = await import("@/lib/services/print-kit");
 const { matchStrokesPerHole } = await import("@/lib/domain/team");
 const { holesPlayed } = await import("@/lib/domain/handicap");
 const { readSource } = await import("./source");
@@ -270,6 +271,8 @@ describe("a foursomes match played from its own tees: the tap card and the store
     expect(entry.playing, "Score entry: each side plays off (the Blues)").toEqual([...ON_PAPER.blue]);
     expect(entry.ab, "Score entry: Alder & Birch").toEqual(dealt(0, SI));
     expect(entry.cd, "Score entry: Cedar & Damson").toEqual(want);
+    const onPaper = await slip(r);
+    expect([onPaper.get(paired(ALDER, BIRCH)), onPaper.get(paired(CEDAR, DAMSON))], "the printed slip").toEqual(["receives none", "receives 11"]);
   });
 
   for (const cardIn of FIRST_CARD) it(`CONTROL: the same match with no tees of its own is played off the round's Whites — 13, on all three${when(cardIn)}`, async () => {
@@ -359,6 +362,17 @@ async function storedFourBall(r: Round, gross: Map<Golfer, number[]>): Promise<S
   return holes.map((x) => (x === "H" ? "H" : (x === "A") !== flip ? "A" : "B"));
 }
 
+/** THE PRINTED RESULT SLIP: each side's strokes as it says them, by the side's players. */
+async function slip(r: Round): Promise<Map<string, string>> {
+  const kit = await printKit(r.eventId, { stageId: r.stage.id, origin: "https://zz.example.invalid" });
+  const pages = kit.docs.find((d) => d.kind === "slips")!.pages;
+  expect(pages.map((p) => p.key), "one slip, for this match").toEqual([`slips:${r.match.id}`]);
+  const page = pages[0];
+  if (page.doc !== "slips") throw new Error("not a slip");
+  return new Map(page.slip.sides.map((s) => [[...s.players].sort().join(" & "), s.strokes]));
+}
+const paired = (...who: Golfer[]) => who.map((g) => g.name).sort().join(" & ");
+
 /** Score entry's four-ball card, as `/entry` composes it: each ball's `playing` from `teamsByMatch`, off the lowest of the four. */
 async function scoreEntryFourBall(r: Round) {
   const state = (await loadEventState(r.eventId))!;
@@ -405,6 +419,10 @@ describe("a four-ball match played from its own tees: tap card, Score entry and 
         expect(entry.playing.get(g.name), `${g.typed} plays off (Score entry)`).toBe(on[FOUR.indexOf(g)]);
         expect(entry.shots.get(g.name), `${g.typed} on Score entry`).toEqual(want(g));
       }
+      const onPaper = await slip(r);
+      for (const [x, y] of [[ALDER, BIRCH], [CEDAR, DAMSON]]) {
+        for (const g of [x, y]) expect(onPaper.get(paired(x, y))!.split(" · "), "the printed slip").toContain(`${g.name} receives ${on[FOUR.indexOf(g)] - on[0]}`);
+      }
     });
   }
 });
@@ -425,6 +443,8 @@ describe("a singles match played from its own tees: the tap card and the stored 
       const [alder, cedar] = aIsAlder ? [card.matchShots!.a, card.matchShots!.b] : [card.matchShots!.b, card.matchShots!.a];
       expect(alder, "Alder on the tap card").toEqual(dealt(0, SI));
       expect(cedar, "Cedar on the tap card").toEqual(dealt(c - a, SI));
+      const onPaper = await slip(r);
+      expect([onPaper.get(paired(ALDER)), onPaper.get(paired(CEDAR))], "the printed slip").toEqual(["receives 0", `receives ${c - a}`]);
       // Alder par; Cedar one over exactly where the Blues give a stroke: halved throughout off the Blues.
       const grossAlder = [...PARS];
       const grossCedar = PARS.map((p, h) => p + dealt(SINGLES_ON_PAPER.blue[1] - SINGLES_ON_PAPER.blue[0], SI)[h]);
@@ -443,15 +463,14 @@ describe("a singles match played from its own tees: the tap card and the stored 
   }
 });
 
-describe("the readers this change moved are given the match; the printed kit is the one known exception", () => {
-  it("KNOWN EXCEPTION, pinned: the printed kit prices the round's sides with no match (null) while it deals each match's strokes", () => {
-    // Owed, not safe by construction: the kit deals on the round's card and prices its singles off the round too
-    // (`playsOff`), so it is one consistent paper; a match whose venue is set BEFORE printing (`setMatchCourse`)
-    // prints the round's figure. Moving it is the same change as dealing on the match's own card (the queued
-    // stroke-index finding): `teamsByMatch` and `cardForMatch` per match together. When that lands, this pin goes.
+describe("every reader is given the match", () => {
+  it("the printed kit prices and deals a match through `matchesOnPaper`, on the card it is played on, and works none out itself", () => {
+    const paper = readSource("src", "lib", "services", "print-matches.ts");
+    expect(paper).toMatch(/teamsByMatch\([^;]*stage\.allowanceWeights, matches\)/);
+    expect(paper).toMatch(/matchPlayCard\(venue, m, stage, state\.event\)/);
     const kit = readSource("src", "lib", "services", "print-kit.ts");
-    expect(kit).toMatch(/teamsForStage\([^;]*stage\.allowanceWeights, null\)/);
-    expect(kit).not.toMatch(/teamsByMatch\(/);
+    expect(kit).toMatch(/await matchesOnPaper\(state, stage, roundCourse\)/);
+    expect(kit).not.toMatch(/matchStrokesCount\(|playsOffInMatch\(/);
   });
   it("Score entry prices its side cards per match through `teamsByMatch`, over the round's matches", () => {
     const page = readSource("src", "app", "(app)", "entry", "page.tsx");
