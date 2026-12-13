@@ -7190,3 +7190,95 @@ describe("a match off any tee, through the sheet, the table and the words", () =
     expect(read(0, 10).resultText).toBe("7&5");
   });
 });
+
+import { overallRounds, roundNotices, totalNote } from "@/lib/domain/overall-rounds";
+import { pairTotals, type PairRoundRow } from "@/lib/domain/pair-totals";
+/**
+ * WHICH ROUNDS MAKE A TOTAL, over every order of five ways to score a round, two to four rounds long (rulings 1, 2 and 4 of
+ * 13 Dec 2026). The expected rounds are counted here, round by round, off a hand-written table of what each way is worth:
+ * strokes, points, or neither. `overallRounds` is never asked what a way is.
+ *   Points and strokes have no joint total; a scramble ranks sides, so it is nobody's own round.
+ *   The way of MOST rounds makes the total; level, the earliest.
+ */
+describe("matrix: which rounds make the overall, every mix of two to four rounds", () => {
+  const WAYS = {
+    net: { format: "Stroke Play", scoringBasis: "net", adds: "strokes", on: "net" },
+    gross: { format: "Stroke Play", scoringBasis: "gross", adds: "strokes", on: "gross" },
+    points: { format: "Stableford", scoringBasis: "net", adds: "points", on: null },
+    modified: { format: "Modified Stableford", scoringBasis: "net", adds: "modified", on: null },
+    scramble: { format: "Scramble", scoringBasis: "gross", adds: null, on: null },
+  } as const;
+  type Way = keyof typeof WAYS;
+  const names = Object.keys(WAYS) as Way[];
+  const mixes = (n: number): Way[][] => (n === 0 ? [[]] : mixes(n - 1).flatMap((m) => names.map((w) => [...m, w])));
+  const stagesOf = (mix: Way[]) =>
+    mix.map((w, i) => ({ id: `r${i + 1}`, type: "Stroke Play Round", position: i + 1, format: WAYS[w].format, scoringBasis: WAYS[w].scoringBasis }));
+  /** The earliest of the values held by most. */
+  const most = (values: readonly (string | null)[]) => {
+    const real = values.filter((v): v is string => v !== null);
+    const top = Math.max(0, ...real.map((v) => real.filter((x) => x === v).length));
+    return real.find((v) => real.filter((x) => x === v).length === top) ?? null;
+  };
+  const all = [2, 3, 4].flatMap(mixes);
+
+  it("counts the rounds of the way most rounds are, on the basis most of those are", () => {
+    expect(all).toHaveLength(25 + 125 + 625);
+    for (const mix of all) {
+      const said = overallRounds(stagesOf(mix), "corrected");
+      const way = most(mix.map((w) => WAYS[w].adds));
+      const inIt = mix.flatMap((w, i) => (way !== null && WAYS[w].adds === way ? [`r${i + 1}`] : []));
+      expect(said.counting.map((s) => s.id), mix.join(" ")).toEqual(inIt);
+      expect(said.basis, mix.join(" ")).toBe(way === "strokes" ? most(mix.map((w) => WAYS[w].on)) : null);
+      if (inIt.length > 0) expect(said.alone.map((s) => s.id), mix.join(" ")).toEqual(mix.map((_, i) => `r${i + 1}`).filter((id) => !inIt.includes(id)));
+    }
+  });
+
+  it("says so for every round left out, and nothing where they are all scored one way", () => {
+    for (const mix of all) {
+      const stages = stagesOf(mix);
+      const said = overallRounds(stages, "corrected");
+      const note = totalNote(stages, said);
+      const oneWay = new Set(mix).size === 1;
+      expect(note === "", mix.join(" ")).toBe(oneWay || mix.every((w) => w === "scramble"));
+      if (!said.lead) continue;
+      for (const s of said.alone) expect(note, mix.join(" ")).toContain(`Round ${s.position} (`);
+      const told = roundNotices(stages, said);
+      expect([...told.keys()].sort(), mix.join(" ")).toEqual([...said.alone, ...said.onOtherBasis].map((s) => s.id).sort());
+    }
+  });
+
+  it("a round that stands alone moves nothing: without it the total is of the same rounds", () => {
+    for (const mix of all) {
+      const stages = stagesOf(mix);
+      const said = overallRounds(stages, "corrected");
+      for (const odd of said.alone)
+        expect(overallRounds(stages.filter((s) => s.id !== odd.id), "corrected").counting.map((s) => s.id), `${mix.join(" ")} less ${odd.id}`).toEqual(said.counting.map((s) => s.id));
+    }
+  });
+});
+
+/**
+ * A PAIRS TOTAL, PAIR BY PAIR: one to eight pairs over two rounds, with none, one, or all of them changed on the second
+ * day. Pair k returns 70 + k and then 80 - 2k, so its total is 150 - k and the order of the totals is the reverse of round
+ * one's. The pairs that stayed together are placed as if the others had never entered; the changed ones have a score in
+ * each round, no total and no place.
+ */
+describe("matrix: a pairs total is per pair, at every field size", () => {
+  const sideOf = (name: string, memberIds: string[], gross: number): PairRoundRow => ({
+    teamId: name, name, members: memberIds, memberIds, playingHandicap: 0, gross, net: gross, points: 0, played: 18, toPar: gross - 72,
+    holes: Array.from({ length: 18 }, (_, i) => ({ gross: 4 + (i < gross - 72 ? 1 : 0), net: 4, points: 2 })),
+  });
+  for (const n of [1, 2, 3, 4, 5, 8])
+    for (const changed of [0, 1, n])
+      it(`${n} pairs, ${changed} changed`, () => {
+        const pairs = Array.from({ length: n }, (_, k) => k);
+        const rounds = [
+          { rows: pairs.map((k) => sideOf(`P${k}`, [`a${k}`, `b${k}`], 70 + k)), holes: 18, number: 1, returned: true },
+          { rows: pairs.map((k) => sideOf(`P${k}`, [`a${k}`, k < changed ? `sub${k}` : `b${k}`], 80 - 2 * k)), holes: 18, number: 2, returned: true },
+        ];
+        const out = pairTotals(rounds, "gross", { modified: false, everyRoundCounts: true, rules: "corrected" });
+        const kept = pairs.slice(Math.min(changed, n)).reverse();
+        expect(out.filter((r) => r.place !== null).map((r) => [r.name, r.place, r.gross])).toEqual(kept.map((k, i) => [`P${k}`, i + 1, 150 - k]));
+        expect(out.filter((r) => r.place === null).map((r) => r.noTotal)).toEqual(new Array(2 * Math.min(changed, n)).fill("No total: the pair changed after Round 1."));
+      });
+});
