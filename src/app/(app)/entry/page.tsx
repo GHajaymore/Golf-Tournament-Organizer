@@ -38,7 +38,7 @@ import { ballsAHoleNeeds } from "@/lib/domain/side-card";
 import { boardRulesFor } from "@/lib/domain/board-rules";
 import { aggregateTeamCard, singleBallTeamCard, matchStrokesPerHole, matchStrokesCount } from "@/lib/domain/team";
 import type { TeamEntryRow } from "@/components/TeamEntryClient";
-import { isNetBasis } from "@/lib/domain/match-entry";
+import { isNetBasis, playsOffInMatch } from "@/lib/domain/match-entry";
 import { holeStrokesReceived } from "@/lib/domain/stroke";
 import { parseTeeSheet } from "@/lib/domain/tee-sheet";
 import { standingRows } from "@/lib/services/tournament";
@@ -607,6 +607,10 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
      */
     const teamMatchPlay = isHeadToHead(activeStage.type);
     const sideOnlyFormat = findFormat(activeStage.format).ball === "single";
+    // A gross match gives nobody a stroke, so it draws no dots and has no low: the stored result's own question. A medal
+    // keeps each player's figure, whose net is always shown beside the gross.
+    const levelMatch = teamMatchPlay && !isNetBasis(activeStage.scoringBasis);
+    const playsOffHere = (playing: number): number => (teamMatchPlay ? playsOffInMatch(activeStage.scoringBasis, playing) : playing);
     // What each player's own ball plays off comes WITH the side, from
     // `teamsForStage`. This screen worked it out by hand — a fourth copy of the
     // allowance arithmetic, taken of the rounded course handicap.
@@ -622,7 +626,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       const figures = sideOnlyFormat
         ? [a.playingHandicap, b.playingHandicap]
         : [...a.members, ...b.members].map((x) => x.playing ?? 0);
-      return Math.min(...figures.map((n) => Math.round(n)));
+      return Math.min(...figures.map((n) => Math.round(playsOffHere(n))));
     };
     const rows: TeamEntryRow[] = [];
     /**
@@ -672,8 +676,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
               playerId: "",
               playerName: "",
               handicap: 0,
-              received: teamMatchPlay ? matchStrokesCount(t.playingHandicap, low) : null,
-              shots: matchStrokesPerHole(t.playingHandicap, low, teamStrokeIndex),
+              received: teamMatchPlay ? matchStrokesCount(playsOffHere(t.playingHandicap), low) : null,
+              shots: matchStrokesPerHole(playsOffHere(t.playingHandicap), low, teamStrokeIndex),
               strokes: strokesFor(teamId, matchId, ""),
               pickedUp: picksOf(teamId, matchId, ""),
             }]
@@ -684,8 +688,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
               // Said, not scored on: a partner who has left the field plays off
               // nothing, and the words list who actually plays.
               playing: m.withdrawn ? null : m.playing,
-              received: teamMatchPlay && !m.withdrawn ? matchStrokesCount(m.playing ?? 0, low) : null,
-              shots: matchStrokesPerHole(m.playing ?? 0, low, teamStrokeIndex),
+              received: teamMatchPlay && !m.withdrawn ? matchStrokesCount(playsOffHere(m.playing ?? 0), low) : null,
+              shots: matchStrokesPerHole(playsOffHere(m.playing ?? 0), low, teamStrokeIndex),
               strokes: strokesFor(teamId, matchId, m.playerId),
               pickedUp: picksOf(teamId, matchId, m.playerId),
             }));
@@ -722,6 +726,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         opponentName,
         playingHandicap: t.playingHandicap,
         matchLow: teamMatchPlay && matchId ? low : null,
+        levelMatch: levelMatch && matchId !== "",
         cards: cardRows,
         grossTotal: card.grossTotal,
         netTotal: card.netTotal,

@@ -267,10 +267,12 @@ describe("every engine receives a Course Handicap, not an Index", () => {
     // printed card call, which is what makes "both online and paper cards
     // should match" true by construction rather than by coincidence. Two call
     // sites: the shared ball and the four-ball.
-    expect(entry).toMatch(/shots: matchStrokesPerHole\(t\.playingHandicap, low,/);
+    // `playsOffHere` asks the round's basis first: a gross match draws no dots (F1, 13 Dec 2026).
+    expect(entry).toMatch(/shots: matchStrokesPerHole\(playsOffHere\(t\.playingHandicap\), low,/);
+    expect(entry).toMatch(/teamMatchPlay \? playsOffInMatch\(activeStage\.scoringBasis, playing\) : playing/);
     // What a player's own ball plays off comes with the side (`TeamMemberView.playing`).
     // The screen used to work it out itself, off the rounded course handicap.
-    expect(entry).toMatch(/shots: matchStrokesPerHole\(m\.playing \?\? 0, low,/);
+    expect(entry).toMatch(/shots: matchStrokesPerHole\(playsOffHere\(m\.playing \?\? 0\), low,/);
     expect(entry).not.toMatch(/AllowancePct\) \/ 100/);
     // The shape it used to have, which reads perfectly well and is wrong.
     expect(entry).not.toMatch(/shots: allocatedStrokes\(m\.handicap, teamAllowance,/);

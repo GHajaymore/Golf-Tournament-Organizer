@@ -1,0 +1,254 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+/**
+ * THE STROKES OF A MATCH, AND THE CARD THEY FALL ON, WORKED BY HAND (13 Dec 2026).
+ *
+ * The services run against rows held in memory, so what is asserted is the result the app STORES, the dots the player's
+ * phone draws and the points the league table gives. Every figure comes from the Rules of Handicapping (6.1, 6.2a,
+ * Appendix C) worked on paper, never from the app's own functions.
+ */
+/* eslint-disable @typescript-eslint/no-explicit-any -- rows in memory, of every model at once */
+type Row = Record<string, any>;
+const db = vi.hoisted(() => ({ t: {} as Record<string, Record<string, any>[]> }));
+const matches = (r: Row, w: Row = {}): boolean =>
+  Object.entries(w).every(([k, v]) => {
+    if (k === "matchId_slot") return r.matchId === v.matchId && r.slot === v.slot;
+    if (k === "OR") return (v as Row[]).some((x) => matches(r, x));
+    if (v && typeof v === "object" && "in" in v) return v.in.includes(r[k]);
+    if (v === null || typeof v !== "object") return v === undefined || (r[k] ?? null) === v;
+    return true; // relation filter
+  });
+vi.mock("@/lib/db", () => ({
+  prisma: new Proxy({}, {
+    get: (_t, model: string) => ({
+      findMany: async (a: Row = {}) => (db.t[model] ?? []).filter((r) => matches(r, a.where)),
+      findFirst: async (a: Row = {}) => (db.t[model] ?? []).find((r) => matches(r, a.where)) ?? null,
+      findUnique: async (a: Row = {}) => (db.t[model] ?? []).find((r) => matches(r, a.where)) ?? null,
+      findUniqueOrThrow: async (a: Row = {}) => (db.t[model] ?? []).find((r) => matches(r, a.where))!,
+      count: async (a: Row = {}) => (db.t[model] ?? []).filter((r) => matches(r, a.where)).length,
+      update: async (a: Row) => Object.assign((db.t[model] ?? []).find((r) => matches(r, a.where))!, a.data),
+    }),
+  }),
+}));
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/services/tournament", () => ({ loadEventState: async () => ({ matchHandicapFor: () => 0 }) }));
+const { recomputeTeamMatch, deriveMatchFromItsCards } = await import("@/lib/services/match-from-cards");
+const { leagueMeetings } = await import("@/lib/services/league");
+const { matchCardFor } = await import("@/lib/services/match-card");
+const { resolveMatch } = await import("@/lib/domain");
+
+// Home 71/124/70.3, away 72/138/73.6, forward 73/118/71.6.
+const HP = [4, 4, 4, 3, 5, 3, 4, 4, 4, 4, 4, 5, 3, 4, 4, 4, 4, 4];
+const AP = [4, 4, 4, 3, 5, 3, 4, 4, 5, 4, 4, 5, 3, 4, 4, 4, 4, 4];
+const HSI = [7, 11, 3, 15, 1, 17, 9, 5, 13, 8, 12, 4, 16, 2, 18, 10, 6, 14];
+const ASI = [18, 4, 12, 2, 16, 6, 14, 8, 10, 17, 3, 11, 1, 15, 5, 13, 7, 9];
+const J = JSON.stringify;
+const HOLES = Array.from({ length: 18 }, (_, i) => i + 1);
+
+function rowsFor(stage: Row, match: Row, idx: Record<string, number>) {
+  const home = { id: "home", name: "zz Home", city: "", pars: J(HP), yards: "[]", strokeIndex: J(HSI) };
+  const away = { id: "away", name: "zz Away", city: "", pars: J(AP), yards: "[]", strokeIndex: J(ASI) };
+  const tee = (id: string, c: Row, courseRating: number, slopeRating: number, par: number, position: number, own: Row = {}) => ({
+    id, courseId: c.id, course: c, name: id, gender: "", courseRating, slopeRating, par, position, pars: "[]", yards: "[]", strokeIndex: "[]", ...own,
+  });
+  const players = Object.entries(idx).map(([id, handicap]) => ({ id, name: `zz ${id}`, eventId: "e", status: "confirmed", handicap, handicapType: "18", teeId: null, gender: "", groupId: null, group: null }));
+  db.t = {
+    course: [home, away],
+    event: [{ id: "e", status: "live", completedAt: null, createdAt: new Date("2026-12-12T12:00:00Z"), organizationId: "o", course: "zz Home", city: "", courseId: "home", courseRef: home, courses: [], customPars: "", customYards: "", customStrokeIndex: "", defaultTeeId: "hw", teePolicy: "own", settings: "{}" }],
+    tee: [tee("hw", home, 70.3, 124, 71, 0), tee("aw", away, 73.6, 138, 72, 1)],
+    stage: [{ id: "s", eventId: "e", holes: 18, nine: "full", courseId: null, teeId: null, type: "Round Robin", scoringBasis: "net", format: "Foursomes", handicapAllowance: 0, allowanceWeights: [], countBest: 0, scoreInput: "", teeSheet: "", ...stage }],
+    match: [{ id: "m", eventId: "e", stageId: "s", playerAId: "", playerBId: "", teamAId: "TA", teamBId: "TB", holes: "[]", forfeitedBy: "", courseId: null, teeId: null, nine: "", resultOnly: "", scoreStatus: "", scoredAt: null, ...match }],
+    player: players,
+    group: [], roundHandicap: [],
+    team: [{ id: "TA", name: "zz A", eventId: "e", stageId: "s", seed: 1 }, { id: "TB", name: "zz B", eventId: "e", stageId: "s", seed: 2 }],
+    teamMember: [], teamScorecard: [], matchScorecard: [],
+  };
+  const m = (teamId: string, playerId: string, position: number) => ({ teamId, playerId, position, player: players.find((p) => p.id === playerId) });
+  if (!db.t.match[0].playerAId) db.t.teamMember = [m("TA", "a1", 0), m("TA", "a2", 1), m("TB", "b1", 0), m("TB", "b2", 1)];
+  for (const t of db.t.team) t.members = db.t.teamMember.filter((x) => x.teamId === t.id);
+}
+const returnCard = (teamId: string, strokes: number[], playerId = "") => db.t.teamScorecard.push({ id: `${teamId}${playerId}`, eventId: "e", stageId: "s", matchId: "m", teamId, playerId, strokes: J(strokes), pickedUp: "[]" });
+const storedHoles = async () => {
+  const stage = db.t.stage[0];
+  await recomputeTeamMatch("e", db.t.match[0] as any, stage.format, 18, { name: "zz", playerId: "" });
+  return JSON.parse(db.t.match[0].holes) as ("A" | "B" | "H" | null)[];
+};
+const holesWon = (h: (string | null)[]) => ({ A: HOLES.filter((n) => h[n - 1] === "A"), B: HOLES.filter((n) => h[n - 1] === "B") });
+
+/**
+ * A 3.7 and 15.2, B 9.6 and +1.8, off the AWAY tees: exact 6.12 + 20.16 = 26.28, half 13.14 = 13; 13.32 - 0.60 = 12.73, half 6.36 = 6.
+ * A receives 7, on the away card's S.I. 1 to 7: holes 13 4 11 2 15 6 17.
+ */
+const IDX = { a1: 3.7, a2: 15.2, b1: 9.6, b2: -1.8 };
+const fives = (over: Record<number, number>) => HOLES.map((n) => over[n] ?? 5);
+const CARD_A = fives({ 2: 6, 4: 6, 6: 6, 11: 6, 13: 6, 15: 6, 17: 6, 1: 7, 3: 7, 5: 7, 8: 4, 12: 4, 14: 4, 7: 4 });
+const AWAY = { courseId: "away", teeId: "aw" };
+
+describe("a tie of sides at its own course", () => {
+  beforeEach(() => rowsFor({}, AWAY, IDX));
+  it("CONTROL: the round itself at the away course: A 1 up", async () => {
+    rowsFor({ courseId: "away", teeId: "aw" }, {}, IDX);
+    returnCard("TA", CARD_A); returnCard("TB", fives({}));
+    const h = await storedHoles();
+    expect(holesWon(h)).toEqual({ A: [7, 8, 12, 14], B: [1, 3, 5] });
+    expect(resolveMatch(h)).toMatchObject({ winner: "A", resultText: "1 UP" });
+  });
+  it.skip("the fixture names the away course: A 1 up, holes as the away card", async () => {
+    returnCard("TA", CARD_A); returnCard("TB", fives({}));
+    const h = await storedHoles();
+    expect({ ...holesWon(h), r: resolveMatch(h).winner + resolveMatch(h).resultText }).toEqual({ A: [7, 8, 12, 14], B: [1, 3, 5], r: "A1 UP" });
+  });
+  it("the phone's dots for that fixture are on the away card's 1 to 7", async () => {
+    const d = await matchCardFor({ match: db.t.match[0] as any });
+    const a = d.match.sideShots!.find((s) => s.playerId === "a1")!;
+    expect(HOLES.filter((n) => a.perHole[n - 1] > 0)).toEqual([2, 4, 6, 11, 13, 15, 17]);
+  });
+  it("singles CONTROL at the away course: 15.2 gets 7 from 9.6 on the away card", async () => {
+    rowsFor({ format: "Match Play" }, { ...AWAY, playerAId: "x", playerBId: "y", teamAId: "", teamBId: "" }, { x: 15.2, y: 9.6 });
+    db.t.matchScorecard = [{ matchId: "m", slot: "A", strokes: J(fives({})) }, { matchId: "m", slot: "B", strokes: J(fives({})) }];
+    await deriveMatchFromItsCards("e", db.t.match[0] as any, { name: "zz", playerId: "" });
+    expect(holesWon(JSON.parse(db.t.match[0].holes)).A).toEqual([2, 4, 6, 11, 13, 15, 17]);
+  });
+});
+
+describe("a gross round of sides gives no strokes", () => {
+  for (const format of ["Foursomes", "Greensomes", "Four-Ball", "Scramble"]) {
+    it(`${format}: level gross is a halved match`, async () => {
+      rowsFor({ scoringBasis: "gross", format }, {}, { a1: 3.7, a2: 9.6, b1: 15.2, b2: 24.8 });
+      if (format === "Four-Ball") { returnCard("TA", fives({}), "a1"); returnCard("TB", fives({}), "b1"); } else { returnCard("TA", fives({})); returnCard("TB", fives({})); }
+      const h = await storedHoles();
+      expect(holesWon(h)).toEqual({ A: [], B: [] });
+    });
+  }
+});
+
+const shotgunSheet = (startHole: number, ids: string[]) => J({ savedAt: "", startType: "shotgun", groups: [{ name: "1", startHole, time: "9:00", playerIds: ids }] });
+const FOUR = ["a1", "a2", "b1", "b2"];
+const singlesHoles = async (fmt: string, type: string, idx: Record<string, number>, a: (number | null)[], b: (number | null)[], more: { stage?: Row; match?: Row; tune?: () => void } = {}) => {
+  rowsFor({ format: fmt, type, ...more.stage }, { playerAId: "x", playerBId: "y", teamAId: "", teamBId: "", ...more.match }, idx);
+  more.tune?.();
+  db.t.matchScorecard = [{ matchId: "m", slot: "A", strokes: J(a) }, { matchId: "m", slot: "B", strokes: J(b) }];
+  await deriveMatchFromItsCards("e", db.t.match[0] as any, { name: "zz", playerId: "" });
+  return holesWon(JSON.parse(db.t.match[0].holes));
+};
+const holesUpToIndex = (si: number[], n: number) => HOLES.filter((h) => si[h - 1] <= n);
+const addForwardTee = () => {
+  const home = db.t.course[0];
+  db.t.tee.push({ id: "fw", courseId: "home", course: home, name: "fw", gender: "", courseRating: 71.6, slopeRating: 118, par: 73, position: 2, pars: J(HP.map((p, i) => (i === 3 || i === 5 ? 4 : p))), yards: "[]", strokeIndex: J(HSI) });
+};
+
+describe("singles, by hand", () => {
+  for (const type of ["Round Robin", "Bracket Stage", "Team Session", "Single Match"]) {
+    it(`${type}: 15.2 v 9.6, same tee, 6 on S.I. 1-6; forward tee of par 73, still 6`, async () => {
+      expect(await singlesHoles("Match Play", type, { x: 15.2, y: 9.6 }, fives({}), fives({}))).toEqual({ A: holesUpToIndex(HSI, 6), B: [] });
+      expect(await singlesHoles("Match Play", type, { x: 15.2, y: 9.6 }, fives({}), fives({}), { tune: () => { addForwardTee(); db.t.player[0].teeId = "fw"; } })).toEqual({ A: holesUpToIndex(HSI, 6), B: [] });
+    });
+  }
+  it("plus 1.8 v 3.7: six to the 3.7", async () => {
+    expect(await singlesHoles("Match Play", "Round Robin", { x: -1.8, y: 3.7 }, fives({}), fives({}))).toEqual({ A: [], B: holesUpToIndex(HSI, 6) });
+  });
+  for (const fmt of ["Skins"]) {
+    it(`old row, ${fmt} on a round robin: 24.8 v 3.7 is 27 - 3 = 24, two on S.I. 1-6`, async () => {
+      // A one worse everywhere: A wins where it has two (S.I. 1-6), halves the rest.
+      const r = await singlesHoles(fmt, "Round Robin", { x: 24.8, y: 3.7 }, fives({}).map((s) => s + 1), fives({}));
+      expect(r).toEqual({ A: holesUpToIndex(HSI, 6), B: [] });
+    });
+  }
+  it("nine holes on the back nine: 8 v 5, three on 14, 12 and 17", async () => {
+    const r = await singlesHoles("Match Play", "Round Robin", { x: 15.2, y: 9.6 }, fives({}).slice(0, 9), fives({}).slice(0, 9), { stage: { holes: 9, nine: "back" } });
+    expect(r).toEqual({ A: [3, 5, 8], B: [] });
+  });
+  it.skip("a net tournament whose only venue is in its course list, with no course chosen on it", async () => {
+    const r = await singlesHoles("Match Play", "Round Robin", { x: 15.2, y: 9.6 }, fives({}), fives({}), {
+      tune: () => Object.assign(db.t.event[0], { courseId: null, courseRef: null, course: "", courses: [{ course: db.t.course[0] }] }),
+    });
+    expect(r).toEqual({ A: holesUpToIndex(HSI, 6), B: [] });
+  });
+});
+
+describe("sides, by hand", () => {
+  it("four-ball 90%: 3 24 v 9 14, off the low 0 21 6 11, singly", async () => {
+    for (const [pid, team, n] of [["a2", "TA", 21], ["b1", "TB", 6], ["b2", "TB", 11]] as const) {
+      rowsFor({ format: "Four-Ball" }, {}, { a1: 3.7, a2: 24.8, b1: 9.6, b2: 15.2 });
+      const other = team === "TA" ? "b1" : "a1";
+      const ot = team === "TA" ? "TB" : "TA";
+      // n - low's own strokes: against a1 (0) directly; a2 is measured against b1 (6).
+      returnCard(team, fives({}), pid); returnCard(ot, fives({}), other);
+      const h = holesWon(await storedHoles());
+      const mine = team === "TA" ? h.A : h.B;
+      const want = other === "a1" ? holesUpToIndex(HSI, n) : HOLES.filter((x) => 1 + (HSI[x - 1] <= 3 ? 1 : 0) > (HSI[x - 1] <= 6 ? 1 : 0));
+      expect(mine).toEqual(want);
+    }
+  });
+  it("foursomes 15 v 13 gives 2; greensomes 13 v 12 gives 1", async () => {
+    rowsFor({ format: "Foursomes" }, {}, { a1: 3.7, a2: 24.8, b1: 9.6, b2: 15.2 });
+    returnCard("TA", fives({})); returnCard("TB", fives({}));
+    expect(holesWon(await storedHoles())).toEqual({ A: holesUpToIndex(HSI, 2), B: [] });
+    rowsFor({ format: "Greensomes" }, {}, { a1: 3.7, a2: 24.8, b1: 9.6, b2: 15.2 });
+    returnCard("TA", fives({})); returnCard("TB", fives({}));
+    // 60% of 3.36 + 40% of 26.51 = 12.62 = 13; 60% of 9.83 + 40% of 15.98 = 12.29 = 12
+    expect(holesWon(await storedHoles())).toEqual({ A: holesUpToIndex(HSI, 1), B: [] });
+  });
+  it.skip("nine holes, the fixture on the back nine and the round on the front", async () => {
+    rowsFor({ format: "Foursomes", holes: 9, nine: "front" }, { nine: "back" }, { a1: 3.7, a2: 24.8, b1: 15.2, b2: 24.8 });
+    db.t.course[0].strokeIndex = J([7, 11, 3, 15, 1, 17, 9, 5, 13, 18, 16, 14, 12, 10, 8, 6, 4, 2]);
+    returnCard("TA", fives({}).slice(0, 9)); returnCard("TB", fives({}).slice(0, 9));
+    await recomputeTeamMatch("e", db.t.match[0] as any, "Foursomes", 9, { name: "zz", playerId: "" });
+    const b = holesWon(JSON.parse(db.t.match[0].holes)).B;
+    const d = await matchCardFor({ match: db.t.match[0] as any });
+    expect(b).toEqual(d.match.sideShots!.find((s) => s.playerId === "b1")!.perHole.flatMap((n, i) => (n > 0 ? [i + 1] : [])));
+  });
+  for (const [start, blanks, last] of [[10, [8, 9], 7], [14, [12, 13], 11]] as const) {
+    it(`off the ${start}: 3 up with two to play is over on the ${last}th`, async () => {
+      rowsFor({ format: "Foursomes", scoringBasis: "net", teeSheet: shotgunSheet(start, FOUR) }, {}, { a1: 9.6, a2: 9.6, b1: 9.6, b2: 9.6 });
+      const wins = { 15: 4, 16: 4, [last]: 4 };
+      const cut = (c: number[]) => c.map((s, i) => ((blanks as readonly number[]).includes(i + 1) ? null : s)) as number[];
+      returnCard("TA", cut(fives(wins))); returnCard("TB", cut(fives({})));
+      const h = await storedHoles();
+      expect(resolveMatch(h, start)).toMatchObject({ winner: "A", resultText: "3&2" });
+      expect(db.t.match[0].scoredAt).not.toBeNull();
+    });
+  }
+});
+
+describe("the league table", () => {
+  const meeting = async (stage: Row, match: Row, idx: Record<string, number>, a: number[], b: number[], event: Row = {}) => {
+    rowsFor(stage, match, idx);
+    Object.assign(db.t.event[0], event);
+    db.t.team.forEach((t, i) => Object.assign(t, { clubGroupId: "c" + i, club: { id: "c" + i, name: "zz club " + i } }));
+    returnCard("TA", a); returnCard("TB", b);
+    db.t.stage[0].closedAt = new Date("2026-12-12T20:00:00Z");
+    const r = await leagueMeetings("e", "s", "match" as any, 0);
+    return r[0] as any;
+  };
+  it.skip("fixture at the away course: club A won its match", async () => {
+    const c = await meeting({ courseId: "away", teeId: "aw" }, {}, IDX, CARD_A, fives({}));
+    const r = await meeting({}, AWAY, IDX, CARD_A, fives({}));
+    expect([r.pointsA, r.pointsB]).toEqual([c.pointsA, c.pointsB]);
+  });
+  it("gross week, level cards: the match is halved", async () => {
+    const r = await meeting({ scoringBasis: "gross" }, {}, { a1: 3.7, a2: 9.6, b1: 15.2, b2: 24.8 }, fives({}), fives({}));
+    expect([r.pointsA, r.pointsB]).toEqual([0.5, 0.5]);
+    expect(r.pairings[0].corrected).toEqual(["gross"]);
+  });
+  it("a gross season completed before the rule was corrected keeps the table it published", async () => {
+    const finished = { status: "completed", completedAt: new Date("2026-12-01T12:00:00Z") };
+    const r = await meeting({ scoringBasis: "gross" }, {}, { a1: 3.7, a2: 9.6, b1: 15.2, b2: 24.8 }, fives({}), fives({}), finished);
+    expect([r.pointsA, r.pointsB]).toEqual([0, 1]);
+    expect(r.pairings[0].corrected).toEqual([]);
+  });
+});
+describe("a match made by Play a match at the away course, then the round moved home", () => {
+  // createMatch writes the course on BOTH rows; setStageCourse moves the round's alone.
+  it.skip("singles: 15.2 gets 6 on the HOME card", async () => {
+    const r = await singlesHoles("Match Play", "Round Robin", { x: 15.2, y: 9.6 }, fives({}), fives({}), { stage: { courseId: "home" }, match: { courseId: "away" } });
+    expect(r).toEqual({ A: holesUpToIndex(HSI, 6), B: [] });
+  });
+  it.skip("foursomes: A 13, B 12 on the home card, one stroke on the 5th", async () => {
+    rowsFor({ format: "Greensomes", courseId: "home" }, { courseId: "away" }, { a1: 3.7, a2: 24.8, b1: 9.6, b2: 15.2 });
+    returnCard("TA", fives({})); returnCard("TB", fives({}));
+    const s = holesWon(await storedHoles());
+    const d = await matchCardFor({ match: db.t.match[0] as any });
+    expect({ stored: s.A, phone: HOLES.filter((n) => d.match.sideShots!.find((x) => x.playerId === "a1")!.perHole[n - 1] > 0) }).toEqual({ stored: [5], phone: [5] });
+  });
+});

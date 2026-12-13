@@ -2,6 +2,7 @@ import "server-only";
 import type { MatchBall } from "../domain/team";
 import { sharedBallRound } from "../domain/shared-ball";
 import { oneCardPerSide } from "../domain/team-entry";
+import { playsOffInMatch } from "../domain/match-entry";
 import { sideHandicapFromPartners } from "./teams";
 
 /** One card a side filed for a match round, as `TeamScorecard` keeps it. */
@@ -37,6 +38,9 @@ export interface SideRound {
   scoringBasis: string | undefined;
 }
 
+/** A gross round's strokes as they were given until 13 Dec 2026: for a league season completed before then, and nothing else. */
+export const STROKES_AS_PUBLISHED = "strokes-as-published" as const;
+
 /**
  * ONE SIDE OF A TEAM MATCH AS THE BALLS `matchHolesOffTheLow` DECIDES IT ON —
  * the one place, for the stored match (`recomputeTeamMatch`) and the league
@@ -67,10 +71,27 @@ export interface SideRound {
  * they have left the field. A card filed under somebody no longer on the side
  * is not a ball.
  *
+ * AND A GROSS ROUND GIVES NOBODY A STROKE (13 Dec 2026, `playsOffInMatch`): asked
+ * here, once, of every ball, because neither caller asked it and both gave a
+ * scratch match its players' full strokes. `published` is for one reader: a
+ * league season already completed keeps the table it published.
+ *
  * `playsOff` prices one player's ball (the round's allowance applied). Pure,
  * so the matrix sweeps it.
  */
 export function matchSideBalls(
+  round: SideRound,
+  cards: readonly SideCard[],
+  partners: readonly SidePartner[],
+  playsOff: (playerId: string) => number,
+  published?: typeof STROKES_AS_PUBLISHED,
+): MatchBall[] {
+  const balls = sideBalls(round, cards, partners, playsOff);
+  if (published === STROKES_AS_PUBLISHED) return balls;
+  return balls.map((b) => ({ ...b, playingHandicap: playsOffInMatch(round.scoringBasis, b.playingHandicap) }));
+}
+
+function sideBalls(
   round: SideRound,
   cards: readonly SideCard[],
   partners: readonly SidePartner[],

@@ -3389,9 +3389,33 @@ describe("a league week on a shared ball, on every one-ball format and side size
         expect(holes.filter((h) => h === "B").length, "holes won off the low side").toBe(strokes);
         expect(holes.slice(0, strokes).every((h) => h === "B"), "on the hardest holes").toBe(true);
         expect(holes.filter((h) => h === "A").length).toBe(0);
+
+        // THE SAME CARDS IN A GROSS ROUND: a scratch match gives no strokes, so level gross is eighteen halves (F1, 13 Dec 2026).
+        const gross = { ...round, scoringBasis: "gross" };
+        const level = (who: typeof partners) => matchSideBalls(gross, [{ playerId: "", strokes: LEVEL, pickedUp: "[]" }], who, noPlayer);
+        const halves = matchHolesOffTheLow(level([{ playerId: "s0", exact: 0, withdrawn: false }]), level(partners), SI, 18);
+        expect(halves).toEqual(new Array(18).fill("H"));
       });
     }
   }
+
+  it("and where each partner plays a ball: a gross four-ball gives no strokes, a net one gives the difference off the low", () => {
+    // Playing 3 and 24 against 9 and 14. Net, level gross: A's second ball gets 21 off the 3, so two on the three hardest and one
+    // elsewhere; B's best ball gets 11. A wins 1 to 3 (two against one) and 12 to 18 (one against none), and halves the rest.
+    const playing: Record<string, number> = { a1: 3, a2: 24, b1: 9, b2: 14 };
+    const side = (scoringBasis: string, ids: string[]) =>
+      matchSideBalls(
+        { format: "Four-Ball", handicapAllowance: 0, allowanceWeights: [], scoreInput: "", scoringBasis },
+        ids.map((playerId) => ({ playerId, strokes: LEVEL, pickedUp: "[]" })),
+        ids.map((playerId) => ({ playerId, exact: playing[playerId], withdrawn: false })),
+        (id) => playing[id],
+      );
+    const match = (basis: string) => matchHolesOffTheLow(side(basis, ["a1", "a2"]), side(basis, ["b1", "b2"]), SI, 18).map((h) => h ?? "-").join("");
+    expect(match("gross")).toBe("H".repeat(18));
+    expect(match("net")).toBe("AAA" + "H".repeat(8) + "A".repeat(7));
+    // "both" and "stableford" are net rounds: only Gross is level.
+    for (const basis of ["both", "stableford"]) expect(match(basis)).toBe(match("net"));
+  });
 });
 
 /**

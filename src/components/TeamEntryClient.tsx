@@ -75,6 +75,8 @@ export interface TeamEntryRow {
   playingHandicap: number;
   /** The lowest handicap in the match the strokes come off; absent on a medal round. */
   matchLow?: number | null;
+  /** A gross match: nobody gives or receives a stroke, so the row says that and names no handicap the match is played off. */
+  levelMatch?: boolean;
   cards: TeamCardRow[];
   /** Running side score, computed server-side from the saved cards. */
   grossTotal: number;
@@ -690,12 +692,13 @@ export function TeamEntryClient({
             {/* A SHARED ball keeps the side's own figure in a tag of its own — it
                 is the side's handicap, whatever the match then takes off it —
                 and a match adds the strokes the dots show beside it. */}
-            {t.cards.some((c) => c.playerId === "") && (
+            {t.levelMatch && <span className="tag tag-neutral">Gross match: no strokes</span>}
+            {!t.levelMatch && t.cards.some((c) => c.playerId === "") && (
               <span className="tag tag-neutral">
                 Plays off {t.playingHandicap}
               </span>
             )}
-            {t.matchLow != null ? (
+            {t.levelMatch ? null : t.matchLow != null ? (
               (() => {
                 const got = playsOffWords(t.cards.map((c) => c.received));
                 return got ? <span className="tag tag-neutral">Gets {got} (off the low of {t.matchLow})</span> : null;

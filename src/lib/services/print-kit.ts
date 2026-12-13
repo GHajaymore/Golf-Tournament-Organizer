@@ -9,6 +9,7 @@ import { parStrokesApply, playingHandicapPartsInRound, teamAllowanceShort } from
 import { effectiveAllowance, effectiveCountBest, teamsForStage, type TeamView } from "@/lib/services/teams";
 import { findFormat, needsTeams, sharesOneCard } from "@/lib/formats";
 import { isHeadToHead } from "@/lib/stage-types";
+import { playsOffInMatch } from "@/lib/domain/match-entry";
 import { allocatedStrokes, matchStrokesCount, matchStrokesPerHole } from "@/lib/domain/team";
 import { NO_PAR_STROKES, holesPlayed } from "@/lib/domain/handicap";
 import { loadEventState, playingStages, settingsOf, type EventState } from "@/lib/services/tournament";
@@ -944,6 +945,8 @@ async function pricedRound(state: EventState, stage: Stage) {
    * rows, the pairing, not off who shares a tee time.
    */
   const matchPlay = !!teamRound?.matchPlay;
+  // A gross match gives nobody a stroke: the stored result's own question, asked of every dot a match card prints.
+  const playsOffHere = (playing: number): number => (matchPlay ? playsOffInMatch(stage.scoringBasis, playing) : playing);
   const matches = matchPlay
     ? await prisma.match.findMany({
         where: { stageId: stage.id },
@@ -959,7 +962,7 @@ async function pricedRound(state: EventState, stage: Stage) {
     const figures = teamRound!.sharedBall
       ? [a.playingHandicap, b.playingHandicap]
       : [...a.members, ...b.members].map((x) => playsOff(x.playerId));
-    const low = Math.min(...figures.map((n) => Math.round(n)));
+    const low = Math.min(...figures.map((n) => Math.round(playsOffHere(n))));
     lowOf.set(a.id, low);
     lowOf.set(b.id, low);
   }
@@ -974,7 +977,7 @@ async function pricedRound(state: EventState, stage: Stage) {
   if (matchPlay && teamRound && !teamRound.teams) {
     for (const m of matches) {
       if (!m.playerAId || !m.playerBId) continue;
-      const low = Math.min(Math.round(playsOff(m.playerAId)), Math.round(playsOff(m.playerBId)));
+      const low = Math.min(Math.round(playsOffHere(playsOff(m.playerAId))), Math.round(playsOffHere(playsOff(m.playerBId))));
       lowForPlayer.set(m.playerAId, low);
       lowForPlayer.set(m.playerBId, low);
       blockOf.set(m.playerAId, m.id);
@@ -987,8 +990,8 @@ async function pricedRound(state: EventState, stage: Stage) {
     return {
       name: t.name,
       playingHandicap: t.playingHandicap,
-      matchStrokes: low === undefined ? null : matchStrokesCount(t.playingHandicap, low),
-      shots: matchStrokesPerHole(t.playingHandicap, low ?? 0, cardStrokeIndex),
+      matchStrokes: low === undefined ? null : matchStrokesCount(playsOffHere(t.playingHandicap), low),
+      shots: matchStrokesPerHole(playsOffHere(t.playingHandicap), low ?? 0, cardStrokeIndex),
     };
   });
 
@@ -999,7 +1002,7 @@ async function pricedRound(state: EventState, stage: Stage) {
     const low = lowForPlayer.get(id);
     return low === undefined
       ? allocatedStrokes(frozenExactOf(id), partsOf(id).allowance, cardStrokeIndex, parStrokesOf(id))
-      : matchStrokesPerHole(playsOff(id), low, cardStrokeIndex);
+      : matchStrokesPerHole(playsOffHere(playsOff(id)), low, cardStrokeIndex);
   };
   const kitPlayers = new Map<string, KitPlayer>();
   for (const p of state.confirmed) {
@@ -1013,7 +1016,7 @@ async function pricedRound(state: EventState, stage: Stage) {
       courseHandicap: partsOf(p.id).resolved.handicap,
       playingHandicap: playsOff(p.id),
       shots: shotsOf(p.id, confirmed),
-      matchStrokes: low === undefined ? null : matchStrokesCount(playsOff(p.id), low),
+      matchStrokes: low === undefined ? null : matchStrokesCount(playsOffHere(playsOff(p.id)), low),
       sideName: sideOf.get(p.id) ?? blockOf.get(p.id) ?? "",
     });
   }
