@@ -94,6 +94,38 @@ describe("a sheet saved for the whole field, and then the cut", () => {
   });
 });
 
+it("a withdrawn player still on the sheet after a cut does not hold it: he has no tee time for another reason", async () => {
+  F.set("Player", "g8", { status: "withdrawn" });
+  await close();
+  F.set("Stage", "r2", { teeSheet: JSON.stringify(sheetOf(["g1", "g2", "g3", "g8"])) });
+  expect((await setTeeSheetPublished("r2", true)).ok).toBe(true);
+  expect(told.keys.sort()).toEqual(["g1", "g2", "g3"]);
+});
+
+describe("everybody else who asks who is in the round", () => {
+  beforeEach(close);
+
+  it("a pot waits for the three, and for nobody who went home", async () => {
+    const { roundFieldFor } = await import("@/lib/services/round-field");
+    const cards = fake.db.Scorecard as never;
+    expect([...(await roundFieldFor((await loadEventState("e"))!, "e", "r2", cards))!].sort()).toEqual(["g1", "g2", "g3"]);
+  });
+
+  it("a second cut names the one card still out, and none of the five who were never in round two", async () => {
+    F.stage("r3", 2, { cutEnabled: true, cutScope: "overall", cutMode: "count", cutCount: 1, cutTies: "ties" });
+    F.card("r2", "g1", round(72));
+    F.card("r2", "g2", round(73));
+    expect((await loadEventState("e"))!.cutReady!.noCard).toEqual(["zz g3"]);
+  });
+
+  it("g4's list of events says he missed the cut, and g3's does not", async () => {
+    for (const id of ["g3", "g4"]) fake.add("Account", { eventId: "e", email: `${id}@example.invalid`, name: `zz ${id}`, role: "player" });
+    const { clubEventsFor } = await import("@/lib/services/club-events");
+    const cutOut = async (id: string) => (await clubEventsFor(`${id}@example.invalid`)).map((r) => r.cutOut);
+    expect([await cutOut("g4"), await cutOut("g3")]).toEqual([[true], [false]]);
+  });
+});
+
 describe("a sheet published before the cut was made still holds everybody", () => {
   beforeEach(async () => {
     await saveTeeSheet("r2", THURSDAY, true);
