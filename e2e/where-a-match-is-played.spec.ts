@@ -1,25 +1,33 @@
 import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { live } from "./live";
+import { EventScreen } from "./console/event";
 import { prisma, makeClub, dropClub, makeEvent, signIn, centre, gotoStages, openRound, type Club } from "./rounds-fixture";
 
 /**
  * WHERE A MATCH IS PLAYED DECIDES WHICH HOLES ITS STROKES FALL ON (13 Dec 2026, H4).
  *
- * Three things the secretary does, each read back from the rows and from Score entry after a reload:
+ * Four things the secretary does, each read back from the rows and from Score entry after a reload:
  *
  *   the round moves        a match with no course of its own goes with its round; one the secretary gave another course stays there
  *   the only venue         a net match is scored off the tournament's one venue, with no course chosen on the tournament
  *   a correction           "Change for this match" after the cards are in works the result again from those cards; once the
  *                          tournament is completed the same press is refused in words and nothing moves
+ *   after the first card   the round's first card freezes everybody's handicap at the round's course; a match at another course
+ *                          still gives the strokes of its own, and that course cannot then be taken off the tournament
  *
- * The strokes, by hand. No course here has rated tees, so each player plays off their index: zzAnn 6, zzBea 9, and Bea is
+ * A PHONE OPENS A HOLE AT A TIME ("Hole by hole"), with the whole card one press away ("Full card"): there the par row is not
+ * drawn until it is asked for. So the whole card is opened before it is read, as a person would (`openMatch`).
+ *
+ * The strokes, by hand. In the first three no course has rated tees, so each player plays off their index: zzAnn 6, zzBea 9, and Bea is
  * given three, on the holes of S.I. 1, 2 and 3. Every score is a five, so Bea wins those three holes and the rest are halved:
  *   home    S.I. 1-3 are holes 1, 2 and 3       3 up with 2 to play after the 16th, so 3&2
  *   away    S.I. 1-3 are holes 16, 17 and 18    level to the 15th, 2 up with 1 to play after the 17th, so 2&1
  *
  * WHAT IT CANNOT SEE: a casual round moved to another course. No screen of a casual round offers that press (`/stages` sends it
  * to Score entry), so it is held on rows in `casual-round-strokes-by-hand.audit.test.ts`.
+ *
+ * The fourth has rated tees, and is worked beside it.
  *
  * Memory: one light page a test. The service worker is blocked (a save it sends never meets the page's requests on WebKit).
  */
@@ -106,6 +114,12 @@ async function openMatch(page: Page, name: string) {
   await live(inList, `${name}'s match`);
   await inList.click();
   await expect(inList, `${name}'s match did not open`).toHaveAttribute("aria-current", "true");
+  // A phone opens a hole at a time: the whole card, with its pars and stroke indexes, is the other of the two.
+  const whole = page.getByRole("button", { name: "Full card", exact: true });
+  await expect(whole, `${name}'s match offers no full card`).toBeVisible({ timeout: 20_000 });
+  await centre(whole);
+  await whole.click();
+  await expect(whole).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("tr.sc-par").first().locator("td").first()).toBeVisible({ timeout: 20_000 });
 }
 
@@ -204,15 +218,88 @@ test("a net match is scored off the tournament's one venue, with no course chose
     await openMatch(page, "zzAnn");
     expect(await cardOnScreen(page)).toEqual(cardOf("home"));
 
-    // Both cards typed as they come off the course: a five on every hole.
-    const box = (who: string, i: number) => page.getByLabel(`${who}, hole ${i + 1}, par ${CARD.home.pars[i]}`, { exact: true });
-    await live(box("zzAnn Moor", 0), "the first score box");
-    for (const who of ["zzAnn Moor", "zzBea Holt"]) {
-      for (let i = 0; i < 18; i += 1) await box(who, i).fill("5");
-    }
+    await typeFives(page, "home", ["zzAnn Moor", "zzBea Holt"]);
     await expect.poll(() => holesOf(matches[0].id), { message: "the cards are in and the match has not its result", timeout: 30_000 }).toEqual(bWins(1, 2, 3));
     await openMatch(page, "zzAnn");
     await expect(page.getByText(/zzBea 3&2/).locator("visible=true").first(), "Score entry does not say who won").toBeVisible();
+  } finally {
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+/** One set of rated tees on a course: Course Rating and Slope, and the card's own par. */
+const rate = (courseId: string, which: keyof typeof CARD, courseRating: number, slopeRating: number) =>
+  prisma.tee.create({ data: { courseId, name: "White", courseRating, slopeRating, par: CARD[which].pars.reduce((a, b) => a + b, 0), position: 0 } });
+
+/** Both players' cards typed as they come off the course, a five on every hole, on the match that is open. */
+async function typeFives(page: Page, which: keyof typeof CARD, who: string[]) {
+  const box = (name: string, i: number) => page.getByLabel(`${name}, hole ${i + 1}, par ${CARD[which].pars[i]}`, { exact: true });
+  await live(box(who[0], 0), "the first score box");
+  for (const name of who) for (let i = 0; i < 18; i += 1) await box(name, i).fill("5");
+}
+
+/**
+ * The strokes, by hand: index x Slope / 113 + (Course Rating - par), rounded, and the difference between the two.
+ *   home, par 71, 70.3 / 124    6 is 5.88, so 6     9 is 9.18, so 9      three strokes, S.I. 1-3: holes 1, 2 and 3
+ *   away, par 72, 73.6 / 138    6 is 8.93, so 9     9 is 12.59, so 13    four strokes, S.I. 1-4: holes 17, 18, 16 and 4
+ * Ann and Bea's cards come in first and freeze the whole round at the home course. Counted from that, Dan would have three
+ * strokes at the away course and lose the 4th.
+ */
+test("the round's first card is in: a match at another course still gives that course's strokes, and the course stays on the tournament", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = markFor("frozen", testInfo.project.name);
+  const club = await makeClub(mark);
+  try {
+    const [home, away] = [await course(club, "home"), await course(club, "away")];
+    await rate(home.id, "home", 70.3, 124);
+    await rate(away.id, "away", 73.6, 138);
+    const { event, stages, players, matches } = await netMatches(club, 4, { course: home.name, courseId: home.id });
+    await prisma.eventCourse.createMany({ data: [home, away].map((c) => ({ eventId: event.id, courseId: c.id })) });
+    const [atHome, atAway] = matches;
+    await signIn(context, baseURL!, club, event.id);
+
+    await test.step("zzCat and zzDan are to play at the away course: the secretary says so", async () => {
+      await openMatch(page, "zzCat");
+      await playedAt(page, "away");
+      await expect.poll(async () => (await row(atAway.id)).courseId, { message: "the match's course was not stored", timeout: 20_000 }).toBe(away.id);
+    });
+
+    await test.step("zzAnn and zzBea's cards, at home, are the round's first: three strokes, and everybody is frozen", async () => {
+      await openMatch(page, "zzAnn");
+      await typeFives(page, "home", ["zzAnn Moor", "zzBea Holt"]);
+      await expect.poll(() => holesOf(atHome.id), { message: "the home match has not its result", timeout: 30_000 }).toEqual(bWins(1, 2, 3));
+      const dan = await prisma.roundHandicap.findFirstOrThrow({ where: { stageId: stages[0].id, playerId: players[3].id } });
+      expect([dan.frozen, dan.frozenIndex], "zzDan, who has not played, is not frozen at the round's course").toEqual([9, 9]);
+    });
+
+    await test.step("zzCat and zzDan's cards, at the away course: four strokes, not three", async () => {
+      await openMatch(page, "zzCat");
+      expect(await cardOnScreen(page), "the match is not on the away card").toEqual(cardOf("away"));
+      await typeFives(page, "away", ["zzCat Reed", "zzDan Frost"]);
+      await expect.poll(() => holesOf(atAway.id), { message: "the away match is not worked from its own course", timeout: 30_000 }).toEqual(bWins(4, 16, 17, 18));
+      await openMatch(page, "zzCat");
+      await expect(page.getByText(/zzDan 3&1/).locator("visible=true").first(), "Score entry does not say who won").toBeVisible();
+    });
+
+    await test.step("the away course is unticked on Event: refused where it was pressed, and the match keeps it", async () => {
+      const screen = new EventScreen(page);
+      await screen.open();
+      const venues = screen.section("where").locator("[data-event-venues]");
+      const tick = venues.getByLabel(away.name);
+      await expect(tick).toBeChecked();
+      await expect(tick).toBeEnabled();
+      await live(tick, "the away course's tick");
+      await centre(tick);
+      await tick.click({ noWaitAfter: true });
+      const refusal = venues.locator('p[role="alert"]');
+      await expect(refusal, "the refusal was not said beside the list").toContainText(`was played at ${away.name}`, { timeout: 30_000 });
+      await expect(tick, "the tick did not go back to what is stored").toBeChecked();
+      expect((await row(atAway.id)).courseId, "the match lost the course it was played at").toBe(away.id);
+      expect(await prisma.eventCourse.count({ where: { eventId: event.id } })).toBe(2);
+    });
   } finally {
     await dropClub(mark);
   }
