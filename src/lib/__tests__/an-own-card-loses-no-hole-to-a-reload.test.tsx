@@ -111,6 +111,23 @@ describe("a hole scored as the page was loaded again", () => {
     expect(asked()).toEqual([]);
   });
 
+  it("two holes landed unseen and one of them scored again: the later score goes, the other comes in", async () => {
+    const before = [...held];
+    await load(before);
+    score(2, 5);
+    score(3, 7);
+    await wait(5_000);
+    expect(held, "CONTROL: both landed").toEqual([4, 5, 7, null]);
+    await load(before);
+    score(3, 6);
+    await wait(5_000);
+    expect(held).toEqual([4, 5, 6, null]);
+    expect(shows()).toEqual([4, 5, 6, null]);
+    expect(asked()).toEqual([]);
+    expect(phone.text()).toContain("Hole 2 is now 5. Check it.");
+    expect(phone.text(), "her own earlier 7 is not news").not.toContain("Hole 3 is now");
+  });
+
   it("corrected at the club since: the correction is taken in, said as the club's, and the next hole goes", async () => {
     await reloadedOverTheSecond();
     held = [4, 7, null, null];
