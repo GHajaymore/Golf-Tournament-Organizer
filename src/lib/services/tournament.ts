@@ -26,6 +26,7 @@ import {
 } from "../domain/cut";
 import { roundLabel, roundKicker } from "../domain/round-label";
 import { roundReadyForCut, cutProgress, cutHasBeenMade, cutFeederOf } from "../domain/cut-ready";
+import { flightsAsOf } from "../domain/flights-then";
 import { cleanMatchTiebreakers, type MatchTiebreakKey } from "../domain/match-tiebreak";
 import { unitIsNet, toParOnBasis } from "../domain/ranked-score";
 import { prisma } from "../db";
@@ -518,6 +519,7 @@ export interface EventState {
   accounts: Awaited<ReturnType<typeof prisma.account.findMany>>;
   players: DbPlayer[];
   confirmed: DbPlayer[];
+
   waitlist: DbPlayer[];
   groups: DbGroup[];
   stages: DbStage[];
@@ -1579,7 +1581,6 @@ export async function loadEventStateUncached(
   // stage's starting points. The final stage's numbers are the tournament's
   // standings; a single Round Robin stage behaves exactly as before.
   const rrStages = roundRobinStages(stages);
-  const domainPlayers = confirmed.map((p) => toDomainPlayer(p, hcpOf(p)));
   /**
    * EACH MATCH'S OWN CARD for its toughest-holes countback (J26) — the venue
    * it was played on, not the tournament's. `countbackCardsFor` is the one
@@ -1613,11 +1614,22 @@ export async function loadEventStateUncached(
   // the end left `overall` holding the last round's standings, which is why a
   // played Round 1 showed as zeroes while Round 2 was nominally current.
   const chainTo = activeRrIdx >= 0 ? activeRrIdx : rrStages.length - 1;
+  /**
+   * THE FLIGHTS A STANDING IS OF (`flightsAsOf`, H7 F3 and F10): the round's own, where a round drawn since has put the
+   * survivors in new ones and everybody else in none. `confirmed` keeps today's, for the screens that set flights up.
+   */
+  const flightIds = new Set(groups.map((g) => g.id));
+  const fieldAsOf = (position: number, field: DbPlayer[]): DbPlayer[] => {
+    const then = flightsAsOf(rrStages, matches, flightIds, position);
+    return then.size > 0 ? field.map((p) => ({ ...p, groupId: then.get(p.id) ?? p.groupId })) : field;
+  };
+  const tableField = fieldAsOf(activeStage?.position ?? 0, confirmed);
+  const domainPlayers = tableField.map((p) => toDomainPlayer(p, hcpOf(p)));
 
   let carried: Record<string, number> = {};
   let overall: RankedPlayer[] = computeStandings(domainPlayers, [], scoring);
   let groupStandings: GroupStanding[] = groups.map((g) => {
-    const gp = confirmed.filter((p) => p.groupId === g.id).map((p) => toDomainPlayer(p, hcpOf(p)));
+    const gp = tableField.filter((p) => p.groupId === g.id).map((p) => toDomainPlayer(p, hcpOf(p)));
     const ranked = computeStandings(gp, [], scoring);
     return { group: g, ranked, cutoff: groupCutoff(ranked, event.qualifyPerGroup) };
   });
@@ -1631,7 +1643,7 @@ export async function loadEventStateUncached(
 
     overall = computeStandings(domainPlayers, stageMatches, scoring, carryIn, countbackCardFor, matchTiebreakers);
     groupStandings = groups.map((g) => {
-      const gp = confirmed.filter((p) => p.groupId === g.id).map((p) => toDomainPlayer(p, hcpOf(p)));
+      const gp = tableField.filter((p) => p.groupId === g.id).map((p) => toDomainPlayer(p, hcpOf(p)));
       const ranked = computeStandings(gp, stageMatches, scoring, carryIn, countbackCardFor, matchTiebreakers);
       return { group: g, ranked, cutoff: groupCutoff(ranked, event.qualifyPerGroup) };
     });
@@ -2567,7 +2579,9 @@ export async function loadEventStateUncached(
           .map((c) => c.playerId)
       : [],
   );
-  const cutStarters: CutCandidate[] = [...confirmed, ...withdrawnPlayed]
+  // The last round these add up says which flights the stroke standings are read by.
+  const cardsPosition = throughPosition ?? strokeRounds[strokeRounds.length - 1]?.position ?? activeStage?.position ?? 0;
+  const cutStarters: CutCandidate[] = fieldAsOf(cardsPosition, [...confirmed, ...withdrawnPlayed])
     .filter((p) => teedOffFirst.has(p.id) && !cutAfter.has(p.id) && madeCutFields.every((f) => f.has(p.id)))
     .map((p) => ({ id: p.id, groupId: p.groupId ?? null }));
 
@@ -2688,8 +2702,9 @@ export async function loadEventStateUncached(
    * On gross or net in a Stableford event, a card with a pick-up has no figure to place (`hasAStrokeTotal`): it is listed
    * beneath the field, without a place, and keeps its place on the points.
    */
+  const cardsField = fieldAsOf(cardsPosition, confirmed);
   const orderOn = (basis: RankingBasis): StrokeStanding[] => {
-  const byFigure: StrokeStanding[] = confirmed
+  const byFigure: StrokeStanding[] = cardsField
     .map(standingOf)
     .map((s) => (basis !== "stableford" && s.noStrokeTotal ? { ...s, ranked: false } : s))
     .sort((x, y) => {
@@ -3392,6 +3407,7 @@ export async function loadEventStateUncached(
     accounts,
     players,
     confirmed,
+
     waitlist,
     groups,
     stages,
@@ -3641,10 +3657,10 @@ function boardRows(state: EventState, withDidNotStart: boolean): StandingRow[] {
   const asRanked = (r: { toPar: number; gross: number; net: number; parKnown?: boolean }) =>
     toParOnBasis(r, netBoard);
 
+  // Off the rows themselves, whose players stand in the flights that standing is of (`flightsAsOf`), not in today's.
+  const listed: { id: string; groupId?: string | null }[] = (state.boardIsStroke ? state.strokeStandings : state.overall).map((r) => r.player);
   const flightByPlayer = new Map(
-    state.groups.flatMap((g, i) =>
-      state.confirmed.filter((p) => p.groupId === g.id).map((p) => [p.id, flightLabel(g.name, i)] as const),
-    ),
+    state.groups.flatMap((g, i) => listed.filter((p) => p.groupId === g.id).map((p) => [p.id, flightLabel(g.name, i)] as const)),
   );
   // A casual round keeps its players in one group so the round has somewhere
   // to hang its tee and its code. That group is plumbing, not a flight: the

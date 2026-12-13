@@ -16,7 +16,7 @@ vi.mock("@/lib/services/push", async (real) => ({ ...(await real<object>()), sen
 
 const { setStageCut, settleCutTie, generateNextRound } = await import("@/app/actions/tournament");
 const { generateTeamMatches } = await import("@/app/actions/teams");
-const { loadEventState } = await import("@/lib/services/tournament");
+const { loadEventState, standingRows } = await import("@/lib/services/tournament");
 const { cutNowOf } = await import("@/lib/services/cut-now");
 const { sheetFieldFor } = await import("@/lib/services/sheet-field");
 
@@ -192,5 +192,91 @@ describe("players out of a round robin, top 2 of each group to a medal", () => {
     const five = ["a1", "a2", "a3", "b1", "b2"];
     expect(F.holders("r2")).toEqual(five);
     expect([...(await loadEventState("e", "r1"))!.advancingIds].sort()).toEqual(five);
+  });
+});
+
+describe("the winner of each group into a match round, drawn twice (F3), and round one's flights afterwards (F10)", () => {
+  const WINNERS = { type: "Round Robin", format: "Match Play", scoringBasis: "net", cutCount: 1 };
+  const flights = () => fake.db.Player.map((p) => `${p.id}:${p.groupId ?? "none"}`).join(" ");
+  const byFlight = (players: { id: string; groupId?: string | null }[]) =>
+    ["GA", "GB"].map((g) => players.filter((p) => p.groupId === g).map((p) => p.id).sort());
+  const A = ["a1", "a2", "a3", "a4", "a5"];
+  const B = ["b1", "b2", "b3", "b4", "b5"];
+
+  it.each([["every match won", won("A")], ["one of them a half dropped", JSON.stringify(["A", "B", ...Array(16).fill("H")])]])(
+    "two groups of five, %s: a1 meets b1, and pressed again with nothing changed a1 meets b1",
+    async (_, b1b5) => {
+      F.twoGroups(WINNERS);
+      F.set("Match", "r1b1b5", { holes: b1b5 });
+      expect(await generateNextRound("r2")).toEqual({ ok: true });
+      expect(F.inMatches("r2")).toEqual(["a1", "b1"]);
+      const after = flights();
+      for (const again of ["second", "third"]) {
+        expect(await generateNextRound("r2", true), again).toEqual({ ok: true });
+        expect([F.inMatches("r2"), flights()], again).toEqual([["a1", "b1"], after]);
+      }
+    },
+  );
+
+  it("four groups of three, level on countback never asked: the four winners, both times", async () => {
+    F.base({ format: "match" });
+    F.stage("r1", 0, { type: "Round Robin", format: "Match Play", scoringBasis: "net" });
+    F.stage("r2", 1, { ...WINNERS, cutEnabled: true, cutScope: "perFlight", cutMode: "count", cutTies: "countback" });
+    ["w", "x", "y", "z"].forEach((k, i) => {
+      F.flight(k, k, i);
+      const ids = [1, 2, 3].map((n) => k + n);
+      ids.forEach((p, n) => F.player(p, i * 3 + n + 1, { groupId: k }));
+      F.roundRobin("r1", k, ids);
+    });
+    expect(await generateNextRound("r2")).toEqual({ ok: true });
+    expect(F.inMatches("r2")).toEqual(["w1", "x1", "y1", "z1"]);
+    const first = F.matches("r2").length;
+    expect(await generateNextRound("r2", true)).toEqual({ ok: true });
+    expect([F.inMatches("r2"), F.matches("r2").length]).toEqual([["w1", "x1", "y1", "z1"], first]);
+  });
+
+  it("a result corrected between the two draws changes who meets, and nothing else", async () => {
+    F.twoGroups(WINNERS);
+    await generateNextRound("r2");
+    F.set("Match", "r1a1a2", { holes: won("B") }); // a2 4, a1 3
+    expect(await generateNextRound("r2", true)).toEqual({ ok: true });
+    expect(F.inMatches("r2")).toEqual(["a2", "b1"]);
+  });
+
+  it("two from each group after one from each: the groups stand again, and everybody is back in his own", async () => {
+    F.twoGroups(WINNERS);
+    const entered = flights();
+    await generateNextRound("r2");
+    expect(flights(), "CONTROL: the first draw put the winners together and the rest in none").not.toBe(entered);
+    F.set("Stage", "r2", { cutCount: 2 });
+    expect(await generateNextRound("r2", true)).toEqual({ ok: true });
+    expect(F.matches("r2").map((m) => [m.playerAId, m.playerBId].sort().join(" v ")).sort()).toEqual(["a1 v a2", "b1 v b2"]);
+    expect(flights()).toBe(entered);
+  });
+
+  it("round one's table is still its own two groups, with its two winners lit, after round two is drawn", async () => {
+    F.twoGroups(WINNERS);
+    // One match never played, and the committee marked the round finished: the board is still round one's.
+    F.set("Match", "r1b4b5", { holes: NOT_PLAYED });
+    F.set("Stage", "r1", { closedAt: new Date("2026-06-06T18:00:00Z") });
+    const named = [...A.map((p) => `${p} Flight A`), ...B.map((p) => `${p} Flight B`)];
+    for (const when of ["before the draw", "after it"]) {
+      const board = (await loadEventState("e"))!;
+      expect(board.activeStage?.id, when).toBe("r1");
+      expect(board.groupStandings.map((g) => g.ranked.map((r) => r.player.id).sort()), when).toEqual([A, B]);
+      expect([...board.advancingIds].sort(), when).toEqual(["a1", "b1"]);
+      expect(standingRows(board).map((r) => `${r.id} ${r.flight}`).sort(), when).toEqual(named);
+      expect(await generateNextRound("r2", true)).toEqual({ ok: true });
+    }
+    expect(flights(), "CONTROL: the draw did put the rest in no flight").toContain("a2:none");
+    expect((await loadEventState("e"))!.confirmed.find((p) => p.id === "a2")!.groupId, "and the screens that set flights up read today's").toBeNull();
+  });
+
+  it("a medal before it is still read by the flights it was played in", async () => {
+    F.twoGroups(WINNERS);
+    F.stage("r0", -1);
+    [...A, ...B].forEach((p, i) => F.card("r0", p, PARS.map((v, h) => (h < i ? v + 1 : v))));
+    await generateNextRound("r2");
+    expect(byFlight((await loadEventState("e", "r0"))!.strokeStandings.map((s) => s.player))).toEqual([A, B]);
   });
 });

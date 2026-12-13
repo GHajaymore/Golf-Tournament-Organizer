@@ -8,6 +8,7 @@ import { formGroups, roundRobinSchedule } from "../domain";
 import { nextRoundFlights, roundHasSomethingToCutOn, roundRobinCutOutcome, type CutOutcome, type CutTie } from "../domain/cut";
 import type { Stage as DbStage, Player as DbPlayer } from "@prisma/client";
 import { cutRuleOf, cutFeederOf, tableCutGivesCards, cutCannotBeMade, tableCutWaits } from "../domain/cut-ready";
+import { flightsPlayedIn } from "../domain/flights-then";
 import { isLeaguePointsSystem } from "../domain/league-meeting";
 import { drawSideMatches, sideCutOutcome, sidesToDraw } from "./draw-sides";
 import { storedMatchIsOver } from "../domain/match";
@@ -660,7 +661,15 @@ export async function generateCutRound(
     return "played" in drawn ? { ok: false, reason: "played", error: drawn.played } : { ok: false, reason: "drawn", existing: drawn.existing };
   }
 
-  const survivorPlayers = domainPlayers.filter((p) => survivorIds.has(p.id));
+  /**
+   * EACH PLAYER IN THE FLIGHT HE PLAYED THE ROUND BEFORE IN (H7 F3, 13 Dec 2026). The draw below can rewrite the flights, so
+   * a second press started from what the first had left: two groups of five, the winner of each through, and pressed again
+   * with nothing changed the two winners stood in one flight and one of them went out. Read off that round's matches, which
+   * no draw of this one touches, the same press gives the same answer.
+   */
+  const playedIn = cutFrom ? flightsPlayedIn(allMatches, cutFrom, new Set(groups.map((g) => g.id))) : new Map<string, string>();
+  const flightOf = (p: { id: string; groupId?: string | null }) => playedIn.get(p.id) ?? p.groupId ?? null;
+  const survivorPlayers = domainPlayers.filter((p) => survivorIds.has(p.id)).map((p) => ({ ...p, groupId: flightOf(p) }));
   const holeCount = holesPlayed(stage.holes);
 
   // A stroke or medal round draws no pairings — the survivors advance into it
@@ -692,7 +701,7 @@ export async function generateCutRound(
 
   // Reformed against the original players-per-flight, so a rebuilt flight comes
   // out a familiar size rather than one giant round robin.
-  const origSizes = groups.map((g) => confirmed.filter((p) => p.groupId === g.id).length);
+  const origSizes = groups.map((g) => confirmed.filter((p) => flightOf(p) === g.id).length);
   const targetPerFlight = origSizes.length ? Math.max(...origSizes) : survivorIds.size;
   // Seed order in, so a kept flight's pairings match a plain regeneration's; a
   // reform re-sorts by strength internally and ignores the order.
@@ -742,6 +751,12 @@ export async function generateCutRound(
         where: { eventId, status: "confirmed", id: { notIn: placed } },
         data: { groupId: null },
       });
+    } else {
+      // Kept flights: anybody an earlier draw of this round had put in another, or in none, is put back in his own.
+      for (const g of groups) {
+        const own = confirmed.filter((p) => playedIn.get(p.id) === g.id && p.groupId !== g.id).map((p) => p.id);
+        if (own.length > 0) await tx.player.updateMany({ where: { eventId, id: { in: own } }, data: { groupId: g.id } });
+      }
     }
 
     for (let i = 0; i < flights.length; i += 1) {
@@ -950,9 +965,14 @@ async function roundRobinCutFrom(
       .flatMap((m) => [m.playerAId, m.playerBId])
       .filter((id): id is string => !!id),
   );
-  const contenders = contestedIds.size
-    ? domainPlayers.filter((p) => contestedIds.has(p.id))
-    : domainPlayers;
+  // "Each flight" is the flight they played this round in, not today's: drawing the next round can have changed those, and
+  // the same cut then took the winner of a flight that no longer was one (`flightsPlayedIn`, H7 F3).
+  const flightIds = await prisma.group.findMany({ where: { eventId, isCarrier: false }, select: { id: true } });
+  const playedIn = flightsPlayedIn(allMatches, lastPrior.id, new Set(flightIds.map((g) => g.id)));
+  const contenders = (contestedIds.size ? domainPlayers.filter((p) => contestedIds.has(p.id)) : domainPlayers).map((p) => ({
+    ...p,
+    groupId: playedIn.get(p.id) ?? p.groupId,
+  }));
 
   const chain = chainRoundStandings(
     priorRr,
