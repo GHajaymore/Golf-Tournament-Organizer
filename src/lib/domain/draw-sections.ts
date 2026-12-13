@@ -63,21 +63,30 @@ export function drawSections(round: DrawRound, family: Family): DrawSections {
  *
  *  - `teamMatches`: the sides of the round are paired against each other ("Generate matches"): a round of
  *    sides that draws matches (`generatesPairings`), which is what `TeamsClient`'s `drawsMatches` always
- *    meant and `generateTeamMatches` refuses without.
+ *    meant and `generateTeamMatches` refuses without. Not where `nextRound` draws it, nor where a cut comes
+ *    into the round: it is then for the sides that go through, and the press that makes the cut draws it.
  *  - `nextRound`: the round follows another and is drawn from its results ("Draw Round 2's matches", "Give
  *    out cards") once the tournament is live and not over: what Rounds & formats has always offered on the
  *    round's column, never on the first round or one seeded from qualifiers.
+ *    A LATER ROUND OF SIDES IS DRAWN BY THIS ONE PRESS, SIDE AGAINST SIDE (H7 F1, 13 Dec 2026): running the event, so no
+ *    lock, as for players. Both presses stood there, and this one replaced the pairs' six matches with 28 singles,
+ *    partners against each other, and asked nothing. Never in an interclub league, whose week is drawn from the clubs'
+ *    pairs, nor where sides return cards: there is nothing for it to draw.
  *  - `leagueWeek` (B110): an interclub league's week of four-balls ("Draw this week"), a weekly job of a round of
  *    pairs while the league is switched on (`when.league`, `isLeaguePointsSystem`; absent means no league). Where it
  *    is drawn is `leagueDrawPlace`'s.
  */
 export function drawControlsOf(
-  round: { type: string; format: string },
+  /** `cutEnabled` is the round's own: a cut comes into it. */
+  round: { type: string; format: string; cutEnabled: boolean },
   when: { launched: boolean; isFirst: boolean; completed: boolean; league?: boolean },
 ): { teamMatches: boolean; nextRound: boolean; leagueWeek: boolean } {
+  const sidesMeet = needsTeams(round.format) && generatesPairings(round.type);
+  const drawnHere = !needsTeams(round.format) || (sidesMeet && !when.league);
+  const nextRound = drawnHere && when.launched && !when.completed && !when.isFirst && !seededFromQualifiers(round.type);
   return {
-    teamMatches: needsTeams(round.format) && generatesPairings(round.type),
-    nextRound: when.launched && !when.completed && !when.isFirst && !seededFromQualifiers(round.type),
+    teamMatches: sidesMeet && !nextRound && (when.isFirst || !round.cutEnabled),
+    nextRound,
     leagueWeek: !!when.league && needsTeams(round.format),
   };
 }

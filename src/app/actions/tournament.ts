@@ -123,7 +123,7 @@ import {
   FROZEN_HANDICAP_REFUSAL,
 } from "@/lib/domain/round-handicap";
 import { overridesAfterFormatChange, playingHandicapInRound, sidesOfRound } from "@/lib/round-allowance";
-import { cutChangesCompetitors, cutGaveOutCards, cutsMadeAfter, hasAnyStroke } from "@/lib/domain/cut-ready";
+import { cutCannotBeMade, cutGaveOutCards, cutsMadeAfter, hasAnyStroke } from "@/lib/domain/cut-ready";
 import { clearedTally, cutMadeRefusal, finishedRefusal, noResult, signedOffRefusal } from "@/lib/domain/clear-scores";
 import { CARD_REOPENED, CONCESSION_RECORDED, CONCESSION_TAKEN_BACK, SCORE_CORRECTED, MATCH_CLEARED, MATCH_REOPENED, TIE_TAKEN_BACK, TOURNAMENT_REOPENED, roundReopened } from "@/lib/domain/confirm-again";
 import { actorName, resultsUnderAwards, takeBackAwards, takeBackAwardsFirst, takeBackAwardsIfChanged } from "@/lib/services/confirm-again";
@@ -242,6 +242,7 @@ import type { FormationRule, HoleResult } from "@/lib/domain";
 import { NO_NINES, resultOnlyColumn } from "@/lib/domain/result-only";
 import { finalResultWrite } from "@/lib/services/final-result";
 import { FORMAT_NAMES } from "@/lib/formats";
+import { isLeaguePointsSystem, LEAGUE_CUT_REFUSAL } from "@/lib/domain/league-meeting";
 import { findFormat, inputChoices, isPlayable, lookupFormat, needsTeams } from "@/lib/formats";
 import type { MatchEntryMode } from "@/lib/domain/match-entry";
 import { holesPlayed } from "@/lib/domain/handicap";
@@ -2199,7 +2200,10 @@ export async function regenGroups(
  * round has been played. Only that stage's matches are touched; every other
  * round's data and scores are left alone.
  */
-export async function generateNextRound(stageId: string) {
+export async function generateNextRound(
+  stageId: string,
+  replace = false,
+): Promise<{ ok: true } | { ok: false; error: string } | { ok: false; needsConfirm: true; existing: number; error: string }> {
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -2222,8 +2226,17 @@ export async function generateNextRound(stageId: string) {
    */
   const refused = await redrawRefusalFor(eventId, stageId);
   if (refused) return { ok: false as const, error: refused };
-  const result = await refusedIfBusy(() => generateCutRound(eventId, stageId));
+  const result = await refusedIfBusy(() => generateCutRound(eventId, stageId, replace === true));
   if ("error" in result) return { ok: false as const, error: result.error };
+  // A QUESTION, NOT A REFUSAL (H7 F1, 13 Dec 2026): drawing again removes what is drawn, so it is asked with the number.
+  if (!result.ok && result.reason === "drawn") {
+    return {
+      ok: false as const,
+      needsConfirm: true as const,
+      existing: result.existing,
+      error: `This round already has ${result.existing} ${result.existing === 1 ? "match" : "matches"} drawn. Say whether to replace them.`,
+    };
+  }
   /**
    * A refusal has to reach the screen, or it is the same silence as before.
    *
@@ -2565,8 +2578,15 @@ export async function setStageCut(stageId: string, enabled: boolean, mode: strin
           const completed = await refuseIfCompleted(eventId, "rounds", "change the cut", tx);
           if (completed) return completed;
           const rounds = enabled ? await tx.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, format: true } }) : [];
-          const mixed = cutChangesCompetitors(rounds, stageId);
-          if (mixed) return { ok: false as const, error: mixed };
+          // Said where it is set, and nothing saved (H7, decision 1): a cut no press would ever make is not "done".
+          const never = cutCannotBeMade(rounds, stageId);
+          if (never) return { ok: false as const, error: never };
+          // Nor is one set where the week is drawn from the clubs' pairs (`sidesNotDrawnHere` refuses to draw it).
+          const into = rounds.find((s) => s.id === stageId);
+          if (into && needsTeams(into.format)) {
+            const league = await tx.event.findUnique({ where: { id: eventId }, select: { leaguePoints: true } });
+            if (isLeaguePointsSystem(league?.leaguePoints)) return { ok: false as const, error: LEAGUE_CUT_REFUSAL };
+          }
           await tx.stage.updateMany({
             where: { id: stageId, eventId },
             data: {

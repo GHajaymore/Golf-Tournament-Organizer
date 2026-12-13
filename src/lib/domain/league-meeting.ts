@@ -549,6 +549,9 @@ export function leagueSettingsToSend(
   };
 }
 
+/** A cut on a league's week: each week is drawn from the pairs the clubs nominate, so nothing would make one (H7). */
+export const LEAGUE_CUT_REFUSAL = "An interclub league's weeks are drawn from the pairs its clubs nominate, so there is no cut between them.";
+
 /**
  * A LEAGUE'S SIDES HAVE ONE DOOR, THE LEAGUE SECTION (B115b). The generic side controls (add a team, remove one, add or
  * remove a member, draw) refuse a league in these words; tests read the constant rather than retyping the sentence.

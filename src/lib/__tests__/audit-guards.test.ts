@@ -344,7 +344,9 @@ describe("team match generation", () => {
   });
 
   it("pairs sides rather than players", () => {
-    const body = src().slice(src().indexOf("generateTeamMatches"));
+    // The writing is `drawSideMatches`, shared with "Draw Round 2's matches" (H7 F1); this action calls it.
+    expect(src()).toMatch(/await drawSideMatches\(/);
+    const body = readSource("src", "lib", "services", "draw-sides.ts");
     expect(body).toMatch(/teamAId: pairing\.aId/);
     expect(body).toMatch(/teamBId: pairing\.bId/);
     // The player columns stay empty rather than being repurposed.
@@ -371,7 +373,7 @@ describe("team match generation", () => {
     expect(body).toMatch(/needsConfirm: true/);
     const asks = body.indexOf("redrawRefusalFor(");
     expect(asks, "generateTeamMatches no longer asks the one redraw rule").toBeGreaterThan(-1);
-    expect(asks).toBeLessThan(body.indexOf("deleteMany"));
+    expect(asks).toBeLessThan(body.indexOf("drawSideMatches("));
   });
 
   /**
@@ -387,7 +389,7 @@ describe("team match generation", () => {
   };
   it.each([
     [["src", "app", "actions", "league.ts"], "drawLeagueWeek"],
-    [["src", "app", "actions", "teams.ts"], "generateTeamMatches"],
+    [["src", "lib", "services", "draw-sides.ts"], "drawSideMatches"],
     [["src", "app", "actions", "teams.ts"], "autoDrawTeams"],
   ] as [string[], string][])("%s %s re-asks the redraw rule under lock before it deletes", (file, name) => {
     const body = bodyOf(file, name);
@@ -400,7 +402,7 @@ describe("team match generation", () => {
   it("no redrawRefusalFor call takes a third argument (the transaction re-check is the locked function)", () => {
     // A planted control: the sweep sees the old shape.
     expect(askedOnATransaction("await redrawRefusalFor(eventId, stageId, tx);")).toBe(true);
-    for (const f of [["src", "app", "actions", "league.ts"], ["src", "app", "actions", "teams.ts"]]) {
+    for (const f of [["src", "app", "actions", "league.ts"], ["src", "app", "actions", "teams.ts"], ["src", "lib", "services", "draw-sides.ts"]]) {
       expect(askedOnATransaction(readSource(...f)), f.join("/")).toBe(false);
     }
   });

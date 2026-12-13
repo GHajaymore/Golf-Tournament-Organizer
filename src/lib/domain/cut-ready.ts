@@ -158,6 +158,34 @@ export function cutChangesCompetitors<R extends { id: string; type: string; form
 }
 
 /**
+ * WHY NO CUT CAN BE MADE INTO `roundId`, in words, or null: the one answer the set-up control, the press that sets a cut
+ * and the press that makes one all ask (H7, 13 Dec 2026). Besides players into sides (above), the app makes a cut only
+ * between two rounds of single players' cards, or out of a round robin's table. Between two medals of pairs nothing made
+ * one, and setting it answered "done" while the whole field stayed in the next round under a rules sheet saying "Top 4".
+ *
+ * Null too for the first round and a round seeded from who qualifies, which are asked no cut.
+ */
+export function cutCannotBeMade<R extends { id: string; type: string; format: string }>(
+  /** In position order, as `cutFeederOf` takes them. */
+  stages: readonly R[],
+  roundId: string,
+): string | null {
+  const mixed = cutChangesCompetitors(stages, roundId);
+  if (mixed) return mixed;
+  const rounds = stages.filter((s) => isPlayingRound(s.type));
+  const i = rounds.findIndex((s) => s.id === roundId);
+  const round = rounds[i];
+  if (!round || i === 0 || seededFromQualifiers(round.type)) return null;
+  const [from, into] = [roundLabel(rounds, rounds[i - 1].id), roundLabel(rounds, round.id)];
+  // Sides who return cards: their round is whoever has a side in it, so the sides are chosen where sides are made.
+  if (needsTeams(round.format) && !generatesPairings(round.type)) {
+    return `${into} is played by sides who return cards, and the app does not make a cut of sides into such a round. Leave ${into} without a cut, and on Teams & pairs keep only the sides that go through.`;
+  }
+  if (cutFeederOf(rounds, roundId)) return null;
+  return `${into} is a round of matches, and the app makes a cut into one only out of a round robin. ${from} is not one, so leave ${into} without a cut.`;
+}
+
+/**
  * WHY A ROUND ROBIN'S CUT WAITS, or null: A CUT FALLS ON A FINISHED ROUND (ruling 7, 12 Dec 2026). With matches still to
  * play, the table the field is decided on can still move. Finished is every match over, or the committee marking the
  * round finished, which is how it says the rest will not be played.

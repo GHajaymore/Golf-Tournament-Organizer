@@ -261,7 +261,7 @@ function RoundView({
               <Link href={drawHref} style={{ color: "var(--color-accent-200)", minHeight: 44, display: "inline-flex", alignItems: "center" }}>
                 Draw {label}&apos;s matches
               </Link>
-            ) : (
+            ) : stage.leagueWeek ? null : (
               <DrawRound stage={stage} label={label} />
             ))}
           {!completed && !drawMoved && roundThirdPlaceShown(ctx) && <RoundThirdPlace ctx={ctx} />}

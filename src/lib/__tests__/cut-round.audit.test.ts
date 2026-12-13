@@ -156,7 +156,7 @@ describe("generateCutRound with an overall cut", () => {
       data: { cutEnabled: true, cutScope: "overall", cutMode: "count", cutCount: 4, ...a2WonThePlayOff(players) },
     });
 
-    await generateCutRound(eventId, r2);
+    await generateCutRound(eventId, r2, true);
 
     const r2Matches = await prisma.match.findMany({ where: { eventId, stageId: r2 } });
     const survivors = await prisma.player.findMany({
@@ -205,7 +205,7 @@ describe("generateCutRound with an overall cut", () => {
       data: { cutEnabled: true, cutScope: "perFlight", cutMode: "count", cutCount: 2 },
     });
 
-    await generateCutRound(eventId, r2);
+    await generateCutRound(eventId, r2, true);
 
     // Untouched: every player is still in the exact flight they started in —
     // including the eight the cut did not advance.
@@ -235,7 +235,7 @@ describe("generateCutRound with an overall cut", () => {
       data: { cutEnabled: true, cutScope: "overall", cutMode: "count", cutCount: 4 },
     });
     expect((await prisma.stage.findUniqueOrThrow({ where: { id: r2 } })).cutTies, "the column default is the published default").toBe("ties");
-    expect(await generateCutRound(eventId, r2)).toEqual({ ok: true });
+    expect(await generateCutRound(eventId, r2, true)).toEqual({ ok: true });
     const drawn = new Set(
       (await prisma.match.findMany({ where: { eventId, stageId: r2 } })).flatMap((m) => [m.playerAId, m.playerBId]),
     );
@@ -256,7 +256,7 @@ describe("cutting a match-play field into a stroke-play final", () => {
       data: { cutEnabled: true, cutScope: "overall", cutMode: "count", cutCount: 4, ...a2WonThePlayOff(players) },
     });
 
-    await generateCutRound(eventId, r2);
+    await generateCutRound(eventId, r2, true);
 
     // Four survivors, each with an empty, playable card in round two; nobody
     // else has one, so the field of the final is exactly who advanced.

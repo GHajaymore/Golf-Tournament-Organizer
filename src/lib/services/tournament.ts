@@ -2988,7 +2988,7 @@ export async function loadEventStateUncached(
         );
         advancingIds = outcome.through;
         cutTiesUndecided = outcome.undecided;
-      } else if (!feederHasSomethingToCutOn(playRounds[activePlayIdx].id)) {
+      } else if (needsTeams(playRounds[activePlayIdx].format) || !feederHasSomethingToCutOn(playRounds[activePlayIdx].id)) {
         /**
          * A ROUND ROBIN'S CUT BEFORE ANY RESULT LIGHTS NOBODY (J31, 2026-11-07).
          * Nothing entered in the round the cut is taken out of: the draw refuses
@@ -2998,6 +2998,10 @@ export async function loadEventStateUncached(
          * `roundHasSomethingToCutOn`, the draw's own predicate (J31 review): the
          * table's reading lit a round drawn but unplayed off its carried points,
          * and stayed dark over a match with only halves entered.
+         *
+         * NOR DOES A CUT OF SIDES LIGHT A PLAYER (H7 F1): this is the players' table, where every player of a round robin
+         * of sides stands on nought, so it lit the whole field. Which sides go through is their own table's
+         * (`sideCutOutcome`), said on the round's card and by its draw.
          */
         advancingIds = new Set<string>();
       } else {

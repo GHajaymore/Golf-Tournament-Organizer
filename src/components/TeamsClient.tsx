@@ -96,6 +96,8 @@ export function TeamsClient({
   unassigned,
   matchCount,
   drawsMatches,
+  drawnAsNextRound,
+  forTheCut = false,
   matchesHere,
   teeTimesHref,
   league = false,
@@ -116,6 +118,13 @@ export function TeamsClient({
    * (2026-10-20); a bracket and a single match make their own.
    */
   drawsMatches: boolean;
+  /**
+   * The round is drawn from the one before it (H7 F1, `drawControlsOf`): by "Draw Round 2's matches", on the same screen as
+   * `matchesHere` says, and "Generate matches" is not there as a second press for the same rows. Required, so a caller says.
+   */
+  drawnAsNextRound: boolean;
+  /** A cut comes into the round, so its matches are between the sides that go through. */
+  forTheCut?: boolean;
   /**
    * TRUE WHEN "GENERATE MATCHES" IS DRAWN IN THE DRAW SECTION OF TEE TIMES & DRAW INSTEAD (R9b): that screen is shown
    * and builds this round (`matchGeneratorPlace`, the one answer both pages ask). ONE boolean, so the one control is
@@ -386,7 +395,17 @@ export function TeamsClient({
         <SaveState status={saveStatus} />
       </div>
 
-      {drawsMatches && matchesHere && (
+      {drawsMatches && drawnAsNextRound && (
+        <p data-drawn-as-next-round="" className="text-muted" style={{ fontSize: 13, margin: 0 }}>
+          {forTheCut ? "This round is for the sides that make the cut, once the round before is finished. " : ""}
+          Draw its matches on{" "}
+          <a href={matchesHere ? teeTimesHref : `/stages?round=${activeRoundId}`} style={{ display: "inline-block", minHeight: 48 }}>
+            {matchesHere ? <>Tee times &amp; draw</> : <>Rounds &amp; formats</>}
+          </a>
+          .
+        </p>
+      )}
+      {drawsMatches && !drawnAsNextRound && matchesHere && (
         <p data-matches-moved="" className="text-muted" style={{ fontSize: 13, margin: 0 }}>
           Generate matches is in the draw section of{" "}
           <a href={teeTimesHref} style={{ display: "inline-block", minHeight: 48 }}>
@@ -395,7 +414,7 @@ export function TeamsClient({
           .
         </p>
       )}
-      {drawsMatches && !matchesHere && (
+      {drawsMatches && !drawnAsNextRound && !matchesHere && (
         <TeamMatchesControl roundId={activeRoundId} matchCount={matchCount} sideCount={teams.length} locked={locked} otherBusy={pending} />
       )}
       <p className="text-muted" style={{ fontSize: 13, margin: "-8px 0 0" }}>

@@ -40,10 +40,12 @@ const sides = [
   { id: "t1", name: "Side A", seed: 1, stageId: "r1", playingHandicap: 14, members: [] },
   { id: "t2", name: "Side B", seed: 2, stageId: "r1", playingHandicap: 12, members: [] },
 ];
-const teamsScreen = (matchesHere: boolean, drawsMatches = true, league = false, teeTimesHref = "/foursomes?round=r1") =>
+const teamsScreen = (matchesHere: boolean, drawsMatches = true, league = false, teeTimesHref = "/foursomes?round=r1", drawnAsNextRound = false, forTheCut = false) =>
   renderToStaticMarkup(
     <TeamsClient
       matchesHere={matchesHere}
+      drawnAsNextRound={drawnAsNextRound}
+      forTheCut={forTheCut}
       teeTimesHref={teeTimesHref}
       rounds={[{ id: "r1", label: "R1", format: "Four-Ball" }]}
       activeRoundId="r1"
@@ -97,6 +99,19 @@ describe("the match generator is mounted once", () => {
     const teams = readSource("src", "app", "(app)", "teams", "page.tsx");
     expect(teams).toContain("const teeTimesHref = await keepingPreview(`/foursomes?round=${active.id}`)");
     expect(teams).toContain("teeTimesHref={teeTimesHref}");
+  });
+
+  it("a later round drawn by its own press has no second one on Teams: it says where the press is, on either screen (H7 F1)", () => {
+    for (const matchesHere of [true, false]) {
+      const html = teamsScreen(matchesHere, true, false, "/foursomes?round=r1", true, true);
+      expect(mounts(html)).toBe(0);
+      expect(html).not.toContain("data-matches-moved");
+      expect(html).toContain("This round is for the sides that make the cut, once the round before is finished.");
+      expect(html).toContain(matchesHere ? 'href="/foursomes?round=r1"' : 'href="/stages?round=r1"');
+    }
+    expect(teamsScreen(true, true, false, "/foursomes?round=r1", true), "no cut, so nothing is said of one").not.toContain("make the cut");
+    // CONTROL: the same round with no cut keeps it.
+    expect(mounts(teamsScreen(false))).toBe(1);
   });
 
   it("the old screen obeys the same boolean: with the switch off the generator stays on Teams for every family", () => {

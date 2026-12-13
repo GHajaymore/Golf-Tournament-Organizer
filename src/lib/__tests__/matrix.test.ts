@@ -67,7 +67,7 @@ import {
 import { aggregateStats, rankPlayers, computeStandings } from "@/lib/domain/standings";
 import { onBoard } from "@/lib/domain/board-hold";
 import { cardRoundFeeding, resolveSingleMatch, standingHeldBy, type FeedingRound, type SingleMatchRule } from "@/lib/domain/single-match";
-import { cutChangesCompetitors, cutFeederOf, cutAfterRound, cutHasBeenMade, tableCutWaits } from "@/lib/domain/cut-ready";
+import { cutCannotBeMade, cutChangesCompetitors, cutFeederOf, cutAfterRound, cutHasBeenMade, tableCutWaits } from "@/lib/domain/cut-ready";
 import { countbackCardsFor, cardForStage } from "@/lib/services/course-resolution";
 import { entryModesFor, type MatchEntryMode } from "@/lib/domain/match-entry";
 import { matchCardFinished, matchStrokeCards, type MatchForCards } from "@/lib/domain/match-cards";
@@ -707,6 +707,40 @@ describe("the round a cut is taken out of, for every shape of tournament", () =>
       const says = cutChangesCompetitors(shapes.map((s, i) => ({ id: `r${i + 1}`, ...s })), `r${shapes.length}`);
       expect(says !== null).toBe(no);
       if (says) expect(says).toMatch(/^Round 2 is played by (sides and Round 1 by single players|single players and Round 1 by sides)\./);
+    });
+  }
+
+  /**
+   * AND ONLY WHERE SOMETHING MAKES IT (H7, 13 Dec 2026). By hand, over every pair of neighbouring rounds: the app makes a cut
+   * between two rounds of single players' cards, and out of a round robin's table into matches of the same kind or, for
+   * single players, into cards. Everything else is refused where it is set; a bracket and the first round are asked none.
+   */
+  const FOUR_BALL_RR = { type: "Round Robin", format: "Four-Ball" };
+  const made: [string, Shape, Shape, boolean][] = [
+    ["medal, medal", MEDAL, MEDAL, true],
+    ["medal, round robin", MEDAL, RR, false],
+    ["medal, pairs' round robin", MEDAL, FOUR_BALL_RR, false],
+    ["medal, pairs' medal", MEDAL, FOUR_BALL, false],
+    ["round robin, medal", RR, MEDAL, true],
+    ["round robin, round robin", RR, RR, true],
+    ["round robin, pairs' round robin", RR, FOUR_BALL_RR, false],
+    ["round robin, pairs' medal", RR, FOUR_BALL, false],
+    ["pairs' round robin, medal", FOUR_BALL_RR, MEDAL, false],
+    ["pairs' round robin, round robin", FOUR_BALL_RR, RR, false],
+    ["pairs' round robin, pairs' round robin", FOUR_BALL_RR, FOUR_BALL_RR, true],
+    ["pairs' round robin, pairs' medal", FOUR_BALL_RR, FOUR_BALL, false],
+    ["pairs' medal, medal", FOUR_BALL, MEDAL, false],
+    ["pairs' medal, pairs' round robin", FOUR_BALL, FOUR_BALL_RR, false],
+    ["pairs' medal, pairs' medal", FOUR_BALL, FOUR_BALL, false],
+    ["scramble, scramble", SCRAMBLE, SCRAMBLE, false],
+  ];
+  for (const [name, from, into, can] of made) {
+    it(`a cut from one to the next, ${name}: ${can ? "made" : "refused in words"}`, () => {
+      const stages = [from, into].map((s, i) => ({ id: `r${i + 1}`, ...s }));
+      const says = cutCannotBeMade(stages, "r2");
+      expect(says === null).toBe(can);
+      if (says) expect(says).toMatch(/^Round 2 is .*(eave Round 2 without a cut)/);
+      expect(cutCannotBeMade(stages, "r1"), "the first round is asked no cut").toBeNull();
     });
   }
 
