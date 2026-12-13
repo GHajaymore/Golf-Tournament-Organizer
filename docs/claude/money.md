@@ -42,7 +42,8 @@ actually wants, and it must stay.
 went off, Rule 3.2a(3)) and `ending` (who conceded, whether the round is closed), both REQUIRED. A concession wins the match
 and loses the conceder every Nassau leg not yet decided; a leg decided on the holes stands (Rule 3.2b(1)). A nine left
 unfinished by a match already won is halved at the close. `nassauWithEndings` is the one answer, for the money, the Nassau
-board and the report. A Final result's nines are neither: they wait. A tournament completed before `SIDE_GAME_RULES_FROM`
+board and the report. A Final result's nines are neither: they wait, until the tournament is completed, and one nobody gave
+then pays nobody (`nassauStillOpen`, G2, 13 Dec 2026). A tournament completed before `SIDE_GAME_RULES_FROM`
 keeps the money it published.
 
 ## Moved from CLAUDE.md (20 Nov 2026): Money: what may be reported while a round is live

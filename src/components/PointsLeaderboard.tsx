@@ -211,7 +211,7 @@ export function NassauMatches({
                   // A match phoned in as a Final result has no card to read a
                   // nine from: the nine is the one given, or it waits (QS2).
                   const label = s.source === "waiting"
-                    ? "Waiting"
+                    ? r.completed ? "Not given" : "Waiting"
                     : s.source === "level"
                       ? "Square with the other nine"
                       : s.source === "given" && res
@@ -243,7 +243,7 @@ export function NassauMatches({
               {(() => {
                 const waits = ninesWaiting(r.outcome);
                 if (!waits.front && !waits.back) return null;
-                const offered = addNines && (!addNines.onlyFor || (r.playerIds ?? ([] as string[])).includes(addNines.onlyFor));
+                const offered = addNines && !r.completed && (!addNines.onlyFor || (r.playerIds ?? ([] as string[])).includes(addNines.onlyFor));
                 return (
                   <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
                     <p className="text-muted" style={{ fontSize: 13, margin: 0, flex: "1 1 220px", minWidth: 0 }}>

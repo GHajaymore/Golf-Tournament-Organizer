@@ -189,6 +189,8 @@ export interface NassauMatchRow {
   bName: string;
   /** The two players, so a player's own match can offer "Add the nines". */
   playerIds?: [string, string];
+  /** The tournament is completed: a nine nobody gave is "Not given", and nothing offers to add it. */
+  completed: boolean;
   outcome: NassauOutcome;
 }
 
@@ -214,6 +216,7 @@ export async function nassauBoard(eventId: string, stageId: string): Promise<Nas
     aName: named(m.playerAId, m.teamAId),
     bName: named(m.playerBId, m.teamBId),
     playerIds: [m.playerAId, m.playerBId] as [string, string],
+    completed: event?.status === "completed",
     // A match in dispute is held, as on every board (`onBoard`), and read from the hole its group went off. A Final
     // result's nines are the ones given, or they wait (QS2).
     outcome: nassauWithEndings(parse(onBoard(m).holes) as HoleResult[], startOf(onBoard(m)).startHole, readResultOnly(onBoard(m)), {

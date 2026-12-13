@@ -297,16 +297,16 @@ export function nassauNets(bet: NassauBet): Net[] {
     .sort((x, y) => y.netCents - x.netCents || x.playerId.localeCompare(y.playerId));
 }
 
-/** Every Nassau in a round, as one ledger. */
 /** A staked Nassau in the round can still pay something else (`nassauStillOpen`). */
-export function nassauWaits(bets: NassauBet[], roundClosed: boolean): boolean {
+export function nassauWaits(bets: NassauBet[], ended: Parameters<typeof nassauStillOpen>[1]): boolean {
   return bets.some(
     (bet) =>
       bet.stakeCents > 0 &&
-      nassauStillOpen(nassauWithEndings(bet.holes, bet.startHole, bet.resultOnly ?? null, bet.ending), roundClosed),
+      nassauStillOpen(nassauWithEndings(bet.holes, bet.startHole, bet.resultOnly ?? null, bet.ending), ended),
   );
 }
 
+/** Every Nassau in a round, as one ledger. */
 export function nassauLedger(bets: NassauBet[]): Net[] {
   const totals = new Map<string, number>();
   for (const bet of bets) {

@@ -170,9 +170,12 @@ function givenNine(winner: NineResult): MatchResolution {
 /**
  * WHAT A NASSAU PAYS CAN STILL CHANGE. While the round is open, until every leg is decided. Once it is closed no more
  * holes are coming, so only a nine that was played and never reported still waits; a leg with no result pays nobody.
+ * Once the TOURNAMENT is completed nothing waits (G2, 13 Dec 2026): nobody can give a nine any more, so one nobody gave
+ * pays nobody, and the settle-up is final without it. `completed` is REQUIRED, so no reader goes on waiting for good.
  */
-export function nassauStillOpen(outcome: NassauOutcome, roundClosed: boolean): boolean {
-  return roundClosed ? outcome.segments.some((s) => s.source === "waiting") : outcome.decided < outcome.segments.length;
+export function nassauStillOpen(outcome: NassauOutcome, ended: { roundClosed: boolean; completed: boolean }): boolean {
+  if (ended.completed) return false;
+  return ended.roundClosed ? outcome.segments.some((s) => s.source === "waiting") : outcome.decided < outcome.segments.length;
 }
 
 /** The nines a Final result is still waiting on, for the words and the "Add the nines" job. */

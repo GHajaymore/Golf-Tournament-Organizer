@@ -803,7 +803,7 @@ describe("leaderboards for every format", () => {
   it("renders a Nassau's three segments", () => {
     const holes = ([] as HoleResult[]).concat(Array(9).fill("A"), Array(9).fill("B"));
     const html = render(
-      <NassauLeaderboard rows={[{ matchId: "m1", aName: "Ann", bName: "Bob", outcome: playNassau(holes) }]} />,
+      <NassauLeaderboard rows={[{ matchId: "m1", aName: "Ann", bName: "Bob", completed: false, outcome: playNassau(holes) }]} />,
     );
     expect(html).toContain("Front nine");
     expect(html).toContain("Back nine");

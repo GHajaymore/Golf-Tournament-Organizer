@@ -16,6 +16,8 @@ const bet = (holes: HoleResult[], ending: MatchEnding, resultOnly: { front: null
   matchId: "m", sideA: ["ann"], sideB: ["bea"], holes, startHole: 1, resultOnly, ending, stakeCents: 1000,
 });
 const ann = (nets: { playerId: string; netCents: number }[]) => nets.find((n) => n.playerId === "ann")?.netCents ?? 0;
+/** The round is closed and the tournament is still going. */
+const CLOSED = { roundClosed: true, completed: false };
 const by = (concededBy: "A" | "B" | null, roundClosed = false): MatchEnding => ({ concededBy, roundClosed });
 
 describe("a concession", () => {
@@ -54,7 +56,19 @@ describe("a concession", () => {
     const phoned = marginToHoles("A", "2 UP", 18);
     expect(ann(nassauNets(bet(phoned, by("A"), { front: null, back: null })))).toBe(1000);
     // Closing the round does not end the wait for them.
-    expect(nassauStillOpen(nassauWithEndings(phoned, 1, { front: null, back: null }, by(null, true)), true)).toBe(true);
+    expect(nassauStillOpen(nassauWithEndings(phoned, 1, { front: null, back: null }, by(null, true)), CLOSED)).toBe(true);
+  });
+});
+
+describe("a Final result whose nines nobody gave (G2, 13 Dec 2026)", () => {
+  const phoned = marginToHoles("A", "2 UP", 18);
+  const after = (nines: { front: "A" | null; back: null }, completed: boolean) =>
+    nassauStillOpen(nassauWithEndings(phoned, 1, nines, by(null, true)), { roundClosed: true, completed });
+
+  it("waits while somebody can still give them, and for nobody once the tournament is completed", () => {
+    for (const nines of [{ front: null, back: null }, { front: "A" as const, back: null }]) expect([after(nines, false), after(nines, true)]).toEqual([true, false]);
+    // Won 2 up: the eighteen is Ann's $10 and no more. A nine nobody gave moves no money, completed or not.
+    expect(ann(nassauNets(bet(phoned, by(null, true), { front: null, back: null })))).toBe(1000);
   });
 });
 
@@ -73,7 +87,7 @@ describe("a nine walked in", () => {
     const stopped = nassauWithEndings(card("AAHHHHHHHHH"), 1, null, by(null, true));
     expect(stopped.decided).toBe(1);
     // Nobody is paid for it, and nobody waits for it either. While the round is open, everybody does.
-    expect(nassauStillOpen(stopped, true)).toBe(false);
-    expect(nassauStillOpen(stopped, false)).toBe(true);
+    expect(nassauStillOpen(stopped, CLOSED)).toBe(false);
+    expect(nassauStillOpen(stopped, { roundClosed: false, completed: false })).toBe(true);
   });
 });

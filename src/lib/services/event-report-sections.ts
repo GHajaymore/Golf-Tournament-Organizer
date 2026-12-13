@@ -380,7 +380,7 @@ export async function moneySections(
       const words = (w: string | null | undefined, a: string, b: string) => (w === "A" ? a : w === "B" ? b : w === "H" ? "halved" : "");
       const lines = rows.flatMap((row) => {
         const decided = row.outcome.segments.filter((s) => s.result?.complete);
-        if (nassauStillOpen(row.outcome, skinsRoundClosed(stage, state.event))) pending = true;
+        if (nassauStillOpen(row.outcome, { roundClosed: skinsRoundClosed(stage, state.event), completed: row.completed })) pending = true;
         if (decided.length === 0) return [];
         const parts = decided.map((s) => {
           const who = words(s.result?.winner, row.aName, row.bName);

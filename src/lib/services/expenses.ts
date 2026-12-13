@@ -1050,7 +1050,7 @@ async function gameNets(
         if (pays === "as-each-bet-is-decided" && game.kind === "nassau") {
           // Every match in the round, at the same stake — how a club calls one.
           const nassaus = await sideBets();
-          if (nassauWaits(nassaus, !open)) waiting = true;
+          if (nassauWaits(nassaus, { roundClosed: !open, completed: state.event.status === "completed" })) waiting = true;
           for (const n of nassauLedger(nassaus)) {
             add(n.playerId, n.netCents);
             nassauTotals.set(n.playerId, (nassauTotals.get(n.playerId) ?? 0) + n.netCents);
