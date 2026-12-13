@@ -1548,9 +1548,14 @@ describe("every screen that shows results makes the same branch", () => {
        * The guarantee this guard has always been about is unchanged — a screen
        * that ranks the field must have asked which board applies. What changed
        * is that the question now includes the stage type.
+       *
+       * And since 13 Dec 2026 a screen asks `boardKindOf(state)`, which asks
+       * `boardKindForRound` of the round on the board and then the unit of the
+       * TABLE: a medal week on the board of a Modified Stableford season drew
+       * the season as strokes.
        */
       expect(src, "must not call standingRows without deciding which board applies").toMatch(
-        /boardKindForRound\(/,
+        /boardKindForRound\(|boardKindOf\(/,
       );
       // Every kind that is not the ordinary board has to be handled, or the
       // fallthrough silently ranks a format on the wrong reading again.
@@ -1559,6 +1564,13 @@ describe("every screen that shows results makes the same branch", () => {
       }
     });
   }
+
+  it("boardKindOf, which those screens ask, asks boardKindForRound with the stage type", () => {
+    const src = readSource("src/lib/services/tournament.ts");
+    const at = src.indexOf("export function boardKindOf(");
+    expect(at).toBeGreaterThan(-1);
+    expect(src.slice(at, at + 400)).toContain("boardKindForRound(state.boardStage?.format, state.boardStage?.type)");
+  });
 
   it("the public board delegates rather than deciding for itself", () => {
     // D8 was three screens each choosing their own reading. The live page now
@@ -1595,7 +1607,7 @@ describe("every screen that shows results makes the same branch", () => {
       // the stage type as well — but either counts as having ASKED, which is
       // what this sweep is about. The named screens above are held to the
       // round-aware form specifically.
-      if (!/boardKindForRound\(|boardKind\(|usesStandardBoard\(/.test(src)) {
+      if (!/boardKindForRound\(|boardKindOf\(|boardKind\(|usesStandardBoard\(/.test(src)) {
         offenders.push(file.slice(APP.length + 1));
       }
     }

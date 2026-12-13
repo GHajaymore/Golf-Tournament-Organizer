@@ -200,7 +200,6 @@ const KNOWN_DEAD: string[] = [
   "lib/domain/best-ball-at-change.ts:usedTheCopiedFigureSaid",
   "lib/domain/bracket.ts:pickQualifiers",
   "lib/domain/bracket.ts:splitBrackets",
-  "lib/domain/carry.ts:carriedInto",
   "lib/domain/club-season.ts:inPlayingWindow",
   "lib/domain/cut.ts:describeCut",
   // Row 5a (9 Dec 2026): the one division figure (the Golf Pro's ruling 3), written before its readers. 5b wires it
