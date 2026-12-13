@@ -1,8 +1,10 @@
 "use client";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import type { ReactNode } from "react";
+import { unstable_rethrow } from "next/navigation";
 import { usePendingCard } from "./usePendingCard";
-import { recoveredMatchCard, RECOVERED_MATCH_SUPERSEDED } from "@/lib/domain/pending-card";
+import { noSignal, NO_SIGNAL_PRESS_AGAIN, recoveredMatchCard, RECOVERED_MATCH_SUPERSEDED, SEND_PATIENCE_MS } from "@/lib/domain/pending-card";
+import { resultOverWords, seenAtThePress, type ResultSaved } from "@/lib/domain/result-over-holes";
 import { adoptStored, twoAnswers } from "@/lib/domain/card-write";
 import { differsOnlyWhereUntouched, fitCard, matchCardSender, type QueuedMatchCard } from "@/lib/domain/match-card-base";
 import { CardConflict } from "./CardConflict";
@@ -46,8 +48,11 @@ export interface MatchKeeperProps {
   otherMatches?: { href: string; label: string }[];
   /** Saves the holes this phone changed against `read`, A-relative. Returns its refusal in words rather than throwing. */
   saveHoles: (matchId: string, holes: HoleResult[], read: HoleResult[]) => Promise<Saved>;
-  /** Saves a finished match phoned in as a result ("3&2"), with the Nassau's nines where it asks them (QS2). */
-  saveResult: (matchId: string, winner: "A" | "B" | "H", margin: string, nines?: ResultOnly | null) => Promise<Saved>;
+  /**
+   * Saves a finished match phoned in as a result ("3&2"), with the Nassau's nines where it asks them (QS2), and the match
+   * as this phone had it: where the club holds anything else, nothing is written and `changed` says what is there.
+   */
+  saveResult: (matchId: string, winner: "A" | "B" | "H", margin: string, nines: ResultOnly | null, startedFrom: HoleResult[][]) => Promise<ResultSaved>;
   /** What the "Match over" box offers next — another round's code, or the way back to Today. */
   next?: ReactNode;
   /** Under the card: who is keeping it, and how to leave. */
@@ -136,6 +141,8 @@ function TapCard(props: MatchKeeperProps) {
   const [sender, setSender] = useState(() => matchCardSender<HoleResult>(drawn, holeCount));
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
+  /** A Final result is on its way: it replaces the holes, so none goes after it. They are on the phone if it is refused. */
+  const [resultOut, setResultOut] = useState(false);
   // Two ways a finished match arrives: tapped hole by hole as it was played,
   // or phoned in from the green as "3&2". Both write the same record.
   const [entryMode, setEntryMode] = useState<"holes" | "result">(phoned ? "result" : "holes");
@@ -169,7 +176,7 @@ function TapCard(props: MatchKeeperProps) {
     // Held until the MATCH is decided, not until every cell is filled: a match
     // won 5&4 is over with four holes nobody plays (Rule 3.2a(3)). Asked of the
     // round's length, since a short list would read as fewer holes left.
-    holding: !!props.submitWhole && !matchIsOverAfter(holes, holeCount, readFrom),
+    holding: resultOut || (!!props.submitWhole && !matchIsOverAfter(holes, holeCount, readFrom)),
     send: async (value) => {
       // What was tapped is what is stored: the card and the row are both A-relative.
       const res = await sender({
@@ -263,6 +270,20 @@ function TapCard(props: MatchKeeperProps) {
   // a halved match's two nines net to nothing whichever way they went.
   const asksNines = !!m.asksNines && resultWinner !== "H";
 
+  /** The result as typed, written out as the club stores it; and a match's standing in golf's words. */
+  const typed = () => fitCard<HoleResult>(marginToHoles(resultWinner, resultMargin, holeCount), holeCount);
+  const standing = (match: HoleResult[], result: boolean) => matchStandingText(resolveMatch(match, result ? 1 : storedMatchStart(match, m.startHole ?? 1)), sideA, sideB);
+
+  /** Holes entered somewhere else come onto the card, with any of this phone's own the club has not got. */
+  const takeInTheirs = (held: HoleResult[]) => {
+    const { cells, base } = now.current;
+    if (twoAnswers<HoleResult>({ shown: cells, base, stored: held })) return setTheirs(held);
+    const next = adoptStored<HoleResult>(cells, base, held);
+    if (next.some((h, i) => h !== held[i])) return goOn(next, held);
+    take({ cells: next, base: held });
+    matchQueue.settle({ strokes: held, read: held });
+  };
+
   const saveResult = () => {
     setError("");
     // A RESULT REPLACES THE CARD. Typed over holes already tapped, it used to
@@ -271,17 +292,42 @@ function TapCard(props: MatchKeeperProps) {
     if (tapped > 0 && !window.confirm(`This replaces the ${tapped} hole${tapped === 1 ? "" : "s"} already entered with the result. Save it?`)) {
       return;
     }
+    const pressed = now.current;
+    setResultOut(true);
     startTransition(async () => {
-      // A-relative like everything stored, and the answers are A, Halved, B as drawn.
-      const res = await props.saveResult(m.id, resultWinner, resultMargin, asksNines ? nines : null);
-      if (!res.ok) {
-        setError(res.error ?? "Couldn't save.");
+      try {
+        // A hole still on its way goes first, so the club's match is the one this person was looking at.
+        await Promise.race([matchQueue.landed(), new Promise((r) => setTimeout(r, SEND_PATIENCE_MS))]);
+        let seen = seenAtThePress(pressed, now.current.base);
+        for (;;) {
+          // A-relative like everything stored, and the answers are A, Halved, B as drawn.
+          const res = await props.saveResult(m.id, resultWinner, resultMargin, asksNines ? nines : null, [seen]);
+          if (res.ok) break;
+          if (!res.changed) {
+            setError(res.error ?? "Couldn't save.");
+            return;
+          }
+          const words = resultOverWords(res.changed, standing(res.changed.holes, res.changed.result), standing(typed(), true));
+          if (!window.confirm(words.ask)) {
+            if (!res.changed.result) takeInTheirs(res.changed.holes);
+            setError(words.kept);
+            return;
+          }
+          seen = res.changed.holes;
+        }
+      } catch (e) {
+        unstable_rethrow(e);
+        setError(noSignal(e) ? NO_SIGNAL_PRESS_AGAIN : "Couldn't save the result. It is still on this screen. Press Save result again.");
         return;
+      } finally {
+        setResultOut(false);
       }
       setResultSaved(true);
       // The club now holds a result and no card: a hole tapped next starts a card of its own, having read that result.
-      const written = fitCard<HoleResult>(marginToHoles(resultWinner, resultMargin, holeCount), holeCount);
+      const written = typed();
       take({ cells: fitCard<HoleResult>([], holeCount), base: written });
+      // The holes it replaced, with any not sent yet: none of them goes after it.
+      matchQueue.settle({ strokes: fitCard<HoleResult>([], holeCount), read: written });
       setSender(() => matchCardSender<HoleResult>(written, holeCount));
       // What the Nassau now holds, in the words its line uses (QS2).
       setSavedNote(asksNines ? savedWithNinesWords(nines) : "");

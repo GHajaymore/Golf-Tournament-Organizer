@@ -239,12 +239,13 @@ import {
 } from "@/lib/domain";
 import type { FormationRule, HoleResult } from "@/lib/domain";
 import { NO_NINES, resultOnlyColumn } from "@/lib/domain/result-only";
-import { finalResultWrite } from "@/lib/services/final-result";
+import { finalResultWrite, landedMeanwhile } from "@/lib/services/final-result";
 import { FORMAT_NAMES } from "@/lib/formats";
 import { findFormat, inputChoices, isPlayable, lookupFormat, needsTeams } from "@/lib/formats";
 import type { MatchEntryMode } from "@/lib/domain/match-entry";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { drawnForAnother, type DrawnFor } from "@/lib/domain/card-drawn-for";
+import { refusedOver, resultOver, type ResultSaved } from "@/lib/domain/result-over-holes";
 import { logAudit, roundWordsFor } from "@/lib/services/action-shared";
 import { acrossRoundsRefusal, afterTermChange, beforeTermChange, roundRefusal, roundVerdictFor } from "@/lib/services/round-change";
 import { filesMatches, goesWithItWords, redrawWords, SCHEDULES_WORDS } from "@/lib/domain/round-change";
@@ -3760,7 +3761,9 @@ export async function applyMatchResult(
    * cannot all be true (`finalResultWrite`).
    */
   nines?: { front?: unknown; back?: unknown } | null,
-) {
+  /** The match as the screen had it, or any card its own saves may have made of it. Where the club holds another, the person is asked first (`resultOver`). */
+  startedFrom?: HoleResult[][],
+): Promise<ResultSaved> {
   const { eventId, session } = await requireScoreEntry();
   await assertOwnMatch(session, eventId, matchId);
   const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
@@ -3789,6 +3792,9 @@ export async function applyMatchResult(
   // not a card, with any nines given (QS2) — the one writer, `finalResultWrite`.
   const written = await finalResultWrite({ match, winner, margin, total, nines });
   if (!written.ok) throw new Error(written.error);
+  const over = resultOver({ row: match, total, writing: written, startedFrom });
+  if (over === "already") return { ok: true };
+  if (over !== "write") return refusedOver(over);
   /**
    * A PLAYER'S RESULT IS WRITTEN ONLY OVER ONE NOT SIGNED OFF (Security SHOULD 2
    * on #1659, 9 Dec 2026), as `saveMatchHoles` writes. `assertOwnMatch` read the
@@ -3800,12 +3806,17 @@ export async function applyMatchResult(
    */
   const player = session.role === "player";
   const savedResult = await prisma.match.updateMany({
-    where: { id: matchId, eventId, ...(player ? { scoreStatus: { not: "confirmed" } } : {}) },
+    where: { id: matchId, eventId, ...(player ? { scoreStatus: { not: "confirmed" } } : {}), ...(startedFrom !== undefined ? { holes: match.holes } : {}) },
     data: { holes: JSON.stringify(written.holes), resultOnly: written.resultOnly, ...(await clearsConcession(matchId)), scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: session.name, enteredById: await authorPlayerId(eventId, session), attestedBy: "[]" },
   });
-  if (savedResult.count === 0) throw new Error(SIGNED_OFF_MATCH_REFUSAL);
+  if (savedResult.count === 0) {
+    const meanwhile = await landedMeanwhile(matchId, total, written, startedFrom);
+    if (meanwhile) return meanwhile;
+    throw new Error(SIGNED_OFF_MATCH_REFUSAL);
+  }
   await drawAgainIfClosed(eventId, match.stageId);
   await refresh();
+  return { ok: true };
 }
 
 /**
@@ -3855,12 +3866,12 @@ export async function keepMyMatchResult(
   winner: "A" | "B" | "H",
   margin: string,
   nines?: { front?: unknown; back?: unknown } | null,
-): Promise<{ ok: boolean; error?: string }> {
+  startedFrom?: HoleResult[][],
+): Promise<ResultSaved> {
   const { eventId, session } = await requireScoreEntry();
   try {
     await assertOwnMatch(session, eventId, String(matchId));
-    await applyMatchResult(String(matchId), winner, String(margin ?? ""), nines);
-    return { ok: true };
+    return await applyMatchResult(String(matchId), winner, String(margin ?? ""), nines, startedFrom);
   } catch (err) {
     unstable_rethrow(err);
     return { ok: false, error: err instanceof Error ? err.message : "Couldn't save." };

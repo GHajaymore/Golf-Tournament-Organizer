@@ -205,6 +205,10 @@ export function noSignal(error: unknown): boolean {
 /** Said of a Save that met no signal, where the browser's own words were "Failed to fetch". */
 export const NO_SIGNAL_WORDS = "not saved, because there is no signal.";
 
+/** Said of a press that met no signal and is not sent later: a result, a hand-over, a confirmation. */
+export const NO_SIGNAL_PRESS_AGAIN =
+  "Not saved, because there is no signal. What you entered is still on this screen. Press it again when the signal is back.";
+
 /** Said of Certify with no signal. The holes are kept and go by themselves; a signature is pressed, never sent later. */
 export const NOT_SIGNED_NO_SIGNAL =
   "Not certified, because there is no signal. Your scores are still on this phone. Press Certify again when the signal is back.";

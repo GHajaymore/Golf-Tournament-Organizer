@@ -1,0 +1,71 @@
+import { cardRevision, MATCH_CHANGED_ELSEWHERE, MAX_STARTING_CARDS } from "@/lib/domain/pending-card";
+import { readResultOnly } from "@/lib/domain/result-only";
+import { cleanHoleResults, cleanStartingCards } from "@/lib/domain/score-payload";
+import type { HoleResult } from "@/lib/domain/types";
+
+/**
+ * A FINAL RESULT REPLACES A WHOLE MATCH, SO IT SAYS WHAT IT HAD SEEN (H9 F6, 13 Dec 2026).
+ *
+ * Saving "3&2" writes the match whole. Two phones hold one match, and a result typed on one replaced every hole tapped on
+ * the other with nobody asked: the screen counted only its own holes. So a result names the match it was typed over, as a
+ * tap does, and where the club holds anything else the person is asked, told how many holes are there or what result.
+ */
+export type ResultOver = { holes: HoleResult[]; result: boolean };
+
+/** A result's refusal where the club holds something the person has not seen. `changed` is for a screen that can ask. */
+export type ResultSaved = { ok: boolean; error?: string; changed?: ResultOver };
+export const refusedOver = (changed: ResultOver): ResultSaved => ({ ok: false, error: MATCH_CHANGED_ELSEWHERE, changed });
+
+/**
+ *   "write"    nothing here the person has not seen, or a page from before this, which does not say
+ *   "already"  the club holds this very result: its answer was lost, and writing it again would undo the other side's signature
+ *   otherwise  what the club holds, for the person to be asked about
+ */
+export function resultOver(input: {
+  row: { holes: string; resultOnly?: string | null };
+  /** The round's length. */
+  total: number;
+  writing: { holes: HoleResult[]; resultOnly: string };
+  /** The match as the screen had it: any of these. Whatever was posted; what is no list of cards is a match nobody read. */
+  startedFrom: unknown;
+}): "write" | "already" | ResultOver {
+  const { row, total, writing, startedFrom } = input;
+  if (startedFrom === undefined) return "write";
+  let raw: unknown = [];
+  try {
+    raw = JSON.parse(row.holes);
+  } catch {
+    raw = [];
+  }
+  const stored = cleanHoleResults(raw, total) ?? [];
+  if (stored.every((h) => h === null)) return "write";
+  const held = cardRevision(stored);
+  if (held === cardRevision(writing.holes) && (row.resultOnly ?? "") === writing.resultOnly) return "already";
+  const from = cleanStartingCards(startedFrom, total, MAX_STARTING_CARDS);
+  if (from?.some((card) => cardRevision(card) === held)) return "write";
+  return { holes: stored, result: readResultOnly(row) !== null };
+}
+
+/**
+ * The match as the person had seen it when they pressed: hole by hole, what the club had said, or what they had tapped
+ * themselves where that has reached the club since. Anything else the club holds by then is not theirs to have agreed to.
+ */
+export function seenAtThePress(pressed: { cells: readonly HoleResult[]; base: readonly HoleResult[] }, clubNow: readonly HoleResult[]): HoleResult[] {
+  return clubNow.map((h, i) => (h === (pressed.cells[i] ?? null) ? h : (pressed.base[i] ?? null)));
+}
+
+/** The question, and what is said when the answer is no. `standing` is the other result in words; `mine`, this one. */
+export function resultOverWords(over: ResultOver, standing: string, mine: string): { ask: string; kept: string } {
+  if (over.result) {
+    return {
+      ask: `This match has been entered somewhere else since you opened it: ${standing}. Replace that with ${mine}?`,
+      kept: `Not saved. The club has ${standing}, entered somewhere else. Reload to see it.`,
+    };
+  }
+  const n = over.holes.filter((h) => h !== null).length;
+  const holes = `${n} hole${n === 1 ? "" : "s"}`;
+  return {
+    ask: `${holes} of this match ${n === 1 ? "has" : "have"} been entered somewhere else since you opened it: ${standing}. Replace ${n === 1 ? "it" : "them"} with ${mine}?`,
+    kept: `Not saved. The ${holes} entered somewhere else ${n === 1 ? "is" : "are"} on the card. Press Hole by hole to see ${n === 1 ? "it" : "them"}.`,
+  };
+}

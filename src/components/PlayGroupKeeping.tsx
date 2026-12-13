@@ -3,7 +3,7 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { keepGroup, handOverGroup, confirmPlayMatch, disputePlayMatch, disputePlayCard, certifyPlayCard } from "@/app/actions/play";
 import { Icon } from "./Icon";
-import { useAction } from "./useAction";
+import { inWords, useAction } from "./useAction";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { answerOf, figuresOf, type KeptHole } from "@/lib/domain/phone-card";
 import { matchStandingText, resolveMatch, storedMatchStart } from "@/lib/domain/match";
@@ -123,7 +123,7 @@ export function KeepingBar({
   const take = (takeOver: boolean) =>
     startTransition(async () => {
       setError("");
-      const res = await keepGroup({ takeOver });
+      const res: Awaited<ReturnType<typeof keepGroup>> = await inWords(() => keepGroup({ takeOver }));
       if (!res.ok || res.epoch === undefined) {
         // Refused in words, never silently: the server's own sentence.
         setError(res.error ?? "Couldn't take over the card.");
@@ -138,7 +138,7 @@ export function KeepingBar({
   const handTo = (to: string) =>
     startTransition(async () => {
       setError("");
-      const res = await handOverGroup(to);
+      const res = await inWords(() => handOverGroup(to));
       if (!res.ok) {
         setError(res.error ?? "Couldn't hand the card over.");
         return;

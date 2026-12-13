@@ -1096,6 +1096,9 @@ export function ScoreEntryClient({
     // when a dynamic import resolved, and a tap in between started from the
     // card before the result (and was refused as changed elsewhere).
     const card = marginToHoles(winner, margin, total);
+    // The match as this screen has it: holes entered on a phone since are not written over, and the refusal says so (H9 F6).
+    const before = latestHoles.current[id] ?? holesById[id] ?? active.holes ?? [];
+    const from = startingCards(id, before);
     const seq = ++saveSeq.current;
     writeHoles(id, card);
     // A result, not a card: the grid goes blank with it (QS2), and comes back
@@ -1103,9 +1106,13 @@ export function ScoreEntryClient({
     const wasResultOnly = phonedIn;
     setResultOnlyById((prev) => ({ ...prev, [id]: true }));
     const sent = asksNines ? nines : null;
-    save(() => applyMatchResult(id, winner, margin, sent), (outcome) => {
+    save(() => applyMatchResult(id, winner, margin, sent, from), (outcome) => {
       settle(id, seq, card, outcome);
-      if (outcome === "refused") setResultOnlyById((prev) => ({ ...prev, [id]: wasResultOnly }));
+      if (outcome === "refused") {
+        setResultOnlyById((prev) => ({ ...prev, [id]: wasResultOnly }));
+        // The card as it was, unless something was tapped on it since: the result written out is not a card anybody played.
+        if (saveSeq.current === seq) writeHoles(id, before);
+      }
       // What the Nassau now holds, in its own line's words (QS2).
       if (sent && outcome === "ok") setSaveNote(savedWithNinesWords(sent));
     });

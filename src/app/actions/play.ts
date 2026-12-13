@@ -25,7 +25,7 @@ import { matchIsOver } from "@/lib/domain/match";
 import { marginRefusal } from "@/lib/domain";
 import { SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { matchStartsFor } from "@/lib/services/match-start";
-import { finalResultWrite } from "@/lib/services/final-result";
+import { finalResultWrite, landedMeanwhile } from "@/lib/services/final-result";
 import { writeScorecard, certifyCard, assertRoundOpen } from "@/lib/services/scorecard-write";
 import { MISSED_THE_CUT_REFUSAL, strokeCutField } from "@/lib/services/stroke-cut";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
@@ -34,6 +34,7 @@ import { sentCells, strokesOfCells, writeTeamCard } from "@/lib/services/team-ca
 import type { CardCell } from "@/lib/domain/card-write";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { drawnForAnother, type DrawnFor } from "@/lib/domain/card-drawn-for";
+import { refusedOver, resultOver, type ResultOver } from "@/lib/domain/result-over-holes";
 import { logAudit } from "@/lib/services/action-shared";
 import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
 import { keptByRefusal } from "@/lib/services/match-kept-by";
@@ -86,6 +87,8 @@ export interface ClaimResult {
    * read "18/18 holes" under the refusal — and follows the group instead.
    */
   keptBy?: string;
+  /** A Final result not saved, because the club holds something this phone had not seen (`resultOver`): the person is asked. */
+  changed?: ResultOver;
 }
 
 /**
@@ -110,7 +113,7 @@ export interface PlaySaveOptions {
    * since survives, and a hole both changed is refused with the newer value.
    */
   read?: CardCell[];
-  /** The same for a match kept by tapping who won each hole (`savePlayMatchHoles`): the holes this phone last heard. */
+  /** The same for a match kept by tapping who won each hole (`savePlayMatchHoles`), or saved as a result (`savePlayMatchResult`): the holes this phone last heard. */
   readHoles?: Array<"A" | "B" | "H" | null>;
   /**
    * What the scorer SAID of each hole of a player's own stroke card: true picked up, false holed out, null not
@@ -517,6 +520,11 @@ export async function savePlayMatchResult(
   const written = await finalResultWrite({ match, winner, margin, total, nines });
   if (!written.ok) return { ok: false, error: written.error };
   const holes = written.holes;
+  // Over holes (or a result) this phone has not seen, the person is asked first (`resultOver`).
+  const startedFrom = opts?.readHoles === undefined ? undefined : [opts.readHoles];
+  const over = resultOver({ row: match, total, writing: written, startedFrom });
+  if (over === "already") return { ok: true, ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
+  if (over !== "write") return refusedOver(over);
   /**
    * CONDITIONAL, AS `saveMatchHoles` IS (Security SHOULD 2 on #1659, 9 Dec 2026).
    * `mayWriteMatch` read the row as not signed off; a sign-off landing between
@@ -526,7 +534,7 @@ export async function savePlayMatchResult(
    * organizer has to reopen it.
    */
   const savedResult = await prisma.match.updateMany({
-    where: { id: matchId, eventId: session.eventId, scoreStatus: { not: "confirmed" } },
+    where: { id: matchId, eventId: session.eventId, scoreStatus: { not: "confirmed" }, ...(startedFrom !== undefined ? { holes: match.holes } : {}) },
     data: {
       holes: JSON.stringify(holes),
       resultOnly: written.resultOnly,
@@ -545,7 +553,7 @@ export async function savePlayMatchResult(
       attestedBy: "[]",
     },
   });
-  if (savedResult.count === 0) return { ok: false, error: SIGNED_OFF_MATCH_REFUSAL };
+  if (savedResult.count === 0) return (await landedMeanwhile(matchId, total, written, startedFrom)) ?? { ok: false, error: SIGNED_OFF_MATCH_REFUSAL };
   await logAudit(session.eventId, "score", `Result entered via round code: ${winner === "H" ? "halved" : margin || "1 UP"}`, { matchId, actor: session.playerName });
   boardChanged(session.eventId);
   revalidatePath("/", "layout");
