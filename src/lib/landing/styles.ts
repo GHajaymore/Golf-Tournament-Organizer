@@ -157,6 +157,8 @@ ${leafTokens("leaf", "    ")}
 .thq .nav-menu > summary { list-style: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--card); color: var(--ink); cursor: pointer; }
 .thq .nav-menu > summary::-webkit-details-marker { display: none; }
 .thq .menu-panel { position: absolute; right: 0; top: calc(100% + 10px); width: min(300px, calc(100vw - 32px)); display: grid; padding: 8px; border-radius: 16px; border: 1px solid var(--line); background: var(--card); box-shadow: var(--shadow-xl); z-index: 60; }
+/* Never longer than the screen under the header: on a small phone, or any phone on its side, Sign in was below the edge and the menu could not be scrolled to it. */
+.thq .menu-panel { max-height: calc(100vh - 88px); max-height: calc(100dvh - 88px); overflow-y: auto; overscroll-behavior: contain; }
 .thq .menu-panel a { display: flex; align-items: center; min-height: 46px; padding: 0 14px; border-radius: 10px; font: 500 16px/1 var(--sans); color: var(--ink-soft); }
 .thq .menu-panel a:hover { background: var(--wash); color: var(--ink); }
 .thq .menu-panel hr { border: 0; border-top: 1px solid var(--line); margin: 6px 4px; }

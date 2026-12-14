@@ -135,6 +135,26 @@ test.describe("F-WALK-3: Sign in on the landing page lands on the form", () => {
   }
 });
 
+// A phone on its side leaves about 340px. The menu is longer than that, so it has to scroll to its last link.
+test.describe("F-WALK-3: the front page menu reaches Sign in on a short screen", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const [width, height] of [[320, 454], [852, 340]] as const) {
+    test(`at ${width}x${height}`, async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name !== "phone", "the sizes are set here, so one phone project is enough");
+      await page.setViewportSize({ width, height });
+      const res = await page.goto("/");
+      expect(res?.status(), "/ did not render").toBeLessThan(400);
+      await landingSettled(page);
+      await page.locator('header summary[aria-label="Menu"]').click();
+      const link = page.locator('header .menu-panel a[href$="#signin"]');
+      await link.scrollIntoViewIfNeeded();
+      await insideTheScreen(page, 'header .menu-panel a[href$="#signin"]', "Sign in, in the menu");
+      await link.click();
+      await expect(page).toHaveURL(/#signin$/);
+    });
+  }
+});
+
 test.describe("F-WALK-3: a fresh load of the sign-in address lands on the form", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
   for (const path of ["/#signin", "/login"]) {
