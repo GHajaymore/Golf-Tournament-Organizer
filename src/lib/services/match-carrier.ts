@@ -63,8 +63,10 @@ export async function matchCarrierGroup(
   stageId: string,
   name: string,
   legacyName?: string,
+  /** The transaction that holds the event, for a caller inside one: on any other connection this row would wait for it. */
+  db: LockDb = prisma,
 ): Promise<string> {
-  const byRound = await prisma.group.findFirst({
+  const byRound = await db.group.findFirst({
     where: { eventId, stageId, isCarrier: true },
     select: { id: true },
   });
@@ -81,17 +83,17 @@ export async function matchCarrierGroup(
    * Narrowed to a row that claims neither, so this can never take a real
    * per-round flight or a carrier already belonging to another round.
    */
-  const byName = await prisma.group.findFirst({
+  const byName = await db.group.findFirst({
     where: { eventId, name: legacyName ?? name, stageId: null, isCarrier: false },
     select: { id: true },
   });
   if (byName) {
-    await prisma.group.update({ where: { id: byName.id }, data: { stageId, isCarrier: true } });
+    await db.group.update({ where: { id: byName.id }, data: { stageId, isCarrier: true } });
     return byName.id;
   }
 
-  const maxPos = await prisma.group.aggregate({ where: { eventId }, _max: { position: true } });
-  const group = await prisma.group.create({
+  const maxPos = await db.group.aggregate({ where: { eventId }, _max: { position: true } });
+  const group = await db.group.create({
     data: { eventId, stageId, isCarrier: true, name, position: (maxPos._max.position ?? -1) + 1 },
   });
   return group.id;

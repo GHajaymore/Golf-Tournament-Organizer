@@ -22,7 +22,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 
 const { addCupMatch, hideCupLineup, publishCupLineup, removeCupMatch, setCupPlayerTeam } = await import("@/app/actions/cup");
-const { addTeamMember, createTeam, deleteTeam, removeTeamMember } = await import("@/app/actions/teams");
+const { addTeamMember, createTeam, deleteTeam, removeTeamMember, renameTeam } = await import("@/app/actions/teams");
 const { applyManualCount, movePlayerToGroup, placeInFlight, regenGroups, removeSignup, setStageFormat, setStageHoles } = await import("@/app/actions/tournament");
 const { disqualifyPlayer } = await import("@/app/actions/disqualify");
 const { cupBoard } = await import("@/lib/services/cup");
@@ -144,12 +144,13 @@ afterAll(async () => {
 });
 
 describe("the presses on other screens", () => {
-  it("Teams & pairs: none of its four presses touches a pair of the lineup, before launch or live", async () => {
+  it("Teams & pairs: none of its five presses touches a pair of the lineup, before launch or live", async () => {
     for (const status of ["draft", "live"]) {
       const c = await makeCup(status);
       const m = await lineUp(c, "fourball", ["A1", "A2"], ["B1", "B2"]);
       const presses: [string, () => Promise<unknown>][] = [
         ["Remove team", () => deleteTeam(m.teamAId)],
+        ["Name the pair", () => renameTeam(m.teamAId, "zz another name")],
         ["Remove a player", () => removeTeamMember(m.teamAId, c.p.A1, true)],
         ["Add a player", () => addTeamMember(m.teamAId, c.p.A3)],
         ["Add team", () => createTeam("Third pair", c.s.fourball)],
@@ -173,6 +174,19 @@ describe("the presses on other screens", () => {
     expect(await placeInFlight(c.p.A1, c.team.A)).toMatchObject(OK);
     const read = await cupBoard(c.eventId, { staff: true });
     expect(read.ok && [read.board.sessions[2].matches.length, read.board.unplaced.length]).toEqual([1, 0]);
+  });
+
+  it("a match added while Make the flights again waited: refused, and nobody has changed team", async () => {
+    const c = await makeCup();
+    const teams = () => prisma.player.findMany({ where: { eventId: c.eventId }, orderBy: { id: "asc" }, select: { id: true, groupId: true } });
+    const before = await teams();
+    const answer = await pressedWhile(
+      c.eventId,
+      () => regenGroups("balanced", "count", 2, true, 99),
+      (tx) => tx.match.create({ data: { eventId: c.eventId, stageId: c.s.singles, groupId: c.team.A, round: 1, playerAId: c.p.A1, playerBId: c.p.B1, holes: holesOf(null) } }),
+    );
+    expect(answer).toEqual(refused("This cup's lineup is picked from these teams. Remove its matches on Team cup first, then make the flights again."));
+    expect(await teams()).toEqual(before);
   });
 
   it("CONTROL: with no lineup, the same player moves by either door", async () => {
@@ -212,6 +226,10 @@ describe("Team cup's own presses", () => {
       expect(both.find((r) => !r.ok)?.error, key).toMatch(/already has a match in this session\.$/);
       expect(await prisma.match.count({ where: { stageId: c.s[key] } }), key).toBe(1);
     }
+    // One row to file each session's matches under, however many pressed; and none for a press that is refused.
+    const filedUnder = (key: string) => prisma.group.count({ where: { eventId: c.eventId, stageId: c.s[key], isCarrier: true } });
+    expect(await addCupMatch(c.s.foursomes, [c.p.A1, c.p.A2], [c.p.A3, c.p.B1])).toEqual(refused("Each side has to come from its own team: Aces v Blues."));
+    expect([await filedUnder("singles"), await filedUnder("fourball"), await filedUnder("foursomes")]).toEqual([1, 1, 0]);
     // Both pairs of the one four-ball, and no pair of the press that was refused.
     expect(await prisma.team.count({ where: { eventId: c.eventId } })).toBe(2);
   });
@@ -356,5 +374,26 @@ describe("Rounds & formats, over a session with a lineup", () => {
     expect(r).toMatchObject({ ok: false });
     expect((await prisma.match.findUniqueOrThrow({ where: { id: m.id } })).holes).toBe(holesOf("A"));
     expect((await prisma.stage.findUniqueOrThrow({ where: { id: c.s.singles } })).holes).toBe(18);
+  });
+
+  it("a ball picked up while new holes, or a new format, waited: refused, and the card is there", async () => {
+    for (const press of ["holes", "format"]) {
+      const c = await makeCup();
+      const m = await lineUp(c, "fourball", ["A1", "A2"], ["B1", "B2"]);
+      const r = await pressedWhile(
+        c.eventId,
+        () => (press === "holes" ? setStageHoles(c.s.fourball, 9) : setStageFormat(c.s.fourball, "Match Play", true, 1)),
+        (tx) =>
+          tx.teamScorecard.create({
+            data: {
+              eventId: c.eventId, stageId: c.s.fourball, teamId: m.teamAId, matchId: m.id, playerId: c.p.A1,
+              strokes: holesOf(null), pickedUp: JSON.stringify([true, ...new Array(17).fill(false)]),
+            },
+          }),
+      );
+      expect(r, press).toEqual(refused("A match in this session has scores in it. Clear its scores on Score entry first."));
+      expect(await prisma.teamScorecard.count({ where: { eventId: c.eventId } }), press).toBe(1);
+      expect(await prisma.stage.findUniqueOrThrow({ where: { id: c.s.fourball } }), press).toMatchObject({ holes: 18, format: "Four-Ball" });
+    }
   });
 });

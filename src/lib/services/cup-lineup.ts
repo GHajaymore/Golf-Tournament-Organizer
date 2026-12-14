@@ -6,6 +6,7 @@ import { matchHasBegun } from "../domain/single-match";
 import {
   CUP_LINEUP_ANNOUNCED,
   CUP_PAIRS_DOOR,
+  CUP_SESSION_HAS_SCORES,
   cupFormatAsk,
   cupLineupHoldsTheTeams,
   cupSideSize,
@@ -149,7 +150,7 @@ export async function cupLineupHoldsFlights(db: LockDb, eventId: string, then: s
 export async function announceRefusal(db: LockDb, eventId: string, stage: { id: string; format: string }): Promise<string | null> {
   const open = (await lineupMatches(db, eventId, { stageId: stage.id })).filter((m) => !m.begun);
   const [flights, pairs, singles] = await Promise.all([
-    db.group.findMany({ where: { eventId, stageId: null, isCarrier: false }, select: { id: true } }),
+    db.group.findMany({ where: { eventId, stageId: null, isCarrier: false }, orderBy: { position: "asc" }, select: { id: true } }),
     db.team.findMany({
       where: { eventId, id: { in: open.flatMap((m) => [m.teamAId, m.teamBId]).filter(Boolean) } },
       select: { id: true, clubGroupId: true, members: { orderBy: { position: "asc" }, select: { player: { select: { name: true, status: true } } } } },
@@ -171,7 +172,7 @@ export async function announceRefusal(db: LockDb, eventId: string, stage: { id: 
   for (const m of open) {
     const sides = [sideOf(m.teamAId, m.playerAId), sideOf(m.teamBId, m.playerBId)] as const;
     const named = (s: (typeof sides)[number]) => (s ? { flight: s.flight, names: s.people.map((p) => p.name) } : null);
-    const why = misplacedWords([named(sides[0]), named(sides[1])], [teams[0] ?? "", teams[1] ?? ""], cupSideSize(stage.format));
+    const why = misplacedWords([named(sides[0]), named(sides[1])], [teams[0] ?? "", teams[1] ?? ""], cupSideSize(stage.format), m.begun);
     if (why) return `${sides.map((s) => named(s)?.names.join(" & ") || "Nobody").join(" v ")}: ${why}`;
     const out = sides.flatMap((s) => {
       const left = (s?.people ?? []).filter((p) => p.status !== "confirmed");
@@ -214,6 +215,14 @@ export async function leftInLineup(eventId: string, player: { id: string; name: 
   );
 }
 
+/**
+ * F6. Asked after the redraw rule, whose words come first, before a session's format or holes change: the lineup's own
+ * question (`begun`), which also counts a card holding only a pick-up and a result being settled.
+ */
+async function sessionHasBegun(tx: LockDb, eventId: string, stageId: string): Promise<string | null> {
+  return (await lineupMatches(tx, eventId, { stageId })).some((m) => m.begun) ? CUP_SESSION_HAS_SCORES : null;
+}
+
 /** The question a change of format asks, with the number of matches the answer is for. */
 export interface CupFormatAnswer extends Partial<CupFormatAsk> {
   ok: false;
@@ -240,7 +249,7 @@ export async function changeCupFormat(
   const said = await refusedIfBusy<CupFormatAnswer | null>(
     () =>
       prisma.$transaction(async (tx): Promise<CupFormatAnswer | null> => {
-        const played = await redrawRefusalUnderLock(tx, eventId, stageId);
+        const played = (await redrawRefusalUnderLock(tx, eventId, stageId)) ?? (await sessionHasBegun(tx, eventId, stageId));
         if (played) return { ok: false, error: played };
         const now = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { format: true, lineupPublished: true } });
         if (!now) return { ok: false, error: "That round isn’t in this tournament." };
@@ -273,7 +282,7 @@ export async function changeCupHoles(eventId: string, stageId: string, holes: nu
   return refusedIfBusy<{ ok: false; error: string } | null>(
     () =>
       prisma.$transaction(async (tx): Promise<{ ok: false; error: string } | null> => {
-        const played = await redrawRefusalUnderLock(tx, eventId, stageId);
+        const played = (await redrawRefusalUnderLock(tx, eventId, stageId)) ?? (await sessionHasBegun(tx, eventId, stageId));
         if (played) return { ok: false, error: played };
         await tx.stage.updateMany({ where: { id: stageId, eventId }, data: { holes } });
         await tx.match.updateMany({ where: { eventId, stageId }, data: { holes: JSON.stringify(new Array(holesPlayed(holes)).fill(null)) } });

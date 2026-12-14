@@ -2072,7 +2072,7 @@ async function intoFlight(eventId: string, playerId: string, groupId: string, fo
   // key and nothing else: the player kept a full card of matches against their
   // old flight and had none against their new one, and the standings showed
   // them under a flight they had never played anybody in.
-  const busy = await refusedIfBusy(() => repairPlayerPairings(eventId, playerId, { groupId, from: player.groupId }));
+  const busy = await refusedIfBusy(() => repairPlayerPairings(eventId, playerId, { groupId, from: player.groupId }), EVENT_BUSY_REFUSAL);
   if (busy) return busy;
   revalidatePath("/", "layout");
   return { ok: true };

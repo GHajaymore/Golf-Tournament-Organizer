@@ -333,28 +333,6 @@ export function useRoundCtx(props: RoundCardProps) {
       setNine(stage.nine);
     }
   };
-  const confirmRescore = () => {
-    const p = rescore;
-    if (!p) return;
-    setRescore(null);
-    // The yes, with the number of matches it was given for: more than that by now, and it is asked again.
-    if (p.kind === "format") return commitFormat(p.format, p.matches);
-    startTransition(async () => {
-      const res =
-        p.kind === "holes"
-          ? caughtUp(await setStageHoles(stage.id, p.holes, true))
-          : p.kind === "venue"
-            ? await setStageCourse(stage.id, p.course, p.nine, true)
-            : caughtUp(await setStageScoringBasis(stage.id, p.basis, true));
-      if (sayRefused(p.kind, res)) putBack(p.kind);
-    });
-  };
-  const cancelRescore = () => {
-    const p = rescore;
-    setRescore(null);
-    if (p) putBack(p.kind);
-  };
-
   const commitFormat = (v: string, agreed?: number) => {
     setFormat(v);
     setFormatSaid(null);
@@ -375,6 +353,28 @@ export function useRoundCtx(props: RoundCardProps) {
         if ("error" in res && res.error) setFormatSaid({ refused: true, words: res.error });
       } else if (res && "said" in res && res.said) setFormatSaid({ refused: false, words: res.said });
     });
+  };
+
+  const confirmRescore = () => {
+    const p = rescore;
+    if (!p) return;
+    setRescore(null);
+    // The yes, with the number of matches it was given for: more than that by now, and it is asked again.
+    if (p.kind === "format") return commitFormat(p.format, p.matches);
+    startTransition(async () => {
+      const res =
+        p.kind === "holes"
+          ? caughtUp(await setStageHoles(stage.id, p.holes, true))
+          : p.kind === "venue"
+            ? await setStageCourse(stage.id, p.course, p.nine, true)
+            : caughtUp(await setStageScoringBasis(stage.id, p.basis, true));
+      if (sayRefused(p.kind, res)) putBack(p.kind);
+    });
+  };
+  const cancelRescore = () => {
+    const p = rescore;
+    setRescore(null);
+    if (p) putBack(p.kind);
   };
 
   const commitPlayedOn = (v: string) => {

@@ -21,7 +21,7 @@ import {
   type CupVerdict,
 } from "../domain/cup";
 import type { HoleResult } from "../domain/types";
-import { lineupHidden, misplacedWords } from "../domain/cup-lineup";
+import { lineupHidden, misplacedAndBegunWords, misplacedWords } from "../domain/cup-lineup";
 import { isFinished } from "../domain/lifecycle-state";
 import { completedBefore, CUP_SETTLED_FROM } from "../domain/rule-dates";
 import { withMatchStarts } from "./match-start";
@@ -132,7 +132,7 @@ export interface CupBoard {
   /** What making the results final does, or did (`settleCup`): asked before the press, and said after it. */
   settlement: CupSettlement;
   /**
-   * THE MATCHES THE BOARD CANNOT PLACE (H10 F3): both sides on one team, a side on neither, or a player no longer entered.
+   * THE MATCHES THE BOARD CANNOT PLACE (H10 F3): both sides on one team, a side on neither, or a side that is gone.
    * Counted for nobody, so staff are shown each with its reason and may take it out. Empty on every board but the staff's.
    */
   unplaced: CupUnplacedMatch[];
@@ -146,6 +146,8 @@ export interface CupUnplacedMatch {
   playerIds: string[];
   /** "Both players are on one team. Remove this match." */
   why: string;
+  /** The same once something is recorded in it: it may not be removed as it stands, so the way out is another. */
+  whyBegun: string;
   /** The side that is not on the team it was put up for, and that team: where he goes back to once the match has begun. */
   astray: { ids: string[]; name: string; team: string } | null;
 }
@@ -376,11 +378,14 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
     const sb = sideOf(m.teamBId, m.playerBId);
     // A match the cup cannot place — a side from neither team — is left out of
     // the score rather than credited to somebody by guess, and said to staff.
-    const why = misplacedWords([sa, sb], [ta.id, tb.id], m.teamAId || m.teamBId ? 2 : 1);
+    const said = (begun: boolean) => misplacedWords([sa, sb], [ta.id, tb.id], m.teamAId || m.teamBId ? 2 : 1, begun);
+    const why = said(false);
     if (!sa || !sb || why) {
       if (opts.staff) {
         const astray = sa && sa.flight !== ta.id ? { ids: sa.ids, name: sa.names.join(" & "), team: ta.name } : sb && sb.flight !== tb.id ? { ids: sb.ids, name: sb.names.join(" & "), team: tb.name } : null;
-        unplaced.push({ id: m.id, stageId: m.stageId, a: sa?.names ?? [], b: sb?.names ?? [], playerIds: [...(sa?.ids ?? []), ...(sb?.ids ?? [])], why: why ?? "", astray });
+        // Put back, he counts again: true only while both sides are there.
+        const whyBegun = sa && sb && astray ? misplacedAndBegunWords(astray.name, astray.team) : (said(true) ?? "");
+        unplaced.push({ id: m.id, stageId: m.stageId, a: sa?.names ?? [], b: sb?.names ?? [], playerIds: [...(sa?.ids ?? []), ...(sb?.ids ?? [])], why: why ?? "", whyBegun, astray });
       }
       continue;
     }

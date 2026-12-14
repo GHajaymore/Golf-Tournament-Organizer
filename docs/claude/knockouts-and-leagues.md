@@ -371,12 +371,14 @@ nobody on one side; Flights moved a player to the other team, so his match had b
 counted it for nobody; Rounds & formats made pairs a session of singles; and one stroke on a singles card was not seen as a
 start. Each took a point, or the points to win, without a word. The Golf Product Lead's rulings (piece F):
 
-- **Team cup is the door.** `createTeam`, `deleteTeam`, `addTeamMember` and `removeTeamMember` refuse a cup session
+- **Team cup is the door.** `createTeam`, `renameTeam`, `deleteTeam`, `addTeamMember` and `removeTeamMember` refuse a cup session
   (`CUP_PAIRS_DOOR`), and Teams & pairs draws its cards read only under the same sentence.
 - **A player in a lineup stays on his team**, scored or not, with no "move anyway": `cupMoveRefusal`, one function for Team
   cup, Flights and Entries. One move is let through: back to the team a misplaced match was made for, the only press that gives
-  a played point back. The flights are not made again, nor the field resized, while the cup has a match.
-- **A match the board cannot place is shown to staff** (`CupBoard.unplaced`), with its reason and Remove; never skipped.
+  a played point back. The flights are not made again, nor the field resized, while the cup has a match; and a cut round that keeps
+  its flights asks `cupMoveRefusal` of everybody it would put back in the one he played the round before in.
+- **A match the board cannot place is shown to staff** (`CupBoard.unplaced`), with its reason and Remove; never skipped. Once
+  begun it may not be removed: he is put back, or, where a side is gone, its scores are cleared on Score entry first.
 - **Begun is one question**, `lineupMatches(...).begun`: a hole, ONE stroke on either card, a pick-up, a concession, a result
   being settled. Remove, Take the announcement back and the two buttons all read it.
 - **Somebody who is out** is named by Withdraw and Disqualify (`leftInLineup`) and stops the announcement of a singles or a

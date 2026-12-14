@@ -31,7 +31,7 @@ open: `nameCupSession`, `addCupMatch`, `publishCupLineup`, `hideCupLineup`, `rem
 
 **No lock is what protects the lineup** (H10, 14 Dec 2026). A cup's pairs are sides, its teams are flights and its sessions are
 rounds, so three other scopes reach it, and a committee correction opens each of them. What a correction may never open is asked
-beside the scope, of the lineup itself (`services/cup-lineup.ts`): `cupPairsRefusal` (the four presses of Teams & pairs, asked
+beside the scope, of the lineup itself (`services/cup-lineup.ts`): `cupPairsRefusal` (the five presses of Teams & pairs, asked
 BEFORE the `sides` lock, whose way out is not theirs), `cupMoveRefusal` (a player in a lineup stays on his team),
 `cupLineupHoldsFlights` (the flights are not made again under one). "The lineup has one door" in
 `docs/claude/knockouts-and-leagues.md`.

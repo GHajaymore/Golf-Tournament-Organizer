@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import type { CupBoard } from "./cup";
 import { lineupMatches } from "./cup-lineup";
-import { misplacedAndBegunWords, needsItsWholeSide, outOfEventWords } from "../domain/cup-lineup";
+import { needsItsWholeSide, outOfEventWords } from "../domain/cup-lineup";
 
 /**
  * THE CUP'S TWO TEAMS AS `CupTeams` DRAWS THEM (R6): who is on each, who is on neither, and each captain. ONE loader, read by the
@@ -100,14 +100,14 @@ export async function cupLineupPropsFor(eventId: string, board: CupBoard, only?:
         published: s.published,
         busy: [...s.matches, ...board.unplaced.filter((m) => m.stageId === s.id)].flatMap((m) => m.playerIds),
         // Matches with both sides on one team, or a side on neither (H10 F3): counted for nobody, so each is said, with its
-        // Remove; once begun it stays, and the way out is to put him back.
+        // Remove; once begun it stays, and the way out is to put him back, or to clear its scores where a side is gone.
         unplaced: board.unplaced
           .filter((m) => m.stageId === s.id)
           .map((m) => ({
             id: m.id,
             match: [m.a, m.b].map((side) => side.join(" & ") || "Nobody").join(" v "),
             started: begun.has(m.id),
-            why: begun.has(m.id) && m.astray ? misplacedAndBegunWords(m.astray.name, m.astray.team) : m.why,
+            why: begun.has(m.id) ? m.whyBegun : m.why,
           })),
         matches: s.matches.map((m) => ({
           id: m.id,

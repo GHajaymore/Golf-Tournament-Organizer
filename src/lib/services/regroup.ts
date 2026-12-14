@@ -794,6 +794,14 @@ export async function generateCutRound(
     // New flights in a tournament with a cup in it would be new teams under a lineup already picked (H10 F3).
     const cupHolds = reformed ? await cupLineupHoldsFlights(tx, eventId, "draw this round") : null;
     if (cupHolds) return { ok: false, reason: "played", error: cupHolds };
+    // Kept flights put a player back in the one he played the round before in, and that is a change of team too.
+    if (!reformed) {
+      for (const p of confirmed) {
+        const own = playedIn.get(p.id);
+        const says = own && own !== p.groupId ? await cupMoveRefusal(tx, eventId, p.id, own) : null;
+        if (says) return { ok: false, reason: "played", error: says };
+      }
+    }
     await tx.match.deleteMany({ where: { eventId, stageId: stage.id } });
 
     if (reformed && flights.length) {

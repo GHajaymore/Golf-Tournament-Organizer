@@ -45,7 +45,7 @@ export function keepsConcession(stageType: string): boolean {
 /* THE LINEUP HAS ONE DOOR (H10, 14 Dec 2026). What each press is told, and the small rules behind it, so the server and the
    screen say one sentence. The questions are asked in `services/cup-lineup.ts`. */
 
-/** Over a cup session's pairs on Teams, where they are read only, and what each of its four presses is answered. */
+/** Over a cup session's pairs on Teams, where they are read only, and what each of its five presses is answered. */
 export const CUP_PAIRS_DOOR = "These pairs are the cup lineup. Change them on Team cup.";
 
 /** Remove, on a match with one hole, one stroke or a concession in it. */
@@ -53,6 +53,9 @@ export const CUP_MATCH_HAS_SCORES = "That match has scores in it, so it stays. C
 
 /** Take the announcement back, once anybody in the session has begun. */
 export const CUP_SESSION_UNDER_WAY = "That session is under way, so its lineup stays announced.";
+
+/** New holes, or a new format, once anything is recorded in the session: a hole, one stroke, a pick-up or a result. */
+export const CUP_SESSION_HAS_SCORES = "A match in this session has scores in it. Clear its scores on Score entry first.";
 
 /** A change of format to another number a side, with the lineup out. */
 export const CUP_LINEUP_ANNOUNCED = "The lineup is announced. Take it back on Team cup first.";
@@ -91,22 +94,25 @@ export function playedForWords(name: string, team: string): string {
 
 /**
  * WHY THE BOARD CANNOT PLACE A MATCH, or null when it can. Each side is the flight its player, or its pair, is in now
- * (null for a side that is not there any more). A match like this is counted for nobody, so staff are shown it.
+ * (null for a side that is not there any more). A match like this is counted for nobody, so staff are shown it, with the
+ * way out: Remove, or, once `begun`, its scores cleared first, because a match with a score in it may not be removed.
  */
 export function misplacedWords(
   sides: readonly [{ flight: string; names: readonly string[] } | null, { flight: string; names: readonly string[] } | null],
   teams: readonly [string, string],
   sideSize: number,
+  begun: boolean,
 ): string | null {
   const [a, b] = sides;
-  if (!a || !b) return "A player in this match is no longer entered. Remove this match.";
+  const out = begun ? "Clear its scores on Score entry, then remove it here." : "Remove this match.";
+  if (!a || !b) return `One side of this match is gone. ${out}`;
   const off = [a, b].find((s) => !teams.includes(s.flight));
-  if (off) return `${listed(off.names)} ${off.names.length === 1 ? "is" : "are"} on neither team. Remove this match.`;
-  if (a.flight === b.flight) return `Both ${sideSize > 1 ? "pairs" : "players"} are on one team. Remove this match.`;
+  if (off) return `${listed(off.names)} ${off.names.length === 1 ? "is" : "are"} on neither team. ${out}`;
+  if (a.flight === b.flight) return `Both ${sideSize > 1 ? "pairs" : "players"} are on one team. ${out}`;
   return null;
 }
 
-/** The same match once it has begun: it may not be removed, so the way out is to put him back. */
+/** The same match once it has begun, with both its sides still there: the way out is to put him back. */
 export function misplacedAndBegunWords(name: string, team: string): string {
   return `${name} played this match for ${team}. Put them back on ${team} and it counts again.`;
 }

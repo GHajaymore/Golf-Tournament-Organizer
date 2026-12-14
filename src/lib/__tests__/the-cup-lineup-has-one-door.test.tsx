@@ -27,6 +27,7 @@ const teams = await import("@/app/actions/teams");
 const { disqualifyPlayer } = await import("@/app/actions/disqualify");
 const { cupBoard } = await import("@/lib/services/cup");
 const { cupLineupPropsFor, playersInLineup } = await import("@/lib/services/cup-teams");
+const { leftByApply } = await import("@/lib/domain/round-change");
 const { CupLineup } = await import("@/components/CupLineup");
 const { TeamsClient } = await import("@/components/TeamsClient");
 
@@ -73,12 +74,13 @@ beforeEach(() => {
 });
 
 describe("the pairs are made and changed on Team cup only", () => {
-  it("before launch: each of the four presses on Teams is refused, and the twelve matches stand, 6½ to win", async () => {
+  it("before launch: each of the five presses on Teams is refused, and the twelve matches stand, 6½ to win", async () => {
     for (const s of ["s1", "s2", "s3"]) await pick(s);
     const pair = matchesOf("s2")[0].teamAId as string;
     expect(await teams.deleteTeam(pair)).toEqual(no(PAIRS_DOOR));
     expect(await teams.removeTeamMember(pair, "A1", true)).toEqual(no(PAIRS_DOOR));
     expect(await teams.addTeamMember(pair, "A2")).toEqual(no(PAIRS_DOOR));
+    expect(await teams.renameTeam(pair, "zz another name")).toEqual(no(PAIRS_DOOR));
     expect(await teams.createTeam("Third pair", "s2")).toEqual(no(PAIRS_DOOR));
     const now = await board();
     expect([now.sessions.map((s) => s.matches.length), now.target]).toEqual([[3, 3, 6], 6.5]);
@@ -98,6 +100,7 @@ describe("the pairs are made and changed on Team cup only", () => {
     fake.add("Stage", { id: "bb", eventId: "e", position: 3, type: "Stroke Play Round", format: "Best Ball", description: "Best ball", holes: 18 });
     expect(await teams.createTeam("Oaks", "bb")).toEqual(OK);
     const side = fake.db.Team.find((t: Row) => t.stageId === "bb")!;
+    expect(await teams.renameTeam(side.id as string, "Elms")).toEqual(OK);
     expect(await teams.deleteTeam(side.id as string)).toEqual(OK);
     expect(fake.db.Team).toHaveLength(0);
   });
@@ -229,6 +232,39 @@ describe("a match the board cannot place, left by a move made before the rule", 
     expect(await cup.setCupPlayerTeam("B1", "A")).toEqual(no("B1 has played for Blues in this cup, so can't change teams."));
     expect(await cup.setCupPlayerTeam("A1", "A")).toEqual(OK);
     expect((await board()).tally.a).toBe(1);
+  });
+});
+
+describe("a match with one side gone, left by a pair deleted before the rule", () => {
+  /** The first four-ball, its Aces pair deleted on Teams & pairs; both its players are still entered. */
+  const halfGone = async () => {
+    await pick("s2");
+    event().status = "live";
+    const m = matchesOf("s2")[0];
+    fake.db.Team = fake.db.Team.filter((t: Row) => t.id !== m.teamAId);
+    return m;
+  };
+
+  it("nothing in it: it says so, and Remove takes it out", async () => {
+    const m = await halfGone();
+    const html = await lineupOnScreen();
+    expect(html).toContain("One side of this match is gone. Remove this match.");
+    expect(html).toContain("Remove Nobody v B1");
+    expect(await cup.removeCupMatch(m.id as string)).toEqual(OK);
+  });
+
+  it("begun: no button it cannot press, and the way out is to clear its scores first", async () => {
+    const m = await halfGone();
+    m.holes = JSON.stringify(["A", ...Array(17).fill(null)]);
+    const html = await lineupOnScreen();
+    expect(html).toContain("One side of this match is gone. Clear its scores on Score entry, then remove it here.");
+    expect(html).not.toContain("Remove Nobody v B1");
+    // Nor is the pair still there told it can be put back: with nobody against it, no move makes it count.
+    fake.db.Team.find((t: Row) => t.id === m.teamBId)!.clubGroupId = "A";
+    expect(await lineupOnScreen()).toContain("One side of this match is gone. Clear its scores on Score entry, then remove it here.");
+    expect(await cup.removeCupMatch(m.id as string)).toEqual(no(HAS_SCORES));
+    expect(await tournament.clearMatch(m.id as string)).toMatchObject(OK);
+    expect(await cup.removeCupMatch(m.id as string)).toEqual(OK);
   });
 });
 
@@ -386,6 +422,33 @@ describe("a session's format and holes, with its lineup in it", () => {
     event().status = "live";
     await tournament.saveMatchHoles(matchesOf("s3")[0].id as string, ["A", "A", "A", "H", "H", "H", "H", null, null] as never);
     expect((await board()).sessions[2].matches[0].state.label).toBe("3&2");
+  });
+
+  it("a ball picked up while the press waited is a start: the holes and the format stay", async () => {
+    await pick("s2", false);
+    const m = matchesOf("s2")[0];
+    const says = no("A match in this session has scores in it. Clear its scores on Score entry first.");
+    const pickUp = () =>
+      void fake.add("TeamScorecard", {
+        eventId: "e", stageId: "s2", teamId: m.teamAId, matchId: m.id, playerId: "A1",
+        strokes: JSON.stringify(Array(18).fill(null)), pickedUp: JSON.stringify([true, ...Array(17).fill(false)]),
+      });
+    for (const press of [() => tournament.setStageHoles("s2", 9), () => tournament.setStageFormat("s2", "Match Play", true, 3)]) {
+      fake.db.TeamScorecard = [];
+      meanwhile(pickUp);
+      expect(await press()).toEqual(says);
+    }
+    expect([stage("s2").holes, stage("s2").format, matchesOf("s2").length]).toEqual([18, "Four-Ball", 3]);
+  });
+
+  it("Every round leaves a session that would lose its lineup, and does not say play has begun in it", async () => {
+    await pick("s2", false);
+    expect(leftByApply(await tournament.setStageFormat("s2", "Match Play"))).toBe("refused");
+    expect(leftByApply(await tournament.setStageFormat("s2", "Foursomes"))).toBeNull();
+    // CONTROL: a question over the round's cards is play begun; a plain refusal is not.
+    expect(leftByApply({ ok: false, needsConfirm: true, cards: 4 })).toBe("scored");
+    expect([leftByApply(no("zz")), leftByApply(undefined)]).toEqual(["refused", null]);
+    expect(readSource("src/components/StagesClient.tsx")).toMatch(/const left = leftByApply\(r\);/);
   });
 
   it("with one stroke in, both are refused and the stroke stays", async () => {

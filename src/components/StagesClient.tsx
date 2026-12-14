@@ -44,7 +44,7 @@ import { isManualFormat } from "@/lib/formats";
 
 import { roundStanding } from "@/lib/domain/round-standing";
 
-import { type RoundDoors } from "@/lib/domain/round-change";
+import { leftByApply, type RoundDoors } from "@/lib/domain/round-change";
 import { SaveState } from "./SaveState";
 
 
@@ -713,10 +713,8 @@ function EveryRound({
       const hasScores = new Set<string>();
       const refused = new Set<string>();
       const note = (id: string, r: unknown) => {
-        if (!r || typeof r !== "object" || (r as { ok?: boolean }).ok !== false) return;
-        // A cup session that would lose its lineup asks on its own card (H10 F6); it has no scores, and it is not changed here.
-        if ((r as { needsConfirm?: boolean; matches?: number }).needsConfirm && !(r as { matches?: number }).matches) hasScores.add(id);
-        else refused.add(id);
+        const left = leftByApply(r);
+        if (left) (left === "scored" ? hasScores : refused).add(id);
       };
       for (const s of unplayed) {
         try {

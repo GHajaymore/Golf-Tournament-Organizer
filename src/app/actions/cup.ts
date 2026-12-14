@@ -245,7 +245,7 @@ export async function addCupMatch(stageId: string, teamAPlayers: string[], teamB
   if (locked) return locked;
   const found = await prisma.stage.findFirst({
     where: { id: String(stageId), eventId, type: TEAM_SESSION },
-    select: { id: true, format: true },
+    select: { id: true },
   });
   if (!found) return { ok: false, error: "That session isn't in this tournament." };
   const teams = await teamsOf(eventId);
@@ -253,8 +253,6 @@ export async function addCupMatch(stageId: string, teamAPlayers: string[], teamB
 
   const a = [...new Set((Array.isArray(teamAPlayers) ? teamAPlayers : []).map(String))];
   const b = [...new Set((Array.isArray(teamBPlayers) ? teamBPlayers : []).map(String))];
-  // The carrier's name is a label only (`matchCarrierGroup` finds it by round).
-  const groupId = await matchCarrierGroup(eventId, found.id, `${found.format} — cup session`);
 
   type Added = { ok: true; stage: { id: string; format: string; description: string; lineupPublished: boolean }; nameOf: (ids: string[]) => string[] };
   /**
@@ -305,6 +303,9 @@ export async function addCupMatch(stageId: string, teamAPlayers: string[], teamB
         const round = existing.reduce((max, m) => Math.max(max, m.round), 0) + 1;
         const holes = JSON.stringify(new Array(holesPlayed(stage.holes)).fill(null));
         const added: Added = { ok: true, stage, nameOf };
+        // Made only for a match that is being made, and under the lock, so a press refused above leaves no empty one and two
+        // at once make one. Its name is a label only (`matchCarrierGroup` finds it by round).
+        const groupId = await matchCarrierGroup(eventId, stage.id, `${stage.format} — cup session`, undefined, tx);
         if (size === 1) {
           await tx.match.create({ data: { eventId, stageId: stage.id, groupId, round, playerAId: a[0], playerBId: b[0], holes } });
           return added;
