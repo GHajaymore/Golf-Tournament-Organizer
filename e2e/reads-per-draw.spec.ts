@@ -17,7 +17,8 @@ import { READ_BUDGETS, readBreaches, readsIn, readsLine, tablesOf, type CountedS
  *
  * Asked with the context's own request and no page open, so nothing is fetched ahead and no screen refreshes itself while
  * the count is taken; one worker runs the whole suite, so nobody else is asking. Each screen is asked once first, so what
- * the server keeps between draws is already kept, and the SECOND ask is the one counted.
+ * the server keeps between draws is already kept, and the SECOND ask is the one counted. A page closed just before may still be
+ * being drawn on the server (14 Dec 2026: 245 reads where 139 is the screen's own), so the count starts once nothing is read.
  *
  * And what sharing must never do: hand one person's round to another, or let a save through on a lock read earlier.
  */
@@ -40,21 +41,28 @@ test.afterAll(async () => {
   await teardownCasual();
 });
 
-/** Ask once and count, when the count has not moved for 300 ms: a read may land just after the answer does. */
+/** Waits until nothing has been written for `ms`: the server has finished reading. */
+async function readingStops(ms: number, what: string) {
+  const until = Date.now() + 15_000;
+  let seen = -1;
+  for (let length = readFileSync(LOG, "utf8").length; length !== seen; length = readFileSync(LOG, "utf8").length) {
+    if (Date.now() > until) throw new Error(what);
+    seen = length;
+    await new Promise((done) => setTimeout(done, ms));
+  }
+}
+
+/** Ask once and count, from a server that is reading nothing, until the count has not moved for 300 ms: a read may land just after the answer does. */
 async function countedAsk(request: APIRequestContext, path: string): Promise<{ status: number; body: string; location: string; tables: TableReads }> {
   mkdirSync(dirname(LOG), { recursive: true });
   // The server writes only while this file is there.
   writeFileSync(LOG, "");
   try {
+    await readingStops(1_000, `something was still reading the database 15 seconds before ${path} was asked`);
+    writeFileSync(LOG, "");
     const answer = await request.get(path, { maxRedirects: 0 });
     const body = await answer.text();
-    const until = Date.now() + 15_000;
-    let seen = -1;
-    for (let length = readFileSync(LOG, "utf8").length; length !== seen; length = readFileSync(LOG, "utf8").length) {
-      if (Date.now() > until) throw new Error(`${path} was still reading the database 15 seconds after it answered`);
-      seen = length;
-      await new Promise((done) => setTimeout(done, 300));
-    }
+    await readingStops(300, `${path} was still reading the database 15 seconds after it answered`);
     return { status: answer.status(), body, location: answer.headers()["location"] ?? "", tables: tablesOf(readFileSync(LOG, "utf8")) };
   } finally {
     rmSync(LOG, { force: true });
