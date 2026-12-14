@@ -51,7 +51,7 @@ interface Arranged {
 }
 function arranged(role: Role, shape: object, track: LifecycleTrack, merges: ReadonlySet<ScreenKey> = ALL, keep: (key: string) => boolean = () => true): Arranged {
   const flat = navForRole(role, undefined, shape).map((s) => ({ ...s, items: s.items.filter((i) => keep(i.key)) }));
-  const frame = shellNav(lifecycleNav(flat, track, { merges, role }), track, flat);
+  const frame = shellNav(lifecycleNav(flat, track, { merges, role }), track, flat, role === "admin");
   return { flat, frame, phone: phoneNav(frame, track) };
 }
 
@@ -218,7 +218,7 @@ describe("the tabs are for where the event is", () => {
 
   it("with no event open: the club's first rooms, then More, and nothing is called this event's", () => {
     const flat = navForRole("player", undefined, { orgAdminWithoutEvent: true });
-    const phone = phoneNav(shellNav(flat, null, flat), null);
+    const phone = phoneNav(shellNav(flat, null, flat, true), null);
     expect(phone.tabs.length).toBeGreaterThan(0);
     expect(phone.tabs.length).toBeLessThanOrEqual(3);
     expect(keys(phone.sheet)).not.toContain("event");

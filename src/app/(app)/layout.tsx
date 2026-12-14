@@ -267,7 +267,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const casualShell = isMatch(event?.shape);
   // THE FRAME IS THE CONSOLE'S, NOT A ROOM'S (the review of 14 Dec): once any room is shown, every organizer screen has the bar, and the rail
   // wherever an event is open, so no page swaps one whole frame for another. Not a casual round (one screen) and not a player.
-  const frame = merges.size > 0 && !casualShell && session.viewRole !== "player" ? shellNav(sections, trackDrawn, flatSections) : null;
+  const frame = merges.size > 0 && !casualShell && session.viewRole !== "player" ? shellNav(sections, trackDrawn, flatSections, session.viewRole === "admin") : null;
   // The phone's half of the same frame (RD-16): the same rooms and doors, with the tabs picked by where the event is.
   // With the open event deleted elsewhere no room of it is offered: each would only send her back to the list.
   const phone = frame ? phoneNav(session.openEventDeleted ? clubOnly(frame) : frame, trackDrawn) : null;

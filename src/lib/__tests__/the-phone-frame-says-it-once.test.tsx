@@ -50,7 +50,7 @@ const who = (role: Role) => ({ name: "Wren Halloway", role, viewRole: role, orga
 
 function navOf(track: LifecycleTrack | null, role: Role = "admin"): PhoneNav {
   const flat = navForRole(role, undefined, { hasTeamRound: true, isPlayerToo: true });
-  const frame = shellNav(track ? lifecycleNav(flat, track, { merges: new Set(SCREEN_KEYS), role }) : flat, track, flat);
+  const frame = shellNav(track ? lifecycleNav(flat, track, { merges: new Set(SCREEN_KEYS), role }) : flat, track, flat, role === "admin");
   return phoneNav(frame, track);
 }
 const bar = (track: LifecycleTrack, here: string, role: Role = "admin", event: { name: string; dates: string } | null = EVENT) =>

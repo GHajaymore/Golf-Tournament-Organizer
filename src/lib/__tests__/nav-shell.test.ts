@@ -44,7 +44,7 @@ function trackOf(f: TournamentFacts): LifecycleTrack {
 function arranged(role: Role, shape: object, track: LifecycleTrack, merges: ReadonlySet<ScreenKey>): { nav: ShellNav; menu: ReturnType<typeof lifecycleNav> } {
   const flat = navForRole(role, undefined, shape);
   const menu = lifecycleNav(flat, track, { merges, role });
-  return { nav: shellNav(menu, track, flat), menu };
+  return { nav: shellNav(menu, track, flat, role === "admin"), menu };
 }
 
 /** The menu's entries against the frame's rows: each key once, at the menu's own address. */
@@ -133,7 +133,7 @@ describe("the stops are the track's", () => {
   it("a refused Now reads Needs you, and the Now's own reason is left to the Now", () => {
     const track = trackOf(dated("stroke"));
     const flat = navForRole("admin", undefined, {});
-    const held = shellNav(lifecycleNav(flat, track), { ...track, job: { ...track.job, enabled: false } }, flat);
+    const held = shellNav(lifecycleNav(flat, track), { ...track, job: { ...track.job, enabled: false } }, flat, true);
     const row = everyRow(held).find((r) => r.stop?.now)!;
     expect(row.stop).toMatchObject({ state: "held", word: "Needs you", reason: "" });
   });
@@ -152,9 +152,42 @@ describe("the stops are the track's", () => {
   it("a person with no door to a stop's room is told of it and given no link", () => {
     const track = trackOf(dated("stroke"));
     const flat = navForRole("admin", undefined, {}).map((s) => ({ ...s, items: s.items.filter((i) => i.key !== "prizes") }));
-    const row = everyRow(shellNav(lifecycleNav(flat, track), track, flat)).find((r) => r.label === "Prizes & side games")!;
+    const row = everyRow(shellNav(lifecycleNav(flat, track), track, flat, true)).find((r) => r.label === "Prizes & side games")!;
     expect(row.stop).not.toBeNull();
     expect(row.href).toBeNull();
+  });
+});
+
+describe("an assistant's rail has no link to an Organizer's act", () => {
+  const HERS = ["setup-publish", "final"];
+  it("Publish to players and Make results final are links for an Organizer and words for an assistant, in every family at every stage", () => {
+    let organizers = 0;
+    for (const family of FAMILIES.filter((f) => f !== "casual")) {
+      for (const [stage, at] of STAGES) {
+        const track = trackOf(at(dated(family)));
+        const org = arranged("admin", EVERYTHING, track, ALL).nav;
+        const asst = arranged("assistant", EVERYTHING, track, ALL).nav;
+        const rowsOf = (n: ShellNav) => everyRow(n).filter((r) => HERS.includes(r.key));
+        for (const r of rowsOf(org)) {
+          // CONTROL: the Organizer's row is a link to where the press is.
+          expect(r.href, `${family} ${stage} Organizer ${r.key}`).toBe("/dashboard");
+          organizers++;
+        }
+        const hers = rowsOf(asst);
+        expect(hers.map((r) => r.key), `${family} ${stage}: the line stays`).toEqual(rowsOf(org).map((r) => r.key));
+        for (const r of hers) {
+          expect(r.href, `${family} ${stage} assistant ${r.key}`).toBeNull();
+          expect(r.stop, `${family} ${stage} assistant ${r.key}: its state stays`).not.toBeNull();
+        }
+        // Every other row is as it was: the assistant's rail, asked as if she were the Organizer, differs in those two rows only.
+        const flat = navForRole("assistant", undefined, EVERYTHING);
+        const menu = lifecycleNav(flat, track, { merges: ALL, role: "assistant" });
+        const asOrganizer = shellNav(menu, track, flat, true);
+        const rest = (n: ShellNav) => everyRow(n).filter((r) => !HERS.includes(r.key));
+        expect(rest(asst), `${family} ${stage}`).toEqual(rest(asOrganizer));
+      }
+    }
+    expect(organizers, "CONTROL: an Organizer's two rows were read").toBeGreaterThan(20);
   });
 });
 
@@ -163,7 +196,7 @@ describe("a long season's rail is still a rail", () => {
     trackOf(launched(facts({ startOn: "2026-06-01", endOn: "2026-12-30", rounds: Array.from({ length: n }, (_, i) => round({ id: `w${i + 1}`, position: i, closed: i < closed, hasResult: i < closed })) })));
   it("up to six rounds are all drawn; past that, the one the event is at, its neighbours, and the rest folded", () => {
     const flat = navForRole("admin", undefined, {});
-    const of = (t: LifecycleTrack) => everyRow(shellNav(lifecycleNav(flat, t), t, flat)).filter((r) => r.key.startsWith("round-"));
+    const of = (t: LifecycleTrack) => everyRow(shellNav(lifecycleNav(flat, t), t, flat, true)).filter((r) => r.key.startsWith("round-"));
     expect(of(season(ROUNDS_SHOWN, 2)).filter((r) => r.folded)).toEqual([]);
     const rows = of(season(20, 8));
     expect(rows).toHaveLength(20);
@@ -176,7 +209,7 @@ describe("the frame is the console's, not a room's", () => {
     for (const role of RUNS) {
       for (const shape of SHAPES) {
         const flat = navForRole(role, undefined, shape);
-        const nav = shellNav(flat, null, flat);
+        const nav = shellNav(flat, null, flat, role === "admin");
         expect(nav.groups, "no stops without a track").toEqual([]);
         const rows = everyRow(nav);
         const keys = rows.map((r) => r.key);
@@ -186,7 +219,7 @@ describe("the frame is the console's, not a room's", () => {
     }
     // CONTROL: the club's rooms were among them.
     const flat = navForRole("admin", undefined, {});
-    expect(shellNav(flat, null, flat).club.rows.length).toBeGreaterThan(0);
+    expect(shellNav(flat, null, flat, true).club.rows.length).toBeGreaterThan(0);
   });
 
   it("no address keeps the old sidebar, and the list only shrinks (RD-36 deletes it)", () => {

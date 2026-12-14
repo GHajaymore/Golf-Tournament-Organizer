@@ -48,7 +48,7 @@ const rail = (t: LifecycleTrack, role: Role) => renderToStaticMarkup(<RailNow tr
 const stepper = (t: LifecycleTrack, role: Role, here: string) => renderToStaticMarkup(<LifecycleStepper track={t} here={here} press={press(t, role)} />);
 const foot = (t: LifecycleTrack, role: Role) => {
   const flat = navForRole(role);
-  const nav = phoneNav(shellNav(lifecycleNav(flat, t, { merges: new Set(SCREEN_KEYS), role }), t, flat), t);
+  const nav = phoneNav(shellNav(lifecycleNav(flat, t, { merges: new Set(SCREEN_KEYS), role }), t, flat, role === "admin"), t);
   return renderToStaticMarkup(<PhoneFoot nav={nav} track={t} press={press(t, role)} who={{ name: "Wren Halloway", role, viewRole: role, organizer: "organizer" }} here="/stages" />);
 };
 const TO_EVENT = /href="\/event[#"?]/;
