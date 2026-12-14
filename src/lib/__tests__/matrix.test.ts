@@ -7780,8 +7780,8 @@ import { resultView } from "@/lib/services/tournament";
  * points it is the other way about, so the order says which table it was read off.
  *
  *   The last round that places players decides: a medal on cards, singles on match points. A round of sides or pairs' matches
- *   places nobody in the event, so what stood before it stands; but a single match after the round that places players could be
- *   the final, and the app does not say who won the tournament. With nothing behind it, nobody is first.
+ *   places nobody in the event, so what stood before it stands; and a final between its first two names the winner. The second
+ *   of them wins every one here, so he is first, the leader second and the rest as they were. With nothing behind it, nobody is.
  *   A season is its weeks added up, the way most of its nights were scored, level to the first night's: a total of cards or its
  *   match points, and whichever of the two it has where it has only one.
  *   An event set up as matches has a total of its cards only where every round is on cards. Match points are the last round
@@ -7794,7 +7794,7 @@ describe("matrix: who is first where a tournament holds cards and matches", () =
     medal: { type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "net", cards: true },
     singles: { type: "Round Robin", format: "Match Play", scoringBasis: "net", cards: false },
     pairs: { type: "Round Robin", format: "Four-Ball", scoringBasis: "net", cards: false },
-    single: { type: "Single Match Stage", format: "Match Play", scoringBasis: "net", cards: false },
+    single: { type: "Single Match Stage", format: "Match Play", scoringBasis: "net", singleMatchRule: JSON.stringify({ kind: "seeds", a: 1, b: 2 }), cards: false },
     scramble: { type: "Stroke Play Round", format: "Scramble", scoringBasis: "gross", cards: true },
     fourBall: { type: "Stroke Play Round", format: "Four-Ball", scoringBasis: "net", cards: true },
   } as const;
@@ -7808,7 +7808,10 @@ describe("matrix: who is first where a tournament holds cards and matches", () =
   const onPoints = (mix: Kind[]) => lastOf(mix.filter((k) => k === "singles" || k === "pairs")) === "singles";
 
   const stateOf = (mix: Kind[], stored: Stored, season: boolean, n: number): Input => {
-    const stages = mix.map((k, i) => ({ id: `r${i + 1}`, position: i + 1, cutEnabled: false, closedAt: null, type: KINDS[k].type, format: KINDS[k].format, scoringBasis: KINDS[k].scoringBasis }));
+    // Each final is between the first two on the table of the last round before it that places players.
+    const firstTwo = (at: number) => (mix.slice(0, at).filter((k) => k === "medal" || k === "singles").pop() === "singles" ? [`p${n}`, `p${n - 1}`] : ["p1", "p2"]);
+    const matches = mix.flatMap((k, i) => (k === "single" ? [{ id: `m${i}`, stageId: `r${i + 1}`, groupId: "", round: 1, playerAId: firstTwo(i)[0], playerBId: firstTwo(i)[1], holes: JSON.stringify([...Array(10).fill("B"), ...Array(8).fill(null)]), forfeitedBy: "", scoreStatus: "approved", startHole: 1 }] : []));
+    const stages = mix.map((k, i) => ({ id: `r${i + 1}`, position: i + 1, singleMatchRule: k === "single" ? KINDS.single.singleMatchRule : "", cutEnabled: false, closedAt: null, type: KINDS[k].type, format: KINDS[k].format, scoringBasis: KINDS[k].scoringBasis }));
     const board = stages[stages.length - 1];
     const total = overallRounds(stored === "stroke" || mix.every((k) => KINDS[k].cards) ? stages : [], "corrected", () => ({ over: true, played: true }));
     const field = Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name: `p${i + 1}` }));
@@ -7816,16 +7819,16 @@ describe("matrix: who is first where a tournament holds cards and matches", () =
     const noDraw = { kind: "winners", rounds: [], champion: null };
     return {
       event: { status: "completed", completedAt: new Date("2026-12-20T20:00:00Z"), leaguePoints: "", attendanceMode: "everyone", standingsOver: season ? "season" : "" },
-      isStroke: stored === "stroke", stages, matches: [], players: field, brackets: { winners: noDraw, consolation: noDraw },
+      isStroke: stored === "stroke", stages, matches, players: field, brackets: { winners: noDraw, consolation: noDraw },
       roundsWithResults: new Set(stages.map((s) => s.id)), roundsPlayed: new Set(stages.filter((_, i) => KINDS[mix[i]].cards).map((s) => s.id)),
       activeStage: board, boardStage: board, boardIsStroke: KINDS[lastOf(mix)].cards, tableIs: "board", progressOf: () => null,
       overallRounds: total,
-      overallTable: () => (total.lead || lastOf(mix) === "medal" ? { table: cards, tableIs: total.lead ? "overall" : "board", firstPlaces: [] } : null),
+      overallTable: () => (total.lead || lastOf(mix) === "medal" || (lastOf(mix) === "single" && mix.includes("medal")) ? { table: cards, tableIs: total.lead ? "overall" : "board", firstPlaces: [] } : null),
       ...cards,
       overall: [...field].reverse().map((player, i) => ({ player, rank: i + 1, stats: { played: onPoints(mix) ? 1 : 0 } })),
     } as unknown as Input;
   };
-  const decides = (mix: Kind[], stored: Stored, season: boolean): "cards" | "points" | "nobody" => {
+  const decides = (mix: Kind[], stored: Stored, season: boolean): "cards" | "points" | "cards, then the final" | "points, then the final" | "nobody" => {
     const last = lastOf(mix);
     const total = mix.includes("medal") && (stored === "stroke" || mix.every((k) => KINDS[k].cards));
     const placed = mix.filter((k) => k === "medal" || k === "singles");
@@ -7835,7 +7838,11 @@ describe("matrix: who is first where a tournament holds cards and matches", () =
       if (onPoints(mix) && (!total || nights > medals || (nights === medals && placed[0] === "singles"))) return "points";
       return total || last === "medal" ? "cards" : "nobody";
     }
-    if (placed.length > 0 && mix.lastIndexOf("single") > Math.max(mix.lastIndexOf("medal"), mix.lastIndexOf("singles"))) return "nobody";
+    if (placed.length > 0 && mix.lastIndexOf("single") > Math.max(mix.lastIndexOf("medal"), mix.lastIndexOf("singles"))) {
+      // Pairs' matches after the singles leave no player a place on match points, the winner of the final among them.
+      if (lastOf(placed) === "singles") return onPoints(mix) ? "points, then the final" : "nobody";
+      return total || last === "single" ? "cards, then the final" : "nobody";
+    }
     if (onPoints(mix) && lastOf(placed) === "singles") return "points";
     return last === "medal" || total ? "cards" : "nobody";
   };
@@ -7848,7 +7855,9 @@ describe("matrix: who is first where a tournament holds cards and matches", () =
         for (const stored of ["stroke", "match"] as const)
           for (const season of [false, true]) {
             const by = decides(mix, stored, season);
-            const want = by === "nobody" ? [] : Array.from({ length: n }, (_, i) => `${i + 1} p${by === "cards" ? i + 1 : n - i}`);
+            const from = Array.from({ length: n }, (_, i) => (by.startsWith("cards") ? i + 1 : n - i));
+            const order = by.endsWith("final") ? [from[1], from[0], ...from.slice(2)] : from;
+            const want = by === "nobody" ? [] : order.map((p, i) => `${i + 1} p${p}`);
             const state = stateOf(mix, stored, season, n);
             const got = [orderOf(state), orderOf(resultView(state))].map((o) => o.join());
             if (got.some((o) => o !== want.join())) wrong.push(`${mix.join(" ")}, stored ${stored}${season ? ", a season" : ""}: ${by}, got ${got.map((o) => o || "nobody").join(" and ")}`);

@@ -17,7 +17,7 @@ import { missedTheCut } from "@/lib/domain/ranked-score";
 import { publishSayingsFor } from "@/lib/services/launch-shell";
 import { canSeeLeaderboard, canEnterScores, allowsAutoConfirm, STANDINGS_HELD } from "@/lib/tournament-settings";
 import { showBracket, bracketBadge } from "@/lib/bracket-visibility";
-import { standingRows } from "@/lib/services/tournament";
+import { afterItsFinal, standingRows } from "@/lib/services/tournament";
 import { firstPlacesOf, totalNoteOf } from "@/lib/services/side-finish";
 import { usesStandardBoard } from "@/lib/formats";
 import { pts, shortName, distinctLabels, plural } from "@/lib/format";
@@ -443,7 +443,9 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
    * the filesystem in `board-follows-the-round.audit.test.ts` instead of kept
    * as a list. It went red on this file the first time it ran.
    */
-  const isStroke = state.boardIsStroke;
+  // Once a final is over, the table it decided, its winner first, as the leaderboard opens (`afterItsFinal`).
+  const leaders = afterItsFinal(state);
+  const isStroke = leaders.boardIsStroke;
 
   /**
    * What decides the bracket differs by tournament: a round robin decides it
@@ -675,7 +677,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
   // No rows for a straight knockout: its standings are its draw, and the table
   // printed every player on 0-0-0 (see `straightKnockout`).
   const rows =
-    usesStandardBoard(state.boardStage?.format) && !straightKnockout ? standingRows(state).slice(0, 8) : [];
+    usesStandardBoard(leaders.boardStage?.format) && !straightKnockout ? standingRows(leaders).slice(0, 8) : [];
   const advancingIds = litAsAdvancing(state);
 
   // With no knockout to qualify into, the field advances by a per-round cut
@@ -1311,13 +1313,13 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
                   /* The TABLE's own unit and basis, like the rows: asking a
                      round for them headed one round's scores with another
                      round's basis. */
-                  isStableford={stablefordBoard}
+                  isStableford={boardIsStableford(leaders)}
                   rows={rows}
                   compact
                   /* Compact has room for ONE of the two stroke scores, and it
                      must be the one the round is decided on. Same round these
                      rows came from, like the props either side. */
-                  rankedOn={state.strokeRankingBasis === "gross" ? "gross" : "net"}
+                  rankedOn={leaders.strokeRankingBasis === "gross" ? "gross" : "net"}
                   /* `standingRows` is per PLAYER, and a team round's result
                      belongs to the SIDE — so this card had five column names
                      and no rows under them on a four-ball that had finished.

@@ -1,10 +1,11 @@
 import "server-only";
-import { decidedBy, noTotalOfRounds, playingStages, resultView, type EventState } from "./tournament";
+import { decidedBy, noTotalOfRounds, playingStages, resultView, titleMatch, type EventState } from "./tournament";
 import { eventPairTotals } from "./pair-totals";
 import { sidesPlaced } from "./teams";
 import { isMatch } from "../tournament-shape";
 import { figureOnBasis, weekBasis } from "../domain/week-basis";
 import { playoffNote, type FirstPlace } from "../domain/first-place";
+import { finalNote } from "../domain/title-match";
 import type { FinishingPosition } from "../domain/honours";
 
 /** A side that holds a place, in the board's order. */
@@ -71,15 +72,25 @@ export async function sidesFinish(state: EventState): Promise<SidesFinish | null
  */
 export async function firstPlacesOf(state: EventState): Promise<FirstPlace[]> {
   const by = decidedBy(state);
-  // Two level on a medal are level for nothing where the matches after it decide the event, or where nobody won it.
-  if (by !== "sides") return by !== "nothing" && resultView(state).boardIsStroke ? (state.overallTable()?.firstPlaces ?? []) : [];
+  // Two level on a medal are level for nothing where the matches after it decide the event, or nobody won it.
+  if (by !== "sides") {
+    const level = by !== "nothing" && resultView(state).boardIsStroke ? (state.overallTable()?.firstPlaces ?? []) : [];
+    // A final has settled the tournament's own first place. A flight's is still the medal's, and may need its play-off.
+    return by === "final" ? level.filter((p) => p.groupId !== "") : level;
+  }
   if (isMatch(state.event.shape)) return [];
   const first = (await sidesFinish(state))?.firstPlace;
   return first ? [first] : [];
 }
 
-/** Under a board: which rounds the total is over (`EventState.totalNote`) where it is the result, that the sides have none, or that a play-off decided it. */
+/**
+ * Under a board: which rounds the total is over (`EventState.totalNote`) where it is the result, that the sides have none, that
+ * a play-off decided it, or who won the final, and that nobody is first until it is over.
+ */
 export async function totalNoteOf(state: EventState): Promise<string> {
+  const title = titleMatch(state);
+  // …and the play-off that settled a flight, which the final did not.
+  if (title) return [finalNote(title), state.event.firstPlacePlayoffs ? playoffNote(await firstPlacesOf(state)) : ""].filter(Boolean).join(" ");
   const by = decidedBy(state);
   const sides = by === "nothing" ? noTotalOfRounds(state.event) : by === "sides" && state.event.firstPlacePlayoffs ? playoffNote(await firstPlacesOf(state)) : "";
   // A total of the cards is not the result where the matches decide it, or where nobody won.

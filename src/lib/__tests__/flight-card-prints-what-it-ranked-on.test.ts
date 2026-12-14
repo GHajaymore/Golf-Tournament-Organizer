@@ -26,7 +26,9 @@ describe("the dashboard flight card", () => {
     // Decided by the same test the leaderboard card on this page uses, and by the TABLE the rows came from: the board's
     // round may be a medal beside a table of points (13 Dec 2026).
     expect(src).toMatch(/const stablefordBoard = boardIsStableford\(state\)/);
-    expect(src).toMatch(/isStableford=\{stablefordBoard\}/);
+    // The leaderboard card's own, which moves on to the table a final decided once that is over; the flights stay the rounds'.
+    expect(src).toMatch(/const leaders = afterItsFinal\(state\)/);
+    expect(src).toMatch(/isStableford=\{boardIsStableford\(leaders\)\}/);
     expect(src).not.toMatch(/isStablefordRound\(/);
   });
 

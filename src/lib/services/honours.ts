@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "../db";
 import { organizationAllows } from "./entitlements";
-import { loadEventState } from "./tournament";
+import { loadEventState, titleMatch } from "./tournament";
 import { decidedOnCards, finishingPositions } from "./finish-order";
 import { cupResult } from "./cup";
 import { championsToConfirmAgain } from "./confirm-again";
@@ -138,9 +138,10 @@ async function suggestionFor(eventId: string, completed: boolean): Promise<Champ
   // A PAIRS EVENT, through `sidesFinish`: its champions are a side, and the players' own table has nobody in it.
   const sides = await sidesFinish(state);
   if (sides) return asResultsSay(suggestSideChampions(completed, sides.sides), wonBy(sides.firstPlace));
-  const suggestion = suggestChampion({ completed, positions: positionsFrom(state), vacant: !!state.brackets.winners.titleVacant });
-  // A tie on match points cannot be settled on Results, so the committee's choice stays here, whichever round came last.
-  if (!decidedOnCards(state) || hasKnockoutStage(state.stages)) return suggestion;
+  const title = titleMatch(state);
+  const suggestion = suggestChampion({ completed, positions: positionsFrom(state), vacant: !!state.brackets.winners.titleVacant || title?.is === "vacant" });
+  // A tie on match points cannot be settled on Results, nor a final that was halved, so the committee's choice stays here.
+  if (title || !decidedOnCards(state) || hasKnockoutStage(state.stages)) return suggestion;
   return asResultsSay(suggestion, wonBy((await firstPlacesOf(state)).find((p) => p.groupId === "")));
 }
 

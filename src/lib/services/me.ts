@@ -16,7 +16,7 @@ import { parseTeeSheet, teeTimeHasCome } from "@/lib/domain/tee-sheet";
 import { clubWallClock } from "@/lib/domain/club-clock";
 import { ownRoundOfTheDay } from "@/lib/domain/current-round";
 import { isCupSession } from "@/lib/domain/cup-lineup";
-import { boardIsStableford, matchPlaces, overallView, standingRows, settingsOf, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
+import { afterItsFinal, boardIsStableford, matchPlaces, overallView, standingRows, settingsOf, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
 import type { RankedPlayer } from "@/lib/domain/standings";
 import { playersMayEnter } from "@/lib/domain/round-scoring";
 import { cardIsFinished, filledHoles } from "@/lib/domain/card-approval";
@@ -409,10 +409,14 @@ function placedOnPoints(state: EventState, ranked: readonly RankedPlayer[]): { i
  * results export use. 0 is "no place yet". One reader for Today's flight
  * place and the Prizes screen's flight winners (2026-10-08), so the player
  * told "1st in Flight A" and the prize offered for Flight A cannot disagree.
+ *
+ * A final for the tournament's first place moves nobody in a flight: it was played for the tournament, and a flight's prize
+ * is for the rounds (`beforeTheFinal`).
  */
 export function flightStandings(
-  state: EventState,
+  given: EventState,
 ): { groupId: string; label: string; rows: { id: string; rank: number }[] }[] {
+  const state = given.beforeTheFinal ?? given;
   return state.groups.map((group, index) => ({
     groupId: group.id,
     label: flightLabel(group.name, index),
@@ -754,7 +758,9 @@ export async function meFor(
    * bets; neither has a finishing order to be first in.
    */
   const ranked = ranksIndividuals(stage.format);
-  const rows = ranked ? standingRows(state) : [];
+  // Once the final is over his place is the one it gave him, as the board has it.
+  const placedOn = afterItsFinal(state);
+  const rows = ranked ? standingRows(placedOn) : [];
   const standing = rows.find((r) => r.id === playerId) ?? null;
   // "T2" when the position is shared. Whether it IS shared is a fact about the
   // field, so it cannot be read off one row — which is exactly how the screen
@@ -762,7 +768,7 @@ export async function meFor(
   // second. This function had the whole list in hand and passed on one row.
   const held = !canSeeLeaderboard(settingsOf(state.event), (typeof who === "string" ? undefined : who.viewRole) ?? "player");
   const position = held ? "" : positionLabel(rows, playerId);
-  const figureOf = state.tableIs === "overall" || state.tableIs === "so-far" ? overallView(state) : state;
+  const figureOf = placedOn.tableIs === "overall" || placedOn.tableIs === "so-far" ? overallView(placedOn) : placedOn;
 
   return {
     playerId,
@@ -782,17 +788,17 @@ export async function meFor(
           // Through the one reader, so this screen and the board cannot
           // disagree about what number a player is ranked on.
           scoreText: rankedScore(standing, {
-            isStroke: state.boardIsStroke,
-            isStableford: boardIsStableford(state),
+            isStroke: placedOn.boardIsStroke,
+            isStableford: boardIsStableford(placedOn),
           }).text,
-          record: state.boardIsStroke ? "" : standing.record,
+          record: placedOn.boardIsStroke ? "" : standing.record,
           scoreLabel: withStrokeBasis(
             rankedScore(standing, {
-              isStroke: state.boardIsStroke,
-              isStableford: boardIsStableford(state),
+              isStroke: placedOn.boardIsStroke,
+              isStableford: boardIsStableford(placedOn),
             }),
-            state.boardIsStroke && !boardIsStableford(state),
-            state.strokeUnitLabel,
+            placedOn.boardIsStroke && !boardIsStableford(placedOn),
+            placedOn.strokeUnitLabel,
           ),
           // The board's own progress, through the rule `/reports` reads. See
           // the note on the field.
@@ -805,7 +811,7 @@ export async function meFor(
             casual: isMatch(state.event.shape),
             roundClosed: figureOf.boardStage?.closedAt != null,
           }).note,
-          flightPlace: playerId && !held ? flightPlaceFor(state, playerId) : "",
+          flightPlace: playerId && !held ? flightPlaceFor(placedOn, playerId) : "",
           held,
         }
       : null,

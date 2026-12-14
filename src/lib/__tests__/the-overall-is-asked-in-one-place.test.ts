@@ -81,7 +81,7 @@ describe("the overall is asked in one place", () => {
     // Who finished where is read off the table that decides the event (`decidedBy`): the overall, or the matches' beside it.
     for (const [f, asked] of [["event-report", "loaded"], ["finish-order", "state"], ["prize-field", "board"], ["side-finish", "state"]])
       expect(readSource(`src/lib/services/${f}.ts`), f).toContain(`resultView(${asked})`);
-    expect(readSource("src/lib/services/tournament.ts")).toMatch(/function resultView\(state: EventState\): EventState \{\s*const view = overallView\(state\);/);
+    expect(readSource("src/lib/services/tournament.ts")).toMatch(/function resultView\(state: EventState\): EventState \{\s*if \(state\.beforeTheFinal\) return state;\s*const view = overallView\(state\);/);
     for (const f of ["event-report", "my-season"]) expect(readSource(`src/lib/services/${f}.ts`), f).toMatch(/liveBoard\([^)]*OVERALL_VIEW\)/);
   });
 });

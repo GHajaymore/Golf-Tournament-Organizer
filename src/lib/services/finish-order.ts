@@ -76,6 +76,9 @@ export const decidedOnCards = (state: EventState): boolean =>
  *      players who hold a place in them, numbered 1..N without a gap where an
  *      absentee was — while KEEPING any tie that `rankPlayers` found, for the
  *      reason below. Who holds one, and which, is `matchPlaces`, the board's.
+ *
+ * A single match for first place after 2 or 3 is read into that table (`titleMatch`): its winner first, the player he beat
+ * second, and the two of them level where it was halved.
  */
 export function finishingPositions(state: EventState): FinishingPosition[] {
   // BOTH draws: in split mode (the default) the bottom flight is drawn into the
@@ -99,7 +102,7 @@ export function finishingPositions(state: EventState): FinishingPosition[] {
   }
   if (fromBracket.length > 0) return fromBracket;
 
-  // The rounds make no total, so nobody has a place in the event (`decidedBy`).
+  // The rounds make no total, or the final has still to be won, so nobody has a place in the event (`decidedBy`).
   if (decidedBy(state) === "nothing") return [];
   if (decidedOnCards(state)) {
     const result = resultView(state);
@@ -132,6 +135,7 @@ export function finishingPositions(state: EventState): FinishingPosition[] {
    */
   // One completed before the line keeps the season it was published in: only those with a match in the last round.
   const published = boardRulesFor(state.event) === "as-published";
-  const places = matchPlaces(state, published ? state.overall.filter((rp) => rp.stats.played > 0) : state.overall);
-  return state.overall.flatMap((rp) => (places.has(rp.player.id) ? [{ playerId: rp.player.id, name: rp.player.name, rank: places.get(rp.player.id)! }] : []));
+  const { overall } = resultView(state);
+  const places = matchPlaces(state, published ? overall.filter((rp) => rp.stats.played > 0) : overall);
+  return overall.flatMap((rp) => (places.has(rp.player.id) ? [{ playerId: rp.player.id, name: rp.player.name, rank: places.get(rp.player.id)! }] : []));
 }

@@ -1,5 +1,5 @@
 import "server-only";
-import type { EventState } from "./tournament";
+import type { EventState, TitleMatch } from "./tournament";
 import { playingStages } from "./tournament";
 import type { LiveBoardView } from "./live-board";
 import { finishingPositions } from "./finish-order";
@@ -25,6 +25,7 @@ import {
 import { SHARED_TITLE } from "../domain/honours";
 import { namedAfterPlayers } from "../domain/side-name";
 import { LOST_THE_PLAYOFF, playersIn, wonThePlayoff, type FirstPlace } from "../domain/first-place";
+import { HALVED_THE_FINAL, LOST_THE_FINAL, wonTheFinal } from "../domain/title-match";
 import { NAME_WITHHELD } from "../domain/report-settings";
 import {
   holeStrip,
@@ -100,6 +101,8 @@ export async function leadFor(input: {
   nameOf: Map<string, string>;
   /** Each first place somebody was level for, with its play-off (`firstPlacesOf`): players', or the sides'. */
   firstPlaces: readonly FirstPlace[];
+  /** The single match that decided first place, where one did: what the winner won is that, never his score before it. */
+  theFinal: TitleMatch | null;
   confirmedNote: string;
   /** The champion the committee confirmed for the honours board — after a play-off, the one who won it. */
   confirmedChampion: string;
@@ -188,6 +191,9 @@ export async function leadFor(input: {
     first: FirstPlace | undefined,
   ): LeadLine[] => {
     const playoff = first?.playoff ?? null;
+    const theFinal = withNote ? input.theFinal : null;
+    // A flight is the rounds' alone, the two who went on to the final with the rest (`flightStandings`).
+    const countedBack = withNote ? state : (state.beforeTheFinal ?? state);
     const playedOff = new Set(playoff ? first!.level.map((p) => p.id) : []);
     const all = [...new Set(ordered.filter((o) => o.rank > 0).map((o) => o.rank))].sort((a, b) => a - b);
     // Three places deep, not three lines: after three level at the top there is no second or third to list.
@@ -195,6 +201,7 @@ export async function leadFor(input: {
     const out: LeadLine[] = [];
     ranks.forEach((rank, i) => {
       const at = ordered.filter((o) => o.rank === rank);
+      const finalist = at.find((o) => o.row.id === theFinal?.winnerId || o.row.id === theFinal?.loserId);
       const figures = at.map((o) => (o.row.cutScore ? missedTheCut(o.row.cutScore) : leadFigure(o.row, basis)));
       // Shared on the ranked figure and apart on the other one: say the ranked one.
       const ranked = at.map((o) => (o.row.cutScore ? missedTheCut(o.row.cutScore) : placeFigure(o.row, basis)));
@@ -204,11 +211,13 @@ export async function leadFor(input: {
       // Never behind the winner of a play-off, whom no countback put there.
       const won = !!playoff && at.some((o) => o.row.id === playoff.winner.id);
       // Nor on a table of match points, whose players were never counted back on their cards.
-      const step = basis.isStroke && !won && at.length === 1 && below.length > 0 ? state.countbackBetween(at[0].row.id, below[0].row.id) : null;
+      const step = basis.isStroke && !won && at.length === 1 && below.length > 0 ? countedBack.countbackBetween(at[0].row.id, below[0].row.id) : null;
       out.push({
         place: leadPlaceWords(rank, at.length > 1, over),
         names: at.map((o) => o.row.name),
-        figure: figures.every((f) => f === figures[0])
+        figure: finalist
+          ? ""
+          : figures.every((f) => f === figures[0])
           ? figures[0]
           : ranked.every((f) => f === ranked[0])
             ? ranked[0]
@@ -216,6 +225,7 @@ export async function leadFor(input: {
         how: [
           [
             won ? wonThePlayoff(playoff!.endedAt) : at.some((o) => playedOff.has(o.row.id)) ? LOST_THE_PLAYOFF : "",
+            !finalist || !theFinal ? "" : theFinal.is === "halved" ? HALVED_THE_FINAL : finalist.row.id === theFinal.winnerId ? wonTheFinal(theFinal.how) : LOST_THE_FINAL,
             step
               ? countbackWords(
                   step,
@@ -260,11 +270,13 @@ export async function leadFor(input: {
       const f = names.map((n) => rows.find((r) => r.name === n)).map((r) => (r ? leadFigure(r, basis) : ""));
       return f.every((x) => x === f[0]) && f[0] ? f[0] : shared.figure;
     };
+    // After a halved final they went on, or the committee settled it, and the app was told only who has the title.
+    const halved = input.theFinal?.is === "halved";
     overall.splice(
       0,
       1,
-      { place: "Winner", names: [champ], figure: figureOf([champ]), how: note || "won the play-off" },
-      { place: rest.length > 1 ? "Joint second" : "Second", names: rest, figure: figureOf(rest), how: "lost the play-off" },
+      { place: "Winner", names: [champ], figure: halved ? "" : figureOf([champ]), how: note || (halved ? "named by the committee after a halved final" : "won the play-off") },
+      { place: rest.length > 1 ? "Joint second" : "Second", names: rest, figure: halved ? "" : figureOf(rest), how: halved ? HALVED_THE_FINAL : "lost the play-off" },
     );
   }
   const groups: LeadGroup[] = overall.length ? [{ label: "Overall", lines: overall }] : [];

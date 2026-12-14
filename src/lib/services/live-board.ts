@@ -9,7 +9,7 @@ import type { EventPhase } from "../domain/event-next";
 import { eventNextFor } from "./event-next";
 import { todayForEvent } from "./club-clock";
 import { boardPhaseOf } from "../domain/board-word";
-import { boardIsStableford, boardKindOf, decidedBy, loadEventState, ownResultHeading, shownRoundOf, standingRows, cutLineNote, settingsOf, withBoardRound } from "./tournament";
+import { boardIsStableford, boardKindOf, decidedBy, loadEventState, ownResultHeading, shownRoundOf, standingRows, cutLineNote, settingsOf, titleMatch, withBoardRound } from "./tournament";
 import { OVERALL_VIEW } from "../domain/overall-rounds";
 import { leaderboardRounds } from "../domain/leaderboard-rounds";
 import { teamMatchBoard } from "./teams";
@@ -97,8 +97,10 @@ export interface LiveBoardView {
   cutNote: string;
   /** Which rounds the total is over and which have a result of their own, or "" where every round is scored one way. */
   totalNote: string;
-  /** The rounds make no total, so nobody won the tournament (`decidedBy`): each round has its own result. */
+  /** Nobody has a place in the tournament (`decidedBy`): its rounds make no total and each has its own result, or `awaitsFinal`. */
   noResult: boolean;
+  /** …because its final has not been won yet (`titleMatch`). The table is the one the final is played from, and nobody is first on it. */
+  awaitsFinal: boolean;
   /**
    * What the score column MEASURES: "strokes", "Stableford points", "match
    * points".
@@ -564,6 +566,7 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
     cutNote: cutLineNote(state) ?? "",
     totalNote: await totalNoteOf(state),
     noResult: decidedBy(loaded) === "nothing",
+    awaitsFinal: decidedBy(loaded) === "nothing" && titleMatch(loaded) !== null,
     // The same expression `(player)/me/board` uses, so the two boards built
     // from one component cannot label the same column differently.
     unit: state.boardIsStroke ? state.strokeUnitLabel : "match points",
@@ -628,7 +631,7 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
  * entries — the shape number is the backstop for a local server, which has
  * no deployment id and keeps its cache across restarts.
  */
-export const LIVE_BOARD_SHAPE = 14; // 14: `noResult`, and `pairTotals.firstPlace` (2026-12-14). 13: `ownResult`, and `rows[].cutScore` (2026-12-13). 12: `totalNote`, and `shownStageId` may be "overall" (2026-12-13). 11: `teamRows[].noScore` and `cardIn`, `pairTotals` known flags, `teamRows[].notCounted`, `rows[].noStrokeTotal` (2026-12-12) and `pairTotals.rows[].place`, a pairs total placed by countback (2026-12-11). 10: `phase`, the event's one phase, for the board's word (2026-12-11); 9: `knockoutNews`, and each draw's `playBy` (2026-10-24); 8: `draws[].seeded`
+export const LIVE_BOARD_SHAPE = 15; // 15: `awaitsFinal` (2026-12-14). 14: `noResult`, and `pairTotals.firstPlace` (2026-12-14). 13: `ownResult`, and `rows[].cutScore` (2026-12-13). 12: `totalNote`, and `shownStageId` may be "overall" (2026-12-13). 11: `teamRows[].noScore` and `cardIn`, `pairTotals` known flags, `teamRows[].notCounted`, `rows[].noStrokeTotal` (2026-12-12) and `pairTotals.rows[].place`, a pairs total placed by countback (2026-12-11). 10: `phase`, the event's one phase, for the board's word (2026-12-11); 9: `knockoutNews`, and each draw's `playBy` (2026-10-24); 8: `draws[].seeded`
 const deployment = process.env.VERCEL_DEPLOYMENT_ID ?? process.env.VERCEL_GIT_COMMIT_SHA ?? "local";
 
 /**

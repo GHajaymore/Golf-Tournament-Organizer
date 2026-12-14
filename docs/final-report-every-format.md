@@ -173,7 +173,8 @@ seed zz-report`, and `teardown zz-report` to remove them).
    make no total (a gross scramble and a net four-ball) have no prize list and no
    champion: the last day's best pair won that day (`decidedBy`). Where a tournament holds cards and
    singles matches, the last round that places players decides it, and the honours board, the season and
-   the prize list read the same table; a single match for the title after it names nobody yet. The story moves below the prizes.
+   the prize list read the same table; a final after it names its winner ("won the final 3&2", with no score beside him), and
+   until it is over the report names nobody and says why (`titleMatch`). The story moves below the prizes.
 2. **One hero graphic per format** (`domain/report-graphics.ts`,
    `components/report/ReportGraphics.tsx`), chosen where the Rules make it mean
    something: the place after each round, top eight (two rounds or more, the cut
