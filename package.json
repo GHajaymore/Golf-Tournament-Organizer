@@ -15,6 +15,7 @@
     "src/components/LifecycleStepper.tsx",
     "src/components/PlayStatusControl.tsx",
     "src/components/print-face.ts",
+    "src/components/room/RoomCard.tsx",
     "src/components/scoreboard-face.ts",
     "src/instrumentation-client.ts",
     "src/lib/after-the-press.ts",

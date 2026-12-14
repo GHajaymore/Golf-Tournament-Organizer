@@ -6,6 +6,7 @@ import { Dock, type DockPress } from "@/components/room/Dock";
 import { RoomCard, type Room, type RowSave } from "@/components/room/RoomCard";
 import { RoomState } from "@/components/room/RoomState";
 import { SetupRow, type SetupRowProps } from "@/components/room/SetupRow";
+import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
 
 /**
  * THE LOOK KIT: every part and every state of a set-up room (design C, RD-03), on one ground. Development only, like the page
@@ -290,7 +291,7 @@ export function LookKit({ ground }: { ground: "dark" | "light" }) {
           title="Tee times & draw"
           state={null}
           saves={{}}
-          dock={<Dock line={null} press={{ label: "Publish to players", refused: { reason: "The tees are not chosen yet.", wayOut: { says: "Choose the tees", href: "#kit-tees" } } }} />}
+          dock={<Dock line={null} press={{ label: LAUNCH_WORDS.act, refused: { reason: "The tees are not chosen yet.", wayOut: { says: "Choose the tees", href: "#kit-tees" } } }} />}
         >
           <RoomState kind="waiting" says="Waits for entries to close Fri 18 Dec." />
         </RoomCard>
