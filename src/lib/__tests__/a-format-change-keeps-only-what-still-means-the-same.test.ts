@@ -3,7 +3,6 @@ import { allowanceMeans, effectiveAllowance, overridesAfterFormatChange, recomme
 import { FORMAT_NAMES } from "@/lib/formats";
 import { STAGE_TYPES } from "@/lib/stage-types";
 import { sidePlayingHandicap } from "@/lib/services/teams";
-import { readSource } from "./source";
 
 /**
  * A COMMITTEE'S ALLOWANCE IS A PERCENTAGE OF SOMETHING, AND A FORMAT CHANGE CAN
