@@ -4,6 +4,7 @@ import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { readSource } from "./source";
 
+vi.mock("@/app/actions/first-place", () => ({ settleFirstPlace: vi.fn() }));
 vi.mock("@/app/actions/tournament", () => ({
   setEventStatus: async () => ({ ok: true }),
   publishToPlayers: async () => ({ ok: true }),

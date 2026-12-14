@@ -198,8 +198,9 @@ export async function mySeasonFor(email: string, activeEventId: string): Promise
       select: { contest: { select: { eventId: true, name: true } } },
     }),
     prisma.honoursEntry.findMany({
-      where: { organizationId, eventId: { in: eventIds }, playerId: { in: myIds } },
-      select: { eventId: true, note: true },
+      // A side's line names no player (`playerId` ""): it is theirs where their side holds first place, below.
+      where: { organizationId, eventId: { in: eventIds }, playerId: { in: [...myIds, ""] } },
+      select: { eventId: true, playerId: true },
     }),
     organizationAllows(organizationId, "honours"),
   ]);
@@ -258,14 +259,16 @@ export async function mySeasonFor(email: string, activeEventId: string): Promise
       ...prizes.filter((p) => p.eventId === row.eventId).map((p) => ({ what: p.category, amount: prizeAmount(p.amount) })),
       ...contestWins.filter((c) => c.contest.eventId === row.eventId).map((c) => ({ what: c.contest.name, amount: "" })),
     ];
-    const honour = honoursOn && honours.some((h) => h.eventId === row.eventId) ? "Champion" : "";
-
     // Not on the board at all — a withdrawal before a shot, say — is said as the entry.
     const result = (await resultOn(row.eventId, own, cup.has(row.eventId), final, counted)) ?? {
       kind: "entry" as const,
       note: entryWords(entry, rounds, final),
     };
-    out.push({ ...base, result, prizes: won, honour });
+    // THE TITLE IS EACH PARTNER'S (14 Dec 2026): the board keeps one line for the pair, under no player's id, so neither of
+    // them was a champion on their own season. A team cup's line is the team's and has no place here to read it from.
+    const first = result.kind === "side" && /^T?1$/.test(result.place);
+    const champion = honoursOn && honours.some((h) => h.eventId === row.eventId && (h.playerId ? own.has(h.playerId) : first));
+    out.push({ ...base, result, prizes: won, honour: champion ? "Champion" : "" });
   }
 
   const { holes, bests } = seasonBests(counted);
@@ -301,6 +304,8 @@ async function resultOn(
   if (!board) return { kind: "board", note: "See the board" };
   if (board.manualFormat) return { kind: "manual" };
   if (board.draws.length > 0) return { kind: "board", note: "Knockout · see the draw" };
+  // Rounds that make no total: nobody has a place in the tournament, and the last round's is not it.
+  if (board.noResult) return { kind: "board", note: board.totalNote };
 
   const standing = reportStandings(board);
   const state = stateWord(board);

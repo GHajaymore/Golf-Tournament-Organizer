@@ -120,9 +120,9 @@ export function kindLabel(kind: PlayKind, register: GolfRegister): string {
  * kinds it knows ("Saturday Stableford", "Stroke Play League"), and the kind's word for the rest ("Charity day"). The
  * organizer changes it. Not a rule anything reads again.
  */
-export function startingName(a: Pick<CreateAnswers, "kind" | "days" | "shape">, register: GolfRegister, scoring: SetupAnswers["scoring"]): string {
+export function startingName(a: Pick<CreateAnswers, "kind" | "days" | "shape" | "firstDay">, register: GolfRegister, scoring: SetupAnswers["scoring"]): string {
   if (a.kind === "tournament" || a.kind === "league") {
-    return suggestedName({ running: runningFor(a.kind, a.days, a.shape), scoring, sides: "own", count: a.days }, register);
+    return suggestedName({ running: runningFor(a.kind, a.days, a.shape), scoring, sides: "own", count: a.days, firstDay: a.firstDay }, register);
   }
   return kindLabel(a.kind, register);
 }

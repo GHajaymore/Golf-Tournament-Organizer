@@ -503,6 +503,11 @@ export function eventStory(input: {
   second: Place | null;
   /** Each round's result, one sentence a round (`resultLinesFor`); said only where there were several. */
   rounds: Array<{ label: string; result: string }>;
+  /**
+   * What the committee said of a first place more than one player finished level for: a play-off decided it, or it is
+   * shared on the honours board. Left out where it said neither, and the countback's word is the board's.
+   */
+  decided?: "play-off" | "shared";
 }): string[] {
   const out: string[] = [];
   const { first, second } = input;
@@ -512,7 +517,19 @@ export function eventStory(input: {
     const lead: string[] = [];
     // A knockout's places are won in matches, not on a figure: " on …" only where there is one.
     const on = (p: Place) => (p.figure ? ` on ${p.figure}` : "");
-    if (!input.completed && !several && second && first.figure && second.figure === first.figure) {
+    if (input.decided === "play-off" && !several && second) {
+      const ahead = `ahead of ${listWords(second.names)}`;
+      lead.push(
+        input.completed
+          ? `${who} won${on(first)} in a play-off, ${ahead}.`
+          : `${who} won the play-off for first${on(first)}, ${ahead}, with the results still to be made final.`,
+      );
+      out.push(lead.join(" "));
+      if (input.rounds.length > 1) out.push(input.rounds.map((r) => `${r.label}: ${r.result.replace(/\.?$/, ".")}`).join(" "));
+      return out;
+    } else if (input.decided === "shared" && input.completed && several) {
+      lead.push(`${who} shared the title${on(first)}.`);
+    } else if (!input.completed && !several && second && first.figure && second.figure === first.figure) {
       // Level and placed apart while it is still being played: the board's
       // countback, said — "leads on 16 points … next, on 16 points" otherwise.
       out.push(`${who} leads${on(first)}, ahead of ${listWords(second.names)} on countback, with the tournament still to finish.`);

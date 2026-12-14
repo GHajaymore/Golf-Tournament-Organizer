@@ -324,6 +324,26 @@ describe("a club that put up too few pairs", () => {
       expect(fake.db.Match.filter((m: Row) => [m.teamAId, m.teamBId].includes(`s0${X}2`))).toHaveLength(1);
       expect((await club(X)).points, "it is to be played now").toBe(1);
     });
+    it("the match it takes is as long as the week is now, when the holes were changed while the press waited", async () => {
+      const taken = async (other: () => void) => {
+        shortWeek();
+        fake.db.TeamMember = fake.db.TeamMember.filter((t: Row) => t.teamId !== `s0${Y}2`);
+        await drawLeagueWeek("s0");
+        scoreAll();
+        fake.hooks.onLock = () => {
+          fake.hooks.onLock = null;
+          other();
+        };
+        try {
+          expect(await add(Y)).toEqual({ ok: true });
+        } finally {
+          fake.hooks.onLock = null;
+        }
+        return JSON.parse(fake.db.Match.find((m: Row) => [m.teamAId, m.teamBId].includes(`s0${X}2`))!.holes as string).length;
+      };
+      expect(await taken(() => undefined), "CONTROL: a week of nine").toBe(9);
+      expect(await taken(() => void Object.assign(fake.db.Stage.find((s: Row) => s.id === "s0")!, { holes: 18 }))).toBe(18);
+    });
     it("takes the match that is waiting when the week's first score lands while the press waits for its turn", async () => {
       const shortOfOne = async () => {
         shortWeek();

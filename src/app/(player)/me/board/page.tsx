@@ -21,6 +21,7 @@ import { resultLinesFor } from "@/lib/services/tournament-result";
 import { teamStandings } from "@/lib/services/teams";
 import { PairTotalsTable, TeamStandingsTable, teamBoardNote } from "@/components/TeamLeaderboard";
 import { eventPairTotals } from "@/lib/services/pair-totals";
+import { totalNoteOf } from "@/lib/services/side-finish";
 import {
   SkinsStandingsTable,
   NassauMatches,
@@ -375,7 +376,7 @@ export default async function PlayBoardPage({
             />
           </div>
         )}
-        <TotalNote note={state.totalNote} />
+        <TotalNote note={await totalNoteOf(state)} />
         {/* THE RESULT STILL BELONGS HERE (2026-09-19). A team round or a round
             scored by hand has no player ranking — which is why this branch
             exists — and that is exactly the day whose result a member cannot

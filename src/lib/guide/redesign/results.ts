@@ -28,6 +28,7 @@ export const RESULTS_GUIDE: GuideVariant = {
           items: [
             "Finish play: close each round on Score entry, or decide the final of a knockout, or the last match. When play is over Results says what ended it (for example **Every round closed**) and offers [[Make results final]].",
             "Press [[Make results final]]. It takes you to where the step asks and confirms.",
+            "Were two players level for first? The box says who leads on countback. If they played off, press [[Settled by a play-off?]], choose who won and press [[Save]]; then make the results final.",
             "To correct a card afterwards, press **Reopen to correct a card** on Results, correct the card, close the round again and make the results final again.",
           ],
         },

@@ -44,11 +44,12 @@ function viewFields(): string[] {
 //     has no score for a closed round (2026-12-12) - nested, bumped by hand.
 // 12: `totalNote`, `shownStageId` may be "overall", and nested `pairTotals.none` and `pairTotals.rows[].noTotal` (2026-12-13).
 // 13: `ownResult`, the heading over a round that is not in the total, and nested `rows[].cutScore` (2026-12-13).
-const SHAPE = 13;
+// 14: `noResult`, rounds that make no total, and nested `pairTotals.firstPlace` (2026-12-14).
+const SHAPE = 14;
 const FIELDS = [
   "name", "dates", "venue", "teamFormat", "rows", "teamRows", "pairTotals", "teamMatchRows", "pointsSystem",
   "skins", "nassau", "modStableford", "skinsNet", "kind", "teamRound", "isStroke", "isStableford",
-  "teamBasis", "holeCount", "cutNote", "totalNote", "unit", "manualFormat", "draws", "bracketResults", "knockoutNews",
+  "teamBasis", "holeCount", "cutNote", "totalNote", "noResult", "unit", "manualFormat", "draws", "bracketResults", "knockoutNews",
   "straightKnockout", "allIn", "official", "phase", "knockoutRound", "roundLabel", "rounds", "shownStageId", "ownResult", "brand", "themeStyleSheet", "colorScheme",
 ];
 

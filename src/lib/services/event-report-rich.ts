@@ -22,7 +22,9 @@ import {
   sideLeadFigure,
   type RankBasis,
 } from "../domain/final-report";
+import { SHARED_TITLE } from "../domain/honours";
 import { namedAfterPlayers } from "../domain/side-name";
+import { LOST_THE_PLAYOFF, playersIn, wonThePlayoff, type FirstPlace } from "../domain/first-place";
 import { NAME_WITHHELD } from "../domain/report-settings";
 import {
   holeStrip,
@@ -72,6 +74,7 @@ export interface LeadGroup {
 export interface ReportSide {
   name: string;
   members: string[];
+  memberIds: string[];
   gross: number;
   net: number;
   points: number;
@@ -95,12 +98,17 @@ export async function leadFor(input: {
   margins: Map<string, string>;
   rowById: Map<string, StandingRow>;
   nameOf: Map<string, string>;
+  /** Each first place somebody was level for, with its play-off (`firstPlacesOf`): players', or the sides'. */
+  firstPlaces: readonly FirstPlace[];
   confirmedNote: string;
   /** The champion the committee confirmed for the honours board — after a play-off, the one who won it. */
   confirmedChampion: string;
 }): Promise<LeadGroup[]> {
   const { state, rows, basis, over } = input;
   const note = input.confirmedNote.trim();
+  const firstOf = (groupId: string) => input.firstPlaces.find((p) => p.groupId === groupId);
+  // The honours board's own note of the play-off is that play-off, said once.
+  const besides = (won: boolean) => (won && /^won the play-off/i.test(note) ? "" : note);
 
   // ── A knockout: the champion, the final's margin, the runner-up ──────────
   if (input.kind === "knockout") {
@@ -145,8 +153,13 @@ export async function leadFor(input: {
     const placed = input.sides.filter((s) => s.place !== null && s.place <= 3);
     const ranks = [...new Set(placed.map((s) => s.place as number))].sort((a, b) => a - b).slice(0, 3);
     // Named by the PLACE, never by the line's number: after two joint winners the next is third.
+    const first = firstOf("");
+    const idOf = (s: ReportSide) => first!.level.find((l) => playersIn(l.id).some((id) => s.memberIds.includes(id)))?.id;
     const lines = ranks.map((rank, i) => {
       const at = placed.filter((s) => s.place === rank);
+      const playoff = first?.playoff ?? null;
+      const won = !!playoff && at.some((s) => idOf(s) === playoff.winner.id);
+      const lost = !!playoff && !won && at.some((s) => idOf(s));
       const figures = at.map((s) => sideLeadFigure(s, input.teamBasis));
       const ranked = at.map((s) => sideFigure(s, input.teamBasis));
       return {
@@ -159,7 +172,8 @@ export async function leadFor(input: {
           : ranked.every((f) => f === ranked[0])
             ? ranked[0]
             : "",
-        how: i === 0 && over ? note : "",
+        // "Joint winners" is the shared title, said once. A note the committee wrote stays.
+        how: [won ? wonThePlayoff(playoff!.endedAt) : lost ? LOST_THE_PLAYOFF : "", i === 0 && over && note !== SHARED_TITLE ? besides(won) : ""].filter(Boolean).join(". "),
       };
     });
     return lines.length ? [{ label: "Overall", lines }] : [];
@@ -170,7 +184,11 @@ export async function leadFor(input: {
     ordered: Array<{ row: StandingRow; rank: number }>,
     withNote: boolean,
     places: number,
+    /** The first place these rows are placed for, where somebody was level for it. */
+    first: FirstPlace | undefined,
   ): LeadLine[] => {
+    const playoff = first?.playoff ?? null;
+    const playedOff = new Set(playoff ? first!.level.map((p) => p.id) : []);
     const all = [...new Set(ordered.filter((o) => o.rank > 0).map((o) => o.rank))].sort((a, b) => a - b);
     // Three places deep, not three lines: after three level at the top there is no second or third to list.
     const ranks = all.filter((rank) => rank <= places);
@@ -183,7 +201,9 @@ export async function leadFor(input: {
       // Placed apart from the place below on the same figure: the board's countback did it, and says where.
       const nextRank = all[i + 1];
       const below = nextRank ? ordered.filter((o) => o.rank === nextRank) : [];
-      const step = at.length === 1 && below.length > 0 ? state.countbackBetween(at[0].row.id, below[0].row.id) : null;
+      // Never behind the winner of a play-off, whom no countback put there.
+      const won = !!playoff && at.some((o) => o.row.id === playoff.winner.id);
+      const step = !won && at.length === 1 && below.length > 0 ? state.countbackBetween(at[0].row.id, below[0].row.id) : null;
       out.push({
         place: leadPlaceWords(rank, at.length > 1, over),
         names: at.map((o) => o.row.name),
@@ -193,16 +213,21 @@ export async function leadFor(input: {
             ? ranked[0]
             : "",
         how: [
-          step
-            ? countbackWords(
-                step,
-                rank,
-                basis,
-                over,
-                below.map((b) => b.row.name),
-              )
-            : "",
-          i === 0 && withNote ? note : "",
+          [
+            won ? wonThePlayoff(playoff!.endedAt) : at.some((o) => playedOff.has(o.row.id)) ? LOST_THE_PLAYOFF : "",
+            step
+              ? countbackWords(
+                  step,
+                  rank,
+                  basis,
+                  over,
+                  below.map((b) => b.row.name),
+                )
+              : "",
+          ]
+            .filter(Boolean)
+            .join(", "),
+          i === 0 && withNote ? besides(won) : "",
         ]
           .filter(Boolean)
           .join(". "),
@@ -215,12 +240,14 @@ export async function leadFor(input: {
     rows.filter((r) => r.ranked).map((row) => ({ row, rank: row.rank })),
     true,
     3,
+    firstOf(""),
   );
   /**
-   * A PLAY-OFF: the board shares first (the countback could not separate
-   * them, and software never invents an order), and the committee CONFIRMED a
-   * champion for the honours board — the one who won the play-off. Said that
-   * way: the champion with the committee's note ("won the play-off at the
+   * A PLAY-OFF SAID ONLY ON THE HONOURS BOARD, as it was until 14 Dec 2026: the
+   * board shares first, and the committee CONFIRMED a champion, the one who won
+   * the play-off. Since then it is said where the results are made final and the
+   * places above already hold it; a tournament completed before keeps these
+   * words: the champion with the committee's note ("won the play-off at the
    * 2nd extra hole"), the others second on the same figure.
    */
   const champ = input.confirmedChampion.trim();
@@ -248,7 +275,11 @@ export async function leadFor(input: {
         const row = input.rowById.get(r.id);
         return row && r.rank > 0 ? [{ row, rank: r.rank }] : [];
       });
-      const lines = linesOf(ordered, false, places);
+      // The tournament's own play-off settled the flight too where its winner beat somebody of his own flight in it.
+      const overallFirst = firstOf("");
+      const beaten = new Set((overallFirst?.playoff ? overallFirst.level : []).map((p) => p.id));
+      const same = ordered.some((o) => o.rank === 1 && o.row.id === overallFirst?.playoff?.winner.id) && ordered.filter((o) => beaten.has(o.row.id)).length > 1;
+      const lines = linesOf(ordered, false, places, firstOf(f.groupId) ?? (same ? overallFirst : undefined));
       if (lines.length) groups.push({ label: f.label, lines });
     }
   }

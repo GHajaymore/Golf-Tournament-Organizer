@@ -85,7 +85,7 @@ describe("the pairs that played both rounds together keep their total", () => {
   it("a partner taken off with nobody in his place: the side is still the pair, for the round already played", async () => {
     weekend({ ...UNTOUCHED, X: { who: ["x1"], card: c(ONE, -3) } });
     // X 66 + 68 = 134, against 139 and 140.
-    expect(await table()).toEqual(["Pair X x1 1 66/68 134", "Pair Y y1+y2 2 68/71 139", "Pair Z z1+z2 3 70/70 140"]);
+    expect(await table()).toEqual(["Pair X x1+x2 1 66/68 134", "Pair Y y1+y2 2 68/71 139", "Pair Z z1+z2 3 70/70 140"]);
     expect((await report()).first?.names).toEqual(["Pair X"]);
   });
 

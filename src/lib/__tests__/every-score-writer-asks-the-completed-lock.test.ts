@@ -23,7 +23,7 @@ import { readSource } from "./source";
  * `RoundHandicap.frozenAllowance` for `reworkSideAllowance`.
  */
 const WRITES =
-  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|bracketWinner|bracketReport|leaguePlayoffHole|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(prisma|tx|db)\.player\.(update|updateMany)\(\s*\{[^;]*\bstatus\b|\b(writeScorecard|writeTeamCard|writeMatchSideCard|certifyCard|clearTieResult|recordBracketWinner|writeBracketWinner|reworkSide|drawSideMatches|putMatchAt)\(/;
+  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|bracketWinner|bracketReport|leaguePlayoffHole|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(prisma|tx|db)\.player\.(update|updateMany)\(\s*\{[^;]*\bstatus\b|\b(writeScorecard|writeTeamCard|writeMatchSideCard|certifyCard|clearTieResult|recordBracketWinner|writeBracketWinner|reworkSide|drawSideMatches|putMatchAt)\(|\bfirstPlacePlayoffs: storePlayoffs\(/;
 /** The one completed-tournament check (or its completion-only sibling, which a league's `sides` lock and a cup's lock use). */
 const ASKS = /\brefuseScoreWriteIfCompleted\(|\bmatchVenueRefusal\(|\brefuseIfCompleted\(|\bwriteScorecard\(/;
 
@@ -112,6 +112,8 @@ describe("every result writer asks the one completed-tournament check", () => {
       "courses.ts nameMatchVenue",
       // A side's frozen figure, re-worked by the committee through its one sink (F-1515-2).
       "teams.ts reworkSideAllowance",
+      // Who won a play-off for first decides the title (ruling 1, 14 Dec 2026).
+      "first-place.ts settleFirstPlace",
     ]) {
       expect(names, known).toContain(known);
     }

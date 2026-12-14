@@ -77,8 +77,11 @@ describe("the overall is asked in one place", () => {
   });
 
   it("every place that names the event's winner reads the overall by name", () => {
-    for (const f of ["finish-order", "prize-field", "standings-through", "event-report", "event-report-sections"])
+    for (const f of ["finish-order", "prize-field", "standings-through", "event-report-sections"])
       expect(readSource(`src/lib/services/${f}.ts`), f).toMatch(/\boverallView\(/);
+    // The report's is the overall, or the round of matches that decides an event ending on a round of sides (`decidedBy`).
+    expect(readSource("src/lib/services/event-report.ts")).toMatch(/\bresultView\(loaded\)/);
+    expect(readSource("src/lib/services/tournament.ts")).toMatch(/function resultView\(state: EventState\): EventState \{\s*const view = overallView\(state\);/);
     for (const f of ["event-report", "my-season"]) expect(readSource(`src/lib/services/${f}.ts`), f).toMatch(/liveBoard\([^)]*OVERALL_VIEW\)/);
   });
 });

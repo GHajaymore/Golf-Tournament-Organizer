@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { drawnWords } from "./drawn-words";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, refresh: () => {} }), usePathname: () => "/week", useSearchParams: () => new URLSearchParams() }));
 
@@ -27,7 +28,7 @@ function sheet(basis: "net" | "stableford", sides: Record<string, unknown>[]): s
 function cells(basis: "net" | "stableford", s: Record<string, unknown>): string[] {
   const html = sheet(basis, [s]);
   const row = html.split("Zz Side")[1] ?? "";
-  return [...row.split("</tr>")[0].matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map((m) => m[1].replace(/<[^>]+>/g, "").trim());
+  return [...row.split("</tr>")[0].matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map((m) => drawnWords(m[1]).trim());
 }
 
 describe("the week sheet's side row", () => {

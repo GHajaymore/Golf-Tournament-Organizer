@@ -78,6 +78,7 @@ import {
 } from "../domain/stroke-countback";
 import { placesOnCountback, roundsOfTheCompetition, roundStandsAlone } from "../domain/round-competition";
 import { boardRulesFor } from "../domain/board-rules";
+import { playoffNote, readPlayoffs, settleFirstPlaces, type FirstPlace, type FlightPlayoff } from "../domain/first-place";
 import { OVERALL_VIEW, overallHasItsOwnTable, overallRounds, ownRoundHeading, ranksPlayersAlone, roundWithItsWay, totalNote, type OverallRounds } from "../domain/overall-rounds";
 import { carriedInto } from "../domain/carry";
 import { hasAStrokeTotal, type StrokeCardForTotal } from "../domain/stroke-total";
@@ -130,7 +131,8 @@ import { cleanSettings, allowsAutoConfirm, type TournamentSettings } from "../to
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "../domain/attendance";
 import { holesPlayed, type CourseHandicaps } from "../domain/handicap";
 import { cardIsFinished, filledHoles } from "../domain/card-approval";
-import { isStablefordRound, valueOnBasis } from "../domain/week-basis";
+import { figureOnBasis, isStablefordRound, valueOnBasis, weekBasis } from "../domain/week-basis";
+import { isLeaguePointsSystem } from "../domain/league-meeting";
 import { holesToComplete } from "../domain/completed-round";
 import { isMatch, reviewsScores } from "../tournament-shape";
 import { flightLabel } from "../domain/flight-label";
@@ -519,6 +521,8 @@ export interface StrokeStanding {
    * the places, so the board's "why" cannot be a second opinion (2026-10-24).
    */
   tiedWith?: TieWith[];
+  /** This row was level for first in its flight, and a play-off decided that flight (`settleFirstPlaces`). */
+  flightPlayoff?: FlightPlayoff;
 }
 
 /** A side a team round waits for: out on the course or not, and in or not (its card whole, or its matches done with). */
@@ -922,8 +926,12 @@ export interface EventState {
   roundsPlayed: ReadonlySet<string>;
   /** "Total of Rounds 1 to 3 (Stableford). Round 4 (Medal, net) has its own result.", or "" where every round is scored one way. */
   totalNote: string;
-  /** The overall's own table, or the played rounds' own until it has a card; null where no round ranks players alone. */
-  overallTable: () => { table: StrokeTable; tableIs: "overall" | "so-far" } | null;
+  /**
+   * The overall's own table, or the played rounds' own until it has a card; null where no round ranks players alone.
+   * A play-off the committee recorded is already in its places (`settleFirstPlaces`): `firstPlaces` is each first place
+   * somebody was level for, for the Make results final box and the words, and never a second thing to read them by.
+   */
+  overallTable: () => { table: StrokeTable; tableIs: "overall" | "so-far"; firstPlaces: FirstPlace[] } | null;
   /**
    * THE TABLE THE CUT IS TAKEN ON AND ITS ROUND, where the line lit on the board is read off another round's cards than the
    * table shows (`cutShownElsewhere`). Null for a cut off the match table, and where there is none.
@@ -3099,6 +3107,37 @@ export async function loadEventStateUncached(
   /** What a cut out of `feeder` is taken on: the rounds scored as it is, up to and including it (`strokeCutOutcomeOf`). */
   const cutTableOf = (feeder: DbStage): StrokeTable => tableInTheUnitOf(feeder, (s) => s.position <= feeder.position);
   const hasACard = (t: StrokeTable | null) => !!t && t.strokeStandings.some((s) => s.thru > 0);
+  /**
+   * FIRST PLACE, WHERE A PLAY-OFF DECIDED IT (ruling 1, 14 Dec 2026): read into the overall's places here, where its table
+   * is made, so no screen has to know. A knockout is decided by its draw and a casual round has no committee.
+   */
+  const recordedPlayoffs = readPlayoffs(event.firstPlacePlayoffs);
+  const settleFirst = (table: StrokeTable): { table: StrokeTable; firstPlaces: FirstPlace[] } => {
+    if (isMatch(event.shape) || hasKnockoutStage(stages)) return { table, firstPlaces: [] };
+    const basis = table.strokeRankingBasis;
+    const { rows, places } = settleFirstPlaces<StrokeStanding>({
+      rows: table.strokeStandings,
+      who: (s) => ({ id: s.player.id, name: s.player.name, groupId: s.player.groupId }),
+      holds: (s) => s.ranked && !s.cutScore,
+      level: (a, b) => levelOnBasis(a, b, basis),
+      score: (s) => figureOnBasis(basis, s),
+      flights: groups.length > 1 ? groups.map((g, i) => ({ id: g.id, label: flightLabel(g.name, i) })) : [],
+      roundIds: table.competitionRounds.map((s) => s.id),
+      facts: recordedPlayoffs,
+    });
+    if (!places.some((p) => p.playoff)) return { table, firstPlaces: places };
+    const won = places.find((p) => p.groupId === "")?.playoff?.winner.id;
+    return {
+      firstPlaces: places,
+      table: {
+        ...table,
+        strokeStandings: rows,
+        strokeStandingsOn: (on) => (on === basis ? rows : table.strokeStandingsOn(on)),
+        // Nobody is ahead of the winner of a play-off, or behind him, on countback.
+        countbackBetween: (ahead, behind) => (won && (ahead === won || behind === won) ? null : table.countbackBetween(ahead, behind)),
+      },
+    };
+  };
   let overallMade: ReturnType<EventState["overallTable"]> = null;
   const overallTable = (): ReturnType<EventState["overallTable"]> => {
     const total = (o: OverallRounds<DbStage>): StrokeTable =>
@@ -3115,7 +3154,7 @@ export async function loadEventStateUncached(
       const own = total(overallOf);
       // Never an empty table (13 Dec): until a round of the total has a card, what has been played.
       const soFar = overallOf.soFar && !hasACard(own) ? total(overallOf.soFar) : null;
-      overallMade = soFar && hasACard(soFar) ? { table: soFar, tableIs: "so-far" } : { table: own, tableIs: "overall" };
+      overallMade = soFar && hasACard(soFar) ? { table: soFar, tableIs: "so-far", firstPlaces: [] } : { ...settleFirst(own), tableIs: "overall" };
     }
     return overallMade;
   };
@@ -3133,6 +3172,9 @@ export async function loadEventStateUncached(
         inFlight: round,
         otherLegs: overallOf.counting.some((s) => s.id === round.id) ? legsBeside([round]) : [],
       });
+      // The one round the total is made of is the total, and its play-off with it.
+      const counting = overallOf.counting.filter((s) => within(s) && !overallOf.rainedOff.includes(s));
+      if (counting.length === 1 && counting[0].id === round.id) made = settleFirst(made).table;
       ownTables.set(stageId, made);
     }
     return made;
@@ -3881,7 +3923,7 @@ export async function loadEventStateUncached(
     tableIs,
     overallRounds: overallOf,
     roundsPlayed,
-    totalNote: totalNote(stages, overallOf, isASeason),
+    totalNote: [totalNote(stages, overallOf, isASeason), recordedPlayoffs.length ? playoffNote(overallTable()?.firstPlaces ?? []) : ""].filter(Boolean).join(" "),
     cutOn,
     progressOf: (round: DbStage) =>
       boardStage?.id === round.id ? boardProgress : progressOfCards(round, roundIsStroke(round.type, round.format)),
@@ -4055,7 +4097,7 @@ const onTable = (state: EventState, table: StrokeTable, tableIs: EventState["tab
  * so a hand-edited `?round=` cannot point the board at a cut or at nothing.
  */
 export function withBoardRound(state: EventState, stageId: string | undefined): EventState {
-  if (stageId === OVERALL_VIEW) return overallView(state);
+  if (stageId === OVERALL_VIEW) return resultView(state);
   const picked = stageId ? state.stages.find((s) => s.id === stageId && isPlayingRound(s.type)) : undefined;
   // Nothing picked: the round being played where it stands alone, or the overall.
   if (!picked) {
@@ -4095,6 +4137,48 @@ export function overallView(state: EventState): EventState {
   if (state.tableIs === shown.tableIs && rounds.some((s) => s.id === state.boardStage?.id)) return state;
   const round = [...rounds].reverse().find((s) => state.roundsPlayed.has(s.id)) ?? o.lead;
   return onTable({ ...state, ...pointedAt(round), boardProgress: state.progressOf(round) }, shown.table, shown.tableIs);
+}
+
+const roundsPlayedIn = (state: EventState) => playingStages(state.stages).filter((s) => state.roundsWithResults.has(s.id));
+
+/**
+ * WHAT DECIDES AN EVENT WHOSE BOARD IS ON A ROUND PLAYED BY SIDES (14 Dec 2026), asked by the honours board, the season, the
+ * final report, its share card and a member's own season, so none of them names the last round's pair over another's winner.
+ *
+ *   "table"    the table of places everybody reads: a round that ranks players alone makes the overall, a knockout its draw,
+ *              a league of clubs its points. Every board that is not on a round of sides is this, as it always was
+ *   "matches"  a round of matches was played beside the sides: its table of match points holds the places
+ *   "sides"    every round played is the sides', scored one way: their total, or the one round's places (`sidesFinish`)
+ *   "nothing"  the rounds were scored in ways that make no total (a gross scramble and a net four-ball, or a round scored by
+ *              hand beside one, where its cards were kept): each round has its own result and nobody won the tournament
+ *
+ * An event completed before the line keeps the table it was published on (`boardRulesFor`).
+ */
+export type DecidedBy = "table" | "matches" | "sides" | "nothing";
+export function decidedBy(state: EventState): DecidedBy {
+  if (state.overallRounds?.lead || boardKindOf(state) !== "team" || hasKnockoutStage(state.stages) || isLeaguePointsSystem(state.event.leaguePoints)) return "table";
+  const played = roundsPlayedIn(state);
+  const others = played.filter((s) => boardKindForRound(s.format, s.type) !== "team");
+  if (others.length === 0 && new Set(played.map((s) => weekBasis(s.scoringBasis, s.format))).size <= 1) return "sides";
+  if (boardRulesFor(state.event) === "as-published") return "table";
+  return others.some((s) => isHeadToHead(s.type)) ? "matches" : "nothing";
+}
+
+/** Said under the board and in place of the report's winner, where nobody won the tournament (`decidedBy`). */
+export const noTotalOfRounds = (event: EventState["event"]): string =>
+  event.standingsOver === "season" || keepsASeason(event)
+    ? "No season total: the weeks are scored in different ways. Each week has its own result."
+    : "No total: the rounds are scored in different ways. Each round has its own result.";
+
+/**
+ * THE EVENT'S RESULT: the overall, or the round of matches whose table decides an event that ends on a round of sides. What
+ * a reader asks for by name (`OVERALL_VIEW`) and the report reads. A board nobody asked a round of opens where it did.
+ */
+export function resultView(state: EventState): EventState {
+  const view = overallView(state);
+  if (decidedBy(view) !== "matches") return view;
+  const round = [...roundsPlayedIn(view)].reverse().find((s) => isHeadToHead(s.type))!;
+  return { ...view, ...pointedAt(round), boardProgress: view.progressOf(round) };
 }
 
 /** "Round 4, Medal (net). Own result, not in the total." over a round that stands alone; "" over every other board. */
@@ -4317,6 +4401,7 @@ function boardRows(state: EventState, withDidNotStart: boolean): StandingRow[] {
       // the board's "how was this worked out" (`figure-working.ts`).
       parThru: s.parThru,
       ...(s.tiedWith ? { tiedWith: s.tiedWith } : {}),
+      ...(s.flightPlayoff ? { flightPlayoff: s.flightPlayoff } : {}),
       points: s.points,
       thru: s.thru,
       holesOwed: s.holesOwed,

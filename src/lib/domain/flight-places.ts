@@ -1,3 +1,5 @@
+import type { FlightPlayoff } from "./first-place";
+
 /**
  * Numbering a flight without losing the dead heats.
  *
@@ -32,10 +34,24 @@
  *
  * Overall 5, 9, 9, 14 becomes 1, 2, 2, 4 — the next place after a shared one
  * skips, exactly as it does on the board this list came from.
+ *
+ * A FLIGHT DECIDED BY A PLAY-OFF (ruling 1, 14 Dec 2026) puts its winner first, wherever the overall ranks have him: the
+ * play-off was for this flight and for nothing else (`settleFirstPlaces` marks the rows). The others keep their order.
  */
-export function placesWithin<T extends { rank: number }>(rows: readonly T[]): T[] {
-  const places = placesByValue(rows, (r) => r.rank, () => true);
-  return rows.map((row, i) => ({ ...row, rank: places[i] as number }));
+export function placesWithin<T extends { rank: number; flightPlayoff?: FlightPlayoff }>(rows: readonly T[]): T[] {
+  return placesAfterPlayoff(rows, (r) => r.flightPlayoff?.result === "won");
+}
+
+/**
+ * The list renumbered from 1 with the winner of a play-off first. The others keep their order and their shared places
+ * from 2nd: 1, 1, 1 becomes 1, 2, 2. Where nobody in the list won one it is the list renumbered, in the order it came.
+ */
+export function placesAfterPlayoff<T extends { rank: number }>(rows: readonly T[], won: (row: T) => boolean): T[] {
+  const winner = rows.find(won);
+  const order = winner ? [winner, ...rows.filter((r) => r !== winner)] : rows;
+  // Below every rank there is, and a row with no place carries 0.
+  const places = placesByValue(order, (r) => (r === winner ? -1 : r.rank), () => true);
+  return order.map((row, i) => ({ ...row, rank: places[i] as number }));
 }
 
 /**

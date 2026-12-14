@@ -379,6 +379,8 @@ export interface TieWith {
   round?: string;
   /** Decided on that round's own score, the first step over several rounds, rather than on holes at the end of it. */
   wholeRound?: boolean;
+  /** A play-off parted these two, and no countback did (`settleFirstPlaces`): what it was for this row. */
+  playoff?: "won" | "lost";
 }
 
 /**
@@ -397,6 +399,7 @@ export function tieWorking(
   if (ties.length === 0) return null;
   const unit = (n: number) => (opts.points ? `${n} ${n === 1 ? "point" : "points"}` : `${n}`);
   const parts = ties.map((t) => {
+    if (t.playoff) return `Level with ${t.name} on ${score}; ${t.playoff} the play-off.`;
     const d = t.decision;
     const of = t.round ? ` of ${t.round}` : "";
     if (d.decidedBy) {

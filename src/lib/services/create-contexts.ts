@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { clubToday } from "@/lib/domain/club-clock";
 import { golfRegister } from "@/lib/domain/golf-terms";
+import { isLaunched } from "@/lib/domain/lifecycle-state";
 import { resolveLocale } from "@/lib/domain/locale";
 import { createCourse } from "@/lib/domain/create-answers";
 import { STANDING_COURSE } from "@/lib/services/standing-tees";
@@ -24,7 +25,7 @@ async function limitFor(organizationId: string): Promise<CreateLimit | null> {
   return {
     planName: planFor(status.plan).name,
     max: status.activeEvents.limit ?? 1,
-    running: { id: running.id, name: running.name, state: running.status === "draft" ? "Not published yet" : "Published" },
+    running: { id: running.id, name: running.name, state: isLaunched(running.status) ? "Published" : "Not published yet" },
   };
 }
 

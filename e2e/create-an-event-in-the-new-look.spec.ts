@@ -2,6 +2,8 @@ import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signInWith } from "./rounds-fixture";
 import * as events from "./console/events";
+import { pageSidewaysPx } from "./overflow";
+import { pressRadio } from "./press-radio";
 import { CARD_PARS, CARD_SI } from "./standard-setup-proof";
 import { ladiesTeeFor, teeIdFor } from "../src/lib/domain/handicap";
 import { addDays } from "../src/lib/domain/round-dates";
@@ -53,7 +55,7 @@ async function enter(page: Page, context: Parameters<typeof signInWith>[0], base
   return events.open(page, "new");
 }
 
-const noSidewaysScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+const noSidewaysScroll = async (page: Page) => (await pageSidewaysPx(page)) <= 0;
 
 test.describe("the create, in the new look", () => {
   test("four answered lines with their sources, one button, and an event made with no typing", async ({ page, context, baseURL }, testInfo) => {
@@ -207,13 +209,12 @@ test.describe("the create, in the new look", () => {
 
       // An answer can be changed again, and may be kept as the course's standard.
       const every = tees.getByLabel(/^Use these for every new event at /);
-      await tees.getByRole("radio", { name: /^Blue/ }).check();
+      await pressRadio(tees.getByRole("radio", { name: /^Blue/ }));
       await expect(every).toBeChecked();
-      await tees.getByRole("radio", { name: /^White/ }).check();
-      await expect(tees.getByRole("radio", { name: /^White/ })).toBeChecked();
+      await pressRadio(tees.getByRole("radio", { name: /^White/ }));
       await expect(every).toBeVisible();
 
-      await radios.last().check();
+      await pressRadio(radios.last());
       await expect(create.locator("[data-dock]"), "the dock still says the tees are a question").not.toContainText("One question left");
       await events.createButton(create).click();
       await page.waitForURL(/\/registration/, { timeout: 60_000 });

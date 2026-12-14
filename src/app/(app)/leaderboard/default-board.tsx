@@ -27,6 +27,7 @@ import { unitIsNet } from "@/lib/domain/ranked-score";
 import { ManualRoundBoard } from "@/components/ManualRoundBoard";
 import { teamStandings, teamMatchBoard } from "@/lib/services/teams";
 import { eventPairTotals } from "@/lib/services/pair-totals";
+import { totalNoteOf } from "@/lib/services/side-finish";
 import { TeamMatchLeaderboard } from "@/components/TeamMatchLeaderboard";
 import { isLeaguePointsSystem } from "@/lib/domain/league-meeting";
 import { boardFactsOf, defaultBoardIs } from "@/lib/domain/default-board-is";
@@ -93,12 +94,13 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
     ) : null;
   // A round being played that is not in the total opens on its own table, and says so (`withBoardRound`).
   const ownResult = <OwnResultHeading heading={ownResultHeading(state)} carry={previewCarry} />;
+  const totalNote = await totalNoteOf(state);
   const withPicker = (board: React.ReactNode) => (
     <>
       {picker}
       {ownResult}
       {board}
-      <TotalNote note={state.totalNote} />
+      <TotalNote note={totalNote} />
     </>
   );
   const { event } = state;
@@ -451,7 +453,7 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
 
       <div className="card elev-sm">
         <LeaderboardBoard isStroke={state.boardIsStroke} isStableford={boardIsStableford(state)} rows={rows} isStaff={isStaff} />
-        <TotalNote note={state.totalNote} />
+        <TotalNote note={totalNote} />
         <p className="text-muted" style={{ fontSize: 13, marginTop: 8 }}>
           {boardFootnote(boardCopy)}
         </p>

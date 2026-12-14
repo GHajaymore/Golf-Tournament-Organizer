@@ -399,6 +399,7 @@
   "app/actions/committee-figure.ts:correctRoundStrokes": "e2e/no-handicap-net-round.spec.ts",
   "app/actions/courses.ts:checkCourseAgainstSource": "e2e/switched-off-services-answer-in-words.spec.ts",
   "app/actions/draft-message.ts:draftMessage": "e2e/switched-off-services-answer-in-words.spec.ts",
+  "app/actions/first-place.ts:settleFirstPlace": "e2e/a-play-off-for-first.spec.ts",
   "app/actions/guest-entry.ts:guestEntryFor": "e2e/guest-enters-on-the-link.spec.ts",
   "app/actions/guest-entry.ts:registerAsGuest": "e2e/guest-enters-on-the-link.spec.ts",
   "app/actions/guest-entry.ts:startGuestEntry": "e2e/guest-enters-on-the-link.spec.ts",
