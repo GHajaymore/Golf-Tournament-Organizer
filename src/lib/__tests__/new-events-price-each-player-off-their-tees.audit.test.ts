@@ -11,6 +11,8 @@ import { PrismaClient } from "@prisma/client";
  *   White 19.789 x 0.95 = 18.80, so 19.   Red 17.356 x 0.95 = 16.49, so 16.
  *   Red with its OWN hole pars adding to 73: 16.356 x 0.95 = 15.54, so 16, plus the 1 of Rule 6.2b: 17.
  *   A 73 only typed on the set, with no hole pars, is not a card: still 16.
+ *   A second women's set nobody has rated yet (0 / 0) never beats Red: still 16. Off no rating she was 18.0 x 0.95 = 17.1,
+ *   so 17, and a round that FROZE on that figure keeps it.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/new-events-price-each-player-off-their-tees.audit.test.ts
  */
@@ -100,6 +102,28 @@ describe("the stroke play start, through the create", () => {
     await prisma.tee.update({ where: { id: tees.red }, data: { pars: JSON.stringify(RED_PARS) } });
     expect(await playsOff(made.id)).toEqual({ man: 19, woman: 17 });
     await prisma.tee.update({ where: { id: tees.red }, data: { par: 72, pars: "" } });
+  });
+
+  it("a women's set nobody has rated never beats Red: 16, and a round frozen at 17 before that still reads 17", async () => {
+    const red = await prisma.tee.findUniqueOrThrow({ where: { id: tees.red } });
+    const yellow = await prisma.tee.create({ data: { courseId: red.courseId, name: "Yellow", gender: "women", courseRating: 0, slopeRating: 0, par: 72, position: 2 } });
+    try {
+      const name = `${TAG} unrated`;
+      expect(await createEvent(name, "club-championship", "single")).toMatchObject({ ok: true });
+      const made = await eventNamed(name);
+      await field(made.id);
+      expect(await playsOff(made.id)).toEqual({ man: 19, woman: 16 });
+
+      // What a round that began before 14 Dec 2026 holds on such a card: 18.0 off no rating. 18.0 x 0.95 = 17.1.
+      const stage = await prisma.stage.findFirstOrThrow({ where: { eventId: made.id } });
+      const woman = await prisma.player.findFirstOrThrow({ where: { eventId: made.id, name: `${TAG} woman` } });
+      await prisma.roundHandicap.create({
+        data: { eventId: made.id, stageId: stage.id, playerId: woman.id, frozen: 18, frozenExact: 18, frozenAt: new Date() },
+      });
+      expect(await playsOff(made.id)).toEqual({ man: 19, woman: 17 });
+    } finally {
+      await prisma.tee.delete({ where: { id: yellow.id } });
+    }
   });
 
   it("an event that stores one set for everybody keeps it, its strokes and its copy", async () => {

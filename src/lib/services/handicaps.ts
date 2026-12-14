@@ -633,7 +633,7 @@ export async function teesInPlayFor(
     const playingAt = defaultTeeId ? byId.get(defaultTeeId)?.courseId : undefined;
     const onThisCourse = (id: string) => (playingAt ? byId.get(id)?.courseId === playingAt : true);
     const ladies = ladiesTeeOn(
-      views.map((t) => [t.id, { courseId: t.courseId, gender: t.gender, courseRating: t.courseRating }] as const),
+      views.map((t) => [t.id, { courseId: t.courseId, gender: t.gender, courseRating: t.courseRating, slopeRating: t.slopeRating }] as const),
       playingAt,
     );
     const inPlay = new Set<string>();
