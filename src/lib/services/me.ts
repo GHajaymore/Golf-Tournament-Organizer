@@ -2,7 +2,7 @@ import { byAddress } from "@/lib/domain/my-entry";
 import { mayPlayThroughLink, type GuestIdentity } from "@/lib/domain/player-link";
 import { prisma } from "@/lib/db";
 import { rankedScore, withStrokeBasis } from "@/lib/domain/ranked-score";
-import { snapshotStanding, cardsIn } from "@/lib/domain/lifecycle-state";
+import { snapshotStanding, cardsIn, isFinished } from "@/lib/domain/lifecycle-state";
 import { isMatch } from "@/lib/tournament-shape";
 import { cardRevision } from "@/lib/domain/pending-card";
 import { answersOf, keptCard, type KeptHole } from "@/lib/domain/phone-card";
@@ -427,7 +427,7 @@ const keepsOwnCard = (state: EventState, s: Stage): boolean =>
 
 /** The next open round, once the committee has closed the one on the board; null while that one is open. */
 function roundAfterTheClosed(state: EventState): Stage | null {
-  if (state.boardStage?.closedAt == null || state.event.status === "completed") return null;
+  if (state.boardStage?.closedAt == null || isFinished(state.event.status)) return null;
   const at = state.playRounds.findIndex((s) => s.id === state.boardStage!.id);
   return at < 0 ? null : (state.playRounds.slice(at + 1).find((s) => s.closedAt == null) ?? null);
 }
@@ -441,7 +441,7 @@ export function ownRoundToday(state: EventState, playerId: string | null, now: D
   const day = state.dayRounds;
   const on = roundAfterTheClosed(state) ?? state.boardStage;
   const field = day.findIndex((s) => s.id === on?.id);
-  if (!playerId || field < 0 || state.event.status === "completed") return null;
+  if (!playerId || field < 0 || isFinished(state.event.status)) return null;
   const clock = clubWallClock(state.timeZone, now);
   const dayOf = playingRoundDays(state.playRounds, state.event.startOn);
   const at = ownRoundOfTheDay(
