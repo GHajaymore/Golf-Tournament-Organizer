@@ -1,0 +1,56 @@
+[
+ {
+  "what": "B1 the Events list on a phone goes back to a table wider than the screen (F-WALK-2)",
+  "file": "src/app/globals.css",
+  "from": "@media (max-width: 640px) {\n  .events-table,",
+  "to": "@media (max-width: 1px) {\n  .events-table,",
+  "spec": "e2e/walk-faults-land-on-the-screen.spec.ts",
+  "project": "phone",
+  "grep": "F-WALK-2"
+ },
+ {
+  "what": "B1b the delete question is drawn off the right edge at laptop width (F-WALK-2)",
+  "file": "src/app/globals.css",
+  "from": "@media (max-width: 640px) {\n  .events-table,",
+  "to": ".events-table .ev-question { position: relative; left: 3000px; }\n@media (max-width: 640px) {\n  .events-table,",
+  "spec": "e2e/walk-faults-land-on-the-screen.spec.ts",
+  "project": "desktop",
+  "grep": "F-WALK-2"
+ },
+ {
+  "what": "B2 Sign in lands at the top of the closing section again, not at the form, on a phone (F-WALK-3)",
+  "file": "src/components/LandingAuth.tsx",
+  "from": "stopKeeping.current = bringIntoView(box) ?? null;",
+  "to": "stopKeeping.current = null; void box; void bringIntoView; document.getElementById(\"signup\")?.scrollIntoView({ behavior: \"instant\" });",
+  "spec": "e2e/walk-faults-land-on-the-screen.spec.ts",
+  "project": "phone",
+  "grep": "Sign in on the landing page"
+ },
+ {
+  "what": "B3 the same, on a desktop",
+  "file": "src/components/LandingAuth.tsx",
+  "from": "stopKeeping.current = bringIntoView(box) ?? null;",
+  "to": "stopKeeping.current = null; void box; void bringIntoView; document.getElementById(\"signup\")?.scrollIntoView({ behavior: \"instant\" });",
+  "spec": "e2e/walk-faults-land-on-the-screen.spec.ts",
+  "project": "desktop",
+  "grep": "Sign in on the landing page"
+ },
+ {
+  "what": "B4 a fresh load of the address lands at the top of the closing section, on a phone",
+  "file": "src/components/LandingAuth.tsx",
+  "from": "stopKeeping.current = bringIntoView(box) ?? null;",
+  "to": "stopKeeping.current = null; void box; void bringIntoView; document.getElementById(\"signup\")?.scrollIntoView({ behavior: \"instant\" });",
+  "spec": "e2e/walk-faults-land-on-the-screen.spec.ts",
+  "project": "phone",
+  "grep": "a fresh load of the sign-in address"
+ },
+ {
+  "what": "B5 the front page menu runs off the bottom of a short phone again and cannot scroll",
+  "file": "src/lib/landing/styles.ts",
+  "from": "max-height: calc(100dvh - 88px); overflow-y: auto;",
+  "to": "max-height: none;",
+  "spec": "e2e/walk-faults-land-on-the-screen.spec.ts",
+  "project": "phone",
+  "grep": "the front page menu reaches"
+ }
+]
