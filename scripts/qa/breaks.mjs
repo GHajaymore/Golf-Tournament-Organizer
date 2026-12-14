@@ -114,6 +114,18 @@ const sh = (command, env = {}) => {
 };
 const clean = (s) => s.replace(/\u001b\[[0-9;]*m/g, "");
 
+/**
+ * What a type check that failed says about the break. An `error TS` line is the checker REFUSING it; no such line is the checker
+ * itself stopping (out of memory, 2026-12-13), which is the machine and says nothing about the break: DID NOT RUN, run it again.
+ */
+export function typeCheckVerdict(text) {
+  const lines = text.split("\n");
+  const refused = lines.find((l) => l.includes("error TS"));
+  if (refused) return { verdict: "DOES NOT COMPILE", detail: refused.trim().slice(0, 220) };
+  const why = lines.find((l) => /FATAL ERROR|heap|Killed/i.test(l)) ?? lines.filter((l) => l.trim()).pop() ?? "no output";
+  return { verdict: "DID NOT RUN", detail: `the type checker stopped: ${why.trim()}`.slice(0, 220) };
+}
+
 function run(index, listPath) {
   const list = readBreaks(listPath);
   const b = list[index - 1];
@@ -130,9 +142,7 @@ function run(index, listPath) {
   try {
     const tsc = sh("npx tsc --noEmit");
     if (tsc.status !== 0) {
-      result.verdict = "DOES NOT COMPILE";
-      result.detail = clean(tsc.text).split("\n").find((l) => l.includes("error TS"))?.trim().slice(0, 220) ?? "";
-      return result;
+      return { ...result, ...typeCheckVerdict(clean(tsc.text)) };
     }
     const failures = [];
     if (b.unit?.length) {
