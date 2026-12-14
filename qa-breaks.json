@@ -1,0 +1,10 @@
+[
+ {
+  "what": "RD-07 the page draws the old screen when the new is shown",
+  "file": "src/app/(app)/event/page.tsx",
+  "from": "  if (eventShown) {",
+  "to": "  if (eventShown && Date.now() < 0) {",
+  "spec": "e2e/event-setup-calm.spec.ts",
+  "project": "desktop"
+ }
+]
