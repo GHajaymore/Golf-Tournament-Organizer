@@ -6,6 +6,7 @@ import { useId, useMemo, useState, useTransition } from "react";
 import Link from "@/components/RoomLink";
 import { regenGroups } from "@/app/actions/tournament";
 import { formGroups, flightCountFor } from "@/lib/domain/grouping";
+import { seededRandom } from "@/lib/domain/seeded-random";
 import type { FormationRule, Player } from "@/lib/domain/types";
 import { drawReadiness } from "@/lib/domain/draw-readiness";
 import { Icon } from "./Icon";
@@ -51,15 +52,6 @@ const RULES: Array<{ key: FormationRule; label: string; icon: string; desc: stri
     desc: "Chunks the roster in order, then lets you drag players between flights below — or move them from the menu on each row.",
   },
 ];
-
-// Small deterministic RNG so the "random" preview stays stable between renders.
-function seededRng(seed: number) {
-  let s = seed || 1;
-  return () => {
-    s = (s * 1103515245 + 12345) & 0x7fffffff;
-    return s / 0x7fffffff;
-  };
-}
 
 const avg = (nums: number[]) =>
   nums.length ? Math.round((nums.reduce((a, b) => a + b, 0) / nums.length) * 10) / 10 : 0;
@@ -119,7 +111,7 @@ export function GroupingControls({
   const byId = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
   const preview = useMemo(
     // On the eighteen-hole index: "Generate flights" prices a nine-hole 6.8 as 13.6, so its preview must (H13 15).
-    () => formGroups(inEighteens(players), rule, config, (i) => `preview-${i}`, seededRng(7)),
+    () => formGroups(inEighteens(players), rule, config, (i) => `preview-${i}`, seededRandom(7)),
     [players, rule, mode, value], // eslint-disable-line react-hooks/exhaustive-deps
   );
 

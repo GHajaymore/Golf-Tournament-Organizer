@@ -6,6 +6,7 @@ import FieldInfo from "./FieldInfo";
 import { useId, useMemo, useState } from "react";
 import { registersDraw, useOfferDraw } from "./next/publish-draw";
 import { formGroups } from "@/lib/domain/grouping";
+import { seededRandom } from "@/lib/domain/seeded-random";
 import type { FormationRule, Player } from "@/lib/domain/types";
 import { listNames } from "@/lib/format";
 import { drawReadiness } from "@/lib/domain/draw-readiness";
@@ -239,13 +240,6 @@ export function FoursomeMaker({
 
   const byId = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
   const positionOf = useMemo(() => positionLookup(standings), [standings]);
-  const rng = useMemo(() => {
-    let s = seed || 1;
-    return () => {
-      s = (s * 1103515245 + 12345) & 0x7fffffff;
-      return s / 0x7fffffff;
-    };
-  }, [seed]);
 
   /**
    * The sides that are playing THIS round — trimmed to the players on the
@@ -259,6 +253,8 @@ export function FoursomeMaker({
   const requestsApply = !bySides && algo !== "standings" && requests.length > 0;
 
   const drawn = useMemo(() => {
+    // Made new for every deal, so the page being read again after a save deals the draw that was saved. Only Reshuffle changes it.
+    const rng = seededRandom(seed);
     let formed;
     if (bySides) {
       // Whole sides, never split. The rule above only decides their ORDER:
@@ -291,7 +287,7 @@ export function FoursomeMaker({
       return { groups: res.groups, kept: res.kept, split: res.split };
     }
     return { groups: ordered, kept: [] as string[][], split: [] as string[][] };
-  }, [players, algo, order, size, rng, positionOf, bySides, playingSides, requests, requestsApply]);
+  }, [players, algo, order, size, seed, positionOf, bySides, playingSides, requests, requestsApply]);
   const groups = drawn.groups;
 
   // The club's clock — "08:10" for a club on the 24-hour clock, "8:10 AM" for
