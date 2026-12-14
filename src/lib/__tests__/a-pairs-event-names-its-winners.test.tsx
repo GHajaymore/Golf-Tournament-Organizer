@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { won } from "./cut-fixture";
-import { nine, seed } from "./medal-fixture";
+import { FIELD, nine, seed } from "./medal-fixture";
 
 /**
  * THE WINNERS OF A PAIRS EVENT, on the honours board and in the season (ruling on F5, 14 Dec 2026). The board named every
@@ -175,24 +175,52 @@ describe("the season", () => {
     expect([r.first!.names, r.totalNote]).toEqual([["zz side 2"], ""]);
   });
 
-  it("singles matches and then a scramble: the match table decides it, not the scramble", async () => {
-    // a1 beats a2, a3 and a4; a2 beats a3 and a4; a3 beats a4: three points, two, one and none. Then b1 and b2 win the scramble.
-    seed(fake, { event: { format: "match" }, stage: { type: "Round Robin", format: "Match Play", scoringBasis: "gross" } });
+  /** Four play each other, the first named winning 10 and 8 but for the matches in `turned`; then b1 and b2 win the scramble. */
+  const matchesThenScramble = (format: string, turned: string[] = []) => {
+    seed(fake, { event: { format }, stage: { type: "Round Robin", format: "Match Play", scoringBasis: "gross" } });
     fake.db.Scorecard = [];
     const four = ["a1", "a2", "a3", "a4"];
     four.forEach((a, i) =>
       four.slice(i + 1).forEach((b, j) =>
-        fake.add("Match", { id: `${a}${b}`, eventId: "e", stageId: "s0", groupId: "A", round: i + j + 1, playerAId: a, playerBId: b, holes: won("A"), scoreStatus: "approved" }),
+        fake.add("Match", { id: `${a}${b}`, eventId: "e", stageId: "s0", groupId: "A", round: i + j + 1, playerAId: a, playerBId: b, holes: won(turned.includes(`${a}${b}`) ? "B" : "A"), scoreStatus: "approved" }),
       ),
     );
     fake.add("Stage", { id: "s1", eventId: "e", position: 1, type: "Stroke Play Round", format: "Scramble", holes: 18, scoringBasis: "gross", handicapAllowance: 100, closedAt: new Date("2026-12-13T18:00:00Z") });
     sides("s1", FIRST, true);
     finish();
+  };
+
+  it("singles matches and then a scramble: the match table decides it, not the scramble", async () => {
+    // a1 beats a2, a3 and a4; a2 beats a3 and a4; a3 beats a4: three points, two, one and none.
+    matchesThenScramble("match");
     expect(await screen()).toContain("Standings say <b>zz a1</b>");
     expect(await season()).toEqual({ a1: 100, a2: 80, a3: 65, a4: 55 });
     const r = (await eventReport("e"))!;
     expect(r.first!.names, "the report led with the scramble's pair").toEqual(["zz a1"]);
     expect(r.rows[0].name).toBe("zz a1");
+  });
+
+  it("level at the top on match points: the committee says who won, whatever the event was set up as", async () => {
+    // a3 beats a1: a1, a2 and a3 have two points each, every win 10 and 8, and each has beaten one of the other two. Results
+    // asks nothing under a table of matches, so this is the only place the play-off's winner can be named.
+    for (const format of ["match", "stroke"]) {
+      matchesThenScramble(format, ["a1a3"]);
+      const [p] = await championSuggestions("o");
+      expect(p.suggestion, format).toMatchObject({ ok: false, reason: "tied" });
+      const html = await screen();
+      for (const who of ["a1", "a2", "a3"]) expect(html, format).toContain(`zz ${who} won`);
+      expect(await confirmChampion("e", "a1"), format).toEqual({ ok: true, championName: "zz a1" });
+      expect(await onTheBoard(), format).toEqual(["zz a1"]);
+    }
+  });
+
+  it("CONTROL: a medal level on every step is shared here, and a player is named by the play-off on Results", async () => {
+    seed(fake, { field: FIELD.filter(([id]) => ["b3", "b4", "a2"].includes(id)) });
+    finish();
+    const [p] = await championSuggestions("o");
+    expect(p.suggestion).toMatchObject({ ok: false, reason: "shared" });
+    expect(await confirmChampion("e", "b3")).toMatchObject({ ok: false });
+    expect(await onTheBoard()).toEqual([]);
   });
 
   it("a partner who missed the last day has the title and the points with the other (Rule 23.4)", async () => {
