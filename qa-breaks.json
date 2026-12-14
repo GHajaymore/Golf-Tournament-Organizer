@@ -1,0 +1,965 @@
+[
+ {
+  "what": "RD-15 a screen of the menu with no place is dropped from the rail",
+  "file": "src/lib/nav-shell.ts",
+  "from": "        more.push(...take(i));\n        for",
+  "to": "        if (i.key === \"messages\") more.push(...take(i));\n        for",
+  "unit": [
+   "src/lib/__tests__/nav-shell.test.ts"
+  ]
+ },
+ {
+  "what": "RD-15 a stop's own room is listed a second time",
+  "file": "src/lib/nav-shell.ts",
+  "from": "      const head = claimed.has(i.key) ? [] : take(i);",
+  "to": "      const head = claimed.has(i.key) ? [plain(i)] : take(i);",
+  "unit": [
+   "src/lib/__tests__/nav-shell.test.ts"
+  ]
+ },
+ {
+  "what": "RD-15 a refused Now reads Now",
+  "file": "src/lib/nav-shell.ts",
+  "from": "s === now && !jobEnabled ? \"held\" : s.state;",
+  "to": "s === now && jobEnabled ? \"held\" : s.state;",
+  "unit": [
+   "src/lib/__tests__/nav-shell.test.ts"
+  ]
+ },
+ {
+  "what": "RD-15 the Now's reason is said on its row as well as in the Now block",
+  "file": "src/lib/nav-shell.ts",
+  "from": "reason: s === now ? \"\" : reasonBeside(word, s.reason)",
+  "to": "reason: reasonBeside(word, s.reason || track.job.text)",
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-15 the reason repeats the word beside it",
+  "file": "src/lib/nav-shell.ts",
+  "from": "  if (!said.startsWith(word)) return said;",
+  "to": "  if (said.startsWith(word)) return said;",
+  "unit": [
+   "src/lib/__tests__/nav-shell.test.ts"
+  ]
+ },
+ {
+  "what": "RD-15 every group carries the count",
+  "file": "src/lib/nav-shell.ts",
+  "from": "g.key === track.count.group ? track.countWords : g.title",
+  "to": "g.key ? track.countWords : g.title",
+  "unit": [
+   "src/lib/__tests__/nav-shell.test.ts"
+  ]
+ },
+ {
+  "what": "RD-15 a stop is linked for a person with no door to it",
+  "file": "src/lib/nav-shell.ts",
+  "from": "href: mayOpen.has(path) && (isOrganizer || !hers) ? s.href : null",
+  "to": "href: (mayOpen.has(path) || path) && (isOrganizer || !hers) ? s.href : null",
+  "unit": [
+   "src/lib/__tests__/nav-shell.test.ts"
+  ]
+ },
+ {
+  "what": "RD-15 a long season draws every round",
+  "file": "src/lib/nav-shell.ts",
+  "from": "export const ROUNDS_SHOWN = 6;",
+  "to": "export const ROUNDS_SHOWN = 60;",
+  "unit": [
+   "src/lib/__tests__/nav-shell.test.ts"
+  ]
+ },
+ {
+  "what": "RD-15 the frame is drawn at an address that only begins like a room's",
+  "file": "src/lib/shell-here.ts",
+  "from": "pathname.startsWith(`${p}/`)",
+  "to": "pathname.startsWith(p)",
+  "unit": [
+   "src/lib/__tests__/nav-shell.test.ts"
+  ]
+ },
+ {
+  "what": "RD-15 a room with a Dock is not named to the frame",
+  "file": "src/lib/shell-here.ts",
+  "from": "[\"/tournaments\", \"/event\"];",
+  "to": "[\"/nowhere\"];",
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-15 the rail says the Now on Home too",
+  "file": "src/components/shell/EventRail.tsx",
+  "from": "{!home && !roomSaysNext(here) && !club && <RailNow",
+  "to": "{(home || !roomSaysNext(here)) && !club && <RailNow",
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx",
+   "src/lib/__tests__/launch-is-mounted-once.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-15 the frame is not drawn on /series: one page flips frames",
+  "file": "src/components/shell/ConsoleFrame.tsx",
+  "from": "  if (keepsSidebar(here, keeps)) return <>{old}</>;",
+  "to": "  if (keepsSidebar(here, keeps) || here === \"/series\") return <>{old}</>;",
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-15 two rows are marked as here",
+  "file": "src/components/shell/EventRail.tsx",
+  "from": "    const isHere = r.key === at;",
+  "to": "    const isHere = r.key === at || r.key === \"stages\";",
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-15 the strip is drawn beside the rail",
+  "file": "src/components/shell/shell.css",
+  "from": "  #club-theme:has(> .sh-bar) .ls-folded,\n",
+  "to": "  #club-theme:has(> .sh-bar) .ls-unfolded,\n",
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx",
+   "src/lib/__tests__/launch-is-mounted-once.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-15 Not used is drawn like To do",
+  "file": "src/components/shell/shell.css",
+  "from": "  .sh-mark[data-state=\"not-used\"]::after {",
+  "to": "  .sh-mark[data-state=\"none\"]::after {",
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-15 the frame's sheet reaches a phone",
+  "file": "src/components/shell/shell.css",
+  "from": "@media screen and (min-width: 1280px) {\n  .sh-rail {\n    width: 264px;\n  }\n}",
+  "to": "\n  .sh-rail {\n    width: 264px;\n  }\n",
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-15 the frame is asked for with no new room shown",
+  "file": "src/app/(app)/layout.tsx",
+  "from": "const frame = merges.size > 0 && !casualShell",
+  "to": "const frame = merges.size >= 0 && !casualShell",
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-15 the press is offered twice while publishing is the job",
+  "file": "src/lib/domain/now-press.ts",
+  "from": "offer: !complete && !jobPublishes &&",
+  "to": "offer: !complete && (jobPublishes || !jobPublishes) &&",
+  "unit": [
+   "src/lib/__tests__/launch-is-mounted-once.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-15 the page keeps its old air under the bar, so a room starts lower than the frame allows",
+  "file": "src/components/shell/shell.css",
+  "from": "    padding-top: 20px !important;",
+  "to": "    padding-top: 60px !important;",
+  "spec": "e2e/console-frame.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "RD-15 the suspended band slides behind the bar",
+  "file": "src/components/shell/shell.css",
+  "from": "    --sh-bar-height: 56px;",
+  "to": "    --sh-bar-height: 0px;",
+  "spec": "e2e/console-frame.spec.ts",
+  "project": "desktop",
+  "unit": [
+   "src/lib/__tests__/suspend-play-is-in-the-console-shell.test.ts"
+  ]
+ },
+ {
+  "what": "RD-15 the club's rooms run off a 1024 window because the club's name never gives way",
+  "file": "src/components/shell/shell.css",
+  "from": "    flex: 0 1 auto;\n    min-width: 0;\n    max-width: 300px;",
+  "to": "    flex: none;\n    min-width: 600px;\n    max-width: 900px;",
+  "spec": "e2e/console-frame.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "RD-15 /series is put back in the old-sidebar list",
+  "file": "src/lib/shell-here.ts",
+  "from": "export const KEEPS_SIDEBAR: Readonly<Record<string, string>> = {};",
+  "to": "export const KEEPS_SIDEBAR: Readonly<Record<string, string>> = { \"/series\": \"the old way\" };",
+  "unit": [
+   "src/lib/__tests__/nav-shell.test.ts",
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-15 a casual round is drawn the console's frame",
+  "file": "src/app/(app)/layout.tsx",
+  "from": "const frame = merges.size > 0 && !casualShell && session",
+  "to": "const frame = merges.size > 0 && session",
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-15 a player with console access is drawn the organizer's frame",
+  "file": "src/app/(app)/layout.tsx",
+  "from": "!casualShell && session.viewRole !== \"player\" ? shellNav",
+  "to": "!casualShell ? shellNav",
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-15 with no event open the bar has no club rooms (the menu is laid out only for a track)",
+  "file": "src/lib/nav-shell.ts",
+  "from": "  const trackGroups = track?.groups ?? [];",
+  "to": "  const trackGroups = track?.groups ?? [];\n  if (track === null) return { home: null, groups: [], more: [], club: { label: \"Club\", rows: [] }, help: null, menu: [] };",
+  "unit": [
+   "src/lib/__tests__/nav-shell.test.ts",
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-15 a rail row whose link has a query is never marked as here",
+  "file": "src/components/shell/EventRail.tsx",
+  "from": "r.room && r.href !== null && pathOf(r.href) === here)",
+  "to": "r.room && r.href === here)",
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-15 a club room with no door is drawn as an empty link",
+  "file": "src/components/shell/TopBar.tsx",
+  "from": "            r.href && (\n              <Link key={r.key} href={r.href} prefetch={false}",
+  "to": "            (\n              <Link key={r.key} href={r.href ?? \"\"} prefetch={false}",
+  "also": [
+   {
+    "from": "aria-current={pathOf(r.href) === here ? \"page\" : undefined}>\n                {r.label}",
+    "to": "aria-current={pathOf(r.href ?? \"\") === here ? \"page\" : undefined}>\n                {r.label}"
+   }
+  ],
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-15 the strip is hidden under another question than the rail's own",
+  "file": "src/components/shell/shell.css",
+  "from": "@media screen and (min-width: 821px) {\n  html:has(.sh-bar) {",
+  "to": "@media screen and (min-width: 700px) {\n  html:has(.sh-bar) {",
+  "unit": [
+   "src/lib/__tests__/launch-is-mounted-once.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-15 the browser spec: /print is drawn with the old sidebar beside the frame",
+  "file": "src/components/shell/ConsoleFrame.tsx",
+  "from": "  if (keepsSidebar(here, keeps)) return <>{old}</>;",
+  "to": "  if (keepsSidebar(here, keeps)) return <>{old}</>;\n  if (here === \"/print\") return <>{old}<TopBar {...bar} here={here} /></>;",
+  "spec": "e2e/console-frame.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "RD-15 the old event bar stays drawn because its own display beats a plain rule",
+  "file": "src/components/shell/shell.css",
+  "from": "  #club-theme:has(> .sh-bar) .event-context-bar {\n    display: none !important;",
+  "to": "  #club-theme:has(> .sh-bar) .event-context-bar {\n    display: none;",
+  "spec": "e2e/console-frame.spec.ts",
+  "project": "desktop",
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-15 the rail's green box offers a Publish that cannot be pressed",
+  "file": "src/components/shell/RailNow.tsx",
+  "from": "{offer && press.publish?.enabled && <LaunchOffer",
+  "to": "{offer && press.publish && <LaunchOffer",
+  "unit": [
+   "src/lib/__tests__/launch-is-mounted-once.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-15 a row with nothing to do says its reason too",
+  "file": "src/components/shell/EventRail.tsx",
+  "from": "r.stop.reason && !WORD_ALONE.includes(r.stop.state) && <span",
+  "to": "r.stop.reason && <span",
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-15 the rail keeps asking for something on the club's own screens",
+  "file": "src/components/shell/ConsoleFrame.tsx",
+  "from": "club={clubScreen}",
+  "to": "club={false}",
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-15 the rail's head scrolls away with the rooms",
+  "file": "src/components/shell/shell.css",
+  "from": "  .sh-event {\n    position: sticky;",
+  "to": "  .sh-event {\n    position: static;",
+  "spec": "e2e/console-frame.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "RD-15 the rail marks Helpers on Club settings as well as the bar marking Club settings",
+  "file": "src/components/shell/EventRail.tsx",
+  "from": "const at = club ? null : hereKey(nav, here);",
+  "to": "const at = hereKey(nav, here);",
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 a shut entry day is still said to be coming",
+  "file": "src/lib/domain/event-rows.ts",
+  "from": "closes && closes >= x.today &&",
+  "to": "closes &&",
+  "unit": [
+   "src/lib/__tests__/event-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-07 a published date still says when entries close",
+  "file": "src/lib/domain/event-rows.ts",
+  "from": "x.published ? PUBLISHED_DATES : closes",
+  "to": "closes",
+  "unit": [
+   "src/lib/__tests__/event-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-07 another course reads as a change from the home course",
+  "file": "src/lib/domain/event-rows.ts",
+  "from": "if (e.courseId && e.courseId === x.homeCourseId)",
+  "to": "if (e.courseId && x.homeCourseId)",
+  "unit": [
+   "src/lib/__tests__/event-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-07 the tees are asked for when the rounds rule shuts them",
+  "file": "src/lib/domain/event-rows.ts",
+  "from": "const asks = x.teesOwed && !x.teesDoor;",
+  "to": "const asks = x.teesOwed;",
+  "unit": [
+   "src/lib/__tests__/event-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-07 the tees promise to be open after the first score",
+  "file": "src/lib/domain/event-rows.ts",
+  "from": "const stays = x.published && !x.teesDoor ?",
+  "to": "const stays = x.published ?",
+  "unit": [
+   "src/lib/__tests__/event-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-07 one set for the field is offered as the standard",
+  "file": "src/lib/domain/event-rows.ts",
+  "from": "course: policy === \"one\" ? null : { id: first.id, name: first.name },",
+  "to": "course: { id: first.id, name: first.name },",
+  "unit": [
+   "src/lib/__tests__/event-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-07 a set no longer fit to play is said as if it were",
+  "file": "src/lib/domain/event-rows.ts",
+  "from": "if (refused) return { ...held, answer: tee.name, detail: refused };",
+  "to": "/* gone */",
+  "unit": [
+   "src/lib/__tests__/event-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-07 two women's sets and nothing says where the other is chosen",
+  "file": "src/lib/domain/event-rows.ts",
+  "from": "isRatedSet(t)).length > 1,",
+  "to": "isRatedSet(t)).length > 2,",
+  "unit": [
+   "src/lib/__tests__/event-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-07 the entry window counts as changed though nobody enters",
+  "file": "src/lib/domain/event-rows.ts",
+  "from": "s.scoreEntryBy === \"players\" ? `${s.scoreEntryWindow}/${s.voiceEntry}` : \"\"",
+  "to": "`${s.scoreEntryWindow}/${s.voiceEntry}`",
+  "unit": [
+   "src/lib/__tests__/event-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-07 the date is locked with the details",
+  "file": "src/lib/domain/event-rows.ts",
+  "from": "const DETAILS_ROWS: readonly EventRowId[] = [\"name\",",
+  "to": "const DETAILS_ROWS: readonly EventRowId[] = [\"date\", \"name\",",
+  "unit": [
+   "src/lib/__tests__/event-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-07 who may play other tees is open after a score",
+  "file": "src/lib/domain/event-rows.ts",
+  "from": "const TEES_ROWS: readonly EventRowId[] = [\"tees\", \"other-tees\"];",
+  "to": "const TEES_ROWS: readonly EventRowId[] = [\"tees\"];",
+  "unit": [
+   "src/lib/__tests__/event-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-07 a completed event gives its reason twice",
+  "file": "src/lib/domain/event-rows.ts",
+  "from": "const oneReason = details?.by === \"completed\";",
+  "to": "const oneReason = false;",
+  "unit": [
+   "src/lib/__tests__/event-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-07 staff are offered the organizer's correction",
+  "file": "src/lib/domain/event-rows.ts",
+  "from": "if (!x.isAdmin && wayOutIsOrganizers(details))",
+  "to": "if (wayOutIsOrganizers(details) && false)",
+  "unit": [
+   "src/lib/__tests__/event-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-07 the dock asks for the tees before the date",
+  "file": "src/lib/domain/event-rows.ts",
+  "from": "if (!x.dated) return",
+  "to": "if (false) return",
+  "unit": [
+   "src/lib/__tests__/event-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-07 the tees refusal's old place is not known",
+  "file": "src/lib/domain/event-rows.ts",
+  "from": "[\"#default-tee\", \"tees\"], ",
+  "to": "/* gone */",
+  "unit": [
+   "src/lib/__tests__/event-rows.test.ts",
+   "src/lib/__tests__/event-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 a league is read as a medal somebody changed",
+  "file": "src/lib/domain/event-rows.ts",
+  "from": "const running = family === \"league\" ? \"league\" :",
+  "to": "const running =",
+  "unit": [
+   "src/lib/__tests__/event-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-07 a blank name is sent",
+  "file": "src/components/event/EventDetails.tsx",
+  "from": "(name.draft.trim() ? null : NAME_IT)",
+  "to": "null",
+  "unit": [
+   "src/lib/__tests__/event-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 a new course leaves the old one on the event",
+  "file": "src/components/event/EventDetails.tsx",
+  "from": "if (p.venueIds.every((id) => now.includes(id))) return kept;",
+  "to": "return kept;",
+  "unit": [
+   "src/lib/__tests__/event-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 the old course staying is not said",
+  "file": "src/components/event/EventDetails.tsx",
+  "from": "return moved.ok ? kept : oldStays(moved.error ?? \"\");",
+  "to": "return moved.ok ? kept : oldStays(moved.error ?? \"\").ok ? kept : kept;",
+  "unit": [
+   "src/lib/__tests__/event-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 two courses is kept with one",
+  "file": "src/components/event/EventDetails.tsx",
+  "from": "courses.draft.how === \"several\" && picked < 2 ? TWO_COURSES : null",
+  "to": "null",
+  "unit": [
+   "src/lib/__tests__/event-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 no tees chosen and the press is sent",
+  "file": "src/components/event/EventDetails.tsx",
+  "from": "(tee.draft.teeId ? null : CHOOSE_A_TEE)",
+  "to": "null",
+  "unit": [
+   "src/lib/__tests__/event-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 the tees' standard is never kept",
+  "file": "src/components/event/EventDetails.tsx",
+  "from": "if (!kept.ok || !too || !tees.course) return kept;",
+  "to": "return kept;",
+  "unit": [
+   "src/lib/__tests__/event-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 the board's save writes every setting",
+  "file": "src/components/event/EventDetails.tsx",
+  "from": "settingsTo(blockSave({ ...settings, leaderboardVisibility: board.draft }, \"share\"))",
+  "to": "settingsTo({ ...settings, leaderboardVisibility: board.draft })",
+  "unit": [
+   "src/lib/__tests__/event-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 a refusal does not read the screen again",
+  "file": "src/components/event/EventDetails.tsx",
+  "from": "      router.refresh();\n",
+  "to": "/* gone */",
+  "unit": [
+   "src/lib/__tests__/event-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 the last refusal is said over a new answer",
+  "file": "src/components/event/EventDetails.tsx",
+  "from": "    (v: T) => {\n      setRefused(null);",
+  "to": "    (v: T) => {",
+  "unit": [
+   "src/lib/__tests__/event-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 the tees question is shut on arrival",
+  "file": "src/components/event/EventDetails.tsx",
+  "from": ": tees.asks && teesOffered ? \"tees\" : null;",
+  "to": ": null;",
+  "unit": [
+   "src/lib/__tests__/event-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 an event with no course is not asked for one",
+  "file": "src/components/event/EventDetails.tsx",
+  "from": "const courseOwed = where === \"unset\" && p.marks.course === \"required-before-launch\";",
+  "to": "const courseOwed = false;",
+  "unit": [
+   "src/lib/__tests__/event-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 staff are drawn the editors",
+  "file": "src/components/event/EventDetails.tsx",
+  "from": "editor={isAdmin ? editors[id] :",
+  "to": "editor={true ? editors[id] :",
+  "unit": [
+   "src/lib/__tests__/event-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 sign-in is drawn here and on Players",
+  "file": "src/components/event/EventDetails.tsx",
+  "from": "{p.howInHere && (signInAsked || p.asksWeekly) &&",
+  "to": "{(signInAsked || p.asksWeekly) &&",
+  "unit": [
+   "src/lib/__tests__/event-screen.test.tsx",
+   "src/lib/__tests__/players-room.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 the links and codes are drawn here and on Home",
+  "file": "src/components/event/EventDetails.tsx",
+  "from": "const codes = p.shareHere && usesAccessCodes(settings)",
+  "to": "const codes = usesAccessCodes(settings)",
+  "unit": [
+   "src/lib/__tests__/event-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 another set becomes the standard unasked",
+  "file": "src/components/event/EventEditors.tsx",
+  "from": "standard: standard ? false : draft.standard",
+  "to": "standard: true",
+  "unit": [
+   "src/lib/__tests__/event-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 a person who may not is offered the standard",
+  "file": "src/components/event/EventEditors.tsx",
+  "from": "{mayKeep && !standard && course &&",
+  "to": "{!standard && course &&",
+  "unit": [
+   "src/lib/__tests__/event-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 fixed while open: the dock keeps Save",
+  "file": "src/components/room/SetupRow.tsx",
+  "from": "if (locked !== null && openId === id) fixed(id, wasOpen.current);",
+  "to": "/* gone */",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx",
+   "src/lib/__tests__/event-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 fixed while open: the lost change is not said",
+  "file": "src/components/room/RoomCard.tsx",
+  "from": "saves[row]?.dirty ? `${FIXED_WHILE_OPEN} ${CHANGE_LOST}` : FIXED_WHILE_OPEN",
+  "to": "FIXED_WHILE_OPEN",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx",
+   "src/lib/__tests__/event-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 fixed while open: what was chosen is kept",
+  "file": "src/components/room/RoomCard.tsx",
+  "from": "        saves[row]?.onCancel();\n        setCard((s) => (s.open === row",
+  "to": "        setCard((s) => (s.open === row",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 fixed while open: the keyboard is left nowhere",
+  "file": "src/components/room/RoomCard.tsx",
+  "from": "if (seen) status.current?.focus();",
+  "to": "/* gone */",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 fixed from the start is said as if it were lost",
+  "file": "src/components/room/RoomCard.tsx",
+  "from": "said: seen ? words : null, lost: seen",
+  "to": "said: words, lost: true",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 the page draws the old screen when the new is shown",
+  "file": "src/app/(app)/event/page.tsx",
+  "from": "  if (eventShown) {",
+  "to": "  if (false) {",
+  "unit": [
+   "src/lib/__tests__/event-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 M1 a refused Use the standard says nothing",
+  "file": "src/components/event/EventDetails.tsx",
+  "from": "press={press} refused={refused?.says ?? null} />",
+  "to": "press={press} refused={refused ? null : null} />",
+  "unit": [
+   "src/lib/__tests__/event-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 M2 the players' own course: the one venue left on it is written back by another save",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  const open = data.courseMode === \"open\";\n  const course = open ? \"\" : data.course;\n  const owned = !open && data.courseId?.trim()",
+  "to": "  const open = data.courseMode === \"open\";\n  const course = data.course;\n  const owned = data.courseId?.trim()",
+  "audit": [
+   "src/lib/__tests__/the-event-course-is-a-venue.audit.test.ts"
+  ]
+ },
+ {
+  "what": "RD-07 M3 with the course owed the dock asks for the tees",
+  "file": "src/lib/domain/event-rows.ts",
+  "from": "    if (x.courseOwed) return { line, press: { label: \"Choose the course\", row: \"course\" } };",
+  "to": "    /* gone */",
+  "unit": [
+   "src/lib/__tests__/event-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-07 M3 the dock offers a line that cannot open",
+  "file": "src/components/event/EventDetails.tsx",
+  "from": "const nextLine = next !== null && \"row\" in next ? lineFor(next.row) : null;",
+  "to": "const nextLine = next !== null && \"row\" in next ? next.row : null;",
+  "unit": [
+   "src/lib/__tests__/event-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 M4 a course with its name still to be typed is sent blank",
+  "file": "src/components/event/EventDetails.tsx",
+  "from": "(course.draft.select === \"__other\" && !course.draft.course.trim() ? NAME_THE_COURSE : null)",
+  "to": "(course.draft.select === \"never\" ? NAME_THE_COURSE : null)",
+  "unit": [
+   "src/lib/__tests__/event-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 M5 after publishing nothing asks for the tees of a new course",
+  "file": "src/lib/domain/event-rows.ts",
+  "from": "return x.mark === \"required-before-launch\" || (x.published && x.on === \"event\");",
+  "to": "return x.mark === \"required-before-launch\";",
+  "unit": [
+   "src/lib/__tests__/event-rows.test.ts"
+  ],
+  "spec": "e2e/event-setup-calm.spec.ts",
+  "project": "desktop",
+  "grep": "moved to another course by a correction"
+ },
+ {
+  "what": "RD-07 M5 the screen does not hand the machine's fact to the tees line",
+  "file": "src/app/(app)/event/page.tsx",
+  "from": "on: told?.facts.teesOwed?.on ?? null }",
+  "to": "on: told ? null : null }",
+  "spec": "e2e/event-setup-calm.spec.ts",
+  "project": "desktop",
+  "grep": "moved to another course by a correction"
+ },
+ {
+  "what": "RD-07 a link that names its own thing is heard with the label after it",
+  "file": "src/components/room/SetupRow.tsx",
+  "from": "aria-label={goes.word === \"Change\" || goes.word === \"Choose\" ? `${goes.word} ${label}` : undefined}",
+  "to": "aria-label={`${goes.word} ${label}`}",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx",
+   "src/lib/__tests__/create-event.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 Enter sends the name again while it is being kept",
+  "file": "src/components/event/EventEditors.tsx",
+  "from": "if (!room.save?.busy) room.save?.onSave(room);",
+  "to": "room.save?.onSave(room);",
+  "unit": [
+   "src/lib/__tests__/event-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 a card whose sets cannot be chosen is said to have none",
+  "file": "src/lib/domain/event-rows.ts",
+  "from": "first.tees.length === 0 ? NO_TEES_HERE : NO_TEES_TO_CHOOSE",
+  "to": "first.tees.length >= 0 ? NO_TEES_HERE : NO_TEES_TO_CHOOSE",
+  "unit": [
+   "src/lib/__tests__/event-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-07 taking the course off is said as a course saved",
+  "file": "src/components/event/EventDetails.tsx",
+  "from": "course.draft.select === \"\" ? NO_COURSE_NOW : undefined",
+  "to": "course.draft.select === \"never\" ? NO_COURSE_NOW : undefined",
+  "unit": [
+   "src/lib/__tests__/event-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 M1 a line marked changed gives the old sentence, which names nothing that changed",
+  "file": "src/lib/domain/event-rows.ts",
+  "from": "standardSays: scoresStandard(s, standard),",
+  "to": "standardSays: `The standard is ${lowered(SCORE_ENTRY_BY_LABEL[standard.scoreEntryBy])}, and ${lowered(SCORE_APPROVAL_LABEL[standard.scoreApproval])}`,",
+  "unit": [
+   "src/lib/__tests__/event-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-07 M2 the ready event still says Next: and the button names a place, not the job",
+  "file": "src/lib/domain/event-rows.ts",
+  "from": "if (job.door.kind === \"press\" && job.enabled && x.isAdmin) return",
+  "to": "if (job.door.kind === \"press\" && job.enabled && x.isAdmin && false) return",
+  "unit": [
+   "src/lib/__tests__/event-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-07 M3 the tees note after the first score reads as an order to delete scores",
+  "file": "src/lib/domain/event-rows.ts",
+  "from": "says: `${TEES_FIXED} ${x.teesDoor}`",
+  "to": "says: x.teesDoor",
+  "unit": [
+   "src/lib/__tests__/event-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-07 M4 the dock cover is too short for the tab bar, so half a line of the card shows in a slit",
+  "file": "src/components/room/room.css",
+  "from": "box-shadow: 0 24px 0 var(--color-bg);",
+  "to": "box-shadow: 0 16px 0 var(--color-bg);",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-15 Publish pressed from the rail's green box does not publish: the dialog closes and nothing is sent",
+  "file": "src/components/launch/LaunchConfirm.tsx",
+  "from": "                const res = await publishToPlayers(summary.eventId);",
+  "to": "                if (path !== \"\") {\n                  onClose();\n                  return;\n                }\n                const res = await publishToPlayers(summary.eventId);",
+  "spec": "e2e/console-frame.spec.ts",
+  "project": "desktop",
+  "grep": "publishes by the rail"
+ },
+ {
+  "what": "RD-07 the card's note does not open the committee correction when its press is pressed",
+  "file": "src/components/event/EventDetails.tsx",
+  "from": "onPress: () => setCorrecting(true) }",
+  "to": "onPress: () => setCorrecting(false) }",
+  "spec": "e2e/event-setup-calm.spec.ts",
+  "project": "desktop",
+  "grep": "pressed from the card's own note"
+ },
+ {
+  "what": "RD-07 an assistant is sent to Event details by the Now",
+  "file": "src/lib/domain/now-press.ts",
+  "from": "press.shut.includes(pathOf(job.door.href))",
+  "to": "press.shut.length < 0",
+  "unit": [
+   "src/lib/__tests__/nobody-is-sent-to-a-door-that-refuses-them.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 a refused job's way out sends an assistant to Event details",
+  "file": "src/lib/domain/now-press.ts",
+  "from": "!press.shut.includes(pathOf(job.wayOut.href))",
+  "to": "press.shut.length >= 0",
+  "unit": [
+   "src/lib/__tests__/nobody-is-sent-to-a-door-that-refuses-them.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 Home's track links an assistant to Event details",
+  "file": "src/components/LifecycleStepper.tsx",
+  "from": "|| shut.includes(path)",
+  "to": "|| shut.length < 0",
+  "unit": [
+   "src/lib/__tests__/nobody-is-sent-to-a-door-that-refuses-them.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 the layout asks the role she holds, not the one she is viewing as",
+  "file": "src/app/(app)/layout.tsx",
+  "from": "shutTo(track, session.viewRole)",
+  "to": "shutTo(track, session.role)",
+  "unit": [
+   "src/lib/__tests__/nobody-is-sent-to-a-door-that-refuses-them.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 Home's set-up list links an assistant to Event details, which refuses them",
+  "file": "src/lib/domain/shut-doors.ts",
+  "from": "return key in SCREEN_ACCESS && !canAccessScreen(role, key);",
+  "to": "return key in SCREEN_ACCESS && !canAccessScreen(role, key) && key !== \"event\";",
+  "unit": [
+   "src/lib/__tests__/nobody-is-sent-to-a-door-that-refuses-them.test.tsx"
+  ],
+  "spec": "e2e/setup-checklist-outlives-the-field.spec.ts",
+  "project": "desktop",
+  "grep": "the setup checklist stays"
+ },
+ {
+  "what": "RD-07 Home's set-up list links an assistant to Staff & helpers, which refuses them",
+  "file": "src/lib/domain/shut-doors.ts",
+  "from": "return key in SCREEN_ACCESS && !canAccessScreen(role, key);",
+  "to": "return key in SCREEN_ACCESS && !canAccessScreen(role, key) && key !== \"access\";",
+  "unit": [
+   "src/lib/__tests__/nobody-is-sent-to-a-door-that-refuses-them.test.tsx"
+  ],
+  "spec": "e2e/setup-checklist-outlives-the-field.spec.ts",
+  "project": "desktop",
+  "grep": "the setup checklist stays"
+ },
+ {
+  "what": "RD-07 Home's set-up list links an assistant to Club settings, which refuses them",
+  "file": "src/lib/domain/shut-doors.ts",
+  "from": "return key in SCREEN_ACCESS && !canAccessScreen(role, key);",
+  "to": "return key in SCREEN_ACCESS && !canAccessScreen(role, key) && key !== \"organization\";",
+  "unit": [
+   "src/lib/__tests__/nobody-is-sent-to-a-door-that-refuses-them.test.tsx"
+  ],
+  "spec": "e2e/setup-checklist-outlives-the-field.spec.ts",
+  "project": "desktop",
+  "grep": "the setup checklist stays"
+ },
+ {
+  "what": "RD-07 the event's set-up list draws a shut row as a link",
+  "file": "src/components/SetupChecklist.tsx",
+  "from": "const words = here || shut.includes(path);",
+  "to": "const words = here || (shut.includes(path) && Date.now() < 0);",
+  "unit": [
+   "src/lib/__tests__/nobody-is-sent-to-a-door-that-refuses-them.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 a set-up row that is words keeps the arrow of a link",
+  "file": "src/components/SetupChecklist.tsx",
+  "from": "{!words && <Icon",
+  "to": "{!here && <Icon",
+  "unit": [
+   "src/lib/__tests__/nobody-is-sent-to-a-door-that-refuses-them.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 the club's set-up list draws a shut row as a link",
+  "file": "src/components/OrgSetupChecklist.tsx",
+  "from": "const inert = here || !!notYet || shut.includes(path);",
+  "to": "const inert = here || !!notYet || (shut.includes(path) && Date.now() < 0);",
+  "unit": [
+   "src/lib/__tests__/nobody-is-sent-to-a-door-that-refuses-them.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 the club's set-up list says nothing is locked over rows that are",
+  "file": "src/components/OrgSetupChecklist.tsx",
+  "from": ": anyShut\n",
+  "to": ": anyShut && Date.now() < 0\n",
+  "unit": [
+   "src/lib/__tests__/nobody-is-sent-to-a-door-that-refuses-them.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 Home does not tell the event's list who is reading",
+  "file": "src/app/(app)/dashboard/page.tsx",
+  "from": "<SetupChecklist items={checklist} shut={shut} />",
+  "to": "<SetupChecklist items={checklist} shut={[]} />",
+  "spec": "e2e/setup-checklist-outlives-the-field.spec.ts",
+  "project": "desktop",
+  "grep": "the setup checklist stays"
+ },
+ {
+  "what": "RD-07 Home does not tell the club's list who is reading",
+  "file": "src/app/(app)/dashboard/page.tsx",
+  "from": "<OrgSetupChecklist state={orgSetup} shut={shut} ",
+  "to": "<OrgSetupChecklist state={orgSetup} shut={[]} ",
+  "spec": "e2e/setup-checklist-outlives-the-field.spec.ts",
+  "project": "desktop",
+  "grep": "the setup checklist stays"
+ },
+ {
+  "what": "RD-07 an assistant's rail links Publish to players and Make results final, an Organizer's acts",
+  "file": "src/lib/nav-shell.ts",
+  "from": "(isOrganizer || !hers)",
+  "to": "(isOrganizer || hers || !hers)",
+  "unit": [
+   "src/lib/__tests__/nav-shell.test.ts"
+  ]
+ }
+]
