@@ -10,7 +10,7 @@ import { RefusedAction } from "./RefusedAction";
 // Leaves only (the PE's ruling on #1728, W1): the words and "where is it open" from `lifecycle-words`, the track's shapes as types.
 import { STATE_WORD, stepperOpenOn } from "@/lib/domain/lifecycle-words";
 import type { LifecycleTrack, TrackGroup, TrackState, TrackStep } from "@/lib/domain/lifecycle-track";
-import { nowPressDrawn } from "@/lib/domain/now-press";
+import { nowOn } from "@/lib/domain/now-press";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
 import type { ConsoleMode } from "@/lib/console-url";
 
@@ -47,9 +47,11 @@ export interface StepperPress {
   /** The publish dialog's facts, only while the job is publishing. */
   publish: PublishDialog | null;
   previewMode: ConsoleMode | null;
+  /** The addresses on the track this person is refused at (`shutTo`, worked out by the layout): said, never linked. */
+  shut: readonly string[];
 }
 
-const NO_PRESS: StepperPress = { mayPress: true, archived: null, homeShown: false, publish: null, previewMode: null };
+const NO_PRESS: StepperPress = { mayPress: true, archived: null, homeShown: false, publish: null, previewMode: null, shut: [] };
 
 export function LifecycleStepper({
   track,
@@ -69,16 +71,10 @@ export function LifecycleStepper({
   const here = told ?? path ?? "";
   const cur = track.steps[track.current];
   const job = track.job;
-  const refused = !job.enabled;
-  const wayOut = job.wayOut && job.wayOut.href.split(/[?#]/)[0] !== here ? job.wayOut : null;
-  const drawn = nowPressDrawn({ door: job.door, here, homeShown: press.homeShown });
+  const { complete, refused, wayOut, drawn, offer: offerHere } = nowOn(here, track, press);
   const nowPress = (variant: "primary" | "strip") => (
     <NowPress job={job} variant={variant} here={here} homeShown={press.homeShown} mayPress={press.mayPress} archived={press.archived} publish={press.publish} previewMode={press.previewMode} />
   );
-  const complete = track.now === null;
-  // Launch is offered beside the job while it is not the job (publishing is the last stop; the machine allows it earlier).
-  const jobPublishes = job.door.kind === "press" && job.door.act === "publish";
-  const offerHere = !complete && !jobPublishes && !!press.publish && press.mayPress && !press.archived && (here !== "/dashboard" || press.homeShown);
   const offer = (variant: "primary" | "strip") => (offerHere && press.publish ? <LaunchOffer publish={press.publish} variant={variant} previewMode={press.previewMode} /> : null);
 
   if (!stepperOpenOn(here)) {
@@ -158,7 +154,7 @@ export function LifecycleStepper({
               <ol className="ls-stops">
                 {g.steps.map((s) => (
                   <li key={s.key} className="ls-stop" data-state={s.state} aria-current={s === cur && !complete ? "step" : undefined}>
-                    <StopLabel step={s} here={here} keep={keep} className="ls-stop-link">
+                    <StopLabel step={s} here={here} shut={press.shut} keep={keep} className="ls-stop-link">
                       <Dot state={s.state} />
                       <span className="ls-stop-label">{s.label}</span>
                       <span className="ls-stop-word">{STATE_WORD[s.state]}</span>
@@ -184,7 +180,7 @@ export function LifecycleStepper({
                   <li key={s.key} className="ls-row" data-state={s.state} data-current={s === cur && !complete ? "" : undefined}>
                     <Dot state={s.state} />
                     <span className="ls-row-body">
-                      <StopLabel step={s} here={here} keep={keep} className="ls-row-label">
+                      <StopLabel step={s} here={here} shut={press.shut} keep={keep} className="ls-row-label">
                         {s.label}
                       </StopLabel>{" "}
                       <span className="ls-row-word">{STATE_WORD[s.state]}</span>
@@ -203,10 +199,11 @@ export function LifecycleStepper({
 
 /**
  * A stop's name: a link to its room, except where a link would invite the wrong thing: a Not used or Locked stop (nothing to
- * change), and the stop whose room is this screen (a link to itself).
+ * change), the stop whose room is this screen (a link to itself), and a room that refuses this person (`shut`).
  */
-function StopLabel({ step, here, keep, className, children }: { step: TrackStep; here: string; keep: (p: string) => string; className: string; children: React.ReactNode }) {
-  const inert = step.state === "not-used" || step.state === "locked" || step.href.split(/[?#]/)[0] === here;
+function StopLabel({ step, here, shut, keep, className, children }: { step: TrackStep; here: string; shut: readonly string[]; keep: (p: string) => string; className: string; children: React.ReactNode }) {
+  const path = step.href.split(/[?#]/)[0];
+  const inert = step.state === "not-used" || step.state === "locked" || path === here || shut.includes(path);
   if (inert) return <span className={className}>{children}</span>;
   return (
     <Link href={keep(step.href)} className={className}>

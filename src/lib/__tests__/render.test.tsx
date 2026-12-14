@@ -9241,7 +9241,7 @@ describe("a checklist row for the page you are already on", () => {
 
   const checklist = async (currentPath?: string) => {
     const { SetupChecklist } = await import("@/components/SetupChecklist");
-    return render(<SetupChecklist items={items} currentPath={currentPath} />);
+    return render(<SetupChecklist items={items} shut={[]} currentPath={currentPath} />);
   };
 
   it("links every row when it is not on any of them", async () => {

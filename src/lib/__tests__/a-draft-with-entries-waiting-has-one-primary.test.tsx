@@ -46,7 +46,7 @@ function homeOf(awaiting: number, homeShown = true): string {
     refusal: status.nextAction!.disabledBecause,
     wayOut: status.nextAction!.wayOut,
   };
-  const press = { mayPress: true, archived: null, homeShown, publish, previewMode: null };
+  const press = { mayPress: true, archived: null, homeShown, publish, previewMode: null, shut: [] };
   const t: TournamentJobFacts = { eventId: "e1", name: summary.name, awaitingApproval: awaiting, entriesClose: "", nextSheet: null, board: null, status, startOn: f.startOn, endOn: f.endOn };
   const shown: ReadonlySet<ScreenKey> = new Set<ScreenKey>(homeShown ? ["home"] : []);
   return renderToStaticMarkup(

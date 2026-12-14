@@ -16,7 +16,7 @@ import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
  */
 export const SETUP_STOP_PARAGRAPHS = {
   details:
-    "**Event details.** The name, the kind of event, the first and last day and the course, kept with one **Save**. Do it first: Rounds & formats and Entries both ask the course and the dates. Anything that must be filled before you can publish and is still empty says so beside the button.",
+    "**Event details.** Four lines: the name, the date, the course and the tees, each with its own **Change**, and everything else under **Customize this event**. Do it first: Rounds & formats and Entries both ask the course and the dates. What publishing still waits for is lit, and open when you arrive.",
   rounds:
     "**Rounds & formats.** One row for each round to be played: its format, its day, its holes, its allowance and its tees. A knockout, a league and a team cup each add their own question here. Every round needs a day before players can see when they play.",
   entries:

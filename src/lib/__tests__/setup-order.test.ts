@@ -399,10 +399,12 @@ describe("what the first setup step puts in front of you", () => {
      */
     const src = page();
     const setupForm = src.indexOf("<EventSetupClient");
-    const courses = src.indexOf("<CourseLibrary");
+    // The library is written once and drawn by either screen: the last place it is drawn is this one's.
+    const courses = src.lastIndexOf("{courseLibrary}");
     const scoring = src.indexOf("<PlaySettings");
     expect(setupForm, "<EventSetupClient not found").toBeGreaterThan(-1);
-    expect(courses, "<CourseLibrary not found").toBeGreaterThan(-1);
+    expect(src, "<CourseLibrary not found").toContain("<CourseLibrary");
+    expect(courses, "the course library is not drawn").toBeGreaterThan(-1);
     expect(scoring, "<PlaySettings not found").toBeGreaterThan(-1);
     expect(setupForm).toBeLessThan(courses);
     expect(courses).toBeLessThan(scoring);

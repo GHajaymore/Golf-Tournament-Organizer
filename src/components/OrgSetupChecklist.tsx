@@ -36,9 +36,15 @@ import { Icon } from "./Icon";
  */
 export function OrgSetupChecklist({
   state,
+  shut = [],
   currentPath,
 }: {
   state: OrgSetupState;
+  /**
+   * The rows' addresses that refuse the person reading (`doorsShutTo`): the step is still said, and is not a link. Home passes it, because
+   * an assistant is shown this list there. /choose and Members draw the list only for somebody who runs the club, whom none refuses.
+   */
+  shut?: readonly string[];
   /**
    * The path this checklist is being rendered on.
    *
@@ -58,6 +64,7 @@ export function OrgSetupChecklist({
 
   const doneCount = state.steps.length - state.remaining.length;
   const anyBlocked = state.steps.some((s) => s.blocked);
+  const anyShut = state.steps.some((s) => shut.includes(s.href.split(/[?#]/)[0]));
 
   return (
     <section className="card elev-sm" style={{ gap: 14 }}>
@@ -99,7 +106,9 @@ export function OrgSetupChecklist({
               } answered. Everything else you can do in any order.`
             : anyBlocked
               ? `Work through them in any order — only the course card waits on your first tournament.`
-              : "Work through them in any order — nothing here is locked, and you can come back to it."}
+              : anyShut
+                ? "They can be done in any order."
+                : "Work through them in any order — nothing here is locked, and you can come back to it."}
         </p>
       </div>
 
@@ -118,7 +127,8 @@ export function OrgSetupChecklist({
           // Query strings and hashes are not part of "which page is this".
           // `/choose?stay=1` and `/choose` are the same screen, and the whole
           // point of `?stay=1` is to keep THIS page up.
-          const here = currentPath !== undefined && step.href.split(/[?#]/)[0] === currentPath;
+          const path = step.href.split(/[?#]/)[0];
+          const here = currentPath !== undefined && path === currentPath;
           const rowStyle = {
             display: "flex",
             alignItems: "flex-start",
@@ -164,7 +174,7 @@ export function OrgSetupChecklist({
            */
           const nameOnTheWay = state.outstanding.every((s) => s.key === "profile");
           const notYet = step.blocked || (step.key === "tournament" && !nameOnTheWay ? state.blockedByClubSetup : "");
-          const inert = here || !!notYet;
+          const inert = here || !!notYet || shut.includes(path);
           const Row = inert
             ? ({ children }: { children: React.ReactNode }) => (
                 <div style={{ ...rowStyle, opacity: notYet ? 0.72 : 1 }}>{children}</div>

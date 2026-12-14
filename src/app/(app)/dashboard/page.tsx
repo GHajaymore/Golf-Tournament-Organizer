@@ -52,6 +52,7 @@ import { overallResultLabel } from "@/lib/domain/overall-result";
 import { TEAM_FORMAT_NAMES } from "@/lib/formats";
 import { SetupChecklist } from "@/components/SetupChecklist";
 import { statusChecklist, clubBrandingState } from "@/lib/services/checklist";
+import { doorsShutTo } from "@/lib/domain/shut-doors";
 import { tournamentStatusFor } from "@/lib/services/tournament-status";
 import { statusCardOf, lockFactsOf, locksFor, scopeLockOf, LOCK_SCOPES } from "@/lib/domain/tournament-status";
 import { nothingDrawnWords } from "@/lib/domain/nothing-drawn";
@@ -662,6 +663,8 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
         orgNoun: brandingOrg?.communityNoun,
       })
     : [];
+  // An assistant is shown both set-up lists and may not open every row's screen: those rows are words (`SCREEN_ACCESS`, as everywhere).
+  const shut = doorsShutTo([...checklist, ...(orgSetup?.steps ?? [])].map((row) => row.href), session.viewRole);
 
   // Empty for a round the ordinary board does not cover (D8) — a team round
   // would list the field at gross 0, a manual round a ranking the app has no
@@ -762,7 +765,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
               Passed anyway: it is a fact about where the component is mounted,
               and it means a future step pointing here cannot become the same
               link-to-the-page-you-are-on that /choose carried for weeks. */}
-          <OrgSetupChecklist state={orgSetup} currentPath="/dashboard" />
+          <OrgSetupChecklist state={orgSetup} shut={shut} currentPath="/dashboard" />
         </div>
       )}
 
@@ -1092,7 +1095,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
                 : "The field is in. Finish the steps still open before you publish."}
             </p>
           </div>
-          <SetupChecklist items={checklist} />
+          <SetupChecklist items={checklist} shut={shut} />
         </div>
       )}
 

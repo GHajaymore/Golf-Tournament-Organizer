@@ -8,7 +8,7 @@ import { declarationsOf, over, resolve, toHex } from "./token-contrast";
 import { Choice, Tick } from "@/components/room/Choice";
 import { Customise } from "@/components/room/Customise";
 import { BLOCKED_LINE, Dock } from "@/components/room/Dock";
-import { RoomCard, useRoom, type Room, type RowSave } from "@/components/room/RoomCard";
+import { CHANGE_LOST, FIXED_WHILE_OPEN, RoomCard, useRoom, type Room, type RowSave } from "@/components/room/RoomCard";
 import { RoomState } from "@/components/room/RoomState";
 import { SetupRow, rowStateOf, type SetupRowProps } from "@/components/room/SetupRow";
 import { MARK_WORDS } from "@/components/setup/SetupField";
@@ -198,6 +198,8 @@ describe("SetupRow: one test per state", () => {
     const out = html(room(row({ id: "cards", label: "Cards", editor: null, press: { word: "Change", href: "/event?open=scores" } })));
     expect(out).toMatch(/<a class="r-press" aria-label="Change Cards" href="\/event\?open=scores">Change<\/a>/);
     expect(out).not.toContain("<button");
+    // A press that names its own thing is heard as it reads, never "Add tees Tees".
+    expect(html(room(row({ editor: null, press: { word: "Add tees", href: "/courses" } })))).toMatch(/<a class="r-press" href="\/courses">Add tees<\/a>/);
     expect(html(room(row({ locked: "published", press: { word: "Change", href: "/event" } }))), "a fixed row still offers a way to change it").not.toContain("<a ");
   });
 
@@ -359,6 +361,59 @@ describe("no press loses another row's change", () => {
   });
 });
 
+describe("a line becomes fixed while it is open", () => {
+  const why = { lockNotes: [{ id: "published", says: "Fixed when you published.", wayOut: null }] };
+  const dock = <Dock line={NEXT} press={{ label: "Add players", onPress: noop }} />;
+  const publish = (saves: Record<string, RowSave>) => drawn!.show(room(<>{nameRow}{row({ locked: "published" })}</>, { saves, dock, ...why }));
+
+  it("with a change in it: the editor goes, the dock has no Save, both things are said, and the stored answer is put back", async () => {
+    const cancel = vi.fn();
+    const saves = { tees: save({ dirty: true, onCancel: cancel }) };
+    drawn = await pressable(room(<>{nameRow}{row()}</>, { saves, dock }));
+    drawn.press(drawn.button("Change Tees"));
+    expect(drawn.button("Save tees"), "CONTROL: the dock held its Save before").toBeTruthy();
+
+    publish(saves);
+    expect(editors()).toEqual([]);
+    expect(() => drawn!.button("Save tees"), "the dock still offers Save for a line nobody can change").toThrow("0 of");
+    expect(() => drawn!.button("Cancel")).toThrow("0 of");
+    expect(drawn.text(), "the room's own press did not come back").toContain("Add players");
+    expect(drawn.text()).toContain(`${FIXED_WHILE_OPEN} ${CHANGE_LOST}`);
+    expect(drawn.text()).toContain("Fixed when you published.");
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(focused()?.getAttribute("role"), "the keyboard was left on a box that is gone").toBe("status");
+    // Said with the lock of a fixed line, never with the tick of a save.
+    expect(drawn.find("what was said", (n) => n.getAttribute("data-fixed-while-open") !== null).textContent).toContain(FIXED_WHILE_OPEN);
+
+    drawn.press(drawn.button("Change Name"));
+    expect(drawn.text(), "it is said once, until the next press").not.toContain(FIXED_WHILE_OPEN);
+  });
+
+  it("with nothing chosen nothing was lost, and it does not say so", async () => {
+    const saves = { tees: save() };
+    drawn = await pressable(room(<>{nameRow}{row()}</>, { saves, dock }));
+    drawn.press(drawn.button("Change Tees"));
+    publish(saves);
+    expect(drawn.text()).toContain(FIXED_WHILE_OPEN);
+    expect(drawn.text()).not.toContain(CHANGE_LOST);
+  });
+
+  it("a line nobody had open is fixed without a word, and one open beside it stays as it is", async () => {
+    const saves = { tees: save(), name: save({ label: "Save the name", dirty: true }) };
+    drawn = await pressable(room(<>{nameRow}{row()}</>, { saves, dock }));
+    drawn.press(drawn.button("Change Name"));
+    publish(saves);
+    expect(editors()).toEqual(["name"]);
+    expect(drawn.button("Save the name")).toBeTruthy();
+    expect(drawn.text()).not.toContain(FIXED_WHILE_OPEN);
+    drawn.close();
+    // Nor one that another room asked for, and that was fixed before the card was drawn.
+    drawn = await pressable(room(row({ locked: "published" }), { saves, dock, arriveOpen: { row: "tees", focus: true }, ...why }));
+    expect(drawn.text()).not.toContain(FIXED_WHILE_OPEN);
+    expect(drawn.text()).toContain("Add players");
+  });
+});
+
 describe("Customise: the one disclosure", () => {
   const HOLDS = "Days, courses, other tees, scores, leaderboard";
   const more = (over: Partial<React.ComponentProps<typeof Customise>> = {}) => (
@@ -370,7 +425,7 @@ describe("Customise: the one disclosure", () => {
 
   it("closed on arrival, says what it holds and how many are changed, and draws none of it", () => {
     const out = html(room(<>{row()}{more({ changed: 1 })}</>));
-    expect(words(out)).toContain(`|Customize this event|${HOLDS} · 1 changed|`);
+    expect(words(out)).toContain(`|Customize this event|${HOLDS} · 1 changed|`);
     expect(out).toMatch(/class="r-more-press" aria-expanded="false" aria-controls="([^"]+)"[\s\S]*<div id="\1" class="r-more-rows" hidden=""><\/div>/);
     expect(words(html(room(more())))).not.toContain("changed");
   });
@@ -378,7 +433,7 @@ describe("Customise: the one disclosure", () => {
   it("open over a changed row it does not say 'All at the standard': it counts the changes", async () => {
     drawn = await pressable(room(more({ changed: 1 }), { dock: <Dock line={NEXT} press={null} /> }));
     drawn.press(press());
-    expect(drawn.text()).toContain("1 changed");
+    expect(drawn.text()).toContain("1 changed");
     expect(drawn.text()).not.toContain("All at the standard.");
   });
 
@@ -683,6 +738,8 @@ describe("the measures (RD-01, section 2)", () => {
     const phone = CSS.slice(from, desk);
     expect(declarationsOf(phone, `${LOOK} .r-dock`).bottom).toBe("var(--r-tabs, calc(80px + env(safe-area-inset-bottom, 0px)))");
     expect(declarationsOf(phone, `${LOOK}.r-room`)["margin-bottom"]).toBe("env(safe-area-inset-bottom, 0px)");
+    // The cover reaches past the tab bar's 59, so no half line of the card shows in a slit between the two.
+    expect(declarationsOf(phone, `${LOOK} .r-dock`)["box-shadow"]).toBe("0 24px 0 var(--color-bg)");
   });
 
   it("a desk: the label 108 wide, rows of 66, answers of 17", () => {

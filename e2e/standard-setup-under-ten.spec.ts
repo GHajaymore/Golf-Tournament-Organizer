@@ -260,21 +260,6 @@ async function fromTheMenu(w: Hands, page: Page, path: string, shell: Shell) {
   await w.settle();
 }
 
-/**
- * A section a phone folds, opened only when the control she needs inside it is out of sight: a press she has to make
- * there, counted by the walk (so `openFold`, which presses uncounted, is not used). Decided by what she SEES, never by
- * reading the fold's state: a SectionFold is server-drawn open and folds once hydrated (`data-fold-ready`), so that is
- * waited for first.
- */
-async function unfold(w: Hands, section: Locator, what: string, needed: Locator) {
-  const line = section.locator(":scope > button").first();
-  if ((await line.count()) === 0) return;
-  await expect(line).toHaveAttribute("data-fold-ready", "true", { timeout: 15_000 }).catch(() => undefined);
-  if (await needed.isVisible().catch(() => false)) return;
-  await w.press(line, `“${what}”, folded on this screen`);
-  await expect(needed, `“${what}” did not open`).toBeVisible({ timeout: 15_000 });
-}
-
 /** On Entries, the club's eight members from its roster: "Select all", then "Add 8 members". */
 async function addTheRoster(w: Hands, page: Page, eventId: () => Promise<string>) {
   await w.settle();
@@ -381,13 +366,11 @@ async function walkTheRedesign(w: Hands, page: Page, fx: Fixture, eventId: () =>
     }
     await fromTheMenu(w, page, "/event", "redesign");
     const screen = new EventScreen(page);
-    await page.locator("[data-event-screen]").waitFor({ state: "visible", timeout: 30_000 });
-    const tees = screen.teeSelect();
-    await unfold(w, screen.section("where"), "Where", tees);
-    await expect(tees, "Event draws no tees beside the course").toBeEnabled({ timeout: 20_000 });
-    await w.choose(tees, fx.teeLabel, "the tees the tournament is played from");
-    await w.press(screen.save(), "“Save”");
-    await expect(screen.save()).toHaveText(/Saved/, { timeout: 20_000 });
+    await screen.ready();
+    if ((await screen.editor("tees").count()) === 0) await w.press(screen.changePress("tees"), "“Change” beside Tees");
+    await w.press(screen.tee(COMPETITION_TEE.name), "the tees the tournament is played from");
+    await w.press(screen.save("tees"), "“Save tees”");
+    await screen.saved("tees");
     const id = await eventId();
     await expect.poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id }, select: { defaultTeeId: true } })).defaultTeeId, { timeout: 20_000, message: "the tees were not stored" }).toBe(fx.teeId);
   });
@@ -795,12 +778,15 @@ async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser,
       const before = await prisma.event.findUniqueOrThrow({ where: { id }, select: { updatedAt: true, defaultTeeId: true, teePolicy: true, courseId: true, name: true } });
       const roundBefore = await prisma.stage.findUniqueOrThrow({ where: { id: round!.id }, select: { format: true, scoringBasis: true, handicapAllowance: true, holes: true } });
 
-      // details: Event, drawn locked under one banner that says why, the name no longer a box.
+      // details: Event details, the name and the course Fixed with the reason under the lines, and no Change on either.
       const ev = new EventScreen(page);
       await ev.open();
-      if ((await ev.lockedOnce().first().getAttribute("data-locked-once")) !== "locked") out.push("Event is not locked after publish");
-      if (!(await page.locator("#scope-lock-banner").first().isVisible().catch(() => false))) out.push("Event says nothing about why it is locked");
-      if ((await ev.nameInput().count()) > 0) out.push("Event still offers the tournament's name as a box");
+      for (const line of ["name", "course"] as const) {
+        if ((await ev.row(line).getAttribute("data-row-state")) !== "locked") out.push(`Event details: the ${line} is not fixed after publish`);
+        if ((await ev.changePress(line).count()) > 0) out.push(`Event details still offers a change of the ${line}`);
+      }
+      if ((await ev.lockNotes().filter({ hasText: "fixed when you published" }).count()) !== 1) out.push("Event details does not say once why it is fixed");
+      if (scored && (await ev.row("tees").getAttribute("data-row-state")) !== "locked") out.push("Event details still offers the tees with a card in");
 
       // the tees (D6): with a card in, Played from and who may play other tees are shut, the reason under them.
       if (scored) {

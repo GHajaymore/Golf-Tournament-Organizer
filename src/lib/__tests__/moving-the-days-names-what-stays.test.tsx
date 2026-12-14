@@ -51,7 +51,7 @@ describe("moving the days names what stays behind", () => {
   });
 
   it("both screens hand it their own deadline and the knockout, from the page that knows them", () => {
-    expect(readSource("src/components/event/EventScreen.tsx")).toMatch(/datesStayBehindWords\(\{ regDeadline: p\.regDeadline, hasKnockout: p\.hasKnockout, locale \}\)/);
+    expect(readSource("src/components/event/EventDetails.tsx")).toMatch(/datesStayBehindWords\(\{ regDeadline: p\.regDeadline, hasKnockout: p\.hasKnockout, locale: p\.locale \}\)/);
     expect(readSource("src/components/EventSetupClient.tsx")).toMatch(/datesStayBehindWords\(\{ regDeadline: initial\.regDeadline, hasKnockout, locale \}\)/);
     const page = readSource("src/app/(app)/event/page.tsx");
     expect(page.match(/hasKnockout=\{state\.stages\.some\(\(s\) => isKnockoutRound\(s\.type\)\)\}/g)?.length).toBe(2);

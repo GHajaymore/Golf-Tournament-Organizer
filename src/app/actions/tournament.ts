@@ -1741,7 +1741,11 @@ export async function saveEvent(data: {
     const taken = await tournamentNameRefusal(nameDoor);
     if (taken) return { ok: false, error: taken };
   }
-  const owned = data.courseId?.trim()
+  // THE PLAYERS ARRANGE THEIR OWN: the event holds no course, whatever the screen sent. The old screen read the one venue left on
+  // it as its course and sent that back with any other change, and then no match asked where it was played (`needsVenue`).
+  const open = data.courseMode === "open";
+  const course = open ? "" : data.course;
+  const owned = !open && data.courseId?.trim()
     ? await prisma.course.findFirst({
         // Narrowed where the id arrives, not through a variable: the club
         // boundary has to be visible in the same clause as the id.
@@ -1765,7 +1769,7 @@ export async function saveEvent(data: {
    * hand-entered card alone.
    */
   const movedVenue =
-    !!event && (event.course !== data.course || (event.courseId ?? null) !== courseId);
+    !!event && (event.course !== course || (event.courseId ?? null) !== courseId);
   const clearedCard = movedVenue
     ? { customPars: "", customYards: "", customStrokeIndex: "" }
     : {};
@@ -1780,7 +1784,7 @@ export async function saveEvent(data: {
       ...(data.playKind && isPlayKind(data.playKind) ? { playKind: data.playKind } : {}),
       ...(data.datesTentative === undefined ? {} : { datesTentative: data.datesTentative }),
       format: data.format === "stroke" ? "stroke" : "match",
-      course: data.course,
+      course,
       // The id and the name together, from the one choice the organizer
       // made. Null where they typed a name by hand or the id was not this
       // club's — the name still names the course either way.
@@ -1790,7 +1794,7 @@ export async function saveEvent(data: {
       address: data.address,
       // Only ever the two known values — an unrecognised mode would decide
       // whether every match asks where it was played.
-      courseMode: data.courseMode === "open" ? "open" : "fixed",
+      courseMode: open ? "open" : "fixed",
       // The entry terms (opens, closes, how many) are not this form's:
       // `saveEntryTerms` writes them from Entries.
       playerCountMode: data.playerCountMode === "manual" ? "manual" : "registration",

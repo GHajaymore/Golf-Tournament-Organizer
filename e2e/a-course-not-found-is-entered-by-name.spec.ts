@@ -6,7 +6,7 @@ import { prisma, makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture"
  * @redesign: A COURSE THE LIBRARY DOES NOT HAVE CAN STILL BE NAMED (Ajay's August ask: "course not found: the organizer
  * or player can enter it"). The picker's last rung, `onEnterNew`.
  *
- * Walked as the secretary does, on the Event screen's Where: open the Golf course box, type the first letters of a course
+ * Walked as the secretary does, on Event details' Course line: Change, open the Golf course box, type the first letters of a course
  * nobody has catalogued, and find, below the club's own, a row that says "Use" and the words typed. Two letters are too few to
  * offer it. Pressing it closes the list, puts the words in Course name, and Save stores them as the event's course, with no
  * library course behind it. Nothing else about the event moved.
@@ -42,7 +42,7 @@ test.describe("@redesign", () => {
 
       const screen = new EventScreen(page);
       await screen.open();
-      const where = screen.section("where");
+      const where = await screen.change("course");
       const box = where.getByRole("combobox", { name: "Golf course" });
       const row = page.getByRole("option", { name: /^Use/ });
 
@@ -57,16 +57,15 @@ test.describe("@redesign", () => {
       await row.click();
 
       await expect(where.getByLabel("Course name"), "the words did not reach Course name").toHaveValue(typed);
-      await screen.saveAndWait();
+      await screen.saveAndWait("course");
 
       const stored = await prisma.event.findUniqueOrThrow({ where: { id: event.id }, select: { course: true, courseId: true } });
       expect(stored.course, "the typed course was not stored").toBe(typed);
       expect(stored.courseId, "a library course was attached to a name nobody catalogued").toBeNull();
 
       // And it is still there on a fresh look.
-      await page.reload();
-      await page.locator("[data-event-screen]").waitFor({ state: "visible" });
-      await expect(screen.section("where").getByLabel("Course name")).toHaveValue(typed);
+      await screen.reload();
+      await expect(screen.row("course")).toContainText(typed);
     } finally {
       await dropClub(mark).catch(() => {});
     }
