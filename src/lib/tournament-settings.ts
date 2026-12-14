@@ -98,7 +98,7 @@ export const TEE_POLICY_LABEL: Record<TeePolicy, string> = {
 };
 
 export const TEE_POLICY_HELP: Record<TeePolicy, string> = {
-  one: "The whole field plays the tees chosen above, men and women alike, whatever is set on a flight or a player. This is the ordinary club medal or a seniors' championship off one set, and what a condition of competition means by Rule 6.1b.",
+  one: "The whole field plays the tees chosen above, men and women alike, whatever is set on a flight or a player. Use it for a championship off one set.",
   flight:
     "The tees above are the tournament's. Set a different set on any flight that plays its own, on Flights: a club championship off three sets — championship, seniors, ladies — is three choices. A flight you leave alone plays the tournament's, except that a woman plays the course's ladies' set where it has one. Nobody is moved one by one.",
   own: "The tees above are the tournament's. A flight may play its own, set on Flights, and you may move any one player, on Registration; each beats the one before it. Where the course has a ladies' set, a woman you have not put elsewhere plays it. Handicaps account for the difference, so a mixed field is still fair. A player does not choose their own tees.",
@@ -409,6 +409,17 @@ export function canSeeLeaderboard(settings: TournamentSettings, role: Role): boo
   if (IS_STAFF[role]) return true;
   return settings.leaderboardVisibility !== "staff";
 }
+
+/**
+ * THE SCREENS THAT ARE THE STANDINGS, whatever they are called: the board, the bracket (seeded from it), the week's sheet and
+ * the team cup with its report. `requireScreen` asks `canSeeLeaderboard` for every one of them and the menu lists them by the
+ * same answer, so a board kept from players is kept on every screen that carries it. A new screen that shows who is leading is
+ * added here (`a-private-board-is-private-everywhere.test.ts` refuses one that is not).
+ */
+export const STANDINGS_SCREENS: ReadonlySet<string> = new Set(["leaderboard", "bracket", "week", "cup"]);
+
+/** What a player is told where the standings would be, while the organizer keeps them. */
+export const STANDINGS_HELD = "The organizer hasn't published the standings yet.";
 
 /**
  * WHETHER SOMEBODY HOLDING A ROUND CODE MAY OPEN THE BOARD (2026-11-05).

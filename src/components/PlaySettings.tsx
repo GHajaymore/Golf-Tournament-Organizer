@@ -27,6 +27,8 @@ import { MoreInfo } from "./MoreInfo";
 import { Choice, Group } from "./SettingsChoice";
 import { EntriesHowIn, EntriesWeeklySignUp } from "./players/EntriesHowIn";
 import { EventTees, type TeeOption } from "./event/EventTees";
+import { MarkChip } from "./event/MarkChip";
+import type { Mark } from "@/lib/domain/setup-field";
 import { playSettingsDirty, playSettingsToSave } from "./event/event-save-plan";
 import { BoardVisibility } from "./event/BoardVisibility";
 import { ShareLinks } from "./event/ShareLinks";
@@ -76,6 +78,10 @@ interface Props {
    * never offered and then refused at Save (round G594-1, 10 Nov).
    */
   teesDoor?: string | null;
+  /** What no set named means in the tees box (`teesBlankWords`). */
+  teesBlank?: string;
+  /** The tees box's mark (`markOf("tees", …)`), worked out by the page: "Required before publishing" while publishing waits for it. */
+  teesMark?: Mark | null;
   /**
    * WHERE EACH LIFTED BLOCK IS DRAWN (R3-1). REQUIRED, never defaulted: a block that leaves this
    * card for a redesigned room is drawn there and not here, by ONE boolean per block, set from
@@ -100,6 +106,8 @@ export function PlaySettings({
   tees = [],
   defaultTeeId = null,
   teesDoor = null,
+  teesBlank = "Not chosen yet",
+  teesMark = null,
   howInHere,
   shareHere,
   teesHere,
@@ -169,7 +177,7 @@ export function PlaySettings({
                 Round Codes here and then picked "Stroke Play" got email
                 sign-in and no word of why. Said, until that is decided. */}
             What a tournament you start from scratch begins with. A template brings its own — a
-            championship is blind and committee-scored whatever is set here — and you can change any
+            championship is committee-scored whatever is set here — and you can change any
             of them on the tournament. Changing these never rewrites an event in progress.
           </MoreInfo>
         )}
@@ -248,6 +256,8 @@ export function PlaySettings({
         <EventTees
           tees={tees}
           teeId={teeId}
+          blank={teesBlank}
+          mark={<MarkChip mark={teesMark} />}
           teesDoor={teesDoor}
           teePolicy={form.teePolicy}
           canEdit={canEdit}

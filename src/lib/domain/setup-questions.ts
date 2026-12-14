@@ -1,9 +1,10 @@
 import { addDays, cleanIsoDate, roundDates } from "./round-dates";
 import { fieldsOfDay } from "./date-words";
+import { formatWeekday } from "./locale";
 import { templateFor, type TemplateRound } from "../tournament-templates";
 import type { TournamentSettings } from "../tournament-settings";
 import { recommendedAllowance } from "../round-allowance";
-import type { GolfRegister } from "./golf-terms";
+import { golfTermsFor, type GolfRegister } from "./golf-terms";
 
 /**
  * THE SETUP QUESTIONNAIRE (Ajay, 26 Oct and 2 Nov): "a questioner or form
@@ -366,14 +367,19 @@ export function draftFromAnswers(a: SetupAnswers): SetupDraft {
   };
 }
 
-/** A name to start from, so the review is never blank. The organizer changes it. */
-export function suggestedName(a: Pick<SetupAnswers, "running" | "scoring" | "sides" | "count">): string {
+/**
+ * A name to start from, so the review is never blank. The organizer changes it. A stroke-play day is named in the
+ * club's own golf ("Saturday Medal" is British; a US club reads "Saturday Stroke Play"), so the register is required.
+ * The weekday is the first day's own, in English like the rest of the name: a Sunday event is not called Saturday.
+ */
+export function suggestedName(a: Pick<SetupAnswers, "running" | "scoring" | "sides" | "count" | "firstDay">, register: GolfRegister): string {
   if (a.running === "cup") return "Team Cup";
   if (a.running === "knockout") return a.sides === "pairs" ? "Four-Ball Knockout" : "Match Play Knockout";
-  const fmt = a.scoring === "stroke" ? "Medal" : SCORING[a.scoring]?.label ?? "Tournament";
+  const medal = golfTermsFor(register).strokeCompetition.replace(/\b[a-z]/g, (c) => c.toUpperCase());
+  const fmt = a.scoring === "stroke" ? medal : SCORING[a.scoring]?.label ?? "Tournament";
   if (a.running === "league") return `${fmt} League`;
   if (a.running === "days") return `${a.count === 3 ? "Three" : "Two"}-Day ${fmt}`;
-  return a.scoring === "stableford" || a.scoring === "stroke" ? `Saturday ${fmt}` : fmt;
+  return a.scoring === "stableford" || a.scoring === "stroke" ? `${formatWeekday(a.firstDay) || "Saturday"} ${fmt}` : fmt;
 }
 
 /** The allowance in force for each distinct round of the draft, for the review. */

@@ -6,6 +6,7 @@ import { StrokePlayEntry } from "@/components/StrokePlayEntry";
 import { TeamEntryClient } from "@/components/TeamEntryClient";
 import { cardConflictWords, writeWhatChanged, type CardCell } from "@/lib/domain/card-write";
 import { typedKey } from "@/lib/domain/kept-typing";
+import { forfeitMatch } from "@/app/actions/tournament";
 import { act, pressable } from "./pressable";
 
 /**
@@ -255,6 +256,28 @@ describe("the desk's match card", () => {
   const screen = (over: Partial<EntryMatch> = {}) => (
     <ScoreEntryClient {...four} matches={[match(over)]} format="Match Play" netMode isStaff scoreInput="gross-cards" />
   );
+
+  /**
+   * A match conceded part-way is settled and its card is not, and the undo was drawn only on a finished card (C2, 14 Dec
+   * 2026). Since a hole no longer takes a concession off, it was the one way back that did not wipe the card.
+   */
+  it("conceded before the card is finished: the organizer can undo it, an assistant is not offered it", async () => {
+    const at = (over: Partial<EntryMatch>, isAdmin: boolean) => (
+      <ScoreEntryClient {...four} matches={[match({ holes: ["A", "A", n, n], ...over })]} format="Match Play" netMode isStaff isAdmin={isAdmin} scoreInput="gross-cards" />
+    );
+    await open(at({ forfeitedBy: "b" }, false));
+    expect(phone.text()).toContain("Conceded by Ben.");
+    expect(phone.text()).not.toContain("Undo concession");
+    await open(at({ forfeitedBy: "b" }, true));
+    vi.mocked(forfeitMatch).mockClear();
+    vi.mocked(forfeitMatch).mockResolvedValueOnce({ ok: true });
+    await press(/Undo concession/);
+    await press(/Undo it/);
+    expect(vi.mocked(forfeitMatch).mock.calls).toEqual([["m1", ""]]);
+    // CONTROL: the same card with nothing conceded is still being played, and there is nothing on it to confirm or undo.
+    await open(at({}, true));
+    expect(phone.text()).not.toMatch(/Confirm result|Undo concession/);
+  });
 
   it("strokes typed with no signal are back after a reload and go when the person presses", async () => {
     await open(screen());

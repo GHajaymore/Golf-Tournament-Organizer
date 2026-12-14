@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { heldFromBoard } from "../domain/board-hold";
 import { everyFigureHoled } from "../domain/pick-up-mark";
+import { matchResultStored } from "../domain/committee-figure";
 import { redrawRefusal } from "../domain/tournament-status";
 import { roundOrWeekLabel } from "../domain/round-label";
 import { leagueOf, type LockDb } from "./tournament-facts";
@@ -69,7 +70,7 @@ export async function enteredCardCount(eventId: string, stageId?: string, db: Lo
      */
     db.match.findMany({
       where: stageId ? { stageId } : { eventId },
-      select: { holes: true },
+      select: { holes: true, forfeitedBy: true },
     }),
     /**
      * A KNOCKOUT FILES NEITHER A CARD NOR A FIXTURE, which made this count
@@ -98,7 +99,9 @@ export async function enteredCardCount(eventId: string, stageId?: string, db: Lo
   ]);
 
   const cards = [...stroke, ...team, ...match].filter((r) => hasAStroke(r.strokes)).length;
-  const results = matchHoles.filter((m) => hasAResult(m.holes)).length;
+  // A CONCESSION IS A RESULT, with no hole on it: somebody's opponent has the points. Counting holes alone let a redraw
+  // delete a conceded match without a word (review of #1780).
+  const results = matchHoles.filter(matchResultStored).length;
   // A decided tie is a result. An empty winner is a slot nobody has filled.
   const decided = bracketWins.filter((w) => w.winnerId.trim() !== "").length;
   return cards + results + decided;
@@ -302,7 +305,11 @@ async function redrawRefusalOn(db: LockDb, eventId: string, stageId: string): Pr
   // A club league's rounds are weeks: "Week 3 has scores", as every league screen says it.
   const event = await db.event.findUnique({ where: { id: eventId }, select: { playKind: true, leaguePoints: true, attendanceMode: true } });
   const league = event ? leagueOf(event) : false;
-  return redrawRefusal(roundOrWeekLabel(stages, stageId, league), await enteredCardCount(eventId, stageId, db));
+  const [results, conceded] = await Promise.all([
+    enteredCardCount(eventId, stageId, db),
+    db.match.findMany({ where: { eventId, stageId, forfeitedBy: { not: "" } }, select: { id: true } }),
+  ]);
+  return redrawRefusal(roundOrWeekLabel(stages, stageId, league), results, conceded.length);
 }
 
 /** Said when a redraw cannot get the round's rows because scores are being written to them this instant (B134). */
@@ -400,9 +407,18 @@ export async function whileSidesStand<T>(eventId: string, work: (tx: Prisma.Tran
  */
 export async function redrawRefusalUnderLock(tx: LockDb, eventId: string, stageId: string): Promise<string | null> {
   await lockEventFirst(tx, eventId);
+  await lockRoundRows(tx, eventId, stageId);
+  return redrawRefusalOn(tx, eventId, stageId);
+}
+
+/**
+ * The rows a round's results hang from, `FOR UPDATE` and in the one order above. Only AFTER `lockEventFirst`, on the same
+ * transaction: a press that takes out one match of a round, and not the round, locks them here and asks about its own match
+ * (a cup's lineup).
+ */
+export async function lockRoundRows(tx: LockDb, eventId: string, stageId: string): Promise<void> {
   await tx.$queryRaw`SELECT id FROM "Team" WHERE "eventId" = ${eventId} AND "stageId" = ${stageId} ORDER BY id FOR UPDATE`;
   await tx.$queryRaw`SELECT id FROM "Match" WHERE "eventId" = ${eventId} AND "stageId" = ${stageId} ORDER BY id FOR UPDATE`;
   await tx.$queryRaw`SELECT ms.id FROM "MatchScorecard" ms JOIN "Match" m ON m.id = ms."matchId" WHERE m."stageId" = ${stageId} ORDER BY ms.id FOR UPDATE OF ms`;
   await tx.$queryRaw`SELECT id FROM "TeamScorecard" WHERE "stageId" = ${stageId} ORDER BY id FOR UPDATE`;
-  return redrawRefusalOn(tx, eventId, stageId);
 }

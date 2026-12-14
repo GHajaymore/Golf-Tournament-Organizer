@@ -179,9 +179,9 @@ test("the secretary adds somebody to the club, changes their role, removes them,
 
     // ── moved down: asked first ─────────────────────────────────────────────
     await row().locator("label.seg-opt", { hasText: /^\s*Member\s*$/ }).click();
-    await expect(row(), "picking a role does not ask before it changes one").toContainText(`Change ${THEIR_NAME} from Admin to Member?`);
+    await expect(row(), "picking a role does not ask before it changes one").toContainText(`Make ${THEIR_NAME} a member?`);
     expect((await membership())?.role, "one press changed somebody's role at the club without asking").toBe("admin");
-    await expect(row()).toContainText(`${THEIR_NAME} loses Admin access.`);
+    await expect(row(), "the question does not say what the person keeps").toContainText("Morgan stays a player where entered.");
     await row().getByRole("button", { name: `Yes — make ${THEIR_NAME} Member` }).click();
     await expect.poll(async () => (await membership())?.role, { timeout: 20_000, message: "the role was not changed" }).toBe("member");
     expect(await asks(own), "a Member of the club can open the organizer's console").not.toBe("in");

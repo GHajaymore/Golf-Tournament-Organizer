@@ -7,7 +7,8 @@ import { boardChanged } from "@/lib/services/board-refresh";
 import { fieldRefusal } from "@/lib/services/field-change";
 import { roundLabel } from "@/lib/domain/round-label";
 import { isPlayingRound } from "@/lib/stage-types";
-import { indexRefusal } from "@/lib/domain/handicap-label";
+import { indexLabel, indexRefusal } from "@/lib/domain/handicap-label";
+import { eighteenHoleFigure, indexKind, storedIndex, type IndexKind } from "@/lib/domain/stored-index";
 import { handicapPolicyOf, mayEditHandicapByHand } from "@/lib/domain/handicap-policy";
 import { roundHasReturnedCard } from "@/lib/services/round-handicap";
 import { orgProfile } from "@/lib/domain/org-profile";
@@ -15,6 +16,7 @@ import {
   planIndexChange,
   indexDecimalRefusal,
   memberPushRefusal,
+  nineHolePushRefusal,
   indexChangeDone,
   type IndexChangePlan,
   type IndexChangeRound,
@@ -49,18 +51,22 @@ async function requireStaffEvent(): Promise<{ eventId: string; admin: boolean; a
 interface Facts {
   name: string;
   from: number;
+  /** Which index `from` is: a nine-hole 6.8 is 13.6 over eighteen. */
+  fromKind: IndexKind;
+  /** The kind and the source as stored: the write is refused where the kind has changed since, and a fetched figure keeps its source. */
+  stored: { handicapType: string; handicapSource: string };
   rounds: IndexChangeRound[];
   fieldStarted: boolean;
-  member: { id: string; organizationId: string; handicap: number } | null;
+  member: { id: string; organizationId: string; handicap: number; handicapType: string } | null;
   /** Why the member record may not take the figure, or null when it may. */
   memberRefusal: string | null;
-  otherEntries: { name: string; handicap: number }[];
+  otherEntries: { name: string; handicap: number; handicapType: string }[];
 }
 
 async function factsFor(eventId: string, playerId: string, admin: boolean): Promise<Facts | null> {
   const player = await prisma.player.findFirst({
     where: { id: playerId, eventId },
-    select: { id: true, name: true, handicap: true, memberId: true },
+    select: { id: true, name: true, handicap: true, handicapType: true, handicapSource: true, memberId: true },
   });
   if (!player) return null;
   const event = await prisma.event.findUnique({
@@ -114,17 +120,19 @@ async function factsFor(eventId: string, playerId: string, admin: boolean): Prom
   const others = member
     ? await prisma.player.findMany({
         where: { memberId: member.id, eventId: { not: eventId }, event: { status: { not: "completed" } } },
-        select: { handicap: true, event: { select: { name: true } } },
+        select: { handicap: true, handicapType: true, event: { select: { name: true } } },
       })
     : [];
   return {
     name: player.name,
     from: player.handicap,
+    fromKind: indexKind(player.handicapType),
+    stored: { handicapType: player.handicapType, handicapSource: player.handicapSource },
     rounds,
     fieldStarted,
-    member: member ? { id: member.id, organizationId: member.organizationId, handicap: member.handicap } : null,
+    member: member ? { id: member.id, organizationId: member.organizationId, handicap: member.handicap, handicapType: member.handicapType } : null,
     memberRefusal,
-    otherEntries: others.map((o) => ({ name: o.event.name, handicap: o.handicap })),
+    otherEntries: others.map((o) => ({ name: o.event.name, handicap: o.handicap, handicapType: o.handicapType })),
   };
 }
 
@@ -133,12 +141,15 @@ export interface IndexChangeView {
   error?: string;
   name?: string;
   from?: number;
+  fromKind?: IndexKind;
+  /** `from` as the eighteen-hole index an index box asks for. */
+  fromOverEighteen?: number;
   plan?: IndexChangePlan;
   fieldStarted?: boolean;
   /** What Members holds now, or null for a guest. */
   memberFrom?: number | null;
   memberRefusal?: string | null;
-  otherEntries?: { name: string; handicap: number }[];
+  otherEntries?: { name: string; handicap: number; handicapType: string }[];
 }
 
 /** What changing this player's index would move — read when the editor opens. */
@@ -154,6 +165,8 @@ export async function indexChangeFacts(playerId: string): Promise<IndexChangeVie
     ok: true,
     name: f.name,
     from: f.from,
+    fromKind: f.fromKind,
+    fromOverEighteen: eighteenHoleFigure({ handicap: f.from, handicapType: f.fromKind }),
     plan: planIndexChange(f.rounds),
     fieldStarted: f.fieldStarted,
     memberFrom: f.member?.handicap ?? null,
@@ -164,8 +177,19 @@ export async function indexChangeFacts(playerId: string): Promise<IndexChangeVie
 
 export interface IndexChangeInput {
   index: number;
+  /**
+   * WHICH INDEX THE FIGURE IS, as the screen said beside the box. Required, because the figure alone was written over
+   * whatever kind the entry held: 14.2 typed for a nine-hole entry played off 28 (H13 5). A caller that posts none is
+   * giving a Handicap Index, which is an eighteen-hole figure.
+   */
+  kind: IndexKind;
   /** The figure the screen showed — refused if somebody has changed it since. */
   expectedFrom: number;
+  /**
+   * And the kind it showed. The round's box opened on 13.6 for a nine-hole 6.8; somebody then set 18h on Entries,
+   * because 6.8 was the 18-hole index all along; the figure had not moved, so Save went through and stored 13.6.
+   */
+  expectedKind: IndexKind;
   alsoMember: boolean;
   /** Why, for the history. Required for the member record (Rule 7.1: an adjustment is recorded). */
   reason: string;
@@ -180,38 +204,48 @@ export async function setPlayerIndex(
   const closed = await fieldRefusal(eventId, "index");
   if (closed) return { ok: false, error: closed };
   const index = Number(input?.index);
-  const refused = indexRefusal(index) ?? indexDecimalRefusal(index);
+  const refused = indexRefusal(index);
   if (refused) return { ok: false, error: refused };
+  const kind = indexKind(input?.kind);
   const reason = String(input?.reason ?? "").trim().slice(0, 200);
 
   const f = await factsFor(eventId, playerId, admin);
   if (!f) return { ok: false, error: "That player isn't in this tournament." };
-  if (Number(input?.expectedFrom) !== f.from) {
-    return { ok: false, error: `${f.name}'s index was changed to ${f.from} meanwhile. Look again before saving.` };
+  if (Number(input?.expectedFrom) !== f.from || input?.expectedKind !== f.fromKind) {
+    const now = indexLabel({ handicap: f.from, handicapType: f.fromKind, handicapSource: f.stored.handicapSource });
+    return { ok: false, error: `${f.name}'s index was changed to ${now} meanwhile. Look again before saving.` };
   }
+  // A NEW figure has one decimal. The one already held is not being typed: 9h to 18h beside a stored 14.25 is a change
+  // of kind, and refusing it left the entry on the wrong one.
+  const decimals = index === f.from ? null : indexDecimalRefusal(index);
+  if (decimals) return { ok: false, error: decimals };
+  // And a figure nobody retyped is still the association's, whichever kind it is said to be (as `updateSignup` keeps it).
+  const source = index === f.from && f.stored.handicapSource === "ghin" ? "ghin" : "manual";
   const alsoMember = !!input?.alsoMember;
   if (alsoMember) {
     if (f.memberRefusal) return { ok: false, error: f.memberRefusal };
+    if (kind === "9") return { ok: false, error: nineHolePushRefusal(f.name) };
     if (!reason) return { ok: false, error: "Say why, for the member's record — for example “Committee adjustment after the club championship”." };
   }
   const plan = planIndexChange(f.rounds);
   const memberFrom = f.member?.handicap ?? null;
+  const [was, to] = [indexLabel({ handicap: f.from, handicapType: f.fromKind }), indexLabel({ handicap: index, handicapType: kind })];
 
   const stale = await prisma.$transaction(async (tx) => {
     const p = await tx.player.updateMany({
-      where: { id: playerId, eventId, handicap: f.from },
-      data: { handicap: index, handicapSource: "manual" },
+      where: { id: playerId, eventId, handicap: f.from, handicapType: f.stored.handicapType },
+      data: storedIndex(index, kind, source),
     });
     if (p.count === 0) return true;
     if (alsoMember && f.member) {
       const m = await tx.member.updateMany({
-        where: { id: f.member.id, organizationId: f.member.organizationId, handicap: f.member.handicap },
-        data: { handicap: index, handicapSource: "manual" },
+        where: { id: f.member.id, organizationId: f.member.organizationId, handicap: f.member.handicap, handicapType: f.member.handicapType },
+        data: storedIndex(index, kind, "manual"),
       });
       if (m.count === 0) throw new Error("STALE_MEMBER");
     }
     const what =
-      `${f.name}: index ${f.from} → ${index} in this tournament` +
+      `${f.name}: index ${was} → ${to} in this tournament` +
       (plan.moves.length ? ` (${plan.moves.join(", ")})` : "") +
       (alsoMember ? `, and on Members (was ${memberFrom})` : "") +
       (reason ? `. Reason: ${reason}` : "");
@@ -228,5 +262,5 @@ export async function setPlayerIndex(
 
   revalidatePath("/", "layout");
   boardChanged(eventId);
-  return { ok: true, plan, said: indexChangeDone({ name: f.name, to: index, plan, alsoMember }) };
+  return { ok: true, plan, said: indexChangeDone({ name: f.name, to: index, toKind: kind, plan, alsoMember }) };
 }

@@ -128,6 +128,12 @@ describe("her place in each, as its board gives it", () => {
     expect(figure(e, "Gross")).toBe(row.cells[columns.indexOf("Gross")]);
   });
 
+  it("the pair's title is hers as much as her partner's, and nobody else's", async () => {
+    expect(line(hers, "pairs")?.honour).toBe("Champion");
+    expect(line(his, "pairs")?.result, "CONTROL: he was in it, on the other side").toMatchObject({ kind: "side", place: "2" });
+    expect(line(his, "pairs")?.honour).toBe("");
+  });
+
   it("gives a round scored by hand no place", () => {
     expect(line(hers, "shield")?.result.kind).toBe("manual");
     expect(line(hers, "shield")?.rounds).toBe(1);
@@ -151,8 +157,8 @@ describe("the season in numbers", () => {
     // Six with a place (the waiting list is not one); five rounds with holes on them.
     expect(hers.tournaments).toBe(6);
     expect(hers.rounds).toBe(5);
-    // Best net, the longest drive and the Stableford title — not the held $40.
-    expect(hers.wins).toBe(3);
+    // Best net, the longest drive, the Stableford title and the pairs' — not the held $40.
+    expect(hers.wins).toBe(4);
   });
 
   it("takes her bests from her own complete cards, over eighteen holes", () => {

@@ -17,6 +17,7 @@ import type { FormationRule } from "@/lib/domain";
 import { Icon } from "@/components/Icon";
 import { flightLabel } from "@/lib/domain/flight-label";
 import { indexLabel } from "@/lib/domain/handicap-label";
+import { eighteenHoleFigure } from "@/lib/domain/stored-index";
 import Link from "@/components/RoomLink";
 import { lockFactsFor } from "@/lib/services/tournament-facts";
 import { tournamentFamily } from "@/lib/domain/tournament-status";
@@ -89,11 +90,11 @@ export default async function GroupingPage() {
   const teesDoor = await acrossRoundsRefusal(session.eventId, { kind: "field-tees" });
 
   const cards = state.groups.map((g, i) => {
-    const players = state.confirmed.filter((p) => p.groupId === g.id).sort((a, b) => a.handicap - b.handicap);
+    const players = state.confirmed.filter((p) => p.groupId === g.id).sort((a, b) => eighteenHoleFigure(a) - eighteenHoleFigure(b));
     const avg =
       players.length === 0
         ? 0
-        : Math.round((players.reduce((s, p) => s + p.handicap, 0) / players.length) * 10) / 10;
+        : Math.round((players.reduce((s, p) => s + eighteenHoleFigure(p), 0) / players.length) * 10) / 10;
     // What every board calls it — the club's own name, "Flight A" for a bare
     // letter, the position only when nothing is set. See `flightLabel`.
     const label = flightLabel(g.name, i);

@@ -100,7 +100,7 @@ describe("each format leads with its result in its own words", () => {
     // Cora and Dev both 74; Cora's back nine is 36 to Dev's 38.
     expect([third.names, third.figure, third.how]).toEqual([[NAMES[2]], "74 gross / 68 net", `ahead of ${NAMES[3]} on countback, back 9`]);
     expect(r.first?.names).toEqual([NAMES[0]]);
-    expect(r.margin).toBe("after a play-off");
+    expect(r.margin).toBe("in a play-off");
     // The board itself still SHARES first — the report never breaks a tie the board did not.
     const board = (await liveBoard(seeded.events.medal.eventId))!;
     expect(board.rows.filter((x) => x.ranked && x.rank === 1).map((x) => x.name).sort()).toEqual([NAMES[0], NAMES[1]].sort());

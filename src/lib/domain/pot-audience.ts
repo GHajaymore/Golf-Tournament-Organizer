@@ -1,6 +1,34 @@
 import { parseTeeSheet } from "./tee-sheet";
 
 /**
+ * WHICH GAMES A PLAYER IS SHOWN (Golf Product Lead, 14 Dec 2026): the field's pots, his own group's, and any game he is in or
+ * has asked into. Nothing of another group's, not even a count: another fourball's game is their business. Staff settle the
+ * day, so they are never asked this and see every pot.
+ *
+ * Built on `potAudience`, so the screen and the money give one answer. Where a key names no group on the sheet (a bet between
+ * friends, a group renamed by a redraw) the pot falls back to the field only to be settled: an everyone-in one has him in it,
+ * and is shown; one people put their names down for is shown to the people whose names are down.
+ */
+export function seesPot(pot: {
+  groupKey: string;
+  teeSheetJson: string;
+  fieldIds: string[];
+  entryMode: string;
+  /** Every entry of his in this event. Nobody's is a person watching: the field's pots and no other. */
+  mine: readonly string[];
+  /** Everyone with a row on the pot: in it, or asked. */
+  entrantIds: readonly string[];
+}): boolean {
+  const key = (pot.groupKey ?? "").trim();
+  if (!key) return true;
+  const me = new Set(pot.mine);
+  if (pot.entrantIds.some((id) => me.has(id))) return true;
+  const group = parseTeeSheet(pot.teeSheetJson ?? "")?.groups.find((g) => g.name === key);
+  if (group) return group.playerIds.some((id) => me.has(id));
+  return pot.entryMode === "opt-out" && potAudience(key, pot.teeSheetJson, pot.fieldIds).some((id) => me.has(id));
+}
+
+/**
  * Who a pot is OFFERED to — which is not the same as who is in it.
  *
  * `potMembership` answers "who is in", from the audience and each player's own

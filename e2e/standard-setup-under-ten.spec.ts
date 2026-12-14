@@ -21,6 +21,7 @@ import {
   INDIVIDUAL_STROKE_PLAY_ALLOWANCE,
   ROSTER,
   RULES_TABLE,
+  STANDARD_SETUP_KNOWN,
   TRAP_MEMBER,
   counterProblems,
   deadlineProblems,
@@ -34,6 +35,7 @@ import {
   timeShownPattern,
   wordsOfHtml,
   type BrowserTally,
+  type KnownFinding,
   type StoredSheet,
   type WalkTally,
 } from "./standard-setup-proof";
@@ -77,8 +79,8 @@ import {
  *       or taken as a late entry (a stroke medal's window) with the published sheet untouched
  *   Q9  nothing threw on any page, and nothing was refused (no alert) in the counted stretch
  * A low count on a wrong event FAILS. A finding the proof already knows (`STANDARD_SETUP_KNOWN`: today Q5, the closing
- * date the create leaves empty) passes only on EXACTLY its listed words, prints `PROOF-CHECK Q5 KNOWN`, fails on anything
- * else, fails when it is fixed and still listed, and the list expires (QA gate of #1577, C3).
+ * date the OLD create leaves empty, so it is known on the screens as they are only; the redesign's create stores one)
+ * passes only on EXACTLY its listed words, prints `PROOF-CHECK Q5 KNOWN`, fails on anything else, fails when it is fixed and still listed, and the list expires (QA gate of #1577, C3).
  *
  * THE RATCHET (QA gate of #1577, C1 and C2): per project, `ceilingOf(...)` in `journey-budgets.ts`. A project CI has
  * measured is held both ways (over fails; under fails, lower it in the same PR). A project not yet measured prints
@@ -363,15 +365,20 @@ async function walkTheRedesign(w: Hands, page: Page, fx: Fixture, eventId: () =>
     await create.waitFor({ state: "visible", timeout: 30_000 });
     await expect(create, "the form is not live yet").toHaveAttribute("data-create-live", "true", { timeout: 30_000 });
     // Answered before anything is pressed: the kind, the day, the name, and the club's home course.
-    await expect(events.firstDay(create), "no first day is proposed").not.toHaveValue("");
-    expect((await events.name(create).inputValue()).trim(), "the name is not pre-filled").not.toBe("");
+    await expect(events.row(create, "when"), "no first day is proposed").toContainText("The next Saturday");
+    expect(await events.readName(create), "the name is not pre-filled").not.toBe("");
     await expect(create, "the club's home course is not the answer to where").toContainText(fx.courseName);
     await w.press(events.createButton(create, /^Create /), "“Create tournament”");
     await page.waitForURL(/\/registration/, { timeout: 60_000 });
     await keepTheBuildPreview(w, page);
   });
   await test.step("the field: the club's eight members, from its roster", () => addTheRoster(w, page, eventId));
-  await test.step("the tees, on Event: the club's competition tee", async () => {
+  await test.step("the tees, on Event: the club's competition tee, where the create left them unset", async () => {
+    const made = await prisma.event.findUniqueOrThrow({ where: { id: await eventId() }, select: { defaultTeeId: true } });
+    if (made.defaultTeeId === fx.teeId) {
+      w.note("the tees are the create's already (the only set on the card): Event not visited");
+      return;
+    }
     await fromTheMenu(w, page, "/event", "redesign");
     const screen = new EventScreen(page);
     await page.locator("[data-event-screen]").waitFor({ state: "visible", timeout: 30_000 });
@@ -458,14 +465,14 @@ async function walkTheScreensAsTheyAre(w: Hands, page: Page, fx: Fixture, mark: 
  * A check on the known list (`STANDARD_SETUP_KNOWN`) passes only on EXACTLY its listed words (`PROOF-CHECK Qn KNOWN`);
  * any other problem fails, and so does the check passing while it is still listed.
  */
-async function check(q: string, what: string, run: () => Promise<string[]>) {
+async function judge(known: readonly KnownFinding[], q: string, what: string, run: () => Promise<string[]>) {
   let found: string[];
   try {
     found = await run();
   } catch (e) {
     found = [`the check could not finish: ${String(e).split("\n")[0]}`];
   }
-  const { verdict, problems } = knownVerdict(q, found);
+  const { verdict, problems } = knownVerdict(q, found, known);
   const said = verdict === "known" ? `KNOWN ${what} — ${found.join(" · ")}` : `${verdict === "ok" ? "ok" : "FAIL"} ${what}${problems.length ? ` — ${problems.join(" · ")}` : ""}`;
   console.log(`PROOF-CHECK ${q} ${said}`);
   expect.soft(problems, `${q} (${what}):\n${problems.join("\n")}`).toEqual([]);
@@ -515,6 +522,9 @@ async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser,
     newEventId = made.id;
     return newEventId;
   };
+  // The redesign's create stores the closing date, so nothing is known against its event: every check is plain there.
+  const known = shell === "redesign" ? [] : STANDARD_SETUP_KNOWN;
+  const check = (q: string, what: string, run: () => Promise<string[]>) => judge(known, q, what, run);
   let other: BrowserContext | null = null;
   try {
     await page.addInitScript(installCounter, COUNTER);

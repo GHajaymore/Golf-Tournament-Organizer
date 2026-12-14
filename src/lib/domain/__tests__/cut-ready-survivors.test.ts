@@ -282,7 +282,7 @@ describe("cutRoundAfter", () => {
     type: STROKE,
     format: FMT,
     cutEnabled: false,
-    closedAt: null,
+    cutMadeAt: null, closedAt: null,
     ...over,
   });
   it("is the next round when it has a cut and both are individual stroke rounds", () => {
@@ -389,30 +389,30 @@ describe("cutBlockedSentence", () => {
   const none = { awaitingApproval: 0, notReturned: 0, disputed: 0, total: 0 };
   const tail = "Closing Round 1 makes the cut, so every card in it has to be final first.";
   it("says one card in the singular, many in the plural, joined by commas", () => {
-    expect(cutBlockedSentence({ ...none, awaitingApproval: 1 }, "Round 1")).toBe(`1 card needs your approval. ${tail}`);
-    expect(cutBlockedSentence({ ...none, awaitingApproval: 4 }, "Round 1")).toBe(`4 cards need your approval. ${tail}`);
-    expect(cutBlockedSentence({ ...none, notReturned: 1 }, "Round 1")).toBe(`1 card hasn't been signed by the player. ${tail}`);
-    expect(cutBlockedSentence({ ...none, notReturned: 2 }, "Round 1")).toBe(`2 cards haven't been signed by the player. ${tail}`);
-    expect(cutBlockedSentence({ ...none, disputed: 1 }, "Round 1")).toBe(`1 card is disputed. ${tail}`);
-    expect(cutBlockedSentence({ ...none, disputed: 3 }, "Round 1")).toBe(`3 cards are disputed. ${tail}`);
+    expect(cutBlockedSentence({ ...none, awaitingApproval: 1 }, "Round 1", false)).toBe(`1 card needs your approval. ${tail}`);
+    expect(cutBlockedSentence({ ...none, awaitingApproval: 4 }, "Round 1", false)).toBe(`4 cards need your approval. ${tail}`);
+    expect(cutBlockedSentence({ ...none, notReturned: 1 }, "Round 1", false)).toBe(`1 card hasn't been signed by the player. ${tail}`);
+    expect(cutBlockedSentence({ ...none, notReturned: 2 }, "Round 1", false)).toBe(`2 cards haven't been signed by the player. ${tail}`);
+    expect(cutBlockedSentence({ ...none, disputed: 1 }, "Round 1", false)).toBe(`1 card is disputed. ${tail}`);
+    expect(cutBlockedSentence({ ...none, disputed: 3 }, "Round 1", false)).toBe(`3 cards are disputed. ${tail}`);
   });
   it("lists all three in order", () => {
-    expect(cutBlockedSentence({ awaitingApproval: 2, notReturned: 1, disputed: 1, total: 4 }, "Round 1")).toBe(
+    expect(cutBlockedSentence({ awaitingApproval: 2, notReturned: 1, disputed: 1, total: 4 }, "Round 1", false)).toBe(
       `2 cards need your approval, 1 card hasn't been signed by the player, 1 card is disputed. ${tail}`,
     );
   });
   it("uses the name it is given", () => {
-    expect(cutBlockedSentence({ ...none, disputed: 1 }, "the Medal")).toContain("Closing the Medal makes the cut");
+    expect(cutBlockedSentence({ ...none, disputed: 1 }, "the Medal", false)).toContain("Closing the Medal makes the cut");
   });
 });
 
 describe("roundReadyForCut", () => {
-  const mk = (id: string, over: Partial<{ cutEnabled: boolean; closedAt: Date | null; format: string }> = {}) => ({
+  const mk = (id: string, over: Partial<{ cutEnabled: boolean; cutMadeAt: Date | null; closedAt: Date | null; format: string }> = {}) => ({
     id,
     type: STROKE,
     format: FMT,
     cutEnabled: false,
-    closedAt: null as Date | null,
+    cutMadeAt: null as Date | null, closedAt: null as Date | null,
     ...over,
   });
   const allIn = () => ({ final: 5, total: 5 });
@@ -436,13 +436,23 @@ describe("roundReadyForCut", () => {
     expect(roundReadyForCut([mk("a")], allIn)).toBeNull();
   });
   it("a closed feeder is passed over; the cut after it is the next one's", () => {
-    const rs = [mk("a", { closedAt: new Date("2026-03-01") }), mk("b", { cutEnabled: true }), mk("c", { cutEnabled: true })];
+    const rs = [mk("a", { closedAt: new Date("2026-03-01") }), mk("b", { cutEnabled: true, cutMadeAt: new Date("2026-03-01") }), mk("c", { cutEnabled: true })];
     const got = roundReadyForCut(rs, allIn);
     expect(got?.feeder.id).toBe("b");
     expect(got?.next.id).toBe("c");
   });
+  it("a closed feeder whose cut was never made is owed it, whatever its cards say, while the next round is open and somebody played (H7 F6)", () => {
+    const shut = { closedAt: new Date("2026-03-01") };
+    const owed = [mk("a", shut), mk("b", { cutEnabled: true }), mk("c", { cutEnabled: true })];
+    const oneOutstanding = () => ({ final: 2, total: 3 });
+    expect(roundReadyForCut(owed, oneOutstanding)?.feeder.id).toBe("a");
+    expect(roundReadyForCut([owed[0], mk("b", { cutEnabled: true, ...shut })], allIn), "the next round is over").toBeNull();
+    expect(roundReadyForCut([owed[0], mk("b")], allIn), "no cut").toBeNull();
+    const nobodyPlayedA = (r: { id: string }) => (r.id === "a" ? { final: 0, total: 0 } : { final: 3, total: 3 });
+    expect(roundReadyForCut(owed, nobodyPlayedA)?.feeder.id, "nothing to cut on, so the next one is asked").toBe("b");
+  });
   it("a closed string date also counts as closed", () => {
-    const rs = [mk("a", { closedAt: "2026-03-01" as unknown as Date }), mk("b", { cutEnabled: true }), mk("c", { cutEnabled: true })];
+    const rs = [mk("a", { closedAt: "2026-03-01" as unknown as Date }), mk("b", { cutEnabled: true, cutMadeAt: new Date("2026-03-01") }), mk("c", { cutEnabled: true })];
     expect(roundReadyForCut(rs, allIn)?.feeder.id).toBe("b");
   });
   it("an unclosed round with no cut after it passes to the next feeder (continue, not stop)", () => {
@@ -463,7 +473,7 @@ describe("roundReadyForCut", () => {
     expect(got).toBeNull();
   });
   it("walks every neighbouring pair, including the last pair", () => {
-    const rs = [mk("a", { closedAt: new Date() }), mk("b", { cutEnabled: true }), mk("c", { cutEnabled: true })];
+    const rs = [mk("a", { closedAt: new Date() }), mk("b", { cutEnabled: true, cutMadeAt: new Date() }), mk("c", { cutEnabled: true })];
     const got = roundReadyForCut(rs, allIn);
     expect(got?.feeder.id).toBe("b");
     expect(got?.next.id).toBe("c");

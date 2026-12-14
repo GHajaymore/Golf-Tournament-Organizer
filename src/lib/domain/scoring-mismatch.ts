@@ -16,7 +16,7 @@
  * built through the ordinary flow — four players, two flights, one Stroke Play
  * Round, four cards returned at 71, 72, 74 and 76. `Event.format` was still
  * "match", because it is a column default and no part of adding a round
- * touches it. The leaderboard rendered its match-points table: P, W, ½, L,
+ * touches it. The leaderboard rendered its match-points table: P, W, L, ½,
  * HOLES ±, PTS, every cell zero, the field in seed order, and the player who
  * actually shot 71 in second place. Nothing anywhere said why.
  *

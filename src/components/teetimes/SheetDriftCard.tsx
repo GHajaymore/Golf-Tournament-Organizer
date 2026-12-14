@@ -23,3 +23,20 @@ export function SheetDriftCard({ sentence, anyUndrawn }: { sentence: string; any
     </div>
   );
 }
+
+/**
+ * A saved sheet nobody has been shown that still holds players who missed the cut: said before Publish is pressed, in the words
+ * Publish refuses it with (`sheetCutRefusal`). The groups below show only the players still in the round.
+ */
+export function SheetHoldsTheCutOutCard({ sentence }: { sentence: string }) {
+  return (
+    <div className="card elev-sm" data-sheet-cut-out style={{ marginBottom: 16, borderLeft: "3px solid var(--color-accent)", gap: 6 }}>
+      <span className="card-title" style={{ fontSize: 14 }}>
+        <Icon name="warning-circle" /> This sheet was saved before the cut was made
+      </span>
+      <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.6 }}>
+        {sentence}
+      </p>
+    </div>
+  );
+}

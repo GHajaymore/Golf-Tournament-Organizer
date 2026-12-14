@@ -1,7 +1,7 @@
 import "server-only";
 import { usesStandardBoard } from "@/lib/formats";
 import { flightStandings } from "@/lib/services/me";
-import { standingRows, type EventState } from "@/lib/services/tournament";
+import { overallView, standingRows, type EventState } from "@/lib/services/tournament";
 import { prizeAwardRefusal, prizeAwardWhenOf, type PrizeAwardWhen } from "@/lib/domain/prize-award";
 import { tournamentStatusNow } from "@/lib/services/tournament-status";
 
@@ -44,7 +44,9 @@ export interface PrizeField {
 export function prizeFieldFor(state: EventState, when: PrizeAwardWhen): PrizeField {
   const awardRefusal = prizeAwardRefusal(when);
   const field = fieldFor(state);
-  return awardRefusal ? { ...unplaced(field), awardRefusal } : { ...field, awardRefusal: null };
+  // Nobody has a place in the event while no round of its total has a card (`overallRounds`' `soFar`).
+  const noPlaces = awardRefusal !== null || overallView(state).tableIs === "so-far";
+  return { ...(noPlaces ? unplaced(field) : field), awardRefusal };
 }
 
 /** The same field with nobody placed, in name order: no result is final to order by. */
@@ -58,7 +60,10 @@ function unplaced(f: Omit<PrizeField, "awardRefusal">): Omit<PrizeField, "awardR
   };
 }
 
-function fieldFor(state: EventState): Omit<PrizeField, "awardRefusal"> {
+function fieldFor(board: EventState): Omit<PrizeField, "awardRefusal"> {
+  // The places are the OVERALL's, whatever round the board is on (`overallView`): a skins night or a medal that stands alone
+  // gives nobody a place in the event.
+  const state = overallView(board);
   const prizeRank = usesStandardBoard(state.activeStage?.format)
     ? new Map(standingRows(state).filter((r) => r.ranked).map((r) => [r.id, r.rank]))
     : new Map<string, number>();

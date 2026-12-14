@@ -4,7 +4,9 @@ import { Refused } from "@/components/rounds/shared";
 import type { RoundCtx } from "./use-round-ctx";
 
 export function RoundCourseTees({ ctx }: { ctx: RoundCtx }) {
-  const { stage, venues, canSetVenue, holes, courseId, nine, nineMayStayOpen, doors, shut, pending, refused, commitVenue } = ctx;
+  const { stage, venues, canSetVenue, holes, courseId, nine, nineMayStayOpen, doors, shut, pending, refused, commitVenue, teePick, commitTees } = ctx;
+  const tees = stage.tees ?? null;
+  const asksHere = holes === 9 || venues.length > 1 || tees !== null;
   return (
     <>
 {/* Which nine, when the round is 9 holes. Front and back have their own
@@ -61,15 +63,34 @@ export function RoundCourseTees({ ctx }: { ctx: RoundCtx }) {
             />
           </div>
         )}
-        {/* Why those two are greyed out, ON the page — this app's rule is that
+        {/* THE ROUND'S OWN TEES (RD-39), where the event's do not answer for it: a round at another course, or the round
+            publishing is waiting on. Handicaps are worked from the tees played, so the blank says whose they are. */}
+        {tees && (
+          <div className="field" style={{ minWidth: 200 }} data-round-tees={stage.id}>
+            <label htmlFor={`round-tees-${stage.id}`}>Tees</label>
+            <select
+              id={`round-tees-${stage.id}`}
+              className="input"
+              value={teePick ?? tees.teeId}
+              disabled={pending || !canSetVenue || shut("round-tees")}
+              onChange={(e) => commitTees(e.target.value)}
+            >
+              <option value="">{tees.blank}</option>
+              {tees.options.map((t) => (
+                <option key={t.id} value={t.id}>{t.name}</option>
+              ))}
+            </select>
+          </div>
+        )}
+        {/* Why those are greyed out, ON the page — this app's rule is that
             a control's reason is not left to a tooltip. */}
-        {!canSetVenue && (holes === 9 || venues.length > 1) && (
+        {!canSetVenue && asksHere && (
           <span className="text-muted" style={{ fontSize: 13, alignSelf: "center" }}>
             The organizer sets where this round is played.
           </span>
         )}
         {/* Shut by the rounds rule (J12, PR 7b): a round of recorded matches, or completed. */}
-        {canSetVenue && doors?.["round-tees"] && (holes === 9 || venues.length > 1) && (
+        {canSetVenue && doors?.["round-tees"] && asksHere && (
           <span className="text-muted" style={{ fontSize: 13, alignSelf: "center" }}>
             {doors["round-tees"]}
           </span>

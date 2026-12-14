@@ -1,8 +1,9 @@
-import { holdsNoOverallTotal, toParCell } from "@/lib/domain/ranked-score";
+import { holdsNoOverallTotal, missedTheCut, toParCell } from "@/lib/domain/ranked-score";
 import { holdsPosition, placeText, sharedRanks } from "@/lib/domain/shared-position";
 import { FlipTableBody } from "./FlipList";
 import { todaysThru } from "@/lib/domain/scoreboard";
 import { tieWorking, type TieWith } from "@/lib/domain/figure-working";
+import type { FlightPlayoff } from "@/lib/domain/first-place";
 import { FigureWhy } from "./FigureWhy";
 
 export interface StandingRow {
@@ -104,6 +105,8 @@ export interface StandingRow {
   missedRound?: string;
   /** The round an applied cut left this player out after, by name, or "". */
   missedCut?: string;
+  /** Their score at the cut, "68 points", on a row placed behind a final scored another way (`StrokeStanding.cutScore`). */
+  cutScore?: string;
   /** Withdrew after beginning: WD, at the foot of the sheet, without a place. */
   withdrew?: boolean;
   /** Withdrew before teeing off: DNS, beneath WD and above DQ — on the results sheet only (`resultsSheetRows`). */
@@ -136,6 +139,8 @@ export interface StandingRow {
   parThru?: number;
   /** The neighbours this row is level with, and what the countback found (`tiedWith` on the standing). */
   tiedWith?: TieWith[];
+  /** Level for first in the player's flight, which a play-off decided: read by the flight's own table only. */
+  flightPlayoff?: FlightPlayoff;
 }
 
 /**
@@ -146,6 +151,8 @@ export interface StandingRow {
  * yet to tee off would bury the two or three this is for.
  */
 export function unrankedNote(r: StandingRow): string {
+  // The one row with a place and a note: behind everybody who made the cut, on the score they missed it with.
+  if (r.cutScore) return missedTheCut(r.cutScore);
   if (r.ranked) return "";
   // Withdrew before teeing off — the results sheet's own line (PR B). Asked
   // before "nothing returned", which it would otherwise be read as.
@@ -398,13 +405,13 @@ export function LeaderboardTable({
             <th>Player</th>
             {showFlight && <th>{compact ? "Fl" : "Flight"}</th>}
             {compact ? (
-              <th>Rec</th>
+              <th>W-L-½</th>
             ) : (
               <>
                 <th style={{ textAlign: "center" }}>P</th>
                 <th style={{ textAlign: "center" }}>W</th>
-                <th style={{ textAlign: "center" }}>½</th>
                 <th style={{ textAlign: "center" }}>L</th>
+                <th style={{ textAlign: "center" }}>½</th>
               </>
             )}
             <th style={{ textAlign: "right" }}>Holes&nbsp;±</th>
@@ -438,8 +445,8 @@ export function LeaderboardTable({
                 <>
                   <td style={{ textAlign: "center", ...num }}>{r.played}</td>
                   <td style={{ textAlign: "center", ...num }}>{r.wins}</td>
-                  <td style={{ textAlign: "center", ...num }}>{r.ties}</td>
                   <td style={{ textAlign: "center", ...num }}>{r.losses}</td>
+                  <td style={{ textAlign: "center", ...num }}>{r.ties}</td>
                 </>
               )}
               <td style={{ textAlign: "right", ...num }}>{r.diff}</td>

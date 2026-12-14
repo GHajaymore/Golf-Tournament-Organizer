@@ -15,12 +15,15 @@ import { memberHandicapRecord, type MemberRecord } from "@/lib/services/handicap
 import { handicapPolicyOf, refuseHandByHand } from "@/lib/domain/handicap-policy";
 import { clubHandicapBody, homeBodyId } from "@/lib/domain/handicap-body";
 import { indexRefusal } from "@/lib/domain/handicap-label";
+import { askedInEighteens, eighteenHoleFigure, heldIndex, kindOfFigure, saidKind, storedIndex, type StoredIndex } from "@/lib/domain/stored-index";
 import { championFor } from "@/lib/services/honours";
-import { CHAMPION_REFUSAL } from "@/lib/domain/honours";
+import { CHAMPION_REFUSAL, SHARED_TITLE } from "@/lib/domain/honours";
+import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
+import { namesOf } from "@/lib/domain/first-place";
 import { organizationAllows } from "@/lib/services/entitlements";
 import { HONOURS_LOCKED } from "@/lib/plans";
 import { parseCsv, hasNameColumn, nameFrom, cell, splitCsvLine, splitCsvRecords } from "@/lib/csv";
-import { parseHandicapInput, parseHandicapType, contactGap } from "@/lib/domain/registration-intake";
+import { parseHandicapInput, saidHandicapType, contactGap } from "@/lib/domain/registration-intake";
 import { fieldLimitFor } from "@/lib/services/waitlist";
 import { organizationsForOrganizer } from "@/lib/services/organization";
 import { EMAIL_RE } from "@/lib/domain/typed-limits";
@@ -117,7 +120,7 @@ function statedSource(input: MemberInput): string | null {
   return ["ghin", "manual", "none"].includes(input.handicapSource ?? "") ? input.handicapSource! : null;
 }
 
-/** Shared field cleaning, so add and edit can't drift apart. */
+/** Shared field cleaning, so add and edit can't drift apart. The index is not here: it is stored whole, with its kind (`storedIndex`). */
 function cleanMemberData(input: MemberInput) {
   return {
     name: input.name.trim(),
@@ -129,15 +132,22 @@ function cleanMemberData(input: MemberInput) {
     gender: (input.gender ?? "").trim(),
     preferredTee: (input.preferredTee ?? "").trim(),
     memberNumber: (input.memberNumber ?? "").trim(),
-    handicap: typedIndex(input) ? (input.handicap as number) : 0,
-    handicapType: input.handicapType === "9" ? "9" : "18",
-    // A BLANK HANDICAP IS NOT SCRATCH. With no figure typed and no source
-    // stated this said "manual", which claims 0 as the member's index: a
-    // member added with the box left empty played off scratch. "none" is how
-    // every reader says "nobody has given a figure" (`hasIndex`).
-    handicapSource: statedSource(input) ?? (typedIndex(input) ? "manual" : "none"),
     notes: (input.notes ?? "").trim(),
   };
+}
+
+/**
+ * The index a form sent, with its kind: the one said, else the one `held` where the figure is unchanged, else an
+ * eighteen's (`kindOfFigure`).
+ *
+ * A BLANK HANDICAP IS NOT SCRATCH. With no figure typed and no source stated this said "manual", which claims 0 as
+ * the member's index: a member added with the box left empty played off scratch. "none" is how every reader says
+ * "nobody has given a figure" (`hasIndex`).
+ */
+function cleanIndex(input: MemberInput, held: { handicap: number; handicapType: string } | null): StoredIndex {
+  const figure = typedIndex(input) ? (input.handicap as number) : null;
+  const said = saidKind(input.handicapType);
+  return storedIndex(figure, figure === null ? (said ?? "18") : kindOfFigure(figure, said, held), statedSource(input) ?? "manual");
 }
 
 export async function addMember(input: MemberInput): Promise<RosterResult> {
@@ -178,7 +188,7 @@ export async function addMember(input: MemberInput): Promise<RosterResult> {
     if (clash) return { ok: false, error: `${clash.name} is already on the roster with that email.` };
   }
 
-  await prisma.member.create({ data: { ...data, organizationId } });
+  await prisma.member.create({ data: { ...data, ...cleanIndex(input, null), organizationId } });
   await refresh();
   return { ok: true };
 }
@@ -190,6 +200,8 @@ export interface MemberImportResult {
   skippedInvalid: number;
   /** Header cells we didn't recognise, so the organizer can see what was ignored. */
   unknownColumns: string[];
+  /** Members who had a nine-hole index and now have an 18-hole one only because the file does not say 9 or 18. */
+  nineReplaced: number;
   // There was a `missingMobile` count here, said at the import because Par
   // made every entrant give a mobile. Since 2026-10-21 (decisions review A7)
   // no plan does: a tournament asks only when its organizer turns it on, and a
@@ -221,7 +233,7 @@ export interface MemberImportResult {
  */
 export async function importCsvMembers(csv: string): Promise<MemberImportResult> {
   const { organizationId } = await requireRosterOrg();
-  const empty = { imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [] };
+  const empty = { imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [], nineReplaced: 0 };
 
   const table = parseCsv(csv);
   if (!table) return { ...empty, error: "The file is empty." };
@@ -242,8 +254,9 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
 
   const existing = await prisma.member.findMany({
     where: { organizationId },
-    select: { id: true, name: true, email: true },
+    select: { id: true, name: true, email: true, handicap: true, handicapType: true, handicapSource: true },
   });
+  const heldById = new Map(existing.map((m) => [m.id, heldIndex(m)]));
   const byEmail = new Map(existing.filter((m) => m.email).map((m) => [m.email.toLowerCase(), m.id]));
   const byName = new Map(existing.map((m) => [m.name.trim().toLowerCase(), m.id]));
 
@@ -251,6 +264,7 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
   let updated = 0;
   let skippedDuplicates = 0;
   let skippedInvalid = 0;
+  let nineReplaced = 0;
 
   for (const row of table.rows) {
     const name = nameFrom(table, row);
@@ -271,7 +285,10 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
     // number — a roster import is a list of people, and refusing the whole row
     // over one bad cell loses the person.
     const hcp = parseHandicapInput(cell(table, row, "handicap"));
-    const handicapText = cell(table, row, "handicapType");
+    const figure = hcp.ok && hcp.source === "manual" ? hcp.value : null;
+    // "9" or a column that literally says 9 holes is a nine-hole index; a cell that says anything else is an
+    // eighteen's; a blank one, or no column, says nothing (`kindOfFigure` below).
+    const said = saidHandicapType(cell(table, row, "handicapType"));
     const data = cleanMemberData({
       name,
       email,
@@ -282,12 +299,6 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
       preferredTee: cell(table, row, "preferredTee"),
       memberNumber: cell(table, row, "memberNumber"),
       notes: cell(table, row, "notes"),
-      handicap: hcp.ok ? hcp.value : 0,
-      // "9" or a column that literally says 9 holes; anything else is 18.
-      handicapType: parseHandicapType(handicapText),
-      // "none" where the cell was blank or unreadable, so the roster shows an
-      // unknown index as unknown rather than as a scratch golfer.
-      handicapSource: hcp.ok && hcp.source === "manual" ? "manual" : "none",
     });
 
     const existingId = email ? byEmail.get(email) : byName.get(name.trim().toLowerCase());
@@ -295,26 +306,36 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
     if (existingId) {
       // Don't overwrite a stored value with a blank cell — a narrower export
       // would otherwise wipe phone numbers and GHIN numbers off the roster.
-      const patch = Object.fromEntries(
-        Object.entries(data).filter(([k, v]) => {
-          // Only when the cell actually held a readable handicap: a blank one
-          // must not write a 0 over a stored index, and neither must "n/a".
-          if (k === "handicap") return hcp.ok && hcp.source === "manual";
-          if (k === "handicapType") return handicapText.trim() !== "";
-          if (k === "handicapSource") return false;
-          return v !== "";
-        }),
-      );
+      const held = heldById.get(existingId) ?? null;
+      const patch = {
+        ...Object.fromEntries(Object.entries(data).filter(([, v]) => v !== "")),
+        // Only when the cell actually held a readable handicap: a blank one
+        // must not write a 0 over a stored index, and neither must "n/a".
+        // And the figure never without its kind: 14.2 imported over a nine-hole
+        // 6.8 kept the "9" and played off 28.4 (H13 6). A 9/18 cell beside no
+        // figure says nothing about the index on file, and changes nothing.
+        ...(figure === null
+          ? {}
+          : storedIndex(figure, kindOfFigure(figure, said, held), held?.handicapSource === "ghin" ? "ghin" : "manual")),
+      };
       if (Object.keys(patch).length === 0) {
         skippedDuplicates += 1;
         continue;
       }
-      await prisma.member.update({ where: { id: existingId }, data: patch });
+      const now = await prisma.member.update({ where: { id: existingId }, data: patch });
+      // Assumed, not said: the one change of kind a file makes silently, so it is counted and told.
+      if (said === null && held?.handicapSource !== "none" && held?.handicapType === "9" && now.handicapType !== "9") nineReplaced += 1;
+      heldById.set(existingId, heldIndex(now));
       updated += 1;
       continue;
     }
 
-    const created = await prisma.member.create({ data: { ...data, organizationId } });
+    // "none" where the cell was blank or unreadable, so the roster shows an
+    // unknown index as unknown rather than as a scratch golfer.
+    const created = await prisma.member.create({
+      data: { ...data, ...storedIndex(figure, said ?? "18", "manual"), organizationId },
+    });
+    heldById.set(created.id, heldIndex(created));
     // Keep the in-memory index current so two rows for the same person in one
     // file update each other rather than creating a duplicate.
     if (data.email) byEmail.set(data.email, created.id);
@@ -329,6 +350,7 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
     skippedDuplicates,
     skippedInvalid,
     unknownColumns,
+    nineReplaced,
   };
 }
 
@@ -347,15 +369,17 @@ export async function updateMember(memberId: string, input: MemberInput): Promis
     select: { handicapPolicy: true, handicapAuthorityId: true, country: true },
   });
   const policy = handicapPolicyOf(org?.handicapPolicy);
+  // Both as eighteen-hole figures: 18 switched to 9 beside the same 6.8 doubles the index, and was let through as
+  // "the figure did not change" at a club whose members' indexes are not typed (H13).
   const refusal = refuseHandByHand(
     policy,
-    input,
-    { handicap: hadIndex ? member.handicap : Number.NaN, ghin: member.ghin, handicapBodyId: member.handicapBodyId },
+    { ...input, handicap: askedInEighteens(input, member) },
+    { handicap: hadIndex ? eighteenHoleFigure(member) : Number.NaN, ghin: member.ghin, handicapBodyId: member.handicapBodyId },
     clubHandicapBody(org ?? {}),
   );
   if (refusal) return { ok: false, error: refusal };
 
-  const data: Partial<ReturnType<typeof cleanMemberData>> = cleanMemberData(input);
+  const data: Partial<ReturnType<typeof cleanMemberData> & StoredIndex> = cleanMemberData(input);
   if (!data.name) return { ok: false, error: "Enter a name." };
   if (data.email && !EMAIL_RE.test(data.email)) return { ok: false, error: "Enter a valid email address." };
   // The range, on the server as in the form: this is a public endpoint.
@@ -375,19 +399,18 @@ export async function updateMember(memberId: string, input: MemberInput): Promis
    */
   if (input.gender === undefined) delete data.gender;
   if (input.preferredTee === undefined) delete data.preferredTee;
-  if (!statedSource(input)) {
-    if (typedIndex(input)) {
-      // The figure already on file keeps whoever it came from; a new one is
-      // the person's who typed it.
-      const unchanged = hadIndex && input.handicap === member.handicap;
-      data.handicapSource = unchanged ? member.handicapSource : "manual";
-    } else if (input.handicap === undefined || (policy !== "club" && member.handicapSource === "ghin")) {
-      // Not sent at all — or an empty box at a club whose indexes are fetched,
-      // where clearing by hand would only throw away what GHIN gave.
-      delete data.handicap;
-      delete data.handicapSource;
-    }
-    // Otherwise the box was emptied: no index, which cleanMemberData already says.
+  // The index moves whole or not at all: figure, kind and source.
+  // Not sent at all, or an empty box at a club whose indexes are fetched (where
+  // clearing by hand would only throw away what GHIN gave), leaves all three.
+  const leaveIndex =
+    !statedSource(input) &&
+    !typedIndex(input) &&
+    (input.handicap === undefined || (policy !== "club" && member.handicapSource === "ghin"));
+  if (!leaveIndex) {
+    // The figure already on file keeps whoever it came from; a new one is
+    // the person's who typed it. An emptied box is no index (`cleanIndex`).
+    const unchanged = hadIndex && input.handicap === member.handicap;
+    Object.assign(data, cleanIndex(unchanged && !statedSource(input) ? { ...input, handicapSource: member.handicapSource } : input, member));
   }
 
   if (data.email && data.email !== member.email) {
@@ -660,9 +683,7 @@ export async function addMembersToEvent(memberIds: string[]): Promise<AddToEvent
         // course's ladies' set, which is what `gender` below is carried for.
         // Snapshot, not a reference: correcting this member's index next month
         // must not change the result of the tournament they're entering now.
-        handicap: m.handicap,
-        handicapType: m.handicapType,
-        handicapSource: m.handicapSource,
+        ...heldIndex(m),
         seed: seed++,
         status,
         // The club's roster is its members (`entryStanding`).
@@ -775,7 +796,11 @@ export async function acceptClubHandicap(
     // `manual` rather than a new source: a committee accepting a suggestion is
     // the club setting the handicap, which is exactly what manual means. A
     // third value would need every reader of handicapSource to learn it.
-    data: { handicap: record.suggestion.handicap, handicapSource: "manual" },
+    //
+    // And an eighteen-hole index, always: the record is worked from eighteen-hole
+    // Score Differentials (Rule 5.2a). A member marked nine-hole kept that mark,
+    // and the next event doubled the figure: 15.2 accepted, 30.4 played (H17 F5).
+    data: storedIndex(record.suggestion.handicap, "18", "manual"),
   });
   revalidatePath("/", "layout");
   return { ok: true, handicap: record.suggestion.handicap };
@@ -814,21 +839,36 @@ export async function confirmChampion(
 
   const { suggestion } = found;
 
+  const write = (lines: HonoursLine[]) => writeHonours({ organizationId, eventId, event: found.event, lines });
+
   // A clean winner: the app's own answer, never the caller's.
   if (suggestion.ok) {
-    const entry = await writeHonours({
-      organizationId,
-      eventId,
-      event: found.event,
+    return write([{
       // A team cup's champion is a TEAM, named with its score — "Oakmere
       // 6½–3½". `playerId` holds a PLAYER or nothing: a team's line carries
       // no id (one champion per cup, so (eventId, "") is its one line), and
-      // the column is never given a flight to be mistaken for a person.
-      playerId: suggestion.team ? "" : suggestion.playerId,
+      // the column is never given a flight to be mistaken for a person. A pair
+      // that won a four-ball or a foursomes is the same: both names, no id.
+      playerId: suggestion.team || suggestion.side ? "" : suggestion.playerId,
       championName: suggestion.team ? suggestion.team.score : suggestion.name,
-      note,
-    });
-    return { ok: true, championName: entry.championName };
+      // How the play-off ended, as Results has it, where nobody wrote a note of their own.
+      note: note.trim() || (suggestion.playoff?.note ?? ""),
+    }]);
+  }
+
+  // A SHARED TITLE goes up as Results has it, everybody in it at once (ruling 1, 14 Dec 2026). A press naming ONE of them
+  // is from a screen drawn before a play-off was said on Results, and is refused: this is not a second door to who won.
+  if (suggestion.reason === "shared") {
+    if (playerId) return { ok: false, error: CHAMPION_REFUSAL.shared };
+    return write(
+      suggestion.sides
+        ? [{ playerId: "", championName: suggestion.sides.name, note: note.trim() || SHARED_TITLE }]
+        : suggestion.tied.map((p) => ({
+            playerId: p.playerId,
+            championName: p.name,
+            note: note.trim() || `Shared title with ${namesOf(suggestion.tied.filter((o) => o.playerId !== p.playerId))}`,
+          })),
+    );
   }
 
   // A tie is the ONE case a committee's choice is needed, and the choice is
@@ -845,48 +885,69 @@ export async function confirmChampion(
       error: `Pick which of the tied players won: ${suggestion.tied.map((p) => p.name).join(", ")}.`,
     };
   }
-  const entry = await writeHonours({
-    organizationId,
-    eventId,
-    event: found.event,
-    playerId: chosen.playerId,
-    championName: chosen.name,
-    note,
-  });
-  return { ok: true, championName: entry.championName };
+  return write([{ playerId: chosen.playerId, championName: chosen.name, note }]);
 }
 
-/** The one place a board entry is written. */
-async function writeHonours(input: {
-  organizationId: string;
-  eventId: string;
-  event: { name: string; dates: string; year: number };
+interface HonoursLine {
   playerId: string;
   championName: string;
   note: string;
-}) {
+}
+
+const REOPENED_MEANWHILE = "The results were reopened while this was being saved. Reload to see them as they are.";
+
+/**
+ * The one place a board entry is written. A shared title is several lines, and they go up together or not at all.
+ *
+ * UNDER THE EVENT'S LOCK, which Reopen takes too (S9 of the review of #1798): the champion was worked out before this, so
+ * a Reopen in between had already looked for a name to take down, found none, and left this one on a reopened tournament.
+ * Whether it is still the same completion is asked again here.
+ */
+async function writeHonours(input: {
+  organizationId: string;
+  eventId: string;
+  event: { name: string; dates: string; year: number; completedAt: Date | null };
+  lines: HonoursLine[];
+}): Promise<RosterResult & { championName?: string }> {
   const session = await getSession();
-  return prisma.honoursEntry.upsert({
-    where: { eventId_playerId: { eventId: input.eventId, playerId: input.playerId } },
-    // Re-confirming the same player is not an error — it re-stamps who said so,
-    // which is the field a board is asked about years later.
-    update: {
-      note: input.note.trim().slice(0, 300),
-      confirmedBy: session?.name ?? "",
-      confirmedAt: new Date(),
-    },
-    create: {
-      organizationId: input.organizationId,
-      eventId: input.eventId,
-      eventName: input.event.name,
-      dates: input.event.dates,
-      year: input.event.year,
-      playerId: input.playerId,
-      championName: input.championName,
-      note: input.note.trim().slice(0, 300),
-      confirmedBy: session?.name ?? "",
-    },
-  });
+  const run = () =>
+    prisma.$transaction(
+      async (tx): Promise<{ ok: true; names: string[] } | { ok: false; error: string }> => {
+        await lockEventFirst(tx, input.eventId);
+        const now = await tx.event.findUnique({ where: { id: input.eventId }, select: { status: true, completedAt: true } });
+        if (now?.status !== "completed" || now.completedAt?.getTime() !== input.event.completedAt?.getTime()) return { ok: false, error: REOPENED_MEANWHILE };
+        const names: string[] = [];
+        for (const line of input.lines) {
+          const entry = await tx.honoursEntry.upsert({
+            where: { eventId_playerId: { eventId: input.eventId, playerId: line.playerId } },
+            // Re-confirming the same player is not an error — it re-stamps who said so,
+            // which is the field a board is asked about years later.
+            update: {
+              note: line.note.trim().slice(0, 300),
+              confirmedBy: session?.name ?? "",
+              confirmedAt: new Date(),
+            },
+            create: {
+              organizationId: input.organizationId,
+              eventId: input.eventId,
+              eventName: input.event.name,
+              dates: input.event.dates,
+              year: input.event.year,
+              playerId: line.playerId,
+              championName: line.championName,
+              note: line.note.trim().slice(0, 300),
+              confirmedBy: session?.name ?? "",
+            },
+          });
+          names.push(entry.championName);
+        }
+        return { ok: true, names };
+      },
+      { maxWait: 5_000, timeout: 15_000 },
+    );
+  const done = await refusedIfBusy(run, EVENT_BUSY_REFUSAL);
+  if (!done.ok) return done;
+  return { ok: true, championName: namesOf(done.names.map((name) => ({ name }))) };
 }
 
 /**

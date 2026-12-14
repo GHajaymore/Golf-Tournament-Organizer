@@ -3,6 +3,7 @@ import { prisma } from "../db";
 import { needsTeams } from "../formats";
 import { oneCardPerSide } from "../domain/team-entry";
 import { sidesOfRound } from "../round-allowance";
+import { bothPairsAbsent } from "../domain/absent-pair";
 import { matchIsOver } from "../domain/match";
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "../domain/attendance";
 import { settingsOf, type EventState, type HoleResultArr } from "./tournament";
@@ -40,7 +41,7 @@ import { settingsOf, type EventState, type HoleResultArr } from "./tournament";
  * returned theirs, and a partner's card still changes a birdie or low-net pot.
  * A match tapped hole by hole to its end, or typed in as a result, has no cards
  * and owes none; nor does a conceded one, whose players may never return one
- * even if one of them had started.
+ * even if one of them had started, nor one neither pair came to.
  */
 async function playersOwingCardsInTheDraw(
   state: Pick<EventState, "stages" | "matches">,
@@ -75,7 +76,7 @@ async function playersOwingCardsInTheDraw(
       ? sidesOfRound(teams, stageId).flatMap((t) => t.members.map((m) => m.playerId))
       : fixtures
           .filter((m) => !m.forfeitedBy)
-          .map((m) => ({ over: over(m.holes, m.startHole), players: [...side(m.playerAId, m.teamAId), ...side(m.playerBId, m.teamBId)] }))
+          .map((m) => ({ over: over(m.holes, m.startHole) || bothPairsAbsent(m), players: [...side(m.playerAId, m.teamAId), ...side(m.playerBId, m.teamBId)] }))
           .filter((m) => !m.over || m.players.some((id) => struck.has(id)))
           .flatMap((m) => m.players);
   return owed.length > 0 ? new Set(owed) : null;
@@ -93,10 +94,7 @@ async function playersOwingCardsInTheDraw(
  * other round, one scored by hand included (its players still keep their cards):
  *
  * The confirmed field, less anybody a weekly league has marked out of THIS
- * round; and after a cut, only the survivors — `roundFieldSize` is the board's
- * own "Cards in" denominator and already shrinks for one, and the cut gives
- * every survivor a card row, so a smaller field than the entry list means the
- * round's field is whoever has a row on it.
+ * round; and after a cut, only those it let through (`cutFieldOf`).
  *
  * Three readers, each asking it its own question:
  *
@@ -107,7 +105,7 @@ async function playersOwingCardsInTheDraw(
  *   a skins pot      the same of its entrants, over the holes it is played on
  */
 export async function roundFieldFor(
-  state: Pick<EventState, "roundFieldSize" | "cutMade" | "event" | "confirmed" | "stages" | "matches">,
+  state: Pick<EventState, "roundFieldSize" | "event" | "confirmed" | "stages" | "matches" | "cutField">,
   eventId: string,
   stageId: string,
   cards: ReadonlyArray<{ stageId: string; playerId: string; strokes: string }>,
@@ -136,16 +134,13 @@ export async function roundFieldFor(
     );
     ids = ids.filter((id) => !out.has(id));
   }
-  // After the cut, the survivors — asked as the board and the player app ask
-  // it. This read "the board's field is smaller than the entry list", which a
-  // round after a cut ALWAYS is, made or not: one card started in round 2
-  // before round 1 closed made that card the whole field, and its pots final
+  // After the cut, the survivors — the one answer, as the board and the player
+  // app ask it. This read "the board's field is smaller than the entry list",
+  // which a round after a cut ALWAYS is, made or not: one card started in round
+  // 2 before round 1 closed made that card the whole field, and its pots final
   // once it was finished (`a-cut-is-made-once-for-every-reader.audit.test.ts`).
-  if (state.cutMade(stageId)) {
-    const onRound = new Set(cards.filter((c) => c.stageId === stageId).map((c) => c.playerId));
-    ids = ids.filter((id) => onRound.has(id));
-  }
-  return new Set(ids);
+  const cut = state.cutField(stageId, "made");
+  return new Set(ids.filter((id) => !cut || cut.has(id)));
 }
 
 /** Who has a score on their card for this round — struck a ball in it. */

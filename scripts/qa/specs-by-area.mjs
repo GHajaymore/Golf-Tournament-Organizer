@@ -93,6 +93,8 @@ export const AREAS = {
       "e2e/organizer-knockout.spec.ts",
       // Fix group 4 (12 Dec 2026): a plate tie, completing before the Final, a finalist and a champion disqualified.
       "e2e/a-knockout-is-not-over-until-the-final.spec.ts",
+      // G1 addendum (13 Dec 2026): a qualifier disqualified for his card, the round closed again, the next player in.
+      "e2e/a-disqualified-qualifier-and-the-draw.spec.ts",
       "e2e/organizer-knockout-flights.spec.ts",
       "e2e/organizer-knockout-report.spec.ts",
       "e2e/knockout-flights-adjust.spec.ts",
@@ -155,6 +157,8 @@ export const AREAS = {
       "e2e/organizer-rounds-screen.spec.ts",
       // B152-c: one competition or a season, asked where the rounds are made, changed on Rounds, followed by the board.
       "e2e/one-competition-or-a-season.spec.ts",
+      // H5 F1: a medal week in a Stableford season: told on Rounds, its own result on the board, the week sheet and the report.
+      "e2e/a-season-with-a-medal-week.spec.ts",
       "e2e/stages-scoring-setup.spec.ts",
       // R4: the redesigned Rounds & formats says its lock once, and draws no control a lock would refuse.
       "e2e/rounds-locked-once.spec.ts",
@@ -173,6 +177,8 @@ export const AREAS = {
       "e2e/team-allowance.spec.ts",
       "e2e/team-board-unknown-figures.spec.ts",
       "e2e/round-handicap.spec.ts",
+      // H13 5 and 6: a new index over a nine-hole one, on Members (the file again) and in the round. Doubled once.
+      "e2e/a-nine-hole-index-is-doubled-once.spec.ts",
       // Lane N, PR A: a player with no handicap index in a net round — the note on Entries, the band, Give by keyboard.
       "e2e/no-handicap-net-round.spec.ts",
       // State machine PR 7b (J12): a round's format, allowance and delete judged by what they would invalidate.
@@ -428,8 +434,16 @@ export const FULL_ONLY = [
   "e2e/contest-sponsor.spec.ts",
   "e2e/country-words.spec.ts",
   "e2e/course-cards-and-venues.spec.ts",
+  // H4 (13 Dec): a round moved takes its matches, a net match is scored off the one venue, a corrected venue works the result again.
+  "e2e/where-a-match-is-played.spec.ts",
+  // RD-04: which tees a course is played from, said once on Courses: kept, refused once deleted, read-only to a guest organizer.
+  "e2e/standing-tees.spec.ts",
+  // RD-39: publishing refused while nobody chose the tees (the event's, then a round's at another course), chosen from the way out, published.
+  "e2e/publish-needs-tees.spec.ts",
   "e2e/course-lookup-on-event.spec.ts",
   "e2e/course-lookup-refusals.spec.ts",
+  // RD-06 (14 Dec): the create in the new look: four answered lines with their sources, one Change, one button, the plan limit said first.
+  "e2e/create-an-event-in-the-new-look.spec.ts",
   "e2e/dashboard-day.spec.ts",
   "e2e/deleting-for-good.spec.ts",
   "e2e/dialog.spec.ts",
@@ -453,9 +467,13 @@ export const FULL_ONLY = [
   "e2e/own-card-reload-keeps-the-hole.spec.ts",
   // H9: a score stays with its round, its match and its player, when the next one comes up, a result is sent, or a phone is put away.
   "e2e/the-phone-keeps-each-round-and-match.spec.ts",
+  // F-SAMEDAY-36: both rounds today and one player never comes: the desk follows the field, each player his own card, and no score crosses.
+  "e2e/two-rounds-on-one-day.spec.ts",
   "e2e/hydration-recorder.spec.ts",
   // The form controls no test changed, the most important first: handicap type, two stakes, the scoring picker, a selection — each changed, its effect read.
   "e2e/important-controls-are-changed.spec.ts",
+  // A league pair that did not turn up, said on its match and read off the table (ruling 7, 14 Dec 2026).
+  "e2e/a-pair-that-did-not-turn-up.spec.ts",
   "e2e/interclub-draw-the-week.spec.ts",
   "e2e/interclub-league.spec.ts",
   "e2e/joining-a-club-refusals.spec.ts",
@@ -532,6 +550,10 @@ export const FULL_ONLY = [
   "e2e/pot-on-the-scores.spec.ts",
   // Walk A (6 Dec): an award waits for play to be over, and a completed event says why its offer controls are shut; two amounts typed in a row are both kept.
   "e2e/a-prize-waits-for-the-result.spec.ts",
+  // 14 Dec: two level for first: the secretary says who won the play-off in the Make results final box, and the board names them.
+  "e2e/a-play-off-for-first.spec.ts",
+  // A board kept from players is kept on every screen, a member not in the event sees none of its money, and leaving a club ends every event seat.
+  "e2e/a-private-board-is-private.spec.ts",
   "e2e/pace-of-play-clubs-clock.spec.ts",
   "e2e/prize-amounts-keep-what-was-typed.spec.ts",
   "e2e/prizes.spec.ts",
@@ -605,11 +627,15 @@ export const FULL_ONLY = [
   // would, and a member's tee-time alerts turned on and off. Shared ground: plan, announcements, scoring, courses and Today at once.
   "e2e/switched-off-services-answer-in-words.spec.ts",
   "e2e/team-cup.spec.ts",
+  // H10 (14 Dec 2026): a cup's pairs are read only on Teams & pairs, a new format asks before it clears the lineup, and a withdrawn player is not announced.
+  "e2e/the-cup-lineup-has-one-door.spec.ts",
   "e2e/tee-time-alerts.spec.ts",
   "e2e/teams-and-pairs.spec.ts",
   "e2e/the-boards-agree.spec.ts",
   "e2e/the-bot-check-cannot-shut-the-door.spec.ts",
   "e2e/the-cut-a-round-is-played-for.spec.ts",
+  // Hunt H7 (13 Dec): a round of pairs redrawn pair against pair and asked first, the flight winners drawn twice, a sheet saved before the cut refused at Publish.
+  "e2e/the-next-round-is-for-those-who-play-it.spec.ts",
   "e2e/tournament-access.spec.ts",
   "e2e/tournaments-copied-switched-deleted.spec.ts",
   "e2e/typed-before-load.spec.ts",

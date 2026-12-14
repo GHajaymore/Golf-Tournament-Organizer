@@ -179,7 +179,8 @@ export function courseDayOf(st: TournamentStatus, here = "/stages"): CourseDay {
           for (const n of holding.needs) if (n.holds) covered.needs.add(`${holding.id}-${n.key}`);
         }
       } else if (na.wayOut) {
-        covered.steps.add(na.wayOut.href);
+        // A way out may name a place on its screen ("/event#default-tee"); the step is the screen's.
+        covered.steps.add(na.wayOut.href.split(/[?#]/)[0]);
         wayOut = { kind: "link", href: na.wayOut.href, says: na.wayOut.says };
       }
       lead = {

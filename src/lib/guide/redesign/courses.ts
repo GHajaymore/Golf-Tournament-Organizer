@@ -35,6 +35,10 @@ export const COURSES_GUIDE: GuideVariant = {
         },
         {
           kind: "p",
+          text: "Under **Tees your events start from**, say once for each course which tees your men play from. Nothing is chosen for you. The women's line shows the women's tees your card already gives. If that set is later deleted or loses its rating, the line asks you again.",
+        },
+        {
+          kind: "p",
           text: "Picking which course a tournament is played on is done on that tournament, not here. A club's Commissioner or Admin can change or remove a course; anybody else the screen is shown to reads it and is told so at the top.",
         },
         {

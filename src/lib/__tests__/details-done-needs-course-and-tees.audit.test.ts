@@ -82,15 +82,15 @@ const factsOf = async (name: string) => (await setupSideFactsFor(ids[name]))!;
 describe("the tees fact reaches the Details step through the real read", () => {
   it("fixed course with tees and nothing chosen: not done, and says so", async () => {
     const facts = await factsOf("nothing-chosen");
-    expect(facts.teesUnchosen).toBe(true);
-    expect(setupFactsOf(facts).teesUnchosen).toBe(true);
+    expect(facts.teesOwed).toMatchObject({ rounds: [{ label: "Round 1" }], on: "event" });
+    expect(setupFactsOf(facts).teesOwed).toEqual(facts.teesOwed);
     const rail = (await setupRailFor(ids["nothing-chosen"]))!;
     expect(rail.steps[0].done).toBe(false);
     expect(rail.steps[0].missing).toBe("Choose the tees it is played from.");
   });
 
   it.each(["event-tee", "round-tee", "by-flight", "open-course", "gross-only"])("%s: tees are not outstanding, Details is done", async (name) => {
-    expect((await factsOf(name)).teesUnchosen).toBeFalsy();
+    expect((await factsOf(name)).teesOwed).toBeNull();
     expect((await setupRailFor(ids[name]))!.steps[0].done).toBe(true);
   });
 });

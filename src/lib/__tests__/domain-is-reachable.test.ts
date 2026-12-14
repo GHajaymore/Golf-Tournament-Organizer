@@ -192,12 +192,7 @@ const WAITS_FOR_ROOM: Record<string, ScreenKey> = {
   "components/card/CardScroller.tsx:CardScroller": "scoreEntry",
   "components/card/MarkKey.tsx:MarkKey": "scoreEntry",
   "components/card/ScoreFigure.tsx:ScoreFigure": "scoreEntry",
-  // The room kit (RD-03): the create mounts it first (RD-06), Event details brings Customise (RD-07).
-  "components/room/RoomCard.tsx:RoomCard": "events",
-  "components/room/SetupRow.tsx:SetupRow": "events",
-  "components/room/Dock.tsx:Dock": "events",
-  // (Its file's `Choice` cannot be listed: `SettingsChoice.tsx` draws a `Choice` too, and this sweep knows a name, not a file.)
-  "components/room/Choice.tsx:Tick": "events",
+  // The room kit (RD-03): the create mounts it (RD-06); Event details brings Customise (RD-07).
   "components/room/Customise.tsx:Customise": "event",
 };
 
@@ -231,7 +226,6 @@ const KNOWN_DEAD: string[] = [
   "lib/domain/best-ball-at-change.ts:usedTheCopiedFigureSaid",
   "lib/domain/bracket.ts:pickQualifiers",
   "lib/domain/bracket.ts:splitBrackets",
-  "lib/domain/carry.ts:carriedInto",
   "lib/domain/club-season.ts:inPlayingWindow",
   "lib/domain/cut.ts:describeCut",
   // Row 5a (9 Dec 2026): the one division figure (the Golf Pro's ruling 3), written before its readers. 5b wires it
@@ -262,7 +256,6 @@ const KNOWN_DEAD: string[] = [
   // ROW 9a (#1672, 9 Dec 2026): the Golf Pro's tee-index rule, put in before its caller on purpose. Row 9b wires
   // it into `roundCard` / `matchPlayCard` (course-resolution.ts) and removes this line.
   "lib/domain/tee-index.ts:oneBallIndex",
-  "lib/domain/tee-sheet.ts:teeSheetAsPlayed",
   "lib/domain/venue.ts:findCard",
   "lib/domain/venue.ts:libraryProvider",
   "lib/services/courses.ts:eventCourses",

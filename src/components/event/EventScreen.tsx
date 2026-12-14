@@ -17,8 +17,9 @@ import { StickySave } from "@/components/StickySave";
 import { useCaughtUp } from "@/components/useAction";
 import { LockedOnce } from "@/components/setup/LockedOnce";
 import { SectionFold } from "@/components/setup/SectionFold";
-import { MARK_WORDS, SetupField } from "@/components/setup/SetupField";
+import { SetupField } from "@/components/setup/SetupField";
 import { EventTees, type TeeOption } from "./EventTees";
+import { MarkChip } from "./MarkChip";
 import { EventVenues } from "./EventVenues";
 import { EventWhat } from "./EventWhat";
 import { EventWhen } from "./EventWhen";
@@ -68,7 +69,9 @@ export interface EventScreenProps {
   /** The playing rounds' formats: the overall result is asked only once there is a round. */
   roundFormats: readonly string[];
   /** The machine's marks (`markOf`), read by the page. */
-  marks: { name: Mark | null; dates: Mark | null; where: Mark | null };
+  marks: { name: Mark | null; dates: Mark | null; where: Mark | null; tees?: Mark | null };
+  /** What no set named means in the tees box (`teesBlankWords`), worked out by the page. */
+  teesBlank?: string;
   lock: { locks: ScopeLock[]; correction: CorrectionFacts | null; isAdmin: boolean; open: readonly string[] | null };
   /** Where the club adds a course, or null while Courses is not shown. */
   addCourseHref: string | null;
@@ -77,16 +80,6 @@ export interface EventScreenProps {
   /** Dates and money for this event, under More (its own control, its own press). */
   formatting: ReactNode;
 }
-
-const MarkChip = ({ mark }: { mark: Mark | null }) =>
-  mark === null ? null : (
-    <span
-      data-mark={mark}
-      style={{ marginLeft: 8, padding: "1px 8px", borderRadius: 999, border: "1px solid var(--color-warning)", color: "var(--color-warning)", fontSize: "0.8125rem", display: "inline-block", maxWidth: "calc(100% - 8px)", boxSizing: "border-box", overflowWrap: "anywhere", fontWeight: 400 }}
-    >
-      {MARK_WORDS[mark]}
-    </span>
-  );
 
 /**
  * EVENT, AS REDESIGNED (R3): what, when, where, and ONE Save. Drawn only while the Event screen is shown (`shown.has("event")`).
@@ -312,6 +305,8 @@ export function EventScreen(p: EventScreenProps) {
                     <EventTees
                       tees={p.tees}
                       teeId={teeId}
+                      blank={p.teesBlank ?? "Not chosen yet"}
+                      mark={<MarkChip mark={p.marks.tees ?? null} />}
                       teesDoor={p.teesDoor}
                       teePolicy={teePolicy}
                       canEdit={p.canEdit}
@@ -384,6 +379,8 @@ export function EventScreen(p: EventScreenProps) {
                     <EventTees
                       tees={p.tees}
                       teeId={teeId}
+                      blank={p.teesBlank ?? "Not chosen yet"}
+                      mark={<MarkChip mark={p.marks.tees ?? null} />}
                       teesDoor={p.teesDoor}
                       teePolicy={teePolicy}
                       canEdit={p.canEdit}

@@ -183,7 +183,7 @@ test("the report's link unfurls as its own card", async ({ request }) => {
   expect(res.headers()["content-type"]).toContain("image/png");
   const page = await request.get(`/live/${seeded.events.medal.shareToken}/report`);
   const html = await page.text();
-  expect(html).toContain("after a play-off");
+  expect(html).toContain("in a play-off");
   expect(html).toMatch(/<title>[^<]*Final report/);
   expect(html).toMatch(/og:image[^>]*\/report\/opengraph-image/);
 });

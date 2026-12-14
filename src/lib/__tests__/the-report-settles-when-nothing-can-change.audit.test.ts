@@ -11,6 +11,9 @@ vi.mock("next/headers", () => ({ cookies: vi.fn(async () => ({ get: () => undefi
 
 import { PrismaClient } from "@prisma/client";
 import { eventReport } from "@/lib/services/event-report";
+import { moneyFor } from "@/lib/services/expenses";
+import { marginToHoles } from "@/lib/domain/match";
+import { NO_NINES, resultOnlyColumn } from "@/lib/domain/result-only";
 import { LEVEL, moneyClub, WHO, type MoneyEvent } from "./money-fixture";
 
 const prisma = new PrismaClient();
@@ -52,6 +55,25 @@ describe("the report's settle-up", () => {
     await e.game(stageId, "nassau");
     // Ann: the match, the front nine and the whole at 10 each, the back nine halved. Cat: the front nine, won 5 and 4; the rest has no result.
     expect(await says(e)).toEqual({ pays: [["Bea", "Ann", "$30.00"], ["Dot", "Cat", "$10.00"]], waits: "" });
+  });
+
+  it("a Final result's nines nobody gave hold it until the tournament is completed, and not for good (G2)", async () => {
+    const e = await club.event();
+    const { stageId, matchIds } = await e.singles([["Ann", "Bea", "."], ["Cat", "Dot", WON]], { closedAt: new Date() });
+    await e.game(stageId, "nassau");
+    // Ann won 2 up by telephone, and nobody said who won either nine.
+    const phoned = marginToHoles("A", "2 UP", 18);
+    await prisma.match.update({ where: { id: matchIds[0] }, data: { holes: JSON.stringify(phoned), resultOnly: resultOnlyColumn(phoned, NO_NINES) } });
+    const money = () => moneyFor(e.eventId, e.email("Ann"));
+    expect(await says(e)).toEqual({ pays: null, waits: WAITS });
+    expect((await money()).gamesWait).toBe(true);
+
+    await prisma.event.update({ where: { id: e.eventId }, data: { status: "completed", completedAt: new Date("2026-12-20T12:00:00Z") } });
+    // Ann the eighteen, $10; Cat the front, the halved back and the whole, $20. Nobody is paid for a nine nobody gave.
+    const last = await says(e);
+    expect(last.pays?.sort()).toEqual([["Bea", "Ann", "$10.00"], ["Dot", "Cat", "$20.00"]]);
+    expect(last.waits).toBe("");
+    expect(await money()).toMatchObject({ gamesWait: false, gamesCents: 1000 });
   });
 
   it("waits for a group's own pot, though it never names it", async () => {

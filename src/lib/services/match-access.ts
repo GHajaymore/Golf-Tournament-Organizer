@@ -1,7 +1,6 @@
-import { byAddress } from "../domain/my-entry";
 import "server-only";
-import { prisma } from "../db";
 import { isInMatch } from "./match-membership";
+import { myPlayerIds } from "./me";
 
 /**
  * Whether this person is actually in this match.
@@ -19,6 +18,9 @@ import { isInMatch } from "./match-membership";
  * a `"use server"` file may only export async functions, and every export of
  * one is a public endpoint. A guard should not be reachable over HTTP.
  *
+ * Which entry is theirs is `myPlayerIds`, the one answer every door asks: a
+ * confirmed entry at the address.
+ *
  * Staff are not the subject: they may write any match in their tournament, and
  * callers check the role before asking this.
  */
@@ -27,11 +29,7 @@ export async function playsInMatch(
   email: string,
   match: { playerAId: string; playerBId: string; teamAId?: string; teamBId?: string },
 ): Promise<boolean> {
-  const own = await prisma.player.findMany({
-    where: { eventId, ...byAddress(email) },
-    select: { id: true },
-  });
   // A team round leaves the player columns empty and puts the sides in the
   // team columns: the one membership rule, `isInMatch` (2026-11-04).
-  return isInMatch(match, own.map((p) => p.id));
+  return isInMatch(match, await myPlayerIds(eventId, email));
 }

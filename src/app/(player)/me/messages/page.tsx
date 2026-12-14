@@ -61,7 +61,7 @@ export default async function PlayMessagesPage() {
         organizer={(await golfTermsForEvent(session.eventId)).organizer}
         surface="player"
         guest={ctx.guest}
-        deskKey={ctx.playerId ? `desk:${ctx.playerId}` : ""}
+        deskKey={ctx.playerId || ctx.leftPlayerId ? `desk:${ctx.playerId ?? ctx.leftPlayerId}` : ""}
         mutedWords={ctx.muted ? MUTED_WORDS : ""}
       />
     </div>

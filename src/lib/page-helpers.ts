@@ -5,7 +5,9 @@ import { headers } from "next/headers";
 import { getSession, type Session } from "./auth";
 import { canAccessScreen, landingScreenFor } from "./roles";
 import { signInUrlFor } from "./domain/safe-next";
-import { loadEventState, type EventState } from "./services/tournament";
+import { loadEventState, settingsOf, type EventState } from "./services/tournament";
+import { keepingPreview } from "./services/screens-shown";
+import { canSeeLeaderboard, STANDINGS_SCREENS } from "./tournament-settings";
 import { prisma } from "./db";
 import { screenAppliesToMatch } from "./nav";
 import { getPlayerViewer, type PlayerViewer } from "./player-viewer";
@@ -205,7 +207,18 @@ export async function requireScreen(key: string): Promise<Session> {
   const session = await requireEventSession({ listOfEvents: key === "tournaments" });
   if (!canAccessScreen(session.viewRole, key)) redirect(deniedLanding(session.viewRole, key));
   await refuseTournamentScreenOnCasualRound(session.eventId, key);
+  await refuseStandingsKeptFromPlayers(session, key);
   return session;
+}
+
+/**
+ * A BOARD KEPT FROM PLAYERS IS KEPT ON EVERY SCREEN THAT CARRIES IT (`STANDINGS_SCREENS`): asked at the one door every console
+ * screen comes through, of the settings the menu reads. Home says why (`STANDINGS_HELD`).
+ */
+async function refuseStandingsKeptFromPlayers(session: Session, key: string): Promise<void> {
+  if (!STANDINGS_SCREENS.has(key) || session.viewRole !== "player") return;
+  const event = await prisma.event.findUnique({ where: { id: session.eventId } });
+  if (event && !canSeeLeaderboard(settingsOf(event), session.viewRole)) redirect(await keepingPreview("/dashboard"));
 }
 
 export async function requireState(): Promise<{ session: Session; state: EventState }> {

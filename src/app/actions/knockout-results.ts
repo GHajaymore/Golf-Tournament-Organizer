@@ -8,7 +8,7 @@ import { boardChanged } from "@/lib/services/board-refresh";
 import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { loadEventState } from "@/lib/services/tournament";
 import { clearTieResult, resultHeldBecause, syncThirdPlace } from "@/lib/services/knockout-result";
-import { takeBackAwardsFirst } from "@/lib/services/confirm-again";
+import { takeBackAwardsWith } from "@/lib/services/confirm-again";
 import { TIE_TAKEN_BACK } from "@/lib/domain/confirm-again";
 import { drawRoundWords } from "@/lib/domain/knockout-ties";
 import { bracketDraws, tieByKey, marginWords } from "@/lib/domain/my-tie";
@@ -74,9 +74,10 @@ export async function undoTieResult(input: { key: string; players: string[] }): 
   const round = drawRoundWords(tie.draw, tie.round);
   const was = `${resultLine(round, m)}${marginWords(stored)}`;
   // A prize won on that result is confirmed again (U1).
-  const back = await takeBackAwardsFirst(eventId, TIE_TAKEN_BACK);
+  const back = await takeBackAwardsWith(eventId, TIE_TAKEN_BACK, async (tx) => {
+    if (!(await clearTieResult(eventId, key, tx))) return { ok: false, error: "That tie has no result to take back." };
+  });
   if (!back.ok) return back;
-  if (!(await clearTieResult(eventId, key))) return { ok: false, error: "That tie has no result to take back." };
   await logAudit(eventId, "knockout.undo", `${was}: taken back on Score entry`);
   // A play-off for third not yet played follows the semi-finals it is made from.
   await syncThirdPlace(eventId);

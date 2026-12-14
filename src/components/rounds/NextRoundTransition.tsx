@@ -4,7 +4,7 @@ import { roundLabel as roundLabelOf } from "@/lib/domain/round-label";
 import { setStageCarry, addStage } from "@/app/actions/tournament";
 import { useCaughtUp } from "@/components/useAction";
 import FieldInfo from "@/components/FieldInfo";
-import { cutFeederOf } from "@/lib/domain/cut-ready";
+import { cutCannotBeMade, cutFeederOf } from "@/lib/domain/cut-ready";
 import { type CarryPrompt } from "@/lib/format-chain";
 import { seededFromQualifiers } from "@/lib/stage-types";
 import { CutControl } from "@/components/CutControl";
@@ -152,6 +152,8 @@ export function NextRoundTransition({
   // robin's table — or null for a cut that settles no tie of its own
   // (`cutFeederOf`, the one answer the rules sheet and both engines ask).
   const cutLineKind = nextStage ? (cutFeederOf(allStages, nextStage.id)?.kind ?? null) : null;
+  // Why no cut can be made into the next round, or null: the answer the press itself gives.
+  const noCut = nextStage ? cutCannotBeMade(allStages, nextStage.id) : null;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -247,7 +249,12 @@ export function NextRoundTransition({
       <div style={{ borderTop: "1px solid var(--color-divider)", margin: "4px 0", paddingTop: 12, display: "flex", flexDirection: "column", gap: 10 }}>
         {/* Before a bracket there is no cut to make: its field is its qualifiers,
             set on the bracket's own card (2026-10-16 — the sentence saying so went). */}
-        {nextIsSeeded ? null : (
+        {nextIsSeeded ? null : noCut && !nextStage?.cutEnabled ? (
+          /* A setting no press would ever act on is not offered; why is said in its place (H7, decision 1). */
+          <p data-no-cut-here="" className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.5 }}>
+            {noCut}
+          </p>
+        ) : (
           <CutControl
             formId={stageId}
             getStageId={ensureNextStageId}

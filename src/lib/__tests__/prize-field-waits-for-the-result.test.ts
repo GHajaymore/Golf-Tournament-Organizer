@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/services/tournament-status", () => ({ tournamentStatusNow: async () => null }));
-vi.mock("@/lib/services/tournament", () => ({ standingRows: () => [] }));
+vi.mock("@/lib/services/tournament", () => ({ standingRows: () => [], overallView: (s: unknown) => s }));
 vi.mock("@/lib/services/me", () => ({ flightStandings: () => [] }));
 
 import { prizeFieldFor } from "@/lib/services/prize-field";

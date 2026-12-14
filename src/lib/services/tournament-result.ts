@@ -170,13 +170,21 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
   // The rounds the board adds into one total, and how this event counts back a
   // net card: both the board's own answers, read once for every round below.
   // Less any rained off: 36 holes cut to 18 leave one round, which is no leg (`roundsOfTheCompetition`).
-  const summedIds = state.competitionRounds.map((s) => s.id);
+  // The OVERALL's rounds, whichever round's table the state was handed in on: one round's line may not depend on the view.
+  const overall = state.overallTable();
+  const summedIds = (overall?.table ?? state).competitionRounds.map((s) => s.id);
+  // Where the total is one round, its play-off is that round's: the line names the winner the board places first.
+  const wonPlayoff = summedIds.length === 1 ? overall?.firstPlaces?.find((p) => p.groupId === "")?.playoff?.winner.id : undefined;
   // The line follows the board in every event, old or new, so it reads the rules the board reads (`boardRulesFor`).
   const rules = boardRulesFor(state.event);
   const netCountback = netCountbackMethodFor(state.event.createdAt);
 
   const outcomes: RoundOutcome[] = stages.map((stage) => {
     const label = roundLabel(state.stages, stage.id) || stage.description || stage.type;
+    // A round that is over and that nobody played has no result to wait for: a finished event's rained-off last round read
+    // "Not settled yet" on the report that went to the members.
+    const over = stage.closedAt != null || state.event.status === "completed";
+    const nothing = { kind: "pending" as const, label, ...(over ? { note: "Not played" } : {}) };
 
     /**
      * A FORMAT THE APP DOES NOT SCORE IS NOT A HOLE IN THE RESULT. The
@@ -319,6 +327,7 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
       // side a ball short at the last is part-way too (`cardIn`, 12 Dec 2026):
       // counted on the holes it had begun, it was "in", then dropped below for
       // the hole it was short at, and the line named the side behind it.
+      if (begun.length === 0) return nothing;
       const sidesOut = begun.filter((t) => !t.cardIn).length;
       if (sidesOut > 0 && !stage.closedAt && state.event.status !== "completed") {
         return { kind: "pending", label, note: `${sidesOut} ${sidesOut === 1 ? "side" : "sides"} still on the course` };
@@ -360,7 +369,7 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
     // A card held in dispute is not a result yet — the same rule as the live
     // board (`cardsOnBoard`, domain/board-hold.ts).
     const cards = parseStrokeCards(cardsOnBoard(cardRows.filter((c) => c.stageId === stage.id)));
-    if (cards.length === 0) return { kind: "pending", label };
+    if (cards.length === 0) return state.roundsWithResults.has(stage.id) ? { kind: "pending", label } : nothing;
 
     const agg = aggregateStroke(cards, {
       courseFor,
@@ -416,7 +425,7 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
             ? row.gross
             : row.gross - handicapOf(state, playerId, stage.id),
       }));
-    if (scored.length === 0) return { kind: "pending", label };
+    if (scored.length === 0) return [...agg.values()].some((row) => row.thru > 0) ? { kind: "pending", label } : nothing;
 
     // Points: most wins. Strokes: fewest. The unit decides, so a Stableford
     // round filed as "net" cannot be won by the lowest score.
@@ -451,7 +460,8 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
       cardsReturned: stage.closedAt != null || state.event.status === "completed",
       rules,
     });
-    const decided = roundStandsAlone(stage.id, summedIds, state.event)
+    const settled = wonPlayoff && stage.id === summedIds[0] ? level.filter((s) => s.playerId === wonPlayoff) : [];
+    const decided = settled.length > 0 ? settled : roundStandsAlone(stage.id, summedIds, state.event)
       ? placesOnCountback(
           level,
           () => true,

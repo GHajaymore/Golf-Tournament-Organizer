@@ -234,6 +234,15 @@ describe("a halved cup", () => {
   });
 });
 
+it("the report's field counts a player whose only match was not finished (G5)", async () => {
+  const f = await playCup("three singles", ["A", "H", "B"]);
+  const last = await prisma.match.findFirstOrThrow({ where: { eventId: f.eventId }, orderBy: { round: "desc" } });
+  await prisma.match.update({ where: { id: last.id }, data: { holes: JSON.stringify([...Array(5).fill("H"), ...Array(13).fill(null)]) } });
+  const rep = await finalReport(f.eventId);
+  expect(rep!.sessions[0].matches.filter((m) => m.final)).toHaveLength(2);
+  expect(rep!.facts.find((x) => x.label === "Field")?.value).toBe("6 players, 3 a side");
+}, 120_000);
+
 describe("a points target typed too low (4 of 10) names no winner of its own", () => {
   // Oakmere win the first four and touch 4 first; Elmbridge win the last six. By hand: 6-4 to Elmbridge, and more than
   // half of ten is 5½, so it was Elmbridge's sixth win that passed it. The board and the report must both say so.

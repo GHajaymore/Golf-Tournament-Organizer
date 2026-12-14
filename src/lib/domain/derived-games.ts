@@ -47,6 +47,15 @@ export function isDerivedKind(v: string): v is DerivedKind {
   return (DERIVED_KINDS as readonly string[]).includes(v);
 }
 
+/**
+ * A POT THE STANDINGS SETTLE: low gross and low net over the field are first place by another name. While the organizer keeps
+ * the standings from players, what it paid waits with them (`PlayerLens`). A group's own low gross is a game between its
+ * members, not the board.
+ */
+export function ranksTheBoard(game: { kind: string; groupKey: string }): boolean {
+  return (game.kind === "low-gross" || game.kind === "low-net") && !game.groupKey.trim();
+}
+
 export interface Net {
   playerId: string;
   netCents: number;
@@ -297,16 +306,16 @@ export function nassauNets(bet: NassauBet): Net[] {
     .sort((x, y) => y.netCents - x.netCents || x.playerId.localeCompare(y.playerId));
 }
 
-/** Every Nassau in a round, as one ledger. */
 /** A staked Nassau in the round can still pay something else (`nassauStillOpen`). */
-export function nassauWaits(bets: NassauBet[], roundClosed: boolean): boolean {
+export function nassauWaits(bets: NassauBet[], ended: Parameters<typeof nassauStillOpen>[1]): boolean {
   return bets.some(
     (bet) =>
       bet.stakeCents > 0 &&
-      nassauStillOpen(nassauWithEndings(bet.holes, bet.startHole, bet.resultOnly ?? null, bet.ending), roundClosed),
+      nassauStillOpen(nassauWithEndings(bet.holes, bet.startHole, bet.resultOnly ?? null, bet.ending), ended),
   );
 }
 
+/** Every Nassau in a round, as one ledger. */
 export function nassauLedger(bets: NassauBet[]): Net[] {
   const totals = new Map<string, number>();
   for (const bet of bets) {

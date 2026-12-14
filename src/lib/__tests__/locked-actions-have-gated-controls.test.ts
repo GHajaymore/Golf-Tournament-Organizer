@@ -87,9 +87,11 @@ const EXEMPT: Record<string, string> = {
   // Not rendered at all while setup is locked — asserted below.
   "src/components/DescribeTournament.tsx": "not rendered when locked",
   // WA-7: `setRoundClosed` now asks the `rounds` scope COMPLETION-ONLY (`refuseIfCompleted`). Completing closes every round.
-  "src/components/CutReadyCard.tsx": "drawn only while the feeder round is open (`cutReady` skips a closed feeder, and completing closes every round)",
+  "src/components/CutReadyCard.tsx": "drawn only while the round the cut feeds is open (`cutReady` asks for a finished feeder's cut only where it is still owed), and completing closes every round",
   "src/components/CutOutOfStepCard.tsx": "drawn only for a cut round still open (`cutNowOf` skips a closed one, and completing closes every round)",
   "src/components/RoundReadyCard.tsx": "drawn only for a round ready to close, never on a completed tournament (the dashboard's `readyToClose` is null when `event.status === \"completed\"`)",
+  "src/components/DisqualifiedInDrawAdvice.tsx":
+    "completion-only: drawn only for the rows `disqualifiedInDraw` gives, which are none on a completed tournament (held in a-knockout-draw-never-moves.test.ts); the Disqualify press beside it is refused then too",
   // F-1515-2: `reworkSideAllowance` asks the `rounds` scope COMPLETION-ONLY (`refuseIfCompleted`).
   "src/components/SideAllowanceRework.tsx":
     "completion-only: its press is drawn only where `sideReworkLinesFor` offers it, and that is false once `completionLockFor(eventId, \"rounds\")` holds (and on a finished round, and where the rounds rule refuses); otherwise the row states the two figures with no press",
@@ -119,7 +121,7 @@ describe("every control that reaches a lock-refusing action knows the lock", () 
     // event, not setting it up. Deleting one still refuses.)
     // (`removeStage` left it on 2026-11-08, J12 PR 7b: deleting a round asks the rounds rule — swept below.)
     // B115b: the league's four writes ask `refuseIfCompleted`, so the League section's controls must know the lock too.
-    for (const a of ["setBracketMode", "saveEvent", "clearRoundScores", "createTeam", "setStageCarry", "setStageCut", "nominatePair", "withdrawPair", "setLeagueSettings", "setPlayoffHoleWinner"]) {
+    for (const a of ["setBracketMode", "saveEvent", "clearRoundScores", "createTeam", "setStageCarry", "setStageCut", "nominatePair", "withdrawPair", "markAbsentPair", "setLeagueSettings", "setPlayoffHoleWinner"]) {
       expect(locked.has(a), `${a} should refuse a locked tournament`).toBe(true);
     }
     for (const f of [
@@ -133,6 +135,7 @@ describe("every control that reaches a lock-refusing action knows the lock", () 
       "src/components/PairBuilder.tsx",
       "src/components/LeagueSettings.tsx",
       "src/components/PlayoffDecision.tsx",
+      "src/components/AbsentPair.tsx",
     ]) {
       expect(found.has(f), `${f} should be found calling a lock-refusing action`).toBe(true);
     }

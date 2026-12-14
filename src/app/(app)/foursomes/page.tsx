@@ -43,7 +43,7 @@ import { HowThisWorks } from "@/components/HowThisWorks";
 import { TEE_TIMES_GUIDE } from "@/lib/guide/redesign/tee-times";
 import { tableInClubWords } from "@/lib/domain/golf-terms";
 import { CutWaitingCard } from "@/components/teetimes/CutWaitingCard";
-import { SheetDriftCard } from "@/components/teetimes/SheetDriftCard";
+import { SheetDriftCard, SheetHoldsTheCutOutCard } from "@/components/teetimes/SheetDriftCard";
 import { PrintDoor } from "@/components/teetimes/PrintDoor";
 import { LeagueDraw } from "@/components/LeagueDraw";
 import { leagueDrawPlace } from "@/lib/domain/draw-sections";
@@ -60,7 +60,7 @@ import { settingsOf } from "@/lib/services/tournament";
 import { tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
 import { replaceWorldFor } from "@/lib/services/tee-sheet-replace";
 import { TEAM_SESSION, cupBoard } from "@/lib/services/cup";
-import { sheetFieldFor } from "@/lib/services/sheet-field";
+import { sheetCutRefusal, sheetFieldFor } from "@/lib/services/sheet-field";
 import { parseTeeSheet, teeSheetDrift, driftSentence, groupsWithRoom, markTeedOff, undrawnOn } from "@/lib/domain/tee-sheet";
 import { clubWallClock } from "@/lib/domain/club-clock";
 import { cleanIsoDate } from "@/lib/domain/round-dates";
@@ -69,7 +69,7 @@ import { slotLocksFor } from "@/lib/services/tee-sheet-locks";
 import { moveModeOf } from "@/lib/domain/tee-sheet-moves";
 import { teeSheetDoorsFor } from "@/lib/services/tee-sheet-change";
 import { strokeCutField, strokeCutOutcomeOf, cutTieRefusal } from "@/lib/services/stroke-cut";
-import { cutFeederOf, tableCutGivesCards } from "@/lib/domain/cut-ready";
+import { cutFeederOf, cutIsMadeByTheDraw, tableCutGivesCards } from "@/lib/domain/cut-ready";
 import { shortDate } from "@/lib/domain/round-dates";
 import { roundCard } from "@/lib/services/course-resolution";
 import { formattingForEvent, golfTermsForEvent } from "@/lib/services/organization";
@@ -220,14 +220,15 @@ export default async function FoursomesPage({
    * round cannot be made, so the sheet below is still the whole field — and a
    * secretary drawing it should know why, and that nobody has been picked.
    */
-  const cutByTable = !!stage && tableCutGivesCards(state.playRounds, stage.id);
+  const cutByTable = !!stage && (tableCutGivesCards(state.playRounds, stage.id) || cutIsMadeByTheDraw(state.playRounds, stage.id) !== null);
   const cutWaiting = await (async () => {
     if (!stage || cutField || !stage.cutEnabled) return "";
-    // A cut on a round robin's table is made by giving out this round's cards: nothing is waiting on a card or a tie.
+    // A cut on a round robin's table is made by giving out this round's cards, or drawing its matches: nothing is waiting on a tie.
     if (cutByTable) {
       const name = roundLabel(state.stages, stage.id);
       const from = roundLabel(state.stages, cutFeederOf(state.playRounds, stage.id)?.feeder.id ?? "") || "the round robin";
-      return `It is taken on ${from}'s table, and giving out ${name}'s cards makes it. Until then this sheet is drawn from the whole field.`;
+      const press = tableCutGivesCards(state.playRounds, stage.id) ? `giving out ${name}'s cards` : `drawing ${name}'s matches`;
+      return `It is taken on ${from}'s table, and ${press} makes it. Until then this sheet is drawn from the whole field.`;
     }
     // The round a stroke cut into this one is taken out of (`cutFeederOf`, the
     // one answer to "which round decides a cut").
@@ -240,6 +241,7 @@ export default async function FoursomesPage({
       made.outcome.undecided,
       made.names,
       roundLabel(state.stages, feeder.id) || "the round before",
+      !!feeder.closedAt,
     )} Until then this sheet is drawn from the whole field.`;
   })();
 
@@ -281,6 +283,8 @@ export default async function FoursomesPage({
    */
   const isStaff = session.role === "admin" || session.role === "assistant";
   const undrawn = savedSheet && isStaff ? undrawnOn(savedSheet, fieldIds) : [];
+  // Saved before the cut was made, with players it left out: the press to publish is refused, so it is said first.
+  const cutOutOnSheet = stage && savedSheet && isStaff && !stage.teeSheetPublished ? await sheetCutRefusal(session.eventId, stage.id, savedSheet, "shown") : null;
   // THE ONE TEE-SHEET RULE (`teeSheetChangeAllowed`), asked of this round — the same doors the actions refuse by.
   const doors = stage ? await teeSheetDoorsFor(session.eventId, stage.id) : null;
   const placeDoor = undrawn.length > 0 ? (doors?.place ?? null) : null;
@@ -450,6 +454,8 @@ export default async function FoursomesPage({
       )}
       anyUndrawn={drift.undrawn.length > 0}
     />
+  ) : cutOutOnSheet ? (
+    <SheetHoldsTheCutOutCard sentence={cutOutOnSheet} />
   ) : null;
 
   /* Mounted whenever staff have a saved sheet, though nobody is undrawn: the

@@ -190,7 +190,7 @@ export async function memberHandicapRecord(
      * approved medals a member returned. That is not a defect in the feature;
      * it is the feature not existing for the default configuration.
      *
-     * Under `teePolicy: "one"` — what the club-championship template sets — it
+     * Under `teePolicy: "one"` — what the club-championship template set until 14 Dec 2026 — it
      * was wrong in the other direction: a stale personal tee was used to build
      * a differential for a round the whole field played off the default set.
      *

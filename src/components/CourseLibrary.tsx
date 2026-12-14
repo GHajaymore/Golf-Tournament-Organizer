@@ -366,7 +366,11 @@ export function CourseLibrary({
     setNotice("");
     startTransition(async () => {
       const res = await setEventCourses([...next]);
-      if (!res.ok) setError(res.error ?? "Couldn't update the tournament's venues.");
+      if (!res.ok) {
+        // Refused, so the tick goes back to what is stored: a course something was played on stays.
+        setSelected(selected);
+        setError(res.error ?? "Couldn't update the tournament's venues.");
+      }
     });
   };
 

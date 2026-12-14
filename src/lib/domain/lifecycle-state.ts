@@ -366,7 +366,7 @@ export function snapshotStanding(input: {
    * on this screen does.
    *
    * The standings a bracket event shows are the GROUP phase's — match points,
-   * played, won, halved — and a bracket result is a `BracketWinner` row, not a
+   * played, won, lost, halved — and a bracket result is a `BracketWinner` row, not a
    * `Match`. So it can never change a figure in that table: the qualifying is
    * over, and what is still being decided is who wins the thing.
    *

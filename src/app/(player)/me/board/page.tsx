@@ -7,7 +7,7 @@ import { isMatch } from "@/lib/tournament-shape";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { redirect } from "next/navigation";
 import { requirePlayingViewer } from "@/lib/page-helpers";
-import { loadEventState, standingRows, settingsOf, cutLineNote, withBoardRound } from "@/lib/services/tournament";
+import { boardIsStableford, boardKindOf, loadEventState, ownResultHeading, shownRoundOf, standingRows, settingsOf, cutLineNote, withBoardRound } from "@/lib/services/tournament";
 import { leaderboardRounds } from "@/lib/domain/leaderboard-rounds";
 import { RoundPicker } from "@/components/RoundPicker";
 import { canSeeLeaderboard, isLeaderboardPublic } from "@/lib/tournament-settings";
@@ -21,6 +21,7 @@ import { resultLinesFor } from "@/lib/services/tournament-result";
 import { teamStandings } from "@/lib/services/teams";
 import { PairTotalsTable, TeamStandingsTable, teamBoardNote } from "@/components/TeamLeaderboard";
 import { eventPairTotals } from "@/lib/services/pair-totals";
+import { totalNoteOf } from "@/lib/services/side-finish";
 import {
   SkinsStandingsTable,
   NassauMatches,
@@ -29,11 +30,13 @@ import {
   NASSAU_NOTE,
   MOD_STABLEFORD_NOTE,
 } from "@/components/PointsLeaderboard";
-import { skinsBoard, nassauBoard, modifiedStablefordBoard } from "@/lib/services/points-standings";
-import { weekBasis, isStablefordRound } from "@/lib/domain/week-basis";
+import { skinsBoard, nassauBoard, modifiedStablefordOn } from "@/lib/services/points-standings";
+import { OwnResultHeading, TotalNote } from "@/components/TotalNote";
+import { OVERALL_VIEW } from "@/lib/domain/overall-rounds";
+import { weekBasis } from "@/lib/domain/week-basis";
 import { ResultLines } from "@/components/ResultLines";
 import { TheDraw } from "@/components/TheDraw";
-import { boardKindForRound, isKnockoutRound } from "@/lib/stage-types";
+import { isKnockoutRound } from "@/lib/stage-types";
 import { drawnDraws } from "@/lib/domain/my-tie";
 import { seededDraws } from "@/lib/domain/draw-seeding";
 import { parsePlayBy, roundPlayBy, myTieCard } from "@/lib/domain/knockout-play-by";
@@ -84,19 +87,26 @@ export default async function PlayBoardPage({
   // What the committee has said, under the heading of every state this screen has: an update is for the
   // field whether or not there is a board to rank yet. See `CommentaryFeed`.
   const said = <CommentaryFeed eventId={session.eventId} organizer={terms.organizer} />;
-  const choices = leaderboardRounds(loaded.stages);
-  const picker =
+  const choices = leaderboardRounds(loaded.stages, loaded.overallRounds);
+  const roundPicker =
     choices.length > 1 ? (
       <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 0 14px", flexWrap: "wrap" }}>
         <span style={{ fontSize: 13, color: "var(--color-neutral-400)" }}>Showing</span>
         <RoundPicker
           rounds={choices}
-          activeStageId={state.boardStage?.id ?? ""}
+          activeStageId={shownRoundOf(state)}
           label="Which round the board shows"
           style={{ minWidth: 0, maxWidth: "100%" }}
         />
       </div>
     ) : null;
+  // And over a round being played that is not in the total, which this tab opens on: what it is, and the total one press away.
+  const picker = (
+    <>
+      {roundPicker}
+      <OwnResultHeading heading={ownResultHeading(state)} />
+    </>
+  );
 
   if (!canSeeLeaderboard(settingsOf(state.event), session.viewRole)) {
     return (
@@ -212,7 +222,7 @@ export default async function PlayBoardPage({
   // THE ROUND, not only the format (J23): `boardKind` alone sent a four-ball
   // MATCH (a round robin) to the stroke standings table, which the console
   // leaderboard, Reports and /live do not.
-  const kind = boardKindForRound(stage?.format, stage?.type);
+  const kind = boardKindOf(state);
   if (kind !== "standard") {
     /**
      * A TEAM ROUND HAS A BOARD; IT IS JUST NOT A BOARD OF PLAYERS.
@@ -261,12 +271,7 @@ export default async function PlayBoardPage({
             : kind === "modified-stableford"
               ? {
                   kind,
-                  rows: await modifiedStablefordBoard(
-                    state.event.id,
-                    stage.id,
-                    roundCard.pars,
-                    roundCard.holeDifficulty,
-                  ),
+                  rows: await modifiedStablefordOn(state),
                 }
               : null
         : null;
@@ -371,6 +376,7 @@ export default async function PlayBoardPage({
             />
           </div>
         )}
+        <TotalNote note={await totalNoteOf(state)} />
         {/* THE RESULT STILL BELONGS HERE (2026-09-19). A team round or a round
             scored by hand has no player ranking — which is why this branch
             exists — and that is exactly the day whose result a member cannot
@@ -471,7 +477,7 @@ export default async function PlayBoardPage({
         {/* A LABEL SLOT, so it takes the description only where that reads as
             a label. Demo Cup's is a whole sentence and arrived here upper-cased
             across two lines above a heading saying "Board". See roundKicker. */}
-        {roundKicker(stage?.description, roundLabel(state.stages, stage?.id ?? "") || stage?.type || "Standings")}
+        {shownRoundOf(state) === OVERALL_VIEW ? "Overall" : roundKicker(stage?.description, roundLabel(state.stages, stage?.id ?? "") || stage?.type || "Standings")}
       </div>
       {/* "Board", the word on the tab the player just tapped.
           This screen called itself "Board" in both of its refusal states and
@@ -515,7 +521,7 @@ export default async function PlayBoardPage({
         <>
           <PlayerLeaderboard
             isStroke={state.boardIsStroke}
-            isStableford={isStablefordRound(stage?.scoringBasis, stage?.format)}
+            isStableford={boardIsStableford(state)}
             rows={rows}
             holes={holes}
             youId={me?.id ?? ""}
@@ -527,6 +533,7 @@ export default async function PlayBoardPage({
             // rendered only on the organizer's console.
             cutNote={cutLineNote(state) ?? ""}
           />
+          <TotalNote note={state.totalNote} />
           {drawSection}
         </>
       )}

@@ -279,7 +279,7 @@ describe("marking a round finished, and its cut, are judged on what stands under
     const [drawn] = await behind(
       t.eventId,
       (tx) => tx.$queryRaw`SELECT id FROM "Scorecard" WHERE "stageId" = ${t.r2} FOR UPDATE NOWAIT`,
-      () => generateCutRound(t.eventId, t.r2),
+      () => generateCutRound(t.eventId, t.r2, true),
     );
     expect(drawn).toEqual({ ok: true });
     expect(await holders(t.r2, t.players)).toEqual([1, 2, 3, 4]);
@@ -316,7 +316,7 @@ describe("a draw that waited for the event's lock never takes a score saved mean
       () => generateNextRound(t.r2),
     );
     expect(drawn).toEqual({ ok: false, error: redrawRefusal("Round 2", 1) });
-    expect(await generateCutRound(t.eventId, t.r2)).toEqual({ ok: false, reason: "played", error: redrawRefusal("Round 2", 1) });
+    expect(await generateCutRound(t.eventId, t.r2, true)).toEqual({ ok: false, reason: "played", error: redrawRefusal("Round 2", 1) });
     expect(await strokesIn(t.r2)).toEqual([oneHole]);
   });
 
@@ -327,7 +327,7 @@ describe("a draw that waited for the event's lock never takes a score saved mean
     await racer.$transaction(async (tx) => {
       const [{ pid }] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid()::int AS pid`;
       await tx.scorecard.update({ where: { id: card.id }, data: { strokes: oneHole } });
-      drawn = generateCutRound(t.eventId, t.r2);
+      drawn = generateCutRound(t.eventId, t.r2, true);
       await waiting(pid, 1);
     }, { timeout: 20_000 });
     expect(await drawn).toEqual({ ok: false, reason: "played", error: redrawRefusal("Round 2", 1) });
@@ -339,7 +339,7 @@ describe("a draw that waited for the event's lock never takes a score saved mean
     await prisma.stage.update({ where: { id: t.r2 }, data: { type: "Round Robin", format: "Match Play" } });
     const { id: groupId } = await prisma.group.create({ data: { eventId: t.eventId, name: "Flight A", position: 0 }, select: { id: true } });
     await prisma.player.updateMany({ where: { eventId: t.eventId }, data: { groupId } });
-    const [first] = await behind(t.eventId, nothing, () => generateCutRound(t.eventId, t.r2));
+    const [first] = await behind(t.eventId, nothing, () => generateCutRound(t.eventId, t.r2, true));
     expect(first).toEqual({ ok: true });
     // Four players, each against each: 4 x 3 / 2.
     const matches = await prisma.match.findMany({ where: { stageId: t.r2 }, orderBy: { id: "asc" }, select: { id: true } });
@@ -348,7 +348,7 @@ describe("a draw that waited for the event's lock never takes a score saved mean
     const [again] = await behind(
       t.eventId,
       (tx) => tx.match.update({ where: { id: matches[0].id }, data: { holes: tapped } }),
-      () => generateCutRound(t.eventId, t.r2),
+      () => generateCutRound(t.eventId, t.r2, true),
     );
     expect(again).toEqual({ ok: false, reason: "played", error: redrawRefusal("Round 2", 1) });
     const after = await prisma.match.findMany({ where: { stageId: t.r2 }, orderBy: { id: "asc" }, select: { id: true, holes: true } });

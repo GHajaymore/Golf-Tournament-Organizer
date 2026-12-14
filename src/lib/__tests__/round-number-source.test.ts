@@ -135,9 +135,10 @@ describe("round numbers come from one place", () => {
     const view = readSource("src", "lib", "services", "week-view.ts");
     expect(view.match(/roundOrWeekLabel\(weeks, [^,]+, true\)/g) ?? []).toHaveLength(2);
     // A new league or team carrier is named by the same rule.
-    for (const file of ["league.ts", "teams.ts"]) {
-      expect(readSource("src", "app", "actions", file), file).toMatch(/carrierNamesFor\(/);
-    }
+    // A round of sides is written by `drawSideMatches`, for both presses that draw one (`services/draw-sides.ts`).
+    expect(readSource("src", "app", "actions", "league.ts")).toMatch(/carrierNamesFor\(/);
+    expect(readSource("src", "app", "actions", "teams.ts")).toMatch(/drawSideMatches\(/);
+    expect(readSource("src", "lib", "services", "draw-sides.ts")).toMatch(/carrierNamesFor\(/);
     // B149-b: the knockout's two carriers (`createSingleMatch`, `createThirdPlaceMatch`) are named by it too, and hand
     // the legacy spelling on so an old carrier is still adopted.
     const tournament = readSource("src", "app", "actions", "tournament.ts");

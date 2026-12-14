@@ -165,9 +165,13 @@ seed zz-report`, and `teardown zz-report` to remove them).
    card for a net event — read off the board's own cards and basis
    (`state.countbackBetween`, over `countbackStep` in `stroke-countback.ts`, the
    one ladder). A tie the countback could NOT part stays shared ("Joint winners")
-   until the committee confirms a champion on the honours board, when it reads as
-   a play-off: the champion with the committee's note, the other "lost the
-   play-off". The story moves below the prizes.
+   until the committee says a play-off decided it, in the box that makes the
+   results final: then the winner "won the play-off at the 2nd extra hole", the
+   other "lost the play-off" (`settleFirstPlaces` in `domain/first-place.ts`, read
+   through the board's own places; a flight's play-off the same, in its flight, and
+   two sides of a pairs event the same, each by its players). Rounds of sides that
+   make no total (a gross scramble and a net four-ball) have no prize list and no
+   champion: the last day's best pair won that day (`decidedBy`). The story moves below the prizes.
 2. **One hero graphic per format** (`domain/report-graphics.ts`,
    `components/report/ReportGraphics.tsx`), chosen where the Rules make it mean
    something: the place after each round, top eight (two rounds or more, the cut
@@ -205,7 +209,7 @@ seed zz-report`, and `teardown zz-report` to remove them).
 7. **The report's own share card** (`live/[token]/report/opengraph-image.tsx`,
    `domain/report-card.ts`): the club large, the event, CHAMPION — "Leads" while
    it is played — the figure, one highlight, TourneyHQ small. Its description is a
-   news line ("Ailsa Thorne wins the Spring Medal after a play-off at Larchfield
+   news line ("Ailsa Thorne wins the Spring Medal in a play-off at Larchfield
    Links"); "Final report" in the title only once final. A board that is not
    public gets a card naming nobody; the card has no field an amount could ride in.
 8. **The club first** on the masthead (name and logo, `brandForEvent`);
@@ -237,8 +241,7 @@ chart-heavy mock on 2026-10-21 as "very complex and hard to understand": read as
 a ruling against MANY charts and axes, not against one labelled picture — each
 graphic is one component to take out if he disagrees.
 
-**Not built, said:** a play-off has no model of its own (the honours note is
-the record); a position sparkline in a league with even attendance; a four-ball
+**Not built, said:** a position sparkline in a league with even attendance; a four-ball
 "both" on a NET card (needs each partner's net per hole; the counted ball is
 named); the cup report carries no money section.
 

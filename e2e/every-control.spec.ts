@@ -338,6 +338,15 @@ const RULED: Array<{ screen: string; says: RegExp; why: string }> = [
     why: "a round is not closed over a disputed result: the Committee rules on it first, and the refusal names Score entry",
   },
   /**
+   * A COURSE A ROUND WAS PLAYED AT STAYS (`keepsItsCourse`, 13 Dec 2026). Round 1 of the seeded medal holds scores, and
+   * unticking its course would move every one of them to another card. The refusal names the round, the course and the way out.
+   */
+  {
+    screen: "/event",
+    says: /^\s*(.+) was played at (.+), and its scores are worked out from that card\. Keep \2 ticked, or clear that round’s scores on Score entry first\./,
+    why: "a played round keeps the card its scores are worked out from; the refusal names the round and the remedy",
+  },
+  /**
    * THE CURRENCY STAYS ONCE MONEY IS RECORDED (M11, 11 Dec 2026). The seeded
    * medal holds money, so a new currency is refused on its Event details, and
    * for the club, whose refusal names the tournaments and the way out.

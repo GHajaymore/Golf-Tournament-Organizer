@@ -256,7 +256,7 @@ describe("a door moves only when every job behind it has a home its people may o
   });
 
   it("a door never moves into a room the edge says this person's event withholds from them", () => {
-    // A blind event: the player has the cup's board and no Leaderboard.
+    // Somebody with the cup's screen and no Leaderboard.
     expect(relocate({ href: "/cup", role: "player", screens: new Set(["me", "cup", "entry"]) }, ALL)).toBe("/cup");
     // CONTROL: with the Leaderboard theirs, the same door moves.
     expect(relocate({ href: "/cup", role: "player", screens: new Set(["me", "cup", "entry", "leaderboard"]) }, ALL)).toBe("/leaderboard?view=cup");

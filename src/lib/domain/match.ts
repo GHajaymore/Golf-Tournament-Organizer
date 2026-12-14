@@ -195,8 +195,20 @@ export function storedMatchIsOver(m: { holes: string; forfeitedBy?: string | nul
 }
 
 /**
+ * WHY A CONCESSION CANNOT BE RECORDED HERE, or null (G4, ruled 12 Dec 2026). A match may be conceded only before it is
+ * decided (Rule 3.2b(1)), and one won on its card is. Recorded all the same, the side bet paid the card's winner and the
+ * standings the other one. A match level after its last hole is not won, so it may still be conceded in a play-off.
+ * `holes` and `startHole` as `resolveMatch` takes them; the action and the screen that offers it both ask here.
+ */
+export const CONCESSION_AFTER_THE_MATCH =
+  "This match is already won on its card, so it can't be conceded (Rule 3.2b(1)). If the card is wrong, correct the card.";
+export function concessionRefusal(holes: HoleResult[], startHole: number): string | null {
+  return matchIsOver(holes, startHole) && resolveMatch(holes, startHole).winner !== "H" ? CONCESSION_AFTER_THE_MATCH : null;
+}
+
+/**
  * WHICH SIDE CONCEDED OR WITHDREW, or null: `Match.forfeitedBy` holds that side's id, the player's in a singles match and
- * the team's where two sides meet. The other side won, whatever the holes on the card say (Rule 3.2b(1): a concession is
+ * the team's where two sides meet. The other side won, whatever the holes on the card say (Rule 3.2b(2): a concession is
  * final), so a reader asks this before it resolves the holes.
  */
 export function sideThatConceded(m: {

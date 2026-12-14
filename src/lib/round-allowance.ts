@@ -1,7 +1,8 @@
-import { findFormat, isManualFormat, needsTeams, sideSizeRange } from "./formats";
+import { findFormat, isManualFormat, isStrokeScored, needsTeams, sideSizeRange } from "./formats";
 import { isHeadToHead, isIndividualStrokeRound } from "./stage-types";
 import { NO_PAR_STROKES, roundPlayingHandicap } from "./domain/handicap";
 import { committeeWeights } from "./domain/team";
+import { completedBefore, MATCH_PRICING_FROM, type CompletedOn } from "./domain/rule-dates";
 import {
   resolveRoundHandicap,
   roundFrozenBeforeSideAllowance,
@@ -594,14 +595,37 @@ export function effectiveAllowance(format: string, override: number, stageType: 
  *         every player plays their own ball and one or more count
  *         (four-ball, best ball, a shamble)
  *   no    Stableford and Modified Stableford, by the Rule
- *   no    a side that shares one ball (foursomes, greensomes, a scramble).
- *         Its handicap is a share of its players' and Appendix C says how the
- *         shares are taken; what a difference in pars adds to a side is a
- *         committee's procedure this app does not have. Written down in
- *         `docs/deferred-register.md`, and nought until it is decided.
+ *   no    a player whose side shares one ball (foursomes, greensomes, a
+ *         scramble). He has no ball of his own to give them to: the SIDE takes
+ *         them, in `sideParStrokes` below
  *   no    a round scored by hand, which this app does not price.
  */
 export function parStrokesApply(format: string, scoringBasis: string | null | undefined): boolean {
+  return findFormat(format).ball !== "single" && countedInStrokes(format, scoringBasis);
+}
+
+/**
+ * THE STROKES FOR THE PARS OF A SIDE THAT SHARES ONE BALL (Golf Product Lead, ruling 5, 13 Dec 2026): the AVERAGE of its
+ * players' own, each against the lowest par the field is playing. `sideHandicapFromPartners` adds it whole to the side's share,
+ * before the one rounding, so a half from partners on different pars is kept until then. Nobody else adds it.
+ *
+ * Rule 6.2b(i) gives the difference in pars and adds it AFTER the allowance; it speaks of a player and not of a side. The side's
+ * figure is CONGU's (Guidance on the Rules of Handicapping, v1.7, 2024): "half the combined adjustments for each side" in
+ * foursomes and greensomes, a quarter for a scramble of four. That is the average. A scramble of two or three is by the same reasoning.
+ *
+ * `partners` are the players who PLAY. None where the round is counted against par, and nought over nine holes, whose pars no
+ * tee says (`CourseHandicaps.parStrokes`).
+ */
+export function sideParStrokes(
+  round: { format: string; scoringBasis: string | null | undefined },
+  partners: readonly number[],
+): number {
+  if (partners.length === 0 || findFormat(round.format).ball !== "single" || !countedInStrokes(round.format, round.scoringBasis)) return NO_PAR_STROKES;
+  return partners.reduce((sum, n) => sum + n, 0) / partners.length;
+}
+
+/** Rule 6.2b's own question: is the result counted in strokes, and not against the par of each player's tees? */
+function countedInStrokes(format: string, scoringBasis: string | null | undefined): boolean {
   if (isManualFormat(format)) return false;
   const f = findFormat(format);
   if (f.engine === "stableford" || f.engine === "modified-stableford") return false;
@@ -611,9 +635,7 @@ export function parStrokesApply(format: string, scoringBasis: string | null | un
   // not optional: a caller with only the format in hand would give a points
   // round a stroke the Rule withholds.
   const basis = (scoringBasis ?? "").trim().toLowerCase();
-  if (basis === "stableford" || basis === "modified-stableford") return false;
-  if (f.ball === "single") return false;
-  return true;
+  return basis !== "stableford" && basis !== "modified-stableford";
 }
 
 /**
@@ -653,6 +675,43 @@ export interface RoundPricing {
   type: string | null | undefined;
   scoringBasis: string | null | undefined;
   handicapAllowance: number;
+}
+
+/**
+ * A MATCH IS PRICED AS A MATCH, WHATEVER ITS ROUND WAS LEFT ON (13 Dec 2026): how the HOLE is won decides, not what is stored.
+ *
+ * ONE PLAYER AGAINST ANOTHER. Appendix C: individual match play, 100%. A round robin from before the format list was narrowed can still hold Stroke Play
+ * or Stableford; its BOARD is a medal (`roundIsStroke`) and keeps the medal's 95%, but a match drawn in it is won hole by
+ * hole, and was priced at that 95% too: 24.8 v 3.7 gave 22 strokes where the Rules give 24. So is the basis: a round left on
+ * points counts against par and gives no strokes for tees of a higher par, and its matches, won in net strokes, do (6.2b).
+ *
+ * SIDE AGAINST SIDE (Golf Product Lead, ruling 3, 13 Dec 2026): a four-ball, a best ball and a side sharing one ball are their
+ * own format already, so only the basis moves. In a head-to-head round left on points every hole is still won on the lower net
+ * score (`matchHolesOffTheLow` has no points route), which is Rule 6.2b(i)'s case: they get the strokes for tees of a higher par.
+ * 6.2b(ii) and (iii) withhold them where the RESULT is points, so a Stableford medal played in sides, which is not head to
+ * head, comes back as it went in: `teamsForStage` prices both and asks this of each.
+ *
+ * Asked by every reader of a match: the stored result, the league table, `matchHandicapFor` (the phone, Score entry, the cup),
+ * the sides on a screen and the printed card. A committee's own figure still wins. `event` is REQUIRED: a tournament
+ * completed before the correction keeps the strokes it published; null is only for a tournament that cannot be found.
+ */
+export function matchPricing<R extends RoundPricing>(round: R, event: CompletedOn | null): R;
+export function matchPricing<R extends RoundPricing>(round: R | null | undefined, event: CompletedOn | null): R | null | undefined;
+export function matchPricing<R extends RoundPricing>(round: R | null | undefined, event: CompletedOn | null): R | null | undefined {
+  if (!round || isManualFormat(round.format)) return round;
+  if (event && completedBefore(event, MATCH_PRICING_FROM)) return round;
+  const points = /stableford/i.test(round.scoringBasis ?? "");
+  if (needsTeams(round.format)) return points && isHeadToHead(round.type ?? "") ? { ...round, scoringBasis: "net" } : round;
+  if (!isStrokeScored(round.format) && !points) return round;
+  return { ...round, format: "Match Play", scoringBasis: points ? "net" : round.scoringBasis };
+}
+
+/**
+ * WHAT "HANDICAPS FOR THIS ROUND" IS PRICED AS, and the strokes band above it: sides that play each other as their match is;
+ * an individual round as its own board is, which for an old round robin left on Stroke Play is the medal's figure.
+ */
+export function roundListPricing<R extends RoundPricing>(round: R, event: CompletedOn | null): R {
+  return needsTeams(round.format) ? matchPricing(round, event) : round;
 }
 
 /**

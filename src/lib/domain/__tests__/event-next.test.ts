@@ -425,6 +425,27 @@ describe("Launch is offered whenever the machine offers it, the job or not", () 
 });
 
 /**
+ * A WINNER TO CONFIRM AGAIN (G3, 13 Dec 2026): his own disqualification took him off the contest, and its money waits until the
+ * Committee names somebody. The home, the status card and the button say that one thing, and a dispute still goes first.
+ */
+describe("a prize whose winner was disqualified is the one job until somebody is named", () => {
+  const read = (step: "live" | "play-over", over = {}) => {
+    const c = cellOf("stroke", step)!;
+    const n = eventNext({ status: c.status, facts: { ...c.next, winnerAgain: { what: "Nearest the pin", count: 1, stageId: "r1" }, ...over }, today: TODAY, day })!;
+    return { n, press: pressOf(n.job, c.status.nextAction, false) };
+  };
+  it.each(["live", "play-over"] as const)("%s: the line, the press and its door", (step) => {
+    const { n, press } = read(step);
+    expect(n.job).toMatchObject({ key: "confirm-winner", text: "Nearest the pin needs its winner confirmed again" });
+    expect(press).toMatchObject({ kind: "link", label: "Confirm the winner again", href: "/prizes?round=r1" });
+  });
+  it("two of them are counted, and nothing waiting changes nothing", () => {
+    expect(read("play-over", { winnerAgain: { what: "Nearest the pin", count: 2, stageId: "" } }).n.job.text).toBe("2 prizes need their winners confirmed again");
+    expect(read("play-over", { winnerAgain: null }).n.job.key).not.toBe("confirm-winner");
+  });
+});
+
+/**
  * A DRAFT'S ONE PRESS WHILE AN INTERRUPT IS PENDING (Golf Product Lead ruling, 6 Dec 2026): when `eventNext.job` is an interrupt
  * (entries awaiting approval, strokes owed), the status card's primary press is that job's door and Launch stays one press away as
  * the SECONDARY offer (`launchOffered`). The guests' morning is a launched event's.

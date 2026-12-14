@@ -23,6 +23,7 @@ import {
 import { leaveOnEnter } from "@/lib/leave-on-enter";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { SIDE_NAME_MAX } from "@/lib/domain/typed-limits";
+import { CUP_PAIRS_DOOR } from "@/lib/domain/cup-lineup";
 import { playsOffWords, type BestBallAllowanceSaid } from "@/lib/round-allowance";
 import Link from "@/components/RoomLink";
 
@@ -96,9 +97,12 @@ export function TeamsClient({
   unassigned,
   matchCount,
   drawsMatches,
+  drawnAsNextRound,
+  forTheCut = false,
   matchesHere,
   teeTimesHref,
   league = false,
+  cup = false,
   locked = false,
   reworks = {},
 }: {
@@ -116,6 +120,13 @@ export function TeamsClient({
    * (2026-10-20); a bracket and a single match make their own.
    */
   drawsMatches: boolean;
+  /**
+   * The round is drawn from the one before it (H7 F1, `drawControlsOf`): by "Draw Round 2's matches", on the same screen as
+   * `matchesHere` says, and "Generate matches" is not there as a second press for the same rows. Required, so a caller says.
+   */
+  drawnAsNextRound: boolean;
+  /** A cut comes into the round, so its matches are between the sides that go through. */
+  forTheCut?: boolean;
   /**
    * TRUE WHEN "GENERATE MATCHES" IS DRAWN IN THE DRAW SECTION OF TEE TIMES & DRAW INSTEAD (R9b): that screen is shown
    * and builds this round (`matchGeneratorPlace`, the one answer both pages ask). ONE boolean, so the one control is
@@ -153,7 +164,14 @@ export function TeamsClient({
    * offered — `teams.ts` refuses both as well.
    */
   league?: boolean;
+  /**
+   * The round is a team cup session, whose pairs are its LINEUP: made, changed and removed on Team cup only (H10 F1). The
+   * cards are drawn read only, with the sentence above them that the four actions here answer with (`cupPairsRefusal`).
+   */
+  cup?: boolean;
 }) {
+  /** A side card with no control on it: its sides have another door. */
+  const readOnly = league || cup;
   const { pending, error, setError, run, startTransition } = useAction();
   /**
    * A PRESS REFUSED BY THE LOCK (PR 5a). This screen was drawn before it — the
@@ -333,7 +351,14 @@ export function TeamsClient({
         </p>
       )}
 
-      {!league && confirmDraw && (
+      {cup && (
+        <p data-cup-pairs="" style={{ fontSize: 14, margin: 0 }}>
+          {CUP_PAIRS_DOOR}{" "}
+          <Link href="/cup" style={{ display: "inline-block", minHeight: 44, lineHeight: "44px" }}>Open Team cup</Link>
+        </p>
+      )}
+
+      {!readOnly && confirmDraw && (
         <div className="card elev-sm" style={{ gap: 8, borderLeft: "3px solid var(--color-accent)" }}>
           <span className="card-title" style={{ fontSize: 14 }}>Replace the existing sides?</span>
           <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
@@ -350,7 +375,7 @@ export function TeamsClient({
         </div>
       )}
 
-      {!league && (<>
+      {!readOnly && (<>
       <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
         {locked && <ScopeLockMark />}
         <div className="field" style={{ flex: 1, minWidth: 200 }}>
@@ -386,7 +411,17 @@ export function TeamsClient({
         <SaveState status={saveStatus} />
       </div>
 
-      {drawsMatches && matchesHere && (
+      {drawsMatches && drawnAsNextRound && (
+        <p data-drawn-as-next-round="" className="text-muted" style={{ fontSize: 13, margin: 0 }}>
+          {forTheCut ? "This round is for the sides that make the cut, once the round before is finished. " : ""}
+          Draw its matches on{" "}
+          <a href={matchesHere ? teeTimesHref : `/stages?round=${activeRoundId}`} style={{ display: "inline-block", minHeight: 48 }}>
+            {matchesHere ? <>Tee times &amp; draw</> : <>Rounds &amp; formats</>}
+          </a>
+          .
+        </p>
+      )}
+      {drawsMatches && !drawnAsNextRound && matchesHere && (
         <p data-matches-moved="" className="text-muted" style={{ fontSize: 13, margin: 0 }}>
           Generate matches is in the draw section of{" "}
           <a href={teeTimesHref} style={{ display: "inline-block", minHeight: 48 }}>
@@ -395,7 +430,7 @@ export function TeamsClient({
           .
         </p>
       )}
-      {drawsMatches && !matchesHere && (
+      {drawsMatches && !drawnAsNextRound && !matchesHere && (
         <TeamMatchesControl roundId={activeRoundId} matchCount={matchCount} sideCount={teams.length} locked={locked} otherBusy={pending} />
       )}
       <p className="text-muted" style={{ fontSize: 13, margin: "-8px 0 0" }}>
@@ -432,6 +467,9 @@ export function TeamsClient({
                     refused by the action and the old name stays on screen,
                     which is the right way round: the side never loses its
                     name to a stray keystroke. */}
+                {cup ? (
+                  <span className="card-title" style={{ fontSize: 14, flex: 1, minWidth: 0 }}>{t.name}</span>
+                ) : (
                 <input
                   className="input card-title"
                   aria-label={`Name of ${t.name}`}
@@ -460,6 +498,7 @@ export function TeamsClient({
                     });
                   }}
                 />
+                )}
                 {/* Says what the number IS. It rendered as a bare "14" beside
                     the side's name with its meaning in a `title` — a number
                     with no label, on a screen whose whole subject is handicaps,
@@ -484,8 +523,8 @@ export function TeamsClient({
                     Remove, its members' remove and Add player shut together. */}
                 {/* A LEAGUE'S SIDE CARD IS READ-ONLY (B115b): a pair has one door, the League section (nominate,
                     withdraw). `deleteTeam`, `addTeamMember` and `removeTeamMember` refuse a league, so none is offered. */}
-                {!league && locked && <ScopeLockMark />}
-                {!league && (
+                {!readOnly && locked && <ScopeLockMark />}
+                {!readOnly && (
                   <ConfirmButton
                     title="Remove team"
                     confirmLabel="Remove the team"
@@ -511,7 +550,7 @@ export function TeamsClient({
                         <span className="text-muted" style={{ fontVariantNumeric: "tabular-nums" }}>
                           {indexLabel(m)}
                         </span>
-                        {!league && (
+                        {!readOnly && (
                           <button
                             type="button"
                             className="btn btn-icon"
@@ -575,7 +614,7 @@ export function TeamsClient({
                 </p>
               )}
 
-              {league ? null : addingTo === t.id ? (
+              {readOnly ? null : addingTo === t.id ? (
                 <select
                   className="input"
                   autoFocus

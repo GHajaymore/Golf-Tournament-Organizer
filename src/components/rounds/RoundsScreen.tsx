@@ -130,7 +130,7 @@ export function RoundsScreen(p: RoundsScreenProps) {
                       venues: p.venues ?? [],
                       homeVenue: p.homeVenue ?? "",
                       toughestUnknown: p.toughestUnknown?.[s.id] ?? "",
-                      chainWarnings: issuesForRound(chain, s.position).map((w) => w.message),
+                      chainWarnings: [...(p.totalNotices?.[s.id] ? [p.totalNotices[s.id]] : []), ...issuesForRound(chain, s.position).map((w) => w.message)],
                       chainsRounds,
                       redesign: true,
                       expanded: true,
@@ -232,10 +232,10 @@ function RoundView({
                   <RoundDayControl ctx={ctx} />
                 </SetupField>
               )}
-              {((card.venues?.length ?? 0) > 1 || holes === 9) && (
+              {((card.venues?.length ?? 0) > 1 || holes === 9 || stage.tees) && (
                 <SetupField label="Course" mark={null} dflt={null} isDefault={false} onChange={null} onUseDefault={null}>
                   <RoundCourseTees ctx={ctx} />
-                  {inherited && <span className="text-muted" style={{ display: "block", fontSize: 13 }}>Same tees as {inherited} at this course</span>}
+                  {inherited && !stage.tees && <span className="text-muted" style={{ display: "block", fontSize: 13 }}>Same tees as {inherited} at this course</span>}
                 </SetupField>
               )}
               <SetupField label="Format" mark={null} dflt={null} isDefault={false} onChange={null} onUseDefault={null}>
@@ -263,7 +263,7 @@ function RoundView({
               <Link href={drawHref} style={{ color: "var(--color-accent-200)", minHeight: 44, display: "inline-flex", alignItems: "center" }}>
                 Draw {label}&apos;s matches
               </Link>
-            ) : (
+            ) : stage.leagueWeek ? null : (
               <DrawRound stage={stage} label={label} />
             ))}
           {!completed && !drawMoved && roundThirdPlaceShown(ctx) && <RoundThirdPlace ctx={ctx} />}

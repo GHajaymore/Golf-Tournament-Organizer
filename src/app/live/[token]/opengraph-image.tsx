@@ -77,6 +77,7 @@ export default async function Image({ params }: { params: Promise<{ token: strin
    * preview at once — costs the database nothing beyond what the page already
    * paid.
    */
+  // Asked as the page asks it, with no round: the round being played, or the overall. A finished event's card names its winner.
   // Its names are the public page's: a withheld player is withheld here too (`publicCopy`).
   const board = event?.leaderboardVisibility === "public" ? await publicCopy(event.id, await liveBoard(event.id)) : null;
   const club = board?.brand?.name ?? "";
@@ -246,6 +247,7 @@ export default async function Image({ params }: { params: Promise<{ token: strin
           }}
         >
           <Wordmark />
+          {card.legend ? <div style={{ display: "flex", color: MUTED, fontSize: 22 }}>{card.legend}</div> : null}
           {footerWords ? (
             /* One text node, not four. Satori refuses a div with more than one
                child unless it declares a display, and `+{n} more {word}` is

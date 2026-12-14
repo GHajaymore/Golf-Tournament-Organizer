@@ -1,7 +1,7 @@
 import Link from "@/components/RoomLink";
 import { prisma } from "@/lib/db";
 import { cupBoard } from "@/lib/services/cup";
-import { cupTeamsPropsFor } from "@/lib/services/cup-teams";
+import { cupTeamsPropsFor, playersInLineup } from "@/lib/services/cup-teams";
 import { screenLocksFor } from "@/lib/services/tournament-status";
 import { CupTeams, CreateCupTeams } from "@/components/CupTeams";
 import { LockedOnce } from "@/components/setup/LockedOnce";
@@ -38,7 +38,7 @@ export async function CupTeamsTab({ eventId, isAdmin, flightsHref }: { eventId: 
           <CupTeams
             teams={props.teams}
             unplaced={props.unplaced}
-            inLineup={board.ok ? board.board.sessions.flatMap((s) => s.matches.flatMap((m) => m.playerIds)) : []}
+            inLineup={board.ok ? playersInLineup(board.board) : []}
             locked={locked}
           />
         )

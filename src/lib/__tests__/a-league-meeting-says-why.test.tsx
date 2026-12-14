@@ -32,6 +32,7 @@ function draw(system: LeaguePointsSystem, holes: HoleResult[][], roundClosed = f
     return {
       ...p,
       aName: `zz one ${i}`, bName: `zz two ${i}`, clubA: "x", clubB: "y", clubAName: "zz X", clubBName: "zz Y",
+      matchId: `m${i}`, aId: `one${i}`, bId: `two${i}`, absence: null,
       finished: pairingFinished(p, system), points: finishedPairingPoints(p, system), corrected: [],
     };
   });
@@ -39,9 +40,11 @@ function draw(system: LeaguePointsSystem, holes: HoleResult[][], roundClosed = f
   return renderToStaticMarkup(
     <LeagueMeetings
       system={system}
+      desk={null}
       meetings={[{
         clubAId: "x", clubBId: "y", clubAName: "zz X", clubBName: "zz Y",
-        pointsA: by.get("x")!, pointsB: by.get("y")!, pairings, expectedPairings: 0, short: false, complete: pairings.every((p) => p.finished),
+        pointsA: by.get("x")!, pointsB: by.get("y")!, pairings, expectedPairings: 0, short: false,
+        unopposed: [], unopposedCounts: false, notPlayed: false, complete: pairings.every((p) => p.finished),
       }]}
     />,
   );

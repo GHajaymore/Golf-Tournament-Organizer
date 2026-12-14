@@ -54,6 +54,15 @@ export function writersThatSkipTheSink(source: string, exempt: Record<string, st
 }
 
 describe("every action that writes a match or its cards", () => {
+  it("a match's venue: both doors ask `matchVenueRefusal`, which asks the sink for a player, before the write (F5)", () => {
+    const src = readSource("src/app/actions/courses.ts").replace(/\r\n/g, "\n");
+    expect(src.split("async function matchVenueRefusal(")[1].split("\n}\n")[0]).toMatch(/role === "player"[\s\S]*assertOwnMatch\(/);
+    for (const door of ["setMatchCourse", "nameMatchVenue"]) {
+      expect(actionsOf(src).get(door), door).toMatch(/await matchVenueRefusal\(session, match\)[\s\S]*return putMatchAt\(/);
+      expect(actionsOf(src).get(door), door).not.toMatch(WRITES);
+    }
+  });
+
   for (const file of ["src/app/actions/play.ts", "src/app/actions/tournament.ts"]) {
     it(`${file}: asks the sink, is staff-only, or is named as no result write`, () => {
       expect(writersThatSkipTheSink(readSource(file))).toEqual([]);

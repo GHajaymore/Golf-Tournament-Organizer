@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
+  asResultsSay,
   suggestChampion,
+  suggestSideChampions,
   honoursYear,
   honoursByYear,
   CHAMPION_REFUSAL,
@@ -97,9 +99,54 @@ describe("naming a champion", () => {
   it("has a sentence for every refusal it can return", () => {
     // A board that will not name somebody has to say why, or the committee is
     // left looking at a blank line.
-    for (const reason of ["not-completed", "no-results", "tied", "unconfirmed", "vacant"] as const) {
+    for (const reason of ["not-completed", "no-results", "tied", "shared", "unconfirmed", "vacant"] as const) {
       expect(CHAMPION_REFUSAL[reason], reason).toBeTruthy();
     }
+  });
+});
+
+describe("the board writes what Results says (14 Dec 2026)", () => {
+  const level = { ok: false as const, reason: "tied" as const, tied: [at(1, "zz Alex Vaughn"), at(1, "zz Sam Okafor")] };
+
+  it("two still level share the title, and the sentence sends a play-off to Results", () => {
+    expect(asResultsSay(level, null)).toEqual({ ok: false, reason: "shared", tied: level.tied });
+    expect(CHAMPION_REFUSAL.shared).toBe("They share first place. A play-off is recorded on Results.");
+  });
+
+  it("a winner carries the play-off that made them one, and nothing where there was none", () => {
+    const won = suggestChampion({ vacant: false, completed: true, positions: [at(1, "zz Sam Okafor"), at(2, "zz Alex Vaughn")] });
+    expect(asResultsSay(won, { note: "Won the play-off" })).toMatchObject({ ok: true, name: "zz Sam Okafor", playoff: { note: "Won the play-off" } });
+    expect(asResultsSay(won, null)).toEqual(won);
+  });
+
+  it("a disqualified winner stays the committee's to decide", () => {
+    const vacant = { ok: false as const, reason: "vacant" as const, tied: [] };
+    expect(asResultsSay(vacant, null)).toEqual(vacant);
+  });
+});
+
+describe("the winners of a pairs event (14 Dec 2026)", () => {
+  const pair = (place: number, a: string, b: string, figure: string) => ({ name: `${a} / ${b}`, members: [a, b], place, figure });
+  const first = pair(1, "zz Alex Vaughn", "zz Sam Okafor", "70 gross");
+  const second = pair(2, "zz Priya Nair", "zz Marco Diaz", "72 gross");
+
+  it("names both of them, with what they won on, and no one player's id", () => {
+    expect(suggestSideChampions(true, [second, first])).toEqual({
+      ok: true, playerId: "", name: "zz Alex Vaughn & zz Sam Okafor", runnersUp: [], side: { figure: "70 gross" },
+    });
+  });
+
+  it("two pairs level on every step share one line", () => {
+    const r = suggestSideChampions(true, [first, { ...second, place: 1, figure: "70 gross" }]);
+    expect(r).toMatchObject({ ok: false, reason: "shared", tied: [], sides: { figure: "70 gross" } });
+    if (r.ok) return;
+    expect(r.sides?.name).toContain("zz Alex Vaughn & zz Sam Okafor");
+    expect(r.sides?.name).toContain("zz Priya Nair & zz Marco Diaz");
+  });
+
+  it("nobody before the results are final, nor from an empty board", () => {
+    expect(suggestSideChampions(false, [first])).toMatchObject({ ok: false, reason: "not-completed" });
+    expect(suggestSideChampions(true, [])).toMatchObject({ ok: false, reason: "no-results" });
   });
 });
 

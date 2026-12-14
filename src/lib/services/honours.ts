@@ -1,13 +1,18 @@
 import "server-only";
 import { prisma } from "../db";
 import { organizationAllows } from "./entitlements";
-import { loadEventState } from "./tournament";
+import { decidedBy, loadEventState } from "./tournament";
 import { finishingPositions } from "./finish-order";
 import { cupResult } from "./cup";
 import { championsToConfirmAgain } from "./confirm-again";
+import { firstPlacesOf, sidesFinish } from "./side-finish";
+import { hasKnockoutStage } from "../stage-types";
+import { playoffHonoursNote, type FirstPlace } from "../domain/first-place";
 import {
+  asResultsSay,
   suggestChampion,
   suggestCupChampion,
+  suggestSideChampions,
   honoursYear,
   honoursByYear,
   type ChampionSuggestion,
@@ -114,6 +119,9 @@ function positionsFrom(state: NonNullable<Awaited<ReturnType<typeof loadEventSta
   return finishingPositions(state);
 }
 
+/** The note a champion's line carries where a play-off decided it. */
+const wonBy = (first: FirstPlace | null | undefined) => (first?.playoff ? { note: playoffHonoursNote(first.playoff.endedAt) } : null);
+
 /**
  * What the app would put on the board for one finished tournament.
  *
@@ -126,9 +134,14 @@ async function suggestionFor(eventId: string, completed: boolean): Promise<Champ
   const cup = await cupResult(eventId);
   if (cup) return suggestCupChampion(completed, cup);
   const state = await loadEventState(eventId);
-  return state
-    ? suggestChampion({ completed, positions: positionsFrom(state), vacant: !!state.brackets.winners.titleVacant })
-    : { ok: false, reason: "no-results", tied: [] };
+  if (!state) return { ok: false, reason: "no-results", tied: [] };
+  // A PAIRS EVENT, through `sidesFinish`: its champions are a side, and the players' own table has nobody in it.
+  const sides = await sidesFinish(state);
+  if (sides) return asResultsSay(suggestSideChampions(completed, sides.sides), wonBy(sides.firstPlace));
+  const suggestion = suggestChampion({ completed, positions: positionsFrom(state), vacant: !!state.brackets.winners.titleVacant });
+  // A table of matches decides it, whatever the event was set up as: Results has no place to say its play-off, so the choice stays.
+  if (!state.isStroke || hasKnockoutStage(state.stages) || decidedBy(state) === "matches") return suggestion;
+  return asResultsSay(suggestion, wonBy((await firstPlacesOf(state)).find((p) => p.groupId === "")));
 }
 
 /**
@@ -201,7 +214,7 @@ export async function championSuggestions(organizationId: string): Promise<Pendi
 export async function championFor(
   organizationId: string,
   eventId: string,
-): Promise<{ event: { name: string; dates: string; year: number }; suggestion: ChampionSuggestion } | null> {
+): Promise<{ event: { name: string; dates: string; year: number; completedAt: Date | null }; suggestion: ChampionSuggestion } | null> {
   const event = await prisma.event.findFirst({
     // The same exclusion as the suggestion list, because this is the path that
     // actually WRITES the board — recomputed at the moment of confirming, and
@@ -216,6 +229,8 @@ export async function championFor(
       name: event.name,
       dates: event.dates,
       year: honoursYear(event.dates, event.completedAt),
+      // Which completion this answer is about: the write asks again under its lock.
+      completedAt: event.completedAt,
     },
     suggestion: await suggestionFor(eventId, event.status === "completed"),
   };

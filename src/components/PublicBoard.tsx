@@ -17,6 +17,8 @@ import { EmbeddedBoard } from "@/components/EmbeddedBoard";
 import { TeamMatchLeaderboard } from "@/components/TeamMatchLeaderboard";
 import { PlayerLeaderboard } from "@/components/PlayerLeaderboard";
 import { TheDraw } from "@/components/TheDraw";
+import { OwnResultHeading, TotalNote } from "@/components/TotalNote";
+import { OVERALL_VIEW } from "@/lib/domain/overall-rounds";
 import { KnockoutNews } from "@/components/KnockoutNews";
 import { OrgBrand } from "@/components/OrgBrand";
 import { LOGO_SIZE } from "@/components/Logo";
@@ -24,6 +26,7 @@ import { LiveRefresh } from "@/components/LiveRefresh";
 import { ClubhouseScreen } from "@/components/ClubhouseScreen";
 import { DemoClubLabel } from "@/components/DemoClubLabel";
 import { finalReportReady } from "@/lib/domain/event-page";
+import { reportOpenToPublic } from "@/lib/domain/report-settings";
 import { BOARD_WORDS, boardWordOf } from "@/lib/domain/board-word";
 import { RoundPicker } from "@/components/RoundPicker";
 import { cupBoard } from "@/lib/services/cup";
@@ -86,9 +89,12 @@ function PublicManualNotice() {
 /**
  * The fields of the tournament this board draws from. A page fetches the whole
  * row (settings, share token and all) to check its gate; what crosses into the
- * board is these six and nothing else (`public-surface.test.ts`).
+ * board is these eight and nothing else (`public-surface.test.ts`).
  */
-export type BoardEvent = Pick<Event, "id" | "status" | "shape" | "organizationId" | "playSuspendedAt" | "playSuspendedNote">;
+export type BoardEvent = Pick<
+  Event,
+  "id" | "status" | "shape" | "organizationId" | "playSuspendedAt" | "playSuspendedNote" | "leaderboardVisibility" | "reportVisibility"
+>;
 
 export function boardEventOf(e: Event): BoardEvent {
   return {
@@ -98,6 +104,8 @@ export function boardEventOf(e: Event): BoardEvent {
     organizationId: e.organizationId,
     playSuspendedAt: e.playSuspendedAt,
     playSuspendedNote: e.playSuspendedNote,
+    leaderboardVisibility: e.leaderboardVisibility,
+    reportVisibility: e.reportVisibility,
   };
 }
 
@@ -107,7 +115,7 @@ export async function PublicBoard({
   clubhouse,
   reportHref,
 }: {
-  /** The tournament, already checked by the page that calls this; the six fields drawn from, never the row (`boardEventOf`). */
+  /** The tournament, already checked by the page that calls this; the eight fields drawn from, never the row (`boardEventOf`). */
   event: BoardEvent;
   /** `?round=`, unchecked: it is validated here against this tournament's own rounds. */
   round?: string;
@@ -126,12 +134,15 @@ export async function PublicBoard({
    * WHICH ROUND — the picked one, if it is one of THIS tournament's (Ajay,
    * 2026-09-27). Checked here, uncached and only when asked, because the round
    * is part of the board's cache key: a made-up id must fall back to the
-   * board's own round rather than become an entry of its own.
+   * board's own round rather than become an entry of its own. "overall" is the
+   * total, one entry a tournament.
    */
   const picked =
-    round && (await prisma.stage.findFirst({ where: { id: round, eventId: event.id }, select: { id: true } }))
-      ? round
-      : "";
+    round === OVERALL_VIEW
+      ? OVERALL_VIEW
+      : round && (await prisma.stage.findFirst({ where: { id: round, eventId: event.id }, select: { id: true } }))
+        ? round
+        : "";
   // Signed out, so a player whose entry says "Don't show my name on public
   // pages" is withheld from everything drawn here (`publicCopy`, 2026-10-24).
   const board = await publicCopy(event.id, await liveBoard(event.id, picked));
@@ -139,12 +150,15 @@ export async function PublicBoard({
   const cup = await publicCopy(event.id, await cupBoard(event.id));
   // The chip's word, from the event's one phase the board carries (`boardWordOf`: "Live" only on a day of play).
   const word = boardWordOf({ official: board.official, allIn: board.allIn, phase: board.phase });
-  // Whether there is a final report to link: one rule, shared with the event page.
-  const reportReady = finalReportReady({
-    status: event.status,
-    casual: isMatch(event.shape),
-    cupVerdict: cup.ok ? cup.board.verdict.kind : null,
-  });
+  // Whether there is a final report to link: one rule, shared with the event page. A report the club keeps for its players
+  // has no link on a public page (`reportOpenToPublic`, the rule the report's own page asks).
+  const reportReady =
+    reportOpenToPublic(event.leaderboardVisibility === "public", event.reportVisibility) &&
+    finalReportReady({
+      status: event.status,
+      casual: isMatch(event.shape),
+      cupVerdict: cup.ok ? cup.board.verdict.kind : null,
+    });
 
   // The club's mark, a suspension, and the tournament's name: the top of the
   // board, and the top of the clubhouse screen.
@@ -230,6 +244,7 @@ export async function PublicBoard({
             </div>
           )}
         </header>
+        {!cup.ok && <OwnResultHeading heading={board.ownResult} press={!clubhouse} />}
       </>
   );
 
@@ -261,7 +276,7 @@ export async function PublicBoard({
             this link for, and the whole of the board for a cup.
 
             The session's own board used to follow it: a pairs round robin
-            table ("P W ½ L · PTS" for each pair) that ranks nothing a cup is
+            table ("P W L ½ · PTS" for each pair) that ranks nothing a cup is
             decided on, under a "Showing Round 1 · Four-Ball" picker that
             chose between tables of it. The cup board already lists every
             match in every session. */}
@@ -333,6 +348,8 @@ export async function PublicBoard({
           />
         )}
 
+        {!cup.ok && !board.straightKnockout && <TotalNote note={board.totalNote} />}
+
         {/* A knockout opens on its news — the latest results, who is still in and
             what is still to play — and then the drawing (the panel, 2026-10-23). */}
         {!cup.ok && board.knockoutNews && <KnockoutNews news={board.knockoutNews} />}
@@ -340,7 +357,7 @@ export async function PublicBoard({
 
         {/* Closest to the pin, long drive, and who sponsors them — for the round
             on show, or every round on a cup's all-sessions board. */}
-        <PublicContests eventId={event.id} stageId={cup.ok ? null : board.shownStageId || null} />
+        <PublicContests eventId={event.id} stageId={cup.ok || board.shownStageId === OVERALL_VIEW ? null : board.shownStageId || null} />
       </>
   );
 

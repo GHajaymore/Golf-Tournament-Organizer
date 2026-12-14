@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { drawnWords } from "./drawn-words";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -38,7 +39,7 @@ const FOUR_KEEPING_85 = { size: 4, pct: 85 };
 const THREE_KEEPING_75 = { size: 3, pct: 75 };
 const THREE = { size: 3, pct: 85 };
 
-const textOf = (html: string) => html.replace(/<[^<>]*>/g, "").replaceAll("&#x27;", "'").replaceAll("&amp;", "&");
+const textOf = (html: string) => drawnWords(html).replaceAll("&#x27;", "'").replaceAll("&amp;", "&");
 
 function saidOn(sheet: BestBallSheetPriced | null, over: { type?: string; handicapAllowance?: number; format?: string } = {}) {
   const s = { format: over.format ?? "Best Ball", type: over.type ?? STROKE, handicapAllowance: over.handicapAllowance ?? 0 };
@@ -57,7 +58,7 @@ function saidOn(sheet: BestBallSheetPriced | null, over: { type?: string; handic
   };
   const teams = textOf(
     renderToStaticMarkup(
-      <TeamsClient matchesHere={false} teeTimesHref="/foursomes?round=r1" rounds={[{ id: "r1", label: "R1", format: s.format }]} activeRoundId="r1"
+      <TeamsClient matchesHere={false} drawnAsNextRound={false} teeTimesHref="/foursomes?round=r1" rounds={[{ id: "r1", label: "R1", format: s.format }]} activeRoundId="r1"
         format={{ ...shared, desc: "", min: 2, max: 4, sharesOneCard: false, maxCountBest: 4 }}
         teams={[]} problems={[]} unassigned={[]} matchCount={0} drawsMatches={false} />,
     ),

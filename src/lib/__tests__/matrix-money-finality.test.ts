@@ -216,13 +216,14 @@ describe("a named contest: what its round closing, and its tournament completing
     open: [],
     leading: [],
     "nobody-won": [],
+    "confirm-again": [],
     won: [["al", -200], ["bo", 800], ["cy", -200], ["di", -200], ["ed", -200]],
   };
-  const WAITS: Record<ContestState, boolean> = { open: true, leading: true, "nobody-won": false, won: false };
+  const WAITS: Record<ContestState, boolean> = { open: true, leading: true, "nobody-won": false, won: false, "confirm-again": true };
 
   it.each(ROWS)("on %s, round closed %s, completed %s, somebody named %s: %s", (on, roundClosed, eventCompleted, named, stands) => {
     const c = pin(named ? ["bo"] : []);
-    const state = contestState({ stageId: on === "one round" ? "r1" : "", roundClosed, eventCompleted, winnerIds: c.winnerIds });
+    const state = contestState({ stageId: on === "one round" ? "r1" : "", roundClosed, eventCompleted, winnerIds: c.winnerIds, takenBack: false });
     expect(state).toBe(stands);
     // The settle-up waits for a game still open, and for no other. A game nobody won holds nothing up.
     expect(contestIsSettled(state)).toBe(!WAITS[stands]);
@@ -233,11 +234,33 @@ describe("a named contest: what its round closing, and its tournament completing
   });
 
   it("a blank winner is nobody, and two names are a tie that is still only leading until the close", () => {
-    const open = { stageId: "r1", roundClosed: false, eventCompleted: false };
+    const open = { stageId: "r1", roundClosed: false, eventCompleted: false, takenBack: false };
     expect(contestState({ ...open, winnerIds: [""] })).toBe("open");
     expect(contestState({ ...open, roundClosed: true, winnerIds: [""] })).toBe("nobody-won");
     expect(contestState({ ...open, winnerIds: ["al", "bo"] })).toBe("leading");
   });
+
+  /**
+   * ITS WINNER DISQUALIFIED (G3, 13 Dec 2026): the app cannot know who was second nearest. So a pot with nobody named is
+   * not "nobody won it" until the Committee has said so, and it pays, charges and gives back nothing while it waits. A
+   * name given since is a winner as any other; completing the tournament is the Committee saying nobody won, as for any pot.
+   */
+  it.each([
+    ["one round", false, false, false, "confirm-again"],
+    ["one round", true, false, false, "confirm-again"],
+    ["the tournament", true, false, false, "confirm-again"],
+    ["one round", false, false, true, "leading"],
+    ["one round", true, false, true, "won"],
+    ["one round", true, true, false, "nobody-won"],
+    ["one round", true, true, true, "won"],
+  ] as Array<[string, boolean, boolean, boolean, ContestState]>)(
+    "its winner was disqualified, on %s, round closed %s, completed %s, somebody named since %s: %s",
+    (on, roundClosed, eventCompleted, named, stands) => {
+      const state = contestState({ stageId: on === "one round" ? "r1" : "", roundClosed, eventCompleted, winnerIds: named ? ["bo"] : [], takenBack: true });
+      expect(state).toBe(stands);
+      expect(contestIsSettled(state)).toBe(!WAITS[stands]);
+    },
+  );
 
   it("the card shows an amount only once it is won, and says where the stakes go before anybody plays", () => {
     const pot = `$${potOf(pin([])) / 100}.00`;
@@ -251,9 +274,10 @@ describe("a named contest: what its round closing, and its tournament completing
     expect(line("nobody-won")).toBe("Nobody won it, so every stake goes back. If somebody did, name them above.");
     expect(line("won")).toBe("$10.00 to the winner.");
     expect(line("won", { winnerCount: 2 })).toBe("$10.00 split 2 ways.");
-    for (const state of ["open", "leading", "nobody-won"] as const) expect(line(state), state).not.toContain("$");
+    expect(line("confirm-again")).toBe("Nobody is charged or paid until you do.");
+    for (const state of ["open", "leading", "nobody-won", "confirm-again"] as const) expect(line(state), state).not.toContain("$");
     // A game with no stake in it never speaks of one.
-    for (const state of ["open", "leading", "nobody-won", "won"] as const) expect(line(state, { pot: "" }), state).not.toMatch(/stake|pot|paid|charged/);
+    for (const state of ["open", "leading", "nobody-won", "won", "confirm-again"] as const) expect(line(state, { pot: "" }), state).not.toMatch(/stake|pot|paid|charged/);
   });
 
   it("the settle-up names what it waits for, and says nothing when nothing waits", () => {

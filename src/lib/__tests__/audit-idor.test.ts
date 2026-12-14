@@ -272,6 +272,10 @@ const EXEMPT: Record<string, string> = {
     "same (S4): compared with the session's resolved event by adminForPress before any read or write; the service is handed the gate's eventId, never this argument — pinned in the-publish-door.audit.test.ts",
   "tournament.ts:setEventStatus:shownEventId":
     "same (F2): compared with the session's resolved event by adminForPress before any read or write; every read and write below is scoped by the session's eventId, never by this argument — pinned in a-status-press-moves-the-shown-tournament.audit.test.ts",
+  "standard-tees.ts:setStandingTees:courseId":
+    "keepStandingTees(access.organizationId, ...) reads it as prisma.course.findFirst({ where: { id: courseId, organizationId } }) with the gate's own club and writes only the row that came back, so another club's course is refused in words; the scope check is one frame down, in the one writer the create will share, and is pressed in standard-tees.test.tsx and standing-tees.audit.test.ts",
+  "standard-tees.ts:setStandingTees:teeId":
+    "held to that same course's own sets by standingTeeRefusal before the write: an id that is not one of them (another club's included) is refused in words, pressed in the same two files",
   "messaging.ts:startDirectThread:playerIds":
     "openDirectThreadWithPlayers(ctx, playerIds) re-queries every id as prisma.player.findMany({ id in, eventId: ctx.eventId }) and refuses unless every one came back — the scope check is one frame down, pinned by messaging.audit.test.ts",
 };
