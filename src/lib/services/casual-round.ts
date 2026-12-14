@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { sideNamesOf } from "@/lib/services/side-names";
 import { matchLine } from "@/lib/domain/match-line";
+import { levelMatchSteps } from "@/lib/domain/match-tiebreak";
 import type { HoleResult } from "@/lib/domain/types";
 import { boardIsStableford, standingRows, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
 import { usesStandardBoard, boardKind } from "@/lib/formats";
@@ -95,7 +96,8 @@ export async function casualStanding(state: EventState): Promise<CasualStanding>
           startHole: oneMatch.startHole,
           forfeitedBy: oneMatch.forfeitedBy ?? "",
           tiebreak: {
-            sequence: parseMatchTiebreakers(state.event.matchTiebreakers),
+            // Counted back in a round robin alone: a level single match goes on to extra holes (`levelMatchIs`).
+            sequence: levelMatchSteps(state.boardStage?.type ?? "", parseMatchTiebreakers(state.event.matchTiebreakers)),
             strokeIndex: () => state.countbackCardFor(oneMatch),
           },
         })

@@ -163,7 +163,7 @@ describe("a tournament finished before the rule was corrected", () => {
 
 describe("the league table says when its points were corrected", () => {
   const row = { clubId: "x", name: "zz X", points: 9.5, played: 1, won: 1, holesWon: 4, holesLost: 0 };
-  const table = (corrected: PointsCorrection[]) => renderToStaticMarkup(<LeagueTable rows={[row]} pointsLabel="Points" orderNote="" corrected={corrected} />);
+  const table = (corrected: PointsCorrection[], walkover = false) => renderToStaticMarkup(<LeagueTable rows={[row]} pointsLabel="Points" orderNote="" corrected={corrected} walkover={walkover} />);
   const LINE = "Points corrected: holes played after a match was won no longer count.";
   it("once, and only then", () => {
     expect(table(["to-the-closeout"]).split(LINE)).toHaveLength(2);
@@ -175,5 +175,10 @@ describe("the league table says when its points were corrected", () => {
     );
     expect(table(["play-order"])).toContain("Points corrected: a match is over when the lead is more than the holes its group had left to play.");
     expect(table(["play-order"])).not.toContain("tees");
+  });
+  it("and says a walkover's holes are not counted, only where one is in the table (ruling 7 of RD-08)", () => {
+    const SAID = "A walkover scores its points. Its holes are not counted when clubs are level.";
+    expect(table([], true).split(SAID)).toHaveLength(2);
+    expect(table([])).not.toContain("walkover");
   });
 });

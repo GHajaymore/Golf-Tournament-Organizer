@@ -451,7 +451,7 @@ describe("a team round's card", () => {
 describe("the share image", () => {
   it("builds its card from the board's own kind, cup included", () => {
     const src = readSource("src/app/live/[token]/opengraph-image.tsx");
-    expect(src).toMatch(/const kind = board \? rowsForBoardKind\(board, !!cup\?\.ok\) : \{\}/);
+    expect(src).toMatch(/const kind = board \? rowsForBoardKind\(board, opensOnTheCup\) : \{\}/);
     expect(src).toMatch(/\.\.\.\(kind\.rows \? \{ rows: kind\.rows \} : \{\}\)/);
     expect(src).toMatch(/\{card\.note \|\| /);
   });

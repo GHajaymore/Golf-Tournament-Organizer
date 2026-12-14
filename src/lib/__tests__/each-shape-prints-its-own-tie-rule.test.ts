@@ -5,7 +5,6 @@ import { isSinglesMatchRound, singlesMatchAllowance } from "../round-allowance";
 import { tournamentTerms, type TermsInput } from "../rules";
 import { STAGE_TYPES, isPlayingRound } from "../stage-types";
 import { seed } from "./medal-fixture";
-import { readSource } from "./source";
 
 /**
  * EACH SHAPE PRINTS ITS OWN TIE RULE, AND A NET SINGLES MATCH ITS ALLOWANCE (rulings 1 and 2 of RD-08, 14 Dec 2026).
@@ -17,6 +16,9 @@ import { readSource } from "./source";
  *   cup session              a level match is halved, half a point each
  *   round robin, league      the table's steps, and under them what a level match does
  *   medal, Stableford        the countback on the card, and nothing about a match
+ *
+ * This holds the rule; the pages that print it, Today, the printed card and the report are drawn and read in
+ * `a-level-match-reads-the-same-on-every-screen.test.tsx`.
  */
 const fake = await vi.hoisted(async () => (await import("./stand-in-db")).standInDb());
 vi.mock("@/lib/db", () => ({ prisma: fake.prisma }));
@@ -97,13 +99,6 @@ describe("the rules pages print the tie rule of the round's own shape", () => {
       for (const line of [...ties(over), over.format ? "" : (allowance(over) ?? "")])
         for (const sentence of line.replace(/^[^:]+: /, "").split(/[.!?]\s/)) expect(sentence.split(/\s+/).length, `${name}: ${sentence}`).toBeLessThan(12);
   });
-
-  it("both rules pages hand it the round's nine, the club's answer for a level match, and the holder", () => {
-    for (const page of ["src/app/(app)/rules/page.tsx", "src/app/(player)/me/rules/page.tsx"]) {
-      const src = readSource(page);
-      for (const given of ["nine: stage.nine,", "matchTie: parseMatchTiebreakers(state.event.matchTiebreakers),", "state.event.cupHolderGroupId"]) expect(src, `${page}: ${given}`).toContain(given);
-    }
-  });
 });
 
 /** The half that settles it: the page's words are only true while these are. */
@@ -132,10 +127,6 @@ describe("what a level match does, by the kind of round", () => {
       expect(await met("Round Robin"), "CONTROL: the round robin is counted back").toEqual(["m-a1"]);
     });
   });
-
-  it("and a player's own Today asks the same function", () => {
-    expect(readSource("src/lib/services/me.ts")).toContain("levelMatchSteps(stage.type, parseMatchTiebreakers(state.event.matchTiebreakers))");
-  });
 });
 
 describe("a net round of singles matches says its allowance", () => {
@@ -153,13 +144,10 @@ describe("a net round of singles matches says its allowance", () => {
     expect(allowance({ type: "Bracket Stage", format: "Four-Ball" })).toBeDefined();
   });
 
-  it("the printed cards take the figure from the same function, and print none on a gross match", () => {
+  it("a gross match has a figure for nobody, whoever asks", () => {
     const stage = { format: "Match Play", type: "Bracket Stage", scoringBasis: "net", handicapAllowance: 0 };
     expect(singlesMatchAllowance(stage)).toMatchObject({ allowance: 100, overridden: false });
     const gross = { ...stage, scoringBasis: "gross" };
     expect([isSinglesMatchRound(gross), singlesMatchAllowance(gross)]).toEqual([true, null]);
-    const kit = readSource("src/lib/services/print-kit.ts");
-    expect(kit).toContain("const singles = singlesMatchAllowance(stage);");
-    expect(kit).toMatch(/allowanceSaid: singles\s*\? `\$\{singles\.allowance\}%`\s*: isSinglesMatchRound\(stage\)\s*\? ""/);
   });
 });

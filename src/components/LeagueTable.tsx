@@ -1,5 +1,5 @@
 import { placesByValue, placeTexts } from "@/lib/domain/flight-places";
-import { pointsCorrectedLine, type PointsCorrection } from "@/lib/domain/league-meeting";
+import { pointsCorrectedLine, WALKOVER_NOTE, type PointsCorrection } from "@/lib/domain/league-meeting";
 import type { LeagueTableRow } from "@/lib/services/league";
 
 /**
@@ -21,6 +21,7 @@ export function LeagueTable({
   pointsLabel,
   orderNote,
   corrected,
+  walkover,
 }: {
   rows: LeagueTableRow[];
   /** What the column is counting, in the words the league chose. */
@@ -33,6 +34,8 @@ export function LeagueTable({
   orderNote?: string;
   /** The corrected rules that moved points already on this table (`LeagueTable.corrected`). REQUIRED: never dropped. */
   corrected: readonly PointsCorrection[];
+  /** A walkover is in the points (`LeagueTable.walkover`). REQUIRED: a club level on points is owed why its Holes did not move. */
+  walkover: boolean;
 }) {
   const correctedLine = pointsCorrectedLine(corrected);
   // Printed "T12", as the note above has always promised — see `placeTexts`.
@@ -114,6 +117,11 @@ export function LeagueTable({
       {orderNote && (
         <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0", lineHeight: 1.55 }}>
           {orderNote}
+        </p>
+      )}
+      {walkover && (
+        <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0", lineHeight: 1.55 }}>
+          {WALKOVER_NOTE}
         </p>
       )}
     </div>

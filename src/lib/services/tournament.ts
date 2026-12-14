@@ -81,7 +81,7 @@ import { boardRulesFor } from "../domain/board-rules";
 import { inAPlayoff, playoffNote, readPlayoffs, settleFirstPlaces, settleHalvedFinal, type FirstPlace, type FlightPlayoff } from "../domain/first-place";
 import { placesWithin } from "../domain/flight-places";
 import { isBesideACup } from "../domain/default-board-is";
-import { isSingles, matchesAndCards, OVERALL_VIEW, overallHasItsOwnTable, overallRounds, ownRoundHeading, ranksPlayersAlone, roundWithItsWay, totalNote, type OverallRounds } from "../domain/overall-rounds";
+import { addedTogetherWith, isSingles, matchesAndCards, OVERALL_VIEW, overallHasItsOwnTable, overallRounds, ownRoundHeading, ownTotalHeading, ranksPlayersAlone, roundWithItsWay, totalNote, type OverallRounds } from "../domain/overall-rounds";
 import { carriedInto } from "../domain/carry";
 import { hasAStrokeTotal, type StrokeCardForTotal } from "../domain/stroke-total";
 import { finalNote, HALVED_THE_FINAL, parseNamedPair, singleMatchIs, withTheFinal, type FinalResult } from "../domain/title-match";
@@ -4159,9 +4159,13 @@ export function withBoardRound(state: EventState, stageId: string | undefined): 
   /**
    * A ROUND IS READ IN ITS OWN UNIT (ruling 1, 13 Dec 2026). Where the rounds are scored in different ways, picking Round 1
    * showed the places and points of day two under Round 1's name. Where they are all scored one way the board is the total
-   * whichever is picked, as it always was. Beside a team cup there is no total: each is its own competition (ruling 5 of RD-08).
+   * whichever is picked, as it always was.
+   *
+   * BESIDE A TEAM CUP, two medals are one competition of 36 holes, as they are on the prize list, on Today and in the report: "Overall"
+   * is the cup there, so the medals' total is shown on either of them, under a line that names both (`ownResultHeading`).
    */
-  if (state.overallRounds.opensEachRound || aloneAmongMatches(view, picked) || isBesideACup(state.stages, picked.type)) {
+  const oneOfSeveral = isBesideACup(state.stages, picked.type) && addedTogetherWith(state.overallRounds, picked).length > 1;
+  if (aloneAmongMatches(view, picked) || (state.overallRounds.opensEachRound && !oneOfSeveral)) {
     const own = state.tableOfRound(picked.id);
     return own ? onTable(view, own, "round") : view;
   }
@@ -4676,11 +4680,17 @@ export function resultView(state: EventState): EventState {
   return withFlights({ ...view, ...pointedAt(round), boardProgress: view.progressOf(round) });
 }
 
-/** "Round 4, Medal (net). Own result, not in the total." over a round that stands alone, or "not in the cup."; "" over every other board. */
+/**
+ * "Round 4, Medal (net). Own result, not in the total." over a round that stands alone, or "not in the cup."; "" over every other board.
+ * Beside a cup it names every round in the table shown: "Rounds 2 and 3, Medal (net). Own result, not in the cup."
+ */
 export function ownResultHeading(state: EventState): string {
   const o = state.overallRounds;
   const round = state.boardStage;
-  if (round && onARoundBesideTheCup(state)) return ownRoundHeading(state.stages, round, "cup");
+  if (round && onARoundBesideTheCup(state)) {
+    const summed = o && state.tableIs === "overall" && ranksPlayersAlone(round) ? addedTogetherWith(o, round) : [];
+    return summed.length > 1 ? ownTotalHeading(state.stages, summed, o.basis) : ownRoundHeading(state.stages, round, "cup");
+  }
   if (!o?.lead || !round || shownRoundOf(state) === OVERALL_VIEW || !standsAlone(state, round)) return "";
   return ownRoundHeading(state.stages, round, "total");
 }

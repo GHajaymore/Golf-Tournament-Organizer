@@ -181,7 +181,17 @@ export function overallRounds<T extends OverallStage>(stages: readonly T[], rule
 }
 
 /** The counting rounds the words name: those that were or will be played. */
-const saidIn = (o: OverallRounds<OverallStage>) => o.counting.filter((s) => !o.rainedOff.includes(s));
+const saidIn = <T extends OverallStage>(o: OverallRounds<T>): T[] => o.counting.filter((s) => !o.rainedOff.includes(s));
+
+/**
+ * THE ROUNDS `round` IS ADDED TOGETHER WITH, itself among them. [] for a round that stands alone, one scored on the other stroke
+ * basis (its own result is its own), and while no round of the total has been played. A team cup's board asks it of a medal.
+ */
+export function addedTogetherWith<T extends OverallStage>(o: OverallRounds<T>, round: OverallStage): T[] {
+  if (o.soFar || o.onOtherBasis.some((s) => s.id === round.id)) return [];
+  const said = saidIn(o);
+  return said.some((s) => s.id === round.id) ? said : [];
+}
 
 /* ------------------------------------------------------------------------ */
 /*  The words                                                                */
@@ -236,6 +246,10 @@ export const OWN_RESULT = "Own result";
  */
 export const ownRoundHeading = (stages: readonly OverallStage[], s: OverallStage, notIn: "total" | "cup"): string =>
   `${nameOf(stages, s)}, ${wayWords(s)}. ${OWN_RESULT}, not in the ${notIn}.`;
+
+/** The same over the total of several rounds beside a team cup: "Rounds 2 and 3, Medal (net). Own result, not in the cup." */
+export const ownTotalHeading = (stages: readonly OverallStage[], rounds: readonly OverallStage[], basis: "gross" | "net" | null): string =>
+  `${roundsWords(stages, rounds)}, ${wayWords(rounds[0], basis ?? "")}. ${OWN_RESULT}, not in the cup.`;
 
 /**
  * THE CUT AND THE FINAL, in one line: at set-up on the round the cut is made into, and under the board. "" where no final is

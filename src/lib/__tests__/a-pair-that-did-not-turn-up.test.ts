@@ -75,6 +75,23 @@ describe("the pair that does not come to the tee", () => {
     await markAbsentPair(MATCH, "s2A1");
     expect((await teamMatchBoard("e", "s2", "Four-Ball", 100, 9)).find((r) => r.teamId === "s2D1")?.points).toBe(9);
   });
+  it("the table says a walkover is in its points, its holes not counted: only where one is (ruling 7)", async () => {
+    const walkover = async (system: System = "match") => (await leagueTable("e", system, 2)).walkover;
+    expect(await walkover(), "CONTROL: the match still to be played").toBe(false);
+    await markAbsentPair(MATCH, "s2A1");
+    expect([await walkover(), await walkover("holes")]).toEqual([true, true]);
+    const row = await club("D");
+    await markAbsentPair(MATCH, "");
+    const without = await club("D");
+    expect([row.holesWon, row.holesLost], "as the line says").toEqual([without.holesWon, without.holesLost]);
+    await markAbsentPair(MATCH, "both");
+    expect(await walkover(), "neither pair came, so nobody walked over").toBe(false);
+    await markAbsentPair(MATCH, "");
+    Object.assign(matchRow(), { holes: JSON.stringify(["A", ...Array(8).fill("H")]), scoreStatus: "approved" });
+    expect(await walkover(), "CONTROL: played and won").toBe(false);
+    Object.assign(matchRow(), { holes: JSON.stringify(["B", ...Array(8).fill(null)]), forfeitedBy: "s2A1" });
+    expect(await walkover(), "CONTROL: conceded after a hole was played, whose hole is counted").toBe(false);
+  });
   it("played after all, the score takes the absence off with the result it had", async () => {
     await markAbsentPair(MATCH, "both");
     expect(await clearsConcession(MATCH)).toEqual({ forfeitedBy: "", absentSide: "" });
@@ -246,6 +263,7 @@ describe("a club that put up too few pairs", () => {
     const pair = (await teamMatchBoard("e", "s0", "Four-Ball", 100, 9)).find((r) => r.teamId === `s0${X}2`);
     expect(pair).toMatchObject({ played: 1, wins: 1, points: 1 });
     expect((await leagueTable("e", "holes", 2)).rows.find((r) => r.clubId === X)!.points, "4½ and 4½, and nine").toBe(18);
+    expect((await leagueTable("e", "match", 2)).walkover, "and the table says so").toBe(true);
   });
   it("the win is worth the same in both tables, over the week's nine holes", async () => {
     shortWeek({ leaguePoints: "holes" });
@@ -266,6 +284,7 @@ describe("a club that put up too few pairs", () => {
     // CONTROL: the same press before anybody has scored.
     shortWeek();
     await drawLeagueWeek("s0");
+    expect((await leagueTable("e", "match", 2)).walkover, "nothing scored, so nobody has won unopposed").toBe(false);
     expect(await withdrawPair(`s0${X}2`)).toEqual({ ok: true });
     expect(fake.db.Team.some((t: Row) => t.id === `s0${X}2`)).toBe(false);
   });

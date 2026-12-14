@@ -249,7 +249,14 @@ export async function PublicBoard({
             </div>
           )}
         </header>
-        {!opensOnTheCup && <OwnResultHeading heading={board.ownResult} press={!clubhouse} cup={board.boardFacts.onARoundBesideTheCup} />}
+        {!opensOnTheCup && (
+          <OwnResultHeading
+            heading={board.ownResult}
+            // No way to a cup that is not set up yet (`cupBoard` has no answer for it).
+            press={!clubhouse && (cup.ok || !board.boardFacts.onARoundBesideTheCup)}
+            cup={board.boardFacts.onARoundBesideTheCup}
+          />
+        )}
       </>
   );
 

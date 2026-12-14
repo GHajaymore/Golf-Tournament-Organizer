@@ -116,7 +116,8 @@ export default async function PlayBoardPage({
   const picker = (
     <>
       {roundPicker}
-      <OwnResultHeading heading={ownResultHeading(state)} cup={onARoundBesideTheCup(state)} />
+      {/* No way to a cup that is not set up yet (`cupBoard` has no answer for it). */}
+      <OwnResultHeading heading={ownResultHeading(state)} press={cup.ok || !onARoundBesideTheCup(state)} cup={onARoundBesideTheCup(state)} />
     </>
   );
 

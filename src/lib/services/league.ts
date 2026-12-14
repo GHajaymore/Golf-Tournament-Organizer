@@ -554,6 +554,8 @@ export interface LeagueTable {
    * because a club that read it last week will see it differ.
    */
   corrected: PointsCorrection[];
+  /** A match won without being played is in the points above, its holes in no club's count: the table says so (`WALKOVER_NOTE`). */
+  walkover: boolean;
 }
 
 /**
@@ -755,7 +757,7 @@ export async function leagueTable(
     select: { id: true, name: true },
     orderBy: { position: "asc" },
   });
-  if (clubs.length === 0) return { rows: [], places: [], orderNote: "", unsettled: 0, corrected: [] };
+  if (clubs.length === 0) return { rows: [], places: [], orderNote: "", unsettled: 0, corrected: [], walkover: false };
 
   /**
    * THE SEASON ONLY. A play-off meeting decides who goes through, not where
@@ -784,6 +786,7 @@ export async function leagueTable(
    */
   const meetingsAWeek = Math.floor(clubs.length / 2);
   let unsettled = 0;
+  let walkover = false;
   const moved = new Set<PointsCorrection>();
   const byHoles = system === "holes" || system === "holes-and-match";
 
@@ -793,7 +796,10 @@ export async function leagueTable(
     for (const m of week) {
       add(points, m.clubAId, m.pointsA);
       add(points, m.clubBId, m.pointsB);
-      if (m.unopposedCounts && m.unopposed.length > 0) moved.add("unopposed");
+      if (m.unopposedCounts && m.unopposed.length > 0) {
+        moved.add("unopposed");
+        walkover = true;
+      }
       /**
        * PLAYED IS A MEETING WITH A RESULT, not a meeting that was drawn.
        *
@@ -827,6 +833,7 @@ export async function leagueTable(
         const won = finishedPairingHoles(p, system);
         if (won.playedOn > 0 && byHoles) moved.add("to-the-closeout");
         for (const why of p.corrected) moved.add(why);
+        if (forfeitThatCounts(p, system) && p.holes.every((h) => h === null)) walkover = true;
         const [home, away] = p.clubA === m.clubAId ? [won.a, won.b] : [won.b, won.a];
         add(holesWon, m.clubAId, home);
         add(holesLost, m.clubAId, away);
@@ -872,7 +879,7 @@ export async function leagueTable(
   const places = placeClubs(records, chain, h2h).map(({ place }) => place);
   // One begun since never showed the old figures, so it has nothing to say.
   const corrected = event && event.createdAt.getTime() < LEAGUE_POINTS_TO_CLOSEOUT_FROM.getTime() ? [...moved].sort() : [];
-  return { rows, places, orderNote: clubOrderNote(chain, tiebreakerLabel), unsettled, corrected };
+  return { rows, places, orderNote: clubOrderNote(chain, tiebreakerLabel), unsettled, corrected, walkover };
 }
 
 /**

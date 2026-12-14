@@ -443,7 +443,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Press Overall there to see the total.",
       "A medal beside a team cup never counts in the cup.",
       "The board opens on that medal while it is played.",
-      "Press The cup there to see the cup's score.",
+      "Press The cup there to see the cup's score. Two like medals are added together.",
       "Your place is your place in the table shown.",
       "No places shown before a final? The line under it says why.",
       "A final can be scored another way, after a cut.",

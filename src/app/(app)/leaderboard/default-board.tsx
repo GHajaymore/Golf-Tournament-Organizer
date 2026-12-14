@@ -105,7 +105,9 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
       </div>
     ) : null;
   // A round being played that is not in the total opens on its own table, and says so (`withBoardRound`).
-  const ownResult = <OwnResultHeading heading={ownResultHeading(state)} carry={previewCarry} cup={onARoundBesideTheCup(state)} />;
+  // No way to a cup that is not set up yet (`cupBoard` has no answer for it).
+  const besideTheCup = onARoundBesideTheCup(state);
+  const ownResult = <OwnResultHeading heading={ownResultHeading(state)} press={cupResult?.ok === true || !besideTheCup} carry={previewCarry} cup={besideTheCup} />;
   const totalNote = await totalNoteOf(state);
   const withPicker = (board: React.ReactNode) => (
     <>

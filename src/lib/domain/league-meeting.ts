@@ -168,6 +168,9 @@ const POINTS_CORRECTIONS = {
 
 export type PointsCorrection = keyof typeof POINTS_CORRECTIONS;
 
+/** Under a league table with a walkover in it (ruling 7 of RD-08, 14 Dec 2026): why its points moved and its Holes did not. */
+export const WALKOVER_NOTE = "A walkover scores its points. Its holes are not counted when clubs are level.";
+
 /** The one line under a table whose points moved when a rule was corrected, or null. */
 export function pointsCorrectedLine(corrected: readonly PointsCorrection[]): string | null {
   const why = (Object.keys(POINTS_CORRECTIONS) as PointsCorrection[]).filter((c) => corrected.includes(c));
