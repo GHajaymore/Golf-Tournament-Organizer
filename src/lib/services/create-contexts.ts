@@ -6,7 +6,27 @@ import { resolveLocale } from "@/lib/domain/locale";
 import { createCourse } from "@/lib/domain/create-answers";
 import { STANDING_COURSE } from "@/lib/services/standing-tees";
 import { organizationsForOrganizer } from "@/lib/services/organization";
+import { activeEvents, limitStatus } from "@/lib/services/limits";
+import { planFor } from "@/lib/plans";
 import type { CreateContext } from "@/lib/domain/create-context";
+import type { CreateLimit } from "@/lib/domain/create-rows";
+
+/**
+ * THE PLAN'S LIMIT, ASKED WHEN THE SCREEN LOADS (RD-06): the tournament that has used the club's allowance, or null while the club may
+ * make another, or while limits are not enforced for it. Read from the one gate (`limitStatus`, `activeEvents`), so this screen and the
+ * refusal `createTournament` gives cannot disagree about whether, or about which event.
+ */
+async function limitFor(organizationId: string): Promise<CreateLimit | null> {
+  const status = await limitStatus(organizationId);
+  if (!status.enforced || status.activeEvents.allowed) return null;
+  const running = (await activeEvents(organizationId))[0];
+  if (!running) return null;
+  return {
+    planName: planFor(status.plan).name,
+    max: status.activeEvents.limit ?? 1,
+    running: { id: running.id, name: running.name, state: running.status === "draft" ? "Not published yet" : "Published" },
+  };
+}
 
 /**
  * WHAT THE CREATE NEEDS TO KNOW OF EACH CLUB THE PERSON ORGANIZES (R5): the club's own day and locale (the first day
@@ -53,7 +73,8 @@ export async function createContextsFor(email: string, country: string): Promise
     orderBy: { name: "asc" },
     select: { id: true, name: true, organizationId: true },
   });
-  return orgs.map((o) => {
+  const limits = await Promise.all(orgs.map((o) => limitFor(o.id)));
+  return orgs.map((o, i) => {
     const row = byId.get(o.id);
     const course = row?.defaultCourseId ? home.get(row.defaultCourseId) : undefined;
     return {
@@ -67,6 +88,7 @@ export async function createContextsFor(email: string, country: string): Promise
       courses: all.filter((c) => c.organizationId === o.id).map((c) => ({ id: c.id, name: c.name })),
       plan: o.plan,
       termsApply: o.termsApply,
+      limit: limits[i],
     };
   });
 }

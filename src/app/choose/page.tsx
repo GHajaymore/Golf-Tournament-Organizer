@@ -20,6 +20,7 @@ import { LOGO_SIZE } from "@/components/Logo";
 import { Lockup } from "@/components/Lockup";
 import { CreateFirstTournament } from "@/components/CreateFirstTournament";
 import { CreateEvent } from "@/components/create/CreateEvent";
+import { CreateGround } from "@/components/create/CreateGround";
 import { createContextsFor } from "@/lib/services/create-contexts";
 import { screensShownFor } from "@/lib/services/screens-shown";
 import { orgProfile } from "@/lib/domain/org-profile";
@@ -347,6 +348,7 @@ export default async function ChooseTournamentPage({
             "no tournaments yet" state. */}
         {/* THE ONE CREATE, while the Events screen is shown (R5): three questions in place of today's form. Switched off, the picker's own form below is drawn unchanged. */}
         {(await screensShownFor(session)).has("events") ? (
+          <CreateGround>
           <CreateEvent
             key={accounts.length}
             door="gate"
@@ -359,6 +361,7 @@ export default async function ChooseTournamentPage({
             orgNoun={facts?.communityNoun ?? ""}
             asks={(await myAsks(session.email)).map((a) => ({ status: a.status, outfit: a.outfit, asked: sinceWords(a.askedAt) }))}
           />
+          </CreateGround>
         ) : (
         <CreateFirstTournament
           key={accounts.length}

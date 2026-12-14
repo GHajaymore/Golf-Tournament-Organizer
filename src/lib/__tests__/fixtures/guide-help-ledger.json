@@ -810,7 +810,7 @@
 {"k":"redesign:events:startevent:p:more beside the course opens the other answers","t":"more beside the course opens the other answers to where is it played?: two or more courses (you then tick whic","w":74},
 {"k":"redesign:events:startevent:p:set for you also says who keeps the","t":"set for you also says who keeps the card, the way a new round will be scored; you change it later on the round","w":130},
 {"k":"redesign:events:startevent:p:to start from an earlier tournament, press copy","t":"to start from an earlier tournament, press copy on its row on tournaments (shown for a tournament you organize","w":83},
-{"k":"redesign:events:startevent:p:a club that has no course yet is","t":"a club that has no course yet is not stopped: the course is added on event, and it reads required before launc","w":71},
+{"k":"redesign:events:startevent:p:a club that has no course yet is","t":"a club that has no course yet is not stopped: the course is added on event, and it reads required before launc","w":115},
 {"k":"redesign:home:hometrack","t":"Set up - Home: the bar, the Now box and the steps","w":9,"rep":[]},
 {"k":"redesign:home:hometrack:where:every screen → the bar at the top","t":"every screen → the bar at the top · home → now","w":12},
 {"k":"redesign:home:hometrack:p:one bar says where the event is and","t":"one bar says where the event is and what is next. on every screen but home it is a single line: the event's ph","w":91},
@@ -1306,5 +1306,11 @@
 {"k":"help:sign:another day? an earlier card not","t":"another day? an earlier card not signed is named over this one.","w":12},
 {"k":"redesign:courses:clubcourses:p:under tees your events start from, say once","t":"under tees your events start from, say once for each course which tees your men play from. nothing is chosen f","w":48},
 {"k":"guide:create:table:stroke play a club medal or championship: staff","t":"stroke play | a club medal or championship: staff enter cards, and players see the leaderboard as cards come i","w":30},
-{"k":"guide:create:table:match play — knockout singles, net, one bracket:","t":"match play — knockout | singles, net, one bracket: win and play on. drawn by handicap, lowest first, unless yo","w":27}
+{"k":"guide:create:table:match play — knockout singles, net, one bracket:","t":"match play — knockout | singles, net, one bracket: win and play on. drawn by handicap, lowest first, unless yo","w":27},
+{"k":"redesign:events:startevent:p:starting an event shows one card of four","t":"starting an event shows one card of four lines, each already answered and each saying where its answer came fr","w":90},
+{"k":"redesign:events:startevent:steps:read the four lines. press change on one","t":"read the four lines. press change on one to open that line only; save puts the new answer in and cancel puts t","w":39},
+{"k":"redesign:events:startevent:steps:press change on what to choose one round,","t":"press change on what to choose one round, more than one round, a knockout or a league, and to change the name.","w":46},
+{"k":"redesign:events:startevent:steps:read tees. when your club has never said","t":"read tees. when your club has never said which tees it plays, the line asks, lit, with decide later last. choo","w":57},
+{"k":"redesign:events:startevent:p:change on where offers the other answers: two","t":"change on where offers the other answers: two or more courses (you then tick which of the club's courses; at l","w":68},
+{"k":"redesign:events:startevent:p:tees are your standard for that course, as","t":"tees are your standard for that course, as kept on courses, or the only men's or open tees on its card; the wo","w":137}
 ]

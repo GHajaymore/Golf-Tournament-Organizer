@@ -363,8 +363,10 @@ async function walkTheRedesign(w: Hands, page: Page, fx: Fixture, eventId: () =>
     await create.waitFor({ state: "visible", timeout: 30_000 });
     await expect(create, "the form is not live yet").toHaveAttribute("data-create-live", "true", { timeout: 30_000 });
     // Answered before anything is pressed: the kind, the day, the name, and the club's home course.
-    await expect(events.firstDay(create), "no first day is proposed").not.toHaveValue("");
-    expect((await events.name(create).inputValue()).trim(), "the name is not pre-filled").not.toBe("");
+    await expect(events.row(create, "when"), "no first day is proposed").toContainText("The next Saturday");
+    expect((await events.readName(create)).trim(), "the name is not pre-filled").not.toBe("");
+    // Reading the name opened the What line; closing it keeps the one press the walk counts.
+    await create.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(create, "the club's home course is not the answer to where").toContainText(fx.courseName);
     await w.press(events.createButton(create, /^Create /), "“Create tournament”");
     await page.waitForURL(/\/registration/, { timeout: 60_000 });

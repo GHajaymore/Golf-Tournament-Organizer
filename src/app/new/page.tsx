@@ -12,6 +12,7 @@ import { Lockup } from "@/components/Lockup";
 import { LOGO_SIZE } from "@/components/Logo";
 import { SetupQuestions, type SetupCourse, type SetupOrg } from "@/components/SetupQuestions";
 import { CreateEvent } from "@/components/create/CreateEvent";
+import { CreateGround } from "@/components/create/CreateGround";
 import { createContextsFor } from "@/lib/services/create-contexts";
 import { screensShownFor } from "@/lib/services/screens-shown";
 
@@ -128,6 +129,7 @@ export default async function NewTournamentPage() {
         </div>
         {/* THE ONE CREATE, while the Events screen is shown (R5): the same three questions every door asks. Switched off, the questionnaire below is drawn unchanged. */}
         {(await screensShownFor(session)).has("events") ? (
+          <CreateGround>
           <CreateEvent
             door="new"
             contexts={await createContextsFor(session.email, facts?.country ?? "")}
@@ -137,6 +139,7 @@ export default async function NewTournamentPage() {
             orgCountry={facts?.country ?? ""}
             orgNoun={facts?.communityNoun ?? ""}
           />
+          </CreateGround>
         ) : (
         <SetupQuestions
           orgs={orgs.length ? orgs : [fallback]}

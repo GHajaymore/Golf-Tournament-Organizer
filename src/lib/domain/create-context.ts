@@ -1,5 +1,6 @@
 import type { GolfRegister } from "./golf-terms";
 import type { CreateCourse, HomeCourse } from "./create-answers";
+import type { CreateLimit } from "./create-rows";
 
 /** What the create asks of each club the person organizes: the club's day, its words, its home course, its plan. */
 export interface CreateContext {
@@ -16,4 +17,9 @@ export interface CreateContext {
   courses: HomeCourse[];
   plan: string;
   termsApply: boolean;
+  /**
+   * The plan's limit, asked when the screen loads: the event that is running and has used the club's allowance. Null while the club may
+   * make another (or while limits are not enforced). The server's own refusal stays as the second lock.
+   */
+  limit?: CreateLimit | null;
 }
