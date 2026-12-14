@@ -300,6 +300,7 @@ describe("one player never turns up for Round 1, and nobody closes it", () => {
     const own = state.tableOfRound(d.ids[1])!;
     expect(own.strokeRounds.map((s) => s.id)).toEqual([d.ids[1]]);
     for (const p of [0, 1, 2]) expect(own.strokeStandings.find((r) => r.player.id === d.players[p])!.thru).toBe(1);
+    expect(await liveBoard(d.eventId), "the public board opens on the round in play").toMatchObject({ shownStageId: d.ids[1] });
   });
 
   it("a cut made on paper: the desk and the players go on once most of the field is out on Round 2", async () => {
