@@ -83,7 +83,7 @@ export type ChampionSuggestion =
 export const CHAMPION_REFUSAL: Record<NoChampionReason, string> = {
   "not-completed":
     "This tournament hasn't finished. A winner goes on the board when the club says the tournament is over.",
-  "no-results": "No ranked results yet — nobody can be named from an empty board.",
+  "no-results": "Nobody has a place on Results, so nobody can be named.",
   tied: "Two or more players finished level. The committee decides this one — a countback, a play-off, or a shared title.",
   shared: "They share first place. A play-off is recorded on Results.",
   unconfirmed: "Nobody has confirmed this result yet.",

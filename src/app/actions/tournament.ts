@@ -42,7 +42,7 @@ import { plural } from "@/lib/format";
 import { regenerateGroupsAndSchedule, matchesTheFlightsReplace, generateCutRound, repairPlayerPairings, scoredMatchCount, roundRobinCutAfter } from "@/lib/services/regroup";
 import { applyStrokeCut, applyCutLeftOwing, applyCutOwedInto, MISSED_THE_CUT_REFUSAL, recordStrokeCut, staysInTheCutAsMade, strokeCutJudged, strokeCutNotMade, strokeCutOutcomeOf, toldCutField, type CutOwed, type StrokeCutMade } from "@/lib/services/stroke-cut";
 import { STAND_IN_MARK, tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
-import { isStandingsOverChoice, standingsOverFor, standingsOverForGap } from "@/lib/domain/standings-over";
+import { isStandingsOverChoice, standingsOverAsked, standingsOverFor, standingsOverForGap } from "@/lib/domain/standings-over";
 import { keepsASeason, leagueOf, standingsOverRefusal } from "@/lib/domain/league-of";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { cleanAnnouncement, cleanAnnouncementId, cleanPinFlag, type AnnouncementField } from "@/lib/domain/announcement-post";
@@ -3492,9 +3492,10 @@ export async function addStage(
   if (sentStandings !== "" && !isStandingsOverChoice(sentStandings)) return { error: "Choose one competition or a season." };
   const standingsRefusal = evFull0 ? standingsOverRefusal(sentStandings, evFull0) : "";
   if (standingsRefusal) return { error: standingsRefusal };
-  const roundsAfter = (await prisma.stage.count({ where: { eventId } })) + howMany;
+  const already = await prisma.stage.findMany({ where: { eventId }, select: { type: true, format: true, scoringBasis: true } });
+  const added = Array.from({ length: howMany }, () => ({ type: stageType, format: common.format, scoringBasis }));
   let standingsToStore: "competition" | "season" | "" = "";
-  if (!isHeadToHead(stageType) && isStablefordFormat(common.format) && roundsAfter > 1) {
+  if (standingsOverAsked(already, added)) {
     if (isStandingsOverChoice(sentStandings)) standingsToStore = sentStandings;
     else if (evFull0 && evFull0.standingsOver === "") {
       const prior = await prisma.stage.findFirst({ where: { eventId, playedOn: { not: "" } }, orderBy: { position: "desc" }, select: { playedOn: true } });
@@ -6475,13 +6476,11 @@ async function createTournament(
     /**
      * AND THE EVENT'S SCORING IS SET FROM THE ROUNDS IT JUST MADE.
      *
-     * `Event.format` decides how the leaderboard ranks — it is the only thing
-     * `isStroke` reads — and nothing here touched it, so every templated
-     * tournament kept the column default, "match". A charity day therefore
-     * arrived set to Match play with a medal round in it, and the board
-     * rendered its match-points table: P, W, L, ½, PTS, every cell zero, the
-     * field in seed order. Exactly the failure `scoring-mismatch.ts` was
-     * written about, arriving through the front door of a named template.
+     * It names the result on the set-up screens, and the rounds decide it
+     * (`decidedBy`, 14 Dec 2026). Nothing here touched it, so every templated
+     * tournament kept the column default, "match", and a charity day arrived
+     * set to Match play with a medal round in it: a setting that says the
+     * opposite of the rounds, which `scoringMismatch` then warns about.
      *
      * DERIVED rather than a seventh field on the template, so a template added
      * next year cannot forget it, and so this cannot come to disagree with

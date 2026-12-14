@@ -9,7 +9,7 @@ import type { EventPhase } from "../domain/event-next";
 import { eventNextFor } from "./event-next";
 import { todayForEvent } from "./club-clock";
 import { boardPhaseOf } from "../domain/board-word";
-import { boardIsStableford, boardKindOf, decidedBy, loadEventState, ownResultHeading, shownRoundOf, standingRows, cutLineNote, settingsOf, titleMatch, withBoardRound } from "./tournament";
+import { boardIsStableford, boardKindOf, decidedBy, loadEventState, ownResultHeading, overallIsMatchPoints, shownRoundOf, standingRows, cutLineNote, settingsOf, titleMatch, withBoardRound } from "./tournament";
 import { OVERALL_VIEW } from "../domain/overall-rounds";
 import { leaderboardRounds } from "../domain/leaderboard-rounds";
 import { teamMatchBoard } from "./teams";
@@ -281,7 +281,7 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
    * nothing here, with ten scored rounds behind it (Ajay, 2026-09-27).
    */
   const state = withBoardRound(loaded, roundId || undefined);
-  const rounds = leaderboardRounds(loaded.stages, loaded.overallRounds);
+  const rounds = leaderboardRounds(loaded.stages, loaded.overallRounds, overallIsMatchPoints(loaded));
 
   const activeStage = state.boardStage;
   /**

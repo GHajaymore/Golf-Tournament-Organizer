@@ -1,30 +1,26 @@
 /**
  * The tournament's SCORING and the rounds' TYPES, disagreeing.
  *
- * Two settings, in two places, and only one of them decides how a result is
- * worked out:
+ * Two settings, in two places:
  *
- *   `Event.format`   "match" or "stroke". Set on Tournament details, under
- *                    Scoring. This is the ONLY thing `isStroke` reads.
+ *   `Event.format`   "match" or "stroke": "Overall result" on Event set-up.
  *   `Stage.type`     Round Robin, Stroke Play Round, Bracket… Set on Rounds &
  *                    formats. This decides whether anybody is playing anybody.
  *
- * They can be set to opposite answers, nothing stops it, and the result is a
- * leaderboard with nothing on it.
+ * SINCE 14 DEC 2026 THE SETTING DECIDES NO RESULT. The rounds say which of
+ * them count and whether cards or match points decide (`overallRounds`,
+ * `decidedBy`), so set to opposite answers the board, the report and the
+ * winner are the same; only an event completed before 12 Dec 2026 keeps the
+ * table it was published on. The warning is that the name of the setting does
+ * not match what is being played.
  *
- * MEASURED, not reasoned about. On 2026-09-09 a single-round tournament was
+ * WHAT IT DID UNTIL THEN, measured and not reasoned about. On 2026-09-09 a single-round tournament was
  * built through the ordinary flow — four players, two flights, one Stroke Play
  * Round, four cards returned at 71, 72, 74 and 76. `Event.format` was still
  * "match", because it is a column default and no part of adding a round
  * touches it. The leaderboard rendered its match-points table: P, W, L, ½,
  * HOLES ±, PTS, every cell zero, the field in seed order, and the player who
  * actually shot 71 in second place. Nothing anywhere said why.
- *
- * The codebase already knows this trap. `createMatch` sets `Event.format` from
- * the plan and says so at length — "a medal round created without this line
- * has no ranked standings at all … that trap was walked into once while
- * seeding a fixture on 2026-09-07". A casual round is safe. A TOURNAMENT was
- * not, and it is the same trap through the front door.
  *
  * SO WHY WARN RATHER THAN FIX IT AUTOMATICALLY. Scoring is a real control an
  * organizer sets on purpose, and a mixed tournament — a round robin that feeds
@@ -78,10 +74,9 @@ export function scoringMismatch(
    * below rather than being excluded by a line of its own.
    *
    * A round robin that feeds a stroke-play final has rounds of both kinds, and
-   * either Scoring setting leaves one of them unranked — a real limitation of
-   * one column doing this job, and not something the organizer can fix by
-   * pressing the other radio button. Telling them to would be advice that does
-   * not work, on a tournament that is set up correctly.
+   * neither setting names them both. The rounds decide it either way, so there
+   * is nothing for the organizer to put right on a tournament that is set up
+   * correctly.
    *
    * There WAS an `if (anyHeadToHead && !allHeadToHead) return null` here, and
    * the mutation test said it was decoration: deleting it left every case

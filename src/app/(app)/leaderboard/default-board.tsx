@@ -4,7 +4,7 @@ import { cupBoard, TEAM_SESSION, type CupBoardResult } from "@/lib/services/cup"
 import { CupScoreboard } from "@/components/CupScoreboard";
 import { scoringMismatch } from "@/lib/domain/scoring-mismatch";
 import { isHeadToHead, isPlayingRound } from "@/lib/stage-types";
-import { boardIsStableford, boardKindOf, computeHighlights, ownResultHeading, resultsSheetRows, shownRoundOf, standingRows, settingsOf, withBoardRound } from "@/lib/services/tournament";
+import { boardIsStableford, boardKindOf, computeHighlights, ownResultHeading, overallIsMatchPoints, resultsSheetRows, shownRoundOf, standingRows, settingsOf, withBoardRound } from "@/lib/services/tournament";
 import { leaderboardRounds } from "@/lib/domain/leaderboard-rounds";
 import { RoundPicker } from "@/components/RoundPicker";
 import { canSeeLeaderboard } from "@/lib/tournament-settings";
@@ -75,7 +75,7 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
    * `RoundPicker` Side games uses; with none given, nothing changes.
    */
   const state = withBoardRound(loaded, params.round);
-  const choices = leaderboardRounds(loaded.stages, loaded.overallRounds);
+  const choices = leaderboardRounds(loaded.stages, loaded.overallRounds, overallIsMatchPoints(loaded));
   const picker =
     choices.length > 0 ? (
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>

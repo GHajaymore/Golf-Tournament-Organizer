@@ -178,7 +178,7 @@ describe("what the week sheet hands to the ranker", () => {
 
   it("carries the rank for both weeks, not just the one on screen", () => {
     const s = src();
-    const branch = s.slice(s.indexOf("if (!state.isStroke)"), s.indexOf("const through ="));
+    const branch = s.slice(s.indexOf("export function matchTableAfter("), s.indexOf("async function standingsWithMovement("));
     // `after` and `before`, because movement is the difference between them.
     expect(branch.split("rank: r.rank").length - 1).toBe(2);
   });
@@ -190,7 +190,8 @@ describe("what the week sheet hands to the ranker", () => {
      * rank would be inventing one.
      */
     const s = src();
-    const stroke = s.slice(s.indexOf("const through ="));
+    const stroke = s.slice(s.indexOf("async function standingsWithMovement("));
+    expect(stroke.length, "CONTROL: there is a branch to read").toBeGreaterThan(100);
     expect(stroke).not.toMatch(/rank:/);
   });
 });

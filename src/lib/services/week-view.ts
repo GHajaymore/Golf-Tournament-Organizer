@@ -14,6 +14,9 @@ import {
   parseMatchTiebreakers,
   matchSettled,
   settingsOf,
+  cardsMakeTheResult,
+  tableAfterIsCards,
+  type EventState,
 } from "./tournament";
 import { movementBetween, type WeekRow } from "../domain/week-movement";
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "../domain/attendance";
@@ -378,8 +381,8 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
    * THE WEEK'S OWN TYPE, not the tournament's format.
    *
    * `WEEKLY_ROUND_TYPES` is Round Robin AND Stroke Play Round, so a league's
-   * weeks can genuinely be of both kinds — and this asked `state.isStroke`,
-   * which is one value for the whole season. A match-play league that plays
+   * weeks can genuinely be of both kinds — and this asked how the event is
+   * stored, one value for the whole season. A match-play league that plays
    * one medal week therefore looked for MATCHES on it and found none, however
    * many cards were in.
    *
@@ -596,9 +599,13 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
   // A hand-scored week has no table of its own to show either: the standings
   // "after this week" would be the standings after the week before, presented
   // as though this one had been counted.
+  //
+  // WHICH TABLE THAT IS, the cards' or the match points', is asked of the rounds (`tableAfterIsCards`), never of how the event
+  // is stored.
+  const onCards = tableAfterIsCards(state, stage);
   const standings = manual
     ? []
-    : await standingsWithMovement(state, weeks, idx);
+    : await standingsWithMovement(state, weeks, idx, onCards);
   /**
    * Does this week's result reach the season table?
    *
@@ -621,10 +628,10 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
   const overall = state.overallRounds;
   const standingsIncludeThisWeek =
     !team &&
-    (state.isStroke
+    (onCards
       ? !overall.lead || overall.counting.some((s) => s.id === stage.id)
       : state.rrStages.some((s) => s.id === stage.id));
-  const ownResult = !!overall.lead && overall.alone.some((s) => s.id === stage.id);
+  const ownResult = onCards && !!overall.lead && overall.alone.some((s) => s.id === stage.id);
 
   /**
    * Every skins game this round actually ran, not a fixed gross-and-net pair.
@@ -671,8 +678,8 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
       holes: s.holes,
       // Asked the way THAT WEEK is scored, same as `played` above — and the
       // emphasis is the correction. This already said "the way that week is
-      // scored" and then asked `state.isStroke`, which is the way the SEASON
-      // is scored: one value for every week in it. A league with a medal week
+      // scored" and then asked how the event is STORED: one value for every
+      // week in it. A league with a medal week
       // among its match nights wore the "no scores yet" dot on that week for
       // ever, because it went looking for matches on it.
       // The same function the sheet's own `empty` uses, so the dot and the
@@ -691,7 +698,8 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
     standings,
     standingsIncludeThisWeek,
     ownResult,
-    totalNote: state.totalNote,
+    // Not before the matches that will decide it either: "the overall result is Round 1's" would be untrue (`cardsMakeTheResult`).
+    totalNote: onCards && cardsMakeTheResult(state) ? state.totalNote : "",
     skins,
     // A manual week is not "empty" — it has a result, just not one this app
     // knows. The screen says which, and they read differently.
@@ -711,89 +719,96 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
 }
 
 /**
+ * THE TABLE OF MATCH POINTS AFTER A ROUND, and how it moved: the week sheet's in an event its matches decide, and the final
+ * report's round by round.
+ */
+export function matchTableAfter(state: EventState, stageId: string): WeekRow[] {
+  const nameOf = new Map(state.confirmed.map((p) => [p.id, p.name]));
+  // A match-play league carries points week to week; chainRoundStandings is
+  // the same math the leaderboard uses, so the two cannot disagree.
+  const chained = chainRoundStandings(
+    state.rrStages,
+    state.matches,
+    state.domainPlayers,
+    state.scoring,
+    // Each match decided on its OWN venue's toughest holes — an away week
+    // on the away card (J26), exactly as the leaderboard decides it.
+    state.countbackCardFor,
+    parseMatchTiebreakers(state.event.matchTiebreakers),
+  );
+  /**
+   * TWO LISTS, AND THEY ARE NOT THE SAME LIST.
+   *
+   * `chained` is parallel to `state.rrStages` — Round Robins only — and a week
+   * is any playing round: Round Robin AND Stroke Play Round. They line up only
+   * in a league whose every week is a round robin, and silently slip by one the
+   * moment a medal night appears before a match night.
+   *
+   * Measured on 2026-09-12 on a two-week league, medal first:
+   *
+   *   week 1 (the MEDAL)  -> standings 2.5/0   <- week 2's match points
+   *   week 2 (the MATCH)  -> standings (none)  <- its own, missing
+   *
+   * A league's season table shown against the wrong night, and absent from
+   * the right one. Same family as `ranking-then-renumbering`: an answer that
+   * knows which row it belongs to, handed to a reader that re-derives it from
+   * a position.
+   *
+   * Counted by STAGE now. A medal week earns no match points, so it shows the
+   * season as it stands going INTO that night — which is the honest answer
+   * and the one a member reading the sheet wants — and a week before any
+   * round robin at all shows nothing, because nothing has been won yet.
+   */
+  const weeks = playingStages(state.stages);
+  const idx = weeks.findIndex((w) => w.id === stageId);
+  const rrThroughHere = state.rrStages.filter((s) => {
+    const at = weeks.findIndex((w) => w.id === s.id);
+    return at >= 0 && at <= idx;
+  }).length;
+  const after = rrThroughHere > 0 ? chained[rrThroughHere - 1] ?? [] : [];
+  const before = rrThroughHere > 1 ? chained[rrThroughHere - 2] ?? [] : [];
+  /**
+   * THE RANK COMES WITH THE ROW, not from the points column.
+   *
+   * The comment above is right that this is the leaderboard's math — and
+   * then only `totalPoints` was handed on, so the place was worked out
+   * again downstream from that one number and the tiebreak was thrown
+   * away. Demo Cup, 2026-09-11: four players level on 10.5 were 3/4/5/6 on
+   * the leaderboard and 3/3/3/3 here, in that order, on the same night.
+   *
+   * `rankPlayers` shares a place when nothing separates two players and
+   * splits them when the club's chain does. Carrying its answer is the only
+   * way the two screens can keep the promise this function already made.
+   *
+   * Both weeks, because movement is the difference between two positions
+   * and one of them derived a different way would invent an arrow.
+   */
+  return movementBetween(
+    after.map((r) => ({
+      playerId: r.player.id,
+      name: nameOf.get(r.player.id) ?? r.player.name,
+      value: r.stats.totalPoints,
+      rank: r.rank,
+    })),
+    before.map((r) => ({ playerId: r.player.id, value: r.stats.totalPoints, rank: r.rank })),
+    "desc",
+  );
+}
+
+/**
  * Cumulative standings through a given week, and the same through the week
  * before it, reduced to a position and a change.
  *
- * Match-play leagues already have this chained for them; a stroke season is
- * the board's own table through each week (`standingsThroughRound`).
+ * Match points are already chained week by week (`matchTableAfter`); a season
+ * of cards is the board's own table through each week (`standingsThroughRound`).
  */
 async function standingsWithMovement(
-  state: NonNullable<Awaited<ReturnType<typeof loadEventState>>>,
+  state: EventState,
   weeks: Array<{ id: string }>,
   idx: number,
+  onCards: boolean,
 ): Promise<WeekRow[]> {
-  const nameOf = new Map(state.confirmed.map((p) => [p.id, p.name]));
-
-  if (!state.isStroke) {
-    // A match-play league carries points week to week; chainRoundStandings is
-    // the same math the leaderboard uses, so the two cannot disagree.
-    const chained = chainRoundStandings(
-      state.rrStages,
-      state.matches,
-      state.domainPlayers,
-      state.scoring,
-      // Each match decided on its OWN venue's toughest holes — an away week
-      // on the away card (J26), exactly as the leaderboard decides it.
-      state.countbackCardFor,
-      parseMatchTiebreakers(state.event.matchTiebreakers),
-    );
-    /**
-     * TWO LISTS, AND THEY ARE NOT THE SAME LIST.
-     *
-     * `chained` is parallel to `state.rrStages` — Round Robins only — and `idx`
-     * counts WEEKS, which is `WEEKLY_ROUND_TYPES`: Round Robin AND Stroke Play
-     * Round. They line up only in a league whose every week is a round robin,
-     * and silently slip by one the moment a medal night appears before a match
-     * night.
-     *
-     * Measured on 2026-09-12 on a two-week league, medal first:
-     *
-     *   week 1 (the MEDAL)  -> standings 2.5/0   <- week 2's match points
-     *   week 2 (the MATCH)  -> standings (none)  <- its own, missing
-     *
-     * A league's season table shown against the wrong night, and absent from
-     * the right one. Same family as `ranking-then-renumbering`: an answer that
-     * knows which row it belongs to, handed to a reader that re-derives it from
-     * a position.
-     *
-     * Counted by STAGE now. A medal week earns no match points, so it shows the
-     * season as it stands going INTO that night — which is the honest answer
-     * and the one a member reading the sheet wants — and a week before any
-     * round robin at all shows nothing, because nothing has been won yet.
-     */
-    const rrThroughHere = state.rrStages.filter((s) => {
-      const at = weeks.findIndex((w) => w.id === s.id);
-      return at >= 0 && at <= idx;
-    }).length;
-    const after = rrThroughHere > 0 ? chained[rrThroughHere - 1] ?? [] : [];
-    const before = rrThroughHere > 1 ? chained[rrThroughHere - 2] ?? [] : [];
-    /**
-     * THE RANK COMES WITH THE ROW, not from the points column.
-     *
-     * The comment above is right that this is the leaderboard's math — and
-     * then only `totalPoints` was handed on, so the place was worked out
-     * again downstream from that one number and the tiebreak was thrown
-     * away. Demo Cup, 2026-09-11: four players level on 10.5 were 3/4/5/6 on
-     * the leaderboard and 3/3/3/3 here, in that order, on the same night.
-     *
-     * `rankPlayers` shares a place when nothing separates two players and
-     * splits them when the club's chain does. Carrying its answer is the only
-     * way the two screens can keep the promise this function already made.
-     *
-     * Both weeks, because movement is the difference between two positions
-     * and one of them derived a different way would invent an arrow.
-     */
-    return movementBetween(
-      after.map((r) => ({
-        playerId: r.player.id,
-        name: nameOf.get(r.player.id) ?? r.player.name,
-        value: r.stats.totalPoints,
-        rank: r.rank,
-      })),
-      before.map((r) => ({ playerId: r.player.id, value: r.stats.totalPoints, rank: r.rank })),
-      "desc",
-    );
-  }
+  if (!onCards) return matchTableAfter(state, weeks[idx].id);
 
   /**
    * A STROKE SEASON'S TABLE IS THE BOARD, RANKED THROUGH THAT WEEK.

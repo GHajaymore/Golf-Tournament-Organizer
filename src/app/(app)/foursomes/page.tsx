@@ -6,7 +6,7 @@ import { requireScreen } from "@/lib/page-helpers";
 import { roundLabel, roundLabelWith } from "@/lib/domain/round-label";
 import { teamsForStage, teamStandings } from "@/lib/services/teams";
 import { needsTeams } from "@/lib/formats";
-import { loadEventState, playingStages } from "@/lib/services/tournament";
+import { leadersSoFar, loadEventState, playingStages } from "@/lib/services/tournament";
 import { printKit } from "@/lib/services/print-kit";
 import { staleSentence } from "@/lib/domain/print-kit";
 import type { ConsoleMode } from "@/lib/console-url";
@@ -143,18 +143,10 @@ export default async function FoursomesPage({
    * lists rank the whole field, including people who haven't teed off — taking
    * them wholesale would hand every player a position before a ball was
    * struck, and "leaders out last" would then draw the sheet off nothing but
-   * alphabetical noise.
+   * alphabetical noise. So it is who HOLDS a place (`leadersSoFar`): a card
+   * that stopped short holds none, and nor does a player who met nobody.
    */
-  const standings: Standing[] = state.isStroke
-    ? state.strokeStandings
-        // Ranked, not merely started: a card that stopped short holds no
-        // position, and drawing "leaders out last" off a rank of 0 would put
-        // those players out first for a reason nobody chose.
-        .filter((s) => s.ranked)
-        .map((s) => ({ playerId: s.player.id, position: s.rank }))
-    : state.overall
-        .filter((r) => r.stats.played > 0)
-        .map((r) => ({ playerId: r.player.id, position: r.rank }));
+  const standings: Standing[] = leadersSoFar(state);
 
   /**
    * The SELECTED round's hole count, not round one's.

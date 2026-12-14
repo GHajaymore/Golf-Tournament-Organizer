@@ -1,5 +1,5 @@
 import "server-only";
-import { loadEventState, overallView } from "./tournament";
+import { loadEventState, onTheOverall } from "./tournament";
 import { valueOnBasis, type WeekBasis } from "../domain/week-basis";
 import type { MovementInput } from "../domain/week-movement";
 
@@ -52,8 +52,9 @@ export async function standingsThroughRound(
   const through = await loadEventState(eventId, stageId);
   if (!through) return null;
   // The overall's rounds up to this one, on the overall's basis: a medal night does not empty a table of points, and a
-  // gross night does not turn two net weeks gross (`overallRounds`).
-  const board = overallView(through);
+  // gross night does not turn two net weeks gross (`overallRounds`). After a match night it is the total as it stood, which
+  // the board itself does not show: its round has a table of match points.
+  const board = onTheOverall(through);
   const basis = board.strokeRankingBasis;
   const rows = board.strokeStandings
     .filter((s) => s.ranked && s.thru > 0)

@@ -42,8 +42,8 @@ export interface RosterResult {
   error?: string;
 }
 
-/** The club whose roster the current tournament draws from, for staff only. */
-async function requireRosterOrg(): Promise<{ organizationId: string; eventId: string }> {
+/** The club whose roster the current tournament draws from, for staff only, and whether it is an organizer or an assistant who asks. */
+async function requireRosterOrg(): Promise<{ organizationId: string; eventId: string; role: "admin" | "assistant" }> {
   const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
   /**
@@ -62,7 +62,7 @@ async function requireRosterOrg(): Promise<{ organizationId: string; eventId: st
    */
   if (!session.eventId) {
     const owned = await organizationsForOrganizer(session.email);
-    if (owned[0]) return { organizationId: owned[0].id, eventId: "" };
+    if (owned[0]) return { organizationId: owned[0].id, eventId: "", role: "admin" };
     throw new Error("Organizer access required");
   }
   if (session.role !== "admin" && session.role !== "assistant") {
@@ -73,7 +73,7 @@ async function requireRosterOrg(): Promise<{ organizationId: string; eventId: st
     select: { organizationId: true },
   });
   if (!event) throw new Error("No organization found");
-  return { organizationId: event.organizationId, eventId: session.eventId };
+  return { organizationId: event.organizationId, eventId: session.eventId, role: session.role };
 }
 
 /**
@@ -808,6 +808,9 @@ export async function acceptClubHandicap(
 
 /* ── The club's board ─────────────────────────────────────────────────────── */
 
+/** Who has the title is an organizer's to say, as the screen has it (`series/page.tsx`): an assistant reads the board. */
+const ORGANIZER_NAMES_THE_CHAMPION = "Only an organizer can change who is on the board.";
+
 /**
  * Put a name on the board.
  *
@@ -827,7 +830,12 @@ export async function confirmChampion(
   playerId?: string,
   note = "",
 ): Promise<RosterResult & { championName?: string }> {
-  const { organizationId } = await requireRosterOrg();
+  const { organizationId, role } = await requireRosterOrg();
+  if (role !== "admin") return { ok: false, error: ORGANIZER_NAMES_THE_CHAMPION };
+  // Types are erased at run time and this is a public endpoint.
+  if (typeof eventId !== "string" || (playerId !== undefined && typeof playerId !== "string") || typeof note !== "string") {
+    return { ok: false, error: "Tournament not found." };
+  }
 
   // The board is gated where it is read, so a row written here on a plan
   // without it would be kept and never shown — refused instead, with the same
@@ -952,6 +960,7 @@ async function writeHonours(input: {
           });
           names.push(entry.championName);
         }
+        await tx.auditLog.create({ data: { eventId: input.eventId, actor: session?.name ?? "", action: "champion.confirmed", detail: `Put on the club's board: ${names.join(", ")}.` } });
         return { ok: true, names };
       },
       { maxWait: 5_000, timeout: 15_000 },
@@ -969,13 +978,22 @@ async function writeHonours(input: {
  * re-confirming it. Removing and confirming again leaves `confirmedBy` honest.
  */
 export async function removeFromHonours(entryId: string): Promise<RosterResult> {
-  const { organizationId } = await requireRosterOrg();
-  const entry = await prisma.honoursEntry.findFirst({
-    where: { id: entryId, organizationId },
-    select: { id: true },
-  });
+  const { organizationId, role } = await requireRosterOrg();
+  if (role !== "admin") return { ok: false, error: ORGANIZER_NAMES_THE_CHAMPION };
+  const entry =
+    typeof entryId === "string"
+      ? await prisma.honoursEntry.findFirst({ where: { id: entryId, organizationId }, select: { eventId: true, championName: true } })
+      : null;
   if (!entry) return { ok: false, error: "That board entry isn't this club's." };
-  await prisma.honoursEntry.delete({ where: { id: entryId } });
+  const session = await getSession();
+  await prisma.$transaction(async (tx) => {
+    await tx.honoursEntry.delete({ where: { id: entryId } });
+    // A line on the board outlives its tournament, and the record belongs to the tournament.
+    const event = await tx.event.findUnique({ where: { id: entry.eventId }, select: { id: true } });
+    if (event) {
+      await tx.auditLog.create({ data: { eventId: event.id, actor: session?.name ?? "", action: "champion.removed", detail: `Taken off the club's board: ${entry.championName}.` } });
+    }
+  });
   revalidatePath("/", "layout");
   return { ok: true };
 }

@@ -50,6 +50,9 @@ async function makeLeague(name: string, format: string) {
       organizationId: org.id,
       shape: "series",
       format,
+      // A season, one night of each in the match league: level, so the first night's way, and that is matches. In a
+      // tournament of the same two rounds the medal, played last, would decide, however the event is stored.
+      standingsOver: "season",
       status: "live",
       dates: "",
       course: "",
@@ -180,6 +183,17 @@ describe("whether the week is in the table above it", () => {
      */
     const view = (await weekViewFor(matchLeague, matchWeek))!;
     expect(view.standingsIncludeThisWeek).toBe(true);
+  });
+
+  it("the same two rounds as one tournament: the medal, played last, decides, so it is in the table under it", async () => {
+    await prisma.event.update({ where: { id: matchLeague }, data: { standingsOver: "" } });
+    try {
+      const view = (await weekViewFor(matchLeague, medalWeek))!;
+      // Eighteen fours and eighteen fives.
+      expect([view.standingsIncludeThisWeek, view.standings.map((r) => r.value)]).toEqual([true, [72, 90]]);
+    } finally {
+      await prisma.event.update({ where: { id: matchLeague }, data: { standingsOver: "season" } });
+    }
   });
 
   it("says every week of a stroke league is", async () => {

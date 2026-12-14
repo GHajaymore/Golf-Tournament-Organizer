@@ -7,7 +7,7 @@ import { isMatch } from "@/lib/tournament-shape";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { redirect } from "next/navigation";
 import { requirePlayingViewer } from "@/lib/page-helpers";
-import { boardIsStableford, boardKindOf, loadEventState, ownResultHeading, shownRoundOf, standingRows, settingsOf, cutLineNote, withBoardRound } from "@/lib/services/tournament";
+import { boardIsStableford, boardKindOf, loadEventState, ownResultHeading, overallIsMatchPoints, shownRoundOf, standingRows, settingsOf, cutLineNote, withBoardRound } from "@/lib/services/tournament";
 import { leaderboardRounds } from "@/lib/domain/leaderboard-rounds";
 import { RoundPicker } from "@/components/RoundPicker";
 import { canSeeLeaderboard, isLeaderboardPublic } from "@/lib/tournament-settings";
@@ -87,7 +87,7 @@ export default async function PlayBoardPage({
   // What the committee has said, under the heading of every state this screen has: an update is for the
   // field whether or not there is a board to rank yet. See `CommentaryFeed`.
   const said = <CommentaryFeed eventId={session.eventId} organizer={terms.organizer} />;
-  const choices = leaderboardRounds(loaded.stages, loaded.overallRounds);
+  const choices = leaderboardRounds(loaded.stages, loaded.overallRounds, overallIsMatchPoints(loaded));
   const roundPicker =
     choices.length > 1 ? (
       <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 0 14px", flexWrap: "wrap" }}>

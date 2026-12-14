@@ -8,6 +8,9 @@
  *
  * "" is "never asked" (every event made before the column): the board keeps what it always did.
  */
+import { isHeadToHead } from "@/lib/stage-types";
+import { matchesAndCards, type AskedRound } from "./overall-rounds";
+import { isStablefordFormat, isStablefordRound } from "./week-basis";
 
 export type StandingsOver = "" | "competition" | "season";
 
@@ -45,6 +48,22 @@ export function standingsOverForGap(previousDay: string, nextDay: string): "comp
   return standingsOverFor(Math.abs(b - a));
 }
 
+/**
+ * WHETHER THE ANSWER CHANGES ANYTHING, so whether it is shown: an event of several rounds that holds Stableford, where a
+ * missed round costs the place or does not, or matches and cards, where it says which of them wins (`matchesAndCards`).
+ */
+export const standingsOverMatters = (rounds: readonly AskedRound[]): boolean =>
+  rounds.length > 1 && (rounds.some((s) => isStablefordRound(s.scoringBasis, s.format)) || matchesAndCards(rounds));
+
+/**
+ * Whether ADDING these rounds is when to ask it: the form that adds them and the action that saves them, so what is shown is
+ * what is stored. The rounds being added are Stableford, or with those there already they make matches and cards together.
+ */
+export const standingsOverAsked = (already: readonly AskedRound[], added: readonly AskedRound[]): boolean => {
+  const all = [...already, ...added];
+  return all.length > 1 && (added.some((s) => !isHeadToHead(s.type) && isStablefordFormat(s.format)) || matchesAndCards(all));
+};
+
 /** The words of the choice, once, for the form, the Rounds screen and the help (Golf Pro and UX Writer). */
 export const STANDINGS_OVER_WORDS = {
   heading: "Overall result",
@@ -56,4 +75,7 @@ export const STANDINGS_OVER_WORDS = {
     label: "A season",
     says: "A season: each round stands alone. A player who misses a round stays in the table.",
   },
+  /** Added where the rounds are matches and cards together, which is where the answer says who wins. */
+  matchesAndCards:
+    "You have matches and cards. In one competition, the last of them to be played decides who wins. In a season, the way most of the rounds are scored decides it.",
 } as const;
