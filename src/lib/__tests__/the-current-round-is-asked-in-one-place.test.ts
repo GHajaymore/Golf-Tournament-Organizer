@@ -42,6 +42,15 @@ const ASKS_SOMETHING_ELSE: Record<string, string> = {
   "src/lib/services/tournament-clash.ts": "is any round today; which of two is asked of `loadEventState`",
 };
 
+/**
+ * THE BOARD'S ROUND ON A PLAYER'S SCREEN. It waits for the field, so it is never the round he ACTS on: skins agreed on the
+ * first tee of the afternoon were stored on the morning's round (the review of #1785). A player's file that reads
+ * `boardStage` is named here as one that only shows the board, or asks for his own round first.
+ */
+const ONLY_SHOWS_THE_BOARD = ["src/app/(player)/me/board/page.tsx", "src/app/(player)/me/page.tsx"];
+const actsOnTheBoardsRound = (src: string) =>
+  src.includes("boardStage") && (!src.includes("ownRoundToday(") || /\bboardStage\b/.test(src.replace(/\bown \?\? state\??\.boardStage\b/g, "")));
+
 describe("which round is being played", () => {
   it("is worked out in the loader only", () => {
     expect(SRC.filter((f) => asksTheRule(f.src)).map((f) => f.path).sort()).toEqual([...HOME].sort());
@@ -50,6 +59,15 @@ describe("which round is being played", () => {
   it("and a player's own round of the day in `services/me.ts` only", () => {
     const asks = SRC.filter((f) => /\bownRoundOfTheDay\(/.test(f.src)).map((f) => f.path);
     expect(asks.sort()).toEqual(["src/lib/domain/current-round.ts", "src/lib/services/me.ts"]);
+  });
+
+  it("no player's screen acts on the board's round: his own is asked first", () => {
+    const found = SRC.filter((f) => f.path.startsWith("src/app/(player)/") && actsOnTheBoardsRound(f.src)).map((f) => f.path);
+    expect(found.sort()).toEqual(ONLY_SHOWS_THE_BOARD);
+    // CONTROL: the two it was found on, as they were, and as they are.
+    expect(actsOnTheBoardsRound("const round = state?.boardStage ?? playing[playing.length - 1] ?? null;")).toBe(true);
+    expect(actsOnTheBoardsRound("const own = ownRoundToday(state, id); const stage = state.boardStage ?? own;")).toBe(true);
+    expect(actsOnTheBoardsRound("const own = ownRoundToday(state, id); const stage = own ?? state.boardStage ?? null;")).toBe(false);
   });
 
   it("no other file holds a round's day against today without saying what it asks", () => {

@@ -4,6 +4,7 @@ import { screenMetadata } from "@/lib/screen-metadata";
 import { redirect } from "next/navigation";
 import { requirePlayingViewer } from "@/lib/page-helpers";
 import { loadEventState, scoringFrom } from "@/lib/services/tournament";
+import { myPlayerIdsFor, ownRoundToday } from "@/lib/services/me";
 import { bestBallSheetFacts } from "@/lib/services/round-handicap";
 import { prisma } from "@/lib/db";
 import {
@@ -91,8 +92,11 @@ export default async function PlayRulesPage() {
    * between two people who are not playing each other. This app's own testing
    * note says to assert against the Rules of Golf rather than against current
    * behaviour, and this was the screen stating them.
+   *
+   * And on a day with several rounds, the one HE is on (`ownRoundToday`): the board waits for the field.
    */
-  const stage = state.boardStage ?? state.stages[0] ?? null;
+  const own = ownRoundToday(state, [...(await myPlayerIdsFor(session, session.eventId))][0] ?? null);
+  const stage = own ?? state.boardStage ?? state.stages[0] ?? null;
   const tiebreakers: TiebreakerKey[] = scoringFrom(state.event).tiebreakers;
   // A Best Ball round's sides as drawn, so the allowance line names the figure for each size (S7).
   const bestBall = stage ? await bestBallSheetFacts(state.event.id, stage) : null;

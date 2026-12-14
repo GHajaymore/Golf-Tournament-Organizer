@@ -12,13 +12,18 @@ import { prisma, makeClub, makeEvent, dropClub, signIn, signInWith, memberSessio
  *
  *   nothing scored                  the desk and both players are on Round 1
  *   one player signs his Round 1    he goes on to Round 2; the desk stays on Round 1
+ *   he starts skins on Money        "For Round 2", and the pot is stored on Round 2
  *   the no-show comes for Round 2   he opens it with one press, and his score is on Round 2's card, not Round 1's
  *   three of four out on Round 2    the desk is on Round 2, with Round 1 never closed and his card never in
  *   his Round 1 card, late          one press back, and that score is on Round 1's card, not Round 2's
  *
+ * And two rounds of foursomes: the secretary types Round 1's paper cards while the sides go out on Round 2, and every save of
+ * hers stays on Round 1's card; Score entry opened again from the menu is on Round 2.
+ *
  * Exactly half the field, a cut, matches, sides and a cup's sessions are worked by hand in
  * `domain/__tests__/current-round.test.ts` and on real rows in `two-rounds-on-one-day.audit.test.ts`.
- * Memory: three contexts of one page each, four entries. Its own club, invented names, dropped in the `finally`.
+ * Memory: three contexts of one page each, four entries; then one of one page. Their own clubs, invented names, dropped in the
+ * `finally`.
  */
 
 test.describe.configure({ timeout: 180_000 });
@@ -136,6 +141,32 @@ test("both rounds today and one player never comes for the first: nobody is held
     await playerIsOn(2, "his own Round 1 signed, and no Round 2 sheet published");
     await deskIsOn(1, "one card of four in");
 
+    // The first tee of Round 2, with the desk still on Round 1: the skins he agrees there are Round 2's, and the screen says so.
+    // The field's own pot on Round 1 is what gives a club that keeps no money here the Money screen.
+    await prisma.sideGame.create({ data: { eventId: event.id, stageId: stages[0].id, kind: "birdies", buyInCents: 500, groupKey: "", createdBy: "zz" } });
+    await player.goto("/me/money");
+    await expect(player.getByText("For Round 2", { exact: true }), "Money does not name the round a side game is for").toBeVisible({ timeout: 30_000 });
+    const skins = player.locator("section.card", { has: player.locator(".card-title", { hasText: "Start a side game" }) });
+    // Pressed until the form is open: a press before the page is ready does nothing.
+    await expect(async () => {
+      if (!(await skins.isVisible())) await player.getByRole("button", { name: "Start a side game" }).click();
+      await expect(skins).toBeVisible({ timeout: 1_500 });
+    }).toPass({ timeout: 30_000 });
+    await skins.getByPlaceholder("Saturday sweep").fill("zz Afternoon skins");
+    const people = skins.locator("button.touch-target[aria-pressed]:not(.btn)");
+    for (const i of [0, 1]) await people.nth(i).click();
+    await skins.getByRole("button", { name: "Start it with 2" }).click();
+    await expect
+      .poll(
+        async () =>
+          (await prisma.skinsPot.findMany({ where: { eventId: event.id, groupKey: "zz Afternoon skins" }, include: { entrants: true } })).map((p) => ({
+            round: p.stageId === stages[1].id ? 2 : 1,
+            in: p.entrants.length,
+          })),
+        { message: "the skins agreed on Round 2's first tee are not Round 2's", timeout: 30_000 },
+      )
+      .toEqual([{ round: 2, in: 2 }]);
+
     // The rest of the field is in but the one who never came. He is here for Round 2, and nobody has closed Round 1.
     await write(stages[0].id, second.id, 18, "certified");
     await write(stages[0].id, third.id, 18, "certified");
@@ -172,6 +203,86 @@ test("both rounds today and one player never comes for the first: nobody is held
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
     await closeAll(phone, latePhone, desk);
+    await dropClub(mark);
+  }
+});
+
+test("foursomes morning and afternoon: the secretary's saves stay on the morning's cards while the field goes out again", async ({ browser, baseURL }, testInfo) => {
+  const mark = `zz-samedaysides-${testInfo.project.name.replace(/[^a-z]/gi, "").toLowerCase()}`;
+  const desk = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+  const errors: string[] = [];
+  try {
+    const club = await makeClub(mark, { timeZone: "UTC" });
+    const today = { format: "Foursomes", scoringBasis: "gross", playedOn: dayIn("UTC") };
+    const { event, stages, players } = await makeEvent(club, "Foursomes Day", {
+      status: "live",
+      stages: [today, today],
+      players: 4,
+      event: { launchedAt: new Date() },
+    });
+    const sides: string[][] = [];
+    for (const stage of stages) {
+      const made: string[] = [];
+      for (const [seed, name] of ["zz Heron", "zz Plover"].entries()) {
+        const members = { create: players.slice(seed * 2, seed * 2 + 2).map((p, position) => ({ playerId: p.id, position })) };
+        made.push((await prisma.team.create({ data: { eventId: event.id, stageId: stage.id, name, seed: seed + 1, members } })).id);
+      }
+      sides.push(made);
+    }
+    /** The holes stored on one side's card: the morning's is its side of Round 1, the afternoon's of Round 2. */
+    const stored = async (round: 1 | 2, side: 0 | 1) => {
+      const row = await prisma.teamScorecard.findFirst({ where: { stageId: stages[round - 1].id, teamId: sides[round - 1][side] } });
+      return row ? (JSON.parse(row.strokes) as (number | null)[]).filter((s) => s !== null) : [];
+    };
+
+    await signIn(desk, baseURL!, club, event.id);
+    const staff = await desk.newPage();
+    watchPageErrors(staff, errors, "the secretary");
+    const headed = (n: 1 | 2) => staff.getByText(new RegExp(`^Round ${n} · Foursomes —`));
+    const round = () => new URL(staff.url()).searchParams.get("round");
+    const hole = (side: string, n: number) => staff.getByLabel(`${side}, hole ${n}, par ${CARD_PARS[n - 1]}`, { exact: true });
+    const card = (side: string) => staff.locator(".card", { has: staff.getByRole("button", { name: "Save card", exact: true }) }).filter({ hasText: side });
+    /** Pressed until it says it is: the server draws the full card, and a phone changes it to one hole once the page is ready. */
+    const view = async (name: "Hole by hole" | "Full card") => {
+      const button = staff.getByRole("button", { name, exact: true });
+      await expect(async () => {
+        if ((await button.getAttribute("aria-pressed")) !== "true") await button.click();
+        await expect(button).toHaveAttribute("aria-pressed", "true", { timeout: 1_500 });
+      }).toPass({ timeout: 30_000 });
+    };
+
+    // Opened from the menu's bare address: Round 1, and the address says so.
+    await staff.goto("/entry");
+    await expect(headed(1), "Score entry does not name Round 1 over the cards").toBeVisible({ timeout: 30_000 });
+    expect(round(), "the address does not name the round").toBe(stages[0].id);
+
+    // Both sides go out again after lunch, while the morning's paper cards are still in her hand.
+    for (const teamId of sides[1]) {
+      await prisma.teamScorecard.create({
+        data: { eventId: event.id, stageId: stages[1].id, teamId, playerId: "", strokes: JSON.stringify(CARD_PARS.map((par, i) => (i < 1 ? par : null))) },
+      });
+    }
+    // One hole first: only a page that is ready answers that press, so what is typed next is not lost.
+    await view("Hole by hole");
+    await view("Full card");
+    await hole("zz Heron", 1).fill("5");
+    await card("zz Heron").getByRole("button", { name: "Save card", exact: true }).click();
+    await expect.poll(() => stored(1, 0), { message: "the first side's card is not on Round 1", timeout: 30_000 }).toEqual([5]);
+    // The page has been drawn again by the save: the side's line counts the hole. It is still Round 1.
+    await expect(card("zz Heron")).toContainText(/5 gross · .* net · 1 holes/, { timeout: 30_000 });
+    await expect(headed(1), "her save moved the screen to Round 2").toBeVisible();
+    await hole("zz Plover", 1).fill("6");
+    await card("zz Plover").getByRole("button", { name: "Save card", exact: true }).click();
+    await expect.poll(() => stored(1, 1), { message: "the next side's morning card is not on Round 1", timeout: 30_000 }).toEqual([6]);
+    expect([await stored(2, 0), await stored(2, 1)], "a morning score is on Round 2's card").toEqual([[CARD_PARS[0]], [CARD_PARS[0]]]);
+
+    // Opened again from the menu, it is on the round being played.
+    await staff.goto("/entry");
+    await expect(headed(2), "Score entry opened again is not on Round 2").toBeVisible({ timeout: 30_000 });
+    expect(round()).toBe(stages[1].id);
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await closeAll(desk);
     await dropClub(mark);
   }
 });

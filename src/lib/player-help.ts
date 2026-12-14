@@ -463,6 +463,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
     href: "/me/money",
     steps: [
       "Open Money, when your tournament uses it.",
+      "Several rounds? It names the one your side game is for.",
       "It shows your share of costs and any winnings.",
       "A card in dispute holds its games until it is settled.",
       "Picked up a hole? You can't win low gross or low net.",

@@ -212,7 +212,9 @@ function matchDecided(m: MatchLike): boolean {
  * Staff see every session and open on the active round when it is one. A
  * player sees the sessions they have a match in and opens on the first one
  * whose match is not yet decided — Saturday afternoon's foursomes once the
- * morning four-ball is in — or their last match when every one is.
+ * morning four-ball is in — or their last match when every one is. On a day with
+ * several rounds the session that is theirs now (`roundOfTheDay`) comes first: a
+ * morning match left on the 17th does not open once they have begun the afternoon's.
  *
  * Empty, and no default, for a tournament with no cup sessions, so nothing
  * changes anywhere else. No default either while a round that is not a session is
@@ -245,7 +247,9 @@ export async function cupSessionsFor<S extends StageLike>(
   const toPlay = mySessions.find((s) => myMatches.some((m) => m.stageId === s.id && !matchDecided(m)));
   return {
     sessions: mySessions.map(link),
-    defaultStage: otherRoundNow ? null : toPlay ?? mySessions[mySessions.length - 1] ?? null,
+    defaultStage: otherRoundNow
+      ? null
+      : mySessions.find((s) => s.id === state.roundOfTheDay?.id) ?? toPlay ?? mySessions[mySessions.length - 1] ?? null,
   };
 }
 

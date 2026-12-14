@@ -94,7 +94,7 @@ export type RoundPart = {
   his: boolean;
   /** Something of it is written down. */
   begun: boolean;
-  /** All of it is in: his card full, his side's card in, every match of his over. */
+  /** All of it is in: his card full (his own, where partners each keep one), his side's one card in, every match of his over. */
   done: boolean;
 };
 

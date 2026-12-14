@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { isValidElement } from "react";
 import { describe, it, expect, afterAll, afterEach, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { clubToday, endOfClubDay } from "@/lib/domain/club-clock";
@@ -24,6 +25,29 @@ import { clubToday, endOfClubDay } from "@/lib/domain/club-clock";
 // The public board is cached by Next, which is not running here: read fresh, as a page drawn after a save is.
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (f: (...a: unknown[]) => unknown) => f }));
 
+/**
+ * THE SCREENS THEMSELVES, for the round each acts on: Money, Rules and Score entry are asked for their page as Next asks them,
+ * over the same rows. Who is looking is said here, and a redirect is the address it goes to. Nothing else of theirs is mocked.
+ */
+const viewer = vi.hoisted(() => ({ now: {} as object }));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<object>()),
+  redirect: (to: string) => {
+    throw new Error(`redirect ${to}`);
+  },
+}));
+vi.mock("@/lib/page-helpers", async (original) => ({
+  ...(await original<object>()),
+  requirePlayerViewer: async () => viewer.now,
+  requirePlayingViewer: async () => viewer.now,
+  requireScreen: async () => viewer.now,
+}));
+vi.mock("@/lib/services/screens-shown", async (original) => ({
+  ...(await original<object>()),
+  screensShownFor: async () => new Set(),
+  keepingPreview: async (path: string) => path,
+}));
+
 const prisma = new PrismaClient();
 const TAG = "ZZ-AUDIT-TWOROUNDS";
 const ZONE = "Pacific/Auckland";
@@ -48,6 +72,9 @@ afterAll(async () => {
     await prisma.$disconnect();
   }
 });
+
+/** One in the afternoon at the club, today: the end of its day, less eleven hours. */
+const ONE_O_CLOCK = new Date(endOfClubDay(ZONE).getTime() - 11 * 60 * 60 * 1000);
 
 type Round = { playedOn?: string; type?: string; format?: string; cutEnabled?: boolean; teeSheetPublished?: boolean; lineupPublished?: boolean; scoringBasis?: string };
 
@@ -107,9 +134,6 @@ async function day(rounds: Round[], event: Record<string, unknown> = {}) {
     });
   return { eventId: e.id, ids, players, card, match, won, close, says, mine, myCard, sheet };
 }
-
-/** One in the afternoon at the club, today: the end of its day, less eleven hours. */
-const ONE_O_CLOCK = new Date(endOfClubDay(ZONE).getTime() - 11 * 60 * 60 * 1000);
 
 const on = (n: number) => ({ board: n, entry: n });
 const READY: Round = { teeSheetPublished: true };
@@ -291,6 +315,152 @@ describe("one player never turns up for Round 1, and nobody closes it", () => {
     expect(await d.says()).toMatchObject(on(2));
     expect(await d.myCard(3, 0)).toEqual({ shown: 2, onward: 0, ready: false, unsigned: 0, back: 0 });
     expect((await d.myCard(3, 1)).shown).toBe(2);
+  });
+});
+
+type Part = { key: string | null; props: Record<string, unknown> };
+/** Every element a page answers with, and what each was handed. Its parts are not drawn. */
+function partsOf(node: unknown, out: Part[] = []): Part[] {
+  if (Array.isArray(node)) for (const n of node) partsOf(n, out);
+  else if (isValidElement(node)) {
+    const part = node as unknown as Part;
+    out.push(part);
+    for (const value of Object.values(part.props)) partsOf(value, out);
+  }
+  return out;
+}
+/** The words directly in a part, its own parts' too. */
+function wordsOf(node: unknown): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(wordsOf).join("");
+  return isValidElement(node) ? wordsOf((node as unknown as Part).props.children) : "";
+}
+const look = (eventId: string, player: number | "desk") => {
+  const role = player === "desk" ? "admin" : "player";
+  viewer.now = { eventId, email: player === "desk" ? "zz-desk@example.invalid" : mail(player), name: "Zz", role, viewRole: role, guest: null };
+};
+
+describe("the screens beside My card are on the round each person is on (the second review of #1785)", () => {
+  it("a side game started on Money, and the Rules, are for the round in his hand: the afternoon's for who is done with the morning", async () => {
+    const d = await day([{}, { format: "Stableford", scoringBasis: "stableford" }]);
+    // The field's own pot, so a club that keeps no money here has the screen.
+    await prisma.sideGame.create({ data: { eventId: d.eventId, stageId: d.ids[0], kind: "birdies", buyInCents: 500, groupKey: "", createdBy: "zz" } });
+    await d.card(1, 0);
+    await d.card(1, 3, "entered", 16);
+    expect(await d.says(), "CONTROL: the board is on Round 1").toMatchObject(on(1));
+    const { default: MoneyPage } = await import("@/app/(player)/me/money/page");
+    const { default: RulesPage } = await import("@/app/(player)/me/rules/page");
+    const opens = async (player: number) => {
+      look(d.eventId, player);
+      const money = partsOf(await MoneyPage());
+      const start = money.find((p) => "taken" in p.props && "field" in p.props);
+      const rules = partsOf(await RulesPage()).find((p) => p.key === "Format");
+      return {
+        sideGame: d.ids.indexOf(String(start?.props.stageId)) + 1,
+        says: money.map(wordsOf).find((w) => /^For Round \d$/.test(w)),
+        rules: /Stableford/.test(wordsOf(rules?.props.children)) ? 2 : /Stroke Play/.test(wordsOf(rules?.props.children)) ? 1 : 0,
+      };
+    };
+    expect(await opens(0), "his Round 1 is in").toEqual({ sideGame: 2, says: "For Round 2", rules: 2 });
+    expect(await opens(3), "he is on the 16th of Round 1").toEqual({ sideGame: 1, says: "For Round 1", rules: 1 });
+  });
+
+  /** Two rounds of foursomes, the same two sides in each. */
+  const foursomes = async () => {
+    const d = await day([{ format: "Foursomes" }, { format: "Foursomes" }]);
+    const sides: string[][] = [];
+    for (const stageId of d.ids) {
+      const made: string[] = [];
+      for (const [name, who] of [["ZZ One", [0, 1]], ["ZZ Two", [2, 3]]] as const) {
+        made.push((await prisma.team.create({ data: { eventId: d.eventId, name, stageId, members: { create: who.map((p) => ({ playerId: d.players[p] })) } } })).id);
+      }
+      sides.push(made);
+    }
+    const filed = (round: number, side: number, holes: number) =>
+      prisma.teamScorecard.create({ data: { eventId: d.eventId, stageId: d.ids[round - 1], teamId: sides[round - 1][side], playerId: "", strokes: JSON.stringify(PARS.map((p, i) => (i < holes ? p : null))) } });
+    const { default: EntryPage } = await import("@/app/(app)/entry/page");
+    /** Score entry at this address: where it sends them, or the sides' cards it draws and what they are headed. */
+    const entry = async (who: number | "desk", address: { round?: string; m?: string } = {}) => {
+      look(d.eventId, who);
+      const page = await EntryPage({ searchParams: Promise.resolve(address) }).catch((e: Error) => {
+        if (e.message.startsWith("redirect ")) return e.message.slice("redirect ".length);
+        throw e;
+      });
+      if (typeof page === "string") return page;
+      const cards = partsOf(page).find((p) => "teams" in p.props && "stageId" in p.props && "note" in p.props);
+      return { round: d.ids.indexOf(String(cards?.props.stageId)) + 1, headed: cards?.props.round };
+    };
+    const at = (round: number) => `/entry?round=${d.ids[round - 1]}`;
+    return { ...d, filed, entry, at };
+  };
+
+  it("the desk's Score entry keeps the round it was opened on while the field moves to the next, and opened again is on the next", async () => {
+    const d = await foursomes();
+    expect(await d.entry("desk")).toBe(d.at(1));
+    expect(await d.entry("desk", { m: "a b" }), "and the match asked for").toBe(`${d.at(1)}&m=a%20b`);
+    expect(await d.entry("desk", { round: d.ids[0] })).toEqual({ round: 1, headed: "Round 1 · Foursomes" });
+    // Lunch: one side's paper card is in, and both sides are out on Round 2.
+    await d.filed(1, 0, 18);
+    await d.filed(2, 0, 1);
+    await d.filed(2, 1, 1);
+    expect(await d.says()).toMatchObject(on(2));
+    expect(await d.entry("desk", { round: d.ids[0] }), "drawn again by her save").toEqual({ round: 1, headed: "Round 1 · Foursomes" });
+    expect(await d.entry("desk")).toBe(d.at(2));
+  });
+
+  it("a player's Score entry opens on his own round, whatever the desk's is", async () => {
+    const d = await foursomes();
+    await d.filed(1, 0, 18);
+    expect(await d.entry("desk")).toBe(d.at(1));
+    expect(await d.entry(0), "his side's card is in").toBe(d.at(2));
+    expect(await d.entry(2), "his side's is not").toBe(d.at(1));
+  });
+
+  it("CONTROL: one round today, and Score entry names no round and goes nowhere", async () => {
+    const d = await day([{ format: "Foursomes" }]);
+    await prisma.team.create({ data: { eventId: d.eventId, name: "ZZ One", stageId: d.ids[0], members: { create: [0, 1].map((p) => ({ playerId: d.players[p] })) } } });
+    const { default: EntryPage } = await import("@/app/(app)/entry/page");
+    look(d.eventId, "desk");
+    const cards = partsOf(await EntryPage({ searchParams: Promise.resolve({}) })).find((p) => "teams" in p.props && "note" in p.props);
+    expect(cards?.props.round).toBe("Foursomes");
+  });
+
+  it("four-ball in the morning: each partner goes on with his own card, not with his partner's", async () => {
+    const d = await day([{ format: "Four-Ball" }, {}]);
+    const side = async (name: string, ...who: number[]) =>
+      (await prisma.team.create({ data: { eventId: d.eventId, name, stageId: d.ids[0], members: { create: who.map((p) => ({ playerId: d.players[p] })) } } })).id;
+    const one = await side("ZZ One", 0, 1);
+    await side("ZZ Two", 2, 3);
+    const ball = (player: number, holes: number) =>
+      prisma.teamScorecard.create({ data: { eventId: d.eventId, stageId: d.ids[0], teamId: one, playerId: d.players[player], strokes: JSON.stringify(PARS.map((p, i) => (i < holes ? p : null))) } });
+    await ball(0, 18);
+    const his = await ball(1, 17);
+    expect(await d.mine(0), "his eighteen are in").toBe(2);
+    expect(await d.mine(1), "his partner's are, and he has the last to write down").toBe(1);
+    expect(await d.myCard(1, 2), "Round 2 is one press away, and Round 1 is offered back").toMatchObject({ shown: 2, back: 1 });
+    // Out of the last hole: a pick-up is an answer.
+    await prisma.teamScorecard.update({ where: { id: his.id }, data: { pickedUp: JSON.stringify(PARS.map((_, i) => i === 17)) } });
+    expect(await d.mine(1)).toBe(2);
+    // Nothing of his own in, and the field is out on Round 2: there with them, and his morning card still to go in.
+    await prisma.teamScorecard.delete({ where: { id: his.id } });
+    expect(await d.mine(1), "nothing typed, and nobody is out on Round 2").toBe(1);
+    for (const p of [0, 2, 3]) await d.card(2, p, "entered", 1);
+    expect(await d.says()).toMatchObject(on(2));
+    expect(await d.myCard(1, 0)).toMatchObject({ shown: 2, back: 1 });
+  });
+
+  it("a cup player who has begun his afternoon session has Score entry open there, not on a morning match never finished", async () => {
+    const session: Round = { type: "Team Session", format: "Match Play", lineupPublished: true };
+    const d = await day([session, session], { format: "match" });
+    await d.match(1, 0, 1, new Array(16).fill("A").map((_, i) => (i % 2 ? "B" : "A")));
+    const afternoon = await d.match(2, 0, 2);
+    const opens = async () => {
+      const { state } = await d.says();
+      return d.ids.indexOf((await cupSessionsFor({ ...state, roundOfTheDay: ownRoundToday(state, d.players[0]) }, mail(0), false)).defaultStage!.id) + 1;
+    };
+    expect(await opens(), "his morning match is in play").toBe(1);
+    await prisma.match.update({ where: { id: afternoon.id }, data: { holes: JSON.stringify(["A", ...new Array(17).fill(null)]) } });
+    expect(await opens()).toBe(2);
   });
 });
 

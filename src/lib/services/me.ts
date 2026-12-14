@@ -424,7 +424,8 @@ function roundAfterTheClosed(state: EventState): Stage | null {
 
 /**
  * WHICH OF THE DAY'S ROUNDS THIS PLAYER IS ON, by his own card, match or tee time (`ownRoundOfTheDay`), or null where the
- * day has one round, is over for the tournament, or holds no round of his. My card, Today and a player's Score entry ask it.
+ * day has one round, is over for the tournament, or holds no round of his. My card, Today, Money's side games, Rules and a
+ * player's Score entry ask it: the round he ACTS on is never the board's.
  */
 export function ownRoundToday(state: EventState, playerId: string | null, now: Date = new Date()): Stage | null {
   const day = state.dayRounds;

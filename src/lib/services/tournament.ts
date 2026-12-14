@@ -31,6 +31,7 @@ import { unitIsNet, toParOnBasis } from "../domain/ranked-score";
 import { prisma } from "../db";
 import { playingHandicapInRound, playingHandicapPartsInRound, sidesOfRound } from "../round-allowance";
 import { sideCardState } from "../domain/side-card";
+import { oneCardPerSide } from "../domain/team-entry";
 import { eventRoundHandicapRows } from "./round-handicap";
 import type { HandicapParts, TieWith } from "../domain/figure-working";
 import {
@@ -1319,7 +1320,7 @@ export async function loadEventStateUncached(
      */
     db.teamScorecard.findMany({
       where: { eventId },
-      select: { stageId: true, teamId: true, playerId: true, strokes: true },
+      select: { stageId: true, teamId: true, playerId: true, strokes: true, pickedUp: true },
     }),
     /**
      * The sides themselves, because they are the denominator.
@@ -1608,6 +1609,13 @@ export async function loadEventStateUncached(
   // …and off the CLUB's calendar: on the server's, a Saturday round stopped
   // being the current one at 8pm in New York, with groups still out.
   const timeZone = db === prisma ? await zoneOfOrganization(event.organizationId) : await zoneOfEventOn(db, eventId);
+  /** The cut into a round is made by closing the round before, or by drawing this one off a round robin's table. */
+  const cutWaitsInto = (s: DbStage | undefined): boolean =>
+    !!s?.cutEnabled &&
+    !seededFromQualifiers(s.type) &&
+    cutFeederOf(playRounds, s.id) !== null &&
+    !cutMadeInto(s) &&
+    !matches.some((m) => m.stageId === s.id);
   /**
    * Whether a round is finished, for a day that holds several (`roundIsFinished`). A round of matches is counted in its
    * matches, its sides' too: `roundProgress` counts a side's round in side cards, and a cup session kept by tapping has none.
@@ -1624,13 +1632,6 @@ export async function loadEventStateUncached(
       cutWaits: cutWaitsInto(playRounds[index + 1]),
     });
   };
-  /** The cut into a round is made by closing the round before, or by drawing this one off a round robin's table. */
-  const cutWaitsInto = (s: DbStage | undefined): boolean =>
-    !!s?.cutEnabled &&
-    !seededFromQualifiers(s.type) &&
-    cutFeederOf(playRounds, s.id) !== null &&
-    !cutMadeInto(s) &&
-    !matches.some((m) => m.stageId === s.id);
   /** Whether more than half the round's field is out on it, counted in what `finished` counts it in. */
   const underWay = (s: DbStage): boolean => {
     if (roundIsStroke(s.type, s.format)) return roundIsUnderWay(roundProgress(s));
@@ -3497,6 +3498,15 @@ export async function loadEventStateUncached(
           const sides = sidesOfRound(teamSides, s.id);
           const side = sides.find(on);
           if (!side) return { ...unknown, his: sides.length === 0 };
+          // WHERE EACH PARTNER KEEPS A CARD his part is his own: a score or a pick-up on every hole. The side's card is in on
+          // one ball of a four-ball, so his partner's eighteenth had sent him to the next round with a hole still to write down.
+          if (!oneCardPerSide(s.format, s.scoreInput, s.scoringBasis)) {
+            const own = teamCards.find((c) => c.stageId === s.id && c.teamId === side.id && c.playerId === playerId);
+            const strokes = parseHoles(own?.strokes ?? "[]");
+            const picks: unknown[] = parseHoles(own?.pickedUp ?? "[]");
+            const answered = Array.from({ length: holesPlayed(s.holes) }, (_, h) => typeof strokes[h] === "number" || picks[h] === true);
+            return { his: true, begun: answered.some(Boolean), done: answered.every(Boolean) };
+          }
           const card = cardOfSide(s, side);
           return { his: true, begun: card.begun > 0, done: card.cardIn };
         }

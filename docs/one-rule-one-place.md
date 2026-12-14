@@ -122,8 +122,11 @@ handicap readers became one (counted off the diff, not the inventory). The four
   started, the first not finished (closed, or every card in, every match over, and
   not while the cut into the next waits to be made); the last only once all are. A
   no-show holds nobody. A PLAYER'S round (`ownRoundOfTheDay`, asked by
-  `services/me.ts` alone) is by his own card, match or tee time, and any round of
-  today's that is his to play opens when he presses for it (`cardRoundFor`).
+  `services/me.ts` alone) is by his own card, match or tee time (his side's card
+  only where the side keeps one), and any round of today's that is his to play
+  opens when he presses for it (`cardRoundFor`). My card, Today, Money's side
+  games, Rules and his Score entry all ask it. Score entry names the round in its
+  address, so a save never moves the desk to the next one.
   `currentDatedRoundIndex` took the last round dated today, so a 36-hole day
   opened on Round 2 everywhere and Round 1's scores went on its card; the cup's
   session picker and the clash check each had their own answer. Every screen reads
