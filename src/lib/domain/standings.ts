@@ -519,7 +519,7 @@ function chainStep(
     case "fewest-holes-lost":
       return holeStep((s) => -s.holesLost); // fewer lost ranks first
     case "lower-handicap":
-      return own((_, p) => -p.handicap); // lower handicap ranks first
+      return own((_, p) => -p.handicap); // the figure `lowerIndexAfter` gave him; with none it is past every index, so last
     default: {
       // The countbacks. N is part of the key rather than one of two fixed
       // choices, so a committee can write its own ladder — hardest 9, then 6,
@@ -708,8 +708,8 @@ export function rankPlayers(
     .map((key) => chainStep(key, stats, matches, holeDifficulty, matchTiebreak));
   const within = (a: Player, b: Player): number => {
     for (const step of orderOnly) {
-      const d = step.score(b, []) - step.score(a, []);
-      if (d !== 0) return d;
+      const [x, y] = [step.score(a, []), step.score(b, [])];
+      if (x !== y) return x > y ? -1 : 1; // compared, never taken away: two with no figure are level, not "not a number"
     }
     return a.seed - b.seed;
   };

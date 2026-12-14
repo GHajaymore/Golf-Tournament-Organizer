@@ -39,7 +39,9 @@ describe("the standings note", () => {
     expect(readSource("src/app/(app)/reports/page.tsx")).toMatch(/roundClosed: state\.boardStage\?\.closedAt != null/);
     // The phone's is said of the rounds the figure is made of: the total's, while a round that is not in it is being played.
     const me = readSource("src/lib/services/me.ts");
-    expect(me).toMatch(/const figureOf = [^;]*\? overallView\(state\) : state;/);
+    // `placedOn` is the state itself, until a final is over: then the table it decided, whose rounds are the ones before it.
+    expect(me).toMatch(/const placedOn = afterItsFinal\(state\);/);
+    expect(me).toMatch(/const figureOf = [^;]*\? overallView\(placedOn\) : placedOn;/);
     expect(me).toMatch(/roundClosed: figureOf\.boardStage\?\.closedAt != null/);
   });
 });

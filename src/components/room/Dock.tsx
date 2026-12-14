@@ -53,7 +53,7 @@ export function Dock({ line, press, refused = null }: {
   if (!says && !save && !press && !problem) return null;
   return (
     <div className="r-dock" data-dock="">
-      {problem && <RoomState kind="refused" says={problem} />}
+      {problem && <RoomState kind="refused" says={problem} wayOut={save?.wayOut} />}
       <div className="r-foot">
         {/* Always there while a row is open, and read even while it is empty (room.css), so "Save or cancel this line first" is heard
             when it arrives. */}

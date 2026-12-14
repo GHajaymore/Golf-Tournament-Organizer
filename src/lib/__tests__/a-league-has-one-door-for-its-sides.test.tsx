@@ -81,12 +81,20 @@ describe("the League section's controls shut when the tournament is completed", 
   const mark = 'aria-label="Locked';
 
   it("PairBuilder: Withdraw and Nominate are disabled and marked when locked, live otherwise", () => {
-    const shut = renderToStaticMarkup(<PairBuilder club={CLUB as never} stageId="s1" locked />);
-    const open = renderToStaticMarkup(<PairBuilder club={CLUB as never} stageId="s1" locked={false} />);
+    const shut = renderToStaticMarkup(<PairBuilder club={CLUB as never} stageId="s1" waiting={[]} locked />);
+    const open = renderToStaticMarkup(<PairBuilder club={CLUB as never} stageId="s1" waiting={[]} locked={false} />);
     expect(shut).toContain(mark);
     expect(shut).toMatch(/<button[^>]*disabled=""[^>]*>Withdraw<\/button>/);
     expect(open).not.toContain(mark);
     expect(open).not.toMatch(/<button[^>]*disabled=""[^>]*>Withdraw<\/button>/);
+  });
+
+  it("PairBuilder: a pair waiting for an opponent says so under its own name, and nobody else does (ruling 12)", () => {
+    const two = { ...CLUB, pairs: [...CLUB.pairs, { id: "pair2", name: "zz-Dee / zz-Eve" }] };
+    const html = renderToStaticMarkup(<PairBuilder club={two as never} stageId="s1" waiting={["pair2"]} locked={false} />);
+    const said = html.split("<li").filter((li) => li.includes("Waiting for an opponent. It scores nothing until one is named."));
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain("zz-Dee / zz-Eve");
   });
 
   it("LeagueSettings: Save is disabled and marked when locked, live otherwise", () => {

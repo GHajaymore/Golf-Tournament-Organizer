@@ -193,7 +193,7 @@ describe("a Stableford pick-up", () => {
 });
 
 describe("the live board and the pot say the same thing", () => {
-  const winnerOf2 = (o: { holes: { hole: number; playerId: string | null }[] }) => o.holes.find((h) => h.hole === 2)?.playerId ?? null;
+  const winnerOf2 = (o: { holes: readonly { hole: number; playerId: string | null }[] }) => o.holes.find((h) => h.hole === 2)?.playerId ?? null;
 
   it("on a closed round the lone finisher's hole is won on the board AND paid by the pot", async () => {
     await aMedalWithPickUps();

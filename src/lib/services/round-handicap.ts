@@ -691,7 +691,7 @@ export async function freezeRoundHandicaps(eventId: string, stageId: string, db:
    */
   const cardParFor = (p: (typeof pending)[number]) => courseHcp.cardPar(p.id) ?? 0;
   /** AND THE INDEX IT WAS WORKED FROM (A065), for a match of this round played at its own course (`rowForMatch`). */
-  const indexFor = (p: (typeof pending)[number]) => indexToFreeze(p, byPlayer.get(p.id)?.override ?? null);
+  const indexFor = (p: (typeof pending)[number]) => indexToFreeze(p);
   /**
    * AND THE ALLOWANCE THE PLAYER'S BALL IS RECOMMENDED (S7): their side's figure
    * for Best Ball, the round's for any other format — or none at all when the

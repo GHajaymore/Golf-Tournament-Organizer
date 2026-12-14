@@ -36,6 +36,8 @@ export interface RowSave {
   busy?: string | null;
   /** Why it was not saved, word for word. The row stays open and what was chosen stays chosen. */
   problem?: string | null;
+  /** Where to go about the problem, under its words ("See plans"). */
+  wayOut?: WayOut | null;
   /** Saves, then says so with `room.saved(words)`, which closes the row it was pressed on and no other. */
   onSave: (room: Room) => void;
   /** Puts the editor back to the stored answer. The row closes by itself. */

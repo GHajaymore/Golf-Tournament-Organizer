@@ -3,6 +3,7 @@ import { requireScreen } from "@/lib/page-helpers";
 import { roundLabel } from "@/lib/domain/round-label";
 import { loadEventState, playingStages } from "@/lib/services/tournament";
 import { skinsPotFor } from "@/lib/services/skins-pot";
+import { potsNowOverEighteen } from "@/lib/services/skins-holes";
 import { isSkinsScope, type SkinsScope } from "@/lib/domain/skins-pot";
 import { SkinsPotClient } from "@/components/SkinsPotClient";
 import Link from "@/components/RoomLink";
@@ -92,6 +93,8 @@ export default async function PrizesPage({
         )
       ).filter((g): g is { key: string; view: NonNullable<typeof g.view> } => g.view !== null)
     : [];
+  // The pots whose round was made eighteen holes: each card says what it is played over now.
+  const overEighteen = potRows.length > 0 ? await potsNowOverEighteen(session.eventId) : new Set<string>();
   const prizes = await prisma.prize.findMany({
     where: { eventId: session.eventId },
     orderBy: { position: "asc" },
@@ -383,6 +386,7 @@ export default async function PrizesPage({
             rounds={weeks.map((s) => ({ stageId: s.id, label: roundLabel(weeks, s.id) }))}
             activeStageId={week.id}
             view={g.view}
+            overAllEighteen={g.view.potId !== null && overEighteen.has(g.view.potId)}
             locked={moneyLocked}
           />
         ))}

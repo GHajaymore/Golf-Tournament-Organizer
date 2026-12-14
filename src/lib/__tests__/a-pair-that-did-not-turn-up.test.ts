@@ -75,6 +75,23 @@ describe("the pair that does not come to the tee", () => {
     await markAbsentPair(MATCH, "s2A1");
     expect((await teamMatchBoard("e", "s2", "Four-Ball", 100, 9)).find((r) => r.teamId === "s2D1")?.points).toBe(9);
   });
+  it("the table says a walkover is in its points, its holes not counted: only where one is (ruling 7)", async () => {
+    const walkover = async (system: System = "match") => (await leagueTable("e", system, 2)).walkover;
+    expect(await walkover(), "CONTROL: the match still to be played").toBe(false);
+    await markAbsentPair(MATCH, "s2A1");
+    expect([await walkover(), await walkover("holes")]).toEqual([true, true]);
+    const row = await club("D");
+    await markAbsentPair(MATCH, "");
+    const without = await club("D");
+    expect([row.holesWon, row.holesLost], "as the line says").toEqual([without.holesWon, without.holesLost]);
+    await markAbsentPair(MATCH, "both");
+    expect(await walkover(), "neither pair came, so nobody walked over").toBe(false);
+    await markAbsentPair(MATCH, "");
+    Object.assign(matchRow(), { holes: JSON.stringify(["A", ...Array(8).fill("H")]), scoreStatus: "approved" });
+    expect(await walkover(), "CONTROL: played and won").toBe(false);
+    Object.assign(matchRow(), { holes: JSON.stringify(["B", ...Array(8).fill(null)]), forfeitedBy: "s2A1" });
+    expect(await walkover(), "CONTROL: conceded after a hole was played, whose hole is counted").toBe(false);
+  });
   it("played after all, the score takes the absence off with the result it had", async () => {
     await markAbsentPair(MATCH, "both");
     expect(await clearsConcession(MATCH)).toEqual({ forfeitedBy: "", absentSide: "" });
@@ -228,7 +245,7 @@ describe("a club that put up too few pairs", () => {
   };
   const SAID = `zz ${Y} have no third pair, so zz ${X} win that match.`;
 
-  it("the draw says who wins for want of opponents, and the points wait for the week's first score", async () => {
+  it("the draw says who wins for want of opponents, and the points wait for the meeting's first score", async () => {
     shortWeek();
     expect(await drawLeagueWeek("s0")).toEqual({ ok: true, matches: 2, byeClub: expect.any(String), playoff: null, unmatched: 1, short: { said: [SAID], wins: 1 } });
     expect((await club(X)).points).toBe(0);
@@ -246,6 +263,7 @@ describe("a club that put up too few pairs", () => {
     const pair = (await teamMatchBoard("e", "s0", "Four-Ball", 100, 9)).find((r) => r.teamId === `s0${X}2`);
     expect(pair).toMatchObject({ played: 1, wins: 1, points: 1 });
     expect((await leagueTable("e", "holes", 2)).rows.find((r) => r.clubId === X)!.points, "4½ and 4½, and nine").toBe(18);
+    expect((await leagueTable("e", "match", 2)).walkover, "and the table says so").toBe(true);
   });
   it("the win is worth the same in both tables, over the week's nine holes", async () => {
     shortWeek({ leaguePoints: "holes" });
@@ -266,6 +284,7 @@ describe("a club that put up too few pairs", () => {
     // CONTROL: the same press before anybody has scored.
     shortWeek();
     await drawLeagueWeek("s0");
+    expect((await leagueTable("e", "match", 2)).walkover, "nothing scored, so nobody has won unopposed").toBe(false);
     expect(await withdrawPair(`s0${X}2`)).toEqual({ ok: true });
     expect(fake.db.Team.some((t: Row) => t.id === `s0${X}2`)).toBe(false);
   });
@@ -296,10 +315,10 @@ describe("a club that put up too few pairs", () => {
     };
     const add = (c: string) => nominatePair("s0", c, [`${c}4`, `${c}5`]);
 
-    it("is refused once the week has a score and nobody is waiting: it would win a match nobody played", async () => {
+    it("is refused once its meeting has a score and nobody is waiting: it would win a match nobody played", async () => {
       await twoEach();
       scoreAll();
-      expect(await add(X)).toEqual({ ok: false, error: `This week already has a score and nobody is waiting for an opponent, so zz ${X} cannot add a pair to it.` });
+      expect(await add(X)).toEqual({ ok: false, error: `This meeting already has a score and nobody is waiting for an opponent, so zz ${X} cannot add a pair to it.` });
       expect(teams()).toBe(4);
       expect(fake.db.TeamMember.some((t: Row) => t.playerId === `${X}4`), "nor half of it").toBe(false);
       expect((await club(X)).points).toBe(1);
@@ -344,7 +363,7 @@ describe("a club that put up too few pairs", () => {
       expect(await taken(() => undefined), "CONTROL: a week of nine").toBe(9);
       expect(await taken(() => void Object.assign(fake.db.Stage.find((s: Row) => s.id === "s0")!, { holes: 18 }))).toBe(18);
     });
-    it("takes the match that is waiting when the week's first score lands while the press waits for its turn", async () => {
+    it("takes the match that is waiting when the first score lands while the press waits for its turn", async () => {
       const shortOfOne = async () => {
         shortWeek();
         fake.db.TeamMember = fake.db.TeamMember.filter((t: Row) => t.teamId !== `s0${Y}2`);
@@ -368,16 +387,22 @@ describe("a club that put up too few pairs", () => {
       expect(await add(Y)).toEqual({ ok: true });
       expect(waiting()).toBe(0);
     });
-    it("with as many pairs up as the league asks for, one more is taken and wins nothing; the guide says which is refused", async () => {
+    it.each([0, 2])("with %i pairs asked for, one more wins nothing, so it waits and the other club's next pair plays it; and the guide says so", async (leaguePairs) => {
       await twoEach();
-      Object.assign(fake.db.Event[0], { leaguePairs: 2 });
+      Object.assign(fake.db.Event[0], { leaguePairs });
       scoreAll();
       expect(await add(X)).toEqual({ ok: true });
       expect(teams()).toBe(5);
-      expect((await club(X)).points).toBe(1);
+      const late = fake.db.TeamMember.find((t: Row) => t.playerId === `${X}4`)!.teamId;
+      const its = () => fake.db.Match.filter((m: Row) => [m.teamAId, m.teamBId].includes(late));
+      expect(its()).toHaveLength(0);
+      expect([(await club(X)).points, (await club(Y)).points], "it scores nothing").toEqual([1, 1]);
+      expect(await add(Y)).toEqual({ ok: true });
+      expect(its()).toHaveLength(1);
+      expect([(await club(X)).points, (await club(Y)).points], "nor does being drawn").toEqual([1, 1]);
 
       const guide = JSON.stringify(GUIDE_STEPS);
-      expect(guide).toContain("name a pair only where one is waiting for an opponent: one that would win with nobody to play is refused.");
+      expect(guide).toContain("Once a meeting has a score, a pair that would win with nobody to play is refused. Any other pair waits for an opponent.");
       expect(guide).not.toContain("a pair can be added only where one is waiting");
     });
   });

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { BOARD_VIEW_LABEL, boardFactsOf, boardRoundHref, boardViews, defaultBoardIs, navFlagsOf, viewAsked, type BoardView, type BoardViewFacts } from "../board-views";
+import { cupRounds } from "../leaderboard-rounds";
 import { FAMILIES, FAMILY_FIXTURES } from "./tournament-facts-fixtures";
 
 /**
@@ -9,12 +10,13 @@ import { FAMILIES, FAMILY_FIXTURES } from "./tournament-facts-fixtures";
  */
 
 /** The facts of a round list, the way `leaderboard/page.tsx` asks them. `week`/`cup` say whether those boards answered. */
-function factsOf(types: string[], answered: { week?: boolean; cup?: boolean; viewed?: string } = {}): BoardViewFacts {
+function factsOf(types: string[], answered: { week?: boolean; cup?: boolean; viewed?: string; picked?: boolean } = {}): BoardViewFacts {
   const f = navFlagsOf(types);
   return boardFactsOf({
     stages: types.map((type) => ({ type })),
     // The round the board shows is, unless a test picks another, the first.
     viewedStageType: answered.viewed ?? types[0],
+    roundPicked: answered.picked ?? false,
     weekReady: f.hasWeeks && (answered.week ?? true),
     cupReady: f.hasCup && (answered.cup ?? true),
   });
@@ -117,6 +119,39 @@ describe("a league's week", () => {
     expect(boardViews(factsOf(["Stroke Play Round"]))).toEqual(["board"]);
     expect(navFlagsOf(["Stroke Play Round"]).hasWeeks).toBe(false);
     expect(navFlagsOf(["Stroke Play Round", "Round Robin"]).hasWeeks).toBe(true);
+  });
+});
+
+/**
+ * A TEAM CUP THAT ALSO HOLDS A MEDAL (ruling 5 of RD-08, 14 Dec 2026). Worked from the ruling: the medal has its own table while it is
+ * the round on show, by being played or by being picked; at every other time the cup is what opens. Drawn on all four screens in
+ * `a-cup-with-a-medal-opens-on-the-round-in-play.test.tsx`.
+ */
+describe("a team cup with a round of its own beside it", () => {
+  const MEDAL = ["Team Session", "Stroke Play Round"];
+  it("opens the round that is on show by name, and lists the Team cup as the other board", () => {
+    const f = factsOf(MEDAL, { viewed: "Stroke Play Round", picked: true });
+    expect(defaultBoardIs(f)).toBe("board");
+    expect(boardViews(f)).toEqual(["board", "cup"]);
+    expect(defaultBoardIs(factsOf(["Team Session", "Round Robin"], { viewed: "Round Robin", picked: true }))).toBe("board");
+  });
+  it("opens the cup everywhere else: nothing picked, a session picked, or a knockout beside it, which has no table", () => {
+    expect(defaultBoardIs(factsOf(MEDAL, { viewed: "Stroke Play Round" }))).toBe("cup");
+    expect(defaultBoardIs(factsOf(MEDAL, { viewed: "Team Session", picked: true }))).toBe("cup");
+    for (const type of ["Bracket Stage", "Single Match Stage"]) expect(defaultBoardIs(factsOf(["Team Session", type], { viewed: type, picked: true })), type).toBe("cup");
+  });
+  it("CONTROL: a cup of sessions alone opens the cup, whichever session is on show; and a medal with no cup is no cup's", () => {
+    for (const picked of [false, true]) expect(defaultBoardIs(factsOf(["Team Session", "Team Session"], { viewed: "Team Session", picked }))).toBe("cup");
+    expect(factsOf(["Stroke Play Round"], { picked: true }).onARoundBesideTheCup).toBe(false);
+  });
+  it("the picker offers the cup and each round beside it, and nothing on a cup of sessions alone", () => {
+    const stage = (id: string, type: string, format: string) => ({ id, type, format });
+    const sessions = [stage("s1", "Team Session", "Four-Ball"), stage("s2", "Team Session", "Match Play")];
+    expect(cupRounds(sessions)).toEqual([]);
+    expect(cupRounds([...sessions, stage("ko", "Bracket Stage", "Match Play")])).toEqual([]);
+    const offered = cupRounds([...sessions, stage("m", "Stroke Play Round", "Stroke Play")]);
+    expect(offered.map((r) => r.stageId)).toEqual(["overall", "m"]);
+    expect(offered[0].label).toBe("The cup");
   });
 });
 

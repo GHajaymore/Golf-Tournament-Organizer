@@ -99,8 +99,101 @@ export function noPairWords(short: string, named: number, other: string, wins: n
   return `${short} have no ${which} pair, so ${other} win ${wins === 1 ? "that match" : `those ${wins} matches`}.`;
 }
 
+/** Under a pair the draw left with nobody to play, which wins nothing for it (ruling 12, 14 Dec 2026). */
+export const WAITS_FOR_AN_OPPONENT = "Waiting for an opponent. It scores nothing until one is named.";
+
 /** The week's page, before the draw and after it (ruling 10(b)). */
 export const sitsOutWords = (club: string): string => `${club} sits out this week`;
+
+/** A match of a drawn week, as the rules below read it. */
+export interface DrawnLeagueMatch {
+  id: string;
+  teamAId: string;
+  teamBId: string;
+  /** One number a meeting, so a meeting's four-balls sort together. */
+  round: number;
+}
+type Sides = Pick<DrawnLeagueMatch, "teamAId" | "teamBId">;
+
+/** The two clubs a match is between, or null when it is not between two. */
+function clubsOfMatch(m: Sides, clubOf: ReadonlyMap<string, string>): [string, string] | null {
+  const [a, b] = [clubOf.get(m.teamAId), clubOf.get(m.teamBId)];
+  return a && b && a !== b ? [a, b] : null;
+}
+
+/** WHO EACH CLUB MEETS in a week as it was drawn: a meeting IS the matches between two clubs. */
+export function clubsMet(drawn: readonly Sides[], clubOf: ReadonlyMap<string, string>): Map<string, string> {
+  const met = new Map<string, string>();
+  for (const m of drawn) {
+    const clubs = clubsOfMatch(m, clubOf);
+    if (!clubs) continue;
+    met.set(clubs[0], clubs[1]);
+    met.set(clubs[1], clubs[0]);
+  }
+  return met;
+}
+
+/**
+ * THE CLUBS WHOSE OWN MEETING HAS A SCORE (ruling 8, 14 Dec 2026). A league fixture is one match between two clubs, and its
+ * team sheet closes when that fixture tees off: another fixture's first score on Thursday cannot close Friday's.
+ *
+ * `scored` is every pair with a score of any kind, on a match or on a card. One closes the meeting for both clubs, and for
+ * every pair in it. A club with no match this week has no meeting to have begun.
+ */
+export function clubsUnderWay(drawn: readonly Sides[], clubOf: ReadonlyMap<string, string>, scored: Iterable<string>): Set<string> {
+  const begun = new Set([...scored].flatMap((id) => clubOf.get(id) ?? []));
+  return new Set(
+    drawn.flatMap((m) => {
+      const clubs = clubsOfMatch(m, clubOf);
+      return clubs && clubs.some((c) => begun.has(c)) ? clubs : [];
+    }),
+  );
+}
+
+export interface WeekToDraw {
+  /** The meetings to draw now, each with the number its matches carry. */
+  open: { clubs: [string, string]; round: number }[];
+  /** The matches drawn before that go. */
+  discard: string[];
+  /** The matches that stay, because their meeting has a score or a pair recorded as not turning up. */
+  kept: number;
+}
+
+/**
+ * WHAT A PRESS OF DRAW THIS WEEK DRAWS (ruling 8). With no score in the week, all of it, from `meetings` (the rotation, or
+ * the play-off bracket). Once one meeting has a score that meeting stands as it is, and the others are drawn again.
+ *
+ * WHICH CLUBS MEET IS FIXED BY THE WEEK'S FIRST SCORE: from then on the matches say who meets whom, not the rotation, which
+ * moves when a club joins the league. The rotation is asked only for two clubs that are in no match yet.
+ */
+export function meetingsToDraw(input: {
+  meetings: readonly [string, string][];
+  drawn: readonly DrawnLeagueMatch[];
+  clubOf: ReadonlyMap<string, string>;
+  /** The clubs whose meeting stands: empty while nothing in the week has a score. */
+  underWay: ReadonlySet<string>;
+}): WeekToDraw {
+  const { meetings, drawn, clubOf, underWay } = input;
+  if (underWay.size === 0) {
+    return { open: meetings.map((clubs, i) => ({ clubs, round: i + 1 })), discard: drawn.map((m) => m.id), kept: 0 };
+  }
+  const open: WeekToDraw["open"] = [];
+  const discard: string[] = [];
+  for (const m of drawn) {
+    const clubs = clubsOfMatch(m, clubOf);
+    if (!clubs || clubs.some((c) => underWay.has(c))) continue;
+    discard.push(m.id);
+    if (!open.some((o) => o.clubs.includes(clubs[0]))) open.push({ clubs, round: m.round });
+  }
+  const met = clubsMet(drawn, clubOf);
+  let last = Math.max(...drawn.map((m) => m.round));
+  for (const clubs of meetings) {
+    if (met.has(clubs[0]) || met.has(clubs[1])) continue;
+    last += 1;
+    open.push({ clubs, round: last });
+  }
+  return { open, discard, kept: drawn.length - discard.length };
+}
 
 export interface MeetingDraw {
   /** Each four-ball, as [pair from club A, pair from club B]. */

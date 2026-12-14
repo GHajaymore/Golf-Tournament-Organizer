@@ -1,6 +1,7 @@
 import "server-only";
+import { cache } from "react";
 import { dayAtClubForEvent, typedDayInWordsForEvent } from "./club-clock";
-import { playedOnBy } from "./courses";
+import { moneyBookOf, roundsOfEvent, sidesOfEvent, venuesOfEvent, type MoneyBook } from "./money-book";
 import { prisma } from "../db";
 import {
   balances,
@@ -42,7 +43,8 @@ import {
   type DerivedKind,
 } from "../domain/derived-games";
 import { skinsPotFor } from "./skins-pot";
-import { isSkinsScope, skinsGameLabel } from "@/lib/domain/skins-pot";
+import { potsNowOverEighteen } from "./skins-holes";
+import { SKINS_OVER_ALL_EIGHTEEN, isSkinsScope, skinsGameLabel } from "@/lib/domain/skins-pot";
 import { loadEventState, type HoleResultArr } from "./tournament";
 import { anyNotStarted, playedOn, roundFieldFor } from "./round-field";
 import { bothPairsAbsent } from "../domain/absent-pair";
@@ -247,6 +249,8 @@ export interface MoneyView {
      * does not have.
      */
     skins?: { stageId: string; net: boolean; scope: string; groupKey: string };
+    /** Said to somebody in a pot whose round was made eighteen holes: what it is played over now (ruling 10). Until it settles. */
+    note?: string;
   }>;
   /**
    * The signed-in player’s side-game money, itemised.
@@ -580,9 +584,8 @@ export async function playedOnceRoundIsOver(
   contests: ReadonlyArray<{ stageId: string }>,
 ): Promise<(stageId: string) => ReadonlySet<string> | undefined> {
   if (!contests.some((c) => c.stageId)) return () => undefined;
-  const [event, stages, cards, played, state] = await Promise.all([
-    prisma.event.findUnique({ where: { id: eventId }, select: { status: true, completedAt: true } }),
-    prisma.stage.findMany({ where: { eventId }, select: { id: true, closedAt: true } }),
+  const [{ event, stages }, cards, played, state] = await Promise.all([
+    roundsOfEvent(eventId),
     roundStrokes(eventId),
     whoPlayed(eventId),
     loadEventState(eventId),
@@ -616,6 +619,11 @@ function playersOf(
   return played.get(stageId) ?? new Set();
 }
 
+type ContestStates = (contest: { id: string; stageId: string; winnerIds: readonly string[] }) => ContestState;
+
+/** Worked out once a draw: the settle-up and each round's line ask for it. An action works it out afresh. */
+const contestStatesThisDraw = cache((eventId: string) => readContestStates(eventId));
+
 /**
  * WHERE EACH CONTEST STANDS, for this tournament: the one reader behind `contestState`. Whatever counts a contest's
  * money, or says whether the settle-up waits for it, asks this first (`money-is-worked-out-in-one-place.test.ts`
@@ -624,14 +632,12 @@ function playersOf(
  * A CASUAL round has no Close and is never completed, so there every card in IS the close: `roundMoneyFinality`, the
  * reading its other games wait for.
  */
-export async function contestStatesFor(
-  eventId: string,
-): Promise<(contest: { id: string; stageId: string; winnerIds: readonly string[] }) => ContestState> {
-  const [event, stages, taken] = await Promise.all([
-    prisma.event.findUnique({ where: { id: eventId }, select: { status: true, shape: true } }),
-    prisma.stage.findMany({ where: { eventId }, select: { id: true, closedAt: true } }),
-    contestsToConfirmAgain(eventId),
-  ]);
+export async function contestStatesFor(eventId: string): Promise<ContestStates> {
+  return contestStatesThisDraw(eventId);
+}
+
+async function readContestStates(eventId: string): Promise<ContestStates> {
+  const [{ event, stages }, taken] = await Promise.all([roundsOfEvent(eventId), contestsToConfirmAgain(eventId)]);
   const eventCompleted = event?.status === "completed";
   if (isMatch(event?.shape)) {
     const over = await casualRoundsOver(eventId);
@@ -733,18 +739,16 @@ async function gameNets(
    * contest pots on the confirmed field alone dropped a paid stake into no
    * bucket at all.
    */
-  const [fieldRows, stakeholderRows] = await Promise.all([
-    prisma.player.findMany({ where: { eventId, status: "confirmed" }, select: { id: true } }),
-    prisma.player.findMany({ where: { eventId }, select: { id: true } }),
-  ]);
-  const fieldIds = fieldRows.map((r) => r.id);
-  const stakeholderIds = stakeholderRows.map((r) => r.id);
+  const book = await moneyBookOf(eventId);
+  const fieldIds = book.players.filter((p) => p.status === "confirmed").map((p) => p.id);
+  const stakeholderIds = book.players.map((p) => p.id);
   // Scoped to one round when asked. Every pot type here is already per-stage,
   // so this is a filter rather than a second implementation — the player round
-  // view and the outing ledger read the same arithmetic.
-  const stageWhere = onlyStageId === undefined ? {} : { stageId: onlyStageId };
+  // view and the outing ledger read the same arithmetic. "" is a round of its
+  // own here: the games of the whole tournament.
+  const onThisRound = (row: { readonly stageId: string }) => onlyStageId === undefined || row.stageId === onlyStageId;
   const totals = new Map<string, number>();
-  const held = await prisma.event.findUnique({ where: { id: eventId }, select: { status: true, completedAt: true, shape: true } });
+  const held = book.event;
   const holding = { casual: isMatch(held?.shape), corrected: !!held && !completedBefore(held, SIDE_GAME_RULES_FROM) };
   const inHand: Net[] = [];
   let waiting = false;
@@ -786,21 +790,18 @@ async function gameNets(
   };
 
   // ── Skins, through the pot's own service ────────────────────────────────
-  const pots = await prisma.skinsPot.findMany({
-    where: { eventId, ...stageWhere },
-    // The SCOPE too, since a league night runs four pots on one round and
-    // (stageId, net) no longer names one of them. Reading without it asked
-    // for the same pot four times and missed three lots of money.
-    //
-    // AND THE GROUP, for exactly the same reason one scope wider. Without it
-    // this enumerated every pot on the round and then re-read the FIELD's one
-    // each time: a club running its own skins beside two fourballs had its
-    // pot counted three times in the settle-up, and neither fourball's money
-    // appeared at all. Four independent passes of the 2026-08-25 audit found
-    // this, which is what a rule with many readers looks like from outside.
-    select: { id: true, stageId: true, net: true, scope: true, groupKey: true, entrants: { select: { playerId: true } } },
-  });
-  for (const pot of pots) {
+  // Each pot is asked for by ALL that names it. The SCOPE too, since a league
+  // night runs four pots on one round and (stageId, net) no longer names one
+  // of them. Reading without it asked for the same pot four times and missed
+  // three lots of money.
+  //
+  // AND THE GROUP, for exactly the same reason one scope wider. Without it
+  // this enumerated every pot on the round and then re-read the FIELD's one
+  // each time: a club running its own skins beside two fourballs had its
+  // pot counted three times in the settle-up, and neither fourball's money
+  // appeared at all. Four independent passes of the 2026-08-25 audit found
+  // this, which is what a rule with many readers looks like from outside.
+  for (const pot of book.pots.filter(onThisRound)) {
     if (lens?.shown && !lens.shown({ stageId: pot.stageId, groupKey: pot.groupKey, entryMode: "opt-in", entrantIds: pot.entrants.map((e) => e.playerId) })) continue;
     const view = await skinsPotFor(
       eventId,
@@ -862,8 +863,8 @@ async function gameNets(
         // "Skins (Net)" and cannot tell which money is which — the same
         // failure as the unexplained lump this itemisation replaced.
         label: pot.groupKey
-          ? `${pot.groupKey} — ${skinsGameLabel(pot.net, isSkinsScope(pot.scope) ? pot.scope : "full")}`
-          : skinsGameLabel(pot.net, isSkinsScope(pot.scope) ? pot.scope : "full"),
+          ? `${pot.groupKey} — ${skinsGameLabel(pot.net, isSkinsScope(pot.scope) ? pot.scope : "full", view.roundHoles)}`
+          : skinsGameLabel(pot.net, isSkinsScope(pot.scope) ? pot.scope : "full", view.roundHoles),
         detail: won.length
           ? // `\s+`, not `s+`. Without the backslash this matched runs of the
             // LETTER s and collapsed them to a space, so the line a player
@@ -882,16 +883,14 @@ async function gameNets(
   // Worked out from the cards, never from a typed result. The prices come
   // from loadEventState's own resolver, so a net pot and the leaderboard
   // cannot disagree about how many strokes somebody receives.
-  const sideGames = await prisma.sideGame.findMany({
-    // Every game, the club's and each fourball's, WITH its group — the same
-    // shape the skins pots read in. This filtered to the field's games and
-    // `saveSideGame` refused to create any other, because settling a group's
-    // game meant charging the whole field for a fourball's private bet. What
-    // was missing was never the arithmetic: it was knowing WHO the pot's
-    // audience is, which is resolved per game below.
-    where: { eventId, ...stageWhere },
-    include: { entrants: true },
-  });
+  //
+  // Every game, the club's and each fourball's, WITH its group — the same
+  // shape the skins pots read in. This filtered to the field's games and
+  // `saveSideGame` refused to create any other, because settling a group's
+  // game meant charging the whole field for a fourball's private bet. What
+  // was missing was never the arithmetic: it was knowing WHO the pot's
+  // audience is, which is resolved per game below.
+  const sideGames = book.sideGames.filter(onThisRound);
   if (sideGames.length > 0) {
     const state = await loadEventState(eventId);
     if (state) {
@@ -940,10 +939,7 @@ async function gameNets(
        * pot was fixed for this; the derived games are the other half of the
        * same finding.
        */
-      const venues = await prisma.course.findMany({
-        where: { ...playedOnBy(eventId) },
-      });
-      const venueById = new Map(venues.map((c) => [c.id, c]));
+      const venueById = await venuesOfEvent(eventId);
 
       /**
        * Is this round's money knowable yet — asked exactly as the round card
@@ -1056,19 +1052,15 @@ async function gameNets(
             ? parseTeeSheet(stage.teeSheet ?? "")?.groups.find((g) => g.name === game.groupKey)
             : null;
           const inBet = betGroup ? new Set(betGroup.playerIds) : null;
-          const teamRows = await prisma.team.findMany({
-            where: { eventId, members: { some: {} } },
-            select: { id: true, members: { select: { playerId: true } } },
-          });
-          const sideOf = new Map(teamRows.map((t) => [t.id, t.members.map((m) => m.playerId)]));
+          const sideOf = await sidesOfEvent(eventId);
           const ending = (m: Parameters<typeof sideThatConceded>[0]) => ({ concededBy: corrected ? sideThatConceded(m) : null, roundClosed: !open && corrected });
           const bets = state.matches
             .filter((m) => m.stageId === game.stageId)
             .map((m) => ({
               matchId: m.id,
               held: open && heldFromBoard(m.scoreStatus),
-              sideA: m.playerAId ? [m.playerAId] : sideOf.get(m.teamAId) ?? [],
-              sideB: m.playerBId ? [m.playerBId] : sideOf.get(m.teamBId) ?? [],
+              sideA: m.playerAId ? [m.playerAId] : [...(sideOf.get(m.teamAId) ?? [])],
+              sideB: m.playerBId ? [m.playerBId] : [...(sideOf.get(m.teamBId) ?? [])],
               holes: (() => {
                 try {
                   return JSON.parse((open ? onBoard(m) : m).holes) as HoleResultArr;
@@ -1285,10 +1277,7 @@ async function gameNets(
   // Only one that is WON pays. Before it is over a name is who is leading, and one nobody won moves no money but the
   // stakes the organizer holds, which go back.
   const stateOf = await contestStatesFor(eventId);
-  const allContests = await prisma.contest.findMany({
-    where: { eventId, ...stageWhere },
-    include: { entrants: true },
-  });
+  const allContests = book.contests.filter(onThisRound);
   const stateIs = (c: (typeof allContests)[number]) =>
     stateOf({ id: c.id, stageId: c.stageId, winnerIds: c.entrants.filter((e) => e.won).map((e) => e.playerId) });
   for (const c of allContests) {
@@ -1447,14 +1436,30 @@ export async function moneyFor(
   // taken stays in the pot when its payer withdraws. See `potMembership` —
   // filtering both questions through the confirmed list dropped a paid stake
   // into no bucket at all, and the player who paid it showed as square.
-  const [confirmedField, moneyStakeholders] = await Promise.all([
-    prisma.player.findMany({ where: { eventId, status: "confirmed" }, select: { id: true } }),
-    prisma.player.findMany({ where: { eventId }, select: { id: true } }),
-  ]);
-  const moneyFieldIds = confirmedField.map((p) => p.id);
-  const moneyStakeholderIds = moneyStakeholders.map((p) => p.id);
+  const book = await moneyBookOf(eventId);
+  const moneyFieldIds = book.players.filter((p) => p.status === "confirmed").map((p) => p.id);
+  const moneyStakeholderIds = book.players.map((p) => p.id);
+  const { stages, contests: contestRows } = book;
+  // Every game, the club's and each group's. The label below says which,
+  // because a player in both otherwise sees two rows called "Birdie pot"
+  // and cannot tell which money is which.
+  const sideGameRows = book.sideGames;
+  /**
+   * The skins pots, so a player can ask into one from their own screen.
+   *
+   * They were absent, which made "can I join your skins?" unanswerable in
+   * the app: the pots existed, the player could not see them, and the only
+   * way in was to find somebody already in it and ask them to tick you.
+   * Skins is the commonest casual bet there is, so that was the commonest
+   * thing the app could not do.
+   *
+   * Each carries its `groupKey`, because it decides both the label and which
+   * pot a join request names. Reading these without it is the fault the
+   * 2026-08-25 audit found four times over.
+   */
+  const skinsRows = book.pots;
 
-  const [storedBills, storedSettlements, entries, stages, contestRows, sideGameRows, skinsRows, eventRow] = await Promise.all([
+  const [storedBills, storedSettlements, entries] = await Promise.all([
     prisma.expense.findMany({
       where: { eventId },
       orderBy: [{ spentOn: "desc" }, { createdAt: "desc" }],
@@ -1464,53 +1469,6 @@ export async function moneyFor(
     // Disqualified with withdrawn: both left the field and both can still
     // owe a share of a cost already spent. Anybody else with money on it too.
     moneyPeople(eventId),
-    prisma.stage.findMany({
-      where: { eventId },
-      orderBy: { position: "asc" },
-      select: { id: true, position: true, type: true, teeSheet: true },
-    }),
-    prisma.contest.findMany({
-      where: { eventId },
-      orderBy: [{ createdAt: "asc" }],
-      include: { entrants: true },
-    }),
-    prisma.sideGame.findMany({
-      // Every game, the club's and each group's. The label below says which,
-      // because a player in both otherwise sees two rows called "Birdie pot"
-      // and cannot tell which money is which.
-      where: { eventId },
-      orderBy: [{ createdAt: "asc" }],
-      include: { entrants: true },
-    }),
-    /**
-     * The skins pots, so a player can ask into one from their own screen.
-     *
-     * They were absent, which made "can I join your skins?" unanswerable in
-     * the app: the pots existed, the player could not see them, and the only
-     * way in was to find somebody already in it and ask them to tick you.
-     * Skins is the commonest casual bet there is, so that was the commonest
-     * thing the app could not do.
-     *
-     * `groupKey` is selected — via `include` — because it decides both the
-     * label and which pot a join request names. Reading these without it is
-     * the fault the 2026-08-25 audit found four times over.
-     */
-    prisma.skinsPot.findMany({
-      where: { eventId },
-      orderBy: [{ createdAt: "asc" }],
-      select: {
-        id: true,
-        stageId: true,
-        net: true,
-        scope: true,
-        groupKey: true,
-        buyInCents: true,
-        entrants: { select: { playerId: true, confirmed: true } },
-      },
-    }),
-    // Who this tournament lets write a shared cost down. One column, in the
-    // batch the rest of the screen already pays for.
-    prisma.event.findUnique({ where: { id: eventId }, select: { expenseEntry: true } }),
   ]);
 
   // Somebody who withdrew and entered again is ONE person here: everything recorded against the entry they left is read
@@ -1551,6 +1509,8 @@ export async function moneyFor(
 
   const expenseNets = balances(domain, players.map((p) => p.id));
   const gamesResult = await gameNets(eventId, undefined, lens && { held: lens.held });
+  // The pots whose round was made eighteen holes: said to the people in them until the pot settles.
+  const overEighteen = skinsRows.length > 0 ? await potsNowOverEighteen(eventId) : new Set<string>();
   const mine = me ? entries.filter((p) => one(p.id) === me.id).map((p) => p.id) : [];
   const sheetOf = new Map(stages.map((s) => [s.id, s.teeSheet ?? ""]));
   const shows = (pot: { stageId: string; groupKey: string; entryMode: string; entrantIds: string[] }) =>
@@ -1855,8 +1815,10 @@ export async function moneyFor(
           .map((p) => {
             const confirmed = p.entrants.filter((e) => e.confirmed);
             const mine = me ? p.entrants.find((e) => one(e.playerId) === me.id) : undefined;
+            // On a nine-hole round the stored nine names nothing (`skinsGameLabel`).
+            const ofNine = stages.some((s) => s.id === p.stageId && s.holes === 9);
             const holes =
-              p.scope === "front" ? " front 9" : p.scope === "back" ? " back 9" : "";
+              ofNine ? "" : p.scope === "front" ? " front 9" : p.scope === "back" ? " back 9" : "";
             const what = `Skins — ${p.net ? "net" : "gross"}${holes}`;
             return {
               id: p.id,
@@ -1870,6 +1832,7 @@ export async function moneyFor(
               entrants: confirmed.length,
               youIn: !!mine,
               youConfirmed: !!mine?.confirmed,
+              ...(mine && overEighteen.has(p.id) && !gamesResult.settledPots.has(p.id) ? { note: SKINS_OVER_ALL_EIGHTEEN } : {}),
               skins: {
                 stageId: p.stageId,
                 net: p.net,
@@ -1895,7 +1858,7 @@ export async function moneyFor(
     // failure than a refused one.
     runsIt: !!viewer.isStaff,
     canAddExpense: canAddExpense({
-      entry: resolveExpenseEntry({ eventEntry: eventRow?.expenseEntry }),
+      entry: resolveExpenseEntry({ eventEntry: book.event?.expenseEntry }),
       isStaff: !!viewer.isStaff,
       inField: !!me,
     }),
@@ -1915,6 +1878,9 @@ export async function inTheMoney(eventId: string, email: string): Promise<boolea
  * fourth pot table added without being added here will make the money tab
  * disappear for the players who staked in it, which is the same shape of bug
  * as reading pot membership three ways.
+ *
+ * Asked as three existence checks and not of `moneyBookOf`, because it is asked
+ * by every player screen for its menu, and all but one of them reads no money.
  */
 async function hasMoneyGames(eventId: string): Promise<boolean> {
   const [skins, side, contest] = await Promise.all([
@@ -2080,9 +2046,9 @@ export interface RoundMoneyView {
    * rounds, while the organizer's own Prizes screen correctly said "No pots on
    * this round".
    *
-   * The same reader the money TAB already uses to decide whether to exist, so
-   * the tab and the panel inside it cannot come to disagree about whether
-   * there is a pot.
+   * The same three tables the money TAB asks (`hasMoneyGames`) to decide
+   * whether to exist, so the tab and the panel inside it cannot come to
+   * disagree about whether there is a pot.
    */
   anyGame: boolean;
   /**
@@ -2124,7 +2090,14 @@ export interface RoundMoneyView {
  * and still owe it. Both count here: what a player is exposed to is what they
  * will owe, not what the organizer has already taken off them.
  */
-async function stakeFor(
+function stakeFor(
+  /**
+   * This tournament's pots, games and contests, and no other's. Asked of the
+   * database by the round alone, a contest for the whole tournament (it is on no
+   * round, so its `stageId` is "") brought in every other tournament's.
+   */
+  book: Pick<MoneyBook, "pots" | "sideGames" | "contests">,
+  /** The round, or "" for the contests of the whole tournament. */
   stageId: string,
   playerId: string,
   fieldIds: string[],
@@ -2144,43 +2117,19 @@ async function stakeFor(
   counted: ReadonlySet<string> | undefined,
   /** Only these games: on a round that is over, the pots that wait for the standings are still his stake. */
   only?: ReadonlySet<string>,
-): Promise<{ games: number; cents: number }> {
-  const [pots, games, contests] = await Promise.all([
-    /**
-     * The player's own ENTRY rows, not the round's pots.
-     *
-     * A skins pot has no entry mode — its membership IS its entrant rows — so
-     * "which pots is this player staked in" is a question about entries, and
-     * asking it that way round means never holding a pot without knowing whose
-     * it is. Listing the round's pots and testing each one's entrants would be
-     * the shape that lost every group's money in the 2026-08-25 audit, even
-     * though it happens to be harmless here.
-     */
-    prisma.skinsEntry.findMany({
-      where: { playerId, pot: { stageId, buyInCents: { gt: 0 } } },
-      select: { pot: { select: { id: true, buyInCents: true } } },
-    }),
-    prisma.sideGame.findMany({
-      where: { stageId, buyInCents: { gt: 0 } },
-      select: {
-        id: true,
-        buyInCents: true,
-        kind: true,
-        entryMode: true,
-        groupKey: true,
-        entrants: { select: { playerId: true, confirmed: true, excluded: true } },
-      },
-    }),
-    prisma.contest.findMany({
-      where: { stageId, buyInCents: { gt: 0 } },
-      select: {
-        id: true,
-        buyInCents: true,
-        entryMode: true,
-        entrants: { select: { playerId: true, confirmed: true, excluded: true, won: true } },
-      },
-    }),
-  ]);
+): { games: number; cents: number } {
+  const staked = (row: { readonly stageId: string; readonly buyInCents: number }) => row.stageId === stageId && row.buyInCents > 0;
+  /**
+   * The pots he has an ENTRY in, not the round's pots.
+   *
+   * A skins pot has no entry mode — its membership IS its entrant rows — so
+   * "which pots is this player staked in" is a question about entries. Every
+   * pot here is its own row, the club's and each group's apart, so none is
+   * ever read for another.
+   */
+  const pots = book.pots.filter((p) => staked(p) && p.entrants.some((e) => e.playerId === playerId));
+  const games = book.sideGames.filter(staked);
+  const contests = book.contests.filter(staked);
 
   let count = 0;
   let cents = 0;
@@ -2199,7 +2148,7 @@ async function stakeFor(
    * asked into four bets and not paid yet — precisely the person the figure is
    * for.
    */
-  for (const p of only ? [] : pots) add(!ledger.settledPots.has(p.pot.id), p.pot.buyInCents);
+  for (const p of only ? [] : pots) add(!ledger.settledPots.has(p.id), p.buyInCents);
 
   for (const g of games) {
     if (only && !only.has(g.id)) continue;
@@ -2305,15 +2254,8 @@ export async function roundMoneyFor(
   // round is done when every match in it is settled — the same reading
   // currentRoundIndex uses to decide which round a tournament is on.
   const matches = state?.matches ?? [];
-  const [sideGames, stakedSkins, skinsPots, contestCount] = await Promise.all([
-    prisma.sideGame.findMany({
-      where: { eventId },
-      select: { kind: true, stageId: true, buyInCents: true, stakeNote: true, groupKey: true, entryMode: true, entrants: { select: { playerId: true } } },
-    }),
-    prisma.skinsPot.findMany({ where: { eventId, buyInCents: { gt: 0 } }, select: { stageId: true } }),
-    lens ? prisma.skinsPot.findMany({ where: { eventId }, select: { stageId: true, groupKey: true, entrants: { select: { playerId: true } } } }) : [],
-    lens ? prisma.contest.count({ where: { eventId } }) : 0,
-  ]);
+  const book = await moneyBookOf(eventId);
+  const { sideGames, pots: skinsPots, contests } = book;
   const mine = me ? (state?.players ?? []).filter((p) => one(p.id) === one(me.id)).map((p) => p.id) : [];
   const sheetOf = new Map((state?.stages ?? []).map((s) => [s.id, s.teeSheet ?? ""]));
   const confirmedIds = (state?.confirmed ?? []).map((p) => p.id);
@@ -2334,7 +2276,8 @@ export async function roundMoneyFor(
    * card that changes nothing.
    */
   const cardPotStages = new Set([
-    ...stakedSkins.map((p) => p.stageId),
+    // The club's or a group's: `gameNets` pays them all into the round's row, so any one of them waiting holds it.
+    ...skinsPots.filter((p) => p.buyInCents > 0).map((p) => p.stageId),
     ...sideGames.filter((g) => g.buyInCents > 0 && paysWhen(g.kind) === "when-the-round-is-final").map((g) => g.stageId),
   ]);
 
@@ -2395,12 +2338,12 @@ export async function roundMoneyFor(
     // stake, nor is a match bet once the match is over, so the settled figure
     // above cannot be counted twice here.
     if (!final && me) {
-      const s = await stakeFor(stage.id, me.id, fieldIds, stage.teeSheet ?? "", stakeholderIds, contestStateOf, gn, countedIn(stage.id));
+      const s = stakeFor(book, stage.id, me.id, fieldIds, stage.teeSheet ?? "", stakeholderIds, contestStateOf, gn, countedIn(stage.id));
       stakeGames += s.games;
       stakeCents += s.cents;
     }
     if (final && me && gn.heldPots.size > 0) {
-      const s = await stakeFor(stage.id, me.id, fieldIds, stage.teeSheet ?? "", stakeholderIds, contestStateOf, gn, countedIn(stage.id), gn.heldPots);
+      const s = stakeFor(book, stage.id, me.id, fieldIds, stage.teeSheet ?? "", stakeholderIds, contestStateOf, gn, countedIn(stage.id), gn.heldPots);
       stakeGames += s.games;
       stakeCents += s.cents;
     }
@@ -2433,11 +2376,11 @@ export async function roundMoneyFor(
   }
 
   // A contest for the whole tournament is on no round, so it was on the settle-up and in no total here (H1 8).
-  if ((await prisma.contest.count({ where: { eventId, stageId: "" } })) > 0) {
+  if (contests.some((c) => c.stageId === "")) {
     const gn = await gameNets(eventId, "", gameLens);
     for (const n of asOne(gn.nets)) outingTotals.set(n.playerId, (outingTotals.get(n.playerId) ?? 0) + n.netCents);
     if (me) {
-      const s = await stakeFor("", me.id, fieldIds, "", stakeholderIds, contestStateOf, gn, undefined);
+      const s = stakeFor(book, "", me.id, fieldIds, "", stakeholderIds, contestStateOf, gn, undefined);
       stakeGames += s.games;
       stakeCents += s.cents;
     }
@@ -2455,10 +2398,10 @@ export async function roundMoneyFor(
     heldPots: heldPots.size,
     // For a player, whether there is one he is shown: another group's game is not his to be told of.
     anyGame: lens
-      ? contestCount > 0 ||
+      ? contests.length > 0 ||
         sideGames.some((g) => shows({ stageId: g.stageId, groupKey: g.groupKey, entryMode: g.entryMode, entrantIds: g.entrants.map((e) => e.playerId) })) ||
         skinsPots.some((p) => shows({ stageId: p.stageId, groupKey: p.groupKey, entryMode: "opt-in", entrantIds: p.entrants.map((e) => e.playerId) }))
-      : await hasMoneyGames(eventId),
+      : skinsPots.length + sideGames.length + contests.length > 0,
     stake: { games: stakeGames, cents: stakeCents },
   };
 }

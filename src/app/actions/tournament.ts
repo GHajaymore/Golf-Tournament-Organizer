@@ -42,7 +42,7 @@ import { plural } from "@/lib/format";
 import { regenerateGroupsAndSchedule, matchesTheFlightsReplace, generateCutRound, repairPlayerPairings, scoredMatchCount, roundRobinCutAfter } from "@/lib/services/regroup";
 import { applyStrokeCut, applyCutLeftOwing, applyCutOwedInto, MISSED_THE_CUT_REFUSAL, recordStrokeCut, staysInTheCutAsMade, strokeCutJudged, strokeCutNotMade, strokeCutOutcomeOf, toldCutField, type CutOwed, type StrokeCutMade } from "@/lib/services/stroke-cut";
 import { STAND_IN_MARK, tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
-import { isStandingsOverChoice, standingsOverFor, standingsOverForGap } from "@/lib/domain/standings-over";
+import { isStandingsOverChoice, standingsOverAsked, standingsOverFor, standingsOverForGap } from "@/lib/domain/standings-over";
 import { keepsASeason, leagueOf, standingsOverRefusal } from "@/lib/domain/league-of";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { cleanAnnouncement, cleanAnnouncementId, cleanPinFlag, type AnnouncementField } from "@/lib/domain/announcement-post";
@@ -85,7 +85,8 @@ import { clubExistsQuestion } from "@/lib/domain/org-name-match";
 import { orgProfile } from "@/lib/domain/org-profile";
 import { accessibleEvents, effectiveAccess } from "@/lib/services/access";
 import { SECURE_COOKIES } from "@/lib/secure-cookies";
-import { refusalFor, fieldCapFor, seatRefusalFor } from "@/lib/services/limits";
+import { fieldCapFor, seatRefusalFor } from "@/lib/services/limits";
+import { allowanceOfEvent, changeWithinLimit, createWithinLimit, longEventRefusal } from "@/lib/services/event-limit";
 import { wipesOnCloseFor } from "@/lib/services/close-terms";
 import { WIPE_ON_CLOSE, roundWindowRefusal, closesAtOnComplete, reopenRefusal, wipesOnClose } from "@/lib/domain/close-terms";
 import { dayAtClubForEvent, clubDayForEvent, todayForEvent } from "@/lib/services/club-clock";
@@ -233,7 +234,8 @@ import { isCutScope, cutTieRuleOf, cutTieDecisionsOf } from "@/lib/domain/cut";
 import { blanksKeepSaved, cardsLeftAloneWords, importShapesFor, isStrokeShape, noHolesWords, notScoresWords, type ScoreImportShape } from "@/lib/domain/score-import";
 import { upsertMember, memberGender, organizationIdForEvent } from "@/lib/services/roster";
 import { placementOnApproval, parseHandicapInput, saidHandicapType } from "@/lib/domain/registration-intake";
-import { eighteenHoleFigure, indexKind, kindOfFigure, saidKind, storedIndex } from "@/lib/domain/stored-index";
+import { indexKind, kindOfFigure, saidKind, storedIndex } from "@/lib/domain/stored-index";
+import { entryIndex } from "@/lib/domain/lower-index";
 import {
   marginRefusal,
   marginToHoles,
@@ -2538,10 +2540,13 @@ export async function setStagePlayedOn(stageId: string, date: string): Promise<{
   // The day it had, read before the write: a MOVE is news to a field that could see it (J39/J40 PR 2).
   const before = await prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { playedOn: true } });
   const after = cleanIsoDate(date);
-  await prisma.stage.updateMany({
-    where: { id: stageId, eventId },
-    data: { playedOn: after },
-  });
+  // A weekly sign-up whose rounds are brought inside one week is no longer a long event: the plan's limit is asked at that move.
+  const moved = await changeWithinLimit(
+    eventId,
+    { rounds: (now) => now.map((r) => (r.id === stageId ? { ...r, playedOn: after } : r)) },
+    (tx) => tx.stage.updateMany({ where: { id: stageId, eventId }, data: { playedOn: after } }),
+  );
+  if (!moved.ok) return { ok: false, error: moved.error };
   // Push to every entry that can be reached (a guest's link too); never throws. "" when nobody was told.
   const noticesOff = before ? await notifyRoundsMoved(eventId, [{ stageId, before: before.playedOn ?? "", after }]) : "";
   await refresh();
@@ -3048,7 +3053,7 @@ export async function setStageFormat(
  * See `enteredCardCount`, whose own header calls that out and names this as
  * the kind of thing that must ask first.
  */
-export async function setStageHoles(stageId: string, holes: number, force = false): Promise<{ ok: boolean; needsConfirm?: boolean; cards?: number; error?: string; lock?: ScopeLock }> {
+export async function setStageHoles(stageId: string, holes: number, force = false): Promise<{ ok: boolean; needsConfirm?: boolean; cards?: number; error?: string; lock?: ScopeLock; said?: string; nine?: string }> {
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -3059,6 +3064,10 @@ export async function setStageHoles(stageId: string, holes: number, force = fals
     select: { holes: true },
   });
   if (!current) return { ok: false as const, error: "That round isn’t in this tournament." };
+  // What a skins pot on the round plays now, said where the press was (ruling 10).
+  let said = "";
+  // And the nine the round took with it, for the round's card to show.
+  let nine: string | undefined;
   /**
    * FORMAT-LIKE, ASKED OF THE ROUNDS RULE (J12, PR 7b; the coordinator's
    * ruling of 8 Nov): open until the round has scores, REFUSED once it has
@@ -3070,8 +3079,10 @@ export async function setStageHoles(stageId: string, holes: number, force = fals
     const refused = await roundRefusal(eventId, stageId, { kind: "holes" });
     if (refused) return { ok: false as const, error: refused };
     // The matches already drawn become as long as the round (H10 F6), in the one write, whatever kind of round drew them.
-    const held = await changeRoundHoles(eventId, stageId, value);
-    if (held) return held;
+    const done = await changeRoundHoles(eventId, stageId, value);
+    if (done && !done.ok) return done;
+    said = done?.said ?? "";
+    nine = done?.nine;
   } else {
     await prisma.stage.updateMany({
       where: { id: stageId, eventId },
@@ -3079,7 +3090,7 @@ export async function setStageHoles(stageId: string, holes: number, force = fals
     });
   }
   await refresh();
-  return { ok: true as const };
+  return { ok: true as const, ...(said ? { said } : {}), ...(nine ? { nine } : {}) };
 }
 
 /* ── Per-round handicaps ──────────────────────────────────────────────────
@@ -3496,9 +3507,10 @@ export async function addStage(
   if (sentStandings !== "" && !isStandingsOverChoice(sentStandings)) return { error: "Choose one competition or a season." };
   const standingsRefusal = evFull0 ? standingsOverRefusal(sentStandings, evFull0) : "";
   if (standingsRefusal) return { error: standingsRefusal };
-  const roundsAfter = (await prisma.stage.count({ where: { eventId } })) + howMany;
+  const already = await prisma.stage.findMany({ where: { eventId }, select: { type: true, format: true, scoringBasis: true } });
+  const added = Array.from({ length: howMany }, () => ({ type: stageType, format: common.format, scoringBasis }));
   let standingsToStore: "competition" | "season" | "" = "";
-  if (!isHeadToHead(stageType) && isStablefordFormat(common.format) && roundsAfter > 1) {
+  if (standingsOverAsked(already, added)) {
     if (isStandingsOverChoice(sentStandings)) standingsToStore = sentStandings;
     else if (evFull0 && evFull0.standingsOver === "") {
       const prior = await prisma.stage.findFirst({ where: { eventId, playedOn: { not: "" } }, orderBy: { position: "desc" }, select: { playedOn: true } });
@@ -3519,6 +3531,8 @@ export async function addStage(
     ? [...new Set((await prisma.roundAttendance.findMany({ where: { eventId, decidedBy: { contains: STAND_IN_MARK } }, select: { playerId: true } })).map((r) => r.playerId))]
     : [];
   let firstId: string | undefined;
+  // The plan's limit is not asked here: a round added never ends a long event, and a knockout may hold its qualifying round
+  // before its bracket. Publishing asks it of a knockout that still has none (`publishToPlayersNow`).
   await prisma.$transaction(async (tx) => {
     for (let i = 0; i < howMany; i += 1) {
       const created = await tx.stage.create({
@@ -3671,6 +3685,9 @@ export async function removeStage(stageId: string, force = false): Promise<{ ok:
    * the round and the person, never a player.
    */
   const words = await roundWordsFor(eventId, stageId);
+  // A published knockout that loses its last bracket, or a weekly sign-up left with rounds inside one week, is no longer a long
+  // event: the plan's limit is asked below.
+  const allowance = await allowanceOfEvent(eventId);
   let owed: CutOwed | null = null;
   const gone = await refusedIfBusy(
     () =>
@@ -3688,9 +3705,10 @@ export async function removeStage(stageId: string, force = false): Promise<{ ok:
           return "A score was entered on this round a moment ago, so it was not deleted. Clear its scores on Score entry first.";
         }
         const now = await moneyHeld(tx);
-        return now.stakes > stakes || now.records > records
-          ? "A money record was added to this round a moment ago, so it was not deleted. Press Delete again to see what goes with it."
-          : null;
+        if (now.stakes > stakes || now.records > records) {
+          return "A money record was added to this round a moment ago, so it was not deleted. Press Delete again to see what goes with it.";
+        }
+        return longEventRefusal(tx, allowance, eventId, { rounds: (rounds) => rounds.filter((r) => r.id !== stageId) });
       }),
     EVENT_BUSY_REFUSAL,
   );
@@ -3748,7 +3766,7 @@ export async function saveMatchHoles(
     if (wrote.ok) {
       await takeBackAwardsIfChanged(eventId, owner.stageId, stood, SCORE_CORRECTED);
       await drawAgainIfClosed(eventId, owner.stageId);
-      await refresh();
+      await refresh(eventId);
     }
     return wrote;
   }
@@ -3850,7 +3868,7 @@ export async function saveMatchHoles(
   await takeBackAwardsIfChanged(eventId, owner.stageId, stood, SCORE_CORRECTED);
   await drawAgainIfClosed(eventId, owner.stageId);
   if (clean.some((h) => h !== null)) await markScoreDay(eventId, owner.stageId);
-  await refresh();
+  await refresh(eventId);
   return { ok: true };
 }
 
@@ -3943,7 +3961,7 @@ export async function applyMatchResult(
   await markScoreDay(eventId, match.stageId);
   await takeBackAwardsIfChanged(eventId, match.stageId, stood, SCORE_CORRECTED);
   await drawAgainIfClosed(eventId, match.stageId);
-  await refresh();
+  await refresh(eventId);
   return { ok: true };
 }
 
@@ -4190,7 +4208,7 @@ export async function forfeitMatch(matchId: string, forfeitedBy: string) {
     { matchId },
   );
   await drawAgainIfClosed(eventId, match.stageId);
-  await refresh();
+  await refresh(eventId);
   return { ok: true };
 }
 
@@ -4266,7 +4284,7 @@ export async function clearMatch(matchId: string): Promise<{ ok: boolean; error?
   // row since it was written.
   await logAudit(eventId, "match.clear", "Score cleared", { matchId });
   await drawAgainIfClosed(eventId, match.stageId);
-  await refresh();
+  await refresh(eventId);
   return { ok: true };
 }
 
@@ -4601,7 +4619,7 @@ export async function saveMatchScorecard(
   await deriveMatchFromItsCards(eventId, match, { name: session.name, playerId: await authorPlayerId(eventId, session) });
   await takeBackAwardsIfChanged(eventId, match.stageId, stood, SCORE_CORRECTED);
   await drawAgainIfClosed(eventId, match.stageId);
-  await refresh();
+  await refresh(eventId);
   return { ok: true };
 }
 
@@ -4803,7 +4821,7 @@ export async function saveTeamScorecard(
 
   await takeBackAwardsIfChanged(eventId, stageId, stood, SCORE_CORRECTED);
   await drawAgainIfClosed(eventId, stageId);
-  await refresh();
+  await refresh(eventId);
   // The card as it stands goes back to a screen that says what it read: it may hold another phone's holes.
   return readCard === undefined ? { ok: true } : { ok: true, stored: wrote.stored };
 }
@@ -5671,7 +5689,7 @@ export async function cloneEvent(
       contests: true,
       sideGames: { where: { groupKey: "" } },
       skinsPots: { where: { groupKey: "" } },
-      organization: { select: { timeZone: true, locale: true } },
+      organization: { select: { timeZone: true, locale: true, subscription: { select: { plan: true, planTermsApply: true } } } },
     },
   });
   if (!source) return { ok: false, error: "Tournament not found." };
@@ -5708,9 +5726,14 @@ export async function cloneEvent(
   });
   if (!calendar.ok) return { ok: false, error: calendar.error };
 
-  // A copy is a new tournament and counts like one.
-  const refusal = await refusalFor(source.organizationId, "activeEvents");
-  if (refusal) return { ok: false, error: refusal };
+  // The copy keeps to the Par week, as a new tournament does. Asked of the club's plan and never of the source
+  // (`wipesOnCloseFor`): an archived season is off the Par terms, and its copy is on them.
+  const copyDays = source.stages.map((s) => calendar.playedOn[s.id] ?? "").filter(Boolean);
+  const plan = source.organization?.subscription;
+  if (copyDays.length > 1 && wipesOnClose({ planTermsApply: plan?.planTermsApply, plan: plan?.plan, shape: source.shape, retainUntil: null, archivedAt: null })) {
+    const outside = roundWindowRefusal(copyDays[0], copyDays.slice(1));
+    if (outside) return { ok: false, error: outside };
+  }
 
   /**
    * A COPY COMES INTO PLAY AS A DRAFT, so its name is checked like a new one's (Ajay,
@@ -5756,9 +5779,15 @@ export async function cloneEvent(
   // event made in a Free club is a 10-player event (`fieldCapFor`).
   const fieldCap = await fieldCapFor(source.organizationId);
 
+  const newStageId = new Map<string, string>();
+  // Which source rounds were played: a played Best Ball round may carry the figure A060 pinned (below).
+  const playedSource = await playedRounds(source.id, source.stages.map((s) => s.id));
+  // A copy is a new tournament and counts like one: the plan's limit is asked of what is copied, in the transaction that makes
+  // the copy and its rounds (`createWithinLimit`), so a copied knockout or league is never refused by "one tournament at a time".
+  const making = { shape: source.shape, leaguePoints: source.leaguePoints, attendanceMode: source.attendanceMode, published: false, rounds: source.stages.map((s) => ({ type: s.type, playedOn: calendar.playedOn[s.id] ?? "" })) };
   const made = await withNameBackstop(
-    () =>
-      prisma.event.create({
+    () => createWithinLimit(source.organizationId, making, async (db) => {
+      const copy = await db.event.create({
     data: {
       // Before `carried`, so the source's own bracket mode still wins.
       ...newEventDefaults(),
@@ -5785,32 +5814,20 @@ export async function cloneEvent(
       // original's public link.
       shareToken: generateShareToken(),
     },
-      }),
-    { organizationId: source.organizationId, name: clean, selfId: null, door: "copy" },
-  );
-  if (!made.ok) return { ok: false, error: made.error };
-  const created = made.value;
-
-  // Venues carry over — a club plays the same courses year on year.
-  for (const link of source.courses) {
-    await prisma.eventCourse.create({ data: { eventId: created.id, courseId: link.courseId } });
-  }
+      });
 
   // Rounds carry their shape, but never their Round Codes. From the declared
   // policy for the same reason the Event is: this loop copied the four cut
   // fields and not `cutScope`, so a per-flight cut quietly became an overall
   // one and advanced a different set of players.
-  const newStageId = new Map<string, string>();
-  // Which source rounds were played: a played Best Ball round may carry the figure A060 pinned (below).
-  const playedSource = await playedRounds(source.id, source.stages.map((s) => s.id));
   for (const s of source.stages) {
     const round = Object.fromEntries(
       CLONED_STAGE_FIELDS.map((f) => [f, s[f]]),
     ) as Pick<typeof s, (typeof CLONED_STAGE_FIELDS)[number]>;
-    const copyStage = await prisma.stage.create({
+    const copyStage = await db.stage.create({
       data: {
         ...round,
-        eventId: created.id,
+        eventId: copy.id,
         // A copy of a Stableford round stored "gross" before the ruling comes
         // out net, and a legacy Stroke Play round stored on points comes out
         // the Stableford round the boards scored it as, and a side's round on
@@ -5843,6 +5860,18 @@ export async function cloneEvent(
       },
     });
     newStageId.set(s.id, copyStage.id);
+  }
+      return copy;
+    }),
+    { organizationId: source.organizationId, name: clean, selfId: null, door: "copy" },
+  );
+  if (!made.ok) return { ok: false, error: made.error };
+  if (!made.value.ok) return { ok: false, error: made.value.error };
+  const created = made.value.value;
+
+  // Venues carry over — a club plays the same courses year on year.
+  for (const link of source.courses) {
+    await prisma.eventCourse.create({ data: { eventId: created.id, courseId: link.courseId } });
   }
 
   // Second pass, now that the map is complete: a rule may name a round that
@@ -6220,11 +6249,6 @@ async function createTournament(
     if (setup.blockedByClubSetup) return { ok: false, error: setup.blockedByClubSetup };
   }
 
-  // Plan limits bite once billing is connected, or from day one for a club
-  // created on the published terms — see services/limits.ts.
-  const refusal = await refusalFor(organizationId, "activeEvents");
-  if (refusal) return { ok: false, error: refusal };
-
   /**
    * THE DAYS, WHEN THE CALLER KNOWS THEM — counted in the CLUB's time
    * (`clubToday`), never the server's: a first day before the club's today is
@@ -6317,9 +6341,34 @@ async function createTournament(
     const taken = await tournamentNameRefusal({ organizationId, name: named, selfId: null, door: "create" });
     if (taken) return { ok: false, error: taken };
   }
+  // The club's house defaults, then the starting bundle over them, and the event owns them outright.
+  const settings = { ...(await settingsForNewEvent(organizationId)), ...(input.settings ?? {}) };
+  const plannedRounds = input.rounds;
+  /**
+   * A ROUND WITH NO DAY TAKES THE ONE THE APP PROPOSES (R5, the same rule as R4c's add): `proposedRoundDays` at its place
+   * among the playing rounds, written HERE and never at read, and only where the event has a first day. A round the caller
+   * dated keeps its day; a bracket stage is NOT dated here (its matches are arranged over weeks, and "Bracket Stage" is a
+   * playing round to `isPlayingRound`, so it is excluded by name): the old door's knockout stores "" exactly as it always did.
+   * Calendar days only, so no clock moves it.
+   */
+  const dated = (type: string) => isPlayingRound(type) && !(KNOCKOUT_STAGE_TYPES as readonly string[]).includes(type);
+  const playing = plannedRounds.filter((r) => dated(r.type)).length;
+  const proposed = startOn ? proposedRoundDays(startOn, endOn, playing, input.weeklyRounds === true) : [];
+  let playingSoFar = 0;
+  const plannedDays = plannedRounds.map((r) => {
+    const given = cleanIsoDate(r.playedOn);
+    if (!dated(r.type)) return given;
+    const proposedDay = proposed[playingSoFar++] ?? "";
+    return given || proposedDay;
+  });
+  /**
+   * THE PLAN'S LIMIT IS ASKED OF WHAT IS BEING MADE, in the transaction that makes it (`createWithinLimit`): a knockout or a
+   * league is never refused by "one tournament at a time", and two presses at once make one. The event and its rounds land
+   * together, because what a knockout is depends on its rounds.
+   */
   const made = await withNameBackstop(
-    async () =>
-      prisma.event.create({
+    () => createWithinLimit(organizationId, { shape, leaguePoints: "", attendanceMode: settings.attendanceMode, published: false, rounds: plannedRounds.map((r, i) => ({ type: r.type, playedOn: plannedDays[i] })) }, async (db) => {
+      const row = await db.event.create({
     data: {
       organizationId,
       name: named,
@@ -6349,16 +6398,39 @@ async function createTournament(
       // The kind and "the players arrange their own", where the one create said so (`whereFacts` is the forward map).
       ...(input.playKind && isPlayKind(input.playKind) ? { playKind: input.playKind } : {}),
       ...(input.where?.answer === "open" ? { courseMode: "open" } : {}),
-      // Start from the club's house defaults, then own them outright.
-      ...(await settingsForNewEvent(organizationId)),
-      ...(input.settings ?? {}),
+      ...settings,
       ...(chosenCourse?.teeId ? { defaultTeeId: chosenCourse.teeId } : {}),
     },
-      }),
+      });
+      if (plannedRounds.length > 0) {
+        await db.stage.createMany({
+          data: plannedRounds.map((r, position) => ({
+            eventId: row.id,
+            position,
+            description: r.description ?? "",
+            type: r.type,
+            format: r.format,
+            holes: r.holes,
+            playedOn: plannedDays[position],
+            scoringBasis: basisFor(r.format, r.scoringBasis),
+            // Who keeps the card and who checks it, for a new round (`scoringForNewRound`: the event's answer).
+            ...scoringForNewRound(row),
+            // How the template keeps its matches, where it says (`TemplateRound.kept`).
+            ...(r.kept
+              ? keptByScoreInput(r.format)
+                ? { scoreInput: r.kept === "cards" ? "gross-cards" : "hole-results" }
+                : { matchKeptBy: r.kept }
+              : {}),
+          })),
+        });
+      }
+      return row;
+    }),
     { organizationId, name: named, selfId: null, door: "create" },
   );
   if (!made.ok) return { ok: false, error: made.error };
-  const event = made.value;
+  if (!made.value.ok) return { ok: false, error: made.value.error };
+  const event = made.value.value;
   // A club plays at its own course, so a new tournament starts there and
   // nobody is asked to pick a venue they were never going to change. Societies
   // and community organizations have no home course; they choose per event.
@@ -6433,45 +6505,8 @@ async function createTournament(
     await markCourseCardChecked(chosenCourse.id, organizationId, session.name);
   }
 
-  const plannedRounds = input.rounds;
+  // The rounds themselves were made with the event, above.
   if (plannedRounds.length > 0) {
-    /**
-     * A ROUND WITH NO DAY TAKES THE ONE THE APP PROPOSES (R5, the same rule as R4c's add): `proposedRoundDays` at its place
-     * among the playing rounds, written HERE and never at read, and only where the event has a first day. A round the caller
-     * dated keeps its day; a bracket stage is NOT dated here (its matches are arranged over weeks, and "Bracket Stage" is a
-     * playing round to `isPlayingRound`, so it is excluded by name): the old door's knockout stores "" exactly as it always did.
-     * Calendar days only, so no clock moves it.
-     */
-    const dated = (type: string) => isPlayingRound(type) && !(KNOCKOUT_STAGE_TYPES as readonly string[]).includes(type);
-    const playing = plannedRounds.filter((r) => dated(r.type)).length;
-    const proposed = startOn ? proposedRoundDays(startOn, endOn, playing, input.weeklyRounds === true) : [];
-    let playingSoFar = 0;
-    const dayOf = (r: (typeof plannedRounds)[number]) => {
-      const given = cleanIsoDate(r.playedOn);
-      if (!dated(r.type)) return given;
-      const proposedDay = proposed[playingSoFar++] ?? "";
-      return given || proposedDay;
-    };
-    await prisma.stage.createMany({
-      data: plannedRounds.map((r, position) => ({
-        eventId: event.id,
-        position,
-        description: r.description ?? "",
-        type: r.type,
-        format: r.format,
-        holes: r.holes,
-        playedOn: dayOf(r),
-        scoringBasis: basisFor(r.format, r.scoringBasis),
-        // Who keeps the card and who checks it, for a new round (`scoringForNewRound`: the event's answer).
-        ...scoringForNewRound(event),
-        // How the template keeps its matches, where it says (`TemplateRound.kept`).
-        ...(r.kept
-          ? keptByScoreInput(r.format)
-            ? { scoreInput: r.kept === "cards" ? "gross-cards" : "hole-results" }
-            : { matchKeptBy: r.kept }
-          : {}),
-      })),
-    });
     // A new event has no flights and the schema's rule — the default for no
     // rounds — so a medal template starts dividing by handicap.
     await followFlightDefault(event.id, "balanced");
@@ -6479,13 +6514,11 @@ async function createTournament(
     /**
      * AND THE EVENT'S SCORING IS SET FROM THE ROUNDS IT JUST MADE.
      *
-     * `Event.format` decides how the leaderboard ranks — it is the only thing
-     * `isStroke` reads — and nothing here touched it, so every templated
-     * tournament kept the column default, "match". A charity day therefore
-     * arrived set to Match play with a medal round in it, and the board
-     * rendered its match-points table: P, W, L, ½, PTS, every cell zero, the
-     * field in seed order. Exactly the failure `scoring-mismatch.ts` was
-     * written about, arriving through the front door of a named template.
+     * It names the result on the set-up screens, and the rounds decide it
+     * (`decidedBy`, 14 Dec 2026). Nothing here touched it, so every templated
+     * tournament kept the column default, "match", and a charity day arrived
+     * set to Match play with a medal round in it: a setting that says the
+     * opposite of the rounds, which `scoringMismatch` then warns about.
      *
      * DERIVED rather than a seventh field on the template, so a template added
      * next year cannot forget it, and so this cannot come to disagree with
@@ -7431,7 +7464,7 @@ function flightEntrants(state: NonNullable<Awaited<ReturnType<typeof loadEventSt
     return {
       id: q.id,
       name: q.name,
-      handicapIndex: !row || row.handicapSource === "none" ? null : eighteenHoleFigure(row),
+      handicapIndex: row ? entryIndex(row) : null,
       flight: row?.groupId ? (flightNames.get(row.groupId) ?? null) : null,
       qualifyingRank: qualified ? i + 1 : null,
     };

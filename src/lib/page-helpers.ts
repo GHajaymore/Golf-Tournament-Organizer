@@ -229,6 +229,16 @@ export async function requireState(): Promise<{ session: Session; state: EventSt
 }
 
 /**
+ * A CASUAL ROUND IS ONE SCREEN, AND IT IS NOT THE DASHBOARD (Ajay, 2026-10-06): its card, where it stands, the money and the
+ * round's settings are all on `/entry`, so the dashboard only sends it there. ONE RULE, ASKED TWICE: by the layout straight
+ * after the round's own row, because a whole console used to be worked out for an answer that was thrown away (14 Dec 2026);
+ * and by the dashboard itself, because moving between screens does not draw the layout again.
+ */
+export async function casualHome(pathname: string | null, shape: string | null | undefined): Promise<void> {
+  if (pathname === "/dashboard" && isMatch(shape)) redirect(await keepingPreview("/entry"));
+}
+
+/**
  * Setup config is frozen once the event is launched, unless the organizer
  * unlocked it.
  *

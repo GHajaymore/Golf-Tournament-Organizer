@@ -28,6 +28,8 @@ import { GROUNDS } from "./the-bar";
 const MARK = "zz-previewwalk";
 const EVENT = "zz Preview 12 Dec";
 const PLAYERS = ["Zz Test One", "Zz Test Two"];
+/** A "Stroke Play" event starts net, so a guest with no handicap would leave the organizer strokes to give before publishing. */
+const HANDICAPS = ["9.4", "17.2"];
 
 test.use({ viewport: { width: 393, height: 852 }, serviceWorkers: "block", actionTimeout: 20_000, navigationTimeout: 60_000 });
 test.afterAll(async () => {
@@ -163,6 +165,7 @@ test("the preview walk, steps 2 to 10: make it, set it up, publish it early, rea
       const name = page.getByLabel("Player name", { exact: true });
       for (const [i, who] of PLAYERS.entries()) {
         await name.fill(who);
+        await page.getByLabel("Handicap", { exact: true }).fill(HANDICAPS[i]);
         await pressRadio(page.getByRole("radio", { name: "Guest (not a club member)" }));
         await page.getByRole("button", { name: "Add to field" }).click();
         const id = await eventId();

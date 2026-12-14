@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { placesWithin } from "@/lib/domain/flight-places";
+import { asTheRoundsLeft, placesWithin } from "@/lib/domain/flight-places";
 import { readSource } from "@/lib/__tests__/source";
 
 /**
@@ -24,6 +24,19 @@ import { readSource } from "@/lib/__tests__/source";
  * carried instead.
  */
 const row = (id: string, rank: number) => ({ id, rank });
+
+describe("a flight with a final of its own", () => {
+  // Ann led the flight and lost its final to Bea; Cat returned no card. The rows come in the order of the tournament.
+  const rows = [{ ...row("ann", 1), flightPlace: 2 }, { ...row("bea", 4), flightPlace: 1 }, { ...row("cat", 0), flightPlace: 0 }, { ...row("dan", 9), flightPlace: 3 }];
+  const said = (of: { id: string; rank: number }[]) => of.map((r) => `${r.rank} ${r.id}`);
+  it("is numbered by that final, whoever it left without a place last", () => {
+    expect(said(placesWithin(rows))).toEqual(["1 bea", "2 ann", "3 dan", "0 cat"]);
+    expect(said(placesWithin(rows.map(({ id, rank }) => ({ id, rank })).slice(0, 2))), "CONTROL: without one, the tournament's order").toEqual(["1 ann", "2 bea"]);
+  });
+  it("places nobody while it has still to be won, in the order the rounds left", () => {
+    expect(said(placesWithin(rows.map((r) => ({ ...r, flightPlace: 0 }))))).toEqual(["0 ann", "0 bea", "0 cat", "0 dan"]);
+  });
+});
 
 describe("numbering a flight", () => {
   it("renumbers from one, which is the point of the view", () => {
@@ -107,6 +120,23 @@ describe("what the by-flight view numbers with", () => {
  * CSV to award a flight prize reads the wrong number, and the two disagree
  * about one question.
  */
+describe("a flight after a final for the tournament's first place", () => {
+  // By hand. Ann, Bea and Cat finished the rounds 1st, 2nd and 3rd and Dan returned no card; Bea beat Ann in the final.
+  const rows = [
+    { id: "bea", rank: 1, rankBeforeFinal: 2 },
+    { id: "ann", rank: 2, rankBeforeFinal: 1 },
+    { id: "cat", rank: 3, rankBeforeFinal: 3 },
+    { id: "dan", rank: 0, rankBeforeFinal: 0 },
+  ];
+  it("is in the order the rounds left it, and one with no place stays last with none", () => {
+    expect(asTheRoundsLeft(rows).map((r) => `${r.rank} ${r.id}`)).toEqual(["1 ann", "2 bea", "3 cat", "0 dan"]);
+  });
+  it("CONTROL: with no final the rows are as they came", () => {
+    const plain = rows.map(({ id, rank }) => ({ id, rank }));
+    expect(asTheRoundsLeft(plain)).toEqual(plain);
+  });
+});
+
 describe("the flight results export", () => {
   const src = () => readSource("src/components/ReportsClient.tsx");
 
@@ -114,8 +144,11 @@ describe("the flight results export", () => {
     // Within the flight, and — since 2026-10-09 — only over the rows that
     // hold a place, so a DQ or a no-show takes no number (grid cell T58).
     const s = src();
-    expect(s).toMatch(/const inFlight = rows\.filter\(\(r\) => r\.flight === f\)/);
+    expect(s).toMatch(/const inFlight = asTheRoundsLeft\(rows\)\.filter\(\(r\) => r\.flight === f\)/);
     expect(s).toMatch(/placesWithin\(inFlight\.filter\(holds\)\)/);
+    // A flight whose own final has still to be won places nobody, and 0 is no place to print.
+    // The whole line: the match standings file holds the same words on a line of its own.
+    expect(s).toContain('placed.map((r) => [f, r.rank > 0 ? String(r.rank) : "", r.name');
   });
 
   it("no longer exports the overall rank under a per-flight heading", () => {
@@ -155,9 +188,13 @@ describe("the flight results export", () => {
  */
 describe("the dashboard's flight columns", () => {
   const src = () => readSource("src", "app", "(app)", "dashboard", "page.tsx");
+  const tables = () => readSource("src", "lib", "services", "tournament.ts");
 
   it("numbers the stroke flights with the shared rule", () => {
-    expect(src()).toMatch(/placesWithin\(state\.strokeStandings\.filter\(/);
+    // Asked of `flightPlacesOf`, the one place a flight is numbered, its own final read into it (14 Dec 2026).
+    expect(src()).toMatch(/flightPlacesOf\(leaders, groupId\)/);
+    expect(src()).not.toMatch(/placesWithin\(/);
+    expect(tables()).toMatch(/placesWithin\(state\.strokeStandings\.filter\(/);
   });
 
   it("still reports no place for a player with no card", () => {
@@ -167,14 +204,15 @@ describe("the dashboard's flight columns", () => {
      * place". That is a different statement from being last, and renumbering
      * must not quietly give them one.
      */
-    expect(src()).toMatch(/rank: s\.ranked \? s\.rank : 0/);
+    expect(tables()).toMatch(/rank: s\.ranked \? s\.rank : 0/);
   });
 
-  it("leaves the match branch alone, which was already right", () => {
-    // `groupStandings` is ranked within the group by the engine.
+  it("gives a flight of matches its own places, and none to a player who met nobody", () => {
+    // `matchPlaces` numbers the flight's own rows (14 Dec 2026), as the prize list and the flight winners read them. The engine's
+    // own rank beside it counted a player who had no match.
     const s = src();
     const matchBranch = s.slice(s.indexOf("groupStandings.map((gs)"));
-    expect(matchBranch).toMatch(/rank: r\.rank/);
-    expect(matchBranch).not.toMatch(/placesWithin/);
+    expect(matchBranch).toMatch(/inFlightOrder\(gs\.group\.id, gs\.ranked\)/);
+    expect(tables()).toMatch(/const places = matchPlaces\(state, ranked\);\s*return ranked\.map\(\(r\) => \(\{ id: r\.player\.id, rank: places\.get\(r\.player\.id\) \?\? 0 \}\)\);/);
   });
 });

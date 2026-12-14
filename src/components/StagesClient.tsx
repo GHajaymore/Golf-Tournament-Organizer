@@ -715,14 +715,19 @@ function EveryRound({
       // a basis refused for another reason was counted as changed.
       const hasScores = new Set<string>();
       const refused = new Set<string>();
-      const note = (id: string, r: unknown) => {
+      // What a skins pot is played over now, said once however many rounds it is true of.
+      const alsoSaid = new Set<string>();
+      const note = (id: string, r: unknown, sayIt = false) => {
+        const took = sayIt ? (r as { said?: string; nine?: string } | undefined) : undefined;
+        // "This round is now the back nine" is one round's, so it says which; the other sentence is true of them all.
+        if (took?.said) alsoSaid.add(took.nine ? `${roundLabelOf(rounds, id)}: ${took.said}` : took.said);
         const left = leftByApply(r);
         if (left) (left === "scored" ? hasScores : refused).add(id);
       };
       for (const s of unplayed) {
         try {
           if (f && f !== s.format) note(s.id, await setStageFormat(s.id, f));
-          if (h && h !== s.holes) note(s.id, await setStageHoles(s.id, h));
+          if (h && h !== s.holes) note(s.id, await setStageHoles(s.id, h), true);
           if (b && !isStablefordFormat(f || s.format) && b !== s.scoringBasis) note(s.id, await setStageScoringBasis(s.id, b));
         } catch {
           refused.add(s.id);
@@ -734,6 +739,7 @@ function EveryRound({
       onDone(
         [
           `${changed.length} round${changed.length === 1 ? "" : "s"} changed.`,
+          ...alsoSaid,
           scored.length ? `Left as they were, because play has begun: ${names(scored)} — change those on their own cards.` : "",
           refusedRounds.length ? `Not changed: ${names(refusedRounds)} — the change was refused; open the round to see why.` : "",
         ]

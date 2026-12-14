@@ -6,7 +6,7 @@ import Link from "@/components/RoomLink";
 import { requireScreen } from "@/lib/page-helpers";
 import { scoringMismatch } from "@/lib/domain/scoring-mismatch";
 import { isHeadToHead, isPlayingRound, hasKnockoutStage, isKnockoutRound } from "@/lib/stage-types";
-import { loadEventState, parseMatchTiebreakers, playingStages, settingsOf } from "@/lib/services/tournament";
+import { cardsMakeTheResult, loadEventState, parseMatchTiebreakers, playingStages, settingsOf } from "@/lib/services/tournament";
 import { bestBallSheetFacts, roundHandicapsFor, type RoundHandicapView } from "@/lib/services/round-handicap";
 import { playersNeedingFigure } from "@/lib/services/committee-figure";
 import type { BandRound } from "@/components/NeedsStrokesBand";
@@ -42,7 +42,8 @@ import { TEE_CARD, cardParOf, teesForEvent, unratedWarning, frozenParNotice } fr
 import { roundTeesView } from "@/lib/domain/round-tees-view";
 import { roundCardLines, roundsMissingCards } from "@/lib/services/round-card-lines";
 import { toughestHolesUnknownIn } from "@/lib/services/course-resolution";
-import { roundNotices } from "@/lib/domain/overall-rounds";
+import { matchesAndCards, roundNotices } from "@/lib/domain/overall-rounds";
+import { standingsOverMatters } from "@/lib/domain/standings-over";
 import { missingCardsRefusal } from "@/lib/domain/round-card-status";
 import { CardTrustNote } from "@/components/CardTrustNote";
 import { cardTrustNote, parseIndex } from "@/lib/domain/card-trust";
@@ -72,7 +73,6 @@ import { holesPlayed } from "@/lib/domain/handicap";
 import { groupsArePublished } from "@/lib/domain/group-keeping";
 import { keepsASeason } from "@/lib/domain/league-of";
 import { isLeaguePointsSystem } from "@/lib/domain/league-meeting";
-import { isStablefordRound } from "@/lib/domain/week-basis";
 import { StandingsOverCard } from "@/components/rounds/StandingsOverCard";
 
 /**
@@ -148,13 +148,14 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
   const playingCount = playingRounds.length;
   const seasonUndated = playingRounds.filter((s) => !cleanIsoDate(s.playedOn)).length;
   // ONE COMPETITION OR A SEASON (B152-c): what the form asks from, and whether Rounds shows the saved answer (a tournament
-  // that plays more than one round of Stableford; nothing else's board changes with it).
+  // of several rounds whose result changes with it: `standingsOverMatters`).
   const standingsAsk = {
+    rounds: playingRounds.map(({ type, format, scoringBasis }) => ({ type, format, scoringBasis })),
     saved: state.event.standingsOver,
     seasonOnly: keepsASeason(state.event),
     lastDay: cleanIsoDate([...playingRounds].reverse().find((s) => cleanIsoDate(s.playedOn))?.playedOn ?? ""),
   };
-  const standingsShown = playingCount > 1 && playingRounds.some((s) => isStablefordRound(s.scoringBasis, s.format));
+  const standingsShown = standingsOverMatters(playingRounds);
   /**
    * Whether the event's Scoring can rank what these rounds produce.
    *
@@ -770,7 +771,8 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
         // round with no `courseId` is on this one.
         homeVenue={state.event.course?.trim() || ""}
         toughestUnknown={toughestUnknown}
-        totalNotices={Object.fromEntries(roundNotices(state.stages, state.overallRounds))}
+        // Which rounds the total is of, where a total is the result: none where match points or a team cup decide.
+        totalNotices={cardsMakeTheResult(state) ? Object.fromEntries(roundNotices(state.stages, state.overallRounds)) : {}}
         activeStageId={state.activeStage?.id ?? null}
         roundsWithResults={[...state.roundsWithResults]}
         chainsRounds={
@@ -809,11 +811,12 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
         const roundsProps: ComponentProps<typeof StagesClient> = roundsEl.props;
         return screenExtras ? <RoundsScreen {...roundsProps} {...screenExtras} /> : <StagesClient {...roundsProps} />;
       })()}
-      {/* ONE COMPETITION OR A SEASON (B152-c): the saved answer, shown once the tournament plays more than one round of
-          Stableford, and changed here under the `rounds` scope (`setStandingsOver`). */}
+      {/* ONE COMPETITION OR A SEASON (B152-c): the saved answer, shown once it changes the result (`standingsOverMatters`),
+          and changed here under the `rounds` scope (`setStandingsOver`). */}
       {standingsShown && (
         <StandingsOverCard
           saved={state.event.standingsOver}
+          mixed={matchesAndCards(playingRounds)}
           seasonOnly={standingsAsk.seasonOnly}
           locked={locked}
           someRoundClosed={state.stages.some((s) => s.closedAt !== null)}

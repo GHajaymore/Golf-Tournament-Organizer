@@ -1,6 +1,6 @@
 import { findFormat, isManualFormat } from "@/lib/formats";
 import { standingsUnit, type StandingsUnit } from "@/lib/format-chain";
-import { boardKindForRound, isPlayingRound, roundIsStroke } from "@/lib/stage-types";
+import { boardKindForRound, hasKnockoutStage, isPlayingRound, roundIsStroke } from "@/lib/stage-types";
 import type { BoardRules } from "./board-rules";
 import { cutFeederOf } from "./cut-ready";
 import { roundsOfTheCompetition } from "./round-competition";
@@ -100,6 +100,25 @@ export function ranksPlayersAlone(s: OverallStage): boolean {
   const kind = boardKindForRound(s.format, s.type);
   return (kind === "standard" || kind === "modified-stableford") && ADDS.has(standingsUnit(s.format, s.scoringBasis));
 }
+
+/** A round of singles matches: the one kind of match in the table of match points. */
+export const isSingles = (s: Pick<OverallStage, "type" | "format">): boolean =>
+  s.type === "Round Robin" && !roundIsStroke(s.type, s.format) && boardKindForRound(s.format, s.type) !== "team-match";
+
+/** What "one competition or a season" is asked of: a round as it is saved, or as the add-rounds form is about to save it. */
+export type AskedRound = Pick<OverallStage, "type" | "format" | "scoringBasis">;
+
+/**
+ * WHETHER "ONE COMPETITION OR A SEASON" CHANGES WHO WINS (14 Dec 2026): matches and cards in one event, where one competition
+ * is decided by the last of them to be played and a season by the way most of its rounds are scored. Rounds shows the answer,
+ * the add-rounds form asks it and `addStage` stores it, all off this. Not where a knockout or a team cup decides instead.
+ */
+export const matchesAndCards = (rounds: readonly AskedRound[]): boolean =>
+  !hasKnockoutStage(rounds) &&
+  !rounds.some((s) => s.type === "Team Session") &&
+  rounds.some(isSingles) &&
+  rounds.some((s) => ranksPlayersAlone({ id: "", ...s }));
+
 /** The kind most of `rounds` are; level counts go to the kind met first. */
 function mostOf<T, K>(rounds: readonly T[], kindOf: (r: T) => K): K | null {
   const counts = new Map<K, number>();
@@ -162,7 +181,17 @@ export function overallRounds<T extends OverallStage>(stages: readonly T[], rule
 }
 
 /** The counting rounds the words name: those that were or will be played. */
-const saidIn = (o: OverallRounds<OverallStage>) => o.counting.filter((s) => !o.rainedOff.includes(s));
+const saidIn = <T extends OverallStage>(o: OverallRounds<T>): T[] => o.counting.filter((s) => !o.rainedOff.includes(s));
+
+/**
+ * THE ROUNDS `round` IS ADDED TOGETHER WITH, itself among them. [] for a round that stands alone, one scored on the other stroke
+ * basis (its own result is its own), and while no round of the total has been played. A team cup's board asks it of a medal.
+ */
+export function addedTogetherWith<T extends OverallStage>(o: OverallRounds<T>, round: OverallStage): T[] {
+  if (o.soFar || o.onOtherBasis.some((s) => s.id === round.id)) return [];
+  const said = saidIn(o);
+  return said.some((s) => s.id === round.id) ? said : [];
+}
 
 /* ------------------------------------------------------------------------ */
 /*  The words                                                                */
@@ -211,9 +240,16 @@ export function roundWithItsWay(stages: readonly OverallStage[], s: OverallStage
 /** The heading of a round that stands alone, beside rounds that are added up. */
 export const OWN_RESULT = "Own result";
 
-/** Over the live table of a round that is not in the total, with the total one press away: "Round 4, Medal (net). Own result, not in the total." */
-export const ownRoundHeading = (stages: readonly OverallStage[], s: OverallStage): string =>
-  `${nameOf(stages, s)}, ${wayWords(s)}. ${OWN_RESULT}, not in the total.`;
+/**
+ * Over the live table of a round that is not in what decides the event, with that one press away: "Round 4, Medal (net). Own result,
+ * not in the total." `notIn` is REQUIRED: beside a team cup there is no total, and it is the cup the round is not in.
+ */
+export const ownRoundHeading = (stages: readonly OverallStage[], s: OverallStage, notIn: "total" | "cup"): string =>
+  `${nameOf(stages, s)}, ${wayWords(s)}. ${OWN_RESULT}, not in the ${notIn}.`;
+
+/** The same over the total of several rounds beside a team cup: "Rounds 2 and 3, Medal (net). Own result, not in the cup." */
+export const ownTotalHeading = (stages: readonly OverallStage[], rounds: readonly OverallStage[], basis: "gross" | "net" | null): string =>
+  `${roundsWords(stages, rounds)}, ${wayWords(rounds[0], basis ?? "")}. ${OWN_RESULT}, not in the cup.`;
 
 /**
  * THE CUT AND THE FINAL, in one line: at set-up on the round the cut is made into, and under the board. "" where no final is

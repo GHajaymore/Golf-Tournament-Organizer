@@ -51,6 +51,12 @@ describe("the leaderboard facts", () => {
     expect(f.names).toEqual(["zz-Ann"]);
   });
 
+  it("number nobody where nobody is first, and keep the order and the scores", () => {
+    const f = standingsFactLines([row({}), row({ name: "zz-Bea", rank: 2 })], { isStableford: false, unit: "net strokes", numbered: false });
+    expect(f.lines).toEqual(["  - zz-Ann — -18 (gross 81, net 53), finished", "  - zz-Bea — -18 (gross 81, net 53), finished"]);
+    expect(f.names).toEqual(["zz-Ann", "zz-Bea"]);
+  });
+
   it("are built from the board's rows", () => {
     const src = readSource("src/lib/services/draft-facts.ts");
     expect(src).toMatch(/standingsFactLines\(standingRows\(state\)/);

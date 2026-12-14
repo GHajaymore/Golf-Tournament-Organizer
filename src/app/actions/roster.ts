@@ -17,7 +17,7 @@ import { clubHandicapBody, homeBodyId } from "@/lib/domain/handicap-body";
 import { indexRefusal } from "@/lib/domain/handicap-label";
 import { askedInEighteens, eighteenHoleFigure, heldIndex, kindOfFigure, saidKind, storedIndex, type StoredIndex } from "@/lib/domain/stored-index";
 import { championFor } from "@/lib/services/honours";
-import { CHAMPION_REFUSAL, SHARED_TITLE } from "@/lib/domain/honours";
+import { CHAMPION_REFUSAL, NAMED_BY_THE_COMMITTEE, SHARED_TITLE } from "@/lib/domain/honours";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { namesOf } from "@/lib/domain/first-place";
 import { organizationAllows } from "@/lib/services/entitlements";
@@ -42,8 +42,8 @@ export interface RosterResult {
   error?: string;
 }
 
-/** The club whose roster the current tournament draws from, for staff only. */
-async function requireRosterOrg(): Promise<{ organizationId: string; eventId: string }> {
+/** The club whose roster the current tournament draws from, for staff only, and whether it is an organizer or an assistant who asks. */
+async function requireRosterOrg(): Promise<{ organizationId: string; eventId: string; role: "admin" | "assistant" }> {
   const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
   /**
@@ -62,7 +62,7 @@ async function requireRosterOrg(): Promise<{ organizationId: string; eventId: st
    */
   if (!session.eventId) {
     const owned = await organizationsForOrganizer(session.email);
-    if (owned[0]) return { organizationId: owned[0].id, eventId: "" };
+    if (owned[0]) return { organizationId: owned[0].id, eventId: "", role: "admin" };
     throw new Error("Organizer access required");
   }
   if (session.role !== "admin" && session.role !== "assistant") {
@@ -73,7 +73,7 @@ async function requireRosterOrg(): Promise<{ organizationId: string; eventId: st
     select: { organizationId: true },
   });
   if (!event) throw new Error("No organization found");
-  return { organizationId: event.organizationId, eventId: session.eventId };
+  return { organizationId: event.organizationId, eventId: session.eventId, role: session.role };
 }
 
 /**
@@ -808,6 +808,9 @@ export async function acceptClubHandicap(
 
 /* ── The club's board ─────────────────────────────────────────────────────── */
 
+/** Who has the title is an organizer's to say, as the screen has it (`series/page.tsx`): an assistant reads the board. */
+const ORGANIZER_NAMES_THE_CHAMPION = "Only an organizer can change who is on the board.";
+
 /**
  * Put a name on the board.
  *
@@ -823,11 +826,16 @@ export async function acceptClubHandicap(
  */
 export async function confirmChampion(
   eventId: string,
-  /** Only for a tie. Must be one of the players who finished level. */
+  /** For a tie, one of the players who finished level; where nobody is first, one of those who hold a place. */
   playerId?: string,
   note = "",
 ): Promise<RosterResult & { championName?: string }> {
-  const { organizationId } = await requireRosterOrg();
+  const { organizationId, role } = await requireRosterOrg();
+  if (role !== "admin") return { ok: false, error: ORGANIZER_NAMES_THE_CHAMPION };
+  // Types are erased at run time and this is a public endpoint.
+  if (typeof eventId !== "string" || (playerId !== undefined && typeof playerId !== "string") || typeof note !== "string") {
+    return { ok: false, error: "Tournament not found." };
+  }
 
   // The board is gated where it is read, so a row written here on a plan
   // without it would be kept and never shown — refused instead, with the same
@@ -871,7 +879,14 @@ export async function confirmChampion(
     );
   }
 
-  // A tie is the ONE case a committee's choice is needed, and the choice is
+  // NOBODY FIRST ON RESULTS, its final without a winner: the committee names one of the players who hold a place.
+  if (suggestion.choices) {
+    const named = suggestion.choices.find((p) => p.playerId === playerId);
+    if (!named) return { ok: false, error: "Choose who has the title." };
+    return write([{ playerId: named.playerId, championName: named.name, note: note.trim() || NAMED_BY_THE_COMMITTEE }]);
+  }
+
+  // A tie is the other case a committee's choice is needed, and the choice is
   // still constrained to the players who actually finished level. Anything
   // else — an unfinished tournament, an empty board — is refused outright with
   // the reason, rather than accepting a name for a result that does not exist.
@@ -916,6 +931,10 @@ async function writeHonours(input: {
         await lockEventFirst(tx, input.eventId);
         const now = await tx.event.findUnique({ where: { id: input.eventId }, select: { status: true, completedAt: true } });
         if (now?.status !== "completed" || now.completedAt?.getTime() !== input.event.completedAt?.getTime()) return { ok: false, error: REOPENED_MEANWHILE };
+        // Two people on two screens each named a champion: the second would be a title the two share, which nobody said.
+        const up = await tx.honoursEntry.findMany({ where: { organizationId: input.organizationId, eventId: input.eventId }, select: { playerId: true, championName: true } });
+        const others = up.filter((e) => !input.lines.some((line) => line.playerId === e.playerId));
+        if (others.length > 0) return { ok: false, error: `Already on the board for this tournament: ${namesOf(others.map((e) => ({ name: e.championName })))}. Take that name off first.` };
         const names: string[] = [];
         for (const line of input.lines) {
           const entry = await tx.honoursEntry.upsert({
@@ -941,6 +960,7 @@ async function writeHonours(input: {
           });
           names.push(entry.championName);
         }
+        await tx.auditLog.create({ data: { eventId: input.eventId, actor: session?.name ?? "", action: "champion.confirmed", detail: `Put on the club's board: ${names.join(", ")}.` } });
         return { ok: true, names };
       },
       { maxWait: 5_000, timeout: 15_000 },
@@ -958,13 +978,22 @@ async function writeHonours(input: {
  * re-confirming it. Removing and confirming again leaves `confirmedBy` honest.
  */
 export async function removeFromHonours(entryId: string): Promise<RosterResult> {
-  const { organizationId } = await requireRosterOrg();
-  const entry = await prisma.honoursEntry.findFirst({
-    where: { id: entryId, organizationId },
-    select: { id: true },
-  });
+  const { organizationId, role } = await requireRosterOrg();
+  if (role !== "admin") return { ok: false, error: ORGANIZER_NAMES_THE_CHAMPION };
+  const entry =
+    typeof entryId === "string"
+      ? await prisma.honoursEntry.findFirst({ where: { id: entryId, organizationId }, select: { eventId: true, championName: true } })
+      : null;
   if (!entry) return { ok: false, error: "That board entry isn't this club's." };
-  await prisma.honoursEntry.delete({ where: { id: entryId } });
+  const session = await getSession();
+  await prisma.$transaction(async (tx) => {
+    await tx.honoursEntry.delete({ where: { id: entryId } });
+    // A line on the board outlives its tournament, and the record belongs to the tournament.
+    const event = await tx.event.findUnique({ where: { id: entry.eventId }, select: { id: true } });
+    if (event) {
+      await tx.auditLog.create({ data: { eventId: event.id, actor: session?.name ?? "", action: "champion.removed", detail: `Taken off the club's board: ${entry.championName}.` } });
+    }
+  });
   revalidatePath("/", "layout");
   return { ok: true };
 }

@@ -82,7 +82,7 @@ export interface PotMembership {
 export function potMembership(
   mode: PotEntryMode,
   fieldIds: string[],
-  decisions: PotDecision[],
+  decisions: readonly PotDecision[],
   /**
    * Everyone with a real Player row in this event, WHATEVER their status.
    *

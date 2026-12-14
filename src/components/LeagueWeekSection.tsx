@@ -73,7 +73,7 @@ export async function LeagueWeekSection({ eventId, stageId }: { eventId: string;
         <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
           {playoffs ? "Season table" : "League table"}
         </div>
-        <LeagueTable rows={table.rows} pointsLabel="Points" orderNote={table.orderNote} corrected={table.corrected} />
+        <LeagueTable rows={table.rows} pointsLabel="Points" orderNote={table.orderNote} corrected={table.corrected} walkover={table.walkover} />
       </div>
 
       {playoffs && (

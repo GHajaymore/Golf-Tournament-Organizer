@@ -55,11 +55,12 @@ describe("what carries and what reads it", () => {
     expect(reader).toContain('e.standingsOver === "competition"');
     expect(reader).not.toMatch(/playKind|leaguePoints|attendanceMode/);
   });
-  it("addStage asks and stores the answer only for a Stableford round: a stroke-play round stores nothing, as on main", () => {
+  it("addStage stores the answer for the rounds the form asks it of, and for no others: both ask `standingsOverAsked`", () => {
     const actions = readSource("src/app/actions/tournament.ts");
     const at = actions.indexOf("let standingsToStore");
     const gate = actions.slice(at, actions.indexOf("standingsToStore = sentStandings", at));
-    expect(gate).toContain("isStablefordFormat(common.format)");
+    expect(gate).toContain("if (standingsOverAsked(already, added)) {");
+    expect(readSource("src/components/rounds/AddRoundPanel.tsx")).toContain("standingsOverAsked(already, adding)");
   });
   it("the actions check the value at the boundary and the lock scope", () => {
     const actions = readSource("src/app/actions/tournament.ts");

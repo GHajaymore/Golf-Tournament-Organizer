@@ -6,7 +6,7 @@ import { ENDED_AT_MAX, firstPlaceLine, SAY_AGAIN, type FirstPlace, type PlayoffA
 import { pressFailure } from "@/lib/domain/shown-event";
 import { Icon } from "./Icon";
 
-/** The answer that puts a first place back on countback, as a choice beside the names. */
+/** The answer that takes a play-off back, as a choice beside the names: the countback again, or a final's two sharing it. */
 const COUNTBACK = "countback";
 
 /**
@@ -97,7 +97,7 @@ export function FirstPlaceSettle({
               <legend style={{ fontWeight: 600, padding: 0 }}>
                 {p.label ? `${p.label}: who won the play-off?` : "Who won the play-off?"}
               </legend>
-              {[...p.level.map((who) => ({ id: who.id, says: `${who.name}, ${p.score}` })), ...(p.playoff ? [{ id: COUNTBACK, says: "Use countback" }] : [])].map((c) => (
+              {[...p.level.map((who) => ({ id: who.id, says: `${who.name}, ${p.score}` })), ...(p.playoff ? [{ id: COUNTBACK, says: p.ofAFinal ? "They share first place" : "Use countback" }] : [])].map((c) => (
                 <label key={c.id} style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 44, cursor: "pointer" }}>
                   <input
                     type="radio"

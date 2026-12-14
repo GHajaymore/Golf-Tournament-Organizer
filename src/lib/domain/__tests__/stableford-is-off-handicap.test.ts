@@ -71,7 +71,7 @@ describe("a Stableford round stored 'gross' before this is told the truth", () =
     tournamentTerms({
       format, type: "Stroke Play Round", holes: 18, scoringBasis, handicapAllowance: 0, countBest: 0,
       tiebreakers: [], cutAfter: null,
-      carryAfter: null, netCountback: "fractions",
+      carryAfter: null, nine: "full", matchTie: [], cupHolder: "", netCountback: "fractions",
       countbackRounds: "one round",
     }).find((t) => t.label === "Scoring")?.value;
 

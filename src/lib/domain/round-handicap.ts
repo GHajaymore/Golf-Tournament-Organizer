@@ -264,11 +264,12 @@ export function playersInMatch<P extends { id: string; handicap: number; handica
 }
 
 /**
- * The index to freeze beside the course figure: the player's own, as an eighteen-hole index. Null where the committee
- * gave the figure, which was worked from none.
+ * The index to freeze beside the course figure: the player's own, as an eighteen-hole index. Kept where the committee gave the
+ * figure too: no match is priced from it there (`workedAgainForMatch`), and it is what parts him from a level player at a cut
+ * (ruling 9), which an index changed afterwards must not move.
  */
-export function indexToFreeze(player: { handicap: number; handicapType?: string }, override: number | null): number | null {
-  return override === null && Number.isFinite(player.handicap) ? eighteenHoleFigure(player) : null;
+export function indexToFreeze(player: { handicap: number; handicapType?: string }): number | null {
+  return Number.isFinite(player.handicap) ? eighteenHoleFigure(player) : null;
 }
 
 /**

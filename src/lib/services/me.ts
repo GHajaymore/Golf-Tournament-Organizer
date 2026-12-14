@@ -9,6 +9,7 @@ import { answersOf, keptCard, type KeptHole } from "@/lib/domain/phone-card";
 import { storedPickUpMarks } from "@/lib/domain/pick-up-mark";
 import { needsTeams, ranksIndividuals } from "@/lib/formats";
 import { roundIsStroke, isKnockoutRound, isPlayingRound } from "@/lib/stage-types";
+import { levelMatchSteps } from "@/lib/domain/match-tiebreak";
 import { myTie, bracketDraws, type MyTie } from "@/lib/domain/my-tie";
 import { bracketResults } from "@/lib/services/bracket-results";
 import { toldCutField, cutFeederName } from "@/lib/services/stroke-cut";
@@ -16,7 +17,7 @@ import { parseTeeSheet, teeTimeHasCome } from "@/lib/domain/tee-sheet";
 import { clubWallClock } from "@/lib/domain/club-clock";
 import { ownRoundOfTheDay } from "@/lib/domain/current-round";
 import { isCupSession } from "@/lib/domain/cup-lineup";
-import { boardIsStableford, overallView, standingRows, settingsOf, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
+import { afterItsFinal, boardIsStableford, flightFinals, flightPlacesOf, overallView, standingRows, settingsOf, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
 import { playersMayEnter } from "@/lib/domain/round-scoring";
 import { cardIsFinished, filledHoles } from "@/lib/domain/card-approval";
 import { hasAnyStroke } from "@/lib/domain/cut-ready";
@@ -24,7 +25,6 @@ import { cardRoundFor } from "@/lib/domain/my-card-round";
 import { playingRoundDays } from "@/lib/domain/round-dates";
 import { positionLabel } from "@/lib/domain/shared-position";
 import { canSeeLeaderboard } from "@/lib/tournament-settings";
-import { placesWithin } from "@/lib/domain/flight-places";
 import { flightLabel } from "@/lib/domain/flight-label";
 import { placeOrdinal } from "@/lib/format";
 import { roundLabel, roundKicker } from "@/lib/domain/round-label";
@@ -402,22 +402,18 @@ export function flightPlaceFor(state: EventState, playerId: string): string {
  * results export use. 0 is "no place yet". One reader for Today's flight
  * place and the Prizes screen's flight winners (2026-10-08), so the player
  * told "1st in Flight A" and the prize offered for Flight A cannot disagree.
+ *
+ * A final for the tournament's first place moves nobody in a flight: it was played for the tournament, and a flight's prize
+ * is for the rounds. A flight with a final of its own is placed by that (`flightPlacesOf`).
  */
 export function flightStandings(
   state: EventState,
 ): { groupId: string; label: string; rows: { id: string; rank: number }[] }[] {
+  const finals = flightFinals(state);
   return state.groups.map((group, index) => ({
     groupId: group.id,
     label: flightLabel(group.name, index),
-    rows: state.boardIsStroke
-      ? placesWithin(state.strokeStandings.filter((s) => s.player.groupId === group.id)).map((s) => ({
-          id: s.player.id,
-          rank: s.ranked ? s.rank : 0,
-        }))
-      : (state.groupStandings.find((gs) => gs.group.id === group.id)?.ranked ?? []).map((r) => ({
-          id: r.player.id,
-          rank: r.rank,
-        })),
+    rows: flightPlacesOf(state, group.id, finals),
   }));
 }
 
@@ -649,7 +645,8 @@ export async function meFor(
         forfeitedBy: m.forfeitedBy,
         nameOf,
         roundClosed: stage.closedAt != null,
-        tiebreak: { sequence: parseMatchTiebreakers(state.event.matchTiebreakers), strokeIndex: state.countbackCardFor },
+        // A single match goes on to extra holes and a cup's is halved: the countback is the round robins' (`levelMatchIs`).
+        tiebreak: { sequence: levelMatchSteps(stage.type, parseMatchTiebreakers(state.event.matchTiebreakers)), strokeIndex: state.countbackCardFor },
         matchRef: { id: m.id, stageId: m.stageId, groupId: m.groupId, round: m.round },
       });
       return view ? { ...view, id: m.id } : null;
@@ -750,7 +747,9 @@ export async function meFor(
    * bets; neither has a finishing order to be first in.
    */
   const ranked = ranksIndividuals(stage.format);
-  const rows = ranked ? standingRows(state) : [];
+  // Once the final is over his place is the one it gave him, as the board has it.
+  const placedOn = afterItsFinal(state);
+  const rows = ranked ? standingRows(placedOn) : [];
   const standing = rows.find((r) => r.id === playerId) ?? null;
   // "T2" when the position is shared. Whether it IS shared is a fact about the
   // field, so it cannot be read off one row — which is exactly how the screen
@@ -758,7 +757,7 @@ export async function meFor(
   // second. This function had the whole list in hand and passed on one row.
   const held = !canSeeLeaderboard(settingsOf(state.event), (typeof who === "string" ? undefined : who.viewRole) ?? "player");
   const position = held ? "" : positionLabel(rows, playerId);
-  const figureOf = state.tableIs === "overall" || state.tableIs === "so-far" ? overallView(state) : state;
+  const figureOf = placedOn.tableIs === "overall" || placedOn.tableIs === "so-far" ? overallView(placedOn) : placedOn;
 
   return {
     playerId,
@@ -778,17 +777,17 @@ export async function meFor(
           // Through the one reader, so this screen and the board cannot
           // disagree about what number a player is ranked on.
           scoreText: rankedScore(standing, {
-            isStroke: state.boardIsStroke,
-            isStableford: boardIsStableford(state),
+            isStroke: placedOn.boardIsStroke,
+            isStableford: boardIsStableford(placedOn),
           }).text,
-          record: state.boardIsStroke ? "" : standing.record,
+          record: placedOn.boardIsStroke ? "" : standing.record,
           scoreLabel: withStrokeBasis(
             rankedScore(standing, {
-              isStroke: state.boardIsStroke,
-              isStableford: boardIsStableford(state),
+              isStroke: placedOn.boardIsStroke,
+              isStableford: boardIsStableford(placedOn),
             }),
-            state.boardIsStroke && !boardIsStableford(state),
-            state.strokeUnitLabel,
+            placedOn.boardIsStroke && !boardIsStableford(placedOn),
+            placedOn.strokeUnitLabel,
           ),
           // The board's own progress, through the rule `/reports` reads. See
           // the note on the field.
@@ -801,7 +800,7 @@ export async function meFor(
             casual: isMatch(state.event.shape),
             roundClosed: figureOf.boardStage?.closedAt != null,
           }).note,
-          flightPlace: playerId && !held ? flightPlaceFor(state, playerId) : "",
+          flightPlace: playerId && !held ? flightPlaceFor(placedOn, playerId) : "",
           held,
         }
       : null,

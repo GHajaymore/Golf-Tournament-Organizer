@@ -29,6 +29,16 @@ describe("set-up cards and help say what the app does", () => {
     expect(guide).toMatch(/"Everyone plays everyone in their flight, net: strokes are given at the Rules allowance/);
   });
 
+  it("the Stroke Play start is net, and the guide says how a gross championship is set up (rulings of RD-08, 14 Dec 2026)", () => {
+    expect(template("club-championship").blurb).toMatch(/net: strokes are given at the Rules allowance/);
+    expect(guide).toMatch(/It is net, at the Rules allowance\. A club championship is usually gross: change Scoring to Gross, and add a Best net prize\./);
+  });
+
+  it("the league section says what a walkover is worth, and a cup's what a medal beside it does", () => {
+    expect(guide).toMatch(/A walkover scores its points\. Its holes are not counted when clubs are level\./);
+    expect(guide).toMatch(/under “Round 2, Medal \(net\)\. Own result, not in the cup\.” Press \*\*The cup\*\* for the score\./);
+  });
+
   it("Copy last event carries the rule for flights, never the flights", () => {
     expect(guide).toMatch(/the rule for flights \(how many play in a flight: the flights themselves are made again from the new field\)/);
     expect(readSource("src/components/CopyLastEvent.tsx")).toMatch(/the rule for flights \(the flights are made again from the new field\)/);
@@ -36,6 +46,6 @@ describe("set-up cards and help say what the app does", () => {
   });
 
   it("the prize list: places for an ordinary board only, names alone for a team round", () => {
-    expect(guide).toMatch(/in a stroke play or Stableford event the list shows finishing places to help; in a team round, match play, skins or Nassau it lists the players by name with no places/);
+    expect(guide).toMatch(/in a stroke play or Stableford event, or one decided on singles matches, the list shows finishing places to help; where a team round, pairs' matches, skins or Nassau decide it, or the rounds make no total, it lists the players by name with no places/);
   });
 });

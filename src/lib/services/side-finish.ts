@@ -1,10 +1,11 @@
 import "server-only";
-import { decidedBy, noTotalOfRounds, playingStages, type EventState } from "./tournament";
+import { cardsMakeTheResult, decidedBy, flightFinals, noTotalOfRounds, playingStages, resultView, titleMatch, type EventState } from "./tournament";
 import { eventPairTotals } from "./pair-totals";
 import { sidesPlaced } from "./teams";
 import { isMatch } from "../tournament-shape";
 import { figureOnBasis, weekBasis } from "../domain/week-basis";
 import { playoffNote, type FirstPlace } from "../domain/first-place";
+import { finalNote } from "../domain/title-match";
 import type { FinishingPosition } from "../domain/honours";
 
 /** A side that holds a place, in the board's order. */
@@ -68,19 +69,45 @@ export async function sidesFinish(state: EventState): Promise<SidesFinish | null
  * EVERY FIRST PLACE SOMEBODY IS LEVEL FOR, players' or sides', with the play-off where one is recorded: the one list the Make
  * results final box asks about, its Save checks against, and the honours board and the report word. A tournament played by
  * sides has one; a casual round has no committee to ask.
+ *
+ * A final that was halved is one, for the tournament or for a flight (`titleMatch`, `flightFinals`): the two in it play off or
+ * share it. Two level on the rounds before that final are not asked about for the same place: the final settled them.
  */
 export async function firstPlacesOf(state: EventState): Promise<FirstPlace[]> {
-  if (decidedBy(state) !== "sides") return state.overallTable()?.firstPlaces ?? [];
+  const by = decidedBy(state);
+  if (by !== "sides") {
+    const title = titleMatch(state);
+    const finals = flightFinals(state);
+    // Two level on a medal are level for nothing where the matches after it decide the event, or its rounds make no total.
+    const onCards = (by !== "nothing" || title !== null) && resultView(state).boardIsStroke;
+    const level = onCards ? (state.overallTable()?.firstPlaces ?? []) : [];
+    // A final has settled the first place it was for. A flight without one is still the medal's, and may need its play-off.
+    const ofTheRounds = level.filter((p) => (p.groupId === "" ? !title : !finals.has(p.groupId)));
+    // One match for both is asked about once, for the tournament: its place in the flight's final is the tournament's (`groupId` "").
+    const halved = [title?.firstPlace, ...[...finals.values()].map((f) => f.firstPlace)].flatMap((p, i) => (p && (i === 0 || p.groupId) ? [p] : []));
+    const at = (p: FirstPlace) => (p.groupId === "" ? -1 : state.groups.findIndex((g) => g.id === p.groupId));
+    return [...halved, ...ofTheRounds].sort((a, b) => at(a) - at(b));
+  }
   if (isMatch(state.event.shape)) return [];
   const first = (await sidesFinish(state))?.firstPlace;
   return first ? [first] : [];
 }
 
-/** Under a board: which rounds the total is over (`EventState.totalNote`), that the sides have none, or that a play-off decided it. */
+/**
+ * Under a board: which rounds the total is over (`EventState.totalNote`) where it is the result, that the sides have none, that
+ * a play-off decided it, or who won the final, and that nobody is first until it is over.
+ */
 export async function totalNoteOf(state: EventState): Promise<string> {
+  const title = titleMatch(state);
+  // Each flight's own final, said as the tournament's is.
+  const finals = [...flightFinals(state).values()].map((f) => `${f.label}: ${finalNote(f)}`);
+  // …and the play-off that settled a flight, which the final did not. One after a final is in that final's own sentence.
+  if (title) return [finalNote(title), ...finals, state.event.firstPlacePlayoffs ? playoffNote((await firstPlacesOf(state)).filter((p) => !p.ofAFinal)) : ""].filter(Boolean).join(" ");
   const by = decidedBy(state);
   const sides = by === "nothing" ? noTotalOfRounds(state.event) : by === "sides" && state.event.firstPlacePlayoffs ? playoffNote(await firstPlacesOf(state)) : "";
-  return [state.totalNote, sides].filter(Boolean).join(" ");
+  // A total of the cards is not the result where the matches decide it or still will, in a team cup, or where nobody won.
+  const total = state.totalNote && by !== "nothing" && cardsMakeTheResult(state) && resultView(state).boardIsStroke ? state.totalNote : "";
+  return [total, sides, ...finals].filter(Boolean).join(" ");
 }
 
 /**

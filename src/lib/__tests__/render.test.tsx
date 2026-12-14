@@ -3842,6 +3842,11 @@ describe("printed foursome cards", () => {
     // And a format already called Match Play is not called "Match Play match
     // play" — the tidying that reads as carelessness on a printed card.
     expect(singles).not.toContain("Match Play match play");
+    // A gross match gives no shots, so its card names no allowance and nowhere the shots came from (ruling 2 of RD-08).
+    const gross = render(<TeeSheetPrint {...base} teamRound={{ ...matchTerms, format: "Match Play", allowance: 100, allowanceSaid: "", teams: false }} sides={[]} />);
+    expect(gross).not.toContain("shots off the lower handicap");
+    expect(gross).not.toMatch(/% handicap/);
+    expect(singles, "CONTROL: the net card names it").toContain("100% handicap");
   });
 });
 
@@ -6074,7 +6079,7 @@ describe("side bets", () => {
      * at all.
      */
     describe("the skins pot played for a pint", () => {
-      const skins = async (over: Record<string, unknown> = {}) => {
+      const skins = async (over: Record<string, unknown> = {}, overAllEighteen = false) => {
         const { SkinsPotClient } = await import("@/components/SkinsPotClient");
         const view = {
           buyInCents: 0,
@@ -6105,7 +6110,7 @@ describe("side bets", () => {
           ...over,
         };
         return render(
-          <SkinsPotClient rounds={[{ stageId: "s1", label: "Round 1" }]} activeStageId="s1" view={view} />,
+          <SkinsPotClient rounds={[{ stageId: "s1", label: "Round 1" }]} activeStageId="s1" view={view} overAllEighteen={overAllEighteen} />,
         );
       };
 
@@ -6118,6 +6123,15 @@ describe("side bets", () => {
         expect(await skins({ scope: "front" })).toMatch(/card-title[^>]*>[^<]*Skins — net · Front 9</);
         expect(await skins({ scope: "back" })).toMatch(/card-title[^>]*>[^<]*Skins — net · Back 9</);
         expect(await skins()).toMatch(/card-title[^>]*>[^<]*Skins — net</);
+      });
+
+      it("says a pot is played over all 18 once its round was made 18, and no more once it has settled (ruling 10)", async () => {
+        const line = /Skins is now played over all 18 holes\./;
+        const open = { potCents: 0, claimedSkins: 0, unclaimedSkins: 0, carryCents: 0, provisional: true, shares: [] };
+        expect(await skins({ result: null }, true)).toMatch(line);
+        expect(await skins({ result: open }, true)).toMatch(line);
+        expect(await skins({ result: open }), "a pot it did not happen to").not.toMatch(line);
+        expect(await skins({}, true), "settled").not.toMatch(line);
       });
 
       it("says what a held pot is waiting for: a score, or a card in dispute", async () => {
@@ -6443,7 +6457,7 @@ describe("the honours board", () => {
 
   it("offers a team cup's winning TEAM with the score, and says a halved cup names nobody", async () => {
     // A cup's champion is a team (`suggestCupChampion`, read off `cupResult`).
-    // Until 2026-10-30 a completed cup read "No ranked results yet" here.
+    // Until 2026-10-30 a completed cup read that it had no ranked results.
     const html = await board([], [
       { eventId: "c1", eventName: "zz Club Cup", dates: "2026", year: 2026,
         suggestion: { ok: true, playerId: "", name: "zz Oakmere", runnersUp: [], team: { score: "zz Oakmere 6½–3½" } } },
@@ -6453,7 +6467,7 @@ describe("the honours board", () => {
     expect(html).toContain("Won by <b>zz Oakmere 6½–3½</b>");
     expect(html).not.toContain("Standings say");
     expect(html).toContain("The cup was halved");
-    expect(html).not.toContain("No ranked results yet");
+    expect(html).not.toContain("Nobody has a place on Results");
   });
 
   it("asks the committee to decide a tie instead of naming somebody", async () => {
@@ -6475,7 +6489,7 @@ describe("the honours board", () => {
       eventId: "e4", eventName: "zz Empty Cup", dates: "", year: 0,
       suggestion: { ok: false, reason: "no-results", tied: [] },
     }]);
-    expect(html).toContain("nobody can be named");
+    expect(html).toContain("Nobody has a place on Results, so nobody can be named.");
   });
 
   it("offers no confirming and no removing to somebody who cannot edit", async () => {

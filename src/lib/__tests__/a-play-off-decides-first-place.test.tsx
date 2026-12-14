@@ -324,6 +324,18 @@ describe("who may say it, and when", () => {
     expect(fake.db.Event[0].firstPlacePlayoffs).toBe("");
   });
 
+  it("a round opened to be corrected while it waited its turn: refused under the lock, with nothing written", async () => {
+    fake.hooks.onLock = () => void (fake.db.Stage[1].closedAt = null);
+    try {
+      expect(await won("p2")).toEqual({ ok: false, error: "Say who won the play-off once play is over: close every round first." });
+    } finally {
+      fake.hooks.onLock = null;
+    }
+    expect(fake.db.Event[0].firstPlacePlayoffs).toBe("");
+    fake.db.Stage[1].closedAt = DAY;
+    expect(await won("p2"), "CONTROL: closed again, the same press is saved").toEqual({ ok: true });
+  });
+
   it("the prizes and the fact are one write: where it fails, the prize still names p1", async () => {
     fake.add("Prize", { id: "w", eventId: "e", category: "Winner", winnerId: "p1", position: 1, amount: 50 });
     fake.hooks.failing = "prize.updateMany";

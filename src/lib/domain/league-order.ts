@@ -38,6 +38,11 @@ export interface ClubRecord {
   won: number;
   holesWon: number;
   holesLost: number;
+  /**
+   * One of its matches came in as a Final result: its margin is known, its holes won and lost are not. A group holding one is not
+   * asked for its holes lost, as the players' table is not (`holeStep`, standings.ts). The pairs' table says it; the clubs' does not yet.
+   */
+  finalOnly?: boolean;
 }
 
 /**
@@ -103,7 +108,7 @@ function stepOn(key: TiebreakerKey, h2h: HeadToHead): LevelStep<ClubRecord> {
     case "holes-won-ratio":
       return own((c) => c.holesWon - c.holesLost);
     case "fewest-holes-lost":
-      return own((c) => -c.holesLost);
+      return { score: (c, group) => (group.some((o) => o.finalOnly) ? 0 : -c.holesLost), regroup: false };
     default:
       // A countback or a handicap: nothing about a club to compare.
       return own(() => 0);

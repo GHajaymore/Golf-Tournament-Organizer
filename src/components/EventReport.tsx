@@ -138,7 +138,8 @@ export function EventReport({
               <h2 id="fr-lead-h">{open ? "Where it stands" : casual ? "The round" : "The prize list"}</h2>
               {report.lead.map((g) => (
                 <div key={g.label} className="fr-lead-group">
-                  {report.lead.length > 1 && <p className="fr-eyebrow fr-sub-eyebrow">{g.label}</p>}
+                  {/* One flight alone, nobody being first overall, is said as that flight. */}
+                  {(report.lead.length > 1 || (!report.first && g.label !== "Overall")) && <p className="fr-eyebrow fr-sub-eyebrow">{g.label}</p>}
                   {g.lines.map((l, i) => (
                     <div key={i} className={`fr-lead-line${i === 0 ? " fr-first" : ""}`}>
                       <span className="fr-lp">{l.place}</span>

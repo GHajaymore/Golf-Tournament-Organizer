@@ -30,6 +30,8 @@ import {
 import { absenceOf, type Absence } from "../domain/absent-pair";
 import { restingClub } from "../domain/league-draw";
 import { unopposedThisWeek, type UnopposedPair } from "./league-unopposed";
+import { countedHoles } from "../domain/match";
+import { pairsWaiting } from "./league-seat";
 import { matchStartsIn } from "../domain/match-start";
 import { leaguePairingHoles } from "../domain/league-pairing-holes";
 import { matchKeptBy } from "../domain/match-kept-by";
@@ -134,8 +136,8 @@ export interface LeagueMeeting {
   short: boolean;
   /**
    * The pairs that win here because the other club put up too few (ruling 10(a)), each with what its win pays.
-   * `unopposedCounts` once it is in the totals above: from the week's first score, until when the missing pair may
-   * still be named and the week drawn again.
+   * `unopposedCounts` once it is in the totals above: from this meeting's first score, until when the missing pair may
+   * still be named and the meeting drawn again.
    */
   unopposed: UnopposedPair[];
   unopposedCounts: boolean;
@@ -491,8 +493,10 @@ export async function leagueMeetings(
     const scored = meetingPoints(own, system, matchBonus);
     const by = new Map(scored.map((s) => [s.teamId, s.points]));
     const expectedPairings = event.leaguePairs;
-    const won = unopposed.pairs.filter((u) => u.clubId === clubAId || u.clubId === clubBId);
-    const wins = (clubId: string) => (unopposed.counts ? won.filter((u) => u.clubId === clubId).reduce((n, u) => n + u.points, 0) : 0);
+    const won = unopposed.filter((u) => u.clubId === clubAId || u.clubId === clubBId);
+    // One answer for the meeting, and never the week's: every pair in `won` is of this meeting.
+    const paid = won.some((u) => u.counts);
+    const wins = (clubId: string) => (paid ? won.filter((u) => u.clubId === clubId).reduce((n, u) => n + u.points, 0) : 0);
     const neitherCame = own.filter((p) => p.absence?.who === "both").length;
     return {
       clubAId,
@@ -503,17 +507,17 @@ export async function leagueMeetings(
       pointsB: (by.get(clubBId) ?? 0) + wins(clubBId),
       pairings: own,
       unopposed: won,
-      unopposedCounts: unopposed.counts,
+      unopposedCounts: paid,
       expectedPairings,
       // Zero means the league has not said, so nothing is checked. Only FEWER
       // is a problem: a meeting with an extra pairing is an organizer doing
       // something deliberate, and refusing it would be the app arguing with a
       // club about its own league.
       short: expectedPairings > 0 && own.length < expectedPairings,
-      notPlayed: neitherCame === own.length && !(unopposed.counts && won.length > 0),
+      notPlayed: neitherCame === own.length && !paid,
       complete:
         own.every((p) => p.finished || p.absence?.who === "both") &&
-        (neitherCame < own.length || (unopposed.counts && won.length > 0)),
+        (neitherCame < own.length || paid),
     };
   });
 }
@@ -554,6 +558,8 @@ export interface LeagueTable {
    * because a club that read it last week will see it differ.
    */
   corrected: PointsCorrection[];
+  /** A match won without being played is in the points above, its holes in no club's count: the table says so (`WALKOVER_NOTE`). */
+  walkover: boolean;
 }
 
 /**
@@ -755,7 +761,7 @@ export async function leagueTable(
     select: { id: true, name: true },
     orderBy: { position: "asc" },
   });
-  if (clubs.length === 0) return { rows: [], places: [], orderNote: "", unsettled: 0, corrected: [] };
+  if (clubs.length === 0) return { rows: [], places: [], orderNote: "", unsettled: 0, corrected: [], walkover: false };
 
   /**
    * THE SEASON ONLY. A play-off meeting decides who goes through, not where
@@ -784,6 +790,7 @@ export async function leagueTable(
    */
   const meetingsAWeek = Math.floor(clubs.length / 2);
   let unsettled = 0;
+  let walkover = false;
   const moved = new Set<PointsCorrection>();
   const byHoles = system === "holes" || system === "holes-and-match";
 
@@ -793,7 +800,10 @@ export async function leagueTable(
     for (const m of week) {
       add(points, m.clubAId, m.pointsA);
       add(points, m.clubBId, m.pointsB);
-      if (m.unopposedCounts && m.unopposed.length > 0) moved.add("unopposed");
+      if (m.unopposedCounts && m.unopposed.length > 0) {
+        moved.add("unopposed");
+        walkover = true;
+      }
       /**
        * PLAYED IS A MEETING WITH A RESULT, not a meeting that was drawn.
        *
@@ -827,6 +837,7 @@ export async function leagueTable(
         const won = finishedPairingHoles(p, system);
         if (won.playedOn > 0 && byHoles) moved.add("to-the-closeout");
         for (const why of p.corrected) moved.add(why);
+        if (forfeitThatCounts(p, system) && countedHoles(p.holes, p.startHole).every((h) => h === null)) walkover = true;
         const [home, away] = p.clubA === m.clubAId ? [won.a, won.b] : [won.b, won.a];
         add(holesWon, m.clubAId, home);
         add(holesLost, m.clubAId, away);
@@ -872,7 +883,7 @@ export async function leagueTable(
   const places = placeClubs(records, chain, h2h).map(({ place }) => place);
   // One begun since never showed the old figures, so it has nothing to say.
   const corrected = event && event.createdAt.getTime() < LEAGUE_POINTS_TO_CLOSEOUT_FROM.getTime() ? [...moved].sort() : [];
-  return { rows, places, orderNote: clubOrderNote(chain, tiebreakerLabel), unsettled, corrected };
+  return { rows, places, orderNote: clubOrderNote(chain, tiebreakerLabel), unsettled, corrected, walkover };
 }
 
 /**
@@ -893,6 +904,18 @@ export async function leagueWeeks(eventId: string): Promise<{ id: string; over: 
     weeks.push({ id, over: closed.has(id) || (held.length > 0 && held.every((m) => m.complete || m.notPlayed)) });
   }
   return weeks;
+}
+
+/** THE WEEK'S PAIRS WAITING FOR AN OPPONENT, by id, for its team sheets (`pairsWaiting`, ruling 12). */
+export async function leaguePairsWaiting(eventId: string, stageId: string): Promise<string[]> {
+  const [{ season }, event, stage] = await Promise.all([
+    leagueSeason(eventId),
+    prisma.event.findUnique({ where: { id: eventId }, select: { leaguePoints: true, leagueMatchBonus: true, leaguePairs: true, status: true, completedAt: true } }),
+    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { id: true, holes: true, closedAt: true } }),
+  ]);
+  if (!event || !stage || !isLeaguePointsSystem(event.leaguePoints)) return [];
+  const wins = await unopposedThisWeek(eventId, stage, event, { system: event.leaguePoints, matchBonus: event.leagueMatchBonus });
+  return pairsWaiting(eventId, stage, season, new Set(wins.map((u) => u.teamId)));
 }
 
 /**

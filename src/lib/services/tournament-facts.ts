@@ -54,6 +54,17 @@ import { clubToday } from "../domain/club-clock";
 import { lastScoredAt } from "./score-day";
 
 /**
+ * ONE TOURNAMENT'S FACTS, READ ONCE A DRAW. The layout's context bar, What's next and the page each ask for them, by
+ * three different functions, and each used to read the whole batch for itself (25 reads a time). Remembered for one
+ * draw only (React's `cache`): an action, a transaction and the draw after a save all read afresh. The lock's own
+ * reading (`tournamentStatusUnderLock`) never comes here.
+ */
+const factsThisDraw = cache(async (eventId: string, today: string): Promise<TournamentFacts | null> => {
+  const c = (await readCore([eventId])).get(eventId);
+  return c ? withLiveFacts(eventId, c, today) : null;
+});
+
+/**
  * THE ONE READER of a tournament's state-machine facts (proposal 3 Nov, 2a).
  *
  * Plain tables, turned into the values `tournamentStatus` reads. Every rule it
@@ -100,16 +111,23 @@ import { lastScoredAt } from "./score-day";
  * an open round, so the measurement found it shared, not repeated.
  */
 export async function tournamentFactsFor(eventId: string, today: string): Promise<TournamentFacts | null> {
-  return (await tournamentFactsForMany([eventId], today)).get(eventId) ?? null;
+  return factsThisDraw(eventId, today);
 }
 
 /**
  * The facts for SEVERAL tournaments, in one batch — the home's read (PR 6
- * makes it a caller). A tournament that does not exist is simply absent.
+ * makes it a caller). A tournament that does not exist is simply absent. A list
+ * of ONE is that tournament's own reading, shared with the rest of the draw.
  */
 export async function tournamentFactsForMany(eventIds: readonly string[], today: string): Promise<Map<string, TournamentFacts>> {
-  const core = await readCore(eventIds);
   const out = new Map<string, TournamentFacts>();
+  const [only, ...others] = new Set(eventIds);
+  if (only !== undefined && others.length === 0) {
+    const facts = await factsThisDraw(only, today);
+    if (facts) out.set(only, facts);
+    return out;
+  }
+  const core = await readCore(eventIds);
   for (const [id, c] of core) {
     out.set(id, await withLiveFacts(id, c, today));
   }

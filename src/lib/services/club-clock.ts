@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { clubDay, clubDayInWords, clubToday } from "../domain/club-clock";
 import { formatDay } from "../domain/locale";
+import { clubOfEvent } from "./event-club";
 import { formattingForEvent } from "./organization";
 
 /**
@@ -27,7 +28,7 @@ export const zoneOfOrganization = cache(async (organizationId: string | null | u
 
 /**
  * The zone of the club this tournament belongs to, read on the client it is given: a press that holds a
- * transaction reads it on that transaction's own connection (`zoneOfEvent` is this on the shared one).
+ * transaction reads it on that transaction's own connection (`zoneOfEvent` is the same answer, off the draw's one reading of the club).
  */
 export async function zoneOfEventOn(db: Prisma.TransactionClient, eventId: string | null | undefined): Promise<string> {
   if (!eventId) return "";
@@ -39,7 +40,9 @@ export async function zoneOfEventOn(db: Prisma.TransactionClient, eventId: strin
 }
 
 /** The zone of the club this tournament belongs to. */
-export const zoneOfEvent = cache(async (eventId: string | null | undefined): Promise<string> => zoneOfEventOn(prisma, eventId));
+export const zoneOfEvent = cache(async (eventId: string | null | undefined): Promise<string> =>
+  eventId ? ((await clubOfEvent(eventId))?.organization?.timeZone ?? "") : "",
+);
 
 /** Today at this tournament's club, yyyy-mm-dd. */
 export async function todayForEvent(eventId: string | null | undefined): Promise<string> {

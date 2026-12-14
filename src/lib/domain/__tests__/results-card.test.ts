@@ -354,6 +354,16 @@ describe("the card prints the board's own statistic", () => {
     );
     expect(c.kind === "standings" && c.rows.map((r) => r.place)).toEqual(["T1", "T1", "3"]);
   });
+
+  it("a player of a match round who has met nobody is listed with no place, and leads nothing", () => {
+    const one = (name: string, rank: number, record: string) => ({ rank, name, ranked: true, started: rank > 0, record, thru: 0 });
+    const said = (rows: ReturnType<typeof one>[]) => {
+      const c = resultsCard({ ...board(), rows }, "public", "zz-club");
+      return c.kind === "standings" ? [c.rows.map((r) => [r.place, r.lead]), c.levelAtFirst] : null;
+    };
+    expect(said([one("zz-Ann", 1, "1-0-0"), one("zz-Bea", 2, "0-1-0"), one("zz-Cat", 0, "0-0-0")])).toEqual([[["1", true], ["2", false], ["", false]], 0]);
+    expect(said([one("zz-Ann", 0, "0-0-0"), one("zz-Bea", 0, "0-0-0")]), "nobody has met anybody").toEqual([[["", false], ["", false]], 0]);
+  });
 });
 
 /**
@@ -441,7 +451,7 @@ describe("a team round's card", () => {
 describe("the share image", () => {
   it("builds its card from the board's own kind, cup included", () => {
     const src = readSource("src/app/live/[token]/opengraph-image.tsx");
-    expect(src).toMatch(/const kind = board \? rowsForBoardKind\(board, !!cup\?\.ok\) : \{\}/);
+    expect(src).toMatch(/const kind = board \? rowsForBoardKind\(board, opensOnTheCup\) : \{\}/);
     expect(src).toMatch(/\.\.\.\(kind\.rows \? \{ rows: kind\.rows \} : \{\}\)/);
     expect(src).toMatch(/\{card\.note \|\| /);
   });

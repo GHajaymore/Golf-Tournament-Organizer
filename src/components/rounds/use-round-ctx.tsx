@@ -222,6 +222,8 @@ export function useRoundCtx(props: RoundCardProps) {
    * gone: after scores a format change is refused both ways (Golf Pro, Q5).
    */
   const [formatSaid, setFormatSaid] = useState<{ refused: boolean; words: string } | null>(null);
+  /** What a skins pot on the round is played over once its holes have changed (ruling 10); beside the holes' own line. */
+  const [holesSaid, setHolesSaid] = useState("");
   /** A played round's new day: who sees it (section 3, "Players' schedules show the new day"). */
   const [dateSaid, setDateSaid] = useState("");
   /**
@@ -396,6 +398,7 @@ export function useRoundCtx(props: RoundCardProps) {
 
   const commitHoles = (v: number) => {
     setHoles(v);
+    setHolesSaid("");
     // Refuses on a round that already holds cards, exactly as the format does
     // — eighteen to nine re-ranks the stroke index onto the nine played and
     // measures every card against a different denominator.
@@ -405,6 +408,9 @@ export function useRoundCtx(props: RoundCardProps) {
       // Refused (the rounds rule, or an archived tournament): the radio goes back and the
       // reason is said under it, where the press was.
       else if (sayRefused("holes", res)) putBack("holes");
+      else setHolesSaid(res?.said ?? "");
+      // The round took the nine its Skins game is on: "Which nine" shows it.
+      if (res?.ok && res.nine) setNine(res.nine);
     });
   };
   // Venue and nine travel together: the action takes both, and a round that
@@ -789,6 +795,7 @@ export function useRoundCtx(props: RoundCardProps) {
     setFormatInfoOpen,
     formatSaid,
     setFormatSaid,
+    holesSaid,
     dateSaid,
     setDateSaid,
     doors,

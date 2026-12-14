@@ -697,7 +697,13 @@ describe("K4: a disqualified player holds no place in a knockout", () => {
     expect(tournamentStatus((await tournamentFactsFor("e", "2026-06-07"))!).step).toBe("play-over");
     event().status = "completed";
     event().completedAt = new Date("2026-12-20T00:00:00Z");
-    expect((await championSuggestions("o"))[0].suggestion).toEqual({ ok: false, reason: "vacant", tied: [] });
+    // The honours board has the press for it: whoever holds a place, the runner-up first.
+    expect((await championSuggestions("o"))[0].suggestion).toMatchObject({ ok: false, reason: "vacant", choices: [{ playerId: "p02" }, { playerId: "p04" }, { playerId: "p03" }] });
+    fake.add("HonoursEntry", { organizationId: "o", eventId: "e", eventName: "zz", playerId: "p02", championName: "zz p02", note: "Named by the committee", confirmedAt: new Date("2026-12-20T01:00:00Z"), confirmedBy: "zz", year: 2026, dates: "" });
+    const given = (await eventReport("e"))!;
+    expect([given.first?.names, given.story]).toEqual([["zz p02"], ["zz p02 won."]]);
+    expect(given.lead[0].lines.map((l) => [l.place, l.names.join(), l.figure, l.how])).toEqual([["Champion", "zz p02", "", "Named by the committee"], ["Semi-finalists", "zz p04,zz p03", "", ""]]);
+    fake.db.HonoursEntry = [];
     // Published before the day it changed, it stays published.
     event().completedAt = new Date("2026-12-11T00:00:00Z");
     expect((await places())[0]).toBe("p01:1");

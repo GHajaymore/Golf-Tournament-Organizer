@@ -88,6 +88,20 @@ export async function keepEachOwnCard() {
   }
 }
 
+/** The round last set up by this person: its matches as the database holds them. */
+export async function casualRoundInTheDatabase() {
+  const prisma = new PrismaClient();
+  try {
+    return await prisma.match.findMany({
+      where: { event: { organization: { name: CASUAL_ORG } } },
+      orderBy: { id: "asc" },
+      select: { id: true, holes: true, scoreStatus: true },
+    });
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
 /** Seed from clean, and return the signed session cookie for the user. */
 export async function seedCasual() {
   await teardownCasual();

@@ -3,7 +3,8 @@ import { bracketFinishOrderAll, bracketFinishOrderCombined, knockoutPlacesRuleFo
 import { bracketDraws } from "../domain/my-tie";
 import { hasKnockoutStage } from "../stage-types";
 import { thirdPlaceCard } from "../domain/knockout-ties";
-import { decidedBy, overallView, type loadEventState } from "./tournament";
+import { boardRulesFor } from "../domain/board-rules";
+import { decidedBy, matchPlaces, publishedOnCards, resultView, type loadEventState } from "./tournament";
 import type { FinishingPosition } from "../domain/honours";
 
 type EventState = NonNullable<Awaited<ReturnType<typeof loadEventState>>>;
@@ -33,6 +34,13 @@ function thirdPlaceWinner(state: EventState): string | null {
 }
 
 /**
+ * Whether the places are read off CARDS or off the match points: the table the event's result is on (`resultView`), and never
+ * `Event.format`, which says what the event was set up as and not what its last rounds were. One completed before the line
+ * keeps the answer its champion was published on (`publishedOnCards`).
+ */
+export const decidedOnCards = (state: EventState): boolean => publishedOnCards(state) ?? resultView(state).boardIsStroke;
+
+/**
  * The order a finished tournament ended in. One answer, for everybody who asks.
  *
  * There were two readers of this question and they disagreed. The honours board
@@ -60,13 +68,16 @@ function thirdPlaceWinner(state: EventState): string | null {
  *      the one he had: that, and the title, are the Committee's to give.
  *      `knockoutPlacesRuleFor` keeps a result published before that day.
  *   2. STROKE play ranks on the stroke standings, where `ranked` already means
- *      "holds a position" and a card that stopped short does not. On the OVERALL's
- *      (`overallView`), never the board round's: a scramble or a medal that stands
+ *      "holds a position" and a card that stopped short does not. On the event's own
+ *      result (`resultView`), never the board round's: a scramble or a medal that stands
  *      alone decides its own day and not the event (ruling 1, 13 Dec 2026).
- *   3. Everything else ranks on the chained round-robin standings, filtered to
- *      players who actually played, and re-indexed so the survivors run 1..N
- *      without a gap where an absentee was — while KEEPING any tie that
- *      `rankPlayers` found, for the reason below.
+ *   3. Everything else ranks on the chained round-robin standings, for the
+ *      players who hold a place in them, numbered 1..N without a gap where an
+ *      absentee was — while KEEPING any tie that `rankPlayers` found, for the
+ *      reason below. Who holds one, and which, is `matchPlaces`, the board's.
+ *
+ * A single match for first place after 2 or 3 is read into that table (`titleMatch`): its winner first, the player he beat
+ * second, and the two of them level where it was halved.
  */
 export function finishingPositions(state: EventState): FinishingPosition[] {
   // BOTH draws: in split mode (the default) the bottom flight is drawn into the
@@ -90,14 +101,13 @@ export function finishingPositions(state: EventState): FinishingPosition[] {
   }
   if (fromBracket.length > 0) return fromBracket;
 
-  // An event that ends on a round of sides: a round of matches beside it holds the places, or nobody does (`decidedBy`).
-  const by = decidedBy(state);
-  if (by === "nothing") return [];
-  if (state.isStroke && by !== "matches") {
-    const overall = overallView(state);
+  // The rounds make no total, or the final has still to be won, so nobody has a place in the event (`decidedBy`).
+  if (decidedBy(state) === "nothing") return [];
+  if (decidedOnCards(state)) {
+    const result = resultView(state);
     // No round of the total has a card yet: the table is the played rounds' own, and holds no place in the event.
-    if (overall.tableIs === "so-far") return [];
-    return overall.strokeStandings
+    if (result.tableIs === "so-far") return [];
+    return result.strokeStandings
       .filter((s) => s.ranked)
       .map((s) => ({ playerId: s.player.id, name: s.player.name, rank: s.rank }));
   }
@@ -122,12 +132,9 @@ export function finishingPositions(state: EventState): FinishingPosition[] {
    * level with the one above keeps their rank, anyone else takes their position.
    * Absentees are filtered first, so the numbering still closes over them.
    */
-  const played = state.overall.filter((rp) => rp.stats.played > 0);
-  const ranks: number[] = [];
-  played.forEach((rp, i) => {
-    const prev = i > 0 ? played[i - 1] : null;
-    ranks.push(prev && prev.rank === rp.rank ? ranks[i - 1] : i + 1);
-  });
-
-  return played.map((rp, i) => ({ playerId: rp.player.id, name: rp.player.name, rank: ranks[i] }));
+  // One completed before the line keeps the season it was published in: only those with a match in the last round.
+  const published = boardRulesFor(state.event) === "as-published";
+  const { overall } = resultView(state);
+  const places = matchPlaces(state, published ? overall.filter((rp) => rp.stats.played > 0) : overall);
+  return overall.flatMap((rp) => (places.has(rp.player.id) ? [{ playerId: rp.player.id, name: rp.player.name, rank: places.get(rp.player.id)! }] : []));
 }

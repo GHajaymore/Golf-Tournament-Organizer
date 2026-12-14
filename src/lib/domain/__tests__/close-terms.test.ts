@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { wipesOnClose, golfBeganAt, closesAtFrom, closesAtOnComplete, reopenRefusal, KEPT_AFTER_COMPLETE_DAYS, roundWindowRefusal, holesEntered, casualKeepRefusal, PLANS_THAT_DELETE } from "../close-terms";
+import { wipesOnClose, golfBeganAt, closesAtFrom, closesAtOnComplete, reopenRefusal, KEPT_AFTER_COMPLETE_DAYS, roundWindowRefusal, spanInDays, holesEntered, casualKeepRefusal, PLANS_THAT_DELETE } from "../close-terms";
 
 describe("a Par tournament completed is kept, read-only, for 15 days (Ajay, 2026-10-21)", () => {
   const DAY = 24 * 3600 * 1000;
@@ -129,10 +129,8 @@ describe("a Par tournament's rounds fall within seven days", () => {
     expect(roundWindowRefusal("2026-10-10", ["2026-10-03"])).toBeNull(); // exactly seven
   });
 
-  it("refuses the eighth day, naming the plan that takes a season", () => {
-    const r = roundWindowRefusal("2026-10-11", ["2026-10-03"]);
-    expect(r).toMatch(/within 7 days/);
-    expect(r).toMatch(/Birdie/);
+  it("refuses the eighth day, and says what a season needs, in the ruling's words (13, 14 Dec 2026)", () => {
+    expect(roundWindowRefusal("2026-10-11", ["2026-10-03"])).toBe("On the Par plan a tournament's rounds fall within 7 days. A season needs a paid plan.");
     // Before the others counts as much as after them.
     expect(roundWindowRefusal("2026-09-25", ["2026-10-03"])).not.toBeNull();
   });
@@ -140,5 +138,12 @@ describe("a Par tournament's rounds fall within seven days", () => {
   it("does not refuse a round with no date, or the first date of all", () => {
     expect(roundWindowRefusal("", ["2026-10-03"])).toBeNull();
     expect(roundWindowRefusal("2026-10-03", ["", ""])).toBeNull();
+  });
+
+  it("counts the days from the first round to the last, in any order, over a month's end, leaving out the undated", () => {
+    expect(spanInDays(["2026-10-03", "2026-10-10"])).toBe(7);
+    expect(spanInDays(["2026-11-02", "", "2026-10-30", "2026-10-31"])).toBe(3);
+    expect(spanInDays(["2026-10-03", "soon"])).toBe(0);
+    expect(spanInDays([])).toBe(0);
   });
 });

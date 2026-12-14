@@ -19,6 +19,7 @@
  * rule must hold on the day too: a match two up is not a point to anybody.
  */
 import { toParText } from "./stroke";
+import { wonTheFinal } from "./title-match";
 
 export type ReportSide = "A" | "B";
 
@@ -505,9 +506,11 @@ export function eventStory(input: {
   rounds: Array<{ label: string; result: string }>;
   /**
    * What the committee said of a first place more than one player finished level for: a play-off decided it, or it is
-   * shared on the honours board. Left out where it said neither, and the countback's word is the board's.
+   * shared on the honours board. Left out where it said neither, and the countback's word is the board's. Or a single match
+   * for first place did ("final"), won `how`: "3&2".
    */
-  decided?: "play-off" | "shared";
+  decided?: "play-off" | "shared" | "final";
+  how?: string;
 }): string[] {
   const out: string[] = [];
   const { first, second } = input;
@@ -517,7 +520,13 @@ export function eventStory(input: {
     const lead: string[] = [];
     // A knockout's places are won in matches, not on a figure: " on …" only where there is one.
     const on = (p: Place) => (p.figure ? ` on ${p.figure}` : "");
-    if (input.decided === "play-off" && !several && second) {
+    if (input.decided === "final" && !several) {
+      const beat = second ? `, beating ${listWords(second.names)}` : "";
+      lead.push(`${who} ${wonTheFinal(input.how ?? "")}${beat}${input.completed ? "" : ", with the results still to be made final"}.`);
+      out.push(lead.join(" "));
+      if (input.rounds.length > 1) out.push(input.rounds.map((r) => `${r.label}: ${r.result.replace(/\.?$/, ".")}`).join(" "));
+      return out;
+    } else if (input.decided === "play-off" && !several && second) {
       const ahead = `ahead of ${listWords(second.names)}`;
       lead.push(
         input.completed

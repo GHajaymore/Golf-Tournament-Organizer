@@ -7,17 +7,20 @@ import { STANDINGS_OVER_WORDS } from "@/lib/domain/standings-over";
  * answers are on the page, each with the sentence that says what it does to a player who misses a round.
  *
  * `value` "" is "not answered": neither is ticked. `seasonOnly` is an event with a league table or a weekly sign-up, which
- * keeps a season, so "One competition" is not offered (and the action refuses it where the press was).
+ * keeps a season, so "One competition" is not offered (and the action refuses it where the press was). `mixed` is an event of
+ * matches and cards, where the answer says which of them decides who wins, and a line says so.
  */
 export function StandingsOverPick({
   value,
   onChange,
+  mixed,
   seasonOnly,
   disabled,
   name,
 }: {
   value: string;
   onChange: (v: "competition" | "season") => void;
+  mixed: boolean;
   seasonOnly: boolean;
   disabled: boolean;
   name: string;
@@ -43,6 +46,7 @@ export function StandingsOverPick({
           </span>
         </label>
       ))}
+      {mixed && <p className="text-muted" style={{ fontSize: 13, lineHeight: 1.45, margin: 0 }}>{STANDINGS_OVER_WORDS.matchesAndCards}</p>}
     </fieldset>
   );
 }

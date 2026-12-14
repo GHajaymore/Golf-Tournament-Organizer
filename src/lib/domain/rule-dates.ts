@@ -43,6 +43,9 @@ export const TOUGHEST_HOLES_PUBLISHED_FROM = new Date(RULES_CORRECTED_ON);
 /** A board's places, a side's hole and a Stableford card's gross are read by the corrected rules (`boardRulesFor`). Asked of the completion. */
 export const BOARD_RULES_FROM = new Date(RULES_CORRECTED_ON);
 
+/** Players level on match points are parted on the Handicap Index (`lowerIndexAfter`). Asked of the completion. */
+export const LOWER_INDEX_FROM = new Date(RULES_CORRECTED_ON);
+
 /** Knockout places are read off the draw, and only the draw (`knockoutPlacesRuleFor`). Asked of the completion. */
 export const KNOCKOUT_PLACES_FROM_THE_DRAW_FROM = new Date(RULES_CORRECTED_ON);
 
@@ -57,6 +60,9 @@ export const LEAGUE_UNOPPOSED_FROM = new Date(RULES_CORRECTED_ON);
 
 /** Two clubs level on points are separated on every meeting between them, not on the last (`leagueTable`). Asked of the completion. */
 export const LEAGUE_EVERY_MEETING_FROM = new Date(RULES_CORRECTED_ON);
+
+/** Sides level on points in their own table are separated by the committee's steps (`pairsTableChain`). Asked of the completion. */
+export const PAIRS_TABLE_BY_THE_CHAIN_FROM = new Date(RULES_CORRECTED_ON);
 
 /** Partners in a pairs event hold their side's place in a season (`finishOrderFor`). Asked of the completion. */
 export const SIDES_SCORE_IN_A_SEASON_FROM = new Date(RULES_CORRECTED_ON);

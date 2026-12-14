@@ -26,6 +26,8 @@ function strokeState(
 ): PositionsInput {
   return {
     isStroke: true,
+    boardIsStroke: true,
+    event: { status: "live", completedAt: null },
     stages: [],
     brackets: noBracket,
     matches: [],
@@ -51,6 +53,8 @@ function matchState(
 ): PositionsInput {
   return {
     isStroke: false,
+    boardIsStroke: false,
+    event: { status: "live", completedAt: null },
     stages: [],
     brackets: noBracket,
     matches: [],

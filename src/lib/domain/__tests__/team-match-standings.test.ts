@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { teamMatchStandings, type TeamMatchPairing } from "../team-match-standings";
+import { teamMatchStandings as tableOf, type TeamMatchPairing } from "../team-match-standings";
+import type { LeaguePointsSystem } from "../league-meeting";
 import { pairingCard } from "../../__tests__/pairing-card";
 import type { HoleResult } from "../types";
 
@@ -22,6 +23,10 @@ import type { HoleResult } from "../types";
  * half each for a half is what a club does, and it is what
  * `league-meeting.ts` already calls the simplest of the four systems.
  */
+
+/** These cells are about what a match pays. The committee here chose one step, the holes; the steps themselves are in `matrix-team-match-standings`. */
+const teamMatchStandings = (ids: readonly string[], pairings: readonly TeamMatchPairing[], system?: LeaguePointsSystem) =>
+  tableOf(ids, pairings, ["holes-won-ratio"], system);
 
 /**
  * A card A wins by `by` holes with `left` to play — so `by`&`left`. The wins come LAST,

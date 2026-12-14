@@ -36,7 +36,8 @@ import { notInItWords, signsCards } from "@/lib/tournament-shape";
 import { boardKindForRound, isStraightKnockout } from "@/lib/stage-types";
 import { casualKeepRefusalFor } from "@/lib/services/close-terms";
 import { nextHoleToPlay } from "@/lib/domain/next-hole";
-import { standingRows } from "@/lib/services/tournament";
+import { afterItsFinal, standingRows } from "@/lib/services/tournament";
+import { totalNoteOf } from "@/lib/services/side-finish";
 import { canSeeLeaderboard, STANDINGS_HELD } from "@/lib/tournament-settings";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { rankedScore, unitIsNet } from "@/lib/domain/ranked-score";
@@ -248,7 +249,9 @@ export default async function PlayTodayPage() {
   const boardShown = canSeeLeaderboard(settingsOf(state.event), session.viewRole);
   /** What somebody with no card here may read: the board only when it is open to them. */
   const openToRead = boardShown ? "the board, the groups and the notices are all open to read" : "the groups and the notices are open to read";
-  const boardStage = state.boardStage;
+  // Once a final is over, the table it decided, as the Board tab opens (`afterItsFinal`).
+  const leadersFrom = afterItsFinal(state);
+  const boardStage = leadersFrom.boardStage;
   /**
    * THREE gates now. `boardKind(undefined)` is "standard", so a tournament
    * with NO ROUND passed the second one and this screen hung a leaders table
@@ -259,11 +262,11 @@ export default async function PlayTodayPage() {
   const boardRows =
     boardShown &&
     boardStage &&
-    boardKindOf(state) === "standard" &&
+    boardKindOf(leadersFrom) === "standard" &&
     // A straight knockout ranks nobody — the draw is the standings, and Board
     // shows it. See `isStraightKnockout`.
     !isStraightKnockout(state.stages)
-      ? standingRows(state)
+      ? standingRows(leadersFrom)
       : [];
   /**
    * MY SIDE, on a round where the side is the thing that scores.
@@ -360,30 +363,57 @@ export default async function PlayTodayPage() {
   const availabilityShown = Boolean(me.playerId && availability.playerId);
   const availabilityOnScreen = availabilityShown && Boolean(availability.next) && !roundUnderWay;
   const leadersOnScreen = !hero;
+  /**
+   * HE HOLDS A PLACE IN HIS FLIGHT AND NONE OVERALL: each flight played its own final, and whoever led the tournament lost his,
+   * so nobody is first. His flight is what he won, and the leaders' table says nothing of it, so it is said whatever he is
+   * here for: the last round is a match, and a match gives him no card of his own.
+   *
+   * Asked of `me.standing`: a place won by matches has no hole on a card, so `standing` is null for him.
+   */
+  const flightOnly = !!me.standing && !me.standing.held && !me.standing.position && !!me.standing.flightPlace;
+  /** What the line to his Board is drawn from. The big card still asks `standing`. */
+  const onTheLine = standing ?? (flightOnly ? me.standing : null);
+  /** And why he has no place overall, in the Board's own sentence. How many cards are in says nothing of it, and his place will not change. */
+  const whyFlightOnly = flightOnly ? await totalNoteOf(leadersFrom) : "";
+  /**
+   * HE HAS PLAYED IN THIS EVENT: a card begun or a match with a result, in any round, or a knockout he is out of or has won.
+   * Asked of the rounds and never of a place: nobody has one while the final is still to be won, and the organizer may keep it.
+   */
+  const hasPlayed =
+    !!me.playerId &&
+    state.playRounds.some((s) => {
+      const part = state.partOf(s.id, me.playerId!);
+      return part.begun || part.done;
+    });
+  /** The round shown holds nothing of his, and no card below says why. */
+  const nothingOfHis =
+    !standing && !mySide && !myMatchSide && !round?.matches.length && !round?.tie && !round?.closedWithout && !round?.cutOut;
 
   const shown = leadersWithYou(boardRows, me.playerId ?? "", 5);
   const shownNames = boardNames(shown.map((s) => s.row.name));
-  const isStableford = boardIsStableford(state);
+  const isStableford = boardIsStableford(leadersFrom);
   const leaders: LeaderTile[] = shown.map(({ row, gap }, i) => ({
     id: row.id,
     pos: positionLabel(row, boardRows),
     name: shownNames[i],
     // A match board has no "thru": every row read "not started" aloud,
     // including a player three matches up (grid cell T50).
-    thru: state.boardIsStroke ? thruTile(row, holesPlayed(boardStage?.holes)) : "",
+    thru: leadersFrom.boardIsStroke ? thruTile(row, holesPlayed(boardStage?.holes)) : "",
     absent: !!row.absent,
     /* The same figure the Board tab shows, off the same unit — these two
        screens printing different numbers for one round is the fault
        `rankedScore` was extracted to stop. */
     total: rankedScore(row, {
-      isStroke: state.boardIsStroke,
+      isStroke: leadersFrom.boardIsStroke,
       isStableford,
-      isNet: unitIsNet(state.boardIsStroke ? state.strokeUnitLabel : ""),
+      isNet: unitIsNet(leadersFrom.boardIsStroke ? leadersFrom.strokeUnitLabel : ""),
     }).text,
-    under: state.boardIsStroke && !isStableford && row.started && row.toPar < 0,
+    under: leadersFrom.boardIsStroke && !isStableford && row.started && row.toPar < 0,
     you: row.id === me.playerId,
     gap,
   }));
+  /** Nobody in the Leaders has a place: the Board's own sentence says why. A player who holds one in his flight reads it on his line. */
+  const whyNobodyIsFirst = leadersFrom.nobodyIsFirst && !flightOnly && leaders.length > 0 ? await totalNoteOf(leadersFrom) : "";
 
   /**
    * WHO I GO OFF WITH, AND WHEN — the first-tee question. Leading the screen
@@ -834,12 +864,25 @@ export default async function PlayTodayPage() {
               (grid cell T48). */}
           {/* Nor for somebody the cut left out: no first hole is coming for
               them either, and "Missed the cut" below says why (2026-10-09). */}
-          {!standing && !mySide && !myMatchSide && !round?.matches.length && !round?.tie && !round?.closedWithout && !round?.cutOut && (
+          {/* Nor for a player who has played. After his matches he may hold no place and have none in the last round, and
+              "Not started" was false: the Leaders below have his points, and why nobody is first. */}
+          {nothingOfHis && !hasPlayed && (
             <section className="card elev-sm" style={{ marginTop: 12 }}>
               <span className="card-kicker">Not started</span>
               <p style={{ margin: "6px 0 0", fontSize: 14, lineHeight: 1.5 }} className="text-muted">
                 Your score appears once the first hole goes in.
               </p>
+            </section>
+          )}
+          {/* The organizer keeps the standings, so there are no Leaders: his own points and matches, as a card's score is his. */}
+          {nothingOfHis && hasPlayed && me.standing?.held && (
+            <section className="card elev-sm" style={{ marginTop: 12 }}>
+              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>{STANDINGS_HELD}</p>
+              {me.standing.scoreText !== "–" && (
+                <p style={{ margin: "6px 0 0", fontSize: 15, fontWeight: 600 }}>
+                  {[`${me.standing.scoreLabel}: ${me.standing.scoreText}`, me.standing.record].filter(Boolean).join(" · ")}
+                </p>
+              )}
             </section>
           )}
           {standing && (
@@ -1073,12 +1116,12 @@ export default async function PlayTodayPage() {
       {leadersOnScreen && leaders.length > 0 && (
         <ScoreboardLeaders
           rows={leaders}
-          note={standing?.note || ""}
+          note={standing?.note && !whyNobodyIsFirst ? standing.note : whyNobodyIsFirst}
           title={standingLabels({ position: "", thru: 0, knockout: round?.knockout }).board}
         />
       )}
-      {hero &&
-        standing && (
+      {(hero || flightOnly) &&
+        onTheLine && (
           <Link
             href="/me/board"
             className="card elev-sm"
@@ -1092,31 +1135,35 @@ export default async function PlayTodayPage() {
               color: "var(--color-text)",
             }}
           >
-            <span style={{ fontFamily: "var(--font-heading)", fontSize: 30, lineHeight: 1, minWidth: 48, fontVariantNumeric: "tabular-nums" }}>
-              {(standing.held ? standing.scoreText : standing.position) || "–"}
-            </span>
+            {!flightOnly && (
+              <span style={{ fontFamily: "var(--font-heading)", fontSize: 30, lineHeight: 1, minWidth: 48, fontVariantNumeric: "tabular-nums" }}>
+                {(onTheLine.held ? onTheLine.scoreText : onTheLine.position) || "–"}
+              </span>
+            )}
             <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
               <span style={{ fontSize: 14, fontWeight: 600 }}>
                 {/* Names the number beside it: "On the board" beside a bare
                     "4" did not say the 4 was the player's place. */}
-                {standing.held
+                {onTheLine.held
                   ? "Your score"
-                  : standing.position
-                  ? standing.flightPlace
+                  : onTheLine.position
+                  ? onTheLine.flightPlace
                     ? "Your position overall"
                     : "Your position"
-                  : standing.thru > 0
+                  : flightOnly
+                    ? onTheLine.flightPlace
+                  : onTheLine.thru > 0
                     ? "Not ranked yet"
                     : "Not started"}
               </span>
               {/* And where that leaves them in their own flight, which is what a
                   flighted medal is won on — "2nd in Flight A" (2026-10-08). */}
-              {standing.position && standing.flightPlace && (
-                <span style={{ fontSize: 14, fontWeight: 600 }}>{standing.flightPlace}</span>
+              {onTheLine.position && onTheLine.flightPlace && (
+                <span style={{ fontSize: 14, fontWeight: 600 }}>{onTheLine.flightPlace}</span>
               )}
-              {(standing.held || standing.note || standing.record) && (
+              {(flightOnly ? whyFlightOnly : onTheLine.held || onTheLine.note || onTheLine.record) && (
                 <span className="text-muted" style={{ fontSize: 14, lineHeight: 1.45 }}>
-                  {standing.held ? STANDINGS_HELD : standing.note || standing.record}
+                  {onTheLine.held ? STANDINGS_HELD : flightOnly ? whyFlightOnly : onTheLine.note || onTheLine.record}
                 </span>
               )}
             </span>
@@ -1193,7 +1240,7 @@ export default async function PlayTodayPage() {
           {!leadersOnScreen && leaders.length > 0 && (
             <ScoreboardLeaders
               rows={leaders}
-              note={standing?.note || ""}
+              note={standing?.note && !whyNobodyIsFirst ? standing.note : whyNobodyIsFirst}
               title={standingLabels({ position: "", thru: 0, knockout: round?.knockout }).board}
             />
           )}

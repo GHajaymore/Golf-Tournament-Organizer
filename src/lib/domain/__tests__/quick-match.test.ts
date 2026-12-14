@@ -222,9 +222,8 @@ describe("what a round type actually builds", () => {
       // what the confused version did — a full set of pairings for a round in
       // which nobody plays anybody.
       expect(p.stageType, name).toBe("Stroke Play Round");
-      // `isStroke` is `event.format === "stroke"` and nothing else. The stage
-      // saying Stroke Play does not set it, and a round that misses this has
-      // no ranked standings at all.
+      // The event is named for what its round plays. The round decides the
+      // result whichever it says (`decidedBy`), and the two must not disagree.
       expect(p.eventFormat, name).toBe("stroke");
       expect(p.drawsMatch, name).toBe(false);
     }

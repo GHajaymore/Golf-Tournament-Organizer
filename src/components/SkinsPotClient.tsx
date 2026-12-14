@@ -7,7 +7,7 @@ import { RoundPicker } from "./RoundPicker";
 import { saveSkinsPot, setSkinsEntrants, removeSkinsPot, confirmSkinsEntry } from "@/app/actions/skins";
 import { renameBet } from "@/app/actions/bet-name";
 import FieldInfo from "@/components/FieldInfo";
-import { SCOPE_LABEL, type SkinsScope } from "@/lib/domain/skins-pot";
+import { SCOPE_LABEL, SKINS_OVER_ALL_EIGHTEEN, type SkinsScope } from "@/lib/domain/skins-pot";
 import { useMoney } from "@/components/CurrencyProvider";
 import { moneyBoxRefusal } from "@/lib/domain/money-format";
 import { MAX_EXPENSE_CENTS } from "@/lib/domain/expenses";
@@ -53,23 +53,23 @@ export interface SkinsView {
   scope: SkinsScope;
   /** How many holes the round is; optional so a view built without it still asks. */
   roundHoles?: number;
-  entrantIds: string[];
+  entrantIds: readonly string[];
   /** Asked to join and not paid — not in the pot until somebody takes it. */
-  pendingIds: string[];
-  field: Array<{ id: string; name: string; playing: boolean }>;
+  pendingIds: readonly string[];
+  field: ReadonlyArray<{ id: string; name: string; playing: boolean }>;
   result: {
     potCents: number;
     claimedSkins: number;
     unclaimedSkins: number;
     carryCents: number;
     provisional: boolean;
-    shares: SkinsShare[];
+    shares: readonly SkinsShare[];
   } | null;
   /** Provisional because an entrant's card is in dispute, so the card says that and not "no score yet". */
   inDispute: boolean;
-  transfers: Array<{ fromPlayerId: string; toPlayerId: string; cents: number }>;
-  nameById: Record<string, string>;
-  holes: SkinsHole[];
+  transfers: ReadonlyArray<{ fromPlayerId: string; toPlayerId: string; cents: number }>;
+  nameById: Readonly<Record<string, string>>;
+  holes: readonly SkinsHole[];
 }
 
 /** Cents to a plain amount. No currency symbol: clubs are not all in one country. */
@@ -83,7 +83,10 @@ export function SkinsPotClient({
   groupKey = "",
   groupLabel = "",
   locked = false,
+  overAllEighteen = false,
 }: {
+  /** Its round was made eighteen holes after the pot was: the card says what it is played over now, until it settles (ruling 10). */
+  overAllEighteen?: boolean;
   /**
    * The pot's definition is shut (the machine's \`money\` lock: a completed tournament, drawn by
    * \`ScopeLockBanner\` on the screen). Saving or removing the pot ask it; who is in it and who has paid
@@ -130,7 +133,7 @@ export function SkinsPotClient({
   // Prefilled from who has returned a card, so it is a tick-through rather
   // than twenty names typed out — but nothing counts until staff save it.
   const [chosen, setChosen] = useState<string[]>(() =>
-    view.entrantIds.length > 0 ? view.entrantIds : view.field.filter((f) => f.playing).map((f) => f.id),
+    view.entrantIds.length > 0 ? [...view.entrantIds] : view.field.filter((f) => f.playing).map((f) => f.id),
   );
 
   /* The buy-in's refusal, said beside its Save — the card's own line is at its foot, below the
@@ -226,6 +229,10 @@ export function SkinsPotClient({
           style={{ marginLeft: "auto", maxWidth: 260 }}
         />
       </div>
+
+      {overAllEighteen && (!r || r.provisional) && (
+        <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.5 }}>{SKINS_OVER_ALL_EIGHTEEN}</p>
+      )}
 
       {renaming && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>

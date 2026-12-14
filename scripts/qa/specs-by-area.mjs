@@ -444,6 +444,8 @@ export const FULL_ONLY = [
   "e2e/course-lookup-refusals.spec.ts",
   // RD-06 (14 Dec): the create in the new look: four answered lines with their sources, one Change, one button, the plan limit said first.
   "e2e/create-an-event-in-the-new-look.spec.ts",
+  // Rulings 6, 13 and 14 (14 Dec): a club at one tournament at a time makes a knockout and is refused a second medal, a knockout with no bracket is refused at Publish, and a season on its When line.
+  "e2e/plan-limit-long-events.spec.ts",
   "e2e/dashboard-day.spec.ts",
   "e2e/deleting-for-good.spec.ts",
   "e2e/dialog.spec.ts",
@@ -554,11 +556,15 @@ export const FULL_ONLY = [
   "e2e/a-prize-waits-for-the-result.spec.ts",
   // 14 Dec: two level for first: the secretary says who won the play-off in the Make results final box, and the board names them.
   "e2e/a-play-off-for-first.spec.ts",
+  // 14 Dec: a final names its winner: each flight's own final, nobody first, and the committee names the title.
+  "e2e/each-flight-has-its-own-final.spec.ts",
   // A board kept from players is kept on every screen, a member not in the event sees none of its money, and leaving a club ends every event seat.
   "e2e/a-private-board-is-private.spec.ts",
   "e2e/pace-of-play-clubs-clock.spec.ts",
   "e2e/prize-amounts-keep-what-was-typed.spec.ts",
   "e2e/prizes.spec.ts",
+  // How many times a casual round's screen, the step to it and the organizer's dashboard read the database; two people at once (every screen: shared ground).
+  "e2e/reads-per-draw.spec.ts",
   // B137-c: a refused prize amount stays said and never has Saved beside it (F2 of #1270).
   "e2e/refused-prize-amount-never-says-saved.spec.ts",
   // B32: "Results are ready" on the secretary's What's next after a completion, its press lands on the Share card, Reopen takes it away (the home: shared ground).

@@ -104,7 +104,7 @@ const FIXED_TIEBREAKER_LABELS: Record<FixedTiebreakerKey, string> = {
   "win-percentage": "Winning percentage",
   "holes-won-ratio": "Hole differential (won − lost)",
   "fewest-holes-lost": "Fewest holes lost",
-  "lower-handicap": "Lower handicap",
+  "lower-handicap": "Lower handicap index",
 };
 
 export function tiebreakerLabel(key: string): string {
@@ -134,7 +134,7 @@ const TIEBREAKER_HELP: Record<FixedTiebreakerKey, string> = {
   "fewest-holes-lost":
     "Fewest holes dropped across every match — the defensive twin of hole differential.",
   "lower-handicap":
-    "The lower handicap is listed first. It decides the ORDER of players nothing else separates — it does not break the tie, because a handicap is not a result: two players who halve their match are shown level, and a committee or a play-off settles a single prize.",
+    "The lower handicap index, to one decimal, is listed first. A player with no index goes by the strokes you gave him, and comes last if you gave none. It decides the ORDER of players nothing else separates — it does not break the tie, because a handicap is not a result: two players who halve their match are shown level, and a committee or a play-off settles a single prize.",
 };
 
 export function tiebreakerHelp(key: string): string {
@@ -153,6 +153,10 @@ export function tiebreakerHelp(key: string): string {
 export interface Player {
   id: string;
   name: string;
+  /**
+   * What the question asked goes by: in a table of match points the figure `lowerIndexAfter` gives (`domain/lower-index.ts`),
+   * the Handicap Index that parts players level on "lower-handicap"; where a field is divided, what `formGroups` was handed.
+   */
   handicap: number;
   /** Ranking seed (1 = top). Drives "by seeding" grouping and display order. */
   seed: number;
@@ -294,6 +298,17 @@ export const DEFAULT_TIEBREAKERS: TiebreakerKey[] = [
   "fewest-holes-lost",
   "lower-handicap",
 ];
+
+/** The committee's steps as stored (`Event.tiebreakers`), or the default where the column cannot be read. */
+export function tiebreakersFrom(stored: string): TiebreakerKey[] {
+  try {
+    const steps: unknown = JSON.parse(stored);
+    if (Array.isArray(steps)) return steps as TiebreakerKey[];
+  } catch {
+    // Not a list: the default, below.
+  }
+  return [...DEFAULT_TIEBREAKERS];
+}
 
 /**
  * What a new tournament starts on — the same figures as the Event columns' defaults

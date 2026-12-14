@@ -1,8 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 
+const decided = vi.hoisted(() => ({ by: "table" }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/services/tournament-status", () => ({ tournamentStatusNow: async () => null }));
-vi.mock("@/lib/services/tournament", () => ({ standingRows: () => [], overallView: (s: unknown) => s }));
+vi.mock("@/lib/services/tournament", () => ({ standingRows: () => [], resultView: (s: unknown) => s, decidedBy: () => decided.by, titleMatch: () => null, flightFinals: () => new Map() }));
 vi.mock("@/lib/services/me", () => ({ flightStandings: () => [] }));
 
 import { prizeFieldFor } from "@/lib/services/prize-field";
@@ -35,5 +36,12 @@ describe("prizeFieldFor places nobody until play is over", () => {
     const f = prizeFieldFor(state, { step: "play-over" });
     expect(f.awardRefusal).toBeNull();
     expect(f.byScore.net!.find((p) => p.name === "zz Bee")!.place).toBe(1);
+  });
+  it("play over, and the rounds make no total: no refusal, and nobody placed", () => {
+    decided.by = "nothing";
+    const f = prizeFieldFor(state, { step: "play-over" });
+    decided.by = "table";
+    expect(f.awardRefusal).toBeNull();
+    expect(f.byScore.net!.map((p) => p.place)).toEqual([null, null]);
   });
 });

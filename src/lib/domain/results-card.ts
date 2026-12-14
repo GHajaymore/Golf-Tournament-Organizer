@@ -465,8 +465,9 @@ export function resultsCard(
   const rows: CardRow[] = drawn
     .map((r, i) => ({
       rank: r.rank,
-      lead: leads[i],
-      place: shared(r.rank) ? `T${r.rank}` : String(r.rank),
+      lead: leads[i] && r.rank > 0,
+      // A player of a match round who has met nobody is listed and holds no place (0).
+      place: r.rank <= 0 ? "" : shared(r.rank) ? `T${r.rank}` : String(r.rank),
       name: fitName(r.name),
       score: scoreOf(r, board),
       thru: cardThru(r),
@@ -488,7 +489,7 @@ export function resultsCard(
     subtitle,
     rows,
     more: Math.max(0, counted - rows.length),
-    levelAtFirst: ranked.length > 0 && shared(ranked[0].rank) ? ranked.filter((r) => r.rank === ranked[0].rank).length : 0,
+    levelAtFirst: ranked.length > 0 && ranked[0].rank > 0 && shared(ranked[0].rank) ? ranked.filter((r) => r.rank === ranked[0].rank).length : 0,
     note: clean(board.note ?? ""),
     // A match record is three bare numbers: said once, in golf's order (the board's W, L, ½), so a reader need not know it.
     legend: rows.some((r) => /^\d+-\d+-\d+$/.test(r.score)) ? RECORD_LEGEND : "",

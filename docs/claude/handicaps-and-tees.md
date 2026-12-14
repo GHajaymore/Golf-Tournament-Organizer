@@ -605,3 +605,7 @@ Player row in the app and allows exactly one to set tees.
 - **Course cards** (`docs/claude/course-cards.md`): `--revalidate` DESTROYS every card it refuses — judge the
   catalogue with a read-only script that calls `cardRefusal`; yardage is never a reason to discard a card.
 
+
+## Level players go by the Handicap Index, never by what they play off (ruling 9, 14 Dec 2026)
+
+"Lower handicap index" in the order of ties is the index to one decimal, over eighteen holes, from `lowerIndexAfter` (`domain/lower-index.ts`). The index measures the player (Rules of Handicapping, Rule 5.2); a Course Handicap belongs to the tees and is rounded, so it parts two players of one ability by their tees and makes ties that are not there. The figure is the one the round kept at its first card (`RoundHandicap.frozenIndex`), then the entry; a player with no index goes by the strokes typed for him (`override`, doubled over nine holes) and is last with none. `Player.handicap` on a table of match points IS this figure, and nothing is priced off it. An index is kept beside strokes the committee gave, and a tournament completed before `LOWER_INDEX_FROM` keeps the order it published. Dividing a field into flights stays on `divisionFigure`.

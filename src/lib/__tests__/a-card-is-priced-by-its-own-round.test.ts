@@ -56,8 +56,7 @@ const FILES = walk(ROOT);
  *
  * `regroup.ts` balances flights over a CHAIN of qualifying rounds, which has no
  * single card to resolve per round — and flighting, seeding and the draw are
- * deliberately roster-level questions, which `loadEventState` says of its own
- * `hcpOf` in the same words. `week-view.ts` documents the identical exemption for
+ * deliberately roster-level questions. `week-view.ts` documents the identical exemption for
  * its match tiebreaks. `tournament.ts` builds the per-round and per-match maps
  * themselves, through `teeForPlay`, which is the rule rather than a bypass of it.
  */

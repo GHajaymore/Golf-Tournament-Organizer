@@ -276,7 +276,8 @@ describe("cloneEvent copies from the declared policy", () => {
     expect(body).toMatch(/playedOn: calendar\.playedOn\[s\.id\]/);
     // What is WRITTEN: from the event's create on. (Above it the original's days are handed to
     // `copiedCalendar` as its input, which is the point.)
-    const writes = stripComments(body.slice(body.indexOf("prisma.event.create(")));
+    expect(body).toContain("await db.event.create(");
+    const writes = stripComments(body.slice(body.indexOf("db.event.create(")));
     expect(writes).not.toMatch(/\b(dates|startOn|endOn|regDeadline|regOpens|playedOn|shareToken|registrationToken): (source|s)\./);
     expect(body).toMatch(/status: "draft",/);
     expect(body).toMatch(/shareToken: generateShareToken\(\)/);
@@ -287,7 +288,7 @@ describe("cloneEvent copies from the declared policy", () => {
     expect(body).toMatch(/CLONED_SIDE_GAME_FIELDS\.map\(/);
     expect(body).toMatch(/CLONED_SKINS_POT_FIELDS\.map\(/);
     // A copy is made in the CLUB's name: the club role is asked, not only the tournament's.
-    const clean = stripComments(body.slice(0, body.indexOf("prisma.event.create(")));
+    const clean = stripComments(body.slice(0, body.indexOf("db.event.create(")));
     expect(clean).toMatch(/organizationAccessFor\(session\.email,\s*source\.organizationId/);
     expect(clean).toMatch(/!club\.canEdit/);
   });

@@ -3,6 +3,7 @@ import {
   answerPlayoffs,
   cleanEndedAt,
   firstPlaceLine,
+  inAPlayoff,
   playoffHonoursNote,
   playoffNote,
   playoffRecordedDetail,
@@ -10,6 +11,7 @@ import {
   readInFlight,
   readPlayoffs,
   settleFirstPlaces,
+  settleHalvedFinal,
   settleSides,
   sideIdOf,
   storePlayoffs,
@@ -115,6 +117,39 @@ describe("a flight's first place", () => {
     const said = settle(b, [fact("Cat", ["Ann", "Bea", "Cat"])], ["A", "B"]);
     expect(order(said.rows)).toEqual(["1 Cat", "2 Ann", "3 Bea"]);
     expect(said.places.map((p) => p.groupId)).toEqual(["", "B"]);
+  });
+});
+
+describe("a final that was halved", () => {
+  // Ann led after the rounds and Bea was second. They played round "f" for it, and halved.
+  const final = (facts: PlayoffFact[], groupId = "", label = "") =>
+    settleHalvedFinal({ groupId, label, two: [{ id: "Ann", name: "Ann" }, { id: "Bea", name: "Bea" }], score: "halved the final", stageId: "f", stored: storePlayoffs(facts) });
+  const inFinal = (winnerId: string, groupId = "", endedAt = "") => fact(winnerId, ["Ann", "Bea"], groupId, ["f"], endedAt);
+
+  it("they share it until the committee says who won the play-off, and share it again once that is taken back", () => {
+    expect(final([])).toMatchObject({ groupId: "", level: [{ id: "Ann" }, { id: "Bea" }], leaders: [{ id: "Ann" }, { id: "Bea" }], score: "halved the final", roundIds: ["f"], playoff: null, stale: false, ofAFinal: true });
+    expect(firstPlaceLine(final([]))).toBe("Ann and Bea halved the final, so they share first place.");
+    expect(firstPlaceLine(final([], "C", "Flight C"))).toBe("Flight C: Ann and Bea halved the final, so they share first place.");
+    const won = final([inFinal("Bea", "", "2nd extra hole")]);
+    expect([won.playoff, firstPlaceLine(won)]).toEqual([{ winner: { id: "Bea", name: "Bea" }, endedAt: "2nd extra hole" }, "First place: Bea, who won the play-off."]);
+    expect(playoffTakenBackDetail(won, "Bea")).toBe("First place: shared again (it said Bea won the play-off).");
+    expect(playoffTakenBackDetail({ label: "" }, "Bea"), "CONTROL: a medal").toBe("First place: back on countback (it said Bea won the play-off).");
+  });
+
+  it("a play-off over the rounds before it, or for another first place, is not this one's; one between other players is out of date", () => {
+    expect(final([fact("Ann", ["Ann", "Bea"])])).toMatchObject({ playoff: null, stale: false });
+    expect(final([inFinal("Ann", "C")])).toMatchObject({ playoff: null, stale: false });
+    expect(final([fact("Cat", ["Ann", "Cat"], "", ["f"])])).toMatchObject({ playoff: null, stale: true });
+  });
+
+  it("the words: where it ended, as the prize list says it", () => {
+    expect(["", "2nd extra hole", "after 3 holes"].map(inAPlayoff)).toEqual(["in a play-off", "in a play-off at the 2nd extra hole", "in a play-off after 3 holes"]);
+  });
+
+  it("one Save may name one winner of the tournament's final and another of a flight level on the medal", () => {
+    const flight = settle([r("Ann", 1, 64, "B"), r("Bea", 2, 64, "B")], [], ["A", "B"]).places.map((p) => ({ ...p, groupId: "B", label: "Flight B" }));
+    const both = [final([]), ...flight];
+    expect(answerPlayoffs(both, [], [{ groupId: "", winnerId: "Bea", endedAt: "" }, { groupId: "B", winnerId: "Ann", endedAt: "" }])).toMatchObject({ ok: true, facts: [inFinal("Bea"), fact("Ann", ["Ann", "Bea"], "B")] });
   });
 });
 

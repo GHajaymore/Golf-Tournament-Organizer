@@ -2,9 +2,10 @@ import Link from "next/link";
 
 /**
  * Over the live table of a round that is not in the total: "Round 4, Medal (net). Own result, not in the total.", and the
- * total one press away (`ownResultHeading`). `press` is false on the clubhouse screen, where there is nobody to press.
+ * total one press away (`ownResultHeading`). Beside a team cup it is "The cup" that is one press away (`cup`). `press` is false
+ * on the clubhouse screen, where there is nobody to press.
  */
-export function OwnResultHeading({ heading, press = true, carry = "" }: { heading: string; press?: boolean; carry?: string }) {
+export function OwnResultHeading({ heading, press = true, carry = "", cup = false }: { heading: string; press?: boolean; carry?: string; cup?: boolean }) {
   if (!heading) return null;
   return (
     <div
@@ -17,7 +18,7 @@ export function OwnResultHeading({ heading, press = true, carry = "" }: { headin
           href={`?${carry ? `${carry}&` : ""}round=overall`}
           style={{ display: "inline-flex", alignItems: "center", minHeight: 44, fontWeight: 600, color: "var(--color-accent-200)" }}
         >
-          Overall
+          {cup ? "The cup" : "Overall"}
         </Link>
       )}
     </div>

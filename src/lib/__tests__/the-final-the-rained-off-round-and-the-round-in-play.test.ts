@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CLOSED, ONE, SCRATCH, c, roundsFixture, type Card } from "./rounds-fixture";
+import { halved, won } from "./cut-fixture";
+import { CLOSED, ONE, SCRATCH, TWENTY1, c, roundsFixture, type Card } from "./rounds-fixture";
 
 /**
  * A CUT INTO A FINAL SCORED ANOTHER WAY, A ROUND RAINED OFF, AND THE ROUND BEING PLAYED (rulings A1 and A2 of 13 Dec 2026, and
@@ -11,9 +12,9 @@ import { CLOSED, ONE, SCRATCH, c, roundsFixture, type Card } from "./rounds-fixt
 const fake = await vi.hoisted(async () => (await import("./stand-in-db")).standInDb());
 vi.mock("@/lib/db", () => ({ prisma: fake.prisma }));
 vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn, revalidatePath: () => {}, revalidateTag: () => {} }));
-const { clear, base, stage, field, card, side } = roundsFixture(fake);
+const { clear, base, stage, player, field, card, side } = roundsFixture(fake);
 
-const { computeHighlights, cutLineNote, loadEventState, overallView, standingRows, withBoardRound } = await import("@/lib/services/tournament");
+const { computeHighlights, cutLineNote, loadEventState, overallView, standingRows, titleMatch, withBoardRound } = await import("@/lib/services/tournament");
 const { finishingPositions } = await import("@/lib/services/finish-order");
 const { liveBoard } = await import("@/lib/services/live-board");
 const { eventReport } = await import("@/lib/services/event-report");
@@ -381,6 +382,64 @@ describe("the cut watch is worded from the table the cut is taken on", () => {
     expect(await litOn("r2")).toEqual(["zz cat"]);
     expect(await litOn("r1")).toEqual([]);
     for (const round of ["r1", "r2"]) expect((await said(round)).filter((t) => /qualif|Cut after/.test(t)), round).toEqual([]);
+  });
+});
+
+/**
+ * A FINALIST WHO IS OUT IS PLACED AS EVERYBODY IS, where the club parts level players on the lower handicap index and nothing
+ * else (ruling 9, 14 Dec 2026): on the index on his entry, to one decimal.
+ *
+ * The round robin, two points a win and one a half: ann 6, bea 3, cat 3, dan 0. bea and cat halved their own match, so the lower
+ * index has second. bea's is 19.9. cat's is, in turn:
+ *   20.9   higher, so he was third
+ *   20.1   higher, so he was third. Both play off 21 (course one, rating 70.2, slope 125, par 71: 19.9 x 125 / 113 - 0.8 = 21.21
+ *          and 20.1 x 125 / 113 - 0.8 = 21.43), so on what they play off they would share second
+ *   18.0   lower, so he was second
+ * Then ann and cat, chosen by the committee, halve a match, and cat is disqualified.
+ */
+describe("a finalist disqualified since is put back on his Handicap Index", () => {
+  const event = (catIndex: number) => {
+    base({ status: "completed", format: "match", tiebreakers: '["lower-handicap"]' });
+    fake.add("Group", { id: "A", eventId: "e", name: "A", position: 0 });
+    stage("r1", 1, { type: "Round Robin", format: "Match Play", closedAt: CLOSED });
+    stage("r2", 2, { type: "Single Match Stage", format: "Match Play", singleMatchRule: JSON.stringify({ kind: "named", a: "ann", b: "cat" }), closedAt: CLOSED });
+    for (const [i, [id, index]] of ([["ann", 10], ["bea", 19.9], ["cat", catIndex], ["dan", 12]] as const).entries()) player(id, index, i + 1, { groupId: "A" });
+    const met = (stageId: string, round: number, playerAId: string, playerBId: string, holes: string) =>
+      fake.add("Match", { eventId: "e", stageId, groupId: "A", round, playerAId, playerBId, holes, scoreStatus: "approved" });
+    met("r1", 1, "ann", "bea", won("A"));
+    met("r1", 1, "cat", "dan", won("A"));
+    met("r1", 2, "ann", "cat", won("A"));
+    met("r1", 2, "bea", "dan", won("A"));
+    met("r1", 3, "ann", "dan", won("A"));
+    met("r1", 3, "bea", "cat", halved);
+    met("r2", 1, "ann", "cat", halved);
+    Object.assign(fake.db.Player.find((p) => p.id === "cat")!, { status: "disqualified" });
+  };
+  /** Whether that match was the final, and who each reader of the result has first. */
+  const says = async () => {
+    const { report: first, honours, places, prizes, season } = await champion();
+    return [titleMatch(await load())?.is ?? "no final", first, honours, places, prizes, season];
+  };
+
+  it.each([TWENTY1, 20.1])("on %s he was third, behind bea's 19.9: it was no final, and ann is first", async (index) => {
+    event(index);
+    expect(await says()).toEqual(["no final", "zz ann", "zz ann", "zz ann", "zz ann", "zz ann"]);
+  });
+
+  it("and his match keeps the strokes he played it off, though he returned no card: out of the field, as he was in it", async () => {
+    event(TWENTY1);
+    const his = fake.db.Match.find((m) => m.stageId === "r1" && m.playerAId === "cat")!.id as string;
+    const cat = fake.db.Player.find((p) => p.id === "cat")!;
+    for (const status of ["confirmed", "disqualified", "withdrawn"]) {
+      Object.assign(cat, { status });
+      // 20.9 x 125/113 - 0.8 = 22.32, x .95 = 21.20.
+      expect((await load()).matchHandicapFor("cat", his), status).toBe(21);
+    }
+  });
+
+  it("CONTROL: on 18.0 he was second, ahead of bea's 19.9: it was the final, the two halved it, and nobody is first", async () => {
+    event(18);
+    expect(await says()).toEqual(["vacant", undefined, "nobody", undefined, undefined, undefined]);
   });
 });
 

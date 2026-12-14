@@ -12,6 +12,7 @@ import { ensureRoundCodes, revokeRoundCodes, strandedEntrantCount } from "@/lib/
 import { organizationAccess } from "@/lib/services/org-access";
 import { refuseIfCompleted } from "@/lib/services/tournament-status";
 import { acrossRoundsRefusal } from "@/lib/services/round-change";
+import { changeWithinLimit } from "@/lib/services/event-limit";
 
 /**
  * Tournament settings and the organization defaults new tournaments copy.
@@ -104,7 +105,10 @@ export async function saveTournamentSettings(input: Partial<TournamentSettings>)
   const teeRefusal = next.teePolicy !== cleanSettings(event).teePolicy ? await acrossRoundsRefusal(eventId, { kind: "field-tees" }) : null;
   if (teeRefusal) return { ok: false, error: teeRefusal };
 
-  await prisma.event.update({ where: { id: eventId }, data: next });
+  // A league whose weekly sign-up is turned off, with no league table, is a tournament like any other from here: the plan's
+  // limit is asked at that change, before a setting or a code is written. Any other save is never asked it.
+  const saved = await changeWithinLimit(eventId, { attendanceMode: next.attendanceMode }, (tx) => tx.event.update({ where: { id: eventId }, data: next }));
+  if (!saved.ok) return { ok: false, error: saved.error };
 
   /**
    * A STATE, NOT A TRANSITION.

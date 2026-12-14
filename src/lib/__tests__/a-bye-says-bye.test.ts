@@ -77,6 +77,6 @@ describe("a straight knockout ranks nobody on Today", () => {
     const src = readSource("src/app/(player)/me/page.tsx");
     const at = src.indexOf("const boardRows =");
     expect(at).toBeGreaterThan(-1);
-    expect(src.slice(at, src.indexOf("standingRows(state)", at))).toMatch(/!isStraightKnockout\(state\.stages\)/);
+    expect(src.slice(at, src.indexOf("standingRows(leadersFrom)", at))).toMatch(/!isStraightKnockout\(state\.stages\)/);
   });
 });

@@ -16,7 +16,8 @@ import { countbackCompare, countbackOnBoard } from "../domain/stroke-countback";
 import { placesOnCountback } from "../domain/round-competition";
 import { standingsUnit } from "../format-chain";
 import { oneCardPerSide } from "../domain/team-entry";
-import { teamMatchPairingFromRow, teamMatchStandings, type TeamMatchStanding } from "../domain/team-match-standings";
+import { pairsTableChain, teamMatchPairingFromRow, teamMatchStandings, type TeamMatchStanding } from "../domain/team-match-standings";
+import { tiebreakersFrom } from "../domain/types";
 import { isLeaguePointsSystem, leagueHolesRuleFor } from "../domain/league-meeting";
 import { parseTeeSheet, startHoleOfMatch } from "../domain/tee-sheet";
 import { onBoard } from "../domain/board-hold";
@@ -950,7 +951,7 @@ export async function teamMatchBoard(
     }),
     prisma.event.findUnique({
       where: { id: eventId },
-      select: { leaguePoints: true, leagueMatchBonus: true, leaguePairs: true, status: true, completedAt: true },
+      select: { leaguePoints: true, leagueMatchBonus: true, leaguePairs: true, status: true, completedAt: true, tiebreakers: true },
     }),
     prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { id: true, holes: true, closedAt: true, teeSheet: true } }),
   ]);
@@ -974,14 +975,16 @@ export async function teamMatchBoard(
   const unopposed =
     event && stage && isLeaguePointsSystem(event.leaguePoints)
       ? await unopposedThisWeek(eventId, stage, event, { system, matchBonus: event.leagueMatchBonus })
-      : null;
+      : [];
   const rows = teamMatchStandings(
     teams.map((t) => t.id),
     pairings,
+    // The committee's own steps, as its players' and its clubs' tables follow them.
+    event ? pairsTableChain(event, tiebreakersFrom(event.tiebreakers)) : [],
     system,
     // The club's own bonus, as the league table pays it: this table read the standard two whatever the club had set.
     rule === "whole-card" ? undefined : event?.leagueMatchBonus,
-    unopposed?.counts ? unopposed.pairs : [],
+    unopposed.filter((u) => u.counts),
   );
   const byId = new Map(teams.map((t) => [t.id, t]));
   return rows.map((r) => ({

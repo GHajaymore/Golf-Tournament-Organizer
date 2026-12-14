@@ -9,9 +9,10 @@ import type { EventPhase } from "../domain/event-next";
 import { eventNextFor } from "./event-next";
 import { todayForEvent } from "./club-clock";
 import { boardPhaseOf } from "../domain/board-word";
-import { boardIsStableford, boardKindOf, decidedBy, loadEventState, ownResultHeading, shownRoundOf, standingRows, cutLineNote, settingsOf, withBoardRound } from "./tournament";
+import { boardIsStableford, boardKindOf, decidedBy, loadEventState, ownResultHeading, overallIsMatchPoints, shownRoundOf, standingRows, cutLineNote, settingsOf, titleMatch, withBoardRound } from "./tournament";
 import { OVERALL_VIEW } from "../domain/overall-rounds";
-import { leaderboardRounds } from "../domain/leaderboard-rounds";
+import { cupRounds, leaderboardRounds } from "../domain/leaderboard-rounds";
+import { boardFactsOf, type BoardViewFacts } from "../domain/default-board-is";
 import { teamMatchBoard } from "./teams";
 import { isKnockoutRound } from "../stage-types";
 import { drawnDraws } from "../domain/my-tie";
@@ -97,8 +98,10 @@ export interface LiveBoardView {
   cutNote: string;
   /** Which rounds the total is over and which have a result of their own, or "" where every round is scored one way. */
   totalNote: string;
-  /** The rounds make no total, so nobody won the tournament (`decidedBy`): each round has its own result. */
+  /** Nobody has a place in the tournament (`decidedBy`): its rounds make no total and each has its own result, or `awaitsFinal`. */
   noResult: boolean;
+  /** …because its final has not been won yet (`titleMatch`). The table is the one the final is played from, and nobody is first on it. */
+  awaitsFinal: boolean;
   /**
    * What the score column MEASURES: "strokes", "Stableford points", "match
    * points".
@@ -170,6 +173,10 @@ export interface LiveBoardView {
   shownStageId: string;
   /** "Round 4, Medal (net). Own result, not in the total." over a round that stands alone; "" over every other board. */
   ownResult: string;
+  /** What `defaultBoardIs` asks of this board, for the page to ask it with: `cupReady` is the page's to say, as it reads the cup. */
+  boardFacts: BoardViewFacts;
+  /** The picker's choices where the cup answers: the cup and each round beside it (`cupRounds`). */
+  cupRounds: { stageId: string; label: string }[];
   brand: Awaited<ReturnType<typeof brandForEvent>>;
   themeStyleSheet: string;
   colorScheme: string;
@@ -279,7 +286,7 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
    * nothing here, with ten scored rounds behind it (Ajay, 2026-09-27).
    */
   const state = withBoardRound(loaded, roundId || undefined);
-  const rounds = leaderboardRounds(loaded.stages, loaded.overallRounds);
+  const rounds = leaderboardRounds(loaded.stages, loaded.overallRounds, overallIsMatchPoints(loaded));
 
   const activeStage = state.boardStage;
   /**
@@ -564,6 +571,7 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
     cutNote: cutLineNote(state) ?? "",
     totalNote: await totalNoteOf(state),
     noResult: decidedBy(loaded) === "nothing",
+    awaitsFinal: decidedBy(loaded) === "nothing" && titleMatch(loaded) !== null,
     // The same expression `(player)/me/board` uses, so the two boards built
     // from one component cannot label the same column differently.
     unit: state.boardIsStroke ? state.strokeUnitLabel : "match points",
@@ -591,6 +599,14 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
     rounds,
     shownStageId: shownRoundOf(state),
     ownResult: ownResultHeading(state),
+    boardFacts: boardFactsOf({
+      stages: loaded.stages,
+      viewedStageType: activeStage?.type,
+      roundPicked: state.roundPicked === true,
+      weekReady: false,
+      cupReady: false,
+    }),
+    cupRounds: cupRounds(loaded.stages),
     brand,
     themeStyleSheet: themeCss(theme, "#player-theme"),
     colorScheme: playerColorScheme(theme),
@@ -628,7 +644,7 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
  * entries — the shape number is the backstop for a local server, which has
  * no deployment id and keeps its cache across restarts.
  */
-export const LIVE_BOARD_SHAPE = 14; // 14: `noResult`, and `pairTotals.firstPlace` (2026-12-14). 13: `ownResult`, and `rows[].cutScore` (2026-12-13). 12: `totalNote`, and `shownStageId` may be "overall" (2026-12-13). 11: `teamRows[].noScore` and `cardIn`, `pairTotals` known flags, `teamRows[].notCounted`, `rows[].noStrokeTotal` (2026-12-12) and `pairTotals.rows[].place`, a pairs total placed by countback (2026-12-11). 10: `phase`, the event's one phase, for the board's word (2026-12-11); 9: `knockoutNews`, and each draw's `playBy` (2026-10-24); 8: `draws[].seeded`
+export const LIVE_BOARD_SHAPE = 17; // 17: `boardFacts` and `cupRounds`, what the board opens on beside a team cup (2026-12-14). 16: `rows[].flightPlace`, and no places while nobody is first (2026-12-14). 15: `awaitsFinal` (2026-12-14). 14: `noResult`, and `pairTotals.firstPlace` (2026-12-14). 13: `ownResult`, and `rows[].cutScore` (2026-12-13). 12: `totalNote`, and `shownStageId` may be "overall" (2026-12-13). 11: `teamRows[].noScore` and `cardIn`, `pairTotals` known flags, `teamRows[].notCounted`, `rows[].noStrokeTotal` (2026-12-12) and `pairTotals.rows[].place`, a pairs total placed by countback (2026-12-11). 10: `phase`, the event's one phase, for the board's word (2026-12-11); 9: `knockoutNews`, and each draw's `playBy` (2026-10-24); 8: `draws[].seeded`
 const deployment = process.env.VERCEL_DEPLOYMENT_ID ?? process.env.VERCEL_GIT_COMMIT_SHA ?? "local";
 
 /**

@@ -163,7 +163,7 @@ describe("cloneEvent asks it of every copied round (proved on real rows by copy-
     const action = readSource("src", "app", "actions", "tournament.ts");
     const m = /export async function cloneEvent[\s\S]*?\r?\n\}\r?\n/.exec(action);
     expect(m, "cloneEvent not found").not.toBeNull();
-    const create = /prisma\.stage\.create\(\{\s*data:\s*\{([\s\S]*?)\n\s*\},\s*\}\);/.exec(m![0]);
+    const create = /\bdb\.stage\.create\(\{\s*data:\s*\{([\s\S]*?)\n\s*\},\s*\}\);/.exec(m![0]);
     expect(create, "the copied round's create not found").not.toBeNull();
     const data = create![1];
     // After `...round`, so the dropped figure wins over the carried one.

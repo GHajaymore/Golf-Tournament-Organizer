@@ -258,7 +258,7 @@ describe("a net medal off two pars", () => {
   it("a pot of the two ladies alone is won on the board's strokes, not on its own", async () => {
     const view = await skinsPotFor(eventId, round.medal, true, "full", "");
     expect(view, "no pot view came back").not.toBeNull();
-    expect(view!.entrantIds.sort()).toEqual([player.ann, player.bea].sort());
+    expect([...view!.entrantIds].sort()).toEqual([player.ann, player.bea].sort());
     /**
      * Identical gross cards, stroke index 1 to 18 in order, so a hole is won by
      * whoever receives more strokes on it. By the Rules Ann plays off
@@ -281,7 +281,7 @@ describe("a net medal off two pars", () => {
   it("and the public skins board names the same holes as the money", async () => {
     const view = await skinsPotFor(eventId, round.medal, true, "full", "");
     const board = await skinsBoard(eventId, round.medal, 18, true, SI);
-    const anns = (holes: Array<{ hole: number; playerId: string | null }>) =>
+    const anns = (holes: ReadonlyArray<{ hole: number; playerId: string | null }>) =>
       holes.filter((h) => h.playerId === player.ann).map((h) => h.hole).sort((a, b) => a - b);
     expect(anns(board.outcome.holes).length, "the board names no winner, so this asserts nothing").toBeGreaterThan(0);
     expect(anns(board.outcome.holes)).toEqual(anns(view!.holes));

@@ -107,6 +107,8 @@ export interface FirstPlace {
   playoff: { winner: LevelPlayer; endedAt: string } | null;
   /** A play-off was recorded between other players than are level now, or over other rounds. */
   stale: boolean;
+  /** The two halved the match that was played for it (`settleHalvedFinal`), so no countback can part them: they share it. */
+  ofAFinal?: true;
 }
 
 /** No countback parted these two: a play-off did. */
@@ -201,6 +203,36 @@ export function settleFirstPlaces<R extends FirstPlaceRow>(input: {
 }
 
 /**
+ * A FINAL THAT WAS HALVED (14 Dec 2026), for the tournament (`groupId` "") or for one flight. The two are level for the place
+ * it was played for, whatever the rounds before it said, and the committee says which of them won the play-off or leaves the
+ * place shared (Committee Procedures, Section 5A(6)). The same fact, the same question and the same one writer as two players
+ * level on a medal: its round is the final's own, so one recorded over the rounds before it is never read here, nor the other
+ * way about, and it drops out by itself where the final is won after all or drawn between two others.
+ */
+export function settleHalvedFinal(input: {
+  groupId: string;
+  label: string;
+  two: readonly [LevelPlayer, LevelPlayer];
+  score: string;
+  stageId: string;
+  stored: string | null | undefined;
+}): FirstPlace {
+  const { groupId, label, two, score, stageId, stored } = input;
+  const roundIds = [stageId];
+  const { places } = settleFirstPlaces<FirstPlaceRow & { player: LevelPlayer }>({
+    rows: two.map((player) => ({ rank: 1, player })),
+    who: ({ player }) => ({ ...player, groupId: null }),
+    holds: () => true,
+    level: () => true,
+    score: () => score,
+    flights: [],
+    roundIds,
+    facts: readPlayoffs(stored).flatMap((f) => (f.groupId === groupId && sameSet(f.roundIds, roundIds) ? [{ ...f, groupId: "" }] : [])),
+  });
+  return { ...places[0], groupId, label, ofAFinal: true };
+}
+
+/**
  * What decided each tie on a row of a settled first place: the play-off against its winner, and, between the rest, the
  * countback where the two stood next to each other before it.
  */
@@ -209,9 +241,13 @@ function tiesAfter(row: FirstPlaceRow, me: LevelPlayer, won: LevelPlayer, level:
   return [inThePlayoff(won.name, "lost"), ...(row.tiedWith ?? []).filter((t) => t.name !== won.name)];
 }
 
-/** A row as its own flight's table reads it: where a play-off decided the flight, that is what parted them there. */
-export function readInFlight<R extends { flightPlayoff?: FlightPlayoff; tiedWith?: TieWith[] }>(row: R): R {
+/**
+ * A row as its own flight's table reads it: where a play-off decided the flight, that is what parted them there. Where the
+ * flight had a final of its own (`flightPlace`) its places are the final's, and no countback is said of them.
+ */
+export function readInFlight<R extends { flightPlayoff?: FlightPlayoff; tiedWith?: TieWith[]; flightPlace?: number }>(row: R): R {
   const { flightPlayoff } = row;
+  if (row.flightPlace !== undefined) return { ...row, tiedWith: undefined };
   if (!flightPlayoff) return row;
   return { ...row, tiedWith: flightPlayoff.with.map((name) => inThePlayoff(name, flightPlayoff.result)) };
 }
@@ -260,6 +296,7 @@ const of = (p: Pick<FirstPlace, "label">) => `${p.label || "First place"}: `;
 export function firstPlaceLine(p: FirstPlace): string {
   if (p.playoff) return `${of(p)}${p.playoff.winner.name}, who won the play-off.`;
   if (p.leaders.length === 1) return `${of(p)}${p.leaders[0].name}, on countback.`;
+  if (p.ofAFinal) return `${p.label ? of(p) : ""}${namesOf(p.level)} halved the final, so they share first place.`;
   return `${p.label ? of(p) : ""}${namesOf(p.leaders)} share first place.`;
 }
 
@@ -274,12 +311,15 @@ export function playoffNote(places: readonly FirstPlace[]): string {
     .join(" ");
 }
 
-/** On the prize list: "won the play-off at the 2nd extra hole", "won the play-off after 3 holes". */
-export function wonThePlayoff(endedAt: string): string {
+function whereItEnded(endedAt: string): string {
   const where = cleanEndedAt(endedAt);
-  if (!where) return "won the play-off";
-  return /^(after|on|in|over)\s/i.test(where) ? `won the play-off ${where}` : `won the play-off at the ${where}`;
+  if (!where) return "";
+  return /^(after|on|in|over)\s/i.test(where) ? ` ${where}` : ` at the ${where}`;
 }
+/** On the prize list: "won the play-off at the 2nd extra hole", "won the play-off after 3 holes". */
+export const wonThePlayoff = (endedAt: string): string => `won the play-off${whereItEnded(endedAt)}`;
+/** How a final that was halved was won: "won the final in a play-off at the 2nd extra hole". */
+export const inAPlayoff = (endedAt: string): string => `in a play-off${whereItEnded(endedAt)}`;
 export const LOST_THE_PLAYOFF = "lost the play-off";
 
 /** The honours board's note for a line a play-off decided. */
@@ -293,8 +333,8 @@ export function playoffRecordedDetail(p: Pick<FirstPlace, "label" | "leaders">, 
   const was = p.leaders.length === 1 ? `${p.leaders[0].name} led on countback` : `${namesOf(p.leaders)} shared first place`;
   return `${of(p)}${winner} won the play-off (${was}).`;
 }
-export const playoffTakenBackDetail = (p: Pick<FirstPlace, "label">, winner: string): string =>
-  `${of(p)}back on countback (it said ${winner} won the play-off).`;
+export const playoffTakenBackDetail = (p: Pick<FirstPlace, "label" | "ofAFinal">, winner: string): string =>
+  `${of(p)}${p.ofAFinal ? "shared again" : "back on countback"} (it said ${winner} won the play-off).`;
 
 /**
  * WHAT THE COMMITTEE SAID, CHECKED AGAINST WHO IS LEVEL NOW. One answer for each first place named, a winner's id or ""
@@ -323,14 +363,15 @@ export function answerPlayoffs(
   let facts = [...stored];
   const changes: PlayoffChange[] = [];
   const overall = answers.find((a) => a.groupId === "")?.winnerId;
+  const overallRoundIds = places.find((p) => p.groupId === "")?.roundIds ?? [];
   for (const a of answers) {
     const place = places.find((p) => p.groupId === a.groupId);
     if (!place) return { ok: false, error: "Nobody is level for that first place any more. Reload to see the results as they are." };
     const winner = a.winnerId ? place.level.find((p) => p.id === a.winnerId) : null;
     if (winner === undefined) return { ok: false, error: `Choose who won the play-off: ${namesOf(place.level)}.` };
     // The tournament's play-off settles a flight its winner was level in (`settleFirstPlaces`): another name for that flight,
-    // said in the same Save, would be kept and never read.
-    const both = overall && winner && winner.id !== overall ? place.level.find((p) => p.id === overall) : undefined;
+    // said in the same Save, would be kept and never read. Over the same rounds: a final for the tournament settles no flight.
+    const both = overall && winner && winner.id !== overall && sameSet(overallRoundIds, place.roundIds) ? place.level.find((p) => p.id === overall) : undefined;
     if (both) return { ok: false, error: `${both.name} won the play-off for the tournament, so is first in ${place.label} too. Choose the same winner for both.` };
     facts = facts.filter((f) => f.groupId !== place.groupId);
     if (winner) {

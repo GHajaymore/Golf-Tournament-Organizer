@@ -176,7 +176,7 @@ describe("the screens that write the files and the drafts call those functions (
 
   it("the cup file asks for its cell, and the drafted match-play line asks for its line", () => {
     expect(page).toMatch(/cupResultCell\(cup\)/);
-    expect(readSource("src", "lib", "services", "draft-facts.ts")).toMatch(/matchPlayFactLine\(r\)/);
+    expect(readSource("src", "lib", "services", "draft-facts.ts")).toMatch(/matchPlayFactLine\(r, numbered\)/);
   });
 
   it("the team-match file and the standings file write won, lost, halved in the order of their headings", () => {

@@ -11,7 +11,8 @@ import { withBoardRound, type EventState } from "@/lib/services/tournament";
  * showed that round alone: rounds 1–10 could not be reached from the console.
  */
 const s = (id: string, format: string, type = "Stroke Play Round", scoringBasis = "net") => ({ id, type, format, scoringBasis });
-const rounds = (stages: ReturnType<typeof s>[]) => leaderboardRounds(stages, overallRounds(stages, "corrected", () => ({ over: false, played: false })));
+const rounds = (stages: ReturnType<typeof s>[], onMatchPoints = false) =>
+  leaderboardRounds(stages, overallRounds(stages, "corrected", () => ({ over: false, played: false })), onMatchPoints);
 
 describe("which rounds the leaderboard offers", () => {
   it("offers every round when the last is scored by hand (the Festival)", () => {
@@ -55,6 +56,12 @@ describe("which rounds the leaderboard offers", () => {
     ]);
   });
 
+  it("offers the overall beside a medal night where the season is its match points, and not where the medal is the total", () => {
+    const list = [s("w1", "Match Play", "Round Robin"), s("w2", "Match Play", "Round Robin"), s("w3", "Stroke Play")];
+    expect(rounds(list, true).map((r) => r.stageId)).toEqual(["overall", "w1", "w2", "w3"]);
+    expect(rounds(list).map((r) => r.stageId), "CONTROL: one medal is its own total").toEqual(["w1", "w2", "w3"]);
+  });
+
   it("does not offer a stage nobody plays", () => {
     const offered = rounds([s("a", "Skins"), s("cut", "", "Retired Stage Type"), s("b", "Four-Ball")]);
     expect(offered.map((r) => r.stageId)).toEqual(["a", "b"]);
@@ -72,6 +79,9 @@ describe("pointing the board at a picked round", () => {
     activeStage: byHand,
     boardStage: byHand,
     boardIsStroke: true,
+    // Every state has its event, and a board nobody picked a round of asks it whether a final has been played.
+    event: { status: "live", completedAt: null, leaguePoints: "", attendanceMode: "everyone", standingsOver: "" },
+    roundsWithResults: new Set(["r1"]),
   } as unknown as EventState;
 
   it("puts the picked round in every pointer a board reads", () => {

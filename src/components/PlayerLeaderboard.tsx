@@ -239,7 +239,7 @@ export function PlayerLeaderboard({
         // `started` is "is there a card to show" and decides whether a score
         // appears; `r.ranked` is "does this row hold a position" and decides
         // the number down the left and who is called the leader.
-        const leader = i === 0 && r.ranked;
+        const leader = i === 0 && r.ranked && r.rank !== 0;
         /**
          * `r.started`, the field built for this question — not `thru > 0`.
          *

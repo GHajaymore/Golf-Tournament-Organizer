@@ -151,7 +151,7 @@ describe("a player from another fourball asking into a bet", () => {
       ok: true,
     });
     const view = await skinsPotFor(eventId, stageId, true, "full", ADHOC);
-    expect(view?.entrantIds.sort()).toEqual([player.ann, player.cat].sort());
+    expect(view && [...view.entrantIds].sort()).toEqual([player.ann, player.cat].sort());
     expect(view?.pendingIds).toEqual([]);
   });
 

@@ -171,7 +171,14 @@ seed zz-report`, and `teardown zz-report` to remove them).
    through the board's own places; a flight's play-off the same, in its flight, and
    two sides of a pairs event the same, each by its players). Rounds of sides that
    make no total (a gross scramble and a net four-ball) have no prize list and no
-   champion: the last day's best pair won that day (`decidedBy`). The story moves below the prizes.
+   champion: the last day's best pair won that day (`decidedBy`). Where a tournament holds cards and
+   singles matches, the last round that places players decides it, and the honours board, the season and
+   the prize list read the same table; a final after it names its winner ("won the final 3&2", with no score beside him), and
+   until it is over the report names nobody and says why (`titleMatch`). A final that was halved is shared until the committee
+   says who won the play-off ("won the final in a play-off at the 2nd extra hole"), and a flight with a final of its own has its
+   winner from that (`flightFinals`). Where the final named nobody and the committee has put a champion on the honours board,
+   the report names that player, "Named by the committee", and no second or third. Each flight's own places are on the prize list
+   either way, whoever is or is not first overall. The story moves below the prizes.
 2. **One hero graphic per format** (`domain/report-graphics.ts`,
    `components/report/ReportGraphics.tsx`), chosen where the Rules make it mean
    something: the place after each round, top eight (two rounds or more, the cut

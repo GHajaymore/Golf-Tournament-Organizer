@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "../db";
+import { clubOfEvent, planOfClub } from "./event-club";
 import { purgeEvents } from "./purge";
 import {
   archiveEndsAt,
@@ -32,14 +33,7 @@ export interface EventArchive {
 /** The archive this tournament is in, or null when it is not in one. */
 export async function archiveOf(eventId: string, now: Date = new Date()): Promise<EventArchive | null> {
   if (!eventId) return null;
-  const event = await prisma.event.findUnique({
-    where: { id: eventId },
-    select: {
-      archivedAt: true,
-      status: true,
-      organization: { select: { timeZone: true, locale: true } },
-    },
-  });
+  const event = await clubOfEvent(eventId);
   if (!event) return null;
   const state = archiveState({ archivedAt: event.archivedAt, status: event.status }, now);
   if (!state.archived) return null;
@@ -113,7 +107,7 @@ export const PAYMENT_DUE =
 export async function paymentDueNoticeFor(organizationId: string, userId: string): Promise<string | null> {
   if (!organizationId || !userId) return null;
   const [sub, member] = await Promise.all([
-    prisma.subscription.findUnique({ where: { organizationId }, select: { status: true, plan: true } }),
+    planOfClub(organizationId),
     prisma.organizationMember.findFirst({
       where: { organizationId, userId, role: { in: ["owner", "admin"] } },
       select: { id: true },

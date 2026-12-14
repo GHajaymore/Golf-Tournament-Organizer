@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { readSource, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { drawBrackets } from "@/lib/domain";
 import { JOBS, type AiJob } from "@/lib/ai-config";
@@ -1773,11 +1773,33 @@ describe("no match is created without a group", () => {
     return out;
   };
 
+  /**
+   * Two records that are no match and reach no row: a FIRST PLACE, whose `groupId` is "" for the tournament's own
+   * (`FirstPlace` in domain/first-place.ts, which says so). Each is allowed once, in its one file, word for word: a match
+   * written there with an empty group, or a second of either, is still an offender.
+   */
+  const A_FIRST_PLACE: Record<string, string> = {
+    "src/lib/domain/first-place.ts": `[{ ...f, groupId: "" }]`,
+    "src/lib/services/tournament.ts": `{ groupId: "", label: "", completed }`,
+  };
+  const writesAnEmptyGroup = (path: string, code: string) => /groupId:\s*(""|'')/.test(code.replace(A_FIRST_PLACE[path] ?? "no such record", ""));
+
   it("never writes an empty string into groupId", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
-    const offenders = sourceFiles().filter((f) =>
-      /groupId:\s*(""|'')/.test(stripComments(readFileSync(f, "utf8"))),
-    );
-    expect(offenders).toEqual([]);
+    const read = (f: string) => ({ path: relative(process.cwd(), f).split(sep).join("/"), code: stripComments(readFileSync(f, "utf8")) });
+    const files = sourceFiles().map(read);
+    expect(files.filter((f) => writesAnEmptyGroup(f.path, f.code)).map((f) => f.path)).toEqual([]);
+    for (const [path, record] of Object.entries(A_FIRST_PLACE)) expect(files.find((f) => f.path === path)?.code, `${path} is allowed a record it no longer makes`).toContain(record);
+  });
+
+  it("CONTROL: a match with an empty group is seen in any file, the two with a first place in them included", () => {
+    const match = `await tx.match.create({ data: { eventId, groupId: "", round: 1 } });`;
+    for (const [path, record] of Object.entries(A_FIRST_PLACE)) {
+      expect(writesAnEmptyGroup(path, record)).toBe(false);
+      expect(writesAnEmptyGroup(path, `${record};${match}`)).toBe(true);
+      expect(writesAnEmptyGroup(path, `${record};${record}`)).toBe(true);
+    }
+    expect(writesAnEmptyGroup("src/app/actions/tournament.ts", match)).toBe(true);
+    expect(writesAnEmptyGroup("src/app/actions/tournament.ts", Object.values(A_FIRST_PLACE)[0])).toBe(true);
   });
 
   it("both one-off match creators go through the shared group helper", () => {

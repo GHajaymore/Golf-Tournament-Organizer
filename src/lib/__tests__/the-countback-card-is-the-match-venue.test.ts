@@ -161,24 +161,37 @@ export function cardCalls(code: string, fileName = "x.ts"): CardCall[] {
     return false;
   };
 
+  /**
+   * WHAT AN ARGUMENT MAY BE, each judged: both sides of a choice, whichever is taken on the day. `undefined` hands over no
+   * card at all, as an argument left out does (a single match all square is halved, and no countback is asked of it).
+   */
+  const eachWay = (e: ts.Expression): ts.Expression[] => {
+    const x = follow(e);
+    if (ts.isParenthesizedExpression(x)) return eachWay(x.expression);
+    if (ts.isConditionalExpression(x)) return [...eachWay(x.whenTrue), ...eachWay(x.whenFalse)];
+    return ts.isIdentifier(x) && x.text === "undefined" ? [] : [e];
+  };
+
   const out: CardCall[] = [];
   const visit = (node: ts.Node) => {
     if (ts.isCallExpression(node)) {
       const callee = node.expression;
       const name = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : "";
       for (const slot of Object.hasOwn(DECIDERS, name) ? DECIDERS[name] : []) {
-        const arg = node.arguments[slot.arg];
-        if (!arg) continue; // no card handed over at all: nothing ranked on one
-        const card = slot.key ? propertyOf(arg, slot.key) : arg;
-        if (!card) continue;
-        const resolved = follow(card);
-        const text = resolved.getText(sf);
-        out.push({
-          fn: name,
-          line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1,
-          card: text,
-          ok: isTheAnswer(card),
-        });
+        const given = node.arguments[slot.arg];
+        if (!given) continue; // no card handed over at all: nothing ranked on one
+        for (const arg of eachWay(given)) {
+          const card = slot.key ? propertyOf(arg, slot.key) : arg;
+          if (!card) continue;
+          const resolved = follow(card);
+          const text = resolved.getText(sf);
+          out.push({
+            fn: name,
+            line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1,
+            card: text,
+            ok: isTheAnswer(card),
+          });
+        }
       }
     }
     ts.forEachChild(node, visit);
@@ -279,6 +292,10 @@ describe("the card a halved match is decided on is the match's venue", () => {
       decidedOutcome(m, { ...{ sequence: s }, strokeIndex: state.countbackCardFor });
       decidedOutcome(m, { strokeIndex: resolveCourse(e).strokeIndex, ...{ strokeIndex: state.countbackCardFor } });`;
     expect(cardCalls(right).map((c) => c.ok)).toEqual([true, true, true, true]);
+    // A CHOICE is judged on both its sides, and the side that hands over nothing is no card (head-to-head.ts).
+    const bound = `const right = { strokeIndex: state.countbackCardFor }; const wrong = { strokeIndex: resolveCourse(e).strokeIndex };`;
+    const choosing = (arg: string) => cardCalls(`${bound} decidedOutcome(m, ${arg});`).map((c) => c.ok);
+    expect([choosing("one ? undefined : right"), choosing("one ? undefined : wrong"), choosing("one ? right : wrong"), choosing("undefined")]).toEqual([[true], [false], [true, false], []]);
     // A decider handing its OWN parameter on (chainRoundStandings in tournament.ts).
     const passedOn = `function chainRoundStandings(rr, ms, ps, sc, countbackCard, seq) { return computeStandings(ps, ms, sc, {}, countbackCard, seq); }`;
     expect(cardCalls(passedOn).map((c) => c.ok)).toEqual([true]);

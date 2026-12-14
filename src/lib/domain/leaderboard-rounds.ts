@@ -1,6 +1,17 @@
 import { boardKindForRound, isPlayingRound, roundIsStroke } from "@/lib/stage-types";
 import { roundNameFor } from "./round-label";
+import { isBesideACup } from "./default-board-is";
 import { OVERALL_VIEW, overallHasItsOwnTable, type OverallRounds, type OverallStage } from "./overall-rounds";
+
+/**
+ * THE SAME PICKER ON A TEAM CUP (ruling 5 of RD-08, 14 Dec 2026): the cup, and each round beside it. The sessions are not in it: they
+ * are the cup, every one of them on its board at once. [] for a cup of sessions alone, which has nothing to pick.
+ */
+export function cupRounds(stages: readonly { id: string; type: string; format: string }[]): { stageId: string; label: string }[] {
+  const beside = stages.filter((s) => isBesideACup(stages, s.type));
+  if (beside.length === 0) return [];
+  return [{ stageId: OVERALL_VIEW, label: "The cup" }, ...beside.map((s) => ({ stageId: s.id, label: roundNameFor(stages, s) }))];
+}
 
 /**
  * WHICH ROUNDS THE CONSOLE LEADERBOARD CAN BE ASKED FOR (Ajay, 2026-09-26).
@@ -22,11 +33,15 @@ import { OVERALL_VIEW, overallHasItsOwnTable, type OverallRounds, type OverallSt
  * one opens its own table, and "Overall" opens the total of the rounds that make it. `overall` is REQUIRED
  * (`state.overallRounds`): a league with one medal week could not open its three Stableford weeks anywhere.
  *
+ * `onMatchPoints` is REQUIRED too (`overallIsMatchPoints`): in a season its matches decide, the overall is the table of match
+ * points and not a total of cards, and a medal night in it had every round to pick and no way back to the season.
+ *
  * Returns [] when there is no choice, so a caller renders nothing.
  */
 export function leaderboardRounds(
   stages: readonly { id: string; type: string; format: string }[],
   overall: OverallRounds<OverallStage>,
+  onMatchPoints: boolean,
 ): { stageId: string; label: string }[] {
   const playing = stages.filter((s) => isPlayingRound(s.type));
   if (playing.length < 2) return [];
@@ -42,5 +57,5 @@ export function leaderboardRounds(
   if (boards.size < 2 && !overall.opensEachRound) return [];
 
   const rounds = playing.map((s) => ({ stageId: s.id, label: roundNameFor(stages, s) }));
-  return overallHasItsOwnTable(overall) ? [{ stageId: OVERALL_VIEW, label: "Overall" }, ...rounds] : rounds;
+  return onMatchPoints || overallHasItsOwnTable(overall) ? [{ stageId: OVERALL_VIEW, label: "Overall" }, ...rounds] : rounds;
 }

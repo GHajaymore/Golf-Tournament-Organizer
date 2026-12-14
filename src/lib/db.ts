@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import { noteRead, readsLogFile } from "./e2e-read-count";
 
 /**
  * The database client.
@@ -51,8 +52,21 @@ function previewDatabaseUrl(): string | undefined {
 // Reuse a single PrismaClient across hot-reloads in dev (Next.js).
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
+/**
+ * The test server's client, which also puts down the table of each read (`e2e-read-count.ts`). Null everywhere else:
+ * every deployment, every other server and every test is given the plain client below.
+ */
+function countingClient(): PrismaClient | null {
+  const file = readsLogFile();
+  if (!file) return null;
+  const client = new PrismaClient({ log: [{ emit: "stdout", level: "error" }, { emit: "event", level: "query" }] });
+  client.$on("query", (e) => noteRead(file, e.query));
+  return client as unknown as PrismaClient;
+}
+
 export const prisma =
   globalForPrisma.prisma ??
+  countingClient() ??
   new PrismaClient({
     ...(previewDatabaseUrl() ? { datasourceUrl: previewDatabaseUrl() } : {}),
     log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],

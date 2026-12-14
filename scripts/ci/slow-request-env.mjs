@@ -21,13 +21,20 @@ export const SLOW_REQUEST_MS = "5000";
 export const SLOW_REQUEST_PRELOAD = "./scripts/ci/slow-request-log.cjs";
 
 /**
+ * Where the test server puts down the table of each read while `e2e/reads-per-draw.spec.ts` is counting
+ * (`src/lib/e2e-read-count.ts`). Relative to the repository root, where every server and Playwright are started from, and
+ * ignored by git. The server writes to it only while the spec keeps the file there.
+ */
+export const READS_LOG = ".qa/reads-per-draw.log";
+
+/**
  * What to add to a test server's environment. `base` is the environment it would otherwise inherit.
  * @param {Record<string, string | undefined>} [base]
  */
 export function slowRequestEnv(base = process.env) {
   const have = String(base.NODE_OPTIONS ?? "").trim();
   const options = have.includes(SLOW_REQUEST_PRELOAD) ? have : `${have} --require ${SLOW_REQUEST_PRELOAD}`.trim();
-  return { E2E_SLOW_REQUEST_MS: SLOW_REQUEST_MS, NODE_OPTIONS: options };
+  return { E2E_SLOW_REQUEST_MS: SLOW_REQUEST_MS, E2E_COUNT_READS: READS_LOG, NODE_OPTIONS: options };
 }
 
 /** The line the preload prints, once, when it is on: `<ISO time> [slow-request] on, threshold 5000 ms`. */

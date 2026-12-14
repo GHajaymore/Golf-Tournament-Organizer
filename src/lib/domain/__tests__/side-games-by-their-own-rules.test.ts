@@ -25,7 +25,7 @@ import type { HoleResult } from "../types";
  * Nassau's segment, or a match, cannot be re-decided once it is over.
  */
 
-const sum = (xs: Array<{ netCents: number }>) => xs.reduce((a, n) => a + n.netCents, 0);
+const sum = (xs: ReadonlyArray<{ netCents: number }>) => xs.reduce((a, n) => a + n.netCents, 0);
 const netOf = (xs: Array<{ playerId: string; netCents: number }>, id: string) => xs.find((n) => n.playerId === id)?.netCents ?? 0;
 
 describe("skins: a tie carries, the pot divides by the skins won", () => {
@@ -336,11 +336,13 @@ describe("the money the first mutation run found unchecked", () => {
   });
 
   it("a round's own settings name its skins game: net or gross, front, back or all", () => {
-    expect(roundPotKey({ scoringBasis: "net", nine: "back" })).toEqual({ net: true, scope: "back" });
-    expect(roundPotKey({ scoringBasis: "gross", nine: "front" })).toEqual({ net: false, scope: "front" });
-    expect(roundPotKey({ scoringBasis: "both", nine: "" })).toEqual({ net: false, scope: "full" });
-    expect(skinsGameLabel(true, "full")).toBe("Skins (Net)");
-    expect(skinsGameLabel(false, "back")).toBe("Back 9 Skins (Gross)");
+    expect(roundPotKey({ scoringBasis: "net", nine: "back", holes: 9 })).toEqual({ net: true, scope: "back" });
+    expect(roundPotKey({ scoringBasis: "gross", nine: "front", holes: 9 })).toEqual({ net: false, scope: "front" });
+    expect(roundPotKey({ scoringBasis: "both", nine: "", holes: 9 })).toEqual({ net: false, scope: "full" });
+    // Nine made eighteen: the round still knows the nine it was, and its game is over all eighteen.
+    expect(roundPotKey({ scoringBasis: "net", nine: "back", holes: 18 })).toEqual({ net: true, scope: "full" });
+    expect(skinsGameLabel(true, "full", 18)).toBe("Skins (Net)");
+    expect(skinsGameLabel(false, "back", 18)).toBe("Back 9 Skins (Gross)");
     expect(skinsGameLabel(false, "back", 9)).toBe("Skins (Gross)");
   });
 

@@ -47,6 +47,6 @@ describe("the dashboard", () => {
   });
 
   it("prints no 0-0-0 standings table for one", () => {
-    expect(src).toMatch(/usesStandardBoard\(state\.boardStage\?\.format\) && !straightKnockout/);
+    expect(src).toMatch(/usesStandardBoard\(leaders\.boardStage\?\.format\) && !straightKnockout/);
   });
 });

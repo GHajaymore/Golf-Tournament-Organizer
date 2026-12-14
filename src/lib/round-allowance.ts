@@ -947,6 +947,35 @@ export function individualAllowanceFor(s: {
   };
 }
 
+/**
+ * ONE PLAYER AGAINST ANOTHER, HOLE BY HOLE: a round whose matches `matchPricing` prices as Match Play. A round robin left on
+ * strokes or points is not one: its board is a medal (`roundIsStroke`), and it says the medal's allowance.
+ */
+export function isSinglesMatchRound(s: { format: string; type: string; scoringBasis: string; handicapAllowance: number }): boolean {
+  if (needsTeams(s.format) || isManualFormat(s.format) || !isHeadToHead(s.type)) return false;
+  if (s.type === "Round Robin" && isStrokeScored(s.format)) return false;
+  return matchPricing(s, null).format === "Match Play";
+}
+
+/**
+ * THE ALLOWANCE LINE OF A ROUND OF SINGLES MATCHES (ruling 2 of RD-08, 14 Dec 2026): the Rules' 100%, or the committee's
+ * figure, the same one its matches are priced at. Null for any other round, and for a gross one, which gives no strokes.
+ * The rules pages and the printed cards both ask it.
+ */
+export function singlesMatchAllowance(s: {
+  format: string;
+  type: string;
+  scoringBasis: string;
+  handicapAllowance: number;
+}): RoundAllowanceInfo | null {
+  if (!isSinglesMatchRound(s) || s.scoringBasis.trim().toLowerCase() === "gross") return null;
+  return {
+    allowance: effectiveAllowance("Match Play", s.handicapAllowance, s.type),
+    recommended: recommendedAllowance("Match Play", s.type),
+    overridden: s.handicapAllowance > 0,
+  };
+}
+
 /** Whose figure a round's default allowance is, said beside it (R4; the golf professional, Q8). */
 export type AllowanceSource = "the Rules' recommendation" | "the Rules" | "usual";
 

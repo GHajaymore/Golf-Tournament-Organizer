@@ -4,9 +4,9 @@ import type { EventState } from "./tournament";
 import { loadEventState, overallView, playingStages, settingsOf } from "./tournament";
 import { canSeeLeaderboard } from "../tournament-settings";
 import { movementBetween } from "../domain/week-movement";
-import { directionOnBasis, valueOnBasis } from "../domain/week-basis";
+import { directionOnBasis, valueOnBasis, weekBasis } from "../domain/week-basis";
 import { roundStrokes } from "./round-cards";
-import { weekViewFor } from "./week-view";
+import { matchTableAfter } from "./week-view";
 import { skinsPotFor } from "./skins-pot";
 import { moneyFor, sidePotOutcomes, type SidePotOutcome } from "./expenses";
 import { nassauBoard } from "./points-standings";
@@ -50,7 +50,7 @@ import type { WeekBasis } from "../domain/week-basis";
  *
  *   the cards           `roundStrokes` — every card table at once — against
  *                       `state.strokeCourseFor(stageId)`, each round's own card
- *   the movement        `weekViewFor`, the week sheet's standings after each round
+ *   the movement        the board through each round, or the week sheet's match points after it (`matchTableAfter`)
  *   skins               `skinsPotFor`, the pot's own service
  *   side games          `sidePotOutcomes` (the pass that pays the players) and
  *                       `nassauBoard`
@@ -209,10 +209,11 @@ export async function venueNames(state: EventState, ids: string[]): Promise<Map<
  * a round two "led" by twelve players who were not in it (walked on the seeded
  * club, 2026-10-21, before this shipped).
  *
- * A MATCH LEAGUE: the week sheet's table (`weekViewFor`), which chains the
- * match points exactly as the board does — only the rounds whose result is in
- * that table (`standingsIncludeThisWeek`), since a medal night earns no match
- * points and a column for it would repeat the round before.
+ * MATCH POINTS: the week sheet's table of them (`matchTableAfter`), chained
+ * exactly as the board chains them — only the rounds whose result is in that
+ * table, since a medal night earns no match points and a column for it would
+ * repeat the round before. Asked by name and not of the week sheet, whose table
+ * after a medal is the medal's where that is what decides the rounds so far.
  */
 export async function movementRoundsFor(
   state: EventState,
@@ -250,12 +251,12 @@ export async function movementRoundsFor(
   }
 
   let found: WeekBasis | null = null;
-  for (const stage of playingStages(state.stages)) {
-    if (!state.roundsWithResults.has(stage.id)) continue;
-    const view = await weekViewFor(state.event.id, stage.id);
-    if (!view || view.stageId !== stage.id || !view.standingsIncludeThisWeek || view.standings.length === 0) continue;
-    found = view.basis;
-    rounds.push({ label: label(stage), rows: view.standings });
+  for (const stage of state.rrStages) {
+    if (!state.roundsWithResults.has(stage.id) || isManualFormat(stage.format) || needsTeams(stage.format)) continue;
+    const rows = matchTableAfter(state, stage.id);
+    if (rows.length === 0) continue;
+    found = weekBasis(stage.scoringBasis, stage.format);
+    rounds.push({ label: label(stage), rows });
   }
   return { rounds, basis: found };
 }

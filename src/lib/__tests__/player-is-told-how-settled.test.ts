@@ -46,7 +46,9 @@ describe("the player's position says whether it can move", () => {
     const me = readSource("src", "lib", "services", "me.ts");
     const call = me.slice(me.indexOf("snapshotStanding("), me.indexOf("snapshotStanding(") + 320);
     // Of the rounds the phone's figure is made of: the overall's progress or the board's own, and no third count.
-    expect(me).toMatch(/const figureOf = [^;]*\? overallView\(state\) : state;/);
+    // `placedOn` is the state itself, until a final is over: then the table it decided, whose rounds are the ones before it.
+    expect(me).toMatch(/const placedOn = afterItsFinal\(state\);/);
+    expect(me).toMatch(/const figureOf = [^;]*\? overallView\(placedOn\) : placedOn;/);
     expect(call).toContain("cardsIn(figureOf.boardProgress,");
     expect(call).toContain("figureOf.boardProgress.total");
     expect(call).toContain("state.event.status");
@@ -128,9 +130,9 @@ describe("the player's position says whether it can move", () => {
     const rowStart = page.lastIndexOf('href="/me/board"', rowAnchor);
     const rowEnd = page.indexOf("</Link>", rowAnchor);
     const row = page.slice(rowStart, rowEnd);
-    expect(row).toContain("standing.position");
-    expect(row).toContain("standing.note");
-    expect(row.indexOf("standing.note")).toBeGreaterThan(row.indexOf("standing.position"));
+    expect(row).toContain("onTheLine.position");
+    expect(row).toContain("onTheLine.note");
+    expect(row.indexOf("onTheLine.note")).toBeGreaterThan(row.indexOf("onTheLine.position"));
 
     // And the card a match player still sees keeps the old order: place,
     // then its qualifier, then the score label. Anchored on the card's LABEL,

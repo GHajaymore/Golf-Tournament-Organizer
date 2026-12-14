@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { COURSE_REF, roundCard as roundCardOf } from "./course-resolution";
 import { playedOnBy } from "./courses";
 import { roundHandicapRows } from "./round-handicap";
@@ -39,15 +40,16 @@ import { storedPickUpMarks } from "../domain/pick-up-mark";
  * TourneyHQ calculates and records this money. It never moves it.
  */
 
+/** One pot as one draw reads it. Everything the draw asks is handed the same one, so nobody may change it. */
 export interface SkinsPotView {
-  potId: string | null;
-  buyInCents: number;
+  readonly potId: string | null;
+  readonly buyInCents: number;
   /** What this pot is played for when it is not money. See the schema. */
-  stakeNote: string;
-  net: boolean;
-  scope: SkinsScope;
+  readonly stakeNote: string;
+  readonly net: boolean;
+  readonly scope: SkinsScope;
   /** How many holes the ROUND is. Nine means "Holes" is not a choice: there is only the nine. */
-  roundHoles: number;
+  readonly roundHoles: number;
   /**
    * Players whose STAKE is in the pot — confirmed entries only.
    *
@@ -56,26 +58,26 @@ export interface SkinsPotView {
    * cash, and paying the pot out across people who have not put anything in
    * leaves whoever holds it personally short the difference.
    */
-  entrantIds: string[];
+  readonly entrantIds: readonly string[];
   /**
    * Asked to join and not yet paid. Listed so somebody in the bet can see the
    * request and take the money — an ask nobody is shown is an ask that was
    * never made.
    */
-  pendingIds: string[];
+  readonly pendingIds: readonly string[];
   /** Everyone who could be entered, for the picker. */
-  field: Array<{ id: string; name: string; playing: boolean }>;
+  readonly field: ReadonlyArray<{ id: string; name: string; playing: boolean }>;
   /** Null until at least one player is entered — there is no pot before that. */
-  result: PotResult | null;
+  readonly result: PotResult | null;
   /**
    * The pot is provisional because an entrant's card is in dispute, for a screen
    * to say so: "some holes have no score yet" is not true of it.
    */
-  inDispute: boolean;
-  transfers: Transfer[];
-  nameById: Record<string, string>;
+  readonly inDispute: boolean;
+  readonly transfers: readonly Transfer[];
+  readonly nameById: Readonly<Record<string, string>>;
   /** Per-hole detail, so the working is visible rather than asserted. */
-  holes: Array<{ hole: number; playerId: string | null; value: number; carried: boolean }>;
+  readonly holes: ReadonlyArray<{ hole: number; playerId: string | null; value: number; carried: boolean }>;
 }
 
 /**
@@ -110,6 +112,11 @@ export async function potScopeOn(stageId: string, net: boolean, groupKey: string
   if (existing && isSkinsScope(existing.scope)) return existing.scope;
   return roundPotKey(stage).scope;
 }
+
+/** One pot, worked out once a draw: the round's line and the settle-up both ask for it. An action works it out afresh. */
+const skinsPotThisDraw = cache((eventId: string, stageId: string, net: boolean, scope: SkinsScope, groupKey: string) =>
+  readSkinsPot(eventId, stageId, net, scope, groupKey),
+);
 
 export async function skinsPotFor(
   eventId: string,
@@ -147,6 +154,11 @@ export async function skinsPotFor(
    */
   groupKey: string,
 ): Promise<SkinsPotView | null> {
+  return skinsPotThisDraw(eventId, stageId, net, scope, groupKey);
+}
+
+/** `skinsPotFor`, read and worked out. */
+async function readSkinsPot(eventId: string, stageId: string, net: boolean, scope: SkinsScope, groupKey: string): Promise<SkinsPotView | null> {
   // The scope the game is stored under — on a nine-hole round, not
   // necessarily the one asked for. See `potScopeOn`.
   const storedAs = await potScopeOn(stageId, net, groupKey, scope);
@@ -634,7 +646,7 @@ export async function skinsPotFor(
     // (the bug the provisional flag was added for). The "Settling up" block gates
     // on transfers.length, so an empty list hides it while the provisional
     // warning and the running winners table stay. A pot nobody has won is handed back at the close and not before.
-    transfers: result && !result.provisional && (stage.closedAt || result.shares.some((s) => s.netCents !== 0)) ? settle(combinedBalances(result.shares, stakesInHand({ groupKey, entryMode: "opt-in", casual: isMatch(event.shape), corrected: !completedBefore(event, SIDE_GAME_RULES_FROM), stakeCents: pot?.buyInCents ?? 0, ticked: entrantIds }))) : [],
+    transfers: result && !result.provisional && (stage.closedAt || result.shares.some((s) => s.netCents !== 0)) ? settle(combinedBalances([...result.shares], stakesInHand({ groupKey, entryMode: "opt-in", casual: isMatch(event.shape), corrected: !completedBefore(event, SIDE_GAME_RULES_FROM), stakeCents: pot?.buyInCents ?? 0, ticked: entrantIds }))) : [],
     nameById,
     holes: outcome.holes.map((h) => ({
       hole: h.hole + from,
@@ -698,7 +710,7 @@ export async function skinsSeasonFor(eventId: string): Promise<SkinsSeasonRow[]>
   const results = weeks
     .filter((w): w is SkinsPotView => !!w && !!w.result && !w.result.provisional)
     .map((w) => w.result!);
-  const nameById = weeks.find((w) => w)?.nameById ?? {};
+  const nameById: Readonly<Record<string, string>> = weeks.find((w) => w)?.nameById ?? {};
 
   const totals = new Map<string, { netCents: number; weeksPlayed: number }>();
   for (const week of results) {

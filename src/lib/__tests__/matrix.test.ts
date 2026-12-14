@@ -66,6 +66,7 @@ import {
   type NextRoundFlight,
 } from "@/lib/domain/cut";
 import { aggregateStats, rankPlayers, computeStandings } from "@/lib/domain/standings";
+import { lowerIndexAfter } from "@/lib/domain/lower-index";
 import { onBoard } from "@/lib/domain/board-hold";
 import { cardRoundFeeding, resolveSingleMatch, standingHeldBy, type FeedingRound, type SingleMatchRule } from "@/lib/domain/single-match";
 import { cutCannotBeMade, cutChangesCompetitors, cutFeederOf, cutAfterRound, cutHasBeenMade, tableCutWaits } from "@/lib/domain/cut-ready";
@@ -103,6 +104,7 @@ import { LEAGUE_POINTS_TO_CLOSEOUT_FROM, MATCH_PLAY_ORDER_FROM, MATCH_PRICING_FR
 import { matchStartsIn } from "@/lib/domain/match-start";
 import { pairingCard, pairingHolesWon, pairingPoints } from "./pairing-card";
 import { orderClubs, type ClubRecord, type HeadToHead } from "@/lib/domain/league-order";
+import { clubsUnderWay as lwUnderWay, leagueWeekMeetings as lwMeetings, meetingsToDraw as lwToDraw } from "@/lib/domain/league-draw";
 import { placesByValue } from "@/lib/domain/flight-places";
 import { DEFAULT_SCORING } from "@/lib/domain/types";
 import type { HoleResult, Match, Player } from "@/lib/domain/types";
@@ -4212,7 +4214,7 @@ describe("what a team board and the rules sheet say about handicap, on every tea
   const stated = (format: string, type: string) =>
     tournamentTerms({
       format, type, holes: 18, scoringBasis: "net", handicapAllowance: 0, countBest: 0,
-      tiebreakers: [], cutAfter: null, carryAfter: null, netCountback: "fractions", countbackRounds: "one round",
+      tiebreakers: [], cutAfter: null, carryAfter: null, nine: "full", matchTie: [], cupHolder: "", netCountback: "fractions", countbackRounds: "one round",
     }).find((t) => t.label === "Handicap allowance")?.value;
   it("Appendix C: a four-ball stroke round states 85%", () => {
     expect(stated("Four-Ball", "Stroke Play Round")).toContain("85%");
@@ -4269,7 +4271,7 @@ describe("what a team board and the rules sheet say about handicap, on every tea
             countBest: 0,
             tiebreakers: [],
             cutAfter: null,
-            carryAfter: null, netCountback: "fractions", countbackRounds: "one round",
+            carryAfter: null, nine: "full", matchTie: [], cupHolder: "", netCountback: "fractions", countbackRounds: "one round",
           }).find((t) => t.label === "Handicap allowance")?.value;
           expect(words, "the rules sheet states no allowance").toBeTruthy();
           if (!format.weightsBySideSize) expect(words).toContain(`${recommendedAllowance(format.name, type)}%`);
@@ -6164,7 +6166,7 @@ describe("cell: a team side on a damaged card (P44-B1b)", () => {
 //   A 1+2 = 3 skins, B 0, C 1: weights 3:0:1 over a 3000 pot = 2250 / 0 / 750.
 // Live, a hole with one score is "in progress" and nothing carries: A holds H1 only.
 import { playSkins } from "@/lib/domain/skins";
-import { skinsPot, holesUnplayedIn } from "@/lib/domain/skins-pot";
+import { potsOnNewHoles, scopeRange, skinsPot, holesUnplayedIn } from "@/lib/domain/skins-pot";
 import { cardPoints, pickedUpHoles } from "@/lib/domain/card-points";
 import { cardGrossTotal } from "@/lib/domain/card-gross";
 
@@ -7772,6 +7774,247 @@ describe("matrix: a play-off for first, for every tie and every winner", () => {
     });
 });
 
+import { finishingPositions } from "@/lib/services/finish-order";
+import { flightPlacesOf, resultView, tableAfterIsCards } from "@/lib/services/tournament";
+/**
+ * WHO IS FIRST WHERE A TOURNAMENT HOLDS CARDS AND MATCHES (14 Dec 2026): every order of six kinds of round, one to three
+ * rounds long, stored either way, as a tournament and as a season. On cards p1 is first and the last player last; on match
+ * points it is the other way about, so the order says which table it was read off.
+ *
+ *   The last round that places players decides: a medal on cards, singles on match points. A round of sides or pairs' matches
+ *   places nobody in the event, so what stood before it stands; and a final between its first two names the winner. The second
+ *   of them wins every one here, so he is first, the leader second and the rest as they were. With nothing behind it, nobody is.
+ *   A season is its weeks added up, the way most of its nights are scored, level to the first night's: a total of cards or its
+ *   match points, and whichever of the two it has where it has only one.
+ *   How the event is STORED, as strokes or as matches, says nothing: the rounds are the same competition. Match points are the
+ *   last round robin's: a night of pairs' matches after singles has no player in it.
+ * Every medal here has the same order, so this cannot tell two medals, or two ways of scoring cards, apart:
+ * `the-last-round-decides-on-every-reader.test.tsx` and the overall's own sweep above do.
+ */
+describe("matrix: who is first where a tournament holds cards and matches", () => {
+  const KINDS = {
+    medal: { type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "net", cards: true },
+    singles: { type: "Round Robin", format: "Match Play", scoringBasis: "net", cards: false },
+    pairs: { type: "Round Robin", format: "Four-Ball", scoringBasis: "net", cards: false },
+    single: { type: "Single Match Stage", format: "Match Play", scoringBasis: "net", singleMatchRule: JSON.stringify({ kind: "seeds", a: 1, b: 2 }), cards: false },
+    scramble: { type: "Stroke Play Round", format: "Scramble", scoringBasis: "gross", cards: true },
+    fourBall: { type: "Stroke Play Round", format: "Four-Ball", scoringBasis: "net", cards: true },
+  } as const;
+  type Kind = keyof typeof KINDS;
+  type Stored = "stroke" | "match";
+  type Input = Parameters<typeof finishingPositions>[0];
+  const names = Object.keys(KINDS) as Kind[];
+  const mixes = (n: number): Kind[][] => (n === 0 ? [[]] : mixes(n - 1).flatMap((m) => names.map((k) => [...m, k])));
+  const all = [1, 2, 3].flatMap(mixes);
+  const lastOf = (mix: Kind[]) => mix[mix.length - 1];
+  const onPoints = (mix: Kind[]) => lastOf(mix.filter((k) => k === "singles" || k === "pairs")) === "singles";
+
+  const stateOf = (mix: Kind[], stored: Stored, season: boolean, n: number): Input => {
+    // Each final is between the first two on the table of the last round before it that places players.
+    const firstTwo = (at: number) => (mix.slice(0, at).filter((k) => k === "medal" || k === "singles").pop() === "singles" ? [`p${n}`, `p${n - 1}`] : ["p1", "p2"]);
+    const matches = mix.flatMap((k, i) => (k === "single" ? [{ id: `m${i}`, stageId: `r${i + 1}`, groupId: "", round: 1, playerAId: firstTwo(i)[0], playerBId: firstTwo(i)[1], holes: JSON.stringify([...Array(10).fill("B"), ...Array(8).fill(null)]), forfeitedBy: "", scoreStatus: "approved", startHole: 1 }] : []));
+    const stages = mix.map((k, i) => ({ id: `r${i + 1}`, position: i + 1, singleMatchRule: k === "single" ? KINDS.single.singleMatchRule : "", cutEnabled: false, closedAt: null, type: KINDS[k].type, format: KINDS[k].format, scoringBasis: KINDS[k].scoringBasis }));
+    const board = stages[stages.length - 1];
+    const total = overallRounds(stages, "corrected", () => ({ over: true, played: true }));
+    const field = Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name: `p${i + 1}` }));
+    const cards = { strokeStandings: mix.includes("medal") ? field.map((player, i) => ({ player, rank: i + 1, ranked: true })) : [] };
+    const noDraw = { kind: "winners", rounds: [], champion: null };
+    return {
+      event: { status: "completed", completedAt: new Date("2026-12-20T20:00:00Z"), leaguePoints: "", attendanceMode: "everyone", standingsOver: season ? "season" : "" },
+      isStroke: stored === "stroke", stages, matches, players: field, brackets: { winners: noDraw, consolation: noDraw },
+      roundsWithResults: new Set(stages.map((s) => s.id)), roundsPlayed: new Set(stages.filter((_, i) => KINDS[mix[i]].cards).map((s) => s.id)),
+      activeStage: board, boardStage: board, boardIsStroke: KINDS[lastOf(mix)].cards, tableIs: "board", progressOf: () => null,
+      overallRounds: total,
+      overallTable: () => (total.lead ? { table: cards, tableIs: "overall", firstPlaces: [] } : null),
+      ...cards,
+      overall: [...field].reverse().map((player, i) => ({ player, rank: i + 1, stats: { played: onPoints(mix) ? 1 : 0 } })),
+    } as unknown as Input;
+  };
+  const decides = (mix: Kind[], season: boolean): "cards" | "points" | "cards, then the final" | "points, then the final" | "nobody" => {
+    const total = mix.includes("medal");
+    const placed = mix.filter((k) => k === "medal" || k === "singles");
+    if (season) {
+      const nights = placed.filter((k) => k === "singles").length;
+      const medals = placed.length - nights;
+      if (onPoints(mix) && (!total || nights > medals || (nights === medals && placed[0] === "singles"))) return "points";
+      return total ? "cards" : "nobody";
+    }
+    if (placed.length > 0 && mix.lastIndexOf("single") > Math.max(mix.lastIndexOf("medal"), mix.lastIndexOf("singles"))) {
+      // Pairs' matches after the singles leave no player a place on match points, the winner of the final among them.
+      if (lastOf(placed) === "singles") return onPoints(mix) ? "points, then the final" : "nobody";
+      return "cards, then the final";
+    }
+    if (onPoints(mix) && lastOf(placed) === "singles") return "points";
+    return total ? "cards" : "nobody";
+  };
+  const orderOf = (s: Input) => finishingPositions(s).map((p) => `${p.rank} ${p.playerId}`);
+
+  for (const n of [2, 5, 28])
+    it(`${n} players: the places are the table's that decides it, and the same read off the result`, () => {
+      const wrong: string[] = [];
+      for (const mix of all)
+        for (const stored of ["stroke", "match"] as const)
+          for (const season of [false, true]) {
+            const by = decides(mix, season);
+            const from = Array.from({ length: n }, (_, i) => (by.startsWith("cards") ? i + 1 : n - i));
+            const order = by.endsWith("final") ? [from[1], from[0], ...from.slice(2)] : from;
+            const want = by === "nobody" ? [] : order.map((p, i) => `${i + 1} p${p}`);
+            const state = stateOf(mix, stored, season, n);
+            const got = [orderOf(state), orderOf(resultView(state))].map((o) => o.join());
+            if (got.some((o) => o !== want.join())) wrong.push(`${mix.join(" ")}, stored ${stored}${season ? ", a season" : ""}: ${by}, got ${got.map((o) => o || "nobody").join(" and ")}`);
+          }
+      expect(wrong).toEqual([]);
+    });
+
+  it("a final halved is shared by the two in it; a match the committee named moves nobody, and names nobody once the leader has lost it", () => {
+    const halved = JSON.stringify(Array(18).fill("H"));
+    const wonByA = JSON.stringify([...Array(10).fill("A"), ...Array(8).fill(null)]);
+    for (const kind of ["medal", "singles"] as const)
+      for (const stored of ["stroke", "match"] as const)
+        for (const n of [3, 5, 28]) {
+          // The player at each place of the table before it: p1 leads on cards, the last player on match points.
+          const at = (place: number) => (kind === "medal" ? `p${place}` : `p${n + 1 - place}`);
+          const after = (a: string, b: string, holes: string, named: boolean, playoffWonBy = "") => {
+            const state = stateOf([kind, "single"], stored, false, n);
+            if (playoffWonBy) state.event.firstPlacePlayoffs = JSON.stringify([{ group: "", winner: playoffWonBy, level: [a, b], rounds: ["r2"], ended: "" }]);
+            if (named) state.stages[1].singleMatchRule = JSON.stringify({ kind: "named", a, b });
+            Object.assign(state.matches[0], { playerAId: a, playerBId: b, holes });
+            return orderOf(state);
+          };
+          const asTheyWere = Array.from({ length: n }, (_, i) => `${i + 1} ${at(i + 1)}`);
+          const said = `${kind}, stored ${stored}, ${n} players`;
+          expect(after(at(1), at(2), halved, false), `halved: ${said}`).toEqual([`1 ${at(1)}`, `1 ${at(2)}`, ...asTheyWere.slice(2)]);
+          // Halved and played off: whoever won that is first and the other second, the rest as they were.
+          expect(after(at(1), at(2), halved, false, at(2)), `the second won the play-off: ${said}`).toEqual([`1 ${at(2)}`, `2 ${at(1)}`, ...asTheyWere.slice(2)]);
+          expect(after(at(1), at(2), halved, false, at(1)), `the leader won the play-off: ${said}`).toEqual(asTheyWere);
+          expect(after(at(3), at(1), wonByA, true), `the leader lost it: ${said}`).toEqual([]);
+          // A match that is for nothing moves nobody, so the rounds before it have their winner.
+          expect(after(at(1), at(3), wonByA, true), `the leader won it: ${said}`).toEqual(asTheyWere);
+          expect(after(at(3), at(2), wonByA, true), `the leader was not in it: ${said}`).toEqual(asTheyWere);
+          expect(after(at(2), at(1), wonByA, true), `the first two, named: ${said}`).toEqual([`1 ${at(2)}`, `2 ${at(1)}`, ...asTheyWere.slice(2)]);
+        }
+  });
+
+  it("two level for second play for second, and the leader is first whatever they do; three level for first, and the two who play have the final", () => {
+    const HOLES = { A: [...Array(10).fill("A"), ...Array(8).fill(null)], B: [...Array(10).fill("B"), ...Array(8).fill(null)], H: Array(18).fill("H") };
+    for (const [kind, stored] of [["medal", "stroke"], ["medal", "match"], ["singles", "stroke"], ["singles", "match"]] as const)
+      for (const n of [4, 5, 28])
+        for (const went of ["A", "B", "H"] as const) {
+          const at = (place: number) => (kind === "medal" ? `p${place}` : `p${n + 1 - place}`);
+          // The second and the third of the table play each other, the first three of it placed as `ranks` has them.
+          const after = (ranks: [number, number, number]) => {
+            const state = stateOf([kind, "single"], stored, false, n);
+            ranks.forEach((rank, i) => {
+              if (kind === "medal") state.strokeStandings[i].rank = rank;
+              else state.overall[i].rank = rank;
+            });
+            state.stages[1].singleMatchRule = JSON.stringify({ kind: "named", a: at(2), b: at(3) });
+            Object.assign(state.matches[0], { playerAId: at(2), playerBId: at(3), holes: JSON.stringify(HOLES[went]) });
+            return orderOf(state);
+          };
+          const rest = Array.from({ length: n - 3 }, (_, i) => `${i + 4} ${at(i + 4)}`);
+          const said = `${kind}, stored ${stored}, ${n} players, ${went}`;
+          expect(after([1, 2, 2]), `1, 2, 2: ${said}`).toEqual([`1 ${at(1)}`, `2 ${at(2)}`, `2 ${at(3)}`, ...rest]);
+          const top = went === "A" ? [`1 ${at(2)}`, `2 ${at(3)}`] : went === "B" ? [`1 ${at(3)}`, `2 ${at(2)}`] : [`1 ${at(2)}`, `1 ${at(3)}`];
+          expect(after([1, 1, 1]), `1, 1, 1: ${said}`).toEqual([...top, `3 ${at(1)}`, ...rest]);
+        }
+  });
+
+  it("each flight's own final places its first two, moves nobody in the other, and the tournament's leader who lost his leaves nobody first", () => {
+    // A medal, then a match in each of two flights: the odd numbers in A and the even in B, so p1 and p3 play, and p2 and p4.
+    // First or second wins it, 10 and 8; or it is halved; or it was never played.
+    const HOLES = { first: [...Array(10).fill("A"), ...Array(8).fill(null)], second: [...Array(10).fill("B"), ...Array(8).fill(null)], halved: Array(18).fill("H"), none: Array(18).fill(null) };
+    type Went = keyof typeof HOLES;
+    const every = Object.keys(HOLES) as Went[];
+    for (const [n, stored] of [4, 5, 28].flatMap((size) => [[size, "stroke"], [size, "match"]] as const))
+      for (const a of every)
+        for (const b of every.filter((w) => w !== "none" || a !== "none")) {
+          const state = stateOf(["medal", "single", "single"], stored, false, n);
+          Object.assign(state, { groups: [{ id: "A", name: "A" }, { id: "B", name: "B" }] });
+          state.players.forEach((p, i) => Object.assign(p, { groupId: i % 2 === 0 ? "A" : "B" }));
+          [a, b].forEach((went, i) => {
+            const [one, two] = [`p${i + 1}`, `p${i + 3}`];
+            state.stages[i + 1].singleMatchRule = JSON.stringify({ kind: "named", a: one, b: two });
+            Object.assign(state.matches[i], { playerAId: one, playerBId: two, holes: JSON.stringify(HOLES[went]), scoreStatus: went === "none" ? "pending" : "approved" });
+          });
+          const said = `${n} players, stored ${stored}, A ${a}, B ${b}`;
+          const flight = (from: number, went: Went) => {
+            const ids = Array.from({ length: n }, (_, i) => i + 1).filter((p) => p % 2 === from % 2).map((p) => `p${p}`);
+            const [one, two, ...rest] = ids;
+            const top = went === "second" ? [`1 ${two}`, `2 ${one}`] : went === "halved" ? [`1 ${one}`, `1 ${two}`] : [`1 ${one}`, `2 ${two}`];
+            return [...top, ...rest.map((id, i) => `${i + 3} ${id}`)];
+          };
+          const placed = (g: string) => flightPlacesOf(state, g).map((r) => `${r.rank} ${r.id}`);
+          expect([placed("A"), placed("B")], said).toEqual([flight(1, a), flight(2, b)]);
+          expect(orderOf(state), said).toEqual(a === "second" ? [] : Array.from({ length: n }, (_, i) => `${i + 1} p${i + 1}`));
+        }
+  });
+
+  it("how the event is stored changes nothing: the whole order is the same either way, as a tournament and as a season", () => {
+    const differs: string[] = [];
+    let placed = 0;
+    for (const mix of all)
+      for (const season of [false, true])
+        for (const n of [2, 5, 28]) {
+          const [asStrokes, asMatches] = (["stroke", "match"] as const).map((stored) => orderOf(stateOf(mix, stored, season, n)).join());
+          if (asStrokes !== asMatches) differs.push(`${mix.join(" ")}${season ? ", a season" : ""}, ${n} players`);
+          if (asStrokes) placed += 1;
+        }
+    expect(differs).toEqual([]);
+    expect(placed, "CONTROL: most mixes do place somebody").toBeGreaterThan(all.length);
+  });
+
+  it("every run of two to seven medals and nights of matches, at every point in it: the table that leads is the one that will decide", { timeout: 30_000 }, () => {
+    // Worked off the list and no further: a tournament is decided by the last round played. A season is decided the way most of
+    // the nights SET UP are scored, level the first one's, and until a night of that kind is played the other kind's table is
+    // all there is. Ended early, the nights never played are no part of it. Before a ball is struck the table under a round is the
+    // one it will be played for: the season's, or in a tournament the round's own.
+    type Night = "medal" | "singles";
+    const runs = (n: number): Night[][] => (n === 0 ? [[]] : runs(n - 1).flatMap((m) => [[...m, "medal" as const], [...m, "singles" as const]]));
+    const most = (nights: readonly Night[]): Night => {
+      const edge = nights.reduce((sum, k) => sum + (k === "medal" ? 1 : -1), 0);
+      return edge === 0 ? nights[0] : edge > 0 ? "medal" : "singles";
+    };
+    const leads = (setUp: readonly Night[], after: number, season: boolean, played = after): Night => {
+      const done = setUp.slice(0, Math.min(after, played));
+      if (!season) return done[done.length - 1] ?? setUp[after - 1];
+      const way = most(setUp);
+      return done.length === 0 || done.includes(way) ? way : way === "medal" ? "singles" : "medal";
+    };
+    const wrong: string[] = [];
+    let asked = 0;
+    for (const setUp of [2, 3, 4, 5, 6, 7].flatMap(runs))
+      for (const season of [false, true])
+        for (const stored of ["stroke", "match"] as const)
+          for (let k = 0; k <= setUp.length; k += 1) {
+            // Everything set up, and the first `k` of it played.
+            const state = stateOf(setUp, stored, season, 2);
+            const played = new Set(state.stages.slice(0, k).map((s) => s.id));
+            const medals = new Set(state.stages.filter((s, i) => played.has(s.id) && setUp[i] === "medal").map((s) => s.id));
+            const total = overallRounds(state.stages, "corrected", (s) => ({ over: false, played: medals.has(s.id) }));
+            const now = state.stages[Math.max(k - 1, 0)];
+            Object.assign(state, {
+              matches: setUp.slice(0, k).flatMap((kind, i) => (kind === "singles" ? [{ id: `m${i}`, stageId: `r${i + 1}`, groupId: "", round: 1, playerAId: "p2", playerBId: "p1", holes: JSON.stringify([...Array(10).fill("A"), ...Array(8).fill(null)]), forfeitedBy: "", scoreStatus: "approved", startHole: 1 }] : [])),
+              roundsWithResults: played, roundsPlayed: medals, activeStage: now, boardStage: now, boardIsStroke: setUp[Math.max(k - 1, 0)] === "medal", overallRounds: total,
+              overallTable: () => (total.lead && medals.size > 0 ? { table: { strokeStandings: state.strokeStandings }, tableIs: "overall", firstPlaces: [] } : null),
+              overall: state.overall.map((row) => ({ ...row, stats: { ...row.stats, played: setUp.slice(0, k).includes("singles") ? 1 : 0 } })),
+            });
+            const say = (what: string, cards: boolean, want: Night) => {
+              asked += 1;
+              if (cards !== (want === "medal")) wrong.push(`${what}: ${setUp.join(" ")}, ${k} played, stored ${stored}${season ? ", a season" : ""}`);
+            };
+            Object.assign(state.event, { status: "live", completedAt: null });
+            for (let j = 1; j <= (k || setUp.length); j += 1) say(`the table after round ${j}`, tableAfterIsCards(state, state.stages[j - 1]), leads(setUp, j, season, k));
+            if (k === 0) continue;
+            say("the result so far", resultView(state).boardIsStroke, leads(setUp, k, season));
+            Object.assign(state.event, { status: "completed", completedAt: new Date("2026-12-20T20:00:00Z") });
+            say("ended there", resultView(state).boardIsStroke, leads(setUp.slice(0, k), k, season));
+          }
+    expect(wrong).toEqual([]);
+    expect(asked, "CONTROL: every run was asked").toBeGreaterThan(10_000);
+  });
+});
+
 describe("RD-39: nobody is published on tees nobody chose, and the tees chosen are the tees priced (Rule 6.1)", () => {
   // Rules of Handicapping 6.1: Course Handicap = Index x Slope / 113 + (Course Rating - Par), OF THE TEES PLAYED.
   // Worked in whole numbers (1/1130ths of a stroke, the index in tenths), a route the code does not take. Blue is
@@ -7851,6 +8094,132 @@ describe("RD-39: nobody is published on tees nobody chose, and the tees chosen a
       // Under one set for everyone neither a flight's set nor the women's is read: with none named, it is owed.
       expect(owed(players, null, "one", all)).toEqual(ROUND_1);
       expect(owed(players, "white", "one", all)).toBeNull();
+    });
+  }
+});
+
+/**
+ * Ruling 9 (14 Dec 2026). A field level on everything, parted on the lower handicap index. The places are counted here in whole
+ * tenths of a stroke, by how many are lower, where the code keeps decimals, doubles a nine-hole figure, rounds and sorts.
+ */
+describe("matrix: players level on everything, on the lower handicap index, at every field size", () => {
+  const R1 = { id: "r1", position: 1, holes: 18 };
+  // Five kinds in turn: an index; a nine-hole one, the half; a plus; none, with strokes typed; none, with none typed.
+  const tenthsOf = (i: number) => (i * 23 + 17) % 120;
+  const entryOf = (i: number) => {
+    const t = tenthsOf(i);
+    const of = (handicap: number, more: object = {}) => ({ id: `p${i + 1}`, handicap, handicapType: "18", handicapSource: "manual", ...more });
+    switch (i % 5) {
+      case 1: return { row: of(t / 10, { handicapType: "9" }), typed: null, tenths: t * 2 };
+      case 2: return { row: of(-t / 10), typed: null, tenths: -t };
+      case 3: return { row: of(0, { handicapSource: "none" }), typed: t, tenths: t * 10 };
+      case 4: return { row: of(0, { handicapSource: "none" }), typed: null, tenths: 100_000 };
+      default: return { row: of(t / 10), typed: null, tenths: t };
+    }
+  };
+
+  for (const n of FIELD_SIZES) {
+    it(`${n} player(s): each place is one more than the number who are lower`, () => {
+      const all = field(n).map((p, i) => ({ p, ...entryOf(i) }));
+      const says = all.map(({ row, typed }) => ({ stageId: "r1", playerId: row.id, override: typed, frozenIndex: null }));
+      const figure = lowerIndexAfter([R1], says, all.map((x) => x.row));
+      const players = all.map(({ p, row }) => ({ ...p, id: row.id, handicap: figure(row.id, R1) }));
+      const places = (list: Player[]) =>
+        Object.fromEntries(computeStandings(list, [], { ...DEFAULT_SCORING, tiebreakers: ["lower-handicap"] }).map((r) => [r.player.id, r.rank]));
+      const byHand = Object.fromEntries(all.map((x) => [x.row.id, 1 + all.filter((o) => o.tenths < x.tenths).length]));
+      expect(places(players)).toEqual(byHand);
+      expect(places([...players].reverse()), "whatever order they were entered in").toEqual(byHand);
+      // On the chain nobody has touched it orders the list and parts nobody.
+      expect(computeStandings(players, [], DEFAULT_SCORING).every((r) => r.rank === 1)).toBe(true);
+      const listed = computeStandings(players, [], DEFAULT_SCORING).map((r) => byHand[r.player.id]);
+      expect(listed).toEqual([...listed].sort((a, b) => a - b));
+    });
+  }
+
+  it("CONTROL: the field holds players who tie and players parted by less than a whole stroke", () => {
+    const all = Array.from({ length: 28 }, (_, i) => entryOf(i).tenths).sort((a, b) => a - b);
+    const gaps = all.slice(1).map((t, i) => t - all[i]);
+    expect(gaps.filter((g) => g === 0).length).toBeGreaterThan(0);
+    expect(gaps.filter((g) => g > 0 && g < 10).length).toBeGreaterThan(5);
+  });
+});
+
+/**
+ * Ruling 10 (14 Dec 2026). A round's skins pot and its holes, cut and lengthened at every field size. Every hole is won outright,
+ * by the players in turn, so a player's skins are counted here by the holes he won among those the game is owed: 1 to 18 once
+ * nine holes are made eighteen, and the club's own nine where it named one on eighteen.
+ */
+describe("matrix: a skins pot follows its round's holes, at every field size", () => {
+  const PARS = new Array(18).fill(4);
+  const holesOwed = (scope: string, kept: boolean) => (kept && scope === "front" ? [1, 9] : kept && scope === "back" ? [10, 18] : [1, 18]);
+  for (const n of FIELD_SIZES.filter((s) => s > 1)) {
+    it(`${n} in the pot: the holes it is owed are the holes it pays, and the money adds up`, () => {
+      const wrong: string[] = [];
+      for (const nine of ["front", "back"]) {
+        for (const scope of ["full", "front", "back"] as const) {
+          for (const keepsItsNine of [false, true]) {
+            const row = { id: "p", net: false, scope, groupKey: "", live: true, keepsItsNine };
+            const answer = potsOnNewHoles([row], { holes: 18, nine });
+            const now = answer.overAll.length > 0 ? "full" : scope;
+            const { from, to } = scopeRange(now, 18);
+            const players = Array.from({ length: n }, (_, p) => ({ playerId: `p${p}`, strokes: PARS.map((s, h): number => (h % n === p ? s - 1 : s)).slice(from, to), courseHandicap: 0 }));
+            const pot = skinsPot(playSkins(players, to - from, { net: false, settled: true }), 1000, players.map((p) => p.playerId), 0);
+            const [first, last] = holesOwed(scope, keepsItsNine);
+            for (const [p, share] of pot.shares.entries()) {
+              let want = 0;
+              for (let hole = first; hole <= last; hole++) if ((hole - 1) % n === p) want += 1;
+              if (share.skins !== want) wrong.push(`${nine} ${scope} ${keepsItsNine} ${share.playerId}: ${share.skins}, owed ${want}`);
+            }
+            if (pot.shares.reduce((sum, s) => sum + s.netCents, 0) !== 0) wrong.push(`${nine} ${scope} ${keepsItsNine}: the pot does not add up`);
+            // Cut again: the nine it was, or a game left with no holes on it, which is refused and never paid on.
+            const cut = potsOnNewHoles([{ ...row, scope: now }], { holes: 9, nine });
+            if ((cut.refused !== null) !== (now !== "full" && now !== nine)) wrong.push(`${nine} ${now}: cut ${cut.refused}`);
+          }
+        }
+      }
+      expect(wrong).toEqual([]);
+    });
+  }
+});
+
+/**
+ * Ruling 8 (14 Dec 2026). A league week drawn again with some of its meetings scored, at every club count, every number of
+ * pairs and every number of meetings played so far. What should happen is counted here by the meeting's place in the week:
+ * the first `played` stand, and each of the others is drawn from the pairs its two clubs have up now.
+ */
+describe("matrix: a league week is drawn again one meeting at a time", () => {
+  for (let clubs = 2; clubs <= 13; clubs += 1) {
+    it(`${clubs} clubs: a scored meeting stands, and every other is drawn from the pairs now named`, () => {
+      const wrong: string[] = [];
+      const ids = Array.from({ length: clubs }, (_, i) => `c${i}`);
+      const meetings = lwMeetings(ids, clubs + 1).meetings;
+      for (const pairs of [1, 2, 3, 6]) {
+        const clubOf = new Map(ids.flatMap((c) => Array.from({ length: pairs }, (_, k) => [`${c}-${k}`, c] as const)));
+        const all = meetings.flatMap(([a, b], i) => Array.from({ length: pairs }, (_, k) => ({ id: `m${i}-${k}`, teamAId: `${a}-${k}`, teamBId: `${b}-${k}`, round: i + 1 })));
+        for (let played = 0; played <= meetings.length; played += 1) {
+          // The last pair of the second club scored: one score, of any pair on either side, is the meeting's.
+          const scored = meetings.slice(0, played).map(([, b]) => `${b}-${pairs - 1}`);
+          // And as drawn, or with the week's last meeting in no match yet, as one named late is.
+          for (const late of [false, true]) {
+            const drawn = late && played < meetings.length ? all.filter((m) => m.round < meetings.length) : all;
+            if (drawn.length === 0) continue;
+            const why = `${pairs} pairs, ${played} played${late ? ", the last not drawn" : ""}`;
+            const underWay = lwUnderWay(drawn, clubOf, scored);
+            if (underWay.size !== played * 2) wrong.push(`${why}: ${underWay.size} clubs under way`);
+            const plan = lwToDraw({ meetings, drawn, clubOf, underWay });
+            const open = plan.open.map((o) => [...o.clubs].sort().join(" v ")).sort();
+            const owed = meetings.slice(played).map((m) => [...m].sort().join(" v ")).sort();
+            if (open.join() !== owed.join()) wrong.push(`${why}: draws ${open.join()}, owed ${owed.join()}`);
+            if (plan.kept !== played * pairs) wrong.push(`${why}: kept ${plan.kept}`);
+            if (plan.kept + plan.discard.length !== drawn.length) wrong.push(`${why}: a match neither kept nor discarded`);
+            if (plan.discard.some((id) => Number(id.slice(1).split("-")[0]) < played)) wrong.push(`${why}: a scored match goes`);
+            // No two meetings of the week share a number, kept or drawn.
+            const numbers = [...meetings.slice(0, played).map((_, i) => i + 1), ...plan.open.map((o) => o.round)];
+            if (new Set(numbers).size !== meetings.length) wrong.push(`${why}: two meetings have one number`);
+          }
+        }
+      }
+      expect(wrong).toEqual([]);
     });
   }
 });

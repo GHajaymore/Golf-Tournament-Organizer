@@ -2,6 +2,8 @@ import "server-only";
 import { formattingFor, type Formatting } from "@/lib/domain/locale";
 import { brandLines, brandMonogram, isBrandDisplay } from "@/lib/brand";
 import { prisma } from "../db";
+import { userByEmail } from "./access";
+import { clubLogo, clubOfEvent, planOfClub } from "./event-club";
 import { DEFAULT_PLAN, planFor } from "../plans";
 import {
   DEFAULT_THEME, DEFAULT_APPEARANCE, DEFAULT_CLUB_THEME, isAppearance, type ClubTheme,
@@ -834,26 +836,11 @@ export interface EventBrand {
  * TourneyHQ's own mark rather than rendering an empty header.
  */
 export async function brandForEvent(eventId: string): Promise<EventBrand | null> {
-  const event = await prisma.event.findUnique({
-    where: { id: eventId },
-    select: {
-      organization: {
-        select: {
-          // `id` is here only to build the logo's own URL — see logoSrc.
-          id: true,
-          name: true,
-          shortName: true,
-          brandDisplay: true,
-          logoUrl: true,
-          subscription: { select: { plan: true } },
-        },
-      },
-    },
-  });
-  const org = event?.organization;
+  const org = (await clubOfEvent(eventId))?.organization;
   if (!org) return null;
+  const [logoUrl, subscription] = await Promise.all([clubLogo(org.id), planOfClub(org.id)]);
   const lines = brandLines(org.name, org.shortName, isBrandDisplay(org.brandDisplay) ? org.brandDisplay : "short");
-  if (!lines.primary && !org.logoUrl) return null;
+  if (!lines.primary && !logoUrl) return null;
   return {
     name: lines.primary,
     secondary: lines.secondary,
@@ -868,8 +855,8 @@ export async function brandForEvent(eventId: string): Promise<EventBrand | null>
      * reads this one field, so doing it at the source is the difference
      * between one decision and six.
      */
-    logoUrl: logoSrc(org.id, org.logoUrl),
-    showAttribution: !planFor(org.subscription?.plan).features.whiteLabel,
+    logoUrl: logoSrc(org.id, logoUrl),
+    showAttribution: !planFor(subscription?.plan).features.whiteLabel,
   };
 }
 
@@ -892,10 +879,7 @@ export async function cardBrand(
   // else's". At home the club's mark heads the card; away, the course leads
   // and the club is named beneath it. Read here rather than by each page, so
   // the two cards cannot disagree about which case they are in.
-  const event = await prisma.event.findUnique({
-    where: { id: eventId },
-    select: { organization: { select: { defaultCourseId: true } } },
-  });
+  const event = await clubOfEvent(eventId);
   return {
     name: brand.name,
     logoUrl: brand.logoUrl,
@@ -931,7 +915,7 @@ export async function cardBrand(
  * is "whose lists am I entitled to see", not "what may I administer".
  */
 export async function organizationIdsFor(email: string): Promise<string[]> {
-  const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+  const user = await userByEmail(email);
   if (!user) return [];
   const rows = await prisma.organizationMember.findMany({
     where: { userId: user.id },
@@ -1026,14 +1010,7 @@ export async function organizationsFor(email: string) {
  * had said otherwise is the whole defect this replaces, one level up.
  */
 export async function formattingForEvent(eventId: string): Promise<Formatting> {
-  const event = await prisma.event.findUnique({
-    where: { id: eventId },
-    select: {
-      localeOverride: true,
-      currencyOverride: true,
-      organization: { select: { currency: true, locale: true } },
-    },
-  });
+  const event = await clubOfEvent(eventId);
   return formattingFor(event?.organization, event);
 }
 
@@ -1058,10 +1035,7 @@ export async function golfTermsForEvent(eventId: string): Promise<Record<GolfTer
 
 /** The register itself, for a layout that hands it to `GolfTermsProvider`. */
 export async function golfRegisterForEvent(eventId: string): Promise<GolfRegister> {
-  const event = await prisma.event.findUnique({
-    where: { id: eventId },
-    select: { organization: { select: { country: true, golfTerms: true } } },
-  });
+  const event = await clubOfEvent(eventId);
   return golfRegister(event?.organization?.country, event?.organization?.golfTerms);
 }
 
@@ -1080,11 +1054,7 @@ const STORED_THEME = {
 } as const;
 
 export async function themeForEvent(eventId: string): Promise<ClubTheme> {
-  const event = await prisma.event.findUnique({
-    where: { id: eventId },
-    select: { organization: { select: STORED_THEME } },
-  });
-  return themeOf(event?.organization);
+  return themeOf((await clubOfEvent(eventId))?.organization);
 }
 
 /** The same answer for a club with no tournament open: the create at `/new`. An id that names none is the app's default. */
@@ -1092,7 +1062,7 @@ export async function themeForOrganization(organizationId: string): Promise<Club
   return themeOf(await prisma.organization.findUnique({ where: { id: organizationId }, select: STORED_THEME }));
 }
 
-function themeOf(org: Record<keyof typeof STORED_THEME, string> | null | undefined): ClubTheme {
+function themeOf(org: Readonly<Record<keyof typeof STORED_THEME, string>> | null | undefined): ClubTheme {
   const appearance = org?.themeAppearance ?? "";
   return {
     accentKey: org?.themeKey ?? DEFAULT_THEME,

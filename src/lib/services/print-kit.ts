@@ -5,7 +5,7 @@ import { roundLabel } from "@/lib/domain/round-label";
 import { teeNamesForRound, teesForEvent, teeForPlay, roundCourseHandicaps, flightTeeByPlayer } from "@/lib/services/handicaps";
 import { bestBallSheetFacts, roundHandicapRows, type RoundHandicapRows } from "@/lib/services/round-handicap";
 import { roundHandicapExactOf, roundParStrokesOf } from "@/lib/domain/round-handicap";
-import { parStrokesApply, playingHandicapPartsInRound, teamAllowanceShort } from "@/lib/round-allowance";
+import { isSinglesMatchRound, parStrokesApply, playingHandicapPartsInRound, singlesMatchAllowance, teamAllowanceShort } from "@/lib/round-allowance";
 import { effectiveAllowance, effectiveCountBest, teamsForStage, type TeamView } from "@/lib/services/teams";
 import { findFormat, needsTeams, sharesOneCard } from "@/lib/formats";
 import { isHeadToHead } from "@/lib/stage-types";
@@ -940,13 +940,19 @@ async function pricedRound(state: EventState, stage: Stage) {
   const cardStrokeIndex = course.strokeIndex;
 
   const roundIsMatch = isHeadToHead(stage.type);
+  const singles = singlesMatchAllowance(stage);
   const teamRound: PrintTeamRound | null =
     needsTeams(stage.format) || roundIsMatch
       ? {
           format: stage.format,
           allowance,
           // The figure each side plays at, by size of side (S7, PE M2): never one round figure a side is not playing at.
-          allowanceSaid: teamAllowanceShort(stage, await bestBallSheetFacts(eventId, stage)),
+          // Singles say the figure the rules pages say, and nothing where the match is gross (`singlesMatchAllowance`).
+          allowanceSaid: singles
+            ? `${singles.allowance}%`
+            : isSinglesMatchRound(stage)
+              ? ""
+              : teamAllowanceShort(stage, await bestBallSheetFacts(eventId, stage)),
           teams: needsTeams(stage.format),
           sharedBall: needsTeams(stage.format) && sharesOneCard(stage.format),
           countBest: effectiveCountBest(stage.format, stage.countBest),

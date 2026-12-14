@@ -21,7 +21,8 @@ describe("the default board is decided once", () => {
   it("the tabs build their facts with boardFactsOf from the board's own round", () => {
     const src = readSource(PAGES[1]);
     expect(src).toMatch(/boardViews\(\s*boardFactsOf\(/);
-    expect(src).toMatch(/withBoardRound\(loaded, params\.round\)\.boardStage\?\.type/);
+    expect(src).toMatch(/const onShow = withBoardRound\(loaded, params\.round\);/);
+    expect(src).toMatch(/viewedStageType: onShow\.boardStage\?\.type,\s*roundPicked: onShow\.roundPicked === true/);
   });
 
   // The rule's inputs, however spelled: the helpers, the type list, a type's name as a literal, or a re-derived "first round is a knockout".

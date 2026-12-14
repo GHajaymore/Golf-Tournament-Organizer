@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { boardChanged } from "@/lib/services/board-refresh";
+import { nineRefusal } from "@/lib/services/skins-holes";
 import { playedOnBy } from "@/lib/services/courses";
 import { prisma } from "@/lib/db";
 import { canKeepHistory, keepsItsCourse, playedOnCourse } from "@/lib/services/course-played";
@@ -834,6 +835,9 @@ export async function setStageCourse(
   const busy = await refusedIfBusy(() => prisma.$transaction(async (tx) => {
     // Event first, as every writer that goes on to lock its matches does (B140).
     await lockEventFirst(tx, eventId);
+    // A Skins game a club set to one nine has no holes on the other (ruling 10): the second door that moves a round's nine.
+    const off = stage.holes === 9 && nextNine !== stage.nine ? await nineRefusal(tx, eventId, stageId, nextNine) : null;
+    if (off) return { ok: false as const, error: off };
     await tx.stage.update({ where: { id: stageId }, data: { courseId, teeId: roundTee, nine: nextNine } });
     // And the matches that were only following it, in the same write: never a round at one club and its match at another.
     const matches = await tx.match.findMany({ where: { eventId, stageId }, select: { id: true, courseId: true, teeId: true, nine: true } });
@@ -848,6 +852,7 @@ export async function setStageCourse(
       await tx.event.update({ where: { id: eventId }, data: { courseId: moved.courseId } });
       await tx.eventCourse.deleteMany({ where: { eventId, courseId: { notIn: moved.keep } } });
     }
+    return null;
   }), EVENT_BUSY_REFUSAL);
   if (busy) return busy;
   await refresh();

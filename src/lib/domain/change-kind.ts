@@ -52,6 +52,8 @@ const SCORE_ACTIONS = [
   "league.absent", "league.absent.undo",
   // A champion taken off the board by a reopening, to be confirmed again (`domain/confirm-again.ts`).
   "honours.confirm-again",
+  // A champion put on the club's board, and taken off it.
+  "champion.confirmed", "champion.removed",
   // Who won the play-off for first place, the tournament's or a flight's, and the same put back on countback.
   "first-place.play-off", "first-place.countback",
   // Who keeps a group's card, moved by a take-over or a hand-over (2026-11-04).
