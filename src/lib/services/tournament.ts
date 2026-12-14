@@ -73,7 +73,8 @@ import { placesOnCountback, roundsOfTheCompetition } from "../domain/round-compe
 import { boardRulesFor } from "../domain/board-rules";
 import { hasAStrokeTotal, type StrokeCardForTotal } from "../domain/stroke-total";
 import { reviewQueue, type ReviewQueue } from "../domain/review-queue";
-import { bracketDraws, openTieReport } from "../domain/my-tie";
+import { bracketDraws, drawnDraws, myTie, openTieReport } from "../domain/my-tie";
+import { lineupHidden } from "../domain/cup-lineup";
 import { parseFlightPlan, planAgainstField, type FlightPlan } from "../domain/bracket-flights";
 import { cardsIn, isLaunched, resultsIn } from "../domain/lifecycle-state";
 import { todayIso } from "../deadline";
@@ -81,7 +82,7 @@ import { clubDay, clubToday } from "../domain/club-clock";
 import { zoneOfEventOn, zoneOfOrganization } from "./club-clock";
 import type { LockDb } from "./tournament-facts";
 import { cleanIsoDate } from "../domain/round-dates";
-import { roundIsFinished, roundsOfTheDay } from "../domain/current-round";
+import { roundIsFinished, roundIsUnderWay, roundsOfTheDay, roundTheFieldIsOn, type RoundPart } from "../domain/current-round";
 import { pts as fmtPts, record as fmtRecord, diff as fmtDiff, placeOrdinal, listNames } from "../format";
 import type { StandingRow } from "@/components/LeaderboardTable";
 import {
@@ -119,7 +120,7 @@ import { withMatchStarts } from "./match-start";
 import { cleanSettings, allowsAutoConfirm, type TournamentSettings } from "../tournament-settings";
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "../domain/attendance";
 import { holesPlayed, type CourseHandicaps } from "../domain/handicap";
-import { filledHoles } from "../domain/card-approval";
+import { cardIsFinished, filledHoles } from "../domain/card-approval";
 import { isStablefordRound } from "../domain/week-basis";
 import { holesToComplete } from "../domain/completed-round";
 import { isMatch, reviewsScores } from "../tournament-shape";
@@ -297,9 +298,10 @@ export function matchSettled(m: { holes: string; forfeitedBy?: string | null }):
  * this one.
  *
  * SEVERAL ROUNDS ON THAT DAY are played in their order: the first one not
- * finished, and the last only once all are (`roundsOfTheDay`,
+ * finished, or the next once more than half its field is out on it, so a card
+ * that never comes in holds nobody (`roundTheFieldIsOn`,
  * `domain/current-round.ts`, where the rule and the 36-hole day it was written
- * for are told).
+ * for are told). With one round on the day, nothing is asked of its cards.
  *
  * Returns -1 when no round carries a date, which keeps every undated
  * tournament on exactly the behaviour it has always had.
@@ -309,13 +311,13 @@ export function currentDatedRoundIndex(
   /** The event's first day, or "": the day of a first round not dated on its own. */
   startOn: string,
   now: Date,
-  /** Whether the round at this place is finished (`roundIsFinished`). */
-  finished: (index: number) => boolean,
+  /** Whether the round at this place is finished (`roundIsFinished`), and whether its field is out (`roundIsUnderWay`). */
+  round: (index: number) => { finished: boolean; underWay: boolean },
 ): number {
   // Today counts as played: a round is "current" from the moment it starts,
   // not from the day after.
   const day = roundsOfTheDay(playRounds, startOn, todayIso(now));
-  if (day.length > 0) return day.find((i) => !finished(i)) ?? day[day.length - 1];
+  if (day.length > 0) return roundTheFieldIsOn(day, round);
   // Before the season opens there is nothing played, and the round everyone is
   // preparing for is the first — never the last.
   const firstDated = playRounds.findIndex((r) => cleanIsoDate(r.playedOn) !== "");
@@ -547,8 +549,14 @@ export interface EventState {
   playRounds: DbStage[];
   /** The current/most recent Round Robin round — what score entry and "current round" default to. */
   activeStage: DbStage | null;
-  /** On a day with several rounds, the one being played (`domain/current-round.ts`); null on any other day. */
+  /** On a day with several rounds, the one the field is on (`domain/current-round.ts`); null on any other day. */
   roundOfTheDay: DbStage | null;
+  /** That day's rounds, in play order; empty on any other day. Which of them is a PLAYER's is `meFor`'s to say. */
+  dayRounds: DbStage[];
+  /** One player's part in one round (`RoundPart`), whichever table the round is kept in. */
+  partOf: (stageId: string, playerId: string) => RoundPart;
+  /** Who plays this round is still to be decided: its cut not made, or its qualifiers not known. Never once its field is out. */
+  fieldWaits: (stageId: string) => boolean;
   /** Matches for the active Round Robin stage only. */
   rrMatches: StartedMatch[];
   domainPlayers: Player[];
@@ -1608,22 +1616,31 @@ export async function loadEventStateUncached(
     const s = playRounds[index];
     const own = matches.filter((m) => m.stageId === s.id);
     const progress = roundProgress(s);
-    const next = playRounds[index + 1];
     return roundIsFinished({
       closed: s.closedAt != null || event.status === "completed",
       ...(roundIsStroke(s.type, s.format)
         ? { cardsIn: cardsIn({ ...progress, unit: "cards" }, isMatch(event.shape)), owed: progress.total }
         : { cardsIn: own.filter((m) => storedMatchIsOver(m, m.startHole)).length, owed: isKnockoutRound(s.type) ? 0 : own.length }),
-      // The cut into the next round is made by closing this one, or by drawing the next off a round robin's table.
-      cutWaits:
-        !!next?.cutEnabled &&
-        !seededFromQualifiers(next.type) &&
-        cutFeederOf(playRounds, next.id) !== null &&
-        !cutMadeInto(next) &&
-        !matches.some((m) => m.stageId === next.id),
+      cutWaits: cutWaitsInto(playRounds[index + 1]),
     });
   };
-  const datedIdx = currentDatedRoundIndex(playRounds, event.startOn, clubDay(timeZone), finished);
+  /** The cut into a round is made by closing the round before, or by drawing this one off a round robin's table. */
+  const cutWaitsInto = (s: DbStage | undefined): boolean =>
+    !!s?.cutEnabled &&
+    !seededFromQualifiers(s.type) &&
+    cutFeederOf(playRounds, s.id) !== null &&
+    !cutMadeInto(s) &&
+    !matches.some((m) => m.stageId === s.id);
+  /** Whether more than half the round's field is out on it, counted in what `finished` counts it in. */
+  const underWay = (s: DbStage): boolean => {
+    if (roundIsStroke(s.type, s.format)) return roundIsUnderWay(roundProgress(s));
+    const own = matches.filter((m) => m.stageId === s.id);
+    return roundIsUnderWay({ started: own.filter((m) => matchSettled(m)).length, total: own.length });
+  };
+  const datedIdx = currentDatedRoundIndex(playRounds, event.startOn, clubDay(timeZone), (i) => ({
+    finished: finished(i),
+    underWay: underWay(playRounds[i]),
+  }));
   const playedIdx = datedIdx >= 0 ? datedIdx : currentPlayedRoundIndex(playRounds, playedCards, matches);
   /**
    * WITH NO GROUP MATCHES DRAWN ANYWHERE, the round being played is the
@@ -1639,7 +1656,9 @@ export async function loadEventStateUncached(
    * hole in as settled, so it had left Round 1 for Round 2 by the second green, and a medal played before a round robin was
    * never its answer at all. Once the whole day is finished the chain may be past it, as it always could.
    */
-  const dayStage = roundsOfTheDay(playRounds, event.startOn, clubToday(timeZone)).length > 1 ? playRounds[datedIdx] : null;
+  const onTheDay = roundsOfTheDay(playRounds, event.startOn, clubToday(timeZone)).map((i) => playRounds[i]);
+  const dayRounds = onTheDay.length > 1 ? onTheDay : [];
+  const dayStage = dayRounds.length > 0 ? playRounds[datedIdx] : null;
   const dayIsOver = !!dayStage && finished(datedIdx) && !!chainStage && chainStage.position > dayStage.position;
   const activeStage =
     (dayIsOver ? null : dayStage) ?? chainStage ?? playRounds[playedIdx] ?? rrStages[rrStages.length - 1] ?? null;
@@ -1869,6 +1888,14 @@ export async function loadEventStateUncached(
   function cutMadeInto(s: { id: string }): boolean {
     return cutHasBeenMade(stages, s.id);
   }
+  /** One side's card for a round, off the cards it filed. The count of the round and one player's part of it both ask. */
+  function cardOfSide(s: DbStage, t: (typeof teamSides)[number]) {
+    return sideCardState(
+      s,
+      t.members.map((m) => ({ playerId: m.playerId, left: hasLeftTheField(m.player.status) })),
+      teamCards.filter((c) => c.stageId === s.id && c.teamId === t.id).map((c) => ({ playerId: c.playerId, strokes: parseHoles(c.strokes) })),
+    );
+  }
   function roundProgress(s: DbStage) {
     /**
      * A TEAM ROUND FILES ITS CARDS SOMEWHERE ELSE, and is counted in SIDES.
@@ -1911,15 +1938,10 @@ export async function loadEventStateUncached(
      * nor does a side with nobody on it and no card.
      */
     if (needsTeams(s.format)) {
-      const own = teamCards.filter((c) => c.stageId === s.id);
       const counts = sidesOfRound(teamSides, s.id)
         .map((t) => {
-          const members = t.members.map((m) => ({ playerId: m.playerId, left: hasLeftTheField(m.player.status) }));
-          const filed = own
-            .filter((c) => c.teamId === t.id)
-            .map((c) => ({ playerId: c.playerId, strokes: parseHoles(c.strokes) }));
-          const card = sideCardState(s, members, filed);
-          return { ...card, owes: members.length === 0 ? card.begun > 0 : members.some((m) => !m.left) };
+          const card = cardOfSide(s, t);
+          return { ...card, owes: t.members.length === 0 ? card.begun > 0 : t.members.some((m) => !hasLeftTheField(m.player.status)) };
         })
         .filter((side) => side.owes);
       return {
@@ -3449,6 +3471,53 @@ export async function loadEventStateUncached(
     playRounds,
     activeStage,
     roundOfTheDay: dayStage,
+    dayRounds,
+    partOf: (stageId: string, playerId: string): RoundPart => {
+      const s = playRounds.find((r) => r.id === stageId);
+      if (!s) return { his: false, begun: false, done: false };
+      const on = (t: (typeof teamSides)[number]) => t.members.some((m) => m.playerId === playerId);
+      // Not drawn yet, or a lineup not announced: nobody knows he is not in it.
+      const unknown: RoundPart = { his: true, begun: false, done: false };
+      const part = ((): RoundPart => {
+        if (isKnockoutRound(s.type)) {
+          const tie = myTie(bracketDraws(brackets), playerId);
+          return tie ? { his: true, begun: false, done: tie.state !== "to-play" } : { ...unknown, his: drawnDraws(brackets).length === 0 };
+        }
+        if (!roundIsStroke(s.type, s.format) || boardKind(s.format) === "nassau") {
+          const drawn = lineupHidden(s) ? [] : matches.filter((m) => m.stageId === s.id);
+          const sides = new Set(teamSides.filter(on).map((t) => t.id));
+          const own = drawn.filter((m) => m.playerAId === playerId || m.playerBId === playerId || sides.has(m.teamAId) || sides.has(m.teamBId));
+          return {
+            his: drawn.length === 0 || own.length > 0,
+            begun: own.some((m) => matchSettled(m)),
+            done: own.length > 0 && own.every((m) => storedMatchIsOver(m, m.startHole)),
+          };
+        }
+        if (needsTeams(s.format)) {
+          const sides = sidesOfRound(teamSides, s.id);
+          const side = sides.find(on);
+          if (!side) return { ...unknown, his: sides.length === 0 };
+          const card = cardOfSide(s, side);
+          return { his: true, begun: card.begun > 0, done: card.cardIn };
+        }
+        const card = scorecards.find((c) => c.stageId === s.id && c.playerId === playerId);
+        const begun = !!card && hasAnyHole(card.strokes);
+        return {
+          his: !!card || !cutMadeInto(s),
+          begun,
+          done: begun && (card.status === "certified" || card.status === "approved" || cardIsFinished(card.strokes, holesPlayed(s.holes))),
+        };
+      })();
+      return !part.begun && outOn(s.id).has(playerId) ? { ...part, his: false } : part;
+    },
+    fieldWaits: (stageId: string): boolean => {
+      const i = playRounds.findIndex((r) => r.id === stageId);
+      const s = playRounds[i];
+      if (!s || underWay(s)) return false;
+      // A knockout's field is its qualifiers: known when the round before is finished, or once its draw is fixed.
+      const qualifiersWait = seededFromQualifiers(s.type) && i > 0 && !finished(i - 1) && bracketWinners.length === 0 && drawnIds === null;
+      return cutWaitsInto(s) || qualifiersWait;
+    },
     rrMatches,
     domainPlayers,
     domainMatches,

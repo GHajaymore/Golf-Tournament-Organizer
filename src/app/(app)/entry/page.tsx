@@ -51,6 +51,7 @@ import { handicapsForRound, teesForEvent, teeForPlay } from "@/lib/services/hand
 import { firstHoleOf, holeNumber } from "@/lib/domain/hole-number";
 import { weekBasis } from "@/lib/domain/week-basis";
 import { TEAM_SESSION, cupSessionsFor } from "@/lib/services/cup";
+import { myPlayerIdsFor, ownRoundToday } from "@/lib/services/me";
 import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
 import { CupSessionNav } from "@/components/CupSessionNav";
 import { CasualRoundScreen } from "@/components/CasualRoundScreen";
@@ -214,11 +215,14 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
    * told "No sides drawn yet", with no way to reach their own match. Found
    * 2026-10-05 walking a cup as its players.
    */
-  const cup = await cupSessionsFor(state, session.email, isStaff);
+  // On a day with several rounds a player's own (`ownRoundToday`): the desk's waits for the field, and his card does not.
+  const ownToday =
+    !isStaff && state.dayRounds.length > 0 ? ownRoundToday(state, [...(await myPlayerIdsFor(session, session.eventId))][0] ?? null) : null;
+  const cup = await cupSessionsFor(ownToday ? { ...state, roundOfTheDay: ownToday } : state, session.email, isStaff);
   // A link to a cup session not yet announced opens nothing for a player.
   const asked = pickedRound ? state.stages.find((s) => s.id === pickedRound) ?? null : null;
   const picked = asked && (isStaff || !lineupHidden(asked)) ? asked : null;
-  const activeStage = picked ?? cup.defaultStage ?? state.activeStage ?? state.stages[0] ?? null;
+  const activeStage = picked ?? cup.defaultStage ?? ownToday ?? state.activeStage ?? state.stages[0] ?? null;
   const cupNav = cup.sessions.length ? (
     <CupSessionNav sessions={cup.sessions} current={activeStage?.id ?? ""} />
   ) : null;

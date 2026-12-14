@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { describe, it, expect, afterAll, afterEach } from "vitest";
 import { PrismaClient } from "@prisma/client";
-import { clubToday } from "@/lib/domain/club-clock";
+import { clubToday, endOfClubDay } from "@/lib/domain/club-clock";
 
 /**
  * TWO ROUNDS ON ONE DAY, ON REAL ROWS (F-SAMEDAY-36, 13 Dec 2026).
@@ -11,6 +11,10 @@ import { clubToday } from "@/lib/domain/club-clock";
  * answers the screens read to it: `boardStage` (the sidebar, dashboard, boards), `activeStage` (Score entry),
  * `meFor` (My card, Today), `cupSessionsFor` (Score entry in a cup) and the casual-round warning. One case for each way a
  * round is kept: cards, matches tapped hole by hole, sides, a knockout.
+ *
+ * ONE PLAYER NEVER TURNS UP, or one card is missing, and nobody closes Round 1 (the review of #1785): the desk, the board and
+ * the standings go with the field once more than half of it is out on Round 2, each player goes with his own card, match or
+ * tee time, and either round is one press away.
  *
  * The club's day is asked of the club's own zone, as the app asks it, so no case depends on the machine's.
  *
@@ -24,7 +28,8 @@ const PARS = new Array(18).fill(4);
 const mail = (i: number) => `${TAG}.p${i}@example.invalid`.toLowerCase();
 
 const { loadEventState } = await import("@/lib/services/tournament");
-const { meFor } = await import("@/lib/services/me");
+const { meFor, ownRoundToday } = await import("@/lib/services/me");
+const { carryUnitsCompatible } = await import("@/lib/format-chain");
 const { cupSessionsFor } = await import("@/lib/services/cup");
 const { tournamentClashFor } = await import("@/lib/services/tournament-clash");
 
@@ -40,7 +45,7 @@ afterAll(async () => {
   }
 });
 
-type Round = { playedOn?: string; type?: string; format?: string; cutEnabled?: boolean; teeSheetPublished?: boolean; lineupPublished?: boolean };
+type Round = { playedOn?: string; type?: string; format?: string; cutEnabled?: boolean; teeSheetPublished?: boolean; lineupPublished?: boolean; scoringBasis?: string };
 
 /** A live event with these rounds, all today at the club, and four players in one flight. */
 async function day(rounds: Round[], event: Record<string, unknown> = {}) {
@@ -82,9 +87,25 @@ async function day(rounds: Round[], event: Record<string, unknown> = {}) {
     const number = (id: string | undefined) => (id ? ids.indexOf(id) + 1 : 0);
     return { state, board: number(state.boardStage?.id), entry: number(state.activeStage?.id) };
   };
-  const mine = async (player: number) => ids.indexOf((await meFor((await loadEventState(e.id))!, mail(player))).round!.stageId) + 1;
-  return { eventId: e.id, ids, players, card, match, won, close, says, mine };
+  const mine = async (player: number, now?: Date) => ids.indexOf((await meFor((await loadEventState(e.id))!, mail(player), undefined, now)).round!.stageId) + 1;
+  /** My card, opened from nothing (0) or with a round in the address: the round shown, and the rounds named over it. */
+  const myCard = async (player: number, asked: number, now = ONE_O_CLOCK) => {
+    const me = await meFor((await loadEventState(e.id))!, mail(player), { asked: asked ? ids[asked - 1] : undefined }, now);
+    const number = (c: { stageId: string } | null) => (c ? ids.indexOf(c.stageId) + 1 : 0);
+    const { onward, unsigned, back } = me.otherCards;
+    return { shown: number(me.round), onward: number(onward), ready: onward?.ready ?? false, unsigned: number(unsigned), back: number(back) };
+  };
+  /** A round's sheet is out, with everybody off at this time. */
+  const sheet = (round: number, time: string, published = true) =>
+    prisma.stage.update({
+      where: { id: ids[round - 1] },
+      data: { teeSheetPublished: published, teeSheet: JSON.stringify({ savedAt: new Date().toISOString(), startType: "tee", groups: [{ name: "Group 1", startHole: 1, time, playerIds: players }] }) },
+    });
+  return { eventId: e.id, ids, players, card, match, won, close, says, mine, myCard, sheet };
 }
+
+/** One in the afternoon at the club, today: the end of its day, less eleven hours. */
+const ONE_O_CLOCK = new Date(endOfClubDay(ZONE).getTime() - 11 * 60 * 60 * 1000);
 
 const on = (n: number) => ({ board: n, entry: n });
 const READY: Round = { teeSheetPublished: true };
@@ -159,8 +180,182 @@ describe("two medals", () => {
   });
 });
 
+describe("one player never turns up for Round 1, and nobody closes it", () => {
+  /** Players 0, 1 and 2 have signed Round 1; player 3 never came. `out` of them have a hole of Round 2 in. */
+  const noShow = async (out: number, round: Round = {}) => {
+    const d = await day([{}, round]);
+    for (const p of [0, 1, 2]) await d.card(1, p);
+    for (let p = 0; p < out; p += 1) await d.card(2, p, "entered", 1);
+    return d;
+  };
+
+  it("exactly half the field out on Round 2: the desk is on Round 1; one more: on Round 2, on every reader", async () => {
+    const d = await noShow(2);
+    expect(await d.says()).toMatchObject(on(1));
+    await d.card(2, 2, "entered", 1);
+    const now = await d.says();
+    expect(now).toMatchObject(on(2));
+    expect(now.state.roundOfTheDay?.id).toBe(d.ids[1]);
+    expect(now.state.boardProgress).toMatchObject({ started: 3, total: 4 });
+    expect((await tournamentClashFor(mail(0)))?.roundLabel).toBe("Round 2");
+  });
+
+  it("a card with holes missing holds nobody either", async () => {
+    const d = await noShow(3);
+    await d.card(1, 3, "entered", 16);
+    expect(await d.says()).toMatchObject(on(2));
+    expect(await d.mine(0)).toBe(2);
+    expect(await d.mine(3), "his own card is still in play").toBe(1);
+  });
+
+  it("his Round 1 card comes in after Round 2 began: it is Round 1's, and nobody is moved back", async () => {
+    const d = await noShow(3);
+    await d.card(1, 3);
+    const { state, ...where } = await d.says();
+    expect(where).toEqual(on(2));
+    // Both his rounds are on the board, the late one too.
+    const row = state.strokeStandings.find((r) => r.player.id === d.players[3])!;
+    expect(row.thru).toBe(18);
+    expect(await d.mine(0)).toBe(2);
+    expect(await d.mine(3)).toBe(2);
+  });
+
+  it("Round 2 with no published sheet: each goes on when his own card is in, whoever else is out", async () => {
+    const d = await day([READY, {}]);
+    await d.card(1, 0);
+    expect(await d.says()).toMatchObject(on(1));
+    expect(await d.mine(0)).toBe(2);
+    expect(await d.mine(1)).toBe(1);
+    expect(await d.myCard(0, 0)).toEqual({ shown: 2, onward: 0, ready: false, unsigned: 0, back: 0 });
+  });
+
+  it("who never came for Round 1 is on Round 2 when his own time on its published sheet has come", async () => {
+    const d = await noShow(0);
+    await d.sheet(2, "1:30 PM");
+    expect(await d.mine(3, ONE_O_CLOCK), "his time is to come").toBe(1);
+    await d.sheet(2, "12:50 PM");
+    expect(await d.mine(3, ONE_O_CLOCK)).toBe(2);
+    expect(await d.says(), "and the desk waits for the field").toMatchObject(on(1));
+    await d.sheet(2, "12:50 PM", false);
+    expect(await d.mine(3, ONE_O_CLOCK), "a draft sheet says nothing").toBe(1);
+    // Round 1 is named over his Round 2 card, and opens.
+    await d.sheet(2, "12:50 PM");
+    expect(await d.myCard(3, 0)).toEqual({ shown: 2, onward: 0, ready: false, unsigned: 0, back: 1 });
+    expect(await d.myCard(3, 1)).toEqual({ shown: 1, onward: 2, ready: true, unsigned: 0, back: 0 });
+  });
+
+  it("with no sheet at all, he is on Round 2 once the field is", async () => {
+    const d = await noShow(3);
+    expect(await d.mine(3)).toBe(2);
+  });
+
+  it("seventeen holes in: he stays on Round 1 whatever the time, and Round 2 is one press away, and back", async () => {
+    const d = await noShow(0);
+    await d.card(1, 3, "entered", 17);
+    await d.sheet(2, "12:50 PM");
+    expect(await d.myCard(3, 0)).toEqual({ shown: 1, onward: 2, ready: false, unsigned: 0, back: 0 });
+    expect(await d.myCard(3, 2)).toEqual({ shown: 2, onward: 0, ready: false, unsigned: 1, back: 0 });
+    // Once he has begun it, it is the one that opens: his next score is not for Round 1's card.
+    await d.card(2, 3, "entered", 2);
+    expect(await d.myCard(3, 0)).toMatchObject({ shown: 2, unsigned: 1 });
+    expect(await d.myCard(3, 1)).toMatchObject({ shown: 1, onward: 2 });
+  });
+
+  it("a medal in the morning and a Stableford after: the Stableford's cards are on the board", async () => {
+    const d = await noShow(3, { format: "Stableford", scoringBasis: "stableford" });
+    const { state } = await d.says();
+    expect(carryUnitsCompatible(state.stages[0], state.stages[1]), "CONTROL: the two are never added together").toBe(false);
+    expect(state.strokeRounds.map((s) => s.id)).toEqual([d.ids[1]]);
+    for (const p of [0, 1, 2]) expect(state.strokeStandings.find((r) => r.player.id === d.players[p])!.thru).toBe(1);
+  });
+
+  it("a cut made on paper: the desk and the players go on once most of the field is out on Round 2", async () => {
+    const d = await day([{}, { cutEnabled: true }]);
+    for (const p of [0, 1, 2, 3]) await d.card(1, p);
+    expect(await d.mine(0), "nobody knows yet who plays Round 2").toBe(1);
+    expect((await d.myCard(0, 2)).shown).toBe(1);
+    for (const p of [0, 1, 2]) await d.card(2, p, "entered", 1);
+    expect(await d.says()).toMatchObject(on(2));
+    expect(await d.mine(0)).toBe(2);
+  });
+
+  it("CONTROL: the day after, the other round is not offered, and a card not begun is not opened", async () => {
+    const d = await noShow(3);
+    await prisma.stage.updateMany({ where: { eventId: d.eventId }, data: { playedOn: clubToday(ZONE, new Date(Date.now() - 24 * 60 * 60 * 1000)) } });
+    expect(await d.says()).toMatchObject(on(2));
+    expect(await d.myCard(3, 0)).toEqual({ shown: 2, onward: 0, ready: false, unsigned: 0, back: 0 });
+    expect((await d.myCard(3, 1)).shown).toBe(2);
+  });
+});
+
 describe("rounds of matches", () => {
   const RR: Round = { type: "Round Robin", format: "Match Play" };
+
+  it("two round robins: his own match over, he is on his next, and the desk waits for the match still out", async () => {
+    const d = await day([RR, RR], { format: "match" });
+    await d.won((await d.match(1, 0, 1)).id);
+    await d.match(1, 2, 3, ["A"]);
+    await d.match(2, 0, 2);
+    await d.match(2, 1, 3);
+    expect(await d.says()).toMatchObject(on(1));
+    expect(await d.mine(0)).toBe(2);
+    expect(await d.mine(2), "his match is in play").toBe(1);
+    expect(await d.myCard(2, 2)).toMatchObject({ shown: 2, back: 1 });
+  });
+
+  it("a match of the morning never finished, and the afternoon under way: the afternoon's points are in the table", async () => {
+    const d = await day([RR, RR], { format: "match" });
+    await d.won((await d.match(1, 0, 1)).id);
+    await d.match(1, 2, 3, ["A"]);
+    const first = await d.match(2, 0, 2);
+    const second = await d.match(2, 1, 3);
+    await d.won(first.id);
+    expect(await d.says(), "one of two matches begun is not most of the field").toMatchObject(on(1));
+    await prisma.match.update({ where: { id: second.id }, data: { holes: JSON.stringify(["A", ...new Array(17).fill(null)]) } });
+    const { state, ...where } = await d.says();
+    expect(where).toEqual(on(2));
+    expect(state.domainMatches.map((m) => m.id).sort()).toEqual([first.id, second.id].sort());
+    expect(state.overall.find((r) => r.player.id === d.players[0])!.stats.wins).toBe(1);
+  });
+
+  it("sides in the morning: his side's card in, he is on the afternoon's medal, whoever else is out", async () => {
+    const d = await day([{ type: "Stroke Play Round", format: "Foursomes" }, {}]);
+    const side = async (name: string, ...who: number[]) =>
+      prisma.team.create({ data: { eventId: d.eventId, name, stageId: d.ids[0], members: { create: who.map((p) => ({ playerId: d.players[p] })) } } });
+    const [one, two] = [await side("ZZ One", 0, 1), await side("ZZ Two", 2, 3)];
+    const filed = (teamId: string, holes: number) =>
+      prisma.teamScorecard.create({ data: { eventId: d.eventId, stageId: d.ids[0], teamId, playerId: "", strokes: JSON.stringify(PARS.map((p, i) => (i < holes ? p : null))) } });
+    await filed(one.id, 18);
+    await filed(two.id, 5);
+    expect(await d.says()).toMatchObject(on(1));
+    expect(await d.mine(0)).toBe(2);
+    expect(await d.mine(1)).toBe(2);
+    expect(await d.mine(2)).toBe(1);
+    expect((await d.myCard(2, 2)).shown, "and he may open it").toBe(2);
+  });
+
+  it("a cup's afternoon session, tapped, with a match of the morning's never finished: the desk goes on with the field", async () => {
+    const session: Round = { type: "Team Session", format: "Match Play", lineupPublished: true };
+    const d = await day([session, session], { format: "match" });
+    await d.match(1, 0, 1, ["A"]);
+    const [one, two] = [await d.match(2, 0, 2), await d.match(2, 1, 3)];
+    const opens = async () => d.ids.indexOf((await cupSessionsFor((await d.says()).state, "", true)).defaultStage!.id) + 1;
+    expect(await opens()).toBe(1);
+    await prisma.match.updateMany({ where: { id: { in: [one.id, two.id] } }, data: { holes: JSON.stringify(["A", ...new Array(17).fill(null)]) } });
+    expect(await d.says()).toMatchObject(on(2));
+    expect(await opens()).toBe(2);
+  });
+
+  it("a medal, then a cup session: a player whose medal card is in has Score entry open on his session", async () => {
+    const d = await day([{}, { type: "Team Session", format: "Match Play", lineupPublished: true }]);
+    await d.match(2, 0, 1);
+    await d.card(1, 0);
+    const { state } = await d.says();
+    const own = (p: number) => ownRoundToday(state, d.players[p]);
+    expect(d.ids.indexOf(own(0)!.id) + 1).toBe(2);
+    expect(d.ids.indexOf(own(1)!.id) + 1, "his medal card is not in").toBe(1);
+    expect((await cupSessionsFor({ ...state, roundOfTheDay: own(0) }, mail(0), false)).defaultStage?.id).toBe(d.ids[1]);
+  });
 
   it("two round robins: a hole in every match of Round 1 is not Round 1 finished, and the table is Round 1's", async () => {
     const d = await day([RR, RR], { format: "match" });

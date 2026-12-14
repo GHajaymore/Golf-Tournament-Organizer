@@ -5,13 +5,16 @@ import { cleanIsoDate, playingRoundDays } from "./round-dates";
  *
  * A 36-hole day has two rounds under one date, and the app took the last one dated today: at breakfast, with nothing
  * scored, My card, Today, the console and Score entry all opened on Round 2, and Round 1's scores went on Round 2's
- * card. Rounds are played in their order, so the round being played is the FIRST of the day that is not finished,
- * whatever its format, and the last only once every one is finished. What is on a later round's card moves nothing: it is
- * most likely a score in the wrong place.
+ * card. Rounds are played in their order, so the day starts on its first round, whatever its format.
  *
- * NO DIRECTIVE and no clock: the caller is told the club's day. `currentDatedRoundIndex` (services/tournament.ts) is the
- * one caller, and every screen reads its answer as `state.boardStage` / `state.activeStage`;
- * `the-current-round-is-asked-in-one-place.test.ts` refuses a second.
+ * TWO QUESTIONS, KEPT APART (the review of #1785). The DESK, the public board and the standings follow the FIELD
+ * (`roundTheFieldIsOn`): on to the next round when every card is in, when the round is closed, or when more than half the
+ * field is out on the next one, so a no-show holds nobody. A PLAYER follows his OWN card, match or tee time
+ * (`ownRoundOfTheDay`): nobody's default waits for somebody else's card. And a press beats both (`my-card-round.ts`).
+ *
+ * NO DIRECTIVE and no clock: the caller is told the club's day and time. `currentDatedRoundIndex` (services/tournament.ts)
+ * asks the first, and every screen reads its answer as `state.boardStage` / `state.activeStage`; `services/me.ts` asks the
+ * second. `the-current-round-is-asked-in-one-place.test.ts` refuses another.
  */
 
 /**
@@ -59,4 +62,73 @@ export function roundIsFinished(round: {
   cutWaits: boolean;
 }): boolean {
   return round.closed || (!round.cutWaits && round.owed > 0 && round.cardsIn >= round.owed);
+}
+
+/**
+ * IS THE FIELD OUT ON THIS ROUND? More than half of it has a score: cards, sides or matches, in the round's own unit.
+ *
+ * Not the first score, which is as likely one in the wrong place; and not the first tee time, which cannot tell a slow
+ * group on the 16th from somebody who never came. At exactly half, the last groups of the round before may still be out.
+ */
+export function roundIsUnderWay(round: { started: number; total: number }): boolean {
+  return round.total > 0 && round.started * 2 > round.total;
+}
+
+/**
+ * THE ROUND THE FIELD IS ON, among the day's rounds in play order: from the LAST that is under way (else the first), the
+ * first not finished; the last of the day once all are. So one missing card holds the club on Round 1 only until Round 2 is
+ * under way, and a cut made on paper does not hold it either.
+ */
+export function roundTheFieldIsOn(day: readonly number[], round: (index: number) => { finished: boolean; underWay: boolean }): number {
+  // One round a day is most days, and asks nothing of the cards.
+  if (day.length < 2) return day[0] ?? -1;
+  const at = day.map(round);
+  const from = Math.max(0, at.map((r) => r.underWay).lastIndexOf(true));
+  const open = at.findIndex((r, i) => i >= from && !r.finished);
+  return day[open >= 0 ? open : day.length - 1];
+}
+
+/** One player's part in a round, whatever the round is kept on: his card, his side's card, his matches, his tie. */
+export type RoundPart = {
+  /** He plays in it. False once it is drawn without him, its cut has left him out, or he has said he is not playing. */
+  his: boolean;
+  /** Something of it is written down. */
+  begun: boolean;
+  /** All of it is in: his card full, his side's card in, every match of his over. */
+  done: boolean;
+};
+
+/**
+ * THE ROUND OF THE DAY THIS PLAYER IS ON, by place among the day's rounds, or -1 where none is his to play.
+ *
+ * It starts from the last round he has begun (a card begun is where he is, whatever the board or the clock says), else his
+ * first. A score on a later round before anybody has played an earlier one is a score in the wrong place, and is not a
+ * round begun. From there it goes past a round when his part of it is in, or when he has nothing on it and either his own time on the next
+ * round's published sheet has come or the field is already out on it. It never goes into a round whose field is not settled
+ * yet, and it never takes him off a card or a match still in play: a slow group stays on the 16th.
+ */
+export function ownRoundOfTheDay(
+  rounds: readonly (RoundPart & {
+    open: boolean;
+    /** Who plays it is still to be decided: its cut, or the draw its qualifiers go into. */
+    waits: boolean;
+    /** His group's time on the round's PUBLISHED sheet has come, by the club's clock. */
+    timeCome: boolean;
+    /** It is the day's first, or somebody has a score on one before it (or that one is closed). */
+    reached: boolean;
+  })[],
+  /** The round the field is on, by place among the day's. */
+  field: number,
+): number {
+  const his = rounds.flatMap((r, i) => (r.open && r.his ? [i] : []));
+  if (his.length === 0) return -1;
+  let at = Math.max(0, his.map((i) => rounds[i].begun && rounds[i].reached && !rounds[i].waits).lastIndexOf(true));
+  while (at + 1 < his.length) {
+    const here = rounds[his[at]];
+    const next = rounds[his[at + 1]];
+    const gone = here.done || (!here.begun && (next.timeCome || field >= his[at + 1]));
+    if (next.waits || !gone) break;
+    at += 1;
+  }
+  return his[at];
 }

@@ -82,11 +82,12 @@ describe("currentRoundIndex", () => {
 describe("which round a dated league is on", () => {
   const at = (iso: string) => new Date(`${iso}T12:00:00`);
   const season = (...days: string[]) => days.map((playedOn) => ({ playedOn }));
-  // One round to a day: whether it is finished changes nothing, so every answer is asked both ways.
+  // One round to a day: how its cards stand changes nothing, so they are not read.
   const onItsOwnDay = (rounds: { playedOn: string }[], now: Date) => {
-    const open = currentDatedRoundIndex(rounds, "", now, () => false);
-    expect(currentDatedRoundIndex(rounds, "", now, () => true), "a day with one round asked whether it was finished").toBe(open);
-    return open;
+    const asked = () => {
+      throw new Error("a day with one round asked about its cards");
+    };
+    return currentDatedRoundIndex(rounds, "", now, asked);
   };
 
   it("is the round most recently played, not the last on the calendar", () => {

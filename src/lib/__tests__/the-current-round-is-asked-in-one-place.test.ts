@@ -23,7 +23,7 @@ const SRC = files("src").map((path) => ({ path, src: readSource(path) }));
 
 /** The rule: where it is kept, and the loader that asks it. */
 const HOME = ["src/lib/domain/current-round.ts", "src/lib/services/tournament.ts"];
-const asksTheRule = (src: string) => /\b(roundsOfTheDay|roundIsFinished|currentDatedRoundIndex|currentPlayedRoundIndex|currentRoundIndex)\(/.test(src);
+const asksTheRule = (src: string) => /\b(roundsOfTheDay|roundIsFinished|roundIsUnderWay|roundTheFieldIsOn|currentDatedRoundIndex|currentPlayedRoundIndex|currentRoundIndex)\(/.test(src);
 
 /** A round's day held against today, either way round. */
 const holdsADayAgainstToday = (src: string) =>
@@ -45,6 +45,11 @@ const ASKS_SOMETHING_ELSE: Record<string, string> = {
 describe("which round is being played", () => {
   it("is worked out in the loader only", () => {
     expect(SRC.filter((f) => asksTheRule(f.src)).map((f) => f.path).sort()).toEqual([...HOME].sort());
+  });
+
+  it("and a player's own round of the day in `services/me.ts` only", () => {
+    const asks = SRC.filter((f) => /\bownRoundOfTheDay\(/.test(f.src)).map((f) => f.path);
+    expect(asks.sort()).toEqual(["src/lib/domain/current-round.ts", "src/lib/services/me.ts"]);
   });
 
   it("no other file holds a round's day against today without saying what it asks", () => {
