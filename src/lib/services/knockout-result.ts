@@ -137,13 +137,14 @@ async function stillWhoQualified(eventId: string, drawn: string[], db: Prisma.Tr
  * EVERY DISQUALIFIED PLAYER STILL WAITING TO PLAY IN A DRAW THAT QUALIFYING MADE, with what the Committee is told of it
  * (`disqualifiedInDrawWords`): beside the Disqualify press and on the Bracket, one answer. Nothing for a straight knockout,
  * flights the organizer made, or a draw nobody has seen: there his tie is a walkover and there is no round to close again.
+ * Nothing on a completed tournament either: its rounds are closed and final, and Reopen brings the advice back with them.
  */
 export async function disqualifiedInDraw(eventId: string): Promise<DisqualifiedInDraw[]> {
   const out = await prisma.player.findMany({ where: { eventId, status: "disqualified" }, select: { id: true } });
   if (out.length === 0) return [];
   const state = await loadEventStateUncached(eventId);
   const drawn = state ? parseBracketDraw(state.event.bracketDraw) : null;
-  if (!state || !drawn || state.event.bracketMode === "flights" || isStraightKnockout(state.stages)) return [];
+  if (!state || !drawn || state.event.status === "completed" || state.event.bracketMode === "flights" || isStraightKnockout(state.stages)) return [];
   const at = state.stages.findIndex((s) => isKnockoutRound(s.type));
   const before = state.stages.slice(0, Math.max(at, 0)).filter((s) => isPlayingRound(s.type));
   // The round to open: one that is open already, or the last of them, which is the one that published the draw.

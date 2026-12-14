@@ -7,7 +7,9 @@ vi.mock("@/app/actions/tournament", () => ({ setRoundClosed: async () => ({ ok: 
 const { DisqualifiedInDrawAdvice } = await import("@/components/DisqualifiedInDrawAdvice");
 
 const row = (round: { open: boolean } | null) => ({ playerId: "p", said: "zz-Cal is still in the draw.", round: round && { stageId: "s", name: "Round 1", ...round } });
-const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((m) => m[1].replace(/<[^>]+>/g, "").trim());
+/** The words between the tags: what follows each tag's end, nothing taken out of the middle. */
+const words = (html: string) => html.split("<").map((part) => part.slice(part.indexOf(">") + 1)).join("").trim();
+const buttons = (html: string) => html.split("<button").slice(1).map((b) => words(`<button${b.slice(0, b.indexOf("</button>"))}`));
 
 describe("a disqualified player still in the draw", () => {
   it.each([

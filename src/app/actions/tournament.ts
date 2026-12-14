@@ -5092,7 +5092,7 @@ export async function setBracketWinner(key: string, winnerId: string): Promise<{
     // afresh it has none until the committee types one.
     if (existing) {
       const back = await takeBackAwardsWith(eventId, TIE_TAKEN_BACK, async (tx) => {
-        await recordBracketWinner(eventId, key, winnerId, "", tx);
+        await writeBracketWinner(tx, eventId, key, winnerId, "");
       });
       if (!back.ok) return back;
       await markKnockoutScoreDay(eventId);
@@ -5127,8 +5127,8 @@ async function drawAgainIfClosed(eventId: string, stageId: string): Promise<void
  * whichever of them records the first result. Not a server action: it trusts
  * its caller to have checked who may write.
  */
-async function recordBracketWinner(eventId: string, key: string, winnerId: string, result?: string, db: Prisma.TransactionClient = prisma) {
-  const existing = await db.bracketWinner.findFirst({ where: { eventId, key } });
+async function recordBracketWinner(eventId: string, key: string, winnerId: string, result?: string) {
+  const existing = await prisma.bracketWinner.findFirst({ where: { eventId, key }, select: { id: true } });
 
   /**
    * The first result is what makes the draw a draw.
@@ -5146,15 +5146,15 @@ async function recordBracketWinner(eventId: string, key: string, winnerId: strin
    * and, with nothing played yet, it keeps anybody the Committee let in since.
    */
   if (!existing) {
-    const event = await db.event.findUnique({
+    const event = await prisma.event.findUnique({
       where: { id: eventId },
       select: { bracketDraw: true },
     });
-    const unplayed = (await db.bracketWinner.count({ where: { eventId } })) === 0;
+    const unplayed = (await prisma.bracketWinner.count({ where: { eventId } })) === 0;
     if (event && (!event.bracketDraw || (unplayed && !parseFlightPlan(event.bracketDraw)))) {
       const state = await loadEventState(eventId);
       if (state && state.qualifiers.length > 0) {
-        await db.event.update({
+        await prisma.event.update({
           where: { id: eventId },
           data: { bracketDraw: serializeBracketDraw(state.qualifiers.map((p) => p.id)) },
         });
@@ -5162,15 +5162,23 @@ async function recordBracketWinner(eventId: string, key: string, winnerId: strin
     }
   }
 
+  await writeBracketWinner(prisma, eventId, key, winnerId, result);
+  // A tie decided today is a day of play (`playDayOf`): the knockout reads Live on it, and Between rounds on the days between.
+  await markKnockoutScoreDay(eventId);
+}
+
+/**
+ * The row itself. A CHANGED winner is written here on the transaction that takes the awards back (`takeBackAwardsWith`),
+ * and its caller marks the day once that has committed; the draw of a tie with a result is written down already.
+ */
+async function writeBracketWinner(db: Prisma.TransactionClient, eventId: string, key: string, winnerId: string, result?: string) {
   const margin = result === undefined ? {} : { result: cleanMargin(result) };
+  const existing = await db.bracketWinner.findFirst({ where: { eventId, key }, select: { id: true } });
   if (existing) {
     await db.bracketWinner.update({ where: { id: existing.id }, data: { winnerId, ...margin } });
   } else {
     await db.bracketWinner.create({ data: { eventId, key, winnerId, ...margin } });
   }
-  // A tie decided today is a day of play (`playDayOf`): the knockout reads Live on it, and Between rounds on the days between.
-  // A write inside somebody's transaction is marked once that has committed, by who opened it (`markScoreDay`).
-  if (db === prisma) await markKnockoutScoreDay(eventId);
 }
 
 export async function setBracketResult(key: string, result: string): Promise<{ ok: boolean; error?: string }> {

@@ -341,6 +341,15 @@ describe("a qualifier disqualified after the draw is published: his going moves 
     expect(await round()).toEqual(FOUR);
   });
 
+  it("on a completed tournament nothing is offered: its round cannot be re-opened until the results are", async () => {
+    await published();
+    expect(await ruledOut()).toBeTruthy();
+    expect(await disqualifiedInDraw("e")).toHaveLength(1);
+    event().status = "completed";
+    expect(await disqualifiedInDraw("e")).toEqual([]);
+    expect(await T.setRoundClosed("s0", false), "CONTROL: the press it would have drawn is refused").toMatchObject({ ok: false });
+  });
+
   it("G1-g: re-opened and closed with no card changed, p05 is in for him", async () => {
     await published();
     await ruledOut();
