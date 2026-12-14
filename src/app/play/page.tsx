@@ -2,6 +2,7 @@ import { COURSE_REF } from "@/lib/services/course-resolution";
 import { prisma } from "@/lib/db";
 import { sideNamesOf } from "@/lib/services/side-names";
 import { getPlaySession, type PlaySession } from "@/lib/play-auth";
+import { NOT_IN_THIS_ROUND, playEndedWords } from "@/lib/play-ended";
 import { playStatusForScreen } from "@/lib/services/play-status-screen";
 import { PlaySuspendedBanner } from "@/components/PlaySuspendedBanner";
 import { SuspensionAlarm } from "@/components/SuspensionAlarm";
@@ -54,6 +55,17 @@ export const metadata = { title: "Enter your score", robots: NOINDEX };
 export default async function PlayPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const session = await getPlaySession();
 
+  // Out of the field since they opened their card: said, with what to do, above the box for another code.
+  if (!session && (await playEndedWords()) === NOT_IN_THIS_ROUND) {
+    return (
+      <>
+        <p role="status" data-testid="play-left-the-field" style={{ maxWidth: 560, width: "calc(100% - 32px)", margin: "16px auto 0", fontSize: 15, lineHeight: 1.5 }}>
+          {NOT_IN_THIS_ROUND}
+        </p>
+        <PlayClient stage="code" />
+      </>
+    );
+  }
   // No session yet — show the code prompt.
   if (!session) return <PlayClient stage="code" />;
 

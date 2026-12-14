@@ -26,6 +26,7 @@ import { LiveRefresh } from "@/components/LiveRefresh";
 import { ClubhouseScreen } from "@/components/ClubhouseScreen";
 import { DemoClubLabel } from "@/components/DemoClubLabel";
 import { finalReportReady } from "@/lib/domain/event-page";
+import { reportOpenToPublic } from "@/lib/domain/report-settings";
 import { BOARD_WORDS, boardWordOf } from "@/lib/domain/board-word";
 import { RoundPicker } from "@/components/RoundPicker";
 import { cupBoard } from "@/lib/services/cup";
@@ -88,9 +89,12 @@ function PublicManualNotice() {
 /**
  * The fields of the tournament this board draws from. A page fetches the whole
  * row (settings, share token and all) to check its gate; what crosses into the
- * board is these six and nothing else (`public-surface.test.ts`).
+ * board is these eight and nothing else (`public-surface.test.ts`).
  */
-export type BoardEvent = Pick<Event, "id" | "status" | "shape" | "organizationId" | "playSuspendedAt" | "playSuspendedNote">;
+export type BoardEvent = Pick<
+  Event,
+  "id" | "status" | "shape" | "organizationId" | "playSuspendedAt" | "playSuspendedNote" | "leaderboardVisibility" | "reportVisibility"
+>;
 
 export function boardEventOf(e: Event): BoardEvent {
   return {
@@ -100,6 +104,8 @@ export function boardEventOf(e: Event): BoardEvent {
     organizationId: e.organizationId,
     playSuspendedAt: e.playSuspendedAt,
     playSuspendedNote: e.playSuspendedNote,
+    leaderboardVisibility: e.leaderboardVisibility,
+    reportVisibility: e.reportVisibility,
   };
 }
 
@@ -109,7 +115,7 @@ export async function PublicBoard({
   clubhouse,
   reportHref,
 }: {
-  /** The tournament, already checked by the page that calls this; the six fields drawn from, never the row (`boardEventOf`). */
+  /** The tournament, already checked by the page that calls this; the eight fields drawn from, never the row (`boardEventOf`). */
   event: BoardEvent;
   /** `?round=`, unchecked: it is validated here against this tournament's own rounds. */
   round?: string;
@@ -144,12 +150,15 @@ export async function PublicBoard({
   const cup = await publicCopy(event.id, await cupBoard(event.id));
   // The chip's word, from the event's one phase the board carries (`boardWordOf`: "Live" only on a day of play).
   const word = boardWordOf({ official: board.official, allIn: board.allIn, phase: board.phase });
-  // Whether there is a final report to link: one rule, shared with the event page.
-  const reportReady = finalReportReady({
-    status: event.status,
-    casual: isMatch(event.shape),
-    cupVerdict: cup.ok ? cup.board.verdict.kind : null,
-  });
+  // Whether there is a final report to link: one rule, shared with the event page. A report the club keeps for its players
+  // has no link on a public page (`reportOpenToPublic`, the rule the report's own page asks).
+  const reportReady =
+    reportOpenToPublic(event.leaderboardVisibility === "public", event.reportVisibility) &&
+    finalReportReady({
+      status: event.status,
+      casual: isMatch(event.shape),
+      cupVerdict: cup.ok ? cup.board.verdict.kind : null,
+    });
 
   // The club's mark, a suspension, and the tournament's name: the top of the
   // board, and the top of the clubhouse screen.

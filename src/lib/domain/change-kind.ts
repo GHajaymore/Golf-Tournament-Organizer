@@ -87,6 +87,8 @@ const SETTINGS_ACTIONS = [
   // completed or reopened it — and the committee correction that opens one locked
   // part of setup, with its reason (TD Q2).
   "tournament-launched", "tournament-completed", "tournament-reopened", "committee-correction",
+  // Somebody who left the club's staff no longer runs this event, and who organizes it now (14 Dec 2026).
+  "staff.ended",
 ];
 
 export function changeKind(action: string): ChangeKind {

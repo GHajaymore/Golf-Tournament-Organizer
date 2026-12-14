@@ -1,7 +1,8 @@
 import { screenMetadata } from "@/lib/screen-metadata";
 import { redirect } from "next/navigation";
 import { requirePlayerViewer } from "@/lib/page-helpers";
-import { moneyFor, roundMoneyFor, usesExpenses } from "@/lib/services/expenses";
+import { usesExpenses } from "@/lib/services/expenses";
+import { gamesShownTo, moneyShownTo, potsHeldFromPlayers, roundMoneyShownTo, POTS_HELD_FROM_PLAYERS } from "@/lib/services/money-shown";
 import { MoneyClient } from "@/components/MoneyClient";
 import { RoundMoney } from "@/components/RoundMoney";
 import { MoreInfo } from "@/components/MoreInfo";
@@ -67,7 +68,9 @@ export default async function MoneyPage() {
   // player layout, the same one the organizer half has always used. Reading a
   // SYMBOL per page was how the two halves of one club drifted apart.
 
-  const rounds = await roundMoneyFor(session.eventId, session.email);
+  // What THIS viewer is shown, decided where the money is read (`money-shown.ts`) and not here: a player's games, his own
+  // who-owes-whom, and no pot the standings settle while the organizer keeps them.
+  const rounds = await roundMoneyShownTo(session, session.eventId);
 
   /**
    * The split ledger, whenever the tournament is on split. The MODE decides,
@@ -83,10 +86,11 @@ export default async function MoneyPage() {
    */
   // Who runs it is asked as the actions ask it (`requireEventSession`), so the screen offers what they would accept: with
   // "Only the organizers add costs" nobody could add one, the treasurer who chose it included (H6 9).
-  const isStaff = session.role === "admin" || session.role === "assistant";
-  const ledger = mode === "split" ? await moneyFor(session.eventId, session.email, { name: session.name, isStaff }) : null;
-  // An organizer who is not playing puts the first bill in from here.
-  if (!rounds.playerId && !ledger?.used && !ledger?.runsIt) redirect("/me");
+  const ledger = mode === "split" ? await moneyShownTo(session, session.eventId) : null;
+  // THE PEOPLE PLAYING, AND WHOEVER RUNS IT: the question `addExpense` asks (`canAddExpense`, `inField`). A member of the club
+  // who is not in this event has no tab for it, and the address says the same. An organizer who is not playing puts the first
+  // bill in from here.
+  if (!rounds.playerId && !ledger?.playerId && !ledger?.runsIt) redirect("/me");
 
   /**
    * Starting a bet, from where a player already is.
@@ -150,22 +154,29 @@ export default async function MoneyPage() {
    * Per kind, because that is how a game is keyed: the same four players can
    * run skins AND a birdie pot under one name, and those two rows settle
    * together. Refusing the second was the check being too strict.
+   *
+   * ONLY THE GAMES HE IS SHOWN (`gamesShownTo`): another group's game is not named to him here either. A name that is taken by
+   * one he is not shown is still refused, by the server, as a name.
    */
+  const games = await gamesShownTo(session, session.eventId, bettable?.teeSheet ?? "", (state?.confirmed ?? []).map((p) => p.id));
   const taken = bettable
     ? [
         ...(
           await prisma.skinsPot.findMany({
             where: { stageId: bettable.id, groupKey: { not: "" } },
-            select: { groupKey: true },
-            distinct: ["groupKey"],
+            select: { groupKey: true, entrants: { select: { playerId: true } } },
           })
-        ).map((r) => ({ name: r.groupKey, kind: "skins" })),
+        )
+          .filter((r) => games.shows({ groupKey: r.groupKey, entryMode: "opt-in", entrantIds: r.entrants.map((e) => e.playerId) }))
+          .map((r) => ({ name: r.groupKey, kind: "skins" })),
         ...(
           await prisma.sideGame.findMany({
             where: { stageId: bettable.id, groupKey: { not: "" } },
-            select: { groupKey: true, kind: true },
+            select: { groupKey: true, kind: true, entryMode: true, entrants: { select: { playerId: true } } },
           })
-        ).map((r) => ({ name: r.groupKey, kind: r.kind })),
+        )
+          .filter((r) => games.shows({ groupKey: r.groupKey, entryMode: r.entryMode, entrantIds: r.entrants.map((e) => e.playerId) }))
+          .map((r) => ({ name: r.groupKey, kind: r.kind })),
         /**
          * AND EVERY TEE-SHEET GROUP NAME, reserved across all games.
          *
@@ -238,6 +249,10 @@ export default async function MoneyPage() {
 
           "Money", the same word as the tab that reaches it. */}
       <h1 style={{ fontFamily: "var(--font-heading)", fontSize: 24, margin: "0 0 4px" }}>Money</h1>
+      {/* An organizer is shown every winner here and his players are not, and the screen says which. */}
+      {session.viewRole !== "player" && (await potsHeldFromPlayers(session.eventId)) && (
+        <p className="text-muted" style={{ fontSize: 14, margin: 0, lineHeight: 1.5 }}>{POTS_HELD_FROM_PLAYERS}</p>
+      )}
       {/* ONE NUMBER FIRST, THEN MORE (Ajay, 2026-10-06). Where the tournament
           splits costs, the ledger leads with the balance — which already holds
           what the pots paid — and the itemised money sits under one labelled

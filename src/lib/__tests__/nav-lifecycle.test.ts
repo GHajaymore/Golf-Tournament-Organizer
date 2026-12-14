@@ -5,7 +5,7 @@ import type { LifecycleTrack } from "../domain/lifecycle-track";
 import { trackOfFacts } from "../domain/__tests__/track-fixtures";
 import type { Family, TournamentFacts } from "../domain/tournament-status";
 import { FAMILIES, FAMILY_FIXTURES, completed, launched, playedOut } from "../domain/__tests__/tournament-facts-fixtures";
-import { DEFAULT_SETTINGS, type TournamentSettings } from "../tournament-settings";
+import { DEFAULT_SETTINGS, STANDINGS_SCREENS, type TournamentSettings } from "../tournament-settings";
 import type { Role } from "../roles";
 import { SCREEN_KEYS, NO_MERGES, mergesShown, relocate, type ScreenKey, type Move } from "../domain/console-merges";
 import { readSource } from "./source";
@@ -432,12 +432,19 @@ describe("the redesign's screens in the menu", () => {
     expect(everyEntry(merged("player", navForRole("player", blind, { hasKnockout: true }))).some((i) => i.key === "bracket")).toBe(false);
   });
 
-  it("a player on a blind event keeps the cup's board where it is: their menu has no Leaderboard to move it into", () => {
+  it("a board kept from players is in nobody's menu but the staff's, whatever the screen that carries it is called", () => {
     const blind = { ...DEFAULT_SETTINGS, leaderboardVisibility: "staff" as const, scoreEntryBy: "players" as const };
-    const flat = navForRole("player", blind, { hasCup: true });
-    expect(flat.flatMap((s) => s.items).some((i) => i.key === "leaderboard")).toBe(false);
-    expect(everyEntry(merged("player", flat)).find((i) => i.key === "cup")?.href).toBe("/cup");
-    // CONTROL: with the board open to the field, the same door is retired into the Leaderboard.
+    const shape = { hasCup: true, hasWeeks: true, hasKnockout: true };
+    const keys = (menu: NavSection[]) => menu.flatMap((s) => s.items).map((i) => i.key);
+    const flat = navForRole("player", blind, shape);
+    for (const key of STANDINGS_SCREENS) {
+      expect(keys(flat), `a player's menu offers ${key}`).not.toContain(key);
+      expect(everyEntry(merged("player", flat)).map((i) => i.key), `a player's merged menu offers ${key}`).not.toContain(key);
+      // CONTROL: staff, and a player once the board is open to the field, are offered every one of them.
+      expect(keys(navForRole("assistant", blind, shape)), `staff have lost ${key}`).toContain(key);
+      expect(keys(navForRole("player", { ...blind, leaderboardVisibility: "participants" }, shape)), `an open board still hides ${key}`).toContain(key);
+    }
+    // With the board open to the field, the cup's own door is retired into the Leaderboard.
     const open = navForRole("player", { ...blind, leaderboardVisibility: "participants" }, { hasCup: true });
     expect(everyEntry(merged("player", open)).some((i) => i.key === "cup")).toBe(false);
   });

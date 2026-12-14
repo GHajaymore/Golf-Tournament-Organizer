@@ -80,6 +80,16 @@ export async function destroyPlaySession(): Promise<void> {
   jar.delete(PLAY_COOKIE);
 }
 
+/** What this browser's play cookie opens now: a round, or nothing, and then whether its player has left the field. */
+export type PlayAnswer = { session: PlaySession } | { session: null; leftTheField: boolean };
+
+const NO_PLAY: PlayAnswer = { session: null, leftTheField: false };
+
+/** The current play session, or null. Every play page and press asks this. The rule is `resolvePlay`'s. */
+export async function getPlaySession(): Promise<PlaySession | null> {
+  return (await resolvePlay()).session;
+}
+
 /**
  * Resolve the current play session, re-checking the database every time.
  *
@@ -88,27 +98,27 @@ export async function destroyPlaySession(): Promise<void> {
  * access off) takes effect immediately instead of leaving already-issued
  * cookies working until they expire.
  */
-export async function getPlaySession(): Promise<PlaySession | null> {
+export async function resolvePlay(): Promise<PlayAnswer> {
   const jar = await cookies();
   const raw = verify(jar.get(PLAY_COOKIE)?.value);
-  if (!raw) return null;
+  if (!raw) return NO_PLAY;
 
   const [stageId, playerId, expiresAt, codePrint] = raw.split(":");
-  if (!stageId || !playerId || !expiresAt || !codePrint) return null;
+  if (!stageId || !playerId || !expiresAt || !codePrint) return NO_PLAY;
 
   // Cookies signed before the deadline and the code fingerprint joined the
   // payload are short a field and land here, which is the intended outcome:
   // they are exactly the sessions these checks exist to retire. The holder
   // re-enters the code that is already on their tee sheet.
   const deadline = Number(expiresAt);
-  if (!Number.isFinite(deadline) || Date.now() > deadline) return null;
+  if (!Number.isFinite(deadline) || Date.now() > deadline) return NO_PLAY;
 
   const stage = await prisma.stage.findUnique({
     where: { id: stageId },
     include: { event: true },
   });
   // No code on the round means code access was switched off.
-  if (!stage || !stage.accessCode) return null;
+  if (!stage || !stage.accessCode) return NO_PLAY;
   /**
    * And it must be the SAME code this session was opened with.
    *
@@ -125,18 +135,25 @@ export async function getPlaySession(): Promise<PlaySession | null> {
    * That is the remedy the product offers for exactly this situation, so it
    * has to be the one thing that certainly works.
    */
-  if (codeFingerprint(stage.accessCode) !== codePrint) return null;
+  if (codeFingerprint(stage.accessCode) !== codePrint) return NO_PLAY;
   // And the tournament must still be running on codes at all. Switching
   // playerAccess away from codes clears them, so this is belt-and-braces —
   // but it is the setting that actually decides, and a stale accessCode left
   // behind by any other write path must not keep a session alive.
-  if (!usesAccessCodes(cleanSettings(stage.event))) return null;
+  if (!usesAccessCodes(cleanSettings(stage.event))) return NO_PLAY;
 
   const player = await prisma.player.findFirst({
     where: { id: playerId, eventId: stage.eventId },
-    select: { name: true },
+    select: { name: true, status: true },
   });
-  if (!player) return null;
+  if (!player) return NO_PLAY;
+  /**
+   * ONLY SOMEBODY IN THE FIELD KEEPS A CARD, asked on every request and not only when the name was tapped. The same
+   * answer as the signed-in door (`myPlayerIds`) and a guest's link (`mayPlayThroughLink`): a player who withdraws or is
+   * disqualified during a round stops scoring from that moment, whichever door they came in by. Told apart from a spent
+   * code so the person is told what to do (`playEndedWords`).
+   */
+  if (player.status !== "confirmed") return { session: null, leftTheField: true };
 
   // `type` as well as `id`: the number is over the rounds the field PLAYS, and
   // a cut is a stage nobody plays. Counting rows made the round after a cut one
@@ -149,12 +166,14 @@ export async function getPlaySession(): Promise<PlaySession | null> {
   const named = stages.find((s) => s.id === stage.id);
 
   return {
-    stageId,
-    playerId,
-    eventId: stage.eventId,
-    playerName: player.name,
-    // Which round and which holes, so a player who typed the wrong nine's code
-    // sees so on the first screen (the cup's UI review, 2026-10-17).
-    roundLabel: named ? roundCodeName(stages, named) : roundLabel(stages, stage.id),
+    session: {
+      stageId,
+      playerId,
+      eventId: stage.eventId,
+      playerName: player.name,
+      // Which round and which holes, so a player who typed the wrong nine's code
+      // sees so on the first screen (the cup's UI review, 2026-10-17).
+      roundLabel: named ? roundCodeName(stages, named) : roundLabel(stages, stage.id),
+    },
   };
 }

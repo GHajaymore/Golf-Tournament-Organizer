@@ -82,7 +82,7 @@ export const HOME_GUIDE: GuideVariant = {
         {
           kind: "steps",
           items: [
-            "Under **Who can see the leaderboard**, choose **Organizers only**, **Organizers and players** or **Anyone with the link**.",
+            "Under **Who can see the leaderboard**, choose **Organizers only**, **Organizers and players** or **Anyone with the link**. On **Organizers only** no screen shows a player the standings; their own scores are still theirs.",
             "Press [[Save who can see the leaderboard]]. A refusal is said beside the button, and the screen keeps your choice.",
             "With **Anyone with the link**, the board link and the clubhouse link appear. **Copy** one and send it to families, or open the clubhouse link on the screen in the clubhouse.",
             "Where players sign in with a code, each round has its own under **Round Codes**. **Copy** it, **Share** it as a message, or print the signs.",

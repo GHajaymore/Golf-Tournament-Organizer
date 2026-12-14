@@ -4659,14 +4659,13 @@ export async function saveTeamScorecard(
   if (!isStaff && lineupHidden(stage)) return { ok: false, error: LINEUP_HIDDEN };
   let callerPlayerId = "";
   if (!isStaff) {
-    const own = await prisma.player.findFirst({
-      where: { eventId, email: session.email },
-      select: { id: true },
-    });
-    if (!own || !team.members.some((m) => m.playerId === own.id)) {
+    // `myPlayerIds`: the confirmed entry at the caller's own address, whatever its letters' case.
+    const mine = await myPlayerIds(eventId, session.email);
+    const own = team.members.map((m) => m.playerId).find((id) => mine.has(id));
+    if (!own) {
       return { ok: false, error: "You're not on this team." };
     }
-    callerPlayerId = own.id;
+    callerPlayerId = own;
     // A team medal card has no match, so `assertOwnMatch` never saw it: a closed
     // round refuses it here, in the one sentence (B128). A match card did, above.
     if (!matchId) {
@@ -4889,19 +4888,19 @@ export async function confirmMatch(matchId: string): Promise<ConfirmResult> {
      * awaiting, and the throw is swallowed inside `startTransition`, so the
      * screen said "confirmed" while the row stayed pending.
      */
-    const me = await prisma.player.findFirst({
-      where: { eventId, email: session.email },
-      select: { id: true },
-    });
+    const mine = await myPlayerIds(eventId, session.email);
     const sides = [match.teamAId, match.teamBId].filter(Boolean) as string[];
-    const inMatch = me
-      ? [match.playerAId, match.playerBId].includes(me.id) ||
-        (sides.length > 0 &&
-          (await prisma.teamMember.count({
-            where: { playerId: me.id, teamId: { in: sides } },
-          })) > 0)
-      : false;
-    if (!inMatch) return { ok: false, error: "You can only confirm a match you played in." };
+    const signer =
+      [match.playerAId, match.playerBId].find((id) => !!id && mine.has(id)) ??
+      (sides.length > 0 && mine.size > 0
+        ? (
+            await prisma.teamMember.findFirst({
+              where: { playerId: { in: [...mine] }, teamId: { in: sides } },
+              select: { playerId: true },
+            })
+          )?.playerId
+        : undefined);
+    if (!signer) return { ok: false, error: "You can only confirm a match you played in." };
 
     /**
      * THE CLUB'S ATTESTATION RULE, WHICH USED TO BE IGNORED.
@@ -4918,7 +4917,7 @@ export async function confirmMatch(matchId: string): Promise<ConfirmResult> {
     const outcome = attestMatch(
       await matchSidesOf(match),
       match,
-      me!.id,
+      signer,
       ruleFrom(settings.attestBy),
       // Players approve here (staff approval returned above).
       "confirm",

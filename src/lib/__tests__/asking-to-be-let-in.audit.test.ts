@@ -255,6 +255,30 @@ describe("the club answering", () => {
     expect(after.decidedAt).not.toBeNull();
   });
 
+  it.each([
+    ["owner", "member", "owner"],
+    ["owner", "admin", "owner"],
+    ["admin", "member", "admin"],
+    ["admin", "guest", "admin"],
+    ["member", "guest", "member"],
+    // CONTROL: an answer still raises.
+    ["guest", "member", "member"],
+    ["member", "admin", "admin"],
+  ])("given a role (%s) while the request waited, then answered as %s, they are %s: an answer lowers nobody", async (held, answer, after) => {
+    expect((await askToJoinNamesake(LEAGUE, "")).ok).toBe(true);
+    const ask = await prisma.joinRequest.findFirstOrThrow({ where: { organizationId: leagueId }, select: { id: true } });
+    await prisma.organizationMember.create({ data: { organizationId: leagueId, userId: askerUserId, role: held } });
+
+    asTheLeague();
+    expect(await approveJoinRequest(ask.id, answer)).toEqual({ ok: true });
+    const now = await prisma.organizationMember.findUniqueOrThrow({
+      where: { organizationId_userId: { organizationId: leagueId, userId: askerUserId } },
+      select: { role: true },
+    });
+    expect(now.role).toBe(after);
+    expect((await prisma.joinRequest.findUniqueOrThrow({ where: { id: ask.id }, select: { status: true } })).status, "the request is answered all the same").toBe("approved");
+  });
+
   it("refuses an answer from somebody inside the club who is not staff", async () => {
     /**
      * WRITTEN TWICE, and the first version was decoration.

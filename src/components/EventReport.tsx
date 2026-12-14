@@ -77,7 +77,8 @@ export function EventReport({
       {report.standing && report.standing.length > 0 && (
         <>
           <p className="fr-eyebrow fr-sub-eyebrow" style={{ marginTop: 16 }}>
-            Where everybody ends up
+            {/* A player's copy carries his own line and no other, so it does not promise everybody's. */}
+            {report.audience === "player" && !casual ? "Where you end up" : "Where everybody ends up"}
           </p>
           <div className="fr-lines">
             {report.standing.map((s, i) => (

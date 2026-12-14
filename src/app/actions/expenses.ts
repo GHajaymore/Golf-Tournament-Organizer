@@ -15,7 +15,7 @@ import {
 } from "@/lib/domain/expenses";
 import { money as fmtMoney } from "@/lib/domain/money-format";
 import { currencyForEvent } from "@/lib/services/organization";
-import { moneyFor } from "@/lib/services/expenses";
+import { inTheMoney, moneyFor } from "@/lib/services/expenses";
 import { THE_POT, THE_POT_NAME } from "@/lib/domain/pot-in-hand";
 import { lockEventFirst } from "@/lib/services/round-cards";
 import { moneyRulesVersion } from "@/lib/domain/money-rules-version";
@@ -110,6 +110,22 @@ async function callerEntries(eventId: string, email: string): Promise<string[]> 
   return mine.map((p) => p.id);
 }
 
+/** What somebody who is not in this event is told at every door that writes its costs. */
+const enterFirstWords = (organizer: string) => `Only the people playing share this one's costs. Ask the ${organizer} to enter you first.`;
+
+/**
+ * CHANGING A COST, TAKING ONE AWAY AND UNDOING A PAYMENT ask what adding one asks: the organizers, and the people the money
+ * knows here (`inTheMoney`, which keeps a player who has withdrawn). Having written the line is the second question, not the
+ * first. The refusal in words, or null.
+ */
+async function outsiderRefusal(eventId: string, email: string, isStaff: boolean): Promise<string | null> {
+  if (isStaff || (await inTheMoney(eventId, email))) return null;
+  const event = await prisma.event.findUnique({
+    where: { id: eventId },
+    select: { organization: { select: { country: true, golfTerms: true } } },
+  });
+  return enterFirstWords(golfTermsFor(golfRegister(event?.organization?.country, event?.organization?.golfTerms)).organizer);
+}
 
 /**
  * An amount, in the CLUB'S currency.
@@ -391,8 +407,11 @@ export async function addExpense(input: ExpenseInput): Promise<ExpenseResult> {
     where: { id: eventId },
     select: { expenseEntry: true, organization: { select: { country: true, golfTerms: true } } },
   });
-  if (!canAddExpense({ entry: resolveExpenseEntry({ eventEntry: event?.expenseEntry }), isStaff })) {
+  const entry = resolveExpenseEntry({ eventEntry: event?.expenseEntry });
+  const inField = isStaff || (await inTheMoney(eventId, session.email));
+  if (!canAddExpense({ entry, isStaff, inField })) {
     const terms = golfTermsFor(golfRegister(event?.organization?.country, event?.organization?.golfTerms));
+    if (!inField) return { ok: false, error: enterFirstWords(terms.organizer) };
     return {
       ok: false,
       error: `The ${terms.organizers} add the shared costs for this one — send them what you paid for.`,
@@ -450,6 +469,8 @@ export async function updateExpense(expenseId: string, input: ExpenseInput): Pro
     select: { id: true, createdBy: true, amountCents: true, description: true },
   });
   if (!existing) return { ok: false, error: "That expense isn't in this tournament." };
+  const changing = await outsiderRefusal(eventId, session.email, isStaff);
+  if (changing) return { ok: false, error: changing };
 
   // The shared rule, so the screen's Edit button and this check cannot
   // disagree — an offered button the server then refuses reads as a broken
@@ -503,6 +524,8 @@ export async function removeExpense(expenseId: string): Promise<ExpenseResult> {
     select: { id: true, createdBy: true, description: true, amountCents: true },
   });
   if (!existing) return { ok: false, error: "That expense isn't in this tournament." };
+  const removing = await outsiderRefusal(eventId, session.email, isStaff);
+  if (removing) return { ok: false, error: removing };
 
   if (!canChangeExpense(existing.createdBy, { name: session.name, email: session.email, isStaff })) {
     return { ok: false, error: "Only whoever entered this, or an organizer, can remove it." };
@@ -674,6 +697,8 @@ export async function removeSettlement(settlementId: string): Promise<ExpenseRes
     select: { id: true, recordedBy: true, cents: true, fromPlayerId: true, toPlayerId: true },
   });
   if (!existing) return { ok: false, error: "That settlement isn't in this tournament." };
+  const undoing = await outsiderRefusal(eventId, session.email, isStaff);
+  if (undoing) return { ok: false, error: undoing };
 
   /**
    * Staff, whoever recorded it, or EITHER PARTY TO IT.

@@ -1,5 +1,5 @@
 "use server";
-import { byAddress } from "@/lib/domain/my-entry";
+import { myPlayerIds } from "@/lib/services/me";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { parseTeeSheet } from "@/lib/domain/tee-sheet";
@@ -440,10 +440,11 @@ export async function requestSideGameEntry(
     };
   }
 
-  const me = await prisma.player.findFirst({
-    where: { eventId: session.eventId, ...byAddress(session.email) },
-    select: { id: true, name: true },
-  });
+  // In the field is `myPlayerIds`, the one answer: a confirmed entry at the caller's own address.
+  const mine = [...(await myPlayerIds(session.eventId, session.email))];
+  const me = mine.length
+    ? await prisma.player.findFirst({ where: { id: { in: mine }, eventId: session.eventId }, orderBy: { id: "asc" }, select: { id: true, name: true } })
+    : null;
   if (!me) return { ok: false, error: "You aren't in this tournament's field." };
 
   /**

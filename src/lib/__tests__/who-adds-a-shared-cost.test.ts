@@ -28,7 +28,9 @@ import { readSource } from "./source";
 describe("who may add a shared cost", () => {
   it("the Money screen says who is reading it, so the organizer who chose one book can write in it (H6 9)", () => {
     const page = readSource("src/app/(player)/me/money/page.tsx");
-    expect(page).toMatch(/moneyFor\(session\.eventId, session\.email, \{[^}]*isStaff/);
+    expect(page).toContain("moneyShownTo(session, session.eventId)");
+    // `moneyShownTo` is the one door to a screen's money, and it says whether the reader is staff (what they ARE, not who they preview as).
+    expect(readSource("src/lib/services/money-shown.ts")).toMatch(/isStaff: viewer\.role === "admin" \|\| viewer\.role === "assistant"/);
     expect(readSource("src/components/OrganizerLedger.tsx")).toContain('href="/me/money"');
   });
 
@@ -42,20 +44,28 @@ describe("who may add a shared cost", () => {
     expect(resolveExpenseEntry({ eventEntry: "" })).toBe("anyone");
     expect(resolveExpenseEntry({ eventEntry: null })).toBe("anyone");
     expect(resolveExpenseEntry({ eventEntry: undefined })).toBe("anyone");
-    expect(canAddExpense({ entry: resolveExpenseEntry({ eventEntry: "" }), isStaff: false })).toBe(true);
+    expect(canAddExpense({ entry: resolveExpenseEntry({ eventEntry: "" }), isStaff: false, inField: true })).toBe(true);
   });
 
   it("stops a player once the organizers keep the book", () => {
-    expect(canAddExpense({ entry: "staff", isStaff: false })).toBe(false);
+    expect(canAddExpense({ entry: "staff", isStaff: false, inField: true })).toBe(false);
     // And the control: the same person, same setting, nothing else changed.
-    expect(canAddExpense({ entry: "anyone", isStaff: false })).toBe(true);
+    expect(canAddExpense({ entry: "anyone", isStaff: false, inField: true })).toBe(true);
+  });
+
+  it("a member of the club who is not in this event writes nothing into what its players owe", () => {
+    // "Anyone playing can add a cost": the word is playing. The same setting, the same person, entered and not.
+    expect(canAddExpense({ entry: "anyone", isStaff: false, inField: false })).toBe(false);
+    expect(canAddExpense({ entry: "staff", isStaff: false, inField: false })).toBe(false);
+    expect(canAddExpense({ entry: "anyone", isStaff: false, inField: true })).toBe(true);
   });
 
   it("never locks out the organizer who set it", () => {
     // A setting that shut the person who chose it out of their own ledger
     // would be a trap rather than a policy. The switch only restricts players.
-    expect(canAddExpense({ entry: "staff", isStaff: true })).toBe(true);
-    expect(canAddExpense({ entry: "anyone", isStaff: true })).toBe(true);
+    // Nor does it ask them to be in the field: an organizer pays for the minibus and plays no golf.
+    expect(canAddExpense({ entry: "staff", isStaff: true, inField: false })).toBe(true);
+    expect(canAddExpense({ entry: "anyone", isStaff: true, inField: false })).toBe(true);
   });
 
   it("treats an unrecognised stored value as the default, not as a third state", () => {

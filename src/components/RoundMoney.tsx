@@ -5,6 +5,7 @@ import { useMoney } from "@/components/CurrencyProvider";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
 import { ninesWaitingMoneyLine } from "@/lib/domain/result-only";
+import { BOARD_POTS_WAIT } from "@/lib/domain/money-layout";
 
 /**
  * What the pots paid, round by round, with the outing underneath.
@@ -32,6 +33,7 @@ export function RoundMoney({
   casual?: boolean;
 }) {
   const [open, setOpen] = useState<string | null>(null);
+  const held = view.heldPots ?? 0;
   // The club's currency from the provider, not a symbol threaded in as a
   // prop. The prop carried only the SYMBOL, so it could not say how many minor
   // units the currency has — and `/ 100` assumed a hundred, which yen has not.
@@ -185,6 +187,13 @@ export function RoundMoney({
         </div>
       ))}
 
+      {/* A pot the standings settle is said to be waiting for them, and for nothing else. */}
+      {held > 0 && (
+        <p className="text-muted" data-pots-held style={{ fontSize: 14, margin: 0, lineHeight: 1.5 }}>
+          {BOARD_POTS_WAIT}
+        </p>
+      )}
+
       {!view.playerId ? (
         /**
          * SCOPED TO THE POTS, because the page carries on underneath it.
@@ -255,7 +264,7 @@ export function RoundMoney({
               A round&rsquo;s pots are worked out once every hole is in — a skins pot can carry to the last
               green, so a running total would only be a different number that looked like the answer.
             </MoreInfo>
-          ) : sharedBall.length > 0 ? (
+          ) : held > 0 ? null : sharedBall.length > 0 ? (
             <MoreInfo short="Every round is in, and no pot changed hands.">
               Rounds played with one ball per side have no individual scores, so no pot can run on them.
             </MoreInfo>

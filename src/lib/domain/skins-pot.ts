@@ -289,6 +289,27 @@ export function potsOfGroup(
   return games.length || !offerDefault ? games : [{ net: true, scope: "full" }];
 }
 
+/**
+ * A POT'S CARD WHILE THE ORGANIZER KEEPS THE STANDINGS: the pot, its stakes and who is in it as ever, and of what it paid only
+ * the reader's own line. Another player's skins, the holes he took and who pays whom name who is up, so they wait.
+ */
+export function ownSkinsOnly<
+  V extends {
+    result: PotResult | null;
+    transfers: readonly unknown[];
+    holes: ReadonlyArray<{ playerId: string | null }>;
+  },
+>(view: V, mine: ReadonlySet<string>): V {
+  const shares = (view.result?.shares ?? []).filter((s) => mine.has(s.playerId));
+  return {
+    ...view,
+    // A reader with no line of his own in it is shown the pot and its people, and no working.
+    result: view.result && shares.length > 0 ? { ...view.result, shares } : null,
+    transfers: [],
+    holes: view.holes.map((h) => (h.playerId && !mine.has(h.playerId) ? { ...h, playerId: null } : h)),
+  };
+}
+
 export const SCOPE_LABEL: Record<SkinsScope, string> = {
   full: "All 18",
   front: "Front 9",

@@ -23,6 +23,7 @@ import { hasAnyStroke } from "@/lib/domain/cut-ready";
 import { cardRoundFor } from "@/lib/domain/my-card-round";
 import { playingRoundDays } from "@/lib/domain/round-dates";
 import { positionLabel } from "@/lib/domain/shared-position";
+import { canSeeLeaderboard } from "@/lib/tournament-settings";
 import { placesWithin } from "@/lib/domain/flight-places";
 import { flightLabel } from "@/lib/domain/flight-label";
 import { placeOrdinal } from "@/lib/format";
@@ -98,7 +99,12 @@ export async function myPlayerIds(eventId: string, email: string): Promise<Set<s
  * WHO IS ASKING "WHICH ENTRIES ARE MINE": an account by its proved address,
  * or a guest's player link (J39/J40), which carries no address at all.
  */
-export type Who = { email: string; guest?: GuestIdentity | null };
+export type Who = {
+  email: string;
+  guest?: GuestIdentity | null;
+  /** Who they are looking AS (a `Session`'s own). Left out is a player, which is the answer that shows less. */
+  viewRole?: "admin" | "assistant" | "player";
+};
 
 /**
  * THE ENTRIES THAT ARE THIS VIEWER'S TO PLAY, in this event — the ONE answer
@@ -353,6 +359,11 @@ export interface Me {
      * as the dashboard's flight standings and the flight results export.
      */
     flightPlace: string;
+    /**
+     * THE ORGANIZER KEEPS THE STANDINGS (`canSeeLeaderboard`): `rank`, `position` and `flightPlace` are empty, because a
+     * place is the board. The player's own score, holes and won and lost are always theirs, and stay.
+     */
+    held: boolean;
   } | null;
   round: MyRound | null;
   /**
@@ -745,7 +756,8 @@ export async function meFor(
   // field, so it cannot be read off one row — which is exactly how the screen
   // came to tell a player they were second while two others were equally
   // second. This function had the whole list in hand and passed on one row.
-  const position = positionLabel(rows, playerId);
+  const held = !canSeeLeaderboard(settingsOf(state.event), (typeof who === "string" ? undefined : who.viewRole) ?? "player");
+  const position = held ? "" : positionLabel(rows, playerId);
   const figureOf = state.tableIs === "overall" || state.tableIs === "so-far" ? overallView(state) : state;
 
   return {
@@ -753,7 +765,7 @@ export async function meFor(
     name: player?.name ?? "",
     standing: standing
       ? {
-          rank: standing.rank,
+          rank: held ? 0 : standing.rank,
           position,
           toPar: standing.toPar,
           thru: standing.thru,
@@ -789,7 +801,8 @@ export async function meFor(
             casual: isMatch(state.event.shape),
             roundClosed: figureOf.boardStage?.closedAt != null,
           }).note,
-          flightPlace: playerId ? flightPlaceFor(state, playerId) : "",
+          flightPlace: playerId && !held ? flightPlaceFor(state, playerId) : "",
+          held,
         }
       : null,
     round: {
