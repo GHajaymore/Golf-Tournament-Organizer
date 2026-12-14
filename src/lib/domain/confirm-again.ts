@@ -38,6 +38,9 @@ export const TIE_TAKEN_BACK: Cause = "a knockout result was taken back";
 /** He has no result in the competition (Rule 1.3c), so a prize given on the old order may belong to the next. */
 export const PLAYER_DISQUALIFIED: Cause = "a player was disqualified";
 export const PLAYER_REINSTATED: Cause = "a player was reinstated";
+/** First place said by the committee, or put back on countback (`domain/first-place.ts`): the level players' prizes only. */
+export const PLAYOFF_RECORDED: Cause = "the play-off result was recorded";
+export const PLAYOFF_TAKEN_BACK: Cause = "the play-off result was taken back";
 
 const CHAMPION = "Champion";
 const AND = " and ";

@@ -3,6 +3,7 @@ import { useState } from "react";
 import Link from "@/components/RoomLink";
 import { LeaderboardTable, type StandingRow } from "./LeaderboardTable";
 import { placesWithin } from "@/lib/domain/flight-places";
+import { readInFlight } from "@/lib/domain/first-place";
 
 /**
  * Leaderboard with an Overall / By-flight toggle. "By flight" splits the field
@@ -78,7 +79,7 @@ export function LeaderboardBoard({
             // 1..n within the flight, sharing a place wherever the overall
             // ranking shared one. `i + 1` printed two players nothing could
             // separate as 1 and 2, on the table a club pays a flight prize from.
-            const fr = placesWithin(rows.filter((r) => r.flight === f));
+            const fr = placesWithin(rows.filter((r) => r.flight === f)).map(readInFlight);
             return (
               <div key={f}>
                 <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 6 }}>{f}</div>

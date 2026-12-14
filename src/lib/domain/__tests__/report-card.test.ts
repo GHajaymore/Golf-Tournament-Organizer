@@ -61,8 +61,8 @@ describe("the report's share card", () => {
 describe("the news line", () => {
   it("says who won what, by how much, and where", () => {
     expect(reportNewsLine(medal, "public")).toBe("Jane Doe wins the Spring Medal by 3 at Braid Hollow.");
-    expect(reportNewsLine({ ...medal, margin: "after a play-off" }, "public")).toBe(
-      "Jane Doe wins the Spring Medal after a play-off at Braid Hollow.",
+    expect(reportNewsLine({ ...medal, margin: "in a play-off" }, "public")).toBe(
+      "Jane Doe wins the Spring Medal in a play-off at Braid Hollow.",
     );
   });
 

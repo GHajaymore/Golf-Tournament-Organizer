@@ -128,7 +128,7 @@ describe("the cup's card on Today", () => {
 
   it("keeps the player's own match and holds back the cup's score and winner", () => {
     const html = draw(true);
-    expect(html).toContain(STANDINGS_HELD.replace("'", "&#x27;"));
+    expect(html).toContain(STANDINGS_HELD.replaceAll("'", "&#x27;"));
     expect(html).toContain("Won 3&amp;2");
     expect(html).not.toContain("win the cup");
     expect(html).not.toContain("7½");

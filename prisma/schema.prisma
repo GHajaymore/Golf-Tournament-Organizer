@@ -1238,6 +1238,15 @@ model Event {
    */
   bracketDraw      String  @default("")
   /**
+   * FIRST PLACE SETTLED BY A PLAY-OFF (ruling 1, 14 Dec 2026): a JSON list, one
+   * entry for each first place the committee says a play-off decided. Which one
+   * (the tournament, or a flight's id), who won it, who was level, the rounds
+   * they were level over, and where it ended. Empty is the countback's answer,
+   * as it always was. An entry whose level players have changed is not read.
+   * Read and written through domain/first-place.ts only.
+   */
+  firstPlacePlayoffs String @default("")
+  /**
    * What shape of tournament this is, asked once at the start.
    * Decides what the rest of setup is about: a single round has no next round
    * to carry into, and a knockout has a bracket where a league has none.

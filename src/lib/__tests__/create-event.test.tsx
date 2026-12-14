@@ -17,7 +17,11 @@ vi.mock("next/navigation", () => ({
 function actionModule() {
   return new Proxy(
     {},
-    { get: (_t, key) => (typeof key === "string" && key !== "then" ? async (x: unknown) => (server.sent.push(x), server.answer) : undefined) },
+    {
+      get: (_t, key) => (typeof key === "string" && key !== "then" ? async (x: unknown) => (server.sent.push(x), server.answer) : undefined),
+      // Asked by the test runner when an action is pressed: without it, "no such export".
+      has: (_t, key) => typeof key === "string" && key !== "then",
+    },
   ) as Record<string, unknown>;
 }
 vi.mock("@/app/actions/tournament", actionModule);
@@ -205,6 +209,16 @@ describe("the name is the card's title, with a Change of its own", () => {
     expect(card.text(), "an event that does not exist yet is said to hold it").not.toContain("Saved for this event");
     expect(() => box(), "the name line stayed").toThrow();
     expect(card.box.ownerDocument.activeElement, "the keyboard was lost").toBe(card.button("Change the name"));
+  });
+
+  it("the title says the weekday of the day being picked, before and after it is saved", async () => {
+    const card = await open();
+    expect(title()).toContain("Saturday");
+    card.press(card.button("Change When"));
+    card.fire(card.find("the first day", (n) => n.nodeName === "INPUT" && n.props.type === "date"), "onChange", { target: { value: "2026-12-06" } });
+    expect(title(), "the title waited for Save").toContain("Sunday");
+    card.press(card.button("Save date"));
+    expect(title()).toContain("Sunday");
   });
 
   it("What asks what is running and nothing else: the name box is not under it", async () => {

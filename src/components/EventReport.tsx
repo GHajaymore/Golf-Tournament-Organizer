@@ -371,6 +371,8 @@ export function EventReport({
               {report.rounds.length > 0 && (
                 <section className="fr-card" aria-labelledby="fr-rounds-h">
                   <h2 id="fr-rounds-h">Each round</h2>
+                  {/* Nobody won it, so there is no table above to say this under. */}
+                  {report.rows.length === 0 && <TotalNote note={report.totalNote} style={{ margin: "0 0 8px" }} />}
                   <div className="fr-lines fr-stack">
                     {report.rounds.map((r) => (
                       <div key={r.label}>

@@ -729,7 +729,10 @@ describe("the measures (RD-01, section 2)", () => {
   });
 
   it("on a phone the dock stands over the tab bar, or at the foot where a door says it has none", () => {
-    const phone = CSS.slice(CSS.lastIndexOf("@media (max-width: 820px)"));
+    const from = CSS.lastIndexOf("@media (max-width: 820px)");
+    const desk = CSS.indexOf("@media (min-width: 821px)", from);
+    expect(desk, "the desk's own foot does not follow the phone's").toBeGreaterThan(from);
+    const phone = CSS.slice(from, desk);
     expect(declarationsOf(phone, `${LOOK} .r-dock`).bottom).toBe("var(--r-tabs, calc(80px + env(safe-area-inset-bottom, 0px)))");
     expect(declarationsOf(phone, `${LOOK}.r-room`)["margin-bottom"]).toBe("env(safe-area-inset-bottom, 0px)");
   });

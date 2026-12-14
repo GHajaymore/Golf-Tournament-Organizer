@@ -7,6 +7,8 @@ import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, sessionOf, a
 import { clubToday } from "../src/lib/domain/club-clock";
 import { consoleUrl } from "../src/lib/console-url";
 import * as events from "./console/events";
+import { live } from "./live";
+import { pressRadio } from "./press-radio";
 import { publishFromTeeTimes } from "./publish-from-tee-times";
 import { EventScreen } from "./console/event";
 import { BUILD_PREVIEW } from "../src/lib/domain/preview-params";
@@ -695,7 +697,9 @@ test.describe("@redesign", () => {
         await events.chooseWhat(create, /^More than one round/);
         await events.save(create, "what");
         await events.setName(create, fresh);
-        await (await events.moreThanOneDay(create)).check();
+        const moreDays = await events.moreThanOneDay(create);
+        await live(moreDays);
+        await moreDays.check();
         await expect(events.howMany(create)).toHaveValue("2");
         first = await (await events.firstDay(create)).inputValue();
         await events.save(create, "when");
@@ -764,8 +768,7 @@ test.describe("@redesign", () => {
       await events.setName(create, fresh);
       // Change on Where offers the other answers; two courses is one of them and asks which.
       await events.change(create, "where");
-      await create.getByRole("radio", { name: /^Two or more courses/ }).check();
-      await expect(create.getByRole("radio", { name: /^Two or more courses/ })).toBeChecked();
+      await pressRadio(create.getByRole("radio", { name: /^Two or more courses/ }));
       // Save waits for two courses to be chosen, and says why.
       await create.getByRole("button", { name: "Save course", exact: true }).click();
       await expect(events.refusal(create), "one course was accepted for two or more").toContainText(/two or more/i);

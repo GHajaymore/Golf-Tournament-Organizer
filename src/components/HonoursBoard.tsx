@@ -5,10 +5,33 @@ import { inClubWords } from "@/lib/domain/golf-terms";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { confirmChampion, removeFromHonours } from "@/app/actions/roster";
-import { CHAMPION_REFUSAL, type HonoursEntry } from "@/lib/domain/honours";
+import { CHAMPION_REFUSAL, type ChampionSuggestion, type HonoursEntry } from "@/lib/domain/honours";
+import { namesOf } from "@/lib/domain/first-place";
 import type { PendingChampion } from "@/lib/services/honours";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
+
+function SharedTitle({
+  suggestion: { tied, sides },
+  busy,
+  onConfirm,
+}: {
+  suggestion: Extract<ChampionSuggestion, { ok: false }>;
+  busy: boolean;
+  onConfirm: () => void;
+}) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+      <span className="text-muted" style={{ fontSize: 13, minWidth: 0, overflowWrap: "anywhere" }}>
+        <b>{sides ? sides.name : namesOf(tied)}</b> share first place{sides ? `, ${sides.figure}` : ""}.
+        <span style={{ display: "block" }}>A play-off is recorded on Results.</span>
+      </span>
+      <button type="button" className="btn btn-secondary" style={{ fontSize: 13 }} disabled={busy} onClick={onConfirm}>
+        <Icon name="seal-check" /> {sides ? "Put on the board" : tied.length > 2 ? "Put them all on the board" : "Put both on the board"}
+      </button>
+    </div>
+  );
+}
 
 /**
  * The club's board — names going back as far as the club has records.
@@ -188,6 +211,16 @@ export function HonoursBoard({
                     <span className="text-muted" style={{ fontSize: 13 }}>
                       Won by <b>{p.suggestion.team.score}</b>
                     </span>
+                  ) : p.suggestion.side ? (
+                    // A pairs event: the winners are the side, by its players' names.
+                    <span className="text-muted" style={{ fontSize: 13, minWidth: 0, overflowWrap: "anywhere" }}>
+                      Won by <b>{p.suggestion.name}</b>, {p.suggestion.side.figure}
+                      {p.suggestion.playoff ? ", who won the play-off" : ""}.
+                    </span>
+                  ) : p.suggestion.playoff ? (
+                    <span className="text-muted" style={{ fontSize: 13, minWidth: 0, overflowWrap: "anywhere" }}>
+                      Won by <b>{p.suggestion.name}</b>, who won the play-off.
+                    </span>
                   ) : (
                     <span className="text-muted" style={{ fontSize: 13 }}>
                       Standings say <b>{p.suggestion.name}</b>
@@ -205,6 +238,9 @@ export function HonoursBoard({
                     <Icon name="seal-check" /> Put on the board
                   </button>
                 </div>
+              ) : p.suggestion.reason === "shared" ? (
+                // Level on Results, and the board only writes what Results says: everybody who shares it, in one press.
+                <SharedTitle suggestion={p.suggestion} busy={busy} onConfirm={() => confirm(p.eventId)} />
               ) : p.suggestion.reason === "tied" ? (
                 <>
                   <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.6 }}>

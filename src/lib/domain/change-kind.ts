@@ -52,6 +52,8 @@ const SCORE_ACTIONS = [
   "league.absent", "league.absent.undo",
   // A champion taken off the board by a reopening, to be confirmed again (`domain/confirm-again.ts`).
   "honours.confirm-again",
+  // Who won the play-off for first place, the tournament's or a flight's, and the same put back on countback.
+  "first-place.play-off", "first-place.countback",
   // Who keeps a group's card, moved by a take-over or a hand-over (2026-11-04).
   "keeper.takeover", "keeper.handover",
   // The app's note of which days a round was scored on (`score-day.ts`): never drawn (`recentChanges`), filed with the scores it is about.

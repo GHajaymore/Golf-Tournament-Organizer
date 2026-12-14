@@ -31,6 +31,7 @@ import {
 import { EmbeddedBoard } from "@/components/EmbeddedBoard";
 import { skinsBoard, nassauBoard, modifiedStablefordOn } from "@/lib/services/points-standings";
 import { teamStandings, teamMatchBoard } from "@/lib/services/teams";
+import { totalNoteOf } from "@/lib/services/side-finish";
 import { TeamMatchLeaderboard } from "@/components/TeamMatchLeaderboard";
 import { isLeaguePointsSystem } from "@/lib/domain/league-meeting";
 import { toParText } from "@/lib/domain";
@@ -540,7 +541,7 @@ export default async function ReportsPage({
         })}
         snapshotTitle={snapshotTitle}
         snapshotNote={standing.note}
-        totalNote={state.totalNote}
+        totalNote={await totalNoteOf(state)}
         casual={casual}
         rankedOn={state.strokeRankingBasis === "gross" ? "gross" : "net"}
         // The round's closest to the pin and long drive, from the reader the public board uses.

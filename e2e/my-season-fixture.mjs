@@ -29,7 +29,9 @@ import { signedInNow } from "../scripts/session-cookie.mjs";
  *   Pairs Better Ball  best ball, gross, done, public. Fenella & Ula against
  *                      Oswin & Rook: Ula's birdies on 1–6 make their side 66,
  *                      lower than any card of Fenella's own, so a side's figure
- *                      leaking into her bests would show.
+ *                      leaking into her bests would show. The pair are the
+ *                      confirmed champions, on one line with no player's id: it
+ *                      is hers and Ula's, and not Oswin's or Rook's.
  *   Committee Shield   scored by hand: she has a card, and no place.
  *   Autumn Open        done, results HELD from the players (staff only). Her
  *                      best card of all, 70, and a $40 prize: both must stay hidden.
@@ -241,6 +243,19 @@ export async function seedMySeason(mark) {
         });
       }
     }
+
+    // The pair's title: one line for the two of them, under no player's id (`confirmChampion`).
+    await prisma.honoursEntry.create({
+      data: {
+        organizationId: org.id,
+        eventId: events.pairs.id,
+        eventName: events.pairs.name,
+        year: Number(today.slice(0, 4)),
+        playerId: "",
+        championName: `${PEOPLE.fenella} & ${PEOPLE.ula}`,
+        confirmedBy: "Committee Example",
+      },
+    });
 
     // ── Committee Shield: scored by hand, so no place ─────────────────────────
     await event("shield", "Committee Shield", { offset: -12 });

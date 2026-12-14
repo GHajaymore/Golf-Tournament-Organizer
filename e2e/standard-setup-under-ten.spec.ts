@@ -260,21 +260,6 @@ async function fromTheMenu(w: Hands, page: Page, path: string, shell: Shell) {
   await w.settle();
 }
 
-/**
- * A section a phone folds, opened only when the control she needs inside it is out of sight: a press she has to make
- * there, counted by the walk (so `openFold`, which presses uncounted, is not used). Decided by what she SEES, never by
- * reading the fold's state: a SectionFold is server-drawn open and folds once hydrated (`data-fold-ready`), so that is
- * waited for first.
- */
-async function unfold(w: Hands, section: Locator, what: string, needed: Locator) {
-  const line = section.locator(":scope > button").first();
-  if ((await line.count()) === 0) return;
-  await expect(line).toHaveAttribute("data-fold-ready", "true", { timeout: 15_000 }).catch(() => undefined);
-  if (await needed.isVisible().catch(() => false)) return;
-  await w.press(line, `“${what}”, folded on this screen`);
-  await expect(needed, `“${what}” did not open`).toBeVisible({ timeout: 15_000 });
-}
-
 /** On Entries, the club's eight members from its roster: "Select all", then "Add 8 members". */
 async function addTheRoster(w: Hands, page: Page, eventId: () => Promise<string>) {
   await w.settle();

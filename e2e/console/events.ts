@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { consoleUrl } from "../../src/lib/console-url";
+import { pressRadio } from "../press-radio";
 import { SCREENS_BUILT } from "./index";
 
 /**
@@ -74,7 +75,7 @@ export async function setName(create: Locator, text: string): Promise<void> {
 /** Chooses a kind of event on the What line (the words of `WHAT_OPTIONS`), without saving it. */
 export async function chooseWhat(create: Locator, says: string | RegExp): Promise<void> {
   await change(create, "what");
-  await create.getByRole("radio", { name: says }).check();
+  await pressRadio(create.getByRole("radio", { name: says }));
 }
 
 /** The When line's first-day box, opened. */

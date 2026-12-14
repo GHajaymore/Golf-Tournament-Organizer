@@ -293,7 +293,7 @@ function CreateForm({
   const teesEdit = useDraft({ teeId: teeId || rows.tees.standardId || "", keep: keepTees && teeId && teeId !== rows.tees.standardId ? "standard" : "event" });
 
   // The title follows what is being typed or chosen: a name nobody typed is the one that goes with the choice.
-  const shownName = nameEdit.dirty ? nameEdit.draft : answersFor(whatEdit.draft.what, whatEdit.draft.days, firstDay, where, chosen, "", typedName).name;
+  const shownName = nameEdit.dirty ? nameEdit.draft : answersFor(whatEdit.draft.what, whatEdit.draft.days, whenEdit.draft.firstDay || firstDay, where, chosen, "", typedName).name;
 
   const clearWords = () => {
     setRefusal("");
