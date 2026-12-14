@@ -2,6 +2,7 @@ import { findFormat, isManualFormat, isStrokeScored, needsTeams, sideSizeRange }
 import { isHeadToHead, isIndividualStrokeRound } from "./stage-types";
 import { NO_PAR_STROKES, roundPlayingHandicap } from "./domain/handicap";
 import { committeeWeights } from "./domain/team";
+import { basisFor } from "./domain/week-basis";
 import { completedBefore, MATCH_PRICING_FROM, type CompletedOn } from "./domain/rule-dates";
 import {
   resolveRoundHandicap,
@@ -796,6 +797,24 @@ export function overridesAfterFormatChange(
   return {
     handicapAllowance: allowanceMeans(before) === allowanceMeans(after) ? before.handicapAllowance : 0,
     allowanceWeights: sameFormat ? before.allowanceWeights : [],
+  };
+}
+
+/**
+ * WHAT A ROUND STORES WHEN ITS FORMAT IS SAVED, for both presses that save one (`setStageFormat`, `saveRound`): the format;
+ * the basis that goes with it (`basisFor`: a round becoming Stableford becomes net, every other keeps its own); and the
+ * committee's figures, where they still mean the same thing (above). ONLY A CHANGE of format moves the basis: the rounds
+ * rule lets the same format be saved again with cards in, and that must not turn a legacy round on points into a net medal
+ * (PE review of #1756, M2).
+ */
+export function roundAsFormat(
+  before: { format: string; type: string; scoringBasis: string; handicapAllowance: number; allowanceWeights: number[] },
+  to: string,
+): { format: string; scoringBasis?: string; handicapAllowance: number; allowanceWeights: number[] } {
+  return {
+    format: to,
+    ...(before.format === to ? {} : { scoringBasis: basisFor(to, before.scoringBasis) }),
+    ...overridesAfterFormatChange(before, to),
   };
 }
 

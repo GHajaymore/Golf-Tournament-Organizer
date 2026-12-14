@@ -128,7 +128,7 @@ import {
   isReturnedCard,
   FROZEN_HANDICAP_REFUSAL,
 } from "@/lib/domain/round-handicap";
-import { overridesAfterFormatChange, playingHandicapInRound, sidesOfRound } from "@/lib/round-allowance";
+import { playingHandicapInRound, roundAsFormat, sidesOfRound } from "@/lib/round-allowance";
 import { cutCannotBeMade, cutGaveOutCards, cutsMadeAfter, hasAnyStroke } from "@/lib/domain/cut-ready";
 import { clearedTally, cutMadeRefusal, finishedRefusal, noResult, signedOffRefusal } from "@/lib/domain/clear-scores";
 import { CARD_REOPENED, CONCESSION_RECORDED, CONCESSION_TAKEN_BACK, SCORE_CORRECTED, MATCH_CLEARED, MATCH_REOPENED, TIE_TAKEN_BACK, TOURNAMENT_REOPENED, roundReopened } from "@/lib/domain/confirm-again";
@@ -2976,23 +2976,14 @@ export async function setStageFormat(
   if (!judged) return { ok: false as const, error: "That round isn’t in this tournament." };
   if (!judged.verdict.ok) return { ok: false as const, error: judged.verdict.says };
   const value = format;
-  // A round becoming Stableford becomes net with it — `basisFor`. Its current
-  // basis is kept for every other format. And ONLY A CHANGE of format moves it:
-  // the rounds rule lets the same format be saved again with cards in, and that
-  // must not turn a legacy round on points into a net medal (PE review of #1756, M2).
   const before = await prisma.stage.findFirst({
     where: { id: stageId, eventId },
     select: { scoringBasis: true, format: true, type: true, handicapAllowance: true, allowanceWeights: true },
   });
   const flightsBefore = await flightDefaultFor(eventId);
-  const data = {
-    format: value,
-    ...(before?.format === value ? {} : { scoringBasis: basisFor(value, before?.scoringBasis) }),
-    // A committee's figure is kept only where it still means the same thing
-    // (`overridesAfterFormatChange`): a medal's 95 is not 95% of a foursomes
-    // pair's combined handicaps.
-    ...(before ? overridesAfterFormatChange(before, value) : {}),
-  };
+  // The basis goes with the format, and a committee's figure is kept only where it still means the same thing
+  // (`roundAsFormat`): a medal's 95 is not 95% of a foursomes pair's combined handicaps.
+  const data = before ? roundAsFormat(before, value) : { format: value };
   if (before && isCupSession(before) && before.format !== value) {
     const asked = await changeCupFormat(eventId, stageId, value, data, force === true ? Number(told) || 0 : null);
     if (asked) return asked;

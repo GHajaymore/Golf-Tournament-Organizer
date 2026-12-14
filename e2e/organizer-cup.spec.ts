@@ -234,6 +234,8 @@ test.describe("@redesign the cup's settings on Rounds & formats", () => {
       const screen = new RoundsScreen(page);
       await screen.open();
       await expect(screen.row("to-win")).toContainText("More than half the points");
+      // The cup's two teams are its groups, and they are not flights (the line above is drawn, so the card is there to ask).
+      await expect(screen.row("flights"), "a team cup is told it has flights").toHaveCount(0);
       const tile = await screen.change("to-win");
       const points = tile.getByLabel("Points to win");
 

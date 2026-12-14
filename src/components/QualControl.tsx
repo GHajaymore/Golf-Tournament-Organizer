@@ -38,7 +38,7 @@ export function QualControl({
   // closed round card stays in the page, so two knockout rounds put their radios
   // in one group (the UI/UX designer on the review panel).
   const gid = useId();
-  const [m, setM] = useState(mode === "overall" ? "overall" : "perFlight");
+  const [m, setM] = useState<"overall" | "perFlight">(mode === "overall" ? "overall" : "perFlight");
   const [pf, setPf] = useState(perFlight);
   const [ov, setOv] = useState(overall);
   const [saving, startTransition] = useTransition();

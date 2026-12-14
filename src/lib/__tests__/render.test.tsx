@@ -1717,6 +1717,11 @@ describe("rounds and format", () => {
         ["countback on the card — the better last six, then the last three and the last hole"], ["last nine", "All square after"]],
       ["a nine-hole knockout", { type: "Bracket Stage", format: "Match Play", holes: 9 },
         ["All square after 9"], ["All square after 18"]],
+      // Play goes on from the hole the match began on: the 10th on the back nine, never a 1st hole nobody has played.
+      ["a knockout on the back nine", { type: "Bracket Stage", format: "Match Play", holes: 9, nine: "back" },
+        ["All square after 9", "extra holes from the 10th, hole by hole"], ["extra holes from the 1st"]],
+      ["a knockout on the front nine", { type: "Bracket Stage", format: "Match Play", holes: 9, nine: "front" },
+        ["extra holes from the 1st, hole by hole"], ["extra holes from the 10th"]],
       ["a nine-hole match-play round robin", { type: "Round Robin", format: "Match Play", holes: 9 },
         ["A match all square after 9"], ["after 18"]],
     ];

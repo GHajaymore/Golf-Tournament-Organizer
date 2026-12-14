@@ -1,0 +1,135 @@
+import "server-only";
+import { casualHomeAfter, matchesFollowingTheRound, teeAfterVenue } from "../domain/venue";
+import { isMatch } from "../tournament-shape";
+import { cleanNine } from "./course-resolution";
+import type { LockDb } from "./tournament-facts";
+
+/**
+ * WHERE A ROUND IS PLAYED: what is asked of a course, its nine and its tees, and the one write (RD-08).
+ *
+ * Two presses change it: the round's own venue (`setStageCourse`) and one save for the whole round (`saveRound`). Both ask
+ * here before they write, and both write here, so an id from another club is refused in the same words at either door.
+ */
+
+interface RoundVenue {
+  /** Null: the tournament's own course. */
+  courseId: string | null;
+  /** Null: the tournament's own tees. */
+  teeId: string | null;
+  nine: string;
+}
+
+/** What the press said. A nine or a set of tees left out is not a decision about it: the round keeps the one it has. */
+interface VenueChosen {
+  courseId: string | null;
+  nine?: string;
+  teeId?: string | null;
+}
+
+interface VenueAnswer {
+  ok: true;
+  from: RoundVenue;
+  to: RoundVenue;
+  /** The venue would not be as it is: the rounds rule is asked only then. */
+  changed: boolean;
+  /** The tournament's own course. */
+  home: string | null;
+  casual: boolean;
+}
+
+/** May this round be played there? Asked of the rows, with nothing written. */
+export async function venueAsked(
+  db: LockDb,
+  at: { eventId: string; organizationId: string },
+  from: RoundVenue,
+  chosen: VenueChosen,
+): Promise<VenueAnswer | { ok: false; error: string }> {
+  const { courseId, nine, teeId } = chosen;
+  if (courseId) {
+    /**
+     * Any of the CLUB's courses, not only the ones already on this
+     * tournament — and picking one adds it.
+     *
+     * This refused anything that was not already a venue, which meant the
+     * round-level picker could only ever restate a choice made somewhere
+     * else: a tournament with one venue had nothing to offer, so the venue
+     * could not be corrected from score entry at all. Adding a venue to the
+     * event is precisely what this is for, exactly as nameMatchVenue
+     * already does when a player names a course.
+     *
+     * Scoped to the ORGANIZATION, which is the boundary that matters: a
+     * course id off the wire is an arbitrary row until this narrows it, and
+     * unscoped it would point a round at another club's par and stroke index.
+     */
+    const owned = await db.course.findFirst({ where: { id: courseId, organizationId: at.organizationId }, select: { id: true } });
+    if (!owned) return { ok: false, error: "That course isn't in this club's library." };
+  }
+  /**
+   * WHICH SET THIS ROUND IS PLAYED FROM, after this write — `teeAfterVenue`,
+   * the one rule for a round and a match alike.
+   *
+   * Not named: KEPT while the course stays the same — choosing the nine, or
+   * restating the venue, is not a decision about the tees — and CLEARED when
+   * the course changes. A tee belongs to one course, so a `Stage.teeId` left
+   * pointing at the old venue is a set that is not there — `teeForPlay` steps
+   * past it, correctly, which means the round would silently fall back with the
+   * screen still showing an answer. Better to hold nothing than to hold
+   * something untrue.
+   *
+   * Named: scoped to the course being set, exactly as `nameMatchVenue` scopes
+   * the match's — an id off the wire is an arbitrary row, and unscoped it would
+   * price the round off another club's slope and rating.
+   *
+   * Asked of the course PLAYED, not the column stored: a round with no course
+   * of its own is played at the tournament's (every reader resolves its set
+   * there, `loadEventState`'s `s.courseId ?? event.courseId`). So "Same as the
+   * tournament" on Rounds & formats, which stores null, is no change of course
+   * when the tournament is at the course the round was already on, and the
+   * tees chosen on Score entry stay (Fable's review of #1159: 12 became 10).
+   */
+  const event = await db.event.findUnique({ where: { id: at.eventId }, select: { courseId: true, shape: true } });
+  const home = event?.courseId ?? null;
+  const played = courseId ?? home;
+  if (played && teeId) {
+    const owned = await db.tee.findFirst({ where: { id: teeId, courseId: played }, select: { id: true } });
+    if (!owned) return { ok: false, error: "Those tees aren't on that course." };
+  }
+  const to: RoundVenue = {
+    courseId: courseId ?? null,
+    teeId: teeAfterVenue({ courseId: from.courseId ?? home, teeId: from.teeId }, { courseId: played, teeId }),
+    nine: nine === undefined ? from.nine : cleanNine(nine),
+  };
+  const changed = to.courseId !== from.courseId || to.teeId !== from.teeId || to.nine !== from.nine;
+  return { ok: true, from, to, changed, home, casual: isMatch(event?.shape) };
+}
+
+/**
+ * The round's venue written, with everything that goes with it. On the caller's transaction, which has locked the event
+ * first (`lockEventFirst`), as every writer that goes on to lock its matches does (B140).
+ */
+export async function writeRoundVenue(tx: LockDb, eventId: string, stageId: string, venue: VenueAnswer): Promise<void> {
+  const { from, to, home, casual } = venue;
+  // Linked before the round points at it, so the tournament's venue list and the round agree. Idempotent: choosing a venue
+  // it already has changes nothing.
+  if (to.courseId) {
+    await tx.eventCourse.upsert({
+      where: { eventId_courseId: { eventId, courseId: to.courseId } },
+      update: {},
+      create: { eventId, courseId: to.courseId },
+    });
+  }
+  await tx.stage.update({ where: { id: stageId }, data: { courseId: to.courseId, teeId: to.teeId, nine: to.nine } });
+  // And the matches that were only following it, in the same write: never a round at one club and its match at another.
+  const matches = await tx.match.findMany({ where: { eventId, stageId }, select: { id: true, courseId: true, teeId: true, nine: true } });
+  const following = matchesFollowingTheRound(casual, from, to, matches);
+  for (const m of following) {
+    await tx.match.update({ where: { id: m.id }, data: m.data });
+  }
+  // And a casual round's home with it, or a new course with no tees on file is priced off the old one's.
+  const left = matches.map((m) => (following.some((f) => f.id === m.id && f.data.courseId === null) ? null : m.courseId));
+  const moved = casualHomeAfter(casual, await tx.stage.count({ where: { eventId } }), home, to.courseId, left);
+  if (moved) {
+    await tx.event.update({ where: { id: eventId }, data: { courseId: moved.courseId } });
+    await tx.eventCourse.deleteMany({ where: { eventId, courseId: { notIn: moved.keep } } });
+  }
+}

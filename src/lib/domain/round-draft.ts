@@ -20,8 +20,11 @@ export interface RoundChangeSent {
   holes?: number;
   /** The day it is played on, or "" for none. */
   playedOn?: string;
-  /** Where: a course of the club's (null: the event's own), the nine, and the round's own tees there (null: the event's; left out: kept). */
-  course?: { courseId: string | null; nine: string; teeId?: string | null };
+  /**
+   * Where: a course of the club's (null: the event's own), the nine, and the round's own tees there (null: the event's). Each is left
+   * out where she did not change it, and then kept as it is stored NOW: a page opened an hour ago undoes nobody's course.
+   */
+  course?: { courseId?: string | null; nine?: string; teeId?: string | null };
 }
 
 export interface RoundDraft {
@@ -48,7 +51,7 @@ export function roundDraftOf(r: StoredRound): RoundDraft {
   return { format: r.format, holes: holesPlayed(r.holes), nine: r.nine || "full", playedOn: cleanIsoDate(r.playedOn), courseId: r.courseId, teeId: r.tees?.teeId ?? "" };
 }
 
-/** Only what differs. New tees go with the course they are on; a new course leaves the old one's tees behind. */
+/** Only what differs. New tees go with the course they are on; a new course leaves the old one's tees behind; a new nine goes alone. */
 export function roundChangeOf(r: StoredRound, draft: RoundDraft): RoundChangeSent {
   const was = roundDraftOf(r);
   const course = draft.courseId !== was.courseId;
@@ -58,7 +61,15 @@ export function roundChangeOf(r: StoredRound, draft: RoundDraft): RoundChangeSen
     ...(draft.format !== was.format ? { format: draft.format } : {}),
     ...(draft.holes !== was.holes ? { holes: draft.holes } : {}),
     ...(draft.playedOn !== was.playedOn ? { playedOn: draft.playedOn } : {}),
-    ...(course || tees || nine ? { course: { courseId: tees ? (r.tees?.courseId ?? draft.courseId) : draft.courseId, nine: draft.holes === 9 ? draft.nine : was.nine, ...(tees ? { teeId: draft.teeId || null } : {}) } } : {}),
+    ...(course || tees || nine
+      ? {
+          course: {
+            ...(course ? { courseId: draft.courseId } : {}),
+            ...(tees ? { courseId: r.tees?.courseId ?? draft.courseId, teeId: draft.teeId || null } : {}),
+            ...(nine ? { nine: draft.nine } : {}),
+          },
+        }
+      : {}),
   };
 }
 

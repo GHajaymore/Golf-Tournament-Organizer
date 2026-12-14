@@ -9,6 +9,7 @@ import { cutCannotBeMade, cutFeederOf, cutRuleWords, cutTieRuleOf, type CutTieRu
 import type { RowFace } from "./create-rows";
 import { dockFor, type EventDock } from "./event-rows";
 import type { EventNext } from "./event-next";
+import { newEventDefaults } from "./event-defaults";
 import { golfTermsFor, type GolfRegister } from "./golf-terms";
 import { firstHoleForRound } from "./hole-number";
 import { matchTieInWords } from "./tie-words";
@@ -367,12 +368,12 @@ export function tableFace(order: readonly string[], standard: readonly string[],
 }
 
 /**
- * THE SHAPE OF THE KNOCKOUT, WHO GOES IN AND HOW THEY ARE SEEDED. No arrangement is called the standard: the one a new event holds is the
- * app's starting answer, not a recommendation of the Rules.
+ * THE SHAPE OF THE KNOCKOUT, WHO GOES IN AND HOW THEY ARE SEEDED. The standard is the arrangement every new event is made with
+ * (`newEventDefaults`): One bracket. An older event on Two flights reads as changed from it, and it is.
  */
 export function drawFace(x: { mode: string; label: string; first: boolean; qualify: { mode: string; perFlight: number; overall: number } }): Face {
   const who = x.qualify.mode === "overall" ? `The top ${x.qualify.overall}` : `The top ${x.qualify.perFlight} of each flight`;
-  return face({ value: x.mode, answer: x.label, detail: x.first ? "Everyone goes in, seeded in the order of the field" : `${held(who)}, seeded from the standings` });
+  return face({ value: x.mode, answer: x.label, detail: x.first ? "Everyone goes in, seeded in the order of the field" : `${held(who)}, seeded from the standings`, dflt: { value: newEventDefaults().bracketMode, source: "standard" } });
 }
 
 /** Points carried from a round into the next. Nothing asked yet says so: until it is chosen the next round starts fresh. */
@@ -410,6 +411,9 @@ export function reached(rounds: readonly CardRound[], which: string, isAdmin: bo
   return { changes, stays: rounds.filter((r) => !changes.includes(r)) };
 }
 
+/** Is this line away from the standard? A line with nothing stored, or with no standard, never is. */
+export const isChanged = (f: Face): boolean => f.value !== "" && f.dflt !== null && f.value !== f.dflt.value;
+
 /** "Use the standard" saves at once, so it is offered only where no score would be worked out again. */
 export function backAtOnce(rounds: readonly { round: CardRound; face: Face }[]): CardRound[] | null {
   const away = rounds.filter((x) => isChanged(x.face)).map((x) => x.round);
@@ -417,9 +421,6 @@ export function backAtOnce(rounds: readonly { round: CardRound; face: Face }[]):
 }
 
 /* ------------------------------------------------------------------ what changed */
-
-/** Is this line away from the standard? A line with nothing stored, or with no standard, never is. */
-export const isChanged = (f: Face): boolean => f.value !== "" && f.dflt !== null && f.value !== f.dflt.value;
 
 export function changedSaid(faces: readonly Face[]): string {
   const n = faces.filter(isChanged).length;

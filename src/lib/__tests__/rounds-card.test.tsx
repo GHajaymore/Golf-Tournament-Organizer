@@ -226,6 +226,16 @@ describe("each condition saves itself, through the action the old screen pressed
     expect(server.sent).toEqual([["setStageAllowance", "r1", 0]]);
   });
 
+  it("a knockout's draw is one bracket until somebody changes it, and the heading counts it when they have", () => {
+    const drawn = (mode: "single" | "split") => html([round(1), round(2, { type: "Bracket Stage", format: "Match Play" })], { arrangement: { mode, secondLabel: "", canChange: true }, asked: "draw" });
+    const one = drawn("single");
+    expect(words(one)).toContain("One bracket · standard");
+    expect(one).toContain("All standard");
+    const two = drawn("split");
+    expect(two).toContain("1 changed");
+    expect(two).not.toContain("All standard");
+  });
+
   it("a cup session's lineup is asked about before a new format clears it", async () => {
     server.answers.saveRound = { ok: false, needsConfirm: true, matches: 4, says: "4 matches have names in them.", confirmLabel: "Change it and clear 4 matches" };
     await open([round(1, { type: "Team Session", format: "Four-Ball", label: "Session 1" })]);

@@ -7,6 +7,7 @@ import { useFormatting } from "@/components/CurrencyProvider";
 import { useGolfRegister } from "@/components/GolfTermsProvider";
 import { BRACKET_MODES, type BracketMode } from "@/lib/domain/bracket";
 import { yearCheck } from "@/lib/domain/day-year-check";
+import { newEventDefaults } from "@/lib/domain/event-defaults";
 import type { PickedCardNote } from "@/lib/domain/picked-card";
 import { formatChoicesFor } from "@/lib/domain/round-choices";
 import type { RoundDoors } from "@/lib/domain/round-change";
@@ -373,7 +374,7 @@ export function DrawEditor({ draft, onChange, maySetShape, first, flightCount, f
           name={`${fid}-mode`}
           label="How is the knockout drawn?"
           value={draft.mode}
-          options={BRACKET_MODES.map((m) => ({ value: m.key, says: m.label, note: m.blurb }))}
+          options={BRACKET_MODES.map((m) => ({ value: m.key, says: m.label, note: m.blurb, standard: m.key === newEventDefaults().bracketMode }))}
           onPick={(v) => {
             const mode = BRACKET_MODES.find((m) => m.key === v);
             if (mode) onChange({ ...draft, mode: mode.key });

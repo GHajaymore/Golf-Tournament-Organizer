@@ -1,18 +1,27 @@
 "use server";
+import { revalidatePath } from "next/cache";
 import { FORMAT_NAMES } from "@/lib/formats";
 import { prisma } from "@/lib/db";
+import { roundAsFormat } from "@/lib/round-allowance";
 import { isCupSession, type CupFormatAsk } from "@/lib/domain/cup-lineup";
 import { formatFitsRound } from "@/lib/domain/round-choices";
+import { filesMatches, redrawWords, SCHEDULES_WORDS, type RoundChangeAsk } from "@/lib/domain/round-change";
 import { cleanIsoDate } from "@/lib/domain/round-dates";
 import type { RoundChangeSent } from "@/lib/domain/round-draft";
 import { roundShapeMismatch } from "@/lib/domain/round-shape";
 import { holesPlayed } from "@/lib/domain/handicap";
+import { logAudit, roundWordsFor } from "@/lib/services/action-shared";
+import { boardChanged } from "@/lib/services/board-refresh";
 import { archiveRefusalOf, assertEventWritable } from "@/lib/services/club-archive";
-import { roundRefusal } from "@/lib/services/round-change";
+import { cupFormatOn, logLineupCleared, roundHolesOn } from "@/lib/services/cup-lineup";
+import { flightDefaultFor, followFlightDefault } from "@/lib/services/flight-default";
+import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
+import { roundJudgeFor } from "@/lib/services/round-change";
+import { SIDE_WRITE_TRANSACTION } from "@/lib/services/round-handicap";
+import { notifyRoundsMoved } from "@/lib/services/round-moved-notify";
+import { venueAsked, writeRoundVenue } from "@/lib/services/round-venue";
 import { parRoundWindowRefusal } from "@/lib/services/round-window";
 import { sessionOnScreen } from "@/lib/services/shown-event";
-import { setStageCourse } from "@/app/actions/courses";
-import { setStageFormat, setStageHoles, setStagePlayedOn } from "@/app/actions/tournament";
 
 async function requireStaffEvent(): Promise<string> {
   const session = await sessionOnScreen();
@@ -43,17 +52,29 @@ function read(sent: unknown): RoundChangeSent | null {
   if (course === undefined) return out;
   if (typeof course !== "object" || course === null) return null;
   const { courseId, nine, teeId } = course as Record<string, unknown>;
-  if ((courseId !== null && !isId(courseId)) || (teeId !== undefined && teeId !== null && !isId(teeId)) || typeof nine !== "string" || !NINES.has(nine)) return null;
-  return { ...out, course: { courseId, nine, ...(teeId === undefined ? {} : { teeId }) } };
+  // Tees are named with the course they are on, and a part left out is not changed.
+  if (courseId === undefined && (nine === undefined || teeId !== undefined)) return null;
+  if (courseId !== undefined && courseId !== null && !isId(courseId)) return null;
+  if (teeId !== undefined && teeId !== null && !isId(teeId)) return null;
+  if (nine !== undefined && (typeof nine !== "string" || !NINES.has(nine))) return null;
+  return { ...out, course: { ...(courseId === undefined ? {} : { courseId }), ...(nine === undefined ? {} : { nine }), ...(teeId === undefined ? {} : { teeId }) } };
+}
+
+/** Thrown inside the one transaction when a part is refused, so that every part already written goes back with it. */
+class NotSaved extends Error {
+  constructor(readonly answer: SaveRoundAnswer) {
+    super("The round was not saved.");
+  }
 }
 
 /**
- * ONE SAVE FOR A ROUND (RD-08): its format, its holes, where it is played and its day, all or nothing.
+ * ONE SAVE FOR A ROUND (RD-08): its format, its holes, where it is played and its day, ALL OR NOTHING.
  *
- * It decides nothing itself. Every change it holds is asked of the rounds rule FIRST (`roundRefusal`, and the plan's window for the day),
- * so a refused format leaves the day as it was; only then does it press the same actions the old screen's controls press, each of which
- * asks its own rule again. A cup session whose lineup a new format would clear is asked about before anything is written: the answer
- * comes back with `agreed`, the number of matches that were named.
+ * It holds no rule of its own. Each part is asked of the rule its own control asks (the rounds rule, the plan's window, the club's
+ * library) before the transaction opens; the round's results and a cup's lineup are asked under the event's lock, where a score tapped
+ * meanwhile is seen; and every part is written in that one transaction by the writer its own control uses. A part refused there, or a
+ * write that fails, puts back all of them. A cup session whose lineup the new format would clear comes back as a question, with nothing
+ * written: `agreed` is the number of matches the yes was for.
  */
 export async function saveRound(stageId: string, sent: RoundChangeSent, agreed?: number): Promise<SaveRoundAnswer> {
   let eventId: string;
@@ -66,49 +87,93 @@ export async function saveRound(stageId: string, sent: RoundChangeSent, agreed?:
   }
   const change = read(sent);
   if (!isId(stageId) || change === null || (agreed !== undefined && typeof agreed !== "number")) return { ok: false, error: UNREAD };
-  const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { type: true, format: true, holes: true, playedOn: true } });
-  if (!stage) return { ok: false, error: "That round isn’t in this tournament." };
+  const stage = await prisma.stage.findFirst({
+    where: { id: stageId, eventId },
+    select: {
+      type: true, format: true, holes: true, playedOn: true, scoringBasis: true, handicapAllowance: true, allowanceWeights: true,
+      courseId: true, teeId: true, nine: true, event: { select: { organizationId: true } },
+    },
+  });
+  const judge = stage ? await roundJudgeFor(eventId, stageId) : null;
+  if (!stage || !judge) return { ok: false, error: "That round isn’t in this tournament." };
 
   const format = change.format !== undefined && change.format !== stage.format ? change.format : null;
   const holes = change.holes !== undefined && change.holes !== holesPlayed(stage.holes) ? change.holes : null;
   const day = change.playedOn !== undefined && change.playedOn !== (stage.playedOn ?? "") ? change.playedOn : null;
 
-  // ---- every door, before anything is written
+  // ---- every rule, before anything is written
+  const no = (ask: RoundChangeAsk): string | null => {
+    const verdict = judge.on(ask);
+    return verdict.ok ? null : verdict.says;
+  };
+  if (format !== null && !formatFitsRound(stage.type, format)) {
+    return { ok: false, error: roundShapeMismatch(stage.type, format)?.message ?? "That format cannot be played in this kind of round." };
+  }
+  const { course } = change;
+  const asked = course
+    ? await venueAsked(prisma, { eventId, organizationId: stage.event.organizationId }, stage, { ...course, courseId: course.courseId === undefined ? stage.courseId : course.courseId })
+    : null;
+  if (asked && !asked.ok) return asked;
+  const venue = asked?.changed ? asked : null;
+  const refused =
+    (format === null ? null : no({ kind: "format", to: format })) ??
+    (holes === null ? null : no({ kind: "holes" })) ??
+    (venue === null ? null : no({ kind: "round-tees" })) ??
+    (day === null ? null : (no({ kind: "day" }) ?? (await parRoundWindowRefusal(eventId, [day], stageId))));
+  if (refused) return { ok: false, error: refused };
+
+  // ---- one transaction: every part, or none
+  const flightsBefore = await flightDefaultFor(eventId);
+  let cleared = 0;
+  let busy: { ok: false; error: string } | null;
+  try {
+    busy = await refusedIfBusy(
+      () =>
+        prisma.$transaction(async (tx) => {
+          await lockEventFirst(tx, eventId);
+          if (format !== null) {
+            const data = roundAsFormat(stage, format);
+            if (isCupSession(stage)) {
+              // Not a number is no answer: the question is asked again.
+              const done = await cupFormatOn(tx, eventId, stageId, format, data, agreed === undefined ? null : agreed || 0);
+              if (!done.ok) throw new NotSaved(done);
+              cleared = done.cleared;
+            } else {
+              await tx.stage.updateMany({ where: { id: stageId, eventId }, data });
+            }
+            await followFlightDefault(eventId, flightsBefore, tx);
+          }
+          if (holes !== null) {
+            const held = await roundHolesOn(tx, eventId, stageId, holes);
+            if (held) throw new NotSaved(held);
+          }
+          if (venue !== null) await writeRoundVenue(tx, eventId, stageId, venue);
+          if (day !== null) await tx.stage.updateMany({ where: { id: stageId, eventId }, data: { playedOn: day } });
+          return null;
+        }, SIDE_WRITE_TRANSACTION),
+      EVENT_BUSY_REFUSAL,
+    );
+  } catch (e) {
+    if (e instanceof NotSaved) return e.answer;
+    throw e;
+  }
+  if (busy) return busy;
+
+  // ---- it is saved: Recent changes, the field told of a new day, and what is left to do, said where the press was
+  const said: string[] = [];
+  await logLineupCleared(eventId, cleared);
   if (format !== null) {
-    if (!formatFitsRound(stage.type, format)) return { ok: false, error: roundShapeMismatch(stage.type, format)?.message ?? "That format cannot be played in this kind of round." };
-    const refused = await roundRefusal(eventId, stageId, { kind: "format", to: format });
-    if (refused) return { ok: false, error: refused };
-  }
-  if (holes !== null) {
-    const refused = await roundRefusal(eventId, stageId, { kind: "holes" });
-    if (refused) return { ok: false, error: refused };
-  }
-  if (change.course) {
-    const refused = await roundRefusal(eventId, stageId, { kind: "round-tees" });
-    if (refused) return { ok: false, error: refused };
+    const verdict = judge.on({ kind: "format", to: format });
+    if (verdict.step !== "before-draw") await logAudit(eventId, "round.format", `${await roundWordsFor(eventId, stageId)}: format ${stage.format} → ${format}`);
+    if (verdict.ok && verdict.warn === "redraw") said.push(redrawWords(judge.round.label, filesMatches({ type: stage.type, format })));
   }
   if (day !== null) {
-    const refused = (await roundRefusal(eventId, stageId, { kind: "day" })) ?? (await parRoundWindowRefusal(eventId, [day], stageId));
-    if (refused) return { ok: false, error: refused };
+    const verdict = judge.on({ kind: "day" });
+    if (verdict.ok && verdict.warn === "schedules") said.push(SCHEDULES_WORDS);
+    said.push(await notifyRoundsMoved(eventId, [{ stageId, before: stage.playedOn ?? "", after: day }]));
   }
-
-  // ---- the same actions each control pressed
-  const { course } = change;
-  const setFormat = format === null ? [] : [() => setStageFormat(stageId, format, agreed !== undefined, agreed ?? 0)];
-  const setHoles = holes === null ? [] : [() => setStageHoles(stageId, holes)];
-  const steps: (() => Promise<SaveRoundAnswer>)[] = [
-    // A cup session's lineup is asked about by the format, so that goes first; a match already conceded refuses the holes, so they go first elsewhere.
-    ...(isCupSession(stage) ? [...setFormat, ...setHoles] : [...setHoles, ...setFormat]),
-    ...(course ? [() => setStageCourse(stageId, course.courseId, course.nine, false, course.teeId)] : []),
-    ...(day === null ? [] : [() => setStagePlayedOn(stageId, day)]),
-  ];
-  const said: string[] = [];
-  let kept = 0;
-  for (const step of steps) {
-    const answer = await step();
-    if (!answer.ok) return kept === 0 ? answer : { ok: false, error: `Part of this round was saved. ${answer.error ?? "The rest was not."}` };
-    kept += 1;
-    if (answer.said) said.push(answer.said);
-  }
-  return said.length > 0 ? { ok: true, said: said.join(" ") } : { ok: true };
+  revalidatePath("/", "layout");
+  boardChanged(eventId);
+  const words = said.filter(Boolean).join(" ");
+  return words ? { ok: true, said: words } : { ok: true };
 }

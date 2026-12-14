@@ -37,13 +37,16 @@ describe("one round's line sends only what changed", () => {
   });
 
   it("tees go with the course they are on; a new course leaves the old one's tees behind", () => {
-    expect(change({ teeId: "red" })).toEqual({ course: { courseId: "c1", nine: "full", teeId: "red" } });
-    expect(change({ teeId: "" })).toEqual({ course: { courseId: "c1", nine: "full", teeId: null } });
-    expect(change({ courseId: "c2", teeId: "red" })).toEqual({ course: { courseId: "c2", nine: "full" } });
+    expect(change({ teeId: "red" })).toEqual({ course: { courseId: "c1", teeId: "red" } });
+    expect(change({ teeId: "" })).toEqual({ course: { courseId: "c1", teeId: null } });
+    expect(change({ courseId: "c2", teeId: "red" })).toEqual({ course: { courseId: "c2" } });
   });
 
-  it("nine holes say which nine, and eighteen do not", () => {
-    expect(change({ holes: 9, nine: "back" })).toEqual({ holes: 9, course: { courseId: null, nine: "back" } });
+  it("nine holes say which nine, and eighteen do not; a nine alone says nothing of the course", () => {
+    expect(change({ holes: 9, nine: "back" })).toEqual({ holes: 9, course: { nine: "back" } });
+    const nineHoles: StoredRound = { ...stored, holes: 9, nine: "front", courseId: "c1" };
+    expect(roundChangeOf(nineHoles, { ...roundDraftOf(nineHoles), nine: "back" })).toEqual({ course: { nine: "back" } });
+    expect(roundChangeOf(nineHoles, { ...roundDraftOf(nineHoles), teeId: "red", nine: "back" }), "CONTROL: both, when both were").toEqual({ course: { courseId: "c1", teeId: "red", nine: "back" } });
     expect(change({ nine: "back" }), "a nine chosen for a round of eighteen").toEqual({});
   });
 });

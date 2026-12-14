@@ -98,10 +98,12 @@ describe("over every format × every kind of round", () => {
 });
 
 describe("the door", () => {
-  it("setStageFormat writes the format through overridesAfterFormatChange", () => {
+  it("setStageFormat and saveRound write the format through roundAsFormat, which asks overridesAfterFormatChange", () => {
     const src = readSource("src/app/actions/tournament.ts");
     const body = src.slice(src.indexOf("export async function setStageFormat("), src.indexOf("export async function setStageHoles("));
-    expect(body).toMatch(/overridesAfterFormatChange\(before, value\)/);
+    expect(body).toMatch(/roundAsFormat\(before, value\)/);
+    expect(readSource("src/app/actions/rounds.ts")).toMatch(/roundAsFormat\(stage, format\)/);
+    expect(readSource("src/lib/round-allowance.ts")).toMatch(/export function roundAsFormat\([\s\S]{0,500}\.\.\.overridesAfterFormatChange\(before, to\),/);
     expect(body).toMatch(/select: \{[^}]*handicapAllowance: true[^}]*allowanceWeights: true/);
   });
 });

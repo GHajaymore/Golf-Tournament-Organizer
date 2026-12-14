@@ -35,6 +35,7 @@ import { cutAdvancesEveryone } from "@/lib/domain/cut";
 import { cutTieRuleOf } from "@/lib/domain/cut-ready";
 import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { drawControlsOf } from "@/lib/domain/draw-sections";
+import { newEventDefaults } from "@/lib/domain/event-defaults";
 import type { EventDock } from "@/lib/domain/event-rows";
 import { MATCH_KEPT_BY, keptByScoreInput, matchKeptBy } from "@/lib/domain/match-kept-by";
 import { leftByApply, rescoreWords } from "@/lib/domain/round-change";
@@ -409,7 +410,7 @@ export function RoundsCard(p: RoundsCardProps) {
   const [cutPick, setCutPick] = useState<CutDraft | null>(null);
   const [carryPick, setCarryPick] = useState<CarryDraft | null>(null);
   const over = useDraft(asked.saved);
-  const shape = useDraft<DrawDraft>({ mode: arrangement?.mode ?? "split", how: qual.mode === "overall" ? "overall" : "perFlight", perFlight: qual.perFlight, overall: String(qual.overall) });
+  const shape = useDraft<DrawDraft>({ mode: arrangement?.mode ?? newEventDefaults().bracketMode, how: qual.mode === "overall" ? "overall" : "perFlight", perFlight: qual.perFlight, overall: String(qual.overall) });
   const cup = useDraft({ target: p.cup && p.cup.pointsToWin > 0 ? String(p.cup.pointsToWin) : "", holder: p.cup?.holder ?? "" });
   const unplayed = unplayedRounds(cards, { today, published: launched });
   // "" and 0 are "they differ": nothing is chosen for her, and what she does not choose is left as each round has it.
@@ -721,7 +722,7 @@ export function RoundsCard(p: RoundsCardProps) {
       editor: null,
       press: isAdmin ? { word: "Change", href: "/event?open=scores" } : undefined,
     });
-  const conditions: Face[] = [scoring?.face, allowance?.face, balls?.face, cut, level?.face, table, carry, toWin].flatMap((f) => (f ? [f] : []));
+  const conditions: Face[] = [scoring?.face, allowance?.face, balls?.face, cut, level?.face, table, carry, toWin, draw].flatMap((f) => (f ? [f] : []));
   // Who plays the match, and the play-off for third: the choice is fixed from publishing and the press that makes the match is not.
   const why = locks[0] && !completed ? <Note>{locks[0].because}</Note> : null;
 

@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { canKeepHistory, keepsItsCourse, playedOnCourse } from "@/lib/services/course-played";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { acrossRoundsRefusal, roundRefusal } from "@/lib/services/round-change";
+import { venueAsked, writeRoundVenue } from "@/lib/services/round-venue";
 import { isDistanceUnit } from "@/lib/domain/distance-unit";
 import { getSession } from "@/lib/auth";
 import { sessionOnScreen, sessionOrRefusal } from "@/lib/services/shown-event";
@@ -45,8 +46,7 @@ import {
   type CardDifference,
   type DirectoryHit,
 } from "@/lib/domain/course-directory";
-import { casualHomeAfter, importedTee, matchCourse, matchesFollowingTheRound, teeAfterVenue, teeProblems } from "@/lib/domain/venue";
-import { isMatch } from "@/lib/tournament-shape";
+import { importedTee, matchCourse, teeAfterVenue, teeProblems } from "@/lib/domain/venue";
 import { libraryOrganizationFor, organizationIdsForPlayer } from "@/lib/services/organization";
 import { addCourseToLibrary } from "@/lib/services/course-library";
 import { holesPlayed } from "@/lib/domain/handicap";
@@ -744,28 +744,9 @@ export async function setStageCourse(
   const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId } });
   if (!stage) return { ok: false, error: "Round not found." };
 
-  if (courseId) {
-    /**
-     * Any of the CLUB's courses, not only the ones already on this
-     * tournament — and picking one adds it.
-     *
-     * This refused anything that was not already a venue, which meant the
-     * round-level picker could only ever restate a choice made somewhere
-     * else: a tournament with one venue had nothing to offer, so the venue
-     * could not be corrected from score entry at all. Adding a venue to the
-     * event is precisely what this action is for, exactly as nameMatchVenue
-     * already does when a player names a course.
-     *
-     * Scoped to the ORGANIZATION, which is the boundary that matters: a
-     * course id off the wire is an arbitrary row until this narrows it, and
-     * unscoped it would point a round at another club's par and stroke index.
-     */
-    const owned = await prisma.course.findFirst({
-      where: { id: courseId, organizationId },
-      select: { id: true },
-    });
-    if (!owned) return { ok: false, error: "That course isn't in this club's library." };
-  }
+  // The course is the club's and the tees are on it: the one question both doors to a round's venue ask (`venueAsked`).
+  const venue = await venueAsked(prisma, { eventId, organizationId }, stage, { courseId, nine, teeId });
+  if (!venue.ok) return venue;
 
   /**
    * A venue or tee change WOULD RE-SCORE a round that already has cards: the
@@ -780,74 +761,14 @@ export async function setStageCourse(
    * opens anything: there is nothing left to confirm.
    */
   void force;
-  /**
-   * WHICH SET THIS ROUND IS PLAYED FROM, after this write — `teeAfterVenue`,
-   * the one rule for a round and a match alike.
-   *
-   * Not named: KEPT while the course stays the same — choosing the nine, or
-   * restating the venue, is not a decision about the tees — and CLEARED when
-   * the course changes. A tee belongs to one course, so a `Stage.teeId` left
-   * pointing at the old venue is a set that is not there — `teeForPlay` steps
-   * past it, correctly, which means the round would silently fall back with the
-   * screen still showing an answer. Better to hold nothing than to hold
-   * something untrue.
-   *
-   * Named: scoped to the course being set, exactly as `nameMatchVenue` scopes
-   * the match's — an id off the wire is an arbitrary row, and unscoped it would
-   * price the round off another club's slope and rating.
-   *
-   * Asked of the course PLAYED, not the column stored: a round with no course
-   * of its own is played at the tournament's (every reader resolves its set
-   * there, `loadEventState`'s `s.courseId ?? event.courseId`). So "Same as the
-   * tournament" on Rounds & formats, which stores null, is no change of course
-   * when the tournament is at the course the round was already on, and the
-   * tees chosen on Score entry stay (Fable's review of #1159: 12 became 10).
-   */
-  const event = await prisma.event.findUnique({ where: { id: eventId }, select: { courseId: true, shape: true } });
-  const home = event?.courseId ?? null;
-  const playedNow = stage.courseId ?? home;
-  const playedNext = courseId ?? home;
-  if (playedNext && teeId) {
-    const owned = await prisma.tee.findFirst({ where: { id: teeId, courseId: playedNext }, select: { id: true } });
-    if (!owned) return { ok: false, error: "Those tees aren't on that course." };
-  }
-  const roundTee = teeAfterVenue({ courseId: playedNow, teeId: stage.teeId }, { courseId: playedNext, teeId });
-  const changed =
-    (courseId ?? null) !== (stage.courseId ?? null) ||
-    roundTee !== (stage.teeId ?? null) ||
-    (nine !== undefined && cleanNine(nine) !== stage.nine);
+  const { changed } = venue;
   const refused = changed ? await roundRefusal(eventId, stageId, { kind: "round-tees" }) : null;
   if (refused) return { ok: false, error: refused };
 
-  // Linked before the round points at it, so the tournament's venue list and
-  // the round agree. Idempotent: choosing a venue it already has changes
-  // nothing.
-  if (courseId) {
-    await prisma.eventCourse.upsert({
-      where: { eventId_courseId: { eventId, courseId } },
-      update: {},
-      create: { eventId, courseId },
-    });
-  }
-
-  const nextNine = nine === undefined ? stage.nine : cleanNine(nine);
   const busy = await refusedIfBusy(() => prisma.$transaction(async (tx) => {
     // Event first, as every writer that goes on to lock its matches does (B140).
     await lockEventFirst(tx, eventId);
-    await tx.stage.update({ where: { id: stageId }, data: { courseId, teeId: roundTee, nine: nextNine } });
-    // And the matches that were only following it, in the same write: never a round at one club and its match at another.
-    const matches = await tx.match.findMany({ where: { eventId, stageId }, select: { id: true, courseId: true, teeId: true, nine: true } });
-    const following = matchesFollowingTheRound(isMatch(event?.shape), { courseId: stage.courseId, nine: stage.nine }, { courseId, nine: nextNine }, matches);
-    for (const m of following) {
-      await tx.match.update({ where: { id: m.id }, data: m.data });
-    }
-    // And a casual round's home with it, or a new course with no tees on file is priced off the old one's.
-    const left = matches.map((m) => (following.some((f) => f.id === m.id && f.data.courseId === null) ? null : m.courseId));
-    const moved = casualHomeAfter(isMatch(event?.shape), await tx.stage.count({ where: { eventId } }), home, courseId, left);
-    if (moved) {
-      await tx.event.update({ where: { id: eventId }, data: { courseId: moved.courseId } });
-      await tx.eventCourse.deleteMany({ where: { eventId, courseId: { notIn: moved.keep } } });
-    }
+    await writeRoundVenue(tx, eventId, stageId, venue);
   }), EVENT_BUSY_REFUSAL);
   if (busy) return busy;
   await refresh();

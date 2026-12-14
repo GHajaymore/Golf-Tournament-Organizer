@@ -586,7 +586,8 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
           drawHref,
           cup,
           playBy: knockout ? { rounds: ties.length > 0 ? ties : null, href: drawRoom === "/stages" ? "/bracket" : drawRoom } : null,
-          flights: state.groups.length > 1 ? { count: state.groups.length, by: FLIGHTS_BY[state.event.formationRule] ?? "" } : null,
+          // A cup's two teams ARE its groups, and they are not flights.
+          flights: state.groups.length > 1 && cupSettingsPlace(status.family, true) !== "rounds" ? { count: state.groups.length, by: FLIGHTS_BY[state.event.formationRule] ?? "" } : null,
           result: standingsShown ? { seasonOnly: standingsAsk.seasonOnly, someClosed: state.stages.some((s) => s.closedAt !== null) } : null,
           undated: seasonUndated > 0 && playingCount >= 2 && !dated ? seasonUndated : 0,
           dated,

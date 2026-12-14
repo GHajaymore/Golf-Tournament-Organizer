@@ -258,11 +258,11 @@ describe("every control that reaches a lock-refusing action knows the lock", () 
     const roundActions = new Set<string>();
     for (const f of files(join(ROOT, "src", "app", "actions"), /\.ts$/)) {
       for (const part of readSource(relative(ROOT, f)).split(/export async function /).slice(1)) {
-        if (/\b(beforeTermChange|roundVerdictFor|roundRefusal|acrossRoundsRefusal)\(/.test(part)) roundActions.add(part.slice(0, part.indexOf("(")).trim());
+        if (/\b(beforeTermChange|roundJudgeFor|roundVerdictFor|roundRefusal|acrossRoundsRefusal)\(/.test(part)) roundActions.add(part.slice(0, part.indexOf("(")).trim());
       }
     }
     // The control: the sweep finds the actions it is about.
-    for (const a of ["setStageAllowance", "setStageAllowanceWeights", "setStageScoringBasis", "setStageFormat", "removeStage", "setStageCourse", "setFlightTee", "setPlayerTee", "setEventDefaultTee", "setStagePlayedOn", "setStageHoles"]) {
+    for (const a of ["setStageAllowance", "setStageAllowanceWeights", "setStageScoringBasis", "setStageFormat", "removeStage", "setStageCourse", "setFlightTee", "setPlayerTee", "setEventDefaultTee", "setStagePlayedOn", "setStageHoles", "saveRound"]) {
       expect(roundActions.has(a), `${a} should ask the rounds rule`).toBe(true);
     }
     const reaching = callers(new Map([...roundActions].map((a) => [a, ""])));
