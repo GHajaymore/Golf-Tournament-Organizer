@@ -6,12 +6,13 @@ import { READ_BUDGETS, SLACK, readBreaches, readsIn, readsLine, tableDifference,
  *
  * A casual round's screen read it 323 times before the rows of a draw were shared (counted from the code, 14 Dec 2026).
  * Each hard top is what CI counted when that work was done (14 Dec 2026).
+ * The skins round is one over its count: what a pot is played over is asked once (ruling 10, 14 Dec 2026, beside its ceiling).
  * Raising one is a ruling, written beside it with who and when; lowering one is a better app and needs nobody.
  */
 const PROMISED: Record<string, number> = {
   "casual-entry": 139,
   "casual-dashboard": 30,
-  "casual-skins-entry": 151,
+  "casual-skins-entry": 152,
   "organizer-dashboard": 97,
 };
 

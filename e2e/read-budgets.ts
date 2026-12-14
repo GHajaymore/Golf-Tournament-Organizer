@@ -34,8 +34,10 @@ export const READ_BUDGETS = {
   },
   "casual-skins-entry": {
     what: "a casual skins round of four (/entry)",
-    ceiling: { Event: 16, Player: 16, Stage: 13, Course: 12, Organization: 9, Scorecard: 6, Tee: 6, Group: 5, MatchScorecard: 5, OrganizationMember: 5, TeamScorecard: 5, EventCourse: 4, Match: 4, SideGame: 4, SkinsPot: 4, Account: 3, AuditLog: 3, RoundHandicap: 3, Settlement: 3, SkinsEntry: 3, Team: 3, BracketWinner: 2, Contest: 2, Expense: 2, Member: 2, Subscription: 2, User: 2, BracketReport: 1, ContestEntry: 1, ExpensePayment: 1, ExpenseShare: 1, PlatformSetting: 1, Prize: 1, SideGameEntry: 1 },
-    hardTop: 151,
+    // One more than the 151 CI counted: a round with a skins pot also asks whether it was made 18 holes after the pot was, to
+    // tell the people in it (ruling 10; raised by the Principal Engineer, 14 Dec 2026). One AuditLog read; a round with no pot asks nothing.
+    ceiling: { Event: 16, Player: 16, Stage: 13, Course: 12, Organization: 9, Scorecard: 6, Tee: 6, Group: 5, MatchScorecard: 5, OrganizationMember: 5, TeamScorecard: 5, EventCourse: 4, Match: 4, SideGame: 4, AuditLog: 4, SkinsPot: 4, Account: 3, RoundHandicap: 3, Settlement: 3, SkinsEntry: 3, Team: 3, BracketWinner: 2, Contest: 2, Expense: 2, Member: 2, Subscription: 2, User: 2, BracketReport: 1, ContestEntry: 1, ExpensePayment: 1, ExpenseShare: 1, PlatformSetting: 1, Prize: 1, SideGameEntry: 1 },
+    hardTop: 152,
   },
   "organizer-dashboard": {
     what: "the organizer's dashboard",
