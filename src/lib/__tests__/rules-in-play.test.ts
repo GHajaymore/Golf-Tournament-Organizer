@@ -22,7 +22,7 @@ const medal = tournamentTerms({
   countBest: 0,
   tiebreakers: ["toughest-6"],
   cutAfter: null,
-  carryAfter: null, netCountback: "fractions", countbackRounds: "one round",
+  carryAfter: null, nine: "full", matchTie: [], cupHolder: "", netCountback: "fractions", countbackRounds: "one round",
 }).map((t) => t.rule);
 
 describe("the rules a tournament is under", () => {
@@ -80,7 +80,7 @@ describe("the Format line says the format once", () => {
       countBest: 0,
       tiebreakers: [],
       cutAfter: null,
-      carryAfter: null, netCountback: "fractions", countbackRounds: "one round",
+      carryAfter: null, nine: "full", matchTie: [], cupHolder: "", netCountback: "fractions", countbackRounds: "one round",
     }).find((t) => t.label === "Format")?.value;
 
   it("does not follow a stroke round's format with its type", () => {

@@ -76,7 +76,8 @@ describe("what the organizer and the player are told where rounds differ", () =>
   });
 
   it("the heading of a round in play that is not in the total (A2)", () => {
-    expect(ownRoundHeading([r(1, S), r(2, S), r(3, S), r(4, M)], r(4, M))).toBe("Round 4, Medal (net). Own result, not in the total.");
+    expect(ownRoundHeading([r(1, S), r(2, S), r(3, S), r(4, M)], r(4, M), "total")).toBe("Round 4, Medal (net). Own result, not in the total.");
+    expect(ownRoundHeading([r(1, S), r(2, M)], r(2, M), "cup"), "beside a team cup").toBe("Round 2, Medal (net). Own result, not in the cup.");
   });
 
   it("names rounds as a person would", () => {

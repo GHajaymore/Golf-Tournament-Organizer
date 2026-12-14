@@ -4,8 +4,9 @@ import { cupBoard, TEAM_SESSION, type CupBoardResult } from "@/lib/services/cup"
 import { CupScoreboard } from "@/components/CupScoreboard";
 import { scoringMismatch } from "@/lib/domain/scoring-mismatch";
 import { isHeadToHead, isPlayingRound } from "@/lib/stage-types";
-import { boardIsStableford, boardKindOf, computeHighlights, ownResultHeading, overallIsMatchPoints, resultsSheetRows, shownRoundOf, standingRows, settingsOf, withBoardRound } from "@/lib/services/tournament";
-import { leaderboardRounds } from "@/lib/domain/leaderboard-rounds";
+import { boardIsStableford, boardKindOf, computeHighlights, onARoundBesideTheCup, ownResultHeading, overallIsMatchPoints, resultsSheetRows, shownRoundOf, standingRows, settingsOf, withBoardRound } from "@/lib/services/tournament";
+import { cupRounds, leaderboardRounds } from "@/lib/domain/leaderboard-rounds";
+import { OVERALL_VIEW } from "@/lib/domain/overall-rounds";
 import { RoundPicker } from "@/components/RoundPicker";
 import { canSeeLeaderboard } from "@/lib/tournament-settings";
 import { redirect } from "next/navigation";
@@ -75,7 +76,18 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
    * `RoundPicker` Side games uses; with none given, nothing changes.
    */
   const state = withBoardRound(loaded, params.round);
-  const choices = leaderboardRounds(loaded.stages, loaded.overallRounds, overallIsMatchPoints(loaded));
+  /**
+   * A TEAM CUP'S LEADERBOARD IS THE CUP — the same board `/live` and the
+   * player's Board tab show. This screen showed a cup session's pairs as a
+   * round-robin table ("P W L ½ · PTS"), which ranks nothing a cup is decided
+   * on, so the organizer and the members were reading two different boards.
+   * A medal beside it is its own competition: the board opens on it while it is
+   * played, and goes back to the cup (ruling 5 of RD-08, 14 Dec 2026).
+   */
+  const cupResult = state.stages.some((s) => s.type === TEAM_SESSION) ? await cupBoard(loaded.event.id) : null;
+  // WHICH BOARD OPENS is `defaultBoardIs`'s to say (B150 D4), not this page's: the cup, then the draw, then the table.
+  const opens = defaultBoardIs(boardFactsOf({ stages: state.stages, viewedStageType: state.boardStage?.type, roundPicked: state.roundPicked === true, weekReady: false, cupReady: cupResult?.ok === true }));
+  const choices = cupResult?.ok ? cupRounds(loaded.stages) : leaderboardRounds(loaded.stages, loaded.overallRounds, overallIsMatchPoints(loaded));
   const picker =
     choices.length > 0 ? (
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
@@ -84,7 +96,7 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
         </span>
         <RoundPicker
           rounds={choices}
-          activeStageId={shownRoundOf(state)}
+          activeStageId={opens === "cup" ? OVERALL_VIEW : shownRoundOf(state)}
           label="Which round the leaderboard shows"
           // The redesign's preview survives a round change, or the tabs vanish with it (the board asks nothing of `?view=` here).
           carry={previewCarry}
@@ -93,7 +105,7 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
       </div>
     ) : null;
   // A round being played that is not in the total opens on its own table, and says so (`withBoardRound`).
-  const ownResult = <OwnResultHeading heading={ownResultHeading(state)} carry={previewCarry} />;
+  const ownResult = <OwnResultHeading heading={ownResultHeading(state)} carry={previewCarry} cup={onARoundBesideTheCup(state)} />;
   const totalNote = await totalNoteOf(state);
   const withPicker = (board: React.ReactNode) => (
     <>
@@ -154,21 +166,14 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
     );
   }
 
-  /**
-   * A TEAM CUP'S LEADERBOARD IS THE CUP — the same board `/live` and the
-   * player's Board tab show. This screen showed a cup session's pairs as a
-   * round-robin table ("P W L ½ · PTS"), which ranks nothing a cup is decided
-   * on, so the organizer and the members were reading two different boards.
-   */
-  const cupResult = state.stages.some((s) => s.type === TEAM_SESSION) ? await cupBoard(event.id) : null;
-  // WHICH BOARD OPENS is `defaultBoardIs`'s to say (B150 D4), not this page's: the cup, then the draw, then the table.
-  const opens = defaultBoardIs(boardFactsOf({ stages: state.stages, viewedStageType: activeStage?.type, weekReady: false, cupReady: cupResult?.ok === true }));
   if (opens === "cup" && cupResult?.ok) {
     return (
       <>
         <div className="page-kicker">Overview</div>
         <h1 className="page-title">Leaderboard</h1>
         <div style={{ marginTop: 16 }}>
+          {/* A medal beside the cup is one press away; a cup of sessions alone has nothing to pick. */}
+          {picker}
           {/* The redesigned board draws the cup as the Team cup screen does: the score, the report, and the staff's Print… link. */}
           {redesign ? redesign.cup(cupResult) : <CupScoreboard board={cupResult.board} />}
         </div>

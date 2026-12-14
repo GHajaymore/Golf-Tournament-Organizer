@@ -61,7 +61,7 @@ const terms = (over: Partial<Parameters<typeof tournamentTerms>[0]> = {}) =>
     countBest: 0,
     tiebreakers: [] as TiebreakerKey[],
     cutAfter: null,
-    carryAfter: null, netCountback: "fractions", countbackRounds: "one round",
+    carryAfter: null, nine: "full", matchTie: [], cupHolder: "", netCountback: "fractions", countbackRounds: "one round",
     ...over,
   });
 

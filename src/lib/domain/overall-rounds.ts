@@ -230,9 +230,12 @@ export function roundWithItsWay(stages: readonly OverallStage[], s: OverallStage
 /** The heading of a round that stands alone, beside rounds that are added up. */
 export const OWN_RESULT = "Own result";
 
-/** Over the live table of a round that is not in the total, with the total one press away: "Round 4, Medal (net). Own result, not in the total." */
-export const ownRoundHeading = (stages: readonly OverallStage[], s: OverallStage): string =>
-  `${nameOf(stages, s)}, ${wayWords(s)}. ${OWN_RESULT}, not in the total.`;
+/**
+ * Over the live table of a round that is not in what decides the event, with that one press away: "Round 4, Medal (net). Own result,
+ * not in the total." `notIn` is REQUIRED: beside a team cup there is no total, and it is the cup the round is not in.
+ */
+export const ownRoundHeading = (stages: readonly OverallStage[], s: OverallStage, notIn: "total" | "cup"): string =>
+  `${nameOf(stages, s)}, ${wayWords(s)}. ${OWN_RESULT}, not in the ${notIn}.`;
 
 /**
  * THE CUT AND THE FINAL, in one line: at set-up on the round the cut is made into, and under the board. "" where no final is

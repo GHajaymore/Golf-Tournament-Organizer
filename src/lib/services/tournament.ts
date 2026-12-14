@@ -80,6 +80,7 @@ import { placesOnCountback, roundsOfTheCompetition, roundStandsAlone } from "../
 import { boardRulesFor } from "../domain/board-rules";
 import { inAPlayoff, playoffNote, readPlayoffs, settleFirstPlaces, settleHalvedFinal, type FirstPlace, type FlightPlayoff } from "../domain/first-place";
 import { placesWithin } from "../domain/flight-places";
+import { isBesideACup } from "../domain/default-board-is";
 import { isSingles, matchesAndCards, OVERALL_VIEW, overallHasItsOwnTable, overallRounds, ownRoundHeading, ranksPlayersAlone, roundWithItsWay, totalNote, type OverallRounds } from "../domain/overall-rounds";
 import { carriedInto } from "../domain/carry";
 import { hasAStrokeTotal, type StrokeCardForTotal } from "../domain/stroke-total";
@@ -4063,16 +4064,21 @@ const aloneAmongMatches = (state: EventState, round: DbStage): boolean =>
 const standsAlone = (state: EventState, round: DbStage): boolean =>
   state.overallRounds.alone.some((s) => s.id === round.id) || aloneAmongMatches(state, round);
 
+/** The board is on a round beside a team cup, by that round: the one in play, or one picked. Its own table, and not the cup's (`defaultBoardIs`). */
+export const onARoundBesideTheCup = (state: EventState): boolean =>
+  state.roundPicked === true && isBesideACup(state.stages, state.boardStage?.type);
+
 /**
  * THE ROUND BEING PLAYED, WHERE IT IS NOT WHAT THE BOARD WOULD OPEN ON: the board, the TV and the phone's Board tab open on it
- * (ruling A2, 13 Dec 2026). A card on it, not closed, the event not over, and scored in a way the total is not, or played
- * beside a team cup. With none, they open on the cup or the total.
+ * (ruling A2, 13 Dec 2026). Begun, not closed, the event not over, and scored in a way the total is not, or played
+ * beside a team cup (a side's round too, whose cards are its sides'). With none, they open on the cup or the total.
  * The rounds that lead to a cut are not one: their own total is what is being played for.
  */
 function ownRoundInPlay(state: EventState): DbStage | null {
   const round = state.boardStage;
-  if (!round || round.closedAt != null || state.event.status === "completed" || !state.roundsPlayed?.has(round.id)) return null;
-  return standsAlone(state, round) || cupBesideCards(state) ? round : null;
+  if (!round || round.closedAt != null || state.event.status === "completed") return null;
+  if (isBesideACup(state.stages, round.type)) return state.roundsPlayed?.has(round.id) || state.roundsWithResults?.has(round.id) ? round : null;
+  return state.overallRounds?.lead && state.roundsPlayed?.has(round.id) && standsAlone(state, round) ? round : null;
 }
 
 /** The last session played of a team cup that also holds rounds on cards, where the board is on one of those; null without one. */
@@ -4139,7 +4145,7 @@ export function withBoardRound(state: EventState, stageId: string | undefined): 
   const picked = stageId ? state.stages.find((s) => s.id === stageId && isPlayingRound(s.type)) : undefined;
   // Nothing picked: the round being played, where it stands alone or beside a cup; then the cup; or the overall.
   if (!picked) {
-    const playing = state.overallRounds?.lead ? ownRoundInPlay(state) : null;
+    const playing = ownRoundInPlay(state);
     if (playing) return withBoardRound(state, playing.id);
     const cup = cupBesideCards(state);
     if (cup) return withBoardRound(state, cup.id);
@@ -4151,9 +4157,9 @@ export function withBoardRound(state: EventState, stageId: string | undefined): 
   /**
    * A ROUND IS READ IN ITS OWN UNIT (ruling 1, 13 Dec 2026). Where the rounds are scored in different ways, picking Round 1
    * showed the places and points of day two under Round 1's name. Where they are all scored one way the board is the total
-   * whichever is picked, as it always was.
+   * whichever is picked, as it always was. Beside a team cup there is no total: each is its own competition (ruling 5 of RD-08).
    */
-  if (state.overallRounds.opensEachRound || aloneAmongMatches(view, picked)) {
+  if (state.overallRounds.opensEachRound || aloneAmongMatches(view, picked) || isBesideACup(state.stages, picked.type)) {
     const own = state.tableOfRound(picked.id);
     return own ? onTable(view, own, "round") : view;
   }
@@ -4668,12 +4674,13 @@ export function resultView(state: EventState): EventState {
   return withFlights({ ...view, ...pointedAt(round), boardProgress: view.progressOf(round) });
 }
 
-/** "Round 4, Medal (net). Own result, not in the total." over a round that stands alone; "" over every other board. */
+/** "Round 4, Medal (net). Own result, not in the total." over a round that stands alone, or "not in the cup."; "" over every other board. */
 export function ownResultHeading(state: EventState): string {
   const o = state.overallRounds;
   const round = state.boardStage;
+  if (round && onARoundBesideTheCup(state)) return ownRoundHeading(state.stages, round, "cup");
   if (!o?.lead || !round || shownRoundOf(state) === OVERALL_VIEW || !standsAlone(state, round)) return "";
-  return ownRoundHeading(state.stages, round);
+  return ownRoundHeading(state.stages, round, "total");
 }
 
 /**
@@ -4710,6 +4717,7 @@ export function overallIsMatchPoints(state: EventState): boolean {
  */
 export function shownRoundOf(state: EventState): string {
   const round = state.boardStage;
+  if (round && onARoundBesideTheCup(state)) return round.id;
   const total = (state.tableIs === "overall" || state.tableIs === "so-far") && overallHasItsOwnTable(state.overallRounds);
   if (total && round && ranksPlayersAlone(round)) return OVERALL_VIEW;
   if (round && isSingles(round) && !state.roundPicked && overallIsMatchPoints(state)) return OVERALL_VIEW;
