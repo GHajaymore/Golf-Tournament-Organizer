@@ -4052,6 +4052,9 @@ const pointedAt = (round: DbStage) => ({
   boardIsStroke: roundIsStroke(round.type, round.format),
 });
 
+/** Whether the event adds its weeks up into a season. */
+const addsUpASeason = (event: EventState["event"]): boolean => event.standingsOver === "season" || keepsASeason(event);
+
 /** A medal night in a season its matches decide: it earns no match points, so its own table is its result. */
 const aloneAmongMatches = (state: EventState, round: DbStage): boolean =>
   ranksPlayersAlone(round) && addsUpASeason(state.event) && decidedBy(state) === "matches";
@@ -4209,9 +4212,6 @@ export function matchPlaces(state: EventState, table: readonly RankedPlayer[] = 
 }
 
 const roundsPlayedIn = (state: EventState) => playingStages(state.stages).filter((s) => state.roundsWithResults.has(s.id));
-
-/** Whether the event adds its weeks up into a season. */
-const addsUpASeason = (event: EventState["event"]): boolean => event.standingsOver === "season" || keepsASeason(event);
 
 /**
  * WHAT DECIDES AN EVENT (14 Dec 2026), asked by the honours board, the season, the final report, its share card, the prize
