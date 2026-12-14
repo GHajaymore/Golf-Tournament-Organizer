@@ -457,6 +457,8 @@ const JSON_COLUMNS: Record<string, JsonRule> = {
     },
   },
 
+  "Event.leagueAbsentPair": { kind: "outlives", why: "domain/absent-pair.ts: the answer each week already over was played under, by STAGE id; a week removed, or last season's in a copy, is asked for by nobody" },
+
   // ── JSON columns that hold no row id ─────────────────────────────────────
   "Stage.printLog": { kind: "no-ids", why: "domain/print-kit.ts: sheet keys (kind:name) with a fingerprint and a time; goneSheets() already ignores a key whose sheet is gone" },
   "Stage.knockoutPlayBy": { kind: "no-ids", why: "domain/knockout-play-by.ts: rounds-from-the-final to an ISO day" },

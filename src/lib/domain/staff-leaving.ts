@@ -1,3 +1,4 @@
+import { firstName } from "../format";
 import { listWords } from "./final-report";
 
 /**
@@ -14,12 +15,13 @@ export interface SeatsHeld {
   alone: string[];
 }
 
-const firstName = (name: string) => (name.includes("@") ? name : name.trim().split(/\s+/)[0]);
+/** Somebody known only by an address is called by all of it. */
+const called = (name: string) => (name.includes("@") ? name : firstName(name));
 const eventName = (name: string) => name.trim() || "Untitled";
 
 /** Said under "Remove Sam Oake from Hollow Pines?" and "Make Sam Oake a member?". */
 export function seatsEndWords(name: string, seats: SeatsHeld): string {
-  const who = firstName(name);
+  const who = called(name);
   const n = seats.alone.length;
   const names = seats.alone.map(eventName).join(", ");
   return [

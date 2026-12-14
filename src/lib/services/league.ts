@@ -3,7 +3,7 @@ import { prisma } from "../db";
 import { COURSE_REF, cleanNine, matchPlayCard, roundCard } from "./course-resolution";
 import { playedOnBy } from "./courses";
 import { matchHolesOffTheLow, type MatchBall } from "../domain/team";
-import { NO_PAR_STROKES, type CourseHandicaps } from "../domain/handicap";
+import { holesPlayed, NO_PAR_STROKES, type CourseHandicaps } from "../domain/handicap";
 import { effectiveCountBest, type MatchVenue } from "./teams";
 import { matchSideBalls, STROKES_AS_PUBLISHED } from "./match-side-balls";
 import { isNetBasis } from "../domain/match-entry";
@@ -387,6 +387,8 @@ export async function leagueMeetings(
     );
   };
 
+  /** How long the week is: its card's length, or the round's own where no course card is loaded yet (a tapped hole still counts). */
+  const lengthOf = (on: { pars: readonly number[] }) => on.pars.length || holesPlayed(stage.holes);
   const roundClosed = stage.closedAt != null;
   const rule = leagueHolesRuleFor(event);
   const startOf = matchStartsIn(event, [stage], (id) => (sideById.get(id)?.members ?? []).map((x) => x.playerId));
@@ -411,7 +413,7 @@ export async function leagueMeetings(
       return leaguePairingHoles({
         keptBy,
         stored: m.holes,
-        holeCount: on.pars.length,
+        holeCount: lengthOf(on),
         anyCardEntered: anyCardEntered(ballsA) || anyCardEntered(ballsB),
         fromCards: () => matchHolesOffTheLow(ballsA, ballsB, on.strokeIndex, on.pars.length, countBest),
       });
@@ -428,7 +430,7 @@ export async function leagueMeetings(
       rule,
       roundClosed,
       forfeitedBy: forfeitingSide(onBoard(m)),
-      weekHoles: ownCard.pars.length,
+      weekHoles: lengthOf(ownCard),
       // Only while the holes in hand ARE the Final result's: a week read off its cards has none.
       resultOnly: readResultOnly({ holes, resultOnly: m.resultOnly }),
     });

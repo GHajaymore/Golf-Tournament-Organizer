@@ -139,5 +139,9 @@ describe("one night, pressed in order", () => {
     expect(await points()).toEqual(["10 P0 W0", "10 P0 W0"]);
     expect(await markAbsentPair(second.id, "")).toEqual({ ok: true });
     expect(await points()).toEqual(["0 P0 W0", "0 P0 W0"]);
+
+    // Played after all, hole by hole, in a league whose course card nobody has loaded: won 10&8, ten holes and the match.
+    await prisma.match.update({ where: { id: second.id }, data: { holes: JSON.stringify(Array(18).fill("A")) } });
+    expect((await points()).sort()).toEqual(["0 P0 W0", "12 P0 W0"]);
   });
 });
