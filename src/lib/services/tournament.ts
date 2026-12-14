@@ -1226,6 +1226,8 @@ export function strokeHandicapPartsResolver(
   };
 }
 
+const NOBODY: ReadonlySet<string> = new Set();
+
 /** One stroke table: rounds added together on one basis, its places, and everything read beside them. Never mixed with another's. */
 export type StrokeTable = Pick<
   EventState,
@@ -3955,7 +3957,6 @@ function cutShownElsewhere(state: EventState): EventState["cutOn"] {
   const same = on.table.strokeRankingBasis === state.strokeRankingBasis && played(on.table.strokeRounds) === played(state.strokeRounds);
   return same ? null : on;
 }
-const NOBODY: ReadonlySet<string> = new Set();
 /** Who the board lights as going through: nobody where the line is on another table. */
 export const litAsAdvancing = (state: EventState): ReadonlySet<string> => (cutShownElsewhere(state) ? NOBODY : state.advancingIds);
 

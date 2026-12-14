@@ -143,8 +143,9 @@ async function workedFromCards(
  * decide no hole, the match row is not touched, and the answer is false. Every other save is as it was.
  */
 type FromAFile = { onlyIfScored?: boolean };
-const leavesTheMatchAlone = (opts: FromAFile, stored: boolean, holes: readonly HoleResult[]): boolean =>
-  opts.onlyIfScored === true && !stored && isBlank(holes);
+function leavesTheMatchAlone(opts: FromAFile, stored: boolean, holes: readonly HoleResult[]): boolean {
+  return opts.onlyIfScored === true && !stored && isBlank(holes);
+}
 
 /**
  * THE RESULT IS WORKED FROM THE CARDS AS THEY STAND WHEN IT IS STORED (N-F1b, 12 Dec 2026).
@@ -562,7 +563,9 @@ const holesOf = (stored: string): HoleResult[] => {
     return [];
   }
 };
-const isBlank = (h: readonly HoleResult[]) => h.every((x) => x === null);
+function isBlank(h: readonly HoleResult[]): boolean {
+  return h.every((x) => x === null);
+}
 const same = (a: readonly HoleResult[], b: readonly HoleResult[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /**
