@@ -199,7 +199,12 @@ describe("said once", () => {
   it("the sheet takes away what the frame says: the event bar, the strip, and Home's own track", () => {
     const css = readSource("src/components/shell/shell.css");
     const rule = css.slice(0, css.indexOf("display: none"));
-    for (const gone of [".event-context-bar", ".ls-folded", ".ls-head", ".ls-track", ".ls-every"]) expect(rule, gone).toContain(`#club-theme:has(> .sh-bar) ${gone}`);
+    for (const gone of [".ls-folded", ".ls-head", ".ls-track", ".ls-every"]) expect(rule, gone).toContain(`#club-theme:has(> .sh-bar) ${gone}`);
+    // THE EVENT BAR sets `display: flex` on its own element (EventContextBar), and an inline style beats any sheet: only !important
+    // takes it away. (14 Dec: the list above drew the rule and the bar stayed, 115px down.) It is in no list, on its own.
+    expect(css, "the event bar is hidden with !important, on its own rule").toMatch(/#club-theme:has\(> \.sh-bar\) \.event-context-bar \{\s*display: none !important;\s*\}/);
+    expect(rule, "the event bar is not in the list a plain display: none ends").not.toContain(".event-context-bar");
+    expect(readSource("src/components/EventContextBar.tsx"), "CONTROL: the bar still sets its own display").toMatch(/className="event-context-bar"[\s\S]*?display: "flex"/);
     // The Home box keeps what the rail does not say.
     expect(rule).not.toMatch(/> \.sh-bar\) \.ls-(now|lock)\b/);
   });
@@ -210,6 +215,28 @@ describe("said once", () => {
     expect(pages.length, "CONTROL: the pages were found").toBeGreaterThan(20);
     expect(docked.length, "CONTROL: a Dock was found").toBeGreaterThan(0);
     expect(docked.map((p) => p.slice("src/app/(app)".length, -"/page.tsx".length)).sort(), "add the room's address to DOCKED_ROOMS (src/lib/shell-here.ts)").toEqual([...DOCKED_ROOMS].sort());
+  });
+});
+
+describe("what the rail says on a row with nothing to do, and on the club's own screens", () => {
+  const nowRow = (html: string) => html.match(/<li[^>]*aria-current="step"[\s\S]*?<\/li>/)?.[0] ?? "";
+  it("Locked, Not used and Optional are the word alone; To do, Needs you and Done keep their line", () => {
+    const rows = (states: string[]) => [setUp, live, done].flatMap((t) => [...draw(t, "/registration").matchAll(/<li[^>]*data-state="([a-z-]+)"[\s\S]*?<\/li>/g)]).filter((m) => states.includes(m[1])).map((m) => m[0]);
+    const alone = rows(["locked", "not-used", "optional"]);
+    expect(alone.length, "CONTROL: rows of those states were drawn").toBeGreaterThan(0);
+    for (const li of alone) expect(li).not.toContain("sh-why");
+    expect(rows(["todo", "held", "done", "now"]).filter((li) => li.includes("sh-why")).length, "CONTROL: a row of another state keeps its line").toBeGreaterThan(0);
+  });
+  it("on the club's own screens the rail has no green box and its marks and rows stay; on Events it has no Switch event", () => {
+    for (const here of ["/roster", "/series", "/organization"]) {
+      const html = draw(setUp, here);
+      expect(html, here).not.toContain('class="sh-now"');
+      expect(html, here).toContain("aria-current=\"step\"");
+      expect(html, here).toContain("Switch event");
+    }
+    expect(draw(setUp, "/tournaments"), "Events").not.toContain("Switch event");
+    expect(nowRow(draw(setUp, "/members")), "the way back stays").toContain("sh-row");
+    expect(draw(setUp, "/registration"), "CONTROL: an event room keeps its green box").toContain('class="sh-now"');
   });
 });
 
@@ -239,7 +266,7 @@ describe("a state is a shape and a word", () => {
   it("the sheet dims nothing, and names no colour of its own", () => {
     const css = readSource("src/components/shell/shell.css");
     expect(css).not.toMatch(/:\s*[^;{}]*#[0-9a-f]{3,8}\b/i);
-    expect([...css.matchAll(/opacity:\s*([\d.]+)/g)].map((m) => m[1])).toEqual(["1"]);
+    expect([...css.matchAll(/opacity:\s*([\d.]+)/g)].map((m) => m[1])).toEqual([]);
   });
 });
 
@@ -269,7 +296,7 @@ describe("with every room still building, nothing changes for anybody", () => {
   });
   it("every rule of its sheet is for a screen wider than a phone and belongs to the frame", () => {
     const css = readSource("src/components/shell/shell.css");
-    const outside = css.replace(/@media screen and \(min-width: \d+px\)(?: and \(max-width: \d+px\))? \{(?:[^{}]*\{[^{}]*\})*\s*\}/g, "").trim();
+    const outside = css.replace(/@media screen and \(min-width: \d+px\)(?: and \((?:max-width|min-height): \d+px\))? \{(?:[^{}]*\{[^{}]*\})*\s*\}/g, "").trim();
     expect(outside, "a rule outside the desktop question").toBe("");
     const selectors = [...css.matchAll(/([^{}]+)\{[^{}]*\}/g)].flatMap((m) => m[1].split(/,(?![^(]*\))/)).map((s) => s.trim()).filter((s) => s && !s.startsWith("@"));
     expect(selectors.length, "CONTROL").toBeGreaterThan(40);

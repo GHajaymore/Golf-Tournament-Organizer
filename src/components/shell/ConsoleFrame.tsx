@@ -2,7 +2,7 @@
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import "./shell.css";
-import { KEEPS_SIDEBAR, keepsSidebar } from "@/lib/shell-here";
+import { KEEPS_SIDEBAR, keepsSidebar, pathOf } from "@/lib/shell-here";
 import { EventRail, type EventRailProps } from "./EventRail";
 import { TopBar, type TopBarProps } from "./TopBar";
 
@@ -35,10 +35,12 @@ export function ConsoleFrame({ old, bar, rail, keeps = KEEPS_SIDEBAR, here: told
   const path = usePathname();
   const here = told ?? path;
   if (keepsSidebar(here, keeps)) return <>{old}</>;
+  // The club's own screens, and those behind More: the rail is the way back to the event, and asks for nothing there.
+  const clubScreen = [...bar.club.rows, ...(bar.help ? [bar.help] : []), ...bar.account.rows].some((r) => r.href !== null && pathOf(r.href) === here);
   return (
     <>
       <TopBar {...bar} here={here ?? ""} />
-      {rail && <EventRail {...rail} here={here ?? ""} />}
+      {rail && <EventRail {...rail} club={clubScreen} here={here ?? ""} />}
     </>
   );
 }

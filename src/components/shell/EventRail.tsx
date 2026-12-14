@@ -5,7 +5,8 @@ import { Icon } from "@/components/Icon";
 import type { StepperPress } from "@/components/LifecycleStepper";
 import type { LifecycleTrack } from "@/lib/domain/lifecycle-track";
 import { stepperOpenOn } from "@/lib/domain/lifecycle-words";
-import type { ShellNav, ShellRow } from "@/lib/nav-shell";
+import { EVENT_SCOPE_WORD } from "@/lib/domain/event-words";
+import type { ShellNav, ShellRow, ShellState } from "@/lib/nav-shell";
 import { MORE_FOR_EVENT, pathOf, roomSaysNext } from "@/lib/shell-here";
 import { RailNow } from "./RailNow";
 import { StopMark } from "./StopMark";
@@ -27,13 +28,16 @@ export interface EventRailProps {
   press: StepperPress;
 }
 
+/** A row with nothing to do says its state and no more: the room says why it is fixed, and the way out. */
+const WORD_ALONE: readonly ShellState[] = ["locked", "not-used", "optional"];
+
 /** Which row is this screen: the first room at this address, one and never two. */
 function hereKey(nav: EventRailProps["nav"], here: string): string | null {
   const rows = [...(nav.home ? [nav.home] : []), ...nav.groups.flatMap((g) => g.rows), ...nav.more];
   return rows.find((r) => r.room && r.href !== null && pathOf(r.href) === here)?.key ?? null;
 }
 
-export function EventRail({ event, canSwitch, nav, track, press, here = "" }: EventRailProps & { here?: string }) {
+export function EventRail({ event, canSwitch, nav, track, press, here = "", club = false }: EventRailProps & { here?: string; club?: boolean }) {
   const rail = useRef<HTMLElement>(null);
   const uid = useId();
   const at = hereKey(nav, here);
@@ -42,11 +46,17 @@ export function EventRail({ event, canSwitch, nav, track, press, here = "" }: Ev
   // The row of the room just opened is in view, without moving the page: the rail's own scroll, and only as far as it must.
   useEffect(() => {
     const el = rail.current;
-    const row = el?.querySelector<HTMLElement>('a[aria-current="page"]')?.closest<HTMLElement>(".sh-row");
-    if (!el || !row) return;
+    if (!el) return;
+    // The head (the event, what is next) stays while the rooms scroll, so a row is brought into view below it, and Shift+Tab lands below it too.
+    const head = el.querySelector<HTMLElement>(".sh-event");
+    const sticky = head !== null && getComputedStyle(head).position === "sticky";
+    el.style.scrollPaddingTop = sticky && head ? `${head.offsetHeight}px` : "";
+    const row = el.querySelector<HTMLElement>('a[aria-current="page"]')?.closest<HTMLElement>(".sh-row");
+    if (!row) return;
     const box = el.getBoundingClientRect();
     const r = row.getBoundingClientRect();
-    if (r.top < box.top) el.scrollTop -= box.top - r.top + 8;
+    const top = box.top + (sticky && head ? head.offsetHeight : 0);
+    if (r.top < top) el.scrollTop -= top - r.top + 8;
     else if (r.bottom > box.bottom) el.scrollTop += r.bottom - box.bottom + 8;
   }, [here]);
 
@@ -77,7 +87,7 @@ export function EventRail({ event, canSwitch, nav, track, press, here = "" }: Ev
           {r.stop && (
             <span id={note} className="sh-says">
               <span className="sh-word">{r.stop.word}</span>
-              {r.stop.reason && <span className="sh-why"> {r.stop.reason}</span>}
+              {r.stop.reason && !WORD_ALONE.includes(r.stop.state) && <span className="sh-why"> {r.stop.reason}</span>}
             </span>
           )}
         </span>
@@ -88,7 +98,7 @@ export function EventRail({ event, canSwitch, nav, track, press, here = "" }: Ev
   return (
     <aside ref={rail} className="app-sidebar no-print sh-frame sh-rail" aria-label="Event">
       {/* On Home the page's own section says where the tournament is; everywhere else this one does. One of that name, never two. */}
-      <section className="sh-event" aria-label={home ? "This event" : "Where this tournament is"} data-phase={track.phase}>
+      <section className="sh-event" aria-label={home ? EVENT_SCOPE_WORD : "Where this tournament is"} data-phase={track.phase}>
         <p className="sh-name">{event.name || "Untitled tournament"}</p>
         <p className="sh-meta">
           <span className="sh-phase" data-phase={track.phase}>
@@ -96,12 +106,12 @@ export function EventRail({ event, canSwitch, nav, track, press, here = "" }: Ev
           </span>
           {event.dates && <span className="sh-dates">{event.dates}</span>}
         </p>
-        {canSwitch && (
+        {canSwitch && here !== "/tournaments" && (
           <Link href="/tournaments" prefetch={false} className="sh-switch">
             <Icon name="arrows-left-right" /> Switch event
           </Link>
         )}
-        {!home && !roomSaysNext(here) && <RailNow track={track} press={press} here={here} />}
+        {!home && !roomSaysNext(here) && !club && <RailNow track={track} press={press} here={here} />}
       </section>
       <nav className="sh-nav" aria-label="This event's rooms">
         {nav.home && <ul className="sh-rows">{row(nav.home)}</ul>}

@@ -82,7 +82,7 @@ export const ROUNDS_SHOWN = 6;
 export function reasonBeside(word: string, reason: string): string {
   const said = reason.trim();
   if (!said.startsWith(word)) return said;
-  const rest = said.slice(word.length).replace(/^[\s.·]+/, "");
+  const rest = said.slice(word.length).replace(/^[\s.·—–-]+/, "");
   return rest.charAt(0).toUpperCase() + rest.slice(1);
 }
 

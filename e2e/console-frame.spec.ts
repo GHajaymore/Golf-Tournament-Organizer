@@ -2,6 +2,8 @@ import type { Page } from "@playwright/test";
 import { test, expect } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { statusFixture, prisma } from "./status-fixture";
+import { openDisclosure } from "./console";
+import { pageSidewaysPx } from "./overflow";
 import { clubToday } from "../src/lib/domain/club-clock";
 import { addDays } from "../src/lib/domain/round-dates";
 
@@ -36,7 +38,6 @@ const aboveTheRoom = (page: Page) =>
     return Math.round(at + window.scrollY);
   });
 
-const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 /** A room in the frame, drawn. */
 async function open(page: Page, path: string) {
@@ -91,6 +92,15 @@ test("she moves by the rail, opens another event from it, and finds the rest beh
     expect(after, `the frame stands no lower than the bands it replaced (${before}px)`).toBeLessThan(before);
     // What the frame says, nothing else says.
     await expect(page.locator(".event-context-bar")).toBeHidden();
+    // The bar sets its own display on the element, which beats a plain rule in the sheet: it must be hidden by the sheet, and the room
+    // must stand directly under the bar and its air (the ceiling above is only the outside limit; 14 Dec the room stood 115px down).
+    await expect(page.locator(".event-context-bar"), "the old event bar is still drawn beside the rail").toHaveCSS("display", "none");
+    const under = await page.evaluate(() => {
+      const bar = document.querySelector(".sh-bar")!.getBoundingClientRect();
+      const pad = parseFloat(getComputedStyle(document.querySelector("main.app-main")!).paddingTop);
+      return Math.round(bar.bottom + pad);
+    });
+    expect(Math.abs(after - under), `the room starts ${after}px down, not ${under}px: something stands between the bar and the room`).toBeLessThanOrEqual(2);
     await expect(page.locator("section.ls")).toBeHidden();
 
     await expect(rail.locator('a[aria-current="page"]')).toHaveText("Entries");
@@ -122,10 +132,8 @@ test("she moves by the rail, opens another event from it, and finds the rest beh
     // MORE: open, Escape shuts it and gives the place back, and a press outside shuts it.
     const more = page.getByRole("button", { name: "More", exact: true });
     const panel = page.locator(".sh-panel");
-    await expect(async () => {
-      if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
-      await expect(panel).toBeVisible({ timeout: 1000 });
-    }).toPass({ timeout: 20_000 });
+    await openDisclosure(more);
+    await expect(panel).toBeVisible();
     await expect(panel.getByRole("button", { name: "Sign out" })).toBeVisible();
     await expect(panel.getByLabel("Viewing as")).toBeVisible();
     await expect(panel.getByRole("link", { name: /^Your account/ })).toHaveAttribute("href", /^\/account/);
@@ -217,13 +225,13 @@ test("from 1024 to 1920, with long names, nothing scrolls sideways and every row
     if (!isWide(page)) {
       await page.goto(`/registration${NEW}`);
       await expect(page.locator("section.ls.ls-folded")).toBeVisible({ timeout: 30_000 });
-      expect(await sideways(page), "the phone scrolls sideways").toBeLessThanOrEqual(0);
+      expect(await pageSidewaysPx(page), "the phone scrolls sideways").toBeLessThanOrEqual(0);
       return;
     }
-    for (const width of [1024, 1280, 1440, 1920]) {
+    for (const width of [821, 1024, 1280, 1440, 1920]) {
       await page.setViewportSize({ width, height: 900 });
       await open(page, "/registration");
-      expect(await sideways(page), `${width} scrolls sideways`).toBeLessThanOrEqual(0);
+      expect(await pageSidewaysPx(page), `${width} scrolls sideways`).toBeLessThanOrEqual(0);
       const small = await page.locator(".sh-row, .sh-top-link, .sh-more, .sh-switch, .sh-press").evaluateAll((els) =>
         els.filter((e) => e.getClientRects().length > 0 && e.getBoundingClientRect().height < 43.5).map((e) => `${e.textContent?.trim()} ${e.getBoundingClientRect().height}`),
       );
@@ -240,6 +248,43 @@ test("from 1024 to 1920, with long names, nothing scrolls sideways and every row
     }
   } finally {
     await prisma.organization.update({ where: { id: f.orgId }, data: { name: club.name } });
+    await f.done();
+  }
+});
+
+test("on a laptop the rail's head stays: the event, what is next and the marked room are all in view", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(240_000);
+  const f = await statusFixture(browser, baseURL, testInfo, { family: "framehead", ...twoDays(clubToday(ZONE), 3) });
+  try {
+    await prisma.organization.update({ where: { id: f.orgId }, data: { timeZone: ZONE } });
+    const page = await f.ctx.newPage();
+    if (!isWide(page)) return;
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await open(page, "/entry");
+    const rail = page.locator(".sh-rail");
+    const box = async (sel: string) => {
+      const b = await page.locator(sel).first().boundingBox();
+      expect(b, `CONTROL: ${sel} was not drawn`).not.toBeNull();
+      return b!;
+    };
+    // Send the rail to its foot, as a person scrolling the list does: the head stays at its top.
+    await rail.evaluate((e) => {
+      e.scrollTop = e.scrollHeight;
+    });
+    const r = await box(".sh-rail");
+    const name = await box(".sh-name");
+    const now = await box(".sh-now");
+    expect(name.y, "the event's name scrolled away").toBeGreaterThanOrEqual(r.y - 1);
+    expect(now.y + now.height, "what is next is cut by the window").toBeLessThanOrEqual(768);
+    expect(now.y, "what is next scrolled away").toBeGreaterThanOrEqual(r.y - 1);
+    // And the marked row is brought into view below the head, not under it.
+    await page.goto(`/entry${NEW}`);
+    await expect(rail).toBeVisible({ timeout: 30_000 });
+    const head = await box(".sh-event");
+    const here = await box('.sh-rail a[aria-current="page"]');
+    expect(here.y, "the marked room is under the head").toBeGreaterThanOrEqual(head.y + head.height - 1);
+    expect(here.y + here.height, "the marked room is below the window").toBeLessThanOrEqual(768);
+  } finally {
     await f.done();
   }
 });

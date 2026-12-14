@@ -13,6 +13,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: 
 
 const { LifecycleBar } = await import("@/components/LifecycleBar");
 const { LifecycleStepper } = await import("@/components/LifecycleStepper");
+const { RailNow } = await import("@/components/shell/RailNow");
 const { trackFrom } = await import("@/lib/domain/lifecycle-track");
 const { eventNext } = await import("@/lib/domain/event-next");
 const { nowPressDrawn } = await import("@/lib/domain/now-press");
@@ -196,8 +197,31 @@ describe("the pages are wired to one answer", () => {
     expect(sheet.slice(0, hide).match(/@media[^{]*\{/g)?.pop(), "the strip's hiding rule is inside the rail's own media question").toBe("@media screen and (min-width: 821px) {");
     expect(readSource("src/app/globals.css")).toMatch(/@media \(max-width: 820px\) \{\s*\.app-sidebar \{\s*display: none !important;/);
     // On Home the Now box keeps the press, so the rail draws no Now there at all.
-    expect(readSource("src/components/shell/EventRail.tsx")).toMatch(/\{!home && !roomSaysNext\(here\) && <RailNow /);
+    // ...nor on the club's own screens, where the rail asks for nothing.
+    expect(readSource("src/components/shell/EventRail.tsx")).toMatch(/\{!home && !roomSaysNext\(here\) && !club && <RailNow /);
     expect(() => statSync("src/components/launch/ShellLaunch.tsx")).toThrow();
+  });
+});
+
+/** THE RAIL'S GREEN BOX says one thing and offers one press: publishing is offered there only when it can be pressed (UI/UX review, 14 Dec). */
+describe("the rail's Now offers Publish only when it can be pressed", () => {
+  function rail(refuse: boolean): string {
+    const f = medal();
+    const { status, publish } = setup(f, refuse);
+    const next = eventNext({ status, facts: nextFactsOf(f, { teesChosen: false }), today: TODAY, day })!;
+    return renderToStaticMarkup(<RailNow track={trackFrom(next, status)} here="/stages" press={{ mayPress: true, archived: null, homeShown: true, publish, previewMode: null }} />);
+  }
+  it("refused: no Publish button, no reason under it, and one link at most", () => {
+    const html = rail(true);
+    expect(html, "CONTROL: the box is drawn").toContain('class="sh-now"');
+    expect(launchControls(html), html).toBe(0);
+    expect(html).not.toContain("ls-offer-refused");
+    expect((html.match(/<a\b/g) ?? []).length, html).toBeLessThanOrEqual(1);
+  });
+  it("ready: one Publish button", () => {
+    const html = rail(false);
+    expect(launchControls(html), html).toBe(1);
+    expect(html).toContain('data-act="publish"');
   });
 });
 

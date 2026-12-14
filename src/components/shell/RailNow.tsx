@@ -35,7 +35,7 @@ export function RailNow({ track, press, here }: { track: LifecycleTrack; press: 
       {!refused && drawn && (
         <NowPress job={job} variant="rail" here={here} homeShown={press.homeShown} mayPress={press.mayPress} archived={press.archived} publish={press.publish} previewMode={press.previewMode} />
       )}
-      {offer && press.publish && <LaunchOffer publish={press.publish} variant="rail" previewMode={press.previewMode} />}
+      {offer && press.publish?.enabled && <LaunchOffer publish={press.publish} variant="rail" previewMode={press.previewMode} />}
     </div>
   );
 }
