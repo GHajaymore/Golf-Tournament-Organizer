@@ -1,0 +1,814 @@
+[
+ {
+  "what": "9: the week's sheet goes by whole strokes",
+  "file": "src/lib/services/week-view.ts",
+  "from": "    state.lowerIndexAfter,",
+  "to": "    (id, round) => Math.round(state.lowerIndexAfter(id, round)),",
+  "unit": [
+   "src/lib/__tests__/level-players-go-by-the-index.test.ts"
+  ]
+ },
+ {
+  "what": "9: a knockout's flights put a player with no index at the top, as scratch",
+  "file": "src/app/actions/tournament.ts",
+  "from": "handicapIndex: row ? entryIndex(row) : null,",
+  "to": "handicapIndex: row ? (entryIndex(row) ?? 0) : null,",
+  "audit": [
+   "src/lib/__tests__/a-knockout-in-flights.audit.test.ts"
+  ]
+ },
+ {
+  "what": "10: a pot stays on the nine it was stored under",
+  "file": "src/lib/domain/skins-pot.ts",
+  "from": "named && pot.keepsItsNine ? scope : \"full\"",
+  "to": "named ? scope : \"full\"",
+  "unit": [
+   "src/lib/domain/__tests__/pots-follow-the-rounds-holes.test.ts",
+   "src/lib/__tests__/a-skins-pot-follows-its-round.test.ts",
+   "src/lib/__tests__/matrix.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-skins-pot-follows-its-round.audit.test.ts"
+  ]
+ },
+ {
+  "what": "10: a nine a club named is lost when the round is cut and put back",
+  "file": "src/lib/domain/skins-pot.ts",
+  "from": "named && pot.keepsItsNine ? scope : \"full\"",
+  "to": "named && pot.keepsItsNine && Date.now() < 0 ? scope : \"full\"",
+  "unit": [
+   "src/lib/domain/__tests__/pots-follow-the-rounds-holes.test.ts",
+   "src/lib/__tests__/a-skins-pot-follows-its-round.test.ts"
+  ]
+ },
+ {
+  "what": "10: a round is cut to the nine its game is not on",
+  "file": "src/lib/domain/skins-pot.ts",
+  "from": "    if (offTheCard) {",
+  "to": "    if (offTheCard && Date.now() < 0) {",
+  "unit": [
+   "src/lib/domain/__tests__/pots-follow-the-rounds-holes.test.ts",
+   "src/lib/__tests__/a-skins-pot-follows-its-round.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-skins-pot-follows-its-round.audit.test.ts"
+  ]
+ },
+ {
+  "what": "10: two games land on one nine and are counted twice",
+  "file": "src/lib/domain/skins-pot.ts",
+  "from": "if (taken.has(key)) return",
+  "to": "if (taken.has(key) && Date.now() < 0) return",
+  "unit": [
+   "src/lib/domain/__tests__/pots-follow-the-rounds-holes.test.ts"
+  ]
+ },
+ {
+  "what": "10: a round made eighteen still looks for its pot on the old nine",
+  "file": "src/lib/domain/skins-pot.ts",
+  "from": "scope: round.holes === 9 && (",
+  "to": "scope: round.holes > 0 && (",
+  "unit": [
+   "src/lib/domain/__tests__/pots-follow-the-rounds-holes.test.ts",
+   "src/lib/domain/__tests__/side-games-by-their-own-rules.test.ts"
+  ]
+ },
+ {
+  "what": "10: the pots are not written with the round",
+  "file": "src/lib/services/skins-holes.ts",
+  "from": "if (answer.overAll.length > 0) await",
+  "to": "if (answer.overAll.length > 0 && Date.now() < 0) await",
+  "unit": [
+   "src/lib/__tests__/a-skins-pot-follows-its-round.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-skins-pot-follows-its-round.audit.test.ts"
+  ]
+ },
+ {
+  "what": "10: the nine a club named is not remembered",
+  "file": "src/lib/services/skins-holes.ts",
+  "from": "answer.keep.includes(p.id) && !p.keepsItsNine",
+  "to": "answer.keep.includes(p.id) && !p.keepsItsNine && Date.now() < 0",
+  "unit": [
+   "src/lib/__tests__/a-skins-pot-follows-its-round.test.ts"
+  ]
+ },
+ {
+  "what": "10: the sentence is said of a pot nobody is in",
+  "file": "src/lib/services/skins-holes.ts",
+  "from": "said: played.length > 0 ?",
+  "to": "said: pots.length > 0 ?",
+  "unit": [
+   "src/lib/__tests__/a-skins-pot-follows-its-round.test.ts"
+  ]
+ },
+ {
+  "what": "10: people are told eighteen when the round is back on nine",
+  "file": "src/lib/services/skins-holes.ts",
+  "from": "stages.filter((s) => s.holes === 18)",
+  "to": "stages.filter((s) => s.holes >= 9)",
+  "unit": [
+   "src/lib/__tests__/a-skins-pot-follows-its-round.test.ts"
+  ]
+ },
+ {
+  "what": "10: the second of two presses writes the change again",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "if (now.holes === holes) return null;",
+  "to": "if (now.holes === holes && Date.now() < 0) return null;",
+  "unit": [
+   "src/lib/__tests__/a-skins-pot-follows-its-round.test.ts"
+  ]
+ },
+ {
+  "what": "10: a refused change is not said",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "if (\"refused\" in pots) return { ok: false, error: pots.refused };",
+  "to": "if (\"refused\" in pots) return null;",
+  "unit": [
+   "src/lib/__tests__/a-skins-pot-follows-its-round.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-skins-pot-follows-its-round.audit.test.ts"
+  ]
+ },
+ {
+  "what": "10: the press does not say what the pot plays now",
+  "file": "src/app/actions/tournament.ts",
+  "from": "...(said ? { said } : {}), ...(nine ?",
+  "to": "...(said && Date.now() < 0 ? { said } : {}), ...(nine ?",
+  "unit": [
+   "src/lib/__tests__/a-skins-pot-follows-its-round.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-skins-pot-follows-its-round.audit.test.ts"
+  ]
+ },
+ {
+  "what": "10: Money does not tell the people in the pot",
+  "file": "src/lib/services/expenses.ts",
+  "from": "...(mine && overEighteen.has(p.id) &&",
+  "to": "...(mine && Date.now() < 0 && overEighteen.has(p.id) &&",
+  "audit": [
+   "src/lib/__tests__/a-skins-pot-follows-its-round.audit.test.ts"
+  ]
+ },
+ {
+  "what": "10: Money goes on saying it once the pot has settled",
+  "file": "src/lib/services/expenses.ts",
+  "from": "overEighteen.has(p.id) && !gamesResult.settledPots.has(p.id) ?",
+  "to": "overEighteen.has(p.id) ?",
+  "audit": [
+   "src/lib/__tests__/a-skins-pot-follows-its-round.audit.test.ts"
+  ]
+ },
+ {
+  "what": "10: a nine-hole night's game is called Front 9 on the money lines",
+  "file": "src/lib/services/expenses.ts",
+  "from": ": skinsGameLabel(pot.net, isSkinsScope(pot.scope) ? pot.scope : \"full\", view.roundHoles),",
+  "to": ": skinsGameLabel(pot.net, isSkinsScope(pot.scope) ? pot.scope : \"full\", view.roundHoles * 0 + 18),",
+  "audit": [
+   "src/lib/__tests__/a-skins-pot-follows-its-round.audit.test.ts"
+  ]
+ },
+ {
+  "what": "10: the pot's own card draws no sentence",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "{overAllEighteen && (!r",
+  "to": "{overAllEighteen && Date.now() < 0 && (!r",
+  "unit": [
+   "src/lib/__tests__/render.test.tsx"
+  ]
+ },
+ {
+  "what": "9: a finished tournament is put in another order",
+  "file": "src/lib/services/tournament.ts",
+  "from": "event && completedBefore(event, LOWER_INDEX_FROM)",
+  "to": "event && Date.now() < 0 && completedBefore(event, LOWER_INDEX_FROM)",
+  "unit": [
+   "src/lib/__tests__/level-players-go-by-the-index.test.ts"
+  ]
+ },
+ {
+  "what": "9: a player given strokes does not keep his index at the cut",
+  "file": "src/lib/domain/round-handicap.ts",
+  "from": "return Number.isFinite(player.handicap) ? eighteenHoleFigure(player) : null;",
+  "to": "return Date.now() < 0 && Number.isFinite(player.handicap) ? eighteenHoleFigure(player) : null;",
+  "unit": [
+   "src/lib/__tests__/level-players-go-by-the-index.test.ts",
+   "src/lib/__tests__/a-match-elsewhere-is-priced-one-way.test.ts"
+  ]
+ },
+ {
+  "what": "9: strokes given in a later round order an earlier table",
+  "file": "src/lib/domain/lower-index.ts",
+  "from": "r.position <= round.position",
+  "to": "r.position <= round.position + 99",
+  "unit": [
+   "src/lib/domain/__tests__/lower-index.test.ts"
+  ]
+ },
+ {
+  "what": "9: a cut is made although its indexes could not be kept",
+  "file": "src/lib/services/regroup.ts",
+  "from": "await freezeRoundHandicaps(eventId, feederId, tx);",
+  "to": "await freezeRoundHandicaps(eventId, feederId, tx).catch(() => 0);",
+  "unit": [
+   "src/lib/__tests__/level-players-go-by-the-index.test.ts"
+  ]
+ },
+ {
+  "what": "10: a round is cut to the front though its only game is on the back",
+  "file": "src/lib/services/skins-holes.ts",
+  "from": "on.size === 1 && on.has(\"back\")",
+  "to": "on.size === 1 && on.has(\"back\") && Date.now() < 0",
+  "unit": [
+   "src/lib/__tests__/a-skins-pot-follows-its-round.test.ts"
+  ]
+ },
+ {
+  "what": "10: the round's matches stay on the nine it left",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "if (nineMoved) {",
+  "to": "if (nineMoved && Date.now() < 0) {",
+  "unit": [
+   "src/lib/__tests__/a-skins-pot-follows-its-round.test.ts"
+  ]
+ },
+ {
+  "what": "10: the nine is changed under a game that named it",
+  "file": "src/lib/services/round-venue.ts",
+  "from": "const off = now.holes === 9 && to.nine !== now.nine ?",
+  "to": "const off = now.holes === 9 && to.nine !== now.nine && Date.now() < 0 ?",
+  "unit": [
+   "src/lib/__tests__/a-skins-pot-follows-its-round.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/save-round.audit.test.ts"
+  ]
+ },
+ {
+  "what": "10: a nine-hole night's own game stops its round moving",
+  "file": "src/lib/services/skins-holes.ts",
+  "from": "filter((p) => p.live && p.keepsItsNine)",
+  "to": "filter((p) => p.live || p.keepsItsNine)",
+  "unit": [
+   "src/lib/__tests__/a-skins-pot-follows-its-round.test.ts"
+  ]
+ },
+ {
+  "what": "10: an empty row stops the round being cut",
+  "file": "src/lib/domain/skins-pot.ts",
+  "from": "if (!pot.live && (offTheCard || taken.has(key)))",
+  "to": "if (!pot.live && Date.now() < 0 && (offTheCard || taken.has(key)))",
+  "unit": [
+   "src/lib/domain/__tests__/pots-follow-the-rounds-holes.test.ts"
+  ]
+ },
+ {
+  "what": "8: a redraw throws away a pair recorded as not turning up",
+  "file": "src/lib/services/league-week.ts",
+  "from": "new Set([...week.underWay, ...week.recorded])",
+  "to": "new Set([...week.underWay])",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts"
+  ]
+ },
+ {
+  "what": "12: a pair that can win nothing is refused too, as it was",
+  "file": "src/app/actions/league.ts",
+  "from": "if (seat === \"closed\" && (await wonUnopposed(tx, eventId, { id: pair.id, stageId }))) throw",
+  "to": "if (seat === \"closed\" && ((await wonUnopposed(tx, eventId, { id: pair.id, stageId })) || Date.now() > 0)) throw",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts",
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.audit.test.ts"
+  ]
+ },
+ {
+  "what": "12: a pair that wins unopposed is said to wait for an opponent",
+  "file": "src/lib/services/league-seat.ts",
+  "from": "if (other === undefined || wins.has(p.id)) return false;",
+  "to": "if (other === undefined || (wins.has(p.id) && Date.now() < 0)) return false;",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts"
+  ]
+ },
+ {
+  "what": "12: a pair of the club that rests is said to wait",
+  "file": "src/lib/services/league-seat.ts",
+  "from": "if (other === undefined || wins.has(p.id)) return false;",
+  "to": "if (wins.has(p.id)) return false;",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts"
+  ]
+ },
+ {
+  "what": "12: one idle in each club and no score, and both are said to wait",
+  "file": "src/lib/services/league-seat.ts",
+  "from": "return underWay.has(p.club.id) || !idle.some((o) => o.club.id === other);",
+  "to": "return underWay.has(p.club.id) || !idle.some((o) => o.club.id === other) || Date.now() > 0;",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts"
+  ]
+ },
+ {
+  "what": "12: a week marked finished still says its pairs wait",
+  "file": "src/lib/services/league-seat.ts",
+  "from": "if (stage.closedAt !== null) return [];",
+  "to": "if (stage.closedAt !== null && Date.now() < 0) return [];",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts"
+  ]
+ },
+ {
+  "what": "12: the waiting words are never drawn under the pair",
+  "file": "src/components/PairBuilder.tsx",
+  "from": "{waiting.includes(p.id) && (",
+  "to": "{waiting.includes(p.id) && Date.now() < 0 && (",
+  "unit": [
+   "src/lib/__tests__/a-league-has-one-door-for-its-sides.test.tsx"
+  ]
+ },
+ {
+  "what": "12: the waiting words are drawn under every pair",
+  "file": "src/components/PairBuilder.tsx",
+  "from": "{waiting.includes(p.id) && (",
+  "to": "{(waiting.includes(p.id) || Date.now() > 0) && (",
+  "unit": [
+   "src/lib/__tests__/a-league-has-one-door-for-its-sides.test.tsx"
+  ]
+ },
+ {
+  "what": "rule: a published knockout whose rounds are all stroke play still counts for nothing",
+  "file": "src/lib/domain/runs-over-weeks.ts",
+  "from": "(!e.published || hasKnockoutStage(e.rounds))",
+  "to": "(!e.published || e.rounds.length >= 0 || hasKnockoutStage(e.rounds))",
+  "unit": [
+   "src/lib/domain/__tests__/runs-over-weeks.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "rule: a knockout counts against the limit",
+  "file": "src/lib/domain/runs-over-weeks.ts",
+  "from": "if (e.shape === \"knockout\" &&",
+  "to": "if (e.shape === \"knockout\" && Date.now() < 0 &&",
+  "unit": [
+   "src/lib/domain/__tests__/runs-over-weeks.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "rule 14: a knockout still being set up is not taken at its word",
+  "file": "src/lib/domain/runs-over-weeks.ts",
+  "from": "(!e.published || hasKnockoutStage(e.rounds))",
+  "to": "((!e.published && Date.now() < 0) || hasKnockoutStage(e.rounds))",
+  "unit": [
+   "src/lib/domain/__tests__/runs-over-weeks.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "rule: a league table is no season",
+  "file": "src/lib/domain/runs-over-weeks.ts",
+  "from": "if (e.leaguePoints.trim() !== \"\") return true;",
+  "to": "if (e.leaguePoints.trim() !== \"\" && Date.now() < 0) return true;",
+  "unit": [
+   "src/lib/domain/__tests__/runs-over-weeks.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "rule: a team cup is left out of the count",
+  "file": "src/lib/domain/runs-over-weeks.ts",
+  "from": "return keepsASeason(e) && spanInDays(",
+  "to": "return e.rounds.some((r) => r.type === \"Team Session\") || keepsASeason(e) && spanInDays(",
+  "unit": [
+   "src/lib/domain/__tests__/runs-over-weeks.test.ts"
+  ]
+ },
+ {
+  "what": "rule 15: a weekly sign-up is a season whatever its days, so a medal with one takes no place",
+  "file": "src/lib/domain/runs-over-weeks.ts",
+  "from": "> ROUND_WINDOW_DAYS;",
+  "to": "> ROUND_WINDOW_DAYS - 100;",
+  "unit": [
+   "src/lib/domain/__tests__/runs-over-weeks.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "rule 15: two rounds seven days apart are a season",
+  "file": "src/lib/domain/runs-over-weeks.ts",
+  "from": "> ROUND_WINDOW_DAYS;",
+  "to": ">= ROUND_WINDOW_DAYS;",
+  "unit": [
+   "src/lib/domain/__tests__/runs-over-weeks.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "count: a knockout's and a season's rounds are not read",
+  "file": "src/lib/services/limits.ts",
+  "from": "rounds: e.stages }))",
+  "to": "rounds: e.stages.slice(0, 0) }))",
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "count: a published knockout with no bracket is still taken at its word",
+  "file": "src/lib/services/limits.ts",
+  "from": "published: isLaunched(e.status),",
+  "to": "published: isLaunched(e.status) && Date.now() < 0,",
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "create: a new knockout or league is asked the limit",
+  "file": "src/lib/services/event-limit.ts",
+  "from": "const allowance = runsOverWeeks(making) ? null :",
+  "to": "const allowance = runsOverWeeks(making) && Date.now() < 0 ? null :",
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ],
+  "spec": "e2e/plan-limit-long-events.spec.ts",
+  "project": "phone",
+  "grep": "with a medal live"
+ },
+ {
+  "what": "create: a second medal is asked nothing",
+  "file": "src/lib/services/event-limit.ts",
+  "from": "const allowance = runsOverWeeks(making) ? null :",
+  "to": "const allowance = runsOverWeeks(making) || Date.now() > 0 ? null :",
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ],
+  "spec": "e2e/plan-limit-long-events.spec.ts",
+  "project": "desktop",
+  "grep": "with a medal live"
+ },
+ {
+  "what": "create: the event is made and then refused",
+  "file": "src/lib/services/event-limit.ts",
+  "from": "        if (refusal) return { ok: false, error: refusal };",
+  "nth": 1,
+  "to": "        if (refusal) await write(tx);\n        if (refusal) return { ok: false, error: refusal };",
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "create: a season's days are not read, so it is asked as a medal is",
+  "file": "src/app/actions/tournament.ts",
+  "from": "playedOn: plannedDays[i] }))",
+  "to": "playedOn: plannedDays[i] && \"\" }))",
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change: the change is written and then refused",
+  "file": "src/lib/services/event-limit.ts",
+  "from": "        if (refusal) return { ok: false, error: refusal };",
+  "nth": 2,
+  "to": "        if (refusal) await write(tx);\n        if (refusal) return { ok: false, error: refusal };",
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "two presses at once: the club's turn is not shared, so both pass",
+  "file": "src/lib/services/event-limit.ts",
+  "from": "const turn = `plan-limit:${allowance.organizationId}`;",
+  "to": "const turn = `plan-limit:${allowance.organizationId}:${Math.random()}`;",
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "copy: a copied knockout is asked as a medal is",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const making = { shape: source.shape,",
+  "to": "const making = { shape: source.shape && \"single\",",
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "copy: a copied medal is asked nothing",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const making = { shape: source.shape, leaguePoints: source.leaguePoints,",
+  "to": "const making = { shape: source.shape, leaguePoints: source.leaguePoints || \"holes\",",
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "copy: a copied season is judged by the days of the one it was copied from",
+  "file": "src/app/actions/tournament.ts",
+  "from": "playedOn: calendar.playedOn[s.id] ?? \"\" })) };",
+  "to": "playedOn: s.playedOn })) };",
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "rule 14: Publish asks nothing of a knockout with no bracket",
+  "file": "src/lib/services/publish-to-players.ts",
+  "from": "if (await longEventRefusal(tx, allowance, eventId, { published: true })) return",
+  "to": "if ((await longEventRefusal(tx, allowance, eventId, { published: true })) && Date.now() < 0) return",
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ],
+  "spec": "e2e/plan-limit-long-events.spec.ts",
+  "project": "desktop",
+  "grep": "with a medal live"
+ },
+ {
+  "what": "rule 14: Publish refuses every knockout with no bracket, with room on the plan too",
+  "file": "src/lib/services/event-limit.ts",
+  "from": "  if (runsOverWeeks(left)) return null;\n  return overTheLimit(tx, allowance);",
+  "to": "  if (runsOverWeeks(left)) return null;\n  if (change.published) return NO_BRACKET_YET;\n  return overTheLimit(tx, allowance);",
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ],
+  "spec": "e2e/plan-limit-long-events.spec.ts",
+  "project": "desktop",
+  "grep": "with a medal live"
+ },
+ {
+  "what": "writer removeStage: a published knockout's last bracket goes while a medal is running",
+  "file": "src/app/actions/tournament.ts",
+  "from": "rounds.filter((r) => r.id !== stageId) });",
+  "to": "rounds.filter((r) => r.id !== stageId || r.type === \"Bracket Stage\") });",
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "writer setStagePlayedOn: a season's round is brought inside one week unasked",
+  "file": "src/app/actions/tournament.ts",
+  "from": "{ ...r, playedOn: after } : r)) },",
+  "to": "{ ...r, playedOn: r.playedOn || after } : r)) },",
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "writer saveTournamentSettings: the weekly sign-up goes off unasked",
+  "file": "src/app/actions/settings.ts",
+  "from": "changeWithinLimit(eventId, { attendanceMode: next.attendanceMode }, (tx)",
+  "to": "changeWithinLimit(eventId, { attendanceMode: event.attendanceMode }, (tx)",
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "writer setLeagueSettings, the plain save: the table goes off unasked",
+  "file": "src/app/actions/league.ts",
+  "from": "changeWithinLimit(eventId, change, (tx) => tx.event.update({ where: { id: eventId }, data }))",
+  "to": "changeWithinLimit(eventId, {}, (tx) => tx.event.update({ where: { id: eventId }, data }))",
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "writer setLeagueSettings, with the absent pair's answer: the table goes off unasked",
+  "file": "src/app/actions/league.ts",
+  "from": "changeWithinLimit(eventId, change, (tx) => tx.event.update(settings))",
+  "to": "changeWithinLimit(eventId, {}, (tx) => tx.event.update(settings))",
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "writer setLeagueSettings, judging a marked pair again: the refusal is dropped",
+  "file": "src/app/actions/league.ts",
+  "from": "if (refusal) return { ok: false as const, error: refusal };",
+  "to": "if (refusal && Date.now() < 0) return { ok: false as const, error: refusal };",
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a club over its limit: an event that counts already is asked again",
+  "file": "src/lib/services/event-limit.ts",
+  "from": "if (!runsOverWeeks({ ...now, published, rounds: now.stages })) return null;",
+  "to": "if (!runsOverWeeks({ ...now, published, rounds: now.stages }) && Date.now() < 0) return null;",
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a long event that stays one is asked",
+  "file": "src/lib/services/event-limit.ts",
+  "from": "if (runsOverWeeks(left)) return null;",
+  "to": "if (runsOverWeeks(left) && Date.now() < 0) return null;",
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a casual round is asked",
+  "file": "src/lib/services/event-limit.ts",
+  "from": "if (!now || now.shape === \"match\") return null;",
+  "to": "if (!now || (now.shape === \"match\" && Date.now() < 0)) return null;",
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "rule 13: a season is not refused where its weeks are chosen",
+  "file": "src/lib/domain/create-rows.ts",
+  "from": "return days.length > 1 ? roundWindowRefusal(",
+  "to": "return days.length > 100 ? roundWindowRefusal(",
+  "unit": [
+   "src/lib/__tests__/create-rows.test.ts",
+   "src/lib/__tests__/create-event.test.tsx"
+  ],
+  "spec": "e2e/plan-limit-long-events.spec.ts",
+  "project": "phone",
+  "grep": "a season is refused"
+ },
+ {
+  "what": "rule 13: a club the Par terms do not hold is refused its season too",
+  "file": "src/lib/domain/create-rows.ts",
+  "from": "shape, retainUntil: null, archivedAt: null })) return null;",
+  "to": "shape, retainUntil: null, archivedAt: null }) && Date.now() < 0) return null;",
+  "unit": [
+   "src/lib/__tests__/create-rows.test.ts",
+   "src/lib/__tests__/create-event.test.tsx"
+  ]
+ },
+ {
+  "what": "rule 13: the refusal on When has no way to the plans",
+  "file": "src/components/create/CreateEvent.tsx",
+  "from": "refusal !== NO_FIRST_DAY ? SEE_PLANS : null",
+  "to": "refusal !== NO_FIRST_DAY && Date.now() < 0 ? SEE_PLANS : null",
+  "unit": [
+   "src/lib/__tests__/create-event.test.tsx"
+  ],
+  "spec": "e2e/plan-limit-long-events.spec.ts",
+  "project": "desktop",
+  "grep": "a season is refused"
+ },
+ {
+  "what": "rule 13: Create sends a season the plan refuses",
+  "file": "src/components/create/CreateEvent.tsx",
+  "from": "const daysRefused = createDaysRefusal(answers, rctx, ctx);",
+  "to": "const daysRefused = Date.now() > 0 ? null : createDaysRefusal(answers, rctx, ctx);",
+  "unit": [
+   "src/lib/__tests__/create-event.test.tsx"
+  ]
+ },
+ {
+  "what": "limit card: a knockout and a league are offered to a Par club",
+  "file": "src/lib/services/create-contexts.ts",
+  "from": "long: !wipesOnClose(",
+  "to": "long: Date.now() > 0 || !wipesOnClose(",
+  "spec": "e2e/create-an-event-in-the-new-look.spec.ts",
+  "project": "phone",
+  "grep": "at its plan's one event"
+ },
+ {
+  "what": "limit card: the create is drawn under it for a club that may run nothing over weeks",
+  "file": "src/components/create/CreateEvent.tsx",
+  "from": "(!ctx.limit || ctx.limit.long) && (",
+  "to": "(!ctx.limit || ctx.limit.long || Date.now() > 0) && (",
+  "unit": [
+   "src/lib/__tests__/create-event.test.tsx"
+  ],
+  "spec": "e2e/create-an-event-in-the-new-look.spec.ts",
+  "project": "desktop",
+  "grep": "at its plan's one event"
+ },
+ {
+  "what": "limit card: it names a knockout to a club that may not run one",
+  "file": "src/lib/domain/create-rows.ts",
+  "from": "below: l.long ?",
+  "to": "below: l.long || Date.now() > 0 ?",
+  "unit": [
+   "src/lib/__tests__/create-rows.test.ts",
+   "src/lib/__tests__/create-event.test.tsx"
+  ]
+ },
+ {
+  "what": "limit card: an event of more than one round is offered at the limit",
+  "file": "src/lib/domain/create-rows.ts",
+  "from": "return runsOverWeeks({ shape,",
+  "to": "return shape === \"series\" || runsOverWeeks({ shape,",
+  "unit": [
+   "src/lib/__tests__/create-rows.test.ts",
+   "src/lib/__tests__/create-event.test.tsx"
+  ]
+ },
+ {
+  "what": "limit card: a league is judged by the days of the choice before it, so it is not offered",
+  "file": "src/lib/domain/create-rows.ts",
+  "from": "value === \"league\" ? daysQuestion(\"league\").fallback : a.days",
+  "to": "value === \"league\" ? a.days : a.days",
+  "unit": [
+   "src/lib/__tests__/create-rows.test.ts",
+   "src/lib/__tests__/create-event.test.tsx"
+  ]
+ },
+ {
+  "what": "limit card: the create under it opens on one round and offers all four",
+  "file": "src/components/create/CreateEvent.tsx",
+  "from": "longOnly={Boolean(ctx.limit)}",
+  "to": "longOnly={Boolean(ctx.limit) && Date.now() < 0}",
+  "unit": [
+   "src/lib/__tests__/create-event.test.tsx"
+  ]
+ },
+ {
+  "what": "13: a season copied by a Par club is not held to the week",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (copyDays.length > 1 && wipesOnClose(",
+  "to": "if (copyDays.length > 99 && wipesOnClose(",
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "S1: a completed season is asked the limit",
+  "file": "src/lib/services/event-limit.ts",
+  "from": "if (isFinished(now.status)) return null;",
+  "to": "if (isFinished(now.status) && Date.now() < 0) return null;",
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "join: the league table says a walkover is in its points before the win is paid",
+  "file": "src/lib/services/league.ts",
+  "from": "if (m.unopposedCounts && m.unopposed.length > 0) {",
+  "to": "if (m.unopposed.length > 0) {",
+  "unit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "join: Money's list calls a nine-hole night's game front 9 or back 9",
+  "file": "src/lib/services/expenses.ts",
+  "from": "s.id === p.stageId && s.holes === 9)",
+  "to": "s.id === p.stageId && s.holes === 99)",
+  "audit": [
+   "src/lib/__tests__/a-skins-pot-follows-its-round.audit.test.ts"
+  ]
+ },
+ {
+  "what": "join: a skins pot that was always eighteen is said to have changed",
+  "file": "src/lib/services/skins-holes.ts",
+  "from": "pots.filter((p) => ids.has(p.id) && p.scope",
+  "to": "pots.filter((p) => (ids.has(p.id) || Date.now() > 0) && p.scope",
+  "unit": [
+   "src/lib/__tests__/a-skins-pot-follows-its-round.test.ts"
+  ]
+ },
+ {
+  "what": "copy: the Par week is asked of the archived season and not of its copy",
+  "file": "src/app/actions/tournament.ts",
+  "from": "plan: plan?.plan, shape: source.shape, retainUntil: null, archivedAt: null })",
+  "to": "plan: plan?.plan, shape: source.shape, retainUntil: null, archivedAt: source.archivedAt })",
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "10: the casual round does not say its skins are over eighteen now",
+  "file": "src/components/CasualRoundPanel.tsx",
+  "from": "{said && (",
+  "to": "{said && Date.now() < 0 && (",
+  "spec": "e2e/casual-round.spec.ts",
+  "grep": "a skins game set up over nine holes and made eighteen",
+  "project": "phone"
+ },
+ {
+  "what": "a casual round's money page does not ask whether its own pot is over eighteen",
+  "file": "src/components/money/GroupGames.tsx",
+  "from": "groupPotRows.length > 0 || roundPot?.potId ? await",
+  "to": "groupPotRows.length > 0 ? await",
+  "unit": [
+   "src/lib/__tests__/a-skins-pot-follows-its-round.test.ts"
+  ]
+ }
+]
