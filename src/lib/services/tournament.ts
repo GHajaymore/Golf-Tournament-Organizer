@@ -3,7 +3,7 @@ import "server-only";
 import { cache } from "react";
 import { roundTeeId, teeForPlay, cardParOf, TEE_CARD } from "./handicaps";
 import { playedOnBy } from "./courses";
-import { hasKnockoutStage, isKnockoutRound, isPlayingRound, roundIsStroke } from "../stage-types";
+import { hasKnockoutStage, isKnockoutRound, isPlayingRound, roundIsStroke, seededFromQualifiers } from "../stage-types";
 import { qualifyingRoundOf } from "../domain/qualifying-round";
 import {
   roundHandicapKey,
@@ -75,12 +75,13 @@ import { hasAStrokeTotal, type StrokeCardForTotal } from "../domain/stroke-total
 import { reviewQueue, type ReviewQueue } from "../domain/review-queue";
 import { bracketDraws, openTieReport } from "../domain/my-tie";
 import { parseFlightPlan, planAgainstField, type FlightPlan } from "../domain/bracket-flights";
-import { isLaunched, resultsIn } from "../domain/lifecycle-state";
+import { cardsIn, isLaunched, resultsIn } from "../domain/lifecycle-state";
 import { todayIso } from "../deadline";
 import { clubDay, clubToday } from "../domain/club-clock";
 import { zoneOfEventOn, zoneOfOrganization } from "./club-clock";
 import type { LockDb } from "./tournament-facts";
 import { cleanIsoDate } from "../domain/round-dates";
+import { roundIsFinished, roundsOfTheDay } from "../domain/current-round";
 import { pts as fmtPts, record as fmtRecord, diff as fmtDiff, placeOrdinal, listNames } from "../format";
 import type { StandingRow } from "@/components/LeaderboardTable";
 import {
@@ -295,27 +296,29 @@ export function matchSettled(m: { holes: string; forfeitedBy?: string | null }):
  * the player's "next round" there is deliberately a different question from
  * this one.
  *
+ * SEVERAL ROUNDS ON THAT DAY are played in their order: the first one not
+ * finished, and the last only once all are (`roundsOfTheDay`,
+ * `domain/current-round.ts`, where the rule and the 36-hole day it was written
+ * for are told).
+ *
  * Returns -1 when no round carries a date, which keeps every undated
  * tournament on exactly the behaviour it has always had.
  */
 export function currentDatedRoundIndex(
   playRounds: Array<{ playedOn: string }>,
+  /** The event's first day, or "": the day of a first round not dated on its own. */
+  startOn: string,
   now: Date,
+  /** Whether the round at this place is finished (`roundIsFinished`). */
+  finished: (index: number) => boolean,
 ): number {
-  const today = todayIso(now);
-  let lastPlayed = -1;
-  let firstDated = -1;
-  for (let i = 0; i < playRounds.length; i += 1) {
-    const day = cleanIsoDate(playRounds[i].playedOn);
-    if (!day) continue;
-    if (firstDated < 0) firstDated = i;
-    // Today counts as played: a round is "current" from the moment it starts,
-    // not from the day after.
-    if (day <= today) lastPlayed = i;
-  }
+  // Today counts as played: a round is "current" from the moment it starts,
+  // not from the day after.
+  const day = roundsOfTheDay(playRounds, startOn, todayIso(now));
+  if (day.length > 0) return day.find((i) => !finished(i)) ?? day[day.length - 1];
   // Before the season opens there is nothing played, and the round everyone is
   // preparing for is the first — never the last.
-  if (lastPlayed >= 0) return lastPlayed;
+  const firstDated = playRounds.findIndex((r) => cleanIsoDate(r.playedOn) !== "");
   /**
    * …AND THE FIRST ROUND, not the first DATED one (2026-10-16). With an
    * undated Round 1 above Rounds 2 and 3 on 7 and 14 November — exactly what
@@ -544,6 +547,8 @@ export interface EventState {
   playRounds: DbStage[];
   /** The current/most recent Round Robin round — what score entry and "current round" default to. */
   activeStage: DbStage | null;
+  /** On a day with several rounds, the one being played (`domain/current-round.ts`); null on any other day. */
+  roundOfTheDay: DbStage | null;
   /** Matches for the active Round Robin stage only. */
   rrMatches: StartedMatch[];
   domainPlayers: Player[];
@@ -1595,7 +1600,30 @@ export async function loadEventStateUncached(
   // …and off the CLUB's calendar: on the server's, a Saturday round stopped
   // being the current one at 8pm in New York, with groups still out.
   const timeZone = db === prisma ? await zoneOfOrganization(event.organizationId) : await zoneOfEventOn(db, eventId);
-  const datedIdx = currentDatedRoundIndex(playRounds, clubDay(timeZone));
+  /**
+   * Whether a round is finished, for a day that holds several (`roundIsFinished`). A round of matches is counted in its
+   * matches, its sides' too: `roundProgress` counts a side's round in side cards, and a cup session kept by tapping has none.
+   */
+  const finished = (index: number): boolean => {
+    const s = playRounds[index];
+    const own = matches.filter((m) => m.stageId === s.id);
+    const progress = roundProgress(s);
+    const next = playRounds[index + 1];
+    return roundIsFinished({
+      closed: s.closedAt != null || event.status === "completed",
+      ...(roundIsStroke(s.type, s.format)
+        ? { cardsIn: cardsIn({ ...progress, unit: "cards" }, isMatch(event.shape)), owed: progress.total }
+        : { cardsIn: own.filter((m) => storedMatchIsOver(m, m.startHole)).length, owed: isKnockoutRound(s.type) ? 0 : own.length }),
+      // The cut into the next round is made by closing this one, or by drawing the next off a round robin's table.
+      cutWaits:
+        !!next?.cutEnabled &&
+        !seededFromQualifiers(next.type) &&
+        cutFeederOf(playRounds, next.id) !== null &&
+        !cutMadeInto(next) &&
+        !matches.some((m) => m.stageId === next.id),
+    });
+  };
+  const datedIdx = currentDatedRoundIndex(playRounds, event.startOn, clubDay(timeZone), finished);
   const playedIdx = datedIdx >= 0 ? datedIdx : currentPlayedRoundIndex(playRounds, playedCards, matches);
   /**
    * WITH NO GROUP MATCHES DRAWN ANYWHERE, the round being played is the
@@ -1605,12 +1633,21 @@ export async function loadEventStateUncached(
    * is -1 only in that state; once any round robin has matches it decides, and
    * past the last one it still answers the last.
    */
+  const chainStage = rrStages[activeRrIdx] ?? null;
+  /**
+   * ON A DAY WITH SEVERAL ROUNDS, the day's answer comes first, whatever the rounds are: the chain counts a match with one
+   * hole in as settled, so it had left Round 1 for Round 2 by the second green, and a medal played before a round robin was
+   * never its answer at all. Once the whole day is finished the chain may be past it, as it always could.
+   */
+  const dayStage = roundsOfTheDay(playRounds, event.startOn, clubToday(timeZone)).length > 1 ? playRounds[datedIdx] : null;
+  const dayIsOver = !!dayStage && finished(datedIdx) && !!chainStage && chainStage.position > dayStage.position;
   const activeStage =
-    rrStages[activeRrIdx] ?? playRounds[playedIdx] ?? rrStages[rrStages.length - 1] ?? null;
+    (dayIsOver ? null : dayStage) ?? chainStage ?? playRounds[playedIdx] ?? rrStages[rrStages.length - 1] ?? null;
   // The chain runs up to the round being played, not past it. Running it to
   // the end left `overall` holding the last round's standings, which is why a
   // played Round 1 showed as zeroes while Round 2 was nominally current.
-  const chainTo = activeRrIdx >= 0 ? activeRrIdx : rrStages.length - 1;
+  const dayRrIdx = dayStage && activeStage === dayStage ? rrStages.indexOf(dayStage) : -1;
+  const chainTo = dayRrIdx >= 0 ? dayRrIdx : activeRrIdx >= 0 ? activeRrIdx : rrStages.length - 1;
 
   let carried: Record<string, number> = {};
   let overall: RankedPlayer[] = computeStandings(domainPlayers, [], scoring);
@@ -1827,8 +1864,12 @@ export async function loadEventStateUncached(
    * compiling while they are moved over one at a time.
    */
   /** See `cutHasBeenMade`: one answer for the board, the money and the player app. */
-  const cutMadeInto = (s: { id: string }): boolean => cutHasBeenMade(stages, s.id);
-  const roundProgress = (s: DbStage) => {
+  // Both are function declarations, not consts, because `finished` asks them above, before the standings are worked out:
+  // whatever they read must be declared above `playRounds`.
+  function cutMadeInto(s: { id: string }): boolean {
+    return cutHasBeenMade(stages, s.id);
+  }
+  function roundProgress(s: DbStage) {
     /**
      * A TEAM ROUND FILES ITS CARDS SOMEWHERE ELSE, and is counted in SIDES.
      *
@@ -1989,7 +2030,7 @@ export async function loadEventStateUncached(
       disputed: own.filter((m) => m.scoreStatus === "disputed" && !storedMatchIsOver(m, m.startHole)).length,
       total: own.length,
     };
-  };
+  }
 
   const bracketIdx = stages.findIndex((s) => isKnockoutRound(s.type));
   const feeders = bracketIdx >= 0 ? stages.slice(0, bracketIdx) : [];
@@ -3407,6 +3448,7 @@ export async function loadEventStateUncached(
     rrStages,
     playRounds,
     activeStage,
+    roundOfTheDay: dayStage,
     rrMatches,
     domainPlayers,
     domainMatches,

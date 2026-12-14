@@ -82,6 +82,12 @@ describe("currentRoundIndex", () => {
 describe("which round a dated league is on", () => {
   const at = (iso: string) => new Date(`${iso}T12:00:00`);
   const season = (...days: string[]) => days.map((playedOn) => ({ playedOn }));
+  // One round to a day: whether it is finished changes nothing, so every answer is asked both ways.
+  const onItsOwnDay = (rounds: { playedOn: string }[], now: Date) => {
+    const open = currentDatedRoundIndex(rounds, "", now, () => false);
+    expect(currentDatedRoundIndex(rounds, "", now, () => true), "a day with one round asked whether it was finished").toBe(open);
+    return open;
+  };
 
   it("is the round most recently played, not the last on the calendar", () => {
     // The bug: with no Round Robin stages to reason about, the fallback was
@@ -89,12 +95,12 @@ describe("which round a dated league is on", () => {
     // opened every screen on week twelve — an empty tee sheet, an empty card,
     // and standings drawn from a round nobody had played.
     const weeks = season("2026-05-05", "2026-05-12", "2026-05-19", "2026-05-26");
-    expect(currentDatedRoundIndex(weeks, at("2026-05-14"))).toBe(1);
+    expect(onItsOwnDay(weeks, at("2026-05-14"))).toBe(1);
   });
 
   it("counts today as played, from the moment the round starts", () => {
     const weeks = season("2026-05-05", "2026-05-12", "2026-05-19");
-    expect(currentDatedRoundIndex(weeks, at("2026-05-12"))).toBe(1);
+    expect(onItsOwnDay(weeks, at("2026-05-12"))).toBe(1);
   });
 
   it("stays on the round just played the morning after", () => {
@@ -102,31 +108,31 @@ describe("which round a dated league is on", () => {
     // finished. Moving on to next week would put an unreturned card out of
     // reach of the person who has to return it.
     const weeks = season("2026-05-05", "2026-05-12", "2026-05-19");
-    expect(currentDatedRoundIndex(weeks, at("2026-05-13"))).toBe(1);
+    expect(onItsOwnDay(weeks, at("2026-05-13"))).toBe(1);
   });
 
   it("points at the FIRST round before a season has started", () => {
     // Never the last: nothing has been played, and the round everyone is
     // preparing for is round one.
     const weeks = season("2026-05-05", "2026-05-12", "2026-05-19");
-    expect(currentDatedRoundIndex(weeks, at("2026-04-20"))).toBe(0);
+    expect(onItsOwnDay(weeks, at("2026-04-20"))).toBe(0);
   });
 
   it("rests on the final round once the season is over", () => {
     const weeks = season("2026-05-05", "2026-05-12", "2026-05-19");
-    expect(currentDatedRoundIndex(weeks, at("2026-07-01"))).toBe(2);
+    expect(onItsOwnDay(weeks, at("2026-07-01"))).toBe(2);
   });
 
   it("says -1 when no round carries a date", () => {
     // Which hands the question to `currentPlayedRoundIndex` below, rather than
     // to the old "last playing round" it used to fall through to.
-    expect(currentDatedRoundIndex(season("", "", ""), at("2026-05-14"))).toBe(-1);
-    expect(currentDatedRoundIndex([], at("2026-05-14"))).toBe(-1);
+    expect(onItsOwnDay(season("", "", ""), at("2026-05-14"))).toBe(-1);
+    expect(onItsOwnDay([], at("2026-05-14"))).toBe(-1);
   });
 
   it("ignores undated rounds rather than letting them decide", () => {
     const weeks = season("2026-05-05", "", "2026-05-19");
-    expect(currentDatedRoundIndex(weeks, at("2026-05-14"))).toBe(0);
+    expect(onItsOwnDay(weeks, at("2026-05-14"))).toBe(0);
   });
 
   it("does not skip an undated first round for a dated one still to come", () => {
@@ -135,14 +141,14 @@ describe("which round a dated league is on", () => {
     // Round 1 "Played". No date has come, so the dates decide nothing (-1) and
     // the cards — none yet — fall back to the first round.
     const unplayed = season("", "2026-11-07", "2026-11-14");
-    expect(currentDatedRoundIndex(unplayed, at("2026-10-16"))).toBe(-1);
+    expect(onItsOwnDay(unplayed, at("2026-10-16"))).toBe(-1);
     // CONTROL: once a dated round's day has come, the dates decide again.
-    expect(currentDatedRoundIndex(unplayed, at("2026-11-08"))).toBe(1);
+    expect(onItsOwnDay(unplayed, at("2026-11-08"))).toBe(1);
   });
 
   it("is unmoved by a single-round tournament", () => {
-    expect(currentDatedRoundIndex(season("2026-05-05"), at("2026-05-14"))).toBe(0);
-    expect(currentDatedRoundIndex(season("2026-05-05"), at("2026-04-01"))).toBe(0);
+    expect(onItsOwnDay(season("2026-05-05"), at("2026-05-14"))).toBe(0);
+    expect(onItsOwnDay(season("2026-05-05"), at("2026-04-01"))).toBe(0);
   });
 });
 

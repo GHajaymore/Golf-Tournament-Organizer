@@ -453,6 +453,8 @@ export const FULL_ONLY = [
   "e2e/own-card-reload-keeps-the-hole.spec.ts",
   // H9: a score stays with its round, its match and its player, when the next one comes up, a result is sent, or a phone is put away.
   "e2e/the-phone-keeps-each-round-and-match.spec.ts",
+  // F-SAMEDAY-36: both rounds today, and My card, Today, the console's home and Score entry open on the one being played.
+  "e2e/two-rounds-on-one-day.spec.ts",
   "e2e/hydration-recorder.spec.ts",
   // The form controls no test changed, the most important first: handicap type, two stakes, the scoring picker, a selection — each changed, its effect read.
   "e2e/important-controls-are-changed.spec.ts",

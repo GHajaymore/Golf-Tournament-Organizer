@@ -115,6 +115,16 @@ handicap readers became one (counted off the diff, not the inventory). The four
   conceded match, beside a birdie pot that had paid. The derived pots, the
   round's own card and the skins pot ask the one function now (11 Dec 2026).
   `pots-wait-for-a-dispute.audit.test.ts`.
+- **Which round is being played, on a day that has several** (steps 7 and 9):
+  `domain/current-round.ts` (13 Dec 2026, F-SAMEDAY-36). The first round of the
+  day that is not finished: closed, or every card in (every match over), and not
+  while the cut into the next round waits to be made; the last only once all are.
+  `currentDatedRoundIndex` took the last round dated today, so a 36-hole day
+  opened on Round 2 everywhere and Round 1's scores went on its card; the cup's
+  session picker and the clash check each had their own answer. Every screen reads
+  `boardStage` / `activeStage`. `domain/__tests__/current-round.test.ts` works the
+  cases by hand, `two-rounds-on-one-day.audit.test.ts` asks real rows, and
+  `the-current-round-is-asked-in-one-place.test.ts` refuses a second copy.
 - **A player found by address** (step 2): `byAddress(email)` in
   `domain/my-entry.ts`, spread into the query. 27 player queries in 23 files
   wrote the match out for themselves — the "me" readers the inventory named

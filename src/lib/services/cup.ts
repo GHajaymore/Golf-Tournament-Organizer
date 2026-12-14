@@ -215,21 +215,24 @@ function matchDecided(m: MatchLike): boolean {
  * morning four-ball is in — or their last match when every one is.
  *
  * Empty, and no default, for a tournament with no cup sessions, so nothing
- * changes anywhere else.
+ * changes anywhere else. No default either while a round that is not a session is
+ * the one being played today (`roundOfTheDay`): a medal in the morning is scored
+ * before the afternoon's session, and the sessions are still listed.
  */
 export async function cupSessionsFor<S extends StageLike>(
-  state: { event: { id: string }; stages: S[]; matches: MatchLike[]; activeStage?: S | null },
+  state: { event: { id: string }; stages: S[]; matches: MatchLike[]; activeStage?: S | null; roundOfTheDay: S | null },
   email: string,
   isStaff: boolean,
 ): Promise<{ sessions: Array<{ id: string; name: string; kind: string }>; defaultStage: S | null }> {
   const cupStages = state.stages.filter((s) => s.type === TEAM_SESSION);
   if (cupStages.length === 0) return { sessions: [], defaultStage: null };
   const link = (s: S) => ({ id: s.id, name: sessionName(s, cupStages.indexOf(s)), kind: sessionKind(s.format) });
+  const otherRoundNow = !!state.roundOfTheDay && state.roundOfTheDay.type !== TEAM_SESSION;
 
   if (isStaff) {
     const active = state.activeStage && state.activeStage.type === TEAM_SESSION ? state.activeStage : null;
     const open = cupStages.find((s) => state.matches.some((m) => m.stageId === s.id && !matchDecided(m)));
-    return { sessions: cupStages.map(link), defaultStage: active ?? open ?? cupStages[0] };
+    return { sessions: cupStages.map(link), defaultStage: otherRoundNow ? null : active ?? open ?? cupStages[0] };
   }
 
   const me = await myCupIds(state.event.id, email);
@@ -242,7 +245,7 @@ export async function cupSessionsFor<S extends StageLike>(
   const toPlay = mySessions.find((s) => myMatches.some((m) => m.stageId === s.id && !matchDecided(m)));
   return {
     sessions: mySessions.map(link),
-    defaultStage: toPlay ?? mySessions[mySessions.length - 1] ?? null,
+    defaultStage: otherRoundNow ? null : toPlay ?? mySessions[mySessions.length - 1] ?? null,
   };
 }
 
