@@ -1,0 +1,32 @@
+[
+ {
+  "what": "a room's dock lies under the tabs",
+  "file": "src/components/shell/phone.css",
+  "from": "--r-tabs: calc(57px +",
+  "to": "--r-tabs: calc(0px +",
+  "spec": "e2e/phone-frame.spec.ts",
+  "project": "phone",
+  "grep": "she opens More"
+ },
+ {
+  "what": "RD-08 rule 7: a gross round says an allowance",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "if (isGross(r) || isManualFormat(r.format)) return null;",
+  "to": "if ((isGross(r) && Date.now() < 0) || isManualFormat(r.format)) return null;",
+  "unit": [
+   "src/lib/__tests__/rounds-rows.test.ts"
+  ]
+ },
+ {
+  "what": "8: the late pair is refused over another meeting's score",
+  "file": "src/app/actions/league.ts",
+  "from": "if (seat === \"closed\" && (await wonUnopposed(tx, eventId, { id: pair.id, stageId }))) throw new NobodyToPlay();",
+  "to": "if ((takesAMatch && seat === \"waits\") || (seat === \"closed\" && (await wonUnopposed(tx, eventId, { id: pair.id, stageId })))) throw new NobodyToPlay();",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.audit.test.ts"
+  ]
+ }
+]
