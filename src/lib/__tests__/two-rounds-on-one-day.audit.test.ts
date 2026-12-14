@@ -291,12 +291,15 @@ describe("one player never turns up for Round 1, and nobody closes it", () => {
     expect(await d.myCard(3, 1)).toMatchObject({ shown: 1, onward: 2 });
   });
 
-  it("a medal in the morning and a Stableford after: the Stableford's cards are on the board", async () => {
+  it("a medal in the morning and a Stableford after: each has its own table, and the Stableford's cards are on its own", async () => {
     const d = await noShow(3, { format: "Stableford", scoringBasis: "stableford" });
     const { state } = await d.says();
     expect(carryUnitsCompatible(state.stages[0], state.stages[1]), "CONTROL: the two are never added together").toBe(false);
-    expect(state.strokeRounds.map((s) => s.id)).toEqual([d.ids[1]]);
-    for (const p of [0, 1, 2]) expect(state.strokeStandings.find((r) => r.player.id === d.players[p])!.thru).toBe(1);
+    // The overall is the medal's, whatever round the board has moved to (ruling 1, 13 Dec 2026): it was emptied by the next round.
+    expect(state.strokeRounds.map((s) => s.id)).toEqual([d.ids[0]]);
+    const own = state.tableOfRound(d.ids[1])!;
+    expect(own.strokeRounds.map((s) => s.id)).toEqual([d.ids[1]]);
+    for (const p of [0, 1, 2]) expect(own.strokeStandings.find((r) => r.player.id === d.players[p])!.thru).toBe(1);
   });
 
   it("a cut made on paper: the desk and the players go on once most of the field is out on Round 2", async () => {

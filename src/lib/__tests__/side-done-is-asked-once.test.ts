@@ -51,7 +51,9 @@ describe("whether a side's card is in", () => {
   it("is asked by the readers that had their own count", () => {
     expect(readSource("src", "app", "(player)", "me", "page.tsx")).toContain("mySide.cardIn");
     expect(readSource("src", "app", "(player)", "me", "card", "page.tsx")).toContain("sideCardWords(myCardedSide");
-    expect(readSource("src", "lib", "services", "tournament.ts")).toContain("sideCardState(s, members, filed)");
+    // One place in there works it out (`cardOfSide`): the round's count and one player's part of it both ask that.
+    expect(readSource("src", "lib", "services", "tournament.ts").match(/sideCardState\(/g)).toHaveLength(1);
+    expect(readSource("src", "lib", "services", "tournament.ts")).toMatch(/function cardOfSide\([^]*?return sideCardState\(\s*s,/);
     expect(readSource("src", "lib", "domain", "your-card.ts")).toContain("side.cardIn");
     expect(readSource("src", "lib", "services", "tournament-result.ts")).toContain("!t.cardIn");
   });
