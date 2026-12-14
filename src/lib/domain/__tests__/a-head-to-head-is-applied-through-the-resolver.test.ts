@@ -37,7 +37,9 @@ describe("nobody applies head-to-head without the level-group resolver", () => {
     expect(numbersByPosition("`${i + 1}. ${r.player.name} ${r.stats.wins}`"), "CONTROL").toBe(true);
     const offenders = files(SRC).filter((path) => numbersByPosition(readSource(relative(process.cwd(), path))));
     expect(offenders).toEqual([]);
-    for (const reader of ["src/app/actions/commentary.ts", "src/lib/services/draft-facts.ts"]) {
+    // The drafted report's line is `matchPlayFactLine`, so the place is read where that is written.
+    expect(readSource("src/lib/services/draft-facts.ts")).toContain("matchPlayFactLine(r)");
+    for (const reader of ["src/app/actions/commentary.ts", "src/lib/domain/standings-facts.ts"]) {
       expect(readSource(reader), reader).toMatch(/\$\{r\.rank\}\. \$\{r\.player\.name\}/);
     }
   });
