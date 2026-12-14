@@ -559,38 +559,6 @@ body {
 }
 
 /*
- * THE EVENTS TABLE ON A PHONE (F-WALK-2). Five columns are wider than a phone, so the
- * bin, the tick and the delete question sat past the edge of the screen (or were squeezed
- * into a 220px span). Below 641px each row is drawn as a card, one block under another,
- * so the actions are on the screen with no sideways scrolling and the buttons are 44px.
- * Above it nothing here applies: the table is as it was.
- */
-.events-table .ev-players { text-align: right; font-variant-numeric: tabular-nums; }
-.events-table .ev-actions { text-align: right; }
-.events-table .ev-grid { display: grid; grid-template-columns: auto 34px; gap: 6px; justify-content: end; align-items: center; }
-.events-table .ev-confirm { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
-.events-table .ev-question { font-size: 13px; text-align: right; max-width: 220px; }
-
-@media (max-width: 640px) {
-  .events-table,
-  .events-table tbody,
-  .events-table tr,
-  .events-table td { display: block; width: 100%; min-width: 0; }
-  .events-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .events-table tr { border-bottom: 1px solid var(--color-divider); padding-block: 6px; }
-  .events-table td { border-bottom: 0; padding-block: 3px; overflow-wrap: anywhere; }
-  .events-table .ev-players,
-  .events-table .ev-actions { text-align: left; }
-  .events-table td[data-label]::before { content: attr(data-label) ": "; color: var(--color-text-muted); }
-  .events-table .ev-grid { grid-template-columns: minmax(0, 1fr) 44px; justify-content: stretch; }
-  .events-table .ev-grid .btn { min-height: 44px; }
-  .events-table .ev-grid .btn-icon,
-  .events-table .ev-confirm .btn-icon { width: 44px; height: 44px; flex: none; }
-  .events-table .ev-confirm { flex-wrap: wrap; justify-content: flex-end; }
-  .events-table .ev-question { flex: 1 1 100%; min-width: 0; max-width: none; text-align: left; }
-}
-
-/*
  * A page-level two column layout: the work on one side, a panel on the other.
  *
  * Marked with a class so it has a breakpoint of its own. The desktop sidebar

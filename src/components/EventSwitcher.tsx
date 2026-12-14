@@ -12,6 +12,7 @@ import { useOrgProfile } from "./OrgProfileProvider";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { landingAfterCreate } from "@/lib/domain/after-create";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
+import "./events-table.css";
 
 export interface EventRow {
   id: string;
