@@ -945,6 +945,13 @@ export const ARITHMETIC = [
   "src/lib/domain/league-draw.ts",
   "src/lib/services/league-unopposed.ts",
   "src/lib/services/league-seat.ts",
+  // Who is first, what a side's rounds add up to, which tees a course is played from, and which cup matches count (14 Dec 2026).
+  "src/lib/domain/first-place.ts",
+  "src/lib/services/side-finish.ts",
+  "src/lib/services/pair-totals.ts",
+  "src/lib/domain/pair-totals.ts",
+  "src/lib/services/cup-lineup.ts",
+  "src/lib/domain/standard-tees.ts",
 ];
 
 /**

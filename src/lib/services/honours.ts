@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "../db";
 import { organizationAllows } from "./entitlements";
-import { loadEventState } from "./tournament";
+import { decidedBy, loadEventState } from "./tournament";
 import { finishingPositions } from "./finish-order";
 import { cupResult } from "./cup";
 import { championsToConfirmAgain } from "./confirm-again";
@@ -139,7 +139,8 @@ async function suggestionFor(eventId: string, completed: boolean): Promise<Champ
   const sides = await sidesFinish(state);
   if (sides) return asResultsSay(suggestSideChampions(completed, sides.sides), wonBy(sides.firstPlace));
   const suggestion = suggestChampion({ completed, positions: positionsFrom(state), vacant: !!state.brackets.winners.titleVacant });
-  if (!state.isStroke || hasKnockoutStage(state.stages)) return suggestion;
+  // A table of matches decides it, whatever the event was set up as: Results has no place to say its play-off, so the choice stays.
+  if (!state.isStroke || hasKnockoutStage(state.stages) || decidedBy(state) === "matches") return suggestion;
   return asResultsSay(suggestion, wonBy((await firstPlacesOf(state)).find((p) => p.groupId === "")));
 }
 

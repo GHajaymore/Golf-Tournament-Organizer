@@ -41,6 +41,8 @@ export async function seatLatePair(
   if (!waiting) return false;
   // Side A is whichever club the meeting's other matches put there, so the card reads one way round.
   const first = meeting ? clubOf.get(meeting.teamAId) === clubId : byRotation?.[0] === clubId;
+  // Read again under the lock: the week's holes may have been changed while this press waited.
+  const now = await tx.stage.findFirst({ where: { id: stage.id, eventId }, select: { holes: true } });
   await tx.match.create({
     data: {
       eventId,
@@ -51,7 +53,7 @@ export async function seatLatePair(
       playerBId: "",
       teamAId: first ? pairId : waiting.id,
       teamBId: first ? waiting.id : pairId,
-      holes: JSON.stringify(new Array(holesPlayed(stage.holes)).fill(null)),
+      holes: JSON.stringify(new Array(holesPlayed(now?.holes ?? stage.holes)).fill(null)),
     },
   });
   return true;

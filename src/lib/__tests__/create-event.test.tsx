@@ -207,6 +207,16 @@ describe("the name is the card's title, with a Change of its own", () => {
     expect(card.box.ownerDocument.activeElement, "the keyboard was lost").toBe(card.button("Change the name"));
   });
 
+  it("the title says the weekday of the day being picked, before and after it is saved", async () => {
+    const card = await open();
+    expect(title()).toContain("Saturday");
+    card.press(card.button("Change When"));
+    card.fire(card.find("the first day", (n) => n.nodeName === "INPUT" && n.props.type === "date"), "onChange", { target: { value: "2026-12-06" } });
+    expect(title(), "the title waited for Save").toContain("Sunday");
+    card.press(card.button("Save date"));
+    expect(title()).toContain("Sunday");
+  });
+
   it("What asks what is running and nothing else: the name box is not under it", async () => {
     const card = await open();
     card.press(card.button("Change What"));

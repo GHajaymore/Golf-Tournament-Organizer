@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { drawnWords } from "./drawn-words";
 import { LeaderboardTable, type StandingRow } from "@/components/LeaderboardTable";
 import { TeamMatchLeaderboard } from "@/components/TeamMatchLeaderboard";
 import { LEAGUE_POINTS_LABEL, type LeaguePointsSystem } from "@/lib/domain/league-meeting";
@@ -15,7 +16,7 @@ import type { TeamMatchRow } from "@/lib/services/teams";
  * position is read against the figure at that position.
  */
 const texts = (html: string, tag: "th" | "td") =>
-  [...html.matchAll(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`, "g"))].map((m) => m[1].replace(/<[^>]*>/g, "").trim());
+  [...html.matchAll(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`, "g"))].map((m) => drawnWords(m[1]).trim());
 
 function columns(html: string) {
   const head = texts(html.slice(0, html.indexOf("<tbody")), "th");
