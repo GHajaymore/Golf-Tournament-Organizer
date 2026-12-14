@@ -260,7 +260,8 @@ describe("(d) a page that mounts no room is sent nothing of the card but its col
     expect(layout).toContain(`themeCss(theme, "#club-theme") + cardCss(theme, '#club-theme [data-look="card"]')`);
     // The desktop frame (RD-15) is the one other reader: its own scope, and only for a request that may draw it.
     expect(layout).toContain(`(frame ? cardCss(theme, "#club-theme .sh-frame") : "")`);
-    expect(layout).toMatch(/const frame = merges\.size > 0 && trackDrawn \? /);
+    // ...and only once a room is shown and never on a casual round: the guarantee, not the expression that holds it.
+    expect(layout).toMatch(/const frame = merges\.size > 0 && !casualShell\b/);
     expect(layout.split("cardCss(").length - 1).toBe(2);
     for (const appearance of ["dark", "light", "auto"] as const) {
       const rules = rulesOf(cardCss({ ...DEFAULT_CLUB_THEME, appearance }, '#club-theme [data-look="card"]'));

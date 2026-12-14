@@ -78,8 +78,8 @@ const done = trackOfFacts(completed(medal()))!;
 /** A page's address, from where it lives: route groups are not in it. */
 const addressOf = (file: string) => file.replace(/^src\/app\/\(app\)/, "").replace(/\/page\.tsx$/, "").replace(/\/\([^/]+\)/g, "") || "/";
 /** Every address of the console: `[id]` stands for a made-up value. */
-const consoleAddresses = () =>
-  walk("src/app/(app)")
+const consoleAddresses = (files: string[] = walk("src/app/(app)")) =>
+  files
     .filter((f) => f.endsWith("/page.tsx"))
     .map((f) => addressOf(f).replace(/\[[^\]]+\]/g, "zz-x"));
 
@@ -106,7 +106,7 @@ describe("one bar and one rail, on every console screen", () => {
   it("EVERY page of the console is framed, or is named in KEEPS_SIDEBAR with its reason (no page flips between frames)", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const pages = consoleAddresses();
     expect(pages.length, "CONTROL: the pages were found").toBeGreaterThan(30);
-    expect(pages, "CONTROL: a made-up directory is an address").toContain(addressOf("src/app/(app)/zz-made-up/page.tsx"));
+    expect(consoleAddresses([...walk("src/app/(app)"), "src/app/(app)/zz-made-up/page.tsx"]), "CONTROL: a made-up directory is an address").toContain("/zz-made-up");
     const unframed = (keeps: Record<string, string>) => pages.filter((a) => draw(setUp, a, { keeps }).includes("the old sidebar"));
     // The sweep: nobody keeps the sidebar, so nobody is missing the frame. The list only shrinks (RD-36 deletes it).
     expect(unframed(KEEPS_SIDEBAR).filter((a) => !framed(Object.keys(KEEPS_SIDEBAR), a)), "a page was left with the old sidebar, and is not named in KEEPS_SIDEBAR").toEqual([]);
