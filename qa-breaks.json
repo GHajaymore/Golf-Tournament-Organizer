@@ -1,0 +1,1018 @@
+[
+ {
+  "what": "on a day of play the tabs follow the Now, so Score entry is behind More",
+  "file": "src/lib/nav-phone.ts",
+  "from": "return track.playStopOffered ? \"play\" : track.count.group;",
+  "to": "return track.playStopOffered && Date.now() < 0 ? \"play\" : track.count.group;",
+  "unit": [
+   "src/lib/__tests__/nav-phone.test.ts"
+  ]
+ },
+ {
+  "what": "a knockout's Play tabs are a medal's: the Bracket is not at the thumb",
+  "file": "src/lib/nav-phone.ts",
+  "from": "  knockout: { play: [\"entry\", \"bracket\"] },",
+  "to": "  knockout: { play: [\"entry\", \"leaderboard\"] },",
+  "unit": [
+   "src/lib/__tests__/nav-phone.test.ts"
+  ]
+ },
+ {
+  "what": "a room is lost from the phone (the rules)",
+  "file": "src/lib/nav-phone.ts",
+  "from": "rest(behind.filter((r) => !clubs(r)))",
+  "to": "rest(behind.filter((r) => !clubs(r) && r.key !== \"rules\"))",
+  "unit": [
+   "src/lib/__tests__/nav-phone.test.ts"
+  ]
+ },
+ {
+  "what": "a room that is a tab is in the sheet as well",
+  "file": "src/lib/nav-phone.ts",
+  "from": "rows.filter((r) => !onATab.has(r.key));",
+  "to": "rows.filter((r) => !onATab.has(r.key) || Date.now() > 0);",
+  "unit": [
+   "src/lib/__tests__/nav-phone.test.ts"
+  ]
+ },
+ {
+  "what": "a round, Publish and Make results final are drawn as rooms",
+  "file": "src/lib/nav-phone.ts",
+  "from": "r.room && r.href !== null;",
+  "to": "(r.room || Date.now() > 0) && r.href !== null;",
+  "unit": [
+   "src/lib/__tests__/nav-phone.test.ts"
+  ]
+ },
+ {
+  "what": "two doors on one address are not told apart by their query",
+  "file": "src/lib/shell-here.ts",
+  "from": "asked.get(k) === v)",
+  "to": "asked.get(k) === v || Date.now() > 0)",
+  "unit": [
+   "src/lib/__tests__/nav-phone.test.ts",
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "Helpers, a part of Club settings, is marked as the screen itself",
+  "file": "src/lib/shell-here.ts",
+  "from": "whole.length > 0 ? whole : onIt",
+  "to": "whole.length < 0 ? whole : onIt",
+  "unit": [
+   "src/lib/__tests__/nav-phone.test.ts"
+  ]
+ },
+ {
+  "what": "a course's way up is Home and not Courses",
+  "file": "src/lib/shell-here.ts",
+  "from": "here.startsWith(`${pathOf(d.href)}/`)",
+  "to": "here.startsWith(`${pathOf(d.href)}/zz-never/`)",
+  "unit": [
+   "src/lib/__tests__/nav-phone.test.ts"
+  ]
+ },
+ {
+  "what": "an assistant is sent to the list of events, which refuses them",
+  "file": "src/components/shell/PhoneBar.tsx",
+  "from": ") : canSwitch ? (",
+  "to": ") : canSwitch || Date.now() > 0 ? (",
+  "unit": [
+   "src/lib/__tests__/the-phone-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "the top bar names an event on the club's own screens",
+  "file": "src/components/shell/PhoneBar.tsx",
+  "from": "!nav.club.includes(here) ?",
+  "to": "(!nav.club.includes(here) || Date.now() > 0) ?",
+  "unit": [
+   "src/lib/__tests__/the-phone-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "the Now line is drawn over a room's own dock",
+  "file": "src/components/shell/PhoneFoot.tsx",
+  "from": "!roomSaysNext(here) &&",
+  "to": "(!roomSaysNext(here) || Date.now() > 0) &&",
+  "unit": [
+   "src/lib/__tests__/the-phone-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "no tab is marked as here",
+  "file": "src/components/shell/PhoneFoot.tsx",
+  "from": "t.key === at ? \"page\"",
+  "to": "t.key === at && Date.now() < 0 ? \"page\"",
+  "unit": [
+   "src/lib/__tests__/the-phone-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "the Now line is drawn on a wait, with nothing to press",
+  "file": "src/components/shell/RailNow.tsx",
+  "from": "if (!presses && !offers && !out) return null;",
+  "to": "if (!presses && !offers && !out && Date.now() < 0) return null;",
+  "unit": [
+   "src/lib/__tests__/the-phone-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "a read-only archive is asked to press",
+  "file": "src/components/shell/RailNow.tsx",
+  "from": "if (press.archived) return null;",
+  "to": "if (press.archived && Date.now() < 0) return null;",
+  "unit": [
+   "src/lib/__tests__/the-phone-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "a person who may not press is offered the press",
+  "file": "src/lib/domain/now-press.ts",
+  "from": "return a.mayPress && (",
+  "to": "return (a.mayPress || Date.now() > 0) && (",
+  "unit": [
+   "src/lib/__tests__/the-phone-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "Viewing as is offered to an assistant",
+  "file": "src/components/shell/AccountParts.tsx",
+  "from": "{role === \"admin\" && (",
+  "to": "{role !== \"player\" && (",
+  "unit": [
+   "src/lib/__tests__/the-phone-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "a shut sheet puts a second link to every room in the page",
+  "file": "src/components/shell/MoreSheet.tsx",
+  "from": "{open && <SheetBody",
+  "to": "{(open || Date.now() > 0) && <SheetBody",
+  "unit": [
+   "src/lib/__tests__/the-phone-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "a room opened from More leaves the open sheet behind it in the history",
+  "file": "src/components/shell/MoreSheet.tsx",
+  "from": "prefetch={false} replace className=\"sp-link\"",
+  "to": "prefetch={false} className=\"sp-link\"",
+  "spec": "e2e/phone-frame.spec.ts",
+  "project": "phone",
+  "grep": "she opens More"
+ },
+ {
+  "what": "the phone's Back button leaves the room instead of shutting More",
+  "file": "src/components/shell/MoreSheet.tsx",
+  "from": "    window.history.pushState({ moreSheet: true }, \"\");\n    entry.current = true;",
+  "to": "    if (Date.now() < 0) window.history.pushState({ moreSheet: true }, \"\");\n    entry.current = Date.now() < 0;",
+  "spec": "e2e/phone-frame.spec.ts",
+  "project": "phone",
+  "grep": "she opens More"
+ },
+ {
+  "what": "the old strip is drawn over a room as well as the new frame",
+  "file": "src/components/shell/phone.css",
+  "from": "  #club-theme:has(> .sp-foot) .ls-folded,",
+  "to": "  #club-theme:has(> .sp-foot) .ls-zz-folded,",
+  "spec": "e2e/phone-frame.spec.ts",
+  "project": "phone",
+  "grep": "she opens More"
+ },
+ {
+  "what": "a room's dock lies under the tabs",
+  "file": "src/components/shell/phone.css",
+  "from": "--r-tabs: calc(57px +",
+  "to": "--r-tabs: calc(0px +",
+  "spec": "e2e/phone-frame.spec.ts",
+  "project": "phone",
+  "grep": "she opens More"
+ },
+ {
+  "what": "the old bar and tabs are drawn under the new look",
+  "file": "src/app/(app)/layout.tsx",
+  "from": "const phone = frame ? phoneNav(",
+  "to": "const phone = frame && Date.now() < 0 ? phoneNav(",
+  "spec": "e2e/phone-frame.spec.ts",
+  "project": "phone",
+  "grep": "she opens More"
+ },
+ {
+  "what": "the Now line sends an assistant to Event details",
+  "file": "src/lib/domain/now-press.ts",
+  "from": "press.shut.includes(pathOf(job.door.href))",
+  "to": "press.shut.length < 0",
+  "unit": [
+   "src/lib/__tests__/nobody-is-sent-to-a-door-that-refuses-them.test.tsx",
+   "src/lib/__tests__/the-phone-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "the way out of a refused job is offered to a person the room refuses",
+  "file": "src/lib/domain/now-press.ts",
+  "from": "!press.shut.includes(pathOf(job.wayOut.href))",
+  "to": "press.shut.length >= 0",
+  "unit": [
+   "src/lib/__tests__/nobody-is-sent-to-a-door-that-refuses-them.test.tsx",
+   "src/lib/__tests__/the-phone-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "the second press of a double one on More presses Sign out",
+  "file": "src/components/shell/MoreSheet.tsx",
+  "from": "if (!again(e)) return;",
+  "to": "if (!again(e) || Date.now() > 0) return;",
+  "spec": "e2e/phone-frame.spec.ts",
+  "project": "phone",
+  "grep": "she opens More"
+ },
+ {
+  "what": "the Now line is drawn on Home, whose own box says what is next",
+  "file": "src/components/shell/PhoneFoot.tsx",
+  "from": "!stepperOpenOn(here) &&",
+  "to": "(!stepperOpenOn(here) || Date.now() > 0) &&",
+  "unit": [
+   "src/lib/__tests__/the-phone-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "the Now line asks for something on the club's screens",
+  "file": "src/components/shell/PhoneFoot.tsx",
+  "from": "&& !nav.club.includes(here);",
+  "to": "&& (!nav.club.includes(here) || Date.now() > 0);",
+  "unit": [
+   "src/lib/__tests__/the-phone-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "a league's This week has no row once the board is shown",
+  "file": "src/lib/nav-lifecycle.ts",
+  "from": "{ screen: \"week\", with: \"leaderboard\", stays: true }",
+  "to": "{ screen: \"week\", with: \"leaderboard\" }",
+  "unit": [
+   "src/lib/__tests__/nav-phone.test.ts"
+  ]
+ },
+ {
+  "what": "a league's Play tabs are not This week and Score entry",
+  "file": "src/lib/nav-phone.ts",
+  "from": "play: [\"week\", \"entry\"]",
+  "to": "play: [\"entry\", \"leaderboard\"]",
+  "unit": [
+   "src/lib/__tests__/nav-phone.test.ts"
+  ]
+ },
+ {
+  "what": "the open event was deleted elsewhere and its rooms are still offered",
+  "file": "src/lib/nav-phone.ts",
+  "from": "home: null, groups: [], more: []",
+  "to": "home: null, groups: nav.groups, more: []",
+  "unit": [
+   "src/lib/__tests__/nav-phone.test.ts"
+  ]
+ },
+ {
+  "what": "on a club's screen the rail marks one of the event's rooms as here",
+  "file": "src/components/shell/EventRail.tsx",
+  "from": "const at = club ? null : doorHere(",
+  "to": "const at = club && Date.now() < 0 ? null : doorHere(",
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "the rail marks the Leaderboard while she is on its Bracket view",
+  "file": "src/components/shell/EventRail.tsx",
+  "from": "doorHere(rooms, here, search)",
+  "to": "doorHere(rooms, here, search.slice(0, 0))",
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "a tab loses its picture",
+  "file": "src/lib/nav-shell.ts",
+  "from": "rows.push({ ...plain(door), stop: stopOf(s) });",
+  "to": "rows.push({ ...plain(door), icon: null, stop: stopOf(s) });",
+  "unit": [
+   "src/lib/__tests__/nav-phone.test.ts"
+  ]
+ },
+ {
+  "what": "no room stands in for one this person has not got",
+  "file": "src/lib/nav-phone.ts",
+  "from": "...MEDAL[group], ...ELSE]",
+  "to": "...MEDAL[group], ...ELSE.slice(0, 0)]",
+  "unit": [
+   "src/lib/__tests__/nav-phone.test.ts"
+  ]
+ },
+ {
+  "what": "a place on one of the event's rooms makes it a club screen",
+  "file": "src/lib/shell-here.ts",
+  "from": "r.href && !r.href.includes(\"#\") ?",
+  "to": "r.href && (!r.href.includes(\"#\") || Date.now() > 0) ?",
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "a sheet shut by the cross or Escape leaves its entry to go Back through",
+  "file": "src/components/shell/MoreSheet.tsx",
+  "from": "    setOpenOn(null);\n    if (!entry.current) return;\n    entry.current = false;\n    window.history.back();\n  };",
+  "to": "    setOpenOn(null);\n    if (!entry.current) return;\n    entry.current = false;\n    if (Date.now() < 0) window.history.back();\n  };",
+  "spec": "e2e/phone-frame.spec.ts",
+  "project": "phone",
+  "grep": "she opens More"
+ },
+ {
+  "what": "the notice that play is suspended lies behind the phone's new bar",
+  "file": "src/components/PlayStatusFrame.tsx",
+  "from": "?? document.querySelector<HTMLElement>(\".sp-top\")",
+  "to": "?? null",
+  "spec": "e2e/phone-frame.spec.ts",
+  "project": "phone",
+  "grep": "on the day of play"
+ },
+ {
+  "what": "RD-16 the publish box opens outside the club's colours",
+  "file": "src/components/next/NowPress.tsx",
+  "from": "document.getElementById(\"club-theme\") ?? document.body",
+  "to": "document.body",
+  "spec": "e2e/phone-frame.spec.ts",
+  "project": "phone",
+  "grep": "she publishes by the Now line"
+ },
+ {
+  "what": "a press outside the sheet does not shut it",
+  "file": "src/components/shell/MoreSheet.tsx",
+  "from": "if (e.target === e.currentTarget) leave();",
+  "to": "if (e.target === e.currentTarget && Date.now() < 0) leave();",
+  "spec": "e2e/phone-frame.spec.ts",
+  "project": "phone",
+  "grep": "she opens More"
+ },
+ {
+  "what": "Publish to players has no press on the phone's Now line",
+  "file": "src/lib/domain/now-press.ts",
+  "from": "(a.door.kind !== \"press\" || !!a.publish)",
+  "to": "(a.door.kind !== \"press\" || (!!a.publish && Date.now() < 0))",
+  "spec": "e2e/phone-frame.spec.ts",
+  "project": "phone",
+  "grep": "she publishes by the Now line"
+ },
+ {
+  "what": "Suspend play lies over the event's name in the phone's bar",
+  "file": "src/components/shell/phone.css",
+  "from": "padding-right: calc(150px +",
+  "to": "padding-right: calc(14px +",
+  "spec": "e2e/phone-frame.spec.ts",
+  "project": "phone",
+  "grep": "on the day of play"
+ },
+ {
+  "what": "an assistant is offered the list of events by the page itself",
+  "file": "src/app/(app)/layout.tsx",
+  "from": "canSwitch={session.viewRole === \"admin\"} nav={phone}",
+  "to": "canSwitch={session.viewRole !== \"player\"} nav={phone}",
+  "spec": "e2e/phone-frame.spec.ts",
+  "project": "phone",
+  "grep": "an assistant is offered no door"
+ },
+ {
+  "what": "the tabs run past the edge of a 320px phone",
+  "file": "src/components/shell/phone.css",
+  "from": "    flex: 1 1 auto;\n    min-width: 44px;",
+  "to": "    flex: 1 0 auto;\n    min-width: 120px;",
+  "spec": "e2e/phone-frame.spec.ts",
+  "project": "small-phone",
+  "grep": "at 320px, with a long event name"
+ },
+ {
+  "what": "RD-08 rule 1: the card types a percentage of its own",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "\"The recommended allowance for each\"",
+  "to": "\"95% for each\"",
+  "unit": [
+   "src/lib/__tests__/the-conditions-have-one-source.test.ts"
+  ]
+ },
+ {
+  "what": "RD-08 rule 2: the card says the recommended allowance where the rules page says the club's own",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "const [answer] = term(r, \"Handicap allowance\").split(\", set by\");",
+  "to": "const [answer] = [`${recommended}% of course handicap`];",
+  "unit": [
+   "src/lib/__tests__/rounds-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-08 rule 3: a standard medal does not say its countback",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "detail: capital(said.slice(COUNTBACK.length).replace(SHARED, \"\"))",
+  "to": "detail: capital(said.slice(COUNTBACK.length).replace(SHARED, \"\")).slice(0, 0)",
+  "unit": [
+   "src/lib/__tests__/rounds-rows.test.ts",
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-08 rule 3: a standard medal arrives with a line open",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "const askedLine = opens(p.asked);",
+  "to": "const askedLine = opens(p.asked ?? \"scoring\");",
+  "unit": [
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-08 rule 4: every line that has a standard is counted as changed",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "const n = faces.filter(isChanged).length;",
+  "to": "const n = faces.filter((f) => f.dflt !== null).length;",
+  "unit": [
+   "src/lib/__tests__/rounds-rows.test.ts",
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-08 rule 5: an unsaved choice is lost to the next line",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "{ dirty: basisMoves.length > 0, reset: resetTerm },",
+  "to": "{ dirty: basisMoves.length > 99, reset: resetTerm },",
+  "unit": [
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-08 rule 5: the dock offers a line that cannot open",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "\"row\" in next ? opens(next.row) : null;",
+  "to": "\"row\" in next ? next.row : null;",
+  "unit": [
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-08 rule 5: a refusal is not said",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "says: [answer.headline, no(answer)].filter(Boolean).join(\" \")",
+  "to": "says: [answer.headline, no(answer)].filter(Boolean).join(\" \").slice(0, 0)",
+  "unit": [
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-08 rule 6: a knockout is told a level match is halved",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "if (!isCupSession(r)) return null;",
+  "to": "if (!isHeadToHead(r.type)) return null;",
+  "unit": [
+   "src/lib/__tests__/rounds-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-08 rule 6: two sides level in a round robin are counted back",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "const steps = sides ? [] : order",
+  "to": "const steps = sides && Date.now() < 0 ? [] : order",
+  "unit": [
+   "src/lib/__tests__/rounds-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-08 rule 6: a knockout on the back nine plays on from the 1st",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "nine: r.nine, gross:",
+  "to": "nine: r.nine === \"back\" ? \"full\" : r.nine, gross:",
+  "unit": [
+   "src/lib/__tests__/rounds-rows.test.ts",
+   "src/lib/__tests__/render.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-08 rule 7: a gross round says an allowance",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "if (isGross(r) || isManualFormat(r.format)) return null;",
+  "to": "if ((isGross(r) && Date.now() < 0) || isManualFormat(r.format)) return null;",
+  "unit": [
+   "src/lib/__tests__/rounds-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-08 rule 7: Stableford is offered a choice of net or gross",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "if (pointsOffHandicap(r)) return face(",
+  "to": "if (pointsOffHandicap(r) && Date.now() < 0) return face(",
+  "unit": [
+   "src/lib/__tests__/rounds-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-08 rule 7: nine holes are counted back from the last nine",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "countbackSegments(r.holes).map(",
+  "to": "countbackSegments(r.holes + 18).map(",
+  "unit": [
+   "src/lib/__tests__/rounds-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-08 rule 8: publishing fixes every line",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "return lock && row in FROM_PUBLISH ? \"rounds\" : null;",
+  "to": "return lock ? \"rounds\" : null;",
+  "unit": [
+   "src/lib/__tests__/rounds-rows.test.ts",
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-08 rule 8: the cut is offered after publishing, and refused",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "  cut: { says: \"the cut\" },",
+  "to": "  \"no-such-row\": { says: \"the cut\" },",
+  "unit": [
+   "src/lib/__tests__/rounds-rows.test.ts",
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-08 rule 9: the press that works scores out again does not name the cards",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "labelled(\"Save allowance\", shareMoves),",
+  "to": "labelled(\"Save allowance\", shareMoves.slice(0, 0)),",
+  "unit": [
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-08 rule 9: 'Use the standard' is offered over scores, and saves at once",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "away.every((r) => r.cards === 0 && (",
+  "to": "away.every((r) => r.cards >= 0 && (",
+  "unit": [
+   "src/lib/__tests__/rounds-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-08 rule 10: a day the plan refuses leaves the new format written",
+  "file": "src/app/actions/rounds.ts",
+  "from": "(no({ kind: \"day\" }) ?? (await parRoundWindowRefusal(eventId, [day], stageId))));",
+  "to": "(no({ kind: \"day\" }) ?? (Date.now() < 0 ? await parRoundWindowRefusal(eventId, [day], stageId) : null)));",
+  "audit": [
+   "src/lib/__tests__/save-round.audit.test.ts"
+  ]
+ },
+ {
+  "what": "RD-08 rule 10: more is sent than was changed",
+  "file": "src/lib/domain/round-draft.ts",
+  "from": "...(draft.format !== was.format ? { format: draft.format } : {}),",
+  "to": "format: draft.format,",
+  "unit": [
+   "src/lib/__tests__/round-draft.test.ts"
+  ]
+ },
+ {
+  "what": "RD-08 rule 11: an assistant is offered Correct",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "return open.length > 0 && isAdmin ? \"correct\" : null;",
+  "to": "return open.length > 0 && (isAdmin || Date.now() > 0) ? \"correct\" : null;",
+  "unit": [
+   "src/lib/__tests__/rounds-rows.test.ts",
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-08 rule 11: an assistant is offered the committee correction",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "const theirs = !x.isAdmin && wayOutIsOrganizers(lock);",
+  "to": "const theirs = !x.isAdmin && wayOutIsOrganizers(lock) && Date.now() < 0;",
+  "unit": [
+   "src/lib/__tests__/rounds-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-08 rule 12: the Cut line appears only once there is a cut",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "(s.cutEnabled || cutCannotBeMade(stages, s.id) === null)",
+  "to": "(s.cutEnabled || (Date.now() < 0 && cutCannotBeMade(stages, s.id) === null))",
+  "unit": [
+   "src/lib/__tests__/rounds-rows.test.ts",
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-08 rule 13: the deadlines are nowhere on the screen",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "deadlines: total > 0,",
+  "to": "deadlines: total > 99,",
+  "unit": [
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-08 rule 13: 'every round' is nowhere on the screen",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "const everyShown = total > FOLDS_OVER &&",
+  "to": "const everyShown = total > FOLDS_OVER * 99 &&",
+  "unit": [
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-08 rule 13: the draw's press is on two rooms",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "const drawnHere = toDraw.filter((r) => (p.drawHref[r.card.stage.id] ?? HERE) === HERE);",
+  "to": "const drawnHere = toDraw.filter((r) => (p.drawHref[r.card.stage.id] ?? HERE) !== \"\");",
+  "unit": [
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-08 rule 14: a link to the cut opens nothing",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "scoring: \"scoring\", cut: \"cut\",",
+  "to": "scoring: \"scoring\",",
+  "unit": [
+   "src/lib/__tests__/rounds-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-08 rule 14: a link to a week that is folded away opens nothing",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "asked: askedRound, all });",
+  "to": "asked: askedRound && Date.now() < 0 ? askedRound : null, all });",
+  "unit": [
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-08 ruling 4: 100% does not say the Rules allow it for a small field",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "note: ROUND_WORDS.smallField }",
+  "to": "note: ROUND_WORDS.smallField.slice(0, 0) }",
+  "unit": [
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-08 ruling 4: 'Gross and net' does not say which leads",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "both: BOTH_LEADS };",
+  "to": "both: BOTH_LEADS.slice(0, 0) };",
+  "unit": [
+   "src/lib/__tests__/rounds-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-08 the standard: Gross is written to the net round",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "() => eachRound(basisMoves, (r) => setStageScoringBasis(r.id, basis, r.cards > 0)),",
+  "to": "() => eachRound(basisMoves, (r) => setStageScoringBasis(r.id, r.scoringBasis, r.cards > 0)),",
+  "spec": "e2e/rounds-card-calm.spec.ts",
+  "project": "desktop",
+  "grep": "a standard medal is read whole"
+ },
+ {
+  "what": "RD-08 rule 15: a line's press is 28 px high",
+  "file": "src/components/room/room.css",
+  "from": "min-height: 44px;",
+  "to": "min-height: 28px;",
+  "spec": "e2e/rounds-card-calm.spec.ts",
+  "project": "phone",
+  "grep": "fit 375 and 320",
+  "nth": 1
+ },
+ {
+  "what": "RD-08 M2: a round is sent to another club's course",
+  "file": "src/lib/services/round-venue.ts",
+  "from": "if (!owned) return { ok: false, error: \"That course isn't",
+  "to": "if (!owned && Date.now() < 0) return { ok: false, error: \"That course isn't",
+  "audit": [
+   "src/lib/__tests__/save-round.audit.test.ts"
+  ]
+ },
+ {
+  "what": "RD-08 M2: a round is given the tees of another course",
+  "file": "src/lib/services/round-venue.ts",
+  "from": "if (!owned) return { ok: false, error: \"Those tees aren't",
+  "to": "if (!owned && Date.now() < 0) return { ok: false, error: \"Those tees aren't",
+  "audit": [
+   "src/lib/__tests__/save-round.audit.test.ts"
+  ]
+ },
+ {
+  "what": "RD-08 M2: a pair recorded as not turning up does not hold its session",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "matches.some((m) => m.absence) ?",
+  "to": "matches.some((m) => m.absence && Date.now() < 0) ?",
+  "audit": [
+   "src/lib/__tests__/save-round.audit.test.ts"
+  ]
+ },
+ {
+  "what": "RD-08 M2: the format is written outside the one transaction, and a later failure leaves it",
+  "file": "src/app/actions/rounds.ts",
+  "from": "await tx.stage.updateMany({ where: { id: stageId, eventId }, data });",
+  "to": "await prisma.stage.updateMany({ where: { id: stageId, eventId }, data });",
+  "audit": [
+   "src/lib/__tests__/save-round.audit.test.ts"
+  ]
+ },
+ {
+  "what": "RD-08 M2: a yes for one match clears two",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "if (agreed === null || matches > agreed)",
+  "to": "if (agreed === null || matches > agreed + 99)",
+  "audit": [
+   "src/lib/__tests__/save-round.audit.test.ts"
+  ]
+ },
+ {
+  "what": "RD-08 M2: a player saves a round",
+  "file": "src/app/actions/rounds.ts",
+  "from": "if (session.role !== \"admin\" && session.role !== \"assistant\") throw",
+  "to": "if (session.role !== \"admin\" && session.role !== \"assistant\" && Date.now() < 0) throw",
+  "audit": [
+   "src/lib/__tests__/save-round.audit.test.ts"
+  ]
+ },
+ {
+  "what": "RD-08 S1: a nine chosen alone sends the page's course with it",
+  "file": "src/lib/domain/round-draft.ts",
+  "from": "...(course ? { courseId: draft.courseId } : {}),",
+  "to": "courseId: draft.courseId,",
+  "unit": [
+   "src/lib/__tests__/round-draft.test.ts"
+  ]
+ },
+ {
+  "what": "RD-08 S1: the tees chosen alone send the page's nine with them",
+  "file": "src/lib/domain/round-draft.ts",
+  "from": "...(nine ? { nine: draft.nine } : {}),",
+  "to": "nine: draft.nine,",
+  "unit": [
+   "src/lib/__tests__/round-draft.test.ts"
+  ]
+ },
+ {
+  "what": "RD-08 S1: a nine sent alone takes the round off its course",
+  "file": "src/app/actions/rounds.ts",
+  "from": "courseId: course.courseId === undefined ? stage.courseId : course.courseId",
+  "to": "courseId: course.courseId ?? null",
+  "audit": [
+   "src/lib/__tests__/save-round.audit.test.ts"
+  ]
+ },
+ {
+  "what": "RD-08 M4: Two flights is not said to be away from the standard",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "dflt: { value: newEventDefaults().bracketMode, source",
+  "to": "dflt: { value: newEventDefaults().bracketMode && x.mode, source",
+  "unit": [
+   "src/lib/__tests__/rounds-rows.test.ts",
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-08 M4: the heading says all standard over a changed draw",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "table, carry, toWin, draw].flatMap",
+  "to": "table, carry, toWin].flatMap",
+  "unit": [
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-08 M4: the editor does not say which arrangement is the standard",
+  "file": "src/components/rounds/RoundsEditors.tsx",
+  "from": "standard: m.key === newEventDefaults().bracketMode",
+  "to": "standard: m.key === newEventDefaults().bracketMode && Date.now() < 0",
+  "unit": [
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-08 M5: a team cup is told it has flights",
+  "file": "src/app/(app)/stages/page.tsx",
+  "from": "state.groups.length > 1 && cupSettingsPlace(status.family, true) !== \"rounds\"",
+  "to": "state.groups.length > 1 && cupSettingsPlace(status.family, true) !== \"cup\"",
+  "spec": "e2e/organizer-cup.spec.ts",
+  "project": "desktop",
+  "grep": "points to win and the holder are set on the card"
+ },
+ {
+  "what": "RD-08 rule 9: 'Every round' works the scored rounds out again",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "const changes = mayChange(rounds, isAdmin).filter((r) => r.cards === 0);",
+  "to": "const changes = mayChange(rounds, isAdmin).filter((r) => r.cards >= 0);",
+  "unit": [
+   "src/lib/__tests__/rounds-rows.test.ts",
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-08 which rounds is never asked in words",
+  "file": "src/components/rounds/RoundsEditors.tsx",
+  "from": "{asks && <Also says=\"Which rounds?\" />}",
+  "to": "{asks && Date.now() < 0 && <Also says=\"Which rounds?\" />}",
+  "unit": [
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-08 the answers after which rounds have no heading",
+  "file": "src/components/rounds/RoundsEditors.tsx",
+  "from": "{asks && <Also says={then} />}",
+  "to": "{asks && Date.now() < 0 && <Also says={then} />}",
+  "unit": [
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-08 the cut does not ask which round it is for",
+  "file": "src/components/rounds/RoundsEditors.tsx",
+  "from": "{rounds.length > 1 && <Also says=\"Which round is it for?\" />}",
+  "to": "{rounds.length > 9 && <Also says=\"Which round is it for?\" />}",
+  "unit": [
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-08 carried points do not ask into which round",
+  "file": "src/components/rounds/RoundsEditors.tsx",
+  "from": "{rounds.length > 1 && <Also says=\"Into which round?\" />}",
+  "to": "{rounds.length > 9 && <Also says=\"Into which round?\" />}",
+  "unit": [
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "JOIN M6: a round's one save moves it to the nine its Skins game has no holes on",
+  "file": "src/lib/services/round-venue.ts",
+  "from": "const off = now.holes === 9 && to.nine !== now.nine ?",
+  "to": "const off = now.holes === 9 && to.nine !== now.nine && Date.now() < 0 ?",
+  "audit": [
+   "src/lib/__tests__/save-round.audit.test.ts"
+  ]
+ },
+ {
+  "what": "JOIN M6: a course chosen in the same save puts the round back on the nine it left",
+  "file": "src/lib/services/round-venue.ts",
+  "from": "venue.nineChosen ? venue.to :",
+  "to": "venue.nineChosen || Date.now() > 0 ? venue.to :",
+  "audit": [
+   "src/lib/__tests__/save-round.audit.test.ts"
+  ]
+ },
+ {
+  "what": "JOIN M6: the one save does not say what the Skins game plays now",
+  "file": "src/app/actions/rounds.ts",
+  "from": "if (holesSaid) said.push(holesSaid);",
+  "to": "if (holesSaid && Date.now() < 0) said.push(holesSaid);",
+  "unit": [
+   "src/lib/__tests__/a-skins-pot-follows-its-round.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/save-round.audit.test.ts"
+  ]
+ },
+ {
+  "what": "JOIN: the nine picked in the same save is not asked of the Skins game",
+  "file": "src/app/actions/rounds.ts",
+  "from": "const nineChosen = venue?.nineChosen ? venue.to.nine : null;",
+  "to": "const nineChosen = venue?.nineChosen && Date.now() < 0 ? venue.to.nine : null;",
+  "audit": [
+   "src/lib/__tests__/save-round.audit.test.ts"
+  ]
+ },
+ {
+  "what": "JOIN: the one save gives a round a day past the plan's one long event",
+  "file": "src/app/actions/rounds.ts",
+  "from": "if (over) throw new NotSaved(",
+  "to": "if (over && Date.now() < 0) throw new NotSaved(",
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "JOIN M6: 'Every round' does not say the nine a round took",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "if (answer?.said) also.add(",
+  "to": "if (answer?.said && Date.now() < 0) also.add(",
+  "unit": [
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "JOIN: 'Every round' says a nine and not whose it is",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "answer.nine ? `${r.label}: ${answer.said}` : answer.said",
+  "to": "answer.nine && Date.now() < 0 ? `${r.label}: ${answer.said}` : answer.said",
+  "unit": [
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "JOIN: matches added to a medal ask nothing, and the save stores an answer nobody gave",
+  "file": "src/lib/domain/round-draft.ts",
+  "from": "const asks = x.saved === \"\" && standingsOverAsked(x.rounds, added);",
+  "to": "const asks = x.saved === \"\" && standingsOverAsked([], added) && x.rounds.length >= 0;",
+  "unit": [
+   "src/lib/__tests__/round-draft.test.ts",
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "JOIN M6: the Result line does not say which of matches and cards wins",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "mixed={matchesAndCards(asked.rounds)}",
+  "to": "mixed={Date.now() < 0 && matchesAndCards(asked.rounds)}",
+  "unit": [
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "JOIN M6: a knockout stored on Stroke Play says a medal's share",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "  if (isSingles(r)) {\n",
+  "to": "  if (isSingles(r) && r.format === \"Match Play\") {\n",
+  "unit": [
+   "src/lib/__tests__/rounds-rows.test.ts"
+  ]
+ },
+ {
+  "what": "JOIN M6: the card says which rounds a total is of where matches decide",
+  "file": "src/app/(app)/stages/page.tsx",
+  "from": "new Map(cardsMakeTheResult(state) ?",
+  "to": "new Map(cardsMakeTheResult(state) || Date.now() > 0 ?",
+  "unit": [
+   "src/lib/__tests__/the-overall-is-asked-in-one-place.test.ts"
+  ]
+ },
+ {
+  "what": "41f55e9b6 a: only a round that holds publishing is asked for its day",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "x.needs.some((n) => n.key === \"date\")",
+  "to": "x.needs.some((n) => n.key === \"date\" && n.holds)",
+  "unit": [
+   "src/lib/__tests__/rounds-rows.test.ts"
+  ]
+ },
+ {
+  "what": "41f55e9b6 b: a knockout is asked for a day",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "return !isKnockoutRound(r.type) && st.rounds.some(",
+  "to": "return st.rounds.some(",
+  "unit": [
+   "src/lib/__tests__/rounds-rows.test.ts"
+  ]
+ },
+ {
+  "what": "41f55e9b6 c: a dated round is asked because another is not",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "(x) => x.id === r.id && x.needs.some",
+  "to": "(x) => x.id !== \"\" && x.needs.some",
+  "unit": [
+   "src/lib/__tests__/rounds-rows.test.ts"
+  ]
+ },
+ {
+  "what": "41f55e9b6 d: the page never hands the question to the card",
+  "file": "src/app/(app)/stages/page.tsx",
+  "from": "if (!day && roundOwesDay(status, s)) daysOwed.add(s.id);",
+  "to": "if (!day && roundOwesDay(status, s) && Date.now() < 0) daysOwed.add(s.id);",
+  "spec": "e2e/rounds-timeline.spec.ts",
+  "project": "desktop",
+  "grep": "a round with no day is asked for its day"
+ },
+ {
+  "what": "JOIN: Rounds & formats loses its docked line",
+  "file": "src/lib/shell-here.ts",
+  "from": "[\"/tournaments\", \"/event\", \"/stages\"]",
+  "to": "[\"/tournaments\", \"/event\"]",
+  "spec": "e2e/launch-reads-setup.spec.ts",
+  "project": "phone",
+  "grep": "the secretary presses Launch on Entries"
+ },
+ {
+  "what": "The saved sheet's copy is not renewed after a move",
+  "file": "src/components/FoursomeMaker.tsx",
+  "from": "    setSavedSnapshot(savedGroups);",
+  "to": "    if (savedGroups.length < 0) setSavedSnapshot(savedGroups);",
+  "unit": [
+   "src/lib/__tests__/the-draw-saved-is-the-draw-on-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "A skins card with nothing worked out yet is not read",
+  "file": "src/lib/domain/skins-pot.ts",
+  "from": "(view.result?.shares ?? [])",
+  "to": "(view.result!.shares ?? [])",
+  "unit": [
+   "src/lib/__tests__/a-player-keeps-his-own-figures.test.tsx"
+  ]
+ }
+]
