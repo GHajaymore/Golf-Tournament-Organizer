@@ -113,6 +113,8 @@ test("1. a final still to be won: the board places nobody and says why; the last
 
     // THE LAST HOLE, as the secretary enters it: the winner and "1 UP". Nothing else is pressed.
     await page.goto(`/entry?bust=${Date.now()}`);
+    // Score entry opens this round on "Whole field" (a stroke card per player); the match is kept under "Match by match".
+    await pressRadio(page.getByRole("radio", { name: "Match by match" }));
     const different = page.getByRole("button", { name: /Enter it a different way/ });
     const matchRow = page.locator(".entry-matchlist button").first();
     await expect(different.or(matchRow), `Score entry offers no match: ${(await page.locator("main").innerText()).slice(0, 1500)}`).toBeVisible({ timeout: 25_000 });
