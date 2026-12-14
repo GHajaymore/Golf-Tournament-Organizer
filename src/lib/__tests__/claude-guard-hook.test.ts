@@ -92,6 +92,12 @@ describe("the owner's desktop stays light (agent standard q)", () => {
     'bash -c "npx vitest run a.test.ts"',
     "bash /c/tmp/heavy.sh npx vitest run a.test.ts",
     "npx stryker run",
+    "npm run mutation",
+    "node scripts/mutation.mjs",
+    "timeout -k 5 600 npx vitest run a.test.ts",
+    "for f in a b; do npx vitest run $f; done",
+    "if npx tsc --noEmit; then echo ok; fi",
+    "! npx vitest run a.test.ts",
   ])("an agent may not run it on Windows: %s", (command) => {
     const r = run(command, onDesktop);
     expect(r.code, command).toBe(2);
@@ -101,7 +107,14 @@ describe("the owner's desktop stays light (agent standard q)", () => {
     expect(run(command, { platform: "win32" }).code, "the main session").toBe(0);
   });
 
-  it.each(["tail -f /dev/null", "timeout 2 tail -f /dev/null", "tail -n0 -F /dev/null", 'bash -c "timeout 3 tail -f /dev/null"'])(
+  it.each([
+    "tail -f /dev/null",
+    "timeout 2 tail -f /dev/null",
+    "tail -n0 -F /dev/null",
+    'bash -c "timeout 3 tail -f /dev/null"',
+    "for i in 1 2 3; do timeout 5 tail -f /dev/null; done",
+    "until [ -f x ]; do timeout 5 tail -f /dev/null; done",
+  ])(
     "nobody uses tail as a timer on Windows: %s",
     (command) => {
       for (const opts of [onDesktop, { platform: "win32" }]) {

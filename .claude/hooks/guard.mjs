@@ -239,8 +239,12 @@ const TAIL_TIMER =
   "behind after its timeout: 924 of them held 5.4 GB and hung the owner's PC (13 Dec 2026). Start long work with " +
   "run_in_background and wait for its notice.";
 
-/** The program a segment runs, past a `timeout N`, `nice`, npx / npm exec, and `node <script>`: its bare name, and the words after it. */
+/** The shell words a command may stand behind: the body of a loop, an `if`, a `!`, a block. */
+const OPENERS = new Set(["do", "then", "else", "elif", "if", "while", "until", "!", "{"]);
+
+/** The program a segment runs, past a loop's `do` or an `if`, a `timeout N`, `nice`, npx / npm exec, and `node <script>`: its bare name, and the words after it. */
 export function programRun(words) {
+  while (OPENERS.has(words[commandStart(words)])) words = words.slice(commandStart(words) + 1);
   let i = commandStart(words);
   const base = (w) => (w ?? "").split(/[\\/]/).pop().replace(/\.(exe|cmd|mjs|cjs|js)$/i, "").replace(/(?!^)@.*$/, "").toLowerCase();
   const skipFlags = () => {
@@ -250,7 +254,8 @@ export function programRun(words) {
     const w = base(words[i]);
     if (w === "timeout") {
       i++;
-      skipFlags();
+      // `-k 5` and `-s KILL` take a value of their own, which is not the number of seconds.
+      while (i < words.length && words[i].startsWith("-")) i += /^(-k|-s|--kill-after|--signal)$/.test(words[i]) ? 2 : 1;
       i++; // the number of seconds
     } else if (w === "nice" || w === "npx" || w === "bunx") {
       i++;
@@ -267,7 +272,7 @@ export function programRun(words) {
   return { name: base(words[i]), args: words.slice(i + 1) };
 }
 
-const HEAVY = new Set(["vitest", "tsc", "eslint", "stryker", "heavy.sh", "typecheck-own-client"]);
+const HEAVY = new Set(["vitest", "tsc", "eslint", "stryker", "mutation", "heavy.sh", "typecheck-own-client"]);
 
 /** What an agent may not run on the owner's desktop: the type check, the tests, the lint, a mutation run. */
 export function heavyRun(words) {
@@ -277,7 +282,7 @@ export function heavyRun(words) {
   if (name === "npm") {
     const plain = args.filter((a) => !a.startsWith("-"));
     const script = plain[0] === "run" || plain[0] === "run-script" ? plain[1] : plain[0];
-    return /^(t|tst|test(:watch)?|lint|typecheck|smoke(:all)?)$/.test(script ?? "");
+    return /^(t|tst|test(:watch)?|lint|typecheck|mutation|smoke(:all)?)$/.test(script ?? "");
   }
   if (name === "bash" || name === "sh") return /(^|[\\/])heavy\.sh$/.test(args.find((a) => !a.startsWith("-")) ?? "");
   return false;
