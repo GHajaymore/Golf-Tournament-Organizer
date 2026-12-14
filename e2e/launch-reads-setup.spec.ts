@@ -4,6 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { consoleUrl } from "../src/lib/console-url";
+import { phoneFoot, tabTo } from "./console/menu";
 import { RoundsScreen } from "./console/rounds";
 import { HomeScreen } from "./console/home";
 import { statusCard } from "./end-early";
@@ -296,9 +297,18 @@ test.describe("@redesign Launch from the shell", () => {
       await page.goto(consoleUrl("/stages", "build"));
       await expect(page.locator("h1").first()).toBeVisible({ timeout: 30_000 });
       // On a desktop the rail does not draw the refused button on a set-up screen (UI/UX, 14 Dec): its row "Publish to players" is the
-      // way to Home, where the refusal is said under the button. A phone still draws it under its strip, and is left as it was.
+      // way to Home, where the refusal is said under the button. A phone's line over its tabs says why and the way out, with no Publish
+      // beside them (RD-16), and its Home tab is the way there.
       const rail = page.locator(".sh-rail");
-      if (await rail.isVisible()) {
+      await expect(page.locator(".sh-rail:visible, .sp-foot:visible"), "neither the desktop's rail nor the phone's tabs").toHaveCount(1, { timeout: 30_000 });
+      if (await phoneFoot(page).isVisible()) {
+        const line = phoneFoot(page).getByRole("group", { name: "Next" });
+        await expect(line).toContainText(/Nobody is entered/);
+        await expect(line.getByRole("link", { name: "Open Entries" })).toHaveAttribute("href", /^\/registration.*build=1/);
+        await expect(phoneFoot(page).getByRole("button", { name: "Publish to players" }), "the phone's line draws a refused Publish button").toHaveCount(0);
+        await tabTo(page, "/dashboard").click();
+        await expect(page).toHaveURL(/\/dashboard/);
+      } else {
         const row = rail.getByRole("link", { name: "Publish to players" });
         // CONTROL: the rail is drawn and its row is there, so no button is a finding and not a blank rail.
         await expect(row, "the rail's Publish to players row is not drawn").toBeVisible();
