@@ -720,6 +720,7 @@ test.describe("@redesign players", () => {
       await row.getByRole("link", { name: "Put them on one on Cup teams" }).click();
       await expect(room.current(), "the link left the preview or the tab").toHaveText("Cup teams");
       const team = page.getByRole("group", { name: "Team Flight A" });
+      await live(team.getByLabel("Add a player")); // the link is a whole page load: a choice made before the page is awake is drawn and never sent
       await team.getByLabel("Add a player").selectOption(late.id);
       await expect
         .poll(async () => (await rounds.player.findUniqueOrThrow({ where: { id: late.id } })).groupId, { message: "the player put on the team was not stored" })
