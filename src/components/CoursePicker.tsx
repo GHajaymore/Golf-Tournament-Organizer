@@ -626,7 +626,9 @@ export function CoursePicker({
                        loads a route and measures what is on it — cannot see
                        them, and did not. */
                     padding: "var(--picker-row-pad, 7px) 10px",
-                    fontSize: 13,
+                    /* The site's own face, not the browser's button face; the new look raises the size to 15. */
+                    fontFamily: "inherit",
+                    fontSize: "var(--picker-row-size, 13px)",
                     border: "none",
                     borderLeft: on ? "2px solid var(--color-accent)" : "2px solid transparent",
                     background: on ? "var(--color-bg)" : "transparent",

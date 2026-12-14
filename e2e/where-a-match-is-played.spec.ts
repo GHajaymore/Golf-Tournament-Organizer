@@ -2,6 +2,7 @@ import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { live } from "./live";
 import { EventScreen } from "./console/event";
+import { pressRadio } from "./press-radio";
 import { makeCommitteeCorrection } from "./committee-correction";
 import { prisma, makeClub, dropClub, makeEvent, signIn, centre, gotoStages, openRound, type Club } from "./rounds-fixture";
 
@@ -285,21 +286,19 @@ test("the round's first card is in: a match at another course still gives that c
       await expect(page.getByText(/zzDan 3&1/).locator("visible=true").first(), "Score entry does not say who won").toBeVisible();
     });
 
-    await test.step("the away course is unticked on Event: refused where it was pressed, and the match keeps it", async () => {
+    await test.step("one course alone on Event details: refused where it was pressed, and the match keeps the away course", async () => {
       const screen = new EventScreen(page);
       await screen.open();
       // Live, so the courses are in words until the committee opens the part that holds them.
       await makeCommitteeCorrection(page);
-      const venues = screen.section("where").locator("[data-event-venues]");
-      const tick = venues.getByLabel(away.name);
-      await expect(tick).toBeChecked({ timeout: 30_000 });
-      await expect(tick).toBeEnabled();
-      await live(tick, "the away course's tick");
-      await centre(tick);
-      await tick.click({ noWaitAfter: true });
-      const refusal = venues.locator('p[role="alert"]');
-      await expect(refusal, "the refusal was not said beside the list").toContainText(`was played at ${away.name}`, { timeout: 30_000 });
-      await expect(tick, "the tick did not go back to what is stored").toBeChecked();
+      await screen.ready();
+      await expect(screen.row("course")).toContainText(away.name, { timeout: 30_000 });
+      const courses = await screen.change("courses");
+      await expect(courses.getByRole("checkbox", { name: away.name })).toBeChecked();
+      await pressRadio(courses.getByRole("radio", { name: /^One course/ }));
+      await screen.save("courses").click();
+      await expect(screen.refusal(), "the refusal was not said over the Save").toContainText(`was played at ${away.name}`, { timeout: 30_000 });
+      await expect(screen.row("course"), "the line reads what was refused").toContainText(away.name);
       expect((await row(atAway.id)).courseId, "the match lost the course it was played at").toBe(away.id);
       expect(await prisma.eventCourse.count({ where: { eventId: event.id } })).toBe(2);
     });

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Icon } from "@/components/Icon";
 import { MARK_WORDS } from "@/components/setup/SetupField";
 import type { DefaultOf, Mark } from "@/lib/domain/setup-field";
@@ -86,6 +86,13 @@ export function SetupRow({ id, label, value, answer, detail, mark, dflt, asks, q
   const change = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(open);
 
+  // FIXED WHILE IT IS OPEN (the event was published, or a score came in, in another hand): the card shuts it before it is painted, so
+  // the dock never offers a Save beside a line with no editor. A row fixed from the start was never open, and nothing is said.
+  const { open: openId, fixed } = room;
+  useLayoutEffect(() => {
+    if (locked !== null && openId === id) fixed(id, wasOpen.current);
+  }, [locked, openId, id, fixed]);
+
   // The keyboard and the screen reader follow the press: to the chosen answer, and back to Change when the row closes. Not
   // back when another row took its place: the focus is that row's. A row open on arrival is focused by the card's word, and a
   // row asked for while it is open takes the keyboard again.
@@ -147,7 +154,8 @@ export function SetupRow({ id, label, value, answer, detail, mark, dflt, asks, q
           </span>
         )}
         {goes && (
-          <Link className="r-press" href={goes.href} aria-label={`${goes.word} ${label}`}>
+          // "Add tees" names its own thing: only a bare Change needs the line's label after it.
+          <Link className="r-press" href={goes.href} aria-label={goes.word === "Change" || goes.word === "Choose" ? `${goes.word} ${label}` : undefined}>
             {goes.word}
           </Link>
         )}

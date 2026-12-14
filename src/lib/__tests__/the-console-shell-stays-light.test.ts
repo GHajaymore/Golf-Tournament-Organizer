@@ -22,6 +22,12 @@ const LIGHT: Array<{ file: string; never: string[] }> = [
   // `lifecycle-track` put +40 to +47 KB on the dashboard, score entry and the leaderboard (CI run 48682880814; the PE's W1/W2).
   { file: "src/components/LifecycleStepper.tsx", never: ["@/lib/domain/lifecycle-track", "@/lib/domain/event-next", "@/lib/nav"] },
   { file: "src/components/next/NowPress.tsx", never: ["@/lib/domain/lifecycle-track", "@/lib/domain/event-next", "@/lib/nav"] },
+  // The desktop frame (RD-15): the arrangement is worked out on the server (`nav-shell.ts`) and only its answer is sent.
+  { file: "src/components/shell/ConsoleFrame.tsx", never: ["@/lib/nav", "@/lib/nav-shell", "@/lib/nav-lifecycle", "@/lib/domain/console-merges"] },
+  { file: "src/components/shell/EventRail.tsx", never: ["@/lib/nav", "@/lib/nav-shell", "@/lib/nav-lifecycle", "@/lib/domain/lifecycle-track", "@/lib/domain/event-next"] },
+  { file: "src/components/shell/RailNow.tsx", never: ["@/lib/nav", "@/lib/nav-shell", "@/lib/domain/lifecycle-track", "@/lib/domain/event-next"] },
+  { file: "src/components/shell/TopBar.tsx", never: ["@/lib/nav", "@/lib/nav-shell"] },
+  { file: "src/components/shell/AccountMenu.tsx", never: ["@/lib/nav", "@/lib/nav-shell"] },
   // /play (S5): the code page waits for no card. `play-opens-on-the-code-page.test.tsx` follows the imports further down.
   { file: "src/components/PlayClient.tsx", never: ["./PlayCardStep", "./PlayMatchStep", "./PlayGroupPart", "./PlayGroupKeeping", "./HoleByHoleCard", "@/lib/domain"] },
   { file: "src/components/PlayCardStep.tsx", never: ["./PlayGroupPart", "./PlayGroupKeeping", "./GroupScoring", "./MatchKeeper", "./MatchStrokeKeeper", "./PlayMatchStep"] },
@@ -44,7 +50,7 @@ describe("the console shell and the leaderboard import only the leaf they need",
    * THE GUARANTEE BEHIND THE ROWS ABOVE: a leaf has no VALUE imports at all (type-only imports are erased and allowed), so nothing
    * added to one later can pull nav, the domain or a server module back into the browser through it.
    */
-  for (const leaf of ["src/lib/domain/preview-params.ts", "src/lib/domain/lifecycle-words.ts", "src/lib/domain/now-press.ts", "src/lib/nav-active.ts", "src/lib/nav-tabs.ts"]) {
+  for (const leaf of ["src/lib/domain/preview-params.ts", "src/lib/domain/lifecycle-words.ts", "src/lib/domain/now-press.ts", "src/lib/nav-active.ts", "src/lib/nav-tabs.ts", "src/lib/shell-here.ts"]) {
     it(`${leaf} is a leaf: no value imports`, () => {
       expect(valueImports(readSource(leaf))).toEqual([]);
     });
@@ -58,5 +64,7 @@ describe("the console shell and the leaderboard import only the leaf they need",
     const layout = readSource("src/app/(app)/layout.tsx");
     expect(valueImports(layout)).not.toContain("@/components/LifecycleStepper");
     expect(valueImports(layout)).toContain("@/components/LifecycleStepperLazy");
+    // And the desktop frame the same way (RD-15): no page is sent it for a request that cannot draw it.
+    expect(valueImports(layout).filter((s) => s.startsWith("@/components/shell/"))).toEqual(["@/components/shell/ConsoleFrameLazy"]);
   });
 });

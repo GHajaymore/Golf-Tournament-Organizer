@@ -163,7 +163,7 @@ describe("how players get in has ONE home (mounted once)", () => {
     expect(howInHome(false)).toBe("event");
   });
 
-  it("the Event page's boolean and the Entries tab's card both ask it, and only those two mount the pieces", () => {
+  it("the Event page's boolean and the Entries tab's card both ask it, and only those and the new Event details mount the pieces", () => {
     const read = (p: string) => stripComments(readFileSync(join(process.cwd(), p), "utf8"));
     expect(read("src/app/(app)/event/page.tsx")).toContain('howInHere={!shown.has("players")}');
     const entries = read("src/app/(app)/registration/page.tsx");
@@ -179,7 +179,9 @@ describe("how players get in has ONE home (mounted once)", () => {
       .filter((f) => /<EntriesHowIn\b|<EntriesWeeklySignUp\b/.test(stripComments(readFileSync(f, "utf8"))))
       .map((f) => f.slice(join(process.cwd(), "src").length + 1).replace(/\\/g, "/"))
       .sort();
-    expect(mounters).toEqual(["components/PlaySettings.tsx", "components/players/EntriesHowInCard.tsx"]);
+    expect(mounters).toEqual(["components/PlaySettings.tsx", "components/event/EventDetails.tsx", "components/players/EntriesHowInCard.tsx"]);
+    // The new Event details draws them by the page's same boolean, never on its own.
+    expect(read("src/components/event/EventDetails.tsx")).toMatch(/\{p\.howInHere && \([^)]*\) && line\("sign-in"/);
   });
 });
 

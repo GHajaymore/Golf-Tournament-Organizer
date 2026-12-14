@@ -15,6 +15,8 @@
   max-width: 760px;
   min-width: 0;
   color: var(--color-text);
+  /* The course list reads at the room's own size; the old screens keep its 13. */
+  --picker-row-size: 15px;
 }
 
 /* "Set up · step 1 of 5" is read whole beside "Done", on two lines at 320 if it must be. */
@@ -347,6 +349,10 @@
   font-size: 15px;
   font-weight: 600;
 }
+/* Where the keyboard goes when a line is fixed under it: the words are what is read, so there is no ring round them. */
+[data-look="card"] .r-status:focus {
+  outline: none;
+}
 [data-look="card"] .r-saved > svg {
   color: var(--color-link);
 }
@@ -521,7 +527,7 @@
     margin: auto -14px 0;
     background: var(--color-bg);
     /* Nothing shows between the dock and a tab bar drawn shorter than that. */
-    box-shadow: 0 16px 0 var(--color-bg);
+    box-shadow: 0 24px 0 var(--color-bg);
   }
   [data-look="card"] .r-foot {
     padding: 9px 14px 10px;

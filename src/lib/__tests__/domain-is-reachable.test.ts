@@ -192,8 +192,6 @@ const WAITS_FOR_ROOM: Record<string, ScreenKey> = {
   "components/card/CardScroller.tsx:CardScroller": "scoreEntry",
   "components/card/MarkKey.tsx:MarkKey": "scoreEntry",
   "components/card/ScoreFigure.tsx:ScoreFigure": "scoreEntry",
-  // The room kit (RD-03): the create mounts it (RD-06); Event details brings Customise (RD-07).
-  "components/room/Customise.tsx:Customise": "event",
 };
 
 const KNOWN_DEAD: string[] = [

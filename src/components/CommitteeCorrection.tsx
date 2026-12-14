@@ -31,6 +31,29 @@ export const CORRECTION_PLAIN_LINE = "Opens one part for changes, with your reas
 
 export function CorrectionButton({ scopes, className = "btn btn-secondary" }: { scopes: readonly LockScope[]; className?: string }) {
   const [open, setOpen] = useState(false);
+  if (scopes.length === 0) return null;
+  return (
+    <>
+      <span style={{ display: "inline-flex", flexDirection: "column", alignItems: "flex-start", gap: 4, minWidth: 0 }}>
+        {/* At least 48 px high: pressed on a phone, on the course (design principle 10). */}
+        <button type="button" className={className} style={{ minHeight: 48 }} onClick={() => setOpen(true)}>
+          <Icon name="lock-simple-open" /> {CORRECTION_BUTTON}
+        </button>
+        <span className="text-muted" style={{ fontSize: 14, lineHeight: 1.4 }}>
+          {CORRECTION_PLAIN_LINE}
+        </span>
+      </span>
+      {/* Kept mounted, so what was typed is there again when it is opened again. */}
+      <CorrectionDialog scopes={scopes} open={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
+/**
+ * The dialog itself, opened by whoever draws the press: `CorrectionButton` above, and a room in the new look, whose own note is the
+ * press and which draws this OUTSIDE its card (`RoomCard.tsx`: a fixed dialog inside the card is cut off at its edge).
+ */
+export function CorrectionDialog({ scopes, open, onClose }: { scopes: readonly LockScope[]; open: boolean; onClose: () => void }) {
   const [scope, setScope] = useState<LockScope>(scopes[0]);
   const [reason, setReason] = useState("");
   const [refused, setRefused] = useState("");
@@ -39,20 +62,11 @@ export function CorrectionButton({ scopes, className = "btn btn-secondary" }: { 
   if (scopes.length === 0) return null;
   const chosen = scopes.includes(scope) ? scope : scopes[0];
   const close = () => {
-    setOpen(false);
     setRefused("");
+    onClose();
   };
   return (
     <>
-      <span style={{ display: "inline-flex", flexDirection: "column", alignItems: "flex-start", gap: 4, minWidth: 0 }}>
-        {/* At least 48 px high: pressed on a phone, on the course (design principle 10). */}
-        <button type="button" className={className} style={{ minHeight: 48 }} disabled={pending} onClick={() => setOpen(true)}>
-          <Icon name="lock-simple-open" /> {CORRECTION_BUTTON}
-        </button>
-        <span className="text-muted" style={{ fontSize: 14, lineHeight: 1.4 }}>
-          {CORRECTION_PLAIN_LINE}
-        </span>
-      </span>
       {open && (
         <div className="dialog-backdrop" onClick={close}>
           <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="correction-dialog-title" onClick={(e) => e.stopPropagation()}>

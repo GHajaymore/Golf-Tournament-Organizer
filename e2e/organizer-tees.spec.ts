@@ -5,6 +5,7 @@ import { watchPageErrors } from "./page-errors";
 import { seed, teardown } from "../scripts/seed-club.mjs";
 import { prisma as rfPrisma, makeClub as rfMakeClub, dropClub as rfDropClub, makeEvent as rfMakeEvent, signIn as rfSignIn, CARD_PARS } from "./rounds-fixture";
 import { EventScreen } from "./console/event";
+import { pressRadio } from "./press-radio";
 import { openDisclosure } from "./console/index";
 import { live } from "./live";
 
@@ -318,14 +319,14 @@ test("the organizer sets the tees for the tournament, a flight and one player, a
   expect(stage.id).toBeTruthy();
 });
 
-// R3: the tournament's tees are chosen beside the course on Event. Deleted at R17 with the old screen.
+// RD-07: the event's tees are one line of Event details, beside the course; who may play others is under Customise.
 test.describe("@redesign", () => {
   test.describe.configure({ timeout: 150_000 });
   test.afterAll(async () => {
     await rfPrisma.$disconnect();
   });
 
-  test("the tournament's tees are picked beside the course and kept by the one Save", async ({ page, context, baseURL }, testInfo) => {
+  test("the event's tees are picked on their own line, and another line's save never writes them back", async ({ page, context, baseURL }, testInfo) => {
     test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
     const mark = `zz-tees-event-${testInfo.project.name.replace(/[^a-z]/gi, "").toLowerCase()}`;
     const club = await rfMakeClub(mark);
@@ -349,53 +350,41 @@ test.describe("@redesign", () => {
 
       const screen = new EventScreen(page);
       await screen.open();
-      // BESIDE THE COURSE: the tees are a control of the Where section, not of a card further down.
-      await expect(screen.teeSelect(), "the tees are not beside the course").toBeVisible();
-      await expect(screen.teeSelect()).toHaveValue("");
+      // Nobody chose them yet: neither set is ticked for her.
+      await screen.change("tees");
+      await expect(screen.tee("Blue")).not.toBeChecked();
+      await expect(screen.tee("White")).not.toBeChecked();
 
-      // PRESSED as the secretary would: choose the White set and keep it with the one Save.
-      await live(screen.teeSelect());
-      await screen.teeSelect().selectOption(white.id);
-      await screen.saveAndWait();
-      // "Saved" is the button's own word (EventScreen.tsx:427); the stored tee is the proof the save landed.
+      // PRESSED as the secretary would: choose the White set and keep it with the line's own Save.
+      await pressRadio(screen.tee("White"));
+      await screen.saveAndWait("tees");
       await expect.poll(async () => (await rfPrisma.event.findUniqueOrThrow({ where: { id: event.id } })).defaultTeeId, { message: "the White tees were not stored before the reload" }).toBe(white.id);
 
-      await page.reload();
-      await page.locator("[data-event-screen]").waitFor({ state: "visible" });
-      await expect(screen.teeSelect(), "the chosen tees were not kept").toHaveValue(white.id);
+      await screen.reload();
+      await expect(screen.row("tees"), "the chosen tees were not kept").toContainText("White");
       expect((await rfPrisma.event.findUniqueOrThrow({ where: { id: event.id } })).defaultTeeId).toBe(white.id);
 
-      // THE OLD CARD DOES NOT WRITE IT BACK: Players & scoring holds nothing unsaved after the tees were kept on Event, and
-      // pressing a real setting there and saving leaves the Event's tees (and who may play others) as they were.
+      // ANOTHER LINE'S SAVE DOES NOT WRITE THEM BACK: a real setting is changed under Customise, and the tees (and who may play others)
+      // stay as they were.
       const policyBefore = (await rfPrisma.event.findUniqueOrThrow({ where: { id: event.id } })).teePolicy;
-      const scoring = page.locator("#scoring");
-      const saveSettings = scoring.getByRole("button", { name: /^(Save settings|Saved)$/ });
-      await expect(saveSettings, "Players & scoring is unsaved for tees Event already kept").toBeDisabled();
-      // "Who signs off a result": a setting with no side effect (unlike score entry, which can revoke round codes).
-      const organizerApproves = scoring.getByRole("radio", { name: "An organizer approves each card", exact: true });
-      const playersConfirm = scoring.getByRole("radio", { name: "Players confirm between themselves", exact: true });
-      const target = (await organizerApproves.isChecked()) ? playersConfirm : organizerApproves;
-      await target.click();
-      await expect(target).toBeChecked();
-      await saveSettings.click();
-      await expect(saveSettings).toHaveText(/Saved/);
-      await page.reload();
-      await page.locator("[data-event-screen]").waitFor({ state: "visible" });
-      await expect(screen.teeSelect(), "Players & scoring wrote the old tees back").toHaveValue(white.id);
+      const scores = await screen.change("scores");
+      const players = scores.getByRole("radio", { name: "Players confirm between themselves" });
+      const target = (await players.isChecked()) ? scores.getByRole("radio", { name: "An organizer approves each card" }) : players;
+      await pressRadio(target);
+      await screen.saveAndWait("scores");
+      await screen.reload();
+      await expect(screen.row("tees"), "another line wrote the old tees back").toContainText("White");
       const after = await rfPrisma.event.findUniqueOrThrow({ where: { id: event.id } });
       expect(after.defaultTeeId).toBe(white.id);
       expect(after.teePolicy).toBe(policyBefore);
 
-      // And back to the rule's own default, by the same press.
-      await live(screen.teeSelect());
-      await screen.teeSelect().selectOption("");
-      await screen.saveAndWait();
-      await expect.poll(async () => (await rfPrisma.event.findUniqueOrThrow({ where: { id: event.id } })).defaultTeeId, { message: "the default tees were not stored before the reload" }).toBeNull();
-      await page.reload();
-      await page.locator("[data-event-screen]").waitFor({ state: "visible" });
-      await expect(screen.teeSelect()).toHaveValue("");
-      expect((await rfPrisma.event.findUniqueOrThrow({ where: { id: event.id } })).defaultTeeId).toBeNull();
-      expect(blue.id).not.toBe(white.id);
+      // And the other set, by the same press.
+      await screen.change("tees");
+      await pressRadio(screen.tee("Blue"));
+      await screen.saveAndWait("tees");
+      await screen.reload();
+      await expect(screen.row("tees")).toContainText("Blue");
+      expect((await rfPrisma.event.findUniqueOrThrow({ where: { id: event.id } })).defaultTeeId).toBe(blue.id);
     } finally {
       await rfDropClub(mark).catch(() => {});
     }

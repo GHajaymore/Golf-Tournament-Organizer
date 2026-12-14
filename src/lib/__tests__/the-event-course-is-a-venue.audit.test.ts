@@ -176,6 +176,24 @@ describe("picking the tournament's course makes it a venue", () => {
   });
 });
 
+/**
+ * THE PLAYERS ARRANGE THEIR OWN COURSE (13 Dec 2026). Choosing it blanks the event's course and leaves the venue it had, and the
+ * screen read that one venue back as the event's course: the next change of name stored it, and no match asked where it was played.
+ */
+describe("an event whose players arrange their own course holds none", () => {
+  it("whatever the screen sends with another change", async () => {
+    const held = () => prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { name: true, course: true, courseId: true, courseMode: true } });
+    // CONTROL: the same course, sent for an event on one course, is stored.
+    expect((await saveEvent(details(homeId, `${TAG} home`))).ok).toBe(true);
+    expect(await held()).toMatchObject({ course: `${TAG} home`, courseId: homeId, courseMode: "fixed" });
+
+    expect((await saveEvent({ ...details(homeId, `${TAG} home`), courseMode: "open" })).ok).toBe(true);
+    expect(await held(), "the old venue was written back as the event's course").toMatchObject({ course: "", courseId: null, courseMode: "open" });
+    expect((await saveEvent({ ...details(homeId, `${TAG} home`), name: `${TAG} open renamed`, courseMode: "open" })).ok).toBe(true);
+    expect(await held()).toEqual({ name: `${TAG} open renamed`, course: "", courseId: null, courseMode: "open" });
+  });
+});
+
 describe("a tournament set up before the link existed still finds its tees", () => {
   /**
    * THE READ ANSWERS CORRECTLY, SO NOTHING HAS TO BE MIGRATED.
