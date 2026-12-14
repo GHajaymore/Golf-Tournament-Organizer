@@ -510,6 +510,7 @@ Player row in the app and allows exactly one to set tees.
   write the column list out again: a reader that left `gender` off would put a
   woman on the tournament's rating while the board had her on her own.
 - What was left out on purpose is in `docs/deferred-register.md`.
+
 - **No starting point stores one set for the whole field** (14 Dec 2026): every template stores `own`, so a woman is priced off
   the women's set (Rule 6.1). "One" is a choice the organizer makes for one event; an event that stores it keeps it.
 - **A rated women's set beats an unrated one** (`ladiesTeeOn`, `isRatedSet`, 14 Dec 2026): not rated is stored as 0, which read as
