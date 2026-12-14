@@ -805,10 +805,10 @@
 {"k":"redesign:events:startevent:where:the first screen after sign-up, or tournaments →","t":"the first screen after sign-up, or tournaments → start an event","w":11},
 {"k":"redesign:events:startevent:steps:press the kind of event. the name is","t":"press the kind of event. the name is filled in for you; change it if you like.","w":17},
 {"k":"redesign:events:startevent:steps:check the first day. tick more than one","t":"check the first day. tick more than one day if it runs over a weekend, and say how many.","w":19},
-{"k":"redesign:events:startevent:steps:read set for you. it lists what the","t":"read set for you. it lists what the draft will hold: the rounds and their days, the course, and that nothing i","w":27},
+{"k":"redesign:events:startevent:steps:read set for you. it lists what the","t":"read set for you. it lists what the draft will hold: the rounds and their days, the course, and that nothing i","w":34},
 {"k":"redesign:events:startevent:steps:press create tournament. the button says what it","t":"press create tournament. the button says what it makes, in your country's word for the kind. you land on entri","w":24},
 {"k":"redesign:events:startevent:p:more beside the course opens the other answers","t":"more beside the course opens the other answers to where is it played?: two or more courses (you then tick whic","w":74},
-{"k":"redesign:events:startevent:p:set for you also says who keeps the","t":"set for you also says who keeps the card, the way a new round will be scored; you change it later on the round","w":48},
+{"k":"redesign:events:startevent:p:set for you also says who keeps the","t":"set for you also says who keeps the card, the way a new round will be scored; you change it later on the round","w":130},
 {"k":"redesign:events:startevent:p:to start from an earlier tournament, press copy","t":"to start from an earlier tournament, press copy on its row on tournaments (shown for a tournament you organize","w":83},
 {"k":"redesign:events:startevent:p:a club that has no course yet is","t":"a club that has no course yet is not stopped: the course is added on event, and it reads required before launc","w":71},
 {"k":"redesign:home:hometrack","t":"Set up - Home: the bar, the Now box and the steps","w":9,"rep":[]},
@@ -1353,5 +1353,8 @@
 {"k":"help:money:low gross and low net wait","t":"low gross and low net wait until the results are published.","w":11},
 {"k":"help:money:only people playing in the event","t":"only people playing in the event can add a cost.","w":10},
 {"k":"help:messages:out of the event? you can","t":"out of the event? you can read messages, not post.","w":10},
-{"k":"guide:field:steps:a player taken out during a round, or","t":"a player taken out during a round, or disqualified, stops scoring at once. a card they opened with the round c","w":41}
+{"k":"guide:field:steps:a player taken out during a round, or","t":"a player taken out during a round, or disqualified, stops scoring at once. a card they opened with the round c","w":41},
+{"k":"redesign:courses:clubcourses:p:under tees your events start from, say once","t":"under tees your events start from, say once for each course which tees your men play from. nothing is chosen f","w":48},
+{"k":"guide:create:table:stroke play a club medal or championship: staff","t":"stroke play | a club medal or championship: staff enter cards, and players see the leaderboard as cards come i","w":30},
+{"k":"guide:create:table:match play — knockout singles, net, one bracket:","t":"match play — knockout | singles, net, one bracket: win and play on. drawn by handicap, lowest first, unless yo","w":27}
 ]

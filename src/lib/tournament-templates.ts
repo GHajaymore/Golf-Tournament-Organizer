@@ -1,13 +1,13 @@
 import { DEFAULT_SETTINGS, type TournamentSettings } from "./tournament-settings";
 import { GOLF_FORMATS } from "./formats";
-import { isHeadToHead } from "./stage-types";
+import { isHeadToHead, isKnockoutRound } from "./stage-types";
 
 /**
  * Starting points for a new tournament.
  *
  * A template is a coherent bundle of choices that go together in practice: a
- * club championship is blind *and* committee-scored *and* signed off, because
- * those three come as a set. Picking one gets an organizer most of the way in
+ * club championship is committee-scored *and* signed off, because those two
+ * come as a set. Picking one gets an organizer most of the way in
  * a single click instead of a dozen decisions they may not know they're
  * making.
  *
@@ -142,11 +142,13 @@ export const TOURNAMENT_TEMPLATES: TournamentTemplate[] = [
   {
     key: "club-championship",
     name: "Stroke Play",
-    blurb: "Everyone plays their own ball against the course. Committee-scored and blind — standings stay hidden from players until you open them under Who can see the leaderboard, and every card is signed off.",
+    blurb: "Everyone plays their own ball against the course. Committee-scored: the committee enters the cards and signs each one off, and players see the standings as cards come in. For a blind event, change Who can see the leaderboard.",
     settings: {
-      // Blind: the field doesn't watch itself. Cards come to the committee,
-      // who enter and approve them — the three go together in practice.
-      leaderboardVisibility: "staff",
+      // Cards come to the committee, who enter and approve them. The field sees
+      // the board: a club posts its medal scores as cards come in (RD-05, the
+      // standard set-up). It was blind ("staff") until then; a committee that
+      // wants that changes the one setting.
+      leaderboardVisibility: "participants",
       scoreEntryBy: "staff",
       scoreEntryWindow: "after",
       voiceEntry: false,
@@ -192,6 +194,34 @@ export const TOURNAMENT_TEMPLATES: TournamentTemplate[] = [
       teePolicy: "own",
     },
     rounds: [ROUND_ROBIN_GROSS],
+  },
+  {
+    key: "knockout",
+    /**
+     * THE COMMONEST CLUB KNOCKOUT, which had no starting point (RD-05): every
+     * match-play start was a round robin. Singles, net, straight to a bracket.
+     *
+     * What it cannot carry: the draw itself (there is no field yet) and the
+     * play-by days (one per round of a draw nobody has made). The card says
+     * where each is done instead of promising them.
+     */
+    name: "Match Play — knockout",
+    blurb:
+      "Singles, win and play on, net: strokes are given at the Rules allowance. Players arrange their own matches. Once the field is in, choose how it is drawn (by handicap, or by lot) and each round's play-by day.",
+    settings: {
+      leaderboardVisibility: "participants",
+      scoreEntryBy: "players",
+      scoreEntryWindow: "during",
+      voiceEntry: true,
+      playerAccess: "both",
+      scoreApproval: "players",
+      // The other side is the right check on a match.
+      attestBy: "opponent",
+      // Everybody entered is in the draw; nobody signs up week by week.
+      attendanceMode: "everyone",
+      teePolicy: "own",
+    },
+    rounds: [{ type: "Bracket Stage", format: "Match Play", scoringBasis: "net", holes: 18 }],
   },
   {
     key: "member-guest",
@@ -477,8 +507,8 @@ export const TOURNAMENT_TEMPLATES: TournamentTemplate[] = [
       teePolicy: "own",
     },
     rounds: [
-      // Kept by tapping who won each hole — the card the first real cup was
-      // played on and praised (2026-10-18). The organizer can choose stroke
+      // Kept by tapping who won each hole: holes won is how a match is kept
+      // (Rule 3.2 of the Rules of Golf). The organizer can choose stroke
       // cards for any session before it is scored.
       { type: "Team Session", format: "Four-Ball", scoringBasis: "net", holes: 18, description: "Four-balls", kept: "holes" },
       { type: "Team Session", format: "Foursomes", scoringBasis: "net", holes: 18, description: "Foursomes", kept: "holes" },
@@ -542,16 +572,16 @@ export function suggestedFor(shape: string): TournamentTemplate[] {
   const isVersus = (t: TournamentTemplate) => {
     const r = head(t);
     // Not a team cup: its sessions are head-to-head, but nobody is knocked out
-    // of a Ryder Cup — it is a series of sessions, and is suggested there.
+    // of a team cup — it is a series of sessions, and is suggested there.
     return !!r && isHeadToHead(r.type) && r.type !== "Team Session";
   };
   const isRoundRobin = (t: TournamentTemplate) => head(t)?.type === "Round Robin";
 
   const rules: Record<string, (t: TournamentTemplate) => boolean> = {
     // One day, one result. A single round of anything, but not the multi-round
-    // sequences, and not the head-to-head draws that need a season to mean
-    // something.
-    single: (t) => !t.blank && t.rounds.length === 1 && !isRoundRobin(t),
+    // sequences, and not the head-to-head draws that need a season (or a
+    // bracket) to mean something.
+    single: (t) => !t.blank && t.rounds.length === 1 && !isRoundRobin(t) && !isKnockoutRound(t.rounds[0].type),
     // A season. The round robin is the league round; a medal repeats weekly;
     // the five-match member-guest is a sequence by construction.
     series: (t) => !t.blank && (isRoundRobin(t) || t.rounds.length > 1),

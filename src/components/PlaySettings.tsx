@@ -169,7 +169,7 @@ export function PlaySettings({
                 Round Codes here and then picked "Stroke Play" got email
                 sign-in and no word of why. Said, until that is decided. */}
             What a tournament you start from scratch begins with. A template brings its own — a
-            championship is blind and committee-scored whatever is set here — and you can change any
+            championship is committee-scored whatever is set here — and you can change any
             of them on the tournament. Changing these never rewrites an event in progress.
           </MoreInfo>
         )}

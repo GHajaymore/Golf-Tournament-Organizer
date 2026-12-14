@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { TOURNAMENT_TEMPLATES, templateFor, DEFAULT_TEMPLATE_KEY } from "../tournament-templates";
+import { TOURNAMENT_TEMPLATES, templateFor, suggestedFor, DEFAULT_TEMPLATE_KEY } from "../tournament-templates";
 import { cleanSettings, DEFAULT_SETTINGS } from "../tournament-settings";
 import { PLAYABLE_FORMAT_NAMES } from "../formats";
 import { needsCourseData } from "../courses";
@@ -120,11 +120,13 @@ describe("template catalogue", () => {
 describe("individual templates", () => {
   const byKey = (k: string) => TOURNAMENT_TEMPLATES.find((t) => t.key === k)!;
 
-  it("club championship is blind, staff-scored and staff-approved together", () => {
-    // These three come as a set in practice; a template that mixed them would
-    // describe a tournament nobody runs.
+  it("the medal is staff-scored and staff-approved together, and its board is not hidden from the field", () => {
+    // The first two come as a set in practice. The board was blind until RD-05: a club posts its medal scores as cards
+    // come in, and a committee that wants a blind event changes that one setting (the card says where).
     const t = byKey("club-championship");
-    expect(t.settings.leaderboardVisibility).toBe("staff");
+    expect(t.settings.leaderboardVisibility).toBe("participants");
+    expect(t.blurb).toMatch(/players see the standings as cards come in/);
+    expect(t.blurb).toMatch(/For a blind event, change Who can see the leaderboard/);
     expect(t.settings.scoreEntryBy).toBe("staff");
     expect(t.settings.scoreApproval).toBe("staff");
   });
@@ -196,6 +198,21 @@ describe("individual templates", () => {
 
   it("start-from-scratch is exactly the plain defaults", () => {
     expect(byKey("custom").settings).toEqual(DEFAULT_SETTINGS);
+  });
+});
+
+describe("the knockout start (RD-05)", () => {
+  it("is singles match play in a bracket, net, for everybody entered", () => {
+    const knockout = templateFor("knockout");
+    expect(knockout.key).toBe("knockout");
+    expect(knockout.rounds).toEqual([{ type: "Bracket Stage", format: "Match Play", scoringBasis: "net", holes: 18 }]);
+    expect(knockout.settings.attendanceMode, "a knockout does not ask who is in this week").toBe("everyone");
+  });
+
+  it("is suggested for a knockout and not for a single round", () => {
+    expect(suggestedFor("knockout").map((t) => t.key)).toContain("knockout");
+    expect(suggestedFor("single").map((t) => t.key)).not.toContain("knockout");
+    expect(suggestedFor("single").map((t) => t.key)).toContain("club-championship");
   });
 });
 

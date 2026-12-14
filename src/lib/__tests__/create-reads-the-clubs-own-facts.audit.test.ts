@@ -60,7 +60,7 @@ describe("what the create is drawn from", () => {
 
     const [ctx] = await createContextsFor(ME, "");
     expect(ctx.organizationId).toBe(org.id);
-    expect(ctx.home, "the home course is not named").toEqual({ id: course.id, name: `${TAG} Larchmere Links` });
+    expect(ctx.home, "the home course is not named").toMatchObject({ id: course.id, name: `${TAG} Larchmere Links`, sets: [], standard: { state: "ask", why: "not-said" } });
     expect(ctx.register, "a British club is not offered British golf").toBe("uk");
     expect(ctx.today, "the day is not a calendar day").toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
