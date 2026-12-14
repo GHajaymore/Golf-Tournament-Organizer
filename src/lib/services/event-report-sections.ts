@@ -1,7 +1,8 @@
 import "server-only";
 import { prisma } from "../db";
 import type { EventState } from "./tournament";
-import { loadEventState, overallView, playingStages } from "./tournament";
+import { loadEventState, overallView, playingStages, settingsOf } from "./tournament";
+import { canSeeLeaderboard } from "../tournament-settings";
 import { movementBetween } from "../domain/week-movement";
 import { directionOnBasis, valueOnBasis } from "../domain/week-basis";
 import { roundStrokes } from "./round-cards";
@@ -72,19 +73,31 @@ export type ReportAudience =
   /** The public link. Winners, never what they won; no settle-up. */
   | { kind: "public" };
 
+/** A viewer with no copy of the report: a player, while the organizer keeps the standings from the field. */
+export type ReportViewer = ReportAudience | { kind: "nobody" };
+
+/** May the players read this event's standings yet? `canSeeLeaderboard`, asked of the event as stored. */
+export async function boardOpenToPlayers(eventId: string): Promise<boolean> {
+  const event = await prisma.event.findUnique({ where: { id: eventId } });
+  return !event || canSeeLeaderboard(settingsOf(event), "player");
+}
+
 /**
  * The audience a viewer gets: staff in the console; a signed-in person with a
- * row in this tournament's field; and everybody else the public copy.
+ * row in this tournament's field, once the standings are open to the field
+ * (until then the report, which is the standings and the prizes, is nobody's
+ * but the staff's); and everybody else the public copy.
  */
 export async function reportAudienceFor(
   eventId: string,
   viewer: { email: string; staff: boolean } | null,
-): Promise<ReportAudience> {
+): Promise<ReportViewer> {
   const email = (viewer?.email ?? "").trim();
   if (!viewer || !email) return { kind: "public" };
   if (viewer.staff) return { kind: "staff", email };
   const inField = await prisma.player.findFirst({ where: { eventId, ...byAddress(email) }, select: { id: true } });
-  return inField ? { kind: "player", email } : { kind: "public" };
+  if (!inField) return { kind: "public" };
+  return (await boardOpenToPlayers(eventId)) ? { kind: "player", email } : { kind: "nobody" };
 }
 
 /**
@@ -539,8 +552,12 @@ export async function moneySections(
      * says so in one line instead.
      */
     const waits = !settles || pending || waitingContests.length > 0;
+    // A player's copy carries his own line and his own payments, as his Money screen does (`money-shown.ts`): everybody's
+    // balances are the organizers', who settle the day. A casual round is one group and reads the whole of it.
+    const ownOnly = audience.kind === "player" && !isMatch(state.event.shape);
+    const his = (...ids: string[]) => !ownOnly || (!!view.playerId && ids.includes(view.playerId));
     if (!waits && view.standing.length > 0 && view.transfers.length > 0) {
-      standing = view.standing.map((s) => ({
+      standing = view.standing.filter((s) => his(s.playerId)).map((s) => ({
         name: s.name,
         net: s.netCents === 0 ? "square" : `${s.netCents > 0 ? "+" : "−"}${money(Math.abs(s.netCents))}`,
       }));
@@ -560,7 +577,7 @@ export async function moneySections(
       }
       settleUp = {
         yours,
-        lines: view.transfers.map((t) => ({ from: t.fromName, to: t.toName, amount: money(t.cents) })),
+        lines: view.transfers.filter((t) => his(t.fromPlayerId, t.toPlayerId)).map((t) => ({ from: t.fromName, to: t.toName, amount: money(t.cents) })),
       };
     }
   }

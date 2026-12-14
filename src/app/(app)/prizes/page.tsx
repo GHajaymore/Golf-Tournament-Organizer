@@ -20,6 +20,7 @@ import { MoneySetup } from "@/components/MoneySetup";
 import { MoneyModeLine } from "@/components/MoneyModeLine";
 import { SettleHalf } from "@/components/money/SettleHalf";
 import { settleHalfFor } from "@/lib/services/money-settle";
+import { potsHeldFromPlayers, POTS_HELD_FROM_PLAYERS } from "@/lib/services/money-shown";
 import { prizeAwardWhenNow, prizeFieldFor } from "@/lib/services/prize-field";
 import { contestsToConfirmAgain, prizesToConfirmAgain } from "@/lib/services/confirm-again";
 import { contestStatesFor, playedOnceRoundIsOver, sidePotStates } from "@/lib/services/expenses";
@@ -300,6 +301,10 @@ export default async function PrizesPage({
         clubName={org?.shortName || org?.name || ""}
         href={isStaff ? "#money-setup" : undefined}
       />
+      {/* The staff are shown every winner here and the players are not yet, so the screen says which. */}
+      {(await potsHeldFromPlayers(session.eventId)) && (
+        <p className="text-muted" style={{ fontSize: 14, margin: "0 0 16px", lineHeight: 1.5 }}>{POTS_HELD_FROM_PLAYERS}</p>
+      )}
       {/* FIRST, AND ONE LINE ON A PHONE (R8a): the answer decides what everything below means. Open until the first answer is
           given; once it is, the fold says it ("Money: …") and the press is one tap away. A change of mode deletes nothing. */}
       {newScreen && moneySetup && (

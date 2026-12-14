@@ -538,6 +538,8 @@ export const FULL_ONLY = [
   "e2e/pot-on-the-scores.spec.ts",
   // Walk A (6 Dec): an award waits for play to be over, and a completed event says why its offer controls are shut; two amounts typed in a row are both kept.
   "e2e/a-prize-waits-for-the-result.spec.ts",
+  // A board kept from players is kept on every screen, a member not in the event sees none of its money, and leaving a club ends every event seat.
+  "e2e/a-private-board-is-private.spec.ts",
   "e2e/pace-of-play-clubs-clock.spec.ts",
   "e2e/prize-amounts-keep-what-was-typed.spec.ts",
   "e2e/prizes.spec.ts",

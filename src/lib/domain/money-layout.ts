@@ -160,6 +160,17 @@ export function stillToSettle(names: readonly string[], aGameWaits: boolean): st
   return `Still to be decided: ${list}. What everybody owes can change until then.`;
 }
 
+/** Said to a player in place of who won the pots the standings settle, while the organizer keeps them (14 Dec 2026). */
+export const BOARD_POTS_WAIT = "Low gross and low net are announced when the organizer publishes the results.";
+
+/** Said over his settle-up while any of them waits: the figure under it is right and is not the last word. "" when none does. */
+export function potsWaitForResults(pots: number): string {
+  return pots > 0 ? `Not final. ${pots} ${pots === 1 ? "pot waits" : "pots wait"} for the results.` : "";
+}
+
+/** Said where the payments would be: worked out over the games, a payment would name who is up in them. */
+export const PAYEES_WAIT = "Who you settle with is worked out when the organizer publishes the results.";
+
 export function roundMoneyIsFinal(input: {
   /** Holes with a returned score, across the pot's entrants. */
   holesReturned: number;

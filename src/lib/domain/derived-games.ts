@@ -47,6 +47,15 @@ export function isDerivedKind(v: string): v is DerivedKind {
   return (DERIVED_KINDS as readonly string[]).includes(v);
 }
 
+/**
+ * A POT THE STANDINGS SETTLE: low gross and low net over the field are first place by another name. While the organizer keeps
+ * the standings from players, what it paid waits with them (`PlayerLens`). A group's own low gross is a game between its
+ * members, not the board.
+ */
+export function ranksTheBoard(game: { kind: string; groupKey: string }): boolean {
+  return (game.kind === "low-gross" || game.kind === "low-net") && !game.groupKey.trim();
+}
+
 export interface Net {
   playerId: string;
   netCents: number;

@@ -411,6 +411,17 @@ export function canSeeLeaderboard(settings: TournamentSettings, role: Role): boo
 }
 
 /**
+ * THE SCREENS THAT ARE THE STANDINGS, whatever they are called: the board, the bracket (seeded from it), the week's sheet and
+ * the team cup with its report. `requireScreen` asks `canSeeLeaderboard` for every one of them and the menu lists them by the
+ * same answer, so a board kept from players is kept on every screen that carries it. A new screen that shows who is leading is
+ * added here (`a-private-board-is-private-everywhere.test.ts` refuses one that is not).
+ */
+export const STANDINGS_SCREENS: ReadonlySet<string> = new Set(["leaderboard", "bracket", "week", "cup"]);
+
+/** What a player is told where the standings would be, while the organizer keeps them. */
+export const STANDINGS_HELD = "The organizer hasn't published the standings yet.";
+
+/**
  * WHETHER SOMEBODY HOLDING A ROUND CODE MAY OPEN THE BOARD (2026-11-05).
  *
  * A code holder is a participant with no account: they scored on a phone from

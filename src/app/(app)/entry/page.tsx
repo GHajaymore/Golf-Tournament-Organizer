@@ -14,7 +14,7 @@ import { distanceUnitFor } from "@/lib/services/round-card";
 import { cardBrand } from "@/lib/services/organization";
 import { loadEventState, effectiveScoreStatus, settingsOf } from "@/lib/services/tournament";
 import { hasAnyStroke } from "@/lib/domain/cut-ready";
-import { canEnterScores, allowsAutoConfirm } from "@/lib/tournament-settings";
+import { canEnterScores, canSeeLeaderboard, allowsAutoConfirm } from "@/lib/tournament-settings";
 import { redirect } from "next/navigation";
 import { entitlementForEvent } from "@/lib/services/entitlements";
 import { EntryModes, type EntryRound } from "@/components/EntryModes";
@@ -52,7 +52,7 @@ import { handicapsForRound, teesForEvent, teeForPlay } from "@/lib/services/hand
 import { firstHoleOf, holeNumber } from "@/lib/domain/hole-number";
 import { weekBasis } from "@/lib/domain/week-basis";
 import { TEAM_SESSION, cupSessionsFor } from "@/lib/services/cup";
-import { myPlayerIdsFor, ownRoundToday } from "@/lib/services/me";
+import { myPlayerIds, myPlayerIdsFor, ownRoundToday } from "@/lib/services/me";
 import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
 import { CupSessionNav } from "@/components/CupSessionNav";
 import { CasualRoundScreen } from "@/components/CasualRoundScreen";
@@ -795,12 +795,9 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     // page source whether it is rendered or not.
     let visible = rows;
     if (!isStaff) {
-      const me = await prisma.player.findFirst({
-        where: { eventId: session.eventId, email: session.email },
-        select: { id: true },
-      });
+      const myIds = await myPlayerIds(session.eventId, session.email);
       const mine = new Set(
-        teams.filter((t) => t.members.some((m) => m.playerId === me?.id)).map((t) => t.id),
+        teams.filter((t) => t.members.some((m) => myIds.has(m.playerId))).map((t) => t.id),
       );
       /**
        * AND ONLY THE CARD THEY MAY SAVE. In a format where each partner keeps
@@ -811,7 +808,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
        */
       visible = rows
         .filter((r) => mine.has(r.teamId))
-        .map((r) => (sideOnly ? r : { ...r, cards: r.cards.filter((c) => c.playerId === me?.id) }));
+        .map((r) => (sideOnly ? r : { ...r, cards: r.cards.filter((c) => myIds.has(c.playerId)) }));
     }
 
     const teamEntry = (
@@ -1544,10 +1541,13 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       // or allow one off a format the rows were never scored by. The whole
       // point of the gate is that a confident wrong rank is worse than silence,
       // and asking about the wrong round is how it becomes one.
-      const rows = usesStandardBoard(state.boardStage?.format) ? standingRows(state) : [];
+      // And never a place in an event whose standings the organizer keeps: said so instead (`standingsHeld`).
+      const standingsHeld = !canSeeLeaderboard(settings, session.viewRole);
+      const rows = !standingsHeld && usesStandardBoard(state.boardStage?.format) ? standingRows(state) : [];
       const idx = rows.findIndex((r) => r.id === myId);
       voice = {
         playerName: me.name,
+        standingsHeld,
         handicapByRound,
         opponentByRound,
         // "Of" the field: a WD or DQ row on the sheet is not somebody to beat.

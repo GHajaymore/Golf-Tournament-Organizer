@@ -3,6 +3,7 @@ import { cupPoints, yourMatchLine, type CupSide } from "@/lib/domain/cup";
 import type { CupBoard } from "@/lib/services/cup";
 import { CupDecidedOn, cupVerdictLine } from "@/components/CupScoreboard";
 import { Icon } from "@/components/Icon";
+import { STANDINGS_HELD } from "@/lib/tournament-settings";
 
 /**
  * A TEAM CUP, ON THE PLAYER'S OWN SCREEN — the score, and every match they are
@@ -16,8 +17,12 @@ import { Icon } from "@/components/Icon";
  *
  * Each match leads with what it is — the session, who with, who against — and
  * where it stands, and offers the one thing to do next: score it.
+ *
+ * `held`: the organizer keeps the standings from players. The cup's score and
+ * who has won it are the standings, so they are not drawn; the player's own
+ * matches are theirs and stay.
  */
-export function MyCup({ board, meId, canScore }: { board: CupBoard; meId: string; canScore: boolean }) {
+export function MyCup({ board, meId, canScore, held }: { board: CupBoard; meId: string; canScore: boolean; held: boolean }) {
   const [ta, tb] = board.teams;
   const mine = board.sessions.flatMap((s) =>
     s.matches
@@ -31,17 +36,23 @@ export function MyCup({ board, meId, canScore }: { board: CupBoard; meId: string
   return (
     <section aria-label="Your cup" className="card elev-sm" style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 12 }}>
       <span className="card-kicker">The cup</span>
-      {/* keep-grid: a score side by side on a phone, not stacked. */}
-      <div
-        className="keep-grid"
-        style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto minmax(0, 1fr)", alignItems: "center", gap: 10, textAlign: "center" }}
-      >
-        <TeamScore name={ta.name} points={board.tally.a} yours={myTeam === "A"} />
-        <span className="text-muted" style={{ fontSize: 14 }}>v</span>
-        <TeamScore name={tb.name} points={board.tally.b} yours={myTeam === "B"} />
-      </div>
-      <p style={{ margin: 0, textAlign: "center", fontSize: 14 }}>{cupVerdictLine(board)}</p>
-      <CupDecidedOn board={board} />
+      {held ? (
+        <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>{STANDINGS_HELD}</p>
+      ) : (
+        <>
+          {/* keep-grid: a score side by side on a phone, not stacked. */}
+          <div
+            className="keep-grid"
+            style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto minmax(0, 1fr)", alignItems: "center", gap: 10, textAlign: "center" }}
+          >
+            <TeamScore name={ta.name} points={board.tally.a} yours={myTeam === "A"} />
+            <span className="text-muted" style={{ fontSize: 14 }}>v</span>
+            <TeamScore name={tb.name} points={board.tally.b} yours={myTeam === "B"} />
+          </div>
+          <p style={{ margin: 0, textAlign: "center", fontSize: 14 }}>{cupVerdictLine(board)}</p>
+          <CupDecidedOn board={board} />
+        </>
+      )}
 
       {/* SAID ONCE (2026-10-06). With nothing announced, the verdict line
           ("No lineup has been announced yet") and "Still to be announced"

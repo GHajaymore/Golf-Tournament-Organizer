@@ -16,7 +16,7 @@ import type { MoneyView, ExpenseRow } from "@/lib/services/expenses";
 import { shareField, initialsOf } from "@/lib/share-field";
 import { unitemisedGames } from "@/lib/domain/money-breakdown";
 import { splitLabel } from "@/lib/domain/expense-split-label";
-import { stillToSettle } from "@/lib/domain/money-layout";
+import { PAYEES_WAIT, potsWaitForResults, stillToSettle } from "@/lib/domain/money-layout";
 import { PersonChip } from "@/components/PersonChip";
 import { useMoney } from "@/components/CurrencyProvider";
 import { ConfirmButton } from "./ConfirmButton";
@@ -313,6 +313,7 @@ export function MoneyClient({
 
   // A game still open can move any figure in a list of payments, so the list never reads as the last word.
   const stillOpen = stillToSettle(view.waitingContests, view.gamesWait && view.transfers.length + view.settlements.length > 0);
+  const potsHeld = potsWaitForResults(view.heldPots ?? 0);
   const owed = view.netCents > 0;
 
   /**
@@ -404,6 +405,13 @@ export function MoneyClient({
       {stillOpen && (
         <p className="text-muted" data-still-to-settle style={{ fontSize: 14, margin: "12px 0 0", lineHeight: 1.5 }}>
           {stillOpen}
+        </p>
+      )}
+
+      {/* The pots the standings settle wait for them, and the settle-up says so rather than reading as the last word. */}
+      {(potsHeld || view.payeesHeld) && (
+        <p className="text-muted" data-pots-wait style={{ fontSize: 14, margin: "12px 0 0", lineHeight: 1.5 }}>
+          {[potsHeld, view.payeesHeld ? PAYEES_WAIT : ""].filter(Boolean).join(" ")}
         </p>
       )}
 
@@ -905,7 +913,12 @@ export function MoneyClient({
                       than showing everyone down their stake for a contest that
                       has not been won. A name before it is over is only who is
                       leading (`contestState`), so no amount shows beside it. */}
-                  {c.state === "won"
+                  {/* Where the organizer keeps the standings, only his own win is his to read here. */}
+                  {c.winnersHeld && (c.state === "won" || c.state === "leading")
+                    ? c.state === "won" && c.winners.length > 0
+                      ? "you won it"
+                      : "announced with the results"
+                    : c.state === "won"
                     ? `won by ${c.winners.join(" & ")}`
                     : c.state === "leading"
                       ? `Leading: ${c.winners.join(" & ")}`

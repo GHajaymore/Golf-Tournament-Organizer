@@ -11,6 +11,7 @@
  */
 
 import { roleName } from "./roles";
+import { LEAVE_FROM_YOUR_ACCOUNT, onlyOrganizerWords, seatsEndWords, type SeatsHeld } from "./domain/staff-leaving";
 
 /**
  * The roles an account can hold, in order. The LABEL is not here: a role is
@@ -57,6 +58,13 @@ export interface RoleChange {
   place?: string;
   /** What a promotion hands over that the person did not have, when that is worth a sentence. */
   grants?: string;
+  /** The question in its own words, where the change takes somebody off the club's staff: "Make Sam Oake a member?". */
+  question?: string;
+  /** What ends with it, said under the question (`domain/staff-leaving.ts`). */
+  ends?: string;
+  /** The two buttons, where they are not "Yes — make Sam Member" and "Cancel". */
+  yes?: string;
+  no?: string;
 }
 
 /**
@@ -90,6 +98,33 @@ export function describeRoleChange(
 const ORG_ROLE_RANK: Record<string, number> = { owner: 3, admin: 2, member: 1, guest: 0 };
 const orgRank = (role: string) => ORG_ROLE_RANK[role] ?? 0;
 
+/** What ends, or where to go instead when it is the presser's own role and nobody is left to take the events. */
+const endsWords = (name: string, { seats, self }: { seats: SeatsHeld; self: boolean }) =>
+  self && seats.alone.length > 0 ? `${onlyOrganizerWords(seats.alone)} ${LEAVE_FROM_YOUR_ACCOUNT}` : seatsEndWords(name, seats);
+
+/** The question before somebody is taken off the club's staff: "Remove Sam Oake from Hollow Pines?" and what ends with it. */
+export function describeStaffRemoval(
+  person: { name: string; role: string },
+  ownerCount: number,
+  label: (role: string) => string,
+  clubName: string,
+  leaving: { seats: SeatsHeld; self: boolean },
+): RoleChange {
+  return {
+    name: person.name,
+    from: label(person.role),
+    to: "",
+    demotion: true,
+    adminName: label("owner"),
+    lastAdmin: person.role === "owner" && ownerCount <= 1,
+    place: "",
+    question: `Remove ${person.name} from ${clubName || "the club"}?`,
+    ends: endsWords(person.name, leaving),
+    yes: "Remove them",
+    no: "Keep",
+  };
+}
+
 /**
  * Describe a proposed change of somebody's role at the club, or `null` when
  * nothing would change.
@@ -111,10 +146,15 @@ export function describeOrgRoleChange(
   label: (role: string) => string,
   /** "club", "society", "league" — what this outfit calls itself. */
   outfit: string,
+  /** What ends with it (`AccessReportPerson.seats`), and whether the person pressing is changing their own role. */
+  leaving?: { seats: SeatsHeld; self: boolean },
 ): RoleChange | null {
   if (person.role === next) return null;
   const runsEverything = (role: string) => role === "owner" || role === "admin";
   return {
+    ...(leaving && runsEverything(person.role) && !runsEverything(next)
+      ? { question: `Make ${person.name} a ${label(next).toLowerCase()}?`, ends: endsWords(person.name, leaving) }
+      : {}),
     name: person.name,
     from: label(person.role),
     to: label(next),

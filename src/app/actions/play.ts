@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { CODE_WORDS, codeShapeOf } from "@/lib/domain/code-shape";
 import { guessGate, lookupEight, openAnyCode } from "@/lib/services/code-door";
 import { createPlaySession, destroyPlaySession, getPlaySession } from "@/lib/play-auth";
+import { playEndedWords } from "@/lib/play-ended";
 import { settingsOf } from "@/lib/services/tournament";
 import { canPlayerSavePartial, allowsAutoConfirm } from "@/lib/tournament-settings";
 import { playerEntryRefusal, roundScoring } from "@/lib/domain/round-scoring";
@@ -289,7 +290,7 @@ export async function savePlayMatchHoles(
   opts?: PlaySaveOptions,
 ): Promise<ClaimResult> {
   const session = await getPlaySession();
-  if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
+  if (!session) return { ok: false, error: await playEndedWords() };
   // Paused in a lapsed club's read-only archive (2026-10-21), said beside the press.
   const archived = await archiveRefusalFor(session.eventId, "player");
   if (archived) return { ok: false, error: archived };
@@ -460,7 +461,7 @@ export async function savePlayMatchResult(
   nines?: { front?: unknown; back?: unknown } | null,
 ): Promise<ClaimResult> {
   const session = await getPlaySession();
-  if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
+  if (!session) return { ok: false, error: await playEndedWords() };
   // Paused in a lapsed club's read-only archive (2026-10-21), said beside the press.
   const archived = await archiveRefusalFor(session.eventId, "player");
   if (archived) return { ok: false, error: archived };
@@ -592,7 +593,7 @@ export async function savePlayMatchResult(
  */
 export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOptions): Promise<ClaimResult> {
   const session = await getPlaySession();
-  if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
+  if (!session) return { ok: false, error: await playEndedWords() };
   const anothers = drawnForAnother(opts?.drawnFor, { stageId: session.stageId, playerId: session.playerId });
   if (anothers) return { ok: false, error: anothers };
   // Paused in a lapsed club's read-only archive (2026-10-21), said beside the press.
@@ -736,7 +737,7 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
  */
 export async function certifyPlayCard(drawnFor?: DrawnFor): Promise<ClaimResult> {
   const session = await getPlaySession();
-  if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
+  if (!session) return { ok: false, error: await playEndedWords() };
   const anothers = drawnForAnother(drawnFor, { stageId: session.stageId, playerId: session.playerId });
   if (anothers) return { ok: false, error: anothers };
   // A signed card is an accepted one: a completed event takes no new signature until it is reopened.
@@ -803,7 +804,7 @@ export async function certifyPlayCard(drawnFor?: DrawnFor): Promise<ClaimResult>
  */
 export async function savePlayMatchCard(matchId: string, strokes: CardCell[], opts?: PlaySaveOptions): Promise<ClaimResult> {
   const session = await getPlaySession();
-  if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
+  if (!session) return { ok: false, error: await playEndedWords() };
   // Paused in a lapsed club's read-only archive (2026-10-21), said beside the press.
   const archived = await archiveRefusalFor(session.eventId, "player");
   if (archived) return { ok: false, error: archived };
@@ -954,7 +955,7 @@ export interface KeepGroupResult {
  */
 export async function keepGroup(input?: { takeOver?: boolean }): Promise<KeepGroupResult> {
   const session = await getPlaySession();
-  if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
+  if (!session) return { ok: false, error: await playEndedWords() };
   const archived = await archiveRefusalFor(session.eventId, "player");
   if (archived) return { ok: false, error: archived };
   const event = await prisma.event.findUnique({ where: { id: session.eventId } });
@@ -982,7 +983,7 @@ export async function keepGroup(input?: { takeOver?: boolean }): Promise<KeepGro
  */
 export async function handOverGroup(toPlayerId: string): Promise<KeepGroupResult> {
   const session = await getPlaySession();
-  if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
+  if (!session) return { ok: false, error: await playEndedWords() };
   const archived = await archiveRefusalFor(session.eventId, "player");
   if (archived) return { ok: false, error: archived };
   const res = await handOverKeeping({
@@ -1032,7 +1033,7 @@ async function endCheckRound(session: { eventId: string; stageId: string }): Pro
  */
 export async function confirmPlayMatch(matchId: string): Promise<PlayCheckResult> {
   const session = await getPlaySession();
-  if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
+  if (!session) return { ok: false, error: await playEndedWords() };
   const archived = await archiveRefusalFor(session.eventId, "player");
   if (archived) return { ok: false, error: archived };
   const resultsClosed = await refuseScoreWriteIfCompleted(session.eventId, "confirm a result");
@@ -1098,7 +1099,7 @@ export async function confirmPlayMatch(matchId: string): Promise<PlayCheckResult
  */
 export async function disputePlayMatch(matchId: string): Promise<PlayCheckResult> {
   const session = await getPlaySession();
-  if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
+  if (!session) return { ok: false, error: await playEndedWords() };
   const archived = await archiveRefusalFor(session.eventId, "player");
   if (archived) return { ok: false, error: archived };
   const resultsClosed = await refuseScoreWriteIfCompleted(session.eventId, "dispute a result");
@@ -1140,7 +1141,7 @@ export async function disputePlayMatch(matchId: string): Promise<PlayCheckResult
  */
 export async function disputePlayCard(): Promise<ClaimResult> {
   const session = await getPlaySession();
-  if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
+  if (!session) return { ok: false, error: await playEndedWords() };
   const archived = await archiveRefusalFor(session.eventId, "player");
   if (archived) return { ok: false, error: archived };
   const resultsClosed = await refuseScoreWriteIfCompleted(session.eventId, "dispute a card");

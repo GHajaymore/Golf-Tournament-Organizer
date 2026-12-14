@@ -15,7 +15,7 @@ import { LeaderboardTable } from "@/components/LeaderboardTable";
 import { boardIsStableford, litAsAdvancing, settingsOf } from "@/lib/services/tournament";
 import { missedTheCut } from "@/lib/domain/ranked-score";
 import { publishSayingsFor } from "@/lib/services/launch-shell";
-import { canSeeLeaderboard, canEnterScores, allowsAutoConfirm } from "@/lib/tournament-settings";
+import { canSeeLeaderboard, canEnterScores, allowsAutoConfirm, STANDINGS_HELD } from "@/lib/tournament-settings";
 import { showBracket, bracketBadge } from "@/lib/bracket-visibility";
 import { standingRows } from "@/lib/services/tournament";
 import { usesStandardBoard } from "@/lib/formats";
@@ -1159,7 +1159,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
 
           A cup has one number everybody is watching, and it is not any of
           these — the board below replaces them. */}
-      {!unstarted && cupDash ? (
+      {!unstarted && cupDash && showStandings ? (
         <CupScoreboard board={cupDash} />
       ) : !unstarted && (
         <>
@@ -1344,8 +1344,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
               <>
                 <span className="card-title">Standings</span>
                 <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
-                  <Icon name="eye-slash" /> The organizer is running this as a blind event — standings are
-                  published when the tournament finishes.
+                  <Icon name="eye-slash" /> {STANDINGS_HELD}
                 </p>
               </>
             )}

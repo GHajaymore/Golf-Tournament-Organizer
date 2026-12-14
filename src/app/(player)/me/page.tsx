@@ -37,7 +37,7 @@ import { boardKindForRound, isStraightKnockout } from "@/lib/stage-types";
 import { casualKeepRefusalFor } from "@/lib/services/close-terms";
 import { nextHoleToPlay } from "@/lib/domain/next-hole";
 import { standingRows } from "@/lib/services/tournament";
-import { canSeeLeaderboard } from "@/lib/tournament-settings";
+import { canSeeLeaderboard, STANDINGS_HELD } from "@/lib/tournament-settings";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { rankedScore, unitIsNet } from "@/lib/domain/ranked-score";
 import { boardNames, positionLabel, thruTile, leadersWithYou, tileMark, heroHeadline } from "@/lib/domain/scoreboard";
@@ -245,6 +245,7 @@ export default async function PlayTodayPage() {
    * gates: the club has published standings to players, and the round ranks
    * individuals (`boardKind` — a manual or team round has no board to hang).
    */
+  const boardShown = canSeeLeaderboard(settingsOf(state.event), session.viewRole);
   const boardStage = state.boardStage;
   /**
    * THREE gates now. `boardKind(undefined)` is "standard", so a tournament
@@ -254,7 +255,7 @@ export default async function PlayTodayPage() {
    * one screen, which is the shape this file keeps finding.
    */
   const boardRows =
-    canSeeLeaderboard(settingsOf(state.event), session.viewRole) &&
+    boardShown &&
     boardStage &&
     boardKindOf(state) === "standard" &&
     // A straight knockout ranks nobody — the draw is the standings, and Board
@@ -322,7 +323,7 @@ export default async function PlayTodayPage() {
    * opinion. Sides level on the night AND on countback share a place; a side
    * with no card has none at all.
    */
-  const myPlace = mySide && roundStage ? (sidesThisRound[myIdx]?.place ?? null) : null;
+  const myPlace = mySide && roundStage && boardShown ? (sidesThisRound[myIdx]?.place ?? null) : null;
 
   /**
    * ONE SCREEN, THEN MORE (Ajay, 2026-10-06). Today answers the moment — the
@@ -546,7 +547,7 @@ export default async function PlayTodayPage() {
       )}
 
       {cup && me.playerId && (
-        <MyCup board={cup} meId={me.playerId} canScore={canEnterScores(settingsOf(state.event), session.viewRole)} />
+        <MyCup board={cup} meId={me.playerId} canScore={canEnterScores(settingsOf(state.event), session.viewRole)} held={!boardShown} />
       )}
 
       {/**
@@ -845,12 +846,19 @@ export default async function PlayTodayPage() {
               style={{ marginTop: 12, display: "flex", flexDirection: "row", alignItems: "center", gap: 18 }}
             >
               <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 13, color: "var(--color-neutral-400)", fontWeight: 600 }}>
-                  {standingLabels({ position: standing.position, thru: standing.thru, knockout: round?.knockout }).hero}
-                </div>
-                <div style={{ fontFamily: "var(--font-heading)", fontSize: 40, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
-                  {standing.position || "–"}
-                </div>
+                {/* The organizer keeps the standings: said once, where the place would be. The score beside it is the player's own. */}
+                {standing.held ? (
+                  <div style={{ fontSize: 14, lineHeight: 1.5 }}>{STANDINGS_HELD}</div>
+                ) : (
+                  <>
+                    <div style={{ fontSize: 13, color: "var(--color-neutral-400)", fontWeight: 600 }}>
+                      {standingLabels({ position: standing.position, thru: standing.thru, knockout: round?.knockout }).hero}
+                    </div>
+                    <div style={{ fontFamily: "var(--font-heading)", fontSize: 40, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
+                      {standing.position || "–"}
+                    </div>
+                  </>
+                )}
                 {standing.record && (
                   <div style={{ fontSize: 14, color: "var(--color-neutral-400)", marginTop: 3 }}>{standing.record}</div>
                 )}
@@ -1083,13 +1091,15 @@ export default async function PlayTodayPage() {
             }}
           >
             <span style={{ fontFamily: "var(--font-heading)", fontSize: 30, lineHeight: 1, minWidth: 48, fontVariantNumeric: "tabular-nums" }}>
-              {standing.position || "–"}
+              {(standing.held ? standing.scoreText : standing.position) || "–"}
             </span>
             <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
               <span style={{ fontSize: 14, fontWeight: 600 }}>
                 {/* Names the number beside it: "On the board" beside a bare
                     "4" did not say the 4 was the player's place. */}
-                {standing.position
+                {standing.held
+                  ? "Your score"
+                  : standing.position
                   ? standing.flightPlace
                     ? "Your position overall"
                     : "Your position"
@@ -1102,9 +1112,9 @@ export default async function PlayTodayPage() {
               {standing.position && standing.flightPlace && (
                 <span style={{ fontSize: 14, fontWeight: 600 }}>{standing.flightPlace}</span>
               )}
-              {(standing.note || standing.record) && (
+              {(standing.held || standing.note || standing.record) && (
                 <span className="text-muted" style={{ fontSize: 14, lineHeight: 1.45 }}>
-                  {standing.note || standing.record}
+                  {standing.held ? STANDINGS_HELD : standing.note || standing.record}
                 </span>
               )}
             </span>

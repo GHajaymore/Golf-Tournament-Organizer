@@ -7,6 +7,7 @@ import { finishingPositions } from "./finish-order";
 import { flightStandings } from "./me";
 import { formattingForEvent } from "./organization";
 import {
+  boardOpenToPlayers,
   comingUpFor,
   highlightRoundsFor,
   moneySections,
@@ -14,6 +15,7 @@ import {
   showsAmounts,
   venueNames,
   type ReportAudience,
+  type ReportViewer,
   type ReportMoney,
   type ReportPot,
 } from "./event-report-sections";
@@ -106,7 +108,7 @@ import {
  * played is absent, exactly as it is absent from the settle-up.
  */
 
-export { reportAudienceFor, type ReportAudience } from "./event-report-sections";
+export { reportAudienceFor, type ReportAudience, type ReportViewer } from "./event-report-sections";
 
 export interface EventReportRow {
   /** "1", "T2", or "" for somebody who holds no position. */
@@ -196,7 +198,10 @@ export type AnyReport = { kind: "cup"; report: FinalReport } | { kind: "event"; 
  * round. The audience defaults to the PUBLIC copy — the safe direction: a
  * caller that forgets to say who is looking shows nobody an amount.
  */
-export async function reportFor(eventId: string, audience: ReportAudience = { kind: "public" }): Promise<AnyReport | null> {
+export async function reportFor(eventId: string, audience: ReportViewer = { kind: "public" }): Promise<AnyReport | null> {
+  // Asked again here, at the sink: a caller that names the audience itself cannot hand a player the standings early.
+  if (audience.kind === "nobody") return null;
+  if (audience.kind === "player" && !(await boardOpenToPlayers(eventId))) return null;
   const cupRounds = await prisma.stage.count({ where: { eventId, type: TEAM_SESSION } });
   let found: AnyReport | null = null;
   if (cupRounds > 0) {

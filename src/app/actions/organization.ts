@@ -27,6 +27,10 @@ import {
 } from "@/lib/themes";
 import { checkLogoUrl } from "@/lib/services/logo-check";
 import { organizationAccess } from "@/lib/services/org-access";
+import { endStaffAccess, seatsHeldAt } from "@/lib/services/access";
+import { whoCanTakeEvents } from "@/lib/services/staff-seen";
+import { CHOOSE_WHO_TAKES_THEM, LEAVE_FROM_YOUR_ACCOUNT, NOBODY_TO_TAKE_THEM, onlyOrganizerWords } from "@/lib/domain/staff-leaving";
+import { orgRoleName } from "@/lib/roles";
 import { isBrandDisplay } from "@/lib/brand";
 import {
   EMAIL_REFUSAL,
@@ -43,6 +47,8 @@ export interface OrgResult {
   /** Saved, but something about it is worth telling the organizer — currently
    *  only used when a logo URL couldn't be reached from our server. */
   warning?: string;
+  /** Events left with no organizer that went to the person pressing, by name, for the screen to say (`seatsEndedWords`). */
+  handedOver?: string[];
 }
 
 /**
@@ -116,6 +122,37 @@ async function serially<T>(run: (tx: Tx) => Promise<T>): Promise<T | { ok: false
     if ((e as { code?: string } | null)?.code === "P2034") return { ok: false, reason: CHANGED_AT_ONCE };
     throw e;
   }
+}
+
+const runsTheClub = (role: string | null | undefined) => role === "owner" || role === "admin";
+
+/**
+ * THE EVENT SEATS THAT GO WITH A CLUB SEAT, in the transaction that takes it away (`endStaffAccess`). An event left with no
+ * organizer goes to the person pressing. Taking it away from YOURSELF leaves nobody pressing to take them, so that is refused
+ * and sent to Your account, where a leaver chooses.
+ *
+ * ASK IT BEFORE THE CLUB SEAT IS WRITTEN: a refusal returned from a transaction does not undo what was written above it.
+ */
+type SeatsEnded = { ok: true; handedOver: string[] } | { ok: false; reason: string };
+const NOTHING_ENDED: SeatsEnded = { ok: true, handedOver: [] };
+async function endSeatsWith(
+  tx: Tx,
+  organizationId: string,
+  target: string,
+  actor: { email: string; name: string } | null,
+  because: string,
+): Promise<SeatsEnded> {
+  const self = !!actor && actor.email.trim().toLowerCase() === target.trim().toLowerCase();
+  if (self || !actor) {
+    const { alone } = await seatsHeldAt(organizationId, target, tx);
+    if (alone.length > 0) return { ok: false, reason: `${onlyOrganizerWords(alone)} ${LEAVE_FROM_YOUR_ACCOUNT}` };
+  }
+  const ended = await endStaffAccess(tx, organizationId, target, {
+    heir: self || !actor ? null : { email: actor.email, name: actor.name },
+    actor: actor?.name || actor?.email || "system",
+    because,
+  });
+  return { ok: true, handedOver: ended.handedOver };
 }
 
 /**
@@ -209,6 +246,12 @@ export async function addOrganizationMember(email: string, name: string, roleInp
   const verdict = await serially(async (tx) => {
     const v = await askMembershipRule(tx, org.organizationId, adder?.email ?? null, existingMembership?.role ?? null, role);
     if (!v.ok) return v;
+    // Adding somebody already on the list with a lesser role is making them a Member by another door.
+    const ended =
+      runsTheClub(existingMembership?.role) && !runsTheClub(role)
+        ? await endSeatsWith(tx, org.organizationId, cleanEmail, adder, `was made a ${orgRoleName(role)} of the club`)
+        : NOTHING_ENDED;
+    if (!ended.ok) return ended;
     await tx.organizationMember.upsert({
       where: { organizationId_userId: { organizationId: org.organizationId, userId: user.id } },
       update: { role: role },
@@ -219,7 +262,7 @@ export async function addOrganizationMember(email: string, name: string, roleInp
         invitedUnseenAt: adder?.userId === user.id ? null : new Date(),
       },
     });
-    return v;
+    return ended;
   });
   if (!verdict.ok) return { ok: false, error: verdict.reason };
 
@@ -252,7 +295,7 @@ export async function addOrganizationMember(email: string, name: string, roleInp
   }
 
   revalidatePath("/", "layout");
-  return { ok: true };
+  return verdict.handedOver.length > 0 ? { ok: true, handedOver: verdict.handedOver } : { ok: true };
 }
 
 export async function setOrganizationMemberRole(memberId: string, role: string): Promise<OrgResult> {
@@ -284,12 +327,18 @@ export async function setOrganizationMemberRole(memberId: string, role: string):
     if (!fresh) return { ok: false as const, reason: "Staff member not found." };
     const v = await askMembershipRule(tx, org.organizationId, actor?.email ?? null, fresh.role, next);
     if (!v.ok) return v;
+    // No longer running the club is no longer running its events, in the same press.
+    const ended =
+      runsTheClub(fresh.role) && !runsTheClub(next)
+        ? await endSeatsWith(tx, org.organizationId, member.user.email, actor, `was made a ${orgRoleName(next)} of the club`)
+        : NOTHING_ENDED;
+    if (!ended.ok) return ended;
     await tx.organizationMember.update({ where: { id: memberId }, data: { role: next } });
-    return v;
+    return ended;
   });
   if (!verdict.ok) return { ok: false, error: verdict.reason };
   revalidatePath("/", "layout");
-  return { ok: true };
+  return verdict.handedOver.length > 0 ? { ok: true, handedOver: verdict.handedOver } : { ok: true };
 }
 
 export async function removeOrganizationMember(memberId: string): Promise<OrgResult> {
@@ -299,6 +348,7 @@ export async function removeOrganizationMember(memberId: string): Promise<OrgRes
 
   const member = await prisma.organizationMember.findFirst({
     where: { id: memberId, organizationId: org.organizationId },
+    include: { user: { select: { email: true } } },
   });
   if (!member) return { ok: false, error: "Staff member not found." };
 
@@ -308,12 +358,14 @@ export async function removeOrganizationMember(memberId: string): Promise<OrgRes
     if (!fresh) return { ok: false as const, reason: "Staff member not found." };
     const v = await askMembershipRule(tx, org.organizationId, actor?.email ?? null, fresh.role, null);
     if (!v.ok) return v;
+    const ended = await endSeatsWith(tx, org.organizationId, member.user.email, actor, "was removed from the club");
+    if (!ended.ok) return ended;
     await tx.organizationMember.delete({ where: { id: memberId } });
-    return v;
+    return ended;
   });
   if (!verdict.ok) return { ok: false, error: verdict.reason };
   revalidatePath("/", "layout");
-  return { ok: true };
+  return verdict.handedOver.length > 0 ? { ok: true, handedOver: verdict.handedOver } : { ok: true };
 }
 
 export async function saveOrganizationBranding(
@@ -877,10 +929,15 @@ export async function saveOrganizationGolfTerms(terms: string): Promise<OrgResul
  * `removeOrganizationMember` makes: the last Commissioner cannot go, because a
  * club with no owner has nobody who can ever add one.
  *
- * It takes away the staff role and nothing else. A place in a tournament's
- * field is an entry, not a membership, and results stay the club's.
+ * It takes away the staff role, and every organizer and assistant seat on the
+ * club's events with it (`endStaffAccess`). A place in a tournament's field is
+ * an entry, not a membership, so it stays, and results stay the club's.
+ *
+ * `heirMemberId`: the one who takes the events this person alone organizes,
+ * from the club's own Commissioners and Admins. Asked for only where there is
+ * such an event, and refused until it is answered, so none is left with nobody.
  */
-export async function leaveOrganization(organizationId: unknown): Promise<OrgResult> {
+export async function leaveOrganization(organizationId: unknown, heirMemberId?: unknown): Promise<OrgResult> {
   const session = await getSession();
   if (!session) return { ok: false, error: "Sign in first." };
   if (typeof organizationId !== "string" || !organizationId) return { ok: false, error: "Choose the club to leave." };
@@ -898,8 +955,19 @@ export async function leaveOrganization(organizationId: unknown): Promise<OrgRes
       ? await askMembershipRule(tx, organizationId, session.email, mine.role, null)
       : { ok: true };
     if (!v.ok) return v;
+    const { alone } = await seatsHeldAt(organizationId, session.email, tx);
+    let heir: { email: string; name: string } | null = null;
+    if (alone.length > 0) {
+      const takers = await whoCanTakeEvents(organizationId, session.userId, tx);
+      const chosen = typeof heirMemberId === "string" ? takers.find((t) => t.memberId === heirMemberId) : undefined;
+      if (!chosen) {
+        return { ok: false as const, reason: `${onlyOrganizerWords(alone)} ${takers.length > 0 ? CHOOSE_WHO_TAKES_THEM : NOBODY_TO_TAKE_THEM}` };
+      }
+      heir = { email: chosen.email, name: chosen.name };
+    }
+    await endStaffAccess(tx, organizationId, session.email, { heir, actor: session.name || session.email, because: "left the club" });
     await tx.organizationMember.delete({ where: { id: mine.id } });
-    return v;
+    return { ok: true as const };
   });
   if (!left.ok) {
     return {

@@ -15,7 +15,7 @@ import {
 } from "@/lib/domain/expenses";
 import { money as fmtMoney } from "@/lib/domain/money-format";
 import { currencyForEvent } from "@/lib/services/organization";
-import { moneyFor } from "@/lib/services/expenses";
+import { inTheMoney, moneyFor } from "@/lib/services/expenses";
 import { THE_POT, THE_POT_NAME } from "@/lib/domain/pot-in-hand";
 import { lockEventFirst } from "@/lib/services/round-cards";
 import { moneyRulesVersion } from "@/lib/domain/money-rules-version";
@@ -391,8 +391,11 @@ export async function addExpense(input: ExpenseInput): Promise<ExpenseResult> {
     where: { id: eventId },
     select: { expenseEntry: true, organization: { select: { country: true, golfTerms: true } } },
   });
-  if (!canAddExpense({ entry: resolveExpenseEntry({ eventEntry: event?.expenseEntry }), isStaff })) {
+  const entry = resolveExpenseEntry({ eventEntry: event?.expenseEntry });
+  const inField = isStaff || (await inTheMoney(eventId, session.email));
+  if (!canAddExpense({ entry, isStaff, inField })) {
     const terms = golfTermsFor(golfRegister(event?.organization?.country, event?.organization?.golfTerms));
+    if (!inField) return { ok: false, error: `Only the people playing share this one's costs. Ask the ${terms.organizer} to enter you first.` };
     return {
       ok: false,
       error: `The ${terms.organizers} add the shared costs for this one — send them what you paid for.`,
