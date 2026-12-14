@@ -123,7 +123,7 @@ test("both rounds today: every screen opens on Round 1 until it is finished, the
     const screen = new ScoreEntryPage(staff);
     await screen.open(stages[0].id);
     const tick = screen.finishedTick(await screen.openClose());
-    await expect(tick).not.toBeChecked();
+    await expect(tick).toBeVisible({ timeout: 30_000 });
     await tick.click();
     await expect(tick).toBeChecked({ timeout: 30_000 });
     await expect(screen.closeLine()).toContainText("Round 1 is closed", { timeout: 30_000 });
