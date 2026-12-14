@@ -77,6 +77,7 @@ const THE_PLAYERS_DOOR = "a player's door: a closed round takes no more scores f
 const THROUGH_THE_ONE = "each card goes through the one save, which asks";
 const A_DISPUTE = "changes nobody's score; the Committee settling it asks";
 const A_PAIRING = "makes or places a pairing; writes no result";
+const A_LEAGUE = "a club league publishes no draw: its play-offs are read from the table each time (`leaguePlayoffs`)";
 const EXEMPT: Record<string, string> = {
   "committee-figure.ts correctRoundStrokes": "refuses a closed round itself (`correctionClosedSaid`)",
   "courses.ts setEventCourses": "chooses courses; writes no score",
@@ -84,6 +85,9 @@ const EXEMPT: Record<string, string> = {
   "cup.ts addCupMatch": A_PAIRING,
   "cup.ts removeCupMatch": "a cup is drawn by its captains; no knockout qualifies from it",
   "league.ts drawLeagueWeek": A_PAIRING,
+  "league.ts markAbsentPair": A_LEAGUE,
+  "league.ts setLeagueSettings": A_LEAGUE,
+  "league.ts withdrawPair": "takes away only a match with no result: a card, a result or a win unopposed refuses it",
   "match-setup.ts createMatch": A_PAIRING,
   "teams.ts generateTeamMatches": A_PAIRING,
   "tournament.ts createSingleMatch": A_PAIRING,
