@@ -34,6 +34,8 @@
 import { hasIndex, parseStrokesInput } from "./handicap-label";
 import { isNetBasis } from "./match-entry";
 import { potMembership, type PotDecision, type PotEntryMode } from "./pot-entry";
+import { potAudience } from "./pot-audience";
+import { parseTeeSheet } from "./tee-sheet";
 
 /**
  * WHETHER THE PRICING CHAIN STOPS AT A PLAYER WITH NO FIGURE. False in PR A: the chain still reads the
@@ -98,6 +100,43 @@ export function netSideGamePlayers(
     for (const id of [...m.entrants, ...m.pending]) inGame.add(id);
   }
   return inGame;
+}
+
+/**
+ * ONE ROUND'S NET SIDE GAMES AS THEY ARE STORED, before anybody is asked who is in them (`netGamesFor` in
+ * `services/committee-figure.ts` loads it). Each game's entry mode, the group it is offered to ("" for the
+ * field; `potAudience` reads it off the sheet) and the rows recorded against it.
+ */
+export interface RoundNetGames {
+  /** The confirmed field's ids: who a game is offered to. */
+  field: string[];
+  /** The round's saved sheet as stored ("" for none): a fourball's game is offered to its group. */
+  teeSheet: string;
+  games: { mode: PotEntryMode; groupKey: string; decisions: PotDecision[] }[];
+}
+
+/** Who is in a net side game in this round: `netSideGamePlayers`, each game offered to its audience. */
+export function roundNetGamePlayers(r: RoundNetGames): Set<string> {
+  return netSideGamePlayers(r.games.map((g) => ({ net: true, mode: g.mode, audience: potAudience(g.groupKey, r.teeSheet, r.field), decisions: g.decisions })));
+}
+
+/** Stands for a guest not made yet; no stored id is empty-and-bracketed like this. */
+const NEWCOMER = "[newcomer]";
+
+/**
+ * WOULD SOMEBODY ENTERED NOW, IN `inPlaceOf`'S SLOT ON THE SHEET, BE IN A NET SIDE GAME (B59 N1)? A guest made
+ * by Replace joins the confirmed field with no row against any game, so an OPT-OUT game offered to the field,
+ * or to the group they step into, holds them the moment they exist, and an opt-in one (every skins pot) does
+ * not. Asked through the same rule as everybody already in (`roundNetGamePlayers`), with them seated: the
+ * sheet as it will be, and the field with them in it.
+ */
+export function newcomerPlaysNet(r: RoundNetGames, inPlaceOf: string): boolean {
+  if (r.games.length === 0) return false;
+  const sheet = parseTeeSheet(r.teeSheet);
+  const seated = sheet
+    ? JSON.stringify({ ...sheet, groups: sheet.groups.map((g) => ({ ...g, playerIds: g.playerIds.map((id) => (id === inPlaceOf ? NEWCOMER : id)) })) })
+    : r.teeSheet;
+  return roundNetGamePlayers({ ...r, teeSheet: seated, field: [...r.field, NEWCOMER] }).has(NEWCOMER);
 }
 
 /**
@@ -360,11 +399,18 @@ export function correctionAuditLine(args: { name: string; round: string; from: n
  * fixed at its root, a round scored net (net, both or Stableford — anything but gross, `isNetBasis`) takes a
  * guest only with a figure the committee has given them (the Rules of Handicapping allow one for a
  * non-member). A member with no index is held to the same in `candidateWhy` (`NO_FIGURE`).
- * Gross: a blank is allowed. Takes the scoring bases of every round the guest would play (Replace: the one round; approval of a
- * self-entered guest: every playing round of the event), so ONE gate answers "nobody without a figure enters a net round".
- * Returns the refusal, or null.
+ * Gross: a blank is allowed — unless the guest would join a NET SIDE GAME in the round (`netGame`, B59 N1: an
+ * opt-out low-net game holds a guest the moment they exist, and prices them through the same chain), where it is
+ * refused as a member with no index is (`needsCommitteeFigure`, the one rule, is what is asked), in words that
+ * name the game and never call the round "scored net". Takes the scoring bases of every round the guest would play
+ * (Replace: the one round; approval of a self-entered guest: every playing round of the event), so ONE gate answers
+ * "nobody without a figure enters a net round". `netGame` is Replace's (`newcomerPlaysNet`); the approval does not
+ * pass it yet. Returns the refusal, or null.
  */
-export function figureRefusal(scoringBases: readonly string[], guestName: string, hasFigure: boolean): string | null {
-  if (hasFigure || !scoringBases.some((b) => isNetBasis(b))) return null;
-  return `Type the handicap the committee gives ${guestName} — this round is scored net.`;
+export function figureRefusal(scoringBases: readonly string[], guestName: string, hasFigure: boolean, netGame = false): string | null {
+  const guest = { handicapSource: hasFigure ? "manual" : "none" };
+  if (!scoringBases.some((scoringBasis) => needsCommitteeFigure({ scoringBasis, netGame }, guest, null))) return null;
+  return scoringBases.some((b) => isNetBasis(b))
+    ? `Type the handicap the committee gives ${guestName} — this round is scored net.`
+    : `Type the handicap the committee gives ${guestName} — they would join a net side game in this round.`;
 }

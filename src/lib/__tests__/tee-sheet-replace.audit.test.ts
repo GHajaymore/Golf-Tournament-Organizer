@@ -408,6 +408,50 @@ describe("replaceInTeeSheet — a guest and the handicap", () => {
     expect((await prisma.player.findFirstOrThrow({ where: { eventId, name: `${TAG} Grossguest` } })).handicapSource).toBe("none");
   });
 
+  /**
+   * B59 N1. A round scored GROSS holding an OPT-OUT low-net game: a guest made now joins the field, and so the game,
+   * the moment they exist (they have said nothing, and opt-out holds everybody offered it who has not). Low net
+   * prices a net score; with no index the strokes are the Committee's (Rules of Golf 3.3b(4)). So a blank guest was
+   * told "gross only" while priced off the stored nought in the game. Refused like a net round, in words true of a
+   * gross one; a game for another group, or an opt-in one, leaves a blank allowed and "gross only" true.
+   */
+  it("gross round, opt-out low net: a blank guest is refused, nothing written; with a figure, taken; another group's game, or opt-in, allows the blank", async () => {
+    const eventId = await makeEvent("lownetguest", "opt-out");
+    const gross = (await prisma.stage.create({ data: { eventId, position: 0, type: "Stroke Play Round", format: "Stroke Play", holes: 18, scoringBasis: "gross" } })).id;
+    const p = await players(eventId, ["l1", "l2", "l3", "l4"]);
+    await setSheet(gross, [
+      ["9:00 AM", [p.l1, p.l2]],
+      ["9:10 AM", [p.l3, p.l4]],
+    ]);
+    const field = await prisma.sideGame.create({ data: { eventId, stageId: gross, kind: "low-net", entryMode: "opt-out", buyInCents: 500 } });
+    await as(adminId, eventId);
+
+    const before = await rawSheet(gross);
+    expect(await replaceInTeeSheet(gross, SAVED, p.l1, { kind: "guest", name: `${TAG} Lownetguest`, index: "" }, "no-show")).toEqual({
+      ok: false,
+      error: `Type the handicap the committee gives ${TAG} Lownetguest — they would join a net side game in this round.`,
+    });
+    expect(await rawSheet(gross), "a refused press wrote the sheet").toBe(before);
+    expect(await prisma.player.count({ where: { eventId, standing: "guest" } })).toBe(0);
+    expect(await prisma.auditLog.count({ where: { eventId, action: "replaced" } })).toBe(0);
+
+    // With the committee's figure the guest is taken, and the record says the figure, not "gross only".
+    const taken = await replaceInTeeSheet(gross, SAVED, p.l1, { kind: "guest", name: `${TAG} Lownetguest`, index: "16.2" }, "no-show");
+    expect(taken.ok, JSON.stringify(taken)).toBe(true);
+    expect((await prisma.auditLog.findFirstOrThrow({ where: { eventId, action: "replaced" } })).detail).toContain("handicap used 16.2.");
+
+    // The same game offered to Group 1 only: a guest into Group 2 joins nothing net, so a blank is gross only, and true.
+    await prisma.sideGame.update({ where: { id: field.id }, data: { groupKey: "Group 1" } });
+    const g2 = await replaceInTeeSheet(gross, (await sheetOf(gross)).savedAt, p.l3, { kind: "guest", name: `${TAG} Grouptwo`, index: "" }, "other");
+    expect(g2.ok, JSON.stringify(g2)).toBe(true);
+    expect((await prisma.auditLog.findMany({ where: { eventId, action: "replaced" }, orderBy: { createdAt: "asc" } })).at(-1)!.detail).toContain("handicap used no index (gross only).");
+
+    // Opt-in, offered to the field: the guest has not asked in, so a blank is allowed.
+    await prisma.sideGame.update({ where: { id: field.id }, data: { groupKey: "", entryMode: "opt-in" } });
+    const optIn = await replaceInTeeSheet(gross, (await sheetOf(gross)).savedAt, p.l4, { kind: "guest", name: `${TAG} Optin`, index: "" }, "other");
+    expect(optIn.ok, JSON.stringify(optIn)).toBe(true);
+  });
+
   it("a guest stand-in is out of every later week unless somebody puts them in; the members stay in by default", async () => {
     const eventId = await makeEvent("guestweeks", "opt-out");
     const wk1 = (await prisma.stage.create({ data: { eventId, position: 0, type: "Stroke Play Round", format: "Stroke Play", holes: 18 } })).id;

@@ -3,10 +3,11 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { indexLabel } from "../domain/handicap-label";
 import { acceptsHandicapChange } from "../domain/round-handicap";
+import { newcomerPlaysNet, roundNetGamePlayers } from "../domain/committee-figure";
 import type { TeeSheet } from "../domain/tee-sheet";
 import type { ReplaceCandidate, ReplaceWorld } from "../domain/tee-sheet-replace";
 import { roundHasReturnedCard } from "./round-handicap";
-import { netSideGamesFor } from "./committee-figure";
+import { netGamesFor } from "./committee-figure";
 import { sheetFieldFor } from "./sheet-field";
 import { strokeCutField } from "./stroke-cut";
 
@@ -46,7 +47,7 @@ export async function replaceWorldFor(
   sheet: TeeSheet,
   inSides: boolean,
 ): Promise<{ world: ReplaceWorld; candidates: ReplaceCandidate[]; sides: RoundSide[] }> {
-  const [confirmed, field, cut, sides, stage, overrides, returned] = await Promise.all([
+  const [confirmed, field, cut, sides, stage, overrides, returned, netGames] = await Promise.all([
     prisma.player.findMany({
       where: { eventId, status: "confirmed" },
       orderBy: { name: "asc" },
@@ -60,9 +61,13 @@ export async function replaceWorldFor(
     // with no index who has been given some may step into a round scored net, and the record says the figure.
     prisma.roundHandicap.findMany({ where: { eventId, stageId, override: { not: null } }, select: { playerId: true, override: true } }),
     roundHasReturnedCard(eventId, stageId),
+    // The round's net side games: the rule asks them of a gross round too (C2).
+    netGamesFor([eventId], [stageId]),
   ]);
-  // Who plays a net side game in this round: the rule asks it of a gross round too (C2).
-  const inNetGame = [...((await netSideGamesFor([eventId], [stageId])).get(stageId) ?? [])];
+  const games = netGames.get(stageId) ?? null;
+  // Who plays a net side game in this round, and in whose slot a guest made now would join one (B59 N1).
+  const inNetGame = games ? [...roundNetGamePlayers(games)] : [];
+  const guestNetGame = games ? sheet.groups.flatMap((g) => g.playerIds).filter((id) => newcomerPlaysNet(games, id)) : [];
   const sideOf: Record<string, string> = {};
   for (const t of sides) for (const m of t.members) sideOf[m.playerId] = t.name;
   const flights: Record<string, string> = {};
@@ -81,6 +86,7 @@ export async function replaceWorldFor(
       // No round read means nothing to price, which the rule reads as gross.
       scoringBasis: stage?.scoringBasis ?? "gross",
       inNetGame,
+      guestNetGame,
       figures,
       handicapsFixed: !acceptsHandicapChange(returned),
     },

@@ -1,8 +1,7 @@
 import "server-only";
 import { prisma } from "../db";
-import { SINK_LIVE, needsCommitteeFigure, needsFigureSaid, needsStrokesFact, netSideGamePlayers, scoredAsScratch } from "../domain/committee-figure";
+import { SINK_LIVE, needsCommitteeFigure, needsFigureSaid, needsStrokesFact, roundNetGamePlayers, scoredAsScratch, type RoundNetGames } from "../domain/committee-figure";
 import { isPotEntryMode } from "../domain/pot-entry";
-import { potAudience } from "../domain/pot-audience";
 import { isNetBasis } from "../domain/match-entry";
 import { roundLabel } from "../domain/round-label";
 import { isPlayingRound } from "../stage-types";
@@ -33,6 +32,19 @@ import { roundHasReturnedCard } from "./round-handicap";
  */
 export async function netSideGamesFor(eventIds: readonly string[], stageIds: readonly string[]): Promise<Map<string, Set<string>>> {
   const out = new Map<string, Set<string>>();
+  for (const [stageId, round] of await netGamesFor(eventIds, stageIds)) {
+    const inGame = roundNetGamePlayers(round);
+    if (inGame.size > 0) out.set(stageId, inGame);
+  }
+  return out;
+}
+
+/**
+ * THE SAME GAMES, AS STORED (`RoundNetGames`), for a caller that asks about somebody not in the field yet:
+ * Replace's guest (`newcomerPlaysNet`, B59 N1). Only rounds holding a net game are in the map.
+ */
+export async function netGamesFor(eventIds: readonly string[], stageIds: readonly string[]): Promise<Map<string, RoundNetGames>> {
+  const out = new Map<string, RoundNetGames>();
   const ids = [...new Set(eventIds)];
   const rounds = [...new Set(stageIds)];
   if (ids.length === 0 || rounds.length === 0) return out;
@@ -53,22 +65,19 @@ export async function netSideGamesFor(eventIds: readonly string[], stageIds: rea
   const fieldOf = (eventId: string) => field.filter((p) => p.eventId === eventId).map((p) => p.id);
   const sheetOf = new Map(sheets.map((s) => [s.id, s.teeSheet ?? ""]));
   for (const stageId of rounds) {
-    const here = [
-      ...pots
-        .filter((p) => p.stageId === stageId)
-        .map((p) => ({ net: true, mode: "opt-in" as const, audience: fieldOf(p.eventId), decisions: p.entrants.map((e) => ({ ...e, excluded: false })) })),
-      ...games
-        .filter((g) => g.stageId === stageId)
-        .map((g) => ({
-          net: true,
-          mode: isPotEntryMode(g.entryMode) ? g.entryMode : ("opt-in" as const),
-          audience: potAudience(g.groupKey, sheetOf.get(stageId) ?? "", fieldOf(g.eventId)),
-          decisions: g.entrants,
-        })),
-    ];
-    if (here.length === 0) continue;
-    const inGame = netSideGamePlayers(here);
-    if (inGame.size > 0) out.set(stageId, inGame);
+    const roundPots = pots.filter((p) => p.stageId === stageId);
+    const roundGames = games.filter((g) => g.stageId === stageId);
+    const eventId = roundPots[0]?.eventId ?? roundGames[0]?.eventId;
+    if (!eventId) continue;
+    out.set(stageId, {
+      field: fieldOf(eventId),
+      teeSheet: sheetOf.get(stageId) ?? "",
+      games: [
+        // A skins pot is offered to the field and is opt-in: only its rows are in it.
+        ...roundPots.map((p) => ({ mode: "opt-in" as const, groupKey: "", decisions: p.entrants.map((e) => ({ ...e, excluded: false })) })),
+        ...roundGames.map((g) => ({ mode: isPotEntryMode(g.entryMode) ? g.entryMode : ("opt-in" as const), groupKey: g.groupKey, decisions: g.entrants })),
+      ],
+    });
   }
   return out;
 }

@@ -32,7 +32,8 @@
  * rule is `needsCommitteeFigure` (domain/committee-figure.ts), which
  * `candidateWhy` asks, so the list, the server and every other screen that
  * names such a player ask one function. In a gross round a blank is
- * "no index": gross only, and true.
+ * "no index": gross only, and true — unless the guest would join a net side
+ * game in it (an opt-out low net), which is refused the same way (B59 N1).
  *
  * Pure: told the sheet, the locks and the facts; reads no clock.
  */
@@ -94,6 +95,12 @@ export interface ReplaceWorld {
   scoringBasis: string;
   /** Player ids in a net side game in this round (`netSideGamesFor`) — the rule's `netGame`, for a gross round (C2). */
   inNetGame: string[];
+  /**
+   * Ids on the sheet in whose slot a GUEST made now would join a net side game (`newcomerPlaysNet`, B59 N1): an
+   * opt-out low-net game offered to the field or to that group. There a blank guest is refused as in a net round
+   * (`figureRefusal`'s `netGame`), so "gross only" is never said of somebody priced net.
+   */
+  guestNetGame: string[];
   /** Player id -> the strokes the committee has given them for THIS round (`RoundHandicap.override`). */
   figures: Record<string, number>;
   /** A card is in for this round, so its handicaps are fixed and no figure can be given now (`acceptsHandicapChange`). */
@@ -217,7 +224,7 @@ export function pairNameAfter(name: string, before: readonly string[], after: re
  * strokes given for this round where there are some ("14 strokes, given for this round" — that, and not
  * the index, is what the round resolves first; never "the committee's" on a screen, the panel's 12.1), or
  * "no index (gross only)", which `candidateWhy` and `figureRefusal` leave reachable only where it is
- * true: a gross round, for a member in no net side game in it (a guest's blank: see `figureRefusal`).
+ * true: a gross round, for a member or a guest in no net side game in it (a guest's: `figureRefusal`, told `guestNetGame`).
  * `figure` is `ReplaceWorld.figures[id]`, null for none (a guest has none: they are made by the press).
  */
 export function handicapUsedWords(index: string, figure: number | null): string {
