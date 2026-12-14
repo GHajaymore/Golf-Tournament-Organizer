@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { parseTeeSheet, type TeeSheet, type TeeSheetGroup } from "@/lib/domain/tee-sheet";
+import { parseTeeSheet, teeSheetAsPlayed, type TeeSheet, type TeeSheetGroup } from "@/lib/domain/tee-sheet";
 import { publishedFoursomes } from "@/lib/domain/group-entry";
 import { roundScoring } from "@/lib/domain/round-scoring";
 import { isMatch } from "@/lib/tournament-shape";
@@ -16,6 +16,7 @@ import {
   type KeepingContext,
 } from "@/lib/domain/group-keeping";
 import { matchSidesOf } from "@/lib/services/attestation";
+import { toldCutField } from "@/lib/services/stroke-cut";
 import { logAudit } from "@/lib/services/action-shared";
 
 /**
@@ -50,10 +51,15 @@ import { logAudit } from "@/lib/services/action-shared";
  * (`keepingContextFor`, `groupTitleFor`) and the round-code screen's group list
  * (`playGroups` in actions/play.ts), so the list and the keeper cannot disagree.
  * Only a PUBLISHED sheet (`groupsArePublished`): a draft is the organizer's.
+ *
+ * Without anybody who missed the cut into the round (`toldCutField`, H7 F4): a sheet published before the cut was made still
+ * holds them, and nobody is grouped with a player who is not in the round.
  */
 export async function roundTeeSheet(eventId: string, stageId: string): Promise<TeeSheet | null> {
   const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { teeSheet: true, teeSheetPublished: true } });
-  return stage && groupsArePublished(stage) ? parseTeeSheet(stage.teeSheet) : null;
+  const sheet = stage && groupsArePublished(stage) ? parseTeeSheet(stage.teeSheet) : null;
+  const told = sheet ? await toldCutField(eventId, stageId) : null;
+  return sheet && told ? teeSheetAsPlayed(sheet, told) : sheet;
 }
 
 /**

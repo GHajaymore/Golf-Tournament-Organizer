@@ -377,6 +377,66 @@ export function teeAfterVenue(
   return sameCourse && next.courseId ? now.teeId ?? null : null;
 }
 
+/**
+ * THE MATCHES THAT MOVE WITH THEIR ROUND, when the round is put on another course or another nine (13 Dec 2026).
+ *
+ * A match with no course of its own follows its round and needs nothing written. "Play a match" used to write the round's
+ * course on the match as well, so a round moved afterwards left its match at the old club: priced off the old tees, and
+ * its strokes on the old card's holes, with no screen to put it right.
+ *
+ * HOW A FOLLOWER IS TOLD FROM A CHOICE, off the rows. In a casual round no screen asks where the match was played, so a
+ * course on its match was copied there and follows; a set of tees is only ever named by a person (`nameMatchVenue`), so a
+ * match with one keeps its venue. In every other tournament the only writers of a match's course are the presses that
+ * name it, so it is always kept, the round's own course included.
+ *
+ * The nine is the same question: a casual match still on the nine the round was on goes to the round's new one, and a
+ * match somebody put on the other nine stays there. Written out rather than left to inherit, because Score entry asks
+ * which nine of a match that names none.
+ *
+ * Returns what to write, for the matches that move and no others.
+ */
+export function matchesFollowingTheRound(
+  casual: boolean,
+  round: { courseId: string | null; nine: string },
+  next: { courseId: string | null; nine: string },
+  matches: ReadonlyArray<{ id: string; courseId: string | null; teeId: string | null; nine: string }>,
+): Array<{ id: string; data: { courseId?: null; nine?: string } }> {
+  if (!casual) return [];
+  const courseMoves = (round.courseId ?? null) !== (next.courseId ?? null);
+  const nineMoves = round.nine !== next.nine;
+  return matches.flatMap((m) => {
+    if (m.teeId) return [];
+    const data = {
+      ...(courseMoves && m.courseId ? { courseId: null } : {}),
+      ...(nineMoves && m.nine === round.nine ? { nine: next.nine } : {}),
+    };
+    return Object.keys(data).length > 0 ? [{ id: m.id, data }] : [];
+  });
+}
+
+/**
+ * A CASUAL ROUND'S HOME MOVES WITH IT (13 Dec 2026): the courses the event is played on, after its one round is put on another.
+ *
+ * A casual round is one round at one course, and "Play a match" writes that course three times: on the event, on the event's
+ * list of venues and on the round. Moving only the round left the old course on the other two, and where the NEW course has no
+ * tees on file `teeForPlay` ends at "the first set there is": the old course's. So a match moved from rated whites to a card
+ * with no tees kept six strokes where the same match set up there gives four. Moved whole, it is the round it would have been.
+ *
+ * Null when there is nothing to move: a tournament (its home is its own answer, and its other rounds read it), an event of
+ * several rounds, a round sent back to "the event's course", or a round already at home. `keep` is every course still played
+ * on, so a match that keeps a venue somebody named with its tees keeps that course's card and ratings too.
+ */
+export function casualHomeAfter(
+  casual: boolean,
+  rounds: number,
+  home: string | null,
+  next: string | null,
+  matchCourses: ReadonlyArray<string | null>,
+): { courseId: string; keep: string[] } | null {
+  if (!casual || rounds !== 1 || !next || next === home) return null;
+  return { courseId: next, keep: [...new Set([next, ...matchCourses.flatMap((c) => c ?? [])])] };
+}
+
 /** The figures of a set of tees, as somebody typed them or a directory sent them. */
 export interface TeeFigures {
   name: string;

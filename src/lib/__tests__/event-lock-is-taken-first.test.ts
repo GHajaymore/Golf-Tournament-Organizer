@@ -20,8 +20,17 @@ const LOCKED = /\b(lockEventFirst|redrawRefusalUnderLock)\(/;
 
 /** The body of every interactive transaction in `src`: from `$transaction(async (tx` to its matching close. */
 export function transactionBodies(src: string): string[] {
+  return callsFrom(src, /\$transaction\(\s*async\s*\(\s*tx\b/g);
+}
+
+/**
+ * The writes handed to `takeBackAwardsWith` (S3 of the review of #1775): the transaction is that helper's, which locks the
+ * Event before it calls them, asserted below of the helper itself. So a write in one has its lock, and needs none of its own.
+ */
+const writesHandedOver = (src: string): string[] => callsFrom(src, /\btakeBackAwardsWith\(/g);
+
+function callsFrom(src: string, start: RegExp): string[] {
   const out: string[] = [];
-  const start = /\$transaction\(\s*async\s*\(\s*tx\b/g;
   let m: RegExpExecArray | null;
   while ((m = start.exec(src))) {
     let i = src.indexOf("(", m.index);
@@ -96,12 +105,17 @@ describe("an interactive transaction that writes Match or Team rows takes the Ev
     const found: string[] = [];
     for (const f of [...files("src/app/actions"), ...files("src/lib/services")]) {
       let src = readSource(f);
-      for (const body of transactionBodies(src)) src = src.replace(body, "");
+      for (const body of [...transactionBodies(src), ...writesHandedOver(src)]) src = src.replace(body, "");
       for (const m of src.matchAll(/\b(\w+)\.(match|team)\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\b/g)) {
         if (m[1] !== "prisma") found.push(`${f}: ${m[0]}`);
       }
     }
     expect(found, "name the helper in the lock order, or call it only inside a body that locks first").toEqual([]);
+    // The helper that runs them takes the lock before anything else in its transaction, and then the write.
+    const [own] = transactionBodies(readSource("src/lib/services/confirm-again.ts")).filter((b) => /await write\(tx\)/.test(b));
+    expect(own.search(LOCKED)).toBeGreaterThan(-1);
+    expect(own.search(LOCKED), "the Event is locked before the awards are read and before the write").toBeLessThan(Math.min(own.indexOf("takeBackAwards("), own.indexOf("await write(tx)")));
+    expect(writesHandedOver('await takeBackAwardsWith(e, C, async (tx) => { await tx.match.update({}); }); await tx.team.update({});'), "CONTROL: only what is inside the call").toEqual(["(e, C, async (tx) => { await tx.match.update({}); }"]);
     const planted = "async function h(db: X) { await db.match.deleteMany({}); } await prisma.match.count();";
     expect([...planted.matchAll(/\b(\w+)\.(match|team)\.(deleteMany)\b/g)].filter((m) => m[1] !== "prisma")).toHaveLength(1);
   });

@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "../db";
 import type { EventState } from "./tournament";
-import { loadEventState, playingStages } from "./tournament";
+import { loadEventState, overallView, playingStages } from "./tournament";
 import { movementBetween } from "../domain/week-movement";
 import { directionOnBasis, valueOnBasis } from "../domain/week-basis";
 import { roundStrokes } from "./round-cards";
@@ -217,9 +217,9 @@ export async function movementRoundsFor(
        * Round 5 … Round 6 … Round 7" with three weeks still on the calendar.
        */
       if (!state.roundsWithResults.has(stage.id)) continue;
-      const through = await loadEventState(state.event.id, stage.id);
-      if (!through) continue;
-      const rows = through.strokeStandings
+      const loaded = await loadEventState(state.event.id, stage.id);
+      if (!loaded) continue;
+      const rows = overallView(loaded).strokeStandings
         .filter((s) => s.ranked && s.thru > 0)
         .map((s) => ({
           playerId: s.player.id,
@@ -380,7 +380,7 @@ export async function moneySections(
       const words = (w: string | null | undefined, a: string, b: string) => (w === "A" ? a : w === "B" ? b : w === "H" ? "halved" : "");
       const lines = rows.flatMap((row) => {
         const decided = row.outcome.segments.filter((s) => s.result?.complete);
-        if (nassauStillOpen(row.outcome, skinsRoundClosed(stage, state.event))) pending = true;
+        if (nassauStillOpen(row.outcome, { roundClosed: skinsRoundClosed(stage, state.event), completed: row.completed })) pending = true;
         if (decided.length === 0) return [];
         const parts = decided.map((s) => {
           const who = words(s.result?.winner, row.aName, row.bName);

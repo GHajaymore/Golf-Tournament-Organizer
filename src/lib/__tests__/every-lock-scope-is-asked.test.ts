@@ -264,6 +264,9 @@ describe("money and the cup: which side each action is on (PR L)", () => {
     const b = body("tournament.ts", "setPrizeWinner");
     expect(b).toMatch(/if \(id\) \{[\s\S]*?prizeAwardRefusal\(prizeAwardWhenOf\(told\)\)[\s\S]*?return \{ ok: false, error: waits \};/);
     expect(b.indexOf("prizeAwardRefusal("), "asked after the write").toBeLessThan(b.indexOf("$transaction("));
+    // AND AGAIN UNDER THE LOCK, on the transaction (L2): a round re-opened while the award waited its turn refuses it.
+    const locked = b.slice(b.indexOf("lockEventFirst(tx, eventId)"), b.indexOf("tx.prize.updateMany("));
+    expect(locked).toMatch(/if \(id\) \{[\s\S]*?tournamentStatusUnderLock\(tx, eventId, today\)[\s\S]*?prizeAwardRefusal\(prizeAwardWhenOf\(told\)\)[\s\S]*?return \{ ok: false, error: waits \};/);
   });
 
   /**

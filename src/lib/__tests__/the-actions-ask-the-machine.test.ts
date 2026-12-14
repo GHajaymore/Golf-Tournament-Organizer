@@ -62,7 +62,8 @@ describe("the actions ask the machine", () => {
     // The answer must be exactly `true` (#1553 security review): a crafted "false" is truthy and is not a yes.
     expect(src).toMatch(/if \(request\.asks && confirmUnplayed !== true\) return \{ ok: false, needsUnplayedConfirm: true, error: request\.asks \};/);
     const close = src.slice(src.indexOf("export async function setRoundClosed("));
-    const cut = close.indexOf("await strokeCutRefusal(eventId, stage.id, tx)");
+    // `strokeCutJudged`: the refusal, and what the cut would do that has to be asked, from one reading of the cards.
+    const cut = close.indexOf("await strokeCutJudged(eventId, stage.id, tx)");
     const check = close.indexOf("roundCloseCheck(facts)");
     const write = close.indexOf("tx.stage.updateMany(");
     // T1: every check is asked under the event's lock, on the transaction that writes the mark.
@@ -77,6 +78,10 @@ describe("the actions ask the machine", () => {
     expect(cut).toBeGreaterThan(-1);
     expect(check).toBeGreaterThan(cut);
     expect(write).toBeGreaterThan(check);
-    expect(close).toMatch(/if \(check && "ask" in check && confirmUnsigned !== true\) return \{ ok: false, needsUnsignedConfirm: true, error: check\.ask \};/);
+    // The cut's question and the machine's are put as one, and each of them waits for the same yes: neither can hide the other.
+    expect(close).toMatch(/const asks = \[ask, check && "ask" in check \? check\.ask : /);
+    const asked = close.indexOf("if (asks && confirmUnsigned !== true) return { ok: false, needsUnsignedConfirm: true, error: asks };");
+    expect(asked).toBeGreaterThan(check);
+    expect(write).toBeGreaterThan(asked);
   });
 });

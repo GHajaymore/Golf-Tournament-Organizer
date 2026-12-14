@@ -93,6 +93,8 @@ export const AREAS = {
       "e2e/organizer-knockout.spec.ts",
       // Fix group 4 (12 Dec 2026): a plate tie, completing before the Final, a finalist and a champion disqualified.
       "e2e/a-knockout-is-not-over-until-the-final.spec.ts",
+      // G1 addendum (13 Dec 2026): a qualifier disqualified for his card, the round closed again, the next player in.
+      "e2e/a-disqualified-qualifier-and-the-draw.spec.ts",
       "e2e/organizer-knockout-flights.spec.ts",
       "e2e/organizer-knockout-report.spec.ts",
       "e2e/knockout-flights-adjust.spec.ts",
@@ -155,6 +157,8 @@ export const AREAS = {
       "e2e/organizer-rounds-screen.spec.ts",
       // B152-c: one competition or a season, asked where the rounds are made, changed on Rounds, followed by the board.
       "e2e/one-competition-or-a-season.spec.ts",
+      // H5 F1: a medal week in a Stableford season: told on Rounds, its own result on the board, the week sheet and the report.
+      "e2e/a-season-with-a-medal-week.spec.ts",
       "e2e/stages-scoring-setup.spec.ts",
       // R4: the redesigned Rounds & formats says its lock once, and draws no control a lock would refuse.
       "e2e/rounds-locked-once.spec.ts",
@@ -430,6 +434,8 @@ export const FULL_ONLY = [
   "e2e/contest-sponsor.spec.ts",
   "e2e/country-words.spec.ts",
   "e2e/course-cards-and-venues.spec.ts",
+  // H4 (13 Dec): a round moved takes its matches, a net match is scored off the one venue, a corrected venue works the result again.
+  "e2e/where-a-match-is-played.spec.ts",
   "e2e/course-lookup-on-event.spec.ts",
   "e2e/course-lookup-refusals.spec.ts",
   "e2e/dashboard-day.spec.ts",
@@ -455,6 +461,8 @@ export const FULL_ONLY = [
   "e2e/own-card-reload-keeps-the-hole.spec.ts",
   // H9: a score stays with its round, its match and its player, when the next one comes up, a result is sent, or a phone is put away.
   "e2e/the-phone-keeps-each-round-and-match.spec.ts",
+  // F-SAMEDAY-36: both rounds today and one player never comes: the desk follows the field, each player his own card, and no score crosses.
+  "e2e/two-rounds-on-one-day.spec.ts",
   "e2e/hydration-recorder.spec.ts",
   // The form controls no test changed, the most important first: handicap type, two stakes, the scoring picker, a selection — each changed, its effect read.
   "e2e/important-controls-are-changed.spec.ts",
@@ -610,6 +618,8 @@ export const FULL_ONLY = [
   "e2e/the-boards-agree.spec.ts",
   "e2e/the-bot-check-cannot-shut-the-door.spec.ts",
   "e2e/the-cut-a-round-is-played-for.spec.ts",
+  // Hunt H7 (13 Dec): a round of pairs redrawn pair against pair and asked first, the flight winners drawn twice, a sheet saved before the cut refused at Publish.
+  "e2e/the-next-round-is-for-those-who-play-it.spec.ts",
   "e2e/tournament-access.spec.ts",
   "e2e/tournaments-copied-switched-deleted.spec.ts",
   "e2e/typed-before-load.spec.ts",

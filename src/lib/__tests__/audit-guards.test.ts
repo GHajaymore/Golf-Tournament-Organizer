@@ -344,7 +344,9 @@ describe("team match generation", () => {
   });
 
   it("pairs sides rather than players", () => {
-    const body = src().slice(src().indexOf("generateTeamMatches"));
+    // The writing is `drawSideMatches`, shared with "Draw Round 2's matches" (H7 F1); this action calls it.
+    expect(src()).toMatch(/await drawSideMatches\(/);
+    const body = readSource("src", "lib", "services", "draw-sides.ts");
     expect(body).toMatch(/teamAId: pairing\.aId/);
     expect(body).toMatch(/teamBId: pairing\.bId/);
     // The player columns stay empty rather than being repurposed.
@@ -371,7 +373,7 @@ describe("team match generation", () => {
     expect(body).toMatch(/needsConfirm: true/);
     const asks = body.indexOf("redrawRefusalFor(");
     expect(asks, "generateTeamMatches no longer asks the one redraw rule").toBeGreaterThan(-1);
-    expect(asks).toBeLessThan(body.indexOf("deleteMany"));
+    expect(asks).toBeLessThan(body.indexOf("drawSideMatches("));
   });
 
   /**
@@ -387,7 +389,7 @@ describe("team match generation", () => {
   };
   it.each([
     [["src", "app", "actions", "league.ts"], "drawLeagueWeek"],
-    [["src", "app", "actions", "teams.ts"], "generateTeamMatches"],
+    [["src", "lib", "services", "draw-sides.ts"], "drawSideMatches"],
     [["src", "app", "actions", "teams.ts"], "autoDrawTeams"],
   ] as [string[], string][])("%s %s re-asks the redraw rule under lock before it deletes", (file, name) => {
     const body = bodyOf(file, name);
@@ -400,7 +402,7 @@ describe("team match generation", () => {
   it("no redrawRefusalFor call takes a third argument (the transaction re-check is the locked function)", () => {
     // A planted control: the sweep sees the old shape.
     expect(askedOnATransaction("await redrawRefusalFor(eventId, stageId, tx);")).toBe(true);
-    for (const f of [["src", "app", "actions", "league.ts"], ["src", "app", "actions", "teams.ts"]]) {
+    for (const f of [["src", "app", "actions", "league.ts"], ["src", "app", "actions", "teams.ts"], ["src", "lib", "services", "draw-sides.ts"]]) {
       expect(askedOnATransaction(readSource(...f)), f.join("/")).toBe(false);
     }
   });
@@ -1234,7 +1236,10 @@ describe("an accepted result is only undone by someone entitled to undo it", () 
 
 describe("naming a venue can only reach this club's own courses", () => {
   const src = readSource("src/app/actions/courses.ts");
-  const fn = src.slice(src.indexOf("export async function nameMatchVenue"));
+  // This action's own body, to the next one: read to the end of the file, a later action's write would count as its own.
+  const from = src.indexOf("export async function nameMatchVenue");
+  const ends = src.indexOf("export async function", from + 1);
+  const fn = src.slice(from, ends === -1 ? undefined : ends);
 
   it("checks the course id it was handed against the organization", () => {
     // Whoever may enter a score may call this, and the courseId arrives inside
@@ -1250,9 +1255,12 @@ describe("naming a venue can only reach this club's own courses", () => {
   it("runs that check before the tee and venue writes it protects", () => {
     const check = fn.indexOf("organizationId: event.organizationId");
     expect(check).toBeGreaterThan(-1);
-    for (const write of ["tee.create", "eventCourse.upsert", "match.update"]) {
+    // `putMatchAt(` is the write of the match since 13 Dec 2026: every door that names a venue goes through it, so the
+    // result is worked again there. The match is still written after the check, and this action writes it no other way.
+    for (const write of ["tee.create", "eventCourse.upsert", "putMatchAt("]) {
       expect(fn.indexOf(write), write).toBeGreaterThan(check);
     }
+    expect(fn).not.toMatch(/\bmatch\.(update|upsert|create)/);
   });
 
   it("still lets a genuinely new course be created for the match", () => {
@@ -1550,9 +1558,14 @@ describe("every screen that shows results makes the same branch", () => {
        * The guarantee this guard has always been about is unchanged — a screen
        * that ranks the field must have asked which board applies. What changed
        * is that the question now includes the stage type.
+       *
+       * And since 13 Dec 2026 a screen asks `boardKindOf(state)`, which asks
+       * `boardKindForRound` of the round on the board and then the unit of the
+       * TABLE: a medal week on the board of a Modified Stableford season drew
+       * the season as strokes.
        */
       expect(src, "must not call standingRows without deciding which board applies").toMatch(
-        /boardKindForRound\(/,
+        /boardKindForRound\(|boardKindOf\(/,
       );
       // Every kind that is not the ordinary board has to be handled, or the
       // fallthrough silently ranks a format on the wrong reading again.
@@ -1561,6 +1574,13 @@ describe("every screen that shows results makes the same branch", () => {
       }
     });
   }
+
+  it("boardKindOf, which those screens ask, asks boardKindForRound with the stage type", () => {
+    const src = readSource("src/lib/services/tournament.ts");
+    const at = src.indexOf("export function boardKindOf(");
+    expect(at).toBeGreaterThan(-1);
+    expect(src.slice(at, at + 400)).toContain("boardKindForRound(state.boardStage?.format, state.boardStage?.type)");
+  });
 
   it("the public board delegates rather than deciding for itself", () => {
     // D8 was three screens each choosing their own reading. The live page now
@@ -1597,7 +1617,7 @@ describe("every screen that shows results makes the same branch", () => {
       // the stage type as well — but either counts as having ASKED, which is
       // what this sweep is about. The named screens above are held to the
       // round-aware form specifically.
-      if (!/boardKindForRound\(|boardKind\(|usesStandardBoard\(/.test(src)) {
+      if (!/boardKindForRound\(|boardKindOf\(|boardKind\(|usesStandardBoard\(/.test(src)) {
         offenders.push(file.slice(APP.length + 1));
       }
     }

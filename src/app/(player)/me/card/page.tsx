@@ -19,7 +19,7 @@ import { cardBrand, golfTermsForEvent } from "@/lib/services/organization";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
 import { NO_CARD_REVISION } from "@/lib/domain/pending-card";
 import { PlayerCard } from "@/components/PlayerCard";
-import { OtherRoundCard } from "@/components/OtherRoundCard";
+import { OtherRoundCard, type OtherRoundOffer } from "@/components/OtherRoundCard";
 import { earlierCard, otherRoundWords } from "@/lib/domain/my-card-round";
 import { roundLabel } from "@/lib/domain/round-label";
 import { DistanceUnitProvider } from "@/components/DistanceUnitProvider";
@@ -134,11 +134,30 @@ export default async function PlayCardPage({ searchParams }: { searchParams: Pro
   }
 
   /**
-   * AN EARLIER CARD OF THEIRS, NOT SIGNED: named on every page below, the ones with no card to fill in included (the
-   * review of #1777). A player now in the knockout has a qualifier to sign and no card of their own in this round.
+   * THEIR OTHER ROUNDS: named on every page below, the ones with no card to fill in included (the reviews of #1777 and
+   * #1785). A player now in the knockout has a qualifier to sign and no card of their own in this round; one beaten in it in
+   * the morning has the afternoon's medal to play. `onACard` is the stroke card itself, whose own state is said with it.
    */
-  const earlier = earlierCard(me.otherCards.unsigned, "my card", signsCards(state.event.shape));
-  const overThePage = <OtherRoundCard place="over" offer={earlier} />;
+  const signs = signsCards(state.event.shape);
+  const roundHref = (id: string) => `/me/card?round=${encodeURIComponent(id)}`;
+  const offersOn = (onACard: boolean): OtherRoundOffer[] => {
+    const { onward, unsigned, back } = me.otherCards;
+    const status = me.round!.card?.status;
+    const about = {
+      shown: roundLabel(state.stages, me.round!.stageId),
+      shownSigned: !onACard || status === "certified" || status === "approved",
+      finished: (me.round!.card?.filled ?? 0) >= me.round!.holes,
+      signs,
+    };
+    const to = (kind: "onward" | "back", o: { stageId: string; name: string; ownCard: boolean }, ready: boolean) => ({
+      ...otherRoundWords(kind, { ...about, other: o.name, ready, otherCard: o.ownCard }),
+      href: roundHref(o.stageId),
+    });
+    return [earlierCard(unsigned, "my card", signs), back ? to("back", back, true) : null, onward ? to("onward", onward, onward.ready) : null].filter(
+      (o) => o !== null,
+    );
+  };
+  const overThePage = <OtherRoundCard key={`over:${me.round.stageId}`} place="over" offers={offersOn(false)} />;
 
   /**
    * CUT AFTER THE ROUND BEFORE — no card to fill in, and the server refuses
@@ -311,7 +330,8 @@ export default async function PlayCardPage({ searchParams }: { searchParams: Pro
    * keep their own scores — the round's number, not the session's name, and
    * the wrong person. Score entry opens on the player's own match.
    */
-  if (state.stages.some((s) => s.type === TEAM_SESSION)) {
+  // Asked of the round shown: a medal on the morning of a cup session has a card of the player's own.
+  if (stage?.type === TEAM_SESSION) {
     return (
       <div>
         {overThePage}
@@ -400,7 +420,8 @@ export default async function PlayCardPage({ searchParams }: { searchParams: Pro
             ...(me.round.matches.length > 0
               ? [
                   {
-                    href: "/me",
+                    // Pressed for from another of today's rounds, Today is on that one: the match itself, then.
+                    href: asked === me.round.stageId ? `/me/match?m=${encodeURIComponent((me.round.matches.find((m) => !m.complete) ?? me.round.matches[0]).id)}` : "/me",
                     label: me.round.matches.length === 1 ? "See my match" : "See my matches",
                     icon: "sword",
                   },
@@ -420,21 +441,10 @@ export default async function PlayCardPage({ searchParams }: { searchParams: Pro
    */
   const shown = me.round.stageId;
   const laterRound = state.playRounds.findIndex((s) => s.id === shown) < state.playRounds.length - 1;
-  if (laterRound && asked !== shown) redirect(`/me/card?round=${encodeURIComponent(shown)}`);
-  const onward = me.otherCards.onward;
-  const status = me.round.card?.status;
-  const offer = onward
-    ? {
-        ...otherRoundWords("onward", {
-          shown: roundLabel(state.stages, shown),
-          other: onward.name,
-          shownSigned: status === "certified" || status === "approved",
-          finished: (me.round.card?.filled ?? 0) >= me.round.holes,
-          signs: signsCards(state.event.shape),
-        }),
-        href: `/me/card?round=${encodeURIComponent(onward.stageId)}`,
-      }
-    : earlier;
+  // With several rounds today, the last of them too: which one is his can change while he is on it.
+  const oneOfTheDay = state.dayRounds.some((s) => s.id === shown);
+  if ((laterRound || oneOfTheDay) && asked !== shown) redirect(roundHref(shown));
+  const offers = offersOn(true);
 
   const holes = me.round.holes;
 
@@ -522,7 +532,7 @@ export default async function PlayCardPage({ searchParams }: { searchParams: Pro
   return (
     // The card's distances in THIS course's unit — see DistanceUnitProvider.
     <DistanceUnitProvider unit={unit}>
-    <OtherRoundCard key={`over:${shown}`} place="over" offer={offer} />
+    <OtherRoundCard key={`over:${shown}`} place="over" offers={offers} />
     <PlayerCard
       stageId={me.round.stageId}
       playerId={me.playerId}
@@ -601,7 +611,7 @@ export default async function PlayCardPage({ searchParams }: { searchParams: Pro
       // "Rules" line carries it (2026-10-05) rather than a second link here.
       rulesHref="/me/rules"
     />
-    <OtherRoundCard key={`under:${shown}`} place="under" offer={offer} />
+    <OtherRoundCard key={`under:${shown}`} place="under" offers={offers} />
     {/* WHAT THIS CARD'S NET SCORE WAS WORKED OUT FROM (2026-09-19). The pars
         and the stroke index on this screen decide where a player's shots
         fall, and until now nothing said whether anybody at the club had ever

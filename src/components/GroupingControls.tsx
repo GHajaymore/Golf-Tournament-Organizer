@@ -102,8 +102,8 @@ export function GroupingControls({
   const [value, setValue] = useState<number>(currentValue || (currentMode === "perFlight" ? 4 : 8));
   const [pending, startTransition] = useTransition();
   const caughtUp = useCaughtUp();
-  /** Number of scored matches a regenerate would destroy, once refused. */
-  const [confirmScored, setConfirmScored] = useState<number | null>(null);
+  /** What the press would do to matches already drawn, or to scores already in, while the server's question is open. */
+  const [asked, setAsked] = useState<{ matches: number; says: string } | null>(null);
   /** A refusal from the action. Shown rather than swallowed — the action used
    *  to rewrite an unrecognised rule to "balanced" and return ok, which is how
    *  a draw could come back under a rule nobody picked. */
@@ -122,6 +122,15 @@ export function GroupingControls({
     () => formGroups(inEighteens(players), rule, config, (i) => `preview-${i}`, seededRng(7)),
     [players, rule, mode, value], // eslint-disable-line react-hooks/exhaustive-deps
   );
+
+  const generate = (force: boolean, told: number) =>
+    startTransition(async () => {
+      setError("");
+      const res = caughtUp(await regenGroups(rule, mode, value, force, told));
+      // Asked again where more was drawn while the question stood open.
+      setAsked(res.needsConfirm ? { matches: res.drawnMatches ?? 0, says: res.says ?? "" } : null);
+      if (!res.ok && !res.needsConfirm) setError(res.error ?? "Couldn't generate flights.");
+    });
 
   return (
     <div className="card elev-sm" style={{ marginBottom: 16, gap: 14 }}>
@@ -184,16 +193,7 @@ export function GroupingControls({
             type="button"
             className="btn btn-primary"
             disabled={pending || !!block}
-            onClick={() =>
-              startTransition(async () => {
-                setError("");
-                const res = caughtUp(await regenGroups(rule, mode, value));
-                // Refused because rebuilding would throw away real results —
-                // surface what's at stake instead of failing silently.
-                if (res.needsConfirm) setConfirmScored(res.scoredMatches ?? 0);
-                else if (!res.ok) setError(res.error ?? "Couldn't generate flights.");
-              })
-            }
+            onClick={() => generate(false, 0)}
           >
             <Icon name="shuffle" /> {pending ? "Generating…" : "Generate flights"}
           </button>
@@ -230,13 +230,15 @@ export function GroupingControls({
       )}
 
       {error && (
-        <p style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>
+        <p role="alert" style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>
           <Icon name="warning-circle" /> {error}
         </p>
       )}
 
-      {confirmScored !== null && (
+      {asked && (
         <div
+          role="group"
+          aria-label="Make the flights again?"
           style={{
             padding: "12px 14px",
             borderRadius: "var(--radius-md)",
@@ -249,31 +251,16 @@ export function GroupingControls({
         >
           <div style={{ fontSize: 13 }}>
             <b>
-              <Icon name="warning" /> This will delete {confirmScored} scored match
-              {confirmScored === 1 ? "" : "es"}.
+              <Icon name="warning" /> Make the flights again?
             </b>
-            <div className="text-muted" style={{ marginTop: 4 }}>
-              Regenerating flights rebuilds the whole round-robin schedule, so results already entered for
-              this round are discarded and can&rsquo;t be recovered.
-            </div>
+            <div className="text-muted" style={{ marginTop: 4 }}>{asked.says}</div>
           </div>
-          <div style={{ display: "flex", gap: 8 }}>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={pending}
-              onClick={() =>
-                startTransition(async () => {
-                  const res = caughtUp(await regenGroups(rule, mode, value, true));
-                  setConfirmScored(null);
-                  if (!res.ok) setError(res.error ?? "Couldn't generate flights.");
-                })
-              }
-            >
-              Delete {confirmScored} match{confirmScored === 1 ? "" : "es"} and regenerate
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button type="button" className="btn btn-primary" style={{ minHeight: 44 }} disabled={pending} onClick={() => generate(true, asked.matches)}>
+              {asked.matches > 0 ? `Remove ${plural(asked.matches, "match", "matches")} and make them again` : "Make the flights again"}
             </button>
-            <button type="button" className="btn" disabled={pending} onClick={() => setConfirmScored(null)}>
-              Cancel
+            <button type="button" className="btn btn-secondary" style={{ minHeight: 44 }} disabled={pending} onClick={() => setAsked(null)}>
+              Keep the flights
             </button>
           </div>
         </div>
@@ -310,7 +297,7 @@ export function GroupingControls({
 
       <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
         {drawsPairings
-          ? "Generating rebuilds the round-robin schedule and clears any entered round-robin scores."
+          ? "Generating again replaces the round-robin matches, and asks first with the number. A round with a result in it is never drawn again."
           : "Generating re-divides the field. No pairings are drawn for these rounds, so nothing scored is lost."}
       </p>
     </div>

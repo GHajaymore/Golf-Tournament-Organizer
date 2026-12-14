@@ -85,8 +85,9 @@ the press only where all of these would let it through (`sideReworkLinesFor`). H
 At **completion** what was OFFERED locks, and Reopen unlocks it (`REOPEN_WAY_OUT`; a committee correction cannot open it).
 The **ledger never locks**: settling up happens after the result is final. An award goes back to "confirm again" when what it was
 declared from is reopened (the tournament, a round, a match, a card, a knockout result): `takeBackAwards` (`services/confirm-again.ts`)
-clears the champion and every prize a score can decide, with one line each on the record, and never a prize measured on the course, a
-contest winner, a stake or a settlement. Nothing about money locks at launch. TourneyHQ still
+clears the champion and every prize a score can decide, with one line each on the record, and never a stake or a settlement. A prize measured on the course and a
+contest's winner go back on one ruling only, their own winner's disqualification (G3, `docs/claude/money.md`). So does a result that moves with nothing reopened (G4): a staff correction on a closed round
+(`takeBackAwardsIfChanged`, which compares the round before and after, so an unchanged save takes nothing back), a concession, and a score sent from a player’s round code, whose round is open while a knockout decided in its Final has had its prizes given (the player is never told his score was not saved: what could not be taken back goes on the record). The award and the write that moves it are one transaction (`takeBackAwardsWith`): both happen or neither does. Nothing about money locks at launch. TourneyHQ still
 only records money and never moves it (hard rule 7).
 
 | Side | Action | Why |
@@ -146,7 +147,7 @@ before its first write. Held by `a-staff-write-takes-the-event-lock-first.audit.
 event's lock, so a clear could delete a round that had just become final, and a round could be closed and cut on cards that had just gone.
 Now each takes `lockEventFirst` as its transaction's first statement and asks its checks AFTER it, on `tx`:
 
-- `setRoundClosed`: completion, `strokeCutRefusal`, `roundCloseFactsFor`; then the mark AND the cut (`applyStrokeCut(tx, …)`) in that one
+- `setRoundClosed`: completion, `strokeCutJudged`, `roundCloseFactsFor`; then the mark AND the cut (`applyStrokeCut(tx, …)`) in that one
   transaction, so a round is never closed without its cut.
 - `clearRoundScores`: completion, the cut made from the round (`cutsMadeAfter`), the finished mark, then its approved and signed-off refusals.
 - A cut's other doors: `setStageCut` (the setting and the cut it may owe), `removeStage` (`purgeRound`'s `then`), and `generateCutRound` into a medal.

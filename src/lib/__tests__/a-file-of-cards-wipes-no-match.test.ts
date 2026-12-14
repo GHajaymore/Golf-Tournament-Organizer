@@ -60,6 +60,8 @@ const FOURS = new Array(18).fill(4);
 /** Five on the 1st and a three on the 2nd: the other side wins the 1st, this one the 2nd, the rest are halved. */
 const FIVE_THREE = [5, 3, ...new Array(16).fill(4)];
 const BY_HAND = ["A", "B", ...new Array(16).fill("H")];
+/** Ann wins the 3rd as well: won 1 up. Level after eighteen is not won, and takes no concession off. */
+const ANN_WON = ["A", "B", "A", ...new Array(15).fill("H")];
 const THREE_AND_TWO = marginToHoles("A", "3&2", 18);
 const base: Row = { id: "m", eventId: "e", stageId: "s", groupId: null, round: 1, playerAId: "ann", playerBId: "ben", teamAId: "", teamBId: "", courseId: null, teeId: null, nine: null, resultOnly: "", forfeitedBy: "", scoreStatus: "pending", confirmedById: n, confirmedBy: "", scoredAt: new Date(0), enteredBy: "Ann Zz", enteredById: "ann", attestedBy: '["ben"]' };
 const result: Row = { holes: JSON.stringify(THREE_AND_TWO), resultOnly: resultOnlyColumn(THREE_AND_TWO, NO_NINES) };
@@ -109,11 +111,14 @@ describe.each(HELD)("over %s", (_what, held) => {
     start("Round Robin", "Match Play", held);
     const singles = await importScores("s", "strokes", [{ playerId: "ann", strokes: FOURS }, { playerId: "ben", strokes: FIVE_THREE }]);
     expect(singles).toEqual({ ok: true, written: 2, problems: undefined });
-    expect([holes(), db.match.forfeitedBy, db.match.scoreStatus]).toEqual([BY_HAND, "", "pending"]);
+    expect([holes(), db.match.forfeitedBy, db.match.scoreStatus], "all square, so a concession stands").toEqual([BY_HAND, held.forfeitedBy, "pending"]);
     start("Round Robin", "Foursomes", { ...held, ...SIDES });
     const sides = await importTeamScores("s", [{ teamId: "t1", strokes: FOURS }, { teamId: "t2", strokes: FIVE_THREE }]);
     expect(sides).toEqual({ ok: true, written: 2, problems: undefined });
-    expect([holes(), db.match.forfeitedBy]).toEqual([BY_HAND, ""]);
+    expect([holes(), db.match.forfeitedBy]).toEqual([BY_HAND, held.forfeitedBy]);
+    start("Round Robin", "Match Play", held);
+    await importScores("s", "strokes", [{ playerId: "ann", strokes: FOURS }, { playerId: "ben", strokes: [5, 3, 5, ...new Array(15).fill(4)] }]);
+    expect([holes(), db.match.forfeitedBy], "won on the cards, so a concession comes off").toEqual([ANN_WON, ""]);
   });
 });
 
@@ -128,12 +133,12 @@ describe.each([["Round Robin", ""], ["Team Session", "ben"]])("a concession, in 
   it(`a file of results, and a file of holes, leave it "${after}"`, async () => {
     const rows = {
       "match-results": { aId: "ann", bId: "ben", winner: "A" as const, margin: "3&2" },
-      "hole-results": { aId: "ann", bId: "ben", holes: BY_HAND as ("A" | "B" | "H")[] },
+      "hole-results": { aId: "ann", bId: "ben", holes: ANN_WON as ("A" | "B" | "H")[] },
     };
     for (const [shape, row] of Object.entries(rows)) {
       start(type, "Match Play", { ...base, holes: JSON.stringify(BLANK), forfeitedBy: "ben" });
       expect((await importScores("s", shape as keyof typeof rows, [row])).ok, shape).toBe(true);
-      expect([holes(), db.match.forfeitedBy], shape).toEqual([shape === "match-results" ? THREE_AND_TWO : BY_HAND, after]);
+      expect([holes(), db.match.forfeitedBy], shape).toEqual([shape === "match-results" ? THREE_AND_TWO : ANN_WON, after]);
     }
   });
 });

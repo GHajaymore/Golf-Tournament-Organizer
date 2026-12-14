@@ -73,6 +73,16 @@ export function playerRecords(sessions: ReportSession[]): PlayerRecord[] {
   return [...by.values()].sort((x, y) => y.points - x.points || x.name.localeCompare(y.name));
 }
 
+/**
+ * THE FIELD: everybody named in a lineup the report shows, whether or not their match was finished (G5, 13 Dec 2026). It
+ * was counted off `playerRecords`, which is decided matches only, so a cup of six with one singles walked in from read
+ * "4 players, 2 a side".
+ */
+export function cupField(sessions: ReportSession[]): { A: number; B: number } {
+  const named = (side: "a" | "b") => new Set(sessions.flatMap((s) => s.matches.flatMap((m) => m[side]))).size;
+  return { A: named("a"), B: named("b") };
+}
+
 /** Players who played at least two decided matches and won every one. */
 export function stars(sessions: ReportSession[]): Star[] {
   const records = playerRecords(sessions).filter((r) => r.played >= 2 && r.points === r.played);

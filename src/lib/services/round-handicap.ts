@@ -4,11 +4,12 @@ import { roundCourseHandicaps as roundHandicaps, flightTeeByPlayer, FIELD_PLAYER
 import { prisma } from "../db";
 import { type CourseHandicaps } from "../domain/handicap";
 import { findFormat } from "../formats";
-import { playingHandicapPartsInRound } from "../round-allowance";
+import { playingHandicapPartsInRound, roundListPricing } from "../round-allowance";
 import {
   acceptsHandicapChange,
   exactHandicapToFreeze,
   handicapToFreeze,
+  indexToFreeze,
   isReturnedCard,
   type HandicapSource,
 } from "../domain/round-handicap";
@@ -689,6 +690,8 @@ export async function freezeRoundHandicaps(eventId: string, stageId: string, db:
    * priced off the typed `Tee.par` with no clock to guess it from (`frozenParNotice`).
    */
   const cardParFor = (p: (typeof pending)[number]) => courseHcp.cardPar(p.id) ?? 0;
+  /** AND THE INDEX IT WAS WORKED FROM (A065), for a match of this round played at its own course (`rowForMatch`). */
+  const indexFor = (p: (typeof pending)[number]) => indexToFreeze(p, byPlayer.get(p.id)?.override ?? null);
   /**
    * AND THE ALLOWANCE THE PLAYER'S BALL IS RECOMMENDED (S7): their side's figure
    * for Best Ball, the round's for any other format — or none at all when the
@@ -719,6 +722,7 @@ export async function freezeRoundHandicaps(eventId: string, stageId: string, db:
               frozenExact: exactFor(p),
               frozenParStrokes: parFor(p),
               frozenPar: cardParFor(p),
+              frozenIndex: indexFor(p),
               frozenAllowance: allowanceFor(p.id),
               frozenAt,
             })),
@@ -729,7 +733,7 @@ export async function freezeRoundHandicaps(eventId: string, stageId: string, db:
     ...held.map((p) =>
       db.roundHandicap.updateMany({
         where: { eventId, stageId, playerId: p.id, frozen: null },
-        data: { frozen: valueFor(p), frozenExact: exactFor(p), frozenParStrokes: parFor(p), frozenPar: cardParFor(p), frozenAllowance: allowanceFor(p.id), frozenAt },
+        data: { frozen: valueFor(p), frozenExact: exactFor(p), frozenParStrokes: parFor(p), frozenPar: cardParFor(p), frozenIndex: indexFor(p), frozenAllowance: allowanceFor(p.id), frozenAt },
       }),
     ),
     ...thereAtFreeze,
@@ -760,7 +764,7 @@ export async function handicapsFollowAgain(eventId: string, stageId: string): Pr
   if (frozen === 0 || (await roundHasReturnedCard(eventId, stageId))) return false;
   await prisma.roundHandicap.updateMany({
     where: { eventId, stageId },
-    data: { frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null, frozenAllowance: null, frozenAt: null },
+    data: { frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null, frozenIndex: null, frozenAllowance: null, frozenAt: null },
   });
   await noFreezeToBeThereAt(prisma, eventId, stageId);
   if (!(await roundHasReturnedCard(eventId, stageId))) return true;
@@ -804,6 +808,8 @@ export type RoundHandicapRows = Map<
     frozen: number | null;
     frozenExact: number | null;
     frozenParStrokes: number | null;
+    /** The index it froze at (A065). REQUIRED here: a loader without it would price a match played elsewhere at the round's course. */
+    frozenIndex: number | null;
     override: number | null;
     /**
      * The player's side's figure, in a round that works it per side (Best Ball, S7); null in any other.
@@ -820,6 +826,7 @@ type StoredRow = {
   frozen: number | null;
   frozenExact: number | null;
   frozenParStrokes: number | null;
+  frozenIndex: number | null;
   frozenAllowance: number | null;
 };
 
@@ -837,13 +844,14 @@ function withSideFigures(rows: readonly StoredRow[], sideFigures: ReadonlyMap<st
         frozen: r.frozen,
         frozenExact: r.frozenExact,
         frozenParStrokes: r.frozenParStrokes,
+        frozenIndex: r.frozenIndex,
         override: r.override,
         sideAllowance: sideFigures.get(r.playerId) ?? null,
       },
     ]),
   );
   for (const [playerId, sideAllowance] of sideFigures) {
-    if (!out.has(playerId)) out.set(playerId, { frozen: null, frozenExact: null, frozenParStrokes: null, override: null, sideAllowance });
+    if (!out.has(playerId)) out.set(playerId, { frozen: null, frozenExact: null, frozenParStrokes: null, frozenIndex: null, override: null, sideAllowance });
   }
   return out;
 }
@@ -905,7 +913,7 @@ export async function roundHandicapRows(eventId: string, stageId: string): Promi
   const [rows, stage] = await Promise.all([
     prisma.roundHandicap.findMany({
       where: { eventId, stageId },
-      select: { playerId: true, override: true, frozen: true, frozenExact: true, frozenParStrokes: true, frozenAllowance: true },
+      select: { playerId: true, override: true, frozen: true, frozenExact: true, frozenParStrokes: true, frozenIndex: true, frozenAllowance: true },
     }),
     prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { format: true, type: true, countBest: true, bestBallAtChange: true } }),
   ]);
@@ -979,9 +987,12 @@ export async function roundHandicapsFor(eventId: string, stageId: string): Promi
       handicapAllowance: true,
       type: true,
       scoringBasis: true,
+      event: { select: { status: true, completedAt: true } },
     },
   });
   if (!stage) return [];
+  // Sides that play each other are priced as a match, as their result is. An individual round keeps the figure its board plays off.
+  const pricing = roundListPricing(stage, stage.event);
   const ownBall = findFormat(stage.format).ball !== "single";
 
   // Scored, whether or not anything is frozen. A round played before the freeze
@@ -1006,7 +1017,7 @@ export async function roundHandicapsFor(eventId: string, stageId: string): Promi
     const member = courseHcp.get(p.id) ?? p.handicap;
     // The parts this list shows and the figure they add up to, from the one
     // calculation the board prices the round with.
-    const { resolved, allowance, parStrokes, playing } = playingHandicapPartsInRound(stage, row, {
+    const { resolved, allowance, parStrokes, playing } = playingHandicapPartsInRound(pricing, row, {
       whole: member,
       exact: courseHcp.exact(p.id) ?? p.handicap,
       parStrokes: courseHcp.parStrokes(p.id),

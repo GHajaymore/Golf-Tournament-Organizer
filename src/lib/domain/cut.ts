@@ -204,7 +204,9 @@ export function cutTieRuleWords(rule: CutTieRule, on: CutLineKind): string {
 /**
  * The committee's decision of one tie: who was level, and who went through.
  * Keyed by WHO was tied, so a corrected card that changes the tie leaves it
- * unsettled rather than applying a play-off to a different set of players.
+ * unsettled rather than applying a play-off to a different set of players. A
+ * player who was tied and has since left is not a change of it: whoever beat
+ * him beat the others too (`settlesTie`).
  */
 export interface CutTieDecision {
   tied: string[];
@@ -265,7 +267,7 @@ export interface CutOutcome {
   through: Set<string>;
   /**
    * Ties still waiting on the committee. While any is here the cut CANNOT be
-   * made (`strokeCutRefusal`), and nobody in one may be told they are out —
+   * made (`strokeCutJudged`), and nobody in one may be told they are out —
    * they are neither in `through` nor out of it.
    */
   undecided: CutTie[];
@@ -395,10 +397,25 @@ const sameSet = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && [...a].sort().join("\u0000") === [...b].sort().join("\u0000");
 
 /**
+ * WHETHER A RECORDED PLAY-OFF (OR DRAW) SETTLES THIS TIE (H7 F8). Three level for the last place, one wins the play-off and the
+ * cut is made; a loser of it is then marked withdrawn, and the two left were "level for the last place" again, with the round
+ * held until the play-off was recorded a second time. Who was tied is read less anybody who no longer has a place at all
+ * (`placed`: withdrawn, disqualified, no card). A player who still has one, and on another score, has changed the tie. The
+ * winner leaving settles nothing: the place is for the others to play off again.
+ */
+function settlesTie(d: CutTieDecision, tie: CutTie, placed: ReadonlySet<string>): boolean {
+  return (
+    sameSet(d.tied.filter((id) => placed.has(id)), tie.playerIds) &&
+    new Set(d.through).size === tie.places &&
+    d.through.every((id) => tie.playerIds.includes(id))
+  );
+}
+
+/**
  * WHO GOES THROUGH A CUT LINE — THE ONE ANSWER (2026-10-23; every kind of line
  * since J31, 2026-11-06).
  *
- * Every reader asks this: `applyStrokeCut` making the cut, `strokeCutRefusal`
+ * Every reader asks this: `applyStrokeCut` making the cut, `strokeCutJudged`
  * refusing it while a tie is unsettled, the dashboard's preview, and the board
  * lighting who is through (`advancingIds`, which the player app, the tee sheet
  * and the export read) — and a round robin's cut through `roundRobinCutOutcome`.
@@ -429,6 +446,7 @@ export function cutLineOutcome(
   decisions: readonly CutTieDecision[],
 ): CutOutcome {
   const out: CutOutcome = { through: new Set(), undecided: [], decided: [] };
+  const withAPlace = new Set(rankedInOrder.filter((p) => p.rank > 0).map((p) => p.id));
   const take = (list: readonly CutLineRow[], groupId: string | null) => {
     const placed = list.filter((p) => p.rank > 0);
     if (placed.length === 0) return;
@@ -461,12 +479,7 @@ export function cutLineOutcome(
       places: n - certain.length,
       by: tieRule === "playoff" ? "playoff" : "draw",
     };
-    const decision = decisions.find(
-      (d) =>
-        sameSet(d.tied, tie.playerIds) &&
-        new Set(d.through).size === tie.places &&
-        d.through.every((id) => tie.playerIds.includes(id)),
-    );
+    const decision = decisions.find((d) => settlesTie(d, tie, withAPlace));
     if (decision) {
       for (const id of decision.through) out.through.add(id);
       out.decided.push({ ...tie, through: [...decision.through] });

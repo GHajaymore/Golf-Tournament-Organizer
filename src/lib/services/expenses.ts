@@ -25,6 +25,7 @@ import { stakesInHand, THE_POT, THE_POT_NAME } from "../domain/pot-in-hand";
 import { potAudience } from "../domain/pot-audience";
 import { contestLedger, contestNets, isContestKind, isDecided, potOf } from "../domain/contests";
 import { contestTitle } from "../domain/contest-board";
+import { contestsToConfirmAgain } from "./confirm-again";
 import { isMatch } from "../tournament-shape";
 import { pointsTableOf, saidPickedUp } from "../domain/card-points";
 import { storedPickUpMarks } from "../domain/pick-up-mark";
@@ -615,20 +616,21 @@ function playersOf(
  */
 export async function contestStatesFor(
   eventId: string,
-): Promise<(contest: { stageId: string; winnerIds: readonly string[] }) => ContestState> {
-  const [event, stages] = await Promise.all([
+): Promise<(contest: { id: string; stageId: string; winnerIds: readonly string[] }) => ContestState> {
+  const [event, stages, taken] = await Promise.all([
     prisma.event.findUnique({ where: { id: eventId }, select: { status: true, shape: true } }),
     prisma.stage.findMany({ where: { eventId }, select: { id: true, closedAt: true } }),
+    contestsToConfirmAgain(eventId),
   ]);
   const eventCompleted = event?.status === "completed";
   if (isMatch(event?.shape)) {
     const over = await casualRoundsOver(eventId);
     const all = over.size > 0 && [...over.values()].every(Boolean);
-    return ({ stageId, winnerIds }) =>
-      contestState({ stageId, winnerIds, roundClosed: over.get(stageId) === true, eventCompleted: eventCompleted || (!stageId && all) });
+    return ({ id, stageId, winnerIds }) =>
+      contestState({ stageId, winnerIds, takenBack: taken.has(id), roundClosed: over.get(stageId) === true, eventCompleted: eventCompleted || (!stageId && all) });
   }
   const closed = new Set(stages.filter((s) => s.closedAt != null).map((s) => s.id));
-  return ({ stageId, winnerIds }) => contestState({ stageId, winnerIds, roundClosed: closed.has(stageId), eventCompleted });
+  return ({ id, stageId, winnerIds }) => contestState({ stageId, winnerIds, takenBack: taken.has(id), roundClosed: closed.has(stageId), eventCompleted });
 }
 
 /** Each round of a casual event, and whether every card (or match) in it is in. Only the golf is asked, no pot. */
@@ -1050,7 +1052,7 @@ async function gameNets(
         if (pays === "as-each-bet-is-decided" && game.kind === "nassau") {
           // Every match in the round, at the same stake — how a club calls one.
           const nassaus = await sideBets();
-          if (nassauWaits(nassaus, !open)) waiting = true;
+          if (nassauWaits(nassaus, { roundClosed: !open, completed: state.event.status === "completed" })) waiting = true;
           for (const n of nassauLedger(nassaus)) {
             add(n.playerId, n.netCents);
             nassauTotals.set(n.playerId, (nassauTotals.get(n.playerId) ?? 0) + n.netCents);
@@ -1245,7 +1247,7 @@ async function gameNets(
     include: { entrants: true },
   });
   const stateIs = (c: (typeof allContests)[number]) =>
-    stateOf({ stageId: c.stageId, winnerIds: c.entrants.filter((e) => e.won).map((e) => e.playerId) });
+    stateOf({ id: c.id, stageId: c.stageId, winnerIds: c.entrants.filter((e) => e.won).map((e) => e.playerId) });
   for (const c of allContests) {
     if (!contestIsSettled(stateIs(c))) continue;
     const entryMode = isPotEntryMode(c.entryMode) ? c.entryMode : "opt-in";
@@ -1708,7 +1710,7 @@ export async function moneyFor(
         entrantIds: membership.entrants,
         winnerIds: c.entrants.filter((e) => e.won).map((e) => e.playerId),
       };
-      const standsAt = contestStateOf({ stageId: c.stageId, winnerIds: shaped.winnerIds });
+      const standsAt = contestStateOf({ id: c.id, stageId: c.stageId, winnerIds: shaped.winnerIds });
       // Money in it, and not over: what is owed can still change. A free one, or one nobody is in, changes nothing.
       if (!contestIsSettled(standsAt) && potOf(shaped) > 0) waitingContests.push(contestTitle({ kind: c.kind, name: c.name, hole: c.hole }));
       return {
@@ -2095,6 +2097,7 @@ async function stakeFor(
     prisma.contest.findMany({
       where: { stageId, buyInCents: { gt: 0 } },
       select: {
+        id: true,
         buyInCents: true,
         entryMode: true,
         entrants: { select: { playerId: true, confirmed: true, excluded: true, won: true } },
@@ -2149,7 +2152,7 @@ async function stakeFor(
      * the pin · won by … · -£3.00" on one screen. Same shape as the Nassau
      * above: money the ledger already reports is never exposure as well.
      */
-    if (contestIsSettled(contestStateOf({ stageId, winnerIds: c.entrants.filter((e) => e.won).map((e) => e.playerId) }))) continue;
+    if (contestIsSettled(contestStateOf({ id: c.id, stageId, winnerIds: c.entrants.filter((e) => e.won).map((e) => e.playerId) }))) continue;
     const who = potMembership(isPotEntryMode(c.entryMode) ? c.entryMode : "opt-in", fieldIds, c.entrants, stakeholderIds, counted);
     add(who.entrants.includes(playerId) || who.pending.includes(playerId), c.buyInCents);
   }

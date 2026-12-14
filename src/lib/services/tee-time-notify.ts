@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { takenBackFrom, takenBackWords, teeTimeNotices } from "@/lib/domain/tee-time-notice";
 import type { TeeSheet } from "@/lib/domain/tee-sheet";
 import { sendPushTo } from "@/lib/services/push";
+import { toldCutField } from "@/lib/services/stroke-cut";
 import { whoKeysForEntry } from "@/lib/domain/messaging";
 import { startHoleNumber } from "@/lib/domain/hole-number";
 
@@ -14,6 +15,10 @@ import { startHoleNumber } from "@/lib/domain/hole-number";
  * to their emails, phrase the line, and hand each to the push rail. It only
  * ever runs when a sheet is PUBLISHED (the organizer's confirm), never on a
  * draft save.
+ *
+ * Nobody who missed the cut into the round is told a time in it, whatever the
+ * sheet holds (`toldCutField`, H7 F4): asked here, so every door that publishes is
+ * covered.
  *
  * Never throws. The sheet is already published in the database by the time this
  * runs; a push that fails must not turn a completed publish into an error the
@@ -35,7 +40,8 @@ export async function notifyTeeTimesPublished(opts: {
   firstHole?: number;
 }): Promise<void> {
   try {
-    const notices = teeTimeNotices(opts.previous, opts.next, opts.firstPublish);
+    const told = await toldCutField(opts.eventId, opts.stageId);
+    const notices = teeTimeNotices(opts.previous, opts.next, opts.firstPublish).filter((n) => !told || told.has(n.playerId));
     if (notices.length === 0) return;
 
     const players = await prisma.player.findMany({

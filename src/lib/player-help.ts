@@ -266,6 +266,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "A round you have played keeps the tees you played off.",
       "Your strokes are worked from the par on the course card.",
       "On a card of a higher par than others? You get the difference as strokes.",
+      "Sharing one ball? Your side gets the average of its partners' strokes.",
       "Not in Stableford, where par already counts.",
     ],
   },
@@ -292,6 +293,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
     steps: [
       "Finish every hole first.",
       "Two rounds? My card stays on this one today, until you sign.",
+      "The other round today is one press away, over your card.",
       "Another day? An earlier card not signed is named over this one.",
       "Tap [[Certify my card]].",
       "It then goes to your committee.",
@@ -417,6 +419,25 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
     ],
   },
   {
+    // ROUNDS SCORED IN DIFFERENT WAYS (ruling 1 of 13 Dec 2026, hunt H5 F1): the total and a round's own result.
+    id: "which-rounds-count",
+    question: "Why is a round not in my total?",
+    href: "/me/board",
+    steps: [
+      "Points and strokes cannot be added.",
+      "The total adds the rounds scored the same way.",
+      "Any other round has its own result and its own winner.",
+      "The line under the board names the rounds that count.",
+      "While that round is played, the board opens on it.",
+      "Press Overall there to see the total.",
+      "Your place is your place in the table shown.",
+      "A final can be scored another way, after a cut.",
+      "Then the final decides. Missed the cut? You place behind.",
+      "Playing in pairs? A new partner makes a new pair.",
+      "A new pair has round scores, and no total.",
+    ],
+  },
+  {
     id: "weeks",
     question: "How do I say which league weeks I'm playing?",
     href: "/me/calendar",
@@ -462,6 +483,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
     href: "/me/money",
     steps: [
       "Open Money, when your tournament uses it.",
+      "Several rounds? It names the one your side game is for.",
       "It shows your share of costs and any winnings.",
       "A card in dispute holds its games until it is settled.",
       "Picked up a hole? You can't win low gross or low net.",
@@ -469,6 +491,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Waiting on the Nassau nines? A match came in as a final result. Its money is added once the nines are in.",
       "You conceded? You lose the match, and any Nassau nine not yet decided.",
       "Closest to the pin says Leading until the round is closed.",
+      "Winner disqualified? The {organizer} names the winner again. Their stake stays in.",
       "No money moves before then.",
       "Nobody won it? Every stake goes back.",
       "TourneyHQ records money. It never moves it.",
@@ -590,7 +613,7 @@ export const PLAYER_HELP_GROUPS: readonly { title: string; ids: readonly string[
     title: "On the course",
     ids: ["card", "sent", "match", "who-keeps", "end-check", "suspended", "strokes", "working", "uncarded", "knockout", "rules"],
   },
-  { title: "After the round", ids: ["sign", "wrong", "board", "money", "messages"] },
+  { title: "After the round", ids: ["sign", "wrong", "board", "which-rounds-count", "money", "messages"] },
   { title: "Your account", ids: ["email-code", "other-devices", "switch"] },
 ];
 

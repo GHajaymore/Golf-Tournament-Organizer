@@ -8,11 +8,13 @@ import { MoreInfo } from "@/components/MoreInfo";
 import { prisma } from "@/lib/db";
 import { resolveMoneyMode } from "@/lib/domain/money-mode";
 import { loadEventState, playingStages } from "@/lib/services/tournament";
+import { ownRoundToday } from "@/lib/services/me";
+import { roundLabel } from "@/lib/domain/round-label";
 import { isMatch } from "@/lib/tournament-shape";
 import { SideBetStart } from "@/components/SideBetStart";
 import { ScopeLockBanner } from "@/components/ScopeLockBanner";
 import { screenLocksFor } from "@/lib/services/tournament-status";
-import { parseTeeSheet } from "@/lib/domain/tee-sheet";
+import { parseTeeSheet, teeSheetAsPlayed } from "@/lib/domain/tee-sheet";
 import { golfTermsForEvent } from "@/lib/services/organization";
 
 export const metadata = screenMetadata("/me/money");
@@ -115,7 +117,11 @@ export default async function MoneyPage() {
   // `boardStage` — "the round in front of you" is the round the field is
   // playing, not the match-points chain's position. A league that has moved on
   // to a medal night offered a bet on the group phase.
-  const round = state?.boardStage ?? playing[playing.length - 1] ?? null;
+  //
+  // And on a day with several rounds, HIS round (`ownRoundToday`): at one o'clock the board waits for the field on Round 1,
+  // and skins agreed on Round 2's first tee would have been settled on the morning's cards.
+  const own = state ? ownRoundToday(state, rounds.playerId) : null;
+  const round = own ?? state?.boardStage ?? playing[playing.length - 1] ?? null;
   const bettable = round && playing.some((s) => s.id === round.id) ? round : null;
 
   /**
@@ -132,8 +138,11 @@ export default async function MoneyPage() {
    * rather than at the two places below that used to parse it separately,
    * because two readers of one rule is how the second one comes to forget it.
    */
-  const publishedSheet =
+  const storedSheet =
     bettable?.teeSheetPublished ? parseTeeSheet(bettable.teeSheet ?? "") : null;
+  // Less anybody who missed the cut into the round: they are not in its groups, nor in a game made from one.
+  const madeTheCut = bettable ? state?.cutField(bettable.id, "recorded") : null;
+  const publishedSheet = storedSheet && madeTheCut ? teeSheetAsPlayed(storedSheet, madeTheCut) : storedSheet;
 
   /**
    * Names already spoken for on this round, and by WHICH game.
@@ -179,6 +188,7 @@ export default async function MoneyPage() {
     : [];
 
   const field = (state?.confirmed ?? [])
+    .filter((p) => !madeTheCut || madeTheCut.has(p.id))
     .map((p) => ({ id: p.id, name: p.name }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
@@ -186,10 +196,13 @@ export default async function MoneyPage() {
   const liveStake = rounds.stake.cents > 0 && rounds.rounds.some((r) => !r.final);
   // A completed tournament's games are shut (PR L): said where a game would be started, never anywhere else on this screen.
   const moneyLock = await screenLocksFor(session.eventId, ["money"]);
+  // Said before it is started, where there is more than one it could be for.
+  const betRound = bettable && playing.length > 1 ? roundLabel(state?.stages ?? [], bettable.id) : "";
   const sideBet =
     bettable && field.length > 1 ? (
       <>
         <ScopeLockBanner locks={moneyLock.locks} isAdmin={false} />
+        {betRound && <p className="text-muted" style={{ fontSize: 13, margin: "12px 0 -8px" }}>For {betRound}</p>}
         <SideBetStart
           locked={moneyLock.locks.length > 0}
           stageId={bettable.id}

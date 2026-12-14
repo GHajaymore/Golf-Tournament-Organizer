@@ -109,12 +109,46 @@ handicap readers became one (counted off the diff, not the inventory). The four
   changes; a re-made cut keeps a card somebody was told to play.
   `a-cut-is-made-once-for-every-reader.audit.test.ts`; 8 of 11 breaks caught on
   the first try, and the two the fixture could not see made it stronger.
+- **Who is in a round a cut was made into** (step 2, 13 Dec 2026): `cutFieldOf` in
+  `domain/cut-field.ts`, at the moment `"made"` or `"recorded"`. Nine readers wrote
+  "whoever holds a card for it" out again, and the published sheet, the printed kit
+  and the list of partners had no rule at all. A round of matches was nobody's field until
+  its draw was read too (`cutIsMadeByTheDraw`). `EventState.cutField`, `roundFieldFor`,
+  `sheetFieldFor` and `sheetCutRefusal` ask it.
+  `who-is-in-a-cut-round-is-asked-one-way.test.ts` refuses a second copy.
+- **Which press draws a round, and how a round of sides is written** (steps 2 and 7,
+  13 Dec 2026): `drawControlsOf` (`domain/draw-sections.ts`) and `drawSideMatches`
+  (`services/draw-sides.ts`). Two presses drew one round of pairs, and the second drew
+  its players as singles.
+- **Why no cut can be made into a round** (step 2, 13 Dec 2026): `cutCannotBeMade` in
+  `domain/cut-ready.ts`, asked where a cut is offered, set and made.
+- **The flights a round was played in** (step 7, 13 Dec 2026): `flightsPlayedIn` and
+  `flightsAsOf` in `domain/flights-then.ts`, off the round's own matches. A round robin's
+  board asks for the round being played, not the one picked (`knockouts-and-leagues.md`).
 - **Who a round is still waiting on** (steps 2 and 8): `roundFieldFor` in
   `services/round-field.ts`. The skins pot kept a second, coarser rule and
   waited for a player marked out that week, one a cut had left behind and a
   conceded match, beside a birdie pot that had paid. The derived pots, the
   round's own card and the skins pot ask the one function now (11 Dec 2026).
   `pots-wait-for-a-dispute.audit.test.ts`.
+- **Which round is being played, on a day that has several** (steps 7 and 9):
+  `domain/current-round.ts` (13 Dec 2026, F-SAMEDAY-36). Two questions, kept
+  apart. THE FIELD'S round (`roundTheFieldIsOn`) is the desk's, the boards' and
+  the standings': from the last round of the day that more than half its field has
+  started, the first not finished (closed, or every card in, every match over, and
+  not while the cut into the next waits to be made); the last only once all are. A
+  no-show holds nobody. A PLAYER'S round (`ownRoundOfTheDay`, asked by
+  `services/me.ts` alone) is by his own card, match or tee time (his side's card
+  only where the side keeps one), and any round of today's that is his to play
+  opens when he presses for it (`cardRoundFor`). My card, Today, Money's side
+  games, Rules and his Score entry all ask it. Score entry names the round in its
+  address, so a save never moves the desk to the next one.
+  `currentDatedRoundIndex` took the last round dated today, so a 36-hole day
+  opened on Round 2 everywhere and Round 1's scores went on its card; the cup's
+  session picker and the clash check each had their own answer. Every screen reads
+  `boardStage` / `activeStage`. `domain/__tests__/current-round.test.ts` works the
+  cases by hand, `two-rounds-on-one-day.audit.test.ts` asks real rows, and
+  `the-current-round-is-asked-in-one-place.test.ts` refuses a second copy.
 - **A player found by address** (step 2): `byAddress(email)` in
   `domain/my-entry.ts`, spread into the query. 27 player queries in 23 files
   wrote the match out for themselves — the "me" readers the inventory named
@@ -219,10 +253,11 @@ handicap readers became one (counted off the diff, not the inventory). The four
   `a-withdrawn-partner-is-not-in-the-stored-match.test.ts` works it in whole
   numbers and sweeps for any other call of `sidePlayingHandicap` (with a
   control); its `.audit` twin files the match on real rows.
+  **2026-12-13: and the strokes for tees of a higher par** where the side shares a
+  ball, the average of its partners' (`sideParStrokes`), each with `parStrokes` REQUIRED.
   **2026-12-08: and off the tees the MATCH was played from.** `teamsForStage`
   takes the match as a REQUIRED last argument (null where no one match is
-  priced, and in the printed kit, the one known exception: it deals on the
-  round's card and tees and is owed the match's) and hands it to `roundCourseHandicaps`, the chain the stored result
+  priced) and hands it to `roundCourseHandicaps`, the chain the stored result
   walks; a reader of several matches asks `teamsByMatch`, keyed by the match.
   The tap card and Score entry priced a match that named its own set off the
   round's: 13 strokes on the card, 11 in the result
@@ -231,6 +266,20 @@ handicap readers became one (counted off the diff, not the inventory). The four
   and asks `leagueFixtureVenue` (`services/league.ts`, 12 Dec 2026): the fixture's
   own tees, or the week's for a season completed before that day, whose table stands
   (`a-league-fixture-on-its-own-tees.audit.test.ts`).
+- **Where one match was played, and its result with it** (13 Dec 2026): `moveMatchTo` in `services/match-from-cards.ts` is the one writer of a match's own course, set and nine once it exists, reached by `putMatchAt` in `actions/courses.ts` (Score entry's Played at, and the venue prompt). It works the saved cards again on the new card before it writes, leaves a result given by hand alone, and refuses a net move to a course that cannot place a stroke. `matchVenueRefusal` asks what a card save asks: the completed lock, and for a player the sink `assertOwnMatch`. The event's own course list is the one other write that can take a course off a match (`setEventCourses`): it refuses, in words, a course a round or a match was PLAYED on (`keepsItsCourse` in `services/course-played.ts`, under the Event lock; `a-course-played-on-stays-on-the-event.test.ts`), so it only ever clears the course of something not yet played.
+- **The card a match is on, and whether it gives strokes at all** (13 Dec 2026): `matchPlayCard` in
+  `services/course-resolution.ts` (the match's course, the round's, the tournament's, then the match's nine) and
+  `playsOffInMatch` in `domain/match-entry.ts` (nought in a gross round). Singles asked both and sides neither: a gross
+  foursomes of two level cards was stored as lost by 14 holes, and one at its own course had that course's handicaps on
+  the round's holes. The stored result, the league, Score entry and the cup's card lines ask `matchPlayCard`; the
+  stored result, the league, Score entry and the printed card ask the basis. So does paper: `matchesOnPaper`
+  (`services/print-matches.ts`) is the one place a match is priced and dealt for the result slips, the cup match cards and the
+  signs, match by match, off `matchPlayCard`, `matchHandicapFor` and `teamsByMatch`
+  (`a-match-elsewhere-is-printed-on-its-own-card.test.ts`; on rows, `print-kit-paper-equals-screen.audit.test.ts`).
+  Every reader hands the resolver the event ROW with `COURSE_REF`: net singles copied its fields out, lost the list of
+  venues, and refused a card at a tournament played on its one venue (`a-rounds-card-is-built-one-way.test.ts`).
+- **Which matches move with their round** (13 Dec 2026): `matchesFollowingTheRound` in `domain/venue.ts`. A casual round's
+  home moves too (`casualHomeAfter`, the same file): the old course left on the event priced a new one with no tees.
 - **A side's name** (2026-11-06): `sideNamesOf(eventId, teamIds)` in
   `services/side-names.ts` — a team match (four-ball, foursomes, a cup's) leaves
   `playerAId`/`playerBId` empty, and its sides are named by the team's own name
@@ -272,6 +321,7 @@ handicap readers became one (counted off the diff, not the inventory). The four
   entry. Both look like the spelling `left-the-field.ts` warns about, and both
   answer a different question. Do not "fix" them.
 
+- **What a match played at its own course or tees is priced from, once its round has frozen** (13 Dec 2026, A065): `playersInMatch(players, rowOf, match)` in `domain/round-handicap.ts`, all three required. The round's frozen INDEX at the match's course; the round's frozen figure everywhere else. Asked by every pricer of a match; `a-match-elsewhere-is-priced-one-way.test.ts` sweeps for one that does not, and `match-strokes-between-sides-by-hand.test.ts` works it by hand.
 - **Playing handicap in a round** (step 4): `roundPlayingHandicap`, required
   third argument; `tees-of-a-higher-par-get-their-strokes.test.ts` refuses the
   bare allowance anywhere a round is priced. Thirteen places, one function.
@@ -448,7 +498,7 @@ day and will drift: search for the expression.
 - A card written WHOLE over a newer one (2026-11-09): ONE rule, `overwritesUnseen` in `domain/pending-card.ts` (content revisions, `cardRevision`, at the round's length; the same card twice is not a conflict). The stroke card asked it inline in `scorecard-write.ts`; the console's match card (`saveMatchHoles`) did not ask at all, and a hole-1 save replayed after a committee sign-off undid it (round G571-4, WebKit). Both ask the one function now (`a-stale-match-save-undoes-nothing.audit.test.ts`); the match card names every card the server might hold after patchy signal (the acknowledged one, those with no answer, the one before the tap) and `overwritesUnseenFromAll` asks `overwritesUnseen` of each. CORRECTION, same day (CI run 42627107451's traces): the G571-4 replay was not the console's card but the TAP card (`MatchKeeper`, which a cup session's Score entry draws) — its copy kept on the phone, left there because the page was left before the save's answer came back, taken up and sent whole by the reloaded card after the sign-off, through `keepMyMatchHoles` with no starting card. Two rules close it: `recoveredMatchCard` (a recovered copy is sent only when it adds holes and changes none the server drew; forgotten when the server holds all of it; forgotten and said on a disagreement) and `unanchoredMatchSave` (a save naming no starting card may not change a signed-off result; the same card twice is taken without a write). Still unconditional over a result NOT signed off: `keepMyMatchHoles`, and the match stroke card (`saveMatchScorecard`).
 - What a phone does with the card the club holds (2026-12-11): ONE rule, `takeInStored` in `domain/card-write.ts` (a hole only the club changed is taken, a hole only the phone changed is kept, both changed: the club's stands and is named), applied by ONE hook, `useClubCard` (`components/useClubCard.ts`), for a partner's card (`GroupScoring`) and a player's own, by round code (`PlayCardStep`) or signed in (`PlayerCard`, since 13 Dec 2026): the first send, the retry, Try saving again, Certify and a copy found on the phone. It moves what the phone has READ only together with what it SHOWS; moved alone, the next save put the old figure back over the committee's correction. `keptHolesOver` asks it too. The match card (`match-card-base.ts`) carries its read with each queued card instead and shares `adoptStored`. The last card a phone had stored is kept for the tab (`landedKey`): a page loaded again can be drawn before a save that has just landed, and the hole in the way is then this phone's own, taken in and said as that, never put to the player as somebody else's change (F-CARD-1). A copy found on the phone goes through `foundOnThePhone` (12 Dec 2026), which is `keptHolesOver` and never loses a hole to the next one scored. Tests: `an-own-card-loses-no-hole-to-a-reload.test.tsx`, `a-hole-found-on-the-phone-stays-on-the-card.test.tsx`, `a-round-code-phone-keeps-the-committees-correction.test.tsx`, `a-partners-hole-is-never-lost.test.tsx`, `card-write.test.ts` (all 64 ways one hole can stand).
 - A card saved from an older screen, at every door (2026-12-12): the rule is `writeWhatChanged`, and each table has ONE writer that asks it: `writeScorecard`, `writeMatchSideCard`, and for a side's card `writeTeamCard` (`services/team-card-write.ts`; the console, the signed-in player and the round code; a hole is its strokes or "P", picked up). Where two people scored one hole the two cards put to a person come from `twoAnswers` (`domain/card-write.ts`): they differ only on the holes both changed. A match worked from its cards is worked again if a card lands meanwhile (`untilTheCardsStandStill`). What is typed on Score entry and not saved is kept by ONE rule, `domain/kept-typing.ts`, through ONE hook, `useKeptTyping`; it is never sent by itself. The file imports read each row's card as they write it, and a blank in the file leaves the saved score (`blanksKeepSaved`, `domain/score-import.ts`, 13 Dec 2026). Who won each hole, TAPPED on a phone, is the same rule through its own writer, `writeTappedHoles` (`services/tapped-holes-write.ts`; the round code and the player app), and `MatchKeeper` holds its holes and its read as one, as `MatchStrokeKeeper` does (C2). Tests: `a-stale-team-card-overwrites-nothing.audit.test.ts`, `two-phones-one-match.audit.test.ts`, `two-phones-tap-one-match.test.tsx`, `typed-scores-survive.test.tsx`, `kept-typing.test.ts`.
-- Which round's card, and which match (13 Dec 2026, H9): My card shows ONE answer, `cardRoundFor` (`domain/my-card-round.ts`): on its day of play at the club, the last card begun until it is signed; otherwise the tournament's round, with the earlier card named over it (`earlierCard`, which Today asks too); or the round pressed for. My match opens by `matchToOpen` (`domain/my-match-open.ts`) and is then named in the address. Every component that keeps scores in state is keyed by ITSELF on its round, player or match (`the-next-round-opens-its-own-card.test.tsx` sweeps them), and the server refuses a save or a signature for a card drawn in another round (`drawnForAnother`, `domain/card-drawn-for.ts`). A Final result over holes nobody here has seen is `resultOver` (`domain/result-over-holes.ts`), at every door that writes one; the same result typed again over a concession that door takes off is written, never "already there". What a casual card sends and what it has read are taken at one moment (`StrokePlayEntry`, `TeamEntryClient`), and the last tap goes when the screen is left (`usePendingCard`).
+- Which round's card, and which match (13 Dec 2026, H9): My card shows ONE answer, `cardRoundFor` (`domain/my-card-round.ts`): on its day of play at the club, the last card begun until it is signed; otherwise the player's own round, with the earlier card named over it (`earlierCard`, which Today asks too); or the round pressed for, and with several rounds today that is any of them, each named over the card. My match opens by `matchToOpen` (`domain/my-match-open.ts`) and is then named in the address. Every component that keeps scores in state is keyed by ITSELF on its round, player or match (`the-next-round-opens-its-own-card.test.tsx` sweeps them), and the server refuses a save or a signature for a card drawn in another round (`drawnForAnother`, `domain/card-drawn-for.ts`). A Final result over holes nobody here has seen is `resultOver` (`domain/result-over-holes.ts`), at every door that writes one; the same result typed again over a concession that door takes off is written, never "already there". What a casual card sends and what it has read are taken at one moment (`StrokePlayEntry`, `TeamEntryClient`), and the last tap goes when the screen is left (`usePendingCard`).
 - To-par: EIGHT places, no shared function: stroke.ts:198; stroke-agg.ts:225 + tournament.ts:2208; stroke-countback.ts:249; team.ts:172; team.ts:285; PlayerCard.tsx:222-237; ScorecardTable.tsx:349-363, 569; HoleByHoleCard.tsx:271-281 (`== null`, so a 0 counts).
 
 ### 6 A round
@@ -470,6 +520,7 @@ day and will drift: search for the expression.
 - **Which rules an event's boards are read by** (Golf Pro ruling 1, 12 Dec 2026): a completed event keeps the places it was published on. ONE date, `BOARD_RULES_FROM` (`domain/rule-dates.ts`, where all six corrected rules share one line, `RULES_CORRECTED_ON`, 12 Dec 2026; `rule-dates.test.ts`), and ONE question, `boardRulesFor(event)` (`domain/board-rules.ts`), asked of `Event.completedAt` and never of `createdAt`. Each rule below holds its old arithmetic beside the new and takes the answer as a required argument: `roundsOfTheCompetition` (a round rained off is not a round of the competition), `placesOnCountback`, `sideHasNoScore` and `ballsAHoleNeeds` (a side's hole counts with as many balls in as the round counts), `hasAStrokeTotal` (a Stableford card with a pick-up has no gross), `netCountbackMethodOn` (one-ball sides by fractions) and `pairTotals`. Tests: `board-rules.test.ts`, `matrix.test.ts`, `the-board-and-the-cut-say-the-same.audit.test.ts`.
 - **When a cut may be made, and between which rounds** (ruling 7, 12 Dec 2026): `tableCutWaits` (a cut falls on a finished round) and `cutChangesCompetitors` (players into players, sides into sides) in `domain/cut-ready.ts`, asked by the set-up control and by the press. Which round it is taken out of stays `cutFeederOf`'s: a medal before a medal is cut on its cards, never on a round robin's table behind it.
 - **Who conceded a match** (12 Dec 2026): `sideThatConceded(match)` in `domain/match.ts`, asked before the holes are resolved.
+- **What a score writes over a concession** (14 Dec 2026): `scoreOverConcession` in `services/tapped-holes-write.ts`, at every door that saves a hole, a stroke card, a file of holes or a corrected venue. The concession and its day stand until the card is WON (`concessionRefusal`, the question a concession is refused by), and never go in a cup. Only a typed result takes one off outright (`clearsConcession`: `applyMatchResult`, `savePlayMatchResult`, a file of results). Every such write asks that `forfeitedBy` is still what it read. `a-concession-stands-until-the-card-is-won.test.ts` presses each door and sweeps for a second way.
 - **A disputed result on the board** (2026-11-04, sprint 2 part B): the final result skipped a disputed card inline
   (`c.status !== "disputed"`) and the live board — console and public — ranked it, so one stroke round named two
   winners (proved on real rows, `a-disputed-result-stays-off-the-board.audit.test.ts`). ONE rule now, `heldFromBoard`
@@ -555,3 +606,6 @@ All four deleted: `courseHandicapForPlayer` (2026-10-13), and `rankByCountback`,
 | the order of nine holes, 1 to 9 | ranked once, from the club's own figures, before a stroke is dealt | `rankNine` in `domain/hole-number.ts` (`rankStrokeIndex` in `stroke.ts` is the same function); a card that IS a nine goes through `storedNineStrokeIndex` in `applyNine`, which ranks an order and repairs nothing; `matrix-stored-nine.test.ts` (12 Dec 2026) |
 | who has a team cup once its results are final, and what is said of the sessions nobody played (N-CUPFIN, 12 Dec 2026) | one function, before any reader asks | `settleCup` in `domain/cup.ts`, read through `cupBoard(...).settlement` (the board, the team page, the television, the report and its card, honours, season places, and `refusals.complete` / `asks.complete` by the `cupSettles` fact); `matrix-cup-cut-short.test.ts`, `a-cup-cut-short-is-settled.audit.test.ts` |
 | a handicap index and whether it is a nine-hole one: 22 writes of a player or a member, four of which stored the figure without its kind (H13 5 to 7, H17 F5, 13 Dec 2026) | one function, told the kind, before any row is written | `storedIndex` in `domain/stored-index.ts` (`heldIndex` copies one whole, `kindOfFigure` settles a figure nobody said the kind of, `eighteenHoleFigure` is what an 18-hole box offers and what players are put in order by, `inEighteens` the same for a whole field, `askedInEighteens` what a change is compared on); `an-index-is-stored-with-its-kind.test.ts` (the sweep), `matrix-nine-hole-index-every-door.test.ts`, `e2e/a-nine-hole-index-is-doubled-once.spec.ts` |
+| which rounds make the overall result, on what basis, and which stand alone (H5 F1, F2, F5; rulings of 13 Dec 2026) | one function, before any board adds two rounds | `overallRounds` in `domain/overall-rounds.ts`, put on the state by `loadEventState` (`state.overallRounds`, `overallTable`, and `tableOfRound` for one round in its own unit); it is told which rounds are over and played (`facts`, required), so a round rained off never decides, and a cut into a final scored another way makes the final the total. Its words are `totalNote`, `roundNotices` and `ownRoundHeading` beside it. Which table a screen opens on is `withBoardRound`: the stand-alone round in play, else the overall. The live board, the television, the organizer's boards, the phone, the week sheet, the report, the prize places, honours, the result file and the season points read those; `the-overall-is-asked-in-one-place.test.ts` refuses a second copy, `totals-over-several-rounds.test.ts` and the cells in `matrix.test.ts` are worked by hand (13 Dec 2026) |
+| which pairs have a total over the rounds, and why one has none (H5 F3) | one function, before a table, a card or the report names a winning pair | `eventPairTotals` in `services/pair-totals.ts` over `domain/pair-totals.ts` (a pair is its players, by id; `noTotal` is the reason beside it); `a-pair-keeps-its-own-total.test.ts` (13 Dec 2026) |
+| how much of one round's points goes into the next, as the rules sheet prints it (H5 F8) | one function, before either rules page says it | `carryAfterRound` in `lib/format-chain.ts`: the share is kept on the round it goes INTO, and the sheet is the round it comes OUT of (13 Dec 2026) |

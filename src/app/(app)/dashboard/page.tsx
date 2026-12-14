@@ -12,7 +12,8 @@ import { prisma } from "@/lib/db";
 import { StatCard, FactCard } from "@/components/PageHeader";
 import { LifecycleBar } from "@/components/LifecycleBar";
 import { LeaderboardTable } from "@/components/LeaderboardTable";
-import { settingsOf } from "@/lib/services/tournament";
+import { boardIsStableford, litAsAdvancing, settingsOf } from "@/lib/services/tournament";
+import { missedTheCut } from "@/lib/domain/ranked-score";
 import { publishSayingsFor } from "@/lib/services/launch-shell";
 import { canSeeLeaderboard, canEnterScores, allowsAutoConfirm } from "@/lib/tournament-settings";
 import { showBracket, bracketBadge } from "@/lib/bracket-visibility";
@@ -21,14 +22,14 @@ import { usesStandardBoard } from "@/lib/formats";
 import { pts, shortName, distinctLabels, plural } from "@/lib/format";
 import { toParText, isBracketMode, drawBrackets } from "@/lib/domain";
 import { RoundAvailability } from "@/components/RoundAvailability";
-import { isStablefordRound } from "@/lib/domain/week-basis";
+import { TotalNote } from "@/components/TotalNote";
 import { availabilityFor } from "@/lib/services/availability";
-import { parseTeeSheet, groupForPlayer, type TeeSheet } from "@/lib/domain/tee-sheet";
+import { parseTeeSheet, groupForPlayer, teeSheetAsPlayed, type TeeSheet } from "@/lib/domain/tee-sheet";
 import { currentRoundCut, qualifyingCutoffText, cutTieRuleOf, cutTieRuleWords } from "@/lib/domain/cut";
 import { cutRuleOf, cutRuleWords } from "@/lib/domain/cut-ready";
-import { cutIfTheyStarted, strokeCutOutcomeOf } from "@/lib/services/stroke-cut";
+import { cutIfTheyStarted, staysOverThisCut, strokeCutJudged } from "@/lib/services/stroke-cut";
 import { cutNowOf } from "@/lib/services/cut-now";
-import { CutReadyCard } from "@/components/CutReadyCard";
+import { CutHeldCard, CutReadyCard } from "@/components/CutReadyCard";
 import { CutOutOfStepCard } from "@/components/CutOutOfStepCard";
 import { RoundReadyCard } from "@/components/RoundReadyCard";
 import { missingFromRound, roundReadyToClose, roundReadyWord } from "@/lib/domain/round-ready";
@@ -221,9 +222,9 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
    * +18" — the level-par round third, behind two players eighteen over, in
    * points order that nothing on the card printed. The rule every board
    * follows: the figure printed is the figure the rows are ordered by. Same
-   * test (`isStablefordRound`) the leaderboard card above uses.
+   * test (`boardIsStableford`) the leaderboard card above uses.
    */
-  const stablefordBoard = isStablefordRound(state.boardStage?.scoringBasis, state.boardStage?.format);
+  const stablefordBoard = boardIsStableford(state);
   const flightColumns = state.boardIsStroke
     ? state.groups.map((group) => ({
         group,
@@ -232,13 +233,14 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
             player: s.player,
             rank: s.ranked ? s.rank : 0,
             ranked: s.ranked,
-            started: s.thru > 0,
+            started: s.thru > 0 || !!s.cutScore,
             // To-par where there is a par, net where there is not — never the
             // gross wearing a plus sign. `toParShown` follows the board's basis
             // (net to-par on a net board); reading `toPar` here printed the
             // gross, so this card disagreed with the leaderboard above it.
-            figure:
-              s.thru > 0
+            figure: s.cutScore
+              ? missedTheCut(s.cutScore)
+              : s.thru > 0
                 ? stablefordBoard
                   ? `${s.points} pts`
                   : s.parKnown
@@ -323,9 +325,11 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
    */
   const cutPreview = await (async () => {
     if (!isStaff || !state.cutReady) return null;
-    // `strokeCutOutcomeOf` — the very answer the button makes the cut with,
+    // `strokeCutJudged` — the very answer the button makes the cut with,
     // ties and the committee's recorded play-offs included (2026-10-23).
-    const made = await strokeCutOutcomeOf(event.id, state.cutReady.feederId);
+    const { made, refusal, tied, finishFirst, ask } = await strokeCutJudged(event.id, state.cutReady.feederId);
+    // Held by a card, or by an earlier round still open (H7 F2, F6): what holds it, and no figures, which it would change.
+    if (refusal && !tied) return { ...state.cutReady, held: { says: refusal, at: finishFirst ?? { id: state.cutReady.feederId, name: state.cutReady.feederName } } };
     if (!made) return null;
     const rule = cutRuleOf(made.next);
     const tieRule = cutTieRuleOf(made.next.cutTies);
@@ -341,8 +345,13 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
       by: t.by,
       chosen,
     });
+    // Made before and about to be made again: who stays in though the cut does not send them on (H7 F7).
+    const stays = await staysOverThisCut(event.id, made);
     return {
       ...state.cutReady,
+      held: null,
+      stays,
+      ask,
       rule: cutRuleWords(rule, tieRule === "ties"),
       tieRule: cutTieRuleWords(tieRule, "card"),
       through,
@@ -662,7 +671,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
   // printed every player on 0-0-0 (see `straightKnockout`).
   const rows =
     usesStandardBoard(state.boardStage?.format) && !straightKnockout ? standingRows(state).slice(0, 8) : [];
-  const advancingIds = state.advancingIds;
+  const advancingIds = litAsAdvancing(state);
 
   // With no knockout to qualify into, the field advances by a per-round cut
   // instead — the cut out of the current round is the next round's, if it has
@@ -701,8 +710,11 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
     for (let i = rounds.length - 1; i >= 0; i -= 1) {
       const r = rounds[i];
       if (!r.teeSheetPublished) continue;
-      const sheet = parseTeeSheet(r.teeSheet);
-      if (!sheet) continue;
+      const stored = parseTeeSheet(r.teeSheet);
+      if (!stored) continue;
+      // Nobody who missed the cut is listed with a tee time, on a sheet published before it was made.
+      const made = state.cutField(r.id, "recorded");
+      const sheet = made ? { ...stored, groups: teeSheetAsPlayed(stored, made).groups.filter((g) => g.playerIds.length > 0) } : stored;
       let mine: string | null = null;
       for (const id of myIds) {
         const g = groupForPlayer(sheet, id);
@@ -891,8 +903,13 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
         >
           {/* ONE expression, so nothing to show is `null` and not `[null, null]`
               — NeedsYouNow hides itself only when its children are empty. */}
-          {cutPreview ? (
+          {cutPreview?.held ? (
+            <CutHeldCard feederName={cutPreview.feederName} nextName={cutPreview.nextName} owed={cutPreview.owed} says={cutPreview.held.says} at={cutPreview.held.at} />
+          ) : cutPreview ? (
             <CutReadyCard
+              owed={cutPreview.owed}
+              stays={cutPreview.stays}
+              ask={cutPreview.ask}
               feederId={cutPreview.feederId}
               feederName={cutPreview.feederName}
               nextName={cutPreview.nextName}
@@ -1284,17 +1301,16 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
                 </div>
                 <LeaderboardTable
                   isStroke={isStroke}
-                  /* `boardStage`, like the two props either side of it. All
-                     three describe the round these ROWS came from, and asking
-                     `activeStage` headed one round's scores with another
+                  /* The TABLE's own unit and basis, like the rows: asking a
+                     round for them headed one round's scores with another
                      round's basis. */
-                  isStableford={isStablefordRound(state.boardStage?.scoringBasis, state.boardStage?.format)}
+                  isStableford={stablefordBoard}
                   rows={rows}
                   compact
                   /* Compact has room for ONE of the two stroke scores, and it
                      must be the one the round is decided on. Same round these
                      rows came from, like the props either side. */
-                  rankedOn={state.boardStage?.scoringBasis === "gross" ? "gross" : "net"}
+                  rankedOn={state.strokeRankingBasis === "gross" ? "gross" : "net"}
                   /* `standingRows` is per PLAYER, and a team round's result
                      belongs to the SIDE — so this card had five column names
                      and no rows under them on a four-ball that had finished.
@@ -1322,6 +1338,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
                         : "Nothing to rank here yet — the board fills in as scores come back."
                   }
                 />
+                <TotalNote note={state.totalNote} />
               </>
             ) : (
               <>

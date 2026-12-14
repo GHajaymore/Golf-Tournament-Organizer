@@ -50,6 +50,8 @@ class FakeNode {
   addEventListener() {}
   removeEventListener() {}
   select() { this.selected += 1; }
+  /** A two-press button moves the focus to its safe answer; here that is only somewhere to call. */
+  focus() {}
   /** The props React holds for this element now: its live handlers. */
   get props(): Props {
     const key = Object.keys(this).find((k) => k.startsWith("__reactProps$"));

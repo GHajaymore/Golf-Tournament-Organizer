@@ -9,13 +9,21 @@ import { DRAWN_FOR_ANOTHER_ROUND, drawnForAnother } from "../card-drawn-for";
  * off the screen, on the day it is played. A card left over from another day never takes the screen: it is named over this
  * week's (the review of #1777). Each case is a real weekend: what is on their cards, and which one they must be looking at.
  */
-const round = (id: string, is: Partial<CardRound> = {}): CardRound => ({ id, open: true, ownCard: true, begun: false, signed: false, finished: false, playedToday: false, ...is });
+const round = (id: string, is: Partial<CardRound> = {}): CardRound => ({ id, open: true, ownCard: true, begun: false, signed: false, finished: false, playedToday: false, alsoToday: false, ...is });
 /** Nine holes of it. */
 const part = { begun: true };
 const begun = { begun: true, finished: true };
 const signed = { ...begun, signed: true };
 const today = { playedToday: true };
-const at = (rounds: CardRound[], current: string, asked?: string) => cardRoundFor({ rounds, current, asked });
+/** One of several rounds today, and theirs to play now. */
+const sameDay = { ...today, alsoToday: true };
+const all = (rounds: CardRound[], current: string, asked?: string) => cardRoundFor({ rounds, current, asked });
+/** Without the way back, which only a day with several rounds has: asserted null here. */
+const at = (rounds: CardRound[], current: string, asked?: string) => {
+  const { back, ...rest } = all(rounds, current, asked);
+  expect(back).toBeNull();
+  return rest;
+};
 
 describe("which card My card shows", () => {
   it("Saturday evening, the card full and not signed, and Sunday's sheet is out: Saturday's, with Sunday's offered", () => {
@@ -83,9 +91,60 @@ describe("which card My card shows", () => {
   });
 });
 
+/**
+ * 36 HOLES IN A DAY: each round is one press from the other, whatever is on either card (the review of #1785).
+ */
+describe("two rounds today, each one press from the other", () => {
+  const day = (one: Partial<CardRound> = {}, two: Partial<CardRound> = {}) => [round("r1", { ...sameDay, ...one }), round("r2", { ...sameDay, ...two })];
+  it("seventeen holes of Round 1 in: Round 1, with Round 2 offered, and Round 2 when he presses for it", () => {
+    expect(all(day(part), "r1")).toEqual({ shown: "r1", onward: "r2", unsigned: null, back: null });
+    expect(all(day(part), "r1", "r2")).toEqual({ shown: "r2", onward: null, unsigned: "r1", back: null });
+  });
+  it("he never came for Round 1: whichever he is on, the other is one press away", () => {
+    expect(all(day(), "r1")).toEqual({ shown: "r1", onward: "r2", unsigned: null, back: null });
+    expect(all(day(), "r1", "r2")).toEqual({ shown: "r2", onward: null, unsigned: null, back: "r1" });
+    expect(all(day(), "r2")).toEqual({ shown: "r2", onward: null, unsigned: null, back: "r1" });
+    expect(all(day(), "r2", "r1")).toEqual({ shown: "r1", onward: "r2", unsigned: null, back: null });
+  });
+  it("Round 1 signed, nothing is owed there: no way back is drawn, and its address still opens it", () => {
+    expect(all(day(signed), "r2")).toEqual({ shown: "r2", onward: null, unsigned: null, back: null });
+    expect(all(day(signed), "r2", "r1").shown).toBe("r1");
+  });
+  it("beaten in a knockout at ten o'clock: the afternoon's medal is offered, and opens", () => {
+    expect(all(day({ ownCard: false, finished: true }), "r1")).toEqual({ shown: "r1", onward: "r2", unsigned: null, back: null });
+    expect(all(day({ ownCard: false, finished: true }), "r1", "r2").shown).toBe("r2");
+  });
+  it("a match of the morning still in play is named from the afternoon's round, and one that is over is not", () => {
+    expect(all(day({ ownCard: false }), "r2").back).toBe("r1");
+    expect(all(day({ ownCard: false, finished: true }), "r2").back).toBeNull();
+  });
+  it("never a round he is not in, whose field is not settled, or that is closed: not offered, and its address opens nothing", () => {
+    for (const not of [{ alsoToday: false }, { open: false }]) {
+      expect(all(day({}, not), "r1", "r2")).toEqual({ shown: "r1", onward: null, unsigned: null, back: null });
+      expect(all(day(not), "r2", "r1")).toEqual({ shown: "r2", onward: null, unsigned: null, back: null });
+    }
+  });
+  it("CONTROL: the same two rounds looked at on another day are as they always were", () => {
+    const past = day({ playedToday: false }, { playedToday: false });
+    expect(all(past, "r1", "r2")).toEqual({ shown: "r1", onward: null, unsigned: null, back: null });
+    expect(all(past, "r2", "r1")).toEqual({ shown: "r2", onward: null, unsigned: null, back: null });
+  });
+  it("three in a day, from the middle one: the one before and the one after", () => {
+    expect(all([...day(), round("r3", sameDay)], "r2")).toEqual({ shown: "r2", onward: "r3", unsigned: null, back: "r1" });
+  });
+});
+
 describe("the words", () => {
-  const say = (kind: "onward" | "unsigned", shownSigned: boolean, signs = true, finished = true) =>
-    otherRoundWords(kind, { shown: "Round 1", other: kind === "onward" ? "Round 2" : "Round 1", shownSigned, finished, signs }).text;
+  const say = (kind: "onward" | "unsigned" | "back", shownSigned: boolean, signs = true, finished = true, ready = true, otherCard = true) =>
+    otherRoundWords(kind, { shown: "Round 1", other: kind === "onward" ? "Round 2" : "Round 1", shownSigned, finished, signs, ready, otherCard }).text;
+  it("say Round 2 is ready only when it is, and never that a match has a card", () => {
+    expect(say("onward", false, true, false, false)).toBe("This is your Round 1 card, and it isn't finished yet. Round 2 is also today.");
+    expect(say("onward", true, true, true, false)).toBe("Round 2 is also today.");
+    expect(say("back", false)).toBe("You have no Round 1 card in.");
+    expect(say("back", false, true, true, true, false)).toBe("Round 1 is also today.");
+    const press = (otherCard: boolean) => otherRoundWords("onward", { shown: "Round 1", other: "Round 2", shownSigned: true, finished: true, signs: true, ready: true, otherCard }).press;
+    expect([press(true), press(false)]).toEqual(["Open the Round 2 card", "Open Round 2"]);
+  });
   it("say a card is not signed only where it is not, and never on a casual round", () => {
     expect(say("onward", false)).toBe("This is your Round 1 card, and it isn't signed yet. Round 2 is ready.");
     expect(say("onward", true)).toBe("Round 2 is ready.");

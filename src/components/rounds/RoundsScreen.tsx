@@ -130,7 +130,7 @@ export function RoundsScreen(p: RoundsScreenProps) {
                       venues: p.venues ?? [],
                       homeVenue: p.homeVenue ?? "",
                       toughestUnknown: p.toughestUnknown?.[s.id] ?? "",
-                      chainWarnings: issuesForRound(chain, s.position).map((w) => w.message),
+                      chainWarnings: [...(p.totalNotices?.[s.id] ? [p.totalNotices[s.id]] : []), ...issuesForRound(chain, s.position).map((w) => w.message)],
                       chainsRounds,
                       redesign: true,
                       expanded: true,
@@ -263,7 +263,7 @@ function RoundView({
               <Link href={drawHref} style={{ color: "var(--color-accent-200)", minHeight: 44, display: "inline-flex", alignItems: "center" }}>
                 Draw {label}&apos;s matches
               </Link>
-            ) : (
+            ) : stage.leagueWeek ? null : (
               <DrawRound stage={stage} label={label} />
             ))}
           {!completed && !drawMoved && roundThirdPlaceShown(ctx) && <RoundThirdPlace ctx={ctx} />}

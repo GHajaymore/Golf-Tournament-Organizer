@@ -5,7 +5,10 @@ import { readFileSync } from "node:fs";
  * defaults and their relations, with the queries the services use. For a test that
  * presses the real actions and reads the real services one after another without a
  * database, so a whole knockout can be played in a unit test. It knows no
- * constraint, cascade or transaction: what depends on one belongs in an audit test.
+ * constraint or cascade: what depends on one belongs in an audit test. A transaction
+ * that throws puts every row back, and knows nothing of two running at once.
+ * `hooks.failing` names a write that throws ("match.update"); `hooks.onLock` runs
+ * when a transaction takes its lock, which is what somebody else did while it waited.
  * An operation it does not know throws, and says which.
  */
 export function standInDb() {
@@ -122,8 +125,18 @@ export function standInDb() {
     if (a.take != null) rows = rows.slice(0, a.take);
     return rows.map((r) => shape(model, r, a));
   }
+  const hooks: { failing: string; onLock: (() => void) | null } = { failing: "", onLock: null };
+  /** Every row as it was, put back into the same objects, which a test may be holding. */
+  const snapshot = () => {
+    const was = Object.entries(db).map(([m, rows]) => [m, rows.map((r) => [r, { ...r }] as const)] as const);
+    return () => {
+      for (const m of Object.keys(db)) if (!was.some(([w]) => w === m)) db[m] = [];
+      for (const [m, rows] of was) db[m] = rows.map(([r, old]) => Object.assign(r, old));
+    };
+  };
   const table = (model: string) => new Proxy({}, {
     get: (_, op: string) => {
+      if (hooks.failing === `${model[0].toLowerCase()}${model.slice(1)}.${op}`) return async () => { throw new Error(`stand-in: ${hooks.failing} failed`); };
       if (op === "findMany") return async (a?: Args) => find(model, a);
       if (/^find(First|Unique)/.test(op)) return async (a?: Args) => find(model, a)[0] ?? null;
       if (op === "groupBy") return async (a: Args & { by: string[] }) => {
@@ -153,12 +166,22 @@ export function standInDb() {
   });
   const prisma: object = new Proxy({}, {
     get: (_, p: string) => {
-      if (p === "$transaction") return async (x: unknown) => (typeof x === "function" ? (x as (t: unknown) => unknown)(prisma) : Promise.all(x as Promise<unknown>[]));
-      if (["$executeRaw", "$queryRaw", "$executeRawUnsafe"].includes(p)) return async () => [];
+      if (p === "$transaction") return async (x: unknown) => {
+        if (typeof x !== "function") return Promise.all(x as Promise<unknown>[]);
+        const putBack = snapshot();
+        try {
+          return await (x as (t: unknown) => unknown)(prisma);
+        } catch (e) {
+          putBack();
+          throw e;
+        }
+      };
+      if (p === "$queryRaw") return async () => { hooks.onLock?.(); return []; };
+      if (["$executeRaw", "$executeRawUnsafe"].includes(p)) return async () => [];
       const model = Object.keys(models).find((m) => m[0].toLowerCase() + m.slice(1) === p);
       if (!model) throw new Error(`stand-in: prisma.${String(p)}`);
       return table(model);
     },
   });
-  return { db, add, prisma };
+  return { db, add, prisma, hooks };
 }

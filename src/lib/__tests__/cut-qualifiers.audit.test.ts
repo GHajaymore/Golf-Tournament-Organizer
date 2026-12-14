@@ -249,7 +249,7 @@ describe("generateCutRound refuses a round with nothing to cut on", () => {
   it("refuses, and names the round, when not a hole has been entered", async () => {
     const { eventId, r2 } = await seedTwoRounds(NOT_PLAYED);
 
-    const result = await generateCutRound(eventId, r2);
+    const result = await generateCutRound(eventId, r2, true);
 
     expect(result.ok).toBe(false);
     expect(result.ok === false && result.reason).toBe("no-results");
@@ -261,7 +261,7 @@ describe("generateCutRound refuses a round with nothing to cut on", () => {
     const { eventId, r2 } = await seedTwoRounds(NOT_PLAYED);
     await prisma.stage.create({ data: { eventId, position: -1, type: "Stroke Play Round", format: "Stroke Play", holes: 18 } });
 
-    const result = await generateCutRound(eventId, r2);
+    const result = await generateCutRound(eventId, r2, true);
 
     expect(result.ok === false && result.reason === "no-results" && result.roundName).toBe("Round 2");
   });
@@ -280,7 +280,7 @@ describe("generateCutRound refuses a round with nothing to cut on", () => {
       orderBy: { seed: "asc" },
     });
 
-    await generateCutRound(eventId, r2);
+    await generateCutRound(eventId, r2, true);
 
     const after = await prisma.player.findMany({
       where: { eventId },
@@ -303,7 +303,7 @@ describe("generateCutRound refuses a round with nothing to cut on", () => {
     const one = await prisma.match.findFirst({ where: { eventId, stageId: r1 } });
     await prisma.match.update({ where: { id: one!.id }, data: { holes: A_WINS } });
 
-    expect(await generateCutRound(eventId, r2)).toEqual({
+    expect(await generateCutRound(eventId, r2, true)).toEqual({
       ok: false,
       reason: "cut-waits",
       error:
@@ -312,7 +312,7 @@ describe("generateCutRound refuses a round with nothing to cut on", () => {
     expect(await prisma.match.count({ where: { stageId: r2 } }), "nothing drawn").toBe(0);
 
     await prisma.stage.update({ where: { id: r1 }, data: { closedAt: new Date() } });
-    expect(await generateCutRound(eventId, r2)).toEqual({ ok: true });
+    expect(await generateCutRound(eventId, r2, true)).toEqual({ ok: true });
   });
 
   it("hands on a playable round when the cut leaves one survivor per flight", async () => {
@@ -374,7 +374,7 @@ describe("generateCutRound refuses a round with nothing to cut on", () => {
       }
     }
 
-    const result = await generateCutRound(eventId, r2.id);
+    const result = await generateCutRound(eventId, r2.id, true);
     expect(result.ok).toBe(true);
 
     const matches = await prisma.match.findMany({ where: { eventId, stageId: r2.id } });
@@ -430,7 +430,7 @@ describe("generateCutRound refuses a round with nothing to cut on", () => {
       data: { eventId, stageId: r1.id, groupId: g, round: 1, playerAId: a, playerBId: b, holes: A_WINS },
     });
 
-    const result = await generateCutRound(eventId, r2.id);
+    const result = await generateCutRound(eventId, r2.id, true);
 
     expect(result.ok).toBe(false);
     expect(result.ok === false && result.reason).toBe("no-pairings");
@@ -473,7 +473,7 @@ describe("generateCutRound refuses a round with nothing to cut on", () => {
       data: { eventId, stageId: r1.id, groupId: g, round: 1, playerAId: a, playerBId: b, holes: A_WINS },
     });
 
-    const result = await generateCutRound(eventId, bracket.id);
+    const result = await generateCutRound(eventId, bracket.id, true);
 
     expect(result.ok).toBe(false);
     expect(result.ok === false && result.reason).toBe("seeded-not-generated");
@@ -494,7 +494,7 @@ describe("generateCutRound refuses a round with nothing to cut on", () => {
       await prisma.match.update({ where: { id: m.id }, data: { forfeitedBy: "B" } });
     }
 
-    const result = await generateCutRound(eventId, r2);
+    const result = await generateCutRound(eventId, r2, true);
 
     expect(result.ok).toBe(true);
   });

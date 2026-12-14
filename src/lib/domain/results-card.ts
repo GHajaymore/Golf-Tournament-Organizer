@@ -140,6 +140,7 @@ export interface BoardForCard {
     roundThru?: number;
     roundHoles?: number;
     missedCut?: string;
+    cutScore?: string;
     missedRound?: string;
     withdrew?: boolean;
     disqualified?: boolean;
@@ -239,6 +240,8 @@ export interface BoardKindView {
   pairTotals: {
     basis: WeekBasis;
     labels: readonly string[];
+    /** The sentence in place of a total, where no pair has one. */
+    none: string | null;
     rows: readonly (Parameters<typeof sideRowsForCard>[0][number] & { memberIds: readonly string[] })[];
   } | null;
   holeCount: number;
@@ -258,7 +261,8 @@ export function rowsForBoardKind(
   if (view.manualFormat) return { rows: [], note: "Results are posted by the organizer." };
   if (view.kind === "team-match") return { rows: [], note: "Open the board for the matches." };
   if (view.teamRound) {
-    const totals = view.pairTotals;
+    // Where no pair has a total, the sides of the round on the board: an empty card said nobody had played (13 Dec 2026).
+    const totals = view.pairTotals?.none ? null : view.pairTotals;
     const basis = totals?.basis ?? view.teamBasis;
     const pair = (ids: readonly string[]) => [...ids].sort().join("|");
     // "Thru" is today's round, as on every board: each pair's holes in the round being played.
@@ -326,6 +330,8 @@ export function scoreOf(
 ): string {
   const record = clean(String(row.record ?? ""));
   if (record) return record;
+  // Placed behind the final by the score at the cut: the words, since there is no figure on the final's basis.
+  if (row.cutScore) return "Missed the cut";
 
   /**
    * THE FIGURE THE BOARD RANKS ON, through the board's own reader (2026-10-09,

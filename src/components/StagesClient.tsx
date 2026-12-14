@@ -56,7 +56,8 @@ import type { PickedCardNote } from "@/lib/domain/picked-card";
 
 
 import { chainIssues, issuesForRound } from "@/lib/format-chain";
-import { seededFromQualifiers, nextPlayingStage, isPlayingRound } from "@/lib/stage-types";
+import { nextPlayingStage, isPlayingRound } from "@/lib/stage-types";
+import { drawControlsOf } from "@/lib/domain/draw-sections";
 
 
 import { type RoundScoringInfo } from "./RoundTeamScoring";
@@ -165,6 +166,8 @@ export interface StageView {
     playersAnswer: boolean;
   } | null;
   matchCount: number;
+  /** An interclub league's week of pairs: drawn from the clubs' pairs, never from the round before (`drawControlsOf`). */
+  leagueWeek?: boolean;
   /** Venue for this round; null means the tournament's own course. */
   courseId: string | null;
   /** full | front | back — which nine, when the round is 9 holes. */
@@ -269,7 +272,7 @@ function StageCard(props: RoundCardProps & { onTheDayHere: boolean }) {
           above; this is the same line for a medal or a Stableford, which had no
           control at all until 2026-10-13 — and a field under thirty may play at
           100% (Appendix C). */}
-      {launched && !isFirst && !seededFromQualifiers(stage.type) && !ctx.drawMoved && (
+      {drawControlsOf(stage, { launched, isFirst, completed: false, league: stage.leagueWeek }).nextRound && !ctx.drawMoved && (
         <DrawRound stage={stage} label={thisRound || "this round"} />
       )}
       <RoundAllowanceBlock ctx={ctx} />
@@ -833,6 +836,7 @@ export function StagesClient({
   venues = [],
   homeVenue = "",
   toughestUnknown = {},
+  totalNotices = {},
   chainsRounds = true,
   activeStageId = null,
   roundsWithResults = [],
@@ -910,6 +914,8 @@ export function StagesClient({
   homeVenue?: string;
   /** Per round, why its card cannot say which its toughest holes are; a round left out has no such trouble. */
   toughestUnknown?: Record<string, string>;
+  /** Per round, what it means that it is not scored the way the event's total is (`roundNotices`); a round left out is. */
+  totalNotices?: Record<string, string>;
   /** Whether rounds feed each other — false for a single-round tournament. */
   chainsRounds?: boolean;
   /** The round actually being played, decided on the server so this screen
@@ -1071,7 +1077,7 @@ export function StagesClient({
             venues={venues}
             homeVenue={homeVenue}
             toughestUnknown={toughestUnknown[s.id] ?? ""}
-            chainWarnings={issuesForRound(chain, s.position).map((w) => w.message)}
+            chainWarnings={[...(totalNotices[s.id] ? [totalNotices[s.id]] : []), ...issuesForRound(chain, s.position).map((w) => w.message)]}
             chainsRounds={chainsRounds}
           />
         );

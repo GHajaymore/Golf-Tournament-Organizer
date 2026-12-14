@@ -95,6 +95,22 @@ print. The control was missing while the guide said it was there: **a sentence i
 names a control is a claim about a screen, and `guide-steps.test.ts` checks the buttons it names,
 not the place it says they are.**
 
+**A match is priced as a match, whatever its round was left on** (13 Dec 2026). An old round robin
+can still hold Stroke Play or Stableford. Its BOARD is a medal (`roundIsStroke`) and keeps 95%; a match drawn in it is won hole
+by hole, so it is priced at 100% and gives the strokes for tees of a higher par. The same for sides (Golf Product Lead, ruling
+3): a four-ball, best ball or shared-ball match in a round left on points is won on the lower net score, Rule 6.2b(i)'s case,
+so it gets those strokes too. 15.2 off par 73 v 9.6 off par 71, four-ball 90%: 13.03 + 2 = 15 v 9, six strokes; it gave four.
+`matchPricing(round, event)` in `round-allowance.ts` is the one answer, asked by the stored result, the league table,
+`matchHandicapFor`, the sides on a screen and the printed card; a tournament completed before the date in `rule-dates.ts` keeps
+what it published. Never put this in `recommendedAllowance`: the medal asks that too. A round whose RESULT is points gives
+none, as before: a Stableford medal played in sides, and `teamStandings` counted over any round.
+
+**A match gives the difference of the two WHOLE playing handicaps** (Golf Product Lead, ruling 1, 13 Dec 2026): singles,
+four-ball and every side sharing one ball. Each figure is rounded once (Rule 6.2a), the lowest plays off nought and the others
+receive their own less his (Appendix C). The USGA's committee guidance, for US committees only, takes the allowance of the
+UNROUNDED difference and can be a stroke different; where the bodies differ the shared text decides, and "13 v 12, one
+stroke" is a sum a desk can check. `matrix.test.ts` holds four pairings where the two ways differ and one where they agree.
+
 **AND THE FIGURE ITSELF DEPENDS ON THE ROUND, NOT ONLY ON THE FORMAT.** Appendix C gives a
 four-ball 85% at stroke play and 90% in a match. The format table holds one number per format and
 for Four-Ball held the match-play one, so a four-ball medal was offered 90% as "the recommended
@@ -498,6 +514,28 @@ golf professional what the tests left out, not by any test.
   way as points.
 - A round that has frozen keeps what it froze (`RoundHandicap.frozenParStrokes`).
   A round frozen before that column existed reads nought and keeps its nets.
+
+**The freeze holds the INDEX too, for a match played somewhere else** (A065, 13 Dec 2026). A round's first card freezes every
+player's Course Handicap at the ROUND's course. A match that names its own course or tees was then given the round's number of
+strokes, dealt on the match's card: 15.2 v 9.6 gave 7 before the first card in the round and 6 after it. `RoundHandicap.frozenIndex`
+is the eighteen-hole index the freeze worked from, written and cleared in the same statements as `frozen`. `playersInMatch(players,
+rowOf, match)` in `domain/round-handicap.ts` is the ONE rule: where the match names its own course or tees, the player is priced
+from the frozen index at that course; otherwise from the round's frozen figure. So an index changed after the first card moves no
+match, at home or away. Two exceptions, both the round's own figure: a figure the committee gave (theirs, wherever the match is
+played), and a row frozen before the column existed (no index is kept, so there is nothing to work from). Every pricer of a match
+asks it, and `a-match-elsewhere-is-priced-one-way.test.ts` refuses one that does not.
+
+**A side that shares one ball** (foursomes, greensomes, a scramble) is given the
+AVERAGE of its playing partners' strokes for the pars, added whole after the
+shares and before the one rounding (`sideParStrokes`, added in
+`sideHandicapFromPartners` and nowhere else). 9.6 and 15.2 both off par 73
+against par 71: 11.55 + 2 = 14; with only the 15.2 on par 73, 12.15 + 1 = 13.
+Rule 6.2b(i) speaks of a player; a side's share is CONGU's guidance (v1.7,
+2024): "half the combined adjustments for each side" in foursomes and
+greensomes, 25% for a scramble of four. None where the round's RESULT is points
+(a match in a round left on points still gets them) or over nine holes. A
+tournament completed before 12 Dec 2026 keeps its figures
+(`SIDE_PAR_STROKES_FROM`).
 
 **THE ORGANIZER DECIDES THE TEES, AT THREE LEVELS** (Ajay, 2026-10-13): the
 tournament's; a flight may override; the organizer may move one player. Where the

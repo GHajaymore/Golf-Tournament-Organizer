@@ -121,6 +121,30 @@ describe("an award waits for the result (WA-1)", () => {
     expect(await setPrizeWinner(prizeIds["Day 1 winner"], playerId)).toEqual({ ok: false, error: PRIZE_AWARD_WAITS });
   });
 
+  it("a round re-opened while the award waits for its turn refuses it, and nobody is recorded (L2)", async () => {
+    const press = async (reopens: boolean) => {
+      await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+      let pressed: ReturnType<typeof setPrizeWinner> = Promise.resolve({ ok: false });
+      // A colleague holds the tournament: the award's first look sees the round closed, then it waits for this to commit.
+      await prisma.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${eventId} FOR UPDATE`;
+          if (reopens) await tx.stage.update({ where: { id: stageId }, data: { closedAt: null } });
+          pressed = setPrizeWinner(prizeIds["Day 1 winner"], playerId);
+          await new Promise((r) => setTimeout(r, 1_200));
+        },
+        { timeout: 10_000 },
+      );
+      return pressed;
+    };
+    expect(await press(true)).toEqual({ ok: false, error: PRIZE_AWARD_WAITS });
+    expect(await winnerOf(prizeIds["Day 1 winner"])).toBeNull();
+    // CONTROL: the same wait behind a colleague who re-opened nothing is awarded.
+    expect(await press(false)).toEqual({ ok: true });
+    expect(await winnerOf(prizeIds["Day 1 winner"])).toBe(playerId);
+    await setPrizeWinner(prizeIds["Day 1 winner"], "");
+  });
+
   it("CONTROL: completed accepts the award (the ledger never locks)", async () => {
     await prisma.event.update({ where: { id: eventId }, data: { status: "completed", completedAt: new Date() } });
     expect(await setPrizeWinner(prizeIds["Day 1 winner"], playerId)).toEqual({ ok: true });

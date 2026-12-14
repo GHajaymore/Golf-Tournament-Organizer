@@ -91,6 +91,23 @@ WHO QUALIFIED, or their order, has changed: `stillWhoQualified` ranks those in t
 they had not, and counts a disputed score as it stands. Comparing with the field as it stands made every
 withdrawal a change, so saving any card gave everybody a new opponent (QA gate 1 on #1770, 12 Dec 2026).
 
+**Re-opening the round takes nothing down (G1, 13 Dec 2026; Golf Product Lead).** It wiped the written draw, so the close
+had nothing to compare with and drew from the field as it stood: one withdrawal, the round re-opened and closed with no
+card changed, and a player had a new opponent. Now the players see the draw they were told while the round is open, and
+the close asks the one question: no tie has a result AND who qualified, or their order, has changed. `keepPublishedDraw`
+answers with a `DrawAsked`, and `drawAskedWords` is what the organizer reads beside the tick (the walkover by name, the
+draw changed, or the draw kept because a tie has a result). A `round-closed` line carries the round's id, so a result
+taken back while the round is open leaves a published draw standing (`clearTieResult`). A reserve is never automatic
+once the draw is published. Tests: `a-knockout-draw-never-moves.test.ts`, `a-corrected-card-asks-the-draw-again.audit.test.ts`.
+
+**A disqualified qualifier: the CLOSE press decides, and only that one** (G1 addendum, 13 Dec 2026). The app cannot know why he
+was disqualified. For his qualifying card he has no score in the round (Rule 1.3c), so the next player comes in; for anything
+after it he qualified and his opponent has a walkover. So the Disqualify press and a card save move nobody (he is ranked as if
+he were here), and closing the round again leaves him out of who qualified (`keepPublishedDraw`, `closing`). One who WITHDREW is
+ranked on every press. Both answers are said beside the press and on the Bracket (`disqualifiedInDraw`, `DisqualifiedInDrawAdvice`)
+with one button that re-opens the round and closes it; it is advice, never a What's next job. Two level for the last place on
+that close take the draw down, and the close says so.
+
 - **A plate's places belong to the first-round ties** (`plateField`), from the moment the main draw is
   made. It was seeded from the losers known so far and so was drawn again at every result. A seat
   waiting on a loser is `waiting`, never a bye and never "TBD"; a plate's gaps are byes from the start.
@@ -309,6 +326,8 @@ A round robin, a knockout, a cup and a league all go off a split or a shotgun, a
 
 **The league's own-tees date is asked of `Event.completedAt` too** (`leagueFixtureVenue(match, event)`), no longer of the match: in a season still in play every week is priced by one rule.
 
+**And on the fixture's own CARD, and level in a gross week (13 Dec 2026).** The points read a fixture's own tees and put the strokes on the week's card, so a foursomes won 1 up at another club gave the points to the side that lost. `leagueFixtureVenue` names the nine too, and the holes come from `matchPlayCard`, as the stored result's do. A gross week gives nobody a stroke (`matchSideBalls` asks the basis); a season completed before the day keeps its table (`LEAGUE_GROSS_LEVEL_FROM`), and one in play says "a gross match gives no strokes" under it.
+
 ## A phoned-in result has no holes (QS3, 8 Dec)
 
 A round-robin match entered as a Final result adds its margin to hole difference (`holesDiffOf`, via `resultOnlyLead`) and NO holes won or lost. A tie-break step that counts holes (fewest holes lost, toughest N) is skipped for a whole tied group when anyone in it has a result-only match, recorded as `stepsNotUsed` and said under the table (`matchTableNotes`); a point a hole (`holeRatioPts`) gives such a match its result points only, with a note. An all-square final result goes to no countback: `breakMatchTie(..., resultOnly=true)` returns `needsManualResult` with `RESULT_ONLY_COUNTBACK`. The interclub table reads the stored match whenever no card has been entered (`leaguePairingHoles`), and its mark with it.
@@ -334,3 +353,80 @@ places, no final report. The Golf Product Lead's ruling, held by `settleCup` in 
 - One loader, `cupBoard`: its `tally`, `target`, `verdict` and match states are the settled ones once completed, so a
   reader never works the verdict out again. Test: `matrix-cup-cut-short.test.ts` (a second route: halve every match not
   played), `a-cup-cut-short-is-settled.audit.test.ts`.
+
+## Who plays the next round (hunt H7, 13 Dec 2026)
+
+Ten faults at the cut and the draw after it, each now one function with one answer:
+
+- **A later round of sides is drawn side against side.** "Draw Round 2's matches" drew a round of pairs as 28 singles, partners
+  against each other, over the pairs' six matches. `drawControlsOf` says which ONE press draws a round, `drawSideMatches`
+  (`services/draw-sides.ts`) writes it for both presses, and a cut of sides out of a round robin of sides is `sideCutOutcome` over
+  the pairs' own table. A side that goes through and is not in the next round is named (`sidesInNextRound`), never dropped.
+- **Any redraw asks first, with the number.** `generateNextRound(stageId, replace)` answers `needsConfirm` and `existing`; a round
+  with a score in it is still refused outright, before the question. A CONCEDED match counts as played here (`matchResultStored`,
+  inside `enteredCardCount`), and the refusal says so. **Generate flights** asks the same way (`matchesTheFlightsReplace`): it never
+  touches a round of sides, names a round it leaves to be drawn for its cut, and is refused over a result.
+- **A cut the app cannot make is refused where it is set**: `cutCannotBeMade`, asked by the set-up control, the press that sets a cut
+  and the press that makes one. It makes a cut between two medals of single players, or out of a round robin, and no other
+  (a cut of pairs between two medals is not built before launch: ruling 2a, `NO_CUT_AFTER_PAIRS`, word for word).
+- **A cut on several rounds asks for the earlier rounds to be finished first**, by name (`roundsToFinishFirst`). Only a finished round
+  can be missed, so with Round 1 open a player without a card for it was ranked on Round 2 alone. The app does not guess. The words
+  give the way on for a round that was stopped and will not count: clear its scores.
+- **A round stopped with cards part played asks before it decides a cut** (`shortForTheCut`, `shortCardsAsk`): how many have no full card,
+  and are therefore out. Where nobody has one there is no cut to make, so it is refused, or the round is finished and the answer says
+  that no cut was made and everybody is still in the next one (`cutNotMadeWords`).
+- **A first cut that would take out cards with scores on them asks, with the number and the names** (`cardsTakenOutAsk`), on the cut card and
+  at the press. A press that cannot ask (Draw Round 2, a round removed) does not make it, and Home's cut card waits with the question.
+- **"Done" is said only when it was done.** A cut set after its round was finished is made there and then, or the answer says what
+  holds it and Home keeps asking (`roundReadyForCut`); a player the cut leaves in because they have played is named (`cardsThatStay`).
+- **The flights a round was played in are read off its matches** (`flightsPlayedIn`, `flightsAsOf` in `domain/flights-then.ts`), never
+  off the player's column, which the draw after a cut rewrites. Read off the column, "top 1 of each flight" pressed twice gave a
+  second, different answer. **What is fixed and what is not (F10):** the draw, and a stroke play round's own standings, always read the
+  flights of their round. A round robin's board reads those of the round being PLAYED, so Round 1's flights stand on it only while a
+  Round 1 match is still to play; once the last one is in and Round 2 is drawn, the board is Round 2's, with Round 1 picked too, and
+  whoever missed the cut stands there in no flight. That was so before and is not changed here.
+- **Who is in a round after a cut is `cutFieldOf`** (`domain/cut-field.ts`), at one of TWO MOMENTS: `"made"` (the cut as it stands; null
+  while the round before is open again) for the sheet, the board and the pots, and `"recorded"` (what the players were told) for
+  what a player is let start, told or handed. `sheetCutRefusal` is the same question of a stored tee sheet: Save and Publish refuse
+  it by name. Into a round of MATCHES the cut is made by the draw and recorded nowhere else (`cutIsMadeByTheDraw`), so the field is who is
+  in the matches, a side's players where sides play, at both moments. Matches that hold everybody are not a cut's.
+- **A place won in the cut is kept by whoever won it**, a player or a side (`madeTheCutAndLeft`). They withdraw after the round is drawn: drawn
+  again, they are in it still, the opponent has a walkover, and the next one is not called up. Withdrawn before the cut, they never made it.
+- **A note about the line reads the cut's own setting** (`EventState.cutLineScope`), not the knockout's `qualifyMode`: two a flight, in an event
+  whose knockout counts the whole field, announced a play-off between two players who were not on the same line.
+- **Once the cut is made, the board lights who it sent through** (the cut's own field, less anybody who has left), not whoever the
+  table would send today, and it stops asking about the last place. A withdrawal after the cut moves nobody up.
+- **A play-off for the last place stands when a loser of it withdraws** (`settlesTie`): what was recorded still settles the tie among
+  those who are left.
+
+Tests, every figure worked by hand: `the-cut-and-who-plays-next.test.ts`, `the-next-round-is-drawn-for-who-plays-it.test.ts`,
+`a-sheet-holds-nobody-the-cut-left-out.test.ts` (the real actions over a database in memory), the sweep
+`who-is-in-a-cut-round-is-asked-one-way.test.ts`, and `e2e/the-next-round-is-for-those-who-play-it.spec.ts`.
+
+## A season whose weeks are scored in different ways (13 Dec 2026)
+
+A medal as week four of a Stableford season turned the whole table to strokes, and with no card in yet the table vanished.
+The Golf Product Lead's ruling, held by `overallRounds` in `domain/overall-rounds.ts`:
+
+- Points and strokes are never added. The total is the rounds scored the way MOST of the event's rounds are scored, set up or
+  played; level counts go to the earliest round's way. So it moves only when a round is added or edited, never when a card
+  comes in. Every other round stands alone: its own sheet, its own winner, and a line that says so.
+- Gross and net do add: the total is on the basis of most rounds, and a round's own sheet keeps its own basis.
+- Rounds played in sides stand alone beside rounds of single players. Match play rounds stay outside, as before.
+- Each week is its own competition: a disqualification for one week is that week's card cleared (`clearRoundScores` with
+  the player chosen), and the whole-event press says it takes every week.
+- A pair is its two players. A new partner is a new pair: a score in each round and no total; the others keep theirs. A pair
+  has a total only when it played EVERY played round; a partner absent, or taken out with nobody in his place, leaves the
+  same pair, and so does a partner added (a new pair is somebody in FOR somebody, `pairKeys`). Totals exist only while more
+  than half of the latest round's pairs are unchanged (`pairsWereDrawnAgain`; a pair that stayed at home changed nobody's
+  partner and is not counted as changed). Pairs drawn again each week make no season total and no champion (`noPairHasASeasonTotal`).
+- A round over with no card, rained off, is no round of the competition: it is left out before "most" is counted, it owes no
+  pair anything, and no words name it.
+- A CUT into a round scored another way makes that round the final: what is played after the cut decides, whatever "most"
+  says, and who missed it is placed behind in cut order with `cutScore` ("Missed the cut (68 points)"); of two
+  cuts (`overallRounds().cuts`), who missed the second is ahead of who missed the first. With no cut nothing
+  says day two is a final, and "most, level to the earliest" stands. Scored the same way, the totals carry.
+- Until a counting round has a card the table is the played rounds' own (`tableIs: "so-far"`): no leader, no champion, no
+  prize places are read from it.
+- With no round picked the board, the television and the phone's Board tab open on a stand-alone round in play, under
+  `ownRoundHeading`, with Overall one press away; with none in play, on the overall (`withBoardRound`).

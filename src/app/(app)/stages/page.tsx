@@ -41,6 +41,7 @@ import { shapeOf, effectiveCapabilities } from "@/lib/tournament-shape";
 import { TEE_CARD, cardParOf, unratedWarning, frozenParNotice } from "@/lib/services/handicaps";
 import { roundCardLines, roundsMissingCards } from "@/lib/services/round-card-lines";
 import { toughestHolesUnknownIn } from "@/lib/services/course-resolution";
+import { roundNotices } from "@/lib/domain/overall-rounds";
 import { missingCardsRefusal } from "@/lib/domain/round-card-status";
 import { CardTrustNote } from "@/components/CardTrustNote";
 import { cardTrustNote, parseIndex } from "@/lib/domain/card-trust";
@@ -56,7 +57,7 @@ import { findFormat, needsTeams, sideSizeRange } from "@/lib/formats";
 import { teamEntryChoices, resolveTeamEntry, sideOnlyCost, teamEntryFixedReason } from "@/lib/domain/team-entry";
 import { effectiveAllowance, effectiveCountBest, recommendedAllowance, snakeDraw } from "@/lib/services/teams";
 import type { RoundScoringInfo } from "@/components/RoundTeamScoring";
-import { bestBallAllowanceSaid, individualAllowanceFor, type BestBallSheetPriced } from "@/lib/round-allowance";
+import { bestBallAllowanceSaid, individualAllowanceFor, roundListPricing, type BestBallSheetPriced } from "@/lib/round-allowance";
 import { drawBrackets, isBracketMode } from "@/lib/domain/bracket";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
 import { TimelineHero, TimelineStep } from "@/components/RoundsTimeline";
@@ -69,6 +70,7 @@ import { shortDate } from "@/lib/domain/round-dates";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { groupsArePublished } from "@/lib/domain/group-keeping";
 import { keepsASeason } from "@/lib/domain/league-of";
+import { isLeaguePointsSystem } from "@/lib/domain/league-meeting";
 import { isStablefordRound } from "@/lib/domain/week-basis";
 import { StandingsOverCard } from "@/components/rounds/StandingsOverCard";
 
@@ -253,7 +255,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
           {
             stageId: r.stageId,
             label: r.label,
-            pricing: { format: s.format, type: s.type, scoringBasis: s.scoringBasis, handicapAllowance: s.handicapAllowance },
+            pricing: roundListPricing({ format: s.format, type: s.type, scoringBasis: s.scoringBasis, handicapAllowance: s.handicapAllowance }, state.event),
             sideGame: r.sideGame,
             // Before the round's first card, Give; after it (frozen at the scratch figure, or a late
             // entrant the next card will freeze), the staff correction with a reason.
@@ -352,6 +354,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
             };
           })(),
     matchCount: state.matches.filter((m) => m.stageId === s.id).length,
+    leagueWeek: needsTeams(s.format) && isLeaguePointsSystem(state.event.leaguePoints),
     courseId: s.courseId,
     nine: s.nine,
     // What the rounds rule says of this round (J12, PR 7b) — the machine's own facts, so the
@@ -756,6 +759,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
         // round with no `courseId` is on this one.
         homeVenue={state.event.course?.trim() || ""}
         toughestUnknown={toughestUnknown}
+        totalNotices={Object.fromEntries(roundNotices(state.stages, state.overallRounds))}
         activeStageId={state.activeStage?.id ?? null}
         roundsWithResults={[...state.roundsWithResults]}
         chainsRounds={

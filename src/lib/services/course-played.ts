@@ -1,4 +1,7 @@
 import { prisma } from "@/lib/db";
+import { COMPLETED_ROUNDS } from "@/lib/domain/round-change";
+import { isFinished } from "@/lib/domain/lifecycle-state";
+import { roundKicker } from "@/lib/domain/round-label";
 import { enteredCardCount, hasAResult, hasAStroke } from "./round-cards";
 import type { LockDb } from "./tournament-facts";
 
@@ -60,6 +63,54 @@ export interface PlayedOnCourse {
  * card without changing where they are played.
  */
 export const canKeepHistory = (e: PlayedOnCourse) => e.routes.every((r) => r === "event" || r === "venue");
+
+/**
+ * MAY THESE COURSES COME OFF THE TOURNAMENT, in words, or null (the review's B1, 13 Dec 2026).
+ *
+ * Unticking a course on the event put every round and match at it back on the tournament's own course. Where one had been
+ * PLAYED its strokes and its league points moved to another card at once, and its stored result stayed as it was worked on
+ * the old one. So a course something was played on stays, until its scores are cleared or the match is put right where it was
+ * played (`moveMatchTo`, which works the result again). Nothing played there: it comes off as it always did.
+ *
+ * `keep` is every course left on the tournament. Asked on the transaction that takes them off, under the Event lock.
+ */
+export async function keepsItsCourse(eventId: string, keep: readonly string[], db: LockDb): Promise<string | null> {
+  const gone = { not: null, notIn: [...keep] };
+  const event = await db.event.findUnique({
+    where: { id: eventId },
+    select: { status: true, courseId: true, customPars: true, courses: { select: { courseId: true } } },
+  });
+  const rounds = await db.stage.findMany({ where: { eventId }, select: { id: true, courseId: true, description: true, type: true }, orderBy: { position: "asc" } });
+  const matches = await db.match.findMany({
+    where: { eventId, courseId: gone },
+    select: { id: true, stageId: true, courseId: true, holes: true, matchScorecards: { select: { strokes: true } } },
+  });
+  const off = (id: string | null): id is string => id !== null && !keep.includes(id);
+  // A tournament that names no course and has no card of its own is scored on its only venue (the "venue" route above).
+  const only = event && !event.courseId && event.customPars === "" && event.courses.length === 1 ? event.courses[0].courseId : null;
+  const atThem = rounds.flatMap((r) => (off(r.courseId ?? only) ? [{ ...r, courseId: (r.courseId ?? only)! }] : []));
+  if (atThem.length === 0 && matches.length === 0) return null;
+  if (event && isFinished(event.status)) return COMPLETED_ROUNDS;
+
+  const named = async (id: string) => (await db.course.findUnique({ where: { id }, select: { name: true } }))?.name ?? "that course";
+  const label = (id: string) => {
+    const r = rounds.find((x) => x.id === id);
+    return roundKicker(r?.description, r?.type ?? "this round");
+  };
+  for (const r of atThem) {
+    if ((await enteredCardCount(eventId, r.id, db)) === 0) continue;
+    const course = await named(r.courseId);
+    return `${label(r.id)} was played at ${course}, and its scores are worked out from that card. Keep ${course} ticked, or clear that round’s scores on Score entry first.`;
+  }
+  // A side's card is filed under its match; one saved and no hole decided yet is play all the same.
+  const sideCards = matches.length ? await db.teamScorecard.findMany({ where: { matchId: { in: matches.map((m) => m.id) } }, select: { matchId: true, strokes: true } }) : [];
+  const played = matches.find(
+    (m) => hasAResult(m.holes) || m.matchScorecards.some((c) => hasAStroke(c.strokes)) || sideCards.some((c) => c.matchId === m.id && hasAStroke(c.strokes)),
+  );
+  if (!played) return null;
+  const course = await named(played.courseId!);
+  return `A match in ${label(played.stageId)} was played at ${course}, and its result is worked out from that card. Keep ${course} ticked, or change where that match was played on Score entry first.`;
+}
 
 export async function playedOnCourse(
   courseId: string,

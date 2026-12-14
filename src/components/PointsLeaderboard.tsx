@@ -1,4 +1,5 @@
 import { indexLabel } from "@/lib/domain/handicap-label";
+import { missedTheCut } from "@/lib/domain/ranked-score";
 import type { SkinsBoard, NassauMatchRow, ModStablefordRow } from "@/lib/services/points-standings";
 import { placesByValue, placeTexts } from "@/lib/domain/flight-places";
 import { MoreInfo } from "./MoreInfo";
@@ -211,7 +212,7 @@ export function NassauMatches({
                   // A match phoned in as a Final result has no card to read a
                   // nine from: the nine is the one given, or it waits (QS2).
                   const label = s.source === "waiting"
-                    ? "Waiting"
+                    ? r.completed ? "Not given" : "Waiting"
                     : s.source === "level"
                       ? "Square with the other nine"
                       : s.source === "given" && res
@@ -243,7 +244,7 @@ export function NassauMatches({
               {(() => {
                 const waits = ninesWaiting(r.outcome);
                 if (!waits.front && !waits.back) return null;
-                const offered = addNines && (!addNines.onlyFor || (r.playerIds ?? ([] as string[])).includes(addNines.onlyFor));
+                const offered = addNines && !r.completed && (!addNines.onlyFor || (r.playerIds ?? ([] as string[])).includes(addNines.onlyFor));
                 return (
                   <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
                     <p className="text-muted" style={{ fontSize: 13, margin: 0, flex: "1 1 220px", minWidth: 0 }}>
@@ -332,7 +333,12 @@ export function ModifiedStablefordTable({
                 {rows.map((r, i) => (
                   <tr key={r.playerId}>
                     <td style={{ fontVariantNumeric: "tabular-nums" }}>{places[i] ?? "—"}</td>
-                    <td style={{ fontWeight: 500 }}>{r.name}</td>
+                    <td style={{ fontWeight: 500 }}>
+                      {r.name}
+                      {r.cutScore && (
+                        <div className="text-muted" style={{ fontWeight: 400, fontSize: "0.85em" }}>{missedTheCut(r.cutScore)}</div>
+                      )}
+                    </td>
                     {!compact && <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{indexLabel(r)}</td>}
                     {!compact && <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{r.played}</td>}
                     <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>

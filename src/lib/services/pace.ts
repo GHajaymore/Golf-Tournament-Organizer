@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
-import { parseTeeSheet } from "@/lib/domain/tee-sheet";
+import { parseTeeSheet, teeSheetAsPlayed } from "@/lib/domain/tee-sheet";
+import { toldCutField } from "@/lib/services/stroke-cut";
 import { holesEntered, type PaceGroupIn } from "@/lib/domain/pace";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { roundLabel } from "@/lib/domain/round-label";
@@ -62,7 +63,10 @@ export async function paceRoundsFor(eventId: string, now = new Date()): Promise<
 
   const out: PaceRound[] = [];
   for (const s of near) {
-    const sheet = parseTeeSheet(s.teeSheet);
+    const stored = parseTeeSheet(s.teeSheet);
+    // A group of players who missed the cut is not on the course, so it is not late (`toldCutField`).
+    const told = stored ? await toldCutField(eventId, s.id) : null;
+    const sheet = stored && told ? teeSheetAsPlayed(stored, told) : stored;
     const timed = (sheet?.groups ?? []).filter((g) => g.time.trim() && g.playerIds.length > 0);
     if (timed.length === 0) continue;
 

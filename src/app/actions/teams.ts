@@ -1,7 +1,9 @@
 "use server";
 import { drawAgainIfClosed } from "@/lib/services/knockout-result";
 import { revalidatePath } from "next/cache";
-import { carrierNamesFor } from "@/lib/services/match-carrier";
+import { drawSideMatches, sidesToDraw } from "@/lib/services/draw-sides";
+import { cutCannotBeMade, cutFeederOf } from "@/lib/domain/cut-ready";
+import { roundLabel } from "@/lib/domain/round-label";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
@@ -36,8 +38,6 @@ import {
 import { keptFigureNotice } from "@/lib/services/side-kept-figure";
 import { stakedNetPotsOn } from "@/lib/services/money-in-the-confirm";
 import { countChangeAsk, countChangeAuditLine, countChangeDone, countFinishedRefusal, countIsTheAllowance } from "@/lib/domain/best-ball-count-change";
-import { roundRobinSchedule } from "@/lib/domain";
-import { holesPlayed } from "@/lib/domain/handicap";
 import { inEighteens } from "@/lib/domain/stored-index";
 import { refuseIfCompleted, refuseIfLocked } from "@/lib/services/tournament-status";
 import { afterTermChange, beforeTermChange } from "@/lib/services/round-change";
@@ -411,19 +411,23 @@ export async function generateTeamMatches(stageId: string, replace = false): Pro
   if (!generatesPairings(stage.type)) {
     return { ok: false, error: NO_MATCHES_TO_DRAW };
   }
-
-  const teams = await prisma.team.findMany({
-    where: { eventId, OR: [{ stageId }, { stageId: null }] },
-    orderBy: [{ seed: "asc" }, { createdAt: "asc" }],
-    select: { id: true, stageId: true },
-  });
-  // Round-specific sides win over event-wide ones, matching teamsForStage —
-  // otherwise a redrawn round would field every pairing twice.
-  const scoped = teams.filter((t) => t.stageId === stageId);
-  const use = scoped.length > 0 ? scoped : teams.filter((t) => t.stageId === null);
-  if (use.length < 2) {
-    return { ok: false, error: "Draw at least two sides before generating matches." };
+  // A round with a cut into it is drawn from the sides that go through (H7 F1), by the press that makes the cut.
+  if (stage.cutEnabled) {
+    const rounds = await prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, format: true } });
+    const line = cutFeederOf(rounds, stageId);
+    if (line) {
+      const [from, into] = [roundLabel(rounds, line.feeder.id), roundLabel(rounds, stageId)];
+      return {
+        ok: false,
+        error: cutCannotBeMade(rounds, stageId) ?? `${into} is for the sides that make the cut out of ${from}. Once ${from} is finished, press Draw ${into}'s matches on Tee times & draw.`,
+      };
+    }
   }
+
+  // Round-specific sides win over event-wide ones, matching teamsForStage —
+  // otherwise a redrawn round would field every pairing twice (`sidesOfRound`).
+  const sides = await sidesToDraw(eventId, stageId, "", null);
+  if ("refused" in sides) return { ok: false, error: sides.refused };
 
   const existing = await prisma.match.findMany({ where: { eventId, stageId }, select: { id: true } });
   if (existing.length > 0 && !replace) {
@@ -435,96 +439,15 @@ export async function generateTeamMatches(stageId: string, replace = false): Pro
     if (scored) return { ok: false, error: scored };
   }
 
-  /**
-   * ALL OR NOTHING: removing the old matches, finding or making the carrier and
-   * writing the schedule are ONE transaction, so a failure part-way (a
-   * concurrent delete, a constraint, a dropped connection) leaves the round as
-   * it was, never a part-drawn round robin.
-   */
-  let refusedInside: DrawResult | null;
+  let drawn: Awaited<ReturnType<typeof drawSideMatches>>;
   try {
-  refusedInside = await prisma.$transaction(async (tx): Promise<DrawResult | null> => {
-    // THE SAME RULE AGAIN ON THE TRANSACTION, UNDER LOCK (B115b, B134): the round's rows are locked first, so a tap in
-    // flight is seen and a later one waits. The matches are then READ AGAIN under the lock (two first presses together each
-    // saw none above and each wrote a round robin) and deleted by the ROUND, never by the ids read before the lock.
-    const scoredNow = await redrawRefusalUnderLock(tx, eventId, stageId);
-    const drawnNow = await tx.match.count({ where: { eventId, stageId } });
-    // Only a round ALREADY drawn is a redraw; a first draw is not refused by cards that cannot belong to matches.
-    if (scoredNow && drawnNow > 0) return { ok: false, error: scoredNow };
-    if (drawnNow > 0 && !replace) return { ok: false, needsConfirm: true, existing: drawnNow };
-    if (drawnNow > 0) await tx.match.deleteMany({ where: { eventId, stageId } });
-
-    /**
-     * THE CARRIER for this round's team matches, found by the ROUND.
-     *
-     * This was a find-or-create BY NAME, and the comment here said at length
-     * that the string was really an identifier and that renaming it would "fail
-     * to match the flight already there, create a second one beside it, and
-     * split a club's matches across the two". All true — and the thing doing
-     * the renaming was never the renumbering it guarded against. It was
-     * `regenerateGroupsAndSchedule`, reusing rows by position and renaming them
-     * in place. See `Group.stageId` and `matchCarrierGroup`.
-     *
-     * The name is now a label. The fallback below is the migration: a carrier
-     * created before the column exists has no round, so it is found the old way
-     * once and adopted. Scoped to `stageId: null` so it can never take a carrier
-     * that already belongs to a different round.
-     */
-    const carrierName = await carrierNamesFor(tx, eventId, stage);
-    const groupName = carrierName.name;
-    let group = await tx.group.findFirst({ where: { eventId, stageId, isCarrier: true } });
-    if (!group) {
-      // Pre-column carrier — claims neither axis, so the name is the only
-      // evidence it is one. Adopted onto both. See `matchCarrierGroup`.
-      const byName = await tx.group.findFirst({
-        where: { eventId, name: carrierName.legacy, stageId: null, isCarrier: false },
-      });
-      if (byName) {
-        group = await tx.group.update({
-          where: { id: byName.id },
-          data: { stageId, isCarrier: true },
-        });
-      }
-    }
-    if (!group) {
-      const maxPos = await tx.group.aggregate({ where: { eventId }, _max: { position: true } });
-      group = await tx.group.create({
-        data: {
-          eventId,
-          stageId,
-          isCarrier: true,
-          name: groupName,
-          position: (maxPos._max.position ?? -1) + 1,
-        },
-      });
-    }
-
-    const emptyHoles = JSON.stringify(new Array(holesPlayed(stage.holes)).fill(null));
-    const schedule = roundRobinSchedule(use.map((t) => t.id));
-    // ONE statement: a pairing that cannot be written takes the whole schedule with it.
-    await tx.match.createMany({
-      data: schedule.map((pairing) => ({
-        eventId,
-        stageId,
-        groupId: group!.id,
-        round: pairing.round,
-        // The sides are teams, so the player columns stay empty rather than
-        // being repurposed — a column whose meaning depends on the format is
-        // exactly what silently mis-joins later.
-        playerAId: "",
-        playerBId: "",
-        teamAId: pairing.aId,
-        teamBId: pairing.bId,
-        holes: emptyHoles,
-      })),
-    });
-    return null;
-  });
+    drawn = await drawSideMatches(eventId, stage, sides.ids, replace);
   } catch (e) {
     if (redrawBusy(e)) return { ok: false, error: REDRAW_BUSY_REFUSAL };
     throw e;
   }
-  if (refusedInside) return refusedInside;
+  if (drawn && "played" in drawn) return { ok: false, error: drawn.played };
+  if (drawn) return { ok: false, needsConfirm: true, existing: drawn.existing };
 
   await refresh();
   return { ok: true };

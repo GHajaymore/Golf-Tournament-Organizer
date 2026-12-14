@@ -911,7 +911,9 @@ export function MoneyClient({
                       ? `Leading: ${c.winners.join(" & ")}`
                       : c.state === "nobody-won"
                         ? "nobody won it, so every stake goes back"
-                        : "still open"}
+                        : c.state === "confirm-again"
+                          ? "waiting for its winner to be confirmed again"
+                          : "still open"}
                 </span>
               </span>
               {c.yourCents !== 0 && (

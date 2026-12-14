@@ -1,3 +1,5 @@
+import { missedTheCut } from "./ranked-score";
+
 /**
  * Writing a CSV that a spreadsheet will not execute.
  *
@@ -71,6 +73,8 @@ export interface ExportRowStatus {
   /** "draw" where a cut's countback left the tie to be drawn by lot. */
   cutTieBy?: "" | "playoff" | "draw";
   missedCut?: string;
+  /** Their score at the cut, on a row placed behind a final scored another way. */
+  cutScore?: string;
   withdrew?: boolean;
   /** Withdrew before teeing off (PR B): DNS. */
   didNotStart?: boolean;
@@ -91,6 +95,7 @@ export function exportStatus(r: ExportRowStatus, qualifying = true): string {
   if (r.disqualified) return "DQ";
   if (r.withdrew) return "WD";
   if (r.didNotStart) return "DNS";
+  if (r.cutScore) return missedTheCut(r.cutScore);
   if (r.missedCut) return "Missed the cut";
   // A player with no card for a closed round did not play it — the board's
   // own words (grid cell T48), not "Eliminated".

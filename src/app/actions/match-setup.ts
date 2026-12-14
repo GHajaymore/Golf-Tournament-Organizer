@@ -588,8 +588,9 @@ export async function createMatch(input: MatchSetupInput): Promise<CreateMatchRe
         teamAId: plan.sides.length ? teamIds[0] : "",
         teamBId: plan.sides.length ? teamIds[1] : "",
         holes: emptyHoles,
+        // NO COURSE: the round holds it and the match follows (`courseForMatch`). Written here too, it outlived a change of
+        // the round's course and the match went on being scored at the old club (13 Dec 2026).
         nine: plan.nine,
-        courseId: plan.courseId,
       },
     });
   }

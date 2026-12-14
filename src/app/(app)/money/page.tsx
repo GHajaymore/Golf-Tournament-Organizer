@@ -108,6 +108,7 @@ export default async function MoneyPage({
           confirmAgain: confirmAgain.get(p.id),
         }))}
         players={prizeField.players}
+        disqualified={state.players.filter((p) => p.status === "disqualified").map((p) => ({ id: p.id, name: p.name }))}
         flights={prizeField.flights}
         byScore={prizeField.byScore}
         awardRefusal={prizeField.awardRefusal}

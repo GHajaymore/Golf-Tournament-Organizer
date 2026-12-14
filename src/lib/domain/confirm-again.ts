@@ -15,6 +15,9 @@ import { measuredOnTheCourse } from "./one-prize";
 /** The audit actions. `prize.` is filed under Money by `changeKind`; the champion's is filed with the results. */
 export const PRIZE_CONFIRM_AGAIN = "prize.confirm-again";
 export const CHAMPION_CONFIRM_AGAIN = "honours.confirm-again";
+export const CONTEST_CONFIRM_AGAIN = "contest.confirm-again";
+/** The committee naming a contest's winner, or nobody: what answers the line above it. */
+export const CONTEST_WINNERS = "contest.winners";
 
 /** What took an award back, as the end of "until ...". */
 export type Cause = string;
@@ -23,6 +26,9 @@ export const roundReopened = (round: string): Cause => `${round} was reopened`;
 export const MATCH_REOPENED: Cause = "a match result was reopened";
 export const MATCH_CLEARED: Cause = "a match was cleared";
 export const CONCESSION_TAKEN_BACK: Cause = "a concession was taken back";
+/** The same thing done the other way round (G4, 13 Dec 2026): nothing was reopened, and the result has still moved. */
+export const CONCESSION_RECORDED: Cause = "a concession was recorded";
+export const SCORE_CORRECTED: Cause = "a score was corrected";
 export const CARD_REOPENED: Cause = "a scorecard was reopened";
 export const TIE_TAKEN_BACK: Cause = "a knockout result was taken back";
 /** He has no result in the competition (Rule 1.3c), so a prize given on the old order may belong to the next. */
@@ -30,6 +36,7 @@ export const PLAYER_DISQUALIFIED: Cause = "a player was disqualified";
 export const PLAYER_REINSTATED: Cause = "a player was reinstated";
 
 const CHAMPION = "Champion";
+const AND = " and ";
 const UNTIL = ", until ";
 const AGAIN = ". Confirm the winner again.";
 
@@ -54,14 +61,70 @@ export function takenBackFrom(detail: string, what: string = CHAMPION): TakenBac
   return at > 0 ? { who: middle.slice(0, at), cause: middle.slice(at + UNTIL.length) } : null;
 }
 
+/** A contest's winner, or the two who shared it: `winners` are players' ids, one line whoever held it. */
+export const contestTakenBackDetail = (title: string, winners: readonly string[], cause: Cause): string =>
+  prizeTakenBackDetail(title, winners.join(AND), cause);
+/** The players a line names. */
+export const namedIn = (was: TakenBack): string[] => was.who.split(AND);
+
 /** Said beside the empty place. */
 export const confirmAgainWords = (name: string, cause: Cause): string => `Was ${name}${UNTIL.replace(",", "")}${cause}${AGAIN}`;
 
 /**
  * Whether a corrected card can move this prize: every line but the ones measured on the course. Nearest the pin was
- * measured with a tape on the day and no card changes it, so it keeps its winner.
+ * measured with a tape on the day and no card changes it, so it keeps its winner. One ruling does move it: its own
+ * winner's disqualification (`MeasuredRuling`).
  */
 export const scoresDecideThePrize = (category: string): boolean => !measuredOnTheCourse(category);
+
+/**
+ * THE ONE RULING THAT MOVES WHAT WAS MEASURED (G3; Golf Product Lead, 13 Dec 2026). A disqualified player holds no prize
+ * in the event, so the nearest the pin, or the contest pot, that HE is the recorded winner of goes back to "confirm
+ * again": the app cannot know who was second nearest, so it names nobody. Another player's disqualification moves no tape.
+ * Reinstated, it is not given back by itself either: what was given to somebody else meanwhile is asked again, and what
+ * still stands empty stays empty. `takenFromHim`: his own disqualification is what emptied it.
+ */
+export type MeasuredRuling = { disqualified: string } | { reinstated: string };
+export function measuredGoesBack(ruling: MeasuredRuling, winners: readonly string[], takenFromHim: boolean): boolean {
+  if (winners.length === 0) return false;
+  return "disqualified" in ruling ? winners.includes(ruling.disqualified) : takenFromHim && !winners.includes(ruling.reinstated);
+}
+
+/** What the press says first, when the player about to be disqualified is the recorded winner of something measured. */
+export function measuredHeldWords(name: string, held: ReadonlyArray<{ what: string; pot: boolean }>): string {
+  if (held.length === 0) return "";
+  const list = held.length === 1 ? held[0].what : `${held.slice(0, -1).map((h) => h.what).join(", ")}${AND}${held[held.length - 1].what}`;
+  const stake = held.some((h) => h.pot) ? " His stake stays in the pot." : "";
+  return `${name} is the recorded winner of ${list}. ${held.length === 1 ? "It" : "They"} will wait for you to confirm the winner again.${stake}`;
+}
+/**
+ * WHAT THE DISQUALIFY PRESS SAYS BEFORE IT IS CONFIRMED. `wholeSeason` is the sentence of a season of weekly rounds, where
+ * it takes every week, and "" in a competition; `holds` is `measuredHeldWords`. Both are said: neither stands in for the other.
+ */
+export const disqualifyNoteWords = (name: string, wholeSeason: string, holds = ""): string =>
+  [wholeSeason || `${name} will show as DQ with no place.`, holds].filter(Boolean).join(" ");
+/** The committee naming him all the same. Its terms may let a measured prize stand, so it is never refused. */
+export const disqualifiedWinnerWords = (name: string): string => `${name} is disqualified. Your terms decide whether this stands.`;
+export const skinsAgainWords = (name: string): string => `Skins worked again without ${name}'s card. His stake stays in.`;
+
+/**
+ * The note for each contest whose winner was taken back and which nobody has answered since, by contest id. `lines` are
+ * this tournament's `CONTEST_CONFIRM_AGAIN` and `CONTEST_WINNERS` lines, newest first: the newest about a contest is
+ * where it stands, so naming a winner, or saying nobody won it, ends the wait.
+ */
+export function contestsTakenBack(
+  contests: ReadonlyArray<{ id: string; title: string }>,
+  lines: ReadonlyArray<{ matchId: string | null; action: string; detail: string }>,
+  nameOf: (playerId: string) => string | undefined,
+): Map<string, string> {
+  const notes = new Map<string, string>();
+  for (const c of contests) {
+    const last = lines.find((l) => l.matchId === c.id);
+    const was = last?.action === CONTEST_CONFIRM_AGAIN ? takenBackFrom(last.detail, c.title) : null;
+    if (was) notes.set(c.id, confirmAgainWords(namedIn(was).map((id) => nameOf(id) ?? "somebody no longer in the field").join(AND), was.cause));
+  }
+  return notes;
+}
 
 /**
  * The note for each prize that stands empty because its winner was taken back, by prize id. `lines` are the record's

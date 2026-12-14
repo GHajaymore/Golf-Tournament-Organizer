@@ -4,6 +4,7 @@ import Link from "@/components/RoomLink";
 import {
   resolveMatch,
   matchIsOver,
+  concessionRefusal,
   deriveNetHoles,
   matchStrokesGiven,
   matchStandingText,
@@ -718,6 +719,13 @@ export function ScoreEntryClient({
           setSaveNote(res.error ?? "Couldn't change where this match was played.");
           return;
         }
+        // Worked again from its saved cards: this screen drew the holes from its own copy, which is the old course's.
+        if (res.reworked) {
+          ackedHoles.current[matchId] = res.reworked;
+          showHoles(matchId, res.reworked);
+          setStatusById((prev) => ({ ...prev, [matchId]: "pending" }));
+          setSaveNote("Saved. The result was worked again from the cards.");
+        }
         setSaveState("saved");
       } catch {
         undo();
@@ -1060,8 +1068,8 @@ export function ScoreEntryClient({
         }
         setSaveState("saved");
         // Recording one settles the match; undoing restores whatever the card
-        // already said, so the status only moves in the one direction.
-        if (playerId) setStatus(active.id, "pending");
+        // already said, and a card still being played has nothing signed off.
+        if (playerId || !resolution.complete) setStatus(active.id, "pending");
       } catch {
         setSaveState("failed");
       }
@@ -2264,8 +2272,10 @@ export function ScoreEntryClient({
           )}
 
           {/* Nothing to draw on a round nobody reviews unless there is a
-              concession to undo — an empty strip otherwise. */}
-          {resolution.complete && (reviews || (isAdmin && !!active.forfeitedBy)) && (
+              concession to undo — an empty strip otherwise. A match conceded
+              after nine holes is settled too: its card is not, and reading the
+              card alone left no way to undo one that was recorded by mistake. */}
+          {(resolution.complete || !!active.forfeitedBy) && (reviews || (isAdmin && !!active.forfeitedBy)) && (
             <div
               style={{
                 display: "flex",
@@ -2397,12 +2407,13 @@ export function ScoreEntryClient({
               in a hurry, which is why each button says whose concession it is
               and asks again before writing.
 
-              Organizer-only, matching the action. Hidden once one is recorded;
+              Organizer-only, matching the action, which refuses one on a match already
+              won on its card (`concessionRefusal`). Hidden then, and once one is recorded;
               the undo lives beside the status above, where the state is. */}
           {/* Folded on a casual round, under the question a friendly asks:
               the paragraph and two buttons were a third of the card, for the
               rare round that is given up. */}
-          {isAdmin && !active.forfeitedBy && foldIf(casual, "Somebody conceded?", (
+          {isAdmin && !active.forfeitedBy && !concessionRefusal(holes, storedMatchStart(holes, wentOff)) && foldIf(casual, "Somebody conceded?", (
             <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid var(--color-divider)" }}>
               <span className="card-kicker">Not played out</span>
               <p className="text-muted" style={{ fontSize: 13, margin: "4px 0 8px", lineHeight: 1.55 }}>
