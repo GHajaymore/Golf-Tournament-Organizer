@@ -295,7 +295,9 @@ export function eventNext(input: EventNextInput): EventNext | null {
 
   const setupStop = (key: StopKey): Stop => {
     if (key === "publish") {
-      return { key: "setup-publish", group: "setup", label: ACT_WORDS.publish, href: "/dashboard", state: settingUp ? "todo" : "done", reason: settingUp ? "Waits for the stops before it." : "", required: true, roundId: null };
+      // It waits only while a required stop before it is really undone: the same stops, the same test, as `allBefore` (the phase).
+      const waits = settingUp && stops.some((s) => s.key !== "setup-publish" && s.group === "setup" && s.required && s.state !== "done");
+      return { key: "setup-publish", group: "setup", label: ACT_WORDS.publish, href: "/dashboard", state: settingUp ? "todo" : "done", reason: waits ? "Waits for the stops before it." : "", required: true, roundId: null };
     }
     const href = ROOM_OF[key as keyof typeof ROOM_OF](st.family);
     const label = roomName(href);

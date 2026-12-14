@@ -12,6 +12,7 @@
     "src/app/(player)/me/page.tsx",
     "src/app/fonts.ts",
     "src/app/layout.tsx",
+    "src/components/EventSwitcher.tsx",
     "src/components/LifecycleStepper.tsx",
     "src/components/PlayStatusControl.tsx",
     "src/components/print-face.ts",
