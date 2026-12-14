@@ -67,7 +67,8 @@ import { ninesAskedOnRound } from "@/lib/services/final-result";
 import { readResultOnly } from "@/lib/domain/result-only";
 import { matchKeptBy } from "@/lib/domain/match-kept-by";
 import { keepMyMatchHoles, keepMyMatchResult } from "@/app/actions/tournament";
-import { resolveMatch, matchIsOver, storedMatchIsOver } from "@/lib/domain/match";
+import { matchIsDone } from "@/lib/domain/absent-pair";
+import { resolveMatch, matchIsOver } from "@/lib/domain/match";
 import { scoreEntryTies, thirdPlaceCard } from "@/lib/domain/knockout-ties";
 import { bracketDraws } from "@/lib/domain/my-tie";
 import { keepingPreview, screensShownFor } from "@/lib/services/screens-shown";
@@ -300,12 +301,13 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         tick={closingTickShown(activeStage)}
         cardsCounted={individual}
         kind={closingKind(activeStage)}
-        // A match round counts its MATCHES, finished by holes or a forfeit (`storedMatchIsOver`, never `resolveMatch(...).complete`).
+        // A match round counts its MATCHES, finished by holes or a forfeit, or with neither pair there (`matchIsDone`, never
+        // `resolveMatch(...).complete`).
         matches={
           closingKind(activeStage) === "match" && closingTickShown(activeStage)
             ? (() => {
                 const own = state.matches.filter((m) => m.stageId === activeStage.id);
-                return { finished: own.filter((m) => storedMatchIsOver(m, m.startHole)).length, total: own.length };
+                return { finished: own.filter((m) => matchIsDone(m, m.startHole)).length, total: own.length };
               })()
             : null
         }

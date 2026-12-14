@@ -521,6 +521,13 @@ export interface StrokeStanding {
   tiedWith?: TieWith[];
 }
 
+/** A side a team round waits for: out on the course or not, and in or not (its card whole, or its matches done with). */
+export interface SideOwed {
+  teamId: string;
+  begun: boolean;
+  cardIn: boolean;
+}
+
 export interface EventState {
   event: Event;
   /**
@@ -924,6 +931,8 @@ export interface EventState {
   cutOn: { table: StrokeTable; round: DbStage } | null;
   /** `boardProgress` of any round, for a screen that shows another than the board's. */
   progressOf: (round: DbStage) => EventState["boardProgress"];
+  /** The sides a team round waits for, each in or not, as `boardProgress` counts them. A side that owes nothing is not here. */
+  sidesOwed: (round: DbStage) => SideOwed[];
   /** One round's own table, in its own unit and on its own basis. */
   tableOfRound: (stageId: string) => StrokeTable | null;
   advancingCount: number;
@@ -1996,7 +2005,7 @@ export async function loadEventStateUncached(
    * `done` is kept as an alias of `certified` so every existing reader keeps
    * compiling while they are moved over one at a time.
    */
-  // All three are function declarations, not consts, because `finished` asks them above, before the standings are worked out:
+  // All four are function declarations, not consts, because `finished` asks them above, before the standings are worked out:
   // whatever they read must be declared above `playRounds`.
   function cutMadeInto(s: { id: string }): boolean {
     return cutField(s.id, "made") !== null;
@@ -2008,6 +2017,24 @@ export async function loadEventStateUncached(
       t.members.map((m) => ({ playerId: m.playerId, left: hasLeftTheField(m.player.status) })),
       teamCards.filter((c) => c.stageId === s.id && c.teamId === t.id).map((c) => ({ playerId: c.playerId, strokes: parseHoles(c.strokes) })),
     );
+  }
+  /** The sides a team round waits for, and whether each is in. `roundProgress` counts them, and a week's own page (`sidesOwed`). */
+  function sidesOwed(s: DbStage): SideOwed[] {
+    const drawn = isHeadToHead(s.type) ? matches.filter((m) => m.stageId === s.id && m.teamAId !== "" && m.teamBId !== "") : [];
+    return sidesOfRound(teamSides, s.id).flatMap((t): SideOwed[] => {
+      const card = cardOfSide(s, t);
+      const own = drawn.filter((m) => m.teamAId === t.id || m.teamBId === t.id);
+      const unopposed = drawn.length > 0 && own.length === 0 && t.clubGroupId !== null && card.begun === 0;
+      const inField = t.members.length === 0 ? card.begun > 0 : t.members.some((m) => !hasLeftTheField(m.player.status));
+      if (!inField || unopposed) return [];
+      return [
+        {
+          teamId: t.id,
+          begun: card.begun > 0 || own.some((m) => matchIsDone(m, m.startHole) || matchSettled(m)),
+          cardIn: card.cardIn || (own.length > 0 && own.every((m) => matchIsDone(m, m.startHole))),
+        },
+      ];
+    });
   }
   function roundProgress(s: DbStage) {
     /**
@@ -2059,20 +2086,7 @@ export async function loadEventStateUncached(
      * is its opponents' not being there.
      */
     if (needsTeams(s.format)) {
-      const drawn = isHeadToHead(s.type) ? matches.filter((m) => m.stageId === s.id && m.teamAId !== "" && m.teamBId !== "") : [];
-      const counts = sidesOfRound(teamSides, s.id)
-        .map((t) => {
-          const card = cardOfSide(s, t);
-          const own = drawn.filter((m) => m.teamAId === t.id || m.teamBId === t.id);
-          const unopposed = drawn.length > 0 && own.length === 0 && t.clubGroupId !== null && card.begun === 0;
-          const inField = t.members.length === 0 ? card.begun > 0 : t.members.some((m) => !hasLeftTheField(m.player.status));
-          return {
-            begun: card.begun > 0 || own.some((m) => matchIsDone(m, m.startHole) || matchSettled(m)),
-            cardIn: card.cardIn || (own.length > 0 && own.every((m) => matchIsDone(m, m.startHole))),
-            owes: inField && !unopposed,
-          };
-        })
-        .filter((side) => side.owes);
+      const counts = sidesOwed(s);
       return {
         started: counts.filter((side) => side.begun).length,
         certified: counts.filter((side) => side.cardIn).length,
@@ -3808,7 +3822,7 @@ export async function loadEventStateUncached(
           return {
             his: drawn.length === 0 || own.length > 0,
             begun: own.some((m) => matchSettled(m)),
-            done: own.length > 0 && own.every((m) => storedMatchIsOver(m, m.startHole)),
+            done: own.length > 0 && own.every((m) => matchIsDone(m, m.startHole)),
           };
         }
         if (needsTeams(s.format)) {
@@ -3869,6 +3883,7 @@ export async function loadEventStateUncached(
     cutOn,
     progressOf: (round: DbStage) =>
       boardStage?.id === round.id ? boardProgress : progressOfCards(round, roundIsStroke(round.type, round.format)),
+    sidesOwed,
     overallTable,
     tableOfRound,
     strokeHandicapFor: handicapFor,

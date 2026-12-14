@@ -1,7 +1,10 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { matchResultStored } from "../domain/committee-figure";
+import { holesPlayed } from "../domain/handicap";
 import { unopposedPairs } from "../domain/league-draw";
+import { unopposedPoints, type LeaguePointsSystem } from "../domain/league-meeting";
 import { completedBefore, LEAGUE_UNOPPOSED_FROM, type CompletedOn } from "../domain/rule-dates";
 import { hasAStroke } from "./round-cards";
 
@@ -11,7 +14,8 @@ import { hasAStroke } from "./round-cards";
  * cannot pay a pair the other has never heard of.
  *
  * `counts` says whether the win is in the tables yet. Until the week's first score the missing pair may still be named and
- * the week drawn again, so it is said and not paid; from then on a redraw is refused, and so is taking it away.
+ * the week drawn again, so it is said and not paid; from then on a redraw is refused, and so is taking the pair out
+ * (`withdrawPair` asks here too).
  */
 export interface UnopposedPair {
   teamId: string;
@@ -22,26 +26,33 @@ export interface UnopposedPair {
   shortClubId: string;
   shortClubName: string;
   shortNamed: number;
+  /** What its win pays, over the week's own holes: worked here once, for every table. */
+  points: number;
 }
 
 const NOBODY = { pairs: [] as UnopposedPair[], counts: false };
 
 export async function unopposedThisWeek(
   eventId: string,
-  stageId: string,
+  stage: { id: string; holes: number; closedAt: Date | null },
   event: CompletedOn & { leaguePairs: number },
-  roundClosed: boolean,
+  scoring: { system: LeaguePointsSystem; matchBonus: number | undefined },
+  /** The transaction that asks, where the answer decides a write. */
+  db: Prisma.TransactionClient = prisma,
 ): Promise<{ pairs: UnopposedPair[]; counts: boolean }> {
   // Nobody has said how many pairs a club puts up, so nobody is short; and a season completed before keeps its table.
   if (!(event.leaguePairs > 0) || completedBefore(event, LEAGUE_UNOPPOSED_FROM)) return NOBODY;
+  const stageId = stage.id;
+  // At the week's own length: a pair with no opponents has no match to have moved to another course.
+  const points = unopposedPoints(holesPlayed(stage.holes), scoring.system, scoring.matchBonus);
   const [sides, matches] = await Promise.all([
-    prisma.team.findMany({
+    db.team.findMany({
       where: { eventId, stageId, clubGroupId: { not: null } },
       // The order the clubs listed them, which is the order the draw takes them in.
       orderBy: [{ seed: "asc" }, { createdAt: "asc" }],
       select: { id: true, name: true, club: { select: { id: true, name: true } } },
     }),
-    prisma.match.findMany({ where: { eventId, stageId }, select: { teamAId: true, teamBId: true, holes: true, forfeitedBy: true } }),
+    db.match.findMany({ where: { eventId, stageId }, select: { teamAId: true, teamBId: true, holes: true, forfeitedBy: true } }),
   ]);
   const clubOf = new Map(sides.flatMap((s) => (s.club ? [[s.id, s.club] as const] : [])));
   const drawn = new Set(matches.flatMap((m) => [m.teamAId, m.teamBId]));
@@ -67,12 +78,13 @@ export async function unopposedThisWeek(
         shortClubId: other.id,
         shortClubName: other.name,
         shortNamed: theirs.length,
+        points,
       }));
   });
   if (pairs.length === 0) return NOBODY;
   const begun =
-    roundClosed ||
+    stage.closedAt != null ||
     matches.some(matchResultStored) ||
-    (await prisma.teamScorecard.findMany({ where: { eventId, stageId }, select: { strokes: true } })).some((c) => hasAStroke(c.strokes));
+    (await db.teamScorecard.findMany({ where: { eventId, stageId }, select: { strokes: true } })).some((c) => hasAStroke(c.strokes));
   return { pairs, counts: begun };
 }

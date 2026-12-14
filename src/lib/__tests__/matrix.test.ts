@@ -7680,6 +7680,24 @@ describe("matrix: a round rained off, and a cut into a final", () => {
 });
 
 /**
+ * A LEAGUE MATCH ONE PAIR WAS NOT THERE FOR (ruling 10(a), 14 Dec 2026; Rule 5.3a): the pair with nobody put up against it
+ * wins what a pair conceded to before play wins, whatever the league counts and however long the week. By hand over n
+ * holes: a match is 1; every hole is won, so n; the bonus goes on top; a Nassau is three matches over eighteen holes and
+ * one over nine.
+ */
+describe("matrix: an unopposed win is a match conceded before play, in every system and at both lengths", () => {
+  for (const n of [9, 18])
+    for (const system of LEAGUE_POINTS_SYSTEMS)
+      for (const bonus of [0, DEFAULT_MATCH_BONUS, 5])
+        it(`${system}, ${n} holes, a bonus of ${bonus}`, () => {
+          const byHand = { match: 1, holes: n, "holes-and-match": n + bonus, nassau: n === 18 ? 3 : 1 }[system];
+          const conceded = pairingCard(new Array<HoleResult>(n).fill(null), { forfeitedBy: "B" });
+          expect(leagueMeeting.unopposedPoints(n, system, bonus)).toBe(byHand);
+          expect(leagueMeeting.finishedPairingPoints(conceded, system, bonus)).toEqual([byHand, 0]);
+        });
+});
+
+/**
  * A PAIRS TOTAL, PAIR BY PAIR: one to eight pairs over two rounds, with none, one, or all of them changed on the second
  * day. Pair k returns 70 + k and then 80 - 2k, so its total is 150 - k and the order of the totals is the reverse of round
  * one's. The pairs that stayed together are placed as if the others had never entered; the changed ones have a score in

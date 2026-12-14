@@ -27,6 +27,7 @@ import { matchResultStored } from "@/lib/domain/committee-figure";
 import { noResult } from "@/lib/domain/clear-scores";
 import { takeBackAwardsWith } from "@/lib/services/confirm-again";
 import { seatLatePair } from "@/lib/services/league-seat";
+import { unopposedThisWeek } from "@/lib/services/league-unopposed";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
 import { isLeaguePointsSystem } from "@/lib/domain/league-meeting";
 import { drawMeeting, leagueWeekMeetings, noPairWords, unopposedPairs } from "@/lib/domain/league-draw";
@@ -269,6 +270,10 @@ export async function nominatePair(
  * redraw does. And a pair that HAS NOT played takes its match with it: left
  * behind, a match against nobody kept the week one short of finished for ever,
  * and once anybody else had scored no redraw could take it away.
+ *
+ * AND A WIN WITH NO MATCH IS A RESULT (PE review, 14 Dec 2026): a pair whose
+ * opponents were not put up has neither card nor match, and its win is in the
+ * table from the week's first score (`unopposedThisWeek`), so it stays.
  */
 export async function withdrawPair(pairIdArg: string): Promise<LeagueResult> {
   const eventId = await requireStaff();
@@ -281,7 +286,7 @@ export async function withdrawPair(pairIdArg: string): Promise<LeagueResult> {
 
   const pair = await prisma.team.findFirst({
     where: { id: pairId, eventId, clubGroupId: { not: null } },
-    select: { id: true, name: true },
+    select: { id: true, name: true, stageId: true },
   });
   if (!pair) return { ok: false, error: "That pair is not in this league." };
 
@@ -317,6 +322,14 @@ export async function withdrawPair(pairIdArg: string): Promise<LeagueResult> {
       await lockEventFirst(tx, eventId);
       const completed = await refuseIfCompleted(eventId, "sides", "withdraw a pair", tx);
       if (completed) return completed;
+      if (drawn.length === 0 && (await wonUnopposed(tx, eventId, pair))) {
+        return { ok: false as const, error: `${pair.name} won unopposed this week, and its points are in the table.` };
+      }
+      // The cards asked again: a stroke saved since the look changes no match while the other side has none, and the
+      // pair's own card would be deleted with it.
+      const ownCard = await tx.teamScorecard.findFirst({ where: { eventId, teamId: pairId }, select: { id: true } });
+      const theirCards = await tx.teamScorecard.findMany({ where: { eventId, teamId: { in: opponents } }, select: { strokes: true } });
+      if (ownCard || theirCards.some((c) => hasAStroke(c.strokes))) throw new ScoredMeanwhile();
       // The matches as they were read: one scored in between is not taken, and the pair stays for the press to be made again.
       for (const m of drawn) {
         const gone = await tx.match.deleteMany({ where: { id: m.id, eventId, holes: m.holes, forfeitedBy: "", absentSide: "" } });
@@ -337,6 +350,17 @@ export async function withdrawPair(pairIdArg: string): Promise<LeagueResult> {
 
 /** Thrown to undo a withdrawal whose match was scored while it was being taken down. */
 class ScoredMeanwhile extends Error {}
+
+/** Whether a pair with no match has a win in the table for want of opponents (ruling 10(a)). */
+async function wonUnopposed(tx: Prisma.TransactionClient, eventId: string, pair: { id: string; stageId: string | null }): Promise<boolean> {
+  const [event, stage] = await Promise.all([
+    tx.event.findUnique({ where: { id: eventId }, select: { leaguePoints: true, leagueMatchBonus: true, leaguePairs: true, status: true, completedAt: true } }),
+    tx.stage.findFirst({ where: { id: pair.stageId ?? "", eventId }, select: { id: true, holes: true, closedAt: true } }),
+  ]);
+  if (!event || !stage || !isLeaguePointsSystem(event.leaguePoints)) return false;
+  const week = await unopposedThisWeek(eventId, stage, event, { system: event.leaguePoints, matchBonus: event.leagueMatchBonus }, tx);
+  return week.counts && week.pairs.some((u) => u.teamId === pair.id);
+}
 
 /**
  * A PAIR DID NOT TURN UP (ruling 7, 14 Dec 2026), said on the match by whoever is running the night.

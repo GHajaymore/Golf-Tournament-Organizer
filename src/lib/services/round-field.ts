@@ -3,6 +3,7 @@ import { prisma } from "../db";
 import { needsTeams } from "../formats";
 import { oneCardPerSide } from "../domain/team-entry";
 import { sidesOfRound } from "../round-allowance";
+import { bothPairsAbsent } from "../domain/absent-pair";
 import { matchIsOver } from "../domain/match";
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "../domain/attendance";
 import { settingsOf, type EventState, type HoleResultArr } from "./tournament";
@@ -40,7 +41,7 @@ import { settingsOf, type EventState, type HoleResultArr } from "./tournament";
  * returned theirs, and a partner's card still changes a birdie or low-net pot.
  * A match tapped hole by hole to its end, or typed in as a result, has no cards
  * and owes none; nor does a conceded one, whose players may never return one
- * even if one of them had started.
+ * even if one of them had started, nor one neither pair came to.
  */
 async function playersOwingCardsInTheDraw(
   state: Pick<EventState, "stages" | "matches">,
@@ -75,7 +76,7 @@ async function playersOwingCardsInTheDraw(
       ? sidesOfRound(teams, stageId).flatMap((t) => t.members.map((m) => m.playerId))
       : fixtures
           .filter((m) => !m.forfeitedBy)
-          .map((m) => ({ over: over(m.holes, m.startHole), players: [...side(m.playerAId, m.teamAId), ...side(m.playerBId, m.teamBId)] }))
+          .map((m) => ({ over: over(m.holes, m.startHole) || bothPairsAbsent(m), players: [...side(m.playerAId, m.teamAId), ...side(m.playerBId, m.teamBId)] }))
           .filter((m) => !m.over || m.players.some((id) => struck.has(id)))
           .flatMap((m) => m.players);
   return owed.length > 0 ? new Set(owed) : null;

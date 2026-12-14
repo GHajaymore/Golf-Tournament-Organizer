@@ -202,7 +202,7 @@ export function LeagueSettings({
             style={{ fontSize: 13, margin: "4px 0 0", lineHeight: 1.55 }}
           >
             A club that puts up fewer loses the matches it has no pair for. At 0 no
-            club is short. Changing the scoring re-scores every week already played.
+            club is short. Changing the scoring or this number re-scores every week already played.
           </p>
         </div>
       )}

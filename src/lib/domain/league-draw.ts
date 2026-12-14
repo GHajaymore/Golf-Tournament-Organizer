@@ -48,9 +48,11 @@ export function leagueWeekMeetings(clubIds: readonly string[], week: number): Le
 
 /**
  * THE CLUB SITTING OUT A WEEK, or null: it plays nobody and gets nothing, and the screen says so (ruling 10(b)). Before
- * the draw it is the rotation's. Once the week is drawn it is the club with no match in it, so a club added to the
- * league since is never said to be resting in a week it was not in. Nobody rests with an even number of clubs.
- * `playing` are the clubs with a match this week.
+ * the draw it is the rotation's. Once the week is drawn it is the club with no match in it. Nobody rests with an even
+ * number of clubs. `playing` are the clubs with a match this week.
+ *
+ * The clubs are the league's NOW: no week keeps the clubs it was drawn with. So where four clubs became five, the new one
+ * reads as resting in the weeks before it joined. It had no match in them and gets nothing for them, so no figure moves.
  */
 export function restingClub(clubIds: readonly string[], week: number, playing: ReadonlySet<string>): string | null {
   if (week < 0 || clubIds.length % 2 === 0) return null;

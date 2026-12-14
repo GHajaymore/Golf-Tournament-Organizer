@@ -86,7 +86,15 @@ export type WeekSide = TeamStanding & {
    * The side's matches, on a night of matches: what its place is made of. Null on a night decided on the cards, where
    * the figures above decide it.
    */
-  matches: { played: number; wins: number; halved: number; losses: number; points: number } | null;
+  matches: {
+    played: number;
+    wins: number;
+    halved: number;
+    losses: number;
+    points: number;
+    /** Whether its match is done with, as Home counts it; null for a side the night waits for nothing from (no opponents). */
+    in: boolean | null;
+  } | null;
 };
 
 /** One skins game on one round: which game it is, and how it finished. */
@@ -334,11 +342,14 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
     team && boardKindForRound(stage.format, stage.type) === "team-match"
       ? await teamMatchBoard(eventId, stage.id, stage.format, stage.handicapAllowance, holesPlayed(stage.holes), stage.allowanceWeights)
       : null;
+  // Counted as Home counts them: a match neither pair came to is done with, and a pair nobody was put up against owes nothing.
+  const sideIn = new Map(matchRows ? state.sidesOwed(stage).map((s) => [s.teamId, s.cardIn] as const) : []);
   const sides: WeekSide[] = matchRows
     ? matchRows.flatMap((r) => {
         const side = sideRows.find((s) => s.teamId === r.teamId);
         const { played, wins, halved, losses, points } = r;
-        return side ? [{ ...side, position: played > 0 ? r.rank : null, matches: { played, wins, halved, losses, points } }] : [];
+        const matches = { played, wins, halved, losses, points, in: sideIn.get(r.teamId) ?? null };
+        return side ? [{ ...side, position: played > 0 ? r.rank : null, matches }] : [];
       })
     : sideRows.map((s) => ({ ...s, position: s.place, matches: null }));
 

@@ -26,7 +26,6 @@ import {
   type LeaguePointsSystem,
   type PairingResult,
   type PointsCorrection,
-  unopposedPoints,
 } from "../domain/league-meeting";
 import { absenceOf, type Absence } from "../domain/absent-pair";
 import { restingClub } from "../domain/league-draw";
@@ -138,7 +137,7 @@ export interface LeagueMeeting {
    * `unopposedCounts` once it is in the totals above: from the week's first score, until when the missing pair may
    * still be named and the week drawn again.
    */
-  unopposed: (UnopposedPair & { points: number })[];
+  unopposed: UnopposedPair[];
   unopposedCounts: boolean;
   /** Every four-ball had neither pair turn up: no result, and none still owed. It is played by neither club. */
   notPlayed: boolean;
@@ -479,9 +478,7 @@ export async function leagueMeetings(
     nameOfClub.set(p.clubB, p.clubBName);
   }
 
-  const unopposed = await unopposedThisWeek(eventId, stageId, event, roundClosed);
-  // At the week's own length: a pair with no opponents has no fixture to have moved to another course.
-  const win = unopposedPoints(card.pars.length, system, matchBonus);
+  const unopposed = await unopposedThisWeek(eventId, stage, event, { system, matchBonus });
 
   return meetingsIn(pairings).map(([clubAId, clubBId]) => {
     const own = pairings.filter(
@@ -492,8 +489,8 @@ export async function leagueMeetings(
     const scored = meetingPoints(own, system, matchBonus);
     const by = new Map(scored.map((s) => [s.teamId, s.points]));
     const expectedPairings = event.leaguePairs;
-    const won = unopposed.pairs.filter((u) => u.clubId === clubAId || u.clubId === clubBId).map((u) => ({ ...u, points: win }));
-    const wins = (clubId: string) => (unopposed.counts ? won.filter((u) => u.clubId === clubId).length * win : 0);
+    const won = unopposed.pairs.filter((u) => u.clubId === clubAId || u.clubId === clubBId);
+    const wins = (clubId: string) => (unopposed.counts ? won.filter((u) => u.clubId === clubId).reduce((n, u) => n + u.points, 0) : 0);
     const neitherCame = own.filter((p) => p.absence?.who === "both").length;
     return {
       clubAId,

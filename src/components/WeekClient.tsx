@@ -218,6 +218,8 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
   const sideBasis = view.basis;
   // Sides that met in matches: placed on them, so the table prints them.
   const sidesMeet = view.sides.some((s) => s.matches !== null);
+  // Of the sides the night waits for: one with nobody to play has nothing to hand in.
+  const sidesOwed = view.sides.filter((s) => !s.matches || s.matches.in !== null);
   /** The holes the table's longest total is over — the season so far. */
   const mostHoles = Math.max(0, ...view.standings.map((r) => r.holes ?? 0));
 
@@ -557,7 +559,7 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
               <span className="text-muted" style={{ fontSize: 13 }}>
                 {/* Counted in sides, because that is what returned a card.
                     "8 played" beside a foursomes reads as eight players. */}
-                {view.sides.filter((s) => (s.matches ? s.matches.played : s.played) > 0).length} of {view.sides.length} sides in
+                {sidesOwed.filter((s) => (s.matches ? s.matches.in : s.played > 0)).length} of {sidesOwed.length} sides in
               </span>
             }
           >

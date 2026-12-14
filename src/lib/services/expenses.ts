@@ -44,6 +44,7 @@ import { skinsPotFor } from "./skins-pot";
 import { isSkinsScope, skinsGameLabel } from "@/lib/domain/skins-pot";
 import { loadEventState, type HoleResultArr } from "./tournament";
 import { anyNotStarted, playedOn, roundFieldFor } from "./round-field";
+import { bothPairsAbsent } from "../domain/absent-pair";
 import { heldFromBoard, onBoard } from "../domain/board-hold";
 import { completedBefore, SIDE_GAME_RULES_FROM, type CompletedOn } from "../domain/rule-dates";
 import { moneyPeople, whoPlayed } from "./playing-history";
@@ -350,7 +351,7 @@ export function roundMoneyFinality(input: {
   holeCount: number;
   cards: ReadonlyArray<{ stageId: string; strokes: string; playerId?: string; disputed?: boolean }>;
   /** `scoreStatus` REQUIRED: a match in dispute is not over for money, and a caller that forgot to say so would pay it. */
-  matches: ReadonlyArray<{ stageId: string; holes: string; startHole: number; scoreStatus: string; forfeitedBy?: string | null; resultOnly?: string | null }>;
+  matches: ReadonlyArray<{ stageId: string; holes: string; startHole: number; scoreStatus: string; forfeitedBy?: string | null; resultOnly?: string | null; absentSide?: string | null }>;
   eventCompleted: boolean;
   /**
    * Who is still PLAYING. When given, a withdrawn player's card is left out —
@@ -443,11 +444,13 @@ export function roundMoneyFinality(input: {
   }
 
   const stageMatches = input.matches.filter((m) => m.stageId === stageId);
-  const isOver = (m: { holes: string; startHole: number; scoreStatus: string; forfeitedBy?: string | null; resultOnly?: string | null }): boolean => {
+  const isOver = (m: { holes: string; startHole: number; scoreStatus: string; forfeitedBy?: string | null; resultOnly?: string | null; absentSide?: string | null }): boolean => {
     // A result in dispute can still change, a concession included: the
     // fixtures' half of the disputed card above (`heldFromBoard`).
     if (heldFromBoard(m.scoreStatus)) return false;
     if (m.forfeitedBy) return true;
+    // Neither pair came: nobody will play it, so nothing in it can change.
+    if (bothPairsAbsent(m)) return true;
     try {
       const holes = JSON.parse(m.holes) as HoleResultArr;
       // A Final result is over the moment it is entered (QS2): the match result

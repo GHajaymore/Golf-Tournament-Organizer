@@ -123,7 +123,7 @@ describe("a pair taken down (F1)", () => {
     for (const m of fake.db.Match) if (m.stageId === "s2") m.holes = BLANK;
     expect(await withdrawPair("s2A0")).toEqual({ ok: true });
     for (const m of fake.db.Match) if (m.stageId === "s2") m.holes = holesOf("W");
-    const round = (await tournamentFactsFor("e"))!.rounds.find((r) => r.id === "s2")!;
+    const round = (await tournamentFactsFor("e", "2026-12-12"))!.rounds.find((r) => r.id === "s2")!;
     expect({ matches: round.matches, over: round.matchesOver }).toEqual({ matches: 5, over: 5 });
   });
   it("and a pair named in its place once the night has begun takes the match that is waiting", async () => {
