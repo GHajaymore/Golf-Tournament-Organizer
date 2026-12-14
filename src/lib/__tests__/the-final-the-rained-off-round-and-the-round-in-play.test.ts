@@ -91,6 +91,22 @@ describe("a round rained off neither decides the event nor takes its champion aw
     expect(await champion()).toEqual(everywhere("zz bea"));
   });
 
+  it("a medal day washed out, then a Stableford and a medal played: the washed-out day does not make strokes the most", async () => {
+    // One round of each was played, so the counts are level and the earlier, the Stableford, decides. Counted, the washed-out
+    // medal would make it two medals to one and hand the event to Ann's 71 in round 3.
+    base({ status: "completed" });
+    stage("r1", 1, { closedAt: CLOSED });
+    stage("r2", 2, { ...S, closedAt: CLOSED });
+    stage("r3", 3, { closedAt: CLOSED });
+    field(SCRATCH, "ann", "bea", "cat");
+    points();
+    card("r3", "ann", c(ONE, 0)); // 71
+    card("r3", "bea", c(ONE, 5)); // 76
+    card("r3", "cat", c(ONE, 8)); // 79
+    const { lead, rainedOff } = (await load()).overallRounds;
+    expect([lead?.id, rainedOff.map((r) => r.id)]).toEqual(["r2", ["r1"]]);
+  });
+
   it("CONTROL: the medal still to be played, it is the earliest of two level counts and nobody has won yet", async () => {
     base();
     stage("r1", 1);

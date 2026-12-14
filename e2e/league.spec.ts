@@ -372,8 +372,12 @@ test.describe("a league's sides lock only at completion (B115b)", () => {
       await page.reload();
       await expect(page.getByText("Clubs, pairs and meetings")).toBeVisible({ timeout: 30_000 });
       await expect(banner(page), "the banner stayed after Reopen").toHaveCount(0);
-      // A scored week takes no new pair, and says so beside the press; with the score cleared the same press nominates.
+      // Completing finished the week, and reopening the event leaves it finished: the press says so, and what to untick.
       await pick("Aldwick Three", "Aldwick Four");
+      await page.getByRole("button", { name: /Nominate pair/ }).first().click();
+      await expect(page.getByText(/This week is finished, so no pair can be added\. Untick/), "a finished week took a pair, or refused it in silence").toBeVisible({ timeout: 20_000 });
+      // Unticked, it still has its score: a scored week takes no new pair, and says so; with the score cleared the same press nominates.
+      await prisma.stage.update({ where: { id: round.id }, data: { closedAt: null } });
       await page.getByRole("button", { name: /Nominate pair/ }).first().click();
       await expect(page.getByText(/This week already has a score and nobody is waiting for an opponent/), "a scored week took a pair, or refused it in silence").toBeVisible({ timeout: 20_000 });
       expect(await pairCount(), "a pair was written into a scored week").toBe(1);
