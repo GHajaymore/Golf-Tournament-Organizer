@@ -592,6 +592,8 @@ describe("the page mounts the old screen or the new, never both", () => {
     expect(page).toMatch(/const eventShown = shown\.has\("event"\)/);
     expect([count("<EventDetails"), count("<EventSetupClient")]).toEqual([1, 1]);
     const at = (what: string) => page.indexOf(what);
+    // Asked and nothing more: a condition that can never hold would leave the old screen drawn for good.
+    expect(count("if (eventShown) {")).toBe(1);
     expect(at("if (eventShown) {")).toBeLessThan(at("<EventDetails"));
     expect(at("<EventDetails")).toBeLessThan(at("<EventSetupClient"));
     // Nothing of the old screen is drawn round the new one.

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readSource } from "./source";
 import { GUIDE_STEPS } from "../guide-steps";
+import { KNOCKOUT_DRAW_LINE } from "../domain/create-answers";
 import { guideLabelsOf, guideShapeProblems } from "./guide-word-checks";
 
 /**
@@ -101,6 +102,17 @@ describe("the step-by-step guide names buttons the app really has", () => {
   it("has every part the contents promise, with an id and blocks", () => {
     expect(GUIDE_STEPS.length).toBeGreaterThanOrEqual(10);
     expect(guideShapeProblems(GUIDE_STEPS)).toEqual([]);
+  });
+});
+
+describe("the guide says how a knockout is drawn as the create screen does", () => {
+  it("by handicap, lowest first, unless another way is chosen on Bracket", () => {
+    const row = GUIDE_STEPS.flatMap((s) => s.blocks)
+      .flatMap((b) => (b.kind === "table" ? b.rows : []))
+      .find((r) => r[0] === "Match Play — knockout");
+    expect(row, "the guide has no row for a knockout").toBeDefined();
+    expect(row?.[1]).toContain("Drawn by handicap, lowest first");
+    expect(row?.[1]).toContain(KNOCKOUT_DRAW_LINE.replace("The draw: ", "Drawn "));
   });
 });
 
