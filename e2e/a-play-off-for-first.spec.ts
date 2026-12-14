@@ -55,7 +55,9 @@ test("two level for first: the play-off is said in the Make results final box, a
     // One thing at a time: nothing makes the results final over an answer that was chosen and not saved.
     await expect(box.getByRole("button", { name: "Make results final" }), "the box can be finished over an unsaved answer").toHaveCount(0);
     await expect(box.getByRole("radio", { checked: true }), "a winner was chosen for the committee").toHaveCount(0);
-    await box.getByRole("radio", { name: new RegExp(`^${won.name},`) }).check();
+    const winner = page.getByRole("radio", { name: new RegExp(`^${won.name},`) });
+    await box.locator("label").filter({ has: winner }).click();
+    await expect(winner).toBeChecked();
     await box.getByLabel("Where it ended (optional)").fill("2nd extra hole");
     await box.getByRole("button", { name: "Save", exact: true }).click();
     await expect(line, "the box does not say who won the play-off").toHaveText(`First place: ${won.name}, who won the play-off.`, { timeout: 30_000 });

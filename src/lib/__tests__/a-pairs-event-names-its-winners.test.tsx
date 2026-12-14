@@ -62,7 +62,7 @@ describe("the honours board", () => {
     // A player's id would file a pair's title under one of them.
     expect(fake.db.HonoursEntry.map((h) => h.playerId)).toEqual([""]);
     const r = (await eventReport("e"))!;
-    expect([r.first!.names.join(), r.first!.figure], "the report still says what they won on").toEqual([expect.stringContaining("zz b1 & zz b2"), expect.stringContaining("70")]);
+    expect([r.first!.names.join(), r.first!.figure], "the report still says what they won on").toEqual(["zz side 1", expect.stringContaining("70")]);
   });
 
   it("a side nobody named is its two players", async () => {

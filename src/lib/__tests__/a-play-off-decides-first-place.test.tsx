@@ -230,7 +230,7 @@ describe("b3 and b4 level on every step, and b4 won the play-off", () => {
   beforeEach(levelThroughout);
 
   it("overall and Flight B both read b4, b3, and nobody is a joint winner", async () => {
-    expect((await places()).map(firstPlaceLine), "one question, which is their flight's too").toEqual(["zz b3 and zz b4 share first place."]);
+    expect((await places()).map(firstPlaceLine), "one question for b3 and b4, which is Flight B's too; Flight C has its own").toEqual(["zz b3 and zz b4 share first place.", "Flight C: zz c1, on countback."]);
     await won("b4");
     expect(await boardOrder(2)).toEqual(["1 b4", "2 b3"]);
     expect(await flightOrder("Flight B")).toEqual(["1 b4", "2 b3"]);
