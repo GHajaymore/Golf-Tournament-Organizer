@@ -5,6 +5,7 @@ import { watchPageErrors } from "./page-errors";
 import { seed, teardown } from "../scripts/seed-club.mjs";
 import { prisma as rfPrisma, makeClub as rfMakeClub, dropClub as rfDropClub, makeEvent as rfMakeEvent, signIn as rfSignIn, CARD_PARS } from "./rounds-fixture";
 import { EventScreen } from "./console/event";
+import { pressRadio } from "./press-radio";
 import { openDisclosure } from "./console/index";
 import { live } from "./live";
 
@@ -355,7 +356,7 @@ test.describe("@redesign", () => {
       await expect(screen.tee("White")).not.toBeChecked();
 
       // PRESSED as the secretary would: choose the White set and keep it with the line's own Save.
-      await screen.tee("White").check();
+      await pressRadio(screen.tee("White"));
       await screen.saveAndWait("tees");
       await expect.poll(async () => (await rfPrisma.event.findUniqueOrThrow({ where: { id: event.id } })).defaultTeeId, { message: "the White tees were not stored before the reload" }).toBe(white.id);
 
@@ -369,7 +370,7 @@ test.describe("@redesign", () => {
       const scores = await screen.change("scores");
       const players = scores.getByRole("radio", { name: "Players confirm between themselves" });
       const target = (await players.isChecked()) ? scores.getByRole("radio", { name: "An organizer approves each card" }) : players;
-      await target.check();
+      await pressRadio(target);
       await screen.saveAndWait("scores");
       await screen.reload();
       await expect(screen.row("tees"), "another line wrote the old tees back").toContainText("White");
@@ -379,7 +380,7 @@ test.describe("@redesign", () => {
 
       // And the other set, by the same press.
       await screen.change("tees");
-      await screen.tee("Blue").check();
+      await pressRadio(screen.tee("Blue"));
       await screen.saveAndWait("tees");
       await screen.reload();
       await expect(screen.row("tees")).toContainText("Blue");

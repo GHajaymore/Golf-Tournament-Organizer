@@ -3,6 +3,7 @@ import {
   CORE_ROWS,
   MORE_ROWS,
   NO_TEES_HERE,
+  NO_TEES_TO_CHOOSE,
   PUBLISHED_DATES,
   PUBLISHED_NOTE,
   SAVE_WORDS,
@@ -16,6 +17,7 @@ import {
   eventRows,
   rowAskedFor,
   standardSettings,
+  teesStillOwed,
   type EventRowsInput,
   type StoredEvent,
 } from "../domain/event-rows";
@@ -99,6 +101,19 @@ describe("the tees line, state by state", () => {
 
   it("a card with no rated set says what players get until then, and where to put it right", () => {
     expect(rows({ defaultTeeId: null, teeCourses: [course(null, [])] }).tees).toMatchObject({ asks: false, detail: NO_TEES_HERE, press: { word: "Add tees", href: "/courses" } });
+  });
+
+  it("a card whose sets cannot be chosen is not said to have none", () => {
+    const held = [tee("white", "White", "any", 0, 0), CARD[2]];
+    expect(rows({ defaultTeeId: null, teeCourses: [course(null, held)] }).tees).toMatchObject({ asks: false, choices: [], detail: NO_TEES_TO_CHOOSE, press: { word: "Add tees", href: "/courses" } });
+  });
+
+  it("they are asked for while publishing waits for them, and again once a correction leaves the published event with none", () => {
+    expect(teesStillOwed({ mark: "required-before-launch", published: false, on: "event" })).toBe(true);
+    expect(teesStillOwed({ mark: null, published: true, on: "event" }), "the field would be priced off tees nobody chose").toBe(true);
+    expect(teesStillOwed({ mark: null, published: true, on: "round" }), "a round's own line answers it").toBe(false);
+    expect(teesStillOwed({ mark: null, published: true, on: null })).toBe(false);
+    expect(teesStillOwed({ mark: null, published: false, on: "event" }), "asked before the machine asks").toBe(false);
   });
 
   it("one set for the whole field names no women's set, offers every rated one, and is never offered as the standard", () => {
@@ -224,7 +239,7 @@ const next = (over: Record<string, unknown> = {}): EventNext =>
     job: { text: "choose the tees.", action: "Go to Event details", enabled: true, door: { kind: "go", href: "/event" }, wayOut: null },
     ...over,
   }) as unknown as EventNext;
-const about = { dated: true, isAdmin: true, teesPress: null, teesElsewhere: null };
+const about = { dated: true, courseOwed: false, isAdmin: true, teesPress: null, teesElsewhere: null };
 
 describe("the band and the dock", () => {
   it("counts the steps this event must take, and says so once it is published", () => {
@@ -233,8 +248,9 @@ describe("the band and the dock", () => {
     expect(eventBand(null)).toEqual({ kicker: "Set up", state: null });
   });
 
-  it("a job on this screen opens its line: the date first, then the tees", () => {
-    expect(eventDock(next(), { ...about, dated: false }).press).toEqual({ label: "Set the date", row: "date" });
+  it("a job on this screen opens its line: the date first, then the course, then the tees", () => {
+    expect(eventDock(next(), { ...about, dated: false, courseOwed: true }).press).toEqual({ label: "Set the date", row: "date" });
+    expect(eventDock(next(), { ...about, courseOwed: true }).press, "the tees of no course were offered").toEqual({ label: "Choose the course", row: "course" });
     expect(eventDock(next(), about)).toEqual({ line: { lead: "Next:", says: "choose the tees." }, press: { label: "Choose the tees", row: "tees" } });
     expect(eventDock(next(), { ...about, teesPress: { word: "Add tees", href: "/courses" } }).press).toEqual({ label: "Add tees", href: "/courses" });
     expect(eventDock(next(), { ...about, teesElsewhere: { says: "Choose them on Rounds & formats", href: "/stages" } }).press).toEqual({ label: "Choose them on Rounds & formats", href: "/stages" });

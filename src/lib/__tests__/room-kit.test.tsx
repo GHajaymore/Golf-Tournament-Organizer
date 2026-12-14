@@ -198,6 +198,8 @@ describe("SetupRow: one test per state", () => {
     const out = html(room(row({ id: "cards", label: "Cards", editor: null, press: { word: "Change", href: "/event?open=scores" } })));
     expect(out).toMatch(/<a class="r-press" aria-label="Change Cards" href="\/event\?open=scores">Change<\/a>/);
     expect(out).not.toContain("<button");
+    // A press that names its own thing is heard as it reads, never "Add tees Tees".
+    expect(html(room(row({ editor: null, press: { word: "Add tees", href: "/courses" } })))).toMatch(/<a class="r-press" href="\/courses">Add tees<\/a>/);
     expect(html(room(row({ locked: "published", press: { word: "Change", href: "/event" } }))), "a fixed row still offers a way to change it").not.toContain("<a ");
   });
 

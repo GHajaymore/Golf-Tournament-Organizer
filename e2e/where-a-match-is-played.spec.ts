@@ -2,6 +2,7 @@ import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { live } from "./live";
 import { EventScreen } from "./console/event";
+import { pressRadio } from "./press-radio";
 import { makeCommitteeCorrection } from "./committee-correction";
 import { prisma, makeClub, dropClub, makeEvent, signIn, centre, gotoStages, openRound, type Club } from "./rounds-fixture";
 
@@ -294,7 +295,7 @@ test("the round's first card is in: a match at another course still gives that c
       await expect(screen.row("course")).toContainText(away.name, { timeout: 30_000 });
       const courses = await screen.change("courses");
       await expect(courses.getByRole("checkbox", { name: away.name })).toBeChecked();
-      await courses.getByRole("radio", { name: /^One course/ }).check();
+      await pressRadio(courses.getByRole("radio", { name: /^One course/ }));
       await screen.save("courses").click();
       await expect(screen.refusal(), "the refusal was not said over the Save").toContainText(`was played at ${away.name}`, { timeout: 30_000 });
       await expect(screen.row("course"), "the line reads what was refused").toContainText(away.name);

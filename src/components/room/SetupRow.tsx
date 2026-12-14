@@ -154,7 +154,8 @@ export function SetupRow({ id, label, value, answer, detail, mark, dflt, asks, q
           </span>
         )}
         {goes && (
-          <Link className="r-press" href={goes.href} aria-label={`${goes.word} ${label}`}>
+          // "Add tees" names its own thing: only a bare Change needs the line's label after it.
+          <Link className="r-press" href={goes.href} aria-label={goes.word === "Change" || goes.word === "Choose" ? `${goes.word} ${label}` : undefined}>
             {goes.word}
           </Link>
         )}

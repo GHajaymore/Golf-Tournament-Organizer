@@ -2,6 +2,8 @@ import { test, expect } from "./coverage";
 import { join } from "node:path";
 import { prisma, makeClub, dropClub, makeEvent, returnCard, signIn } from "./rounds-fixture";
 import { EventScreen } from "./console/event";
+import { pressRadio } from "./press-radio";
+import { openCorrectionFor } from "./committee-correction";
 import { openDisclosure } from "./console/index";
 
 /**
@@ -136,7 +138,7 @@ test.describe("@redesign", () => {
 
       // MORE THAN ONE DAY is under Customise.
       const days = await screen.change("days");
-      await days.getByRole("radio", { name: "More than one day" }).check();
+      await pressRadio(days.getByRole("radio", { name: "More than one day" }));
       await days.getByLabel("Last day").fill("2099-06-14");
       await screen.saveAndWait("days");
       await screen.reload();
@@ -154,7 +156,7 @@ test.describe("@redesign", () => {
 
       // The tees are open until the first score, and the date outlives the lock.
       await screen.change("tees");
-      await screen.tee("Blue").check();
+      await pressRadio(screen.tee("Blue"));
       await screen.saveAndWait("tees");
       await (await screen.change("date")).getByLabel("Last day").fill("2099-06-16");
       await screen.saveAndWait("date");
@@ -178,15 +180,15 @@ test.describe("@redesign", () => {
       const screen = new EventScreen(page);
       await screen.open();
 
-      await (await screen.change("kind")).getByRole("radio", { name: "Championship", exact: true }).check();
+      await pressRadio((await screen.change("kind")).getByRole("radio", { name: "Championship", exact: true }));
       await screen.saveAndWait("kind");
-      await (await screen.change("other-tees")).getByRole("radio", { name: "A flight may play its own tees" }).check();
+      await pressRadio((await screen.change("other-tees")).getByRole("radio", { name: "A flight may play its own tees" }));
       await screen.saveAndWait("other-tees");
-      await (await screen.change("result")).getByRole("radio", { name: "Match play" }).check();
+      await pressRadio((await screen.change("result")).getByRole("radio", { name: "Match play" }));
       await screen.saveAndWait("result");
-      await (await screen.change("scores")).getByRole("radio", { name: "Organizers and assistants only" }).check();
+      await pressRadio((await screen.change("scores")).getByRole("radio", { name: "Organizers and assistants only" }));
       await screen.saveAndWait("scores");
-      await (await screen.change("leaderboard")).getByRole("radio", { name: "Anyone with the link" }).check();
+      await pressRadio((await screen.change("leaderboard")).getByRole("radio", { name: "Anyone with the link" }));
       await screen.saveAndWait("leaderboard");
       await (await screen.change("money")).getByLabel("Currency for this tournament").selectOption("NZD");
       await screen.saveAndWait("money");
@@ -223,7 +225,7 @@ test.describe("@redesign", () => {
       await screen.open();
 
       let courses = await screen.change("courses");
-      await courses.getByRole("radio", { name: "Two or more courses" }).check();
+      await pressRadio(courses.getByRole("radio", { name: "Two or more courses" }));
       // One is not two: said, and nothing sent.
       await screen.save("courses").click();
       await expect(screen.refusal()).toContainText("Choose two or more of the club's courses.");
@@ -241,11 +243,65 @@ test.describe("@redesign", () => {
       await expect(courses.getByRole("radio", { name: "Two or more courses" })).toBeChecked();
       await expect(courses.getByRole("checkbox", { name: second.name })).toBeChecked();
 
-      await courses.getByRole("radio", { name: "The players arrange their own" }).check();
+      await pressRadio(courses.getByRole("radio", { name: "The players arrange their own" }));
       await screen.saveAndWait("courses");
       await screen.reload();
       await expect(screen.row("course")).toContainText("Chosen by the players");
       expect((await stored(event.id)).courseMode).toBe("open");
+
+      // ONE COURSE IS STILL ON IT, and another line's save does not write it back as the event's: each match is to be asked where it was played.
+      await prisma.eventCourse.deleteMany({ where: { eventId: event.id, courseId: second.id } });
+      await screen.reload();
+      await (await screen.change("name")).getByRole("textbox", { name: "Name" }).fill(`${mark} Autumn League`);
+      await screen.saveAndWait("name");
+      await screen.reload();
+      await expect(screen.row("name")).toContainText(`${mark} Autumn League`);
+      await expect(screen.row("course")).toContainText("Chosen by the players");
+      expect(await stored(event.id), "changing the name put a course back on the event").toMatchObject({ courseMode: "open", courseId: null, course: "" });
+    } finally {
+      await dropClub(mark).catch(() => {});
+    }
+  });
+
+  test("published, then moved to another course by a correction: its tees are asked for, where a handicap is worked out", async ({ page, context, baseURL }, testInfo) => {
+    const mark = markOf("moved", testInfo.project.name);
+    const club = await makeClub(mark);
+    try {
+      const screen = new EventScreen(page);
+      for (const scoringBasis of ["net", "gross"] as const) {
+        const { event } = await makeEvent(club, `Spring Medal ${scoringBasis}`, { status: "live", stages: [{ playedOn: day.startOn, scoringBasis }], event: { ...day, launchedAt: new Date() } });
+        const { white } = await twoSets(club.orgId, event.id, `${mark} Hollins Moss ${scoringBasis}`);
+        await prisma.event.update({ where: { id: event.id }, data: { defaultTeeId: white.id } });
+        const dry = await prisma.course.create({ data: { organizationId: club.orgId, name: `${mark} Green Crest ${scoringBasis}`, ...CARD } });
+        await prisma.tee.create({ data: { courseId: dry.id, name: "Silver", gender: "any", courseRating: 70.4, slopeRating: 122, par: 72, position: 0 } });
+        const gold = await prisma.tee.create({ data: { courseId: dry.id, name: "Gold", gender: "any", courseRating: 72.2, slopeRating: 130, par: 72, position: 1 } });
+        await openCorrectionFor(prisma, event.id, "details");
+        await signIn(context, baseURL!, club, event.id);
+        await screen.open();
+        await expect(screen.row("tees")).toContainText("White");
+
+        // The first course is flooded.
+        const where = await screen.change("course");
+        await where.getByRole("combobox", { name: "Golf course" }).click();
+        await page.getByRole("option").filter({ hasText: dry.name }).click();
+        await screen.saveAndWait("course");
+        await screen.reload();
+        await expect(screen.row("course")).toContainText(dry.name);
+
+        if (scoringBasis === "gross") {
+          // CONTROL: no handicap is worked out, so nothing is asked.
+          await expect(screen.row("tees")).toHaveAttribute("data-row-state", "unset");
+          await expect(screen.editor("tees")).toHaveCount(0);
+          continue;
+        }
+        await expect(screen.row("tees"), "the field is priced off tees nobody chose, and nothing asks").toHaveAttribute("data-row-state", "asks");
+        await expect(screen.editor("tees")).toBeVisible();
+        await pressRadio(screen.tee("Gold"));
+        await screen.saveAndWait("tees");
+        await screen.reload();
+        await expect(screen.row("tees")).toContainText("Gold");
+        expect((await stored(event.id)).defaultTeeId).toBe(gold.id);
+      }
     } finally {
       await dropClub(mark).catch(() => {});
     }
@@ -273,7 +329,7 @@ test.describe("@redesign", () => {
       await expect(screen.refusal()).toContainText("Choose the tees.");
 
       // Two things are kept by this press: the event's tees, and the course's standard. The second never reaches the server.
-      await screen.tee("White").check();
+      await pressRadio(screen.tee("White"));
       await expect(screen.editor("tees").getByRole("checkbox", { name: `Use these for every new event at ${course.name}` })).toBeChecked();
       let seen = 0;
       await page.route("**/event**", async (route) => {
@@ -341,7 +397,7 @@ test.describe("@redesign", () => {
       const screen = new EventScreen(page);
       await screen.open();
       await screen.change("tees");
-      await screen.tee("Blue").check();
+      await pressRadio(screen.tee("Blue"));
       await expect(screen.save("tees")).toBeVisible();
 
       await returnCard(event.id, stages[0].id, players[0].id);

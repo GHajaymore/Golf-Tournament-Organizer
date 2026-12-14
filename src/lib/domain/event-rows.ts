@@ -20,6 +20,7 @@ import { CURRENCIES } from "./money-format";
 import { overallResultLabel } from "./overall-result";
 import { playKindsFor } from "./play-kind";
 import { daysBetween, shortDate } from "./round-dates";
+import type { Mark } from "./setup-field";
 import { defaultAnswers, draftFromAnswers, type Scoring } from "./setup-questions";
 import { standardTeesFor, standingChoices, standingTeeRefusal, womensLine, womensTeesOn, type CourseStanding, type StandardTee } from "./standard-tees";
 import { wayOutIsOrganizers, type Family, type ScopeLock } from "./tournament-status";
@@ -113,6 +114,8 @@ const own = (value: string, answer: string, detail = ""): RowFace => ({ value, a
 
 export const PUBLISHED_DATES = "Players' schedules follow a change";
 export const TEES_OPEN_UNTIL = "Open until the first score";
+/** The card has sets, and none of them may be the event's. */
+export const NO_TEES_TO_CHOOSE = "None of this course's tees can be chosen here: they have no rating, or are rated for women only";
 export const NO_TEES_HERE = "No tees are set up for this course. Until they are, players get strokes off their raw Handicap Index";
 
 /** Is the event more than the one day? */
@@ -170,6 +173,15 @@ export interface TeesRowFace extends RowFace {
   press: { word: string; href: string } | null;
 }
 
+/**
+ * ARE THE EVENT'S TEES STILL TO BE CHOSEN (RD-39)? Before publishing it is the mark: what Publish refuses. After it there is no mark,
+ * and a committee correction may have moved the event to a course its tees are not on: then it is the machine's own fact
+ * (`teesOwedFact`), asked of the event. `on` is null where nothing is owed, and "round" where a round's own line answers it.
+ */
+export function teesStillOwed(x: { mark: Mark | null; published: boolean; on: "event" | "round" | null }): boolean {
+  return x.mark === "required-before-launch" || (x.published && x.on === "event");
+}
+
 const teesQuestion = (c: CourseStanding | undefined): string => {
   const asked = c ? standardTeesFor({ ...c, standingTeeId: null }) : null;
   return asked?.state === "ask" ? asked.said : "Which tees do you play from?";
@@ -210,7 +222,7 @@ function teesFace(x: EventRowsInput, where: Where): TeesRowFace {
   };
   const tee = stored ?? first.tees.find((t) => t.id === x.onlyTeeId);
   if (!tee) {
-    return choices.length === 0 ? { ...card, asks: false, answer: "Not chosen yet", detail: NO_TEES_HERE, press: { word: "Add tees", href: x.coursesHref } } : { ...card, answer: "Not chosen yet" };
+    return choices.length === 0 ? { ...card, asks: false, answer: "Not chosen yet", detail: first.tees.length === 0 ? NO_TEES_HERE : NO_TEES_TO_CHOOSE, press: { word: "Add tees", href: x.coursesHref } } : { ...card, answer: "Not chosen yet" };
   }
   const refused = policy === "one" ? (isRatedSet(tee) ? null : standingTeeRefusal(first, tee.id)) : standingTeeRefusal(first, tee.id);
   const held = { ...card, asks: false, value: tee.id, chosenId: tee.id };
@@ -383,7 +395,7 @@ export interface EventDock {
  *
  * Publishing, the final results and reopening are pressed on Home, where what each needs is listed: here the press goes there.
  */
-export function eventDock(next: EventNext | null, x: { dated: boolean; isAdmin: boolean; teesPress: TeesRowFace["press"]; teesElsewhere: { says: string; href: string } | null }): EventDock {
+export function eventDock(next: EventNext | null, x: { dated: boolean; courseOwed: boolean; isAdmin: boolean; teesPress: TeesRowFace["press"]; teesElsewhere: { says: string; href: string } | null }): EventDock {
   if (!next) return { line: null, press: null };
   const { job } = next;
   if (job.action === null) return { line: { says: job.text, waiting: next.phase !== "complete" }, press: null };
@@ -391,6 +403,7 @@ export function eventDock(next: EventNext | null, x: { dated: boolean; isAdmin: 
   if (job.door.kind === "go" && job.door.href.split(/[?#]/)[0] === "/event") {
     if (!x.isAdmin) return { line, press: null };
     if (!x.dated) return { line, press: { label: "Set the date", row: "date" } };
+    if (x.courseOwed) return { line, press: { label: "Choose the course", row: "course" } };
     if (x.teesElsewhere) return { line, press: { label: x.teesElsewhere.says, href: x.teesElsewhere.href } };
     return { line, press: x.teesPress ? { label: x.teesPress.word, href: x.teesPress.href } : { label: "Choose the tees", row: "tees" } };
   }
@@ -445,6 +458,8 @@ export const TEES_AND_STANDARD = (course: string) => `Tees saved for this event,
 export const TEES_BUT_NOT_STANDARD = (why: string) => `The tees were saved for this event, but not as your standard. ${why}`;
 export const CHOOSE_A_TEE = "Choose the tees.";
 export const CHOOSE_LAST_DAY = "Choose the last day, after the first.";
+export const NAME_THE_COURSE = "Type the course's name, or choose one of your courses.";
+export const NO_COURSE_NOW = "No course is set for this event.";
 /** Said after "Course saved": the old one could not be taken off the event. */
 export const OLD_COURSE_STAYS = (why: string) => `The old course is still on it. ${why}`;
 export const TWO_COURSES = "Choose two or more of the club's courses.";

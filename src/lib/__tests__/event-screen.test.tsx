@@ -39,9 +39,17 @@ vi.mock("@/app/actions/standard-tees", actionModule);
 // The course box has a test of its own; here it is the one thing a person does with it.
 vi.mock("@/components/CoursePicker", () => ({
   CoursePicker: ({ onChange }: { onChange: (id: string) => void }) => (
-    <button type="button" onClick={() => onChange("c2")}>
-      Pick Hollins Moss
-    </button>
+    <>
+      <button type="button" onClick={() => onChange("c2")}>
+        Pick Hollins Moss
+      </button>
+      <button type="button" onClick={() => onChange("__other")}>
+        Enter it by hand
+      </button>
+      <button type="button" onClick={() => onChange("")}>
+        No course
+      </button>
+    </>
   ),
 }));
 
@@ -50,7 +58,7 @@ vi.mock("@/components/RoomLink", () => ({ default: ({ children, ...rest }: React
 
 import { EventDetails, type EventDetailsProps } from "@/components/event/EventDetails";
 import { CHANGE_LOST, FIXED_WHILE_OPEN } from "@/components/room/RoomCard";
-import { CHOOSE_A_TEE, NO_ANSWER_CAME, PUBLISHED_NOTE, STAFF_NOTE, TWO_COURSES, eventRows, type EventRowsInput, type StoredEvent } from "@/lib/domain/event-rows";
+import { CHOOSE_A_TEE, NAME_THE_COURSE, NO_ANSWER_CAME, NO_COURSE_NOW, PUBLISHED_NOTE, STAFF_NOTE, TWO_COURSES, eventRows, type EventRowsInput, type StoredEvent } from "@/lib/domain/event-rows";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
 import { EVENT, STANDARD, TODAY, course, rowsInput } from "./event-details-fixture";
 import { act, pressable } from "./pressable";
@@ -259,6 +267,54 @@ describe("each line saves itself, and nothing else", () => {
     expect(card.text()).toContain("Course saved for this event. The old course is still on it. Round 1 was played at Larchmere Links.");
   });
 
+  it("a course to be typed by hand is not sent while its name is blank: it would take the courses and the rounds' tees off the event", async () => {
+    await open();
+    card.press(card.button("Change Course"));
+    card.press(card.button("Enter it by hand"));
+    card.press(card.button("Save course"));
+    await answered();
+    expect(server.sent).toEqual([]);
+    expect(card.text()).toContain(NAME_THE_COURSE);
+    expect(card.button("Save course"), "the line closed over it").toBeTruthy();
+    // CONTROL: with a name it is kept.
+    type(box("Course name"), "Elm Hollow");
+    card.press(card.button("Save course"));
+    await answered();
+    expect(server.sent.map(([a, x]) => (a === "saveEvent" ? [a, (x as { course: string }).course] : [a, x]))).toEqual([["saveEvent", "Elm Hollow"], ["setEventCourses", []]]);
+  });
+
+  it("no course at all says so, and one that a round was played on stays with the reason", async () => {
+    await open();
+    card.press(card.button("Change Course"));
+    card.press(card.button("No course"));
+    card.press(card.button("Save course"));
+    await answered();
+    expect(card.text()).toContain(NO_COURSE_NOW);
+    expect(card.text()).not.toContain("Course saved");
+    card.close();
+    server.answers.setEventCourses = { ok: false, error: "Round 1 was played at Larchmere Links." };
+    await open();
+    card.press(card.button("Change Course"));
+    card.press(card.button("No course"));
+    card.press(card.button("Save course"));
+    await answered();
+    expect(card.text()).toContain("Round 1 was played at Larchmere Links.");
+    expect(card.text()).not.toContain(NO_COURSE_NOW);
+  });
+
+  it("Enter saves the name once: a second while it is still being kept sends nothing", async () => {
+    server.answers.saveEvent = new Promise(() => {});
+    await open();
+    card.press(card.button("Change Name"));
+    type(name(), "Winter Medal");
+    card.fire(name(), "onKeyDown", { key: "Enter", preventDefault: () => {} });
+    await answered();
+    expect(names()).toEqual(["saveEvent"]);
+    card.fire(name(), "onKeyDown", { key: "Enter", preventDefault: () => {} });
+    await answered();
+    expect(names()).toEqual(["saveEvent"]);
+  });
+
   it("two courses: the event's own is always one of them, and one alone is not two", async () => {
     await open({}, { asked: "courses" });
     pick("several");
@@ -321,6 +377,13 @@ describe("an event with no course", () => {
     card.press(card.button("Save course"));
     await answered();
     expect(names()).toEqual(["saveEvent"]);
+  });
+
+  it("the dock never offers a line that cannot open", () => {
+    const dock = (row: "tees" | "course", label: string) => ({ line: { lead: "Next:", says: "add the course it is played on." }, press: { label, row } });
+    expect(words(html(NONE, { marks: { ...marks, course: null }, dock: dock("tees", "Choose the tees") }))).not.toContain("Choose the tees");
+    // CONTROL: the course's line can.
+    expect(words(html(NONE, { marks: { ...marks, course: null }, dock: dock("course", "Choose the course") }))).toContain("Choose the course");
   });
 
   it("CONTROL: with nothing waiting for it the line is shut, and says it is not chosen", () => {
@@ -419,6 +482,21 @@ describe("refused, and no answer", () => {
     expect(server.refreshed).toBe(1);
     type(name(), "Winter Medal 2");
     expect(card.text(), "the last refusal is said over a new answer").not.toContain("already called");
+  });
+
+  it("'Use the standard' is pressed on a line that is shut: what refused it is said all the same, or that nothing came back", async () => {
+    const refusals: [unknown, string][] = [[{ ok: false, error: "The pot is in dollars." }, "The pot is in dollars."], [new Error("network"), NO_ANSWER_CAME]];
+    for (const [answer, says] of refusals) {
+      server.answers.setEventFormatting = answer;
+      await open({ money: { localeOverride: "", currencyOverride: "GBP", clubLocale: "en-US", clubCurrency: "USD" } }, { asked: "money" });
+      card.press(card.button("Cancel"));
+      card.press(card.button("Use the standard for Money"));
+      await answered();
+      const alert = card.find("the refusal", (n) => n.getAttribute("role") === "alert");
+      expect(alert.textContent).toContain(says);
+      expect(row("money").textContent, "the line reads what was refused").toContain("Changed for this event");
+      card.close();
+    }
   });
 
   it("a press that never arrived says so in words", async () => {

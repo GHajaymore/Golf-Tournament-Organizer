@@ -14,7 +14,9 @@ import {
   CUSTOMISE_HOLDS,
   CUSTOMISE_OPENED,
   MORE_ROWS,
+  NAME_THE_COURSE,
   NO_ANSWER_CAME,
+  NO_COURSE_NOW,
   OLD_COURSE_STAYS,
   SAVED_WORDS,
   SAVE_WORDS,
@@ -169,7 +171,7 @@ export function EventDetails(p: EventDetailsProps) {
   const { notes, lockOf } = eventLocks({ locks: p.locks, teesDoor: p.teesDoor, isAdmin });
   const days = { start: e.startOn, end: e.endOn };
   const stays = datesStayBehindWords({ regDeadline: p.regDeadline, hasKnockout: p.hasKnockout, locale: p.locale });
-  const ownName = p.courses.find((c) => c.id === e.courseId)?.name ?? e.course;
+  const ownName = p.courses.find((c) => c.id === e.courseId)?.name ?? (e.course || (p.venueIds.length === 1 ? (p.courses.find((c) => c.id === p.venueIds[0])?.name ?? "") : ""));
 
   // ---- what is being chosen, one copy a line
   const name = useDraft(e.name);
@@ -238,11 +240,13 @@ export function EventDetails(p: EventDetailsProps) {
     // One course is one course: the one it was on is not left behind as a second.
     const now = courseId ? [courseId] : [];
     if (p.venueIds.every((id) => now.includes(id))) return kept;
+    // With no other course named, the old one staying is the whole answer: nothing was changed, so it is a refusal.
+    const oldStays = (why: string): Answer => (called.trim() ? { ok: true, said: OLD_COURSE_STAYS(why) } : { ok: false, error: why });
     try {
       const moved = await setEventCourses(now);
-      return moved.ok ? kept : { ok: true, said: OLD_COURSE_STAYS(moved.error ?? "") };
+      return moved.ok ? kept : oldStays(moved.error ?? "");
     } catch (thrown) {
-      return { ok: true, said: OLD_COURSE_STAYS(pressFailure(thrown, "Change it on Courses, under Customise.")) };
+      return oldStays(pressFailure(thrown, "Change it on Courses, under Customise."));
     }
   };
 
@@ -292,7 +296,8 @@ export function EventDetails(p: EventDetailsProps) {
   const saves: Record<string, RowSave> = {
     name: save("name", name, () => details({ name: name.draft.trim() }), () => (name.draft.trim() ? null : NAME_IT)),
     date: save("date", date, () => setTournamentDates(date.draft.start, date.draft.end || date.draft.start, e.datesTentative), () => (date.draft.start ? null : NO_FIRST_DAY)),
-    course: save("course", course, keepCourse),
+    // A name still to be typed is not "no course": sent blank it would take every course, and every round's tees, off the event.
+    course: save("course", course, keepCourse, () => (course.draft.select === "__other" && !course.draft.course.trim() ? NAME_THE_COURSE : null), course.draft.select === "" ? NO_COURSE_NOW : undefined),
     tees: save("tees", tee, () => keepTees(tee.draft), () => (tee.draft.teeId ? null : CHOOSE_A_TEE), tee.draft.standard && tees.course ? TEES_AND_STANDARD(tees.course.name) : undefined),
     kind: save("kind", kind, () => details({ playKind: kind.draft })),
     days: save(
@@ -442,7 +447,9 @@ export function EventDetails(p: EventDetailsProps) {
   };
 
   const { press: next } = p.dock;
-  const press: DockPress | null = next === null ? null : "row" in next ? { label: next.label, onPress: (room) => room.openRow(next.row) } : next;
+  // A line that cannot open is never offered: the dock would turn into a Save with no question over it.
+  const nextLine = next !== null && "row" in next ? lineFor(next.row) : null;
+  const press: DockPress | null = next === null ? null : !("row" in next) ? next : nextLine === null ? null : { label: next.label, onPress: (room) => room.openRow(nextLine) };
   const standing = tees.standard;
 
   return (
@@ -454,7 +461,7 @@ export function EventDetails(p: EventDetailsProps) {
         saves={isAdmin ? saves : {}}
         arriveOpen={arriveOpen}
         lockNotes={notes.map((n) => ({ id: n.id, says: n.says, wayOut: n.wayOut === "correction" ? { says: CORRECTION_BUTTON, onPress: () => setCorrecting(true) } : n.wayOut }))}
-        dock={<Dock line={p.dock.line} press={press} />}
+        dock={<Dock line={p.dock.line} press={press} refused={refused?.says ?? null} />}
       >
         <LinksOpenLines lineFor={lineFor} />
         {p.correction && (

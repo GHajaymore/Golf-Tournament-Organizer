@@ -109,7 +109,7 @@ export function NameEditor({ value, onChange }: { value: string; onChange: (v: s
       onKeyDown={(e) => {
         if (e.key !== "Enter") return;
         e.preventDefault();
-        room.save?.onSave(room);
+        if (!room.save?.busy) room.save?.onSave(room);
       }}
     />
   );
@@ -226,6 +226,7 @@ export function CoursesEditor({
   picked: readonly string[];
   /** The event's own course, or "". */
   own: string;
+  /** The course it would be on with one: its own, the one typed, or the only one left on it. */
   ownName: string;
   courses: readonly CourseOption[];
   addHref: string;
@@ -235,7 +236,7 @@ export function CoursesEditor({
   const fid = useId();
   const offered = courses.filter((c) => c.id !== own);
   const options: ChoiceOption[] = [
-    { value: "one", says: WHERE_WORDS.one, note: own ? ownName : "Choose it on the Course line" },
+    { value: "one", says: WHERE_WORDS.one, note: ownName || "Choose it on the Course line" },
     // A club with one course has no second to choose.
     ...(courses.length > 1 || how === "several" ? [{ value: "several", says: WHERE_WORDS.several }] : []),
     { value: "open", says: WHERE_WORDS.open },

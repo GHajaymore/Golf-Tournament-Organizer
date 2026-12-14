@@ -1,5 +1,6 @@
 import { test, expect } from "./coverage";
 import { EventScreen } from "./console/event";
+import { pressRadio } from "./press-radio";
 import { prisma, makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture";
 
 /**
@@ -45,7 +46,7 @@ test.describe("@redesign", () => {
       // CONTROL: the screen drew what the test expects before the press. One course, no list; then the other is offered, not ticked,
       // nothing is refused, and one venue is stored.
       await expect(courses.getByRole("radio", { name: /^One course/ })).toBeChecked();
-      await courses.getByRole("radio", { name: "Two or more courses" }).check();
+      await pressRadio(courses.getByRole("radio", { name: "Two or more courses" }));
       await expect(courses.getByRole("checkbox", { name: second.name })).not.toBeChecked();
       await expect(screen.refusal()).toHaveCount(0);
       expect(await prisma.eventCourse.count({ where: { eventId: event.id } })).toBe(1);
@@ -87,7 +88,7 @@ test.describe("@redesign", () => {
       expect(await prisma.eventCourse.count({ where: { eventId: event.id } }), "a refused press stored a venue").toBe(1);
       expect((await prisma.eventCourse.findFirstOrThrow({ where: { eventId: event.id } })).courseId).toBe(first.id);
 
-      await courses.getByRole("radio", { name: "Two or more courses" }).check();
+      await pressRadio(courses.getByRole("radio", { name: "Two or more courses" }));
       await courses.getByRole("checkbox", { name: second.name }).check();
       await screen.saveAndWait("courses");
       expect(await prisma.eventCourse.count({ where: { eventId: event.id } })).toBe(2);

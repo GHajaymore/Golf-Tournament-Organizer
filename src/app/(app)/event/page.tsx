@@ -28,7 +28,7 @@ import { fieldCapFor } from "@/lib/services/limits";
 import { acrossRoundsRefusal } from "@/lib/services/round-change";
 import { screensShownFor } from "@/lib/services/screens-shown";
 import { EventDetails } from "@/components/event/EventDetails";
-import { eventBand, eventDock, eventRows, standardSettings, type StoredEvent } from "@/lib/domain/event-rows";
+import { eventBand, eventDock, eventRows, standardSettings, teesStillOwed, type StoredEvent } from "@/lib/domain/event-rows";
 import { golfRegister } from "@/lib/domain/golf-terms";
 import { markOf } from "@/lib/domain/setup-field";
 import { onlySetAt, teesBlankWords } from "@/lib/domain/launch-check";
@@ -130,7 +130,8 @@ export default async function EventPage({
    * then writes the id, which heals the old shape for good.
    */
   const inheritedVenue =
-    !e.courseId && !e.course.trim() && !e.customPars.trim() ? soleVenueCourse(e) : null;
+    // Where the players arrange their own, a course left on the event is nobody's answer.
+    e.courseMode !== "open" && !e.courseId && !e.course.trim() && !e.customPars.trim() ? soleVenueCourse(e) : null;
 
   /**
    * And the second wave: the two that genuinely need an answer from the
@@ -253,12 +254,12 @@ export default async function EventPage({
   if (eventShown) {
     const isAdmin = session.viewRole === "admin";
     const libraryHere = !shown.has("courses");
+    const venueIds = courses.filter((c) => c.inEvent).map((c) => c.id);
     const [next, clubCourses, access] = await Promise.all([
       eventNextFor(e.id, state.today),
-      standingCourses(e.organizationId),
+      standingCourses(e.organizationId, [...venueIds, e.courseId ?? ""]),
       organizationAccess(session),
     ]);
-    const venueIds = courses.filter((c) => c.inEvent).map((c) => c.id);
     const event: StoredEvent = {
       name: e.name, playKind: e.playKind, startOn: e.startOn, endOn: e.endOn, dates: e.dates, datesTentative: e.datesTentative,
       format: e.format, course: e.course || inheritedVenue?.name || "", city: e.city || inheritedVenue?.city || "",
@@ -272,20 +273,21 @@ export default async function EventPage({
     const standard = standardSettings(status?.family ?? "stroke", roundFormats[0] ?? "", register, state.today);
     const coursesHref = libraryHere ? "/event#courses" : "/courses";
     const money = { localeOverride: e.localeOverride, currencyOverride: e.currencyOverride, clubLocale: org?.locale ?? "", clubCurrency: org?.currency ?? "" };
+    const published = status !== null && status.step !== "setting-up";
     const rows = eventRows({
       event,
       register,
       locale: fmt.locale,
       today: state.today,
       regDeadline: e.regDeadline,
-      published: status !== null && status.step !== "setting-up",
+      published,
       courses: courses.map((c) => ({ id: c.id, name: c.name })),
       venueIds,
       homeCourseId,
       teeCourses,
       defaultTeeId: e.defaultTeeId,
       onlyTeeId: teeCourses.length === 1 ? onlySetAt(teeCourses[0].id, eventTees.filter((t) => t.courseId === teeCourses[0].id)) : null,
-      teesOwed: teesMark === "required-before-launch",
+      teesOwed: teesStillOwed({ mark: teesMark, published, on: told?.facts.teesOwed?.on ?? null }),
       teesDoor,
       settings,
       standard,
@@ -309,7 +311,7 @@ export default async function EventPage({
           teesDoor={teesDoor}
           isAdmin={isAdmin}
           mayKeepTees={access?.canEdit ?? false}
-          dock={eventDock(next, { dated: e.startOn !== "", isAdmin, teesPress: rows.tees.press, teesElsewhere })}
+          dock={eventDock(next, { dated: e.startOn !== "", courseOwed: rows.where === "unset", isAdmin, teesPress: rows.tees.press, teesElsewhere })}
           asked={params.open ?? null}
           marks={{
             name: status ? markOf("name", status, e.name, null) : null,

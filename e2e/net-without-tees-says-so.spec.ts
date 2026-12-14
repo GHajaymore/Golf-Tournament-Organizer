@@ -2,6 +2,7 @@ import { test, expect } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, CARD_PARS } from "./rounds-fixture";
 import { EventScreen } from "./console/event";
+import { pressRadio } from "./press-radio";
 
 /**
  * NET SCORES WITHOUT TEES SAY SO, AS THE SECRETARY MEETS IT (foundation item J27).
@@ -152,7 +153,7 @@ test.describe("@redesign", () => {
       await expect(screen.row("tees")).not.toContainText("No tees are set up");
 
       // PRESSED: choose them and keep them with the line's own Save, then see them on a fresh load.
-      await screen.tee("Blue").check();
+      await pressRadio(screen.tee("Blue"));
       await screen.saveAndWait("tees");
       await expect.poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).defaultTeeId, { message: "the tee was not stored before the reload" }).toBe(tee.id);
       await screen.reload();

@@ -25,9 +25,9 @@ export interface StandingCourse {
   tees: StandardTee[];
 }
 
-/** Every course of the club, by name, with what the rule reads. */
-export async function standingCourses(organizationId: string): Promise<StandingCourse[]> {
-  return prisma.course.findMany({ where: { organizationId }, orderBy: { name: "asc" }, select: STANDING_COURSE });
+/** Every course of the club, by name, with what the rule reads; or, with `only`, those of them. */
+export async function standingCourses(organizationId: string, only?: readonly string[]): Promise<StandingCourse[]> {
+  return prisma.course.findMany({ where: { organizationId, ...(only ? { id: { in: [...only] } } : {}) }, orderBy: { name: "asc" }, select: STANDING_COURSE });
 }
 
 /**
