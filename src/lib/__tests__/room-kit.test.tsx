@@ -8,7 +8,7 @@ import { declarationsOf, over, resolve, toHex } from "./token-contrast";
 import { Choice, Tick } from "@/components/room/Choice";
 import { Customise } from "@/components/room/Customise";
 import { BLOCKED_LINE, Dock } from "@/components/room/Dock";
-import { RoomCard, type Room, type RowSave } from "@/components/room/RoomCard";
+import { RoomCard, useRoom, type Room, type RowSave } from "@/components/room/RoomCard";
 import { RoomState } from "@/components/room/RoomState";
 import { SetupRow, rowStateOf, type SetupRowProps } from "@/components/room/SetupRow";
 import { MARK_WORDS } from "@/components/setup/SetupField";
@@ -71,6 +71,31 @@ describe("RoomCard: the band and the rows", () => {
   it("Done has its tick beside the word, and no state draws no right-hand item", () => {
     expect(html(room(null, { state: "Done" }))).toMatch(/c-right"><svg[\s\S]*i-bold-check[\s\S]*Done/);
     expect(html(room(null, { state: null }))).not.toContain("c-right");
+  });
+
+  it("the title's own Change stands where the state word does: one press, its whole name heard, and none without being asked for", () => {
+    const named = { state: null, titlePress: { row: "name", says: "Change the name" } };
+    const out = html(room(null, named));
+    expect(out).toMatch(/c-right"><button type="button" class="r-press" aria-label="Change the name">Change<\/button>/);
+    expect(html(room(null, { state: null })), "a room that did not ask has one").not.toContain("r-press");
+    expect(html(room(null, { ...named, state: "Now" })), "the state word gave way to it").not.toContain("Change the name");
+    expect(html(room(nameRow, { ...named, arriveOpen: { row: "name", focus: false } })), "it is drawn over its own open row").not.toContain("Change the name");
+  });
+
+  it("it opens its row, and takes the keyboard back when the row closes", async () => {
+    // Its row is drawn only while it is open, as the create draws it: a shut one would have a Change of its own.
+    const Name = () => (useRoom().open === "name" ? nameRow : null);
+    drawn = await pressable(room(<Name />, { state: null, titlePress: { row: "name", says: "Change the name" }, dock: <Dock line={null} press={{ label: "Create" }} /> }));
+    expect(focused(), "it took the keyboard on arrival").toBeNull();
+    drawn.press(drawn.button("Change the name"));
+    expect(editors()).toEqual(["name"]);
+    drawn.press(drawn.button("Cancel"));
+    expect(editors()).toEqual([]);
+    expect(focused()).toBe(drawn.button("Change the name"));
+  });
+
+  it("on a page with an h1 of its own the room is an h2", () => {
+    expect(html(room(null, { level: 2 }))).toContain('<h2 class="c-title">Event details</h2>');
   });
 
   it("a row or a dock outside a room says so rather than drawing half of one", () => {
@@ -641,6 +666,21 @@ describe("the measures (RD-01, section 2)", () => {
     expect(decl(".r-room")["max-width"]).toBe("760px");
   });
 
+  it("a press is underlined: it is not read as one more answer", () => {
+    expect(decl(" .r-press")["text-decoration"]).toBe("underline");
+  });
+
+  it("the title's Change takes no height of the band, and stands over the rows' own", () => {
+    expect(decl(" .c-band .r-press").margin).toBe("-12px -10px -10px 0");
+    expect(inside("min-width: 560px", " .c-band .r-press")["margin-right"]).toBe("-8px");
+  });
+
+  it("on a phone the dock stands over the tab bar, or at the foot where a door says it has none", () => {
+    const phone = CSS.slice(CSS.lastIndexOf("@media (max-width: 820px)"));
+    expect(declarationsOf(phone, `${LOOK} .r-dock`).bottom).toBe("var(--r-tabs, calc(80px + env(safe-area-inset-bottom, 0px)))");
+    expect(declarationsOf(phone, `${LOOK}.r-room`)["margin-bottom"]).toBe("env(safe-area-inset-bottom, 0px)");
+  });
+
   it("a desk: the label 108 wide, rows of 66, answers of 17", () => {
     expect(inside("min-width: 560px", " .r-row")["grid-template-columns"]).toBe("108px minmax(0, 1fr) auto");
     expect(inside("min-width: 560px", " .r-said")["font-size"]).toBe("17px");
@@ -708,6 +748,7 @@ const DOCK = "dock on a phone";
 const PAIRS: Array<{ words: string; on: string }> = [
   { words: " .c-club", on: " .c-band" },
   { words: " .c-band", on: " .c-band" },
+  { words: " .c-band .r-press", on: " .c-band" },
   ...[".r-room", " .c-lab", " .r-source", " .r-mark", " .r-changed", " .r-standard", " .r-press", " .r-fixed", " .r-saved > svg", " .r-state.is-refused > svg"].map((words) => ({ words, on: CARD })),
   ...[".r-room", " .r-line.is-open .r-row > .c-lab", " .r-mark", " .r-source"].map((words) => ({ words, on: OPEN })),
   ...[ASKS, `${ASKS} > .c-lab`, `${ASKS} .r-mark`, `${ASKS} .r-press`].map((words) => ({ words, on: ASKS })),
@@ -732,6 +773,7 @@ const ringOf = (selector: string) => decl(selector).outline.replace(/^\S+ \S+ /,
 const LIT_RING = " .r-line.is-asking .r-row .r-press:focus-visible";
 const RINGS: Array<{ words: string; on: string; ink: string }> = [
   ...[CARD, OPEN, DOCK].map((on) => ({ words: " .r-press", on, ink: ringOf(on === DOCK ? " .r-dock :focus-visible" : " .r-press:focus-visible") })),
+  { words: " .c-band .r-press", on: " .c-band", ink: decl(" .c-band .r-press:focus-visible")["outline-color"] },
   { words: " .r-option", on: OPEN, ink: ringOf(" .r-tick:has(input:focus-visible)") },
   { words: " .r-more-press", on: " .r-more-press", ink: ringOf(" .r-more-press:focus-visible") },
   { words: LIT_RING, on: ASKS, ink: decl(LIT_RING)["outline-color"] },

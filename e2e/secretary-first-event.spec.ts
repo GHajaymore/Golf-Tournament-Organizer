@@ -480,9 +480,7 @@ async function createInTheOneCreate(walk: Journey, page: Page, mark: string): Pr
   await expect(events.row(create, "what"), "the usual event is not already answered").toContainText("One round of stroke play");
   await expect(events.row(create, "when"), "no first day is proposed").toContainText("The next Saturday");
   const made = await events.readName(create);
-  expect(made.trim(), "the name is not pre-filled").not.toBe("");
-  // Reading the name opened the What line; Cancel puts it back, so the dock is the one Create again.
-  await create.getByRole("button", { name: "Cancel", exact: true }).click();
+  expect(made, "the name is not pre-filled").not.toBe("");
   // The four lines are answered, each with its source, before anything is pressed.
   await expect(events.row(create, "tees"), "the tees line is not on the card").toBeVisible();
   // A club is named once, here, on the way to its first event.
@@ -691,7 +689,10 @@ test.describe("@redesign", () => {
         const create = await events.open(page, "events");
         await expect(events.row(create, "what")).toContainText("One round of stroke play");
         await expect(events.row(create, "where"), "the home course is not the answer to where").toContainText(`${mark} Larchmere Links`);
+        // On Events the create stands after the list, on the page itself: never a card inside a card.
+        await expect(page.locator('.card [data-create-event="events"]'), "the create is drawn inside the list's panel").toHaveCount(0);
         await events.chooseWhat(create, /^More than one round/);
+        await events.save(create, "what");
         await events.setName(create, fresh);
         await (await events.moreThanOneDay(create)).check();
         await expect(events.howMany(create)).toHaveValue("2");
@@ -765,7 +766,7 @@ test.describe("@redesign", () => {
       await create.getByRole("radio", { name: /^Two or more courses/ }).check();
       await expect(create.getByRole("radio", { name: /^Two or more courses/ })).toBeChecked();
       // Save waits for two courses to be chosen, and says why.
-      await create.getByRole("button", { name: "Save the course", exact: true }).click();
+      await create.getByRole("button", { name: "Save course", exact: true }).click();
       await expect(events.refusal(create), "one course was accepted for two or more").toContainText(/two or more/i);
       await create.getByLabel(`${mark} North Links`).check();
       await create.getByLabel(`${mark} South Links`).check();

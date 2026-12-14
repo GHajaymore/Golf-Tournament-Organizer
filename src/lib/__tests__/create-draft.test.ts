@@ -161,7 +161,8 @@ describe("the closing date for entries", () => {
 
   it("is said with the day it is, and that entries are not open", () => {
     expect(faces().when.detail).toBe(`Entries close ${formatDay("2026-12-04", "en-US")}`);
-    expect(faces({ firstDay: TODAY }).when.detail).toBe(`Entries close ${formatDay(TODAY, "en-US")}`);
+    // Not the next Saturday, so it says which day of the week it is.
+    expect(faces({ firstDay: TODAY }).when.detail).toBe(`Wednesday. Entries close ${formatDay(TODAY, "en-US")}`);
   });
 });
 

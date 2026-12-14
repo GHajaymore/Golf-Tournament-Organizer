@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useCallback, useContext, useId, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@/components/Icon";
 import { ClubBand } from "@/components/card/ClubBand";
 import { RuledCard } from "@/components/card/RuledCard";
@@ -85,9 +85,25 @@ export function useRoom(): Room {
   return room;
 }
 
+/** The title's own Change. Drawn only while its row is shut, so it mounts as the row closes and takes the keyboard back then. */
+function TitlePress({ row, says }: { row: string; says: string }) {
+  const { backTo, openRow } = useRoom();
+  const press = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (backTo === row) press.current?.focus();
+  }, [backTo, row]);
+  return (
+    <button ref={press} type="button" className="r-press" aria-label={says} onClick={() => openRow(row)}>
+      Change
+    </button>
+  );
+}
+
 export function RoomCard({
   kicker,
   title,
+  level = 1,
+  titlePress = null,
   state,
   saves,
   arriveOpen = null,
@@ -99,6 +115,13 @@ export function RoomCard({
   kicker: string;
   /** The room's name, the same as on the track: the page's h1. */
   title: string;
+  /** 2 where the card is drawn on a page that has an h1 of its own. */
+  level?: 1 | 2;
+  /**
+   * The title is an answer somebody may change (the new event's name): a Change at the right of the band, opening the row `row`,
+   * which the room draws only while it is open. `says` is the press's whole name. Drawn only where there is no `state`.
+   */
+  titlePress?: { row: string; says: string } | null;
   /** The room's state word on the right of the band ("Now", "Done", "Optional"), or null. */
   state: string | null;
   /**
@@ -165,12 +188,15 @@ export function RoomCard({
           <ClubBand
             club={kicker}
             title={title}
+            level={level}
             right={
-              state && (
+              state ? (
                 <>
                   {state === "Done" && <Icon name="check" weight="bold" />} {state}
                 </>
-              )
+              ) : titlePress && open !== titlePress.row ? (
+                <TitlePress {...titlePress} />
+              ) : null
             }
           />
           {/* Always there, so a screen reader hears the words when they arrive. */}

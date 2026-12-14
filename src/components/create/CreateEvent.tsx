@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { createEventFromAnswers } from "@/app/actions/tournament";
 import { retentionNotice, planFor } from "@/lib/plans";
@@ -12,6 +12,7 @@ import {
   WHERE_WORDS,
   createAnswersRefusal,
   createButtonWord,
+  createTeesRefusal,
   daysQuestion,
   setupAnswersFor,
   startingName,
@@ -19,6 +20,8 @@ import {
 } from "@/lib/domain/create-answers";
 import {
   CREATE_DOCK_LINE,
+  NAME_IT,
+  NO_FIRST_DAY,
   TEES_LEFT_LINE,
   WHAT_OPTIONS,
   chosenCourses,
@@ -55,10 +58,10 @@ export type CreateDoor = "gate" | "events" | "new";
  *   What   one round of stroke play        the standard one-day event
  *   When   the next Saturday                entries close the day before
  *   Where  the club's home course           your home course
- *   Tees   the club's standing set          your club's standard, or the question
+ *   Tees   the club's standing set          your standard for this course, or the question
  *
- * One Change opens that line only; opening another closes it (`RoomCard`). The one filled button is `Dock`'s: it makes the event
- * and lands on Entries (`landingAfterCreate`); while a line is open the dock is that line's Save and Cancel. A club at its plan's
+ * The event's name is the card's title, with a Change of its own in the band (`titlePress`). One Change opens that line only;
+ * opening another closes it (`RoomCard`). The one filled button is `Dock`'s: it makes the event and lands on Entries (`landingAfterCreate`); while a line is open the dock is that line's Save and Cancel. A club at its plan's
  * limit is told before any box is drawn (`CreateLimitCard`); the server's refusal stays as the second lock.
  *
  * What the four answers store is `createEventFromAnswers`, which goes through `createTournament` like every other new tournament,
@@ -100,6 +103,8 @@ export function CreateEvent({
   // Set once React has the page, so a spec (or a fast thumb) never presses a form that is only markup: `data-create-live`.
   const [live, setLive] = useState(false);
   useEffect(() => setLive(true), []);
+  // Events has its own h1 over the list.
+  const level = door === "events" ? 2 : 1;
 
   return (
     <div className="cr-wrap" data-create-event={door} data-create-live={live ? "true" : "false"} style={{ marginTop: door === "gate" && first ? 0 : 18 }}>
@@ -117,11 +122,12 @@ export function CreateEvent({
         </div>
       )}
       {ctx.limit ? (
-        <CreateLimitCard limit={ctx.limit} />
+        <CreateLimitCard limit={ctx.limit} level={level} />
       ) : (
         // Keyed on the club: another club has another course, another standard and another day, so nothing typed carries over.
         <CreateForm
           key={ctx.organizationId}
+          level={level}
           fid={fid}
           ctx={ctx}
           first={first}
@@ -151,35 +157,60 @@ function useDraft<T>(applied: T) {
   };
 }
 
-const SAVED = "Saved for this event.";
+/** There is no event yet, and kept tees are for every new one: so it says no more than this. */
+const SAVED = "Saved.";
 const KEEP: readonly ChoiceOption[] = [
   { value: "event", says: TEES_WORDS.justThisEvent },
   { value: "standard", says: TEES_WORDS.makeStandard },
 ];
 
 /** The name box. Enter saves the line, as the dock's Save does. It reads the card, so it is drawn inside it. */
-function NameBox({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
+function NameBox({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const room = useRoom();
+  const box = useRef<HTMLInputElement>(null);
+  // `SetupRow` takes the keyboard to a row that opens, and this one mounts open. The words are selected: typing replaces them.
+  useEffect(() => {
+    box.current?.focus();
+    box.current?.select();
+  }, []);
   return (
-    <>
-      <label htmlFor={id} className="cr-label">Name</label>
-      <input
-        id={id}
-        className="input"
-        value={value}
-        maxLength={80}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key !== "Enter") return;
-          e.preventDefault();
-          room.save?.onSave(room);
-        }}
-      />
-    </>
+    <input
+      ref={box}
+      className="input"
+      aria-label="Name"
+      value={value}
+      maxLength={80}
+      onChange={(e) => onChange(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        room.save?.onSave(room);
+      }}
+    />
+  );
+}
+
+/** The title's own row: drawn only while its Change is pressed, so the card has four lines and says the name once. */
+function NameRow({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const room = useRoom();
+  if (room.open !== "name") return null;
+  return (
+    <SetupRow
+      id="name"
+      label="Name"
+      value={value}
+      mark={null}
+      dflt={null}
+      asks={false}
+      question="What is it called?"
+      editor={<NameBox value={value} onChange={onChange} />}
+      onUseStandard={null}
+    />
   );
 }
 
 function CreateForm({
+  level,
   fid,
   ctx,
   first,
@@ -190,6 +221,7 @@ function CreateForm({
   orgNoun,
   asks,
 }: {
+  level: 1 | 2;
   fid: string;
   ctx: CreateContext;
   first: boolean;
@@ -254,17 +286,25 @@ function CreateForm({
   const answeredTees = later || Boolean(teeId);
 
   // ---- each line's editor copy
-  const whatEdit = useDraft<{ name: string | null; what: WhatChoice; days: number }>({ name: typedName, what, days });
+  const nameEdit = useDraft(answers.name);
+  const whatEdit = useDraft({ what, days });
   const whenEdit = useDraft({ firstDay, more: what === "more", days });
   const whereEdit = useDraft({ where, courseIds: chosen });
   const teesEdit = useDraft({ teeId: teeId || rows.tees.standardId || "", keep: keepTees && teeId && teeId !== rows.tees.standardId ? "standard" : "event" });
 
-  const shownName = whatEdit.draft.name ?? answersFor(whatEdit.draft.what, whatEdit.draft.days, firstDay, where, chosen, "", null).name;
+  // The title follows what is being typed or chosen: a name nobody typed is the one that goes with the choice.
+  const shownName = nameEdit.dirty ? nameEdit.draft : answersFor(whatEdit.draft.what, whatEdit.draft.days, firstDay, where, chosen, "", typedName).name;
 
   const clearWords = () => {
     setRefusal("");
     setRefusalAt(null);
     setSameName(false);
+  };
+
+  const refuseTees = (room: Room, says: string) => {
+    setRefusal(says);
+    setRefusalAt("tees");
+    room.openRow("tees");
   };
 
   const submit = (room: Room, confirmedClubName: boolean) => {
@@ -291,6 +331,12 @@ function CreateForm({
       setRefusalAt(null);
       return;
     }
+    // And its second half, asked of the course's own card: a set it cannot store is said on the Tees line.
+    const teesRefused = createTeesRefusal(answers, home);
+    if (teesRefused) {
+      refuseTees(room, teesRefused);
+      return;
+    }
     clearWords();
     startTransition(async () => {
       const res = await createEventFromAnswers({
@@ -305,6 +351,12 @@ function CreateForm({
         router.push(keep(landingAfterCreate("created")));
         return;
       }
+      // The card changed under this page: the line opens on its reason, the sets are read again, every other answer is kept.
+      if (res?.at === "tees") {
+        refuseTees(room, res.error ?? "Choose the tees.");
+        router.refresh();
+        return;
+      }
       setRefusal(res?.error ?? "That could not be created.");
       if (res?.clubExists) setSameName(true);
       // The outfit may have just been named on the way to a refusal: refresh so the screen shows the setup it now waits on.
@@ -314,16 +366,38 @@ function CreateForm({
 
   // ---- what each line saves, and what the dock does while it is open
   const problemFor = (row: CreateRowId, own: string | null = null) => (refusalAt === row ? refusal : own) || null;
+  // Only "Create …" makes the event, so a line's own Save names what it saves.
   const saves: Record<string, RowSave> = {
+    name: {
+      label: "Save name",
+      dirty: nameEdit.dirty,
+      problem: problemFor("name"),
+      onSave: (room) => {
+        if (!nameEdit.draft.trim()) {
+          setRefusal(NAME_IT);
+          setRefusalAt("name");
+          return;
+        }
+        // Saved as it stood, the app's own name stays the app's: it still follows a change of What.
+        if (nameEdit.dirty) setTypedName(nameEdit.draft);
+        nameEdit.reset();
+        clearWords();
+        room.saved(SAVED);
+      },
+      onCancel: () => {
+        nameEdit.reset();
+        if (refusalAt === "name") clearWords();
+      },
+    },
     what: {
-      label: "Save the event",
+      label: "Save choice",
       dirty: whatEdit.dirty,
       problem: problemFor("what"),
       onSave: (room) => {
         const d = whatEdit.draft;
         setWhat(d.what);
         setDays(d.days);
-        setTypedName(d.name?.trim() ? d.name : null);
+        nameEdit.reset();
         whatEdit.reset();
         whenEdit.reset();
         clearWords();
@@ -332,24 +406,32 @@ function CreateForm({
       onCancel: whatEdit.reset,
     },
     when: {
-      label: "Save the date",
+      label: "Save date",
       dirty: whenEdit.dirty,
       problem: problemFor("when"),
       onSave: (room) => {
         const d = whenEdit.draft;
-        if (!d.firstDay) return;
+        if (!d.firstDay) {
+          setRefusal(NO_FIRST_DAY);
+          setRefusalAt("when");
+          return;
+        }
         setFirstDay(d.firstDay);
         setDays(d.days);
         if (what === "one" || what === "more") setWhat(d.more ? "more" : "one");
+        nameEdit.reset();
         whenEdit.reset();
         whatEdit.reset();
         clearWords();
         room.saved(SAVED);
       },
-      onCancel: whenEdit.reset,
+      onCancel: () => {
+        whenEdit.reset();
+        if (refusalAt === "when") clearWords();
+      },
     },
     where: {
-      label: "Save the course",
+      label: "Save course",
       dirty: whereEdit.dirty,
       problem: problemFor("where", whereProblem),
       onSave: (room) => {
@@ -397,21 +479,18 @@ function CreateForm({
 
   // ---- the editors
   const whatEditor = (
-    <>
-      <NameBox id={`${fid}-name`} value={shownName} onChange={(name) => whatEdit.set({ ...whatEdit.draft, name })} />
-      <Choice
-        name={`${fid}-what`}
-        label="What are you running?"
-        value={whatEdit.draft.what}
-        options={WHAT_OPTIONS}
-        onPick={(v) => {
-          const choice = v as WhatChoice;
-          const count = choice === "league" ? daysQuestion("league").fallback : choice === "more" ? 2 : whatEdit.draft.days;
-          whatEdit.set({ ...whatEdit.draft, what: choice, days: count });
-        }}
-        across={1}
-      />
-    </>
+    <Choice
+      name={`${fid}-what`}
+      label="What are you running?"
+      value={whatEdit.draft.what}
+      options={WHAT_OPTIONS}
+      onPick={(v) => {
+        const choice = v as WhatChoice;
+        const count = choice === "league" ? daysQuestion("league").fallback : choice === "more" ? 2 : whatEdit.draft.days;
+        whatEdit.set({ what: choice, days: count });
+      }}
+      across={1}
+    />
   );
 
   const wd = whenEdit.draft;
@@ -482,12 +561,15 @@ function CreateForm({
           ))}
         </fieldset>
       )}
+      {/* One other course is not offered here: this create links the home course alone, and an answer it would drop is never offered. */}
+      {home && ctx.courses.length >= 2 && <p className="cr-note">Playing another of your courses? Choose Decide later, then pick it on Event details.</p>}
     </>
   );
 
   const tf = rows.tees;
   const teeOptions = (standard: string | null): ChoiceOption[] => tf.choices.map((t) => ({ value: t.id, says: t.name, note: teeFigures(t), standard: t.id === standard }));
   const pickTee = (v: string) => {
+    if (refusalAt === "tees") clearWords();
     if (v === "later") {
       setLater(true);
       setTeeId("");
@@ -500,7 +582,8 @@ function CreateForm({
     setTeeId(v);
   };
   const teesEditor =
-    tf.mode === "asks" ? (
+    // A question stays one once it is answered: the sets, and whether they are the course's standard, until it is closed.
+    needsTees || tf.mode === "asks" ? (
       <>
         <Choice
           name={`${fid}-tees`}
@@ -511,7 +594,7 @@ function CreateForm({
           across={3}
         />
         {tf.women && <p className="cr-women">{tf.women}</p>}
-        {teeId && !later && home && (
+        {tf.chosenId && home && (
           <Tick checked={keepTees} onPick={setKeepTees}>
             {TEES_WORDS.everyEvent(home.name)}
           </Tick>
@@ -543,7 +626,7 @@ function CreateForm({
     onPress: (room) => submit(room, sameName),
     // A question ("that outfit is already here") is asked in its own place; only a refusal is the dock's.
     // A line that has its own Save says it there (`saves`); every other refusal is said over this button.
-    problem: sameName || refusalAt === "what" || refusalAt === "when" || refusalAt === "where" ? null : refusal || null,
+    problem: sameName || refusalAt === "name" || refusalAt === "what" || refusalAt === "when" || refusalAt === "where" ? null : refusal || null,
     refused: waitsOnSetUp
       ? {
           reason: `Set up your ${noun} first. It is answered once, and every tournament you run is built on it: ${elsewhere.map((s) => s.title).join(", ")}.`,
@@ -582,13 +665,16 @@ function CreateForm({
     <RoomCard
       kicker="New event"
       title={shownName.trim() || "New event"}
+      level={level}
+      titlePress={{ row: "name", says: "Change the name" }}
       state={null}
       saves={saves}
       arriveOpen={needsTees ? { row: "tees", focus: false } : null}
       dock={<Dock line={line} press={press} />}
     >
-      {row("what", "What are you running?", "What", whatEditor, backToStandard(() => { setWhat("one"); setDays(2); whatEdit.reset(); whenEdit.reset(); }))}
-      {row("when", "When is it?", "When", whenEditor, backToStandard(() => { setFirstDay(nextSaturday(ctx.today)); whenEdit.reset(); }))}
+      <NameRow value={nameEdit.draft} onChange={nameEdit.set} />
+      {row("what", "What are you running?", "What", whatEditor, backToStandard(() => { setWhat("one"); setDays(2); nameEdit.reset(); whatEdit.reset(); whenEdit.reset(); }))}
+      {row("when", "When is it?", "When", whenEditor, null)}
       {row("where", "Where is it played?", "Where", whereEditor, backToStandard(() => { setWhere(home ? "one" : "unset"); setCourseIds([]); whereEdit.reset(); }))}
       <SetupRow
         id="tees"
@@ -598,11 +684,11 @@ function CreateForm({
         detail={tf.detail}
         mark={null}
         dflt={tf.dflt}
-        asks={needsTees}
+        asks={needsTees || tf.mode === "asks"}
         question={tf.question}
         editor={teesEditor}
-        // "Add tees" is a place to go, not a Change: the card has none to choose from.
-        press={tf.mode === "nocard" ? { word: "Add tees", href: "/courses" } : undefined}
+        // "Add tees" and "Add course" are places to go, not a Change: there is none to choose from here.
+        press={tf.press ?? undefined}
         {...(tf.standardId && !needsTees
           ? {
               onUseStandard: backToStandard(() => {

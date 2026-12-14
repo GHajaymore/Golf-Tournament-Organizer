@@ -324,6 +324,19 @@ export function formatDay(iso: string, locale: string = DEFAULT_LOCALE): string 
   }
 }
 
+/** The long name of a calendar day ("Monday"), in the club's words, by `formatDay`'s rules. "" for what is not a day. */
+export function formatWeekday(iso: string, locale: string = DEFAULT_LOCALE): string {
+  const day = fieldsOfDay(iso);
+  if (!day) return "";
+  const words = dateWordsFor(locale);
+  if (words) return words.daysLong[day.weekday];
+  try {
+    return plainSpaces(new Intl.DateTimeFormat(locale, platformOptions({ weekday: "long", timeZone: "UTC" })).format(new Date(Date.UTC(day.year, day.month - 1, day.day, 12))));
+  } catch {
+    return "";
+  }
+}
+
 /**
  * A TIME OF DAY, WRITTEN THE SAME ON THE SERVER AND IN THE BROWSER (2026-10-12).
  *

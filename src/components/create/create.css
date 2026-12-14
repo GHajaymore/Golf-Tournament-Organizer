@@ -6,7 +6,7 @@
  * answers, `min-width: 0` on every grid and flex child.
  */
 
-/* A label over a box inside an editor: "Name", "First day". */
+/* A label over a box inside an editor: "First day". */
 [data-look="card"] .cr-label {
   display: block;
   margin: 10px 0 4px;
@@ -19,6 +19,12 @@
   min-width: 0;
   min-height: 44px;
   font-size: 16px;
+  /* A box that can be typed in looks like one, beside the white choices. */
+  background-color: var(--color-surface);
+  border-color: var(--color-rule-strong);
+}
+[data-look="card"] .r-editor .input:focus-visible {
+  border-color: var(--color-link);
 }
 [data-look="card"] .r-editor .input.cr-date {
   max-width: 260px;
@@ -55,7 +61,8 @@
   font-weight: 650;
 }
 
-/* The women's line under the sets: words, never a control. */
+/* The women's line under the sets, and the line under the Where choices: words, never a control. */
+[data-look="card"] .cr-note,
 [data-look="card"] .cr-women {
   margin: 10px 0 0;
   font-size: 14.5px;

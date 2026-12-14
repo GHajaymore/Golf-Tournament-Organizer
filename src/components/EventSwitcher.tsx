@@ -189,6 +189,7 @@ export function EventSwitcher({
     : templateFor(source).blurb + " Every setting stays editable afterwards.";
 
   return (
+    <>
     <div className="card elev-sm" style={{ marginBottom: 16 }}>
       <div className="card-head">
         <span className="card-title" style={{ fontSize: 15 }}>Your tournaments</span>
@@ -381,7 +382,7 @@ export function EventSwitcher({
         </div>
       )}
 
-      {createSlot ?? (
+      {!createSlot && (
       <>
       <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap", borderTop: "1px solid var(--color-divider)", paddingTop: 12, marginTop: 4 }}>
         <div className="field" style={{ flex: 1, minWidth: 220 }}>
@@ -511,5 +512,8 @@ export function EventSwitcher({
           recurs, the answer is a better door on /choose, not this one
           back. */}
     </div>
+    {/* After the panel, never inside it: the create is a card of its own, and in here it lost its width on a phone. */}
+    {createSlot}
+    </>
   );
 }

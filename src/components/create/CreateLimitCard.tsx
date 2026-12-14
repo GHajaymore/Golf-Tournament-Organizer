@@ -7,16 +7,13 @@ import { RoomCard } from "../room/RoomCard";
 import { SetupRow } from "../room/SetupRow";
 
 /**
- * THE PLAN'S ONE-EVENT LIMIT, SAID BEFORE ANY BOX (RD-06; RD-01 section 4): "One event at a time" over what is running, what does
- * not count against it, and where the plans are. One button: open the event that is in the way. No form is drawn, so nothing is
- * typed and lost. The server's own refusal (`limitRefusal`, in `createTournament`) stays as the second lock for anybody who
- * reaches it another way.
+ * THE PLAN'S ONE-EVENT LIMIT, SAID BEFORE ANY BOX (RD-06; RD-01 section 4): "One event at a time" over what is running and where
+ * the plans are. One button: go to the event that is in the way. No form is drawn, so nothing is typed and lost. The server's own
+ * refusal (`limitRefusal`, in `createTournament`) stays as the second lock for anybody who reaches it another way.
  *
- * "Not counted" is what the gate counts (`runsOverWeeks`): a knockout, or a league that runs over weeks, beside the one event. It
- * does not offer a "Start" for one, because the gate counts the club's running tournaments when a new one is made, of whatever
- * shape, and would refuse it.
+ * It names no kind of event that could still be started: at the limit the gate refuses a new one of every shape.
  */
-export function CreateLimitCard({ limit }: { limit: CreateLimit }) {
+export function CreateLimitCard({ limit, level = 1 }: { limit: CreateLimit; level?: 1 | 2 }) {
   const face = limitFace(limit);
   const [pending, startTransition] = useTransition();
   const none = { mark: null, dflt: null, asks: false, editor: null, onUseStandard: null } as const;
@@ -24,6 +21,7 @@ export function CreateLimitCard({ limit }: { limit: CreateLimit }) {
     <RoomCard
       kicker={face.kicker}
       title={face.title}
+      level={level}
       state={null}
       saves={{}}
       dock={
@@ -39,7 +37,6 @@ export function CreateLimitCard({ limit }: { limit: CreateLimit }) {
       }
     >
       <SetupRow id="running" label={face.running.label} value={face.running.answer} detail={face.running.detail} {...none} />
-      <SetupRow id="not-counted" label={face.notCounted.label} value={face.notCounted.answer} detail={face.notCounted.detail} {...none} />
       <SetupRow id="plans" label={face.plans.label} value={face.plans.answer} {...none} press={{ word: face.plans.press, href: face.plans.href }} />
     </RoomCard>
   );

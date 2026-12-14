@@ -3,6 +3,8 @@ import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signInWith } from "./rounds-fixture";
 import * as events from "./console/events";
 import { CARD_PARS, CARD_SI } from "./standard-setup-proof";
+import { ladiesTeeFor, teeIdFor } from "../src/lib/domain/handicap";
+import { addDays } from "../src/lib/domain/round-dates";
 
 /**
  * THE CREATE, IN THE NEW LOOK (RD-06): four lines each already answered with its source, one Change that opens that line only,
@@ -32,16 +34,18 @@ const tee = (courseId: string, name: string, gender: string, courseRating: numbe
 async function clubWithCourse(mark: string, tees: "standing" | "none-said" | "unrated") {
   const club = await makeClub(mark);
   const course = await prisma.course.create({ data: CARD(club.orgId, `${mark} Larchmere Links`) });
+  const ids = { white: "", red: "" };
   if (tees === "unrated") {
     await prisma.tee.create({ data: tee(course.id, "Green", "any", 0, 0) });
   } else {
     await prisma.tee.create({ data: tee(course.id, "Blue", "men", 73.5, 135) });
     const white = await prisma.tee.create({ data: tee(course.id, "White", "any", 71, 128) });
-    await prisma.tee.create({ data: tee(course.id, "Red", "women", 70.1, 121) });
+    ids.white = white.id;
+    ids.red = (await prisma.tee.create({ data: tee(course.id, "Red", "women", 70.1, 121) })).id;
     if (tees === "standing") await prisma.course.update({ where: { id: course.id }, data: { standingTeeId: white.id } });
   }
   await prisma.organization.update({ where: { id: club.orgId }, data: { defaultCourseId: course.id } });
-  return { club, course };
+  return { club, course, ids };
 }
 
 async function enter(page: Page, context: Parameters<typeof signInWith>[0], baseURL: string, session: string) {
@@ -58,8 +62,18 @@ test.describe("the create, in the new look", () => {
     const errors: string[] = [];
     watchPageErrors(page, errors, "secretary");
     try {
-      const { club, course } = await clubWithCourse(mark, "standing");
+      const { club, course, ids } = await clubWithCourse(mark, "standing");
+      await prisma.organization.update({ where: { id: club.orgId }, data: { themeAppearance: "light" } });
       const create = await enter(page, context, baseURL!, club.session);
+
+      // The whole screen wears the club's own ground, with the true way out, and the dock on the window's foot.
+      await expect(page.locator("#create-ground")).toHaveAttribute("data-appearance", "light");
+      const ground = await page.locator("#create-ground main").evaluate((el) => getComputedStyle(el).backgroundColor);
+      const lit = (ground.match(/\d+/g) ?? []).slice(0, 3).map(Number);
+      expect(Math.min(...lit), `the club chose light and the page is ${ground}`).toBeGreaterThan(200);
+      await expect(page.getByRole("link", { name: "Your events", exact: true })).toHaveAttribute("href", "/choose?stay=1");
+      await expect(page.getByText("Set it up yourself"), "a second door to the same form").toHaveCount(0);
+      expect(await create.locator("[data-dock]").evaluate((el) => getComputedStyle(el).bottom), "room is kept for a tab bar this door does not have").toBe("0px");
 
       const said = await events.answers(create);
       expect(said.what, "What is not the standard one-day event, said to be so").toMatch(/One round of stroke play.*standard one-day event/i);
@@ -67,7 +81,12 @@ test.describe("the create, in the new look", () => {
       expect(said.when, "the day entries close is not said").toMatch(/Entries close/);
       expect(said.where, "Where is not the home course").toContain(`${mark} Larchmere Links`);
       expect(said.where).toMatch(/home course/i);
-      expect(said.tees, "Tees are not the club's standing set").toContain("White");
+      expect(said.tees, "Tees do not say who plays what").toContain("White for men, Red for women");
+      expect(said.tees, "Tees do not say where they came from").toContain("Your standard for this course");
+      // Underlined, so Change is not read as one more answer.
+      expect(await events.row(create, "tees").getByRole("button", { name: "Change Tees" }).evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe("underline");
+      const first = await (await events.firstDay(create)).inputValue();
+      await create.getByRole("button", { name: "Cancel", exact: true }).click();
 
       // One button, and the one line over it: never an empty box to fill.
       await expect(create.locator("[data-dock] .c-primary")).toHaveCount(1);
@@ -86,15 +105,22 @@ test.describe("the create, in the new look", () => {
       await events.change(create, "when");
       await expect(create.getByLabel(/^First (day|week)$/)).toBeVisible();
       await expect(create.getByLabel("Name", { exact: true }), "a second line opened with the first").toHaveCount(0);
+      await expect(create.locator("[data-dock]").getByRole("button", { name: "Save date", exact: true }), "Save does not say what it saves").toBeVisible();
       await create.getByRole("button", { name: "Cancel", exact: true }).click();
       await expect(create.getByLabel(/^First (day|week)$/)).toHaveCount(0);
 
       await events.createButton(create).click();
       await page.waitForURL(/\/registration/, { timeout: 60_000 });
-      const made = await prisma.event.findFirst({ where: { organizationId: club.orgId }, select: { status: true, courseId: true } });
+      const made = await prisma.event.findFirst({ where: { organizationId: club.orgId }, select: { status: true, courseId: true, defaultTeeId: true, teePolicy: true, regDeadline: true } });
       expect(made, "no event was made").not.toBeNull();
       expect(made!.status).toBe("draft");
       expect(made!.courseId, "the home course is not the event's course").toBe(course.id);
+      // What the lines said is what is stored: White, the women on their own, and entries closing the day before.
+      expect(made!.defaultTeeId, "the tees the line named are not the event's").toBe(ids.white);
+      expect(made!.teePolicy).toBe("own");
+      const plays = (gender: string) => teeIdFor(made!.teePolicy, null, null, made!.defaultTeeId, () => true, ladiesTeeFor(gender, ids.red));
+      expect([plays("men"), plays("women")], "the line said White for men, Red for women").toEqual([ids.white, ids.red]);
+      expect(made!.regDeadline, "the day entries close is not the one the line said").toBe(addDays(first, -1));
       expect(errors, errors.join("\n")).toEqual([]);
     } finally {
       await dropClub(mark);
@@ -113,11 +139,26 @@ test.describe("the create, in the new look", () => {
       expect(said.where, "Where does not say Decide later").toContain("Decide later");
       expect(said.tees, "Tees do not say they wait for a course").toContain("Chosen once there is a course");
       await expect(events.row(create, "tees").getByRole("button", { name: /^(Change|Choose) Tees$/ }), "a line the app cannot change offers a Change").toHaveCount(0);
+      await expect(events.row(create, "tees").getByRole("link", { name: /^Add course/ }), "the tees wait for a course and no way to it is given").toHaveAttribute("href", "/courses");
+
+      // The name is the title, with a Change of its own: one press, the box has the keyboard, and What says nothing of it.
+      const fresh = `${mark} Autumn Medal`;
+      const suggested = await events.readName(create);
+      expect(suggested).not.toBe(fresh);
+      await create.getByRole("button", { name: "Change the name", exact: true }).click();
+      await expect(create.getByLabel("Name", { exact: true })).toBeFocused();
+      await create.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(events.title(create)).toHaveText(suggested);
+      await events.setName(create, fresh);
+      await expect(events.title(create)).toHaveText(fresh);
+      await expect(create).toContainText("Saved.");
+      await expect(create, "there is no event yet to save it for").not.toContainText("Saved for this event");
       await events.createButton(create).click();
       await page.waitForURL(/\/registration/, { timeout: 60_000 });
-      const made = await prisma.event.findFirst({ where: { organizationId: club.orgId }, select: { courseId: true, status: true } });
+      const made = await prisma.event.findFirst({ where: { organizationId: club.orgId }, select: { courseId: true, status: true, name: true } });
       expect(made, "no event was made").not.toBeNull();
       expect(made!.courseId).toBeNull();
+      expect(made!.name, "the name typed is not the event's").toBe(fresh);
       expect(errors, errors.join("\n")).toEqual([]);
     } finally {
       await dropClub(mark);
@@ -164,6 +205,14 @@ test.describe("the create, in the new look", () => {
       await expect(events.refusal(create)).toContainText("Choose the tees, or Decide later.");
       expect(await prisma.event.count({ where: { organizationId: club.orgId } }), "an event was made with the tees unanswered").toBe(0);
 
+      // An answer can be changed again, and may be kept as the course's standard.
+      const every = tees.getByLabel(/^Use these for every new event at /);
+      await tees.getByRole("radio", { name: /^Blue/ }).check();
+      await expect(every).toBeChecked();
+      await tees.getByRole("radio", { name: /^White/ }).check();
+      await expect(tees.getByRole("radio", { name: /^White/ })).toBeChecked();
+      await expect(every).toBeVisible();
+
       await radios.last().check();
       await expect(create.locator("[data-dock]"), "the dock still says the tees are a question").not.toContainText("One question left");
       await events.createButton(create).click();
@@ -187,12 +236,13 @@ test.describe("the create, in the new look", () => {
       const create = await events.open(page, "new");
       await expect(create).toContainText("One event at a time");
       await expect(create, "a form is drawn under a refusal").not.toContainText("What are you running?");
+      await expect(create, "it names an event the app would refuse at this limit").not.toContainText(/knockout|league|not counted/i);
       await expect(create.locator("[data-setup-row]").filter({ hasText: running.event.name })).toBeVisible();
       await expect(create.getByRole("link", { name: /^See plans/ })).toHaveAttribute("href", "/organization#plan");
       await expect(create.locator("[data-dock] .c-primary")).toHaveCount(1);
       expect(await noSidewaysScroll(page), "the screen scrolls sideways").toBe(true);
 
-      await create.getByRole("button", { name: `Open ${running.event.name}` }).click();
+      await create.getByRole("button", { name: `Go to ${running.event.name}`, exact: true }).click();
       await expect.poll(() => new URL(page.url()).pathname, { timeout: 60_000, message: "the running event was not opened" }).not.toBe("/new");
       expect(await prisma.event.count({ where: { organizationId: club.orgId } }), "the refusal let a second event be made").toBe(1);
       expect(errors, errors.join("\n")).toEqual([]);

@@ -1074,19 +1074,25 @@ export async function golfRegisterForOrganization(organizationId: string): Promi
   return golfRegister(org?.country, org?.golfTerms);
 }
 
+const STORED_THEME = {
+  themeKey: true, themeHex: true,
+  themeSecondaryKey: true, themeSecondaryHex: true, themeAppearance: true,
+} as const;
+
 export async function themeForEvent(eventId: string): Promise<ClubTheme> {
   const event = await prisma.event.findUnique({
     where: { id: eventId },
-    select: {
-      organization: {
-        select: {
-          themeKey: true, themeHex: true,
-          themeSecondaryKey: true, themeSecondaryHex: true, themeAppearance: true,
-        },
-      },
-    },
+    select: { organization: { select: STORED_THEME } },
   });
-  const org = event?.organization;
+  return themeOf(event?.organization);
+}
+
+/** The same answer for a club with no tournament open: the create at `/new`. An id that names none is the app's default. */
+export async function themeForOrganization(organizationId: string): Promise<ClubTheme> {
+  return themeOf(await prisma.organization.findUnique({ where: { id: organizationId }, select: STORED_THEME }));
+}
+
+function themeOf(org: Record<keyof typeof STORED_THEME, string> | null | undefined): ClubTheme {
   const appearance = org?.themeAppearance ?? "";
   return {
     accentKey: org?.themeKey ?? DEFAULT_THEME,

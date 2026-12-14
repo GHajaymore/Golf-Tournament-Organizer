@@ -38,7 +38,7 @@ export async function open(page: Page, door: Door): Promise<Locator> {
 export type RowId = "what" | "when" | "where" | "tees";
 const LABEL: Record<RowId, string> = { what: "What", when: "When", where: "Where", tees: "Tees" };
 /** What each row's own Save says, as the dock draws it while that row is open. */
-const SAVE: Record<Exclude<RowId, "tees">, string> = { what: "Save the event", when: "Save the date", where: "Save the course" };
+const SAVE: Record<Exclude<RowId, "tees">, string> = { what: "Save choice", when: "Save date", where: "Save course" };
 
 /** One of the card's four lines. */
 export const row = (create: Locator, id: RowId): Locator => create.locator(`[data-setup-row="${id}"]`);
@@ -56,17 +56,19 @@ export async function save(create: Locator, id: Exclude<RowId, "tees">): Promise
   await create.getByRole("button", { name: SAVE[id], exact: true }).click();
 }
 
-/** The name, as the What line holds it (the card's title says it too). */
+/** The event's name: the card's title. */
+export const title = (create: Locator): Locator => create.locator('[data-look="card"] .c-title');
+
+/** The name as it stands, read off the title: nothing is opened for it. */
 export async function readName(create: Locator): Promise<string> {
-  await change(create, "what");
-  return create.getByLabel("Name", { exact: true }).inputValue();
+  return (await title(create).innerText()).trim();
 }
 
-/** Changes the name and saves the line. */
+/** Changes the name by the title's own Change, and saves it. Another line holding an unsaved change must be saved first. */
 export async function setName(create: Locator, text: string): Promise<void> {
-  await change(create, "what");
+  await create.getByRole("button", { name: "Change the name", exact: true }).click();
   await create.getByLabel("Name", { exact: true }).fill(text);
-  await save(create, "what");
+  await create.getByRole("button", { name: "Save name", exact: true }).click();
 }
 
 /** Chooses a kind of event on the What line (the words of `WHAT_OPTIONS`), without saving it. */

@@ -17,25 +17,25 @@ export const EVENTS_GUIDE: GuideVariant = {
       blocks: [
         {
           kind: "p",
-          text: "**Starting an event** shows one card of four lines, each already answered and each saying where its answer came from: **What**, **When**, **Where** and **Tees**. **What** is one round of stroke play, the standard one-day event. **When** is the next Saturday, with the day entries close. **Where** is the club's home course, or **Decide later** when the club has none yet. **Tees** are the set your club plays that course from, as kept on Courses. Nothing is typed unless you want a change, and players see nothing until you publish.",
+          text: "**Starting an event** shows one card of four lines, each already answered and each saying where its answer came from: **What**, **When**, **Where** and **Tees**. **What** is one round of stroke play, the standard one-day event. **When** is the next Saturday, with the day entries close; any other day says which day of the week it is. **Where** is the club's home course, or **Decide later** when the club has none yet. **Tees** say who plays what, such as White for men and Red for women, from the set your club plays that course from, as kept on Courses. The event's name is the title of the card, with a **Change** of its own beside it. Nothing is typed unless you want a change, and players see nothing until you publish.",
         },
         { kind: "where", text: "The first screen after sign-up, or Events → Start an event" },
         {
           kind: "steps",
           items: [
-            "Read the four lines. Press **Change** on one to open that line only; **Save** puts the new answer in and **Cancel** puts the old one back. **Use the standard** takes a changed line back to the app's own answer.",
-            "Press **Change** on **What** to choose one round, more than one round, a knockout or a league, and to change the name. Press **Change** on **When** to move the first day; tick **More than one day** if it runs over a weekend, and say how many.",
-            "Read **Tees**. When your club has never said which tees it plays, the line asks, lit, with **Decide later** last. Choose a set, and tick **Use these for every event** if you want to say it once for this course. A course with no tees you can choose from says **Not chosen yet** and links to Courses.",
+            "Read the four lines. Press **Change** on one to open that line only; its **Save** (**Save choice**, **Save date**, **Save course**, **Save tees**) puts the new answer in and **Cancel** puts the old one back. The event is made only by the Create button. **Use the standard** takes a changed line back to the standard it names.",
+            "Press **Change** on **What** to choose one round, more than one round, a knockout or a league. Press **Change** beside the title to name the event. Press **Change** on **When** to move the first day; tick **More than one day** if it runs over a weekend, and say how many.",
+            "Read **Tees**. When your club has never said which tees it plays, the line asks, lit, with **Decide later** last. Choose a set, and tick **Use these for every new event** if you want to say it once for this course. A course with no tees you can choose from says **Not chosen yet** and links to Courses, and so does the line when the club has no course yet.",
             "Press [[Create tournament]]. The button says what it makes, in your country's word for the kind. You land on Entries, where you open entries.",
           ],
         },
         {
           kind: "p",
-          text: "**Change** on **Where** offers the other answers: **Two or more courses** (you then tick which of the club's courses; at least two), **The players arrange their own** (no course is set, and each player or group chooses theirs), and **Decide later** (no course yet; the event reads **Required before publishing** until one is added). Each is kept as you chose it, and Event shows it after a reload.",
+          text: "**Change** on **Where** offers the other answers: **Two or more courses** (you then tick which of the club's courses; at least two), **The players arrange their own** (no course is set, and each player or group chooses theirs), and **Decide later** (no course yet; the event reads **Required before publishing** until one is added). Each is kept as you chose it, and Event shows it after a reload. To play one other course of your club, choose **Decide later** here and pick the course on Event details.",
         },
         {
           kind: "p",
-          text: "**Tees** are your standard for that course, as kept on Courses, or the only men's or open tees on its card; the women's tees on the card are said beside them and never chosen for the men. Pressing Create with the tees still a question makes nothing and says **Choose the tees, or Decide later.** The event keeps its own copy, so changing the standard later changes no event. **Entries close** the day before the first day, or on the day itself once that has passed, counted in your club's own time; entries still open only when you open them. The club's name is asked on every door where it is still owed, and left out where the club already has one. Who keeps the card and who sees the leaderboard are set later, on Event details.",
+          text: "**Tees** are your standard for that course, as kept on Courses, or the only men's or open tees on its card; the women's tees on the card are said beside them and never chosen for the men. Pressing Create with the tees still a question makes nothing and says **Choose the tees, or Decide later.** A set that has since been taken off the course, or lost its rating, is refused on the Tees line, and everything else you chose is kept. The event keeps its own copy, so changing the standard later changes no event. **Entries close** the day before the first day, or on the day itself once that has passed, counted in your club's own time; entries still open only when you open them. The club's name is asked on every door where it is still owed, and left out where the club already has one. Who keeps the card and who sees the leaderboard are set later, on Event details.",
         },
         {
           kind: "p",
@@ -43,7 +43,7 @@ export const EVENTS_GUIDE: GuideVariant = {
         },
         {
           kind: "p",
-          text: "A club that has no course yet is not stopped: the course is added on Event, and it reads **Required before publishing** until it is. If the club's name is already taken by another, the screen asks whether you meant that one, and lets you ask to be added or carry on with a separate one. A refusal, such as a day that has already passed, is said above the button. A club whose plan runs one event at a time sees, instead of the card, **One event at a time**: the event that is running, what is not counted against the limit, where the plans are, and one button that opens the running event.",
+          text: "A club that has no course yet is not stopped: the course is added on Event, and it reads **Required before publishing** until it is. If the club's name is already taken by another, the screen asks whether you meant that one, and lets you ask to be added or carry on with a separate one. A refusal, such as a day that has already passed, is said above the button. A club whose plan runs one event at a time sees, instead of the card, **One event at a time**: the event that is running, where the plans are, and one button, **Go to** that event.",
         },
       ],
     },

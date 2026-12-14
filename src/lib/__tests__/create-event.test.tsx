@@ -1,8 +1,12 @@
-import { describe, it, expect, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
+/** What the server answers a create with, what it was sent, and whether the page was read again. */
+const server = vi.hoisted(() => ({ answer: { ok: true } as Record<string, unknown>, sent: [] as unknown[], refreshed: 0 }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: () => void (server.refreshed += 1) }),
   useSearchParams: () => new URLSearchParams(),
   usePathname: () => "/",
   redirect: vi.fn(),
@@ -13,7 +17,7 @@ vi.mock("next/navigation", () => ({
 function actionModule() {
   return new Proxy(
     {},
-    { get: (_t, key) => (typeof key === "string" && key !== "then" ? async () => ({ ok: true }) : undefined) },
+    { get: (_t, key) => (typeof key === "string" && key !== "then" ? async (x: unknown) => (server.sent.push(x), server.answer) : undefined) },
   ) as Record<string, unknown>;
 }
 vi.mock("@/app/actions/tournament", actionModule);
@@ -21,8 +25,14 @@ vi.mock("@/app/actions/join", actionModule);
 vi.mock("@/app/actions/auth", actionModule);
 
 import { CreateEvent } from "@/components/create/CreateEvent";
+import { CreateGround } from "@/components/create/CreateGround";
+import { EventSwitcher } from "@/components/EventSwitcher";
 import type { CreateContext } from "@/lib/domain/create-context";
 import { createCourse } from "@/lib/domain/create-answers";
+import { cardCss, themeCss, DEFAULT_CLUB_THEME } from "@/lib/themes";
+import { act, pressable } from "./pressable";
+import { readSource, stripComments } from "./source";
+import { declarationsOf } from "./token-contrast";
 import { unnamedControls } from "./unnamed-controls";
 
 const tee = (id: string, name: string, gender: string, courseRating: number, slopeRating: number) => ({ id, courseId: "c1", name, gender, courseRating, slopeRating });
@@ -69,7 +79,16 @@ describe("the create: one card of four lines, each already answered with its sou
     expect(rowOf(html, "when")).toContain("The next Saturday");
     expect(rowOf(html, "where")).toContain("Larchmere Links");
     expect(rowOf(html, "where")).toContain("Your home course");
-    expect(rowOf(html, "tees")).toContain("White");
+    // Who plays what, and where it came from: the same policy the event is stored with.
+    expect(rowOf(html, "tees")).toContain("|White for men, Red for women|");
+    expect(rowOf(html, "tees")).toContain("|Your standard for this course|");
+  });
+
+  it("the name is the page's h1 at its own doors, and an h2 on Events, which has one", () => {
+    expect(draw({ door: "new" })).toContain('<h1 class="c-title">');
+    const events = draw({ door: "events" });
+    expect(events).toContain('<h2 class="c-title">');
+    expect(events).not.toContain("<h1");
   });
 
   it("has one button, the Create, and the one line over it", () => {
@@ -92,6 +111,8 @@ describe("the create: one card of four lines, each already answered with its sou
     for (const label of ["What", "When", "Where", "Tees"]) expect(html, label).toContain(`aria-label="Change ${label}"`);
     const none = draw({ contexts: [ctx({ home: null })] });
     expect(none).not.toContain('aria-label="Change Tees"');
+    // Told to add the course first, with the way to it.
+    expect(none).toMatch(/aria-label="Add course Tees"[^>]*href="\/courses"|href="\/courses"[^>]*aria-label="Add course Tees"/);
   });
 
   it("asks the tees, lit, when the club never said which, with Decide later last and one question left", () => {
@@ -109,12 +130,6 @@ describe("the create: one card of four lines, each already answered with its sou
     const html = draw({ contexts: [ctx({ home: course("c1", "Larchmere Links", null, [tee("g", "Green", "any", 0, 0)]) })] });
     expect(rowOf(html, "tees")).toContain("Not chosen yet");
     expect(html).toContain('href="/courses"');
-  });
-
-  it("two courses in the club offer 'Two or more courses'; one course does not", () => {
-    expect(draw()).toContain("Two or more courses");
-    const one = draw({ contexts: [ctx({ courses: [course("c1", "Larchmere Links")] })] });
-    expect(one).not.toContain("Two or more courses");
   });
 
   it("uses the club's country's words for the button", () => {
@@ -155,6 +170,199 @@ describe("the create: one card of four lines, each already answered with its sou
   });
 });
 
+let drawn: Awaited<ReturnType<typeof pressable>> | null = null;
+afterEach(() => {
+  drawn?.close();
+  drawn = null;
+  Object.assign(server, { answer: { ok: true }, sent: [], refreshed: 0 });
+});
+/** The card as a person presses it. */
+const open = async (over: Partial<CreateContext> = {}) => (drawn = await pressable(<CreateEvent door="new" contexts={[ctx(over)]} />));
+
+describe("the name is the card's title, with a Change of its own", () => {
+  const title = () => drawn!.find("the title", (n) => n.props.className === "c-title").textContent;
+  const box = () => drawn!.find("the name box", (n) => n.nodeName === "INPUT" && n.getAttribute("aria-label") === "Name");
+  const type = (value: string) => drawn!.fire(box(), "onChange", { target: { value } });
+
+  it("the closed card has the press and no name line: still four lines", () => {
+    const html = draw();
+    expect(html).toContain('aria-label="Change the name"');
+    expect(html.match(/data-setup-row=/g)).toHaveLength(4);
+    expect(html).not.toContain('data-setup-row="name"');
+  });
+
+  it("one press opens one box, its words selected; Save name puts it in the title and the keyboard back on Change", async () => {
+    const card = await open();
+    card.press(card.button("Change the name"));
+    expect(card.text()).toContain("What is it called?");
+    expect(card.box.ownerDocument.activeElement, "the name box did not take the keyboard").toBe(box());
+    expect(box().selected, "the words are not selected").toBe(1);
+    expect(() => card.button("Change the name"), "Change is drawn over its own open box").toThrow();
+    type("Autumn Medal");
+    card.press(card.button("Save name"));
+    expect(title()).toBe("Autumn Medal");
+    expect(card.text()).toContain("Saved.");
+    expect(card.text(), "an event that does not exist yet is said to hold it").not.toContain("Saved for this event");
+    expect(() => box(), "the name line stayed").toThrow();
+    expect(card.box.ownerDocument.activeElement, "the keyboard was lost").toBe(card.button("Change the name"));
+  });
+
+  it("What asks what is running and nothing else: the name box is not under it", async () => {
+    const card = await open();
+    card.press(card.button("Change What"));
+    expect(() => box()).toThrow();
+  });
+
+  it("an empty name is refused where Save was pressed, and Cancel puts the name back", async () => {
+    const card = await open();
+    const before = title();
+    card.press(card.button("Change the name"));
+    type("  ");
+    card.press(card.button("Save name"));
+    expect(card.text()).toContain("Give it a name.");
+    card.press(card.button("Cancel"));
+    expect(title()).toBe(before);
+    expect(card.text(), "the refusal outlived its box").not.toContain("Give it a name.");
+  });
+
+  it("the app's own name follows the choice; a typed one stays", async () => {
+    const card = await open();
+    const pick = (says: RegExp) => card.fire(card.find(String(says), (n) => n.nodeName === "INPUT" && n.props.type === "radio" && says.test(String(n.props.value))), "onChange");
+    const first = title();
+    card.press(card.button("Change the name"));
+    card.press(card.button("Save name"));
+    card.press(card.button("Change What"));
+    pick(/^knockout$/);
+    card.press(card.button("Save choice"));
+    const second = title();
+    expect(second, "looking at the name froze it").not.toBe(first);
+    card.press(card.button("Change the name"));
+    type("Autumn Medal");
+    card.press(card.button("Save name"));
+    card.press(card.button("Change What"));
+    pick(/^one$/);
+    card.press(card.button("Save choice"));
+    expect(title()).toBe("Autumn Medal");
+  });
+});
+
+describe("each line's editor", () => {
+  it("its Save names what it saves: only Create sounds like the end", async () => {
+    const card = await open();
+    for (const [change, save] of [["Change the name", "Save name"], ["Change What", "Save choice"], ["Change When", "Save date"], ["Change Where", "Save course"], ["Change Tees", "Save tees"]]) {
+      card.press(card.button(change));
+      expect(card.button(save), change).toBeTruthy();
+      expect(card.text(), change).not.toMatch(/Save the /);
+    }
+  });
+
+  it("two courses in the club offer 'Two or more courses', and say how to play the other one; one course does neither", async () => {
+    const two = await open();
+    two.press(two.button("Change Where"));
+    expect(two.text()).toContain("Two or more courses");
+    expect(two.text()).toContain("Playing another of your courses? Choose Decide later, then pick it on Event details.");
+    two.close();
+    const one = await open({ courses: [course("c1", "Larchmere Links")] });
+    one.press(one.button("Change Where"));
+    expect(one.text()).toContain("The players arrange their own");
+    expect(one.text()).not.toContain("Two or more courses");
+    expect(one.text()).not.toContain("Playing another of your courses?");
+  });
+
+  it("an empty first day is refused where Save was pressed, in words", async () => {
+    const card = await open();
+    card.press(card.button("Change When"));
+    card.fire(card.find("the first day", (n) => n.nodeName === "INPUT" && n.props.type === "date"), "onChange", { target: { value: "" } });
+    card.press(card.button("Save date"));
+    expect(card.text()).toContain("Choose the first day.");
+    card.press(card.button("Cancel"));
+    expect(card.text()).not.toContain("Choose the first day.");
+  });
+
+  it("the tees a club never said can be changed again once answered, and may be kept as its standard", async () => {
+    const card = await open({ home: course("c1", "Larchmere Links", null) });
+    const set = (id: string) => card.fire(card.find(id, (n) => n.nodeName === "INPUT" && n.props.type === "radio" && n.props.value === id), "onChange");
+    const every = "Use these for every new event at Larchmere Links";
+    expect(card.text()).not.toContain(every);
+    set("blue");
+    expect(card.text(), "the standard is not offered").toContain(every);
+    set("white");
+    card.press(card.button("Close Tees"));
+    expect(card.text(), "the second choice was dropped").toContain("White for men, Red for women");
+    card.press(card.button(/^Create /));
+    await act(async () => {});
+    expect(server.sent).toHaveLength(1);
+    expect(server.sent[0]).toMatchObject({ create: { teeId: "white", keepTees: true } });
+  });
+
+  it("a box that can be typed in is on the card's own ground with a strong edge, and its focus is seen", () => {
+    const css = stripComments(readFileSync(join(process.cwd(), "src/components/create/create.css"), "utf8"));
+    const box = declarationsOf(css, '[data-look="card"] .r-editor .input');
+    expect([box["background-color"], box["border-color"]]).toEqual(["var(--color-surface)", "var(--color-rule-strong)"]);
+    expect(declarationsOf(css, '[data-look="card"] .r-editor .input:focus-visible')["border-color"]).toBe("var(--color-link)");
+  });
+});
+
+describe("a set of tees that cannot be stored", () => {
+  const NOT_THESE = "Those tees are no longer on this course. Choose the tees.";
+  const chosen = async () => {
+    const card = await open();
+    card.press(card.button("Change Tees"));
+    card.fire(card.find("blue", (n) => n.nodeName === "INPUT" && n.props.type === "radio" && n.props.value === "blue"), "onChange");
+    card.press(card.button("Save tees"));
+    card.press(card.button("Change the name"));
+    card.fire(card.find("the name box", (n) => n.getAttribute("aria-label") === "Name"), "onChange", { target: { value: "Autumn Medal" } });
+    card.press(card.button("Save name"));
+    return card;
+  };
+
+  it("refused by the server: the Tees line opens on the reason, the sets are read again, and the name stays", async () => {
+    const card = await chosen();
+    server.answer = { ok: false, at: "tees", error: NOT_THESE };
+    card.press(card.button(/^Create /));
+    await act(async () => {});
+    expect(server.sent).toHaveLength(1);
+    expect(card.text()).toContain(NOT_THESE);
+    expect(card.button("Save tees"), "the Tees line did not open").toBeTruthy();
+    expect(server.refreshed, "the sets were not read again").toBe(1);
+    expect(card.text()).toContain("Autumn Medal");
+  });
+
+  it("gone from the card before Create is pressed: the same rule says so here, and nothing is sent", async () => {
+    const card = await chosen();
+    card.show(<CreateEvent door="new" contexts={[ctx({ home: course("c1", "Larchmere Links", "white", TEES.filter((t) => t.id !== "blue")) })]} />);
+    card.press(card.button(/^Create /));
+    await act(async () => {});
+    expect(server.sent, "a set the course no longer has was sent").toHaveLength(0);
+    expect(card.text()).toContain(NOT_THESE);
+    expect(card.text()).toContain("Autumn Medal");
+  });
+});
+
+describe("where the create stands", () => {
+  it("on Events it comes after the list's panel, never inside it", () => {
+    const slot = '<i data-slot=""></i>';
+    const html = renderToStaticMarkup(<EventSwitcher events={[]} createSlot={<i data-slot="" />} />);
+    expect(html.endsWith(`</div>${slot}`), "the create is drawn inside Your tournaments").toBe(true);
+    expect(html).not.toContain("How is it played?");
+    // CONTROL: with no create the panel keeps its own form.
+    expect(renderToStaticMarkup(<EventSwitcher events={[]} />)).toContain("How is it played?");
+  });
+
+  it("on /new the ground is the club's own, light or dark, and the dock is told there is no tab bar", () => {
+    const light = { ...DEFAULT_CLUB_THEME, appearance: "light" as const };
+    const html = renderToStaticMarkup(<CreateGround theme={light}><b /></CreateGround>);
+    expect(html).toContain('data-appearance="light"');
+    expect(html).toContain("--r-tabs:0px");
+    expect(html).toContain(themeCss(light, "#create-ground"));
+    expect(html).toContain(cardCss(light, '#create-ground [data-look="card"]'));
+    const page = readSource("src", "app", "new", "page.tsx");
+    expect(page).toMatch(/<CreateGround theme=\{await themeForOrganization\(contexts\[0\]\.organizationId\)\}>\{screen\}<\/CreateGround>/);
+    // The same address under the words that are true beside a form that sets it up; the questionnaire keeps its own.
+    expect(page).toContain('{shown ? "Your events" : "Set it up yourself"}');
+  });
+});
+
 describe("the plan's limit is said before any box", () => {
   const limit = { planName: "Free", max: 1, running: { id: "e1", name: "Zz Spring Medal", state: "Not published yet" } };
   const html = draw({ contexts: [ctx({ limit })] });
@@ -166,14 +374,18 @@ describe("the plan's limit is said before any box", () => {
     expect(html).not.toContain("First day");
   });
 
-  it("names what is running, what does not count, and where the plans are", () => {
+  it("names what is running and where the plans are, in two lines", () => {
     expect(rowOf(html, "running")).toContain("Zz Spring Medal");
-    expect(rowOf(html, "not-counted")).toContain("A knockout, or a league over weeks");
     expect(html).toContain('href="/organization#plan"');
+    expect(html.match(/data-setup-row=/g)).toHaveLength(2);
   });
 
-  it("has one button, which opens the event in the way", () => {
+  it("promises no kind of event the app would refuse", () => {
+    expect(words(html)).not.toMatch(/knockout|league|not counted/i);
+  });
+
+  it("has one button, which goes to the event in the way", () => {
     expect(html.match(/class="c-primary"/g) ?? []).toHaveLength(1);
-    expect(words(html)).toContain("Open Zz Spring Medal");
+    expect(words(html)).toContain("Go to Zz Spring Medal");
   });
 });

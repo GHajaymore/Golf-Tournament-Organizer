@@ -1,6 +1,6 @@
 import type { GolfRegister } from "./golf-terms";
 import { whereOf } from "./event-where";
-import { formatDay } from "./locale";
+import { formatDay, formatWeekday } from "./locale";
 import { nextSaturday } from "./setup-questions";
 import { standingChoices, womensLine, type StandardTee } from "./standard-tees";
 import {
@@ -25,7 +25,9 @@ import {
  *   What   One round of stroke play        · the standard one-day event
  *   When   Sat 19 Dec 2026                 · the next Saturday. Entries close Fri 18 Dec
  *   Where  Hollow Pines GC, North          · your home course
- *   Tees   White for men, Red for women    · your club's standard
+ *   Tees   White for men, Red for women    · your standard for this course
+ *
+ * The event's name is the card's own title, with its own Change (`CreateRowId` "name"); it is no line of the four.
  *
  * Pure. Every row is READ from the draft the writer stores (`createDraft`) and from the Where read back through `whereOf`,
  * so a row and the stored event cannot say different things, and nothing here decides a golf figure. The screen draws what
@@ -113,15 +115,20 @@ function whatFace(a: CreateAnswers, ctx: RowsContext): RowFace {
   return { value: answer, answer, detail, dflt: { value: standard, source: "the standard one-day event" }, standardSays: `The standard is ${lowered(standard)}` };
 }
 
+/**
+ * The next Saturday is proposed, with its source. Any other day is as ordinary: it is no change from a standard, so it has none to go
+ * back to, and it says which day of the week it is, as "the next Saturday" does.
+ */
 function whenFace(a: CreateAnswers, ctx: RowsContext): RowFace {
   const made = createDraft(a, ctx.register, ctx.today, ctx.home);
-  const saturday = nextSaturday(ctx.today);
+  const proposed = a.firstDay === nextSaturday(ctx.today);
+  const closes = `Entries close ${formatDay(made.regDeadline, ctx.locale)}`;
   return {
     value: a.firstDay,
     answer: capital(whenOf(made.setup, ctx.locale)),
-    detail: `Entries close ${formatDay(made.regDeadline, ctx.locale)}`,
-    dflt: { value: saturday, source: "the next Saturday" },
-    standardSays: `The standard is ${formatDay(saturday, ctx.locale)}`,
+    detail: proposed ? closes : [formatWeekday(a.firstDay, ctx.locale), closes].filter(Boolean).join(". "),
+    dflt: proposed ? { value: a.firstDay, source: "the next Saturday" } : null,
+    standardSays: "",
   };
 }
 
@@ -175,21 +182,24 @@ export interface TeesFace extends RowFace {
   standardId: string | null;
   /** The set the event will hold, or "". */
   chosenId: string;
+  /** Where the row sends the person when what it needs is on another screen; null where there is nothing to fetch. */
+  press: { word: string; href: string } | null;
 }
 
 /** Why no tees are asked here, in words, for a create with no one course. */
-function noTeesYet(a: CreateAnswers, home: CreateCourse | null): { answer: string; source: string } {
-  if (a.where === "several") return { answer: "Chosen course by course", source: "On Rounds & formats" };
-  return { answer: "Chosen once there is a course", source: home ? "On Event details" : "Add your course first" };
+function noTeesYet(a: CreateAnswers, home: CreateCourse | null): { answer: string; source: string; press: TeesFace["press"] } {
+  if (a.where === "several") return { answer: "Chosen course by course", source: "On Rounds & formats", press: null };
+  const answer = "Chosen once there is a course";
+  return home ? { answer, source: "On Event details", press: null } : { answer, source: "Add your course first", press: { word: "Add course", href: "/courses" } };
 }
 
 export function teesFace(a: CreateAnswers, ctx: RowsContext, later: boolean): TeesFace {
   const { home } = ctx;
-  const blank = { value: "", detail: "", dflt: null, standardSays: "", question: "", choices: [] as StandardTee[], women: "", standardId: null, chosenId: "" };
+  const blank = { value: "", detail: "", dflt: null, standardSays: "", question: "", choices: [] as StandardTee[], women: "", standardId: null, chosenId: "", press: null };
   const tees: CreateTees | null = teesForCreate(a, home);
   if (!tees || !home) {
     const said = noTeesYet(a, home);
-    return { ...blank, mode: "none", answer: said.answer, detail: said.source };
+    return { ...blank, mode: "none", answer: said.answer, detail: said.source, press: said.press };
   }
   const course = { id: home.id, tees: home.sets };
   const choices = standingChoices(course);
@@ -197,7 +207,7 @@ export function teesFace(a: CreateAnswers, ctx: RowsContext, later: boolean): Te
   const standardId = home.standard.state === "set" ? home.standard.tee.id : null;
   const base = { ...blank, choices, women, standardId };
   if (tees.state === "ask") {
-    if (choices.length === 0) return { ...base, mode: "nocard", answer: "Not chosen yet", detail: tees.said };
+    if (choices.length === 0) return { ...base, mode: "nocard", answer: "Not chosen yet", detail: tees.said, press: { word: "Add tees", href: "/courses" } };
     if (later) return { ...base, mode: "asks", value: "later", answer: "Decide later", detail: "Choose them on Event details before you publish", question: tees.said };
     return { ...base, mode: "asks", question: tees.said, answer: "" };
   }
@@ -213,8 +223,8 @@ export function teesFace(a: CreateAnswers, ctx: RowsContext, later: boolean): Te
     value: tees.tee.id,
     answer: said.answer,
     detail: asProposed ? "" : tees.source === "keep" || !standard ? said.source : "",
-    dflt: asProposed ? { value: tees.tee.id, source: lowered(said.source) } : standard ? { value: standard.id, source: "your club's standard" } : null,
-    standardSays: standard ? `Your club's standard is ${standard.name}` : "",
+    dflt: asProposed ? { value: tees.tee.id, source: lowered(said.source) } : standard ? { value: standard.id, source: "your standard for this course" } : null,
+    standardSays: standard ? `Your standard is ${standard.name}` : "",
     question: "Which tees do your men play from?",
     chosenId: tees.tee.id,
   };
@@ -237,9 +247,13 @@ export const CREATE_DOCK_LINE = "Players see nothing until you publish.";
 export const TEES_LEFT_LINE = "One question left: the tees.";
 /** Pressed with the tees still unanswered: nothing is made, and this is said. */
 export const CHOOSE_TEES = "Choose the tees, or Decide later.";
+/** Said where an empty name is saved, and by the button if one ever reaches it. */
+export const NAME_IT = "Give it a name.";
+/** The same, for an empty first day. */
+export const NO_FIRST_DAY = "Choose the first day.";
 
-/** The row a refusal belongs to, so the press can open it. */
-export type CreateRowId = "what" | "when" | "where" | "tees" | "club";
+/** The row a refusal belongs to, so the press can open it. "name" is the card's title: its row is drawn only while it is open. */
+export type CreateRowId = "name" | "what" | "when" | "where" | "tees" | "club";
 
 /**
  * WHAT STANDS BETWEEN THE PERSON AND A MADE EVENT, in the order the card reads, or null. The button is never drawn off for
@@ -254,8 +268,8 @@ export function createNeeds(x: {
   clubNameOwed: boolean;
   noun: string;
 }): { says: string; row: CreateRowId } | null {
-  if (!x.name.trim()) return { says: "Give it a name.", row: "what" };
-  if (!x.firstDay) return { says: "Choose the first day.", row: "when" };
+  if (!x.name.trim()) return { says: NAME_IT, row: "name" };
+  if (!x.firstDay) return { says: NO_FIRST_DAY, row: "when" };
   if (x.where === "several" && x.chosenCourses < 2) return { says: "Choose two or more of the club's courses.", row: "where" };
   if (x.teesAsked) return { says: CHOOSE_TEES, row: "tees" };
   if (x.clubNameOwed) return { says: `Name your ${x.noun} above: it is set once, for every tournament you will ever run.`, row: "club" };
@@ -270,15 +284,15 @@ export interface CreateLimit {
   running: { id: string; name: string; state: string };
 }
 
+/** Two lines and one button. It names no shape that could still be started: at the limit `createTournament` refuses every one. */
 export function limitFace(l: CreateLimit) {
   return {
     kicker: `${l.planName} plan`,
     title: l.max === 1 ? "One event at a time" : `${l.max} events at a time`,
     running: { label: "Running", answer: l.running.name, detail: l.running.state },
-    notCounted: { label: "Not counted", answer: "A knockout, or a league over weeks", detail: "These run beside it and are not counted" },
     plans: { label: "Plans", answer: "Run as many as you need", press: "See plans", href: "/organization#plan" },
     line: "Finish or delete it to start another.",
-    button: `Open ${l.running.name}`,
+    button: `Go to ${l.running.name}`,
     /** The server's own sentence is the second lock; this is the one before any typing. */
     loading: "Checking what your plan allows",
   };

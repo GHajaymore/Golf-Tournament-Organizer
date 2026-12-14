@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createCourse, type CreateAnswers } from "@/lib/domain/create-answers";
+import { formatWeekday } from "@/lib/domain/locale";
 import {
   CHOOSE_TEES,
   WHAT_OPTIONS,
@@ -60,10 +61,20 @@ describe("the four lines and their sources", () => {
     expect(rows.when.detail).toMatch(/^Entries close /);
   });
 
-  it("another day is no longer the standard, and says what the standard is", () => {
-    const other = createRows(mk({ firstDay: "2026-12-12" }), ctx(), false).when;
-    expect(other.value).not.toBe(other.dflt?.value);
-    expect(other.standardSays).toMatch(/^The standard is /);
+  // Both worked from a calendar. Any day is a usual day for golf: it is no change from a standard, and has none to go back to.
+  it.each([
+    ["2026-12-12", "Saturday. Entries close "],
+    ["2026-12-07", "Monday. Entries close "],
+  ])("another day (%s) says its weekday and claims no standard", (firstDay, starts) => {
+    const other = createRows(mk({ firstDay }), ctx(), false).when;
+    expect(other.dflt).toBeNull();
+    expect(other.standardSays).toBe("");
+    expect(other.detail.startsWith(starts), other.detail).toBe(true);
+  });
+
+  it("the weekday is in the club's own language, and what is not a day has none", () => {
+    expect([formatWeekday("2026-12-07", "en-GB"), formatWeekday("2026-12-07", "de-DE")]).toEqual(["Monday", "Montag"]);
+    expect(formatWeekday("not a day", "en-US")).toBe("");
   });
 
   it("Where is the home course, or to be decided when the club has none", () => {
@@ -75,7 +86,15 @@ describe("the four lines and their sources", () => {
 
   it("Tees are the club's standing set, said to be its standard", () => {
     expect(rows.tees).toMatchObject({ mode: "set", chosenId: "white", standardId: "white" });
-    expect(rows.tees.answer).toContain("White");
+    expect(rows.tees.answer).toBe("White for men, Red for women");
+    expect(rows.tees.dflt).toEqual({ value: "white", source: "your standard for this course" });
+    expect(rows.tees.press).toBeNull();
+  });
+
+  it("a set changed for this event names the standard it left, not the app's", () => {
+    const blue = createRows(mk({ teeId: "blue" }), ctx(), false).tees;
+    expect(blue.answer).toBe("Blue for men, Red for women");
+    expect(blue.standardSays).toBe("Your standard is White");
   });
 
   it("Tees are asked when the club never said, with nothing chosen for them", () => {
@@ -93,6 +112,9 @@ describe("the four lines and their sources", () => {
     const none = createRows(mk({ where: "unset" }), ctx(null), false).tees;
     expect(none.mode).toBe("none");
     expect(none.answer).toBe("Chosen once there is a course");
+    expect(none.press).toEqual({ word: "Add course", href: "/courses" });
+    // CONTROL: with a home course, put off, there is nothing to add.
+    expect(createRows(mk({ where: "unset" }), ctx(), false).tees.press).toBeNull();
   });
 
   it("a course with no usable set is 'Not chosen yet', with the reason under it", () => {
@@ -100,6 +122,7 @@ describe("the four lines and their sources", () => {
     const row = createRows(mk(), ctx(bare), false).tees;
     expect(row).toMatchObject({ mode: "nocard", answer: "Not chosen yet" });
     expect(row.detail).not.toBe("");
+    expect(row.press).toEqual({ word: "Add tees", href: "/courses" });
   });
 
   it("a knockout says how its draw is made", () => {
@@ -117,7 +140,7 @@ describe("what stands between the person and a made event", () => {
   });
 
   it.each([
-    ["no name", { name: "  " }, "what"],
+    ["no name", { name: "  " }, "name"],
     ["no first day", { firstDay: "" }, "when"],
     ["one course ticked of several", { where: "several" as const, chosenCourses: 1 }, "where"],
     ["tees asked", { teesAsked: true }, "tees"],
@@ -131,7 +154,7 @@ describe("what stands between the person and a made event", () => {
   });
 
   it("takes the lines in the order the card reads: the name before the tees", () => {
-    expect(createNeeds({ ...ok, name: "", teesAsked: true })?.row).toBe("what");
+    expect(createNeeds({ ...ok, name: "", teesAsked: true })?.row).toBe("name");
   });
 });
 
@@ -140,7 +163,9 @@ describe("the plan's limit", () => {
 
   it("says one event at a time, what is running, and the one button", () => {
     const face = limitFace(limit);
-    expect(face).toMatchObject({ kicker: "Free plan", title: "One event at a time", button: "Open Zz Spring Medal" });
+    expect(face).toMatchObject({ kicker: "Free plan", title: "One event at a time", button: "Go to Zz Spring Medal" });
+    // At the limit the app refuses every new event, a knockout and a league with them: none may be named as a way on.
+    expect(JSON.stringify(face)).not.toMatch(/knockout|league|not counted/i);
     expect(face.running).toMatchObject({ answer: "Zz Spring Medal", detail: "Not published yet" });
     expect(face.plans.href).toBe("/organization#plan");
   });
