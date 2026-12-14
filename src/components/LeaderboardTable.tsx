@@ -9,6 +9,8 @@ import { FigureWhy } from "./FigureWhy";
 export interface StandingRow {
   id: string;
   rank: number;
+  /** The place the rounds gave, where a final has since been read into the table: a flight is numbered from it (`asTheRoundsLeft`). */
+  rankBeforeFinal?: number;
   /**
    * Whether this row holds a position, as opposed to appearing without one.
    *

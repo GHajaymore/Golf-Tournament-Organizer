@@ -33,14 +33,17 @@ export function parseNamedPair(singleMatchRule: string): string[] {
   return rule?.kind === "named" ? [rule.a, rule.b] : [];
 }
 
-/** "vacant": the one who won it holds no place in the results (disqualified since), which is the Committee's to settle. */
-export type FinalIs = "won" | "halved" | "to-play" | "vacant";
+/**
+ * "vacant": the one who won it holds no place in the results (disqualified since), which is the Committee's to settle.
+ * "unsaid": the leader of the rounds lost a match the committee named, and nothing says what it was for.
+ */
+export type FinalIs = "won" | "halved" | "to-play" | "vacant" | "unsaid";
 
 export interface FinalResult {
   is: FinalIs;
-  /** The winner first where there is one; as drawn otherwise; empty while nobody is drawn. */
+  /** The winner first where there is one; as drawn otherwise; empty while nobody is drawn; the leader who lost where it is "unsaid". */
   names: string[];
-  /** "3&2", "1 up", "by concession", "on the countback"; "" where nobody won it. */
+  /** "3&2", "1 up", "by concession"; "" where nobody won it. */
   how: string;
   /** The tournament's results are final. */
   completed: boolean;
@@ -83,6 +86,7 @@ export function finalNote({ is, names, how, completed }: FinalResult): string {
   if (is === "won") return `${names[0]} ${wonTheFinal(how)}, beating ${names[1]}.`;
   if (is === "halved") return `${joinedNames(names)} halved the final, so they share first place.`;
   if (is === "vacant") return "The winner of the final holds no place in the results, so nobody is first. The committee decides who has the title.";
+  if (is === "unsaid") return `${names[0]} led after the rounds and then lost a match the committee chose. The app cannot tell what that match was for, so nobody is first.`;
   const final = names.length === 2 ? `The final, ${names[0]} v ${names[1]},` : "The final";
   return completed ? `${final} has no result, so nobody is first.` : `${final} is still to be won. Nobody is first until it is over.`;
 }

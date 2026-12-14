@@ -23,7 +23,8 @@ export type FactRow = RankedRow & TodayFields & { rank: number; ranked: boolean;
  */
 export function standingsFactLines(
   rows: readonly FactRow[],
-  opts: { isStableford: boolean; unit: string },
+  /** `numbered`: false where nobody is first, and a place would say somebody was. */
+  opts: { isStableford: boolean; unit: string; numbered?: boolean },
   limit = 10,
 ): { heading: string; lines: string[]; names: string[] } {
   const placed = rows.filter((r) => r.ranked && r.started && r.rank > 0 && !r.cutScore);
@@ -35,14 +36,14 @@ export function standingsFactLines(
 
   const shown = placed.slice(0, limit);
   const lines = shown.map((r) => {
-    const place = shared(r.rank) ? `T${r.rank}` : String(r.rank);
+    const place = opts.numbered === false ? "-" : shared(r.rank) ? `T${r.rank}.` : `${r.rank}.`;
     const figure = rankedScore(r, { isStroke: true, isStableford: opts.isStableford, isNet }).text;
     const score = opts.isStableford
       ? `${figure} pts (gross ${r.gross})`
       : `${figure === "E" ? "level par" : figure} (gross ${r.gross}, net ${r.net})`;
     const t = todaysThru(r, r.holesOwed);
     const thru = t.thru >= t.owed ? "finished" : `through ${t.thru}`;
-    return `  ${place}. ${r.name} — ${score}, ${thru}`;
+    return `  ${place} ${r.name} — ${score}, ${thru}`;
   });
   return { heading, lines, names: shown.map((r) => r.name) };
 }
@@ -53,13 +54,17 @@ export function standingsFactLines(
  * The figure is the one the board RANKS on and prints, `stats.totalPoints` through the board's formatter `pts`: the
  * stage's points plus any carried in. It was `stats.points`, this stage's matches only, so a league's leader who had
  * carried in three points was announced on 2 when the board said 5, and the list ran out of order. The record is in the
- * board's own order, won, lost, halved, said in letters.
+ * board's own order, won, lost, halved, said in letters. Not `numbered`, the line says no place: nobody is first.
  */
-export function matchPlayFactLine(r: {
-  rank: number;
-  player: { name: string };
-  stats: { totalPoints: number; played: number; wins: number; losses: number; ties: number };
-}): string {
+export function matchPlayFactLine(
+  r: {
+    rank: number;
+    player: { name: string };
+    stats: { totalPoints: number; played: number; wins: number; losses: number; ties: number };
+  },
+  numbered = true,
+): string {
   const st = r.stats;
-  return `  ${r.rank}. ${r.player.name} — ${pts(st.totalPoints)} pts from ${st.played} played (${st.wins}W ${st.losses}L ${st.ties}H)`;
+  const place = numbered ? `${r.rank}.` : "-";
+  return `  ${place} ${r.player.name} — ${pts(st.totalPoints)} pts from ${st.played} played (${st.wins}W ${st.losses}L ${st.ties}H)`;
 }

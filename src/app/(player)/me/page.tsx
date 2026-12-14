@@ -36,7 +36,7 @@ import { notInItWords, signsCards } from "@/lib/tournament-shape";
 import { boardKindForRound, isStraightKnockout } from "@/lib/stage-types";
 import { casualKeepRefusalFor } from "@/lib/services/close-terms";
 import { nextHoleToPlay } from "@/lib/domain/next-hole";
-import { standingRows } from "@/lib/services/tournament";
+import { afterItsFinal, standingRows } from "@/lib/services/tournament";
 import { canSeeLeaderboard, STANDINGS_HELD } from "@/lib/tournament-settings";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { rankedScore, unitIsNet } from "@/lib/domain/ranked-score";
@@ -248,7 +248,9 @@ export default async function PlayTodayPage() {
   const boardShown = canSeeLeaderboard(settingsOf(state.event), session.viewRole);
   /** What somebody with no card here may read: the board only when it is open to them. */
   const openToRead = boardShown ? "the board, the groups and the notices are all open to read" : "the groups and the notices are open to read";
-  const boardStage = state.boardStage;
+  // Once a final is over, the table it decided, as the Board tab opens (`afterItsFinal`).
+  const leadersFrom = afterItsFinal(state);
+  const boardStage = leadersFrom.boardStage;
   /**
    * THREE gates now. `boardKind(undefined)` is "standard", so a tournament
    * with NO ROUND passed the second one and this screen hung a leaders table
@@ -259,11 +261,11 @@ export default async function PlayTodayPage() {
   const boardRows =
     boardShown &&
     boardStage &&
-    boardKindOf(state) === "standard" &&
+    boardKindOf(leadersFrom) === "standard" &&
     // A straight knockout ranks nobody — the draw is the standings, and Board
     // shows it. See `isStraightKnockout`.
     !isStraightKnockout(state.stages)
-      ? standingRows(state)
+      ? standingRows(leadersFrom)
       : [];
   /**
    * MY SIDE, on a round where the side is the thing that scores.
@@ -363,24 +365,24 @@ export default async function PlayTodayPage() {
 
   const shown = leadersWithYou(boardRows, me.playerId ?? "", 5);
   const shownNames = boardNames(shown.map((s) => s.row.name));
-  const isStableford = boardIsStableford(state);
+  const isStableford = boardIsStableford(leadersFrom);
   const leaders: LeaderTile[] = shown.map(({ row, gap }, i) => ({
     id: row.id,
     pos: positionLabel(row, boardRows),
     name: shownNames[i],
     // A match board has no "thru": every row read "not started" aloud,
     // including a player three matches up (grid cell T50).
-    thru: state.boardIsStroke ? thruTile(row, holesPlayed(boardStage?.holes)) : "",
+    thru: leadersFrom.boardIsStroke ? thruTile(row, holesPlayed(boardStage?.holes)) : "",
     absent: !!row.absent,
     /* The same figure the Board tab shows, off the same unit — these two
        screens printing different numbers for one round is the fault
        `rankedScore` was extracted to stop. */
     total: rankedScore(row, {
-      isStroke: state.boardIsStroke,
+      isStroke: leadersFrom.boardIsStroke,
       isStableford,
-      isNet: unitIsNet(state.boardIsStroke ? state.strokeUnitLabel : ""),
+      isNet: unitIsNet(leadersFrom.boardIsStroke ? leadersFrom.strokeUnitLabel : ""),
     }).text,
-    under: state.boardIsStroke && !isStableford && row.started && row.toPar < 0,
+    under: leadersFrom.boardIsStroke && !isStableford && row.started && row.toPar < 0,
     you: row.id === me.playerId,
     gap,
   }));

@@ -42,6 +42,13 @@ export function placesWithin<T extends { rank: number; flightPlayoff?: FlightPla
   return placesAfterPlayoff(rows, (r) => r.flightPlayoff?.result === "won");
 }
 
+/** The rows as the rounds left them: a final for the tournament's first place moves nobody in a flight. */
+export function asTheRoundsLeft<R extends { rank: number; rankBeforeFinal?: number }>(rows: readonly R[]): R[] {
+  if (!rows.some((r) => r.rankBeforeFinal !== undefined)) return [...rows];
+  const last = (rank: number) => rank || Number.MAX_SAFE_INTEGER;
+  return rows.map((r) => ({ ...r, rank: r.rankBeforeFinal ?? r.rank })).sort((a, b) => last(a.rank) - last(b.rank));
+}
+
 /**
  * The list renumbered from 1 with the winner of a play-off first. The others keep their order and their shared places
  * from 2nd: 1, 1, 1 becomes 1, 2, 2. Where nobody in the list won one it is the list renumbered, in the order it came.

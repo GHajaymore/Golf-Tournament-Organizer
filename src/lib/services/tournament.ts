@@ -4271,6 +4271,7 @@ export function titleMatch(given: EventState): TitleMatch | null {
   const completed = state.event.status === "completed";
   const nameOf = (id: string) => state.players.find((p) => p.id === id)?.name ?? "";
 
+  let unsaid: TitleMatch | null = null;
   for (const stage of after) {
     const row = state.matches.find((m) => m.stageId === stage.id && m.playerAId && m.playerBId);
     const match = row ? toDomainMatch(onBoard(row)) : null;
@@ -4279,20 +4280,25 @@ export function titleMatch(given: EventState): TitleMatch | null {
     if (completed ? !begun : !due) continue;
     const is = singleMatchIs(stage);
     const pair = match ? [match.playerAId, match.playerBId] : parseNamedPair(stage.singleMatchRule);
-    if (is === "asks" && (pair.length < 2 || pair.some((id) => (places.get(id) ?? 3) > 2))) continue;
     // A semi-final's winner is not the champion, and the final it leads to is not here.
-    const outcome = is !== "leads-to-one" && match ? decidedOutcome(match, { sequence: parseMatchTiebreakers(state.event.matchTiebreakers), strokeIndex: state.countbackCardFor }) : null;
+    // All square, it is halved: the round robins' countback is theirs, and a single match goes on to extra holes.
+    const outcome = is !== "leads-to-one" && match ? decidedOutcome(match) : null;
+    if (is === "asks" && (pair.length < 2 || pair.some((id) => (places.get(id) ?? 3) > 2))) {
+      // Two players the committee named, not the first two. It changes nothing, unless the leader of the rounds lost it.
+      const beaten = outcome === "A" ? pair[1] : outcome === "B" ? pair[0] : "";
+      if (beaten && places.get(beaten) === 1) unsaid ??= { is: "unsaid", names: [nameOf(beaten)], how: "", completed, winnerId: "", loserId: "", before };
+      continue;
+    }
     if (!match || !outcome) return { is: "to-play", names: is === "leads-to-one" ? [] : pair.map(nameOf), how: "", completed, winnerId: "", loserId: "", before };
     const [winnerId, loserId] = outcome === "B" ? [match.playerBId, match.playerAId] : [match.playerAId, match.playerBId];
     const halved = outcome === "H";
     const result = { names: [nameOf(winnerId), nameOf(loserId)], how: "", completed, winnerId, loserId, before };
     if (!places.has(winnerId) || (halved && !places.has(loserId))) return { ...result, is: "vacant" };
     if (halved) return { ...result, is: "halved" };
-    const card = resolveMatch(match.holes, match.startHole);
-    const how = match.forfeitedBy === loserId ? "by concession" : card.winner === outcome ? card.resultText.replace("UP", "up") : "on the countback";
+    const how = match.forfeitedBy === loserId ? "by concession" : resolveMatch(match.holes, match.startHole).resultText.replace("UP", "up");
     return { ...result, is: "won", how };
   }
-  return null;
+  return unsaid;
 }
 
 /** The rounds' table with the final read into it. Flights, and the prizes for the best score, stay as the rounds left them. */
@@ -4312,9 +4318,14 @@ function afterTheFinal({ before, is, winnerId, loserId }: TitleMatch): EventStat
   };
 }
 
-/** A board on a final that is over shows the table it decided, its winner first. Any other board is where it was. */
+/**
+ * A board on a final that is over, or on the round it was played from, shows the table it decided, its winner first. A final
+ * given up before a hole was played never becomes the board's round. Any other board is where it was.
+ */
 export function afterItsFinal(state: EventState): EventState {
-  return state.boardStage?.type === "Single Match Stage" && decidedBy(state) === "final" ? resultView(state) : state;
+  if (state.beforeTheFinal || decidedBy(state) !== "final") return state;
+  const on = state.boardStage;
+  return on?.type === "Single Match Stage" || on?.id === titleMatch(state)?.before.boardStage?.id ? resultView(state) : state;
 }
 
 export function decidedBy(state: EventState): DecidedBy {
@@ -4478,6 +4489,8 @@ function boardRows(state: EventState, withDidNotStart: boolean): StandingRow[] {
    * its caption, so this is one step from the board's own words rather than a
    * second opinion about the basis.
    */
+  const byRounds = state.beforeTheFinal ? placesHeld(state.beforeTheFinal) : null;
+  const before = (id: string) => (byRounds ? { rankBeforeFinal: byRounds.get(id) ?? 0 } : {});
   const netBoard = unitIsNet(state.strokeUnitLabel);
   const asRanked = (r: { toPar: number; gross: number; net: number; parKnown?: boolean }) =>
     toParOnBasis(r, netBoard);
@@ -4572,6 +4585,7 @@ function boardRows(state: EventState, withDidNotStart: boolean): StandingRow[] {
         : {}),
       id: s.player.id,
       rank: s.rank,
+      ...before(s.player.id),
       ranked: s.ranked,
       // A stroke round's result IS the card, so holes returned is the answer.
       // A place behind a cut is on the sheet too, with the score they had at it.
@@ -4635,6 +4649,7 @@ function boardRows(state: EventState, withDidNotStart: boolean): StandingRow[] {
     return {
       id: r.player.id,
       rank: asPublished ? r.rank : (places.get(r.player.id) ?? 0),
+      ...before(r.player.id),
       // A match-play row is ranked on points, and it always has been. The
       // stroke columns beside it may be blank or short without costing anybody
       // their place in the standings.
@@ -4753,9 +4768,9 @@ function sharedLead(names: string[], done: boolean, figure: string): Highlight {
 function highlightsOf(state: EventState): Highlight[] {
   const out: Highlight[] = [];
   const fmt = (n: number) => (Math.round(n * 100) / 100).toString();
-  // Where the final is read into this table, it is how the winner won: never the score he had before it.
-  const title = state.beforeTheFinal ? titleMatch(state) : null;
-  const final: Highlight | null = title ? { icon: "🏆", title: title.is === "halved" ? "Level for first" : "Winner", text: finalNote(title) } : null;
+  // Where a final decides the event, the card is the final's: how it was won, or that nobody is first until it is.
+  const title = titleMatch(state);
+  const final: Highlight | null = title ? { icon: "🏆", title: title.is === "halved" ? "Level for first" : title.is === "won" ? "Winner" : "The final", text: finalNote(title) } : null;
 
   if (state.boardIsStroke) {
     // Only players who hold a position. A leader is the top of a ranking, and a

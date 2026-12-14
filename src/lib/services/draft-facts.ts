@@ -1,4 +1,4 @@
-import { boardIsStableford, loadEventState, matchPlaces, resultView, standingRows } from "@/lib/services/tournament";
+import { boardIsStableford, decidedBy, loadEventState, matchPlaces, resultView, standingRows, type EventState } from "@/lib/services/tournament";
 import { totalNoteOf } from "@/lib/services/side-finish";
 import { standingsFactLines, matchPlayFactLine } from "@/lib/domain/standings-facts";
 import { skinsSeasonFor } from "@/lib/services/skins-pot";
@@ -30,6 +30,27 @@ export interface DraftFacts {
   empty: boolean;
   /** Rounds the field plays — what a reminder needs, where a recap needs results. */
   rounds: number;
+}
+
+/**
+ * THE STANDINGS A DRAFT IS WRITTEN FROM, the commentary line's and the message's (14 Dec 2026): the table that decides the
+ * event (`resultView`), on cards or on match points, each player with his place in it. The commentary line had a list of its
+ * own, which was match points even where a medal after them decided. Where nobody is first (`decidedBy`) nobody is numbered:
+ * a list that begins "1." names a winner.
+ */
+export function standingsToWriteFrom(state: EventState, limit = 10): { heading: string; lines: string[]; names: string[] } {
+  const numbered = decidedBy(state) !== "nothing";
+  if (state.boardIsStroke) {
+    // The BOARD's rows, through the board's readers — see `standingsFactLines`.
+    return standingsFactLines(standingRows(state), { isStableford: boardIsStableford(state), unit: state.strokeUnitLabel, numbered }, limit);
+  }
+  const places = matchPlaces(state);
+  const placed = state.overall.flatMap((r) => (places.has(r.player.id) ? [{ ...r, rank: places.get(r.player.id)! }] : [])).slice(0, limit);
+  return {
+    heading: "Standings (match play points, best first):",
+    lines: placed.map((r) => matchPlayFactLine(r, numbered)),
+    names: placed.map((r) => r.player.name),
+  };
 }
 
 /** Two decimal places without a floating-point tail. */
@@ -74,27 +95,12 @@ export async function draftFactsFor(eventId: string): Promise<DraftFacts> {
 
   // Stroke and match tournaments rank on different things; say which, because
   // "leading by two" means strokes in one and holes in the other.
-  // The BOARD's rows, through the board's readers — see `standingsFactLines`.
-  const board = state.boardIsStroke
-    ? standingsFactLines(standingRows(state), {
-        isStableford: boardIsStableford(state),
-        unit: state.strokeUnitLabel,
-      })
-    : null;
-  if (board && board.lines.length > 0) {
+  const board = standingsToWriteFrom(state);
+  if (board.lines.length > 0) {
     note("");
     note(board.heading);
     for (const line of board.lines) note(line);
     for (const n of board.names) names.add(n);
-  } else if (!state.boardIsStroke && state.overall.length > 0) {
-    note("");
-    note("Standings (match play points, best first):");
-    const places = matchPlaces(state);
-    const placed = state.overall.flatMap((r) => (places.has(r.player.id) ? [{ ...r, rank: places.get(r.player.id)! }] : []));
-    for (const r of placed.slice(0, 10)) {
-      names.add(r.player.name);
-      note(matchPlayFactLine(r));
-    }
   }
   // Which rounds the table is the total of, or that nobody won the tournament.
   const total = names.size > 0 ? await totalNoteOf(state) : "";

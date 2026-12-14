@@ -7865,6 +7865,30 @@ describe("matrix: who is first where a tournament holds cards and matches", () =
       expect(wrong).toEqual([]);
     });
 
+  it("a final halved is shared by the two in it; a match the committee named moves nobody, and names nobody once the leader has lost it", () => {
+    const halved = JSON.stringify(Array(18).fill("H"));
+    const wonByA = JSON.stringify([...Array(10).fill("A"), ...Array(8).fill(null)]);
+    for (const kind of ["medal", "singles"] as const)
+      for (const stored of ["stroke", "match"] as const)
+        for (const n of [3, 5, 28]) {
+          // The player at each place of the table before it: p1 leads on cards, the last player on match points.
+          const at = (place: number) => (kind === "medal" ? `p${place}` : `p${n + 1 - place}`);
+          const after = (a: string, b: string, holes: string, named: boolean) => {
+            const state = stateOf([kind, "single"], stored, false, n);
+            if (named) state.stages[1].singleMatchRule = JSON.stringify({ kind: "named", a, b });
+            Object.assign(state.matches[0], { playerAId: a, playerBId: b, holes });
+            return orderOf(state);
+          };
+          const asTheyWere = Array.from({ length: n }, (_, i) => `${i + 1} ${at(i + 1)}`);
+          const said = `${kind}, stored ${stored}, ${n} players`;
+          expect(after(at(1), at(2), halved, false), `halved: ${said}`).toEqual([`1 ${at(1)}`, `1 ${at(2)}`, ...asTheyWere.slice(2)]);
+          expect(after(at(3), at(1), wonByA, true), `the leader lost it: ${said}`).toEqual([]);
+          expect(after(at(1), at(3), wonByA, true), `the leader won it: ${said}`).toEqual(asTheyWere);
+          expect(after(at(3), at(2), wonByA, true), `the leader was not in it: ${said}`).toEqual(asTheyWere);
+          expect(after(at(2), at(1), wonByA, true), `the first two, named: ${said}`).toEqual([`1 ${at(2)}`, `2 ${at(1)}`, ...asTheyWere.slice(2)]);
+        }
+  });
+
   it("a tournament that ends on a medal or on singles has one winner, however it is stored", () => {
     for (const mix of all.filter((m) => lastOf(m) === "medal" || lastOf(m) === "singles")) {
       const first = (["stroke", "match"] as const).map((stored) => orderOf(stateOf(mix, stored, false, 5))[0]);

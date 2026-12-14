@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { LeaderboardTable, resultsLegend, type StandingRow } from "./LeaderboardTable";
 import { holdsNoOverallTotal, toParCell } from "@/lib/domain/ranked-score";
 import { csvDocument, exportStatus, exportRank } from "@/lib/domain/csv-export";
-import { placesWithin } from "@/lib/domain/flight-places";
+import { asTheRoundsLeft, placesWithin } from "@/lib/domain/flight-places";
 import { todaysThru } from "@/lib/domain/scoreboard";
 import { Icon } from "./Icon";
 import { TotalNote } from "./TotalNote";
@@ -223,7 +223,7 @@ export function ReportsClient({
        * standings export does (`exportRank`).
        */
       ...flights.flatMap((f) => {
-        const inFlight = rows.filter((r) => r.flight === f);
+        const inFlight = asTheRoundsLeft(rows).filter((r) => r.flight === f);
         const holds = (r: StandingRow) => r.rank > 0 && (!isStroke || r.ranked);
         const placed = placesWithin(inFlight.filter(holds));
         return [

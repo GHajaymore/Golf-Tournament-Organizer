@@ -657,7 +657,8 @@ export async function meFor(
         forfeitedBy: m.forfeitedBy,
         nameOf,
         roundClosed: stage.closedAt != null,
-        tiebreak: { sequence: parseMatchTiebreakers(state.event.matchTiebreakers), strokeIndex: state.countbackCardFor },
+        // A single match goes on to extra holes: the countback is the round robins' (`titleMatch`).
+        tiebreak: { sequence: stage.type === "Single Match Stage" ? [] : parseMatchTiebreakers(state.event.matchTiebreakers), strokeIndex: state.countbackCardFor },
         matchRef: { id: m.id, stageId: m.stageId, groupId: m.groupId, round: m.round },
       });
       return view ? { ...view, id: m.id } : null;

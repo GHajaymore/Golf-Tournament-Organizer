@@ -39,10 +39,11 @@ describe("the table with its final read into it", () => {
 });
 
 it("the words", () => {
-  const said = (is: "won" | "halved" | "to-play" | "vacant", names: string[], how = "", completed = false) => finalNote({ is, names, how, completed });
+  const said = (is: Parameters<typeof finalNote>[0]["is"], names: string[], how = "", completed = false) => finalNote({ is, names, how, completed });
   expect(said("won", ["Bea", "Ann"], "3&2")).toBe("Bea won the final 3&2, beating Ann.");
   expect(said("halved", ["Ann", "Bea"])).toBe("Ann and Bea halved the final, so they share first place.");
   expect(said("to-play", [])).toBe("The final is still to be won. Nobody is first until it is over.");
   expect(said("to-play", ["Ann", "Bea"], "", true)).toBe("The final, Ann v Bea, has no result, so nobody is first.");
   expect(said("vacant", ["Bea", "Ann"])).toContain("The committee decides who has the title.");
+  expect(said("unsaid", ["Ann"])).toBe("Ann led after the rounds and then lost a match the committee chose. The app cannot tell what that match was for, so nobody is first.");
 });

@@ -98,7 +98,8 @@ export async function meetingsFor(organizationId: string, memberId: string): Pro
       }
       const outcome = decidedOutcome(
         { id: m.id, stageId: m.stageId, groupId: m.groupId, round: m.round, playerAId: m.playerAId, playerBId: m.playerBId, holes, forfeitedBy: m.forfeitedBy ?? "", resultOnly: readResultOnly(m), startHole: m.startHole },
-        tiebreak,
+        // A single match all square is halved, and goes on to extra holes: the countback is the round robins' (`titleMatch`).
+        stage.type === "Single Match Stage" ? undefined : tiebreak,
       );
       if (outcome === null) continue;
       out.push({

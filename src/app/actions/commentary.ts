@@ -3,7 +3,9 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { sessionOnScreen } from "@/lib/services/shown-event";
 import { assertEventWritable } from "@/lib/services/club-archive";
-import { loadEventState, computeHighlights, matchPlaces, resultView } from "@/lib/services/tournament";
+import { loadEventState, computeHighlights, resultView } from "@/lib/services/tournament";
+import { standingsToWriteFrom } from "@/lib/services/draft-facts";
+import { totalNoteOf } from "@/lib/services/side-finish";
 import { entitlementForEvent } from "@/lib/services/entitlements";
 import { askClaude } from "@/lib/services/claude";
 import { aiJobOn } from "@/lib/ai-config";
@@ -66,14 +68,10 @@ export async function suggestCommentary(): Promise<{ text: string; configured: b
   const highlights = computeHighlights(state)
     .map((h) => `- ${h.title}: ${h.text}`)
     .join("\n");
-  // The table's own PLACE, as `draft-facts.ts` prints it — never the row's
-  // position, which numbers a shared 2nd as 2, 3, 4 (2026-11-07). Nobody who met nobody has one (`matchPlaces`).
-  const places = matchPlaces(state);
-  const top = state.overall
-    .flatMap((r) => (places.has(r.player.id) ? [{ ...r, rank: places.get(r.player.id)! }] : []))
-    .slice(0, 5)
-    .map((r) => `${r.rank}. ${r.player.name} ${r.stats.wins}W ${r.stats.losses}L ${r.stats.ties}H, ${Math.round(r.stats.totalPoints * 10) / 10} pts`)
-    .join("\n");
+  // The list the drafted message is written from, so the two give one man first, and what decided it or that nobody is first.
+  const table = standingsToWriteFrom(state, 5);
+  const listed = table.lines.length > 0 ? [table.heading, ...table.lines] : [];
+  const top = [...listed, await totalNoteOf(state)].filter(Boolean).join("\n");
 
   if (!key) {
     return {

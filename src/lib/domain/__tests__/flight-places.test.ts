@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { placesWithin } from "@/lib/domain/flight-places";
+import { asTheRoundsLeft, placesWithin } from "@/lib/domain/flight-places";
 import { readSource } from "@/lib/__tests__/source";
 
 /**
@@ -107,6 +107,23 @@ describe("what the by-flight view numbers with", () => {
  * CSV to award a flight prize reads the wrong number, and the two disagree
  * about one question.
  */
+describe("a flight after a final for the tournament's first place", () => {
+  // By hand. Ann, Bea and Cat finished the rounds 1st, 2nd and 3rd and Dan returned no card; Bea beat Ann in the final.
+  const rows = [
+    { id: "bea", rank: 1, rankBeforeFinal: 2 },
+    { id: "ann", rank: 2, rankBeforeFinal: 1 },
+    { id: "cat", rank: 3, rankBeforeFinal: 3 },
+    { id: "dan", rank: 0, rankBeforeFinal: 0 },
+  ];
+  it("is in the order the rounds left it, and one with no place stays last with none", () => {
+    expect(asTheRoundsLeft(rows).map((r) => `${r.rank} ${r.id}`)).toEqual(["1 ann", "2 bea", "3 cat", "0 dan"]);
+  });
+  it("CONTROL: with no final the rows are as they came", () => {
+    const plain = rows.map(({ id, rank }) => ({ id, rank }));
+    expect(asTheRoundsLeft(plain)).toEqual(plain);
+  });
+});
+
 describe("the flight results export", () => {
   const src = () => readSource("src/components/ReportsClient.tsx");
 
@@ -114,7 +131,7 @@ describe("the flight results export", () => {
     // Within the flight, and — since 2026-10-09 — only over the rows that
     // hold a place, so a DQ or a no-show takes no number (grid cell T58).
     const s = src();
-    expect(s).toMatch(/const inFlight = rows\.filter\(\(r\) => r\.flight === f\)/);
+    expect(s).toMatch(/const inFlight = asTheRoundsLeft\(rows\)\.filter\(\(r\) => r\.flight === f\)/);
     expect(s).toMatch(/placesWithin\(inFlight\.filter\(holds\)\)/);
   });
 

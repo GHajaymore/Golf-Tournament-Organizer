@@ -359,7 +359,8 @@ export async function modifiedStablefordOn(state: EventState): Promise<ModStable
     const round = state.strokeRounds.length === 1 ? state.strokeRounds[0] : stage;
     const card = state.strokeCourseFor(round.id);
     const rows = await modifiedStablefordBoard(state.event.id, round.id, card.pars, card.holeDifficulty);
-    if (state.tableIs === "board" || state.strokeUnit !== "modified Stableford points") return rows;
+    // …and where a final decided the event, the places are the table's it was read into (`afterTheFinal`).
+    if ((state.tableIs === "board" && !state.beforeTheFinal) || state.strokeUnit !== "modified Stableford points") return rows;
     const at = new Map(state.strokeStandings.map((s, i) => [s.player.id, { i, place: s.ranked ? s.rank : null, cutScore: s.cutScore }]));
     return rows
       .map((r) => ({ ...r, place: at.get(r.playerId)?.place ?? null, cutScore: at.get(r.playerId)?.cutScore }))

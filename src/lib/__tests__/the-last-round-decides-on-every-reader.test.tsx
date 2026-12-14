@@ -43,7 +43,11 @@ const { HonoursBoard } = await import("@/components/HonoursBoard");
 const { EventReport } = await import("@/components/EventReport");
 const { confirmChampion } = await import("@/app/actions/roster");
 const { settleFirstPlace } = await import("@/app/actions/first-place");
-const { loadEventState } = await import("@/lib/services/tournament");
+const { computeHighlights, loadEventState, resultView } = await import("@/lib/services/tournament");
+const { standingsToWriteFrom } = await import("@/lib/services/draft-facts");
+const { meetingsFor } = await import("@/lib/services/head-to-head");
+const { recordAgainst } = await import("@/lib/domain/head-to-head");
+const { asTheRoundsLeft, placesWithin } = await import("@/lib/domain/flight-places");
 const { firstPlacesOf } = await import("@/lib/services/side-finish");
 const { prizeFieldFor } = await import("@/lib/services/prize-field");
 const { finishingPositions } = await import("@/lib/services/finish-order");
@@ -51,10 +55,11 @@ const { reportStandings } = await import("@/lib/services/event-report");
 const { liveBoard } = await import("@/lib/services/live-board");
 const { firstPlaceLine } = await import("@/lib/domain/first-place");
 
-type Kind = "medal" | "singles" | "pairs" | "single" | "final" | "semi" | "lower" | "winners" | "third" | "scramble";
+type Kind = "medal" | "modified" | "singles" | "pairs" | "single" | "final" | "semi" | "lower" | "winners" | "third" | "scramble";
 type Stored = "stroke" | "match";
 const ROUNDS: Record<Kind, Record<string, unknown>> = {
   medal: { type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "net" },
+  modified: { type: "Stroke Play Round", format: "Modified Stableford", scoringBasis: "net" },
   singles: { type: "Round Robin", format: "Match Play", scoringBasis: "net" },
   pairs: { type: "Round Robin", format: "Four-Ball", scoringBasis: "net" },
   single: { type: "Single Match Stage", format: "Match Play", scoringBasis: "net" },
@@ -85,7 +90,7 @@ function tournament(stored: Stored, kinds: Kind[], o: { order?: string[]; ties?:
     const stageId = `s${position}`;
     fake.add("Stage", { id: stageId, eventId: "e", position, holes: 18, handicapAllowance: 100, closedAt: DAY, ...ROUNDS[kind] });
     const match = (a: object, round: number) => fake.add("Match", { eventId: "e", stageId, groupId: "A", round, playerAId: "", playerBId: "", holes: won("A"), scoreStatus: "approved", ...a });
-    if (kind === "medal") cards.forEach((c) => fake.add("Scorecard", { ...c, id: `${stageId}-${c.playerId}`, stageId }));
+    if (kind === "medal" || kind === "modified") cards.forEach((c) => fake.add("Scorecard", { ...c, id: `${stageId}-${c.playerId}`, stageId }));
     if (kind === "singles") (o.order ?? UP).forEach((a, i, all) => all.slice(i + 1).forEach((b, j) => match({ playerAId: a, playerBId: b }, i + j + 1)));
     if (ROUNDS[kind].type === "Single Match Stage") {
       const tie: Tie | null = o.ties?.[kind] === undefined ? ["a3", "a4"] : (o.ties[kind] ?? null);
@@ -138,6 +143,8 @@ async function wholeOrder() {
     prizes: list((await prizes()).players.flatMap((p) => (p.place === null ? [] : [{ place: p.place, who: p.name }]))),
   };
 }
+/** The leaderboard's cards about first place, as [title, words]: one at most, and the only ones that name a winner. */
+const firstCards = async () => computeHighlights(resultView(await state())).map((h) => [h.title, h.text]).filter(([title]) => ["Leader", "Leaders", "Winner", "Level for first", "The final"].includes(title));
 const everywhere = (who: string) => ({ report: who, lead: who, shareCard: who, honours: who, season: who, prizes: who });
 
 describe("the last round of singles or of cards decides, whatever the event was stored as", () => {
@@ -391,17 +398,91 @@ describe("a round robin or a medal, and then a final", () => {
     expect((await meFor(await state(), "b2@example.invalid")).standing).toMatchObject({ position: "1" });
   });
 
-  it("won by concession, and on the countback the matches were set up with", async () => {
+  it("won by concession; and all square it is halved, whatever countback the round robins were set up with", async () => {
     tournament("stroke", ["medal", "final"], { ties: { final: ["b1", "b2", { holes: NOT_PLAYED, forfeitedBy: "b1" }] } });
     finish();
     expect(await firstOnEach()).toEqual(everywhere("b2"));
     expect((await report()).lead[0].lines[0].how).toBe("won the final by concession");
-    // b1 wins the 1st and 2nd, b2 the 10th and 11th: all square, and b2 has the last nine.
+    // The first player wins the 1st and 2nd, the other the 10th and 11th: all square, and the other has the last nine. That is how
+    // the round robins are counted back. A single match says extra holes, from the 1st (Committee Procedures 5A(6)).
     const square = JSON.stringify(["A", "A", ...Array(7).fill("H"), "B", "B", ...Array(7).fill("H")]);
-    tournament("stroke", ["medal", "final"], { event: { matchTiebreakers: JSON.stringify(["last-9"]) }, ties: { final: ["b1", "b2", { holes: square }] } });
+    const last9 = { matchTiebreakers: JSON.stringify(["last-9"]) };
+    tournament("stroke", ["medal", "final"], { event: last9, ties: { final: ["b1", "b2", { holes: square }] } });
+    expect((await firstPlacesOf(await state())).filter((p) => p.groupId === "")).toEqual([]);
+    expect((await meFor(await state(), "b2@example.invalid")).round!.matches.map((m) => m.state), "his phone").toEqual(["Halved"]);
     finish();
-    expect(await firstOnEach()).toEqual(everywhere("b2"));
-    expect((await report()).lead[0].lines[0].how).toBe("won the final on the countback");
+    expect((await report()).lead[0].lines[0]).toMatchObject({ place: "Joint winners", names: ["zz b1", "zz b2"], how: "halved the final" });
+    expect(await season()).toMatchObject({ b1: 90, b2: 90 });
+    const met = async (me: string, him: string) => recordAgainst(`m-${me}`, await meetingsFor("o", `m-${me}`)).find((r) => r.opponentId === `m-${him}`);
+    expect(await met("b1", "b2"), "what they have done against each other").toMatchObject({ won: 0, lost: 0, halved: 1 });
+    tournament("match", ["singles"], { event: last9 });
+    fake.db.Match.find((m) => m.playerAId === "a4" && m.playerBId === "a3")!.holes = square;
+    expect(await met("a3", "a4"), "CONTROL: in a round robin the last nine wins it").toMatchObject({ won: 1, lost: 0, halved: 0 });
+  });
+
+  it("given up before a hole was played, the boards and the winner's phone open on the table it decided", async () => {
+    const first = async (round?: string) => (await liveBoard("e", round))!.rows[0];
+    tournament("match", ["singles", "final"], { ties: { final: ["a3", "a4", { holes: NOT_PLAYED, forfeitedBy: "a4" }] } });
+    expect((await state()).boardStage!.id, "CONTROL: the board's round is still the round robin").toBe("s0");
+    expect(await first()).toMatchObject({ name: "zz a3", rank: 1 });
+    expect((await meFor(await state(), "a3@example.invalid")).standing).toMatchObject({ position: "1" });
+    expect(await first("s0"), "CONTROL: the round robin picked by hand").toMatchObject({ name: "zz a4", rank: 1 });
+    tournament("match", ["medal", "final"], { ties: { final: ["b2", "b1", { holes: NOT_PLAYED, forfeitedBy: "b1" }] } });
+    expect(await first()).toMatchObject({ name: "zz b2", rank: 1 });
+    expect((await meFor(await state(), "b2@example.invalid")).standing).toMatchObject({ position: "1" });
+  });
+
+  it("by flight, the Leaderboard and the Flight results file number a flight as the rounds left it", async () => {
+    const inFlight = async (f: string) => placesWithin(asTheRoundsLeft((await liveBoard("e"))!.rows).filter((r) => r.flight === f)).map((r) => `${r.rank} ${r.name.replace("zz ", "")}`);
+    tournament("stroke", ["medal", "final"], { ties: LOST });
+    finish();
+    expect((await liveBoard("e"))!.rows[0].name, "CONTROL: the whole field's table has the final's winner first").toBe("zz b2");
+    expect(await inFlight("Flight B")).toEqual(["1 b1", "2 b2", "3 b3", "3 b4"]);
+    tournament("match", ["singles", "final"]);
+    finish();
+    expect((await liveBoard("e"))!.rows[0].name).toBe("zz a3");
+    expect(await inFlight("Flight A")).toEqual(["1 a4", "2 a3", "3 a2", "4 a1"]);
+  });
+
+  it("a Modified Stableford before it: the table of points has the final's winner first", async () => {
+    // Off scratch on par 4s: a1 all pars, 0; a2 one bogey, -1; a3 two, -2. a2 beats a1 in the final.
+    const field: [string, string, number, number, number, number][] = [["a1", "", 1, 0, 36, 36], ["a2", "", 1, 0, 37, 36], ["a3", "", 1, 0, 38, 36]];
+    for (const stored of ["stroke", "match"] as const) {
+      const table = async () => (await liveBoard("e"))!.modStableford!.map((r) => [r.place, r.playerId, r.points]);
+      tournament(stored, ["modified"], { field: { flights: [], field } });
+      expect(await table(), `CONTROL: ${stored}, before it`).toEqual([[1, "a1", 0], [2, "a2", -1], [3, "a3", -2]]);
+      tournament(stored, ["modified", "final"], { field: { flights: [], field }, ties: { final: ["a2", "a1"] } });
+      expect(await table(), stored).toEqual([[1, "a2", -1], [2, "a1", 0], [3, "a3", -2]]);
+    }
+  });
+
+  it("flights with a final each: the leader of the medal who lost his own is not the winner, and nobody else is named", async () => {
+    // Two matches the committee named: a2 beats a1 for Flight A, and Flight B's is the one that matters. b1 led the medal.
+    const flightFinals = (winner: string, loser: string) => {
+      tournament("stroke", ["medal", "single", "single"], { ties: { single: ["a2", "a1"] } });
+      Object.assign(fake.db.Match.find((m) => m.stageId === "s2")!, { playerAId: winner, playerBId: loser });
+      finish();
+    };
+    flightFinals("b3", "b1");
+    const why = "zz b1 led after the rounds and then lost a match the committee chose. The app cannot tell what that match was for, so nobody is first.";
+    expect(await firstOnEach()).toEqual(everywhere("nobody"));
+    expect([(await report()).totalNote, (await liveBoard("e"))!.totalNote, await season(), await firstCards()]).toEqual([why, why, {}, [["The final", why]]]);
+    flightFinals("b1", "b3");
+    expect(await firstOnEach(), "CONTROL: he wins his").toEqual(everywhere("b1"));
+    expect((await firstCards()).map(([title]) => title)).toEqual(["Winner"]);
+  });
+
+  it("the standings a message is written from are the deciding table's, and number nobody while nobody is first", async () => {
+    const written = async () => standingsToWriteFrom(resultView(await state()), 3).lines.map((l) => l.trim().split(" — ")[0]);
+    tournament("match", ["singles", "medal"]);
+    expect(await written(), "the medal decided, and not the matches before it").toEqual(["1. zz b1", "2. zz b2", "3. zz a1"]);
+    tournament("match", ["singles", "final"]);
+    expect(await written()).toEqual(["1. zz a3", "2. zz a4", "3. zz a2"]);
+    const waiting: Tie = ["a4", "a3", { holes: NOT_PLAYED, scoreStatus: "pending" }];
+    tournament("match", ["singles", "final"], { ties: { final: waiting } });
+    expect(await written()).toEqual(["- zz a4", "- zz a3", "- zz a2"]);
+    tournament("stroke", ["medal", "final"], { ties: { final: ["b1", "b2", { holes: NOT_PLAYED, scoreStatus: "pending" }] } });
+    expect(await written()).toEqual(["- zz b1", "- zz b2", "- zz a1"]);
   });
 
   it.each<[Stored, Kind[], string, string]>([["match", ["singles", "final"], "a4", "a3"], ["stroke", ["medal", "final"], "b1", "b2"]])(
@@ -432,6 +513,9 @@ describe("a round robin or a medal, and then a final", () => {
     expect((await liveBoard("e"))!.totalNote).toBe(why);
     expect((await prizes()).players.every((p) => p.place === null)).toBe(true);
     expect(finishingPositions(await state())).toEqual([]);
+    expect(await firstCards(), "the leaderboard's cards").toEqual([["The final", why]]);
+    tournament("match", ["singles"]);
+    expect((await firstCards())[0], "CONTROL: no final").toEqual(["Leader", expect.stringContaining("zz a4")]);
   });
 
   it("not drawn yet, nobody is first once the rounds before it are all finished; until then their leader leads", async () => {
@@ -455,9 +539,14 @@ describe("a round robin or a medal, and then a final", () => {
       tournament("match", ["singles", "final"], { ties: { final: ["a3", "a4", row] } });
       finish();
       expect(await firstOnEach()).toEqual(everywhere("nobody"));
-      expect((await report()).totalNote).toBe("The final, zz a3 v zz a4, has no result, so nobody is first.");
+      const why = "The final, zz a3 v zz a4, has no result, so nobody is first.";
+      expect((await report()).totalNote).toBe(why);
       expect(await season()).toEqual({});
+      expect(await firstCards()).toEqual([["The final", why]]);
     }
+    tournament("match", ["singles"]);
+    finish();
+    expect((await firstCards()).map(([title]) => title), "CONTROL: no final").toEqual(["Winner"]);
   });
 
   it("two semi-finals and the winners' final: the last match names the champion, and a semi-final alone names nobody", async () => {

@@ -42,7 +42,7 @@ import type { TeamEntryRow } from "@/components/TeamEntryClient";
 import { isNetBasis, playsOffInMatch } from "@/lib/domain/match-entry";
 import { holeStrokesReceived } from "@/lib/domain/stroke";
 import { parseTeeSheet } from "@/lib/domain/tee-sheet";
-import { standingRows } from "@/lib/services/tournament";
+import { afterItsFinal, standingRows } from "@/lib/services/tournament";
 import { usesStandardBoard } from "@/lib/formats";
 import type { VoiceContext } from "@/lib/domain/voice-query";
 import { courseModeOf, needsVenue } from "@/lib/domain/venue";
@@ -1545,7 +1545,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       // and asking about the wrong round is how it becomes one.
       // And never a place in an event whose standings the organizer keeps: said so instead (`standingsHeld`).
       const standingsHeld = !canSeeLeaderboard(settings, session.viewRole);
-      const rows = !standingsHeld && usesStandardBoard(state.boardStage?.format) ? standingRows(state) : [];
+      const placedOn = afterItsFinal(state);
+      const rows = !standingsHeld && usesStandardBoard(placedOn.boardStage?.format) ? standingRows(placedOn) : [];
       const idx = rows.findIndex((r) => r.id === myId);
       voice = {
         playerName: me.name,

@@ -19,7 +19,8 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  *   5. the public board asked for with no round, beside a result: it opens on the round being played. The page a club sends
  *      and the card that previews it are asked the same way, so the two cannot differ, and nobody else is;
  *   6. gross or net read off the round on the board, for a table whose basis is `strokeRankingBasis`.
- * And every place that names the EVENT's winner reads the overall by name.
+ * And every place that names the EVENT's winner reads the overall by name; and every screen that shows a board's places, and is
+ * not one round's, asks for the table a final decided once that is over (`afterItsFinal`), or takes the board from `withBoardRound`.
  */
 const SRC = join(process.cwd(), "src");
 const files = (dir: string): string[] =>
@@ -79,9 +80,35 @@ describe("the overall is asked in one place", () => {
   it("every place that names the event's winner reads the overall by name", () => {
     for (const f of ["standings-through", "event-report-sections"]) expect(readSource(`src/lib/services/${f}.ts`), f).toMatch(/\boverallView\(/);
     // Who finished where is read off the table that decides the event (`decidedBy`): the overall, or the matches' beside it.
-    for (const [f, asked] of [["event-report", "loaded"], ["finish-order", "state"], ["prize-field", "board"], ["side-finish", "state"]])
+    for (const [f, asked] of [["event-report", "loaded"], ["finish-order", "state"], ["prize-field", "board"], ["side-finish", "state"], ["draft-facts", "loaded"]])
       expect(readSource(`src/lib/services/${f}.ts`), f).toContain(`resultView(${asked})`);
     expect(readSource("src/lib/services/tournament.ts")).toMatch(/function resultView\(state: EventState\): EventState \{\s*if \(state\.beforeTheFinal\) return state;\s*const view = overallView\(state\);/);
     for (const f of ["event-report", "my-season"]) expect(readSource(`src/lib/services/${f}.ts`), f).toMatch(/liveBoard\([^)]*OVERALL_VIEW\)/);
+  });
+
+  it("every screen that lists the field in its places lists the table the final decided", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    // Today, its Leaders and the place score entry speaks read the rounds' own table, and had the beaten finalist first (14 Dec 2026).
+    const listsThem = /\b(?:standingRows|resultsSheetRows)\(\s*(\w+)\s*\)/g;
+    const saidBy: Record<string, RegExp> = {
+      afterItsFinal: /\bconst (\w+) = afterItsFinal\(/g,
+      withBoardRound: /\bconst (\w+) = withBoardRound\(/g,
+      resultView: /\bconst (\w+) = resultView\(/g,
+    };
+    const screens = files(join(SRC, "app")).filter((f) => readSource(f).search(listsThem) >= 0);
+    expect(screens, "CONTROL: the sweep sees the two it was written for").toEqual(expect.arrayContaining(["src/app/(player)/me/page.tsx", "src/app/(app)/entry/page.tsx"]));
+    const onTheRoundsOwn = screens.flatMap((f) => {
+      const src = readSource(f);
+      const decided = new Set(Object.values(saidBy).flatMap((re) => [...src.matchAll(re)].map((m) => m[1])));
+      return [...src.matchAll(listsThem)].filter((m) => !decided.has(m[1])).map((m) => `${f}: ${m[0]}`);
+    });
+    expect(onTheRoundsOwn, "list `afterItsFinal(state)`, or the state `withBoardRound` gave").toEqual([]);
+  });
+
+  it("a flight's table is numbered from the places the rounds gave, wherever one is drawn", () => {
+    for (const f of ["LeaderboardBoard", "ReportsClient"]) {
+      const src = readSource(`src/components/${f}.tsx`);
+      expect(src, f).toMatch(/asTheRoundsLeft\(rows\)\.filter\(\(r\) => r\.flight === f\)/);
+      expect(src, f).not.toMatch(/\brows\.filter\(\(r\) => r\.flight ===/);
+    }
   });
 });

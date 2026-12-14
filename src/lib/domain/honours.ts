@@ -82,7 +82,7 @@ export const CHAMPION_REFUSAL: Record<NoChampionReason, string> = {
   tied: "Two or more players finished level. The committee decides this one — a countback, a play-off, or a shared title.",
   shared: "They share first place. A play-off is recorded on Results.",
   unconfirmed: "Nobody has confirmed this result yet.",
-  vacant: "The player who won was disqualified. The committee decides who has the title.",
+  vacant: "The player who won holds no place in the results. The committee decides who has the title.",
   "cup-halved": "The cup was halved — neither team reached the points to win, so nobody is named on the board.",
   "cup-not-played": "No match was played, so the cup has no result and nobody is named on the board.",
   "cup-open": "The cup still has points to be decided. A team goes on the board once one of them has won it.",

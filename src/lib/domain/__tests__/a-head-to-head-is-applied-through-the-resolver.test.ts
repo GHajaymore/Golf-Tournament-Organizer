@@ -38,10 +38,12 @@ describe("nobody applies head-to-head without the level-group resolver", () => {
     const offenders = files(SRC).filter((path) => numbersByPosition(readSource(relative(process.cwd(), path))));
     expect(offenders).toEqual([]);
     // The drafted report's line is `matchPlayFactLine`, so the place is read where that is written.
-    expect(readSource("src/lib/services/draft-facts.ts")).toContain("matchPlayFactLine(r)");
-    for (const reader of ["src/app/actions/commentary.ts", "src/lib/domain/standings-facts.ts"]) {
-      expect(readSource(reader), reader).toMatch(/\$\{r\.rank\}\. \$\{r\.player\.name\}/);
-    }
+    expect(readSource("src/lib/services/draft-facts.ts")).toContain("matchPlayFactLine(r, numbered)");
+    expect(readSource("src/lib/domain/standings-facts.ts")).toContain("numbered ? `${r.rank}.`");
+    // The commentary draft has no list of its own any more: it is given the message's.
+    expect(readSource("src/app/actions/commentary.ts")).toContain("standingsToWriteFrom(state, 5)");
+    expect(readSource("src/app/actions/commentary.ts"), "of the table that decides the event").toContain("const state = resultView(loaded);");
+    expect(readSource("src/app/actions/commentary.ts")).not.toMatch(/state\.(?:overall|strokeStandings)\b/);
   });
 
   it("CONTROL: the sweep sees the old shape", () => {

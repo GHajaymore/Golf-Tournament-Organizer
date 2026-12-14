@@ -46,7 +46,9 @@ describe("the player's position says whether it can move", () => {
     const me = readSource("src", "lib", "services", "me.ts");
     const call = me.slice(me.indexOf("snapshotStanding("), me.indexOf("snapshotStanding(") + 320);
     // Of the rounds the phone's figure is made of: the overall's progress or the board's own, and no third count.
-    expect(me).toMatch(/const figureOf = [^;]*\? overallView\(state\) : state;/);
+    // `placedOn` is the state itself, until a final is over: then the table it decided, whose rounds are the ones before it.
+    expect(me).toMatch(/const placedOn = afterItsFinal\(state\);/);
+    expect(me).toMatch(/const figureOf = [^;]*\? overallView\(placedOn\) : placedOn;/);
     expect(call).toContain("cardsIn(figureOf.boardProgress,");
     expect(call).toContain("figureOf.boardProgress.total");
     expect(call).toContain("state.event.status");
