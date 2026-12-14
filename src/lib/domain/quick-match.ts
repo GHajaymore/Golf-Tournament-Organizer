@@ -572,11 +572,9 @@ export interface MatchPlan {
   /**
    * What the EVENT is scored as — `Event.format`, not the round's.
    *
-   * It defaults to "match" in the schema, and `isStroke` is
-   * `event.format === "stroke"` and nothing else: the stage's format does not
-   * set it. A stroke round created without this has no ranked standings at
-   * all, so the board is empty and the honours board reports "no ranked
-   * results" for a round three people just played.
+   * It defaults to "match" in the schema. It names the result on the set-up
+   * screens and is what a new round opens on; the rounds decide who wins
+   * whichever it says (`decidedBy`, 14 Dec 2026).
    */
   eventFormat: "match" | "stroke";
   /**

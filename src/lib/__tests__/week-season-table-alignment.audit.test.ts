@@ -151,18 +151,20 @@ afterAll(async () => {
 });
 
 describe("a league with a medal night first", () => {
-  it("does not show the match week's points under the medal week", async () => {
+  it("shows the medal's own table under the medal week, and never the match week's points", async () => {
     /**
-     * THE ONE THAT WAS WRONG. Nothing has been won when week 1 is played — the
-     * only match night is still to come — so there is no season table to show.
-     * It showed week 2's.
+     * THE ONE THAT WAS WRONG. The only match night is still to come when week 1
+     * is played, and it showed week 2's points. The medal is all that has been
+     * played, so its table is the one to show (14 Dec 2026): 72 and 75, whatever
+     * the event is stored as.
      */
     const view = await weekViewFor(eventId, medalWeek);
     expect(view, "the week sheet did not build").toBeTruthy();
     expect(
-      view!.standings,
+      view!.standings.map((r) => r.value),
       "a week before any match night was given somebody's points",
-    ).toEqual([]);
+    ).toEqual([72, 75]);
+    expect(view!.standingsIncludeThisWeek).toBe(true);
     // And the night itself is not empty — it has cards, and its own gross/net
     // table. The two questions are separate, which is what made this hard to
     // see: the screen looked fully populated.

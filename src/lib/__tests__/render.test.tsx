@@ -6443,7 +6443,7 @@ describe("the honours board", () => {
 
   it("offers a team cup's winning TEAM with the score, and says a halved cup names nobody", async () => {
     // A cup's champion is a team (`suggestCupChampion`, read off `cupResult`).
-    // Until 2026-10-30 a completed cup read "No ranked results yet" here.
+    // Until 2026-10-30 a completed cup read that it had no ranked results.
     const html = await board([], [
       { eventId: "c1", eventName: "zz Club Cup", dates: "2026", year: 2026,
         suggestion: { ok: true, playerId: "", name: "zz Oakmere", runnersUp: [], team: { score: "zz Oakmere 6½–3½" } } },
@@ -6453,7 +6453,7 @@ describe("the honours board", () => {
     expect(html).toContain("Won by <b>zz Oakmere 6½–3½</b>");
     expect(html).not.toContain("Standings say");
     expect(html).toContain("The cup was halved");
-    expect(html).not.toContain("No ranked results yet");
+    expect(html).not.toContain("Nobody has a place on Results");
   });
 
   it("asks the committee to decide a tie instead of naming somebody", async () => {
@@ -6475,7 +6475,7 @@ describe("the honours board", () => {
       eventId: "e4", eventName: "zz Empty Cup", dates: "", year: 0,
       suggestion: { ok: false, reason: "no-results", tied: [] },
     }]);
-    expect(html).toContain("nobody can be named");
+    expect(html).toContain("Nobody has a place on Results, so nobody can be named.");
   });
 
   it("offers no confirming and no removing to somebody who cannot edit", async () => {

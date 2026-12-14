@@ -602,13 +602,15 @@ export interface EventState {
    */
   standingsNotes: string[];
   /**
-   * What the EVENT is, coarsely — `event.format`, "match" or "stroke".
+   * How the EVENT is stored — `event.format`, "match" or "stroke".
    *
-   * ONE VALUE FOR A WHOLE TOURNAMENT, and that is the thing to remember about
-   * it. It decides which engine runs and whether stroke standings are computed
-   * at all, and it is the right question for that. It is the WRONG question
-   * for "what should this board print", which is what `boardIsStroke` is for —
-   * see below, and see the defect that made the distinction necessary.
+   * IT DECIDES NOTHING ABOUT THE RESULT (14 Dec 2026). Which rounds make the
+   * total is `overallRounds`, which table decides is `decidedBy`, and both are
+   * asked of the rounds: an event stored as match play that held a medal and
+   * then a match named nobody where the medal's winner should have been named.
+   * What is left for it is an event completed before that rule
+   * (`publishedOnCards`) and a tournament with no round to ask.
+   * `the-overall-is-asked-in-one-place.test.ts` lists every reader.
    */
   isStroke: boolean;
   /**
@@ -930,12 +932,11 @@ export interface EventState {
   /** "Total of Rounds 1 to 3 (Stableford). Round 4 (Medal, net) has its own result.", or "" where every round is scored one way. */
   totalNote: string;
   /**
-   * The overall's own table, or the played rounds' own until it has a card; null where no round ranks players alone. In an
-   * event of matches that ends on a medal, or on a medal and then a single match, the medal's ("board").
+   * The overall's own table, or the played rounds' own until it has a card; null where no round ranks players alone.
    * A play-off the committee recorded is already in its places (`settleFirstPlaces`): `firstPlaces` is each first place
    * somebody was level for, for the Make results final box and the words, and never a second thing to read them by.
    */
-  overallTable: () => { table: StrokeTable; tableIs: "overall" | "so-far" | "board"; firstPlaces: FirstPlace[] } | null;
+  overallTable: () => { table: StrokeTable; tableIs: "overall" | "so-far"; firstPlaces: FirstPlace[] } | null;
   /**
    * The same event as its rounds left it, on a state with the final read into its table (`resultView`): what the flights are
    * placed on, and what the final was played from. Absent on every other state.
@@ -3097,19 +3098,20 @@ export async function loadEventStateUncached(
       gross: round?.scoringBasis === "gross",
       inFlight: round,
     });
-  /**
-   * Which rounds make the overall. Asked only where the event is decided on cards: a league of matches has its table of
-   * points, and its medal night is the board's round as it always was.
-   */
+
   // A hole on a card, whichever table it is in. A card given out blank by a cut is not a round played.
   const roundsPlayed = new Set<string>([
     ...playedCards.filter((c) => hasAnyHole(c.strokes)).map((c) => c.stageId),
     ...matchStrokeCards(matchCards, matches).filter((c) => hasAnyHole(c.strokes)).map((c) => c.stageId),
   ]);
-  const overallOf: OverallRounds<DbStage> =
-    isStroke || playRounds.every((s) => roundIsStroke(s.type, s.format))
-      ? overallRounds(stages, boardRules, (s) => ({ over: s.closedAt != null || event.status === "completed", played: roundsPlayed.has(s.id) }))
-      : overallRounds<DbStage>([], boardRules, () => ({ over: false, played: false }));
+  /**
+   * Which rounds make the overall, asked of the rounds and never of how the event is stored (14 Dec 2026). Whether that
+   * total or the match points decide the event is `decidedBy`'s.
+   */
+  const overallOf: OverallRounds<DbStage> = overallRounds(stages, boardRules, (s) => ({
+    over: s.closedAt != null || event.status === "completed",
+    played: roundsPlayed.has(s.id),
+  }));
   const isASeason = event.standingsOver === "season" || keepsASeason(event);
   /** The counting rounds beside these, where the rounds are legs of one competition; none in a season, whose weeks are each their own. */
   const legsBeside = (rounds: DbStage[]): DbStage[] => {
@@ -3162,16 +3164,7 @@ export async function loadEventStateUncached(
         otherLegs: o === overallOf ? legsBeside(o.counting.filter(within)) : [],
         cuts: o.cuts.map(({ into, feeder }) => ({ into, table: () => cutTableOf(feeder) })),
       });
-    if (!overallOf.lead) {
-      // An event of matches that ends on a medal is decided on the medal (`decidedBy`), and so may its first place be, by a play-off.
-      // The final after that medal was played from its table, and has none of its own (`titleMatch`).
-      const medal =
-        boardStage?.type === "Single Match Stage"
-          ? [...playRounds].reverse().find((s) => s.position < boardStage.position && ranksPlayersAlone(s) && roundsPlayed.has(s.id))
-          : boardStage;
-      if (boardRules === "as-published" || !medal || !ranksPlayersAlone(medal)) return null;
-      return (overallMade ??= { ...settleFirst(tableInTheUnitOf(medal)), tableIs: "board" });
-    }
+    if (!overallOf.lead) return null;
     if (!overallMade) {
       const own = total(overallOf);
       // Never an empty table (13 Dec): until a round of the total has a card, what has been played.
@@ -4156,7 +4149,8 @@ export function overallView(state: EventState): EventState {
   return state.overallRounds?.lead && state.boardIsStroke ? onTheOverall(state) : state;
 }
 
-function onTheOverall(state: EventState): EventState {
+/** The total of the cards, whichever round the board is on: also a match night's, in a season its medals decide. The state itself where there is none. */
+export function onTheOverall(state: EventState): EventState {
   const o = state.overallRounds;
   const shown = state.overallTable();
   if (!shown || !o.lead) return state;
@@ -4201,7 +4195,7 @@ const addsUpASeason = (event: EventState["event"]): boolean => event.standingsOv
  * WHAT DECIDES AN EVENT (14 Dec 2026), asked by the honours board, the season, the final report, its share card, the prize
  * list and a member's own season, so that all of them name one first place. Asked of the ROUNDS played: the honours board
  * read `Event.format` and the report the last round, and they named two winners of a medal followed by matches, and of
- * matches followed by a medal. (The format still says one thing: an event set up as matches has no total of its cards.)
+ * matches followed by a medal. How the event is stored says nothing here: the same rounds have the same winner.
  *
  *   "table"    the table the board's round is in: a medal's total, a round of singles matches its match points, a knockout
  *              its draw, a league of clubs its points
@@ -4217,19 +4211,56 @@ const addsUpASeason = (event: EventState["event"]): boolean => event.standingsOv
  *              scored by hand beside a scramble, where its cards were kept): each round has its own result and nobody is
  *              named for the tournament. Or that final has still to be won
  *
- * A season goes by the way most of its nights were scored; level, by the first night's. An event completed before the line keeps the table it was published on (`boardRulesFor`).
+ * A season goes by the way most of its nights were scored; level, by the first night's (`matchesDecide`). An event completed
+ * before the line keeps the table it was published on (`boardRulesFor`).
  */
 export type DecidedBy = "table" | "overall" | "matches" | "sides" | "final" | "nothing";
 /** A round of singles matches: the one kind of match in the table of match points. */
 const isSingles = (s: DbStage) => s.type === "Round Robin" && !roundIsStroke(s.type, s.format) && boardKindForRound(s.format, s.type) !== "team-match";
-/** The last round played that gives each player a place of his own: on his card, or in the table of match points. */
-const lastThatPlaces = (played: readonly DbStage[]): DbStage | undefined => [...played].reverse().find((s) => ranksPlayersAlone(s) || isSingles(s));
+/** A round that gives each player a place of his own: on his card, or in the table of match points. */
+const placesPlayers = (s: DbStage): boolean => ranksPlayersAlone(s) || isSingles(s);
+const lastThatPlaces = (played: readonly DbStage[]): DbStage | undefined => [...played].reverse().find(placesPlayers);
+
+/**
+ * WHETHER THESE ROUNDS ARE DECIDED ON MATCH POINTS OR ON CARDS: the last of them that places players says so, and in a season
+ * the way most of its nights were scored does; level, the first night, as its total of cards does (`overallRounds`).
+ */
+function matchesDecide(rounds: readonly DbStage[], season: boolean): boolean {
+  const places = rounds.filter(placesPlayers);
+  if (places.length === 0) return false;
+  if (!season) return isSingles(places[places.length - 1]);
+  const nights = places.filter(isSingles).length;
+  return nights * 2 === places.length ? isSingles(places[0]) : nights * 2 > places.length;
+}
+
+/**
+ * THE ONE PLACE THE STORED FORMAT STILL ANSWERS: an event completed before the line was published on the table its format
+ * named, and keeps it. Null for every other event, which is asked of its rounds.
+ */
+export const publishedOnCards = (state: Pick<EventState, "event" | "isStroke">): boolean | null =>
+  boardRulesFor(state.event) === "as-published" ? state.isStroke : null;
+
+/**
+ * Whether the table after this round is the total of the cards or the match points, for the week sheet: what decides the
+ * rounds played so far (`matchesDecide`), or those set up while none is. Where no round places a player, an event with a round
+ * robin has its table of match points.
+ */
+export function tableAfterIsCards(state: EventState, round: Pick<DbStage, "position">): boolean {
+  const published = publishedOnCards(state);
+  if (published !== null) return published;
+  const rounds = playingStages(state.stages);
+  const upToHere = rounds.filter((s) => s.position <= round.position);
+  const asked = [upToHere.filter((s) => state.roundsWithResults.has(s.id)), upToHere, rounds].find((list) => list.some(placesPlayers));
+  return asked ? !matchesDecide(asked, addsUpASeason(state.event)) : state.rrStages.length === 0;
+}
 
 /** One match for a first place: who won it, or that it is halved or still to be won, and the first place it left to a play-off. */
 interface FinalStands extends FinalResult {
   /** The two in it, the winner first where there is one; "" for each until they are known. */
   winnerId: string;
   loserId: string;
+  /** Who lost it, outright or in a play-off the committee recorded, whoever has lost his place since; "" where nobody has. */
+  beatenId: string;
   stageId: string;
   /** Halved, the place the two share, with the play-off where the committee recorded one (`firstPlacesOf` lists it); null otherwise. */
   firstPlace: FirstPlace | null;
@@ -4250,12 +4281,9 @@ export interface FlightFinal extends TitleMatch {
 function tableBefore(state: EventState, placing: DbStage): EventState | null {
   const there = { ...state, ...pointedAt(placing), boardProgress: state.progressOf(placing) };
   if (isSingles(placing)) return there;
-  if (state.overallRounds?.lead) {
-    const total = onTheOverall(state);
-    return total.tableIs === "so-far" ? null : total;
-  }
-  const own = state.overallTable();
-  return own ? onTable(there, own.table, own.tableIs) : null;
+  if (!state.overallRounds?.lead) return null;
+  const total = onTheOverall(state);
+  return total.tableIs === "so-far" ? null : total;
 }
 
 /** The place each player holds on a state's own table, cards or match points. */
@@ -4327,7 +4355,7 @@ function howItStands(
   { groupId, label, completed }: { groupId: string; label: string; completed: boolean },
 ): FinalStands {
   const person = (id: string) => ({ id, name: state.players.find((p) => p.id === id)?.name ?? "" });
-  const open = { how: "", completed, stageId: stage.id, firstPlace: null };
+  const open = { how: "", completed, stageId: stage.id, firstPlace: null, beatenId: "" };
   if (!match || !outcome) return { ...open, is: "to-play", names: pair.map((id) => person(id).name), winnerId: "", loserId: "" };
   const between = (a: string, b: string) => ({ ...open, names: [person(a).name, person(b).name], winnerId: a, loserId: b });
   const place =
@@ -4337,7 +4365,7 @@ function howItStands(
   const playoff = place?.playoff ?? null;
   const bWon = outcome === "B" || playoff?.winner.id === match.playerBId;
   const [winnerId, loserId] = bWon ? [match.playerBId, match.playerAId] : [match.playerAId, match.playerBId];
-  const over = between(winnerId, loserId);
+  const over = { ...between(winnerId, loserId), beatenId: place && !playoff ? "" : loserId };
   // Whoever won it must hold a place, his beaten opponent need not; where the two share it, both must.
   if (!held.has(winnerId) || (place && !playoff && !held.has(loserId))) return { ...over, is: "vacant" };
   if (!place) {
@@ -4351,19 +4379,39 @@ function howItStands(
 const inFlights = (state: EventState): boolean => (state.groups?.length ?? 0) > 1;
 
 /**
+ * How many stood ahead of each of these two, among the players who hold a place and the two themselves: on their cards, or on
+ * match points. The table keeps no place for one disqualified since, and on match points no row, so he is put back into it.
+ * One with no figure there has no entry; nor has a player a cut left out, whose figure is another table's.
+ */
+function aheadOfEach(before: EventState, held: ReadonlyMap<string, number>, pair: readonly string[]): ReadonlyMap<string, number> {
+  const counted = (id: string) => held.has(id) || pair.includes(id);
+  if (before.boardIsStroke) {
+    const rows = [...before.strokeStandings, ...before.withdrawnStandings].filter((s) => counted(s.player.id) && !s.cutScore);
+    const ahead = (his: StrokeStanding) => rows.filter((s) => compareOnBasis(s, his, before.strokeRankingBasis) < 0).length;
+    return new Map(rows.filter((s) => pair.includes(s.player.id)).map((s) => [s.player.id, ahead(s)]));
+  }
+  const listed = new Set(before.domainPlayers.map((p) => p.id));
+  const putBack = before.players.filter((p) => pair.includes(p.id) && !listed.has(p.id)).map((p) => toDomainPlayer(p));
+  const chained = chainRoundStandings(before.rrStages, before.matches, [...before.domainPlayers, ...putBack], before.scoring, before.countbackCardFor, parseMatchTiebreakers(before.event.matchTiebreakers));
+  const table = chained[before.rrStages.findIndex((s) => s.id === before.boardStage?.id)] ?? [];
+  const rows = table.filter((r) => counted(r.player.id) && (r.stats.played > 0 || r.stats.totalPoints > 0));
+  return new Map(rows.filter((r) => pair.includes(r.player.id)).map((r) => [r.player.id, rows.filter((o) => o.rank < r.rank).length]));
+}
+
+/**
  * Whether these two stood first and second on a table: one of them first, and the other behind nobody else. Places run 1, 2, 2,
  * so two level for second play for second, and the leader is not in their match.
  *
- * One disqualified since has no place, and those below him moved up, so the other is now first. Where he stood is read off his
- * own card: second is behind one player at most. Match points keep no row for him, and first place there is the committee's.
+ * One disqualified since has no place, and those below him moved up, so where he stood is counted (`aheadOfEach`): second is
+ * behind one player at most. With both of them out, they were the first two, and nobody moves up into a final he did not play.
  */
 function stoodFirstAndSecond(before: EventState, held: ReadonlyMap<string, number>, pair: readonly string[]): boolean {
-  if (pair.length < 2 || !pair.some((id) => held.get(id) === 1)) return false;
+  if (pair.length < 2) return false;
   const out = pair.filter((id) => before.players.some((p) => p.id === id && p.status === "disqualified"));
-  if (out.length !== 1) return pair.every((id) => (held.get(id) ?? 3) <= 2);
-  if (!before.boardIsStroke) return true;
-  const his = before.withdrawnStandings.find((s) => s.player.id === out[0]);
-  return !!his && before.strokeStandings.filter((s) => held.has(s.player.id) && compareOnBasis(s, his, before.strokeRankingBasis) < 0).length < 2;
+  if (out.length === 0) return pair.some((id) => held.get(id) === 1) && pair.every((id) => (held.get(id) ?? 3) <= 2);
+  const ahead = aheadOfEach(before, held, pair);
+  const behindOneAtMost = pair.every((id) => (ahead.get(id) ?? 2) < 2);
+  return behindOneAtMost && pair.some((id) => (out.length === 1 ? held.get(id) === 1 : ahead.get(id) === 0));
 }
 
 /** The flight these two stood first and second in, on the table their match was played from; null where there is none. */
@@ -4407,10 +4455,10 @@ export function titleMatch(given: EventState): TitleMatch | null {
       const flight = flightOfThePair(before, pair);
       // Halved, whoever lost the play-off for his flight lost it.
       const stands = flight && outcome === "H" ? howItStands(state, stage, at, flight.held, { groupId: flight.id, label: flight.label, completed }) : null;
-      const beaten = outcome === "A" ? pair[1] : outcome === "B" ? pair[0] : stands?.is === "won" ? stands.loserId : "";
+      const beaten = outcome === "A" ? pair[1] : outcome === "B" ? pair[0] : (stands?.beatenId ?? "");
       if (beaten && places.get(beaten) === 1) {
         const names = [state.players.find((p) => p.id === beaten)?.name ?? ""];
-        unsaid ??= { is: "unsaid", names, how: "", completed, winnerId: "", loserId: "", stageId: stage.id, firstPlace: null, flight: flight?.label, before };
+        unsaid ??= { is: "unsaid", names, how: "", completed, winnerId: "", loserId: "", beatenId: beaten, stageId: stage.id, firstPlace: null, flight: flight?.label, before };
       }
       continue;
     }
@@ -4512,20 +4560,12 @@ export function decidedBy(state: EventState): DecidedBy {
   const played = roundsPlayedIn(state);
   const published = boardRulesFor(state.event) === "as-published";
   const lead = !!state.overallRounds?.lead;
-  const season = addsUpASeason(state.event);
   const cup = played.some((s) => s.type === "Team Session");
   const anyMatches = played.some((s) => !roundIsStroke(s.type, s.format));
   const title = titleMatch(state);
   if (title) return title.is === "won" || title.is === "halved" ? "final" : "nothing";
   // Match points hold each player's own matches, and never a pair's or a single match's.
-  const places = played.filter((s) => ranksPlayersAlone(s) || isSingles(s));
-  const placing = lastThatPlaces(played);
-  const matchPoints = anyMatches && matchPlaces(state).size > 0;
-  // A season goes by the way most of its nights were scored; level, by the first night, as its total of cards does (`overallRounds`).
-  const matchNights = places.filter(isSingles).length;
-  const cardNights = places.length - matchNights;
-  const mostlyMatches = matchNights > cardNights || (matchNights === cardNights && !!places[0] && isSingles(places[0]));
-  const onMatchPoints = matchPoints && (season ? !lead || mostlyMatches : !!placing && isSingles(placing));
+  const onMatchPoints = matchesDecide(played, addsUpASeason(state.event)) && matchPlaces(state).size > 0;
 
   if (!state.boardIsStroke) {
     const besideCards = played.some((s) => s.id === round.id) && played.some((s) => roundIsStroke(s.type, s.format));

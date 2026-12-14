@@ -340,18 +340,13 @@ export function EventSetupClient({
             decide. The label under it said "Scoring", which is no better — a
             round has a scoring basis too.
 
-            This is the third rename of the same control and the first that
-            says what it DOES rather than what it is about. It went Format →
-            Scoring because every round also has a format; it is now "How the
-            overall result is decided", because every round also has scoring
-            and the thing that is genuinely event-level is the TABLE ACROSS
-            them: `standingsIncludeThisWeek` reads it to decide whether a
-            league's season table is a stroke aggregate or a match-points
-            chain, and no single round can answer that.
-
-            A match league with one medal night is still a match league. That
-            sentence is the whole justification for this control existing, so
-            it is on the screen rather than only in this comment. */}
+            It went Format → Scoring because every round also has a format, and
+            then "How the overall result is decided" because every round also
+            has scoring. SINCE 14 DEC 2026 IT DECIDES NO RESULT: which rounds
+            make the total, and whether cards or match points decide, are read
+            off the rounds (`overallRounds`, `decidedBy`), so the same rounds
+            have the same winner whichever is picked. The words under the
+            question say that rather than what it used to do. */}
         <span className="card-kicker" style={{ marginTop: 8, borderTop: "1px solid var(--color-divider)", paddingTop: 12 }}>How the tournament is decided</span>
         <div>
           <div className="field">
@@ -359,18 +354,18 @@ export function EventSetupClient({
               Overall result
               <FieldInfo label="overall result">
                 <p>
-                  How the <b>standings across every round</b> are counted: <b>match play</b> totals
-                  {" "}match points, <b>stroke play</b> totals strokes.
+                  The <b>rounds decide who wins</b>, whichever you pick here: the total of the cards
+                  where a medal or a Stableford was played last, the match points where singles
+                  matches were.
                 </p>
                 <p>
-                  This is the only scoring question the tournament answers. What each round{" "}
-                  <i>plays</i> — four-ball, foursomes, a scramble, Stableford — is set per round on
-                  Rounds &amp; formats, and can differ from one round to the next.
+                  In a <i>season</i> it is the way most of its nights were scored, so a match-play
+                  league that runs one medal night is still decided on match points.
                 </p>
                 <p>
-                  A match-play league that runs one medal night is still a match-play league: the
-                  medal night simply earns no match points. Set this to what decides the{" "}
-                  <i>season</i>, not to what happens to be played next.
+                  This names the result here and when you publish. What each round <i>plays</i>{" "}
+                  (four-ball, foursomes, a scramble, Stableford) is set per round on Rounds &amp;
+                  formats, and can differ from one round to the next.
                 </p>
               </FieldInfo>
             </span>

@@ -1,6 +1,6 @@
 import { prisma } from "../db";
 import { liveBoard, type LiveBoardView } from "./live-board";
-import { flightFinals, loadEventState, playingStages, resultView, titleMatch } from "./tournament";
+import { flightFinals, loadEventState, playingStages, publishedOnCards, resultView, titleMatch } from "./tournament";
 import { firstPlacesOf } from "./side-finish";
 import { OVERALL_VIEW, ranksPlayersAlone, roundWithItsWay } from "../domain/overall-rounds";
 import { roundOutcomesFor } from "./tournament-result";
@@ -630,8 +630,8 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
   let movement: EventReport["movement"] = null;
   let climb: ReturnType<typeof movementStory>["climb"] = null;
   let movedRounds: MovementRound[] = [];
-  // …except of a medal beside matches that decided the event: the week sheet adds its cards up, which is not how it was won.
-  if (individual && !knockout && !clubs && !board.awaitsFinal && stages.length > 1 && (basis.isStroke || !state.isStroke)) {
+  // …except one published as strokes whose board is on matches: its cards were added up, which is not how those were won.
+  if (individual && !knockout && !clubs && !board.awaitsFinal && stages.length > 1 && (basis.isStroke || publishedOnCards(state) !== true)) {
     const moved = await movementRoundsFor(state, basis.isStableford ? "stableford" : basis.isNet ? "net" : "gross");
     if (moved.rounds.length > 1) {
       const words = (v: number) =>

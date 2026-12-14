@@ -136,7 +136,7 @@ test("a completed team cup: the report, the season and the honours board name th
     const pending = page.locator("div", { hasText: cupName }).filter({ has: page.getByRole("button", { name: /Put on the board/ }) }).last();
     await expect(pending.getByText("Won by")).toBeVisible();
     await expect(pending.locator("b", { hasText: "Oakmere 3–1" })).toBeVisible();
-    await expect(page.getByText("No ranked results yet")).toHaveCount(0);
+    await expect(page.getByText("Nobody has a place on Results")).toHaveCount(0);
     // Confirmed, it is the board's line in the same words.
     await pending.getByRole("button", { name: /Put on the board/ }).click();
     await expect(page.getByRole("button", { name: /Put on the board/ }), "the cup left the waiting list").toHaveCount(0, { timeout: 30_000 });

@@ -4,7 +4,7 @@ import { bracketDraws } from "../domain/my-tie";
 import { hasKnockoutStage } from "../stage-types";
 import { thirdPlaceCard } from "../domain/knockout-ties";
 import { boardRulesFor } from "../domain/board-rules";
-import { decidedBy, matchPlaces, resultView, type loadEventState } from "./tournament";
+import { decidedBy, matchPlaces, publishedOnCards, resultView, type loadEventState } from "./tournament";
 import type { FinishingPosition } from "../domain/honours";
 
 type EventState = NonNullable<Awaited<ReturnType<typeof loadEventState>>>;
@@ -36,10 +36,9 @@ function thirdPlaceWinner(state: EventState): string | null {
 /**
  * Whether the places are read off CARDS or off the match points: the table the event's result is on (`resultView`), and never
  * `Event.format`, which says what the event was set up as and not what its last rounds were. One completed before the line
- * keeps the answer its champion was published on.
+ * keeps the answer its champion was published on (`publishedOnCards`).
  */
-export const decidedOnCards = (state: EventState): boolean =>
-  boardRulesFor(state.event) === "as-published" ? state.isStroke : resultView(state).boardIsStroke;
+export const decidedOnCards = (state: EventState): boolean => publishedOnCards(state) ?? resultView(state).boardIsStroke;
 
 /**
  * The order a finished tournament ended in. One answer, for everybody who asks.

@@ -50,6 +50,9 @@ async function makeLeague(name: string, format: string) {
       organizationId: org.id,
       shape: "series",
       format,
+      // A season, one night of each in the match league: level, so the first night's way, and that is matches. In a
+      // tournament of the same two rounds the medal, played last, would decide, however the event is stored.
+      standingsOver: "season",
       status: "live",
       dates: "",
       course: "",

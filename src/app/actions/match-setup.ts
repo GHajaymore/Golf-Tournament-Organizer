@@ -161,14 +161,11 @@ export async function createMatch(input: MatchSetupInput): Promise<CreateMatchRe
       /**
        * SET, not left to the column default — which is "match".
        *
-       * `isStroke` is `event.format === "stroke"` and nothing else: the
-       * STAGE's format does not set it, however plainly the stage says Stroke
-       * Play. So a medal round created without this line has no ranked
-       * standings at all — an empty leaderboard and an honours board reporting
-       * "no ranked results" for a round three people have just finished. That
-       * trap was walked into once while seeding a fixture on 2026-09-07, and
-       * the only reason it was caught is that the fixture was being read
-       * rather than assumed.
+       * It names the result on the set-up screens and is what a new round opens
+       * on. It decides no result: which rounds make the total and what decides
+       * the event are read off the rounds (`overallRounds`, `decidedBy`, 14 Dec
+       * 2026). Until then a medal created without this line had an empty
+       * leaderboard and an honours board with nobody on it.
        */
       format: plan.eventFormat,
       /**

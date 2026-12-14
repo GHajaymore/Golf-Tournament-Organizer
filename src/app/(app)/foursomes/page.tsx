@@ -6,7 +6,7 @@ import { requireScreen } from "@/lib/page-helpers";
 import { roundLabel, roundLabelWith } from "@/lib/domain/round-label";
 import { teamsForStage, teamStandings } from "@/lib/services/teams";
 import { needsTeams } from "@/lib/formats";
-import { loadEventState, playingStages } from "@/lib/services/tournament";
+import { loadEventState, onTheOverall, placesHeld, playingStages, resultView } from "@/lib/services/tournament";
 import { printKit } from "@/lib/services/print-kit";
 import { staleSentence } from "@/lib/domain/print-kit";
 import type { ConsoleMode } from "@/lib/console-url";
@@ -143,18 +143,14 @@ export default async function FoursomesPage({
    * lists rank the whole field, including people who haven't teed off — taking
    * them wholesale would hand every player a position before a ball was
    * struck, and "leaders out last" would then draw the sheet off nothing but
-   * alphabetical noise.
+   * alphabetical noise. So it is who HOLDS a place (`placesHeld`): a card that
+   * stopped short holds none, and nor does a player who met nobody.
+   *
+   * On the table that decides the event so far, asked of its rounds
+   * (`resultView`); before a hole of a match round, the cards' total.
    */
-  const standings: Standing[] = state.isStroke
-    ? state.strokeStandings
-        // Ranked, not merely started: a card that stopped short holds no
-        // position, and drawing "leaders out last" off a rank of 0 would put
-        // those players out first for a reason nobody chose.
-        .filter((s) => s.ranked)
-        .map((s) => ({ playerId: s.player.id, position: s.rank }))
-    : state.overall
-        .filter((r) => r.stats.played > 0)
-        .map((r) => ({ playerId: r.player.id, position: r.rank }));
+  const places = [resultView(state), onTheOverall(state)].map(placesHeld).find((held) => held.size > 0);
+  const standings: Standing[] = [...(places ?? [])].map(([playerId, position]) => ({ playerId, position }));
 
   /**
    * The SELECTED round's hole count, not round one's.
