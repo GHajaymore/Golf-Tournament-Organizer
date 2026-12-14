@@ -4,7 +4,7 @@ import type { ScreenKey } from "./console-merges";
 /**
  * THE ONE RULE FOR A SET-UP FIELD'S MARK (redesign R1a).
  *
- * Every redesigned set-up screen draws its fields with `SetupField`, and that component draws only
+ * Every redesigned set-up screen draws its fields with the room kit's `SetupRow` (or `MarkChip`), and those draw only
  * what `markOf` answers. The mark is never written by a screen: a screen that says "Required" about a
  * field launch does not refuse is a lie the organizer acts on, and one that stays silent about a
  * field launch DOES refuse sends them to a Launch button that will not work.

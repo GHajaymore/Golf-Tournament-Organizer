@@ -148,11 +148,11 @@ const SCOPE_KEY = /\b(eventId|organizationId|userId|session\.email)\b/;
  *     compared afterwards — `stageInEvent`'s pattern, written out inline;
  *   - the id is handed to a helper whose job is to assert exactly this
  *     (`assertOwnMatch`, `assertEventStage`, `stageInEvent`, `effectiveAccess`,
- *     or a `require*Access`).
+ *     a `require*Access`, or `venueAsked`, which narrows a round's course to the organization and its tees to that course).
  *
  * That last shape is a NAME being trusted to do a job, which is only worth
  * anything while the named thing actually does it. `requirePotAccess` is
- * covered by its own test below, so widening this pattern did not quietly
+ * covered by its own test below, as is `venueAsked`, so widening this pattern did not quietly
  * turn it into a way to opt out by choosing a filename.
  */
 function isParamScoped(body: string, param: string, alreadyScoped: string[]): boolean {
@@ -174,7 +174,7 @@ function isParamScoped(body: string, param: string, alreadyScoped: string[]): bo
     new RegExp(`where:\\s*\\{\\s*id:\\s*${param}\\b`).test(body) &&
     /\.(eventId|organizationId)\s*(!==|===)/.test(body);
   const handedToAssertion = new RegExp(
-    `\\b(assert\\w+|\\w+InEvent|effectiveAccess|require\\w*Access)\\s*\\([^)]*\\b${param}\\b`,
+    `\\b(assert\\w+|\\w+InEvent|effectiveAccess|require\\w*Access|venueAsked)\\s*\\([^)]*\\b${param}\\b`,
   ).test(body);
   // Or it is tested for membership of a set built from a scoped query — how
   // the bulk paths narrow ids they receive by the hundred rather than issuing
@@ -578,5 +578,39 @@ describe("an ad-hoc side bet is still somebody's, not everybody's", () => {
     // names to the same forty characters would merge two groups' money.
     expect(fn).toMatch(/key\.length > AD_HOC_NAME_MAX/);
     expect(src).not.toMatch(/groupKey.*\.slice\(0, ?AD_HOC_NAME_MAX\)/);
+  });
+});
+
+/**
+ * `venueAsked` is named in `isParamScoped` as a helper that narrows a round's venue, so what it asks is pinned here:
+ * `setStageCourse` hands it a course id and a tee id off the wire, and `saveRound` hands it the same two inside `course`.
+ * A name is worth nothing on its own. If either question goes, a round can be pointed at another club's par and slope.
+ */
+describe("venueAsked is a real check, not a reassuring name", () => {
+  const src = readSource("src", "lib", "services", "round-venue.ts");
+  const start = src.indexOf("export async function venueAsked");
+  const after = src.indexOf("\nexport ", start + 1);
+  const fn = start === -1 ? "" : src.slice(start, after === -1 ? undefined : after);
+
+  it("exists at all", () => {
+    expect(start, "venueAsked has been renamed or removed").toBeGreaterThan(-1);
+    expect(fn.length).toBeGreaterThan(200);
+  });
+
+  it("asks the ORGANIZATION whether the course is the club's, and refuses when it is not", () => {
+    expect(fn).toMatch(/course\.findFirst\(\{\s*where:\s*\{\s*id:\s*courseId,\s*organizationId:\s*at\.organizationId\s*\}/);
+    expect(fn).toMatch(/if \(!owned\) return \{ ok: false, error: "That course isn't in this club's library\." \}/);
+  });
+
+  it("asks the COURSE played whether the tees are on it, and refuses when they are not", () => {
+    expect(fn).toMatch(/const played = courseId \?\? home;/);
+    expect(fn).toMatch(/tee\.findFirst\(\{\s*where:\s*\{\s*id:\s*teeId,\s*courseId:\s*played\s*\}/);
+    expect(fn).toMatch(/if \(!owned\) return \{ ok: false, error: "Those tees aren't on that course\." \}/);
+  });
+
+  it("is the one the two doors ask, before they write", () => {
+    const course = readSource("src", "app", "actions", "courses.ts");
+    expect(course).toMatch(/venueAsked\(prisma, \{ eventId, organizationId \}, stage, \{ courseId, nine, teeId \}\)/);
+    expect(readSource("src", "app", "actions", "rounds.ts")).toMatch(/venueAsked\(prisma, \{ eventId, organizationId: stage\.event\.organizationId \}/);
   });
 });

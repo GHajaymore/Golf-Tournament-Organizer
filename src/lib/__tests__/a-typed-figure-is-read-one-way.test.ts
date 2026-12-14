@@ -355,6 +355,11 @@ describe("no screen reads a typed number its own way", () => {
     ["const datedCount = Number(sp?.dated);", "the count the app put in its own address after dating the rounds"],
     ["fromV = Number(range.value);", "the front door's slider, where a finger takes its knob"],
     ["indexFigure(Number(r.exact.toFixed(2)))", "a figure the app computed, shortened to print"],
+    // The rounds screen (RD-08, 2026-12-14): none of these is a box.
+    ["holes: Number(same(unplayed.map((r) => String(r.holes))) || 0)", "the stored holes of the rounds, 9 or 18, read back from their own strings"],
+    ["const recommended = Number(same(shareAim.changes.map((r) =>", "the stored recommended allowance of the rounds, read back from its own string"],
+    ["onPick={(v) => onChange({ ...draft, perFlight: Number(v) })}", "a picked option: its value is the number the option was made with"],
+    ["onPick={(v) => onChange({ ...draft, every: Number(v) })}", "a picked option: its value is the days the option was made with"],
   ];
 
   it("CONTROL: the sweep reads the screens and recognises the lines it replaced", () => {

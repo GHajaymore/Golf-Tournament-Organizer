@@ -19,6 +19,7 @@
     "src/components/event/EventDetails.tsx",
     "src/components/print-face.ts",
     "src/components/room/RoomCard.tsx",
+    "src/components/rounds/RoundsCard.tsx",
     "src/components/shell/ConsoleFrame.tsx",
     "src/components/scoreboard-face.ts",
     "src/instrumentation-client.ts",

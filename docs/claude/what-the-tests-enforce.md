@@ -85,7 +85,7 @@ Added after the move (the list above is the original, kept whole by `claude-md-i
 
 **`required-is-what-launch-refuses.test.ts` (R1a): A "REQUIRED BEFORE LAUNCH" MARK IS WHAT LAUNCH REFUSES.**
 `SETUP_FIELDS` (`src/lib/domain/setup-field.ts`) names each set-up field's holder in `tournamentStatus`, and `markOf`
-is the one rule for its mark; `SetupField` draws only that. The test walks every `FAMILY_FIXTURES` family through
+is the one rule for its mark; the room kit's `SetupRow` and `MarkChip` draw only that. The test walks every `FAMILY_FIXTURES` family through
 ten opening moves and asserts, both ways: every step and round need that `holds` is marked on some field; no field
 is marked unless its holder holds (a two-round medal's undated Round 2, `holds: false`, is never required);
 whenever a set-up tournament's launch is refused, some field is required. Where a screen implies "required" and

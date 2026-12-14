@@ -538,7 +538,7 @@ test.describe("@redesign the play-off for third place on Tee times & draw", () =
       const rounds = new RoundsScreen(page);
       await rounds.open();
       await openDisclosure(rounds.customise());
-      await expect(rounds.row("deadlines"), "CONTROL: Customize did not open").toBeVisible();
+      await expect(rounds.customise(), "CONTROL: Customize did not open").toHaveAttribute("aria-expanded", "true");
       await expect(rounds.row("third"), "Rounds still draws the play-off for third").toHaveCount(0);
 
       // Tee times & draw, the bracket round open: the switch, pressed.

@@ -221,7 +221,7 @@ describe("a level match", () => {
 describe("who vouches for the score", () => {
   const club = { scoreApproval: "staff", attestBy: "marker", signs: true } as const;
   it("is claimed only where it is true", () => {
-    expect(cardsFace(r1, { ...club, scoreApproval: "none" as never })?.detail).toBe("The committee does not approve each card");
+    expect(cardsFace(r1, { ...club, scoreApproval: "players" })?.detail).toBe("The committee does not approve each card");
     expect(cardsFace(card({ format: "Four-Ball" }), club)).toMatchObject({ label: "Cards", answer: "Signed by the marker and one of the side" });
     for (const none of [card({ format: "Scramble" }), card({ type: "Bracket Stage", format: "Match Play" })]) expect(cardsFace(none, club), none.format).toBeNull();
     expect(cardsFace(r1, { ...club, signs: false })).toBeNull();

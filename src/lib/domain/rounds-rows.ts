@@ -5,7 +5,7 @@ import { isHeadToHead, isKnockoutRound, isPlayingRound, roundIsStroke, seededFro
 import { ATTEST_BY_LABEL, type AttestBy, type ScoreApproval } from "../tournament-settings";
 import { NEEDS_STROKES_ANCHOR } from "./committee-figure";
 import { isCupSession } from "./cup-lineup";
-import { cutCannotBeMade, cutFeederOf, cutRuleWords, cutTieRuleOf, type CutTieRule } from "./cut-ready";
+import { cutCannotBeMade, cutFeederOf, cutRuleOf, cutRuleWords, cutTieRuleOf, type CutTieRule } from "./cut-ready";
 import type { RowFace } from "./create-rows";
 import { dockFor, type EventDock } from "./event-rows";
 import type { EventNext } from "./event-next";
@@ -312,9 +312,10 @@ const CUT_TIE_DETAIL: Record<CutTieRule, string> = { ties: "", playoff: "A tie f
 export function cutFace(into: readonly { label: string; round: CutRound }[], total: number): Face {
   const one = ({ label, round: r }: { label: string; round: CutRound }): Face => {
     const tie = cutTieRuleOf(r.cutTies);
-    const rule = cutRuleWords({ scope: r.cutScope === "perFlight" ? "perFlight" : "overall", mode: r.cutMode === "percent" ? "percent" : "count", count: r.cutCount, percent: r.cutPercent }, tie === "ties");
+    const cut = cutRuleOf(r);
+    const rule = cutRuleWords(cut, tie === "ties");
     const off = `Everyone plays ${label}`;
-    return face({ value: r.cutEnabled ? `${r.cutMode}|${r.cutMode === "percent" ? r.cutPercent : r.cutCount}|${r.cutScope}|${tie}` : "off", answer: r.cutEnabled ? `${rule} play ${label}` : off, detail: r.cutEnabled ? CUT_TIE_DETAIL[tie] : "", short: r.cutEnabled ? lowered(rule) : "everyone", dflt: { value: "off", source: "standard" }, standardShort: "everyone plays", standardSays: `The standard: everyone plays ${label}` });
+    return face({ value: r.cutEnabled ? `${r.cutMode}|${cut.mode === "percent" ? r.cutPercent : r.cutCount}|${r.cutScope}|${tie}` : "off", answer: r.cutEnabled ? `${rule} play ${label}` : off, detail: r.cutEnabled ? CUT_TIE_DETAIL[tie] : "", short: r.cutEnabled ? lowered(rule) : "everyone", dflt: { value: "off", source: "standard" }, standardShort: "everyone plays", standardSays: `The standard: everyone plays ${label}` });
   };
   if (into.length === 1) return one(into[0]);
   if (into.every((i) => !i.round.cutEnabled)) return face({ value: "off", answer: "Everyone plays every round", dflt: { value: "off", source: "standard" } });

@@ -32,7 +32,8 @@ import type { StagesClient, StageView } from "@/components/StagesClient";
 import { countIsTheAllowance } from "@/lib/domain/best-ball-count-change";
 import { BRACKET_MODES } from "@/lib/domain/bracket";
 import { cutAdvancesEveryone } from "@/lib/domain/cut";
-import { cutTieRuleOf } from "@/lib/domain/cut-ready";
+import { cutRuleOf, cutTieRuleOf } from "@/lib/domain/cut-ready";
+import { isSessionWord } from "@/lib/domain/round-label";
 import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { drawControlsOf } from "@/lib/domain/draw-sections";
 import { newEventDefaults } from "@/lib/domain/event-defaults";
@@ -525,10 +526,10 @@ export function RoundsCard(p: RoundsCardProps) {
     const s = stageOf(id);
     return {
       into: id,
-      how: !s?.cutEnabled ? "everyone" : s.cutMode === "percent" ? "percent" : "count",
+      how: s?.cutEnabled ? cutRuleOf(s).mode : "everyone",
       count: String(s?.cutCount ?? ""),
       percent: String(s?.cutPercent ?? ""),
-      scope: s?.cutScope === "perFlight" ? "perFlight" : "overall",
+      scope: s ? cutRuleOf(s).scope : "overall",
       ties: cutTieRuleOf(s?.cutTies ?? ""),
     };
   };
@@ -942,7 +943,7 @@ export function RoundsCard(p: RoundsCardProps) {
               {shown.length < total && <RoomPress onPress={() => setAll(true)}>{ROUND_WORDS.showAll(total, weekly)}</RoomPress>}
               {p.notes}
               {!completed && (
-                <WhileOpen row="add-round" also={total === 0} otherwise={<RoomPress row="add-round">{unit === "Session" ? ROUND_WORDS.addSession : ROUND_WORDS.addRound}</RoomPress>}>
+                <WhileOpen row="add-round" also={total === 0} otherwise={<RoomPress row="add-round">{isSessionWord(unit) ? ROUND_WORDS.addSession : ROUND_WORDS.addRound}</RoomPress>}>
                   <SetupRow
                     id="add-round"
                     label={total === 0 ? "Round 1" : "New round"}
@@ -956,7 +957,7 @@ export function RoundsCard(p: RoundsCardProps) {
                         draft={add.draft}
                         onChange={choose(add.set)}
                         rounds={total}
-                        cup={p.cup !== null || unit === "Session"}
+                        cup={p.cup !== null || isSessionWord(unit)}
                         today={today}
                         result={asked}
                         focused={total > 0 || p.asked === "add-round"}

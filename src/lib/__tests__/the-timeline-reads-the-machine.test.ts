@@ -216,8 +216,8 @@ describe("the Course day timeline reads the machine (PR 5c, J16)", () => {
       .filter(([, s]) => s.length > 0)
       .map(([f, s]) => `${f}: ${s.join(", ")}`);
     expect(found, "draw roundRing(round) and roundRingWords(ring) from domain/round-ring.ts instead").toEqual([]);
-    // The one place that counts is the one place that reads them.
-    expect(readSource("src/lib/domain/round-ring.ts")).toMatch(/\.needs\b/);
+    // Nothing counts the ring now (`roundRing` was removed with its last caller, RD-08): when a screen draws it again, the count is made here and this reads `.needs` again.
+    expect(readSource("src/lib/domain/round-ring.ts")).not.toMatch(/\.needs\b/);
   });
 
   it("roundNeeds, the strip's second source, is gone from src", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
