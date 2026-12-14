@@ -360,7 +360,7 @@ export interface EventNote {
 
 export const PUBLISHED_NOTE = "The name and the course were fixed when you published. A correction is kept on the record.";
 export const TEES_FIXED = "The tees are fixed. Change them only if they are wrong.";
-export const STAFF_NOTE ="Only the organizer can change these.";
+export const STAFF_NOTE = "Only the organizer can change these.";
 
 /** The rows the details lock holds, as `saveEvent` refuses them. The days are not among them: they outlive it. */
 const DETAILS_ROWS: readonly EventRowId[] = ["name", "course", "kind", "courses", "result"];

@@ -171,8 +171,8 @@ describe("what is under Customise", () => {
   });
 
   it("a line marked changed says what changed: each of the five settings alone, and the standard names that one and nothing the line already says", () => {
-    const std = { ...STANDARD, scoreEntryBy: "players" as const, scoreEntryWindow: "during" as const, voiceEntry: false, scoreApproval: "staff" as const, attestBy: "marker" as const };
-    const one = (settings: typeof std, standard: typeof std = std) => rows({ settings, standard });
+    const std: typeof STANDARD = { ...STANDARD, scoreEntryBy: "players", scoreEntryWindow: "during", voiceEntry: false, scoreApproval: "staff", attestBy: "marker" };
+    const one = (settings: typeof STANDARD, standard: typeof STANDARD = std) => rows({ settings, standard });
     const dictated = one({ ...std, voiceEntry: true });
     expect(dictated.changed).toBe(1);
     expect(dictated.faces.scores.detail).toBe("During the round, hole by hole. Scores may be dictated. An organizer approves each card");
@@ -186,7 +186,7 @@ describe("what is under Customise", () => {
     const staff = one({ ...std, scoreEntryBy: "staff" });
     expect(staff.changed).toBe(1);
     expect(staff.faces.scores.standardSays).toBe("The standard: players may enter their own scores, during the round, hole by hole");
-    const peers = { ...std, scoreApproval: "players" as const };
+    const peers: typeof STANDARD = { ...std, scoreApproval: "players" };
     const attest = one({ ...peers, attestBy: "opponent" }, peers);
     expect(attest.changed).toBe(1);
     expect(attest.faces.scores.standardSays).toBe("The standard: one playing partner");
