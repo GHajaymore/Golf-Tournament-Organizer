@@ -1,0 +1,54 @@
+[
+ {
+  "what": "R14 a round's tees chosen on Rounds & formats are sent without the set, and never kept",
+  "file": "src/components/rounds/use-round-ctx.tsx",
+  "from": "const res = await setStageCourse(stage.id, at, undefined, true, next || null);",
+  "to": "const res = await setStageCourse(stage.id, at, undefined, true, next ? undefined : null);",
+  "spec": "e2e/publish-needs-tees.spec.ts"
+ },
+ {
+  "what": "RD-06 Decide later is not an answer",
+  "file": "src/lib/domain/create-rows.ts",
+  "from": "if (later) return { ...base, mode: \"asks\"",
+  "to": "if (later && tees.said === \"\") return { ...base, mode: \"asks\"",
+  "unit": [
+   "src/lib/__tests__/create-rows.test.ts"
+  ]
+ },
+ {
+  "what": "a flight is asked about twice where the overall is the same two",
+  "file": "src/lib/domain/first-place.ts",
+  "from": "if (same || (overall &&",
+  "to": "if ((same && false) || (overall &&",
+  "unit": [
+   "src/lib/domain/__tests__/first-place.test.ts"
+  ]
+ },
+ {
+  "what": "anybody may be said to have won it",
+  "file": "src/lib/domain/first-place.ts",
+  "from": "place.level.find((p) => p.id === a.winnerId) : null;",
+  "to": "(place.level.find((p) => p.id === a.winnerId) ?? { id: a.winnerId, name: a.winnerId }) : null;",
+  "unit": [
+   "src/lib/__tests__/a-play-off-decides-first-place.test.tsx",
+   "src/lib/domain/__tests__/first-place.test.ts"
+  ]
+ },
+ {
+  "what": "in the box, Save writes nothing the box then says",
+  "file": "src/components/FirstPlaceSettle.tsx",
+  "from": "const res = await settleFirstPlace(answers);",
+  "to": "const res = answers.length ? { ok: true as const } : await settleFirstPlace(answers);",
+  "spec": "e2e/a-play-off-for-first.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "the guide's knockout row loses how it is drawn",
+  "file": "src/lib/guide-steps.ts",
+  "from": " Drawn by handicap, lowest first, unless you choose another way on Bracket before you publish.",
+  "to": " Drawn by lot.",
+  "unit": [
+   "src/lib/__tests__/guide-steps.test.ts"
+  ]
+ }
+]
