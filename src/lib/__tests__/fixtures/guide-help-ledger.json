@@ -1378,5 +1378,7 @@
 {"k":"help:which-rounds-count:no places shown before a final?","t":"no places shown before a final? the line under it says why.","w":12},
 {"k":"help:which-rounds-count:a medal and matches? the one","t":"a medal and matches? the one played last decides.","w":9},
 {"k":"help:which-rounds-count:in a season, the way most","t":"in a season, the way most rounds are scored decides.","w":10},
-{"k":"help:rules:lower handicap index puts 10.1 ahead","t":"lower handicap index puts 10.1 ahead of 10.4.","w":8}
+{"k":"help:rules:lower handicap index puts 10.1 ahead","t":"lower handicap index puts 10.1 ahead of 10.4.","w":8},
+{"k":"guide:money:steps:a skins game follows its round. make a","t":"a skins game follows its round. make a nine-hole round 18 before its first score and the game is played over a","w":86},
+{"k":"help:money:nine holes made 18? skins is","t":"nine holes made 18? skins is played over all 18.","w":10}
 ]

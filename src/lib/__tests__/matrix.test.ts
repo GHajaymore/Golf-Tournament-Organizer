@@ -6165,7 +6165,7 @@ describe("cell: a team side on a damaged card (P44-B1b)", () => {
 //   A 1+2 = 3 skins, B 0, C 1: weights 3:0:1 over a 3000 pot = 2250 / 0 / 750.
 // Live, a hole with one score is "in progress" and nothing carries: A holds H1 only.
 import { playSkins } from "@/lib/domain/skins";
-import { skinsPot, holesUnplayedIn } from "@/lib/domain/skins-pot";
+import { potsOnNewHoles, scopeRange, skinsPot, holesUnplayedIn } from "@/lib/domain/skins-pot";
 import { cardPoints, pickedUpHoles } from "@/lib/domain/card-points";
 import { cardGrossTotal } from "@/lib/domain/card-gross";
 
@@ -8141,4 +8141,42 @@ describe("matrix: players level on everything, on the lower handicap index, at e
     expect(gaps.filter((g) => g === 0).length).toBeGreaterThan(0);
     expect(gaps.filter((g) => g > 0 && g < 10).length).toBeGreaterThan(5);
   });
+});
+
+/**
+ * Ruling 10 (14 Dec 2026). A round's skins pot and its holes, cut and lengthened at every field size. Every hole is won outright,
+ * by the players in turn, so a player's skins are counted here by the holes he won among those the game is owed: 1 to 18 once
+ * nine holes are made eighteen, and the club's own nine where it named one on eighteen.
+ */
+describe("matrix: a skins pot follows its round's holes, at every field size", () => {
+  const PARS = new Array(18).fill(4);
+  const holesOwed = (scope: string, kept: boolean) => (kept && scope === "front" ? [1, 9] : kept && scope === "back" ? [10, 18] : [1, 18]);
+  for (const n of FIELD_SIZES.filter((s) => s > 1)) {
+    it(`${n} in the pot: the holes it is owed are the holes it pays, and the money adds up`, () => {
+      const wrong: string[] = [];
+      for (const nine of ["front", "back"]) {
+        for (const scope of ["full", "front", "back"] as const) {
+          for (const keepsItsNine of [false, true]) {
+            const row = { id: "p", net: false, scope, groupKey: "", live: true, keepsItsNine };
+            const answer = potsOnNewHoles([row], { holes: 18, nine });
+            const now = answer.overAll.length > 0 ? "full" : scope;
+            const { from, to } = scopeRange(now, 18);
+            const players = Array.from({ length: n }, (_, p) => ({ playerId: `p${p}`, strokes: PARS.map((s, h) => (h % n === p ? s - 1 : s)).slice(from, to) }));
+            const pot = skinsPot(playSkins(players, to - from, { net: false, settled: true }), 1000, players.map((p) => p.playerId), 0);
+            const [first, last] = holesOwed(scope, keepsItsNine);
+            for (const [p, share] of pot.shares.entries()) {
+              let want = 0;
+              for (let hole = first; hole <= last; hole++) if ((hole - 1) % n === p) want += 1;
+              if (share.skins !== want) wrong.push(`${nine} ${scope} ${keepsItsNine} ${share.playerId}: ${share.skins}, owed ${want}`);
+            }
+            if (pot.shares.reduce((sum, s) => sum + s.netCents, 0) !== 0) wrong.push(`${nine} ${scope} ${keepsItsNine}: the pot does not add up`);
+            // Cut again: the nine it was, or a game left with no holes on it, which is refused and never paid on.
+            const cut = potsOnNewHoles([{ ...row, scope: now }], { holes: 9, nine });
+            if ((cut.refused !== null) !== (now !== "full" && now !== nine)) wrong.push(`${nine} ${now}: cut ${cut.refused}`);
+          }
+        }
+      }
+      expect(wrong).toEqual([]);
+    });
+  }
 });

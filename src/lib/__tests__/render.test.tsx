@@ -6074,7 +6074,7 @@ describe("side bets", () => {
      * at all.
      */
     describe("the skins pot played for a pint", () => {
-      const skins = async (over: Record<string, unknown> = {}) => {
+      const skins = async (over: Record<string, unknown> = {}, overAllEighteen = false) => {
         const { SkinsPotClient } = await import("@/components/SkinsPotClient");
         const view = {
           buyInCents: 0,
@@ -6105,7 +6105,7 @@ describe("side bets", () => {
           ...over,
         };
         return render(
-          <SkinsPotClient rounds={[{ stageId: "s1", label: "Round 1" }]} activeStageId="s1" view={view} />,
+          <SkinsPotClient rounds={[{ stageId: "s1", label: "Round 1" }]} activeStageId="s1" view={view} overAllEighteen={overAllEighteen} />,
         );
       };
 
@@ -6118,6 +6118,15 @@ describe("side bets", () => {
         expect(await skins({ scope: "front" })).toMatch(/card-title[^>]*>[^<]*Skins — net · Front 9</);
         expect(await skins({ scope: "back" })).toMatch(/card-title[^>]*>[^<]*Skins — net · Back 9</);
         expect(await skins()).toMatch(/card-title[^>]*>[^<]*Skins — net</);
+      });
+
+      it("says a pot is played over all 18 once its round was made 18, and no more once it has settled (ruling 10)", async () => {
+        const line = /Skins is now played over all 18 holes\./;
+        const open = { potCents: 0, claimedSkins: 0, unclaimedSkins: 0, carryCents: 0, provisional: true, shares: [] };
+        expect(await skins({ result: null }, true)).toMatch(line);
+        expect(await skins({ result: open }, true)).toMatch(line);
+        expect(await skins({ result: open }), "a pot it did not happen to").not.toMatch(line);
+        expect(await skins({}, true), "settled").not.toMatch(line);
       });
 
       it("says what a held pot is waiting for: a score, or a card in dispute", async () => {

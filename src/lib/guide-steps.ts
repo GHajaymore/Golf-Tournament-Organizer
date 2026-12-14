@@ -733,6 +733,7 @@ export const GUIDE_STEPS: GuideSection[] = [
         kind: "steps",
         items: [
           "Set the **Buy-in** and **Holes** (full round, front or back nine), then [[Save]].",
+          "**A skins game follows its round.** Make a nine-hole round 18 before its first score and the game is played over all 18: the screen says **Skins is now played over all 18 holes.**, and so does each player's Money. Make it nine again and the game is back on that nine. A game you set to the front or back nine of an 18-hole round keeps its nine, so the round can't be cut to the other nine until you change or remove that game.",
           "Mark who has paid in ([[Change]], then [[Save who paid in]], or [[Everyone with a card]]). Players who tapped “I'm in” appear under **Asked to join** — press [[‹Name› — take £X]] once you have their money. A ticked stake is cash you are holding, so the settle-up has **you pay the winners from the pot** and never asks a player who has paid in to pay again.",
           "The pot shows its arithmetic and says **Provisional** until every hole is in and no card in the pot is in dispute, or until you close the round. **Settling up** lists the payments. A hole goes to the lowest score among the players who finished it, so one player who holes out when the rest pick up wins it, with anything carried in; a hole nobody finished carries. Once the round is closed a blank hole counts as a pick-up and the pot settles. A Stableford pick-up never wins or halves a skin.",
         ],
