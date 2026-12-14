@@ -154,9 +154,12 @@ export const TOURNAMENT_TEMPLATES: TournamentTemplate[] = [
       scoreApproval: "staff",
       attestBy: "marker",
       attendanceMode: "everyone",
-      // A championship is played off one set. That is what makes the result
-      // mean something: everybody faced the same course.
-      teePolicy: "one",
+      // The women play the women's set where the card rates one, as in every
+      // other start: a handicap is worked from the tees PLAYED (Rules of
+      // Handicapping, Rule 6.1), and under "one" a woman playing Red was given
+      // White's strokes. A championship off one set for everybody is a choice
+      // the organizer makes under Tees, not one made for them (14 Dec 2026).
+      teePolicy: "own",
     },
     /**
      * A MEDAL ROUND, which is what a championship is — and this said Round
