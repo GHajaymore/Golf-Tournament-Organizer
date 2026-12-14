@@ -80,7 +80,11 @@ describe("the three questions become the questionnaire's answers", () => {
   });
 
   it("the name starts as a suggestion and a kind's word, never blank", () => {
-    expect(startingName(mk({ kind: "tournament" }), "us", "stroke")).toBe("Saturday Medal");
+    expect(startingName(mk({ kind: "tournament" }), "us", "stroke")).toBe("Saturday Stroke Play");
+    // "Medal" is the British word for the day.
+    expect(startingName(mk({ kind: "tournament" }), "uk", "stroke")).toBe("Saturday Medal");
+    expect(startingName(mk({ kind: "tournament" }), "au", "stroke")).toBe("Saturday Stroke");
+    expect(startingName(mk({ kind: "tournament" }), "uk", "stableford")).toBe("Saturday Stableford");
     expect(startingName(mk({ kind: "charity" }), "us", "stroke")).toBe("Charity outing");
   });
 });
@@ -116,20 +120,20 @@ describe("Set for you: printed from the records the create path writes", () => {
   it("a one-day event: one round, on the day, at the home course, a draft", () => {
     const lines = setForYou(mk(), "us", TODAY, HOME, "en-US");
     expect(lines).toContain("At Larchmere Links");
-    expect(lines.join("\n")).toMatch(/^One round, Stroke Play, 18 holes · /);
+    expect(lines.join("\n")).toMatch(/^One round of stroke play, 18 holes · /);
     expect(lines[lines.length - 1]).toBe("A draft: nothing is published and nobody is invited");
   });
 
   it("a two-day event says two rounds and the two days, from the draft the writer stores", () => {
     const lines = setForYou(mk({ kind: "championship", days: 2 }), "us", TODAY, HOME, "en-US");
-    expect(lines[0]).toMatch(/^2 rounds, /);
+    expect(lines[0]).toMatch(/^2 rounds of stroke play, 18 holes/);
     expect(lines[0]).toContain(formatDayRange("2026-12-05", "2026-12-06", "en-US"));
   });
 
   it("a league's weeks are a week apart (the days are the draft's own, not a second reading)", () => {
     const weeks = setupAnswersFor(mk({ kind: "league", days: 4 }), "us", TODAY);
     expect(weeks.running).toBe("league");
-    expect(setForYou(mk({ kind: "league", days: 4 }), "us", TODAY, HOME, "en-US")[0]).toMatch(/^4 rounds, /);
+    expect(setForYou(mk({ kind: "league", days: 4 }), "us", TODAY, HOME, "en-US")[0]).toMatch(/^4 rounds of stroke play, 18 holes/);
     // Week four is 21 days after week one: 5 Dec + 21 = 26 Dec, worked by hand.
     expect(draftFromAnswers(weeks).rounds.map((r) => r.playedOn)).toEqual(["2026-12-05", "2026-12-12", "2026-12-19", "2026-12-26"]);
   });

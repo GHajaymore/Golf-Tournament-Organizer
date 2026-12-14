@@ -121,6 +121,8 @@ export const GOLF_TERMS = {
    * one word that split costs it (`docs/country-words.md`).
    */
   honoursBoard: { us: "honors board", uk: "honours board", au: "honours board" },
+  /** To change a standard for one event: the press and its heading. Spelled as the country spells it. */
+  customize: { us: "customize", uk: "customise", au: "customise" },
 } as const satisfies Record<string, Record<GolfRegister, string>>;
 
 export type GolfTerm = keyof typeof GOLF_TERMS;

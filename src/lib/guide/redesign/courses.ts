@@ -35,7 +35,7 @@ export const COURSES_GUIDE: GuideVariant = {
         },
         {
           kind: "p",
-          text: "Under **Tees your events start from**, say once for each course which tees your men play from. Nothing is chosen for you. The women's line shows the ladies' tees your card already gives. If that set is later deleted or loses its rating, the line asks you again.",
+          text: "Under **Tees your events start from**, say once for each course which tees your men play from. Nothing is chosen for you. The women's line shows the women's tees your card already gives. If that set is later deleted or loses its rating, the line asks you again.",
         },
         {
           kind: "p",

@@ -35,7 +35,7 @@ export const EVENTS_GUIDE: GuideVariant = {
         },
         {
           kind: "p",
-          text: "**Set for you** also says **Who keeps the card**, the way a new round will be scored, and **Who sees the leaderboard**; you change them later, not here. One round starts as a Stroke Play medal, net. **Tees** are your club's standard for that course, as kept on Courses; where none are kept it says they are not chosen yet. **Entries close** the day before the first day, or on the day itself once that has passed, counted in your club's own time; entries still open only when you open them. The club's name is asked on every door where it is still owed, and left out where the club already has one.",
+          text: "**Set for you** also says **Who keeps the card**, the way a new round will be scored, and **Who sees the leaderboard**; you change them later, not here. **Tees** are your standard for that course, as kept on Courses, or the only men's or open tees on its card; where there are more to choose from it says they are not chosen yet. The event keeps its own copy, so changing the standard later changes no event. **Entries close** the day before the first day, or on the day itself once that has passed, counted in your club's own time; entries still open only when you open them. The club's name is asked on every door where it is still owed, and left out where the club already has one.",
         },
         {
           kind: "p",

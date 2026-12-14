@@ -16,13 +16,13 @@ import { clubToday } from "@/lib/domain/club-clock";
 import { formatDay } from "@/lib/domain/locale";
 import { parseSetupAnswers } from "@/lib/domain/setup-questions";
 import { womensLine } from "@/lib/domain/standard-tees";
-import { standardStartFor } from "@/lib/tournament-templates";
+import { templateFor } from "@/lib/tournament-templates";
 import { knownVerdict, deadlineProblems } from "../../../e2e/standard-setup-proof";
 
 /**
- * WHAT THE CREATE STORES FOR THE THREE QUESTIONS (RD-05): the tees, the closing date, the standard start, the board.
+ * WHAT THE CREATE STORES FOR THE THREE QUESTIONS (RD-05): the tees, the closing date, the format, the board.
  *
- * The tees cases are the Golf Pro's (GP-2, 8 Dec 2026): a standing answer is used and said, a club that never answered is
+ * The tees cases are the Golf Pro's (GP-2, 8 Dec 2026) and the Golf Product Lead's table (14 Dec 2026, ruling 2): a standing answer is used and said, a club that never answered is
  * asked, and a set that is gone, unrated, the women's or another course's is asked about again, never replaced by the
  * first on the card (Blue here, which nobody plays). The days are worked by hand from a calendar.
  */
@@ -36,7 +36,7 @@ const home = (standingTeeId: string | null, tees = [BLUE, WHITE, RED, GREEN]) =>
 /** Wednesday 2 Dec 2026 at the club; the first Saturday is the 5th, so entries close on Friday the 4th. */
 const TODAY = "2026-12-02";
 const mk = (over: Partial<CreateAnswers> = {}): CreateAnswers => ({ kind: "tournament", firstDay: "2026-12-05", days: 1, where: "one", name: "A name", ...over });
-const said = (over: Partial<CreateAnswers> = {}, at = home("white")) => setForYou(mk(over), "us", TODAY, at, "en-US");
+const said = (over: Partial<CreateAnswers> = {}, at = home("white")) => setForYou(mk(over), "uk", TODAY, at, "en-US");
 
 describe("the tees a create stores", () => {
   it("are the club's standing set, with nothing sent: they reach the writer's own course answer, unticked", () => {
@@ -54,22 +54,32 @@ describe("the tees a create stores", () => {
     ["deleted since", home("gone"), "Those tees are no longer on this course. Choose the tees."],
     ["no longer rated", home("green"), "The Green tees have no course rating and slope, so no handicap can be worked from them. Choose the tees."],
     ["another course's", home("w2", [BLUE, WHITE, tee("w2", "White", "any", 70, 120, "c2")]), "The White tees are no longer on this course. Choose the tees."],
-  ])("ask again when the standing set is %s, and store none: never the first on the card", (_n, at, words) => {
+    ["no longer rated, with one other left", home("green", [WHITE, GREEN]), "The Green tees have no course rating and slope, so no handicap can be worked from them. Choose the tees."],
+    ["never said, on a card with none for women", home(null, [BLUE, WHITE]), "Which tees do you play from?"],
+    ["never said, on a card with no usable set", home(null, [GREEN]), "Add this course's tees, with their rating, on Courses"],
+  ])("ask when the standing set is %s, and store none: never the first on the card", (_n, at, words) => {
     const d = createDraft(mk(), "us", TODAY, at);
     expect(d.tees).toMatchObject({ state: "ask", said: words });
     expect(d.answers.teeId).toBe("");
-    expect(setForYou(mk(), "us", TODAY, at, "en-US")).toContain("Tees: not chosen yet. Handicaps are worked from the tees played");
+    expect(setForYou(mk(), "us", TODAY, at, "en-US")).toContain(`Tees: Not chosen yet · ${words}`);
+  });
+
+  it("the only usable set is filled in, said to be the only one, and not kept as the club's standard", () => {
+    const d = createDraft(mk(), "uk", TODAY, home(null, [WHITE, GREEN]));
+    expect(d).toMatchObject({ tees: { state: "set", source: "only" }, answers: { teeId: "white" }, keep: null });
+    expect(said({}, home(null, [WHITE, GREEN]))).toContain("Tees: White for everyone · The only men's or open tees on this card");
+    expect(said({}, home(null, [WHITE, RED]))).toContain("Tees: White for men, Red for women · The only men's or open tees on this card");
   });
 
   it("chosen for this event alone are this event's; the course's standard is kept only where that was said", () => {
     const once = createDraft(mk({ teeId: "blue" }), "us", TODAY, home("white"));
     expect(once.answers.teeId).toBe("blue");
     expect(once.keep, "one event off the Blues changed the club's standard").toBeNull();
-    expect(said({ teeId: "blue" })).toContain("Tees: Blue for men · Red for women · just this event");
+    expect(said({ teeId: "blue" })).toContain("Tees: Blue for men, Red for women · Just this event");
 
     const kept = createDraft(mk({ teeId: "blue", keepTees: true }), "us", TODAY, home("white"));
     expect(kept.keep).toEqual({ courseId: "c1", teeId: "blue" });
-    expect(said({ teeId: "blue", keepTees: true })).toContain("Tees: Blue for men · Red for women · every event at Larchmere Links");
+    expect(said({ teeId: "blue", keepTees: true })).toContain("Tees: Blue for men, Red for women · Every new event at Larchmere Links");
   });
 
   it("are refused in words when they are another club's, the women's or unrated; a good one is not", () => {
@@ -86,22 +96,28 @@ describe("the tees a create stores", () => {
   it("are nobody's question where there is no one course", () => {
     for (const where of ["several", "open", "unset"] as const) expect(teesForCreate(mk({ where }), home("white")), where).toBeNull();
     expect(teesForCreate(mk(), null)).toBeNull();
+    expect(said({ where: "several" })).toContain("Tees: decided by course, on Rounds & formats");
+    for (const where of ["open", "unset"] as const) expect(said({ where }).join("\n"), where).not.toContain("Tees:");
   });
 
-  it("a woman's set is played, so the event is never on one set for everybody", () => {
-    // "One set for the whole field" does not ask for the ladies' set, and the line says Red for women.
-    expect(standardStartFor("single")!.settings.teePolicy, "CONTROL: the medal's own bundle is one set").toBe("one");
-    expect(createDraft(mk(), "us", TODAY, home("white")).setup.settings.teePolicy).toBe("own");
+  it("a set chosen for the women is not stored: the draft holds the one set and no other", () => {
+    const d = createDraft(mk(), "uk", TODAY, home("white"));
+    expect(JSON.stringify({ ...d, tees: null }), "the women's set is in what the writer stores").not.toContain("red");
+  });
+
+  it("one set for the whole field is said as that, whatever the card rates for women", () => {
+    const tees = teesForCreate(mk(), home("white"))!;
+    expect(teesLine(tees, "one", "Larchmere Links")).toEqual({ answer: "White for everyone", source: "One set for the whole field" });
+    expect(teesLine(tees, "own", "Larchmere Links")).toEqual({ answer: "White for men, Red for women", source: "Your standard for this course" });
   });
 
   it("is said in the ruling's words", () => {
-    expect(said()).toContain("Tees: White for men · Red for women · your club's standard");
-    expect(womensLine(RED)).toBe("Women: Red, the ladies' tees on this card");
+    expect(said()).toContain("Tees: White for men, Red for women · Your standard for this course");
+    expect(womensLine({ id: "c1", tees: home("white").sets })).toBe("Women: Red, the women's tees on this card");
     expect([TEES_WORDS.change, TEES_WORDS.justThisEvent, TEES_WORDS.makeStandard, TEES_WORDS.everyEvent("Larchmere Links")]).toEqual([
-      "Change", "Just this event", "Make this our standard", "Use these for every event at Larchmere Links",
+      "Change", "Just this event", "Make this our standard for this course", "Use these for every new event at Larchmere Links",
     ]);
-    // A card that rates nothing for women: the same set, and the line does not name one.
-    expect(teesLine(teesForCreate(mk(), home("white", [BLUE, WHITE])), "Larchmere Links")).toBe("Tees: White for men and women · your club's standard");
+    expect(said({}, home("white", [BLUE, WHITE]))).toContain("Tees: White for everyone · This card has no women's rating");
   });
 });
 
@@ -135,39 +151,39 @@ describe("the closing date for entries", () => {
   });
 });
 
-describe("the standard start for what is played", () => {
-  it.each(["us", "uk", "au"] as const)("one round is a Stroke Play medal, net, its board open to the players (%s)", (register) => {
+describe("what is played, printed from the draft", () => {
+  it.each([
+    ["us", "Stroke Play", "stroke play", "Organizers and players"],
+    ["uk", "Stableford", "Stableford", "Anyone with the link"],
+    ["au", "Stableford", "Stableford", "Anyone with the link"],
+  ] as const)("one round in the country's own standard format, net, its board open to the players (%s)", (register, format, words, board) => {
     const { setup } = createDraft(mk(), register, TODAY, null);
-    expect(setup.rounds).toMatchObject([{ type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "net", holes: 18, playedOn: "2026-12-05" }]);
-    expect(setup.settings.leaderboardVisibility).toBe("participants");
+    expect(setup.rounds).toMatchObject([{ type: "Stroke Play Round", format, scoringBasis: "net", holes: 18, playedOn: "2026-12-05" }]);
     expect(setForYou(mk(), register, TODAY, null, "en-US")).toEqual(
-      expect.arrayContaining([
-        `One round, Stroke Play, 18 holes · ${formatDay("2026-12-05", "en-US")} · the standard start for one round`,
-        "Who sees the leaderboard: Organizers and players",
-      ]),
+      expect.arrayContaining([`One round of ${words}, 18 holes · ${formatDay("2026-12-05", "en-US")}`, `Who sees the leaderboard: ${board}`]),
     );
   });
 
   it("a knockout is one singles bracket, and is the very start the picker offers", () => {
     const a = mk({ shape: "knockout" });
     const { setup } = createDraft(a, "uk", TODAY, home("white"));
-    const start = standardStartFor("knockout")!;
+    const start = templateFor("knockout");
     expect(setup.shape).toBe("knockout");
     expect(setup.rounds.map(({ type, format, scoringBasis, holes }) => ({ type, format, scoringBasis, holes }))).toEqual(start.rounds);
     expect(setup.settings, "two knockout starts with different settings").toEqual(start.settings);
-    expect(said({ shape: "knockout" })).toContain(`A knockout, Match Play, 18 holes · from ${formatDay("2026-12-05", "en-US")} · the standard start for a knockout`);
+    expect(said({ shape: "knockout" })).toContain(`A knockout, match play, 18 holes · from ${formatDay("2026-12-05", "en-US")}`);
     // The draw is not stored by a create, so the line says what happens until somebody chooses; a medal has no such line.
     expect(said({ shape: "knockout" }).filter((l) => /^The draw: by handicap until you choose by lot/.test(l))).toHaveLength(1);
     expect(said().join("\n")).not.toContain("The draw");
     expect(startingName(a, "uk", "match")).toBe("Match Play Knockout");
   });
 
-  it("several rounds are given no standard start: the country's own first choice stands", () => {
+  it("several rounds keep the country's own first choice, and the line says which", () => {
     const uk = createDraft(mk({ kind: "championship", days: 2 }), "uk", TODAY, null).setup;
     const us = createDraft(mk({ kind: "championship", days: 2 }), "us", TODAY, null).setup;
     expect(uk.rounds.map((r) => r.format)).toEqual(["Stableford", "Stableford"]);
     expect(us.rounds.map((r) => r.format)).toEqual(["Stroke Play", "Stroke Play"]);
-    expect(said({ kind: "championship", days: 2 }).join("\n")).not.toMatch(/standard start/);
+    expect(said({ kind: "championship", days: 2 })[0]).toMatch(/^2 rounds of Stableford, 18 holes · /);
   });
 });
 

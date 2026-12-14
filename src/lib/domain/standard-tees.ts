@@ -8,7 +8,7 @@ import { ladiesTeeOn, teeIsForWomen } from "./handicap";
  * this file is the ONE rule for reading it: the set, while it is still on that course and rated; otherwise "ask",
  * with the reason. Never a guess from the last event, and never the first set on the card.
  *
- * The men's (or open) set only. The women's line is the ladies' set the card already gives (`ladiesTeeOn`, the rung a
+ * The men's (or open) set only. The women's line is the women's set the card already gives (`ladiesTeeOn`, the rung a
  * woman's handicap already goes through): shown here, never stored. Nothing in this file prices anybody: `teeIdFor`
  * stays the one resolver, and an event holds its own set from the moment it is made.
  */
@@ -58,10 +58,11 @@ function whyNot(course: Pick<CourseStanding, "id" | "tees">, teeId: string): Exc
 const CHOOSE = "Choose the tees.";
 
 /** Each reason in words, with what to do next. */
-function saidFor(why: WhyAsk, name: string): string {
+function saidFor(why: WhyAsk, name: string, women = true): string {
   switch (why) {
     case "not-said":
-      return "Which tees do your men play from?";
+      // "Your men" only where the card rates a set for women: on any other card the one answer is everybody's.
+      return women ? "Which tees do your men play from?" : "Which tees do you play from?";
     case "not-here":
       return `${name ? `The ${name} tees` : "Those tees"} are no longer on this course. ${CHOOSE}`;
     case "unrated":
@@ -81,7 +82,7 @@ export function womensTeesOn<T extends StandardTee>(course: Pick<CourseStanding<
 export function standardTeesFor<T extends StandardTee>(course: CourseStanding<T>): StandardTees<T> {
   const women = womensTeesOn(course);
   const id = course.standingTeeId;
-  if (!id) return { state: "ask", why: "not-said", said: saidFor("not-said", ""), women };
+  if (!id) return { state: "ask", why: "not-said", said: saidFor("not-said", "", women !== null), women };
   const why = whyNot(course, id);
   const tee = course.tees.find((t) => t.id === id);
   if (why || !tee) return { state: "ask", why: why ?? "not-here", said: saidFor(why ?? "not-here", tee?.name ?? ""), women };
@@ -99,8 +100,22 @@ export function standingTeeRefusal(course: Pick<CourseStanding, "id" | "tees">, 
   return why ? saidFor(why, course.tees.find((t) => t.id === teeId)?.name ?? "") : null;
 }
 
-/** The women's line, as a secretary reads it. */
-export function womensLine(women: Pick<StandardTee, "name" | "courseRating" | "slopeRating"> | null): string {
+/** The women's line, as a secretary reads it: which set, and how it was picked where the card rates more than one. */
+export function womensLine(course: Pick<CourseStanding, "id" | "tees">): string {
+  const women = womensTeesOn(course);
   if (!women) return "Women: the same tees, as this card has none rated for women";
-  return `Women: ${women.name}, the ladies' tees on this card${isRatedSet(women) ? "" : " (not rated yet)"}`;
+  const sets = course.tees.filter((t) => t.courseId === course.id && teeIsForWomen(t.gender)).length;
+  const which = sets > 1 ? `the lowest rated of the ${sets} women's sets on this card` : "the women's tees on this card";
+  return `Women: ${women.name}, ${which}${isRatedSet(women) ? "" : " (not rated yet)"}`;
+}
+
+/**
+ * WHO PLAYS WHAT, in words: "White for men, Red for women", or "White for everyone" (the Golf Product Lead, 14 Dec 2026).
+ * The one function for it, so the create, Event details and Publish cannot say different things. The POLICY is asked
+ * first: under one set for the whole field the women's set is never consulted (`teeIdFor`), so it is never named. A card
+ * that rates one set for both, under one name, is that set for everyone.
+ */
+export function teesAnswer(policy: string, tee: Pick<StandardTee, "name">, women: Pick<StandardTee, "name"> | null): string {
+  const same = !women || women.name.trim().toLowerCase() === tee.name.trim().toLowerCase();
+  return policy === "one" || same ? `${tee.name} for everyone` : `${tee.name} for men, ${women.name} for women`;
 }

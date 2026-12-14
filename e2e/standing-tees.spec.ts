@@ -58,7 +58,7 @@ test("the club's owner says which tees a course is played from, and it is kept",
     const row = line(page, course.id);
     const box = row.getByRole("combobox");
     await expect(box, "a set was chosen for the club").toHaveValue("");
-    await expect(row.getByText("Women: Red, the ladies' tees on this card.")).toBeVisible();
+    await expect(row.getByText("Women: Red, the women's tees on this card.")).toBeVisible();
     await expect(box.locator("option"), "the women's set is offered as the men's").toHaveText([/^Not chosen yet$/, /^Blue /, /^White /]);
 
     await live(box, "the standing tees box");

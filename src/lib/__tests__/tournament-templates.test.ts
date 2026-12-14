@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { TOURNAMENT_TEMPLATES, templateFor, standardStartFor, suggestedFor, DEFAULT_TEMPLATE_KEY } from "../tournament-templates";
+import { TOURNAMENT_TEMPLATES, templateFor, suggestedFor, DEFAULT_TEMPLATE_KEY } from "../tournament-templates";
 import { cleanSettings, DEFAULT_SETTINGS } from "../tournament-settings";
 import { PLAYABLE_FORMAT_NAMES } from "../formats";
 import { needsCourseData } from "../courses";
@@ -201,17 +201,15 @@ describe("individual templates", () => {
   });
 });
 
-describe("the standard start for each shape (RD-05)", () => {
-  it("one round is the Stroke Play medal, a knockout is singles match play in a bracket, a season is nobody's guess", () => {
-    expect(standardStartFor("single")).toMatchObject({ key: "club-championship", rounds: [{ type: "Stroke Play Round", format: "Stroke Play", holes: 18 }] });
-    const knockout = standardStartFor("knockout")!;
+describe("the knockout start (RD-05)", () => {
+  it("is singles match play in a bracket, net, for everybody entered", () => {
+    const knockout = templateFor("knockout");
+    expect(knockout.key).toBe("knockout");
     expect(knockout.rounds).toEqual([{ type: "Bracket Stage", format: "Match Play", scoringBasis: "net", holes: 18 }]);
     expect(knockout.settings.attendanceMode, "a knockout does not ask who is in this week").toBe("everyone");
-    expect(standardStartFor("series")).toBeNull();
-    expect(standardStartFor("")).toBeNull();
   });
 
-  it("the knockout is suggested for a knockout and not for a single round", () => {
+  it("is suggested for a knockout and not for a single round", () => {
     expect(suggestedFor("knockout").map((t) => t.key)).toContain("knockout");
     expect(suggestedFor("single").map((t) => t.key)).not.toContain("knockout");
     expect(suggestedFor("single").map((t) => t.key)).toContain("club-championship");

@@ -54,14 +54,14 @@ describe("the one create: three questions, each already answered", () => {
     expect(html).toMatch(/aria-pressed="true"[^>]*>Tournament</);
     // 2 Dec 2026 is a Wednesday: the Saturday is the 5th.
     expect(html).toContain('value="2026-12-05"');
-    expect(html).toContain('value="Saturday Medal"');
+    expect(html).toContain('value="Saturday Stroke Play"');
     expect(html).toMatch(/Create tournament </);
   });
 
   it("says what it set for you, from the draft", () => {
     const html = draw();
     expect(html).toContain("Set for you:");
-    expect(html).toContain("One round, Stroke Play, 18 holes");
+    expect(html).toContain("One round of stroke play, 18 holes");
     expect(html).toContain("A draft: nothing is published and nobody is invited");
   });
 

@@ -5,8 +5,7 @@ import { isPlayKind, playKindsFor, type PlayKind, type PlayKindOption } from "./
 import { addDays, cleanIsoDate } from "./round-dates";
 import type { GolfRegister } from "./golf-terms";
 import { LEADERBOARD_VISIBILITY_LABEL } from "../tournament-settings";
-import { standardStartFor } from "../tournament-templates";
-import { isRatedSet, standardTeesFor, standingTeeRefusal, type CourseStanding, type StandardTee, type StandardTees } from "./standard-tees";
+import { standardTeesFor, standingChoices, standingTeeRefusal, teesAnswer, type CourseStanding, type StandardTee, type StandardTees } from "./standard-tees";
 import {
   countQuestion,
   defaultAnswers,
@@ -29,8 +28,7 @@ import {
  * writer already takes (`createEventFromAnswers`), and what Create then SAYS it set ("Set for you: …") is printed
  * from the same draft and the same event defaults that writer uses, so the line and the rows cannot disagree.
  *
- * THE DRAFT IS `createDraft` (RD-05): the questionnaire's draft with the four things the three questions settle and it
- * does not: the standard start for the shape, the tees, the closing date for entries and who may see the board.
+ * THE DRAFT IS `createDraft` (RD-05): the questionnaire's draft, with the tees and the closing date for entries.
  */
 
 export interface CreateAnswers {
@@ -45,9 +43,12 @@ export interface CreateAnswers {
   courseIds?: string[];
   /** A knockout: one bracket, whatever the kind is called. Left out, the kind and the days say what is played. */
   shape?: "knockout";
-  /** The set the men's (or open) field plays from, one of the home course's. Left out: the club's standing set, if any. */
+  /**
+   * The set the men's (or open) field plays from, one of the home course's. Left out: the club's standing set, else the
+   * only one there is. Nothing is sent or stored for the women's tees: they are the card's.
+   */
   teeId?: string;
-  /** "Use these for every event at <course>": keep `teeId` as the course's standing set too. Never assumed. */
+  /** "Use these for every new event at <course>": keep `teeId` as the course's standing set too. Never assumed. */
   keepTees?: boolean;
 }
 
@@ -122,12 +123,12 @@ export function kindLabel(kind: PlayKind, register: GolfRegister): string {
 
 /**
  * THE NAME THE BOX STARTS WITH, so the first look is never blank: the questionnaire's own suggestion for the two
- * kinds it knows ("Saturday Stableford", "Medal League"), and the kind's word for the rest ("Charity day"). The
+ * kinds it knows ("Saturday Stableford", "Stroke Play League"), and the kind's word for the rest ("Charity day"). The
  * organizer changes it. Not a rule anything reads again.
  */
 export function startingName(a: Pick<CreateAnswers, "kind" | "days" | "shape">, register: GolfRegister, scoring: SetupAnswers["scoring"]): string {
   if (a.kind === "tournament" || a.kind === "league") {
-    return suggestedName({ running: runningFor(a.kind, a.days, a.shape), scoring, sides: "own", count: a.days });
+    return suggestedName({ running: runningFor(a.kind, a.days, a.shape), scoring, sides: "own", count: a.days }, register);
   }
   return kindLabel(a.kind, register);
 }
@@ -136,22 +137,23 @@ export function startingName(a: Pick<CreateAnswers, "kind" | "days" | "shape">, 
  * THE QUESTIONNAIRE'S ANSWERS the three questions stand for. Everything the three do not ask is the questionnaire's
  * usual choice (`defaultAnswers`): that is "set for you", and it is said on the screen, not hidden.
  *
- * ONE ROUND IS THE STROKE PLAY MEDAL IN EVERY COUNTRY (RD-05, `standardStartFor`): the standard club event. Several
- * rounds and a league keep the questionnaire's own first choice for the country, because no one format is the usual
- * season. The tees go with the course: `fixCard` is the questionnaire's word for "nobody has ticked this card", so the
+ * The format is the country's own first choice (stroke play in the US, Stableford elsewhere: the Golf Product Lead,
+ * 14 Dec 2026). The tees go with the course: `fixCard` is the questionnaire's word for "nobody has ticked this card", so the
  * writer links the course and the set and marks nothing as checked.
  */
 export function setupAnswersFor(a: CreateAnswers, register: GolfRegister, clubToday: string, home: CreateCourse | null = null): SetupAnswers {
   const base = defaultAnswers(register, clubToday);
   const running = runningFor(a.kind, a.days, a.shape);
-  const scoring = running === "day" && standardStartFor("single")?.rounds[0].format === "Stroke Play" ? "stroke" : base.scoring;
   const tees = teesForCreate(a, home);
   const course = home && tees?.state === "set" ? { courseId: home.id, teeId: tees.tee.id, cardChecked: false, fixCard: true } : {};
-  return reconcile({ ...base, running, scoring, firstDay: a.firstDay, count: a.days, name: a.name, ...course }, register);
+  return reconcile({ ...base, running, firstDay: a.firstDay, count: a.days, name: a.name, ...course }, register);
 }
 
-/** Where the tees on the create came from: the club's standing answer, this event alone, or this event and from now on. */
-export type TeesSource = "standard" | "event" | "keep";
+/**
+ * Where the tees on the create came from: the club's standing answer, the only set there is to play, this event alone, or
+ * this event and from now on.
+ */
+export type TeesSource = "standard" | "only" | "event" | "keep";
 
 export type CreateTees =
   | { state: "set"; tee: StandardTee; women: StandardTee | null; source: TeesSource }
@@ -159,8 +161,10 @@ export type CreateTees =
   | { state: "ask"; said: string; women: StandardTee | null };
 
 /**
- * THE TEES A CREATE STORES (the Golf Pro's ruling GP-2): the set sent, else the club's standing set for the course, else
- * "ask". Never the first set on the card. Null where there is no one course to have tees: no home course, or another
+ * THE TEES A CREATE STORES (the Golf Pro's ruling GP-2; the Golf Product Lead, 14 Dec 2026): the set sent, else the club's
+ * standing set for the course, else the only usable set where nobody has said and there is nothing to choose between, else
+ * "ask". Never the first of several. The event keeps its own copy (`Event.defaultTeeId`): a later change to the standing
+ * set moves no event. Null where there is no one course to have tees: no home course, or another
  * answer to "Where is it played?".
  */
 export function teesForCreate(a: Pick<CreateAnswers, "where" | "teeId" | "keepTees">, home: CreateCourse | null): CreateTees | null {
@@ -168,7 +172,11 @@ export function teesForCreate(a: Pick<CreateAnswers, "where" | "teeId" | "keepTe
   const { standard } = home;
   const { women } = standard;
   if (!a.teeId) {
-    return standard.state === "set" ? { state: "set", tee: standard.tee, women, source: "standard" } : { state: "ask", said: standard.said, women };
+    if (standard.state === "set") return { state: "set", tee: standard.tee, women, source: "standard" };
+    const choices = standingChoices({ id: home.id, tees: home.sets });
+    // A standing set that stopped being usable is asked about again, even with one left: the club said something else.
+    if (standard.why === "not-said" && choices.length === 1) return { state: "set", tee: choices[0], women, source: "only" };
+    return { state: "ask", said: choices.length ? standard.said : "Add this course's tees, with their rating, on Courses", women };
   }
   const refused = standingTeeRefusal({ id: home.id, tees: home.sets }, a.teeId);
   const tee = home.sets.find((t) => t.id === a.teeId);
@@ -191,19 +199,25 @@ export function createTeesRefusal(a: Pick<CreateAnswers, "where" | "teeId">, hom
 /** The create's words for the tees, for whoever draws them. The question and the women's line are `standard-tees.ts`'s. */
 export const TEES_WORDS = {
   change: "Change",
-  everyEvent: (course: string) => `Use these for every event at ${course}`,
+  everyEvent: (course: string) => `Use these for every new event at ${course}`,
   justThisEvent: "Just this event",
-  makeStandard: "Make this our standard",
+  makeStandard: "Make this our standard for this course",
 } as const;
 
-/** "Tees: White for men · Red for women · your club's standard". Null where there are no tees to speak of. */
-export function teesLine(tees: CreateTees | null, course: string): string | null {
-  if (!tees) return null;
-  if (tees.state === "ask") return "Tees: not chosen yet. Handicaps are worked from the tees played";
+/**
+ * THE TEES LINE: who plays what, and where that came from. "White for men, Red for women" over "Your standard for this
+ * course". `policy` is the draft's own, so one set for the whole field is never described as two.
+ */
+export function teesLine(tees: CreateTees, policy: string, course: string): { answer: string; source: string } {
+  if (tees.state === "ask") return { answer: "Not chosen yet", source: tees.said };
   const { tee, women } = tees;
-  const who = women ? `${tee.name} for men · ${women.name} for women${isRatedSet(women) ? "" : " (not rated yet)"}` : `${tee.name} for men and women`;
-  const source = { standard: "your club's standard", event: "just this event", keep: `every event at ${course}` }[tees.source];
-  return `Tees: ${who} · ${source}`;
+  const from: Record<TeesSource, string> = {
+    standard: women ? "Your standard for this course" : "This card has no women's rating",
+    only: "The only men's or open tees on this card",
+    event: TEES_WORDS.justThisEvent,
+    keep: `Every new event at ${course}`,
+  };
+  return { answer: teesAnswer(policy, tee, women), source: policy === "one" ? "One set for the whole field" : from[tees.source] };
 }
 
 /**
@@ -226,19 +240,13 @@ export interface CreateDraft {
   keep: { courseId: string; teeId: string } | null;
 }
 
-/**
- * THE ONE DRAFT. The screen prints "Set for you" from it and the writer stores it.
- *
- * `teePolicy` is "own" here whatever the start's bundle says: a championship's "one set for everybody" never asks for
- * the ladies' set (`teeIdFor`), so "Red for women" would be said and not played (the Golf Pro signs this).
- */
+/** THE ONE DRAFT. The screen prints "Set for you" from it and the writer stores it. */
 export function createDraft(a: CreateAnswers, register: GolfRegister, clubToday: string, home: CreateCourse | null): CreateDraft {
   const answers = setupAnswersFor(a, register, clubToday, home);
-  const drafted = draftFromAnswers(answers);
   const tees = teesForCreate(a, home);
   return {
     answers,
-    setup: { ...drafted, settings: { ...drafted.settings, teePolicy: "own" } },
+    setup: draftFromAnswers(answers),
     regDeadline: closingDayFor(a.firstDay, clubToday),
     tees,
     keep: home && tees?.state === "set" && tees.source === "keep" ? { courseId: home.id, teeId: tees.tee.id } : null,
@@ -333,7 +341,7 @@ export function createAnswersRefusal(input: {
  * "SET FOR YOU: …" — the lines Create prints under the three questions, each read from what the create path writes:
  * the draft's rounds and their days (`draftFromAnswers`, the same draft `createEventFromAnswers` stores), the Where read
  * back through `whereOf`, and who keeps the card from `scoringForNewRound`, R4b-2's one reader. The tees, the closing
- * date, the board and the standard start are read off the same draft (`createDraft`), each with where it came from.
+ * date and the board are read off the same draft (`createDraft`), each with where it came from.
  */
 export function setForYou(
   a: CreateAnswers,
@@ -355,8 +363,9 @@ export function setForYou(
         : days.length === 1
           ? formatDay(days[0], locale)
           : formatDayRange(days[0], days[days.length - 1], locale);
-    const start = standardStartFor(draft.shape) ? ` · the standard start for ${knockout ? "a knockout" : "one round"}` : "";
-    lines.push(`${knockout ? "A knockout" : n === 1 ? "One round" : `${n} rounds`}, ${first.format}, ${first.holes} holes · ${when}${start}`);
+    // The draft's own format, never a fixed one. Stableford and Four-Ball are names; the two ways of playing are not.
+    const format = first.format === "Stroke Play" || first.format === "Match Play" ? first.format.toLowerCase() : first.format;
+    lines.push(`${knockout ? `A knockout, ${format}` : `${n === 1 ? "One round" : `${n} rounds`} of ${format}`}, ${first.holes} holes · ${when}`);
     // What the app does until somebody chooses: the draw is stored only once there is a field to draw.
     if (knockout) lines.push("The draw: by handicap until you choose by lot on Bracket, where each round's play-by day is set");
   }
@@ -365,8 +374,10 @@ export function setForYou(
   lines.push(
     read === "one" ? `At ${home?.name ?? "the course"}` : read === "unset" ? "Course to be confirmed" : WHERE_WORDS[read],
   );
-  const played = teesLine(tees, home?.name ?? "");
-  if (played) lines.push(played);
+  if (tees) {
+    const { answer, source } = teesLine(tees, draft.settings.teePolicy, home?.name ?? "");
+    lines.push(`Tees: ${answer} · ${source}`);
+  } else if (a.where === "several") lines.push("Tees: decided by course, on Rounds & formats");
   lines.push(
     `Entries close ${formatDay(regDeadline, locale)}, ${regDeadline < a.firstDay ? "the day before" : "the day itself"} · they open when you open them`,
   );

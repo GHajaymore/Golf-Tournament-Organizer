@@ -6,8 +6,8 @@ import { isHeadToHead, isKnockoutRound } from "./stage-types";
  * Starting points for a new tournament.
  *
  * A template is a coherent bundle of choices that go together in practice: a
- * club championship is committee-scored *and* signed off *and* played off one
- * set of tees, because those three come as a set. Picking one gets an organizer most of the way in
+ * club championship is committee-scored *and* signed off, because those two
+ * come as a set. Picking one gets an organizer most of the way in
  * a single click instead of a dozen decisions they may not know they're
  * making.
  *
@@ -591,19 +591,6 @@ export function suggestedFor(shape: string): TournamentTemplate[] {
 
   const rule = rules[shape];
   return rule ? TOURNAMENT_TEMPLATES.filter(rule) : [];
-}
-
-/**
- * THE STANDARD START FOR EACH SHAPE (RD-05), or null where nothing is chosen
- * for the organizer: one round starts as the Stroke Play medal, a knockout as
- * the singles match-play knockout, and a series is left to its own choice of
- * format, because no one format is the usual season.
- */
-const STANDARD_START: Readonly<Record<string, string>> = { single: "club-championship", knockout: "knockout" };
-
-export function standardStartFor(shape: string): TournamentTemplate | null {
-  const key = STANDARD_START[shape];
-  return key ? templateFor(key) : null;
 }
 
 /** The headings the picker groups under, in the order they are offered. */

@@ -67,7 +67,7 @@ export function StandingTeesForm({ course, canEdit }: { course: StandingCourse; 
       )}
       {choices.length > 0 && (
         <p id={`${fid}-women`} className="text-muted" style={{ fontSize: 14, margin: "4px 0 0" }}>
-          {womensLine(standing.women)}.
+          {womensLine(course)}.
         </p>
       )}
       {refusal && (

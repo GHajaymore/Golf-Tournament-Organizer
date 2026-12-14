@@ -38,7 +38,8 @@ async function club(who: string) {
   await prisma.organization.update({ where: { id: org.id }, data: { defaultCourseId: course } });
   const tee = async (name: string, gender: string, courseRating: number, slopeRating: number, position: number) =>
     (await prisma.tee.create({ data: { courseId: course, name, gender, courseRating, slopeRating, position } })).id;
-  // Blue is first by position: what a guess from the card's order would take.
+  // Blue is first by position: what a guess from the card's order would take. Gold keeps two to choose between once White is gone.
+  await tee("Gold", "men", 69.2, 119, 3);
   return { org: org.id, course, other, blue: await tee("Blue", "men", 73.5, 135, 0), white: await tee("White", "any", 71, 128, 1), red: await tee("Red", "women", 70.1, 121, 2) };
 }
 
@@ -67,8 +68,8 @@ describe("the standing tees, from the course's rows to the draft", () => {
   it("a club that has never said is asked, and its card's sets are all there to choose from", async () => {
     const { ctx, draft } = await drafted();
     expect(ctx.home).toMatchObject({ id: f.mine.course, standard: { state: "ask", why: "not-said", women: { id: f.mine.red } } });
-    expect(ctx.home!.sets.map((t) => t.name)).toEqual(["Blue", "White", "Red"]);
-    expect(ctx.courses.map((c) => c.sets.length).sort(), "the other course has no card").toEqual([0, 3]);
+    expect(ctx.home!.sets.map((t) => t.name)).toEqual(["Blue", "White", "Red", "Gold"]);
+    expect(ctx.courses.map((c) => c.sets.length).sort(), "the other course has no card").toEqual([0, 4]);
     expect(draft.answers.teeId).toBe("");
   });
 
@@ -94,5 +95,9 @@ describe("the standing tees, from the course's rows to the draft", () => {
     expect((await drafted()).draft.answers.teeId, "CONTROL: put back, it is used").toBe(f.mine.white);
     await prisma.tee.delete({ where: { id: f.mine.white } });
     expect((await drafted()).draft).toMatchObject({ tees: { state: "ask" }, answers: { teeId: "" } });
+    // With Gold gone too there is nothing to choose between: Blue is filled in, and the course still has no standing set.
+    await prisma.tee.deleteMany({ where: { courseId: f.mine.course, name: "Gold" } });
+    expect((await drafted()).draft).toMatchObject({ tees: { state: "set", source: "only" }, answers: { teeId: f.mine.blue }, keep: null });
+    expect(await prisma.course.count({ where: { id: f.mine.course, standingTeeId: null } })).toBe(1);
   });
 });

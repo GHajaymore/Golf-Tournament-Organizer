@@ -21,7 +21,7 @@ vi.mock("@/lib/auth", () => ({ getSession: async () => who.session }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 
-const { standardTeesFor, standingChoices, standingTeeRefusal, womensLine, womensTeesOn } = await import("@/lib/domain/standard-tees");
+const { standardTeesFor, standingChoices, standingTeeRefusal, teesAnswer, womensLine, womensTeesOn } = await import("@/lib/domain/standard-tees");
 const { setStandingTees } = await import("@/app/actions/standard-tees");
 const { StandingTees } = await import("@/components/courses/StandingTees");
 const { COURSE_KEEPER_WORDS } = await import("@/lib/domain/course-words");
@@ -74,20 +74,35 @@ describe("the one rule: the set, or ask and why", () => {
   });
 });
 
-describe("the women's line is the ladies' set on the card, shown and never stored", () => {
+describe("the women's line is the women's set on the card, shown and never stored", () => {
   it("names the ladies' set: the lowest course rating of those rated for women", () => {
     const yellow = tee("yellow", "Yellow", "women", 72.4, 126);
     expect(womensTeesOn(card(null, [yellow, RED, WHITE]))?.id).toBe("red");
-    expect(womensLine(RED)).toBe("Women: Red, the ladies' tees on this card");
+    expect(womensLine(card(null, [RED, WHITE]))).toBe("Women: Red, the women's tees on this card");
+    // Where the card rates several, the line says how this one was picked.
+    expect(womensLine(card(null, [yellow, RED, WHITE]))).toBe("Women: Red, the lowest rated of the 2 women's sets on this card");
   });
 
   it("says they play the same tees where the card rates none for women", () => {
     expect(womensTeesOn(card(null, [BLUE, WHITE]))).toBeNull();
-    expect(womensLine(null)).toBe("Women: the same tees, as this card has none rated for women");
+    expect(womensLine(card(null, [BLUE, WHITE]))).toBe("Women: the same tees, as this card has none rated for women");
   });
 
   it("says so when the ladies' set has no rating", () => {
-    expect(womensLine({ name: "Red", courseRating: 0, slopeRating: 0 })).toBe("Women: Red, the ladies' tees on this card (not rated yet)");
+    expect(womensLine(card(null, [WHITE, tee("red", "Red", "women", 0, 0)]))).toBe("Women: Red, the women's tees on this card (not rated yet)");
+  });
+
+  it("who plays what: two sets, one name for both, none for women, and one set for the whole field", () => {
+    expect(teesAnswer("own", WHITE, RED)).toBe("White for men, Red for women");
+    expect(teesAnswer("own", WHITE, tee("w", "white ", "women", 73, 130)), "the women's rating of the same set").toBe("White for everyone");
+    expect(teesAnswer("own", WHITE, null)).toBe("White for everyone");
+    // Under one set the women's is never played (`teeIdFor`), so naming it would be false.
+    expect(teesAnswer("one", WHITE, RED)).toBe("White for everyone");
+  });
+
+  it("asks about \"your men\" only where the card rates a set for women", () => {
+    expect(standardTeesFor(card(null, [BLUE, WHITE]))).toMatchObject({ said: "Which tees do you play from?" });
+    expect(standardTeesFor(card(null))).toMatchObject({ said: "Which tees do your men play from?" });
   });
 });
 
@@ -164,7 +179,7 @@ describe("setStandingTees, pressed", () => {
     expect(before).toMatch(/<option value="" selected="">Not chosen yet<\/option>/);
     expect(before).toContain("White · 71.0 / 128");
     expect(before).not.toContain("Green ·");
-    expect(before).toContain("Women: Red, the ladies&#x27; tees on this card.");
+    expect(before).toContain("Women: Red, the women&#x27;s tees on this card.");
     expect(before, "another club's course").not.toContain("Elsewhere");
     await setStandingTees("c1", "white");
     expect(await html(true)).toMatch(/<option value="white" selected="">/);
