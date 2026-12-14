@@ -16,6 +16,8 @@ import { MoreInfo } from "./MoreInfo";
 import { RefusedAction } from "./RefusedAction";
 import { CorrectionButton, CorrectionOpenLine } from "./CommitteeCorrection";
 import { LaunchConfirm } from "./launch/LaunchConfirm";
+import { FirstPlaceSettle } from "./FirstPlaceSettle";
+import type { FirstPlace } from "@/lib/domain/first-place";
 import type { PlayersSee } from "@/lib/domain/launch-lists";
 
 /**
@@ -40,6 +42,8 @@ export interface LifecycleSummary {
   rounds: number;
 }
 
+const NOBODY_LEVEL: readonly FirstPlace[] = [];
+
 export function LifecycleBar({
   status,
   isAdmin,
@@ -60,7 +64,14 @@ export function LifecycleBar({
   previewMode = null,
   launchHere,
   eventId = "",
+  firstPlaces = NOBODY_LEVEL,
 }: {
+  /**
+   * FIRST PLACE, WHERE SOMEBODY WAS LEVEL FOR IT (ruling 1, 14 Dec 2026): the tournament's and each flight's, from play over
+   * until the results are final. The organizer says in the Make results final box that a play-off decided one; an
+   * assistant, who never opens that box, reads the same lines on this card. Empty where nobody is level: nothing is drawn.
+   */
+  firstPlaces?: readonly FirstPlace[];
   /**
    * THE TOURNAMENT THIS CARD SHOWS (F2). Complete and Reopen send it, and the server refuses the move in words unless
    * it is still the session's tournament: a second tab that switched tournament no longer moves the one the cookie
@@ -156,6 +167,8 @@ export function LifecycleBar({
   players?: readonly PlayersSee[];
 }) {
   const [confirming, setConfirming] = useState(false);
+  /** The play-off question is open in the box: its Save and Cancel are then the only presses (`FirstPlaceSettle`). */
+  const [askingFirst, setAskingFirst] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   /**
    * COMPLETING AND REOPENING ARE CONFIRMED (2026-10-10). Completing publishes
@@ -269,6 +282,11 @@ export function LifecycleBar({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, []);
 
+  /** Drawn in whichever box is the one that makes the results final: the confirmation, the free plan's, or an unplayed round's. */
+  const firstPlace = firstPlaces.length > 0 && (
+    <FirstPlaceSettle places={firstPlaces} canSettle={isAdmin} asking={askingFirst} onAsking={setAskingFirst} />
+  );
+
   return (
     <>
       {/**
@@ -381,6 +399,8 @@ export function LifecycleBar({
             </p>
           </div>
         )}
+
+        {!isAdmin && !completed && firstPlace}
 
         {/* REFUSED IN PLACE (PR 3, `RefusedAction`): the button the machine
             refuses, its reason directly under it, ending in the way out. It
@@ -503,7 +523,7 @@ export function LifecycleBar({
           in the panel's words, and never done on the way past. Answering it IS the confirmation
           on a paid plan; on the free plan the keeping question follows, one topic per dialog. */}
       {askingUnplayed && (
-        <div className="dialog-backdrop" onClick={() => setAskingUnplayed("")}>
+        <div className="dialog-backdrop" onClick={() => !askingFirst && setAskingUnplayed("")}>
           <div
             className="dialog"
             role="alertdialog"
@@ -515,8 +535,10 @@ export function LifecycleBar({
             <div className="dialog-title" id="complete-unplayed-title">Complete “{summary.name}”?</div>
             <div className="dialog-body" id="complete-unplayed-body">
               {askingUnplayed}
+              {/* Nothing comes after this box on a plan that keeps the event; on the free plan the next one asks. */}
+              {!deletesOnComplete && firstPlace}
             </div>
-            <div className="dialog-actions">
+            {!askingFirst && <div className="dialog-actions">
               <button type="button" className="btn btn-secondary" onClick={() => setAskingUnplayed("")}>Keep playing</button>
               <button
                 type="button"
@@ -534,13 +556,13 @@ export function LifecycleBar({
               >
                 Complete anyway
               </button>
-            </div>
+            </div>}
           </div>
         </div>
       )}
 
       {confirmingDelete && (
-        <div className="dialog-backdrop" onClick={() => setConfirmingDelete(false)}>
+        <div className="dialog-backdrop" onClick={() => !askingFirst && setConfirmingDelete(false)}>
           <div
             className="dialog"
             role="alertdialog"
@@ -567,8 +589,9 @@ export function LifecycleBar({
                 </div>
               )}
               {WIPE_ON_CLOSE}
+              {firstPlace}
             </div>
-            <div className="dialog-actions">
+            {!askingFirst && <div className="dialog-actions">
               {/* Completing starts the fifteen days after which it is deleted
                   (Ajay, 2026-10-21), so the report is offered here to keep —
                   to print, or save as a PDF (2026-10-19). */}
@@ -595,13 +618,13 @@ export function LifecycleBar({
               >
                 <Icon name="check-circle" /> Complete it
               </button>
-            </div>
+            </div>}
           </div>
         </div>
       )}
 
       {confirmingStatus && (
-        <div className="dialog-backdrop" onClick={() => setConfirmingStatus(null)}>
+        <div className="dialog-backdrop" onClick={() => !askingFirst && setConfirmingStatus(null)}>
           <div
             className="dialog"
             role="alertdialog"
@@ -617,8 +640,9 @@ export function LifecycleBar({
               {confirmingStatus === "completed"
                 ? "The result becomes final: every round still open is closed, and the boards read Final. You can reopen it from here to correct a card."
                 : "The boards stop reading Final. Rounds stay closed — re-open the round you need to change its cards — and you can complete the tournament again afterwards. Its champion and prize winners go back to be confirmed again; prizes measured on the course, such as nearest the pin, keep theirs."}
+              {confirmingStatus === "completed" && firstPlace}
             </div>
-            <div className="dialog-actions">
+            {!askingFirst && <div className="dialog-actions">
               <button type="button" className="btn btn-secondary" onClick={() => setConfirmingStatus(null)}>Cancel</button>
               <button
                 type="button"
@@ -635,7 +659,7 @@ export function LifecycleBar({
               >
                 {confirmingStatus === "completed" ? "Make results final" : "Reopen tournament"}
               </button>
-            </div>
+            </div>}
           </div>
         </div>
       )}

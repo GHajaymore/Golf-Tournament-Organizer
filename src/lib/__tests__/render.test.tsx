@@ -81,6 +81,7 @@ vi.mock("@/app/actions/courses", actionModule);
 vi.mock("@/app/actions/teams", actionModule);
 vi.mock("@/app/actions/organization", actionModule);
 vi.mock("@/app/actions/tournament", actionModule);
+vi.mock("@/app/actions/first-place", actionModule);
 vi.mock("@/app/actions/event", actionModule);
 vi.mock("@/app/actions/stages", actionModule);
 vi.mock("@/app/actions/roster", actionModule);

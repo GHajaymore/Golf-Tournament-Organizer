@@ -78,6 +78,7 @@ import {
 } from "../domain/stroke-countback";
 import { placesOnCountback, roundsOfTheCompetition, roundStandsAlone } from "../domain/round-competition";
 import { boardRulesFor } from "../domain/board-rules";
+import { playoffNote, readPlayoffs, settleFirstPlaces, type FirstPlace, type FlightPlayoff } from "../domain/first-place";
 import { OVERALL_VIEW, overallHasItsOwnTable, overallRounds, ownRoundHeading, ranksPlayersAlone, roundWithItsWay, totalNote, type OverallRounds } from "../domain/overall-rounds";
 import { carriedInto } from "../domain/carry";
 import { hasAStrokeTotal, type StrokeCardForTotal } from "../domain/stroke-total";
@@ -519,6 +520,8 @@ export interface StrokeStanding {
    * the places, so the board's "why" cannot be a second opinion (2026-10-24).
    */
   tiedWith?: TieWith[];
+  /** This row was level for first in its flight, and a play-off decided that flight (`settleFirstPlaces`). */
+  flightPlayoff?: FlightPlayoff;
 }
 
 /** A side a team round waits for: out on the course or not, and in or not (its card whole, or its matches done with). */
@@ -922,8 +925,12 @@ export interface EventState {
   roundsPlayed: ReadonlySet<string>;
   /** "Total of Rounds 1 to 3 (Stableford). Round 4 (Medal, net) has its own result.", or "" where every round is scored one way. */
   totalNote: string;
-  /** The overall's own table, or the played rounds' own until it has a card; null where no round ranks players alone. */
-  overallTable: () => { table: StrokeTable; tableIs: "overall" | "so-far" } | null;
+  /**
+   * The overall's own table, or the played rounds' own until it has a card; null where no round ranks players alone.
+   * A play-off the committee recorded is already in its places (`settleFirstPlaces`): `firstPlaces` is each first place
+   * somebody was level for, for the Make results final box and the words, and never a second thing to read them by.
+   */
+  overallTable: () => { table: StrokeTable; tableIs: "overall" | "so-far"; firstPlaces: FirstPlace[] } | null;
   /**
    * THE TABLE THE CUT IS TAKEN ON AND ITS ROUND, where the line lit on the board is read off another round's cards than the
    * table shows (`cutShownElsewhere`). Null for a cut off the match table, and where there is none.
@@ -3099,6 +3106,40 @@ export async function loadEventStateUncached(
   /** What a cut out of `feeder` is taken on: the rounds scored as it is, up to and including it (`strokeCutOutcomeOf`). */
   const cutTableOf = (feeder: DbStage): StrokeTable => tableInTheUnitOf(feeder, (s) => s.position <= feeder.position);
   const hasACard = (t: StrokeTable | null) => !!t && t.strokeStandings.some((s) => s.thru > 0);
+  /**
+   * FIRST PLACE, WHERE A PLAY-OFF DECIDED IT (ruling 1, 14 Dec 2026): read into the overall's places here, where its table
+   * is made, so no screen has to know. A knockout is decided by its draw and a casual round has no committee.
+   */
+  const recordedPlayoffs = readPlayoffs(event.firstPlacePlayoffs);
+  const settleFirst = (table: StrokeTable): { table: StrokeTable; firstPlaces: FirstPlace[] } => {
+    if (isMatch(event.shape) || hasKnockoutStage(stages)) return { table, firstPlaces: [] };
+    const basis = table.strokeRankingBasis;
+    const { rows, places } = settleFirstPlaces<StrokeStanding>({
+      rows: table.strokeStandings,
+      who: (s) => ({ id: s.player.id, name: s.player.name, groupId: s.player.groupId }),
+      holds: (s) => s.ranked && !s.cutScore,
+      level: (a, b) => levelOnBasis(a, b, basis),
+      score: (s) => {
+        const value = valueOnBasis(basis, s);
+        return basis === "stableford" ? `${value} ${value === 1 ? "point" : "points"}` : `${value} ${basis}`;
+      },
+      flights: groups.length > 1 ? groups.map((g, i) => ({ id: g.id, label: flightLabel(g.name, i) })) : [],
+      roundIds: table.competitionRounds.map((s) => s.id),
+      facts: recordedPlayoffs,
+    });
+    if (!places.some((p) => p.playoff)) return { table, firstPlaces: places };
+    const won = places.find((p) => p.groupId === "")?.playoff?.winner.id;
+    return {
+      firstPlaces: places,
+      table: {
+        ...table,
+        strokeStandings: rows,
+        strokeStandingsOn: (on) => (on === basis ? rows : table.strokeStandingsOn(on)),
+        // Nobody is ahead of the winner of a play-off, or behind him, on countback.
+        countbackBetween: (ahead, behind) => (won && (ahead === won || behind === won) ? null : table.countbackBetween(ahead, behind)),
+      },
+    };
+  };
   let overallMade: ReturnType<EventState["overallTable"]> = null;
   const overallTable = (): ReturnType<EventState["overallTable"]> => {
     const total = (o: OverallRounds<DbStage>): StrokeTable =>
@@ -3115,7 +3156,7 @@ export async function loadEventStateUncached(
       const own = total(overallOf);
       // Never an empty table (13 Dec): until a round of the total has a card, what has been played.
       const soFar = overallOf.soFar && !hasACard(own) ? total(overallOf.soFar) : null;
-      overallMade = soFar && hasACard(soFar) ? { table: soFar, tableIs: "so-far" } : { table: own, tableIs: "overall" };
+      overallMade = soFar && hasACard(soFar) ? { table: soFar, tableIs: "so-far", firstPlaces: [] } : { ...settleFirst(own), tableIs: "overall" };
     }
     return overallMade;
   };
@@ -3133,6 +3174,9 @@ export async function loadEventStateUncached(
         inFlight: round,
         otherLegs: overallOf.counting.some((s) => s.id === round.id) ? legsBeside([round]) : [],
       });
+      // The one round the total is made of is the total, and its play-off with it.
+      const counting = overallOf.counting.filter(within);
+      if (counting.length === 1 && counting[0].id === round.id) made = settleFirst(made).table;
       ownTables.set(stageId, made);
     }
     return made;
@@ -3881,7 +3925,7 @@ export async function loadEventStateUncached(
     tableIs,
     overallRounds: overallOf,
     roundsPlayed,
-    totalNote: totalNote(stages, overallOf, isASeason),
+    totalNote: [totalNote(stages, overallOf, isASeason), recordedPlayoffs.length ? playoffNote(overallTable()?.firstPlaces ?? []) : ""].filter(Boolean).join(" "),
     cutOn,
     progressOf: (round: DbStage) =>
       boardStage?.id === round.id ? boardProgress : progressOfCards(round, roundIsStroke(round.type, round.format)),
@@ -4317,6 +4361,7 @@ function boardRows(state: EventState, withDidNotStart: boolean): StandingRow[] {
       // the board's "how was this worked out" (`figure-working.ts`).
       parThru: s.parThru,
       ...(s.tiedWith ? { tiedWith: s.tiedWith } : {}),
+      ...(s.flightPlayoff ? { flightPlayoff: s.flightPlayoff } : {}),
       points: s.points,
       thru: s.thru,
       holesOwed: s.holesOwed,

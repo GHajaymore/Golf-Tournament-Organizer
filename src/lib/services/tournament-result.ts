@@ -171,7 +171,10 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
   // net card: both the board's own answers, read once for every round below.
   // Less any rained off: 36 holes cut to 18 leave one round, which is no leg (`roundsOfTheCompetition`).
   // The OVERALL's rounds, whichever round's table the state was handed in on: one round's line may not depend on the view.
-  const summedIds = (state.overallTable()?.table ?? state).competitionRounds.map((s) => s.id);
+  const overall = state.overallTable();
+  const summedIds = (overall?.table ?? state).competitionRounds.map((s) => s.id);
+  // Where the total is one round, its play-off is that round's: the line names the winner the board places first.
+  const wonPlayoff = summedIds.length === 1 ? overall?.firstPlaces?.find((p) => p.groupId === "")?.playoff?.winner.id : undefined;
   // The line follows the board in every event, old or new, so it reads the rules the board reads (`boardRulesFor`).
   const rules = boardRulesFor(state.event);
   const netCountback = netCountbackMethodFor(state.event.createdAt);
@@ -457,7 +460,8 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
       cardsReturned: stage.closedAt != null || state.event.status === "completed",
       rules,
     });
-    const decided = roundStandsAlone(stage.id, summedIds, state.event)
+    const settled = wonPlayoff && stage.id === summedIds[0] ? level.filter((s) => s.playerId === wonPlayoff) : [];
+    const decided = settled.length > 0 ? settled : roundStandsAlone(stage.id, summedIds, state.event)
       ? placesOnCountback(
           level,
           () => true,

@@ -32,7 +32,8 @@ import { holdsNoOverallTotal, missedTheCut, rankedScore, unitIsNet } from "../do
 import { holdsPosition, placeText, sharedRanks } from "../domain/shared-position";
 import { placeTexts } from "../domain/flight-places";
 import { isStablefordRound } from "../domain/week-basis";
-import { namedAfterPlayers } from "../domain/side-name";
+import { namedAfterPlayers, sideTitles } from "../domain/side-name";
+import { LOST_THE_PLAYOFF } from "../domain/first-place";
 import { lookupFormat } from "../formats";
 import { marginWords } from "../domain/my-tie";
 import { isStraightKnockout } from "../stage-types";
@@ -435,14 +436,24 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
   const second = placesKnown && ranks.length > (knockout ? 0 : 1) ? placeAt(knockout ? 2 : ranks[1]) : null;
 
   // A champion the committee CONFIRMED for the honours board is the record.
-  const confirmed = completed
-    ? await prisma.honoursEntry.findFirst({ where: { eventId }, select: { championName: true, note: true } })
-    : null;
+  // A title shared is a line for each who has it: one player's note is about him alone, so a shared one carries none here.
+  const onTheBoard = completed
+    ? await prisma.honoursEntry.findMany({ where: { eventId }, orderBy: [{ confirmedAt: "asc" }, { championName: "asc" }], select: { championName: true, note: true } })
+    : [];
+  const confirmed = onTheBoard.length === 1 ? onTheBoard[0] : null;
   // A LEAGUE OF CLUBS is won by a club, on its table and its play-offs (`clubsResult`): the board's rows are its players,
   // none of whom has a match of their own.
   const clubs = casual || knockout ? null : await clubsResult(eventId, over, confirmed);
   if (clubs) first = clubs.first;
-  if (confirmed) first = { names: [confirmed.championName], figure: first?.names.includes(confirmed.championName) ? first.figure : "" };
+  // The sides' own first place, said as a winner is written ("Kit Rowan & Sam Oake"), is that first place and no other.
+  const sidesAsSaid = team && sideTitles(sides.filter((s) => s.place === ranks[0])) === confirmed?.championName;
+  if (onTheBoard.length > 0 && !sidesAsSaid) {
+    const names = onTheBoard.map((c) => c.championName);
+    const held = first;
+    first = { names, figure: held && names.every((n) => held.names.includes(n)) ? held.figure : "" };
+  }
+  // Every reader here follows the places, which the play-off is already in (`settleFirstPlaces`): these are its words.
+  const playoff = placesKnown && individual && !knockout && !clubs ? (state.overallTable()?.firstPlaces.find((p) => p.groupId === "")?.playoff ?? null) : null;
 
   const stages = playingStages(state.stages);
   // The rounds the leaderboard adds up, for the pictures and the weeks: every round, where they are all scored one way.
@@ -452,7 +463,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
   const recap = recapParagraphs(event.reportRecap);
   // Each round's result has its own table now (`rounds` below), so the story
   // told from the results says who won and leaves the rounds to the table.
-  const story = recap.length ? recap : clubs ? clubs.story : eventStory({ completed: over, first, second, rounds: [] });
+  const story = recap.length ? recap : clubs ? clubs.story : eventStory({ completed: over, first, second, rounds: [], decided: playoff ? "play-off" : onTheBoard.length > 1 ? "shared" : undefined });
 
   // The leaderboard, the whole field: a club sends this to everybody, and
   // everybody looks for themselves. Gross AND net wherever there are strokes.
@@ -846,7 +857,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
     holeStrip: pictures.holeStrip,
     onTheCourse,
     // A tie on the board that the committee's confirmed champion settled was a play-off.
-    margin: lead[0]?.lines[1]?.how === "lost the play-off" ? "after a play-off" : margin,
+    margin: lead[0]?.lines[1]?.how.startsWith(LOST_THE_PLAYOFF) ? "in a play-off" : margin,
     venue: event.course.trim(),
     moneyPending: [money.pending ? "Side games settle when the last card is in." : "", stillToSettle(money.waitingContests, false)].filter(Boolean).join(" "),
     standing: money.standing,

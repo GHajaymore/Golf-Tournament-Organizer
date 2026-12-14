@@ -80,6 +80,7 @@ import { noResult } from "@/lib/domain/clear-scores";
 import { holeStrokesReceived, stablefordPointsForHole, allocationHoles } from "@/lib/domain";
 import { countbackBetween, countbackCardOn, countbackCompare, countbackOnBoard, type RankingBasis as RankingBasisForTest } from "@/lib/domain/stroke-countback";
 import { placesOnCountback } from "@/lib/domain/round-competition";
+import { settleFirstPlaces } from "@/lib/domain/first-place";
 import {
   handicapToFreeze,
   isReturnedCard,
@@ -7723,4 +7724,40 @@ describe("matrix: a pairs total is per pair, at every field size", () => {
         expect(out.filter((r) => r.noTotal === "No total: the pair changed after Round 1.")).toHaveLength(2 * Math.min(changed, n));
         expect(out.filter((r) => r.noTotal === "No total: the pairs were drawn again.")).toHaveLength(again ? n - Math.min(changed, n) : 0);
       });
+});
+
+/**
+ * A PLAY-OFF FOR FIRST (ruling 1, 14 Dec 2026; Committee Procedures, Section 5A(6)), over every size of tie, every way the
+ * countback can have left it, and every winner. Two to four level at the top of a field of six, the level ones placed
+ * apart or together by the countback. Whoever won it is first and alone there; the others stand in the order they had, at
+ * the places below him; nobody who was not level moves; and the places still add up, a shared one skipping what it fills.
+ */
+describe("matrix: a play-off for first, for every tie and every winner", () => {
+  /** The places a countback can leave `n` level players in: each is with the one before him, or apart. */
+  const ways = (n: number): number[][] =>
+    Array.from({ length: 2 ** (n - 1) }, (_, mask) => {
+      const at = [1];
+      for (let i = 1; i < n; i += 1) at.push(mask & (1 << (i - 1)) ? i + 1 : at[i - 1]);
+      return at;
+    });
+  for (const n of [2, 3, 4])
+    it(`${n} level`, () => {
+      for (const way of ways(n))
+        for (let w = 0; w < n; w += 1) {
+          const rows = Array.from({ length: 6 }, (_, i) => ({ id: `p${i}`, rank: i < n ? way[i] : i + 1, score: i < n ? 70 : 70 + i }));
+          const level = rows.slice(0, n).map((r) => r.id);
+          const out = settleFirstPlaces({
+            rows, who: (r) => ({ id: r.id, name: r.id, groupId: null }), holds: () => true, level: (a, b) => a.score === b.score, score: (r) => `${r.score}`,
+            flights: [], roundIds: ["s"], facts: [{ groupId: "", winnerId: `p${w}`, levelIds: [...level].reverse(), roundIds: ["s"], endedAt: "" }],
+          }).rows;
+          const said = `${way.join(" ")}, p${w} won`;
+          expect(out[0], said).toMatchObject({ id: `p${w}`, rank: 1 });
+          expect(out.filter((r) => r.rank === 1), said).toHaveLength(1);
+          const beaten = rows.slice(0, n).filter((r) => r.id !== `p${w}`);
+          expect(out.slice(1, n).map((r) => r.id), said).toEqual(beaten.map((r) => r.id));
+          // Second place is one behind the winner; each after him has ahead of him the winner and everybody the countback had ahead.
+          expect(out.slice(1, n).map((r) => r.rank), said).toEqual(beaten.map((r) => 2 + beaten.filter((o) => o.rank < r.rank).length));
+          expect(out.slice(n).map((r) => [r.id, r.rank]), said).toEqual(rows.slice(n).map((r) => [r.id, r.rank]));
+        }
+    });
 });

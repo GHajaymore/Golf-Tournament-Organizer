@@ -68,6 +68,26 @@ export async function takeBackAwards(tx: Prisma.TransactionClient, eventId: stri
   return prizes.length + champions.length + contests.length;
 }
 
+/**
+ * ONLY THE PRIZES OF THE PLAYERS WHO WERE LEVEL (ruling 1, 14 Dec 2026). A play-off moves them and nobody else, so the
+ * prizes given to anybody else stand, and one measured on the course stands whoever holds it. The champion's line is never
+ * here: it goes up after the results are final, and a play-off is said before. On the caller's transaction, under its lock.
+ */
+export async function takeBackPrizesOf(tx: Prisma.TransactionClient, eventId: string, playerIds: readonly string[], cause: Cause, actor: string): Promise<number> {
+  const given = await tx.prize.findMany({
+    where: { eventId, winnerId: { in: [...playerIds] } },
+    orderBy: { position: "asc" },
+    select: { id: true, category: true, winnerId: true },
+  });
+  const prizes = given.filter((p) => scoresDecideThePrize(p.category));
+  if (prizes.length === 0) return 0;
+  await tx.prize.updateMany({ where: { eventId, id: { in: prizes.map((p) => p.id) } }, data: { winnerId: null } });
+  await tx.auditLog.createMany({
+    data: prizes.map((p) => ({ eventId, actor, action: PRIZE_CONFIRM_AGAIN, detail: prizeTakenBackDetail(p.category, p.winnerId ?? "", cause) })),
+  });
+  return prizes.length;
+}
+
 /** Every contest somebody is named as winning, with the title its line carries. */
 async function wonContests(db: Prisma.TransactionClient, eventId: string) {
   const rows = await db.contest.findMany({

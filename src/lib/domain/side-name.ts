@@ -14,3 +14,19 @@
 export function namedAfterPlayers(name: string, members: string[]): boolean {
   return members.length > 0 && members.join(" / ") === name;
 }
+
+/**
+ * A SIDE AS A WINNER IS WRITTEN (ruling on F5, 14 Dec 2026): "Kit Rowan & Sam Oake", or "Eagles (Kit Rowan & Sam Oake)"
+ * where the side has a name of its own. What the honours board keeps, and what the report knows its champion by.
+ */
+export function sideTitle(name: string, members: string[]): string {
+  if (members.length === 0) return name;
+  const players = members.join(" & ");
+  return namedAfterPlayers(name, members) ? players : `${name} (${players})`;
+}
+
+/** Sides that share a title, on one line. Comma before "and": each side is already "A & B". */
+export const sideTitles = (sides: ReadonlyArray<{ name: string; members: string[] }>): string => {
+  const titles = sides.map((s) => sideTitle(s.name, s.members));
+  return titles.length <= 1 ? titles.join("") : `${titles.slice(0, -1).join(", ")}, and ${titles[titles.length - 1]}`;
+};

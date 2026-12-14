@@ -24,6 +24,7 @@
  */
 
 import type { CupResult } from "./cup";
+import { sideTitles } from "./side-name";
 
 /** A finishing position, from whichever board the tournament was scored on. */
 export interface FinishingPosition {
@@ -38,6 +39,8 @@ export type NoChampionReason =
   | "not-completed"
   | "no-results"
   | "tied"
+  /** Level on a board whose first place is settled on Results (`asResultsSay`), or two sides level on every step. */
+  | "shared"
   | "unconfirmed"
   | "vacant"
   | "cup-halved"
@@ -58,8 +61,18 @@ export type ChampionSuggestion =
       runnersUp: FinishingPosition[];
       /** Set when the champion is a team: the result as written, "Oakmere 6½–3½". */
       team?: { score: string };
+      /** Set when the champions are a side of a four-ball, foursomes or scramble (`name` is both of them): "70 gross". */
+      side?: { figure: string };
+      /** Set when a play-off decided it, with the note the board's line carries: "Won the play-off at the 2nd extra hole". */
+      playoff?: { note: string };
     }
-  | { ok: false; reason: NoChampionReason; tied: FinishingPosition[] };
+  | {
+      ok: false;
+      reason: NoChampionReason;
+      tied: FinishingPosition[];
+      /** Reason "shared", where the ones who share it are sides: the one line the board keeps for them, and on what. */
+      sides?: { name: string; figure: string };
+    };
 
 /** What each refusal means, in the words a committee needs. */
 export const CHAMPION_REFUSAL: Record<NoChampionReason, string> = {
@@ -67,6 +80,7 @@ export const CHAMPION_REFUSAL: Record<NoChampionReason, string> = {
     "This tournament hasn't finished. A winner goes on the board when the club says the tournament is over.",
   "no-results": "No ranked results yet — nobody can be named from an empty board.",
   tied: "Two or more players finished level. The committee decides this one — a countback, a play-off, or a shared title.",
+  shared: "They share first place. A play-off is recorded on Results.",
   unconfirmed: "Nobody has confirmed this result yet.",
   vacant: "The player who won was disqualified. The committee decides who has the title.",
   "cup-halved": "The cup was halved — neither team reached the points to win, so nobody is named on the board.",
@@ -136,6 +150,37 @@ export function suggestChampion(input: {
     .slice(0, 2);
 
   return { ok: true, playerId: leaders[0].playerId, name: leaders[0].name, runnersUp };
+}
+
+/**
+ * THE HONOURS BOARD ONLY WRITES WHAT RESULTS SAYS (ruling 1, 14 Dec 2026), for a tournament decided on strokes or points.
+ *
+ * It used to offer "Ann won" and "Bea won" under a tie: a second door to who won, which no other screen heard of. The
+ * play-off is said where the results are made final now, and the places already hold it. So a player who won one is named
+ * with it, and two who are still level share the title, both of them on the board. A table of matches has no such place
+ * to say it yet and keeps its choice.
+ */
+export function asResultsSay(suggestion: ChampionSuggestion, playoff: { note: string } | null): ChampionSuggestion {
+  if (suggestion.ok) return playoff ? { ...suggestion, playoff } : suggestion;
+  return suggestion.reason === "tied" ? { ...suggestion, reason: "shared" } : suggestion;
+}
+
+/**
+ * THE WINNERS OF A PAIRS EVENT (ruling on F5, 14 Dec 2026): the side, by its players' names, with what it won on. No player
+ * id, as for a team cup: the line is the pair's. Two sides level on every step of the countback share one line, because
+ * the board keeps one line without a player for each tournament.
+ */
+export function suggestSideChampions(
+  completed: boolean,
+  sides: ReadonlyArray<{ name: string; members: string[]; place: number; figure: string }>,
+): ChampionSuggestion {
+  if (!completed) return { ok: false, reason: "not-completed", tied: [] };
+  if (sides.length === 0) return { ok: false, reason: "no-results", tied: [] };
+  const top = Math.min(...sides.map((s) => s.place));
+  const first = sides.filter((s) => s.place === top);
+  const name = sideTitles(first);
+  const { figure } = first[0];
+  return first.length > 1 ? { ok: false, reason: "shared", tied: [], sides: { name, figure } } : { ok: true, playerId: "", name, runnersUp: [], side: { figure } };
 }
 
 /** One line on the board: a tournament, a year, and whose name is on it. */

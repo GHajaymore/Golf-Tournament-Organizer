@@ -3,6 +3,7 @@ import { holdsPosition, placeText, sharedRanks } from "@/lib/domain/shared-posit
 import { FlipTableBody } from "./FlipList";
 import { todaysThru } from "@/lib/domain/scoreboard";
 import { tieWorking, type TieWith } from "@/lib/domain/figure-working";
+import type { FlightPlayoff } from "@/lib/domain/first-place";
 import { FigureWhy } from "./FigureWhy";
 
 export interface StandingRow {
@@ -138,6 +139,8 @@ export interface StandingRow {
   parThru?: number;
   /** The neighbours this row is level with, and what the countback found (`tiedWith` on the standing). */
   tiedWith?: TieWith[];
+  /** Level for first in the player's flight, which a play-off decided: read by the flight's own table only. */
+  flightPlayoff?: FlightPlayoff;
 }
 
 /**

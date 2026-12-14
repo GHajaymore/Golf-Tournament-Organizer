@@ -17,6 +17,7 @@ import { clubHandicapBody, homeBodyId } from "@/lib/domain/handicap-body";
 import { indexRefusal } from "@/lib/domain/handicap-label";
 import { championFor } from "@/lib/services/honours";
 import { CHAMPION_REFUSAL } from "@/lib/domain/honours";
+import { namesOf } from "@/lib/domain/first-place";
 import { organizationAllows } from "@/lib/services/entitlements";
 import { HONOURS_LOCKED } from "@/lib/plans";
 import { parseCsv, hasNameColumn, nameFrom, cell, splitCsvLine, splitCsvRecords } from "@/lib/csv";
@@ -814,21 +815,36 @@ export async function confirmChampion(
 
   const { suggestion } = found;
 
+  const write = (lines: HonoursLine[]) => writeHonours({ organizationId, eventId, event: found.event, lines });
+
   // A clean winner: the app's own answer, never the caller's.
   if (suggestion.ok) {
-    const entry = await writeHonours({
-      organizationId,
-      eventId,
-      event: found.event,
+    return write([{
       // A team cup's champion is a TEAM, named with its score — "Oakmere
       // 6½–3½". `playerId` holds a PLAYER or nothing: a team's line carries
       // no id (one champion per cup, so (eventId, "") is its one line), and
-      // the column is never given a flight to be mistaken for a person.
-      playerId: suggestion.team ? "" : suggestion.playerId,
+      // the column is never given a flight to be mistaken for a person. A pair
+      // that won a four-ball or a foursomes is the same: both names, no id.
+      playerId: suggestion.team || suggestion.side ? "" : suggestion.playerId,
       championName: suggestion.team ? suggestion.team.score : suggestion.name,
-      note,
-    });
-    return { ok: true, championName: entry.championName };
+      // How the play-off ended, as Results has it, where nobody wrote a note of their own.
+      note: note.trim() || (suggestion.playoff?.note ?? ""),
+    }]);
+  }
+
+  // A SHARED TITLE goes up as Results has it, everybody in it at once (ruling 1, 14 Dec 2026). A press naming ONE of them
+  // is from a screen drawn before a play-off was said on Results, and is refused: this is not a second door to who won.
+  if (suggestion.reason === "shared") {
+    if (playerId) return { ok: false, error: CHAMPION_REFUSAL.shared };
+    return write(
+      suggestion.sides
+        ? [{ playerId: "", championName: suggestion.sides.name, note: note.trim() || "Shared title" }]
+        : suggestion.tied.map((p) => ({
+            playerId: p.playerId,
+            championName: p.name,
+            note: note.trim() || `Shared title with ${namesOf(suggestion.tied.filter((o) => o.playerId !== p.playerId))}`,
+          })),
+    );
   }
 
   // A tie is the ONE case a committee's choice is needed, and the choice is
@@ -845,48 +861,49 @@ export async function confirmChampion(
       error: `Pick which of the tied players won: ${suggestion.tied.map((p) => p.name).join(", ")}.`,
     };
   }
-  const entry = await writeHonours({
-    organizationId,
-    eventId,
-    event: found.event,
-    playerId: chosen.playerId,
-    championName: chosen.name,
-    note,
-  });
-  return { ok: true, championName: entry.championName };
+  return write([{ playerId: chosen.playerId, championName: chosen.name, note }]);
 }
 
-/** The one place a board entry is written. */
+interface HonoursLine {
+  playerId: string;
+  championName: string;
+  note: string;
+}
+
+/** The one place a board entry is written. A shared title is several lines, and they go up together or not at all. */
 async function writeHonours(input: {
   organizationId: string;
   eventId: string;
   event: { name: string; dates: string; year: number };
-  playerId: string;
-  championName: string;
-  note: string;
-}) {
+  lines: HonoursLine[];
+}): Promise<RosterResult & { championName?: string }> {
   const session = await getSession();
-  return prisma.honoursEntry.upsert({
-    where: { eventId_playerId: { eventId: input.eventId, playerId: input.playerId } },
-    // Re-confirming the same player is not an error — it re-stamps who said so,
-    // which is the field a board is asked about years later.
-    update: {
-      note: input.note.trim().slice(0, 300),
-      confirmedBy: session?.name ?? "",
-      confirmedAt: new Date(),
-    },
-    create: {
-      organizationId: input.organizationId,
-      eventId: input.eventId,
-      eventName: input.event.name,
-      dates: input.event.dates,
-      year: input.event.year,
-      playerId: input.playerId,
-      championName: input.championName,
-      note: input.note.trim().slice(0, 300),
-      confirmedBy: session?.name ?? "",
-    },
-  });
+  const entries = await prisma.$transaction(
+    input.lines.map((line) =>
+      prisma.honoursEntry.upsert({
+        where: { eventId_playerId: { eventId: input.eventId, playerId: line.playerId } },
+        // Re-confirming the same player is not an error — it re-stamps who said so,
+        // which is the field a board is asked about years later.
+        update: {
+          note: line.note.trim().slice(0, 300),
+          confirmedBy: session?.name ?? "",
+          confirmedAt: new Date(),
+        },
+        create: {
+          organizationId: input.organizationId,
+          eventId: input.eventId,
+          eventName: input.event.name,
+          dates: input.event.dates,
+          year: input.event.year,
+          playerId: line.playerId,
+          championName: line.championName,
+          note: line.note.trim().slice(0, 300),
+          confirmedBy: session?.name ?? "",
+        },
+      }),
+    ),
+  );
+  return { ok: true, championName: namesOf(entries.map((e) => ({ name: e.championName }))) };
 }
 
 /**

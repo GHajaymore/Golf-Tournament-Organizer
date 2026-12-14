@@ -5,9 +5,14 @@ import { loadEventState } from "./tournament";
 import { finishingPositions } from "./finish-order";
 import { cupResult } from "./cup";
 import { championsToConfirmAgain } from "./confirm-again";
+import { sidesFinish } from "./side-finish";
+import { hasKnockoutStage } from "../stage-types";
+import { playoffHonoursNote } from "../domain/first-place";
 import {
+  asResultsSay,
   suggestChampion,
   suggestCupChampion,
+  suggestSideChampions,
   honoursYear,
   honoursByYear,
   type ChampionSuggestion,
@@ -126,9 +131,14 @@ async function suggestionFor(eventId: string, completed: boolean): Promise<Champ
   const cup = await cupResult(eventId);
   if (cup) return suggestCupChampion(completed, cup);
   const state = await loadEventState(eventId);
-  return state
-    ? suggestChampion({ completed, positions: positionsFrom(state), vacant: !!state.brackets.winners.titleVacant })
-    : { ok: false, reason: "no-results", tied: [] };
+  if (!state) return { ok: false, reason: "no-results", tied: [] };
+  // A PAIRS EVENT, through `sidesFinish`: its champions are a side, and the players' own table has nobody in it.
+  const sides = await sidesFinish(state);
+  if (sides) return suggestSideChampions(completed, sides);
+  const suggestion = suggestChampion({ completed, positions: positionsFrom(state), vacant: !!state.brackets.winners.titleVacant });
+  if (!state.isStroke || hasKnockoutStage(state.stages)) return suggestion;
+  const playoff = state.overallTable()?.firstPlaces.find((p) => p.groupId === "")?.playoff;
+  return asResultsSay(suggestion, playoff ? { note: playoffHonoursNote(playoff.endedAt) } : null);
 }
 
 /**
