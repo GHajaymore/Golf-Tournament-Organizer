@@ -28,6 +28,12 @@ import type { FlightPlayoff } from "./first-place";
  * ranks were separated by something, so they must not.
  */
 
+/** First place to last, and then whoever holds none. */
+const inPlaceOrder = <R extends { rank: number }>(rows: R[]): R[] => {
+  const last = (rank: number) => rank || Number.MAX_SAFE_INTEGER;
+  return rows.sort((a, b) => last(a.rank) - last(b.rank));
+};
+
 /**
  * Renumber from 1 within a list already in ranking order, sharing a place
  * wherever the incoming rank is shared.
@@ -45,12 +51,6 @@ export function placesWithin<T extends { rank: number; flightPlayoff?: FlightPla
   if (rows.some((r) => r.flightPlace !== undefined)) return inPlaceOrder(rows.map((r) => ({ ...r, rank: r.flightPlace ?? 0 })));
   return placesAfterPlayoff(rows, (r) => r.flightPlayoff?.result === "won");
 }
-
-/** First place to last, and then whoever holds none. */
-const inPlaceOrder = <R extends { rank: number }>(rows: R[]): R[] => {
-  const last = (rank: number) => rank || Number.MAX_SAFE_INTEGER;
-  return rows.sort((a, b) => last(a.rank) - last(b.rank));
-};
 
 /** The rows as the rounds left them: a final for the tournament's first place moves nobody in a flight. */
 export function asTheRoundsLeft<R extends { rank: number; rankBeforeFinal?: number }>(rows: readonly R[]): R[] {
