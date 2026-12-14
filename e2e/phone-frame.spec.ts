@@ -132,8 +132,9 @@ test("she opens More, Back shuts it, goes to a room from it and by a tab, and co
     await entryIsGone(page);
     await openMore(page);
     await page.goBack();
-    await expect(sheet(page), "Back did not shut More").toBeHidden();
     await expect(page).toHaveURL(/\/registration\?stepper=1&build=1/);
+    await expect(tabs(page).locator('[aria-current="page"]')).toHaveText("Entries");
+    await expect(sheet(page), "Back did not shut More").toBeHidden();
     await page.goBack();
     await expect(page, "the second Back did not leave the room").toHaveURL(/\/registration\?bust=/);
 
@@ -168,13 +169,14 @@ test("she opens More, Back shuts it, goes to a room from it and by a tab, and co
     const b = await moreButton(page).boundingBox();
     expect(b, "CONTROL: no More").not.toBeNull();
     const [x, y] = [b!.x + b!.width / 2, b!.y + b!.height / 2];
+    // Signing out ends on another page. Five seconds is many times what it takes, so staying here is the proof that nothing was pressed.
+    const left = page.waitForURL((to) => to.pathname !== "/registration", { timeout: 5_000 }).then(() => true, () => false);
     await page.mouse.dblclick(x, y);
     await expect(sheet(page), "a double press did not leave More open").toBeVisible();
     const out = await sheet(page).getByRole("button", { name: "Sign out" }).boundingBox();
     expect(out, "CONTROL: no Sign out").not.toBeNull();
     expect(x > out!.x && x < out!.x + out!.width && y > out!.y && y < out!.y + out!.height, "CONTROL: Sign out is not under the second press").toBe(true);
-    // Signing out is two steps of the network's: let anything that was started finish before asking who she is.
-    await page.waitForLoadState("networkidle");
+    expect(await left, "the second press signed her out").toBe(false);
     await expect(sheet(page), "the second press pressed something in the sheet").toBeVisible();
     await page.setViewportSize(size);
     await page.emulateMedia({ reducedMotion: null });
