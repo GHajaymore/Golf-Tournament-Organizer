@@ -317,6 +317,18 @@ describe("no press loses another row's change", () => {
     act(() => answer());
     expect(editors(), "the tees' answer closed the name").toEqual(["name"]);
   });
+
+  it("nor one that was open and clean at the press, and holds a change by the time the answer comes", async () => {
+    let answer = noop;
+    const later = (r: Room) => { answer = () => r.saved("Tees saved for this event."); };
+    drawn = await pressable(standing(later, { tees: save(), name: save() }));
+    drawn.press(drawn.button("Change Name"));
+    drawn.press(drawn.button("Use the standard for Tees"));
+    drawn.press(drawn.button("Change Name"));
+    drawn.show(standing(later, { tees: save(), name: save({ label: "Save the name", dirty: true }) }));
+    act(() => answer());
+    expect(editors(), "the change typed while it saved was lost").toEqual(["name"]);
+  });
 });
 
 describe("Customise: the one disclosure", () => {
