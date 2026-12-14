@@ -32,7 +32,11 @@ export const EVENT_GUIDE: GuideVariant = {
         },
         {
           kind: "p",
-          text: "Each round is played on one course. With more than one course ticked, you choose the course for each round on Rounds & formats. One round split across two courses on the same day, such as a shotgun on both, is not something the app does yet.",
+          text: "**Played from** reads **Not chosen yet** until you choose, or names the only set on the card where there is one. You cannot publish while a round scored off a handicap has tees to choose from and nobody has chosen: handicaps are worked from the tees played. A gross round never waits for tees.",
+        },
+        {
+          kind: "p",
+          text: "Each round is played on one course. With more than one course ticked, you choose the course for each round on Rounds & formats, and its **Tees** there too when the event's own are at another course. One round split across two courses on the same day, such as a shotgun on both, is not something the app does yet.",
         },
         { kind: "h", text: "More" },
         {

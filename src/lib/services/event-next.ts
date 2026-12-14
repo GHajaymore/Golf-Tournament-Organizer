@@ -134,7 +134,8 @@ export async function eventNextForMany(
       entries,
       rounds: tf.rounds.map((r) => ({ id: r.id, day: dayOf.get(r.id) ?? "", teeSheetSaved: r.teeSheetSaved, teeSheetPublished: r.teeSheetPublished })),
       finish: prizesOf.get(e.id) ?? { offered: false, placing: 0, placingAwarded: 0 },
-      // GP-2 (the tees asked, never defaulted) is N9's fact; until the machine carries it, it is not held against Event details.
+      // GP-2 (the tees asked, never defaulted) is the machine's own: Event details HOLDS while publishing waits for them
+      // (`teesOwedFact`, RD-39), and this reads every step's hold. Nothing is asked a second time here.
       teesChosen: null,
       groups: tf.groups,
       unplacedInFlights: tf.unplacedInFlights,

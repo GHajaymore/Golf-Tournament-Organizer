@@ -436,6 +436,8 @@ export const FULL_ONLY = [
   "e2e/where-a-match-is-played.spec.ts",
   // RD-04: which tees a course is played from, said once on Courses: kept, refused once deleted, read-only to a guest organizer.
   "e2e/standing-tees.spec.ts",
+  // RD-39: publishing refused while nobody chose the tees (the event's, then a round's at another course), chosen from the way out, published.
+  "e2e/publish-needs-tees.spec.ts",
   "e2e/course-lookup-on-event.spec.ts",
   "e2e/course-lookup-refusals.spec.ts",
   "e2e/dashboard-day.spec.ts",

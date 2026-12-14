@@ -1022,9 +1022,9 @@ export async function deleteTee(teeId: string): Promise<CourseResult> {
  * writes the settings ENUMS through `cleanSettings` — a tee is an id, and an
  * id cannot be coerced by picking from a list of allowed strings.
  *
- * Null means "no choice made", which falls back to the club's first set. That
- * is a real answer for a society that plays one course off one tee, so it is
- * offered rather than forced.
+ * Null means "no choice made". It is the answer only where the card offers one
+ * set (`onlySetAt`); anywhere else publishing is refused until somebody chooses
+ * (`teesOwedFact`, RD-39).
  */
 export async function setEventDefaultTee(teeId: string | null): Promise<CourseResult> {
   const { eventId } = await requireOrganizerOrg();

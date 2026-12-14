@@ -30,6 +30,7 @@ import { screensShownFor } from "@/lib/services/screens-shown";
 import { EventScreen } from "@/components/event/EventScreen";
 import { whereOf } from "@/lib/domain/event-where";
 import { markOf } from "@/lib/domain/setup-field";
+import { teesBlankWords } from "@/lib/domain/launch-check";
 
 
 export const metadata = screenMetadata("/event");
@@ -227,7 +228,9 @@ export default async function EventPage({
     name: status ? markOf("name", status, e.name, null) : null,
     dates: status ? markOf("dates", status, e.startOn, null) : null,
     where: status ? markOf("course", status, where === "unset" ? "" : where, null) : null,
+    tees: status ? markOf("tees", status, e.defaultTeeId ?? "", null) : null,
   };
+  const teesBlank = teesBlankWords(eventTees);
   // Every step's verdict from the STATE MACHINE, which the rail above draws
   // too, so the list under the rail cannot disagree with the rail above it.
   const checklist = statusChecklist(told?.status.setup.steps ?? [], {
@@ -308,6 +311,7 @@ export default async function EventPage({
           teePolicy={settingsOf(e).teePolicy}
           roundFormats={state.stages.filter((s) => isPlayingRound(s.type)).map((s) => s.format)}
           marks={marks}
+          teesBlank={teesBlank}
           lock={{ locks: details.locks, correction: details.correction, isAdmin: session.viewRole === "admin", open: null }}
           addCourseHref={shown.has("courses") ? "/courses" : null}
           coursesAnchor={!libraryHere}
@@ -425,6 +429,7 @@ export default async function EventPage({
           }))}
           defaultTeeId={e.defaultTeeId}
           teesDoor={teesDoor}
+          teesBlank={teesBlank}
           howInHere={!shown.has("players")}
           shareHere={!shown.has("home")}
           teesHere={!shown.has("event")}

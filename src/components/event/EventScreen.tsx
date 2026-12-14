@@ -68,7 +68,9 @@ export interface EventScreenProps {
   /** The playing rounds' formats: the overall result is asked only once there is a round. */
   roundFormats: readonly string[];
   /** The machine's marks (`markOf`), read by the page. */
-  marks: { name: Mark | null; dates: Mark | null; where: Mark | null };
+  marks: { name: Mark | null; dates: Mark | null; where: Mark | null; tees?: Mark | null };
+  /** What no set named means in the tees box (`teesBlankWords`), worked out by the page. */
+  teesBlank?: string;
   lock: { locks: ScopeLock[]; correction: CorrectionFacts | null; isAdmin: boolean; open: readonly string[] | null };
   /** Where the club adds a course, or null while Courses is not shown. */
   addCourseHref: string | null;
@@ -312,6 +314,8 @@ export function EventScreen(p: EventScreenProps) {
                     <EventTees
                       tees={p.tees}
                       teeId={teeId}
+                      blank={p.teesBlank ?? "Not chosen yet"}
+                      mark={<MarkChip mark={p.marks.tees ?? null} />}
                       teesDoor={p.teesDoor}
                       teePolicy={teePolicy}
                       canEdit={p.canEdit}
@@ -384,6 +388,8 @@ export function EventScreen(p: EventScreenProps) {
                     <EventTees
                       tees={p.tees}
                       teeId={teeId}
+                      blank={p.teesBlank ?? "Not chosen yet"}
+                      mark={<MarkChip mark={p.marks.tees ?? null} />}
                       teesDoor={p.teesDoor}
                       teePolicy={teePolicy}
                       canEdit={p.canEdit}

@@ -794,7 +794,7 @@
 {"k":"redesign:event:eventscreen:steps:under where, choose one course and pick it,","t":"under where, choose one course and pick it, or more than one course and tick each of the club's courses the ev","w":62},
 {"k":"redesign:event:eventscreen:steps:beside the course, choose played from, the set","t":"beside the course, choose played from, the set of tees everyone plays unless you put them on their own, and wh","w":25},
 {"k":"redesign:event:eventscreen:steps:press save. a refusal is said beside the","t":"press save. a refusal is said beside the button, and the screen keeps what you typed.","w":16},
-{"k":"redesign:event:eventscreen:p:each round is played on one course. with","t":"each round is played on one course. with more than one course ticked, you choose the course for each round on ","w":47},
+{"k":"redesign:event:eventscreen:p:each round is played on one course. with","t":"each round is played on one course. with more than one course ticked, you choose the course for each round on ","w":60},
 {"k":"redesign:event:eventscreen:h:more","t":"more","w":1},
 {"k":"redesign:event:eventscreen:p:more holds the rest: no fixed course, the","t":"more holds the rest: no fixed course, the players arrange their own (a league where each pairing chooses its v","w":54},
 {"k":"redesign:event:eventscreen:h:after launch","t":"after launch","w":2},
@@ -1356,5 +1356,8 @@
 {"k":"guide:field:steps:a player taken out during a round, or","t":"a player taken out during a round, or disqualified, stops scoring at once. a card they opened with the round c","w":41},
 {"k":"redesign:courses:clubcourses:p:under tees your events start from, say once","t":"under tees your events start from, say once for each course which tees your men play from. nothing is chosen f","w":48},
 {"k":"guide:create:table:stroke play a club medal or championship: staff","t":"stroke play | a club medal or championship: staff enter cards, and players see the leaderboard as cards come i","w":30},
-{"k":"guide:create:table:match play — knockout singles, net, one bracket:","t":"match play — knockout | singles, net, one bracket: win and play on. drawn by handicap, lowest first, unless yo","w":27}
+{"k":"guide:create:table:match play — knockout singles, net, one bracket:","t":"match play — knockout | singles, net, one bracket: win and play on. drawn by handicap, lowest first, unless yo","w":27},
+{"k":"guide:create:list:publishing waits for the tees. handicaps are worked","t":"publishing waits for the tees. handicaps are worked from the tees played, so where a round is scored off a han","w":105},
+{"k":"help:tees:they choose them before the tournament","t":"they choose them before the tournament is published.","w":8},
+{"k":"redesign:event:eventscreen:p:played from reads not chosen yet until you","t":"played from reads not chosen yet until you choose, or names the only set on the card where there is one. you c","w":54}
 ]

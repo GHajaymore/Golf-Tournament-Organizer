@@ -400,9 +400,22 @@ export function useRoundCtx(props: RoundCardProps) {
   };
   // Venue and nine travel together: the action takes both, and a round that
   // changes course usually needs its nine restated for the new card.
+  /** The set just picked, until the server's answer is on the page; null shows what is stored. */
+  const [teePick, setTeePick] = useState<string | null>(null);
+  /** The round's own tees (RD-39), kept by the same action as its course: refused by the rounds rule once its cards are in. */
+  const commitTees = (next: string) => {
+    if (!stage.tees) return;
+    const at = stage.tees.courseId;
+    setTeePick(next);
+    startTransition(async () => {
+      const res = await setStageCourse(stage.id, at, undefined, true, next || null);
+      if (sayRefused("venue", res)) setTeePick(null);
+    });
+  };
   const commitVenue = (nextCourse: string | null, nextNine: string) => {
     setCourseId(nextCourse);
     setNine(nextNine);
+    setTeePick(null);
     /**
      * THE VENUE RE-SCORES THE ROUND LIKE THE THREE CONTROLS AROUND IT, and
      * `setStageCourse` has always refused a round holding cards and said how
@@ -792,6 +805,8 @@ export function useRoundCtx(props: RoundCardProps) {
     commitPlayedOn,
     commitHoles,
     commitVenue,
+    teePick,
+    commitTees,
     commitBasis,
     commitScoreInput,
     keptBy,

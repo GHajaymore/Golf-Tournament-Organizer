@@ -76,6 +76,8 @@ interface Props {
    * never offered and then refused at Save (round G594-1, 10 Nov).
    */
   teesDoor?: string | null;
+  /** What no set named means in the tees box (`teesBlankWords`). */
+  teesBlank?: string;
   /**
    * WHERE EACH LIFTED BLOCK IS DRAWN (R3-1). REQUIRED, never defaulted: a block that leaves this
    * card for a redesigned room is drawn there and not here, by ONE boolean per block, set from
@@ -100,6 +102,7 @@ export function PlaySettings({
   tees = [],
   defaultTeeId = null,
   teesDoor = null,
+  teesBlank = "Not chosen yet",
   howInHere,
   shareHere,
   teesHere,
@@ -248,6 +251,8 @@ export function PlaySettings({
         <EventTees
           tees={tees}
           teeId={teeId}
+          blank={teesBlank}
+          mark={null}
           teesDoor={teesDoor}
           teePolicy={form.teePolicy}
           canEdit={canEdit}

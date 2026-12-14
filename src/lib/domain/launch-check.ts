@@ -24,9 +24,12 @@
  * are about to become one "Setting up" step (G1), and launch asks the same of
  * all of them.
  */
-import { launchRefusal, type LaunchFacts } from "./phase-gate";
+import { launchRefusal, type LaunchFacts, type TeesOwed } from "./phase-gate";
 import type { SetupFacts, SetupStep } from "./setup-flow";
-import { isRated } from "./handicap";
+import { isRated, ladiesTeeFor, ladiesTeeOn, teeIdFor } from "./handicap";
+import { isRatedSet, standingChoices } from "./standard-tees";
+import { defaultTeeFor, type TeeLike } from "./venue";
+import { isManualFormat } from "@/lib/formats";
 import { GIVE_STROKES, SINK_LIVE, needsFigureSaid, type NeedsStrokes } from "./committee-figure";
 
 /**
@@ -39,6 +42,8 @@ export type LaunchSource = SetupFacts & {
   missingCards: readonly { label: string; course: string }[];
   /** Tees with no rating under a round that needs a handicap — `unratedTeesFact`; null when nothing is wrong. */
   unratedTees: UnratedTees | null;
+  /** The rounds whose tees nobody chose — `teesOwedFact`; null when every player has a set. */
+  teesOwed: TeesOwed | null;
 };
 
 /** THE ONE BUILDER of `LaunchFacts`. */
@@ -64,7 +69,111 @@ export function launchFactsFrom(f: LaunchSource): LaunchFacts {
         ? []
         : f.rounds.filter((r) => r.drawsPairings && !r.cutFed && r.matches === 0).map((r) => r.label),
     flightsMade: f.groups > 0,
+    teesOwed: f.teesOwed,
   };
+}
+
+/** One round, as the tees rule reads it. */
+export interface TeesRound {
+  id: string;
+  label: string;
+  format: string;
+  scoringBasis: string;
+  /** The course the round names, or null for the event's. */
+  courseId: string | null;
+  /** The set the round names, or null for the event's. */
+  teeId: string | null;
+  /** It has a result or is closed: its handicaps were frozen at its first card, so its tees may not be asked for. */
+  settled: boolean;
+}
+
+/**
+ * WHOSE TEES NOBODY CHOSE — the one rule (RD-39, the Golf Pro's GP-2), for the Details step, the Publish press and
+ * every server door behind it.
+ *
+ * An event created on the shortest path names its course and no tees, and `teeForPlay` then falls back to the first
+ * rated set BY POSITION: real numbers off a set nobody named, frozen at the first card. Rule 6.1 of the Rules of
+ * Handicapping works a Course Handicap from the tees PLAYED. So for each round scored off a handicap, every confirmed
+ * player is put through `teeIdFor`, the one resolver, with the round's set being ONLY one somebody chose: the round's
+ * own, else the event's, each only where it is on the course that round is played at. Anybody it gives no set owes one.
+ *
+ *   a gross round, a committee's own format   asks nothing: no handicap is used
+ *   no course, or the players choose theirs   asks nothing here: there is nowhere to choose tees at
+ *   no tees, or none rated, on the course     never blocks (ruling H16.6): nothing there can be chosen that would price
+ *                                             anybody, and the unrated warning already says so
+ *   one set on the card                       is the answer (RD-01), where it is also the set the round would be priced off
+ *   a flight's tees, a player's own, the      resolve their player, where the event's policy lets them (`teeIdFor`)
+ *   women's set on the card
+ *   a round played or closed                  asks nothing: its tees can no longer be changed
+ *
+ * With nobody entered yet it is asked of one man, so Event details says it from the start; where flights play their own
+ * tees it waits for the flights. Pure, and prices nobody: `teesInPlayFor` hands it the rows.
+ */
+export function teesOwedFact(input: {
+  teePolicy: string;
+  /** `Event.defaultTeeId`. */
+  eventTeeId: string | null;
+  /** The course the event is played at: its own, else its one venue; null when there is none. */
+  eventCourseId: string | null;
+  /** The players arrange their own course. */
+  open: boolean;
+  /** The event's tees may no longer be changed (the rounds rule's "field-tees"). */
+  eventShut: boolean;
+  /** The rounds the field plays, in play order. */
+  rounds: readonly TeesRound[];
+  /** The confirmed players. */
+  field: readonly { teeId: string | null; flightTeeId: string | null; gender: string | null }[];
+  /** Every set on the event's courses. */
+  sets: readonly TeeLike[];
+}): TeesOwed | null {
+  if (input.open) return null;
+  if (input.field.length === 0 && input.teePolicy === "flight") return null;
+  const field = input.field.length > 0 ? input.field : [{ teeId: null, flightTeeId: null, gender: null }];
+  const setsAt = (courseId: string) => input.sets.filter((t) => t.courseId === courseId);
+  const played = input.rounds.map((round) => {
+    const courseId = round.courseId ?? input.eventCourseId;
+    return { round, courseId, here: courseId ? setsAt(courseId) : [] };
+  });
+  const owed = played.filter(({ round, courseId, here }) => {
+    if (round.scoringBasis === "gross" || isManualFormat(round.format) || round.settled) return false;
+    const rated = here.filter(isRatedSet);
+    if (!courseId || rated.length === 0) return false;
+    const onThisCourse = (id: string) => here.some((t) => t.id === id);
+    const chosen = [round.teeId, input.eventTeeId].find((id): id is string => !!id && onThisCourse(id)) ?? onlySetAt(courseId, here);
+    const ladies = ladiesTeeOn(here.map((t) => [t.id, t] as const), courseId);
+    return field.some((p) => teeIdFor(input.teePolicy, p.teeId, p.flightTeeId, chosen, onThisCourse, ladiesTeeFor(p.gender, ladies)) === "");
+  });
+  if (owed.length === 0) return null;
+  // The event's own tees answer it while they are still free to choose: not shut, and not the answer at another round's course.
+  const spoken = input.eventTeeId !== null && played.some(({ here }) => here.some((t) => t.id === input.eventTeeId));
+  return {
+    rounds: owed.map(({ round }) => ({ id: round.id, label: round.label })),
+    on: input.eventShut || spoken ? "round" : "event",
+  };
+}
+
+/**
+ * THE ONE SET A CARD OFFERS, or null where there is a choice. The sets a club may name (`standingChoices`: rated, and
+ * not for women only), or, on a card that rates women's sets alone, those. And only where it is ALSO the set an unnamed
+ * round is priced off (`defaultTeeFor`, the first rated set by position): with the women's set first on the card the
+ * one men's set is not what anybody would be given, so it has to be said.
+ */
+export function onlySetAt(courseId: string, here: readonly TeeLike[]): string | null {
+  const men = standingChoices({ id: courseId, tees: here });
+  const usable = men.length > 0 ? men : here.filter(isRatedSet);
+  const fallback = defaultTeeFor(courseId, [...here]);
+  return usable.length === 1 && fallback?.id === usable[0].id ? usable[0].id : null;
+}
+
+/**
+ * WHAT "NO SET NAMED" MEANS ON EVENT DETAILS, in the tees box's own blank line: the one set where each card offers one
+ * (`onlySetAt`), and otherwise "Not chosen yet", as the create says it. It never names a set that nobody chose.
+ */
+export function teesBlankWords(sets: readonly TeeLike[]): string {
+  const courses = [...new Set(sets.map((t) => t.courseId))];
+  const only = courses.map((id) => onlySetAt(id, sets.filter((t) => t.courseId === id)));
+  if (courses.length === 0 || only.some((id) => id === null)) return "Not chosen yet";
+  return courses.length === 1 ? `${sets.find((t) => t.id === only[0])?.name ?? ""} (the only set on the card)` : "The only set at each course";
 }
 
 /**

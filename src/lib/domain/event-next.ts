@@ -229,8 +229,8 @@ export interface EventNextFacts extends Omit<TournamentJobFacts, "status"> {
   /** Prizes and side games offered, the placing prizes among them, and how many of those have a winner. */
   finish: { offered: boolean; placing: number; placingAwarded: number };
   /**
-   * GP-2: the tees were chosen, not defaulted. `null` until the machine asks it (N9 owns that fact): then it
-   * is not held against the Event details stop.
+   * GP-2: the tees were chosen, not defaulted. The app passes `null`: the machine holds the Event details step itself
+   * while publishing waits for them (`teesOwedFact`), and this stop reads that hold.
    */
   teesChosen: boolean | null;
   /** Flights made, and the confirmed players in none (`TournamentFacts.groups`, `unplacedInFlights`): a flighted knockout’s Flights stop is done only when every entrant is in one. */

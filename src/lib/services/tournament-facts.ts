@@ -44,8 +44,8 @@ import { asksTeeSheet, generatesPairings, isKnockoutRound, isPlayingRound } from
 import { TEAM_FORMAT_NAMES } from "../formats";
 import { roundsMissingCards } from "./round-card-lines";
 import { teesInPlayFor } from "./handicaps";
-import { unratedTeesFact, hasTypedCard } from "../domain/launch-check";
-import { teesUnchosenFact } from "../domain/setup-flow";
+import { teesOwedFact, unratedTeesFact, hasTypedCard } from "../domain/launch-check";
+import { acrossRounds } from "../domain/round-change";
 import { needsStrokesFact } from "../domain/committee-figure";
 import { needsStrokesFor, type NeedsStrokesRound } from "./committee-figure";
 import { loadEventState, loadEventStateUncached, settingsOf } from "./tournament";
@@ -354,6 +354,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
           teeSheetPublished: true,
           closedAt: true,
           thirdPlace: true,
+          courseId: true,
           teeId: true,
         },
       }),
@@ -422,26 +423,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
       ] as const;
     }),
   );
-  /**
-   * THE TEES WERE NEVER CHOSEN (GP-2): a fixed course with tees, played off a handicap, where the event names no tees,
-   * no round names its own, and the policy is not one that chooses per flight or per player. The field is then scored off
-   * the first set by position, silently. `teesUnchosenFact` is the one rule.
-   */
-  const teesUnchosenOf = new Map(
-    needTees.map((e) => {
-      const p = inPlay.get(e.id);
-      return [
-        e.id,
-        teesUnchosenFact({
-          fixedCourse: !!p?.hasCourse && !p?.open,
-          teesOnCourse: p?.tees.length ?? 0,
-          eventTeeId: e.defaultTeeId,
-          roundTeeIds: (stagesOf.get(e.id) ?? []).map((s) => s.teeId),
-          teePolicy: e.teePolicy,
-        }),
-      ] as const;
-    }),
-  );
+
   /**
    * PLAYERS WITH NO HANDICAP INDEX IN A ROUND SCORED NET (lane N): the one list (`needsStrokesFor`, which
    * asks `needsCommitteeFigure`), for the launch warning and the rail's to-do. Grouped like every read
@@ -505,6 +487,36 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
       };
     });
 
+    /**
+     * THE TEES NOBODY CHOSE (RD-39): the rounds a handicap is worked for that no chosen set reaches. `teesOwedFact` is the
+     * one rule; here are its rows. Only for an event with a round off a handicap (`needTees`), like the unrated-tees fact.
+     */
+    const teeRows = inPlay.get(id);
+    const teesOwed = teeRows
+      ? teesOwedFact({
+          teePolicy: event.teePolicy,
+          eventTeeId: event.defaultTeeId,
+          eventCourseId: teeRows.courseId,
+          open: teeRows.open,
+          // The rounds rule's own answer: the event's tees are shut once a round of cards has been scored off them.
+          eventShut: !acrossRounds({ status: event.status, rounds }, { kind: "field-tees" }, new Set()).ok,
+          rounds: stages
+            .filter((s) => isPlayingRound(s.type))
+            .map((s) => ({
+              id: s.id,
+              label: roundLabel(stages, s.id),
+              format: s.format,
+              scoringBasis: s.scoringBasis,
+              // A round at a course this event is not attached to is played at the event's (`roundCardLines`).
+              courseId: s.courseId && teeRows.venues.includes(s.courseId) ? s.courseId : null,
+              teeId: s.teeId,
+              settled: played.has(s.id) || s.closedAt != null,
+            })),
+          field: teeRows.field,
+          sets: teeRows.sets,
+        })
+      : null;
+
     const hasCup = stages.some((s) => s.type === "Team Session");
     const thirdStage = stages.find((s) => isKnockoutRound(s.type) && playsOffForThird(s.thirdPlace, event.bracketMode === "flights"));
     const thirdMatch = thirdStage ? matches.find((m) => m.stageId === thirdStage.id && m.round === 0) : undefined;
@@ -531,7 +543,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
         teams: { needed: stages.some((s) => TEAM_FORMAT_NAMES.includes(s.format)), sides: sidesIn(id), unsided: unsidedIn(id) },
         cup: hasCup ? { flights: groups, unplaced } : null,
         rounds,
-        teesUnchosen: teesUnchosenOf.get(id) ?? false,
+        teesOwed,
         missingCards: missing.get(id) ?? [],
         unratedTees: unratedOf.get(id) ?? null,
         needsStrokes: needsStrokesFact(strokesOf.get(id) ?? []),

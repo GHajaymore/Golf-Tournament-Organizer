@@ -38,7 +38,8 @@ import type { ThirdPlaceView } from "@/components/StagesClient";
 import type { CutTieOnCard } from "@/components/CutReadyCard";
 import { roundRobinCutOf } from "@/lib/services/regroup";
 import { shapeOf, effectiveCapabilities } from "@/lib/tournament-shape";
-import { TEE_CARD, cardParOf, unratedWarning, frozenParNotice } from "@/lib/services/handicaps";
+import { TEE_CARD, cardParOf, teesForEvent, unratedWarning, frozenParNotice } from "@/lib/services/handicaps";
+import { roundTeesView } from "@/lib/domain/round-tees-view";
 import { roundCardLines, roundsMissingCards } from "@/lib/services/round-card-lines";
 import { toughestHolesUnknownIn } from "@/lib/services/course-resolution";
 import { roundNotices } from "@/lib/domain/overall-rounds";
@@ -178,6 +179,10 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
    */
   const told = await tournamentStatusFor(session.eventId, state.today);
   const settingUp = told?.status.step === "setting-up";
+
+  // Every set on the event's courses, and the rounds publishing waits on for theirs (RD-39): which rounds ask their own tees.
+  const eventSets = await teesForEvent(session.eventId);
+  const teesOwed = told?.facts.teesOwed ?? null;
 
   // League sign-up, resolved per round for the counts on each card. Declared
   // before the map that reads them — they used to sit below it, so every
@@ -357,6 +362,12 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
     leagueWeek: needsTeams(s.format) && isLeaguePointsSystem(state.event.leaguePoints),
     courseId: s.courseId,
     nine: s.nine,
+    tees: roundTeesView({
+      round: s,
+      event: { courseId: state.event.courseId, teeId: state.event.defaultTeeId },
+      sets: eventSets,
+      owed: teesOwed?.on === "round" && teesOwed.rounds.some((r) => r.id === s.id),
+    }),
     // What the rounds rule says of this round (J12, PR 7b) — the machine's own facts, so the
     // controls and the actions behind them answer alike.
     doors: (() => {

@@ -64,6 +64,7 @@ import { type RoundScoringInfo } from "./RoundTeamScoring";
 
 
 import { type RoundAllowanceInfo } from "./RoundAllowance";
+import type { RoundTeesView } from "@/lib/domain/round-tees-view";
 import { NeedsStrokesBand, type BandRound } from "./NeedsStrokesBand";
 import type { RoundHandicapView } from "@/lib/services/round-handicap";
 import type { MatchTiebreakKey } from "@/lib/domain/match-tiebreak";
@@ -172,6 +173,8 @@ export interface StageView {
   courseId: string | null;
   /** full | front | back — which nine, when the round is 9 holes. */
   nine: string;
+  /** The sets to choose from, or null where the round asks nothing of its own (`roundTeesView`). Optional: a screen that does not pass it draws none. */
+  tees?: RoundTeesView | null;
   /**
    * WHAT THE ROUNDS RULE SAYS OF THIS ROUND (J12, PR 7b; `roundDoors`): each of
    * its format, allowance, tees, day and delete, refused in a sentence or open.

@@ -63,7 +63,7 @@ export function RoundVenue({
    * G594-1, 10 Nov: Tees offered on a scored medal, every pick refused).
    */
   teesDoor: string | null;
-  /** False on the redesigned Score entry for a fixed course (`scoreEntryAsksWhere`): the "Played at" picker is not drawn there (the round's Tees stay: nothing else sets them). Optional in the type because the old render tests build this without it and may not be edited. */
+  /** False on the redesigned Score entry for a fixed course (`scoreEntryAsksWhere`): the "Played at" picker is not drawn there (the round's Tees stay: they can still be set here until a card is in). Optional in the type because the old render tests build this without it and may not be edited. */
   pickersHere?: boolean;
   /** The venue set on the round itself. "" means it inherits. */
   courseId: string;
@@ -217,7 +217,7 @@ export function RoundVenue({
     );
   }
 
-  // The redesigned Score entry draws no "Played at" picker for a fixed course (the round's tees stay: nothing else sets them) (`scoreEntryAsksWhere`); a round with nowhere to score against still is told.
+  // The redesigned Score entry draws no "Played at" picker for a fixed course (the round's tees stay) (`scoreEntryAsksWhere`); a round with nowhere to score against still is told.
   const drawPickers = pickersHere || noVenue;
   if (!pickersHere && !setsToChooseFrom && !missingCard && !noVenue) return null;
   if (venues.length < 2 && !elsewhereToPlay && !missingCard && !noVenue && !setsToChooseFrom) {
