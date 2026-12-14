@@ -143,6 +143,11 @@ describe("a pair whose opponents were not put up (Rule 5.3a)", () => {
     expect(unopposedPairs(["n1", "n2", "n3"], ["h1", "h2"], drawn, 0)).toEqual([]);
     expect(unopposedPairs(["n1", "n2", "n3"], [], new Set(), 3)).toEqual([]);
   });
+  it("wins nothing while the other club has a pair with nobody to play as well: two pairs each, one match drawn", () => {
+    const one = new Set(["n2", "h2"]);
+    expect(unopposedPairs(["n2", "n3"], ["h1", "h2"], one, 3)).toEqual([]);
+    expect(unopposedPairs(["h1", "h2"], ["n2", "n3"], one, 3)).toEqual([]);
+  });
   it("is said in the ruling's words", () => {
     expect(noPairWords("Hollow Pines", 2, "Northgate", 1)).toBe("Hollow Pines have no third pair, so Northgate win that match.");
     expect(noPairWords("Hollow Pines", 1, "Northgate", 2)).toBe("Hollow Pines have no second or third pair, so Northgate win those 2 matches.");

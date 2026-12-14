@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { stripComments } from "./source";
 import { join } from "node:path";
+import { CONSOLE_SCREENS, type ScreenKey } from "../domain/console-merges";
 
 /**
  * EVERY DOMAIN FUNCTION IS CALLED BY SOMETHING THAT IS NOT A TEST.
@@ -21,8 +22,9 @@ import { join } from "node:path";
  * dead code here is either a feature somebody forgot to finish (this case) or
  * a rule nothing enforces, and both are worth knowing about.
  *
- * WHAT COUNTS AS A CALLER: any file under `src` that is not a test and not the
- * file itself. Re-exports do not count — a barrel that names a dead function
+ * WHAT COUNTS AS A CALLER: any file under `src` that is not a test, not the
+ * file itself and not the styleguide. That page is 404 in production, so a sample
+ * on it is drawn for nobody (14 Dec 2026: it had hidden a whole unmounted kit). Re-exports do not count — a barrel that names a dead function
  * keeps it looking alive, which is exactly the fault being swept for.
  */
 
@@ -42,6 +44,7 @@ function filesUnder(dir: string, out: string[] = []): string[] {
 }
 
 const isTest = (p: string) => p.includes("__tests__") || /\.(test|spec)\.tsx?$/.test(p);
+const STYLEGUIDE = join(SRC, "app", "styleguide");
 
 /**
  * Every non-test file in `src`, with its source, read once — AND WITHOUT ITS
@@ -65,7 +68,7 @@ const isTest = (p: string) => p.includes("__tests__") || /\.(test|spec)\.tsx?$/.
  * on for exactly this class of mistake.
  */
 const APP_FILES = filesUnder(SRC)
-  .filter((p) => !isTest(p))
+  .filter((p) => !isTest(p) && !p.startsWith(STYLEGUIDE))
   .map((p) => ({ path: p, src: stripComments(readFileSync(p, "utf8")) }));
 
 /** Exported function names per domain file. */
@@ -174,6 +177,30 @@ interface Dead {
  * The rest are smaller: helpers that outlived their caller, validators the
  * boundary stopped needing, formatters replaced by the `Formatting` versions.
  */
+/**
+ * DESIGN C'S BLOCKS, AND THE ROOM EACH IS WRITTEN FOR (14 Dec 2026).
+ *
+ * A block may be drawn by nothing only while its room is still "building". The day the room is switched on without it, this
+ * fails: wire it or delete it. It replaced a date (21 Dec), which would have turned every open pull request red for something
+ * none of them did. The list ends with `console-merges.ts` itself (RD-36).
+ */
+const WAITS_FOR_ROOM: Record<string, ScreenKey> = {
+  // The event home (RD-14).
+  "components/card/CardFacts.tsx:CardFacts": "home",
+  "components/card/CardTotals.tsx:CardTotals": "home",
+  // Score entry as the card window (RD-19).
+  "components/card/CardScroller.tsx:CardScroller": "scoreEntry",
+  "components/card/MarkKey.tsx:MarkKey": "scoreEntry",
+  "components/card/ScoreFigure.tsx:ScoreFigure": "scoreEntry",
+  // The room kit (RD-03): the create mounts it first (RD-06), Event details brings Customise (RD-07).
+  "components/room/RoomCard.tsx:RoomCard": "events",
+  "components/room/SetupRow.tsx:SetupRow": "events",
+  "components/room/Dock.tsx:Dock": "events",
+  // (Its file's `Choice` cannot be listed: `SettingsChoice.tsx` draws a `Choice` too, and this sweep knows a name, not a file.)
+  "components/room/Choice.tsx:Tick": "events",
+  "components/room/Customise.tsx:Customise": "event",
+};
+
 const KNOWN_DEAD: string[] = [
   // WAITING (13 Dec 2026): S2's words for a score refused before publishing. `usePendingCard.ts` and `PlayCardStep.tsx` are held by another
   // change, so nothing calls this yet; when that change lands, call it there (`setRefusal(networkish ? "" : scoreRefusalWords(e))`),
@@ -257,23 +284,9 @@ const KNOWN_DEAD: string[] = [
   // is held by #1144 (`setupSideFactsFor` is the live reader).
   "lib/domain/tournament-switcher.ts:playOverOf",
   "lib/services/tournament-facts.ts:setupFactsFor",
-  // Design C's building blocks (S0b, 6 Dec 2026): drawn by nothing until the slice that wires
-  // them. The "shrinks" test refuses a line once its block is ALIVE; the "card blocks are
-  // time-boxed" test below refuses any line still here after CARD_BLOCKS_DEADLINE (21 Dec 2026),
-  // so a slipped or dropped slice fails the build instead of leaving dead code with a promise.
-  // C1 `claude/card-c1-home` (target Fri 11 Dec) draws the event home:
-  "components/card/CardFacts.tsx:CardFacts",
-  "components/card/CardTotals.tsx:CardTotals",
-  "components/card/ClubBand.tsx:ClubBand",
-  "components/card/RuledCard.tsx:RuledCard",
-  // C2 `claude/card-c2-entry` (target Tue 15 Dec) draws score entry as the card window:
-  "components/card/CardScroller.tsx:CardScroller",
-  "components/card/MarkKey.tsx:MarkKey",
-  "components/card/ScoreFigure.tsx:ScoreFigure",
+  // Design C's building blocks, each until the room that draws it is switched on.
+  ...Object.keys(WAITS_FOR_ROOM),
 ];
-
-// The day by which every `components/card/` line above must be wired or deleted.
-const CARD_BLOCKS_DEADLINE = Date.UTC(2026, 11, 21);
 
 const dead: Dead[] = [];
 let checked = 0;
@@ -395,13 +408,14 @@ describe("the domain is reachable", () => {
     expect(stale, "no longer dead — remove it from KNOWN_DEAD").toEqual([]);
   });
 
-  it("card blocks are time-boxed: none is still on the list after 21 Dec 2026", () => {
-    // This is a deadline, not a club's day, so it reads the real clock on purpose.
-    const cardLines = KNOWN_DEAD.filter((k) => k.startsWith("components/card/"));
-    const overdue = Date.now() >= CARD_BLOCKS_DEADLINE ? cardLines : [];
-    expect(
-      overdue,
-      "card blocks still unwired after 21 Dec 2026 — wire it, delete it, or extend CARD_BLOCKS_DEADLINE with a named PR and Ajay's or the PM's reason",
-    ).toEqual([]);
+  it("a block waits only while its room is being built: none is unused in a room that is switched on", () => {
+    const waiting = Object.entries(WAITS_FOR_ROOM);
+    expect(waiting.length, "the list is empty: delete it and this test").toBeGreaterThan(0);
+    const late = waiting.filter(([, room]) => CONSOLE_SCREENS[room] !== "building").map(([block, room]) => `${block} (${room} is on)`);
+    expect(late, "the room is switched on and its block is drawn by nothing — wire it or delete it").toEqual([]);
+  });
+
+  it("a block of the card or the room kit is not listed without its room", () => {
+    expect(KNOWN_DEAD.filter((k) => /^components\/(card|room)\//.test(k) && !(k in WAITS_FOR_ROOM))).toEqual([]);
   });
 });

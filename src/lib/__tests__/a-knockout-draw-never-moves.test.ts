@@ -182,6 +182,14 @@ describe("K2: a draw published to the players never moves (ruling 14)", () => {
     expect(JSON.parse(event().bracketDraw as string)).toEqual(["p01", "p02", "p03", "p04", "p05", "p06", "p07", "p00"]);
   });
 
+  it("flights by index count a nine-hole 6.8 as 13.6 (H13 15)", async () => {
+    setUp(4, { bracketMode: "flights" });
+    const held: Record<string, Row> = { p01: { handicap: 10.1 }, p02: { handicap: 12.2 }, p03: { handicap: 6.8, handicapType: "9" }, p04: { handicap: 20.4 } };
+    for (const p of fake.db.Player) Object.assign(p, held[p.id as string]);
+    expect((await T.divideIntoFlights("handicap", [2, 2])).ok).toBe(true);
+    expect([await round(0, 0), await round(0, 1)]).toEqual([["p01 v p02"], ["p03 v p04"]]);
+  });
+
   it("three flights of 8, 6 and 5: a withdrawal in each, and every tie in all three stands", async () => {
     setUp(19, { bracketMode: "flights" });
     expect((await T.divideIntoFlights("handicap", [8, 6, 5])).ok).toBe(true);

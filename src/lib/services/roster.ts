@@ -4,6 +4,7 @@ import { prisma } from "../db";
 import { handicapPolicyOf, refuseHandByHand } from "../domain/handicap-policy";
 import { clubHandicapBody, homeBodyId } from "../domain/handicap-body";
 import { contactGap, type ContactNeeds } from "../domain/registration-intake";
+import { askedInEighteens, eighteenHoleFigure, indexKind, kindOfFigure, saidKind, storedIndex, type StoredIndex } from "../domain/stored-index";
 import { phoneRequiredFor } from "../plans";
 
 /**
@@ -173,7 +174,8 @@ export interface MemberIdentity {
   gender?: string;
   preferredTee?: string;
   handicap?: number;
-  handicapType?: string;
+  /** "9" | "18", or "" for a caller that was not told. Required: a figure without its kind was doubled (H13, `storedIndex`). */
+  handicapType: string;
   handicapSource?: string;
   /**
    * The entry is a GUEST (not a club member). Required, so the compiler lists every
@@ -276,10 +278,14 @@ export async function upsertMember(
   // "I'm with Golf Canada" would otherwise walk any stranger past the club's
   // rule about typed indexes.
   const theirBody = writer === "staff" ? homeBodyId(input.handicapBodyId) : "";
-  const asked = { ...input, handicapBodyId: theirBody };
+  // WHICH INDEX THE FIGURE IS, settled once; and the club's rule is asked about the index as an eighteen-hole
+  // figure, so 6.8 switched from eighteen holes to nine is the change it is (H13).
+  const said = saidKind(input.handicapType);
+  const kind = kindOfFigure(input.handicap as number, said, existing);
+  const asked = { ...input, handicap: askedInEighteens(input, existing), handicapBodyId: theirBody };
 
   if (existing) {
-    const fill: Record<string, string | number> = {};
+    const fill: Record<string, string | number> & Partial<StoredIndex> = {};
     // Only fill gaps — except the handicap, which is the one field the latest
     // entry is authoritative for (it's what the organizer just typed).
     if (!existing.email && email) fill.email = email;
@@ -307,17 +313,21 @@ export async function upsertMember(
      * for this member. Under `ghin` it never is; under `hybrid` it is not for
      * anybody who has an association number.
      */
+    // Not a number for a member with no index, as `updateMember` asks: there is no figure to have kept.
+    const current = existing.handicapSource === "none" ? Number.NaN : eighteenHoleFigure(existing);
     const mayWriteIndex =
       writer === "staff" &&
-      refuseHandByHand(policy, asked, { handicap: existing.handicap, ghin: existing.ghin, handicapBodyId: existing.handicapBodyId }, body) === null;
-    if (mayWriteIndex && claimed && Number.isFinite(input.handicap) && input.handicap !== existing.handicap) {
-      fill.handicap = input.handicap as number;
-      // The type it was typed in, or the one already held — never a quiet 18 for a
-      // caller that did not say (the QA manager on the review panel, 2026-10-16).
-      fill.handicapType = input.handicapType === "9" ? "9" : input.handicapType === "18" ? "18" : existing.handicapType;
+      refuseHandByHand(policy, asked, { handicap: current, ghin: existing.ghin, handicapBodyId: existing.handicapBodyId }, body) === null;
+    // The same figure said to be the OTHER kind is a change too: an entry list saying "6.8, 18 holes" for a member on
+    // a nine-hole 6.8 stored the entry right and left Members worth 13.6, which the next event took (H13 6).
+    const changed = input.handicap !== existing.handicap || kind !== indexKind(existing.handicapType);
+    if (mayWriteIndex && claimed && Number.isFinite(input.handicap) && changed) {
+      // The type it was typed in. Where the caller was not told, a NEW figure is an
+      // eighteen's, as the Rules issue them: keeping the kind already held doubled
+      // 14.2 beside a nine-hole 6.8 (H13 6).
       // And a figure somebody typed is a claim: a member on "none" given 14.2 went
       // on reading "no index" everywhere that asks the source.
-      fill.handicapSource = "manual";
+      Object.assign(fill, storedIndex(input.handicap as number, kind, "manual"));
     }
     if (Object.keys(fill).length > 0) {
       await db.member.update({ where: { id: existing.id }, data: fill });
@@ -361,16 +371,10 @@ export async function upsertMember(
       homeClub: (input.homeClub ?? "").trim(),
       gender: (input.gender ?? "").trim(),
       preferredTee: (input.preferredTee ?? "").trim(),
-      handicap: mayRecordIndex && Number.isFinite(input.handicap) ? (input.handicap as number) : 0,
-      handicapType: input.handicapType === "9" ? "9" : "18",
       // No figure is no claim, whatever source came with it: a blank entered
       // on Registration arrived here as "manual" and made the new member a
       // scratch golfer by hand (2026-10-10).
-      handicapSource: !mayRecordIndex || !Number.isFinite(input.handicap)
-        ? "none"
-        : ["ghin", "manual", "none"].includes(input.handicapSource ?? "")
-          ? input.handicapSource!
-          : "manual",
+      ...storedIndex(mayRecordIndex ? (input.handicap ?? null) : null, said ?? "18", input.handicapSource ?? "manual"),
     },
     })
     .catch(async (err: unknown) => {

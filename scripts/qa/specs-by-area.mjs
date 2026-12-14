@@ -177,6 +177,8 @@ export const AREAS = {
       "e2e/team-allowance.spec.ts",
       "e2e/team-board-unknown-figures.spec.ts",
       "e2e/round-handicap.spec.ts",
+      // H13 5 and 6: a new index over a nine-hole one, on Members (the file again) and in the round. Doubled once.
+      "e2e/a-nine-hole-index-is-doubled-once.spec.ts",
       // Lane N, PR A: a player with no handicap index in a net round — the note on Entries, the band, Give by keyboard.
       "e2e/no-handicap-net-round.spec.ts",
       // State machine PR 7b (J12): a round's format, allowance and delete judged by what they would invalidate.
@@ -476,6 +478,8 @@ export const FULL_ONLY = [
   "e2e/landing-demo-doors.spec.ts",
   "e2e/landing-legible.spec.ts",
   "e2e/landing-screens.spec.ts",
+  // F-WALK-2/3: the Tournaments list's delete question and the landing page's Sign in land inside the screen, phone and desktop.
+  "e2e/walk-faults-land-on-the-screen.spec.ts",
   "e2e/launch-reads-setup.spec.ts",
   "e2e/league.spec.ts",
   // B03: the lifecycle stepper (behind ?stepper=1), the dashboard's button and the folded line agree at every step of a two-day medal.

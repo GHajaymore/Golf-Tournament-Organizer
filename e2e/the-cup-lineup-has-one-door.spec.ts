@@ -2,6 +2,7 @@ import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, gotoStages, openRound } from "./rounds-fixture";
 import { live } from "./live";
+import { pageSidewaysPx } from "./overflow";
 
 /**
  * A TEAM CUP'S LINEUP IS CHANGED ON TEAM CUP, AND EVERY OTHER SCREEN SAYS SO (H10, 14 Dec 2026), as its secretary meets it
@@ -112,6 +113,5 @@ test("the secretary finds the lineup on Team cup only, is asked before a new for
 });
 
 async function expectFits(page: Page) {
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  expect(overflow, "the screen scrolls sideways").toBeLessThanOrEqual(1);
+  expect(await pageSidewaysPx(page), "the screen scrolls sideways").toBeLessThanOrEqual(1);
 }
