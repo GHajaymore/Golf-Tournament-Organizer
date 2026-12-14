@@ -85,11 +85,37 @@ export interface LaunchFacts {
   undrawn: readonly string[];
   /** Whether any flight exists — says which screen comes first for `undrawn`. */
   flightsMade: boolean;
+  /**
+   * The rounds scored off a handicap whose tees nobody has chosen (`teesOwedFact`), or null when none is.
+   * Required, so a caller that forgets it fails to compile instead of publishing over a guess (RD-39).
+   */
+  teesOwed: TeesOwed | null;
+}
+
+/**
+ * THE TEES NOBODY CHOSE (RD-39; `teesOwedFact` in `launch-check.ts` is the one rule). The rounds that still need
+ * them, in play order, and the one place that answers it: the event's own tees on Event details, or the round's own,
+ * where the event's are chosen at another course (or may no longer be changed).
+ */
+export interface TeesOwed {
+  rounds: readonly { id: string; label: string }[];
+  on: "event" | "round";
 }
 
 /** Two or more names, said the way a person says them: "Round 1, Round 2 and Round 3". */
 function andList(names: readonly string[]): string {
   return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/**
+ * PUBLISHING WITH NO TEES CHOSEN IS REFUSED (RD-39; the Golf Pro's GP-2). A Course Handicap is worked from the Course
+ * Rating, Slope and par OF THE TEES PLAYED (Rules of Handicapping, Rule 6.1), and a score goes live the moment an
+ * event is published, so a set nobody named would be frozen into the first card. The words are the ruled ones.
+ */
+export function teesRefusal(owed: TeesOwed | null): string | null {
+  if (!owed || owed.rounds.length === 0) return null;
+  const which = owed.on === "round" ? ` for ${andList(owed.rounds.map((r) => r.label || "the round"))}` : "";
+  return `Choose the tees${which} first. Handicaps are worked from the tees played.`;
 }
 
 /**
@@ -145,7 +171,7 @@ export function launchRefusal(facts: LaunchFacts): string | null {
    * index decide this; an unchecked card, missing distances or unrated tees
    * are warnings elsewhere and never stop a launch.
    */
-  return missingCardsRefusal(facts.missingCards);
+  return missingCardsRefusal(facts.missingCards) ?? teesRefusal(facts.teesOwed);
 }
 
 export interface PlayFacts {

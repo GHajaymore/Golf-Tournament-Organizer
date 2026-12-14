@@ -183,8 +183,8 @@ test("the preview walk, steps 2 to 10: make it, set it up, publish it early, rea
       await first.fill(day);
       await page.getByRole("button", { name: "Save event" }).click();
       await expect(page.getByRole("button", { name: "Saved", exact: true }).first()).toBeVisible({ timeout: 20_000 });
-      // THE APP: the top line moves on as soon as the DAY is saved. It does not wait for the tees, nor ask for them: unchosen tees hold
-      // nothing, so the step reads Done and what it owes is said on Home, under "Every step, with its reason".
+      // THE APP: the top line moves on as soon as the DAY is saved. It does not wait for the tees, nor ask for them: this course has ONE
+      // set, which is the answer. Where there is a choice publishing waits for it (RD-39, `publish-needs-tees.spec.ts`).
       await expect(line.locator(".ls-chip").first(), "the line did not move on when the day was saved").toHaveText("Ready to publish", { timeout: 20_000 });
       await page.locator("#default-tee").selectOption(tee.id);
       const unsaved = page.getByText("Unsaved changes to players & scoring", { exact: true });

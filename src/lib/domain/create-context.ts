@@ -1,5 +1,5 @@
 import type { GolfRegister } from "./golf-terms";
-import type { HomeCourse } from "./create-answers";
+import type { CreateCourse, HomeCourse } from "./create-answers";
 
 /** What the create asks of each club the person organizes: the club's day, its words, its home course, its plan. */
 export interface CreateContext {
@@ -10,8 +10,9 @@ export interface CreateContext {
   today: string;
   locale: string;
   register: GolfRegister;
-  home: HomeCourse | null;
-  /** Every course of the club, by name: what "two or more courses" is chosen from. */
+  /** The home course, with its card's sets and the tees the club plays it from (RD-05). */
+  home: CreateCourse | null;
+  /** Every course of the club, by name only: what "two or more courses" is chosen from. No tees: nothing reads them here. */
   courses: HomeCourse[];
   plan: string;
   termsApply: boolean;

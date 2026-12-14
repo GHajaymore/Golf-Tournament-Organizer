@@ -98,7 +98,7 @@ export const TEE_POLICY_LABEL: Record<TeePolicy, string> = {
 };
 
 export const TEE_POLICY_HELP: Record<TeePolicy, string> = {
-  one: "The whole field plays the tees chosen above, men and women alike, whatever is set on a flight or a player. This is the ordinary club medal or a seniors' championship off one set, and what a condition of competition means by Rule 6.1b.",
+  one: "The whole field plays the tees chosen above, men and women alike, whatever is set on a flight or a player. Use it for a championship off one set.",
   flight:
     "The tees above are the tournament's. Set a different set on any flight that plays its own, on Flights: a club championship off three sets — championship, seniors, ladies — is three choices. A flight you leave alone plays the tournament's, except that a woman plays the course's ladies' set where it has one. Nobody is moved one by one.",
   own: "The tees above are the tournament's. A flight may play its own, set on Flights, and you may move any one player, on Registration; each beats the one before it. Where the course has a ladies' set, a woman you have not put elsewhere plays it. Handicaps account for the difference, so a mixed field is still fair. A player does not choose their own tees.",

@@ -1,4 +1,5 @@
 "use client";
+import type { ReactNode } from "react";
 import { TEE_POLICY, TEE_POLICY_LABEL, TEE_POLICY_HELP, type TournamentSettings } from "@/lib/tournament-settings";
 import { Icon } from "../Icon";
 import { Choice, Group } from "../SettingsChoice";
@@ -31,6 +32,8 @@ export interface TeeOption {
 export function EventTees({
   tees,
   teeId,
+  blank,
+  mark,
   teesDoor,
   teePolicy,
   canEdit,
@@ -40,6 +43,10 @@ export function EventTees({
 }: {
   tees: TeeOption[];
   teeId: string | null;
+  /** What no set named means here (`teesBlankWords`): "Not chosen yet", or the one set the card offers. */
+  blank: string;
+  /** The field's mark, drawn beside its label while publishing waits for it; null when it does not. */
+  mark: ReactNode;
   /** Why the tees cannot change now (the rounds rule's sentence), or null. */
   teesDoor: string | null;
   teePolicy: TournamentSettings["teePolicy"];
@@ -61,19 +68,21 @@ export function EventTees({
       <div className="field">
         <label htmlFor="default-tee">
           Played from <span className="text-muted">· anyone not put on their own set plays these</span>
+          {mark}
         </label>
         <select
           id="default-tee"
           className="input"
+          // The tees refusal's link lands here (`teesWayOut`): far enough down that the box's own label is seen above it.
+          style={{ scrollMarginTop: 80 }}
           value={teeId ?? ""}
           disabled={!canEdit || pending || !!teesDoor}
           aria-describedby={teesDoor ? "default-tee-door" : undefined}
           onChange={(e) => onTee(e.target.value || null)}
         >
-          {/* A real answer, not a blank: a society that has never thought about tees is not
-              misconfigured. `teeForPlay` falls through to `defaultTeeFor`, which prefers a RATED set
-              and scopes to the course THAT ROUND is played on. */}
-          <option value="">The first rated set at each round&rsquo;s course</option>
+          {/* NOT AN ANSWER, unless the card offers one set (RD-39): handicaps are worked from the tees played, so the app
+              never picks one by its place on the card, and publishing asks for it (`teesOwedFact`). */}
+          <option value="">{blank}</option>
           {/* GROUPED BY COURSE when there is more than one, because a two-venue tournament offers both
               and clubs name their markers alike. A single-venue tournament gets a flat list. */}
           {(() => {

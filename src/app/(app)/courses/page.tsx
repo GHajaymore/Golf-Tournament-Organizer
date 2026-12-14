@@ -11,6 +11,7 @@ import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
 import { courseLibraryFor } from "@/lib/services/course-library-view";
 import { organizationAccessFor } from "@/lib/services/org-access";
 import { CourseLibrary } from "@/components/CourseLibrary";
+import { StandingTees } from "@/components/courses/StandingTees";
 
 /**
  * THE CLUB'S COURSES: the library, its cards and its tees (R2, the redesign's Club → Courses).
@@ -78,6 +79,7 @@ export default async function CoursesPage({
         openCourseId={library.openCourseId}
         eventPick={false}
       />
+      <StandingTees organizationId={organizationId} canEdit={access.canEdit} />
     </>
   );
 }

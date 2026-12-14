@@ -582,6 +582,22 @@ export async function teesForEvent(eventId: string): Promise<TeeView[]> {
   return courses.flatMap(teeViewsOf);
 }
 
+/** What `teesInPlayFor` reads for one tournament. */
+export interface TeesInPlay {
+  /** The sets its players are on. */
+  tees: TeeView[];
+  hasCourse: boolean;
+  /** The players choose their own course. */
+  open: boolean;
+  /** The courses it is played on, by id, and every set on them. */
+  venues: string[];
+  sets: TeeView[];
+  /** The course it is played at: its own, else its one venue. */
+  courseId: string | null;
+  /** The confirmed players: the set each names, and their flight's. */
+  field: { teeId: string | null; flightTeeId: string | null; gender: string | null }[];
+}
+
 /**
  * THE TEES EACH TOURNAMENT'S FIELD IS ACTUALLY PLAYING, for several tournaments
  * in ONE batch (a handful of queries, however many tournaments).
@@ -594,11 +610,14 @@ export async function teesForEvent(eventId: string): Promise<TeeView[]> {
  *
  * `courses` says whether a fixed course exists at all, which is what separates
  * "no tees are set up" from "players choose their own".
+ *
+ * With it, the rows `teesOwedFact` asks "did anybody CHOOSE these?" of (RD-39): every set on those courses, the
+ * course the event is at, and what each confirmed player and their flight name. Read once, here, for both.
  */
 export async function teesInPlayFor(
   events: readonly { id: string; teePolicy: string; defaultTeeId: string | null; courseId: string | null; courseMode: string }[],
-): Promise<Map<string, { tees: TeeView[]; hasCourse: boolean; open: boolean }>> {
-  const out = new Map<string, { tees: TeeView[]; hasCourse: boolean; open: boolean }>();
+): Promise<Map<string, TeesInPlay>> {
+  const out = new Map<string, TeesInPlay>();
   if (events.length === 0) return out;
   const ids = events.map((e) => e.id);
   const [courses, players, groups] = await Promise.all([
@@ -621,24 +640,27 @@ export async function teesInPlayFor(
     const mine = courses.filter((c) => c.events.some((x) => x.eventId === e.id) || c.defaultFor.some((x) => x.id === e.id));
     const views = mine.flatMap(teeViewsOf);
     const open = e.courseMode === "open";
-    const base = { hasCourse: mine.length > 0, open };
+    const playedCourse = e.courseId ?? (mine.length === 1 ? mine[0].id : null);
+    const field = players
+      .filter((p) => p.eventId === e.id)
+      .map((p) => ({ teeId: p.teeId, flightTeeId: flightTee.get(p.groupId ?? "") ?? null, gender: p.gender }));
+    const base = { hasCourse: mine.length > 0, open, venues: mine.map((c) => c.id), sets: views, courseId: playedCourse, field };
     if (views.length === 0) {
       out.set(e.id, { tees: [], ...base });
       continue;
     }
     const byId = new Map(views.map((t) => [t.id, t]));
     const like: TeeLike[] = views;
-    const playedCourse = e.courseId ?? (mine.length === 1 ? mine[0].id : null);
     const defaultTeeId = teeForPlay(like, { eventDefaultTeeId: e.defaultTeeId }, playedCourse);
     const playingAt = defaultTeeId ? byId.get(defaultTeeId)?.courseId : undefined;
     const onThisCourse = (id: string) => (playingAt ? byId.get(id)?.courseId === playingAt : true);
     const ladies = ladiesTeeOn(
-      views.map((t) => [t.id, { courseId: t.courseId, gender: t.gender, courseRating: t.courseRating }] as const),
+      views.map((t) => [t.id, { courseId: t.courseId, gender: t.gender, courseRating: t.courseRating, slopeRating: t.slopeRating }] as const),
       playingAt,
     );
     const inPlay = new Set<string>();
-    for (const p of players.filter((x) => x.eventId === e.id)) {
-      const id = teeIdFor(e.teePolicy, p.teeId, flightTee.get(p.groupId ?? "") ?? null, defaultTeeId, onThisCourse, ladiesTeeFor(p.gender, ladies));
+    for (const p of field) {
+      const id = teeIdFor(e.teePolicy, p.teeId, p.flightTeeId, defaultTeeId, onThisCourse, ladiesTeeFor(p.gender, ladies));
       if (id) inPlay.add(id);
     }
     if (inPlay.size === 0 && defaultTeeId) inPlay.add(defaultTeeId);

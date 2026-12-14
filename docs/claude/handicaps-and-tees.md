@@ -561,6 +561,11 @@ Player row in the app and allows exactly one to set tees.
   woman on the tournament's rating while the board had her on her own.
 - What was left out on purpose is in `docs/deferred-register.md`.
 
+- **No starting point stores one set for the whole field** (14 Dec 2026): every template stores `own`, so a woman is priced off
+  the women's set (Rule 6.1). "One" is a choice the organizer makes for one event; an event that stores it keeps it.
+- **A rated women's set beats an unrated one** (`ladiesTeeOn`, `isRatedSet`, 14 Dec 2026): not rated is stored as 0, which read as
+  the lowest rating and won. Where no women's set is rated she stays on that set; she is never moved to the men's rating.
+
 - **The default set is the first by `position`, and every list of tees carries it** (WA-3, 2026-12-06).
   With no tournament tee chosen `defaultTeeFor` takes the first rated set by `position`, then by name.
   `TeeLike.position` is REQUIRED, and `ClubTee` (`clubCourses`, `eventCourses`) and `TeeView`
@@ -569,6 +574,17 @@ Player row in the app and allows exactly one to set tees.
   (US Open): on a directory-imported course the strokes printed on cards were worked off one set and
   the nets off another (in production from #639, 26 Sep). Held by `one-default-tee-for-board-card-and-print`
   (unit and audit) and a cell in `matrix.test.ts`. Rounds already frozen keep the strokes they froze.
+- **No event is published on tees nobody chose** (RD-39, the Golf Pro's GP-2, 2026-12-14). That first set by
+  `position` is a fallback, not an answer: the numbers look real and nobody named the set. `teesOwedFact`
+  (`domain/launch-check.ts`) puts every confirmed player through `teeIdFor` for each round scored off a handicap,
+  with the round's set counted only where somebody chose it (the round's, else the event's, on that round's course).
+  Anybody left with no set owes one, and `launchRefusal` refuses: "Choose the tees first. Handicaps are worked from the
+  tees played." Every publishing door asks that one gate, and the way out is Event details, or the round on Rounds &
+  formats when the event's tees cannot answer for its course. It never holds (ruling H16.6): a gross round with no net side game, a
+  committee's own format, no course, players choosing their own course, a card with no rated set, a card with one set
+  that is also the set an unnamed round is priced off, and a round already played. An event already published is not
+  asked, so `defaultTeeFor` stays for those. Held by `tees-owed.test.ts`, `publish-needs-tees.audit.test.ts` and a
+  cell in `matrix.test.ts`.
 
 ## Moved from CLAUDE.md (20 Nov 2026): Golf rules that have bitten
 

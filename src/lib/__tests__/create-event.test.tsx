@@ -21,16 +21,18 @@ vi.mock("@/app/actions/join", actionModule);
 
 import { CreateEvent } from "@/components/create/CreateEvent";
 import type { CreateContext } from "@/lib/domain/create-context";
+import { createCourse } from "@/lib/domain/create-answers";
 import { unnamedControls } from "./unnamed-controls";
 
+const course = (id: string, name: string) => createCourse({ id, name, standingTeeId: null, tees: [] });
 const ctx = (over: Partial<CreateContext> = {}): CreateContext => ({
   organizationId: "o1",
   name: "A Club",
   today: "2026-12-02",
   locale: "en-US",
   register: "us",
-  home: { id: "c1", name: "Larchmere Links" },
-  courses: [{ id: "c1", name: "Larchmere Links" }, { id: "c2", name: "Hollins Moss" }],
+  home: course("c1", "Larchmere Links"),
+  courses: [course("c1", "Larchmere Links"), course("c2", "Hollins Moss")],
   plan: "club",
   termsApply: true,
   ...over,
@@ -52,14 +54,14 @@ describe("the one create: three questions, each already answered", () => {
     expect(html).toMatch(/aria-pressed="true"[^>]*>Tournament</);
     // 2 Dec 2026 is a Wednesday: the Saturday is the 5th.
     expect(html).toContain('value="2026-12-05"');
-    expect(html).toContain('value="Saturday Medal"');
+    expect(html).toContain('value="Saturday Stroke Play"');
     expect(html).toMatch(/Create tournament </);
   });
 
   it("says what it set for you, from the draft", () => {
     const html = draw();
     expect(html).toContain("Set for you:");
-    expect(html).toContain("One round, Stroke Play, 18 holes");
+    expect(html).toContain("One round of stroke play, 18 holes");
     expect(html).toContain("A draft: nothing is published and nobody is invited");
   });
 
@@ -76,7 +78,7 @@ describe("the one create: three questions, each already answered", () => {
     expect(draw({ whereAnswers: ["one"] })).not.toMatch(/>More</);
     expect(draw()).toMatch(/aria-expanded="false"[^>]*>More</);
     // "Two or more courses" is only offered where the club has two: a club with one has nothing to choose from.
-    const one = draw({ contexts: [ctx({ courses: [{ id: "c1", name: "Larchmere Links" }] })], whereAnswers: ["one", "several"] });
+    const one = draw({ contexts: [ctx({ courses: [course("c1", "Larchmere Links")] })], whereAnswers: ["one", "several"] });
     expect(one).not.toMatch(/>More</);
   });
 

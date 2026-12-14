@@ -7653,6 +7653,20 @@ describe("play settings name one thing per heading", () => {
     expect(open).not.toContain("frozen off its tees");
   });
 
+  it("says Required before publishing beside Played from while the machine's mark is on it, and nothing otherwise (RD-39)", async () => {
+    const { PlaySettings } = await import("@/components/PlaySettings");
+    const tees = [tee("t1", "Blue", "Bushwood"), tee("t2", "White", "Bushwood")];
+    const label = (teesMark: "required-before-launch" | null) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const html = render(<PlaySettings mode="tournament" settings={settings as any} canEdit howInHere shareHere teesHere tees={tees as any} teesMark={teesMark} />);
+      const at = html.indexOf('for="default-tee"');
+      return html.slice(at, html.indexOf("</label>", at));
+    };
+    expect(label("required-before-launch")).toContain("Required before publishing");
+    expect(label(null)).toContain("Played from");
+    expect(label(null)).not.toContain("data-mark");
+  });
+
   it("does not group a single-venue tournament", async () => {
     // A group heading repeating the tournament's only course is furniture.
     const html = await teePanel([tee("t1", "Blue", "Bushwood"), tee("t2", "White", "Bushwood")]);

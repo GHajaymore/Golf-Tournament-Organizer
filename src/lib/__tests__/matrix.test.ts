@@ -116,6 +116,7 @@ import { formatFitsRound } from "@/lib/domain/round-choices";
 import { needsCommitteeFigure } from "@/lib/domain/committee-figure";
 import { defaultTeeFor } from "@/lib/domain/venue";
 import { teeForPlay, teeViewsOf, roundCourseHandicaps } from "@/lib/services/handicaps";
+import { teesOwedFact } from "@/lib/domain/launch-check";
 import { figureRefusal } from "@/lib/domain/committee-figure";
 import { everyRoundCounts } from "@/lib/domain/league-of";
 import { holdsNoOverallTotal, rankedScore } from "@/lib/domain/ranked-score";
@@ -7723,4 +7724,87 @@ describe("matrix: a pairs total is per pair, at every field size", () => {
         expect(out.filter((r) => r.noTotal === "No total: the pair changed after Round 1.")).toHaveLength(2 * Math.min(changed, n));
         expect(out.filter((r) => r.noTotal === "No total: the pairs were drawn again.")).toHaveLength(again ? n - Math.min(changed, n) : 0);
       });
+});
+
+describe("RD-39: nobody is published on tees nobody chose, and the tees chosen are the tees priced (Rule 6.1)", () => {
+  // Rules of Handicapping 6.1: Course Handicap = Index x Slope / 113 + (Course Rating - Par), OF THE TEES PLAYED.
+  // Worked in whole numbers (1/1130ths of a stroke, the index in tenths), a route the code does not take. Blue is
+  // first by POSITION, so it is the set an unnamed round is priced off; the men here play White.
+  const SETS = [
+    { id: "blue", name: "Blue", gender: "men", position: 0, courseRating: 73.5, slopeRating: 135, par: 72 },
+    { id: "white", name: "White", gender: "men", position: 1, courseRating: 71.0, slopeRating: 128, par: 72 },
+    { id: "red", name: "Red", gender: "women", position: 2, courseRating: 70.2, slopeRating: 121, par: 72 },
+  ];
+  const card = { id: "c", name: "zz", pars: "[]", yards: "[]", strokeIndex: "[]" };
+  const views = teeViewsOf({ ...card, tees: SETS.map((t) => ({ ...t, pars: "[]", yards: "[]", strokeIndex: "[]" })) });
+  const rule1130 = (tenths: number, t: { courseRating: number; slopeRating: number; par: number }) =>
+    tenths * t.slopeRating + (Math.round(t.courseRating * 10) - t.par * 10) * 113;
+  // Whole strokes from 1130ths: a half rounds up, done once.
+  const wholeOf = (n1130: number) => Math.floor((2 * n1130 + 1130) / 2260);
+  const set = (id: string) => SETS.find((s) => s.id === id)!;
+  const fieldOf = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `p${i}`,
+      // Decimal indexes, never whole numbers alone: 2.3 to 35.9.
+      handicap: (((i * 37 + 3) % 340) + 20) / 10,
+      teeId: null as string | null,
+      gender: i % 3 === 2 ? "F" : "M",
+    }));
+  const NET = { scoringBasis: "net", netGame: false };
+  const owed = (players: ReturnType<typeof fieldOf>, eventTeeId: string | null, teePolicy = "own", flightTee = new Map<string, string>(), basis = NET) =>
+    teesOwedFact({
+      teePolicy,
+      eventTeeId,
+      eventCourseId: "c",
+      open: false,
+      eventShut: false,
+      rounds: [{ id: "r1", label: "Round 1", format: "Stroke Play", ...basis, teeId: null, courseId: null, settled: false }],
+      field: players.map((p) => ({ teeId: p.teeId, flightTeeId: flightTee.get(p.id) ?? null, gender: p.gender })),
+      sets: views,
+    });
+  const ROUND_1 = { rounds: [{ id: "r1", label: "Round 1" }], on: "event" };
+
+  it("the Golf Pro's two figures: 2.0 and 18.0 play 1 and 19 off White, where Blue by position gave 4 and 23", () => {
+    expect([wholeOf(rule1130(20, set("white"))), wholeOf(rule1130(20, set("blue")))]).toEqual([1, 4]);
+    expect([wholeOf(rule1130(180, set("white"))), wholeOf(rule1130(180, set("blue")))]).toEqual([19, 23]);
+  });
+
+  for (const n of FIELD_SIZES) {
+    it(`${n}-player field: nothing chosen owes the tees; White chosen prices every man off White, by the Rule`, () => {
+      const players = fieldOf(n);
+      // Every field here has a man in it, and only the women have a set of their own on this card.
+      expect(owed(players, null)).toEqual(ROUND_1);
+      expect(owed(players, "white")).toBeNull();
+      // A gross round uses no handicap until a net side game is played on it (GP-2).
+      expect(owed(players, null, "own", undefined, { scoringBasis: "gross", netGame: false })).toBeNull();
+      expect(owed(players, null, "own", undefined, { scoringBasis: "gross", netGame: true })).toEqual(ROUND_1);
+      const m = roundCourseHandicaps({
+        tees: views,
+        players,
+        field: players,
+        flightTeeOf: new Map(),
+        stage: { courseId: "c" },
+        event: { defaultTeeId: "white", courseId: "c", teePolicy: "own" },
+      });
+      const wrong: string[] = [];
+      for (const p of players) {
+        const played = p.gender === "F" ? set("red") : set("white");
+        const want = wholeOf(rule1130(Math.round(p.handicap * 10), played));
+        if (m.get(p.id) !== want) wrong.push(`${p.id} ${p.handicap} on ${played.name}: ${m.get(p.id)}, Rule ${want}`);
+      }
+      expect(wrong).toEqual([]);
+    });
+
+    it(`${n}-player field by flight: owed while one man is in no flight with tees, and not once every man is`, () => {
+      const players = fieldOf(n);
+      const some = new Map(players.filter((_, i) => i % 2 === 0).map((p) => [p.id, "blue"]));
+      const menLeft = players.some((p, i) => i % 2 !== 0 && p.gender === "M");
+      expect(owed(players, null, "flight", some)).toEqual(menLeft ? ROUND_1 : null);
+      const all = new Map(players.map((p) => [p.id, "blue"]));
+      expect(owed(players, null, "flight", all)).toBeNull();
+      // Under one set for everyone neither a flight's set nor the women's is read: with none named, it is owed.
+      expect(owed(players, null, "one", all)).toEqual(ROUND_1);
+      expect(owed(players, "white", "one", all)).toBeNull();
+    });
+  }
 });
