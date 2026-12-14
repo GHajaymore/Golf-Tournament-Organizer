@@ -158,10 +158,10 @@ test.describe("F-WALK-3: the front page menu reaches Sign in on a short screen",
 test.describe("F-WALK-3: a fresh load of the sign-in address lands on the form", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
   for (const path of ["/#signin", "/login"]) {
-    for (const width of [393, 1280]) {
+    for (const width of [320, 1280]) {
       test(`${path} at ${width}px wide`, async ({ page }, testInfo) => {
-        test.skip(testInfo.project.name === "small-phone", "393 and 1280 only");
-        test.skip(width === 393 ? testInfo.project.name === "desktop" : testInfo.project.name !== "desktop", "phone width on the phone project, desktop width on desktop");
+        test.skip(testInfo.project.name === "small-phone", "one phone project is enough");
+        test.skip(width === 320 ? testInfo.project.name === "desktop" : testInfo.project.name !== "desktop", "phone width on the phone project, desktop width on desktop");
         await page.setViewportSize({ width, height: tall(width) });
         const res = await page.goto(path);
         expect(res?.status(), `${path} did not render`).toBeLessThan(400);
