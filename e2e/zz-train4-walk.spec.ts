@@ -117,7 +117,7 @@ test("1. a final still to be won: the board places nobody and says why; the last
     await pressRadio(page.getByRole("radio", { name: "Match by match" }));
     const different = page.getByRole("button", { name: /Enter it a different way/ });
     const matchRow = page.locator(".entry-matchlist button").first();
-    await expect(different.or(matchRow), `Score entry offers no match: ${(await page.locator("main").innerText()).slice(0, 1500)}`).toBeVisible({ timeout: 25_000 });
+    await expect(different.or(matchRow).first(), `Score entry offers no match: ${(await page.locator("main").innerText()).slice(0, 1500)}`).toBeVisible({ timeout: 25_000 });
     if (!(await different.isVisible())) await matchRow.click();
     await different.click({ timeout: 20_000 });
     await page.getByRole("button", { name: /Final result only/ }).click();
