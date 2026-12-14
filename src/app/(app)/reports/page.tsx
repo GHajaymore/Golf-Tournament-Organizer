@@ -3,7 +3,7 @@ import { hasKnockoutStage } from "@/lib/stage-types";
 import Link from "@/components/RoomLink";
 import { requireScreen } from "@/lib/page-helpers";
 import { contestBoard } from "@/lib/services/contest-board";
-import { loadEventState, resultsSheetRows, withBoardRound } from "@/lib/services/tournament";
+import { boardIsStableford, boardKindOf, loadEventState, resultsSheetRows, shownRoundOf, withBoardRound } from "@/lib/services/tournament";
 import { leaderboardRounds } from "@/lib/domain/leaderboard-rounds";
 import { RoundPicker } from "@/components/RoundPicker";
 import { isMatch } from "@/lib/tournament-shape";
@@ -29,11 +29,10 @@ import {
 } from "@/components/PointsLeaderboard";
 // The snapshot card has its own title — see EmbeddedBoard.
 import { EmbeddedBoard } from "@/components/EmbeddedBoard";
-import { skinsBoard, nassauBoard, modifiedStablefordBoard } from "@/lib/services/points-standings";
+import { skinsBoard, nassauBoard, modifiedStablefordOn } from "@/lib/services/points-standings";
 import { teamStandings, teamMatchBoard } from "@/lib/services/teams";
 import { TeamMatchLeaderboard } from "@/components/TeamMatchLeaderboard";
 import { isLeaguePointsSystem } from "@/lib/domain/league-meeting";
-import { boardKindForRound } from "@/lib/stage-types";
 import { toParText } from "@/lib/domain";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { snapshotStanding, cardsIn } from "@/lib/domain/lifecycle-state";
@@ -79,7 +78,7 @@ export default async function ReportsPage({
    */
   const { round } = await searchParams;
   const state = withBoardRound(loaded, round);
-  const choices = leaderboardRounds(loaded.stages);
+  const choices = leaderboardRounds(loaded.stages, loaded.overallRounds);
   const brand = await brandForEvent(session.eventId);
   // The club's golf words, for the Print kit row: a {cart} is a buggy in Britain.
   const clubOf = await prisma.event.findUnique({ where: { id: session.eventId }, select: { organization: { select: { country: true, golfTerms: true } } } });
@@ -111,7 +110,7 @@ export default async function ReportsPage({
   // The ROUND, not only the format — the same branch the two boards make, so
   // a sheet a committee files cannot rank a round of matches on stroke totals
   // while the leaderboard ranks it on the matches.
-  const kind = boardKindForRound(activeStage?.format, activeStage?.type);
+  const kind = boardKindOf(state);
   const holes = holesPlayed(activeStage?.holes);
   // The card THIS ROUND is played on, narrowed to the nine actually played and
   // re-ranked — Reports has to agree with the leaderboard about which holes a
@@ -367,12 +366,7 @@ export default async function ReportsPage({
       },
     ];
   } else if (kind === "modified-stableford" && activeStage) {
-    const mod = await modifiedStablefordBoard(
-      session.eventId,
-      activeStage.id,
-      course.pars,
-      course.holeDifficulty,
-    );
+    const mod = await modifiedStablefordOn(state);
     snapshotTitle = "Modified Stableford standings";
     board = (
       <EmbeddedBoard note={MOD_STABLEFORD_NOTE}>
@@ -382,7 +376,7 @@ export default async function ReportsPage({
     extraCsv = [
       {
         label: "Modified Stableford",
-        desc: "Every player, ranked on this round's points table.",
+        desc: state.tableIs === "overall" && state.strokeRounds.length > 1 ? "Every player, ranked on the total of the rounds." : "Every player, ranked on this round's points table.",
         filename: `${event.name}-modified-stableford.csv`,
         rows: [
           ["Rank", "Player", "Handicap", "Thru", "Gross", "Points"],
@@ -450,7 +444,7 @@ export default async function ReportsPage({
             </span>
             <RoundPicker
               rounds={choices}
-              activeStageId={state.boardStage?.id ?? ""}
+              activeStageId={shownRoundOf(state)}
               label="Which round the report and its exports are for"
               style={{ minWidth: 0, maxWidth: "100%" }}
             />
@@ -508,7 +502,7 @@ export default async function ReportsPage({
       <ReportsClient
         rows={rows}
         isStroke={isStroke}
-        isStableford={isStablefordRound(activeStage?.scoringBasis, activeStage?.format)}
+        isStableford={boardIsStableford(state)}
         eventName={event.name}
         brand={brand}
         scored={kind !== "manual"}
@@ -542,8 +536,9 @@ export default async function ReportsPage({
         })}
         snapshotTitle={snapshotTitle}
         snapshotNote={standing.note}
+        totalNote={state.totalNote}
         casual={casual}
-        rankedOn={activeStage?.scoringBasis === "gross" ? "gross" : "net"}
+        rankedOn={state.strokeRankingBasis === "gross" ? "gross" : "net"}
         // The round's closest to the pin and long drive, from the reader the public board uses.
         contests={await contestBoard(event.id, activeStage?.id ?? null)}
         board={board}

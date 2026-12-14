@@ -9,6 +9,11 @@ import { roundHasReturnedCard } from "./round-handicap";
 import { netSideGamesFor } from "./committee-figure";
 import { sheetFieldFor } from "./sheet-field";
 import { strokeCutField } from "./stroke-cut";
+import { playingStages } from "./tournament";
+import { boardKindForRound } from "../stage-types";
+import { weekBasis } from "../domain/week-basis";
+import { roundNumber } from "../domain/round-label";
+import { newPairWords, pairsWereDrawnAgain, samePair } from "../domain/pair-totals";
 
 /**
  * THE FACTS A REPLACEMENT IS CHOSEN AND REFUSED ON, read once for the screen
@@ -40,6 +45,44 @@ export async function sidesOfStage(eventId: string, stageId: string): Promise<Ro
   return scoped.length > 0 ? scoped : teams.filter((t) => t.stageId === null);
 }
 
+/**
+ * WHAT A NEW PARTNER COSTS (ruling 4, 13 Dec 2026), for each player of a pair that has already played another round of a
+ * total together: said on the press. Nothing for a one-round event, for rounds whose scores are not added, or for a pair
+ * that has not played yet.
+ */
+async function newPairWarnings(eventId: string, stageId: string, sides: RoundSide[]): Promise<Record<string, string>> {
+  if (sides.length === 0) return {};
+  const stages = await prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" } });
+  const rounds = playingStages(stages).filter((s) => boardKindForRound(s.format, s.type) === "team");
+  const bases = new Set(rounds.map((r) => weekBasis(r.scoringBasis, r.format)));
+  if (rounds.length < 2 || bases.size > 1 || !rounds.some((r) => r.id === stageId)) return {};
+  const said: Record<string, string> = {};
+  const changed = new Set<string>();
+  const costs: { side: string; player: string; words: Omit<Parameters<typeof newPairWords>[0], "othersKeep"> }[] = [];
+  for (const r of rounds) {
+    if (r.id === stageId) continue;
+    const then = await sidesOfStage(eventId, r.id);
+    const players = new Set(then.flatMap((t) => t.members.map((m) => m.playerId)));
+    for (const side of sides) {
+      const ids = side.members.map((m) => m.playerId);
+      const same = then.find((t) => samePair(t.members.map((m) => m.playerId), ids));
+      // One partner there without the other is the same pair still.
+      const still = then.some((t) => {
+        const was = t.members.map((m) => m.playerId);
+        return was.length > 0 && (was.every((id) => ids.includes(id)) || ids.every((id) => was.includes(id)));
+      });
+      if (!still && ids.some((id) => players.has(id))) changed.add(side.id);
+      if (!same || !(await sidesHavePlay(eventId, r.id, [same.id]))) continue;
+      const names = await prisma.player.findMany({ where: { eventId, id: { in: ids } }, select: { id: true, name: true } });
+      for (const p of names)
+        costs.push({ side: side.id, player: p.id, words: { pair: side.name, leaves: p.name, played: roundNumber(stages, r.id), round: roundNumber(stages, stageId), holes: rounds.map((x) => x.holes) } });
+    }
+  }
+  for (const { side, player, words } of costs)
+    said[player] ??= newPairWords({ ...words, othersKeep: !pairsWereDrawnAgain(new Set([...changed, side]).size, sides.length) });
+  return said;
+}
+
 export async function replaceWorldFor(
   eventId: string,
   stageId: string,
@@ -63,6 +106,7 @@ export async function replaceWorldFor(
   ]);
   // Who plays a net side game in this round: the rule asks it of a gross round too (C2).
   const inNetGame = [...((await netSideGamesFor([eventId], [stageId])).get(stageId) ?? [])];
+  const newPair = await newPairWarnings(eventId, stageId, sides);
   const sideOf: Record<string, string> = {};
   for (const t of sides) for (const m of t.members) sideOf[m.playerId] = t.name;
   const flights: Record<string, string> = {};
@@ -80,6 +124,7 @@ export async function replaceWorldFor(
       sameFlight: sides.some((t) => !!t.clubGroupId),
       // No round read means nothing to price, which the rule reads as gross.
       scoringBasis: stage?.scoringBasis ?? "gross",
+      newPair,
       inNetGame,
       figures,
       handicapsFixed: !acceptsHandicapChange(returned),

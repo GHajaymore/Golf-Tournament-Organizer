@@ -97,6 +97,12 @@ export function measuredHeldWords(name: string, held: ReadonlyArray<{ what: stri
   const stake = held.some((h) => h.pot) ? " His stake stays in the pot." : "";
   return `${name} is the recorded winner of ${list}. ${held.length === 1 ? "It" : "They"} will wait for you to confirm the winner again.${stake}`;
 }
+/**
+ * WHAT THE DISQUALIFY PRESS SAYS BEFORE IT IS CONFIRMED. `wholeSeason` is the sentence of a season of weekly rounds, where
+ * it takes every week, and "" in a competition; `holds` is `measuredHeldWords`. Both are said: neither stands in for the other.
+ */
+export const disqualifyNoteWords = (name: string, wholeSeason: string, holds = ""): string =>
+  [wholeSeason || `${name} will show as DQ with no place.`, holds].filter(Boolean).join(" ");
 /** The committee naming him all the same. Its terms may let a measured prize stand, so it is never refused. */
 export const disqualifiedWinnerWords = (name: string): string => `${name} is disqualified. Your terms decide whether this stands.`;
 export const skinsAgainWords = (name: string): string => `Skins worked again without ${name}'s card. His stake stays in.`;

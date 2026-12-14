@@ -306,8 +306,9 @@ describe("the words this change puts on a player's screen are short", () => {
 
 describe("The player's board asks the ROUND which board it is", () => {
   const src = readSource("src/app/(player)/me/board/page.tsx");
-  it("uses boardKindForRound, not boardKind of the format", () => {
-    expect(src).toMatch(/boardKindForRound\(/);
+  it("uses the round's own answer (`boardKindOf`, which asks boardKindForRound), not boardKind of the format", () => {
+    // `audit-guards.test.ts` holds `boardKindOf` to `boardKindForRound` with the stage type.
+    expect(src).toMatch(/boardKindOf\(state\)/);
     expect(src).not.toMatch(/\bboardKind\(/);
   });
   it("draws the matches for a round decided on its matches, as the console and /live do", () => {

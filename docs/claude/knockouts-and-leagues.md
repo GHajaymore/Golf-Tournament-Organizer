@@ -402,3 +402,31 @@ Ten faults at the cut and the draw after it, each now one function with one answ
 Tests, every figure worked by hand: `the-cut-and-who-plays-next.test.ts`, `the-next-round-is-drawn-for-who-plays-it.test.ts`,
 `a-sheet-holds-nobody-the-cut-left-out.test.ts` (the real actions over a database in memory), the sweep
 `who-is-in-a-cut-round-is-asked-one-way.test.ts`, and `e2e/the-next-round-is-for-those-who-play-it.spec.ts`.
+
+## A season whose weeks are scored in different ways (13 Dec 2026)
+
+A medal as week four of a Stableford season turned the whole table to strokes, and with no card in yet the table vanished.
+The Golf Product Lead's ruling, held by `overallRounds` in `domain/overall-rounds.ts`:
+
+- Points and strokes are never added. The total is the rounds scored the way MOST of the event's rounds are scored, set up or
+  played; level counts go to the earliest round's way. So it moves only when a round is added or edited, never when a card
+  comes in. Every other round stands alone: its own sheet, its own winner, and a line that says so.
+- Gross and net do add: the total is on the basis of most rounds, and a round's own sheet keeps its own basis.
+- Rounds played in sides stand alone beside rounds of single players. Match play rounds stay outside, as before.
+- Each week is its own competition: a disqualification for one week is that week's card cleared (`clearRoundScores` with
+  the player chosen), and the whole-event press says it takes every week.
+- A pair is its two players. A new partner is a new pair: a score in each round and no total; the others keep theirs. A pair
+  has a total only when it played EVERY played round; a partner absent, or taken out with nobody in his place, leaves the
+  same pair, and so does a partner added (a new pair is somebody in FOR somebody, `pairKeys`). Totals exist only while more
+  than half of the latest round's pairs are unchanged (`pairsWereDrawnAgain`; a pair that stayed at home changed nobody's
+  partner and is not counted as changed). Pairs drawn again each week make no season total and no champion (`noPairHasASeasonTotal`).
+- A round over with no card, rained off, is no round of the competition: it is left out before "most" is counted, it owes no
+  pair anything, and no words name it.
+- A CUT into a round scored another way makes that round the final: what is played after the cut decides, whatever "most"
+  says, and who missed it is placed behind in cut order with `cutScore` ("Missed the cut (68 points)"); of two
+  cuts (`overallRounds().cuts`), who missed the second is ahead of who missed the first. With no cut nothing
+  says day two is a final, and "most, level to the earliest" stands. Scored the same way, the totals carry.
+- Until a counting round has a card the table is the played rounds' own (`tableIs: "so-far"`): no leader, no champion, no
+  prize places are read from it.
+- With no round picked the board, the television and the phone's Board tab open on a stand-alone round in play, under
+  `ownRoundHeading`, with Overall one press away; with none in play, on the overall (`withBoardRound`).

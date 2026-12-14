@@ -41,6 +41,7 @@ import { shapeOf, effectiveCapabilities } from "@/lib/tournament-shape";
 import { TEE_CARD, cardParOf, unratedWarning, frozenParNotice } from "@/lib/services/handicaps";
 import { roundCardLines, roundsMissingCards } from "@/lib/services/round-card-lines";
 import { toughestHolesUnknownIn } from "@/lib/services/course-resolution";
+import { roundNotices } from "@/lib/domain/overall-rounds";
 import { missingCardsRefusal } from "@/lib/domain/round-card-status";
 import { CardTrustNote } from "@/components/CardTrustNote";
 import { cardTrustNote, parseIndex } from "@/lib/domain/card-trust";
@@ -758,6 +759,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
         // round with no `courseId` is on this one.
         homeVenue={state.event.course?.trim() || ""}
         toughestUnknown={toughestUnknown}
+        totalNotices={Object.fromEntries(roundNotices(state.stages, state.overallRounds))}
         activeStageId={state.activeStage?.id ?? null}
         roundsWithResults={[...state.roundsWithResults]}
         chainsRounds={

@@ -19,3 +19,12 @@ export function carriedInto(
   }
   return out;
 }
+
+/**
+ * A TOTAL WITHOUT THE DUST OF ADDING (13 Dec 2026). 2.13 + 6 and 8.13 + 0 are the same points and two different
+ * numbers in a computer, and a table ranked on an exact comparison placed one above the other without ever asking its
+ * tie-breaks. Six places: finer than any figure a club can set, so it joins nothing that is truly apart.
+ */
+export function withoutDust(total: number): number {
+  return Math.round(total * 1e6) / 1e6;
+}

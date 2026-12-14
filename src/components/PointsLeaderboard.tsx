@@ -1,4 +1,5 @@
 import { indexLabel } from "@/lib/domain/handicap-label";
+import { missedTheCut } from "@/lib/domain/ranked-score";
 import type { SkinsBoard, NassauMatchRow, ModStablefordRow } from "@/lib/services/points-standings";
 import { placesByValue, placeTexts } from "@/lib/domain/flight-places";
 import { MoreInfo } from "./MoreInfo";
@@ -332,7 +333,12 @@ export function ModifiedStablefordTable({
                 {rows.map((r, i) => (
                   <tr key={r.playerId}>
                     <td style={{ fontVariantNumeric: "tabular-nums" }}>{places[i] ?? "—"}</td>
-                    <td style={{ fontWeight: 500 }}>{r.name}</td>
+                    <td style={{ fontWeight: 500 }}>
+                      {r.name}
+                      {r.cutScore && (
+                        <div className="text-muted" style={{ fontWeight: 400, fontSize: "0.85em" }}>{missedTheCut(r.cutScore)}</div>
+                      )}
+                    </td>
                     {!compact && <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{indexLabel(r)}</td>}
                     {!compact && <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{r.played}</td>}
                     <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>

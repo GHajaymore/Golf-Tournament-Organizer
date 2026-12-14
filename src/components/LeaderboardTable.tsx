@@ -1,4 +1,4 @@
-import { holdsNoOverallTotal, toParCell } from "@/lib/domain/ranked-score";
+import { holdsNoOverallTotal, missedTheCut, toParCell } from "@/lib/domain/ranked-score";
 import { holdsPosition, placeText, sharedRanks } from "@/lib/domain/shared-position";
 import { FlipTableBody } from "./FlipList";
 import { todaysThru } from "@/lib/domain/scoreboard";
@@ -104,6 +104,8 @@ export interface StandingRow {
   missedRound?: string;
   /** The round an applied cut left this player out after, by name, or "". */
   missedCut?: string;
+  /** Their score at the cut, "68 points", on a row placed behind a final scored another way (`StrokeStanding.cutScore`). */
+  cutScore?: string;
   /** Withdrew after beginning: WD, at the foot of the sheet, without a place. */
   withdrew?: boolean;
   /** Withdrew before teeing off: DNS, beneath WD and above DQ — on the results sheet only (`resultsSheetRows`). */
@@ -146,6 +148,8 @@ export interface StandingRow {
  * yet to tee off would bury the two or three this is for.
  */
 export function unrankedNote(r: StandingRow): string {
+  // The one row with a place and a note: behind everybody who made the cut, on the score they missed it with.
+  if (r.cutScore) return missedTheCut(r.cutScore);
   if (r.ranked) return "";
   // Withdrew before teeing off — the results sheet's own line (PR B). Asked
   // before "nothing returned", which it would otherwise be read as.

@@ -76,10 +76,15 @@ export interface RankedRow {
   ranked?: boolean;
   missedRound?: string;
   missedCut?: string;
+  /** Their score at the cut, on a row placed behind a final scored another way (`StrokeStanding.cutScore`). */
+  cutScore?: string;
   withdrew?: boolean;
   disqualified?: boolean;
   didNotStart?: boolean;
 }
+
+/** "Missed the cut (68 points)": the one wording, on every board, the phone, the report and the files (13 Dec 2026). */
+export const missedTheCut = (score: string): string => `Missed the cut (${score})`;
 
 /**
  * Whether the unit a board PRINTS is a net one.
@@ -191,6 +196,7 @@ export function rankedScore(
   row: RankedRow,
   opts: { isStroke: boolean; isStableford?: boolean; isNet?: boolean },
 ): RankedScore {
+  if (row.cutScore) return { text: "–", label: missedTheCut(row.cutScore) };
   if (!row.started) return { text: "–", label: "Not started" };
 
   if (!opts.isStroke) {

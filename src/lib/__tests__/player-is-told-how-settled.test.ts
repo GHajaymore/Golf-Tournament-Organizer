@@ -45,8 +45,10 @@ describe("the player's position says whether it can move", () => {
     // counts a casual round's full card as in — on this screen and the sheet.
     const me = readSource("src", "lib", "services", "me.ts");
     const call = me.slice(me.indexOf("snapshotStanding("), me.indexOf("snapshotStanding(") + 320);
-    expect(call).toContain("cardsIn(state.boardProgress,");
-    expect(call).toContain("state.boardProgress.total");
+    // Of the rounds the phone's figure is made of: the overall's progress or the board's own, and no third count.
+    expect(me).toMatch(/const figureOf = [^;]*\? overallView\(state\) : state;/);
+    expect(call).toContain("cardsIn(figureOf.boardProgress,");
+    expect(call).toContain("figureOf.boardProgress.total");
     expect(call).toContain("state.event.status");
     const sheet = readSource("src", "app", "(app)", "reports", "page.tsx");
     expect(sheet, "the printed sheet counts its cards another way").toContain("cardsIn(state.boardProgress,");

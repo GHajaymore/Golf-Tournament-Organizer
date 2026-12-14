@@ -13,7 +13,7 @@ import { myTie, bracketDraws, type MyTie } from "@/lib/domain/my-tie";
 import { bracketResults } from "@/lib/services/bracket-results";
 import { toldCutField, cutFeederName } from "@/lib/services/stroke-cut";
 import { parseTeeSheet } from "@/lib/domain/tee-sheet";
-import { standingRows, settingsOf, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
+import { boardIsStableford, overallView, standingRows, settingsOf, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
 import { playersMayEnter } from "@/lib/domain/round-scoring";
 import { cardIsFinished, filledHoles } from "@/lib/domain/card-approval";
 import { hasAnyStroke } from "@/lib/domain/cut-ready";
@@ -27,7 +27,6 @@ import { roundLabel, roundKicker } from "@/lib/domain/round-label";
 import { myMatchView, type MyMatchView } from "@/lib/domain/my-match";
 import type { HoleResult } from "@/lib/domain/types";
 import { holesPlayed } from "../domain/handicap";
-import { isStablefordRound } from "../domain/week-basis";
 import { firstHoleForRound, startHoleNumber } from "../domain/hole-number";
 
 /**
@@ -681,6 +680,7 @@ export async function meFor(
   // came to tell a player they were second while two others were equally
   // second. This function had the whole list in hand and passed on one row.
   const position = positionLabel(rows, playerId);
+  const figureOf = state.tableIs === "overall" || state.tableIs === "so-far" ? overallView(state) : state;
 
   return {
     playerId,
@@ -701,26 +701,27 @@ export async function meFor(
           // disagree about what number a player is ranked on.
           scoreText: rankedScore(standing, {
             isStroke: state.boardIsStroke,
-            isStableford: isStablefordRound(stage.scoringBasis, stage.format),
+            isStableford: boardIsStableford(state),
           }).text,
           record: state.boardIsStroke ? "" : standing.record,
           scoreLabel: withStrokeBasis(
             rankedScore(standing, {
               isStroke: state.boardIsStroke,
-              isStableford: isStablefordRound(stage.scoringBasis, stage.format),
+              isStableford: boardIsStableford(state),
             }),
-            state.boardIsStroke && !isStablefordRound(stage.scoringBasis, stage.format),
+            state.boardIsStroke && !boardIsStableford(state),
             state.strokeUnitLabel,
           ),
           // The board's own progress, through the rule `/reports` reads. See
           // the note on the field.
           note: snapshotStanding({
             status: state.event.status,
-            done: cardsIn(state.boardProgress, isMatch(state.event.shape)),
-            total: state.boardProgress.total,
-            unit: state.boardProgress.unit,
+            // Of the rounds the figure is made of: a medal in play that is not in the total does not change it.
+            done: cardsIn(figureOf.boardProgress, isMatch(state.event.shape)),
+            total: figureOf.boardProgress.total,
+            unit: figureOf.boardProgress.unit,
             casual: isMatch(state.event.shape),
-            roundClosed: state.boardStage?.closedAt != null,
+            roundClosed: figureOf.boardStage?.closedAt != null,
           }).note,
           flightPlace: playerId ? flightPlaceFor(state, playerId) : "",
         }

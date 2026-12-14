@@ -212,6 +212,25 @@ export function carryUnitsCompatible(
   );
 }
 
+/**
+ * THE POINTS THIS ROUND HANDS ON — what a player in it is playing for (F8, 13 Dec 2026). The setting is stored on the
+ * round the points go INTO, so the rules sheet, reading the round being played's own, told Round 1's players nothing and
+ * told Round 2's that their points carried on when they had already come in: the cut's fault (`cutAfterRound`), again.
+ *
+ * Read as the table reads it: round robins only, in one unit. `into` names the round where it is not the next one.
+ */
+export function carryAfterRound<R extends { id: string; type: string; format: string; scoringBasis: string; carryForwardEnabled: boolean; carryForwardPct: number }>(
+  rounds: readonly R[],
+  roundId: string,
+): { pct: number; into: string | null } | null {
+  const chain = rounds.filter((r) => r.type === "Round Robin");
+  const at = chain.findIndex((r) => r.id === roundId);
+  const next = at < 0 ? undefined : chain[at + 1];
+  if (!next || !next.carryForwardEnabled || next.carryForwardPct <= 0 || !carryUnitsCompatible(chain[at], next)) return null;
+  const beside = rounds[rounds.findIndex((r) => r.id === roundId) + 1];
+  return { pct: next.carryForwardPct, into: beside?.id === next.id ? null : roundLabel(rounds, next.id) };
+}
+
 export interface CarryPrompt {
   /** Put the question in front of the organizer rather than defaulting it. */
   ask: boolean;

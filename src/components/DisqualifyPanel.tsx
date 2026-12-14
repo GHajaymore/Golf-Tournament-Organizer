@@ -2,6 +2,7 @@
 import { useId, useState, useTransition } from "react";
 import { disqualifyPlayer, reinstatePlayer } from "@/app/actions/disqualify";
 import type { DisqualifiedInDraw } from "@/lib/domain/disqualified-in-the-draw";
+import { disqualifyNoteWords } from "@/lib/domain/confirm-again";
 import { ConfirmButton } from "./ConfirmButton";
 import { DisqualifiedInDrawAdvice } from "./DisqualifiedInDrawAdvice";
 
@@ -17,15 +18,16 @@ import { DisqualifiedInDrawAdvice } from "./DisqualifiedInDrawAdvice";
 export function DisqualifyPanel({
   field,
   disqualified,
-  league = false,
+  season,
 }: {
   /**
-   * A season of weekly rounds (2026-10-08). There, each week is its own
-   * competition: a DQ for one week's card is no score THAT week, not removal
-   * from the season — which is what this does. Said before anybody presses it,
-   * with the per-week remedy, rather than discovered on the season table.
+   * The season's name, where this is a season of weekly rounds (2026-10-08);
+   * null for a competition. In a season each week is its own competition: a DQ
+   * for one week's card is no score THAT week, not removal from the season —
+   * which is what this does. Said before anybody presses it, with the per-week
+   * remedy, rather than discovered on the season table (ruling 3, 13 Dec 2026).
    */
-  league?: boolean;
+  season: string | null;
   /** Players still in the field, who may be ruled out. `holds`: what each is the recorded winner of (`measuredHeldWords`). */
   field: Array<{ id: string; name: string; holds?: string }>;
   /** Players already disqualified, who may be reinstated. */
@@ -40,6 +42,10 @@ export function DisqualifyPanel({
   const [inDraw, setInDraw] = useState<DisqualifiedInDraw | null>(null);
   const [pending, startTransition] = useTransition();
   const chosen = field.find((p) => p.id === playerId);
+
+  const wholeSeason = season
+    ? `This takes ${chosen?.name ?? "a player"} out of every week of ${season}. They will hold no place in the table. For one week only, do not disqualify: clear their card for that week, with Clear scores on Score entry. Their other weeks stand.`
+    : "";
 
   const run = (fn: () => Promise<{ ok: true; said?: string; inDraw?: DisqualifiedInDraw } | { ok: false; error: string }>, after?: () => void) =>
     startTransition(async () => {
@@ -61,11 +67,9 @@ export function DisqualifyPanel({
         A disqualified player has no score for the competition. They show as DQ at the foot of every board, keep
         no place, and leave the field and any pot not yet settled. Their cards stay on the record.
       </p>
-      {league && (
-        <p style={{ fontSize: 13, margin: 0, color: "var(--color-warning)", fontWeight: 600 }}>
-          This is a league: disqualifying here takes them out of the whole season. For one week&rsquo;s card,
-          empty that week&rsquo;s card on Score entry instead — they score nothing for that week, as if they
-          had missed it.
+      {wholeSeason && (
+        <p data-whole-season="" style={{ fontSize: 13, margin: 0, color: "var(--color-warning)", fontWeight: 600 }}>
+          {wholeSeason}
         </p>
       )}
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
@@ -104,7 +108,7 @@ export function DisqualifyPanel({
           label="Disqualify"
           title={chosen ? `Disqualify ${chosen.name}` : "Disqualify"}
           confirmLabel="Disqualify"
-          note={chosen ? `${chosen.name} will show as DQ with no place.${chosen.holds ? ` ${chosen.holds}` : ""}` : undefined}
+          note={chosen ? disqualifyNoteWords(chosen.name, wholeSeason, chosen.holds) : undefined}
           disabled={pending || !chosen || !reason.trim()}
           onConfirm={() =>
             run(

@@ -23,10 +23,11 @@ describe("the dashboard flight card", () => {
 
   it("prints points on a Stableford board", () => {
     expect(block).toMatch(/stablefordBoard\s*\?\s*`\$\{s\.points\} pts`/);
-    // Decided by the same test the leaderboard card on this page uses.
-    expect(src).toMatch(
-      /const stablefordBoard = isStablefordRound\(state\.boardStage\?\.scoringBasis, state\.boardStage\?\.format\)/,
-    );
+    // Decided by the same test the leaderboard card on this page uses, and by the TABLE the rows came from: the board's
+    // round may be a medal beside a table of points (13 Dec 2026).
+    expect(src).toMatch(/const stablefordBoard = boardIsStableford\(state\)/);
+    expect(src).toMatch(/isStableford=\{stablefordBoard\}/);
+    expect(src).not.toMatch(/isStablefordRound\(/);
   });
 
   it("prints the board's own to-par otherwise, never the raw gross", () => {

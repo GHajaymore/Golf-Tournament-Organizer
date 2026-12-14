@@ -15,7 +15,7 @@ import { holesPlayed } from "../domain/handicap";
 import { countbackCompare } from "../domain/stroke-countback";
 import { placesOnCountback } from "../domain/round-competition";
 import { boardRulesFor } from "../domain/board-rules";
-import { strokeHandicapResolver } from "./tournament";
+import { strokeHandicapResolver, type EventState } from "./tournament";
 import { roundHandicapRows } from "./round-handicap";
 import { sideNamesOf } from "./side-names";
 import { roundCourseHandicaps, flightTeeByPlayer, FIELD_PLAYER, TEE_CARD } from "./handicaps";
@@ -245,6 +245,8 @@ export interface ModStablefordRow {
    * place (Ajay's ruling of 2026-09-26). `a-points-board-is-placed-by-countback.audit.test.ts`.
    */
   place: number | null;
+  /** Their score at the cut, on a row placed behind a final scored another way (`StrokeStanding.cutScore`). */
+  cutScore?: string;
 }
 
 export async function modifiedStablefordBoard(
@@ -337,4 +339,42 @@ export async function modifiedStablefordBoard(
     ),
     ...sorted.filter((r) => r.played === 0).map((row) => ({ row, place: null })),
   ].map(({ row: { holePoints: _holePoints, ...r }, place }) => ({ ...r, place }));
+}
+
+/**
+ * THE MODIFIED STABLEFORD TABLE ON THE BOARD: one round's own, or the total of the rounds added together.
+ *
+ * Every board asked for the board round's table alone, so an event of two rounds opened on whoever won the second while
+ * its report and honours named the leader of both (+18 then -1 is 17, and it read second on -1). The total is the state's
+ * own (`strokeStandings`), so the board and the report cannot add up two ways.
+ *
+ * AND SO IS ONE ROUND'S PLACE (13 Dec 2026). Round 1 of two is a leg, so level is level (Rule 3.3a); this table broke the
+ * tie on countback under "Round 1" and the report's line said the two were tied. The figures are the round's cards, the
+ * places the state's.
+ */
+export async function modifiedStablefordOn(state: EventState): Promise<ModStablefordRow[]> {
+  const stage = state.boardStage;
+  if (!stage) return [];
+  if (state.tableIs !== "overall" || state.strokeRounds.length < 2) {
+    const round = state.strokeRounds.length === 1 ? state.strokeRounds[0] : stage;
+    const card = state.strokeCourseFor(round.id);
+    const rows = await modifiedStablefordBoard(state.event.id, round.id, card.pars, card.holeDifficulty);
+    if (state.tableIs === "board" || state.strokeUnit !== "modified Stableford points") return rows;
+    const at = new Map(state.strokeStandings.map((s, i) => [s.player.id, { i, place: s.ranked ? s.rank : null, cutScore: s.cutScore }]));
+    return rows
+      .map((r) => ({ ...r, place: at.get(r.playerId)?.place ?? null, cutScore: at.get(r.playerId)?.cutScore }))
+      .sort((a, b) => (at.get(a.playerId)?.i ?? rows.length) - (at.get(b.playerId)?.i ?? rows.length));
+  }
+  return state.strokeStandings.map((s) => ({
+    playerId: s.player.id,
+    name: s.player.name,
+    handicap: s.player.handicap,
+    handicapType: s.player.handicapType,
+    handicapSource: s.player.handicapSource,
+    points: s.points,
+    played: s.thru,
+    gross: s.gross,
+    place: s.ranked ? s.rank : null,
+    cutScore: s.cutScore,
+  }));
 }

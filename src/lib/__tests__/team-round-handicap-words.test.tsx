@@ -38,8 +38,7 @@ const rule = {
   countBest: 0,
   tiebreakers: [],
   cutAfter: null,
-  carryForwardEnabled: false,
-  carryForwardPct: 0, netCountback: "fractions" as const, countbackRounds: "one round" as const,
+  carryAfter: null, netCountback: "fractions" as const, countbackRounds: "one round" as const,
 };
 const sheet = (over: Partial<Parameters<typeof tournamentTerms>[0]> = {}) =>
   tournamentTerms({ ...rule, ...over }).find((t) => t.label === "Handicap allowance")?.value;

@@ -6,6 +6,7 @@ import { toCsv, exportStatus, exportRank } from "@/lib/domain/csv-export";
 import { placesWithin } from "@/lib/domain/flight-places";
 import { todaysThru } from "@/lib/domain/scoreboard";
 import { Icon } from "./Icon";
+import { TotalNote } from "./TotalNote";
 import type { ContestBoardLine } from "@/lib/services/contest-board";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
 
@@ -30,6 +31,7 @@ export function ReportsClient({
   brand,
   snapshotTitle = "Standings so far",
   snapshotNote = "",
+  totalNote = "",
   extraCsv = [],
   plainCsv = null,
   board,
@@ -74,6 +76,8 @@ export function ReportsClient({
    * what it printed before.
    */
   snapshotNote?: string;
+  /** Which rounds the standings are the total of, where the rounds are scored in different ways (`totalNote`). */
+  totalNote?: string;
   /**
    * Exports for a round the standard board does not cover, built on the server
    * from that round's own engine. Replaces the two player-standings CSVs when
@@ -385,6 +389,7 @@ export function ReportsClient({
         {board ?? (
           <LeaderboardTable isStroke={isStroke} isStableford={isStableford} rows={rows} compact={casual} rankedOn={rankedOn} />
         )}
+        <TotalNote note={totalNote} />
         {/* What the office codes on the sheet mean, for the codes it carries (PR B). */}
         {!board && resultsLegend(rows) && (
           <p className="text-muted" style={{ margin: "8px 0 0", fontSize: 13 }}>

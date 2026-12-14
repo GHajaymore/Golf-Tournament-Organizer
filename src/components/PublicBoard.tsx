@@ -17,6 +17,8 @@ import { EmbeddedBoard } from "@/components/EmbeddedBoard";
 import { TeamMatchLeaderboard } from "@/components/TeamMatchLeaderboard";
 import { PlayerLeaderboard } from "@/components/PlayerLeaderboard";
 import { TheDraw } from "@/components/TheDraw";
+import { OwnResultHeading, TotalNote } from "@/components/TotalNote";
+import { OVERALL_VIEW } from "@/lib/domain/overall-rounds";
 import { KnockoutNews } from "@/components/KnockoutNews";
 import { OrgBrand } from "@/components/OrgBrand";
 import { LOGO_SIZE } from "@/components/Logo";
@@ -126,12 +128,15 @@ export async function PublicBoard({
    * WHICH ROUND — the picked one, if it is one of THIS tournament's (Ajay,
    * 2026-09-27). Checked here, uncached and only when asked, because the round
    * is part of the board's cache key: a made-up id must fall back to the
-   * board's own round rather than become an entry of its own.
+   * board's own round rather than become an entry of its own. "overall" is the
+   * total, one entry a tournament.
    */
   const picked =
-    round && (await prisma.stage.findFirst({ where: { id: round, eventId: event.id }, select: { id: true } }))
-      ? round
-      : "";
+    round === OVERALL_VIEW
+      ? OVERALL_VIEW
+      : round && (await prisma.stage.findFirst({ where: { id: round, eventId: event.id }, select: { id: true } }))
+        ? round
+        : "";
   // Signed out, so a player whose entry says "Don't show my name on public
   // pages" is withheld from everything drawn here (`publicCopy`, 2026-10-24).
   const board = await publicCopy(event.id, await liveBoard(event.id, picked));
@@ -230,6 +235,7 @@ export async function PublicBoard({
             </div>
           )}
         </header>
+        {!cup.ok && <OwnResultHeading heading={board.ownResult} press={!clubhouse} />}
       </>
   );
 
@@ -333,6 +339,8 @@ export async function PublicBoard({
           />
         )}
 
+        {!cup.ok && !board.straightKnockout && <TotalNote note={board.totalNote} />}
+
         {/* A knockout opens on its news — the latest results, who is still in and
             what is still to play — and then the drawing (the panel, 2026-10-23). */}
         {!cup.ok && board.knockoutNews && <KnockoutNews news={board.knockoutNews} />}
@@ -340,7 +348,7 @@ export async function PublicBoard({
 
         {/* Closest to the pin, long drive, and who sponsors them — for the round
             on show, or every round on a cup's all-sessions board. */}
-        <PublicContests eventId={event.id} stageId={cup.ok ? null : board.shownStageId || null} />
+        <PublicContests eventId={event.id} stageId={cup.ok || board.shownStageId === OVERALL_VIEW ? null : board.shownStageId || null} />
       </>
   );
 

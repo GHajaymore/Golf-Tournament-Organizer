@@ -2,10 +2,9 @@ import { prisma } from "@/lib/db";
 import { sideNamesOf } from "@/lib/services/side-names";
 import { matchLine } from "@/lib/domain/match-line";
 import type { HoleResult } from "@/lib/domain/types";
-import { standingRows, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
+import { boardIsStableford, standingRows, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
 import { usesStandardBoard, boardKind } from "@/lib/formats";
-import { modifiedStablefordBoard, type ModStablefordRow } from "@/lib/services/points-standings";
-import { isStablefordRound } from "@/lib/domain/week-basis";
+import { modifiedStablefordOn, type ModStablefordRow } from "@/lib/services/points-standings";
 import type { StandingRow } from "@/components/LeaderboardTable";
 import { moneyFor, roundMoneyFor, nassauStagesIn } from "@/lib/services/expenses";
 import { money } from "@/lib/domain/money-format";
@@ -120,12 +119,7 @@ export async function casualStanding(state: EventState): Promise<CasualStanding>
    */
   const points =
     stage && boardKind(stage.format) === "modified-stableford"
-      ? await modifiedStablefordBoard(
-          state.event.id,
-          stage.id,
-          state.strokeCourseFor(stage.id).pars,
-          state.strokeCourseFor(stage.id).holeDifficulty,
-        )
+      ? await modifiedStablefordOn(state)
       : null;
 
   return {
@@ -137,8 +131,8 @@ export async function casualStanding(state: EventState): Promise<CasualStanding>
     points,
     rows: usesStandardBoard(state.boardStage?.format) ? standingRows(state).slice(0, 8) : [],
     isStroke: state.boardIsStroke,
-    isStableford: isStablefordRound(state.boardStage?.scoringBasis, state.boardStage?.format),
-    rankedOn: state.boardStage?.scoringBasis === "gross" ? "gross" : "net",
+    isStableford: boardIsStableford(state),
+    rankedOn: state.strokeRankingBasis === "gross" ? "gross" : "net",
   };
 }
 

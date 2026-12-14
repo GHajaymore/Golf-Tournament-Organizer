@@ -836,6 +836,7 @@ export function StagesClient({
   venues = [],
   homeVenue = "",
   toughestUnknown = {},
+  totalNotices = {},
   chainsRounds = true,
   activeStageId = null,
   roundsWithResults = [],
@@ -913,6 +914,8 @@ export function StagesClient({
   homeVenue?: string;
   /** Per round, why its card cannot say which its toughest holes are; a round left out has no such trouble. */
   toughestUnknown?: Record<string, string>;
+  /** Per round, what it means that it is not scored the way the event's total is (`roundNotices`); a round left out is. */
+  totalNotices?: Record<string, string>;
   /** Whether rounds feed each other — false for a single-round tournament. */
   chainsRounds?: boolean;
   /** The round actually being played, decided on the server so this screen
@@ -1074,7 +1077,7 @@ export function StagesClient({
             venues={venues}
             homeVenue={homeVenue}
             toughestUnknown={toughestUnknown[s.id] ?? ""}
-            chainWarnings={issuesForRound(chain, s.position).map((w) => w.message)}
+            chainWarnings={[...(totalNotices[s.id] ? [totalNotices[s.id]] : []), ...issuesForRound(chain, s.position).map((w) => w.message)]}
             chainsRounds={chainsRounds}
           />
         );

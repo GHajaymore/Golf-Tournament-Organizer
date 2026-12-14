@@ -8,6 +8,7 @@ import {
   contestsTakenBack,
   measuredGoesBack,
   measuredHeldWords,
+  disqualifyNoteWords,
   PRIZE_CONFIRM_AGAIN,
   TOURNAMENT_REOPENED,
   MATCH_CLEARED,
@@ -22,6 +23,7 @@ import {
 import { looksLikeSkillPrize } from "../one-prize";
 import { changeKind } from "../change-kind";
 import { noResult } from "../clear-scores";
+import { readSource } from "@/lib/__tests__/source";
 
 /** The line an award leaves when its result is reopened (fix group 5, U1): what is written is what is read back. */
 
@@ -104,6 +106,12 @@ describe("a prize that was measured moves only on its own winner's disqualificat
       "Zz Ada is the recorded winner of Nearest the pin and Longest drive. They will wait for you to confirm the winner again.",
     );
     expect(measuredHeldWords("Zz Ada", [])).toBe("");
+    // The press says it in a competition and in a season, after the sentence each has of its own.
+    const holds = measuredHeldWords("Zz Ada", [{ what: "Nearest the pin", pot: false }]);
+    expect(disqualifyNoteWords("Zz Ada", "", holds)).toBe(`Zz Ada will show as DQ with no place. ${holds}`);
+    expect(disqualifyNoteWords("Zz Ada", "This takes Zz Ada out of every week.", holds)).toBe(`This takes Zz Ada out of every week. ${holds}`);
+    expect(disqualifyNoteWords("Zz Ada", "This takes Zz Ada out of every week.")).toBe("This takes Zz Ada out of every week.");
+    expect(readSource("src/components/DisqualifyPanel.tsx")).toContain("disqualifyNoteWords(chosen.name, wholeSeason, chosen.holds)");
   });
 });
 

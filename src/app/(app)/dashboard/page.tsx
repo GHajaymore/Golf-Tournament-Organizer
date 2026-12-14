@@ -12,7 +12,8 @@ import { prisma } from "@/lib/db";
 import { StatCard, FactCard } from "@/components/PageHeader";
 import { LifecycleBar } from "@/components/LifecycleBar";
 import { LeaderboardTable } from "@/components/LeaderboardTable";
-import { settingsOf } from "@/lib/services/tournament";
+import { boardIsStableford, litAsAdvancing, settingsOf } from "@/lib/services/tournament";
+import { missedTheCut } from "@/lib/domain/ranked-score";
 import { publishSayingsFor } from "@/lib/services/launch-shell";
 import { canSeeLeaderboard, canEnterScores, allowsAutoConfirm } from "@/lib/tournament-settings";
 import { showBracket, bracketBadge } from "@/lib/bracket-visibility";
@@ -21,7 +22,7 @@ import { usesStandardBoard } from "@/lib/formats";
 import { pts, shortName, distinctLabels, plural } from "@/lib/format";
 import { toParText, isBracketMode, drawBrackets } from "@/lib/domain";
 import { RoundAvailability } from "@/components/RoundAvailability";
-import { isStablefordRound } from "@/lib/domain/week-basis";
+import { TotalNote } from "@/components/TotalNote";
 import { availabilityFor } from "@/lib/services/availability";
 import { parseTeeSheet, groupForPlayer, teeSheetAsPlayed, type TeeSheet } from "@/lib/domain/tee-sheet";
 import { currentRoundCut, qualifyingCutoffText, cutTieRuleOf, cutTieRuleWords } from "@/lib/domain/cut";
@@ -221,9 +222,9 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
    * +18" — the level-par round third, behind two players eighteen over, in
    * points order that nothing on the card printed. The rule every board
    * follows: the figure printed is the figure the rows are ordered by. Same
-   * test (`isStablefordRound`) the leaderboard card above uses.
+   * test (`boardIsStableford`) the leaderboard card above uses.
    */
-  const stablefordBoard = isStablefordRound(state.boardStage?.scoringBasis, state.boardStage?.format);
+  const stablefordBoard = boardIsStableford(state);
   const flightColumns = state.boardIsStroke
     ? state.groups.map((group) => ({
         group,
@@ -232,13 +233,14 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
             player: s.player,
             rank: s.ranked ? s.rank : 0,
             ranked: s.ranked,
-            started: s.thru > 0,
+            started: s.thru > 0 || !!s.cutScore,
             // To-par where there is a par, net where there is not — never the
             // gross wearing a plus sign. `toParShown` follows the board's basis
             // (net to-par on a net board); reading `toPar` here printed the
             // gross, so this card disagreed with the leaderboard above it.
-            figure:
-              s.thru > 0
+            figure: s.cutScore
+              ? missedTheCut(s.cutScore)
+              : s.thru > 0
                 ? stablefordBoard
                   ? `${s.points} pts`
                   : s.parKnown
@@ -669,7 +671,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
   // printed every player on 0-0-0 (see `straightKnockout`).
   const rows =
     usesStandardBoard(state.boardStage?.format) && !straightKnockout ? standingRows(state).slice(0, 8) : [];
-  const advancingIds = state.advancingIds;
+  const advancingIds = litAsAdvancing(state);
 
   // With no knockout to qualify into, the field advances by a per-round cut
   // instead — the cut out of the current round is the next round's, if it has
@@ -1299,17 +1301,16 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
                 </div>
                 <LeaderboardTable
                   isStroke={isStroke}
-                  /* `boardStage`, like the two props either side of it. All
-                     three describe the round these ROWS came from, and asking
-                     `activeStage` headed one round's scores with another
+                  /* The TABLE's own unit and basis, like the rows: asking a
+                     round for them headed one round's scores with another
                      round's basis. */
-                  isStableford={isStablefordRound(state.boardStage?.scoringBasis, state.boardStage?.format)}
+                  isStableford={stablefordBoard}
                   rows={rows}
                   compact
                   /* Compact has room for ONE of the two stroke scores, and it
                      must be the one the round is decided on. Same round these
                      rows came from, like the props either side. */
-                  rankedOn={state.boardStage?.scoringBasis === "gross" ? "gross" : "net"}
+                  rankedOn={state.strokeRankingBasis === "gross" ? "gross" : "net"}
                   /* `standingRows` is per PLAYER, and a team round's result
                      belongs to the SIDE — so this card had five column names
                      and no rows under them on a four-ball that had finished.
@@ -1337,6 +1338,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
                         : "Nothing to rank here yet — the board fills in as scores come back."
                   }
                 />
+                <TotalNote note={state.totalNote} />
               </>
             ) : (
               <>
