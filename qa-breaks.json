@@ -1,0 +1,16 @@
+[
+  {
+    "what": "Entries of a completed tournament: the handicap figure open again, though the save refuses it",
+    "file": "src/components/RegistrationClient.tsx",
+    "from": "disabled={pending || !!doors.index}",
+    "to": "disabled={pending}",
+    "unit": ["src/lib/__tests__/locked-field-add-is-refused-in-words.test.tsx"]
+  },
+  {
+    "what": "Entries of a completed tournament: 9h or 18h open again for a player with a figure",
+    "file": "src/components/RegistrationClient.tsx",
+    "from": "disabled={pending || !!(hasIndex(p) ? doors.index : doors.edit)}",
+    "to": "disabled={pending || (!hasIndex(p) && !!doors.edit)}",
+    "unit": ["src/lib/__tests__/locked-field-add-is-refused-in-words.test.tsx"]
+  }
+]
