@@ -1,0 +1,9 @@
+[
+  {
+    "what": "by flight, the board has the rounds' winner over the flight's final",
+    "file": "src/lib/services/tournament.ts",
+    "from": "...(inFlight?.has(id) ? { flightPlace: inFlight.get(id)! } : {}),",
+    "to": "...(inFlight?.has(id) && Date.now() < 0 ? { flightPlace: inFlight.get(id)! } : {}),",
+    "spec": "e2e/each-flight-has-its-own-final.spec.ts"
+  }
+]
