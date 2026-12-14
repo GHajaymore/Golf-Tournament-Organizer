@@ -198,7 +198,7 @@ export function EventSwitcher({
       </div>
 
       <div className="table-scroll">
-        <table className="table" style={{ fontSize: 13 }}>
+        <table className="table events-table" style={{ fontSize: 13 }}>
           <thead>
             <tr>
               <th>Tournament</th>
@@ -228,20 +228,20 @@ export function EventSwitcher({
                     )}
                   </td>
                   <td><span className={`tag ${s.tag}`}>{s.label}</span></td>
-                  <td className="text-muted">{e.course || "—"}</td>
-                  <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{e.players}</td>
-                  <td style={{ textAlign: "right" }}>
+                  <td className="text-muted" data-label="Course">{e.course || "—"}</td>
+                  <td className="ev-players" data-label="Players">{e.players}</td>
+                  <td className="ev-actions">
                     {/* ONE SLOT FOR THE BIN ON EVERY ROW (Ajay, 2026-10-26: the
                         buttons did not line up). The bin was drawn only for an
                         organizer, so Manage sat 40px further right on every row
                         without one. Now every row keeps the slot, and a row its
                         reader may not delete says why when the bin is pressed. */}
-                    <div data-row-actions style={{ display: "grid", gridTemplateColumns: "auto 34px", gap: 6, justifyContent: "end", alignItems: "center" }}>
+                    <div data-row-actions className="ev-grid">
                       {confirmingId === e.id ? (
-                        <div style={{ gridColumn: "1 / -1", display: "flex", gap: 6, alignItems: "center", justifyContent: "flex-end" }}>
+                        <div className="ev-confirm" style={{ display: "flex" }}>
                           {/* Says what goes with it: the bin deletes the field
                               and every card too (`deleteEvent` cascades). */}
-                          <span className="text-muted" style={{ fontSize: 13, textAlign: "right", maxWidth: 220 }}>
+                          <span className="text-muted ev-question">
                             {e.players > 0 ? `Delete with its ${e.players} ${e.players === 1 ? "player" : "players"} and every score? This is permanent and cannot be undone.` : "Delete? This is permanent and cannot be undone."}
                           </span>
                           {/* NAMED. Every control in this table acted on a

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LoginPanel } from "@/components/LoginPanel";
 import { golfTermsFor } from "@/lib/domain/golf-terms";
 import { HELD_FRONT_DOOR, SIGNINS_CLOSED_NOTICE, type LaunchState } from "@/lib/go-live";
@@ -36,6 +36,10 @@ export function LandingAuth({
   const [mode, setMode] = useState<"login" | "signup">(defaultMode);
   // Held: the owners' sign-in box is folded away until somebody asks for it (or follows #signin).
   const [staffOpen, setStaffOpen] = useState(false);
+  // Held: the box is drawn AFTER the hash has scrolled the page, so once it is there it is brought up under the header (the anchor alone
+  // lands above a form that does not exist yet).
+  const formRef = useRef<HTMLDivElement>(null);
+  const scrollToForm = useRef(false);
 
   useEffect(() => {
     const sync = () => {
@@ -43,6 +47,7 @@ export function LandingAuth({
       if (hash === "#signup") setMode("signup");
       else if (hash === "#signin") {
         setMode("login");
+        scrollToForm.current = true;
         setStaffOpen(true);
       }
     };
@@ -50,6 +55,12 @@ export function LandingAuth({
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
   }, []);
+
+  useEffect(() => {
+    if (!staffOpen || !scrollToForm.current) return;
+    scrollToForm.current = false;
+    formRef.current?.scrollIntoView({ block: "start" });
+  }, [staffOpen]);
 
   // No autofocus: an autofocused input scrolls itself into view on mount, which
   // would land a first-time visitor halfway down the page at the login box
@@ -129,7 +140,7 @@ export function LandingAuth({
       >
         {HELD_FRONT_DOOR.staffLink}
       </button>
-      {staffOpen && panel}
+      {staffOpen && <div id="signin-form" ref={formRef}>{panel}</div>}
     </div>
   );
 }

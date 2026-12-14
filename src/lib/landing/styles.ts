@@ -538,6 +538,7 @@ ${leafTokens("leaf", "    ")}
 .thq .close .h1 { font-size: clamp(46px, 7.6vw, 112px); margin-top: 22px; }
 .thq .close .lead { margin: 24px auto 40px; }
 .thq .anchor { display: block; position: relative; top: -96px; visibility: hidden; }
+.thq #signin-form { scroll-margin-top: calc(var(--m-hdr, 72px) + 16px); }
 .thq .authpanel {
   /* The sign-in form is the app's own component (LoginPanel), drawn with the
      app's --color-* tokens and carrying its own card. On the front door its
