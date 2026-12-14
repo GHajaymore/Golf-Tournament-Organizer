@@ -118,8 +118,19 @@
   font-size: 15px;
   font-weight: 700;
   text-align: end;
-  text-decoration: none;
+  /* Underlined, so a press beside an answer is not read as one more answer. */
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
   cursor: pointer;
+}
+/* The title's own Change, at the right of the band in line with the rows' (`titlePress`). It takes no height of its own. */
+[data-look="card"] .c-band .r-press {
+  margin: -12px -10px -10px 0;
+  color: var(--color-on-band);
+}
+[data-look="card"] .c-band .r-press:focus-visible {
+  outline-color: var(--color-on-band);
 }
 /* It starts where the words above it start: no padding before it, on a phone of any width. */
 [data-look="card"] .r-standard .r-press {
@@ -502,9 +513,11 @@
    */
   [data-look="card"].r-room {
     min-height: calc(100dvh - var(--r-above, 280px) - 92px);
+    margin-bottom: env(safe-area-inset-bottom, 0px);
   }
   [data-look="card"] .r-dock {
-    bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+    /* --r-tabs: a door with no tab bar says "0px" (`CreateGround`), so nothing of the card shows under the dock. */
+    bottom: var(--r-tabs, calc(80px + env(safe-area-inset-bottom, 0px)));
     margin: auto -14px 0;
     background: var(--color-bg);
     /* Nothing shows between the dock and a tab bar drawn shorter than that. */
@@ -574,6 +587,9 @@
 
 /* ---------- the card's own width ---------- */
 @container (min-width: 560px) {
+  [data-look="card"] .c-band .r-press {
+    margin-right: -8px;
+  }
   [data-look="card"] .r-row {
     grid-template-columns: 108px minmax(0, 1fr) auto;
     min-height: 66px;

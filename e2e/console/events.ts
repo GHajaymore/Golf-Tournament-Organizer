@@ -35,27 +35,73 @@ export async function open(page: Page, door: Door): Promise<Locator> {
   return form(page, door);
 }
 
-/** A kind of event, by the word the club's country gives it. */
-export const kind = (create: Locator, label: string | RegExp): Locator => create.getByRole("button", { name: label, exact: typeof label === "string" });
+export type RowId = "what" | "when" | "where" | "tees";
+const LABEL: Record<RowId, string> = { what: "What", when: "When", where: "Where", tees: "Tees" };
+/** What each row's own Save says, as the dock draws it while that row is open. */
+const SAVE: Record<Exclude<RowId, "tees">, string> = { what: "Save choice", when: "Save date", where: "Save course" };
 
-/** The first day's box. */
-export const firstDay = (create: Locator): Locator => create.getByLabel(/^First (day|week)$/);
+/** One of the card's four lines. */
+export const row = (create: Locator, id: RowId): Locator => create.locator(`[data-setup-row="${id}"]`);
 
-/** The "More than one day" box and the count it opens. */
-export const moreThanOneDay = (create: Locator): Locator => create.getByLabel("More than one day");
-export const howMany = (create: Locator): Locator => create.getByLabel(/^How many (days|weeks)\?$/);
-
-/** The name box, pre-filled. */
-export const name = (create: Locator): Locator => create.getByLabel("Name", { exact: true });
-
-/** The button that makes it ("Create tournament", "Create charity day"). */
-export const createButton = (create: Locator, what: string | RegExp = /^Create /): Locator =>
-  create.getByRole("button", { name: what });
-
-/** The "Set for you" list's lines, as read. */
-export async function setForYou(create: Locator): Promise<string[]> {
-  return create.locator("[data-set-for-you] li").allInnerTexts();
+/** Opens a line with its Change (or Choose), unless it is already open: one line is open at a time, the others close. */
+export async function change(create: Locator, id: RowId): Promise<Locator> {
+  const line = row(create, id);
+  const press = line.getByRole("button", { name: new RegExp(`^(Change|Choose) ${LABEL[id]}$`) });
+  if (await press.count()) await press.click();
+  return line;
 }
 
-/** The refusal, said under the button. Found by its own marker. */
-export const refusal = (create: Locator): Locator => create.locator("[data-create-refusal]");
+/** Saves the open line, by the dock's own button for it. */
+export async function save(create: Locator, id: Exclude<RowId, "tees">): Promise<void> {
+  await create.getByRole("button", { name: SAVE[id], exact: true }).click();
+}
+
+/** The event's name: the card's title. */
+export const title = (create: Locator): Locator => create.locator('[data-look="card"] .c-title');
+
+/** The name as it stands, read off the title: nothing is opened for it. */
+export async function readName(create: Locator): Promise<string> {
+  return (await title(create).innerText()).trim();
+}
+
+/** Changes the name by the title's own Change, and saves it. Another line holding an unsaved change must be saved first. */
+export async function setName(create: Locator, text: string): Promise<void> {
+  await create.getByRole("button", { name: "Change the name", exact: true }).click();
+  await create.getByLabel("Name", { exact: true }).fill(text);
+  await create.getByRole("button", { name: "Save name", exact: true }).click();
+}
+
+/** Chooses a kind of event on the What line (the words of `WHAT_OPTIONS`), without saving it. */
+export async function chooseWhat(create: Locator, says: string | RegExp): Promise<void> {
+  await change(create, "what");
+  await create.getByRole("radio", { name: says }).check();
+}
+
+/** The When line's first-day box, opened. */
+export async function firstDay(create: Locator): Promise<Locator> {
+  await change(create, "when");
+  return create.getByLabel(/^First (day|week)$/);
+}
+
+/** The When line's "More than one day" tick and the count it opens, opened. */
+export async function moreThanOneDay(create: Locator): Promise<Locator> {
+  await change(create, "when");
+  return create.getByLabel("More than one day");
+}
+export const howMany = (create: Locator): Locator => create.getByLabel(/^How many (days|weeks)\?$/);
+
+/** The button that makes it ("Create tournament", "Create charity day"): the dock's one filled press. */
+export const createButton = (create: Locator, what: string | RegExp = /^Create /): Locator =>
+  create.locator("[data-dock]").getByRole("button", { name: what });
+
+/** The answers of the four lines, as read, each with the source under it. */
+export async function answers(create: Locator): Promise<Record<RowId, string>> {
+  const read = async (id: RowId) => (await row(create, id).innerText()).replace(/\s+/g, " ").trim();
+  return { what: await read("what"), when: await read("when"), where: await read("where"), tees: await read("tees") };
+}
+
+/**
+ * The refusal, said above the button where it was pressed (the dock's own, or the namesake question). Found by its own markers,
+ * inside the form, never by `getByRole("alert")` across the page: Next's route announcer answers to that too.
+ */
+export const refusal = (create: Locator): Locator => create.locator('[data-room-state="refused"], [data-create-refusal]');

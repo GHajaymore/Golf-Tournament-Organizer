@@ -442,6 +442,8 @@ export const FULL_ONLY = [
   "e2e/publish-needs-tees.spec.ts",
   "e2e/course-lookup-on-event.spec.ts",
   "e2e/course-lookup-refusals.spec.ts",
+  // RD-06 (14 Dec): the create in the new look: four answered lines with their sources, one Change, one button, the plan limit said first.
+  "e2e/create-an-event-in-the-new-look.spec.ts",
   "e2e/dashboard-day.spec.ts",
   "e2e/deleting-for-good.spec.ts",
   "e2e/dialog.spec.ts",

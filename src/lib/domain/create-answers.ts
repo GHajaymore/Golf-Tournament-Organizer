@@ -1,10 +1,8 @@
-import { whereOf, type Where } from "./event-where";
+import type { Where } from "./event-where";
 import { formatDay, formatDayRange } from "./locale";
-import { SCORE_KEEPING, scoringForNewRound } from "./round-scoring";
-import { isPlayKind, playKindsFor, type PlayKind, type PlayKindOption } from "./play-kind";
+import { isPlayKind, playKindsFor, type PlayKind } from "./play-kind";
 import { addDays, cleanIsoDate } from "./round-dates";
 import type { GolfRegister } from "./golf-terms";
-import { LEADERBOARD_VISIBILITY_LABEL } from "../tournament-settings";
 import { standardTeesFor, standingChoices, standingTeeRefusal, teesAnswer, type CourseStanding, type StandardTee, type StandardTees } from "./standard-tees";
 import {
   countQuestion,
@@ -18,15 +16,16 @@ import {
 } from "./setup-questions";
 
 /**
- * THE CREATE'S THREE QUESTIONS, as data (R5; the UX Writer's wording, panel answers UX §3):
+ * THE CREATE'S ANSWERS, as data (R5; the UX Writer's wording, panel answers UX §3; RD-06, 14 Dec 2026):
  *
- *   1. What are you running?   the kind words for the club's country (`playKindsFor`, never a list of this file's)
- *   2. When is it?             the first day; "More than one day" opens the count
- *   3. Where is it played?     one course (the home course, already chosen), with "More" for the other answers
+ *   What   one round, more than one, a knockout or a league (`create-rows.ts` words them)
+ *   When   the first day; "More than one day" opens the count
+ *   Where  one course (the home course, already chosen), with the other answers on Change
+ *   Tees   the club's standing set, or the question
  *
  * Pure. It decides nothing that is stored a second way: the answers become the `SetupAnswers` the questionnaire's
- * writer already takes (`createEventFromAnswers`), and what Create then SAYS it set ("Set for you: …") is printed
- * from the same draft and the same event defaults that writer uses, so the line and the rows cannot disagree.
+ * writer already takes (`createEventFromAnswers`), and the rows the create draws (`create-rows.ts`) are read from the same
+ * draft and the same event defaults that writer uses, so a row and the stored event cannot disagree.
  *
  * THE DRAFT IS `createDraft` (RD-05): the questionnaire's draft, with the tees and the closing date for entries.
  */
@@ -87,11 +86,6 @@ export const WHERE_WORDS: Readonly<Record<Where, string>> = {
   open: "The players arrange their own",
   unset: "Decide later",
 };
-
-/** The kinds a club is offered, in its country's words. A casual round is not one (it has its own door). */
-export function createKinds(register: GolfRegister): PlayKindOption[] {
-  return playKindsFor(register);
-}
 
 /** A league is weekly, a knockout is a bracket; everything else is a day, or days. */
 export function runningFor(kind: PlayKind, days: number, shape?: CreateAnswers["shape"]): Running {
@@ -240,7 +234,7 @@ export interface CreateDraft {
   keep: { courseId: string; teeId: string } | null;
 }
 
-/** THE ONE DRAFT. The screen prints "Set for you" from it and the writer stores it. */
+/** THE ONE DRAFT. The screen's four rows read it (`create-rows.ts`) and the writer stores it. */
 export function createDraft(a: CreateAnswers, register: GolfRegister, clubToday: string, home: CreateCourse | null): CreateDraft {
   const answers = setupAnswersFor(a, register, clubToday, home);
   const tees = teesForCreate(a, home);
@@ -273,14 +267,6 @@ export function whereFacts(where: Where, home: HomeCourse | null, venues = 2): {
     case "unset":
       return { event: { courseMode: "fixed", courseId: null, course: "" }, venueCount: 0 };
   }
-}
-
-/**
- * WHAT "ONE COURSE" SHOWS when the club has none to pre-fill: "Default · to be confirmed", with zero presses to
- * continue (Q6). With a home course it is that course's name.
- */
-export function oneCourseFace(home: HomeCourse | null): string {
-  return home ? home.name : "Default · to be confirmed";
 }
 
 /**
@@ -337,54 +323,21 @@ export function createAnswersRefusal(input: {
   return null;
 }
 
-/**
- * "SET FOR YOU: …" — the lines Create prints under the three questions, each read from what the create path writes:
- * the draft's rounds and their days (`draftFromAnswers`, the same draft `createEventFromAnswers` stores), the Where read
- * back through `whereOf`, and who keeps the card from `scoringForNewRound`, R4b-2's one reader. The tees, the closing
- * date and the board are read off the same draft (`createDraft`), each with where it came from.
- */
-export function setForYou(
-  a: CreateAnswers,
-  register: GolfRegister,
-  clubToday: string,
-  home: CreateCourse | null,
-  locale: string,
-): string[] {
-  const { setup: draft, regDeadline, tees } = createDraft(a, register, clubToday, home);
-  const lines: string[] = [];
-  const n = draft.rounds.length;
-  const first = draft.rounds[0];
-  if (first) {
-    const days = draft.rounds.map((r) => r.playedOn).filter(Boolean);
-    const knockout = draft.shape === "knockout";
-    const when =
-      days.length === 0
-        ? `${knockout ? "from " : ""}${formatDay(draft.startOn, locale)}`
-        : days.length === 1
-          ? formatDay(days[0], locale)
-          : formatDayRange(days[0], days[days.length - 1], locale);
-    // The draft's own format, never a fixed one. Stableford and Four-Ball are names; the two ways of playing are not.
-    const format = first.format === "Stroke Play" || first.format === "Match Play" ? first.format.toLowerCase() : first.format;
-    lines.push(`${knockout ? `A knockout, ${format}` : `${n === 1 ? "One round" : `${n} rounds`} of ${format}`}, ${first.holes} holes · ${when}`);
-    // What the app does unless somebody chooses: the arrangement locks when the event is published, so the line says by when.
-    if (knockout) lines.push("The draw: by handicap, lowest first, unless you choose another way on Bracket before you publish");
-  }
-  const facts = whereFacts(a.where, home);
-  const read = whereOf(facts.event, facts.venueCount);
-  lines.push(
-    read === "one" ? `At ${home?.name ?? "the course"}` : read === "unset" ? "Course to be confirmed" : WHERE_WORDS[read],
-  );
-  if (tees) {
-    const { answer, source } = teesLine(tees, draft.settings.teePolicy, home?.name ?? "");
-    lines.push(`Tees: ${answer} · ${source}`);
-  } else if (a.where === "several") lines.push("Tees: decided by course, on Rounds & formats");
-  lines.push(
-    `Entries close ${formatDay(regDeadline, locale)}, ${regDeadline < a.firstDay ? "the day before" : "the day itself"} · they open when you open them`,
-  );
-  // Who keeps the card: the event's own answer for a new round (`scoringForNewRound`, R4b-2), said in its words.
-  const keeping = scoringForNewRound({ scoreKeeping: null, shape: draft.shape }).scoreKeeping;
-  lines.push(`Who keeps the card: ${SCORE_KEEPING.find((k) => k.key === keeping)?.label ?? keeping}`);
-  lines.push(`Who sees the leaderboard: ${LEADERBOARD_VISIBILITY_LABEL[draft.settings.leaderboardVisibility]}`);
-  lines.push("A draft: nothing is published and nobody is invited");
-  return lines;
+/** What the app does with a knockout's draw unless somebody chooses: the arrangement locks when the event is published. */
+export const KNOCKOUT_DRAW_LINE = "The draw: by handicap, lowest first, unless you choose another way on Bracket before you publish";
+
+/** A format as it reads in a sentence. Stableford and Four-Ball are names; the two ways of playing are not. */
+export function formatWords(format: string): string {
+  return format === "Stroke Play" || format === "Match Play" ? format.toLowerCase() : format;
+}
+
+/** WHEN, as the draft holds it: the one day, the first to the last, or "from" the first day of a knockout. */
+export function whenOf(draft: Pick<SetupDraft, "rounds" | "shape" | "startOn">, locale: string): string {
+  const days = draft.rounds.map((r) => r.playedOn).filter(Boolean);
+  const knockout = draft.shape === "knockout";
+  return days.length === 0
+    ? `${knockout ? "from " : ""}${formatDay(draft.startOn, locale)}`
+    : days.length === 1
+      ? formatDay(days[0], locale)
+      : formatDayRange(days[0], days[days.length - 1], locale);
 }

@@ -192,12 +192,7 @@ const WAITS_FOR_ROOM: Record<string, ScreenKey> = {
   "components/card/CardScroller.tsx:CardScroller": "scoreEntry",
   "components/card/MarkKey.tsx:MarkKey": "scoreEntry",
   "components/card/ScoreFigure.tsx:ScoreFigure": "scoreEntry",
-  // The room kit (RD-03): the create mounts it first (RD-06), Event details brings Customise (RD-07).
-  "components/room/RoomCard.tsx:RoomCard": "events",
-  "components/room/SetupRow.tsx:SetupRow": "events",
-  "components/room/Dock.tsx:Dock": "events",
-  // (Its file's `Choice` cannot be listed: `SettingsChoice.tsx` draws a `Choice` too, and this sweep knows a name, not a file.)
-  "components/room/Choice.tsx:Tick": "events",
+  // The room kit (RD-03): the create mounts it (RD-06); Event details brings Customise (RD-07).
   "components/room/Customise.tsx:Customise": "event",
 };
 
