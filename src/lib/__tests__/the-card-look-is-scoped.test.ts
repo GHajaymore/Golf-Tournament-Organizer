@@ -252,7 +252,7 @@ describe("(d) a page that mounts no room is sent nothing of the card but its col
   it("(control) the walk follows imports: the console's frame reaches its sidebar, and the styleguide reaches the room and both sheets", () => {
     expect(reachedFrom("src/app/(app)/layout.tsx")).toContain("src/components/Sidebar.tsx");
     const kit = ofTheKit(reachedFrom("src/app/styleguide/page.tsx"));
-    for (const f of ["room/RoomCard.tsx", "room/SetupRow.tsx", "room/Dock.tsx", "room/RoomState.tsx", "room/room.css", "card/card.css"]) expect(kit).toContain(`src/components/${f}`);
+    for (const f of ["room/RoomCard.tsx", "room/SetupRow.tsx", "room/Dock.tsx", "room/RoomState.tsx", "room/Choice.tsx", "room/Customise.tsx", "room/room.css", "card/card.css"]) expect(kit).toContain(`src/components/${f}`);
   });
 
   it("the console sends the card's colours once, and only a room under the club's theme can read them", () => {

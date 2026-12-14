@@ -3,7 +3,7 @@ import Link from "@/components/RoomLink";
 import { Icon } from "@/components/Icon";
 import { RefusedAction } from "@/components/RefusedAction";
 import { useRoom, type Room } from "./RoomCard";
-import { RoomState, type WayOut } from "./RoomState";
+import { RoomState, type LinkOut } from "./RoomState";
 
 /**
  * THE ONE PRIMARY BUTTON AND ONE LINE OF WORDS: the one place that says what is next (RD-01, section 1). Above the tab bar on a
@@ -23,8 +23,10 @@ export interface DockPress {
   onPress?: (room: Room) => void;
   /** The progressive words while the press is at work. */
   busy?: string | null;
-  /** The machine's refusal: the button stays, drawn off, with the sentence and the way out under it. */
-  refused?: { reason: string; wayOut: WayOut | null } | null;
+  /** Pressed, and the server refused it: the machine's sentence, word for word, over the button. */
+  problem?: string | null;
+  /** The machine's refusal before any press: the button stays, drawn off, with the sentence and the way out under it. */
+  refused?: { reason: string; wayOut: LinkOut | null } | null;
 }
 
 export interface DockLine {
@@ -41,12 +43,14 @@ export function Dock({ line, press }: { line: DockLine | null; press: DockPress 
   const room = useRoom();
   const { save } = room;
   const says: DockLine | null = room.blocked ? { says: BLOCKED_LINE } : save ? null : line;
+  const problem = save ? save.problem : press?.problem;
   if (!says && !save && !press) return null;
   return (
     <div className="r-dock" data-dock="">
-      {save?.problem && <RoomState kind="refused" says={save.problem} />}
+      {problem && <RoomState kind="refused" says={problem} />}
       <div className="r-foot">
-        {/* Always there while a row is open, so "Save or cancel this line first" is heard when it arrives. */}
+        {/* Always there while a row is open, and read even while it is empty (room.css), so "Save or cancel this line first" is heard
+            when it arrives. */}
         <p className="r-dock-line" role={save ? "status" : undefined}>
           {says?.waiting && <Icon name="clock" />}
           {says && (
@@ -79,8 +83,17 @@ function Filled({ press, room }: { press: DockPress; room: Room }) {
       </Link>
     );
   }
+  // Not `disabled` while it works: a button that is loses the keyboard, and a save that fails would leave it on nothing.
   return (
-    <button type="button" className="c-primary" disabled={Boolean(press.busy)} aria-busy={press.busy ? true : undefined} onClick={() => press.onPress?.(room)}>
+    <button
+      type="button"
+      className="c-primary"
+      aria-disabled={press.busy ? true : undefined}
+      aria-busy={press.busy ? true : undefined}
+      onClick={() => {
+        if (!press.busy) press.onPress?.(room);
+      }}
+    >
       {press.busy || press.label}
     </button>
   );

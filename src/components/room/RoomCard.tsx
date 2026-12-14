@@ -20,6 +20,10 @@ import "./room.css";
  *
  * THE CARD HOLDS WHICH ROW IS OPEN, so only one can be: opening a row closes the one before it, unless that one holds a change
  * nobody has saved. Then it stays, and the dock says so.
+ *
+ * A DIALOG IS DRAWN OUTSIDE THE CARD, by the room. `.c-card` is a size container that clips, so a `position: fixed` dialog
+ * inside it is placed against the card and cut off at its edge (`NowPress.tsx` records the same fault). A press in here only
+ * asks the room to open it (`WayOut.onPress`).
  */
 
 /** What the dock does while a row is open: that row's Save, and Cancel beside it. */
@@ -32,7 +36,7 @@ export interface RowSave {
   busy?: string | null;
   /** Why it was not saved, word for word. The row stays open and what was chosen stays chosen. */
   problem?: string | null;
-  /** Saves, then says so with `room.saved(words)`, which closes the row. */
+  /** Saves, then says so with `room.saved(words)`, which closes the row it was pressed on and no other. */
   onSave: (room: Room) => void;
   /** Puts the editor back to the stored answer. The row closes by itself. */
   onCancel: () => void;
@@ -44,14 +48,33 @@ export interface Room {
   save: RowSave | null;
   /** Another row was asked for while this one holds an unsaved change. */
   blocked: boolean;
-  lockNoteId: string | null;
+  /** The element that says why a row is fixed, by the note's own id; null when the card has no such note. */
+  lockNoteId: (note: string) => string | null;
   /** A row open on arrival takes the focus: another room sent the person to it. */
   focusOnArrival: boolean;
+  /** The row whose Change takes the keyboard back, because it was closed by its own Save, Cancel or Close. */
+  backTo: string | null;
+  /** Counts the times the open row was asked for again: its editor takes the keyboard each time. */
+  askedAgain: number;
+  /** Opens a row. Asked for the row already open, it puts the keyboard in its editor. */
   openRow: (row: string) => void;
   cancel: () => void;
-  /** Closes the open row and says the words once, at the top of the card, until the next press. */
+  /** Closes the open row and leaves the keyboard alone. False, and the dock says why, when it holds an unsaved change. */
+  closeRow: () => boolean;
+  /** Says the words once, at the top of the card, until the next press, and closes the row that was open when it was handed out. */
   saved: (words: string) => void;
+  /** Says the words and closes nothing: what was saved is not the open row. */
+  say: (words: string) => void;
 }
+
+interface CardState {
+  open: string | null;
+  blocked: boolean;
+  said: string | null;
+  backTo: string | null;
+  askedAgain: number;
+}
+const SHUT: CardState = { open: null, blocked: false, said: null, backTo: null, askedAgain: 0 };
 
 const RoomContext = createContext<Room | null>(null);
 
@@ -68,7 +91,7 @@ export function RoomCard({
   state,
   saves,
   arriveOpen = null,
-  lockNote = null,
+  lockNotes = [],
   dock = null,
   children,
 }: {
@@ -78,33 +101,32 @@ export function RoomCard({
   title: string;
   /** The room's state word on the right of the band ("Now", "Done", "Optional"), or null. */
   state: string | null;
-  /** By row id: what the dock does while that row is open. */
+  /**
+   * By row id: what the dock does while that row is open. A row may be missing: there is nothing to save in it (an explanation),
+   * or the room's own press is what answers it (the create, with the tees still to choose). The dock then keeps the room's press.
+   */
   saves: Record<string, RowSave>;
   /**
    * The one row open on arrival: the question the app needs answered, or the row another room sent the person to (`?open=tees`),
    * which takes the focus too. Null, the ordinary case, opens nothing.
    */
   arriveOpen?: { row: string; focus: boolean } | null;
-  /** Said once, under the rows, when any of them is fixed: the machine's reason and the one way out. */
-  lockNote?: { says: string; wayOut: WayOut | null } | null;
+  /** Under the rows, when any of them is fixed: each of the machine's reasons once, with its way out. A fixed row names its note. */
+  lockNotes?: readonly { id: string; says: string; wayOut: WayOut | null }[];
   /** The one place for a primary button (`Dock`). A prop and not a child, so a room has one by its shape. */
   dock?: ReactNode;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState<string | null>(arriveOpen?.row ?? null);
-  const [blocked, setBlocked] = useState(false);
-  const [said, setSaid] = useState<string | null>(null);
-  const noteId = useId();
+  const [{ open, blocked, said, backTo, askedAgain }, setCard] = useState<CardState>(() => ({ ...SHUT, open: arriveOpen?.row ?? null }));
+  const notes = useId();
   const save = open === null ? null : (saves[open] ?? null);
   const held = save !== null && (save.dirty || Boolean(save.busy));
 
-  const go = useCallback((row: string | null, words: string | null) => {
-    setOpen(row);
-    setBlocked(false);
-    setSaid(words);
-  }, []);
-  const saved = useCallback((words: string) => go(null, words), [go]);
-  const lockNoteId = lockNote ? noteId : null;
+  const noteIds = lockNotes.map((n) => n.id).join("\n");
+  const lockNoteId = useCallback((note: string) => (noteIds.split("\n").includes(note) ? `${notes}-${note}` : null), [noteIds, notes]);
+  // Read where it lands, not where it was pressed: a save answers later, and by then another row may be open with a change in it.
+  const saved = useCallback((words: string) => setCard((s) => (s.open === open ? { ...SHUT, said: words, backTo: open } : { ...s, said: words })), [open]);
+  const say = useCallback((words: string) => setCard((s) => ({ ...s, said: words })), []);
   const focusOnArrival = arriveOpen?.focus ?? false;
   const room = useMemo<Room>(
     () => ({
@@ -113,15 +135,27 @@ export function RoomCard({
       blocked: blocked && held,
       lockNoteId,
       focusOnArrival,
-      openRow: (row) => (held ? setBlocked(true) : go(row, null)),
+      backTo,
+      askedAgain,
+      openRow: (row) =>
+        setCard((s) => {
+          if (row === open) return { ...s, askedAgain: s.askedAgain + 1 };
+          return held ? { ...s, blocked: true } : { ...SHUT, open: row };
+        }),
       cancel: () => {
         if (save?.busy) return;
         save?.onCancel();
-        go(null, null);
+        setCard({ ...SHUT, backTo: open });
+      },
+      closeRow: () => {
+        if (held) setCard((s) => ({ ...s, blocked: true }));
+        else if (open !== null) setCard(SHUT);
+        return !held;
       },
       saved,
+      say,
     }),
-    [open, save, blocked, held, lockNoteId, focusOnArrival, go, saved],
+    [open, save, blocked, held, lockNoteId, focusOnArrival, backTo, askedAgain, saved, say],
   );
 
   return (
@@ -148,11 +182,11 @@ export function RoomCard({
             )}
           </div>
           <div className="r-rows">{children}</div>
-          {lockNote && (
-            <div id={noteId}>
-              <RoomState kind="locked" says={lockNote.says} wayOut={lockNote.wayOut} />
+          {lockNotes.map((n) => (
+            <div key={n.id} id={`${notes}-${n.id}`}>
+              <RoomState kind="locked" says={n.says} wayOut={n.wayOut} />
             </div>
-          )}
+          ))}
         </RuledCard>
         {dock}
       </div>

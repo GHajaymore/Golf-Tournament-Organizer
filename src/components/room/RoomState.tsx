@@ -14,10 +14,13 @@ import { Icon } from "@/components/Icon";
  */
 export type RoomStateKind = "empty" | "waiting" | "refused" | "locked";
 
-export interface WayOut {
+/** Somewhere to go. */
+export interface LinkOut {
   says: string;
   href: string;
 }
+/** The one way out: somewhere to go, or a press the room answers (a committee correction opens the room's own dialog). */
+export type WayOut = LinkOut | { says: string; onPress: () => void };
 
 const ICON: Record<RoomStateKind, string | null> = { empty: null, waiting: "clock", refused: "warning-circle", locked: "lock" };
 const ROLE: Record<RoomStateKind, "status" | "alert" | undefined> = { empty: undefined, waiting: "status", refused: "alert", locked: undefined };
@@ -50,11 +53,16 @@ export function RoomState({
       {icon && <Icon name={icon} />}
       <div className="r-state-words">
         <span>{says}</span>
-        {wayOut && (
-          <Link className="r-press" href={wayOut.href}>
-            {wayOut.says}
-          </Link>
-        )}
+        {wayOut &&
+          ("href" in wayOut ? (
+            <Link className="r-press" href={wayOut.href}>
+              {wayOut.says}
+            </Link>
+          ) : (
+            <button type="button" className="r-press" onClick={wayOut.onPress}>
+              {wayOut.says}
+            </button>
+          ))}
       </div>
     </div>
   );

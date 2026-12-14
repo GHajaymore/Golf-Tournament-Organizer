@@ -66,8 +66,8 @@ describe("themeCss does no work but its own", () => {
   it("the card's sheet beside it solves no ramp of its own", async () => {
     const t = await fresh();
     t.themeCss(CLUB, "#club-theme");
-    // What is left is the band's ring, three channels a try and at most 22 tries a ground, and the muted words on it.
-    expect(work(() => t.cardCss(CLUB, CARD))).toBeLessThan(150);
+    // What is left is the band's ring: 6 for this club. The cheapest ramp there is takes 36, so one extra fails.
+    expect(work(() => t.cardCss(CLUB, CARD))).toBeLessThan(30);
   });
 
   it("a kept ramp cannot be spoiled by the caller it was handed to", async () => {
@@ -83,6 +83,7 @@ describe("themeCss does no work but its own", () => {
     const of = (hue: number) => t.themeScale({ hue, saturation: 0.61 }, t.LIGHT_GROUND)[300];
     const first = of(1);
     for (let h = 0; h < 700; h += 1) of(h / 2);
+    expect(work(() => of(1)), "the first colour is still kept after 700 others: nothing is ever forgotten").toBeGreaterThan(0);
     expect(of(1)).toBe(first);
   });
 });

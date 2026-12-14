@@ -207,7 +207,7 @@
   box-shadow: inset 0 0 0 1.5px currentColor, inset 0 0 0 4px var(--color-hi), inset 0 0 0 6px currentColor;
 }
 
-/* ---------- buttons and the dock: ONE primary, at the thumb ---------- */
+/* ---------- the one filled button (the dock itself is room.css's) ---------- */
 [data-look="card"] .c-primary {
   display: inline-flex;
   align-items: center;
@@ -224,65 +224,6 @@
   font-weight: 700;
   text-decoration: none;
   cursor: pointer;
-}
-[data-look="card"] .c-dock {
-  padding: 8px 14px 12px;
-  background: var(--color-bg);
-  border-top: 1px solid var(--color-rule);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-[data-look="card"] .c-dock .ln {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 22px;
-  padding: 0 4px;
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-[data-look="card"] .c-dock a.ln {
-  min-height: 48px;
-  color: var(--color-link);
-  text-decoration: none;
-  justify-content: space-between;
-}
-
-/* ---------- the wallet: other events, stacked like cards ---------- */
-[data-look="card"] .c-wallet {
-  display: flex;
-  flex-direction: column;
-}
-[data-look="card"] .c-edge {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 60px;
-  padding: 10px 14px;
-  min-width: 0;
-  background: var(--color-surface);
-  color: var(--color-text);
-  border-radius: 12px 12px 0 0;
-  box-shadow: 0 0 0 1px var(--color-rule), inset 0 4px 0 var(--color-band);
-  text-decoration: none;
-}
-[data-look="card"] .c-edge + .c-edge {
-  margin-top: -2px;
-  border-radius: 0 0 12px 12px;
-  box-shadow: 0 0 0 1px var(--color-rule);
-}
-[data-look="card"] .c-edge .go {
-  flex: none;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--color-link);
 }
 
 /* ---------- marks: the ring, the square, the dots ---------- */

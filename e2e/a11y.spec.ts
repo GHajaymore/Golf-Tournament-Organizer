@@ -167,8 +167,10 @@ test("CONTROL: the audit finds a control with no name, a picture with no words a
 /**
  * A5: AXE ON THE REDESIGN, BOTH GROUNDS (UI/UX delight bar, row A5).
  *
- * HOME, ENTRY, BOARD and MONEY at their building address (`?stepper=1&build=1`), with the card look on (`data-card`
- * on the page, as C1 will set it) on a dark club and a light club (`colorScheme`). A RATCHET BOTH WAYS, like the
+ * HOME, ENTRY, BOARD and MONEY as they are drawn at their building address (`?stepper=1&build=1`), on a dark club and a
+ * light club (`colorScheme`). Each room says whether it wears the card yet (`wearsTheCard`), and the page is asked: until
+ * 14 Dec this spec put an attribute on the page that no stylesheet there read, so it claimed a look it never audited. The
+ * pull request that mounts the card in a room changes its word here. A RATCHET BOTH WAYS, like the
  * sweeps above, but its own list, `a11y-redesign-baseline.json`, because each line there carries its impact and a
  * reason: `{ "<ground> <path>": { "<rule>": { "count": n, "impact": "serious", "reason": "..." } } }`.
  *
@@ -181,10 +183,10 @@ test("CONTROL: the audit finds a control with no name, a picture with no words a
  */
 const REDESIGN_BASELINE = "e2e/a11y-redesign-baseline.json";
 const REDESIGN_ROOMS = [
-  { name: "HOME", path: "/dashboard" },
-  { name: "ENTRY", path: "/entry" },
-  { name: "BOARD", path: "/leaderboard" },
-  { name: "MONEY", path: "/money" },
+  { name: "HOME", path: "/dashboard", wearsTheCard: false },
+  { name: "ENTRY", path: "/entry", wearsTheCard: false },
+  { name: "BOARD", path: "/leaderboard", wearsTheCard: false },
+  { name: "MONEY", path: "/money", wearsTheCard: false },
 ] as const;
 const GROUNDS_UNDER_AXE = ["dark", "light"] as const;
 
@@ -229,8 +231,8 @@ test.describe("the redesign, under axe, on both grounds", () => {
           notOpened.push(`${key} (${res?.status() ?? "no response"}, landed on ${new URL(page.url()).pathname})`);
           continue;
         }
-        await page.evaluate(() => document.documentElement.setAttribute("data-card", ""));
         await expect(page.locator("h1").first(), `${key} drew its heading`).toBeVisible();
+        expect((await page.locator('[data-look="card"]').count()) > 0, `${key}: does it wear the card, as REDESIGN_ROOMS says?`).toBe(room.wearsTheCard);
         const found = await auditWithImpact(page);
         measured[key] = found;
         const known = baseline[key] ?? {};
@@ -259,9 +261,9 @@ test.describe("the redesign, under axe, on both grounds", () => {
   });
 });
 
-test("CONTROL: the redesign's audit reports a planted fault WITH its impact, under the card look", async ({ page }, testInfo) => {
+test("CONTROL: the redesign's audit reports a planted fault WITH its impact", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "one project");
-  await page.setContent(`<!doctype html><html lang="en" data-card><head><title>t</title></head><body><main><h1>t</h1>
+  await page.setContent(`<!doctype html><html lang="en"><head><title>t</title></head><body><main><h1>t</h1>
     <button></button></main></body></html>`);
   const found = await auditWithImpact(page);
   expect(found["button-name"]?.impact, "a nameless button must read as critical").toBe("critical");

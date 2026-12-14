@@ -12,6 +12,11 @@ import { act, createElement, type ReactElement } from "react";
  */
 type Props = Record<string, unknown> & { onClick?: (e: unknown) => void };
 
+/** A selector this cannot read would otherwise find nothing and pass for an empty screen. */
+const refuseSelector = (s: string): never => {
+  throw new Error(`the fake document cannot read the selector "${s}"`);
+};
+
 class FakeNode {
   nodeType = 1;
   nodeName = "";
@@ -51,10 +56,10 @@ class FakeNode {
   removeEventListener() {}
   select() { this.selected += 1; }
   focus() { this.ownerDocument.activeElement = this; }
-  /** Enough of a selector for "where does the keyboard go": tag names, and `tag:checked`, separated by commas. */
+  /** Enough of a selector for "where does the keyboard go": `tag`, `tag[type="radio"]` and `:checked` on either, separated by commas. */
   querySelector(list: string): FakeNode | null {
-    const wanted = list.split(",").map((s) => s.trim().split(":"));
-    return this.all().find((n) => wanted.some(([tag, state]) => n.nodeName === tag.toUpperCase() && (state !== "checked" || n.props.checked === true))) ?? null;
+    const wanted = list.split(",").map((s) => /^([a-z]+)(?:\[type="([a-z]+)"\])?(:checked)?$/.exec(s.trim()) ?? refuseSelector(s));
+    return this.all().find((n) => wanted.some(([, tag, type, checked]) => n.nodeName === tag.toUpperCase() && (!type || n.props.type === type) && (!checked || n.props.checked === true))) ?? null;
   }
   /** The props React holds for this element now: its live handlers. */
   get props(): Props {
