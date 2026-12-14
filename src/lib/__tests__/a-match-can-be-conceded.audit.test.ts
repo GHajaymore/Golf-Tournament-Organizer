@@ -208,6 +208,17 @@ describe("recording that a match was not played out", () => {
     expect((await record(players[1].id))?.wins).toBe(0);
   });
 
+  it("recorded after nine holes and taken back: the nine holes are there, and no day or sign-off is left on them", async () => {
+    const nine = JSON.stringify([...new Array(3).fill("A"), ...new Array(6).fill("H"), ...new Array(9).fill(null)]);
+    await prisma.match.update({ where: { id: matchId }, data: { holes: nine } });
+    expect(await forfeitMatch(matchId, players[1].id)).toEqual({ ok: true });
+    // Signed off as conceded, then found to have been recorded on the wrong match.
+    await prisma.match.update({ where: { id: matchId }, data: { scoreStatus: "confirmed", confirmedBy: "zz desk" } });
+    expect(await forfeitMatch(matchId, "")).toEqual({ ok: true });
+    expect(await storedMatch()).toEqual({ holes: nine, forfeitedBy: "", scoreStatus: "pending", scoredAt: null });
+    await prisma.match.update({ where: { id: matchId }, data: { holes: JSON.stringify(new Array(18).fill(null)) } });
+  });
+
   it("refuses a name that is not in the match", async () => {
     // An unchecked id here would decide a match in favour of somebody who
     // never played in it. The action says so; this pins that it still does.

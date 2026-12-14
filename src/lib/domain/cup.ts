@@ -576,3 +576,12 @@ export function cupPoints(n: number): string {
   if (!half) return String(whole);
   return whole === 0 ? "½" : `${whole}½`;
 }
+
+/**
+ * The cell the cup's result file writes against each team: the score line once the cup is won or halved, and, while it is
+ * still open (or never played), the board's own note, which says "so far" and how many points are still to be decided.
+ * A file has no state of its own, so an open cup must not read as a result (H14).
+ */
+export function cupResultCell(r: CupResult): string {
+  return r.outcome === "won" || r.outcome === "halved" ? r.scoreLine : cupResultNote(r);
+}

@@ -79,12 +79,21 @@ const NOT_ARCHIVED = { archivedAt: null };
  * deletes somebody's tournament.
  */
 export async function activeEventCount(organizationId: string): Promise<number> {
+  return (await activeEvents(organizationId)).length;
+}
+
+/**
+ * The tournaments that count, oldest first: the same rows `activeEventCount` counts, so the screen that names the one in the way
+ * and the gate that refuses cannot disagree about which it is.
+ */
+export async function activeEvents(organizationId: string): Promise<Array<{ id: string; name: string; status: string }>> {
   const open = await prisma.event.findMany({
     where: { organizationId, NOT: { status: "completed" }, shape: { not: "match" }, ...NOT_ARCHIVED },
-    select: { shape: true, leaguePoints: true, attendanceMode: true },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, name: true, status: true, shape: true, leaguePoints: true, attendanceMode: true },
   });
   // A knockout or a league that runs over weeks is not "at a time" (Ajay, 2026-12-06): see `runsOverWeeks`.
-  return open.filter((e) => !runsOverWeeks(e)).length;
+  return open.filter((e) => !runsOverWeeks(e)).map((e) => ({ id: e.id, name: e.name, status: e.status }));
 }
 
 /**

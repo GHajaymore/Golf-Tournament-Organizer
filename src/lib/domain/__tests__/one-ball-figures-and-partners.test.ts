@@ -42,6 +42,9 @@ describe("S3: the strokes a sign or the starting sheet prints", () => {
     const src = readSource("src/lib/services/print-kit.ts");
     expect(src.match(/printedFigures\(p, sides, !!teamRound\?\.sharedBall\)/g)?.length).toBe(2);
     expect(src).toMatch(/scorerJob: teamRound\?\.sharedBall && !matchRound \? sharedScorerJob : scorerJob/);
+    // On the holes of the card THEIR match is on, which can be the other nine, and the sign says where that is.
+    expect(src).toContain("strokesByNine(fig.shots, p.firstHole)");
+    expect(src).toContain('inTheMatch("in the match", p.at) : fig.side ? "the side\'s strokes"');
   });
 });
 

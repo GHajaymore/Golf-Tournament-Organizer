@@ -3,14 +3,18 @@ import "server-only";
 import { cache } from "react";
 import { roundTeeId, teeForPlay, cardParOf, TEE_CARD } from "./handicaps";
 import { playedOnBy } from "./courses";
-import { hasKnockoutStage, isKnockoutRound, isPlayingRound, roundIsStroke } from "../stage-types";
+import { matchIsDone } from "../domain/absent-pair";
+import { boardKindForRound, hasKnockoutStage, isHeadToHead, isKnockoutRound, isPlayingRound, roundIsStroke, seededFromQualifiers } from "../stage-types";
 import { qualifyingRoundOf } from "../domain/qualifying-round";
 import {
+  playersInMatch,
   roundHandicapKey,
+  rowForMatch,
+  type MatchPlace,
   type RoundHandicapRow,
 } from "../domain/round-handicap";
 import { carryUnitsCompatible, standingsUnit, type StandingsUnit } from "../format-chain";
-import { boardKind, isManualFormat, needsTeams, stablefordTableFor } from "../formats";
+import { boardKind, isManualFormat, needsTeams, stablefordTableFor, type BoardKind } from "../formats";
 import { COURSE_REF, countbackCardsFor, roundCard } from "./course-resolution";
 import {
   strokeCutOutcome,
@@ -25,12 +29,15 @@ import {
   type CutTie,
 } from "../domain/cut";
 import { roundLabel, roundKicker } from "../domain/round-label";
-import { roundReadyForCut, cutProgress, cutHasBeenMade, cutFeederOf } from "../domain/cut-ready";
+import { roundReadyForCut, cutProgress, cutFeederOf } from "../domain/cut-ready";
+import { cutFieldOf, type CutMoment } from "../domain/cut-field";
+import { flightsAsOf } from "../domain/flights-then";
 import { cleanMatchTiebreakers, type MatchTiebreakKey } from "../domain/match-tiebreak";
 import { unitIsNet, toParOnBasis } from "../domain/ranked-score";
 import { prisma } from "../db";
-import { playingHandicapInRound, playingHandicapPartsInRound, sidesOfRound } from "../round-allowance";
+import { playingHandicapInRound, playingHandicapPartsInRound, sidesOfRound, matchPricing } from "../round-allowance";
 import { sideCardState } from "../domain/side-card";
+import { oneCardPerSide } from "../domain/team-entry";
 import { eventRoundHandicapRows } from "./round-handicap";
 import type { HandicapParts, TieWith } from "../domain/figure-working";
 import {
@@ -50,7 +57,7 @@ import {
 } from "../domain/stroke-agg";
 import { matchStrokeCards, withoutSupersededStrokeCards } from "../domain/match-cards";
 import { roundsWithResultsFrom } from "../domain/rounds-with-results";
-import { everyRoundCounts } from "../domain/league-of";
+import { everyRoundCounts, keepsASeason } from "../domain/league-of";
 import {
   // Imported under another name: this file's state also has a
   // `countbackBetween` (the report's "back 9" between two board rows), and a
@@ -69,18 +76,23 @@ import {
   type CountbackRounds,
   type RankingBasis,
 } from "../domain/stroke-countback";
-import { placesOnCountback, roundsOfTheCompetition } from "../domain/round-competition";
+import { placesOnCountback, roundsOfTheCompetition, roundStandsAlone } from "../domain/round-competition";
 import { boardRulesFor } from "../domain/board-rules";
+import { playoffNote, readPlayoffs, settleFirstPlaces, type FirstPlace, type FlightPlayoff } from "../domain/first-place";
+import { OVERALL_VIEW, overallHasItsOwnTable, overallRounds, ownRoundHeading, ranksPlayersAlone, roundWithItsWay, totalNote, type OverallRounds } from "../domain/overall-rounds";
+import { carriedInto } from "../domain/carry";
 import { hasAStrokeTotal, type StrokeCardForTotal } from "../domain/stroke-total";
 import { reviewQueue, type ReviewQueue } from "../domain/review-queue";
-import { bracketDraws, openTieReport } from "../domain/my-tie";
+import { bracketDraws, drawnDraws, myTie, openTieReport } from "../domain/my-tie";
+import { lineupHidden } from "../domain/cup-lineup";
 import { parseFlightPlan, planAgainstField, type FlightPlan } from "../domain/bracket-flights";
-import { isLaunched, resultsIn } from "../domain/lifecycle-state";
+import { cardsIn, isLaunched, resultsIn } from "../domain/lifecycle-state";
 import { todayIso } from "../deadline";
 import { clubDay, clubToday } from "../domain/club-clock";
 import { zoneOfEventOn, zoneOfOrganization } from "./club-clock";
 import type { LockDb } from "./tournament-facts";
 import { cleanIsoDate } from "../domain/round-dates";
+import { roundIsFinished, roundIsUnderWay, roundsOfTheDay, roundTheFieldIsOn, type RoundPart } from "../domain/current-round";
 import { pts as fmtPts, record as fmtRecord, diff as fmtDiff, placeOrdinal, listNames } from "../format";
 import type { StandingRow } from "@/components/LeaderboardTable";
 import {
@@ -118,8 +130,9 @@ import { withMatchStarts } from "./match-start";
 import { cleanSettings, allowsAutoConfirm, type TournamentSettings } from "../tournament-settings";
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "../domain/attendance";
 import { holesPlayed, type CourseHandicaps } from "../domain/handicap";
-import { filledHoles } from "../domain/card-approval";
-import { isStablefordRound } from "../domain/week-basis";
+import { cardIsFinished, filledHoles } from "../domain/card-approval";
+import { figureOnBasis, isStablefordRound, valueOnBasis, weekBasis } from "../domain/week-basis";
+import { isLeaguePointsSystem } from "../domain/league-meeting";
 import { holesToComplete } from "../domain/completed-round";
 import { isMatch, reviewsScores } from "../tournament-shape";
 import { flightLabel } from "../domain/flight-label";
@@ -295,27 +308,30 @@ export function matchSettled(m: { holes: string; forfeitedBy?: string | null }):
  * the player's "next round" there is deliberately a different question from
  * this one.
  *
+ * SEVERAL ROUNDS ON THAT DAY are played in their order: the first one not
+ * finished, or the next once more than half its field is out on it, so a card
+ * that never comes in holds nobody (`roundTheFieldIsOn`,
+ * `domain/current-round.ts`, where the rule and the 36-hole day it was written
+ * for are told). With one round on the day, nothing is asked of its cards.
+ *
  * Returns -1 when no round carries a date, which keeps every undated
  * tournament on exactly the behaviour it has always had.
  */
 export function currentDatedRoundIndex(
   playRounds: Array<{ playedOn: string }>,
+  /** The event's first day, or "": the day of a first round not dated on its own. */
+  startOn: string,
   now: Date,
+  /** Whether the round at this place is finished (`roundIsFinished`), and whether its field is out (`roundIsUnderWay`). */
+  round: (index: number) => { finished: boolean; underWay: boolean },
 ): number {
-  const today = todayIso(now);
-  let lastPlayed = -1;
-  let firstDated = -1;
-  for (let i = 0; i < playRounds.length; i += 1) {
-    const day = cleanIsoDate(playRounds[i].playedOn);
-    if (!day) continue;
-    if (firstDated < 0) firstDated = i;
-    // Today counts as played: a round is "current" from the moment it starts,
-    // not from the day after.
-    if (day <= today) lastPlayed = i;
-  }
+  // Today counts as played: a round is "current" from the moment it starts,
+  // not from the day after.
+  const day = roundsOfTheDay(playRounds, startOn, todayIso(now));
+  if (day.length > 0) return roundTheFieldIsOn(day, round);
   // Before the season opens there is nothing played, and the round everyone is
   // preparing for is the first — never the last.
-  if (lastPlayed >= 0) return lastPlayed;
+  const firstDated = playRounds.findIndex((r) => cleanIsoDate(r.playedOn) !== "");
   /**
    * …AND THE FIRST ROUND, not the first DATED one (2026-10-16). With an
    * undated Round 1 above Rounds 2 and 3 on 7 and 14 November — exactly what
@@ -487,6 +503,12 @@ export interface StrokeStanding {
    * applied cut. Without a place, beneath everyone who made it.
    */
   missedCut?: string;
+  /**
+   * Their score at the cut, "68 points", where the final is scored another way than the rounds that led to it (13 Dec 2026).
+   * The final alone ranks those who made it; a row with this holds the place it has BEHIND every one of them, in the order
+   * at the cut, and prints "Missed the cut (68 points)" for a score. Only on a row that missed that cut.
+   */
+  cutScore?: string;
   /** Withdrew after beginning — WD on the sheet. See `withdrawnStandings`. */
   withdrew?: boolean;
   /** Withdrew before teeing off, once launched — DNS on the results sheet. See `didNotStartStandings`. */
@@ -499,6 +521,15 @@ export interface StrokeStanding {
    * the places, so the board's "why" cannot be a second opinion (2026-10-24).
    */
   tiedWith?: TieWith[];
+  /** This row was level for first in its flight, and a play-off decided that flight (`settleFirstPlaces`). */
+  flightPlayoff?: FlightPlayoff;
+}
+
+/** A side a team round waits for: out on the course or not, and in or not (its card whole, or its matches done with). */
+export interface SideOwed {
+  teamId: string;
+  begun: boolean;
+  cardIn: boolean;
 }
 
 export interface EventState {
@@ -518,6 +549,7 @@ export interface EventState {
   accounts: Awaited<ReturnType<typeof prisma.account.findMany>>;
   players: DbPlayer[];
   confirmed: DbPlayer[];
+
   waitlist: DbPlayer[];
   groups: DbGroup[];
   stages: DbStage[];
@@ -544,6 +576,14 @@ export interface EventState {
   playRounds: DbStage[];
   /** The current/most recent Round Robin round — what score entry and "current round" default to. */
   activeStage: DbStage | null;
+  /** On a day with several rounds, the one the field is on (`domain/current-round.ts`); null on any other day. */
+  roundOfTheDay: DbStage | null;
+  /** That day's rounds, in play order; empty on any other day. Which of them is a PLAYER's is `meFor`'s to say. */
+  dayRounds: DbStage[];
+  /** One player's part in one round (`RoundPart`), whichever table the round is kept in. */
+  partOf: (stageId: string, playerId: string) => RoundPart;
+  /** Who plays this round is still to be decided: its cut not made, or its qualifiers not known. Never once its field is out. */
+  fieldWaits: (stageId: string) => boolean;
   /** Matches for the active Round Robin stage only. */
   rrMatches: StartedMatch[];
   domainPlayers: Player[];
@@ -703,6 +743,8 @@ export interface EventState {
     noCard: string[];
     /** The same players, by id: whether a percentage cut counts them is worked out from these (`cutIfTheyStarted`). */
     noCardIds: string[];
+    /** The round is finished already, and the cut set after that has not been made: it is owed, and may be held (H7 F6). */
+    owed: boolean;
   } | null;
   strokeStandings: StrokeStanding[];
   /**
@@ -846,11 +888,16 @@ export interface EventState {
    */
   roundFieldSize: (stageId: string) => number | null;
   /**
-   * Whether the cut into this round has been made (`cutHasBeenMade`), from the
-   * rows already loaded — the same answer `strokeCutField` gives the player app.
-   * Once it has, the round's field is whoever holds a card for it.
+   * Whether the cut into this round has been made: `cutField(stageId, "made")`
+   * is not null.
    */
   cutMade: (stageId: string) => boolean;
+  /**
+   * WHO IS IN A ROUND A CUT WAS MADE INTO (`cutFieldOf`, the one answer), from
+   * the rows already loaded; null where no cut decides it. "made" or "recorded":
+   * see `CutMoment`.
+   */
+  cutField: (stageId: string, moment: CutMoment) => ReadonlySet<string> | null;
   /**
    * Holes this player has on ONE round's card (2026-10-08).
    *
@@ -867,6 +914,35 @@ export interface EventState {
    * so every board says what the public one already did.
    */
   outOn: (stageId: string) => ReadonlySet<string>;
+  /**
+   * WHICH ROUNDS MAKE THE OVERALL, on what basis, and which stand alone (`overallRounds`). The table above is the overall's
+   * unless `tableIs` says otherwise: "round" is one round's own, "board" the rounds scored as the board's round is (a
+   * board on a round of matches, an event published before the rule, a cut read in its feeder's unit), and "so-far" the
+   * played rounds' own total while no round of the overall has a card: it names nobody as leading or winning.
+   */
+  overallRounds: OverallRounds<DbStage>;
+  tableIs: "overall" | "round" | "board" | "so-far";
+  /** The rounds somebody has a hole on a card for. A card the cut gave out blank is not one. */
+  roundsPlayed: ReadonlySet<string>;
+  /** "Total of Rounds 1 to 3 (Stableford). Round 4 (Medal, net) has its own result.", or "" where every round is scored one way. */
+  totalNote: string;
+  /**
+   * The overall's own table, or the played rounds' own until it has a card; null where no round ranks players alone.
+   * A play-off the committee recorded is already in its places (`settleFirstPlaces`): `firstPlaces` is each first place
+   * somebody was level for, for the Make results final box and the words, and never a second thing to read them by.
+   */
+  overallTable: () => { table: StrokeTable; tableIs: "overall" | "so-far"; firstPlaces: FirstPlace[] } | null;
+  /**
+   * THE TABLE THE CUT IS TAKEN ON AND ITS ROUND, where the line lit on the board is read off another round's cards than the
+   * table shows (`cutShownElsewhere`). Null for a cut off the match table, and where there is none.
+   */
+  cutOn: { table: StrokeTable; round: DbStage } | null;
+  /** `boardProgress` of any round, for a screen that shows another than the board's. */
+  progressOf: (round: DbStage) => EventState["boardProgress"];
+  /** The sides a team round waits for, each in or not, as `boardProgress` counts them. A side that owes nothing is not here. */
+  sidesOwed: (round: DbStage) => SideOwed[];
+  /** One round's own table, in its own unit and on its own basis. */
+  tableOfRound: (stageId: string) => StrokeTable | null;
   advancingCount: number;
   /**
    * Who the BOARD lights: the cut the active round decides when there is one,
@@ -896,9 +972,21 @@ export interface EventState {
    * under "ties go through", and wherever the line falls in a gap. Nobody in
    * one is in `advancingIds`, and nobody in one may be told they are out: the
    * board marks them `tiedAtCut`, and the cut cannot be made until they are
-   * settled (`strokeCutOutcome`, `strokeCutRefusal`).
+   * settled (`strokeCutOutcome`, `strokeCutJudged`).
    */
   cutTiesUndecided: CutTie[];
+  /**
+   * The cut the board's round decides HAS BEEN MADE (`cutField`), so `advancingIds`
+   * is who it sent through and are still in the field: no more a forecast, and
+   * nothing at the line is still to be decided (H7 F9).
+   */
+  cutLineIsFinal: boolean;
+  /**
+   * Whether the line the board lights is drawn across the whole field or in each flight: the cut's own setting where the
+   * round decides a cut, else the knockout's (`event.qualifyMode`). The notes read the knockout's for both, so a cut of two
+   * a flight told a club that the third in Gold and the second in Silver were tied for the last place.
+   */
+  cutLineScope: "overall" | "perFlight";
   /**
    * How many results are waiting for a sign-off, across the whole tournament.
    *
@@ -923,6 +1011,8 @@ export interface EventState {
   overallCutoff: number | null;
   /** Whether the knockout's field comes from a round's CARDS (a medal or a Stableford) rather than match points. */
   qualifiesOnCards: boolean;
+  /** The order the qualifiers were taken in, on the qualifying round's own scoring: `strokeStandings` unless the rounds differ. */
+  qualifyingStandings: StrokeStanding[];
   /** The qualifying line in the qualifier's own unit — see where it is computed. Null before anybody qualifies. */
   qualifyingCutoff: { kind: "pts" | "stableford" | "toPar"; value: number } | null;
   /**
@@ -997,6 +1087,16 @@ export function playingStages(stages: DbStage[]): DbStage[] {
   return stages.filter((s) => isPlayingRound(s.type));
 }
 
+/** The points a round hands the next one: its share of the table, to the hundredth (`carriedInto`), in the same unit only. */
+function carriedBetween(stage: DbStage, next: DbStage | undefined, table: RankedPlayer[]): Record<string, number> {
+  if (!next || !carryUnitsCompatible(stage, next)) return {};
+  return carriedInto(
+    Object.fromEntries(table.map((rp) => [rp.player.id, rp.stats.totalPoints])),
+    next.carryForwardEnabled,
+    next.carryForwardPct,
+  );
+}
+
 /**
  * Chain standings through a sequence of Round Robin stages: each stage scores
  * only its own matches, carrying the previous stage's totalPoints forward
@@ -1030,14 +1130,12 @@ export function chainRoundStandings(
     const overall = computeStandings(domainPlayers, stageMatches, scoring, carryIn, countbackCard, matchTiebreakers);
     perStage.push(overall);
     const next = rrStages[i + 1];
-    // Points carry only between rounds counted in the same unit. Across a
+    // Points carry only between rounds counted in the same unit. Rounded to the hundredth by the one rule
+    // (`carriedInto`): 80% of 6 was 4.800000000000001, and two players level on 6.8 were placed apart. Across a
     // format boundary the survivors still advance (the cut is taken elsewhere),
     // but their match points are not scaled into a stroke round's totals — that
     // would be a meaningless number, and chainIssues surfaces the warning.
-    carried =
-      next?.carryForwardEnabled && carryUnitsCompatible(stage, next)
-        ? Object.fromEntries(overall.map((rp) => [rp.player.id, rp.stats.totalPoints * (next.carryForwardPct / 100)]))
-        : {};
+    carried = carriedBetween(stage, next, overall);
   }
   return perStage;
 }
@@ -1159,6 +1257,27 @@ export function strokeHandicapPartsResolver(
     };
   };
 }
+
+const NOBODY: ReadonlySet<string> = new Set();
+
+/** One stroke table: rounds added together on one basis, its places, and everything read beside them. Never mixed with another's. */
+export type StrokeTable = Pick<
+  EventState,
+  | "strokeStandings"
+  | "strokeStandingsOn"
+  | "noStrokeTotalIn"
+  | "strokeRankingBasis"
+  | "countbackBetween"
+  | "cutStarters"
+  | "withdrawnStandings"
+  | "didNotStartStandings"
+  | "strokeUnit"
+  | "strokeUnitLabel"
+  | "strokeRounds"
+  | "competitionRounds"
+  | "countbackRounds"
+  | "roundThru"
+>;
 
 /**
  * MEMOISED PER REQUEST, exactly as `clubEventsFor` is and for the same reason
@@ -1306,7 +1425,7 @@ export async function loadEventStateUncached(
      */
     db.teamScorecard.findMany({
       where: { eventId },
-      select: { stageId: true, teamId: true, playerId: true, strokes: true },
+      select: { stageId: true, teamId: true, playerId: true, strokes: true, pickedUp: true },
     }),
     /**
      * The sides themselves, because they are the denominator.
@@ -1319,7 +1438,7 @@ export async function loadEventStateUncached(
      */
     db.team.findMany({
       where: { eventId },
-      select: { id: true, stageId: true, members: { select: { playerId: true, player: { select: { status: true } } } } },
+      select: { id: true, stageId: true, clubGroupId: true, members: { select: { playerId: true, player: { select: { status: true } } } } },
     }),
     // The tournament's venues, so a round played at another club is scored
     // against that club's card rather than the first round's.
@@ -1544,6 +1663,11 @@ export async function loadEventStateUncached(
    * deliberate act by a scorer rather than something every row acquires.
    */
   const courseHcpByMatch = new Map<string, CourseHandicaps>();
+  // With each Best Ball player's side figure (S7, PE M1): the board's rule, so every reader of this state agrees.
+  const roundHandicapBy = await eventRoundHandicapRows(eventId, stages, roundHandicaps, db);
+  /** A player's row as ONE MATCH reads it: worked again from the index the round froze, where the match is elsewhere. */
+  const rowInMatch = (m: { stageId: string } & MatchPlace, playerId: string) =>
+    rowForMatch(roundHandicapBy.get(roundHandicapKey(m.stageId, playerId)), m) ?? null;
   for (const m of matches) {
     if (!m.teeId && !m.courseId) continue;
     const stage = stages.find((s) => s.id === m.stageId);
@@ -1554,7 +1678,10 @@ export async function loadEventStateUncached(
     );
     courseHcpByMatch.set(
       m.id,
-      courseHandicapMap(withFlightTee, teeRatings, matchTee, holesPlayed(stage?.holes), teePolicy, fieldForPar),
+      courseHandicapMap(
+        playersInMatch(withFlightTee, (id) => roundHandicapBy.get(roundHandicapKey(m.stageId, id)), m).players,
+        teeRatings, matchTee, holesPlayed(stage?.holes), teePolicy, fieldForPar,
+      ),
     );
   }
   /**
@@ -1577,13 +1704,21 @@ export async function loadEventStateUncached(
   // stage's starting points. The final stage's numbers are the tournament's
   // standings; a single Round Robin stage behaves exactly as before.
   const rrStages = roundRobinStages(stages);
-  const domainPlayers = confirmed.map((p) => toDomainPlayer(p, hcpOf(p)));
   /**
    * EACH MATCH'S OWN CARD for its toughest-holes countback (J26) — the venue
    * it was played on, not the tournament's. `countbackCardsFor` is the one
    * answer; the week view and the head-to-head record read it off this state.
    */
   const countbackCardFor = countbackCardsFor(event, stages, matches, (id) => venuesById.get(id) ?? null);
+
+  /** `cutFieldOf` on this event's rows: one answer for the board, the money and the player app.
+   *  ABOVE `playRounds`, because the round of the day is worked out by asking it (`cutMadeInto`, below). */
+  const cutFields = new Map<string, ReadonlySet<string> | null>();
+  const cutField = (stageId: string, moment: CutMoment): ReadonlySet<string> | null => {
+    const key = `${moment} ${stageId}`;
+    if (!cutFields.has(key)) cutFields.set(key, cutFieldOf(stages, scorecards, { matches, sides: teamSides }, stageId, moment));
+    return cutFields.get(key) ?? null;
+  };
 
   const playRounds = playingStages(stages);
   const activeRrIdx = currentRoundIndex(rrStages, matches);
@@ -1595,7 +1730,39 @@ export async function loadEventStateUncached(
   // …and off the CLUB's calendar: on the server's, a Saturday round stopped
   // being the current one at 8pm in New York, with groups still out.
   const timeZone = db === prisma ? await zoneOfOrganization(event.organizationId) : await zoneOfEventOn(db, eventId);
-  const datedIdx = currentDatedRoundIndex(playRounds, clubDay(timeZone));
+  /** The cut into a round is made by closing the round before, or by drawing this one off a round robin's table. */
+  const cutWaitsInto = (s: DbStage | undefined): boolean =>
+    !!s?.cutEnabled &&
+    !seededFromQualifiers(s.type) &&
+    cutFeederOf(playRounds, s.id) !== null &&
+    !cutMadeInto(s) &&
+    !matches.some((m) => m.stageId === s.id);
+  /**
+   * Whether a round is finished, for a day that holds several (`roundIsFinished`). A round of matches is counted in its
+   * matches, its sides' too: `roundProgress` counts a side's round in side cards, and a cup session kept by tapping has none.
+   */
+  const finished = (index: number): boolean => {
+    const s = playRounds[index];
+    const own = matches.filter((m) => m.stageId === s.id);
+    const progress = roundProgress(s);
+    return roundIsFinished({
+      closed: s.closedAt != null || event.status === "completed",
+      ...(roundIsStroke(s.type, s.format)
+        ? { cardsIn: cardsIn({ ...progress, unit: "cards" }, isMatch(event.shape)), owed: progress.total }
+        : { cardsIn: own.filter((m) => matchIsDone(m, m.startHole)).length, owed: isKnockoutRound(s.type) ? 0 : own.length }),
+      cutWaits: cutWaitsInto(playRounds[index + 1]),
+    });
+  };
+  /** Whether more than half the round's field is out on it, counted in what `finished` counts it in. */
+  const underWay = (s: DbStage): boolean => {
+    if (roundIsStroke(s.type, s.format)) return roundIsUnderWay(roundProgress(s));
+    const own = matches.filter((m) => m.stageId === s.id);
+    return roundIsUnderWay({ started: own.filter((m) => matchSettled(m)).length, total: own.length });
+  };
+  const datedIdx = currentDatedRoundIndex(playRounds, event.startOn, clubDay(timeZone), (i) => ({
+    finished: finished(i),
+    underWay: underWay(playRounds[i]),
+  }));
   const playedIdx = datedIdx >= 0 ? datedIdx : currentPlayedRoundIndex(playRounds, playedCards, matches);
   /**
    * WITH NO GROUP MATCHES DRAWN ANYWHERE, the round being played is the
@@ -1605,17 +1772,40 @@ export async function loadEventStateUncached(
    * is -1 only in that state; once any round robin has matches it decides, and
    * past the last one it still answers the last.
    */
+  const chainStage = rrStages[activeRrIdx] ?? null;
+  /**
+   * ON A DAY WITH SEVERAL ROUNDS, the day's answer comes first, whatever the rounds are: the chain counts a match with one
+   * hole in as settled, so it had left Round 1 for Round 2 by the second green, and a medal played before a round robin was
+   * never its answer at all. Once the whole day is finished the chain may be past it, as it always could.
+   */
+  const onTheDay = roundsOfTheDay(playRounds, event.startOn, clubToday(timeZone)).map((i) => playRounds[i]);
+  const dayRounds = onTheDay.length > 1 ? onTheDay : [];
+  const dayStage = dayRounds.length > 0 ? playRounds[datedIdx] : null;
+  const dayIsOver = !!dayStage && finished(datedIdx) && !!chainStage && chainStage.position > dayStage.position;
   const activeStage =
-    rrStages[activeRrIdx] ?? playRounds[playedIdx] ?? rrStages[rrStages.length - 1] ?? null;
+    (dayIsOver ? null : dayStage) ?? chainStage ?? playRounds[playedIdx] ?? rrStages[rrStages.length - 1] ?? null;
   // The chain runs up to the round being played, not past it. Running it to
   // the end left `overall` holding the last round's standings, which is why a
   // played Round 1 showed as zeroes while Round 2 was nominally current.
-  const chainTo = activeRrIdx >= 0 ? activeRrIdx : rrStages.length - 1;
+  const dayRrIdx = dayStage && activeStage === dayStage ? rrStages.indexOf(dayStage) : -1;
+  const chainTo = dayRrIdx >= 0 ? dayRrIdx : activeRrIdx >= 0 ? activeRrIdx : rrStages.length - 1;
+  /**
+   * THE FLIGHTS A STANDING IS OF (`flightsAsOf`, H7 F3 and F10): the round's own, where a round drawn since has put the
+   * survivors in new ones and everybody else in none. `confirmed` keeps today's, for the screens that set flights up.
+   * The table here is the one the chain runs to, whichever round is picked, so it has Round 1's flights only until Round 2 is the active one.
+   */
+  const flightIds = new Set(groups.map((g) => g.id));
+  const fieldAsOf = (position: number, field: DbPlayer[]): DbPlayer[] => {
+    const then = flightsAsOf(rrStages, matches, flightIds, position);
+    return then.size > 0 ? field.map((p) => ({ ...p, groupId: then.get(p.id) ?? p.groupId })) : field;
+  };
+  const tableField = fieldAsOf((rrStages[chainTo] ?? activeStage)?.position ?? 0, confirmed);
+  const domainPlayers = tableField.map((p) => toDomainPlayer(p, hcpOf(p)));
 
   let carried: Record<string, number> = {};
   let overall: RankedPlayer[] = computeStandings(domainPlayers, [], scoring);
   let groupStandings: GroupStanding[] = groups.map((g) => {
-    const gp = confirmed.filter((p) => p.groupId === g.id).map((p) => toDomainPlayer(p, hcpOf(p)));
+    const gp = tableField.filter((p) => p.groupId === g.id).map((p) => toDomainPlayer(p, hcpOf(p)));
     const ranked = computeStandings(gp, [], scoring);
     return { group: g, ranked, cutoff: groupCutoff(ranked, event.qualifyPerGroup) };
   });
@@ -1629,7 +1819,7 @@ export async function loadEventStateUncached(
 
     overall = computeStandings(domainPlayers, stageMatches, scoring, carryIn, countbackCardFor, matchTiebreakers);
     groupStandings = groups.map((g) => {
-      const gp = confirmed.filter((p) => p.groupId === g.id).map((p) => toDomainPlayer(p, hcpOf(p)));
+      const gp = tableField.filter((p) => p.groupId === g.id).map((p) => toDomainPlayer(p, hcpOf(p)));
       const ranked = computeStandings(gp, stageMatches, scoring, carryIn, countbackCardFor, matchTiebreakers);
       return { group: g, ranked, cutoff: groupCutoff(ranked, event.qualifyPerGroup) };
     });
@@ -1639,10 +1829,7 @@ export async function loadEventStateUncached(
     // Same rule as chainRoundStandings: carry points only when the two rounds
     // measure the same thing. Incompatible formats reset to zero here, the cut
     // having already carried the advancement.
-    carried =
-      next?.carryForwardEnabled && carryUnitsCompatible(stage, next)
-        ? Object.fromEntries(overall.map((rp) => [rp.player.id, rp.stats.totalPoints * (next.carryForwardPct / 100)]))
-        : {};
+    carried = carriedBetween(stage, next, overall);
   }
 
   const rrMatches = activeStage ? matches.filter((m) => m.stageId === activeStage.id) : [];
@@ -1826,9 +2013,38 @@ export async function loadEventStateUncached(
    * `done` is kept as an alias of `certified` so every existing reader keeps
    * compiling while they are moved over one at a time.
    */
-  /** See `cutHasBeenMade`: one answer for the board, the money and the player app. */
-  const cutMadeInto = (s: { id: string }): boolean => cutHasBeenMade(stages, s.id);
-  const roundProgress = (s: DbStage) => {
+  // All four are function declarations, not consts, because `finished` asks them above, before the standings are worked out:
+  // whatever they read must be declared above `playRounds`.
+  function cutMadeInto(s: { id: string }): boolean {
+    return cutField(s.id, "made") !== null;
+  }
+  /** One side's card for a round, off the cards it filed. The count of the round and one player's part of it both ask. */
+  function cardOfSide(s: DbStage, t: (typeof teamSides)[number]) {
+    return sideCardState(
+      s,
+      t.members.map((m) => ({ playerId: m.playerId, left: hasLeftTheField(m.player.status) })),
+      teamCards.filter((c) => c.stageId === s.id && c.teamId === t.id).map((c) => ({ playerId: c.playerId, strokes: parseHoles(c.strokes) })),
+    );
+  }
+  /** The sides a team round waits for, and whether each is in. `roundProgress` counts them, and a week's own page (`sidesOwed`). */
+  function sidesOwed(s: DbStage): SideOwed[] {
+    const drawn = isHeadToHead(s.type) ? matches.filter((m) => m.stageId === s.id && m.teamAId !== "" && m.teamBId !== "") : [];
+    return sidesOfRound(teamSides, s.id).flatMap((t): SideOwed[] => {
+      const card = cardOfSide(s, t);
+      const own = drawn.filter((m) => m.teamAId === t.id || m.teamBId === t.id);
+      const unopposed = drawn.length > 0 && own.length === 0 && t.clubGroupId !== null && card.begun === 0;
+      const inField = t.members.length === 0 ? card.begun > 0 : t.members.some((m) => !hasLeftTheField(m.player.status));
+      if (!inField || unopposed) return [];
+      return [
+        {
+          teamId: t.id,
+          begun: card.begun > 0 || own.some((m) => matchIsDone(m, m.startHole) || matchSettled(m)),
+          cardIn: card.cardIn || (own.length > 0 && own.every((m) => matchIsDone(m, m.startHole))),
+        },
+      ];
+    });
+  }
+  function roundProgress(s: DbStage) {
     /**
      * A TEAM ROUND FILES ITS CARDS SOMEWHERE ELSE, and is counted in SIDES.
      *
@@ -1868,21 +2084,19 @@ export async function loadEventStateUncached(
      * play every round read 0 of 0 and never reached Final. And a side nobody
      * is left on owes the round nothing, as a withdrawn player's card does not;
      * nor does a side with nobody on it and no card.
+     *
+     * AND WHERE THE SIDES MEET IN MATCHES, A SIDE IS IN WHEN ITS MATCH IS OVER
+     * (H8, F2). A four-ball won 5&4 stops at the 14th and its card never fills,
+     * so a finished league week read "8 of 12 in" for ever; one kept by tapping
+     * holds no card at all and read none. A match conceded, or one a pair did
+     * not turn up for, is over too (`matchIsDone`). A league pair with no match
+     * in a week already drawn has nothing to hand in: its win, if it has one,
+     * is its opponents' not being there.
      */
     if (needsTeams(s.format)) {
-      const own = teamCards.filter((c) => c.stageId === s.id);
-      const counts = sidesOfRound(teamSides, s.id)
-        .map((t) => {
-          const members = t.members.map((m) => ({ playerId: m.playerId, left: hasLeftTheField(m.player.status) }));
-          const filed = own
-            .filter((c) => c.teamId === t.id)
-            .map((c) => ({ playerId: c.playerId, strokes: parseHoles(c.strokes) }));
-          const card = sideCardState(s, members, filed);
-          return { ...card, owes: members.length === 0 ? card.begun > 0 : members.some((m) => !m.left) };
-        })
-        .filter((side) => side.owes);
+      const counts = sidesOwed(s);
       return {
-        started: counts.filter((side) => side.begun > 0).length,
+        started: counts.filter((side) => side.begun).length,
         certified: counts.filter((side) => side.cardIn).length,
         approved: 0,
         disputed: 0,
@@ -1989,7 +2203,7 @@ export async function loadEventStateUncached(
       disputed: own.filter((m) => m.scoreStatus === "disputed" && !storedMatchIsOver(m, m.startHole)).length,
       total: own.length,
     };
-  };
+  }
 
   const bracketIdx = stages.findIndex((s) => isKnockoutRound(s.type));
   const feeders = bracketIdx >= 0 ? stages.slice(0, bracketIdx) : [];
@@ -2032,10 +2246,11 @@ export async function loadEventStateUncached(
    * again from the format. "7/33 scorecards in" and "12/24 matches complete"
    * are the same fact about two kinds of round.
    */
+  const progressOfCards = (boardStage: DbStage | null, boardIsStroke: boolean) => {
   const bp = boardStage
     ? roundProgress(boardStage)
     : { started: 0, certified: 0, approved: 0, disputed: 0, total: 0 };
-  const boardProgressOfCards = {
+  return {
     started: bp.started,
     certified: bp.certified,
     approved: bp.approved,
@@ -2058,6 +2273,7 @@ export async function loadEventStateUncached(
         : boardStage && !boardIsStroke
           ? "matches"
           : "cards") as "cards" | "matches" | "sides" | "ties",
+  };
   };
 
   /**
@@ -2098,8 +2314,6 @@ export async function loadEventStateUncached(
   const stageById = new Map(stages.map((s) => [s.id, s]));
   /** For `matchHandicapFor`, which needs a match's round before it can price it. */
   const matchById = new Map(matches.map((m) => [m.id, m]));
-  // With each Best Ball player's side figure (S7, PE M1): the board's rule, so every reader of this state agrees.
-  const roundHandicapBy = await eventRoundHandicapRows(eventId, stages, roundHandicaps, db);
 
   /**
    * Playing Handicap, not Course Handicap: the format's allowance — 95% for an
@@ -2181,20 +2395,43 @@ export async function loadEventStateUncached(
    * the same unit, and a hand-scored round is never added at all. It was the
    * choice of WHICH round sets the unit that was wrong, and it is the same
    * wrong question `boardIsStroke` exists for.
+   *
+   * AND THE BOARD'S ROUND IS NOT THE ANSWER EITHER where the rounds are scored
+   * in different ways (ruling 1, 13 Dec 2026): the board moves by itself, so a
+   * medal week coming up emptied three Stableford weeks out of a season.
+   * `overallRounds` decides which rounds are added and on what basis, from the
+   * rounds as they are set up, and each round's own table is this same function
+   * over that one round. The rounds and the basis are handed in, so nothing in
+   * here can choose them a second time.
    */
-  const strokeUnitStage =
-    (unitOfThatRound ? playRounds.find((s) => s.id === throughStageId) : undefined) ?? boardStage ?? playRounds[playRounds.length - 1] ?? null;
   const throughPosition = throughStageId ? stages.find((s) => s.id === throughStageId)?.position : undefined;
-  const strokeRounds = playRounds.filter(
-    (s) =>
-      !isManualFormat(s.format) &&
-      (!strokeUnitStage || carryUnitsCompatible(s, strokeUnitStage)) &&
-      (throughPosition === undefined || s.position <= throughPosition),
-  );
+  const boardRules = boardRulesFor(event);
+  const strokeTableOf = ({
+    unitOf,
+    rounds: strokeRounds,
+    gross: grossBasis,
+    inFlight,
+    otherLegs = [],
+    cuts = [],
+  }: {
+    /** The round whose unit the table is in. */
+    unitOf: DbStage | null;
+    /** The rounds added together. */
+    rounds: DbStage[];
+    gross: boolean;
+    /** The round being played now, whose unplayed holes are charged to nobody yet (`chargedHoles`). */
+    inFlight: DbStage | null;
+    /**
+     * Rounds of the same competition that are NOT in this table, where it is read part-way: "after Round 1" of a 36-hole
+     * medal, or one leg's own sheet. A leg has no winner to break a tie for (Rule 3.3a), so level players share the place
+     * as they did on the board that night. The table after round one parted them on countback, under a line that said Tied.
+     */
+    otherLegs?: DbStage[];
+    /** The cut into these rounds, where they are scored another way than the rounds before, and any cut after it: its round, and the table it was taken on. */
+    cuts?: { into: DbStage; table: () => StrokeTable }[];
+  }): StrokeTable => {
   const strokeRoundIds = new Set(strokeRounds.map((s) => s.id));
-  const strokeUnit = strokeUnitStage
-    ? standingsUnit(strokeUnitStage.format, strokeUnitStage.scoringBasis)
-    : "strokes";
+  const strokeUnit: StandingsUnit = unitOf ? standingsUnit(unitOf.format, unitOf.scoringBasis) : "strokes";
 
   /**
    * Every card the field has returned, whichever table it lives in.
@@ -2263,7 +2500,6 @@ export async function loadEventStateUncached(
   // whole of that round's point: a scratch competition ranked by net is a
   // different competition, and the board was silently running it.
   const stableford = strokeUnit === "Stableford points" || strokeUnit === "modified Stableford points";
-  const grossBasis = strokeUnitStage?.scoringBasis === "gross";
   /**
    * The one thing this competition is decided by, named once.
    *
@@ -2298,13 +2534,17 @@ export async function loadEventStateUncached(
    * The last round that COUNTED: one rained off is not a round of the competition (`roundsOfTheCompetition`). An event
    * completed before the line keeps the places it was published on (`boardRulesFor`).
    */
-  const boardRules = boardRulesFor(event);
   const playedIn = (roundId: string) => [...strokeAgg.values()].some((a) => (a.holesPlayedByStage.get(roundId) ?? 0) > 0);
   const competitionRounds = roundsOfTheCompetition(
     strokeRounds.map((s) => ({ stage: s, over: s.closedAt != null || event.status === "completed", played: playedIn(s.id) })),
     boardRules,
   ).map((r) => r.stage);
-  const lastStrokeRound = competitionRounds[competitionRounds.length - 1] ?? null;
+  // Those legs, less any rained off: with one still to count, or counted elsewhere, no card here is the last round's.
+  const legsElsewhere = roundsOfTheCompetition(
+    otherLegs.map((s) => ({ stage: s, over: s.closedAt != null || event.status === "completed", played: scorecards.some((c) => c.stageId === s.id && hasAnyHole(c.strokes)) })),
+    boardRules,
+  ).filter((r) => r.played || !r.over).map((r) => r.stage);
+  const lastStrokeRound = legsElsewhere[legsElsewhere.length - 1] ?? competitionRounds[competitionRounds.length - 1] ?? null;
   const lastRoundHoles = holesPlayed(lastStrokeRound?.holes);
   /**
    * On the basis the competition was RANKED on, which for a points
@@ -2431,7 +2671,7 @@ export async function loadEventStateUncached(
    * is charged the whole round and the order is the points
    * (`a-short-card-is-judged-by-its-own-format.audit.test.ts`).
    */
-  const activeRoundId = isSeason || strokeUnitStage?.closedAt ? null : (strokeUnitStage?.id ?? null);
+  const activeRoundId = isSeason || inFlight?.closedAt ? null : (inFlight?.id ?? null);
   const levelRounds = strokeRounds.map((s) => ({ id: s.id, holes: holesPlayed(s.holes) }));
   const levelHoles = (a: StrokeAgg): number => chargedHoles(a, levelRounds, activeRoundId);
 
@@ -2530,10 +2770,10 @@ export async function loadEventStateUncached(
    */
   const cutAfter = new Map<string, string>();
   for (const round of playRounds) {
-    if (!strokeRoundIds.has(round.id) || !cutMadeInto(round)) continue;
+    const field = strokeRoundIds.has(round.id) ? cutField(round.id, "made") : null;
+    if (!field) continue;
     // The round the cut was taken out of, which need not be the one beside it (`cutFeederOf`).
     const feeder = cutFeederOf(playRounds, round.id)!.feeder;
-    const field = new Set(scorecards.filter((c) => c.stageId === round.id).map((c) => c.playerId));
     for (const p of confirmed) {
       if (!field.has(p.id) && !cutAfter.has(p.id)) cutAfter.set(p.id, nameOfRound(feeder.id));
     }
@@ -2556,8 +2796,8 @@ export async function loadEventStateUncached(
   // Started = a hole entered; the committee's NR mark (RULING started-mark) is to be added to this test.
   const firstStrokeRound = [...strokeRounds].reverse().find((r) => cutMadeInto(r)) ?? strokeRounds[0];
   const madeCutFields = playRounds
-    .filter((r, i) => i > 0 && strokeRoundIds.has(r.id) && cutMadeInto(r))
-    .map((r) => new Set(scorecards.filter((c) => c.stageId === r.id).map((c) => c.playerId)));
+    .filter((r, i) => i > 0 && strokeRoundIds.has(r.id))
+    .flatMap((r) => cutField(r.id, "made") ?? []);
   const teedOffFirst = new Set(
     firstStrokeRound
       ? [...scorecards, ...joinedMatchCards]
@@ -2565,7 +2805,9 @@ export async function loadEventStateUncached(
           .map((c) => c.playerId)
       : [],
   );
-  const cutStarters: CutCandidate[] = [...confirmed, ...withdrawnPlayed]
+  // The last round these add up says which flights the stroke standings are read by.
+  const cardsPosition = throughPosition ?? strokeRounds[strokeRounds.length - 1]?.position ?? activeStage?.position ?? 0;
+  const cutStarters: CutCandidate[] = fieldAsOf(cardsPosition, [...confirmed, ...withdrawnPlayed])
     .filter((p) => teedOffFirst.has(p.id) && !cutAfter.has(p.id) && madeCutFields.every((f) => f.has(p.id)))
     .map((p) => ({ id: p.id, groupId: p.groupId ?? null }));
 
@@ -2686,8 +2928,9 @@ export async function loadEventStateUncached(
    * On gross or net in a Stableford event, a card with a pick-up has no figure to place (`hasAStrokeTotal`): it is listed
    * beneath the field, without a place, and keeps its place on the points.
    */
+  const cardsField = fieldAsOf(cardsPosition, confirmed);
   const orderOn = (basis: RankingBasis): StrokeStanding[] => {
-  const byFigure: StrokeStanding[] = confirmed
+  const byFigure: StrokeStanding[] = cardsField
     .map(standingOf)
     .map((s) => (basis !== "stableford" && s.noStrokeTotal ? { ...s, ranked: false } : s))
     .sort((x, y) => {
@@ -2761,7 +3004,43 @@ export async function loadEventStateUncached(
   // stopped short. Zero rather than a number, so a reader that forgets to check cannot present a place never awarded.
   return [...placed.map((p) => p.row), ...byFigure.filter((s) => !s.ranked)];
   };
-  const strokeStandings = orderOn(rankingBasis);
+  /**
+   * THOSE WHO MISSED THE CUT INTO A FINAL SCORED ANOTHER WAY, behind every player who made it and in their order at the cut
+   * (13 Dec 2026). The final alone ranks the qualifiers, so there is no one figure to place the others on: the place is
+   * the line's and the score printed is the one they had at it. Level at the cut is level here. After a second cut, who
+   * missed that one made the first: ahead of everybody who did not, on the score they had when they were cut.
+   *
+   * While the final is still open every qualifier is ahead of them, card or no card; once it is over, every one with a place.
+   */
+  const behindTheCut = (rows: StrokeStanding[]): StrokeStanding[] => {
+    const made = cuts
+      .filter((c) => cutMadeInto(c.into))
+      .map((c) => ({ ...c, through: cutField(c.into.id, "made") ?? NOBODY }));
+    if (made.length === 0) return rows;
+    const { through } = made[made.length - 1];
+    const rowOf = new Map(rows.map((r) => [r.player.id, r]));
+    const over = event.status === "completed" || strokeRounds.every((s) => s.closedAt != null);
+    const inIt = rows.filter((r) => through.has(r.player.id));
+    // A final that is over with nobody placed in it has no winner, and nobody who missed the cut moves up to be one.
+    if (over && !inIt.some((r) => r.ranked)) return rows;
+    const ahead = inIt.filter((r) => !over || r.ranked);
+    const placed: StrokeStanding[] = [];
+    for (const [i, cut] of [...made.entries()].reverse()) {
+      const at = cut.table();
+      const before = ahead.length + placed.length;
+      const out = at.strokeStandings.filter(
+        (s) => s.ranked && !cut.through.has(s.player.id) && made.slice(0, i).every((c) => c.through.has(s.player.id)) && rowOf.has(s.player.id),
+      );
+      for (const s of out) {
+        const value = valueOnBasis(at.strokeRankingBasis, s);
+        const figure = at.strokeRankingBasis === "stableford" ? `${value} ${value === 1 ? "point" : "points"}` : `${at.strokeRankingBasis} ${value}`;
+        placed.push({ ...rowOf.get(s.player.id)!, ranked: true, rank: before + 1 + out.filter((o) => o.rank < s.rank).length, cutScore: figure });
+      }
+    }
+    const ids = new Set(placed.map((s) => s.player.id));
+    return [...ahead, ...placed, ...rows.filter((r) => !ids.has(r.player.id) && !ahead.includes(r))];
+  };
+  const strokeStandings = behindTheCut(orderOn(rankingBasis));
   const strokeOrders = new Map<RankingBasis, StrokeStanding[]>([[rankingBasis, strokeStandings]]);
   const strokeStandingsOn = (basis: "gross" | "net"): StrokeStanding[] => {
     let rows = strokeOrders.get(basis);
@@ -2778,6 +3057,140 @@ export async function loadEventStateUncached(
     const step = countbackStep(cbCard(aheadId, rankingBasis), cbCard(behindId, rankingBasis), lastRoundHoles, cbRounds, cbOn(rankingBasis));
     return step && step.compare < 0 ? countbackStepWords(step.holes, lastRoundHoles) : null;
   };
+  return {
+    strokeStandings,
+    strokeStandingsOn,
+    noStrokeTotalIn,
+    strokeRankingBasis: rankingBasis,
+    countbackBetween,
+    cutStarters,
+    withdrawnStandings,
+    didNotStartStandings,
+    strokeUnit,
+    strokeUnitLabel,
+    strokeRounds,
+    competitionRounds,
+    countbackRounds: cbRounds,
+    roundThru: (playerId: string, stageId: string) => strokeAgg.get(playerId)?.holesPlayedByStage.get(stageId) ?? 0,
+  };
+  };
+
+  const within = (s: DbStage) => throughPosition === undefined || s.position <= throughPosition;
+  /** The rounds scored in `round`'s unit, added up in it and on its basis: what a cut out of it is taken on. */
+  const tableInTheUnitOf = (round: DbStage | null, until: (s: DbStage) => boolean = within): StrokeTable =>
+    strokeTableOf({
+      unitOf: round,
+      rounds: playRounds.filter((s) => !isManualFormat(s.format) && (!round || carryUnitsCompatible(s, round)) && until(s)),
+      gross: round?.scoringBasis === "gross",
+      inFlight: round,
+    });
+  /**
+   * Which rounds make the overall. Asked only where the event is decided on cards: a league of matches has its table of
+   * points, and its medal night is the board's round as it always was.
+   */
+  // A hole on a card, whichever table it is in. A card given out blank by a cut is not a round played.
+  const roundsPlayed = new Set<string>([
+    ...playedCards.filter((c) => hasAnyHole(c.strokes)).map((c) => c.stageId),
+    ...matchStrokeCards(matchCards, matches).filter((c) => hasAnyHole(c.strokes)).map((c) => c.stageId),
+  ]);
+  const overallOf: OverallRounds<DbStage> =
+    isStroke || playRounds.every((s) => roundIsStroke(s.type, s.format))
+      ? overallRounds(stages, boardRules, (s) => ({ over: s.closedAt != null || event.status === "completed", played: roundsPlayed.has(s.id) }))
+      : overallRounds<DbStage>([], boardRules, () => ({ over: false, played: false }));
+  const isASeason = event.standingsOver === "season" || keepsASeason(event);
+  /** The counting rounds beside these, where the rounds are legs of one competition; none in a season, whose weeks are each their own. */
+  const legsBeside = (rounds: DbStage[]): DbStage[] => {
+    const counting = overallOf.counting;
+    if (rounds.length === 0 || roundStandsAlone(rounds[0].id, counting.map((s) => s.id), event)) return [];
+    return counting.filter((s) => !rounds.some((r) => r.id === s.id));
+  };
+  /** What a cut out of `feeder` is taken on: the rounds scored as it is, up to and including it (`strokeCutOutcomeOf`). */
+  const cutTableOf = (feeder: DbStage): StrokeTable => tableInTheUnitOf(feeder, (s) => s.position <= feeder.position);
+  const hasACard = (t: StrokeTable | null) => !!t && t.strokeStandings.some((s) => s.thru > 0);
+  /**
+   * FIRST PLACE, WHERE A PLAY-OFF DECIDED IT (ruling 1, 14 Dec 2026): read into the overall's places here, where its table
+   * is made, so no screen has to know. A knockout is decided by its draw and a casual round has no committee.
+   */
+  const recordedPlayoffs = readPlayoffs(event.firstPlacePlayoffs);
+  const settleFirst = (table: StrokeTable): { table: StrokeTable; firstPlaces: FirstPlace[] } => {
+    if (isMatch(event.shape) || hasKnockoutStage(stages)) return { table, firstPlaces: [] };
+    const basis = table.strokeRankingBasis;
+    const { rows, places } = settleFirstPlaces<StrokeStanding>({
+      rows: table.strokeStandings,
+      who: (s) => ({ id: s.player.id, name: s.player.name, groupId: s.player.groupId }),
+      holds: (s) => s.ranked && !s.cutScore,
+      level: (a, b) => levelOnBasis(a, b, basis),
+      score: (s) => figureOnBasis(basis, s),
+      flights: groups.length > 1 ? groups.map((g, i) => ({ id: g.id, label: flightLabel(g.name, i) })) : [],
+      roundIds: table.competitionRounds.map((s) => s.id),
+      facts: recordedPlayoffs,
+    });
+    if (!places.some((p) => p.playoff)) return { table, firstPlaces: places };
+    const won = places.find((p) => p.groupId === "")?.playoff?.winner.id;
+    return {
+      firstPlaces: places,
+      table: {
+        ...table,
+        strokeStandings: rows,
+        strokeStandingsOn: (on) => (on === basis ? rows : table.strokeStandingsOn(on)),
+        // Nobody is ahead of the winner of a play-off, or behind him, on countback.
+        countbackBetween: (ahead, behind) => (won && (ahead === won || behind === won) ? null : table.countbackBetween(ahead, behind)),
+      },
+    };
+  };
+  let overallMade: ReturnType<EventState["overallTable"]> = null;
+  const overallTable = (): ReturnType<EventState["overallTable"]> => {
+    const total = (o: OverallRounds<DbStage>): StrokeTable =>
+      strokeTableOf({
+        unitOf: o.lead,
+        rounds: o.counting.filter(within),
+        gross: o.basis === "gross",
+        inFlight: boardStage,
+        otherLegs: o === overallOf ? legsBeside(o.counting.filter(within)) : [],
+        cuts: o.cuts.map(({ into, feeder }) => ({ into, table: () => cutTableOf(feeder) })),
+      });
+    if (!overallOf.lead) return null;
+    if (!overallMade) {
+      const own = total(overallOf);
+      // Never an empty table (13 Dec): until a round of the total has a card, what has been played.
+      const soFar = overallOf.soFar && !hasACard(own) ? total(overallOf.soFar) : null;
+      overallMade = soFar && hasACard(soFar) ? { table: soFar, tableIs: "so-far", firstPlaces: [] } : { ...settleFirst(own), tableIs: "overall" };
+    }
+    return overallMade;
+  };
+  const ownTables = new Map<string, StrokeTable>();
+  /** ONE ROUND'S OWN TABLE, in its own unit and on its own basis, whatever the total is. Null for a round with no such table. */
+  const tableOfRound = (stageId: string): StrokeTable | null => {
+    const round = playRounds.find((s) => s.id === stageId);
+    if (!round || isManualFormat(round.format)) return null;
+    let made = ownTables.get(stageId);
+    if (!made) {
+      made = strokeTableOf({
+        unitOf: round,
+        rounds: [round],
+        gross: round.scoringBasis === "gross",
+        inFlight: round,
+        otherLegs: overallOf.counting.some((s) => s.id === round.id) ? legsBeside([round]) : [],
+      });
+      // The one round the total is made of is the total, and its play-off with it.
+      const counting = overallOf.counting.filter((s) => within(s) && !overallOf.rainedOff.includes(s));
+      if (counting.length === 1 && counting[0].id === round.id) made = settleFirst(made).table;
+      ownTables.set(stageId, made);
+    }
+    return made;
+  };
+  /**
+   * THE TABLE THIS STATE IS READ ON: the overall, wherever the board's round is one scored on cards. Three exceptions.
+   * `unitOfThatRound` asks one round's unit by name. A board on a round of matches reads what it always did. And while
+   * no round of the overall has a card yet, a round that stands alone and is being played is all there is to show.
+   */
+  const askedFor = unitOfThatRound ? playRounds.find((s) => s.id === throughStageId) : undefined;
+  const { table, tableIs } = ((): { table: StrokeTable; tableIs: EventState["tableIs"] } => {
+    const total = askedFor || !boardIsStroke ? null : overallTable();
+    if (!total) return { table: tableInTheUnitOf(askedFor ?? boardStage ?? playRounds[playRounds.length - 1] ?? null), tableIs: "board" };
+    const own = boardStage && overallOf.differ && ranksPlayersAlone(boardStage) && within(boardStage) ? tableOfRound(boardStage.id) : null;
+    return own && !hasACard(total.table) && hasACard(own) ? { table: own, tableIs: "round" } : total;
+  })();
 
   /**
    * WHICH COMPETITION QUALIFIES THE DRAW — the round before the bracket, in
@@ -2798,6 +3211,9 @@ export async function loadEventStateUncached(
    */
   const qualifier = qualifyingRoundOf(feeders);
   const qualifiesOnCards = qualifier?.onCards ?? isStroke;
+  // In the qualifier's own unit where the rounds differ: a medal to qualify is ranked as the medal it is.
+  const qualifyingTable = qualifier && overallOf.differ && table === overallTable()?.table ? tableInTheUnitOf(qualifier.round) : table;
+  const qualifyingOrder = qualifyingTable.strokeStandings;
 
   // Qualification: format-aware — top N by net (stroke) or points (match), per flight or overall.
   let qualifierIds: Set<string>;
@@ -2806,7 +3222,7 @@ export async function loadEventStateUncached(
     // and a player with no position cannot take a qualifying place off somebody
     // who has one — which is exactly how a board and an engine come to disagree
     // about who advances.
-    const scored = strokeStandings.filter((s) => s.ranked);
+    const scored = qualifyingOrder.filter((s) => s.ranked && !s.cutScore);
     if (event.qualifyMode === "overall") {
       qualifierIds = new Set(scored.slice(0, event.qualifyOverall).map((s) => s.player.id));
     } else {
@@ -2892,6 +3308,8 @@ export async function loadEventStateUncached(
   let advancingIds: Set<string>;
   // See `EventState.cutTiesUndecided`; set only by a stroke cut or a round robin's cut below.
   let cutTiesUndecided: CutTie[] = [];
+  // See `EventState.cutOn`: the knockout's line off the qualifier's cards, until a cut still to be made says otherwise.
+  let cutOn: EventState["cutOn"] = qualifiesOnCards && qualifier ? { table: qualifyingTable, round: qualifier.round } : null;
   const activePlayIdx = activeStage ? playRounds.findIndex((s) => s.id === activeStage.id) : -1;
   // `roundHasSomethingToCutOn` over the round's own rows — every place a score
   // can live, as the draw (`roundRobinCutFrom`) reads them.
@@ -2911,6 +3329,9 @@ export async function loadEventStateUncached(
   // → `cutDecidedBy`), the answer the rules sheet prints — past a medal too.
   const cut = currentRoundCutOf(playRounds, activePlayIdx);
   const cutRule = cut?.rule ?? null;
+  const whoTheCutSent = cut ? cutField(cut.next.id, "made") : null;
+  // Where the rounds differ a cut on cards is taken on its feeder's own unit (`strokeCutOutcomeOf`), not the overall's.
+  const cutTakenOn = (): StrokeTable => (overallOf.differ && !askedFor ? cutTableOf(playRounds[activePlayIdx]) : table);
   // Whether anybody CAN advance — see `EventState.qualifying`.
   const qualifying = hasKnockout || !!cutRule;
   {
@@ -2927,6 +3348,16 @@ export async function loadEventStateUncached(
      */
     if (!cut || !cutRule) {
       advancingIds = hasKnockout ? qualifierIds : new Set<string>();
+    } else if (whoTheCutSent) {
+      /**
+       * ONCE THE CUT IS MADE THE BOARD LIGHTS WHO IT SENT THROUGH, worked out
+       * again by nobody (H7 F9). It ranked the players still in the field, so a
+       * qualifier who withdrew lit the next player on the list as going through,
+       * who was in no round; and a cut to the top 40% was taken a second time, of
+       * the players the first had left.
+       */
+      advancingIds = new Set(confirmed.filter((p) => whoTheCutSent.has(p.id)).map((p) => p.id));
+      cutOn = cut.kind === "card" ? { table: cutTakenOn(), round: playRounds[activePlayIdx] } : null;
     } else {
       // A cut on a CARD is lit off the stroke standings, a cut on a TABLE off
       // the chained standings — asked of `cut.kind` alone, never of the
@@ -2980,8 +3411,10 @@ export async function loadEventStateUncached(
       // `applyStrokeCut` cut on the cards.
       const nextRound = cut.next;
       if (cut.kind === "card") {
+        const taken = cutTakenOn();
+        cutOn = { table: taken, round: playRounds[activePlayIdx] };
         const outcome = strokeCutOutcome(
-          cutLineRows(strokeStandings, rankingBasis, cutStarters),
+          cutLineRows(taken.strokeStandings, taken.strokeRankingBasis, taken.cutStarters),
           cutRule,
           cutTieRuleOf(nextRound.cutTies),
           cutTieDecisionsOf(nextRound.cutTieDecisions),
@@ -3000,7 +3433,9 @@ export async function loadEventStateUncached(
          * and stayed dark over a match with only halves entered.
          */
         advancingIds = new Set<string>();
+        cutOn = null;
       } else {
+        cutOn = null;
         /**
          * A ROUND ROBIN'S CUT IS LIT THE WAY IT IS MADE (J31, 2026-11-06):
          * `roundRobinCutOutcome`, which `generateCutRound` draws the next round
@@ -3101,7 +3536,7 @@ export async function loadEventStateUncached(
   });
   // Seeded in the qualifier's own order — the same answer as who qualified.
   const liveQualifiers = qualifiesOnCards
-    ? strokeStandings.filter((s) => qualifierIds.has(s.player.id)).map((s) => toDomainPlayer(s.player, hcpOf(s.player)))
+    ? qualifyingOrder.filter((s) => qualifierIds.has(s.player.id)).map((s) => toDomainPlayer(s.player, hcpOf(s.player)))
     : overall.filter((rp) => qualifierIds.has(rp.player.id)).map((rp) => rp.player);
 
   /**
@@ -3154,7 +3589,7 @@ export async function loadEventStateUncached(
    */
   const qualifyingCutoff: EventState["qualifyingCutoff"] = (() => {
     if (!qualifiesOnCards) return overallCutoff === null ? null : { kind: "pts", value: overallCutoff };
-    const through = strokeStandings.filter((s) => qualifierIds.has(s.player.id) && s.ranked);
+    const through = qualifyingOrder.filter((s) => qualifierIds.has(s.player.id) && s.ranked);
     if (through.length === 0) return null;
     return isStablefordRound(qualifier?.round.scoringBasis, qualifier?.round.format)
       ? { kind: "stableford", value: Math.min(...through.map((s) => s.points)) }
@@ -3338,9 +3773,9 @@ export async function loadEventStateUncached(
           pct: ties.total > 0 ? Math.round((ties.decided / ties.total) * 100) : 0,
           unit: "ties" as const,
         }
-      : boardProgressOfCards;
+      : progressOfCards(boardStage, boardIsStroke);
 
-  // Counted over the cards `strokeCutRefusal` judges — the field's, less anybody
+  // Counted over the cards `strokeCutJudged` judges — the field's, less anybody
   // who has left it — so the prompt appears exactly when closing the round would
   // be allowed. A player with no card is not waited on: they miss the cut, and
   // the prompt counts them against the field `roundProgress` reads for "Cards in".
@@ -3360,15 +3795,17 @@ export async function loadEventStateUncached(
    */
   const noCardIn = (r: DbStage): Player[] => {
     const own = cutCards(r);
-    const holders = new Set(own.map((c) => c.playerId));
-    const field = cutMadeInto(r) ? confirmed.filter((p) => holders.has(p.id)) : confirmed;
+    const made = cutField(r.id, "made");
+    const field = confirmed.filter((p) => !made || made.has(p.id));
     const out = outOn(r.id);
     const played = new Set(own.filter((c) => hasAnyHole(c.strokes)).map((c) => c.playerId));
     return field.filter((p) => !played.has(p.id) && !out.has(p.id));
   };
   const cardless = readyCut ? noCardIn(readyCut.feeder) : [];
+  // A round the committee has finished is over, however many never played it: its owed cut is asked for at once.
+  const owed = !!readyCut?.feeder.closedAt;
   const cutReady =
-    readyCut && cardless.length <= Math.max(3, Math.ceil(confirmed.length / 10))
+    readyCut && (owed || cardless.length <= Math.max(3, Math.ceil(confirmed.length / 10)))
       ? {
           feederId: readyCut.feeder.id,
           feederName: roundKicker(readyCut.feeder.description, roundLabel(stages, readyCut.feeder.id) || "This round"),
@@ -3376,6 +3813,7 @@ export async function loadEventStateUncached(
           nextName: roundKicker(readyCut.next.description, roundLabel(stages, readyCut.next.id) || "the next round"),
           noCard: cardless.map((p) => p.name),
           noCardIds: cardless.map((p) => p.id),
+          owed,
         }
       : null;
 
@@ -3387,6 +3825,7 @@ export async function loadEventStateUncached(
     accounts,
     players,
     confirmed,
+
     waitlist,
     groups,
     stages,
@@ -3407,6 +3846,66 @@ export async function loadEventStateUncached(
     rrStages,
     playRounds,
     activeStage,
+    roundOfTheDay: dayStage,
+    dayRounds,
+    partOf: (stageId: string, playerId: string): RoundPart => {
+      const s = playRounds.find((r) => r.id === stageId);
+      if (!s) return { his: false, begun: false, done: false };
+      const on = (t: (typeof teamSides)[number]) => t.members.some((m) => m.playerId === playerId);
+      // Not drawn yet, or a lineup not announced: nobody knows he is not in it.
+      const unknown: RoundPart = { his: true, begun: false, done: false };
+      const part = ((): RoundPart => {
+        if (isKnockoutRound(s.type)) {
+          const tie = myTie(bracketDraws(brackets), playerId);
+          return tie ? { his: true, begun: false, done: tie.state !== "to-play" } : { ...unknown, his: drawnDraws(brackets).length === 0 };
+        }
+        if (!roundIsStroke(s.type, s.format) || boardKind(s.format) === "nassau") {
+          const drawn = lineupHidden(s) ? [] : matches.filter((m) => m.stageId === s.id);
+          const sides = new Set(teamSides.filter(on).map((t) => t.id));
+          const own = drawn.filter((m) => m.playerAId === playerId || m.playerBId === playerId || sides.has(m.teamAId) || sides.has(m.teamBId));
+          return {
+            his: drawn.length === 0 || own.length > 0,
+            begun: own.some((m) => matchSettled(m)),
+            done: own.length > 0 && own.every((m) => matchIsDone(m, m.startHole)),
+          };
+        }
+        if (needsTeams(s.format)) {
+          const sides = sidesOfRound(teamSides, s.id);
+          const side = sides.find(on);
+          if (!side) return { ...unknown, his: sides.length === 0 };
+          // WHERE EACH PARTNER KEEPS A CARD his part is his own: a score or a pick-up on every hole. The side's card is in on
+          // one ball of a four-ball, so his partner's eighteenth had sent him to the next round with a hole still to write down.
+          if (!oneCardPerSide(s.format, s.scoreInput, s.scoringBasis)) {
+            const own = teamCards.find((c) => c.stageId === s.id && c.teamId === side.id && c.playerId === playerId);
+            const strokes = parseHoles(own?.strokes ?? "[]");
+            const picks: unknown[] = parseHoles(own?.pickedUp ?? "[]");
+            const answered = Array.from({ length: holesPlayed(s.holes) }, (_, h) => typeof strokes[h] === "number" || picks[h] === true);
+            return { his: true, begun: answered.some(Boolean), done: answered.every(Boolean) };
+          }
+          const card = cardOfSide(s, side);
+          return { his: true, begun: card.begun > 0, done: card.cardIn };
+        }
+        const card = scorecards.find((c) => c.stageId === s.id && c.playerId === playerId);
+        // The cut as he was TOLD it: Round 1 opened again for a correction does not put a player who missed it into Round 2.
+        const field = cutField(s.id, "recorded");
+        const begun = !!card && hasAnyHole(card.strokes);
+        return {
+          his: !field || field.has(playerId),
+          begun,
+          done: begun && (card.status === "certified" || card.status === "approved" || cardIsFinished(card.strokes, holesPlayed(s.holes))),
+        };
+      })();
+      return !part.begun && outOn(s.id).has(playerId) ? { ...part, his: false } : part;
+    },
+    fieldWaits: (stageId: string): boolean => {
+      const i = playRounds.findIndex((r) => r.id === stageId);
+      const s = playRounds[i];
+      if (!s || underWay(s)) return false;
+      // A knockout's field is its qualifiers: known when the round before is finished, or once its draw is fixed.
+      const qualifiersWait = seededFromQualifiers(s.type) && i > 0 && !finished(i - 1) && bracketWinners.length === 0 && drawnIds === null;
+      // The cut as it was TOLD: Round 1 opened again for a correction does not take anybody off the Round 2 card he is on.
+      return (cutWaitsInto(s) && cutField(s.id, "recorded") === null) || qualifiersWait;
+    },
     rrMatches,
     domainPlayers,
     domainMatches,
@@ -3420,21 +3919,17 @@ export async function loadEventStateUncached(
     boardProgress,
     nextUnplayedRound,
     cutReady,
-    strokeStandings,
-    strokeStandingsOn,
-    noStrokeTotalIn,
-    strokeRankingBasis: rankingBasis,
-    countbackBetween,
-    cutStarters,
-    withdrawnStandings,
-    didNotStartStandings,
-    strokeUnit,
-    // Only "strokes" is ambiguous; points name themselves. Derived once above,
-    // so `boardIsNet` and this caption cannot disagree.
-    strokeUnitLabel,
-    strokeRounds,
-    competitionRounds,
-    countbackRounds: cbRounds,
+    ...table,
+    tableIs,
+    overallRounds: overallOf,
+    roundsPlayed,
+    totalNote: [totalNote(stages, overallOf, isASeason), recordedPlayoffs.length ? playoffNote(overallTable()?.firstPlaces ?? []) : ""].filter(Boolean).join(" "),
+    cutOn,
+    progressOf: (round: DbStage) =>
+      boardStage?.id === round.id ? boardProgress : progressOfCards(round, roundIsStroke(round.type, round.format)),
+    sidesOwed,
+    overallTable,
+    tableOfRound,
     strokeHandicapFor: handicapFor,
     strokeHandicapPartsFor: handicapPartsFor,
     /**
@@ -3450,10 +3945,13 @@ export async function loadEventStateUncached(
     matchHandicapFor: (playerId: string, matchId: string) => {
       const m = matchById.get(matchId);
       if (!m) return 0;
-      const own = courseHcpByMatch.get(matchId);
+      // A match is priced as a match, whatever the round was left on: then the round's own map, priced so.
+      const round = stageById.get(m.stageId);
+      const pricing = matchPricing(round, event);
+      const own = courseHcpByMatch.get(matchId) ?? (pricing === round ? undefined : courseHcpByStage.get(m.stageId));
       if (!own) return handicapFor(playerId, m.stageId);
       // The pars of the tees THIS match was played from, since it named its own.
-      return playingHandicapInRound(stageById.get(m.stageId), roundHandicapBy.get(roundHandicapKey(m.stageId, playerId)) ?? null, {
+      return playingHandicapInRound(pricing, rowInMatch(m, playerId), {
         whole: own.get(playerId) ?? courseHcp.get(playerId) ?? 0,
         exact: own.exact(playerId) ?? courseHcp.exact(playerId) ?? 0,
         parStrokes: own.parStrokes(playerId),
@@ -3471,19 +3969,25 @@ export async function loadEventStateUncached(
       const s = playRounds.find((r) => r.id === stageId);
       return !!s && cutMadeInto(s);
     },
-    roundThru: (playerId: string, stageId: string) => strokeAgg.get(playerId)?.holesPlayedByStage.get(stageId) ?? 0,
+    cutField,
+    // A round outside the table has its own: "how far is he round" is asked of the round being played, counted or not.
+    roundThru: (playerId: string, stageId: string) =>
+      (table.strokeRounds.some((s) => s.id === stageId) ? table : tableOfRound(stageId))?.roundThru(playerId, stageId) ?? 0,
     outOn,
     advancingCount,
     advancingIds,
     qualifierIds: hasKnockout ? qualifierIds : new Set<string>(),
     qualifying,
     cutTiesUndecided,
+    cutLineIsFinal: whoTheCutSent !== null,
+    cutLineScope: cutRule?.scope ?? (event.qualifyMode === "overall" ? "overall" : "perFlight"),
     pendingConfirmations,
     reviewing,
     resultsIn: played,
     overallCutoff,
     qualifiesOnCards,
     qualifyingCutoff,
+    qualifyingStandings: qualifyingOrder,
     brackets,
     flights,
     // One bracket is frozen when its draw is written down: published, or its first result. A division into
@@ -3521,6 +4025,31 @@ export async function loadEventStateUncached(
  * `match-cards.audit.test.ts` was its last caller and now asks `matchSettled`
  * itself, which is the rule it was always testing.
  */
+
+const pointedAt = (round: DbStage) => ({
+  activeStage: round,
+  boardStage: round,
+  boardIsStroke: roundIsStroke(round.type, round.format),
+});
+
+/**
+ * THE ROUND BEING PLAYED, WHERE IT IS NOT IN THE TOTAL: the board, the TV and the phone's Board tab open on it (13 Dec 2026).
+ * A card on it, not closed, the event not over, and scored in a way the total is not. With none, they open on the total.
+ * The rounds that lead to a cut are not one: their own total is what is being played for.
+ */
+function ownRoundInPlay(state: EventState): DbStage | null {
+  const round = state.boardStage;
+  if (!round || round.closedAt != null || state.event.status === "completed" || !state.roundsPlayed?.has(round.id)) return null;
+  return state.overallRounds.alone.find((s) => s.id === round.id) ?? null;
+}
+
+/** The state read on another table. `roundThru` stays the state's: it answers for every round, counted or not. */
+const onTable = (state: EventState, table: StrokeTable, tableIs: EventState["tableIs"]): EventState => ({
+  ...state,
+  ...table,
+  roundThru: state.roundThru,
+  tableIs,
+});
 
 /**
  * Build format-aware standings rows for the leaderboard/dashboard tables.
@@ -3568,14 +4097,134 @@ export async function loadEventStateUncached(
  * so a hand-edited `?round=` cannot point the board at a cut or at nothing.
  */
 export function withBoardRound(state: EventState, stageId: string | undefined): EventState {
+  if (stageId === OVERALL_VIEW) return resultView(state);
   const picked = stageId ? state.stages.find((s) => s.id === stageId && isPlayingRound(s.type)) : undefined;
-  if (!picked) return state;
-  return {
-    ...state,
-    activeStage: picked,
-    boardStage: picked,
-    boardIsStroke: roundIsStroke(picked.type, picked.format),
-  };
+  // Nothing picked: the round being played where it stands alone, or the overall.
+  if (!picked) {
+    const playing = state.overallRounds?.lead ? ownRoundInPlay(state) : null;
+    return playing ? withBoardRound(state, playing.id) : overallView(state);
+  }
+  const view: EventState = { ...state, ...pointedAt(picked), ...(state.progressOf ? { boardProgress: state.progressOf(picked) } : {}) };
+  if (!state.overallRounds?.lead || !ranksPlayersAlone(picked)) return view;
+  /**
+   * A ROUND IS READ IN ITS OWN UNIT (ruling 1, 13 Dec 2026). Where the rounds are scored in different ways, picking Round 1
+   * showed the places and points of day two under Round 1's name. Where they are all scored one way the board is the total
+   * whichever is picked, as it always was.
+   */
+  if (state.overallRounds.opensEachRound) {
+    const own = state.tableOfRound(picked.id);
+    return own ? onTable(view, own, "round") : view;
+  }
+  const total = state.overallTable();
+  return total ? onTable(view, total.table, total.tableIs) : view;
+}
+
+/**
+ * THE OVERALL, whatever round the board is on: what the champion, the places, the season's points, the report and the
+ * prize list are read from (ruling 1). The board may be on a scramble, a skins night or a medal that stands alone; none of
+ * them decides the event. Pointed at the last round of the table somebody has played, so what is said beside it ("all in",
+ * "18 of 24 cards in", the round's length) is said of a round that is in it.
+ *
+ * The state itself where it already is that, which is every event whose rounds are scored one way, and a board on a round
+ * of matches, whose table is match points.
+ */
+export function overallView(state: EventState): EventState {
+  const o = state.overallRounds;
+  if (!o?.lead || !state.boardIsStroke) return state;
+  const shown = state.overallTable();
+  if (!shown) return state;
+  const rounds = shown.tableIs === "so-far" ? o.soFar!.counting : o.counting;
+  if (state.tableIs === shown.tableIs && rounds.some((s) => s.id === state.boardStage?.id)) return state;
+  const round = [...rounds].reverse().find((s) => state.roundsPlayed.has(s.id)) ?? o.lead;
+  return onTable({ ...state, ...pointedAt(round), boardProgress: state.progressOf(round) }, shown.table, shown.tableIs);
+}
+
+const roundsPlayedIn = (state: EventState) => playingStages(state.stages).filter((s) => state.roundsWithResults.has(s.id));
+
+/**
+ * WHAT DECIDES AN EVENT WHOSE BOARD IS ON A ROUND PLAYED BY SIDES (14 Dec 2026), asked by the honours board, the season, the
+ * final report, its share card and a member's own season, so none of them names the last round's pair over another's winner.
+ *
+ *   "table"    the table of places everybody reads: a round that ranks players alone makes the overall, a knockout its draw,
+ *              a league of clubs its points. Every board that is not on a round of sides is this, as it always was
+ *   "matches"  a round of matches was played beside the sides: its table of match points holds the places
+ *   "sides"    every round played is the sides', scored one way: their total, or the one round's places (`sidesFinish`)
+ *   "nothing"  the rounds were scored in ways that make no total (a gross scramble and a net four-ball, or a round scored by
+ *              hand beside one, where its cards were kept): each round has its own result and nobody won the tournament
+ *
+ * An event completed before the line keeps the table it was published on (`boardRulesFor`).
+ */
+export type DecidedBy = "table" | "matches" | "sides" | "nothing";
+export function decidedBy(state: EventState): DecidedBy {
+  if (state.overallRounds?.lead || boardKindOf(state) !== "team" || hasKnockoutStage(state.stages) || isLeaguePointsSystem(state.event.leaguePoints)) return "table";
+  const played = roundsPlayedIn(state);
+  const others = played.filter((s) => boardKindForRound(s.format, s.type) !== "team");
+  if (others.length === 0 && new Set(played.map((s) => weekBasis(s.scoringBasis, s.format))).size <= 1) return "sides";
+  if (boardRulesFor(state.event) === "as-published") return "table";
+  return others.some((s) => isHeadToHead(s.type)) ? "matches" : "nothing";
+}
+
+/** Said under the board and in place of the report's winner, where nobody won the tournament (`decidedBy`). */
+export const noTotalOfRounds = (event: EventState["event"]): string =>
+  event.standingsOver === "season" || keepsASeason(event)
+    ? "No season total: the weeks are scored in different ways. Each week has its own result."
+    : "No total: the rounds are scored in different ways. Each round has its own result.";
+
+/**
+ * THE EVENT'S RESULT: the overall, or the round of matches whose table decides an event that ends on a round of sides. What
+ * a reader asks for by name (`OVERALL_VIEW`) and the report reads. A board nobody asked a round of opens where it did.
+ */
+export function resultView(state: EventState): EventState {
+  const view = overallView(state);
+  if (decidedBy(view) !== "matches") return view;
+  const round = [...roundsPlayedIn(view)].reverse().find((s) => isHeadToHead(s.type))!;
+  return { ...view, ...pointedAt(round), boardProgress: view.progressOf(round) };
+}
+
+/** "Round 4, Medal (net). Own result, not in the total." over a round that stands alone; "" over every other board. */
+export function ownResultHeading(state: EventState): string {
+  const o = state.overallRounds;
+  const round = state.boardStage;
+  if (!o?.lead || !round || shownRoundOf(state) === OVERALL_VIEW || !o.alone.some((s) => s.id === round.id)) return "";
+  return ownRoundHeading(state.stages, round);
+}
+
+/**
+ * WHETHER THE CUT'S LINE IS ON THE TABLE BEING SHOWN. Where the rounds are scored in different ways the line is read off the
+ * feeder round's own table, and the board may be showing the total or another round: its rows are then lit by nobody's line,
+ * and the words say which round the line is after.
+ */
+function cutShownElsewhere(state: EventState): EventState["cutOn"] {
+  const on = state.boardIsStroke ? (state.cutOn ?? null) : null;
+  if (!on || on.table.strokeStandings === state.strokeStandings) return null;
+  const played = (rounds: readonly DbStage[]) => rounds.filter((s) => state.roundsPlayed?.has(s.id)).map((s) => s.id).join();
+  const same = on.table.strokeRankingBasis === state.strokeRankingBasis && played(on.table.strokeRounds) === played(state.strokeRounds);
+  return same ? null : on;
+}
+/** Who the board lights as going through: nobody where the line is on another table. */
+export const litAsAdvancing = (state: EventState): ReadonlySet<string> => (cutShownElsewhere(state) ? NOBODY : state.advancingIds);
+
+/** What the round picker stands on: the total, where it can be picked, or the round the board shows. */
+export function shownRoundOf(state: EventState): string {
+  const total = (state.tableIs === "overall" || state.tableIs === "so-far") && overallHasItsOwnTable(state.overallRounds);
+  return total && state.boardStage && ranksPlayersAlone(state.boardStage) ? OVERALL_VIEW : (state.boardStage?.id ?? "");
+}
+
+/**
+ * WHICH BOARD TO DRAW, the unit asked of the TABLE and not of the round on the board: a Modified Stableford season on its
+ * medal night is still a Modified Stableford table. A round with a board of its own (a side's, skins, a Nassau, by hand)
+ * keeps it.
+ */
+export function boardKindOf(state: EventState): BoardKind {
+  const kind = boardKindForRound(state.boardStage?.format, state.boardStage?.type);
+  if (!state.boardIsStroke || (kind !== "standard" && kind !== "modified-stableford")) return kind;
+  return state.strokeUnit === "modified Stableford points" ? "modified-stableford" : "standard";
+}
+
+/** Whether the board's table is ranked on points. The unit's word, never the board round's format beside another round's points. */
+export function boardIsStableford(state: EventState): boolean {
+  if (!state.boardIsStroke) return isStablefordRound(state.boardStage?.scoringBasis, state.boardStage?.format);
+  return state.strokeRankingBasis === "stableford";
 }
 
 /** The board's rows: the field, then WD, then DQ. Every board and screen reads this one. */
@@ -3636,10 +4285,10 @@ function boardRows(state: EventState, withDidNotStart: boolean): StandingRow[] {
   const asRanked = (r: { toPar: number; gross: number; net: number; parKnown?: boolean }) =>
     toParOnBasis(r, netBoard);
 
+  // Off the rows themselves, whose players stand in the flights that standing is of (`flightsAsOf`), not in today's.
+  const listed: { id: string; groupId?: string | null }[] = (state.boardIsStroke ? state.strokeStandings : state.overall).map((r) => r.player);
   const flightByPlayer = new Map(
-    state.groups.flatMap((g, i) =>
-      state.confirmed.filter((p) => p.groupId === g.id).map((p) => [p.id, flightLabel(g.name, i)] as const),
-    ),
+    state.groups.flatMap((g, i) => listed.filter((p) => p.groupId === g.id).map((p) => [p.id, flightLabel(g.name, i)] as const)),
   );
   // A casual round keeps its players in one group so the round has somewhere
   // to hang its tee and its code. That group is plumbing, not a flight: the
@@ -3667,12 +4316,13 @@ function boardRows(state: EventState, withDidNotStart: boolean): StandingRow[] {
    * LeaderboardTable and Reports already render could not fire on the format
    * where two players level on points is the ordinary case.
    */
+  const lit = litAsAdvancing(state);
   const rankedForCut = state.boardIsStroke
     ? state.strokeStandings.map((s) => ({
         id: s.player.id,
         rank: s.rank,
         ranked: s.ranked,
-        advancing: state.advancingIds.has(s.player.id),
+        advancing: lit.has(s.player.id),
         groupId: s.player.groupId,
       }))
     : state.overall.map((r) => ({
@@ -3683,11 +4333,12 @@ function boardRows(state: EventState, withDidNotStart: boolean): StandingRow[] {
         advancing: state.advancingIds.has(r.player.id),
         groupId: r.player.groupId,
       }));
+  // Once the cut is made there is nothing to play off: whoever is level with the last of them was settled, or went through too.
   const tied = new Set(
-    cutLineTies(
+    (state.cutLineIsFinal ? [] : cutLineTies(
       rankedForCut,
-      state.event.qualifyMode === "overall" ? "overall" : "perFlight",
-    ).flatMap((t) => t.playerIds),
+      state.cutLineScope,
+    )).flatMap((t) => t.playerIds),
   );
   // AND A STROKE CUT'S TIE THE COMMITTEE HAS STILL TO SETTLE (2026-10-23).
   // Nobody in it is lit, so the shared-place reading above cannot see it: the
@@ -3695,7 +4346,7 @@ function boardRows(state: EventState, withDidNotStart: boolean): StandingRow[] {
   // have given different places. And a round robin's cut's (J31): a play-off is
   // for players level on POINTS, whom the table's tie-breaks may have placed.
   const tieBy = new Map<string, "playoff" | "draw">();
-  for (const t of state.cutTiesUndecided) {
+  for (const t of cutShownElsewhere(state) ? [] : state.cutTiesUndecided) {
     for (const id of t.playerIds) {
       tied.add(id);
       tieBy.set(id, t.by);
@@ -3726,10 +4377,12 @@ function boardRows(state: EventState, withDidNotStart: boolean): StandingRow[] {
       rank: s.rank,
       ranked: s.ranked,
       // A stroke round's result IS the card, so holes returned is the answer.
-      started: s.thru > 0,
+      // A place behind a cut is on the sheet too, with the score they had at it.
+      started: s.thru > 0 || !!s.cutScore,
+      ...(s.cutScore ? { cutScore: s.cutScore } : {}),
       name: s.player.name,
       flight: flight(s.player.id),
-      advancing: state.advancingIds.has(s.player.id),
+      advancing: lit.has(s.player.id),
       tiedAtCut: tied.has(s.player.id),
       cutTieBy: tieBy.get(s.player.id) ?? ("" as const),
       record: "",
@@ -3748,11 +4401,12 @@ function boardRows(state: EventState, withDidNotStart: boolean): StandingRow[] {
       // the board's "how was this worked out" (`figure-working.ts`).
       parThru: s.parThru,
       ...(s.tiedWith ? { tiedWith: s.tiedWith } : {}),
+      ...(s.flightPlayoff ? { flightPlayoff: s.flightPlayoff } : {}),
       points: s.points,
       thru: s.thru,
       holesOwed: s.holesOwed,
       // Today's round, where there is more than one — see `roundThru`.
-      ...(state.boardStage && state.playRounds.length > 1
+      ...(state.boardStage && state.playRounds.length > 1 && state.strokeRounds.some((r) => r.id === state.boardStage!.id)
         ? { roundThru: state.roundThru(s.player.id, state.boardStage.id), roundHoles: holesPlayed(state.boardStage.holes) }
         : {}),
       missedRound: s.missedRound ?? "",
@@ -3865,10 +4519,13 @@ export interface Highlight {
  * result the draw is frozen (`event.bracketDraw`) and has answered it. The
  * seeded Summer Knockout printed that sentence to its players on 2026-09-26
  * directly above a draw with both named players already in it.
+ *
+ * NOR ONCE THE CUT IS MADE (H7 F9): a play-off recorded and the cut made, the
+ * board of the round it was taken on still said "the app has not".
  */
 export function computeHighlights(state: EventState): Highlight[] {
   const all = highlightsOf(state);
-  return state.drawFrozen ? all.filter((h) => h.kind !== "cut") : all;
+  return state.drawFrozen || state.cutLineIsFinal ? all.filter((h) => h.kind !== "cut") : all;
 }
 
 /**
@@ -3897,10 +4554,11 @@ function highlightsOf(state: EventState): Highlight[] {
   if (state.boardIsStroke) {
     // Only players who hold a position. A leader is the top of a ranking, and a
     // card that stopped short is not in one.
-    const scored = state.strokeStandings.filter((s) => s.ranked);
-    if (!scored.length) return out;
-    const stableford = isStablefordRound(state.activeStage?.scoringBasis, state.activeStage?.format);
-    const lead = scored[0];
+    const onShow = state.strokeStandings.filter((s) => s.ranked && !s.cutScore);
+    if (!onShow.length && !state.cutOn) return out;
+    const lead = onShow[0];
+    if (lead && state.tableIs !== "so-far") {
+    const stableford = boardIsStableford(state);
     // A COMPLETED tournament has a winner, not a leader (2026-10-09, grid
     // cell T59): "leads at -2" over a board headed Final.
     const done = state.event.status === "completed";
@@ -3908,7 +4566,7 @@ function highlightsOf(state: EventState): Highlight[] {
     const leaderTitle = done ? "Winner" : "Leader";
     // Everybody on the leader's place: more than one is a shared lead, and a
     // completed board with a shared first names no winner (`sharedLead`).
-    const level = scored.filter((s) => s.rank === lead.rank).map((s) => s.player.name);
+    const level = onShow.filter((s) => s.rank === lead.rank).map((s) => s.player.name);
     if (stableford) {
       /**
        * The points AND the holes they came off, because one without the other
@@ -3965,6 +4623,18 @@ function highlightsOf(state: EventState): Highlight[] {
           : { icon: "🏆", title: leaderTitle, text: `${lead.player.name} ${verb} at ${par}${total}.` },
       );
     }
+    }
+    /**
+     * THE CUT, OFF THE TABLE IT IS TAKEN ON (13 Dec 2026). With a medal between two Stableford rounds and the cut on the
+     * medal, this read "holds the final qualifying spot at 30 pts" off the points table, over a line drawn on net 71. The
+     * round is named where the board is showing another table.
+     */
+    const elsewhere = cutShownElsewhere(state);
+    const line = elsewhere?.table ?? state;
+    const after = elsewhere ? `Cut after ${roundWithItsWay(state.stages, elsewhere.round)}: ` : "";
+    const scored = line.strokeStandings.filter((s) => s.ranked && !s.cutScore);
+    if (!scored.length) return out;
+    const stableford = line.strokeRankingBasis === "stableford";
     // Only while it is a watch — see the match-play branch below, and
     // `qualifyingSettled` for why the two ways of being settled differ.
     const advancing = scored.filter((s) => state.advancingIds.has(s.player.id));
@@ -3990,20 +4660,20 @@ function highlightsOf(state: EventState): Highlight[] {
         icon: "⚖️",
         title: "Tied for the last place",
         kind: "cut" as const,
-        text: `${list} are level for ${t.places === 1 ? "the last place" : `the last ${t.places} places`}${
+        text: `${after}${list} are level for ${t.places === 1 ? "the last place" : `the last ${t.places} places`}${
           undecided.length > 1 ? `, and ${undecided.length - 1} more flight(s) are tied too` : ""
         }. ${t.by === "playoff" ? "A play-off decides who goes through" : "They are level on countback too, so the committee draws lots"}, and it has not been recorded yet — nobody in the tie has missed the cut.`,
       });
       return out;
     }
-    const lastIn = state.qualifyingSettled || !lineDrawn ? undefined : advancing[advancing.length - 1];
+    const lastIn = state.qualifyingSettled || state.cutLineIsFinal || !lineDrawn ? undefined : advancing[advancing.length - 1];
     /**
      * ON THE BOARD'S OWN BASIS, like the Leader line above (2026-09-28). This
      * always quoted the net, so a GROSS championship read "holds the final
      * qualifying spot at net 68" over a board ranked on gross 72 — found by the
      * championship e2e spec, 2026-10-04. The bubble below measured on net too.
      */
-    const netScored = unitIsNet(state.strokeUnitLabel);
+    const netScored = unitIsNet(line.strokeUnitLabel);
     const lineScore = (s: (typeof scored)[number]) => (stableford ? s.points : netScored ? s.net : s.gross);
     const lineWords = (v: number) => (stableford ? `${v} pts` : netScored ? `net ${v}` : `${v}`);
     if (lastIn) {
@@ -4020,8 +4690,8 @@ function highlightsOf(state: EventState): Highlight[] {
         title: "Qualification watch",
         text:
           onLine > 1
-            ? `The cut is at ${lineWords(lineScore(lastIn))} — ${onLine} players are level on it, and the ties go through.`
-            : `${lastIn.player.name} holds the final qualifying spot at ${lineWords(lineScore(lastIn))}.`,
+            ? `${after}The cut is at ${lineWords(lineScore(lastIn))} — ${onLine} players are level on it, and the ties go through.`
+            : `${after}${lastIn.player.name} holds the final qualifying spot at ${lineWords(lineScore(lastIn))}.`,
       });
     }
     // Measured against the line that applies: each flight's own bubble under a
@@ -4036,7 +4706,7 @@ function highlightsOf(state: EventState): Highlight[] {
         groupId: s.player.groupId,
         advancing: state.advancingIds.has(s.player.id),
       })),
-      state.event.qualifyMode === "overall" ? "overall" : "perFlight",
+      state.cutLineScope,
       stableford,
     );
     /**
@@ -4056,7 +4726,7 @@ function highlightsOf(state: EventState): Highlight[] {
         advancing: state.advancingIds.has(s.player.id),
         groupId: s.player.groupId,
       })),
-      state.event.qualifyMode === "overall" ? "overall" : "perFlight",
+      state.cutLineScope,
     );
     if (tiedAtLine.length > 0) {
       const nameOf = (id: string) => scored.find((s) => s.player.id === id)?.player.name ?? "—";
@@ -4067,7 +4737,7 @@ function highlightsOf(state: EventState): Highlight[] {
         kind: "cut" as const,
         // A shared PLACE, said as golf says it — "tied for 2nd". It read "are
         // level on 2", which is a place printed as if it were a score.
-        text: `${names.join(" and ")} are tied for ${placeOrdinal(tiedAtLine[0].rank)}${
+        text: `${after}${names.join(" and ")} are tied for ${placeOrdinal(tiedAtLine[0].rank)}${
           tiedAtLine.length > 1 ? `, and ${tiedAtLine.length - 1} more flight(s) are tied too` : ""
         }. A play-off or your published countback decides who goes through — the app has not.`,
       });
@@ -4096,7 +4766,7 @@ function highlightsOf(state: EventState): Highlight[] {
               icon: "⚖️",
               title: "Level at the cut",
         kind: "cut" as const,
-              text: `${outName} is level with ${inName} on ${bubble.firstOut.score} ${unit}. Your countback put ${inName} through.`,
+              text: `${after}${outName} is level with ${inName} on ${bubble.firstOut.score} ${unit}. Your countback put ${inName} through.`,
             }
           : {
               icon: "🚨",
@@ -4110,7 +4780,7 @@ function highlightsOf(state: EventState): Highlight[] {
                 ).length;
                 const who = level > 1 ? `${outName} and ${level - 1} ${level - 1 === 1 ? "other" : "others"} are` : `${outName} is`;
                 const u = bubble.gap === 1 ? unit.replace(/s$/, "") : unit;
-                return `${who} ${bubble.gap} ${u} outside qualification.`;
+                return `${after}${who} ${bubble.gap} ${u} outside qualification.`;
               })(),
             },
       );
@@ -4161,7 +4831,7 @@ function highlightsOf(state: EventState): Highlight[] {
   // watch. Once the knockout is under way nobody is on a bubble: the
   // qualifiers are in the draw and half of them are out of it again.
   const advancing = state.overall.filter((rp) => state.advancingIds.has(rp.player.id));
-  const lastIn = state.qualifyingSettled ? undefined : advancing[advancing.length - 1];
+  const lastIn = state.qualifyingSettled || state.cutLineIsFinal ? undefined : advancing[advancing.length - 1];
   if (lastIn) {
     out.push({ icon: "🎯", title: "Qualification watch", text: `${lastIn.player.name} holds the final qualifying spot on ${fmt(lastIn.stats.totalPoints)} pts.` });
   }
@@ -4177,7 +4847,7 @@ function highlightsOf(state: EventState): Highlight[] {
       groupId: rp.player.groupId,
       advancing: state.advancingIds.has(rp.player.id),
     })),
-    state.event.qualifyMode === "overall" ? "overall" : "perFlight",
+    state.cutLineScope,
     true,
   );
   if (bubble) {
@@ -4227,7 +4897,7 @@ function highlightsOf(state: EventState): Highlight[] {
           advancing: state.advancingIds.has(rp.player.id),
           groupId: rp.player.groupId,
         })),
-        state.event.qualifyMode === "overall" ? "overall" : "perFlight",
+        state.cutLineScope,
       ).flatMap((t) => t.playerIds),
     );
     const sharedPlace = sharedAtLine.has(bubble.firstOut.id) && sharedAtLine.has(bubble.lastIn.id);

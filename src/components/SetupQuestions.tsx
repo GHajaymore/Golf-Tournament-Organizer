@@ -131,10 +131,10 @@ export function SetupQuestions({
     setAnswers((a) => {
       const next = reconcile({ ...a, ...patch }, register);
       // The suggested name follows the answers until the organizer types one.
-      return nameTouched ? next : { ...next, name: suggestedName(next) };
+      return nameTouched ? next : { ...next, name: suggestedName(next, register) };
     });
   };
-  const current: SetupAnswers = nameTouched ? answers : { ...answers, name: answers.name || suggestedName(answers) };
+  const current: SetupAnswers = nameTouched ? answers : { ...answers, name: answers.name || suggestedName(answers, register) };
 
   // Which questions apply — asked again on every answer, since an answer can add or remove one.
   const questions: QuestionKey[] = ["running"];

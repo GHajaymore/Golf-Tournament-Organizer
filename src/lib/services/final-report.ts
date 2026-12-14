@@ -5,6 +5,7 @@ import { reportFoot, type ReportFoot } from "./report-foot";
 import { brandForEvent } from "./organization";
 import {
   countWords,
+  cupField,
   cupProgress,
   halves,
   listWords,
@@ -137,8 +138,7 @@ export async function finalReport(eventId: string): Promise<FinalReport | null> 
 
   const records = playerRecords(sessions);
   const perSide = (side: ReportSide) => records.filter((r) => r.side === side);
-  const fieldA = perSide("A").length;
-  const fieldB = perSide("B").length;
+  const { A: fieldA, B: fieldB } = cupField(sessions);
 
   const facts: Array<{ label: string; value: string }> = [
     {

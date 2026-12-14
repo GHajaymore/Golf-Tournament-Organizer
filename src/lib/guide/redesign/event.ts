@@ -25,14 +25,18 @@ export const EVENT_GUIDE: GuideVariant = {
           items: [
             "Type the **Tournament name** and pick **What kind is this?**. The kind changes only the words members see; it changes nothing about how the golf is scored.",
             "Pick the first and last day. Tick **These dates are tentative** if they may still move.",
-            "Under **Where**, choose **One course** and pick it, or **More than one course** and tick each of the club's courses the event is played on. Any kind of event may use more than one.",
+            "Under **Where**, choose **One course** and pick it, or **More than one course** and tick each of the club's courses the event is played on. Any kind of event may use more than one. A course something has been played on stays ticked: its scores are worked out from that card, so the press is refused and says what to change first.",
             "Beside the course, choose **Played from**, the set of tees everyone plays unless you put them on their own, and **Who may play other tees**.",
             "Press [[Save]]. A refusal is said beside the button, and the screen keeps what you typed.",
           ],
         },
         {
           kind: "p",
-          text: "Each round is played on one course. With more than one course ticked, you choose the course for each round on Rounds & formats. One round split across two courses on the same day, such as a shotgun on both, is not something the app does yet.",
+          text: "**Played from** reads **Not chosen yet** until you choose, or names the only set on the card where there is one. You cannot publish while a round scored off a handicap has tees to choose from and nobody has chosen: handicaps are worked from the tees played. A gross round waits only if it has a net side game.",
+        },
+        {
+          kind: "p",
+          text: "Each round is played on one course. With more than one course ticked, you choose the course for each round on Rounds & formats, and its **Tees** there too when the event's own are at another course. One round split across two courses on the same day, such as a shotgun on both, is not something the app does yet.",
         },
         { kind: "h", text: "More" },
         {

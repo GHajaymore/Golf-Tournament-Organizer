@@ -39,7 +39,41 @@ export interface CutTieOnCard {
   chosen: string[];
 }
 
+/**
+ * THE CUT, HELD (H7 F2, F6, 13 Dec 2026). Two ways here. The cut was set after its round was finished and a card is not
+ * final, which used to answer "done" and then never be asked for by any screen; or an earlier round of the same total was
+ * never marked finished, so nobody can tell who missed it. It says which, and goes there. No figures: what holds the cut
+ * would change them.
+ */
+export function CutHeldCard({ feederName, nextName, owed, says, at }: {
+  feederName: string;
+  nextName: string;
+  /** The round is finished already, so everybody is in the next one until this is done. */
+  owed: boolean;
+  says: string;
+  /** The round on Score entry where it is put right. */
+  at: { id: string; name: string };
+}) {
+  return (
+    <section aria-label="The cut is waiting" className="card elev-sm" style={{ marginBottom: 16, gap: 10, borderColor: "var(--color-accent-700)" }}>
+      <span className="card-kicker">The cut</span>
+      <p style={{ margin: 0, fontSize: 16, fontWeight: 600, lineHeight: 1.4 }}>
+        {owed ? `${feederName} is finished and the cut into ${nextName} is not made yet, so everybody is still in ${nextName}.` : `The cut after ${feederName} is waiting.`}
+      </p>
+      <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>{says}</p>
+      <div>
+        <Link href={`/entry?round=${encodeURIComponent(at.id)}`} className="btn btn-primary" style={{ minHeight: 44 }}>
+          Open {at.name} on Score entry <Icon name="arrow-right" />
+        </Link>
+      </div>
+    </section>
+  );
+}
+
 export function CutReadyCard({
+  owed,
+  stays,
+  ask,
   feederId,
   feederName,
   nextName,
@@ -51,6 +85,12 @@ export function CutReadyCard({
   ties = [],
   notStarted = null,
 }: {
+  /** The round is finished already, and the cut set after it is still to be made (H7 F6). */
+  owed: boolean;
+  /** Who stays in the next round though this cut does not send them on (`cardsThatStay`), or "". */
+  stays: string;
+  /** What making this cut would do that nobody has been told (`StrokeCutJudged.ask`), or "": shown here, and asked at the press. */
+  ask: string;
   feederId: string;
   feederName: string;
   nextName: string;
@@ -98,6 +138,13 @@ export function CutReadyCard({
         {noCard.length > 0 ? `Every ${feederName} card returned is approved` : `All ${feederName} cards are approved`} —
         {waiting.length > 0 ? " settle the tie for the last place, then approve the cut." : " approve the cut."}
       </p>
+      {owed && (
+        <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>
+          {feederName} was finished before this cut was set, so it is not made yet and everybody is still in {nextName}.
+        </p>
+      )}
+      {stays && <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>{stays}</p>}
+      {ask && !asking && <p data-cut-asks="" style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>{ask}</p>}
       {noCard.length > 0 && (
         <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>
           No card from {listOf(noCard)}. {noCard.length === 1 ? "That player misses" : "They miss"} the cut unless you
@@ -118,8 +165,8 @@ export function CutReadyCard({
       <p className="text-muted" style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>
         {rule}: {through} {through === 1 ? "player goes" : "players go"} through to {nextName}
         {waiting.length > 0 ? `, and ${waiting.reduce((n, t) => n + t.places, 0)} more out of the tie` : ""}
-        {missed > 0 ? `, ${missed} ${missed === 1 ? "misses" : "miss"} the cut` : ""}. Approving marks{" "}
-        {feederName} finished and gives {nextName} cards to those going through.
+        {missed > 0 ? `, ${missed} ${missed === 1 ? "misses" : "miss"} the cut` : ""}. Approving{" "}
+        {owed ? "gives" : `marks ${feederName} finished and gives`} {nextName} cards to those going through.
       </p>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         <ConfirmButton

@@ -41,6 +41,8 @@ const GRANTABLE = ["admin", "member", "guest"] as const;
 type Grantable = (typeof GRANTABLE)[number];
 const cleanGrant = (r: string): Grantable =>
   (GRANTABLE as readonly string[]).includes(r) ? (r as Grantable) : "member";
+/** The roles each answer raises somebody from. Answering a request lets a person in or raises them; it lowers nobody. */
+const RAISED_FROM: Record<Grantable, string[]> = { admin: ["member", "guest"], member: ["guest"], guest: [] };
 
 export async function askToJoinNamesake(orgName: string, note: string): Promise<JoinResult> {
   const session = await getSession();
@@ -171,8 +173,13 @@ export async function approveJoinRequest(requestId: string, role: string): Promi
   await prisma.$transaction([
     prisma.organizationMember.upsert({
       where: { organizationId_userId: { organizationId: org.organizationId, userId: ask.userId } },
-      update: { role: granted },
+      update: {},
       create: { organizationId: org.organizationId, userId: ask.userId, role: granted },
+    }),
+    // A role given while the request waited is raised and never lowered, read from the row as it is written.
+    prisma.organizationMember.updateMany({
+      where: { organizationId: org.organizationId, userId: ask.userId, role: { in: RAISED_FROM[granted] } },
+      data: { role: granted },
     }),
     prisma.joinRequest.update({
       where: { id: ask.id },

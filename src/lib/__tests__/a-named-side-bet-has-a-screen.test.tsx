@@ -76,7 +76,8 @@ describe("a named side bet that is not skins", () => {
 
   it("the group screen loads every named game on the round and hands each card its name", () => {
     const page = readSource("src/components/money/GroupGames.tsx");
-    expect(page).toContain('groupKey: { not: "" } },\n        include: { entrants: true }'.replace("\n", page.includes("\r\n") ? "\r\n" : "\n"));
+    // Every named game with who is in it, as `prisma.sideGame` gives it: not the names alone, and not the skins.
+    expect(page).toMatch(/const namedSideGames = \(\s*week\s*\? await prisma\.sideGame\.findMany\(\{\s*where: \{[^}]*groupKey: \{ not: "" \} \},\s*include: \{ entrants: true \}/);
     expect(page).toContain("groupKey={bet.name}");
     expect(page).toContain("sideGames={bet.games}");
   });

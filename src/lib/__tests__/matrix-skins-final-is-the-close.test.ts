@@ -58,7 +58,7 @@ vi.mock("@/lib/services/tournament", async (real) => ({
   loadEventState: async () => {
     const confirmed = fake.db.players.filter((p) => p.status === "confirmed");
     return {
-      event: fake.db.event, stages: [fake.db.stage], matches: [], confirmed, cutMade: () => false,
+      event: fake.db.event, stages: [fake.db.stage], matches: [], confirmed, cutMade: () => false, cutField: () => null,
       roundFieldSize: () => (fake.db.stage.format === "Foursomes" ? null : confirmed.length),
     };
   },

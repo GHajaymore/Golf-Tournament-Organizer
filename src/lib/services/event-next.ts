@@ -9,6 +9,8 @@ import { tournamentStatus } from "../domain/tournament-status";
 import { asksTeeSheet, isPlayingRound } from "../stage-types";
 import { formattingForEvent } from "./organization";
 import { needsStrokesFor, type NeedsStrokesRound } from "./committee-figure";
+import { winnerToConfirmAgain } from "./confirm-again";
+import { CONTEST_CONFIRM_AGAIN, PRIZE_CONFIRM_AGAIN } from "../domain/confirm-again";
 import { entriesClosedFact } from "./registration";
 import { loadEventState } from "./tournament";
 import { tournamentFactsForMany } from "./tournament-facts";
@@ -21,7 +23,7 @@ import { fieldLimitFor } from "./waitlist";
  *
  * COST (stated, as the brief asks): one `tournamentFactsForMany` batch for the status (the same read What's
  * next makes), one `needsStrokesFor` batch, one event read with its stages and organization, one player
- * read, and the ONE NEW QUERY, a single `prisma.prize.groupBy` for every event at once: the placing prizes
+ * read, one read of which events ever had a prize taken back, and the ONE NEW QUERY, a single `prisma.prize.groupBy` for every event at once: the placing prizes
  * offered and how many have a winner. `loadEventState` is read only for an event with a field and a round
  * still open, exactly as What's next reads it.
  *
@@ -43,7 +45,7 @@ export async function eventNextForMany(
   const out = new Map<string, EventNext>();
   if (eventIds.length === 0) return out;
 
-  const [events, factsOf, strokes, prizeRows, players] = await Promise.all([
+  const [events, factsOf, strokes, prizeRows, players, taken] = await Promise.all([
     prisma.event.findMany({
       where: { id: { in: [...eventIds] } },
       include: {
@@ -61,7 +63,14 @@ export async function eventNextForMany(
       _count: { _all: true, winnerId: true },
     }),
     prisma.player.findMany({ where: { eventId: { in: [...eventIds] } }, select: { eventId: true, status: true } }),
+    // Whose prize or contest a ruling ever took back: only those are asked whether one still waits (G3).
+    prisma.auditLog.findMany({
+      where: { eventId: { in: [...eventIds] }, action: { in: [PRIZE_CONFIRM_AGAIN, CONTEST_CONFIRM_AGAIN] } },
+      distinct: ["eventId"],
+      select: { eventId: true },
+    }),
   ]);
+  const everTaken = new Set(taken.map((t) => t.eventId));
 
   const prizesOf = new Map<string, { offered: boolean; placing: number; placingAwarded: number }>();
   for (const r of prizeRows) {
@@ -125,11 +134,13 @@ export async function eventNextForMany(
       entries,
       rounds: tf.rounds.map((r) => ({ id: r.id, day: dayOf.get(r.id) ?? "", teeSheetSaved: r.teeSheetSaved, teeSheetPublished: r.teeSheetPublished })),
       finish: prizesOf.get(e.id) ?? { offered: false, placing: 0, placingAwarded: 0 },
-      // GP-2 (the tees asked, never defaulted) is N9's fact; until the machine carries it, it is not held against Event details.
+      // GP-2 (the tees asked, never defaulted) is the machine's own: Event details HOLDS while publishing waits for them
+      // (`teesOwedFact`, RD-39), and this reads every step's hold. Nothing is asked a second time here.
       teesChosen: null,
       groups: tf.groups,
       unplacedInFlights: tf.unplacedInFlights,
       share: share.get(e.id) ?? null,
+      winnerAgain: everTaken.has(e.id) && (status.step === "live" || status.step === "play-over") ? await winnerToConfirmAgain(e.id, status.step === "play-over") : null,
     };
 
     // A sheet to publish or a card to chase only with a field and a round still open (as What's next reads it).

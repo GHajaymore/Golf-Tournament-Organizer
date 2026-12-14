@@ -28,6 +28,7 @@ import { saidAfterPress } from "@/lib/after-the-press";
 import { moneyBoxRefusal } from "@/lib/domain/money-format";
 import { MAX_EXPENSE_CENTS } from "@/lib/domain/expenses";
 import { contestLine, type ContestState } from "@/lib/domain/money-layout";
+import { disqualifiedWinnerWords } from "@/lib/domain/confirm-again";
 
 /**
  * The derived pots, in the order a club would read them. Nassau is last and
@@ -87,6 +88,10 @@ export interface ContestView {
   potCents: number;
   /** Where it stands: `contestStatesFor`, the reader the ledger pays by, so this card and the settle-up agree. */
   state: ContestState;
+  /** Its winner was taken back by his disqualification: who it was and why (`contestsToConfirmAgain`). */
+  confirmAgain?: string;
+  /** Who is in it and has been disqualified. The committee's terms may let a measured prize stand, so he can still be named. */
+  disqualified?: Array<{ id: string; name: string }>;
   /** Across the whole tournament rather than this round: marked so, and over when the tournament is completed. */
   eventWide: boolean;
   /** Players who put their own name down and have not paid in yet. */
@@ -850,7 +855,7 @@ export function ContestsClient({
                 Winner{won.size > 1 ? "s — tie, pot splits" : ""}
               </span>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
-                {field
+                {[...field, ...(c.disqualified ?? []).filter((p) => !field.some((f) => f.id === p.id)).map((p) => ({ id: p.id, name: `${p.name} · DQ` }))]
                   .filter((p) => entered.has(p.id) || won.has(p.id))
                   .map((p) => {
                     const on = won.has(p.id);
@@ -877,6 +882,21 @@ export function ContestsClient({
                   <span className="text-muted" style={{ fontSize: 13 }}>Add who paid in first.</span>
                 )}
               </div>
+              {c.state === "confirm-again" && c.confirmAgain && (
+                <p data-confirm-again="" style={{ fontSize: 13, margin: "8px 0 0", fontWeight: 600, overflowWrap: "anywhere" }}>
+                  {c.confirmAgain}
+                </p>
+              )}
+              {(c.disqualified ?? []).filter((p) => won.has(p.id)).map((p) => (
+                <p key={p.id} role="status" style={{ fontSize: 13, margin: "8px 0 0", overflowWrap: "anywhere" }}>
+                  {disqualifiedWinnerWords(p.name)}
+                </p>
+              ))}
+              {c.state === "confirm-again" && (
+                <button type="button" className="btn btn-secondary touch-target" style={{ fontSize: 13, marginTop: 8 }} disabled={pending} onClick={() => run(() => setContestWinners(c.id, []))}>
+                  Nobody won it
+                </button>
+              )}
               <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
                 {contestLine({ state: c.state, eventWide: c.eventWide, winnerCount: won.size, pot: c.buyInCents > 0 ? money(c.potCents) : "" })}
               </p>

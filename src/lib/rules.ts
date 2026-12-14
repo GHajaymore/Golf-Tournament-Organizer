@@ -206,8 +206,8 @@ export interface TermsInput {
   tiebreakers: TiebreakerKey[];
   /** The cut made after this round (`cutAfterRound`), or null for none. */
   cutAfter: { rule: CutRule; ties: boolean; tieRule?: CutTieRule | null; decidedOn?: CutLineKind | null; into?: string | null } | null;
-  carryForwardEnabled: boolean;
-  carryForwardPct: number;
+  /** The points this round hands the next (`carryAfterRound`), or null for none: never the round's own setting, which is what came IN. */
+  carryAfter: { pct: number; into: string | null } | null;
   /**
    * How a net stroke round is counted back in THIS event and format: `netCountbackMethodOn(event, format)`.
    * Required, so the sheet cannot state the fractions for an event the board counts back hole by hole.
@@ -449,10 +449,10 @@ export function tournamentTerms(input: TermsInput): TermItem[] {
     });
   }
 
-  if (input.carryForwardEnabled && input.carryForwardPct > 0) {
+  if (input.carryAfter) {
     out.push({
       label: "Carry forward",
-      value: `${input.carryForwardPct}% of this round's points carry into the next`,
+      value: `${input.carryAfter.pct}% of this round's points carry into ${input.carryAfter.into ?? "the next round"}`,
     });
   }
 

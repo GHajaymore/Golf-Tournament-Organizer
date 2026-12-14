@@ -62,9 +62,26 @@ export function cutHasBeenMade(stages: ReadonlyArray<CutStage>, roundId: string)
   return !!cut && (cut.kind === "table" || !!cut.feeder.closedAt);
 }
 
-type CutStage = { id: string; position: number; type: string; format: string; cutEnabled: boolean; cutMadeAt: Date | null; closedAt: Date | null };
+/** Whether a cut into this round was ever recorded, whatever the round before it is doing today. Ask `cutFieldOf` for who is in it. */
+export function cutIsRecorded(stages: ReadonlyArray<CutStage>, roundId: string): boolean {
+  return recordedCuts(stages).some(({ round }) => round.id === roundId);
+}
+
+export type CutStage = { id: string; position: number; type: string; format: string; cutEnabled: boolean; cutMadeAt: Date | null; closedAt: Date | null };
 
 const inPlayingOrder = <S extends { position: number }>(stages: ReadonlyArray<S>): S[] => [...stages].sort((a, b) => a.position - b.position);
+
+/**
+ * A CUT ON A ROUND ROBIN'S TABLE INTO A ROUND OF MATCHES, players' or sides': it is made by drawing them, and nothing else
+ * records it. Who is in the round is then who is in its matches (`cutFieldOf`). Until 13 Dec 2026 nobody asked, so a sheet
+ * saved for all ten was published after two had been drawn, and the eight who were out were sent a tee time.
+ */
+export function cutIsMadeByTheDraw<R extends { id: string; position: number; type: string; format: string; cutEnabled: boolean }>(stages: ReadonlyArray<R>, roundId: string): R | null {
+  const round = stages.find((s) => s.id === roundId);
+  if (!round?.cutEnabled || !generatesPairings(round.type) || seededFromQualifiers(round.type)) return null;
+  const line = cutFeederOf(inPlayingOrder(stages), roundId);
+  return line?.kind === "table" ? line.feeder : null;
+}
 
 /**
  * EVERY CUT THAT HAS BEEN RECORDED, whatever the round before it is doing today: the part of `cutHasBeenMade` that
@@ -126,7 +143,7 @@ export function cutsToMakeAgain(stages: ReadonlyArray<CutStage>): Set<string> {
  * blank card off anybody the corrected cut leaves out, so a card given back while it is open costs nothing.
  */
 export function cutGaveOutCards(stages: ReadonlyArray<CutStage>, roundId: string): boolean {
-  if (recordedCuts(stages).some(({ round }) => round.id === roundId)) return true;
+  if (cutIsRecorded(stages, roundId)) return true;
   const round = stages.find((s) => s.id === roundId);
   if (!round?.cutEnabled || generatesPairings(round.type) || seededFromQualifiers(round.type)) return false;
   return cutFeederOf(inPlayingOrder(stages), roundId)?.kind === "table";
@@ -155,6 +172,35 @@ export function cutChangesCompetitors<R extends { id: string; type: string; form
     `${into} is played by ${sides ? "sides" : "single players"} and ${from} by ${sides ? "single players" : "sides"}. ` +
     `A cut sends on the players or sides of the round before, so it cannot be made here. Change the format of one of them, or leave ${into} without a cut.`
   );
+}
+
+/** Ruling 2a, word for word. A cut of pairs between two rounds of cards comes after launch. */
+export const NO_CUT_AFTER_PAIRS = "A cut is made on players' own scores. This round is played in pairs, so there is no cut after it.";
+
+/**
+ * WHY NO CUT CAN BE MADE INTO `roundId`, in words, or null: the one answer the set-up control, the press that sets a cut
+ * and the press that makes one all ask (H7, 13 Dec 2026). Besides players into sides (above), the app makes a cut only
+ * between two rounds of single players' cards, or out of a round robin's table. Between two medals of pairs nothing made
+ * one, and setting it answered "done" while the whole field stayed in the next round under a rules sheet saying "Top 4".
+ *
+ * Null too for the first round and a round seeded from who qualifies, which are asked no cut.
+ */
+export function cutCannotBeMade<R extends { id: string; type: string; format: string }>(
+  /** In position order, as `cutFeederOf` takes them. */
+  stages: readonly R[],
+  roundId: string,
+): string | null {
+  const mixed = cutChangesCompetitors(stages, roundId);
+  if (mixed) return mixed;
+  const rounds = stages.filter((s) => isPlayingRound(s.type));
+  const i = rounds.findIndex((s) => s.id === roundId);
+  const round = rounds[i];
+  if (!round || i === 0 || seededFromQualifiers(round.type)) return null;
+  const [from, into] = [roundLabel(rounds, rounds[i - 1].id), roundLabel(rounds, round.id)];
+  // Sides who return cards, in the words of the Golf Product Lead's ruling 2a (13 Dec 2026).
+  if (needsTeams(round.format) && !generatesPairings(round.type)) return NO_CUT_AFTER_PAIRS;
+  if (cutFeederOf(rounds, roundId)) return null;
+  return `${into} is a round of matches, and the app makes a cut into one only out of a round robin. ${from} is not one, so leave ${into} without a cut.`;
 }
 
 /**
@@ -186,26 +232,173 @@ export interface CutOutOfStep {
   level: string[];
 }
 
-/**
- * WHETHER A CUT ALREADY MADE STILL FITS THE SCORES (hunt H3, F7): who goes through now, against who holds a card for the
- * round. Null when making it again would change nobody. A player who has played a hole in the round and is no longer
- * through is told, but is not by themselves a reason to make it again, since that would not move them.
- */
-export function cutOutOfStep(
-  now: { through: ReadonlySet<string>; undecided: ReadonlyArray<{ playerIds: readonly string[] }> },
-  cards: ReadonlyArray<{ playerId: string; strokes: string }>,
-): CutOutOfStep | null {
+type CutAsItStands = { through: ReadonlySet<string>; undecided: ReadonlyArray<{ playerIds: readonly string[] }> };
+
+/** Who goes through now, against who holds a card for the round: what making the cut again would do with each of them. */
+export function cutAgainst(now: CutAsItStands, cards: ReadonlyArray<{ playerId: string; strokes: string }>): CutOutOfStep {
   const holding = new Set(cards.map((c) => c.playerId));
   const level = now.undecided.flatMap((t) => [...t.playerIds]);
   const out = cards.filter((c) => !now.through.has(c.playerId) && !level.includes(c.playerId));
-  const step = {
+  return {
     comeIn: [...now.through].filter((id) => !holding.has(id)),
     goOut: out.filter((c) => !hasAnyStroke(c.strokes)).map((c) => c.playerId),
     stay: out.filter((c) => hasAnyStroke(c.strokes)).map((c) => c.playerId),
     level,
   };
+}
+
+/**
+ * WHETHER A CUT ALREADY MADE STILL FITS THE SCORES (hunt H3, F7): `cutAgainst`, or null when making it again would change
+ * nobody. A player who has played a hole in the round and is no longer through is told, but is not by themselves a reason
+ * to make it again, since that would not move them: the press that makes the cut names them (`cardsThatStay`).
+ */
+export function cutOutOfStep(now: CutAsItStands, cards: ReadonlyArray<{ playerId: string; strokes: string }>): CutOutOfStep | null {
+  const step = cutAgainst(now, cards);
   return step.comeIn.length + step.goOut.length + step.level.length > 0 ? step : null;
 }
+
+/**
+ * THE PLAYERS WHO STAY IN A ROUND THE CUT DID NOT SEND THEM TO, in words, with the way out, or "" (H7 F7). Their card has
+ * scores on it, so making the cut again leaves it (`applyStrokeCut`), and until 13 Dec 2026 nobody was told: they were in
+ * the round, on its sheet and ranked.
+ */
+export function cardsThatStay(names: readonly string[], nextName: string): string {
+  if (names.length === 0) return "";
+  const who = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  const one = names.length === 1;
+  return (
+    `${who} ${one ? "is" : "are"} outside the cut and ${one ? "stays" : "stay"} in ${nextName}, because ${one ? "that card already has" : "those cards already have"} scores. ` +
+    `To take ${one ? "that player" : "them"} out, clear ${one ? "the card" : "the cards"} on Score entry, then make the cut again.`
+  );
+}
+
+/**
+ * THE EARLIER ROUNDS TO FINISH BEFORE A CUT IS MADE ON SEVERAL ROUNDS TOGETHER (H7 F2 and F5, decided 13 Dec 2026), in
+ * playing order.
+ *
+ * Only a round the committee has marked finished can be missed, so with Round 1 never marked, a player with no card for
+ * it, or sixteen holes of one, was ranked on Round 2 alone and sent through, and a player who had played both went home.
+ * And with Round 1 opened again after its own cut, a percentage cut after Round 2 was taken of everybody the first cut had
+ * sent home. The app does not guess who missed a round: it asks for the round to be finished first, by name.
+ *
+ * A round nobody has a score in is not asked for: it may have been rained off. Nor, where a round not returned costs
+ * nobody their total (a season's points), is one that made no cut of its own.
+ */
+export function roundsToFinishFirst<R extends { id: string; closedAt: Date | string | null }>(
+  /** The rounds the cut is decided on, in playing order, up to and including the one being finished. */
+  rounds: readonly R[],
+  feederId: string,
+  facts: { played: (roundId: string) => boolean; missingOneCosts: boolean; cutToMakeAgain: ReadonlySet<string> },
+): R[] {
+  const before = rounds.slice(0, Math.max(0, rounds.findIndex((r) => r.id === feederId)));
+  return before.filter((r) => !r.closedAt && facts.played(r.id) && (facts.missingOneCosts || facts.cutToMakeAgain.has(r.id)));
+}
+
+const andList = (names: readonly string[]): string =>
+  names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+
+/**
+ * What the press that finishes `feeder` says while an earlier round is open: the Golf Product Lead's words (ruling 2b, 13 Dec
+ * 2026), and the way on for a round that was stopped. Finishing it as told would send through whoever happened to have a
+ * full card of it. `mayNotCount` is false where a cut has already been made out of one of them, which counts by that.
+ */
+export function finishFirstWords(earlier: readonly string[], feeder: string, mayNotCount: boolean): string {
+  const which = andList(earlier);
+  const one = earlier.length === 1;
+  return (
+    `Finish ${which} first. ${feeder}'s cut counts ${one ? `${which}'s` : "their"} scores, and ${one ? `${which} is` : "they are"} still open.` +
+    (mayNotCount ? ` If ${one ? which : "one of them"} will not count, clear its scores on Score entry instead, then finish ${feeder}.` : "")
+  );
+}
+
+/** A round a cut counts, as `shortForTheCut` reads it. */
+export interface CountedRound {
+  id: string;
+  name: string;
+  closed: boolean;
+  /** Anybody has a score in it. One nobody played is missed by nobody. */
+  played: boolean;
+}
+
+/**
+ * WHO A CUT LEAVES OUT BECAUSE A CARD IS SHORT, and the round it is short for (review of #1780, item 2). A round stopped by
+ * rain with two cards complete and two at nine holes ranks the first two alone, however the round after it was played: the
+ * cut then sent through the two worst. Nothing in the rows says whether a round was abandoned or a player did not hole
+ * out, so the app names them and asks.
+ *
+ * Only somebody with a score in the round the cut is made on: a player who did not turn up for it misses the cut anyway,
+ * and the cut card names him (`playersWithNoCard`).
+ */
+export function shortForTheCut(
+  /** The rounds the cut counts, in playing order, the one it is made on last. */
+  rounds: readonly CountedRound[],
+  /** Players the board gives no place. */
+  unplaced: readonly string[],
+  facts: { returned: (roundId: string, playerId: string) => boolean; started: (roundId: string, playerId: string) => boolean },
+): { playerId: string; round: CountedRound }[] {
+  const on = rounds[rounds.length - 1];
+  if (!on) return [];
+  return unplaced.flatMap((playerId) => {
+    if (!facts.started(on.id, playerId)) return [];
+    const round = rounds.find((r) => r.played && !facts.returned(r.id, playerId));
+    return round ? [{ playerId, round }] : [];
+  });
+}
+
+/** How a round that was stopped is taken out of a cut, in words: the same steps whichever sentence they end. */
+function stoppedRoundWayOn(round: CountedRound, on: CountedRound): string {
+  const then = round.id !== on.id && on.closed ? "then make the cut" : `then finish ${on.name}`;
+  return (
+    `If ${round.name} was stopped and will not count, ${round.closed ? `untick “This round is finished” on ${round.name}, ` : ""}` +
+    `clear its scores on Score entry, ${then}.`
+  );
+}
+
+/** Asked before a cut is made that leaves out players with a short card (`shortForTheCut`), one sentence a round; "" for nobody. */
+export function shortCardsAsk(short: readonly { name: string; round: CountedRound }[], on: CountedRound): string {
+  const rounds = [...new Map(short.map((s) => [s.round.id, s.round])).values()];
+  return rounds
+    .map((round) => {
+      const names = short.filter((s) => s.round.id === round.id).map((s) => s.name);
+      const who = names.length > 4 ? `${names.length} players` : andList(names);
+      const one = names.length === 1;
+      return `${who} ${one ? "has" : "have"} no full card for ${round.name}, so ${on.name}'s cut leaves ${one ? "that player" : "them"} out. ${stoppedRoundWayOn(round, on)}`;
+    })
+    .join(" ");
+}
+
+/**
+ * Asked before a FIRST cut takes out cards that hold scores, with the number and whose they are; "" for none (review of #1780,
+ * item 5). The cut had waited for one card to be approved while the screen said everybody was still in, all eight played
+ * Round 2, and the press that made it removed five complete cards and answered "done".
+ */
+export function cardsTakenOutAsk(names: readonly string[], nextName: string): string {
+  if (names.length === 0) return "";
+  const one = names.length === 1;
+  const who = names.length > 12 ? `${names.slice(0, 12).join(", ")} and ${names.length - 12} more` : andList(names);
+  return (
+    `Making the cut removes ${one ? `a ${nextName} card that already has` : `${names.length} ${nextName} cards that already have`} scores, ` +
+    `because ${one ? "its player did" : "their players did"} not make it: ${who}. The holes are kept in Recent changes.`
+  );
+}
+
+/**
+ * Nobody can be placed at all, though holes were played: refused, because the round was marked finished with a plain "done",
+ * no cut was made, and the whole field stayed in the next round (review of #1780, P4). With the way on.
+ */
+export function nobodyToCutWords(round: CountedRound, on: CountedRound, next: string): string {
+  return (
+    `Nobody has a full card for ${round.id === on.id ? round.name : `every round ${on.name}'s cut counts`}, so there is nobody to send through. ` +
+    stoppedRoundWayOn(round, on) +
+    (round.id === on.id ? ` Everybody then plays ${next}.` : "")
+  );
+}
+
+/** A round finished with a cut after it and no score to make it on: never a plain "done" (review of #1780, item 2). */
+export function cutNotMadeWords(next: string, why: string): string {
+  return `The cut into ${next} is not made yet, so everybody is still in it. ${why}`;
+}
+export const nothingToCutOn = (feeder: string): string => `Nobody has a score in ${feeder} yet, so there is nothing to make it on.`;
 
 /**
  * "Top 16 and ties", "Top 25% in each flight and ties" — or without the ties,
@@ -373,6 +566,8 @@ export interface CutRound {
   type: string;
   format: string;
   cutEnabled: boolean;
+  /** When the cut into this round was made, or null: a cut set after the round before was finished may still be owed. */
+  cutMadeAt: Date | string | null;
   closedAt: Date | string | null;
 }
 
@@ -487,18 +682,28 @@ export function hasAnyStroke(json: string): boolean {
   }
 }
 
-/** What the organizer is told when closing the round is refused. */
+/** What the organizer is told when closing the round is refused, or, on a round already closed, when its cut is. */
 export function cutBlockedSentence(
   b: ReturnType<typeof cutBlockers>,
   feederName: string,
+  alreadyClosed: boolean,
 ): string {
   const parts: string[] = [];
   if (b.awaitingApproval) parts.push(`${b.awaitingApproval} ${b.awaitingApproval === 1 ? "card needs" : "cards need"} your approval`);
   if (b.notReturned) parts.push(`${b.notReturned} ${b.notReturned === 1 ? "card hasn't" : "cards haven't"} been signed by the player`);
   if (b.disputed) parts.push(`${b.disputed} ${b.disputed === 1 ? "card is" : "cards are"} disputed`);
-  return `${parts.join(", ")}. Closing ${feederName} makes the cut, so every card in it has to be final first.`;
+  return alreadyClosed
+    ? `${parts.join(", ")}. The cut is made on ${feederName}'s cards, so every card in it has to be final first.`
+    : `${parts.join(", ")}. Closing ${feederName} makes the cut, so every card in it has to be final first.`;
 }
 
+/**
+ * AND A CUT SET AFTER ITS ROUND WAS FINISHED (H7 F6). Finishing the round is the press that makes a cut, so one turned on
+ * afterwards, or left owing by a round removed between, is made there and then (`applyCutOwedInto`) unless a card or a tie
+ * holds it. Then nothing ever asked for it again: the whole field played Round 2 under a rules sheet saying "Top 3". So a
+ * finished round whose next round is cut into, has had no cut made and is still open is ready too, whatever its cards
+ * say: what holds it is said on the card, and the same press makes it.
+ */
 export function roundReadyForCut<R extends CutRound>(
   /** The rounds the field plays, in order (`playRounds`). */
   rounds: readonly R[],
@@ -507,9 +712,12 @@ export function roundReadyForCut<R extends CutRound>(
 ): { feeder: R; next: R } | null {
   for (let i = 0; i + 1 < rounds.length; i += 1) {
     const feeder = rounds[i];
-    if (feeder.closedAt) continue;
     const next = cutRoundAfter(rounds, feeder.id);
     if (!next) continue;
+    if (feeder.closedAt) {
+      if (!next.cutMadeAt && !next.closedAt && progress(feeder).total > 0) return { feeder, next };
+      continue;
+    }
     const p = progress(feeder);
     if (p.total > 0 && p.final >= p.total) return { feeder, next };
     // An earlier round still owing cards: any later cut waits behind it.

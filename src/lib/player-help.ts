@@ -250,6 +250,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "On [[Full card]], tap a hole's box to see its strokes.",
       "On the board: a place, a net score, a DQ.",
       "A tie says what the countback found, or that it's shared.",
+      "A play-off for first? It says which player or pair won.",
       "Tap the figure again to close it.",
       "No board published yet? Then there is nothing to explain.",
     ],
@@ -261,11 +262,13 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
     steps: [
       "Your {organizer} decides the tees.",
       "For the tournament, for your flight, or for you.",
+      "They choose them before the tournament is published.",
       "Your card names the tees you are on.",
       "You cannot change them here. Ask your {organizer}.",
       "A round you have played keeps the tees you played off.",
       "Your strokes are worked from the par on the course card.",
       "On a card of a higher par than others? You get the difference as strokes.",
+      "Sharing one ball? Your side gets the average of its partners' strokes.",
       "Not in Stableford, where par already counts.",
     ],
   },
@@ -292,6 +295,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
     steps: [
       "Finish every hole first.",
       "Two rounds? My card stays on this one today, until you sign.",
+      "The other round today is one press away, over your card.",
       "Another day? An earlier card not signed is named over this one.",
       "Tap [[Certify my card]].",
       "It then goes to your committee.",
@@ -330,6 +334,8 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Open Board.",
       "Anything the committee has posted is above the scores.",
       "Your own line is always shown.",
+      "Standings not published yet? You still see your own scores.",
+      "Your place, the draw and the report open when they are.",
       "A cup on stroke cards shows gross and net under names.",
       "A cup can have other points, like a team net total.",
       "A cup cut short is decided on the points played.",
@@ -394,6 +400,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "After entries close or the draw is out, tell your {organizer}.",
       "They can take you out on the day. They can put you back too.",
       "Started, then withdrew? The board shows WD, with no place.",
+      "Out during a round? Your card takes no more scores from then.",
       "A stake in a round you had started stays in.",
       "Out before teeing off? The results show DNS: did not start.",
     ],
@@ -414,6 +421,40 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "One competition: every round counts, so no card means no total.",
       "A season: each round stands alone. You stay in the table.",
       "In Stableford a card you began still counts, for its points.",
+    ],
+  },
+  {
+    // ROUNDS SCORED IN DIFFERENT WAYS (ruling 1 of 13 Dec 2026, hunt H5 F1): the total and a round's own result.
+    id: "which-rounds-count",
+    question: "Why is a round not in my total?",
+    href: "/me/board",
+    steps: [
+      "Points and strokes cannot be added.",
+      "The total adds the rounds scored the same way.",
+      "Any other round has its own result and its own winner.",
+      "The line under the board names the rounds that count.",
+      "While that round is played, the board opens on it.",
+      "Press Overall there to see the total.",
+      "Your place is your place in the table shown.",
+      "A final can be scored another way, after a cut.",
+      "Then the final decides. Missed the cut? You place behind.",
+      "Playing in pairs? A new partner makes a new pair.",
+      "A new pair has round scores, and no total.",
+    ],
+  },
+  {
+    // A PAIR THAT IS NOT THERE (rulings 7 and 10 of 14 Dec 2026): Rule 5.3a for the pair, Rule 23.4 for one partner.
+    id: "pair-missing",
+    question: "League of clubs: what if a pair is missing?",
+    href: "/me/board",
+    steps: [
+      "The other pair did not turn up? Tell whoever runs the night.",
+      "They record it. Your pair wins the match.",
+      "Your league may say it is halved, or played later.",
+      "Neither pair came? It is not played, and gives no points.",
+      "The other club put up fewer pairs? Yours may win unopposed.",
+      "Only your partner is missing? You can play alone.",
+      "Your partner may join you before any hole starts.",
     ],
   },
   {
@@ -462,13 +503,19 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
     href: "/me/money",
     steps: [
       "Open Money, when your tournament uses it.",
+      "Several rounds? It names the one your side game is for.",
       "It shows your share of costs and any winnings.",
+      "It shows your own balance, never another player's.",
+      "You see the field's games, your group's and your own.",
+      "Low gross and low net wait until the results are published.",
+      "Only people playing in the event can add a cost.",
       "A card in dispute holds its games until it is settled.",
       "Picked up a hole? You can't win low gross or low net.",
       "Skins: lowest score of those who finish the hole. A pick-up never wins or halves one. A score you press can.",
       "Waiting on the Nassau nines? A match came in as a final result. Its money is added once the nines are in.",
       "You conceded? You lose the match, and any Nassau nine not yet decided.",
       "Closest to the pin says Leading until the round is closed.",
+      "Winner disqualified? The {organizer} names the winner again. Their stake stays in.",
       "No money moves before then.",
       "Nobody won it? Every stake goes back.",
       "TourneyHQ records money. It never moves it.",
@@ -486,6 +533,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Every {organizer} running the event reads it and can answer.",
       "Playing as a guest? Your link opens messages too. No email needed.",
       "Told your posts are off? You can still message your {organizer}.",
+      "Out of the event? You can read messages, not post.",
     ],
   },
   {
@@ -585,12 +633,12 @@ export function helpLineLabels(line: string): string[] {
  * page is four short lists and not one of twenty-seven. `player-help.test.ts` holds every topic to exactly one group.
  */
 export const PLAYER_HELP_GROUPS: readonly { title: string; ids: readonly string[] }[] = [
-  { title: "Before play", ids: ["enter", "tee-time", "tees", "weeks", "season", "casual", "withdraw", "joined-late", "player-link"] },
+  { title: "Before play", ids: ["enter", "tee-time", "tees", "weeks", "pair-missing", "season", "casual", "withdraw", "joined-late", "player-link"] },
   {
     title: "On the course",
     ids: ["card", "sent", "match", "who-keeps", "end-check", "suspended", "strokes", "working", "uncarded", "knockout", "rules"],
   },
-  { title: "After the round", ids: ["sign", "wrong", "board", "money", "messages"] },
+  { title: "After the round", ids: ["sign", "wrong", "board", "which-rounds-count", "money", "messages"] },
   { title: "Your account", ids: ["email-code", "other-devices", "switch"] },
 ];
 

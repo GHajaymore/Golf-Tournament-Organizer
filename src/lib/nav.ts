@@ -6,7 +6,7 @@ import { type OrgProfile } from "@/lib/domain/org-profile";
 import { SETUP_HREF } from "@/lib/domain/org-setup";
 import { bySetupOrder } from "@/lib/domain/setup-flow";
 import { ALL_PLAYER_SCREENS } from "@/lib/player-nav";
-import { canSeeLeaderboard, canEnterScores, type TournamentSettings } from "./tournament-settings";
+import { canSeeLeaderboard, canEnterScores, STANDINGS_SCREENS, type TournamentSettings } from "./tournament-settings";
 
 /**
  * WHERE a screen is used, which is not the same question as WHO uses it.
@@ -721,9 +721,9 @@ export function navForRole(
     // makes an app feel bigger and worse.
     if (key === "week" && !opts.hasWeeks) return false;
     if (!settings) return true;
-    // The bracket is seeded from live standings, so showing it in a blind
-    // event would give away the order the leaderboard is hiding.
-    if (key === "leaderboard" || key === "bracket") return canSeeLeaderboard(settings, viewRole);
+    // Every screen that carries the standings, by the one list `requireScreen` asks: the bracket is seeded from them, and
+    // the week's sheet and the team cup ARE them.
+    if (STANDINGS_SCREENS.has(key)) return canSeeLeaderboard(settings, viewRole);
     if (key === "entry") return canEnterScores(settings, viewRole);
     return true;
   };

@@ -110,8 +110,7 @@ const PLACES: Record<PhaseKey, readonly Place[]> = {
     // are its tab, "Cup teams" (step 3 §2.4), beneath it here.
     {
       screen: "registration",
-      // Its name ("Cup teams", step 3 §1) is the Players PR's to give: a player who reads the cup's
-      // board on a blind event still opens it here, so the name must fit both.
+      // Its name ("Cup teams", step 3 §1) is the Players PR's to give.
       under: ["teams", "grouping", { screen: "cup", with: "players" }],
       setupOrder: true,
     },

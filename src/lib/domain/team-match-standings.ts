@@ -75,7 +75,8 @@ export interface TeamMatchStanding {
  */
 export function teamMatchPairingFromRow(
   row: { teamAId: string; teamBId: string; holes: string; resultOnly: string; forfeitedBy: string },
-  round: { wentOff: number; roundClosed: boolean; rule: PairingCard["rule"] },
+  /** `weekHoles`: how many holes the round is, which a match nobody has started cannot say (`PairingCard`). */
+  round: { wentOff: number; roundClosed: boolean; rule: PairingCard["rule"]; weekHoles: number },
 ): TeamMatchPairing {
   let holes: HoleResult[] = [];
   try {
@@ -92,6 +93,7 @@ export function teamMatchPairingFromRow(
     roundClosed: round.roundClosed,
     rule: round.rule,
     forfeitedBy: forfeitingSide(row),
+    weekHoles: round.weekHoles,
     resultOnly: readResultOnly(row),
   };
 }
@@ -112,6 +114,8 @@ export function teamMatchStandings(
   pairings: readonly TeamMatchPairing[],
   system: LeaguePointsSystem = "match",
   matchBonus?: number,
+  /** The pairs whose opponents were not put up (`unopposedPairs`), each with what its win pays: Played 1, Won 1. */
+  unopposed: ReadonlyArray<{ teamId: string; points: number }> = [],
 ): TeamMatchStanding[] {
   const blank = (): Omit<TeamMatchStanding, "teamId" | "rank"> => ({
     played: 0,
@@ -166,6 +170,13 @@ export function teamMatchStandings(
     const won = pairingHolesWon({ ...p, rule: "to-the-closeout", startHole: p.rule === "whole-card" ? 1 : p.startHole });
     a.holesDiff += won.a - won.b;
     b.holesDiff += won.b - won.a;
+  }
+
+  for (const u of unopposed) {
+    const side = of(u.teamId);
+    side.played += 1;
+    side.wins += 1;
+    side.points += u.points;
   }
 
   const rows = [...acc.entries()].map(([teamId, r]) => ({ teamId, ...r, rank: 0 }));

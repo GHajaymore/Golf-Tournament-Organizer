@@ -6,6 +6,7 @@ import { cardRevision, NO_CARD_REVISION } from "../domain/pending-card";
 import { answersOf, keptCard, type KeptHole } from "../domain/phone-card";
 import { storedPickUpMarks } from "../domain/pick-up-mark";
 import { isCardLocked } from "../domain/card-approval";
+import { toldCutField } from "./stroke-cut";
 
 /** A partner's card as the marker's phone needs it. */
 export interface PartnerCard {
@@ -34,7 +35,9 @@ export async function partnerCardsFor(input: {
   holes: number;
   confirmed: readonly { id: string; name: string }[];
 }): Promise<PartnerCard[]> {
-  const byId = new Map(input.confirmed.map((p) => [p.id, p.name]));
+  // Nobody who missed the cut into the round is a partner in it: they have no card here to keep (`toldCutField`, H7 F4).
+  const told = await toldCutField(input.eventId, input.stage.id);
+  const byId = new Map(input.confirmed.filter((p) => !told || told.has(p.id)).map((p) => [p.id, p.name]));
   const foursomes = publishedFoursomes(
     parseTeeSheet(input.stage.teeSheet),
     input.stage.teeSheetPublished,

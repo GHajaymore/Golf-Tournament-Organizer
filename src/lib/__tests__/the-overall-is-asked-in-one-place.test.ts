@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import { readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
+
+/**
+ * ONE ANSWER TO "WHICH ROUNDS MAKE THE TOTAL, AND ON WHAT BASIS" (rulings 1 and 2, 13 Dec 2026).
+ *
+ * The board, the report, the honours list, the season table and the phone each took the way the event was scored from the
+ * ROUND ON THE BOARD, and each then added up the rounds scored that way. So a season of points vanished on its medal night,
+ * and a medal followed by a scramble had two champions. `overallRounds` (domain/overall-rounds.ts) answers now, asked once
+ * by `loadEventState`; everybody else reads `state`, or the overall by name (`overallView`, `OVERALL_VIEW`).
+ *
+ * Six shapes are refused, anywhere in `src`:
+ *   1. asking `overallRounds` a second time, with stages of one's own choosing;
+ *   2. adding cards up over rounds (`aggregateStroke`) outside the one table and the two readers of ONE round;
+ *   3. taking how a board is ranked from the round on the board, except where the board is that one round's sides;
+ *   4. a Modified Stableford table of one round's cards outside `modifiedStablefordOn`, which knows the total;
+ *   5. the public board asked for with no round, beside a result: it opens on the round being played. The page a club sends
+ *      and the card that previews it are asked the same way, so the two cannot differ, and nobody else is;
+ *   6. gross or net read off the round on the board, for a table whose basis is `strokeRankingBasis`.
+ * And every place that names the EVENT's winner reads the overall by name.
+ */
+const SRC = join(process.cwd(), "src");
+const files = (dir: string): string[] =>
+  readdirSync(dir).flatMap((name) => {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) return name === "__tests__" ? [] : files(p);
+    return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) ? [relative(process.cwd(), p).split("\\").join("/")] : [];
+  });
+
+const SHAPES = {
+  "asks which rounds count": { re: /(?<!function )\boverallRounds(?:<\w+>)?\(/g, allowed: { "src/lib/services/tournament.ts": 2, "src/lib/domain/overall-rounds.ts": 1 } }, // itself, of the rounds played so far
+  "adds cards up": {
+    re: /(?<!function )\baggregateStroke\(/g,
+    allowed: {
+      "src/lib/services/tournament.ts": 1, // the one table
+      "src/lib/services/tournament-result.ts": 1, // one round's winner
+      "src/lib/services/week-view.ts": 1, // one week's night
+    },
+  },
+  "ranks on the board round's way": {
+    re: /\b(?:isStablefordRound|standingsUnit|weekBasis)\(\s*(?:state\.)?(?:boardStage|activeStage)\b/g,
+    allowed: {
+      "src/app/(app)/entry/page.tsx": 1, // the round being scored
+      "src/app/(app)/leaderboard/default-board.tsx": 1, // that round's sides
+      "src/app/(app)/reports/page.tsx": 2, // that round's sides
+      "src/lib/services/live-board.ts": 1, // that round's sides
+      "src/lib/services/tournament.ts": 1, // `boardIsStableford`, for a board with no cards to rank
+    },
+  },
+  "takes the board with no round for the event's": {
+    re: /(?<!function )\bliveBoard\(\s*[\w.!]+\s*\)/g,
+    allowed: { "src/app/live/[token]/event/page.tsx": 1, "src/app/live/[token]/opengraph-image.tsx": 1 },
+  },
+  "reads gross or net off the board's round": {
+    re: /\bstate\.boardStage\??\.scoringBasis\b/g,
+    allowed: { "src/lib/services/tournament.ts": 1 }, // `boardIsStableford`, for a board with no cards to rank
+  },
+  "one round's Modified Stableford": { re: /(?<!function )\bmodifiedStablefordBoard\(/g, allowed: { "src/lib/services/points-standings.ts": 1 } },
+} as const satisfies Record<string, { re: RegExp; allowed: Record<string, number> }>;
+
+describe("the overall is asked in one place", () => {
+  for (const [what, { re, allowed }] of Object.entries(SHAPES))
+    it(`nobody else ${what}`, { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+      const found: Record<string, number> = {};
+      for (const f of files(SRC)) {
+        const n = [...readSource(f).matchAll(re)].length;
+        if (n > 0) found[f] = n;
+      }
+      expect(found, "read `state`, or `overallView(state)`: see domain/overall-rounds.ts").toEqual(allowed);
+    });
+
+  it("CONTROL: each shape is seen when somebody writes it again", () => {
+    const again = "const a = overallRounds(stages, rules); aggregateStroke(cards, o); isStablefordRound(state.boardStage?.scoringBasis, f); await modifiedStablefordBoard(e, r); await liveBoard(event.id);";
+    for (const { re } of Object.values(SHAPES)) expect([...again.matchAll(re)]).toHaveLength(1);
+  });
+
+  it("every place that names the event's winner reads the overall by name", () => {
+    for (const f of ["finish-order", "prize-field", "standings-through", "event-report-sections"])
+      expect(readSource(`src/lib/services/${f}.ts`), f).toMatch(/\boverallView\(/);
+    // The report's is the overall, or the round of matches that decides an event ending on a round of sides (`decidedBy`).
+    expect(readSource("src/lib/services/event-report.ts")).toMatch(/\bresultView\(loaded\)/);
+    expect(readSource("src/lib/services/tournament.ts")).toMatch(/function resultView\(state: EventState\): EventState \{\s*const view = overallView\(state\);/);
+    for (const f of ["event-report", "my-season"]) expect(readSource(`src/lib/services/${f}.ts`), f).toMatch(/liveBoard\([^)]*OVERALL_VIEW\)/);
+  });
+});

@@ -21,7 +21,7 @@ import {
   type CupVerdict,
 } from "../domain/cup";
 import type { HoleResult } from "../domain/types";
-import { lineupHidden } from "../domain/cup-lineup";
+import { lineupHidden, misplacedAndBegunWords, misplacedWords } from "../domain/cup-lineup";
 import { isFinished } from "../domain/lifecycle-state";
 import { completedBefore, CUP_SETTLED_FROM } from "../domain/rule-dates";
 import { withMatchStarts } from "./match-start";
@@ -33,6 +33,8 @@ import { holesPlayed } from "../domain/handicap";
 import { roundKicker } from "../domain/round-label";
 import { loadEventState } from "./tournament";
 import { teamsByMatch } from "./teams";
+import { cleanNine, matchPlayCard } from "./course-resolution";
+import { playedOnBy } from "./courses";
 import { onBoard } from "../domain/board-hold";
 
 /**
@@ -129,6 +131,25 @@ export interface CupBoard {
   settled: boolean;
   /** What making the results final does, or did (`settleCup`): asked before the press, and said after it. */
   settlement: CupSettlement;
+  /**
+   * THE MATCHES THE BOARD CANNOT PLACE (H10 F3): both sides on one team, a side on neither, or a side that is gone.
+   * Counted for nobody, so staff are shown each with its reason and may take it out. Empty on every board but the staff's.
+   */
+  unplaced: CupUnplacedMatch[];
+}
+
+export interface CupUnplacedMatch {
+  id: string;
+  stageId: string;
+  a: string[];
+  b: string[];
+  playerIds: string[];
+  /** "Both players are on one team. Remove this match." */
+  why: string;
+  /** The same once something is recorded in it: it may not be removed as it stands, so the way out is another. */
+  whyBegun: string;
+  /** The side that is not on the team it was put up for, and that team: where he goes back to once the match has begun. */
+  astray: { ids: string[]; name: string; team: string } | null;
 }
 
 export type CupBoardResult = { ok: true; board: CupBoard } | { ok: false; reason: "no-sessions" | "teams" };
@@ -212,24 +233,29 @@ function matchDecided(m: MatchLike): boolean {
  * Staff see every session and open on the active round when it is one. A
  * player sees the sessions they have a match in and opens on the first one
  * whose match is not yet decided — Saturday afternoon's foursomes once the
- * morning four-ball is in — or their last match when every one is.
+ * morning four-ball is in — or their last match when every one is. On a day with
+ * several rounds the session that is theirs now (`roundOfTheDay`) comes first: a
+ * morning match left on the 17th does not open once they have begun the afternoon's.
  *
  * Empty, and no default, for a tournament with no cup sessions, so nothing
- * changes anywhere else.
+ * changes anywhere else. No default either while a round that is not a session is
+ * the one being played today (`roundOfTheDay`): a medal in the morning is scored
+ * before the afternoon's session, and the sessions are still listed.
  */
 export async function cupSessionsFor<S extends StageLike>(
-  state: { event: { id: string }; stages: S[]; matches: MatchLike[]; activeStage?: S | null },
+  state: { event: { id: string }; stages: S[]; matches: MatchLike[]; activeStage?: S | null; roundOfTheDay: S | null },
   email: string,
   isStaff: boolean,
 ): Promise<{ sessions: Array<{ id: string; name: string; kind: string }>; defaultStage: S | null }> {
   const cupStages = state.stages.filter((s) => s.type === TEAM_SESSION);
   if (cupStages.length === 0) return { sessions: [], defaultStage: null };
   const link = (s: S) => ({ id: s.id, name: sessionName(s, cupStages.indexOf(s)), kind: sessionKind(s.format) });
+  const otherRoundNow = !!state.roundOfTheDay && state.roundOfTheDay.type !== TEAM_SESSION;
 
   if (isStaff) {
     const active = state.activeStage && state.activeStage.type === TEAM_SESSION ? state.activeStage : null;
     const open = cupStages.find((s) => state.matches.some((m) => m.stageId === s.id && !matchDecided(m)));
-    return { sessions: cupStages.map(link), defaultStage: active ?? open ?? cupStages[0] };
+    return { sessions: cupStages.map(link), defaultStage: otherRoundNow ? null : active ?? open ?? cupStages[0] };
   }
 
   const me = await myCupIds(state.event.id, email);
@@ -242,7 +268,9 @@ export async function cupSessionsFor<S extends StageLike>(
   const toPlay = mySessions.find((s) => myMatches.some((m) => m.stageId === s.id && !matchDecided(m)));
   return {
     sessions: mySessions.map(link),
-    defaultStage: toPlay ?? mySessions[mySessions.length - 1] ?? null,
+    defaultStage: otherRoundNow
+      ? null
+      : mySessions.find((s) => s.id === state.roundOfTheDay?.id) ?? toPlay ?? mySessions[mySessions.length - 1] ?? null,
   };
 }
 
@@ -295,7 +323,7 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
     await prisma.match.findMany({
       where: { eventId, stageId: { in: stages.map((s) => s.id) } },
       orderBy: [{ round: "asc" }, { id: "asc" }],
-      select: { id: true, stageId: true, holes: true, forfeitedBy: true, scoreStatus: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, teeId: true, courseId: true },
+      select: { id: true, stageId: true, holes: true, forfeitedBy: true, scoreStatus: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, teeId: true, courseId: true, nine: true },
     })
   ).map(onBoard);
   // Each with the hole its group went off: a session goes out in a split or a shotgun as any round does.
@@ -342,16 +370,26 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
   /** Each session's matches and how many have a result, its draft ones too: `settleCup` says which were not played. */
   const played = new Map<string, { matches: number; decided: number }>();
   const bySession = new Map<string, CupBoardMatch[]>();
+  const unplaced: CupUnplacedMatch[] = [];
   for (const m of matches) {
     // A draft lineup is on the staff board only, and never in the score.
     const announced = published.has(m.stageId);
     const sa = sideOf(m.teamAId, m.playerAId);
     const sb = sideOf(m.teamBId, m.playerBId);
-    // A match the cup cannot place — a side from neither team — is left off
-    // the board rather than credited to somebody by guess.
-    if (!sa || !sb) continue;
+    // A match the cup cannot place — a side from neither team — is left out of
+    // the score rather than credited to somebody by guess, and said to staff.
+    const said = (begun: boolean) => misplacedWords([sa, sb], [ta.id, tb.id], m.teamAId || m.teamBId ? 2 : 1, begun);
+    const why = said(false);
+    if (!sa || !sb || why) {
+      if (opts.staff) {
+        const astray = sa && sa.flight !== ta.id ? { ids: sa.ids, name: sa.names.join(" & "), team: ta.name } : sb && sb.flight !== tb.id ? { ids: sb.ids, name: sb.names.join(" & "), team: tb.name } : null;
+        // Put back, he counts again: true only while both sides are there.
+        const whyBegun = sa && sb && astray ? misplacedAndBegunWords(astray.name, astray.team) : (said(true) ?? "");
+        unplaced.push({ id: m.id, stageId: m.stageId, a: sa?.names ?? [], b: sb?.names ?? [], playerIds: [...(sa?.ids ?? []), ...(sb?.ids ?? [])], why: why ?? "", whyBegun, astray });
+      }
+      continue;
+    }
     const flipped = sa.flight === tb.id && sb.flight === ta.id;
-    if (!flipped && !(sa.flight === ta.id && sb.flight === tb.id)) continue;
 
     let holes: HoleResult[] = [];
     try {
@@ -457,6 +495,7 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
       keeps: holder && keepsAt !== null ? { by: holder, at: keepsAt } : null,
       settled,
       settlement,
+      unplaced,
     },
   };
 }
@@ -530,7 +569,7 @@ async function cardLinesFor(
     handicapAllowance: number;
     allowanceWeights: number[];
   }>,
-  matches: Array<{ id: string; stageId: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string; teeId: string | null; courseId: string | null }>,
+  matches: Array<{ id: string; stageId: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string; teeId: string | null; courseId: string | null; nine: string }>,
   sideById: Map<string, { id: string; members: Array<{ playerId: string; player: { name: string } }> }>,
   playerById: Map<string, { id: string; name: string }>,
 ): Promise<Map<string, { A: CardLine[]; B: CardLine[]; holes: number }>> {
@@ -561,6 +600,15 @@ async function cardLinesFor(
   const state = await loadEventState(eventId);
   if (!state) return out;
   const stageById = new Map(onCards.map((s) => [s.id, s]));
+  // A match at its own course or on its own nine takes its strokes on THAT card, as its result does (`matchPlayCard`).
+  const ownCard = cardMatches.filter((m) => m.courseId || cleanNine(m.nine) !== "full");
+  const venueIds = ownCard.flatMap((m) => [m.courseId, state.stages.find((s) => s.id === m.stageId)?.courseId]).filter((id): id is string => !!id);
+  const venues = new Map((venueIds.length ? await prisma.course.findMany({ where: { id: { in: venueIds }, ...playedOnBy(eventId) } }) : []).map((c) => [c.id, c]));
+  const indexFor = (m: (typeof cardMatches)[number]): number[] => {
+    if (!ownCard.includes(m)) return state.strokeCourseFor(m.stageId).holeDifficulty;
+    const round = state.stages.find((s) => s.id === m.stageId);
+    return matchPlayCard({ match: venues.get(m.courseId ?? "") ?? null, round: venues.get(round?.courseId ?? "") ?? null }, m, round, state.event).strokeIndex;
+  };
   // A side's playing handicap IN EACH MATCH, per session that plays one ball a
   // side: off the tees that match was played from, as a singles line is
   // (`matchHandicapFor`) and as the stored result is (8 Dec 2026).
@@ -575,7 +623,7 @@ async function cardLinesFor(
   for (const m of cardMatches) {
     const s = stageById.get(m.stageId)!;
     const holeCount = holesPlayed(s.holes);
-    const index = state.strokeCourseFor(s.id).holeDifficulty;
+    const index = indexFor(m);
     const line = (name: string, raw: string, playing: number) =>
       cardLine({ name, strokes: parse(raw), playing, strokeIndex: index, holeCount });
     const lines = { A: [] as CardLine[], B: [] as CardLine[], holes: holeCount };

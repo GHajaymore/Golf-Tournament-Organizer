@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { readSource } from "./source";
 import type { ScreenKey } from "@/lib/domain/console-merges";
 
+vi.mock("@/app/actions/first-place", () => ({ settleFirstPlace: vi.fn() }));
 vi.mock("@/app/actions/tournament", () => ({
   setEventStatus: async () => ({ ok: true }),
   publishToPlayers: async () => ({ ok: true }),

@@ -3,11 +3,14 @@ import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, TEE_CARD } fro
 import { playedOnBy } from "./courses";
 import { prisma } from "../db";
 import { findFormat, sideSizeRange } from "../formats";
-import { committeeSplitInForce, effectiveAllowance, playingHandicapPartsInRound, recommendedAllowance } from "../round-allowance";
-import { holesPlayed } from "../domain/handicap";
+import { committeeSplitInForce, effectiveAllowance, matchPricing, playingHandicapPartsInRound, recommendedAllowance, sideParStrokes } from "../round-allowance";
+import { holesPlayed, NO_PAR_STROKES } from "../domain/handicap";
+import { playersInMatch, roundParStrokesOf } from "../domain/round-handicap";
+import { completedBefore, SIDE_PAR_STROKES_FROM } from "../domain/rule-dates";
 import { hasLeftTheField } from "../domain/left-the-field";
 import { roundHandicapRows } from "./round-handicap";
-import { weekBasis, compareTeamRows, rankedFigureKnown, sideCountbackCard } from "../domain/week-basis";
+import { weekBasis, compareTeamRows, figureOnBasis, rankedFigureKnown, sideCountbackCard } from "../domain/week-basis";
+import { readPlayoffs, settleSides, sideIdOf, type FirstPlace } from "../domain/first-place";
 import { toParOnBasis } from "../domain/ranked-score";
 import { countbackCompare, countbackOnBoard } from "../domain/stroke-countback";
 import { placesOnCountback } from "../domain/round-competition";
@@ -17,6 +20,7 @@ import { teamMatchPairingFromRow, teamMatchStandings, type TeamMatchStanding } f
 import { isLeaguePointsSystem, leagueHolesRuleFor } from "../domain/league-meeting";
 import { parseTeeSheet, startHoleOfMatch } from "../domain/tee-sheet";
 import { onBoard } from "../domain/board-hold";
+import { unopposedThisWeek } from "./league-unopposed";
 import {
   sideHandicap,
   aggregateTeamCard,
@@ -124,9 +128,7 @@ export type MatchVenue = { teeId: string | null; courseId: string | null };
  * which model the other uses.
  *
  * `match` is REQUIRED, and null where no one match is being priced (the
- * Teams screen, a medal's sides, the tee sheet's pairs) and in ONE known
- * exception, the printed kit, which deals its matches on the round's card and
- * tees (owed; pinned by the audit test below). A pair in a league
+ * Teams screen, a medal's sides, the tee sheet's pairs). A pair in a league
  * with no fixed venue, or an away tie, names where it played and off which
  * set (`nameMatchVenue`), and the stored result prices the match off that
  * (`recomputeTeamMatch`). The tap card and Score entry read this function
@@ -143,6 +145,24 @@ export async function teamsForStage(
   holes = 18,
   weightsOverride: number[] | null | undefined,
   match: MatchVenue | null,
+): Promise<PricedTeamView[]> {
+  return pricedSides(eventId, stageId, format, allowanceOverride, holes, weightsOverride, match, "as-played");
+}
+
+/**
+ * `teamsForStage`, saying what the sides are priced FOR. "as-played": sides that play each other are priced as a match
+ * (`matchPricing`). "points-board": `teamStandings` counts each side's own card against par, so a round left on points gives
+ * no strokes for tees of a higher par there (Rule 6.2b(ii)), whatever its matches are given. The two differ nowhere else.
+ */
+async function pricedSides(
+  eventId: string,
+  stageId: string,
+  format: string,
+  allowanceOverride: number,
+  holes: number,
+  weightsOverride: number[] | null | undefined,
+  match: MatchVenue | null,
+  priceFor: "as-played" | "points-board",
 ): Promise<PricedTeamView[]> {
   // Side handicaps are built from Course Handicaps, not roster Indexes — a
   // foursomes pair off the blues receives different strokes to the same pair
@@ -171,9 +191,11 @@ export async function teamsForStage(
     }),
     prisma.event.findUnique({
       where: { id: eventId },
-      select: { defaultTeeId: true, courseId: true, teePolicy: true },
+      select: { defaultTeeId: true, courseId: true, teePolicy: true, status: true, completedAt: true },
     }),
   ]);
+  // A tournament completed before a shared ball was given these keeps the figures it published.
+  const givesThePars = !event || !completedBefore(event, SIDE_PAR_STROKES_FROM);
 
   const rows = await prisma.team.findMany({
     where: { eventId, OR: [{ stageId }, { stageId: null }] },
@@ -204,7 +226,16 @@ export async function teamsForStage(
   // event-wide set as well would field every pairing twice.
   const use = sidesOfRound(rows, stageId);
 
-  const allMembers = use.flatMap((t) => t.members.map((m) => m.player));
+  // What this round says its players play off, on top of the tee conversion.
+  // The side handicap shown here is the one an organizer reads out on the tee,
+  // so it has to answer the same way the round is scored. For ONE MATCH at its own course or tees, as that match is: from
+  // the index the round froze, not the figure it froze at its own course (`playersInMatch`).
+  const frozen = await roundHandicapRows(eventId, stageId);
+  const { players: allMembers, rowOf } = playersInMatch(
+    use.flatMap((t) => t.members.map((m) => m.player)),
+    (id) => frozen.get(id),
+    match,
+  );
   // A side's handicap is read out on the tee, so it has to be the one the
   // player's own flight plays off.
   const flightTee = await flightTeeByPlayer(eventId);
@@ -227,15 +258,12 @@ export async function teamsForStage(
      */
     holes,
   });
-  // What this round says its players play off, on top of the tee conversion.
-  // The side handicap shown here is the one an organizer reads out on the tee,
-  // so it has to answer the same way the round is scored.
-  const round = await roundHandicapRows(eventId, stageId);
-
   const ownBall = findFormat(format).ball !== "single";
   // The caller's format and allowance, which are the round's or what a screen
-  // is previewing; the round's own kind and basis.
-  const pricing = { format, type: stage?.type, scoringBasis: stage?.scoringBasis, handicapAllowance: allowanceOverride };
+  // is previewing; the round's own kind and basis. Sides that play each other are priced as a match, so one left on points
+  // still gives the strokes for the pars; a points medal comes back as it is.
+  const asStored = { format, type: stage?.type, scoringBasis: stage?.scoringBasis, handicapAllowance: allowanceOverride };
+  const pricing = priceFor === "as-played" ? matchPricing(asStored, event) : asStored;
 
   return use.map((t) => {
     // What each member's ball is priced at — one figure for the side (S7).
@@ -244,7 +272,7 @@ export async function teamsForStage(
       // The parts and the figure from one calculation: the round's handicap,
       // its allowance, and the strokes for tees of a higher par (Rule 6.2b),
       // where every player plays their own ball.
-      const priced = playingHandicapPartsInRound(pricing, round.get(m.playerId), {
+      const priced = playingHandicapPartsInRound(pricing, rowOf(m.playerId), {
         whole: courseHcp.get(m.playerId) ?? m.player.handicap,
         exact: courseHcp.exact(m.playerId) ?? m.player.handicap,
         parStrokes: courseHcp.parStrokes(m.playerId),
@@ -275,8 +303,12 @@ export async function teamsForStage(
       members,
       allowance: allowances[0] ?? effectiveAllowance(format, allowanceOverride, stage?.type),
       playingHandicap: sideHandicapFromPartners(
-        members.map((m) => ({ exact: m.handicapExact, withdrawn: m.withdrawn })),
-        { format, handicapAllowance: allowanceOverride, allowanceWeights: weightsOverride },
+        members.map((m) => ({
+          exact: m.handicapExact,
+          withdrawn: m.withdrawn,
+          parStrokes: givesThePars ? roundParStrokesOf(rowOf(m.playerId), courseHcp.parStrokes(m.playerId)) : NO_PAR_STROKES,
+        })),
+        { format, handicapAllowance: allowanceOverride, allowanceWeights: weightsOverride, scoringBasis: pricing.scoringBasis },
       ),
     };
   });
@@ -342,6 +374,12 @@ export function partnersWhoPlay<T extends { withdrawn: boolean }>(members: reado
  * the partners who ACTUALLY PLAY (`partnersWhoPlay`), each at the figure BEFORE
  * any allowance (Rule 6.2a: the allowance is the last step, rounded once).
  *
+ * AND THE STROKES FOR TEES OF A HIGHER PAR where the side shares a ball: the
+ * average of those same partners', added after the shares (`sideParStrokes`).
+ * `parStrokes` is REQUIRED of every partner, as `CourseHandicaps.parStrokes`
+ * or what the round froze gives it, and `scoringBasis` says whether the round
+ * takes them.
+ *
  * `withdrawn` is REQUIRED of every partner, so a caller cannot hand over a list
  * that forgot who left. That is how the stored match came to disagree with the
  * Teams screen and the league table until 2026-11-04: `recomputeTeamMatch`
@@ -355,14 +393,16 @@ export function partnersWhoPlay<T extends { withdrawn: boolean }>(members: reado
  * call of `sidePlayingHandicap` in the app.
  */
 export function sideHandicapFromPartners(
-  partners: readonly { exact: number; withdrawn: boolean }[],
-  round: { format: string; handicapAllowance: number; allowanceWeights?: number[] | null },
+  partners: readonly { exact: number; withdrawn: boolean; parStrokes: number }[],
+  round: { format: string; handicapAllowance: number; allowanceWeights?: number[] | null; scoringBasis: string | null | undefined },
 ): number {
+  const playing = partnersWhoPlay(partners);
   return sidePlayingHandicap(
-    partnersWhoPlay(partners).map((p) => p.exact),
+    playing.map((p) => p.exact),
     round.format,
     round.handicapAllowance,
     round.allowanceWeights,
+    sideParStrokes(round, playing.map((p) => p.parStrokes)),
   );
 }
 
@@ -381,28 +421,30 @@ export function sidePlayingHandicap(
   format: string,
   allowanceOverride = 0,
   weightsOverride?: number[] | null,
+  /** What `sideHandicapFromPartners`, the one caller, adds after the shares. */
+  forThePars = NO_PAR_STROKES,
 ): number {
   const f = findFormat(format);
   // A committee's own split is the most specific thing they can say, so it
   // wins: it is only ever settable on formats that use one, and a club that
   // has typed "55 / 45" has said something a single percentage cannot.
   const committee = committeeSplitInForce(format, weightsOverride, courseHandicaps.length);
-  if (committee) return sideHandicap(courseHandicaps, 0, committee);
+  if (committee) return sideHandicap(courseHandicaps, 0, committee, forThePars);
   // A flat override replaces the whole scheme, including the scramble
   // weights: a committee that says "40%" means 40% of the combined handicaps,
   // not 40% layered on top of a descending table they never mentioned.
-  if (allowanceOverride > 0) return sideHandicap(courseHandicaps, allowanceOverride);
+  if (allowanceOverride > 0) return sideHandicap(courseHandicaps, allowanceOverride, undefined, forThePars);
   // A format that declares per-player shares (greensomes' 60/40) is scored by
   // that split, not by a flat percentage of the combined handicaps — applying
   // `allowance` here instead would hand the side far too many shots.
   const declared = f.weightsBySideSize?.[courseHandicaps.length];
-  if (declared) return sideHandicap(courseHandicaps, 0, declared);
+  if (declared) return sideHandicap(courseHandicaps, 0, declared, forThePars);
   if (/scramble/i.test(f.name)) {
     const weights =
       courseHandicaps.length >= 4 ? SCRAMBLE_WEIGHTS_4 : courseHandicaps.length === 3 ? SCRAMBLE_WEIGHTS_3 : SCRAMBLE_WEIGHTS_2;
-    return sideHandicap(courseHandicaps, 0, weights);
+    return sideHandicap(courseHandicaps, 0, weights, forThePars);
   }
-  return sideHandicap(courseHandicaps, f.allowance);
+  return sideHandicap(courseHandicaps, f.allowance, undefined, forThePars);
 }
 
 /**
@@ -616,7 +658,18 @@ export async function teamStandings(
  * report draws the winning side's card from it (2026-10-23), so the picture
  * is the board's own counting, not a second one.
  */
-export async function teamStandingsWithCards(
+export async function teamStandingsWithCards(...round: SideRoundArgs): Promise<Array<TeamStanding & { holes: TeamHole[] }>> {
+  return (await sidesPlaced(...round)).rows;
+}
+
+type SideRoundArgs = Parameters<typeof sidesPlaced>;
+
+/**
+ * The same, with the first place any sides are level for: what the Make results final box asks about where this one round
+ * is the tournament (`sidesFinish`). A play-off recorded over this round is already in the places (`settleSides`), so every
+ * board, phone and sheet that reads them follows it.
+ */
+export async function sidesPlaced(
   eventId: string,
   stageId: string,
   format: string,
@@ -626,13 +679,13 @@ export async function teamStandingsWithCards(
   allowanceOverride = 0,
   weightsOverride?: number[] | null,
   countBestOverride = 0,
-): Promise<Array<TeamStanding & { holes: TeamHole[] }>> {
+): Promise<{ rows: Array<TeamStanding & { holes: TeamHole[] }>; firstPlace: FirstPlace | null }> {
   const f = findFormat(format);
   const [teams, cards, stageRow] = await Promise.all([
     // The card's own length. This passed a hard 18 until 2026-08-09, which
     // priced a nine-hole team round off eighteen-hole handicaps.
     // A medal's sides: no one match is priced here.
-    teamsForStage(eventId, stageId, format, allowanceOverride, holesPlayed(pars.length), weightsOverride, null),
+    pricedSides(eventId, stageId, format, allowanceOverride, holesPlayed(pars.length), weightsOverride, null, "points-board"),
     prisma.teamScorecard.findMany({ where: { eventId, stageId } }),
     // How the committee said this round is written down — read HERE, at the
     // sink, so none of the eight callers can forget it (`oneCardPerSide`).
@@ -643,7 +696,7 @@ export async function teamStandingsWithCards(
     // for the countback's reading of a blank.
     prisma.stage.findFirst({
       where: { id: stageId, eventId },
-      select: { scoreInput: true, type: true, holes: true, closedAt: true, event: { select: { status: true, completedAt: true, createdAt: true } } },
+      select: { scoreInput: true, type: true, holes: true, closedAt: true, event: { select: { status: true, completedAt: true, createdAt: true, firstPlacePlayoffs: true } } },
     }),
   ]);
   // An event completed before the line keeps the places it was published on (`boardRulesFor`, ruling 1).
@@ -839,10 +892,18 @@ export async function teamStandingsWithCards(
   });
   // Level on the figure: the countback, placed as the individual board places it.
   const holdsPlace = (r: (typeof rows)[number]) => r.played > 0 && rankedOn(r);
-  return [
+  const placed = [
     ...placesOnCountback(sorted.filter(holdsPlace), (a, b) => compareTeamRows(order, a, b, rules) === 0, countback, rules),
     ...sorted.filter((r) => !holdsPlace(r)).map((row) => ({ row, place: null })),
   ].map(({ row, place }) => ({ ...row, ranked: rankedOn(row), place }));
+  return settleSides({
+    rows: placed,
+    idOf: (r) => sideIdOf(r.memberIds),
+    level: (a, b) => compareTeamRows(order, a, b, rules) === 0,
+    score: (r) => figureOnBasis(order, r),
+    roundIds: [stageId],
+    facts: readPlayoffs(stageRow?.event.firstPlacePlayoffs),
+  });
 }
 
 /**
@@ -889,9 +950,9 @@ export async function teamMatchBoard(
     }),
     prisma.event.findUnique({
       where: { id: eventId },
-      select: { leaguePoints: true, leagueMatchBonus: true, status: true, completedAt: true },
+      select: { leaguePoints: true, leagueMatchBonus: true, leaguePairs: true, status: true, completedAt: true },
     }),
-    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { closedAt: true, teeSheet: true } }),
+    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { id: true, holes: true, closedAt: true, teeSheet: true } }),
   ]);
   const roundClosed = stage?.closedAt != null;
   const rule = leagueHolesRuleFor(event ?? { status: "", completedAt: null });
@@ -904,17 +965,23 @@ export async function teamMatchBoard(
       wentOff: startHoleOfMatch(sheet, [...(onSide.get(m.teamAId) ?? []), ...(onSide.get(m.teamBId) ?? [])]),
       roundClosed,
       rule,
+      weekHoles: holes,
     }),
   );
 
-
   const system = isLeaguePointsSystem(event?.leaguePoints) ? event.leaguePoints : "match";
+  // A league pair with nobody put up against it wins, here as in the clubs' table.
+  const unopposed =
+    event && stage && isLeaguePointsSystem(event.leaguePoints)
+      ? await unopposedThisWeek(eventId, stage, event, { system, matchBonus: event.leagueMatchBonus })
+      : null;
   const rows = teamMatchStandings(
     teams.map((t) => t.id),
     pairings,
     system,
     // The club's own bonus, as the league table pays it: this table read the standard two whatever the club had set.
     rule === "whole-card" ? undefined : event?.leagueMatchBonus,
+    unopposed?.counts ? unopposed.pairs : [],
   );
   const byId = new Map(teams.map((t) => [t.id, t]));
   return rows.map((r) => ({

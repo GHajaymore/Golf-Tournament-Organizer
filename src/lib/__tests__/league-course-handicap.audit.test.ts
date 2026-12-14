@@ -107,7 +107,8 @@ beforeAll(async () => {
       type: "Round Robin",
       format: "Four-Ball",
       holes: 18,
-      scoringBasis: "gross",
+      // NET: a gross match gives nobody a stroke (`playsOffInMatch`), and this one is about the strokes.
+      scoringBasis: "net",
       handicapAllowance: 100,
       courseId: course.id,
     },

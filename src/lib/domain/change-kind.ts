@@ -48,15 +48,20 @@ const SCORE_ACTIONS = [
   // A conceded match IS its result. Found filed under "Other" by
   // `every-change-has-a-heading.test.ts`, 2026-09-28.
   "match.forfeit", "match.forfeit.undo",
+  // A league pair that did not turn up, and the match put back (ruling 7): it is the match's result too.
+  "league.absent", "league.absent.undo",
   // A champion taken off the board by a reopening, to be confirmed again (`domain/confirm-again.ts`).
   "honours.confirm-again",
+  // Who won the play-off for first place, the tournament's or a flight's, and the same put back on countback.
+  "first-place.play-off", "first-place.countback",
   // Who keeps a group's card, moved by a take-over or a hand-over (2026-11-04).
   "keeper.takeover", "keeper.handover",
   // The app's note of which days a round was scored on (`score-day.ts`): never drawn (`recentChanges`), filed with the scores it is about.
   "score-day",
 ];
 const ROUND_ACTIONS = [
-  "round-closed", "cut-applied", "regenerate-flights", "play-suspended", "play-resumed",
+  // "cut-waits": a round finished, and why its cut was not made.
+  "round-closed", "cut-applied", "cut-waits", "regenerate-flights", "play-suspended", "play-resumed",
   // Who won the play-off or the draw for the last place at a cut.
   "cut-tie-settled",
   // Round-day set-up: where the holes are cut, and the time allowed.
@@ -74,7 +79,7 @@ const ROUND_ACTIONS = [
   "tee-sheet.changed",
 ];
 const SETTINGS_ACTIONS = [
-  "rotate-share-token", "rotate-registration-token", "league-settings", "round-codes-on",
+  "rotate-share-token", "rotate-registration-token", "league-settings", "league-absent-pair", "round-codes-on",
   // The copy's first line: who made it from which tournament, games and all (2026-10-24).
   "copy-tournament",
   // Who may read the final report, who sees its amounts, and a player's name
@@ -84,6 +89,8 @@ const SETTINGS_ACTIONS = [
   // completed or reopened it — and the committee correction that opens one locked
   // part of setup, with its reason (TD Q2).
   "tournament-launched", "tournament-completed", "tournament-reopened", "committee-correction",
+  // Somebody who left the club's staff no longer runs this event, and who organizes it now (14 Dec 2026).
+  "staff.ended",
 ];
 
 export function changeKind(action: string): ChangeKind {

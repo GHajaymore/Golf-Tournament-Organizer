@@ -7,6 +7,8 @@ import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, sessionOf, a
 import { clubToday } from "../src/lib/domain/club-clock";
 import { consoleUrl } from "../src/lib/console-url";
 import * as events from "./console/events";
+import { live } from "./live";
+import { pressRadio } from "./press-radio";
 import { publishFromTeeTimes } from "./publish-from-tee-times";
 import { EventScreen } from "./console/event";
 import { BUILD_PREVIEW } from "../src/lib/domain/preview-params";
@@ -451,7 +453,7 @@ test("J3: a returning secretary copies last event to a working entry link", asyn
  *                 the sheet published there and a member's tee time on Today (`secretary-playable-event@redesign`). Moved
  *                 between screens by the menu, the build preview kept on each landing (`keepTheBuildPreview`).
  *   second event `/tournaments`, for a club with events: a championship over two days, with the home course
- *                 already chosen, is made; the Set for you lines are read before the press; and after a reload the
+ *                 already chosen, is made; the four lines are read before the press; and after a reload the
  *                 event holds two rounds on the two days and the home course. Then a name already in play is refused
  *                 under the button, in words, and nothing more is made.
  *
@@ -477,11 +479,12 @@ async function createInTheOneCreate(walk: Journey, page: Page, mark: string): Pr
   // CONTROL: no members step stands between the code and the first event (the old gate's link).
   await expect(page.getByRole("link", { name: /Add your members/ })).toHaveCount(0);
   // The three questions are answered before anything is pressed.
-  await expect(events.kind(create, "Tournament"), "the usual kind is not already chosen").toHaveAttribute("aria-pressed", "true");
-  await expect(events.firstDay(create), "no first day is proposed").not.toHaveValue("");
-  const made = await events.name(create).inputValue();
-  expect(made.trim(), "the name is not pre-filled").not.toBe("");
-  await expect(create, "the 'Set for you' lines are not said").toContainText("Set for you");
+  await expect(events.row(create, "what"), "the usual event is not already answered").toContainText("One round of stroke play");
+  await expect(events.row(create, "when"), "no first day is proposed").toContainText("The next Saturday");
+  const made = await events.readName(create);
+  expect(made, "the name is not pre-filled").not.toBe("");
+  // The four lines are answered, each with its source, before anything is pressed.
+  await expect(events.row(create, "tees"), "the tees line is not on the card").toBeVisible();
   // A club is named once, here, on the way to its first event.
   await walk.type(page.getByLabel(/Who.s running this\?/), `${mark} Golf Club`, "“Who's running this?”");
   const outfit = page.getByRole("radiogroup", { name: "What kind of outfit runs it" }).locator("label.seg-opt").filter({ hasText: /club/i }).first();
@@ -652,7 +655,7 @@ test.describe("@redesign", () => {
     expect(errors, errors.join("\n")).toEqual([]);
   });
 
-  test("a club with events makes its second on Tournaments: the home course and two days are set, and a name in play is refused under the button", async ({ page, context, baseURL }, testInfo) => {
+  test("a club with events makes its second on Tournaments: the home course and two days are set, and a name in play is refused over the button", async ({ page, context, baseURL }, testInfo) => {
     test.skip(!["desktop", "phone"].includes(testInfo.project.name), "walked at laptop and phone size, as the other create specs are");
     test.setTimeout(240_000);
     const mark = `zz-r5events-${testInfo.project.name}`;
@@ -686,19 +689,23 @@ test.describe("@redesign", () => {
       let first = "";
       await test.step("the three questions are answered, and the home course is the course", async () => {
         const create = await events.open(page, "events");
-        await expect(events.kind(create, "Tournament")).toHaveAttribute("aria-pressed", "true");
-        await expect(create, "the home course is not the answer to where").toContainText(`${mark} Larchmere Links`);
-        await events.kind(create, "Championship").click();
-        await expect(events.kind(create, "Championship")).toHaveAttribute("aria-pressed", "true");
-        await events.name(create).fill(fresh);
-        await events.moreThanOneDay(create).check();
+        await expect(events.row(create, "what")).toContainText("One round of stroke play");
+        await expect(events.row(create, "where"), "the home course is not the answer to where").toContainText(`${mark} Larchmere Links`);
+        // On Events the create stands after the list, on the page itself: never a card inside a card.
+        await expect(page.locator('.card [data-create-event="events"]'), "the create is drawn inside the list's panel").toHaveCount(0);
+        await events.chooseWhat(create, /^More than one round/);
+        await events.save(create, "what");
+        await events.setName(create, fresh);
+        const moreDays = await events.moreThanOneDay(create);
+        await live(moreDays);
+        await moreDays.check();
         await expect(events.howMany(create)).toHaveValue("2");
-        first = await events.firstDay(create).inputValue();
-        const lines = await events.setForYou(create);
-        expect(lines.join("\n"), "the Set for you lines do not say two rounds").toMatch(/2 rounds/);
-        expect(lines.join("\n"), "the Set for you lines do not name the home course").toContain(`${mark} Larchmere Links`);
-        expect(lines.join("\n"), "the Set for you lines do not say it is a draft").toMatch(/A draft/);
-        await events.createButton(create, "Create championship").click();
+        first = await (await events.firstDay(create)).inputValue();
+        await events.save(create, "when");
+        const lines = (await events.answers(create)).what + " " + (await events.answers(create)).where;
+        expect(lines, "the What line does not say two rounds").toMatch(/2 rounds/);
+        expect(lines, "the Where line does not name the home course").toContain(`${mark} Larchmere Links`);
+        await events.createButton(create, "Create tournament").click();
         await page.waitForURL(/\/registration/, { timeout: 60_000 });
       });
 
@@ -718,17 +725,17 @@ test.describe("@redesign", () => {
         await expect(row).toContainText(`${mark} Larchmere Links`);
       });
 
-      await test.step("a name already in play is refused under the button, in words, and nothing more is made", async () => {
+      await test.step("a name already in play is refused over the button, in words, and nothing more is made", async () => {
         const create = await events.open(page, "events");
-        await events.name(create).fill(fresh.toUpperCase());
+        await events.setName(create, fresh.toUpperCase());
         const press = events.createButton(create, /^Create /);
         await press.click();
         const said = events.refusal(create);
         await expect(said, "a held name was not refused in words").toBeVisible({ timeout: 20_000 });
         await expect(said).toContainText(/is free/);
-        // Said under the button, not above it.
+        // Said over the button, where the press was, in the dock.
         const [b, s] = await Promise.all([press.boundingBox(), said.boundingBox()]);
-        expect(s!.y, "the refusal is not under the button").toBeGreaterThan(b!.y);
+        expect(s!.y, "the refusal is not over the button").toBeLessThan(b!.y);
         expect(new URL(page.url()).pathname, "a refused name still moved the secretary on").toBe(events.EVENTS_PATH);
         await page.reload();
         expect(await prisma.event.count({ where: { organizationId: club.orgId, name: { equals: fresh, mode: "insensitive" } } }), "the refused event was made anyway").toBe(1);
@@ -757,16 +764,16 @@ test.describe("@redesign", () => {
       const fresh = `${mark} Two Courses Open`;
 
       const create = await events.open(page, "events");
-      await events.name(create).fill(fresh);
-      // "More" gives the other answers; two courses is one of them and asks which.
-      await create.getByRole("button", { name: "More", exact: true }).click();
-      await create.getByRole("button", { name: /^Two or more courses/ }).click();
-      await expect(create.getByRole("button", { name: /^Two or more courses/ })).toHaveAttribute("aria-pressed", "true");
-      // Create waits for two courses to be chosen, and says why.
-      await expect(events.createButton(create, /^Create /)).toBeDisabled();
+      await events.setName(create, fresh);
+      // Change on Where offers the other answers; two courses is one of them and asks which.
+      await events.change(create, "where");
+      await pressRadio(create.getByRole("radio", { name: /^Two or more courses/ }));
+      // Save waits for two courses to be chosen, and says why.
+      await create.getByRole("button", { name: "Save course", exact: true }).click();
+      await expect(events.refusal(create), "one course was accepted for two or more").toContainText(/two or more/i);
       await create.getByLabel(`${mark} North Links`).check();
       await create.getByLabel(`${mark} South Links`).check();
-      await expect(events.createButton(create, /^Create /)).toBeEnabled();
+      await events.save(create, "where");
       await events.createButton(create, /^Create /).click();
       await page.waitForURL(/\/registration/, { timeout: 60_000 });
 
@@ -801,7 +808,10 @@ test.describe("@redesign", () => {
       const create = await events.open(page, "new");
       const clubName = create.getByLabel(/Who.s running this\?/);
       await expect(clubName, "the club's name is owed and /new does not ask it").toBeVisible();
-      await expect(events.createButton(create, /^Create /), "Create is live while the club's name is owed").toBeDisabled();
+      // Create is pressable while the club's name is owed: it says so over the button and takes the person to the box.
+      await events.createButton(create, /^Create /).click();
+      await expect(events.refusal(create), "the owed name was not asked where Create was pressed").toContainText(/Name your/);
+      await expect(clubName).toBeFocused();
       await clubName.fill(`${mark} Golf Club`);
       await events.createButton(create, /^Create /).click();
       await page.waitForURL(/\/registration/, { timeout: 60_000 });

@@ -18,6 +18,7 @@ import { playStatusOf } from "@/lib/domain/play-status";
 import { golfTermsForEvent } from "@/lib/services/organization";
 import { isMatch } from "@/lib/tournament-shape";
 import { formatDeadline } from "@/lib/deadline";
+import { reportOpenToPublic } from "@/lib/domain/report-settings";
 import { eventKicker, eventLinks, eventPhase, eventSections, finalReportReady, type EventSection } from "@/lib/domain/event-page";
 import { boardWordOf } from "@/lib/domain/board-word";
 import { tournamentStepsFor } from "@/lib/services/tournament-facts";
@@ -106,8 +107,10 @@ export default async function PublicEventPage({ params }: { params: Promise<{ to
     casual: isMatch(event.shape),
     cupVerdict: cup.ok ? cup.board.verdict.kind : null,
   });
-  // The PUBLIC copy, always: this page is for anybody holding the link.
-  const report = reportReady ? await reportFor(event.id, { kind: "public" }) : null;
+  // The PUBLIC copy, always: this page is for anybody holding the link. A report the club keeps for its players is neither
+  // summed up nor linked here (`reportOpenToPublic`, the rule the report's own page asks).
+  const reportPublic = reportOpenToPublic(isLeaderboardPublic(settingsOf(event)), event.reportVisibility);
+  const report = reportReady && reportPublic ? await reportFor(event.id, { kind: "public" }) : null;
   const sections = eventSections({ phase, entriesOpen: !!entries, reportReady: !!report });
   const links = eventLinks(token);
   const format = roundsLabelOf(event.stages);

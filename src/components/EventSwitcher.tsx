@@ -12,6 +12,7 @@ import { useOrgProfile } from "./OrgProfileProvider";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { landingAfterCreate } from "@/lib/domain/after-create";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
+import "./events-table.css";
 
 export interface EventRow {
   id: string;
@@ -188,6 +189,7 @@ export function EventSwitcher({
     : templateFor(source).blurb + " Every setting stays editable afterwards.";
 
   return (
+    <>
     <div className="card elev-sm" style={{ marginBottom: 16 }}>
       <div className="card-head">
         <span className="card-title" style={{ fontSize: 15 }}>Your tournaments</span>
@@ -198,7 +200,7 @@ export function EventSwitcher({
       </div>
 
       <div className="table-scroll">
-        <table className="table" style={{ fontSize: 13 }}>
+        <table className="table events-table" style={{ fontSize: 13 }}>
           <thead>
             <tr>
               <th>Tournament</th>
@@ -228,20 +230,20 @@ export function EventSwitcher({
                     )}
                   </td>
                   <td><span className={`tag ${s.tag}`}>{s.label}</span></td>
-                  <td className="text-muted">{e.course || "—"}</td>
-                  <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{e.players}</td>
-                  <td style={{ textAlign: "right" }}>
+                  <td className="text-muted" data-label="Course">{e.course || "—"}</td>
+                  <td className="ev-players" data-label="Players">{e.players}</td>
+                  <td className="ev-actions">
                     {/* ONE SLOT FOR THE BIN ON EVERY ROW (Ajay, 2026-10-26: the
                         buttons did not line up). The bin was drawn only for an
                         organizer, so Manage sat 40px further right on every row
                         without one. Now every row keeps the slot, and a row its
                         reader may not delete says why when the bin is pressed. */}
-                    <div data-row-actions style={{ display: "grid", gridTemplateColumns: "auto 34px", gap: 6, justifyContent: "end", alignItems: "center" }}>
+                    <div data-row-actions className="ev-grid">
                       {confirmingId === e.id ? (
-                        <div style={{ gridColumn: "1 / -1", display: "flex", gap: 6, alignItems: "center", justifyContent: "flex-end" }}>
+                        <div className="ev-confirm" style={{ display: "flex" }}>
                           {/* Says what goes with it: the bin deletes the field
                               and every card too (`deleteEvent` cascades). */}
-                          <span className="text-muted" style={{ fontSize: 13, textAlign: "right", maxWidth: 220 }}>
+                          <span className="text-muted ev-question">
                             {e.players > 0 ? `Delete with its ${e.players} ${e.players === 1 ? "player" : "players"} and every score? This is permanent and cannot be undone.` : "Delete? This is permanent and cannot be undone."}
                           </span>
                           {/* NAMED. Every control in this table acted on a
@@ -380,7 +382,7 @@ export function EventSwitcher({
         </div>
       )}
 
-      {createSlot ?? (
+      {!createSlot && (
       <>
       <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap", borderTop: "1px solid var(--color-divider)", paddingTop: 12, marginTop: 4 }}>
         <div className="field" style={{ flex: 1, minWidth: 220 }}>
@@ -510,5 +512,8 @@ export function EventSwitcher({
           recurs, the answer is a better door on /choose, not this one
           back. */}
     </div>
+    {/* After the panel, never inside it: the create is a card of its own, and in here it lost its width on a phone. */}
+    {createSlot}
+    </>
   );
 }

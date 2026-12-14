@@ -51,7 +51,7 @@ test("My card stays on Round 1 until it is signed, and Round 2 opens blank when 
   const errors: string[] = [];
   try {
     const club = await makeClub(mark, { timeZone: "UTC" });
-    // Round 2 is tomorrow: with both on one day the calendar names the second before a score is in, and that is another fault.
+    // Round 2 is tomorrow; both on one day is `two-rounds-on-one-day.spec.ts`.
     const round = (on: Date) => ({ scoringBasis: "gross", playedOn: dayIn("UTC", on) });
     const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
     const { event, stages, players } = await makeEvent(club, "Two Round Medal", {

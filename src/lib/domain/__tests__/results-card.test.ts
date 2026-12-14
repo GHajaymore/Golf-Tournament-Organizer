@@ -516,7 +516,7 @@ describe("rowsForBoardKind", () => {
       return c.kind === "standings" && c.rows.map((r) => [r.place, r.name, r.thru]);
     };
     expect(shown({}), "CONTROL: one round, its own order").toEqual([["1", "zz-Cy & Di", "F"], ["2", "zz-Bo & Ash", "F"]]);
-    expect(shown({ pairTotals: { basis: "net", labels: ["R1", "R2"], rows: totals } })).toEqual([
+    expect(shown({ pairTotals: { basis: "net", labels: ["R1", "R2"], none: null, rows: totals } })).toEqual([
       ["1", "zz-Ash & Bo", "F"],
       ["2", "zz-Cy & Di", "F"],
     ]);

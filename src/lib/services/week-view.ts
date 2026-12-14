@@ -5,7 +5,7 @@ import { aggregateStroke, emptyAgg, netOf } from "../domain/stroke-agg";
 import { holesToWinRound } from "../domain/round-unit";
 import { skinsPotFor, type SkinsPotView } from "./skins-pot";
 import { isSkinsScope, skinsGameLabel, type SkinsScope } from "../domain/skins-pot";
-import { roundIsStroke } from "../stage-types";
+import { boardKindForRound, roundIsStroke } from "../stage-types";
 import {
   loadEventState,
   playingStages,
@@ -19,7 +19,8 @@ import { movementBetween, type WeekRow } from "../domain/week-movement";
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "../domain/attendance";
 import { isManualFormat, needsTeams, boardKind, stablefordTableFor } from "../formats";
 import { skinsBoard, nassauBoard, type SkinsBoard, type NassauMatchRow } from "./points-standings";
-import { teamStandings, type TeamStanding } from "./teams";
+import { teamMatchBoard, teamStandings, type TeamStanding } from "./teams";
+import { holesPlayed } from "../domain/handicap";
 import {
   weekBasis,
   directionOnBasis,
@@ -79,7 +80,22 @@ export interface WeekResult {
  * distinction the player table draws by dropping the absent, and printing
  * "8th" against a side with no score is a result the club never played for.
  */
-export type WeekSide = TeamStanding & { position: number | null };
+export type WeekSide = TeamStanding & {
+  position: number | null;
+  /**
+   * The side's matches, on a night of matches: what its place is made of. Null on a night decided on the cards, where
+   * the figures above decide it.
+   */
+  matches: {
+    played: number;
+    wins: number;
+    halved: number;
+    losses: number;
+    points: number;
+    /** Whether its match is done with, as Home counts it; null for a side the night waits for nothing from (no opponents). */
+    in: boolean | null;
+  } | null;
+};
 
 /** One skins game on one round: which game it is, and how it finished. */
 export interface SkinsGame {
@@ -148,6 +164,10 @@ export interface WeekView {
    * has not, and the natural reading is that the app lost a week.
    */
   standingsIncludeThisWeek: boolean;
+  /** This week is scored in a way the season's total cannot add (`overallRounds`): its sheet is its own result. */
+  ownResult: boolean;
+  /** Which weeks the season table is the total of, or "" where every week is scored one way. */
+  totalNote: string;
   /**
    * The skins games this round actually ran, in the order they are read.
    *
@@ -312,8 +332,26 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
    * sides are sorted, and it breaks a tie by countback on the side's card as
    * the individual board does (Ajay's ruling of 2026-09-26, boards print the
    * countback place). Sides level on that as well still share.
+   *
+   * A NIGHT OF MATCHES IS PLACED ON THE MATCHES (H8, F5), as the leaderboard
+   * has placed it since 2026-09-22: this table read the cards whatever the
+   * round was, so a pair that lost 1 down stood first on the better net while
+   * the pair that beat it stood fifth. `teamMatchBoard` is that board's answer.
    */
-  const sides: WeekSide[] = sideRows.map((s) => ({ ...s, position: s.place }));
+  const matchRows =
+    team && boardKindForRound(stage.format, stage.type) === "team-match"
+      ? await teamMatchBoard(eventId, stage.id, stage.format, stage.handicapAllowance, holesPlayed(stage.holes), stage.allowanceWeights)
+      : null;
+  // Counted as Home counts them: a match neither pair came to is done with, and a pair nobody was put up against owes nothing.
+  const sideIn = new Map(matchRows ? state.sidesOwed(stage).map((s) => [s.teamId, s.cardIn] as const) : []);
+  const sides: WeekSide[] = matchRows
+    ? matchRows.flatMap((r) => {
+        const side = sideRows.find((s) => s.teamId === r.teamId);
+        const { played, wins, halved, losses, points } = r;
+        const matches = { played, wins, halved, losses, points, in: sideIn.get(r.teamId) ?? null };
+        return side ? [{ ...side, position: played > 0 ? r.rank : null, matches }] : [];
+      })
+    : sideRows.map((s) => ({ ...s, position: s.place, matches: null }));
 
   /**
    * WHETHER A NIGHT HAS BEEN PLAYED, ASKED THE WAY THAT NIGHT IS SCORED.
@@ -378,7 +416,10 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
    * Four kinds of night, one function, both callers.
    */
   const wasPlayed = (s: { id: string; type: string; format: string }): boolean => {
-    if (needsTeams(s.format)) return teamCards.some((c) => c.stageId === s.id);
+    // A side's night is a card filed, or a match with a result: a week kept by tapping, or one conceded, files no card (H8, F2).
+    if (needsTeams(s.format)) {
+      return teamCards.some((c) => c.stageId === s.id) || state.matches.some((m) => m.stageId === s.id && matchSettled(m));
+    }
     // A Nassau's three bets live on the match, whatever the stage type says.
     if (boardKind(s.format) === "nassau") {
       return state.matches.some((m) => m.stageId === s.id && matchSettled(m));
@@ -486,7 +527,8 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
     points: r.points,
     thru: r.thru,
     position: r.position,
-    ...(state.noStrokeTotalIn(r.playerId, stage.id) ? { noStrokeTotal: true } : {}),
+    // Asked of the week's own table: the board's holds no card of a round that is not in it.
+    ...((state.tableOfRound(stage.id) ?? state).noStrokeTotalIn(r.playerId, stage.id) ? { noStrokeTotal: true } : {}),
   }));
 
   /**
@@ -574,8 +616,15 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
   // nothing to the table however the league is scored — and the heading would
   // have said "after this week" over a column of dashes, which is the fault
   // the comment above was written for, arriving by a different door.
+  //
+  // AND A STROKE SEASON'S TABLE IS THE OVERALL'S ROUNDS (`overallRounds`): a medal week among Stableford weeks is not one.
+  const overall = state.overallRounds;
   const standingsIncludeThisWeek =
-    !team && (state.isStroke || state.rrStages.some((s) => s.id === stage.id));
+    !team &&
+    (state.isStroke
+      ? !overall.lead || overall.counting.some((s) => s.id === stage.id)
+      : state.rrStages.some((s) => s.id === stage.id));
+  const ownResult = !!overall.lead && overall.alone.some((s) => s.id === stage.id);
 
   /**
    * Every skins game this round actually ran, not a fixed gross-and-net pair.
@@ -641,6 +690,8 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
     basis,
     standings,
     standingsIncludeThisWeek,
+    ownResult,
+    totalNote: state.totalNote,
     skins,
     // A manual week is not "empty" — it has a result, just not one this app
     // knows. The screen says which, and they read differently.

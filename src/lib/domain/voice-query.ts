@@ -14,6 +14,8 @@
  * already holds and stays a thin lookup.
  */
 
+import { STANDINGS_HELD } from "../tournament-settings";
+
 export type VoiceQuery =
   | { kind: "handicap"; round: number | null }
   | { kind: "opponent"; round: number | null }
@@ -68,6 +70,8 @@ export interface VoiceContext {
   opponentByRound?: Record<number, string>;
   /** Current leaderboard position and field size. */
   position?: { rank: number; of: number };
+  /** The organizer keeps the standings from players: no place is sent, and the answer says why. */
+  standingsHeld?: boolean;
   /** Current score summary, already formatted ("+3 thru 12"). */
   scoreText?: string;
 }
@@ -98,6 +102,7 @@ export function answerVoiceQuery(q: VoiceQuery, ctx: VoiceContext): string {
       return `Round ${r}: you're playing ${o}.`;
     }
     case "standing": {
+      if (ctx.standingsHeld) return STANDINGS_HELD;
       if (!ctx.position) return "No standings yet — nothing has been scored.";
       return `You're ${ordinal(ctx.position.rank)} of ${ctx.position.of}.`;
     }

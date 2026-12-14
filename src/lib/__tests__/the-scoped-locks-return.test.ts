@@ -223,6 +223,7 @@ describe("drawing a league week is refused only once completed (B115)", () => {
   it.each([
     ["nominatePair", "nominate a pair"],
     ["withdrawPair", "withdraw a pair"],
+    ["markAbsentPair", "record a pair that did not turn up"],
     ["setLeagueSettings", "change the league's settings"],
     ["setPlayoffHoleWinner", "record a play-off result"],
   ])("%s asks refuseIfCompleted(eventId, \"sides\", \"%s\"), returns it, and before any read or write", (name, what) => {
@@ -258,7 +259,8 @@ describe("the screens draw the lock their actions ask", () => {
     expect(page).toMatch(/const isLeague = isLeaguePointsSystem\(leagueEvent\?\.leaguePoints\);/);
     expect(page).toMatch(/const sidesLock = isLeague \? completedLock : await scopeLockFor\(session\.eventId, "sides"\);/);
     expect(page).toMatch(/league=\{isLeague\}/);
-    expect(page).toMatch(/<ScopeLockBanner locks=\{sidesLock \? \[sidesLock\] : \[\]\}/);
+    // A cup session's pairs are changed on Team cup alone (H10), so no correction is offered over them here.
+    expect(page).toMatch(/<ScopeLockBanner locks=\{sidesLock && !isCupSession\(active\) \? \[sidesLock\] : \[\]\}/);
   });
 
   it("each set-up screen reads its scope's lock — details, flights, rounds, the field — into the one shared banner (PR 5b)", () => {

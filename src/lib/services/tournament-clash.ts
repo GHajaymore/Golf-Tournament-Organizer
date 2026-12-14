@@ -4,6 +4,7 @@ import { prisma } from "../db";
 import { clubToday } from "../domain/club-clock";
 import { cleanIsoDate, shortDate } from "../domain/round-dates";
 import { formattingForEvent } from "./organization";
+import { loadEventState } from "./tournament";
 import { isMatch } from "../tournament-shape";
 import { roundLabel, roundKicker } from "../domain/round-label";
 
@@ -100,8 +101,11 @@ export async function tournamentClashFor(
     // Today AT THAT CLUB. On the server's day (UTC) an evening round in New
     // York stopped being "today" at 8pm, and this warning went with it.
     const today = clubToday(event.organization?.timeZone, now);
-    const roundToday = event.stages.find((s) => cleanIsoDate(s.playedOn) === today);
-    if (!roundToday) continue;
+    const todays = event.stages.filter((s) => cleanIsoDate(s.playedOn) === today);
+    if (todays.length === 0) continue;
+    // Two rounds today: the one being played, as every other screen has it (`domain/current-round.ts`), never the first by rote.
+    const current = todays.length > 1 ? (await loadEventState(event.id))?.boardStage?.id : undefined;
+    const roundToday = todays.find((s) => s.id === current) ?? todays[0];
 
     return {
       eventId: event.id,

@@ -21,12 +21,12 @@ export function levelForTheLastPlace(state: EventState): string[][] {
   if (isStraightKnockout(state.stages) || state.drawFrozen || !qualifyingWasPlayed(state.stages, state.roundsWithResults)) return [];
   const named = (s: { player: { name: string }; rank: number | null }) => ({ name: s.player.name, rank: s.rank });
   if (state.event.qualifyMode === "overall") {
-    const rows = state.qualifiesOnCards ? state.strokeStandings.map(named) : state.overall.map(named);
+    const rows = state.qualifiesOnCards ? state.qualifyingStandings.map(named) : state.overall.map(named);
     return [levelAtTheLine(rows, state.event.qualifyOverall)];
   }
   return state.groups.map((g) => {
     const rows = state.qualifiesOnCards
-      ? state.strokeStandings.filter((s) => s.player.groupId === g.id).map(named)
+      ? state.qualifyingStandings.filter((s) => s.player.groupId === g.id).map(named)
       : (state.groupStandings.find((gs) => gs.group.id === g.id)?.ranked ?? []).map(named);
     return levelAtTheLine(rows, state.event.qualifyPerGroup);
   });
@@ -165,13 +165,13 @@ export async function bracketViewFor(state: EventState, who: { isStaff: boolean 
            */
           if (state.qualifiesOnCards) {
             const stableford = state.qualifyingCutoff?.kind === "stableford";
-            const figure = (s: (typeof state.strokeStandings)[number]) => (stableford ? s.points : s.toParShown);
-            const shown = (s: (typeof state.strokeStandings)[number]) =>
+            const figure = (s: (typeof state.qualifyingStandings)[number]) => (stableford ? s.points : s.toParShown);
+            const shown = (s: (typeof state.qualifyingStandings)[number]) =>
               !s.ranked ? "—" : stableford ? `${s.points} pts` : toParText(s.toParShown);
             return {
               ...common,
               cutoffText: qualifyingPlayed ? qualifyingCutoffText(state.qualifyingCutoff, pts) : "—",
-              qualifiers: state.strokeStandings
+              qualifiers: state.qualifyingStandings
                 .filter((s) => state.qualifierIds.has(s.player.id))
                 .map((s) => ({
                   id: s.player.id,
@@ -184,7 +184,7 @@ export async function bracketViewFor(state: EventState, who: { isStaff: boolean 
               flights: state.groups.map((g, gi) => ({
                 id: g.id,
                 label: flightLabel(g.name, gi),
-                rows: state.strokeStandings
+                rows: state.qualifyingStandings
                   .filter((s) => s.player.groupId === g.id)
                   .map((s) => ({
                     id: s.player.id,

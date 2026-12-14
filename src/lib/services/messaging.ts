@@ -47,7 +47,8 @@ import {
 } from "@/lib/domain/messaging";
 import { isGuest } from "@/lib/domain/entry-standing";
 import type { GuestIdentity } from "@/lib/domain/player-link";
-import { myPlayerIdsFor } from "@/lib/services/me";
+import { LEFT_THE_FIELD } from "@/lib/domain/left-the-field";
+import { myPlayerIds, myPlayerIdsFor } from "@/lib/services/me";
 
 /** The words a muted guest is given where they tried to post (S8); the rule is `mutedWordsFor`. */
 export { MUTED_WORDS };
@@ -111,11 +112,12 @@ export async function membershipFor(viewer: MessagingViewer, eventId: string): P
   });
   if (!event) return null;
 
-  const [player, member, directs] = await Promise.all([
-    prisma.player.findFirst({
-      where: { eventId, ...byAddress(key) },
-      select: { id: true, groupId: true },
-    }),
+  // WHO THIS IS IN THE FIELD is `myPlayerIds`, the one answer every player door asks: a confirmed entry. An entry that has
+  // left the field keeps the notices only (`leftPlayerId`); one waiting for approval is in nothing yet, as a waiting guest is.
+  const mine = [...(await myPlayerIds(eventId, key))];
+  const [player, left, member, directs] = await Promise.all([
+    mine.length ? prisma.player.findFirst({ where: { id: { in: mine }, eventId }, orderBy: { id: "asc" }, select: { id: true, groupId: true } }) : null,
+    mine.length ? null : prisma.player.findFirst({ where: { eventId, ...byAddress(key), status: { in: LEFT_THE_FIELD } }, select: { id: true } }),
     prisma.member.findFirst({
       where: { organizationId: event.organizationId, email: { equals: key, mode: "insensitive" } },
       select: { id: true },
@@ -139,7 +141,8 @@ export async function membershipFor(viewer: MessagingViewer, eventId: string): P
     guest: false,
     muted: false,
     player,
-    onRoster: !!member || !!player || role !== "player",
+    leftPlayerId: left?.id ?? null,
+    onRoster: !!member || !!player || !!left || role !== "player",
     directs,
   });
 }
@@ -165,7 +168,7 @@ async function guestMembershipFor(guest: GuestIdentity, eventId: string): Promis
     prisma.threadParticipant.findMany({ where: { whoKey }, select: { thread: { select: { scopeKey: true } } } }),
   ]);
   if (!event || !player) return null;
-  return contextFrom({ event, eventId, role: "player", whoKey, guest: true, muted: !!pass?.mutedAt, player, onRoster: false, directs });
+  return contextFrom({ event, eventId, role: "player", whoKey, guest: true, muted: !!pass?.mutedAt, player, leftPlayerId: null, onRoster: false, directs });
 }
 
 /** The rest of a context, the same for an account and a guest: everything keyed from the entry found above. */
@@ -177,6 +180,7 @@ async function contextFrom(f: {
   guest: boolean;
   muted: boolean;
   player: { id: string; groupId: string | null } | null;
+  leftPlayerId: string | null;
   onRoster: boolean;
   directs: { thread: { scopeKey: string } }[];
 }): Promise<MembershipContext> {
@@ -290,6 +294,7 @@ async function contextFrom(f: {
     orgNoun: orgProfile(event.organization.kind, event.organization.country, event.organization.communityNoun).noun,
     eventId,
     playerId,
+    leftPlayerId: f.leftPlayerId,
     onRoster: f.onRoster,
     groupIds: player?.groupId ? [player.groupId] : [],
     stageIds,

@@ -20,8 +20,9 @@ import { MoneySetup } from "@/components/MoneySetup";
 import { MoneyModeLine } from "@/components/MoneyModeLine";
 import { SettleHalf } from "@/components/money/SettleHalf";
 import { settleHalfFor } from "@/lib/services/money-settle";
+import { potsHeldFromPlayers, POTS_HELD_FROM_PLAYERS } from "@/lib/services/money-shown";
 import { prizeAwardWhenNow, prizeFieldFor } from "@/lib/services/prize-field";
-import { prizesToConfirmAgain } from "@/lib/services/confirm-again";
+import { contestsToConfirmAgain, prizesToConfirmAgain } from "@/lib/services/confirm-again";
 import { contestStatesFor, playedOnceRoundIsOver, sidePotStates } from "@/lib/services/expenses";
 import { roundAndWholeEvent } from "@/lib/domain/contest-board";
 import { SetupFlowFooter } from "@/components/SetupFlowRail";
@@ -108,6 +109,9 @@ export default async function PrizesPage({
       })
     : [];
   const contestStateOf = await contestStatesFor(session.eventId);
+  // The note on one whose winner was disqualified, and who is: the committee may still name him (`disqualifiedWinnerWords`).
+  const contestsAgain = await contestsToConfirmAgain(session.eventId);
+  const ruledOut = new Set(state.players.filter((p) => p.status === "disqualified").map((p) => p.id));
 
   /**
    * The pots the cards settle. No winner is stored for these by design.
@@ -297,6 +301,10 @@ export default async function PrizesPage({
         clubName={org?.shortName || org?.name || ""}
         href={isStaff ? "#money-setup" : undefined}
       />
+      {/* The staff are shown every winner here and the players are not yet, so the screen says which. */}
+      {(await potsHeldFromPlayers(session.eventId)) && (
+        <p className="text-muted" style={{ fontSize: 14, margin: "0 0 16px", lineHeight: 1.5 }}>{POTS_HELD_FROM_PLAYERS}</p>
+      )}
       {/* FIRST, AND ONE LINE ON A PHONE (R8a): the answer decides what everything below means. Open until the first answer is
           given; once it is, the fold says it ("Money: …") and the press is one tap away. A change of mode deletes nothing. */}
       {newScreen && moneySetup && (
@@ -328,6 +336,7 @@ export default async function PrizesPage({
         }))}
         part={prizeTableHalf("prizes", moneyShown)}
         players={prizeField.players}
+        disqualified={state.players.filter((p) => p.status === "disqualified").map((p) => ({ id: p.id, name: p.name }))}
         flights={prizeField.flights}
         byScore={prizeField.byScore}
         awardRefusal={prizeField.awardRefusal}
@@ -406,7 +415,9 @@ export default async function PrizesPage({
               entryMode: modeOf(c.entryMode),
               entrantIds: m.entrants,
               winnerIds,
-              state: contestStateOf({ stageId: c.stageId, winnerIds }),
+              state: contestStateOf({ id: c.id, stageId: c.stageId, winnerIds }),
+              confirmAgain: contestsAgain.get(c.id),
+              disqualified: m.entrants.concat(winnerIds).flatMap((id) => (ruledOut.has(id) ? [{ id, name: nameOf(id) }] : [])).filter((p, i, all) => all.findIndex((q) => q.id === p.id) === i),
               eventWide: c.stageId === "",
               potCents: potCents(c.buyInCents, m.entrants.length),
               pending: m.pending.map((playerId) => ({

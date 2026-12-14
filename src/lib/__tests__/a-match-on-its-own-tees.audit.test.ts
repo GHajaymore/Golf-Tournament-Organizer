@@ -11,7 +11,9 @@ const { nameMatchVenue } = await import("@/app/actions/courses");
 const { matchCardFor } = await import("@/lib/services/match-card");
 const { recomputeTeamMatch, deriveMatchFromItsCards } = await import("@/lib/services/match-from-cards");
 const { loadEventState } = await import("@/lib/services/tournament");
+const { freezeRoundHandicaps } = await import("@/lib/services/round-handicap");
 const { teamsByMatch } = await import("@/lib/services/teams");
+const { printKit } = await import("@/lib/services/print-kit");
 const { matchStrokesPerHole } = await import("@/lib/domain/team");
 const { holesPlayed } = await import("@/lib/domain/handicap");
 const { readSource } = await import("./source");
@@ -146,17 +148,25 @@ afterAll(async () => {
 });
 
 /** A net foursomes, Alder & Birch v Cedar & Damson, set up as `/match/new` does; then the pair names the Blues. */
-const foursomesOnTheBlues = (label: string, ownTees: boolean) => onTheBlues("Foursomes", [ALDER, BIRCH, CEDAR, DAMSON], label, ownTees);
+const foursomesOnTheBlues = (label: string, ownTees: boolean, cardIn = false) => onTheBlues("Foursomes", [ALDER, BIRCH, CEDAR, DAMSON], label, ownTees, cardIn);
+
+/**
+ * BEFORE AND AFTER THE ROUND'S FIRST CARD (13 Dec 2026). The first card freezes everybody at the round's Whites, and every
+ * screen then counted this match's strokes from that figure: 13 for 11. Each cell below is asked both ways, and the
+ * strokes are the same. Once the card is in, everybody's index is changed as well: the round keeps the one it froze.
+ */
+const FIRST_CARD = [false, true] as const;
+const when = (cardIn: boolean) => (cardIn ? ", the round's first card in and every index changed since" : "");
 
 /** A net match in `format` set up as `/match/new` does; then, with `ownTees`, its players name the Blues. */
-async function onTheBlues(format: string, who: Golfer[], label: string, ownTees: boolean) {
+async function onTheBlues(format: string, who: Golfer[], label: string, ownTees: boolean, cardIn = false) {
   const res = await createMatch({
     players: who.map((g) => ({ name: g.name, handicap: g.typed })),
     format,
     holes: 18,
     useHandicaps: true,
     courseId,
-    name: `${TAG} ${label}`,
+    name: `${TAG} ${label}${cardIn ? " frozen" : ""}`,
   });
   expect(res, `${label}: the round is set up`).toMatchObject({ ok: true });
   const eventId = res.eventId!;
@@ -169,6 +179,13 @@ async function onTheBlues(format: string, who: Golfer[], label: string, ownTees:
     match = await prisma.match.findFirstOrThrow({ where: { id: match.id } });
     expect(match.teeId, "the match now names its own set").toBe(blueId);
   }
+  if (cardIn) {
+    // The freeze every card door runs, before any result is worked.
+    expect(await freezeRoundHandicaps(eventId, stage.id), "everybody is frozen").toBe(who.length);
+    const rows = await prisma.roundHandicap.findMany({ where: { stageId: stage.id }, select: { frozen: true, frozenIndex: true } });
+    expect(rows.map((x) => x.frozenIndex).sort((x, y) => x! - y!), "and the index kept beside the figure").toEqual(who.map((g) => g.tenths / 10).sort((x, y) => x - y));
+    await prisma.player.updateMany({ where: { eventId }, data: { handicap: 36 } });
+  }
   const teams = await prisma.team.findMany({ where: { eventId }, include: { members: { include: { player: { select: { name: true } } } } } });
   // A singles match has no sides: these are read only by the side cells.
   const sideOf = (g: Golfer) => teams.find((t) => t.members.some((m) => m.player.name === g.name))!;
@@ -177,6 +194,9 @@ async function onTheBlues(format: string, who: Golfer[], label: string, ownTees:
   return { eventId, stage, match, ab: sideOf(ALDER), cd: sideOf(CEDAR), idOf };
 }
 type Round = Awaited<ReturnType<typeof onTheBlues>>;
+
+/** One side's names, as the slip is read by. */
+const paired = (...who: Golfer[]) => who.map((g) => g.name).sort().join(" & ");
 
 /** The tap card's shots (`matchCardFor`), by player name. */
 async function tapCard(r: Round) {
@@ -242,8 +262,8 @@ describe("the paper and the whole-number route agree", () => {
 });
 
 describe("a foursomes match played from its own tees: the tap card and the stored result give the same strokes", () => {
-  it("off the match's Blues, Cedar & Damson receive 11 (S.I. 1-11) on the tap card AND in the stored result", async () => {
-    const r = await foursomesOnTheBlues("own tees", true);
+  for (const cardIn of FIRST_CARD) it(`off the match's Blues, Cedar & Damson receive 11 (S.I. 1-11) on the tap card AND in the stored result${when(cardIn)}`, async () => {
+    const r = await foursomesOnTheBlues("own tees", true, cardIn);
     const want = dealt(ON_PAPER.blue[1] - ON_PAPER.blue[0], SI);
     // The stored result first: it honoured the match's tees before this fix, so the cell names the reader that did not.
     expect(await storedStrokes(r), "the stored result").toEqual(want);
@@ -254,10 +274,12 @@ describe("a foursomes match played from its own tees: the tap card and the store
     expect(entry.playing, "Score entry: each side plays off (the Blues)").toEqual([...ON_PAPER.blue]);
     expect(entry.ab, "Score entry: Alder & Birch").toEqual(dealt(0, SI));
     expect(entry.cd, "Score entry: Cedar & Damson").toEqual(want);
+    const onPaper = await slip(r);
+    expect([onPaper.get(paired(ALDER, BIRCH)), onPaper.get(paired(CEDAR, DAMSON))], "the printed slip").toEqual(["receives none", "receives 11"]);
   });
 
-  it("CONTROL: the same match with no tees of its own is played off the round's Whites — 13, on all three", async () => {
-    const r = await foursomesOnTheBlues("round tees", false);
+  for (const cardIn of FIRST_CARD) it(`CONTROL: the same match with no tees of its own is played off the round's Whites — 13, on all three${when(cardIn)}`, async () => {
+    const r = await foursomesOnTheBlues("round tees", false, cardIn);
     const want = dealt(ON_PAPER.white[1] - ON_PAPER.white[0], SI);
     const tap = await tapCard(r);
     for (const g of [CEDAR, DAMSON]) expect(tap.get(g.name), `${g.typed} on the tap card`).toEqual(want);
@@ -343,6 +365,16 @@ async function storedFourBall(r: Round, gross: Map<Golfer, number[]>): Promise<S
   return holes.map((x) => (x === "H" ? "H" : (x === "A") !== flip ? "A" : "B"));
 }
 
+/** THE PRINTED RESULT SLIP: each side's strokes as it says them, by the side's players. */
+async function slip(r: Round): Promise<Map<string, string>> {
+  const kit = await printKit(r.eventId, { stageId: r.stage.id, origin: "https://zz.example.invalid" });
+  const pages = kit.docs.find((d) => d.kind === "slips")!.pages;
+  expect(pages.map((p) => p.key), "one slip, for this match").toEqual([`slips:${r.match.id}`]);
+  const page = pages[0];
+  if (page.doc !== "slips") throw new Error("not a slip");
+  return new Map(page.slip.sides.map((s) => [[...s.players].sort().join(" & "), s.strokes]));
+}
+
 /** Score entry's four-ball card, as `/entry` composes it: each ball's `playing` from `teamsByMatch`, off the lowest of the four. */
 async function scoreEntryFourBall(r: Round) {
   const state = (await loadEventState(r.eventId))!;
@@ -372,13 +404,13 @@ describe("the paper and the whole-number route agree, each ball its own", () => 
 });
 
 describe("a four-ball match played from its own tees: tap card, Score entry and stored result give the same strokes", () => {
-  for (const ownTees of [true, false]) {
+  for (const ownTees of [true, false]) for (const cardIn of FIRST_CARD) {
     const on = ownTees ? FOUR_BALL_ON_PAPER.blue : FOUR_BALL_ON_PAPER.white;
     const title = ownTees
       ? "off the match's Blues: 0, 4, 10, 15 on every card, and every hole halved in the stored result"
       : "CONTROL: no tees of its own, off the round's Whites: 0, 5, 11, 17 on every card";
-    it(title, async () => {
-      const r = await onTheBlues("Four-Ball", FOUR, ownTees ? "fourball own tees" : "fourball round tees", ownTees);
+    it(title + when(cardIn), async () => {
+      const r = await onTheBlues("Four-Ball", FOUR, ownTees ? "fourball own tees" : "fourball round tees", ownTees, cardIn);
       const gross = fourBallGross();
       expect(await storedFourBall(r, gross), "the stored result").toEqual(fourBallByHand(on, gross).ab);
       const want = (g: Golfer) => dealt(on[FOUR.indexOf(g)] - on[0], SI);
@@ -389,18 +421,22 @@ describe("a four-ball match played from its own tees: tap card, Score entry and 
         expect(entry.playing.get(g.name), `${g.typed} plays off (Score entry)`).toBe(on[FOUR.indexOf(g)]);
         expect(entry.shots.get(g.name), `${g.typed} on Score entry`).toEqual(want(g));
       }
+      const onPaper = await slip(r);
+      for (const [x, y] of [[ALDER, BIRCH], [CEDAR, DAMSON]]) {
+        for (const g of [x, y]) expect(onPaper.get(paired(x, y))!.split(" · "), "the printed slip").toContain(`${g.name} receives ${on[FOUR.indexOf(g)] - on[0]}`);
+      }
     });
   }
 });
 
 describe("a singles match played from its own tees: the tap card and the stored result give the same strokes", () => {
-  for (const ownTees of [true, false]) {
+  for (const ownTees of [true, false]) for (const cardIn of FIRST_CARD) {
     const [a, c] = ownTees ? SINGLES_ON_PAPER.blue : SINGLES_ON_PAPER.white;
     const title = ownTees
       ? "off the match's Blues, Alder 6 v Cedar 18: Cedar receives 12 (S.I. 1-12), and every hole is halved in the stored result"
       : "CONTROL: no tees of its own, off the round's Whites, 9 v 23: Cedar receives 14";
-    it(title, async () => {
-      const r = await onTheBlues("Match Play", [ALDER, CEDAR], ownTees ? "singles own tees" : "singles round tees", ownTees);
+    it(title + when(cardIn), async () => {
+      const r = await onTheBlues("Match Play", [ALDER, CEDAR], ownTees ? "singles own tees" : "singles round tees", ownTees, cardIn);
       const state = (await loadEventState(r.eventId))!;
       expect(state.matchHandicapFor(r.idOf(ALDER), r.match.id), "Alder plays off").toBe(a);
       expect(state.matchHandicapFor(r.idOf(CEDAR), r.match.id), "Cedar plays off").toBe(c);
@@ -409,6 +445,8 @@ describe("a singles match played from its own tees: the tap card and the stored 
       const [alder, cedar] = aIsAlder ? [card.matchShots!.a, card.matchShots!.b] : [card.matchShots!.b, card.matchShots!.a];
       expect(alder, "Alder on the tap card").toEqual(dealt(0, SI));
       expect(cedar, "Cedar on the tap card").toEqual(dealt(c - a, SI));
+      const onPaper = await slip(r);
+      expect([onPaper.get(paired(ALDER)), onPaper.get(paired(CEDAR))], "the printed slip").toEqual(["receives 0", `receives ${c - a}`]);
       // Alder par; Cedar one over exactly where the Blues give a stroke: halved throughout off the Blues.
       const grossAlder = [...PARS];
       const grossCedar = PARS.map((p, h) => p + dealt(SINGLES_ON_PAPER.blue[1] - SINGLES_ON_PAPER.blue[0], SI)[h]);
@@ -427,15 +465,14 @@ describe("a singles match played from its own tees: the tap card and the stored 
   }
 });
 
-describe("the readers this change moved are given the match; the printed kit is the one known exception", () => {
-  it("KNOWN EXCEPTION, pinned: the printed kit prices the round's sides with no match (null) while it deals each match's strokes", () => {
-    // Owed, not safe by construction: the kit deals on the round's card and prices its singles off the round too
-    // (`playsOff`), so it is one consistent paper; a match whose venue is set BEFORE printing (`setMatchCourse`)
-    // prints the round's figure. Moving it is the same change as dealing on the match's own card (the queued
-    // stroke-index finding): `teamsByMatch` and `cardForMatch` per match together. When that lands, this pin goes.
+describe("every reader is given the match", () => {
+  it("the printed kit prices and deals a match through `matchesOnPaper`, on the card it is played on, and works none out itself", () => {
+    const paper = readSource("src", "lib", "services", "print-matches.ts");
+    expect(paper).toMatch(/teamsByMatch\([^;]*stage\.allowanceWeights, matches\)/);
+    expect(paper).toMatch(/matchPlayCard\(venue, m, stage, state\.event\)/);
     const kit = readSource("src", "lib", "services", "print-kit.ts");
-    expect(kit).toMatch(/teamsForStage\([^;]*stage\.allowanceWeights, null\)/);
-    expect(kit).not.toMatch(/teamsByMatch\(/);
+    expect(kit).toMatch(/await matchesOnPaper\(state, stage, roundCourse\)/);
+    expect(kit).not.toMatch(/matchStrokesCount\(|playsOffInMatch\(/);
   });
   it("Score entry prices its side cards per match through `teamsByMatch`, over the round's matches", () => {
     const page = readSource("src", "app", "(app)", "entry", "page.tsx");

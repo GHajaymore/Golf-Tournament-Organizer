@@ -170,13 +170,44 @@ function givenNine(winner: NineResult): MatchResolution {
 /**
  * WHAT A NASSAU PAYS CAN STILL CHANGE. While the round is open, until every leg is decided. Once it is closed no more
  * holes are coming, so only a nine that was played and never reported still waits; a leg with no result pays nobody.
+ * Once the TOURNAMENT is completed nothing waits (G2, 13 Dec 2026): nobody can give a nine any more, so one nobody gave
+ * pays nobody, and the settle-up is final without it. `completed` is REQUIRED, so no reader goes on waiting for good.
  */
-export function nassauStillOpen(outcome: NassauOutcome, roundClosed: boolean): boolean {
-  return roundClosed ? outcome.segments.some((s) => s.source === "waiting") : outcome.decided < outcome.segments.length;
+export function nassauStillOpen(outcome: NassauOutcome, ended: { roundClosed: boolean; completed: boolean }): boolean {
+  if (ended.completed) return false;
+  return ended.roundClosed ? outcome.segments.some((s) => s.source === "waiting") : outcome.decided < outcome.segments.length;
 }
 
 /** The nines a Final result is still waiting on, for the words and the "Add the nines" job. */
 export function ninesWaiting(outcome: NassauOutcome): { front: boolean; back: boolean } {
   const waits = (key: "front" | "back") => outcome.segments.some((s) => s.key === key && s.source === "waiting");
   return { front: waits("front"), back: waits("back") };
+}
+
+/**
+ * WHAT A LEG SAYS, in the words the board has always used and the result file now copies from here (H14 F2). Who won it
+ * and by what ("Bea 5&4"), "Halved", "Bea won it, conceded" for a leg the other side gave away, "Waiting" / "Not given"
+ * for a nine a Final result never reported, and, for a leg still open, where it stands ("Bea 2 up", "All square"). The
+ * board and the file both call this, so they cannot say two things. `completed` is REQUIRED: the tournament is over.
+ */
+export function legWords(s: NassauSegment, aName: string, bName: string, completed: boolean): string {
+  const res = s.result;
+  const nameOf = (w: "A" | "B") => (w === "A" ? aName : bName);
+  if (s.source === "waiting") return completed ? "Not given" : "Waiting";
+  if (s.source === "level") return "Square with the other nine";
+  if (s.source === "given" && res) return res.winner === "H" ? "Halved" : `${nameOf(res.winner as "A" | "B")} won it`;
+  if (s.source === "conceded" && res) return `${nameOf(res.winner as "A" | "B")} won it, conceded`;
+  if (!res) return "Not started";
+  if (res.complete) return res.winner === "H" ? "Halved" : `${nameOf(res.winner as "A" | "B")} ${res.resultText}`;
+  return res.lead === 0 ? "All square" : `${res.lead > 0 ? aName : bName} ${Math.abs(res.lead)} up`;
+}
+
+/** A leg still being played: the only one a file may call "in play". Decided, given, conceded, waiting and level are not. */
+export function legIsOpen(s: NassauSegment): boolean {
+  return s.source === "card" && !!s.result && !s.result.complete;
+}
+
+/** Whose favour the balance is in, in words: "Bea up 2", or "" when it is level (the board adds "· " itself). */
+export function balanceWords(balance: number, aName: string, bName: string): string {
+  return balance === 0 ? "" : `${balance > 0 ? aName : bName} up ${Math.abs(balance)}`;
 }

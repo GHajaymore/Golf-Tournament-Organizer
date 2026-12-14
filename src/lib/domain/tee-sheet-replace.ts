@@ -92,6 +92,8 @@ export interface ReplaceWorld {
   sameFlight: boolean;
   /** How the round is scored — what `needsCommitteeFigure` asks of the round. */
   scoringBasis: string;
+  /** Player id -> what a new partner costs a pair that has already played a round (`newPairWords`); absent where nothing. */
+  newPair: Record<string, string>;
   /** Player ids in a net side game in this round (`netSideGamesFor`) — the rule's `netGame`, for a gross round (C2). */
   inNetGame: string[];
   /** Player id -> the strokes the committee has given them for THIS round (`RoundHandicap.override`). */

@@ -96,11 +96,14 @@ export function paysWhen(kind: string): WhenItPays | null {
  *   over, nobody named nobody-won    every stake goes back: settled, and it holds nothing up
  *   not over, named    leading       no amount, and the settle-up waits
  *   not over, nobody   open          no amount, and the settle-up waits
+ *   its winner taken back by his disqualification, and nobody named since
+ *                      confirm-again no amount, and the settle-up waits, the round closed or not (G3, 13 Dec 2026): nobody
+ *                                    has said that nobody won it. Completing says that, as it does for any other.
  *
  * A winner can still be named after the close (the ledger side never locks), and the money follows. A CASUAL round has
  * no Close, so its caller (`contestStatesFor`) passes "every card is in" as the round closing.
  */
-export type ContestState = "open" | "leading" | "won" | "nobody-won";
+export type ContestState = "open" | "leading" | "won" | "nobody-won" | "confirm-again";
 
 export function contestState(input: {
   /** The round it belongs to, or "" for one across the whole tournament. */
@@ -111,8 +114,11 @@ export function contestState(input: {
   eventCompleted: boolean;
   /** Who the committee has named. */
   winnerIds: readonly string[];
+  /** Its winner was taken back, and nobody has answered since (`contestsToConfirmAgain`). REQUIRED: his pot is not "nobody won". */
+  takenBack: boolean;
 }): ContestState {
   const named = input.winnerIds.some(Boolean);
+  if (!named && input.takenBack && !input.eventCompleted) return "confirm-again";
   const over = input.eventCompleted || (input.stageId !== "" && input.roundClosed);
   if (over) return named ? "won" : "nobody-won";
   return named ? "leading" : "open";
@@ -141,6 +147,7 @@ export function contestLine(input: {
   if (state === "nobody-won") {
     return pot ? "Nobody won it, so every stake goes back. If somebody did, name them above." : "Nobody won it. If somebody did, name them above.";
   }
+  if (state === "confirm-again") return pot ? "Nobody is charged or paid until you do." : "";
   const rule = pot ? " If nobody wins it, every stake goes back." : "";
   if (state === "open") return `Still open until ${close}.${pot ? " Nobody is charged or paid before then." : ""}${rule}`;
   return `${winnerCount === 1 ? "Leading" : `Leading, tied ${winnerCount} ways`}. It is final when ${close}${pot ? ", and the pot is paid then" : ""}.`;
@@ -152,6 +159,17 @@ export function stillToSettle(names: readonly string[], aGameWaits: boolean): st
   const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
   return `Still to be decided: ${list}. What everybody owes can change until then.`;
 }
+
+/** Said to a player in place of who won the pots the standings settle, while the organizer keeps them (14 Dec 2026). */
+export const BOARD_POTS_WAIT = "Low gross and low net are announced when the organizer publishes the results.";
+
+/** Said over his settle-up while any of them waits: the figure under it is right and is not the last word. "" when none does. */
+export function potsWaitForResults(pots: number): string {
+  return pots > 0 ? `Not final. ${pots} ${pots === 1 ? "pot waits" : "pots wait"} for the results.` : "";
+}
+
+/** Said where the payments would be: worked out over the games, a payment would name who is up in them. */
+export const PAYEES_WAIT = "Who you settle with is worked out when the organizer publishes the results.";
 
 export function roundMoneyIsFinal(input: {
   /** Holes with a returned score, across the pot's entrants. */

@@ -42,4 +42,15 @@ describe("a round's card", () => {
     const strays = sources("src").filter((f) => !f.endsWith("services/course-resolution.ts") && FALLBACK.test(readSource(f)));
     expect(strays, "build a round's card with roundCard(stage, event, venue)").toEqual([]);
   });
+
+  /**
+   * AND THE TOURNAMENT IS HANDED OVER AS ITS ROW (F4, 13 Dec 2026). One reader copied its course fields out by hand and
+   * left the list of venues behind, so net singles alone could not find the one course a tournament is played on.
+   */
+  const COPIED_OUT = /customStrokeIndex:\s*\w+\??\.customStrokeIndex/;
+  it("hands the tournament's row to the resolver, never its fields copied out", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    expect(COPIED_OUT.test('    customStrokeIndex: event?.customStrokeIndex ?? "",'), "CONTROL: the copy it replaced").toBe(true);
+    expect(COPIED_OUT.test("select: { customStrokeIndex: true }"), "CONTROL: a select is not a copy").toBe(false);
+    expect(sources("src").filter((f) => COPIED_OUT.test(readSource(f)))).toEqual([]);
+  });
 });

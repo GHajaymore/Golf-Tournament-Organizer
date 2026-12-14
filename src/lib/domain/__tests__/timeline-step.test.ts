@@ -200,6 +200,12 @@ describe("the strip is the machine's list — what launch refuses and its dialog
     expect(d.items.some((i) => i.said === "Event details")).toBe(false);
   });
 
+  it("no tees chosen: the way out lands on the tees box, and Event details is not listed again (RD-39)", () => {
+    const d = day({ ...FAMILY_FIXTURES.stroke(), teesOwed: { rounds: [{ id: "r1", label: "Round 1" }], on: "event" } });
+    expect(d.lead).toMatchObject({ enabled: false, wayOut: { kind: "link", href: "/event#default-tee", says: "Choose tees on Event details" } });
+    expect(d.items.some((i) => i.said === "Event details")).toBe(false);
+  });
+
   it("in setup order: a step that holds on another screen, then each round, then the dialog's warnings", () => {
     const f = facts({
       dated: false,

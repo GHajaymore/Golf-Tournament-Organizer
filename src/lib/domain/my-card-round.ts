@@ -12,8 +12,12 @@
  * nobody dated, never takes the page: this week's is shown, and the earlier one is named over it with the way to it. While
  * a player is ON a card the address names its round, so no save or signature moves them off it, whatever the day.
  *
- * `current` is the round the tournament is on for this player (`meFor`), which Today shows. It is never overtaken: no round
- * after it is offered.
+ * `current` is the round this player is on (`meFor`), which Today shows. On another day it is never overtaken: no round after
+ * it is offered.
+ *
+ * ON A DAY WITH SEVERAL ROUNDS EACH IS ONE PRESS FROM THE OTHERS (the review of #1785). A player who gave up at the 17th, or
+ * whose phone died, asked for Round 2 and was sent back to Round 1, so his second round went on his first card. Any round of
+ * today's that is open and his to play is opened when he asks for it, whichever way and whatever is on it, and is named.
  */
 export type CardRound = {
   id: string;
@@ -25,10 +29,12 @@ export type CardRound = {
   begun: boolean;
   /** Signed by the player, or approved by the committee. */
   signed: boolean;
-  /** Every hole of it is in: it can be signed. */
+  /** Every hole of it is in: it can be signed. For a round with no card of their own, their part of it is in. */
   finished: boolean;
   /** Its day of play is today, at the club. False where the round has no day. */
   playedToday: boolean;
+  /** It is one of several rounds today, and theirs to play now: its field is settled, and they are in it. */
+  alsoToday: boolean;
 };
 
 /** The last round that `is`, or -1. */
@@ -43,45 +49,58 @@ export function cardRoundFor(input: {
   asked: string | undefined;
 }): {
   shown: string;
-  /** The tournament's round for this player, where the card shown is an earlier one: offered, never moved to. */
+  /** The player's own round, where the card shown is an earlier one, or else the next of today's: offered, never moved to. */
   onward: string | null;
   /** An earlier card of theirs not signed: the last they could sign now, or else the last they began. */
   unsigned: string | null;
+  /** An earlier round of today's with nothing of theirs on it, or their part of it not in: the way back. */
+  back: string | null;
 } {
   const { rounds, current, asked } = input;
   const now = rounds.findIndex((r) => r.id === current);
-  if (now < 0) return { shown: current, onward: null, unsigned: null };
+  if (now < 0) return { shown: current, onward: null, unsigned: null, back: null };
   const reached = rounds.slice(0, now + 1);
   const waiting = (r: CardRound) => r.ownCard && r.open && r.begun && !r.signed;
 
-  let at = reached.findIndex((r, i) => r.id === asked && (i === now || (r.ownCard && r.begun)));
+  const today = (r: CardRound) => r.alsoToday && r.playedToday && r.open;
+
+  let at = rounds.findIndex((r, i) => r.id === asked && (i === now || today(r) || (i < now && r.ownCard && r.begun)));
   if (at < 0) {
     const lastBegun = lastOf(reached, (r) => r.ownCard && r.begun);
     at = lastBegun >= 0 && waiting(reached[lastBegun]) && reached[lastBegun].playedToday ? lastBegun : now;
   }
-  const earlier = reached.slice(0, at);
+  const earlier = rounds.slice(0, at);
   const toSign = lastOf(earlier, (r) => waiting(r) && r.finished);
   const before = toSign >= 0 ? toSign : lastOf(earlier, waiting);
-  return { shown: reached[at].id, onward: at < now ? current : null, unsigned: before >= 0 ? reached[before].id : null };
+  const notIn = lastOf(earlier, (r) => today(r) && (r.ownCard ? !r.begun : !r.finished));
+  const next = rounds.find((r, i) => i > at && today(r));
+  return {
+    shown: rounds[at].id,
+    onward: at < now ? current : (next?.id ?? null),
+    unsigned: before >= 0 ? rounds[before].id : null,
+    back: notIn >= 0 ? rounds[notIn].id : null,
+  };
 }
 
 /**
  * The words over each, and the button's. `finished` is of the card not signed (the one shown, or for `unsigned` the other):
  * a card with a hole missing cannot be signed, so nobody is asked to. `signs` is false on a casual round, never signed.
+ * `ready` is false for a round of today's the player has not reached, or with no tee sheet out: it is only "also today".
+ * `otherCard` is false where the other round has no card of their own, so the press does not promise one.
  */
 export function otherRoundWords(
-  kind: "onward" | "unsigned",
-  input: { shown: string; other: string; shownSigned: boolean; finished: boolean; signs: boolean },
+  kind: "onward" | "unsigned" | "back",
+  input: { shown: string; other: string; shownSigned: boolean; finished: boolean; signs: boolean; ready: boolean; otherCard: boolean },
 ): { text: string; press: string } {
-  const { shown, other, shownSigned, finished, signs } = input;
+  const { shown, other, shownSigned, finished, signs, ready, otherCard } = input;
   const not = finished ? "isn't signed yet" : "isn't finished yet";
+  const press = otherCard ? `Open the ${other} card` : `Open ${other}`;
   if (kind === "unsigned") {
-    return { text: signs ? `${other}: your card ${not}.` : `${other}: your card is still open.`, press: `Open the ${other} card` };
+    return { text: signs ? `${other}: your card ${not}.` : `${other}: your card is still open.`, press };
   }
-  return {
-    text: signs && !shownSigned ? `This is your ${shown} card, and it ${not}. ${other} is ready.` : `${other} is ready.`,
-    press: `Open the ${other} card`,
-  };
+  if (kind === "back") return { text: otherCard ? `You have no ${other} card in.` : `${other} is also today.`, press };
+  const next = ready ? `${other} is ready.` : `${other} is also today.`;
+  return { text: signs && !shownSigned ? `This is your ${shown} card, and it ${not}. ${next}` : next, press };
 }
 
 /**
@@ -94,6 +113,6 @@ export function earlierCard(
   signs: boolean,
 ): { text: string; press: string; href: string } | null {
   if (!left || (on === "today" && !(left.finished && signs))) return null;
-  const words = otherRoundWords("unsigned", { shown: "", other: left.name, shownSigned: false, finished: left.finished, signs });
+  const words = otherRoundWords("unsigned", { shown: "", other: left.name, shownSigned: false, finished: left.finished, signs, ready: true, otherCard: true });
   return { text: words.text, press: on === "today" ? "Check it and sign it" : words.press, href: `/me/card?round=${encodeURIComponent(left.stageId)}` };
 }

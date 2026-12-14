@@ -40,6 +40,10 @@ const PINNED: [label: string, file: string][] = [
   ["Save scorecard", "src/components/StrokePlayEntry.tsx"],
   ["Certify my card", "src/components/PlayerCard.tsx"],
   ["Draw sides automatically", "src/components/TeamsClient.tsx"],
+  // A team cup's lineup has one door (H10, 14 Dec 2026).
+  ["Remove match", "src/components/CupLineup.tsx"],
+  ["Take the announcement back", "src/components/CupLineup.tsx"],
+  ["Change and clear the lineup", "src/lib/domain/cup-lineup.ts"],
   ["Divide the field", "src/components/BracketFlights.tsx"],
   // The secretary's home (2026-10-24): its copy card, and the buttons its job lines carry.
   ["Create the copy", "src/components/CopyLastEvent.tsx"],
@@ -57,6 +61,7 @@ const PINNED: [label: string, file: string][] = [
   ["Download template", "src/components/RegistrationClient.tsx"],
   // Cut A (event-first, 15 Nov): the members list asked for at the draw and offered on Entries.
   ["Import members", "src/components/ImportMembers.tsx"],
+  ["Settled by a play-off?", "src/components/FirstPlaceSettle.tsx"],
   ["Add a player", "src/components/ImportMembers.tsx"],
   ["Create tournament", "src/components/CreateFirstTournament.tsx"],
   ["Make guest", "src/components/RegistrationClient.tsx"],

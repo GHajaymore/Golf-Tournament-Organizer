@@ -81,13 +81,13 @@ test("a four-ball match round puts the side that won first on a player's board, 
       const rows = phone.locator("main table tbody tr");
       await expect(rows, "four sides on the match table").toHaveCount(4);
       const cells = async (i: number) => (await rows.nth(i).locator("td").allInnerTexts()).map((t) => t.trim());
-      // Played, won, halved, lost — the columns of the match table.
+      // Played, won, lost, halved — the columns of the match table.
       const first = await cells(0);
       expect(first[1], "the side that won the match is placed first").toContain("zz Reds");
-      expect(first.slice(2, 6), "P W ½ L").toEqual(["1", "1", "0", "0"]);
+      expect(first.slice(2, 6), "P W L ½").toEqual(["1", "1", "0", "0"]);
       const second = await cells(1);
       expect(second[1]).toContain("zz Blues");
-      expect(second.slice(2, 6)).toEqual(["1", "0", "0", "1"]);
+      expect(second.slice(2, 6)).toEqual(["1", "0", "1", "0"]);
       // The disputed match is held off: neither side in it has played one.
       for (const name of ["zz Greens", "zz Golds"]) {
         const row = rows.filter({ hasText: name });
@@ -97,7 +97,7 @@ test("a four-ball match round puts the side that won first on a player's board, 
 
       // Today tells the player how their side's match stands.
       expect((await phone.goto(`/me?bust=${Date.now()}`))?.status()).toBe(200);
-      await expect(phone.locator("main")).toContainText("Won 1, halved 0, lost 0.");
+      await expect(phone.locator("main")).toContainText("Won 1, lost 0, halved 0.");
     } finally {
       await ctx.close();
     }

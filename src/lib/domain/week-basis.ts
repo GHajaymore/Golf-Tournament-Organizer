@@ -268,6 +268,12 @@ export function levelOnBasis(
   return a.net === b.net && a.gross === b.gross;
 }
 
+/** "70 gross", "41 points": what a row is placed on, as a first place and the honours board say it. */
+export function figureOnBasis(basis: WeekBasis, row: Parameters<typeof valueOnBasis>[1]): string {
+  const value = valueOnBasis(basis, row);
+  return basis === "stableford" ? `${value} ${value === 1 ? "point" : "points"}` : `${value} ${basis}`;
+}
+
 /** The number a row is ranked on, for a season total. */
 export function valueOnBasis(
   basis: WeekBasis,

@@ -12,11 +12,11 @@ import { cardIsFinal, cutBlockers, cutBlockedSentence, roundReadyForCut, cutRule
  */
 
 const STROKE = { type: "Stroke Play Round", format: "Individual Stroke Play" };
-const round = (id: string, over: Partial<{ cutEnabled: boolean; closedAt: Date | null; format: string }> = {}) => ({
+const round = (id: string, over: Partial<{ cutEnabled: boolean; cutMadeAt: Date | null; closedAt: Date | null; format: string }> = {}) => ({
   id,
   ...STROKE,
   cutEnabled: false,
-  closedAt: null as Date | null,
+  cutMadeAt: null as Date | null, closedAt: null as Date | null,
   ...over,
 });
 const played = JSON.stringify([4, 4, 4]);
@@ -63,11 +63,11 @@ describe("what stands in the way of the cut", () => {
   });
 
   it("says which cards and why, and that closing makes the cut", () => {
-    const s = cutBlockedSentence(cutBlockers(cards, true), "Round 1");
+    const s = cutBlockedSentence(cutBlockers(cards, true), "Round 1", false);
     expect(s).toContain("2 cards need your approval");
     expect(s).toContain("1 card is disputed");
     expect(s).toContain("Closing Round 1 makes the cut");
-    expect(cutBlockedSentence(cutBlockers(cards, false), "Round 1")).toContain("1 card hasn't been signed by the player");
+    expect(cutBlockedSentence(cutBlockers(cards, false), "Round 1", false)).toContain("1 card hasn't been signed by the player");
   });
 });
 
@@ -87,7 +87,7 @@ describe("when the dashboard asks for the cut", () => {
   });
 
   it("stops asking once the round is closed — the cut is made", () => {
-    const closed = [round("r1", { closedAt: new Date() }), round("r2", { cutEnabled: true })];
+    const closed = [round("r1", { closedAt: new Date() }), round("r2", { cutEnabled: true, cutMadeAt: new Date() })];
     expect(roundReadyForCut(closed, () => ({ final: 16, total: 16 }))).toBeNull();
   });
 
@@ -96,7 +96,7 @@ describe("when the dashboard asks for the cut", () => {
   });
 
   it("asks about the second cut once the first is made", () => {
-    const three = [round("r1", { closedAt: new Date() }), round("r2", { cutEnabled: true }), round("r3", { cutEnabled: true })];
+    const three = [round("r1", { closedAt: new Date() }), round("r2", { cutEnabled: true, cutMadeAt: new Date() }), round("r3", { cutEnabled: true })];
     expect(roundReadyForCut(three, () => ({ final: 8, total: 8 }))?.feeder.id).toBe("r2");
   });
 });

@@ -58,6 +58,8 @@ export type ResultsCard =
       live: boolean;
       /** Said instead of rows where the board draws matches or a bracket. */
       note: string;
+      /** What a match record on this card reads as ("Record: won-lost-halved"), or "" where no row carries one. */
+      legend: string;
     }
   | {
       /**
@@ -140,6 +142,7 @@ export interface BoardForCard {
     roundThru?: number;
     roundHoles?: number;
     missedCut?: string;
+    cutScore?: string;
     missedRound?: string;
     withdrew?: boolean;
     disqualified?: boolean;
@@ -239,6 +242,8 @@ export interface BoardKindView {
   pairTotals: {
     basis: WeekBasis;
     labels: readonly string[];
+    /** The sentence in place of a total, where no pair has one. */
+    none: string | null;
     rows: readonly (Parameters<typeof sideRowsForCard>[0][number] & { memberIds: readonly string[] })[];
   } | null;
   holeCount: number;
@@ -258,7 +263,8 @@ export function rowsForBoardKind(
   if (view.manualFormat) return { rows: [], note: "Results are posted by the organizer." };
   if (view.kind === "team-match") return { rows: [], note: "Open the board for the matches." };
   if (view.teamRound) {
-    const totals = view.pairTotals;
+    // Where no pair has a total, the sides of the round on the board: an empty card said nobody had played (13 Dec 2026).
+    const totals = view.pairTotals?.none ? null : view.pairTotals;
     const basis = totals?.basis ?? view.teamBasis;
     const pair = (ids: readonly string[]) => [...ids].sort().join("|");
     // "Thru" is today's round, as on every board: each pair's holes in the round being played.
@@ -309,6 +315,9 @@ export function rowsForBoardKind(
   return {};
 }
 
+/** The key to "2-1-1" on the share card; the board's own columns run in the same order (W, L, ½). */
+export const RECORD_LEGEND = "Record: won-lost-halved";
+
 /** A row the cut, a withdrawal, a DQ or the week's attendance took off the course. */
 const offTheCourse = (r: BoardForCard["rows"][number]) => !!(r.missedCut || r.withdrew || r.disqualified || r.absent);
 
@@ -326,6 +335,8 @@ export function scoreOf(
 ): string {
   const record = clean(String(row.record ?? ""));
   if (record) return record;
+  // Placed behind the final by the score at the cut: the words, since there is no figure on the final's basis.
+  if (row.cutScore) return "Missed the cut";
 
   /**
    * THE FIGURE THE BOARD RANKS ON, through the board's own reader (2026-10-09,
@@ -479,6 +490,8 @@ export function resultsCard(
     more: Math.max(0, counted - rows.length),
     levelAtFirst: ranked.length > 0 && shared(ranked[0].rank) ? ranked.filter((r) => r.rank === ranked[0].rank).length : 0,
     note: clean(board.note ?? ""),
+    // A match record is three bare numbers: said once, in golf's order (the board's W, L, ½), so a reader need not know it.
+    legend: rows.some((r) => /^\d+-\d+-\d+$/.test(r.score)) ? RECORD_LEGEND : "",
     live,
   };
 }

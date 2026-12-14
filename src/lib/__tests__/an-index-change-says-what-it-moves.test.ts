@@ -3,6 +3,7 @@ import {
   planIndexChange,
   indexDecimalRefusal,
   memberPushRefusal,
+  nineHolePushRefusal,
   indexChangePreview,
   indexChangeDone,
 } from "@/lib/domain/index-change";
@@ -69,7 +70,7 @@ describe("the sentences", () => {
     { label: "Round 2", played: false, ownFigure: null },
     { label: "Round 3", played: false, ownFigure: null },
   ]);
-  const words = { name: "Chris Doe", from: 15, to: 14.2, plan, fieldStarted: true, alsoMember: false, otherEntries: [] };
+  const words = { name: "Chris Doe", from: 15, fromKind: "18" as const, to: 14.2, toKind: "18" as const, plan, fieldStarted: true, alsoMember: false, otherEntries: [] };
 
   it("before Save: what moves, what stays and why, and the field", () => {
     const said = indexChangePreview(words);
@@ -80,7 +81,7 @@ describe("the sentences", () => {
   });
 
   it("with Members: for every later tournament, and the entries it does not move", () => {
-    const said = indexChangePreview({ ...words, alsoMember: true, otherEntries: [{ name: "Spring Meeting", handicap: 15 }] });
+    const said = indexChangePreview({ ...words, alsoMember: true, otherEntries: [{ name: "Spring Meeting", handicap: 15, handicapType: "18" }] });
     expect(said).toContain("On Members, 14.2 becomes Chris Doe's index for every tournament they enter from now on.");
     expect(said).toContain("Their entry in Spring Meeting keeps 15.");
   });
@@ -96,8 +97,17 @@ describe("the sentences", () => {
     expect(said).toContain("Round 2 keeps the 12 strokes set for it");
   });
 
+  it("a nine-hole figure is said as one, before, after and in another tournament (H13 5)", () => {
+    const nine = { ...words, from: 6.8, fromKind: "9" as const };
+    const said = indexChangePreview({ ...nine, alsoMember: true, otherEntries: [{ name: "Spring Meeting", handicap: 6.8, handicapType: "9" }] });
+    expect(said).toContain("index from 6.8 (9) to 14.2 for");
+    expect(said).toContain("Their entry in Spring Meeting keeps 6.8 (9).");
+    expect(indexChangeDone({ name: "Chris Doe", to: 7.1, toKind: "9", plan, alsoMember: false })).toContain("index is 7.1 (9) for");
+    expect(nineHolePushRefusal("Chris Doe")).toContain("Type the 18-hole index");
+  });
+
   it("after Save: done, where, and what was kept", () => {
-    expect(indexChangeDone({ name: "Chris Doe", to: 14.2, plan, alsoMember: true })).toBe(
+    expect(indexChangeDone({ name: "Chris Doe", to: 14.2, toKind: "18", plan, alsoMember: true })).toBe(
       "Done. Chris Doe's index is 14.2 for Round 2 and Round 3, and on Members. Round 1 kept its figure.",
     );
   });

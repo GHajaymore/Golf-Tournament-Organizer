@@ -38,9 +38,11 @@ import type { ThirdPlaceView } from "@/components/StagesClient";
 import type { CutTieOnCard } from "@/components/CutReadyCard";
 import { roundRobinCutOf } from "@/lib/services/regroup";
 import { shapeOf, effectiveCapabilities } from "@/lib/tournament-shape";
-import { TEE_CARD, cardParOf, unratedWarning, frozenParNotice } from "@/lib/services/handicaps";
+import { TEE_CARD, cardParOf, teesForEvent, unratedWarning, frozenParNotice } from "@/lib/services/handicaps";
+import { roundTeesView } from "@/lib/domain/round-tees-view";
 import { roundCardLines, roundsMissingCards } from "@/lib/services/round-card-lines";
 import { toughestHolesUnknownIn } from "@/lib/services/course-resolution";
+import { roundNotices } from "@/lib/domain/overall-rounds";
 import { missingCardsRefusal } from "@/lib/domain/round-card-status";
 import { CardTrustNote } from "@/components/CardTrustNote";
 import { cardTrustNote, parseIndex } from "@/lib/domain/card-trust";
@@ -56,7 +58,7 @@ import { findFormat, needsTeams, sideSizeRange } from "@/lib/formats";
 import { teamEntryChoices, resolveTeamEntry, sideOnlyCost, teamEntryFixedReason } from "@/lib/domain/team-entry";
 import { effectiveAllowance, effectiveCountBest, recommendedAllowance, snakeDraw } from "@/lib/services/teams";
 import type { RoundScoringInfo } from "@/components/RoundTeamScoring";
-import { bestBallAllowanceSaid, individualAllowanceFor, type BestBallSheetPriced } from "@/lib/round-allowance";
+import { bestBallAllowanceSaid, individualAllowanceFor, roundListPricing, type BestBallSheetPriced } from "@/lib/round-allowance";
 import { drawBrackets, isBracketMode } from "@/lib/domain/bracket";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
 import { TimelineHero, TimelineStep } from "@/components/RoundsTimeline";
@@ -69,6 +71,7 @@ import { shortDate } from "@/lib/domain/round-dates";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { groupsArePublished } from "@/lib/domain/group-keeping";
 import { keepsASeason } from "@/lib/domain/league-of";
+import { isLeaguePointsSystem } from "@/lib/domain/league-meeting";
 import { isStablefordRound } from "@/lib/domain/week-basis";
 import { StandingsOverCard } from "@/components/rounds/StandingsOverCard";
 
@@ -177,6 +180,10 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
   const told = await tournamentStatusFor(session.eventId, state.today);
   const settingUp = told?.status.step === "setting-up";
 
+  // Every set on the event's courses, and the rounds publishing waits on for theirs (RD-39): which rounds ask their own tees.
+  const eventSets = await teesForEvent(session.eventId);
+  const teesOwed = told?.facts.teesOwed ?? null;
+
   // League sign-up, resolved per round for the counts on each card. Declared
   // before the map that reads them — they used to sit below it, so every
   // render of this page threw "Cannot access 'attendanceMode' before
@@ -253,7 +260,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
           {
             stageId: r.stageId,
             label: r.label,
-            pricing: { format: s.format, type: s.type, scoringBasis: s.scoringBasis, handicapAllowance: s.handicapAllowance },
+            pricing: roundListPricing({ format: s.format, type: s.type, scoringBasis: s.scoringBasis, handicapAllowance: s.handicapAllowance }, state.event),
             sideGame: r.sideGame,
             // Before the round's first card, Give; after it (frozen at the scratch figure, or a late
             // entrant the next card will freeze), the staff correction with a reason.
@@ -352,8 +359,15 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
             };
           })(),
     matchCount: state.matches.filter((m) => m.stageId === s.id).length,
+    leagueWeek: needsTeams(s.format) && isLeaguePointsSystem(state.event.leaguePoints),
     courseId: s.courseId,
     nine: s.nine,
+    tees: roundTeesView({
+      round: s,
+      event: { courseId: state.event.courseId, teeId: state.event.defaultTeeId },
+      sets: eventSets,
+      owed: teesOwed?.on === "round" && teesOwed.rounds.some((r) => r.id === s.id),
+    }),
     // What the rounds rule says of this round (J12, PR 7b) — the machine's own facts, so the
     // controls and the actions behind them answer alike.
     doors: (() => {
@@ -756,6 +770,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
         // round with no `courseId` is on this one.
         homeVenue={state.event.course?.trim() || ""}
         toughestUnknown={toughestUnknown}
+        totalNotices={Object.fromEntries(roundNotices(state.stages, state.overallRounds))}
         activeStageId={state.activeStage?.id ?? null}
         roundsWithResults={[...state.roundsWithResults]}
         chainsRounds={

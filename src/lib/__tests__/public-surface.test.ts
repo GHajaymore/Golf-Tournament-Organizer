@@ -221,8 +221,12 @@ describe("the public leaderboard ships no contact details", () => {
       expect(src).not.toMatch(/event=\{event\}/);
       expect(src).not.toMatch(/\{\.\.\.event\}/);
     }
-    // And what crosses into the board is the six fields it draws from, picked, not the row.
+    // And what crosses into the board is the eight fields it draws from, picked, not the row.
     expect(board).toMatch(/export function boardEventOf/);
+    const picked = board.slice(board.indexOf("export function boardEventOf"), board.indexOf("export async function PublicBoard"));
+    expect([...picked.matchAll(/(\w+): e\.(\w+),/g)].map((m) => m[2]).sort()).toEqual(
+      ["id", "leaderboardVisibility", "organizationId", "playSuspendedAt", "playSuspendedNote", "reportVisibility", "shape", "status"],
+    );
     expect(stripComments(read("app", "live", "[token]", "page.tsx"))).toMatch(/event=\{boardEventOf\(event\)\}/);
     expect(stripComments(read("app", "play", "board", "page.tsx"))).toMatch(/event=\{boardEventOf\(event\)\}/);
   });

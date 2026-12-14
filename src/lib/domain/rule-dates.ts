@@ -25,6 +25,15 @@ export const LEAGUE_POINTS_TO_CLOSEOUT_FROM = new Date(RULES_CORRECTED_ON);
 /** A league fixture is priced off the tees it was played from (`leagueFixtureVenue`). Asked of the completion. */
 export const LEAGUE_OWN_TEES_FROM = new Date(RULES_CORRECTED_ON);
 
+/** A gross league match gives nobody a stroke (`matchSideBalls`). Asked of the completion. */
+export const LEAGUE_GROSS_LEVEL_FROM = new Date(RULES_CORRECTED_ON);
+
+/** A side sharing one ball takes the strokes for tees of a higher par (`sideParStrokes`). Asked of the completion. */
+export const SIDE_PAR_STROKES_FROM = new Date(RULES_CORRECTED_ON);
+
+/** A match drawn in a round left on points or on strokes is priced as match play (`matchPricing`). Asked of the completion. */
+export const MATCH_PRICING_FROM = new Date(RULES_CORRECTED_ON);
+
 /** A match is read from the hole its group went off (`matchStartsIn`). Asked of the completion. */
 export const MATCH_PLAY_ORDER_FROM = new Date(RULES_CORRECTED_ON);
 
@@ -42,6 +51,15 @@ export const SIDE_GAME_RULES_FROM = new Date(RULES_CORRECTED_ON);
 
 /** A cup cut short is settled on the points played (`cupBoard`): its Committee was told so when it made the results final. Asked of the completion. */
 export const CUP_SETTLED_FROM = new Date(RULES_CORRECTED_ON);
+
+/** A league pair whose opponents were not put up wins its match (`unopposedPairs`). Asked of the completion. */
+export const LEAGUE_UNOPPOSED_FROM = new Date(RULES_CORRECTED_ON);
+
+/** Two clubs level on points are separated on every meeting between them, not on the last (`leagueTable`). Asked of the completion. */
+export const LEAGUE_EVERY_MEETING_FROM = new Date(RULES_CORRECTED_ON);
+
+/** Partners in a pairs event hold their side's place in a season (`finishOrderFor`). Asked of the completion. */
+export const SIDES_SCORE_IN_A_SEASON_FROM = new Date(RULES_CORRECTED_ON);
 
 /** What the dates above are asked of. */
 export interface CompletedOn {

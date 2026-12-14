@@ -69,6 +69,8 @@ export default async function PublicFinalReportPage({ params }: { params: Promis
   if (audience.kind === "public" && !reportOpenToPublic(isLeaderboardPublic(settingsOf(event)), event.reportVisibility)) {
     return <ReportForPlayersOnly />;
   }
+  // A player, while the organizer keeps the standings: said, not an empty page. It opens by itself once they are published.
+  if (audience.kind === "nobody") return <ReportForPlayersOnly held />;
   const found = await reportFor(event.id, audience);
   if (!found) notFound();
   const footer = (

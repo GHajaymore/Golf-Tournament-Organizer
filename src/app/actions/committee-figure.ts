@@ -155,8 +155,8 @@ export async function correctRoundStrokes(stageId: unknown, playerId: unknown, s
     const frozenAllowance = now?.frozen == null ? await allowanceToFreezeFor(tx, eventId, stageId, playerId) : undefined;
     await tx.roundHandicap.upsert({
       where: { stageId_playerId: { stageId, playerId } },
-      update: { override: strokes, frozen: strokes, frozenExact: null, frozenParStrokes: parStrokes, frozenAllowance, frozenAt },
-      create: { eventId, stageId, playerId, override: strokes, frozen: strokes, frozenExact: null, frozenParStrokes: parStrokes, frozenAllowance, frozenAt },
+      update: { override: strokes, frozen: strokes, frozenExact: null, frozenIndex: null, frozenParStrokes: parStrokes, frozenAllowance, frozenAt },
+      create: { eventId, stageId, playerId, override: strokes, frozen: strokes, frozenExact: null, frozenIndex: null, frozenParStrokes: parStrokes, frozenAllowance, frozenAt },
     });
   });
   await logAudit(

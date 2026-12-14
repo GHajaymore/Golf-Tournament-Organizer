@@ -20,7 +20,8 @@ import { isHeadToHead } from "@/lib/stage-types";
 import { potMembership, isPotEntryMode } from "@/lib/domain/pot-entry";
 import { potAudience } from "@/lib/domain/pot-audience";
 import { golfTermsForEvent } from "@/lib/services/organization";
-import { potsOfGroup, roundPotKey, type SkinsScope } from "@/lib/domain/skins-pot";
+import { gamesShownTo } from "@/lib/services/money-shown";
+import { ownSkinsOnly, potsOfGroup, roundPotKey, type SkinsScope } from "@/lib/domain/skins-pot";
 import { fieldGamesHome } from "@/lib/domain/money-parts";
 
 /**
@@ -115,7 +116,12 @@ export async function GroupGames({
   // A group of one cannot run a skins game against itself. Filtering here
   // rather than in the loop keeps the empty-state message honest: "no groups"
   // then means no group that could hold a game.
-  const groups = (sheet?.groups ?? []).filter((g) => g.playerIds.length > 1);
+  const drawn = (sheet?.groups ?? []).filter((g) => g.playerIds.length > 1);
+  /**
+   * A PLAYER IS SHOWN HIS OWN GROUP'S GAMES AND ANY GAME HE IS IN (`gamesShownTo`), and nothing of another group's: not its
+   * name, its stakes or that it exists. Staff and a casual round are shown every one.
+   */
+  const games = await gamesShownTo(session, session.eventId, week?.teeSheet ?? "", state.confirmed.map((p) => p.id));
 
   /**
    * One net pot per group, loaded in parallel.
@@ -136,13 +142,23 @@ export async function GroupGames({
    *
    * A group with no pot yet still offers the default one to start.
    */
-  const groupPotRows = week
-    ? await prisma.skinsPot.findMany({
-        where: { stageId: week.id, groupKey: { not: "" } },
-        select: { groupKey: true, net: true, scope: true },
-        orderBy: [{ groupKey: "asc" }, { scope: "asc" }, { net: "asc" }],
-      })
-    : [];
+  const groupPotRows = (
+    week
+      ? await prisma.skinsPot.findMany({
+          where: { stageId: week.id, groupKey: { not: "" } },
+          select: { groupKey: true, net: true, scope: true, entrants: { select: { playerId: true } } },
+          orderBy: [{ groupKey: "asc" }, { scope: "asc" }, { net: "asc" }],
+        })
+      : []
+  ).filter((r) => games.shows({ groupKey: r.groupKey, entryMode: "opt-in", entrantIds: r.entrants.map((e) => e.playerId) }));
+  const groups = drawn.filter(
+    (g) => !games.lens || g.playerIds.some((id) => games.mine.has(id)) || groupPotRows.some((r) => r.groupKey === g.name),
+  );
+  /** One pot's card for this reader: while the organizer keeps the standings, his own line of it and no other player's. */
+  const cardOf = async (net: boolean, scope: SkinsScope, name: string) => {
+    const view = await skinsPotFor(session.eventId, week!.id, net, scope, name);
+    return view && games.lens?.held ? ownSkinsOnly(view, games.mine) : view;
+  };
   const potKey = (name: string, g: { net: boolean; scope: SkinsScope }) =>
     `${name}-${g.net ? "net" : "gross"}-${g.scope}`;
 
@@ -153,7 +169,7 @@ export async function GroupGames({
           potsOfGroup(groupPotRows, g.name, !noPerPlayerPot).map(async (game) => ({
             group: g,
             key: potKey(g.name, game),
-            view: await skinsPotFor(session.eventId, week.id, game.net, game.scope, g.name),
+            view: await cardOf(game.net, game.scope, g.name),
           })),
         ),
       )
@@ -168,7 +184,8 @@ export async function GroupGames({
    * including any left orphaned by a redraw, which must keep working rather
    * than disappear with the money in them.
    */
-  const groupNames = new Set(groups.map((g) => g.name));
+  // Every group on the sheet, his or not: a group's name is reserved whoever is asking.
+  const groupNames = new Set(drawn.map((g) => g.name));
   // One name per bet, however many pots it runs.
   const adHocNames = [...new Set(groupPotRows.map((r) => r.groupKey))].filter((k) => !groupNames.has(k));
   const adHoc = week
@@ -177,7 +194,7 @@ export async function GroupGames({
           potsOfGroup(groupPotRows, name, false).map(async (game) => ({
             name,
             key: potKey(name, game),
-            view: await skinsPotFor(session.eventId, week.id, game.net, game.scope, name),
+            view: await cardOf(game.net, game.scope, name),
           })),
         ),
       )
@@ -195,9 +212,11 @@ export async function GroupGames({
     ? (
         await prisma.sideGame.findMany({
           where: { stageId: week.id, groupKey: { not: "" } },
-          select: { groupKey: true, kind: true },
+          select: { groupKey: true, kind: true, entryMode: true, entrants: { select: { playerId: true } } },
         })
-      ).map((r) => ({ name: r.groupKey, kind: r.kind }))
+      )
+        .filter((r) => games.shows({ groupKey: r.groupKey, entryMode: r.entryMode, entrantIds: r.entrants.map((e) => e.playerId) }))
+        .map((r) => ({ name: r.groupKey, kind: r.kind }))
     : [];
 
   /**
@@ -299,13 +318,15 @@ export async function GroupGames({
    *
    * Every named bet on the round, with its games, beside the named skins.
    */
-  const namedSideGames = week
-    ? await prisma.sideGame.findMany({
-        where: { eventId: session.eventId, stageId: week.id, groupKey: { not: "" } },
-        include: { entrants: true },
-        orderBy: [{ groupKey: "asc" }, { createdAt: "asc" }],
-      })
-    : [];
+  const namedSideGames = (
+    week
+      ? await prisma.sideGame.findMany({
+          where: { eventId: session.eventId, stageId: week.id, groupKey: { not: "" } },
+          include: { entrants: true },
+          orderBy: [{ groupKey: "asc" }, { createdAt: "asc" }],
+        })
+      : []
+  ).filter((g) => games.shows({ groupKey: g.groupKey, entryMode: g.entryMode, entrantIds: g.entrants.map((e) => e.playerId) }));
   const namedPlayedOnceOver = await playedOnceRoundIsOver(session.eventId, namedSideGames);
   const namedBets = [...new Set(namedSideGames.map((g) => g.groupKey))].map((name) => {
     // A fourball's name narrows the bet to that fourball; any other name is
@@ -469,7 +490,7 @@ export async function GroupGames({
           with no outcome on a foursomes — the panel directly above has just
           explained that there are no individual scores to divide, and this
           promised the opposite two inches below it. */}
-      {week && groups.length === 0 && !casual && !noPerPlayerPot && (
+      {week && drawn.length === 0 && !casual && !noPerPlayerPot && (
         <div className="card elev-sm" style={{ marginTop: 16 }}>
           <p className="text-muted" style={{ margin: 0, fontSize: 13.5 }}>
             No tee sheet on this round yet, so the app doesn&rsquo;t know who is playing with whom

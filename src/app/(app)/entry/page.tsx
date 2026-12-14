@@ -14,7 +14,7 @@ import { distanceUnitFor } from "@/lib/services/round-card";
 import { cardBrand } from "@/lib/services/organization";
 import { loadEventState, effectiveScoreStatus, settingsOf } from "@/lib/services/tournament";
 import { hasAnyStroke } from "@/lib/domain/cut-ready";
-import { canEnterScores, allowsAutoConfirm } from "@/lib/tournament-settings";
+import { canEnterScores, canSeeLeaderboard, allowsAutoConfirm } from "@/lib/tournament-settings";
 import { redirect } from "next/navigation";
 import { entitlementForEvent } from "@/lib/services/entitlements";
 import { EntryModes, type EntryRound } from "@/components/EntryModes";
@@ -26,6 +26,7 @@ import {
   courseForRound,
   cardForMatch,
   cardForStage,
+  cleanNine,
 } from "@/lib/services/course-resolution";
 import type { HoleResult } from "@/lib/domain";
 import { storedMatchLine } from "@/lib/domain/match-line";
@@ -38,7 +39,7 @@ import { ballsAHoleNeeds } from "@/lib/domain/side-card";
 import { boardRulesFor } from "@/lib/domain/board-rules";
 import { aggregateTeamCard, singleBallTeamCard, matchStrokesPerHole, matchStrokesCount } from "@/lib/domain/team";
 import type { TeamEntryRow } from "@/components/TeamEntryClient";
-import { isNetBasis } from "@/lib/domain/match-entry";
+import { isNetBasis, playsOffInMatch } from "@/lib/domain/match-entry";
 import { holeStrokesReceived } from "@/lib/domain/stroke";
 import { parseTeeSheet } from "@/lib/domain/tee-sheet";
 import { standingRows } from "@/lib/services/tournament";
@@ -51,6 +52,7 @@ import { handicapsForRound, teesForEvent, teeForPlay } from "@/lib/services/hand
 import { firstHoleOf, holeNumber } from "@/lib/domain/hole-number";
 import { weekBasis } from "@/lib/domain/week-basis";
 import { TEAM_SESSION, cupSessionsFor } from "@/lib/services/cup";
+import { myPlayerIds, myPlayerIdsFor, ownRoundToday } from "@/lib/services/me";
 import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
 import { CupSessionNav } from "@/components/CupSessionNav";
 import { CasualRoundScreen } from "@/components/CasualRoundScreen";
@@ -65,7 +67,8 @@ import { ninesAskedOnRound } from "@/lib/services/final-result";
 import { readResultOnly } from "@/lib/domain/result-only";
 import { matchKeptBy } from "@/lib/domain/match-kept-by";
 import { keepMyMatchHoles, keepMyMatchResult } from "@/app/actions/tournament";
-import { resolveMatch, matchIsOver, storedMatchIsOver } from "@/lib/domain/match";
+import { matchIsDone } from "@/lib/domain/absent-pair";
+import { resolveMatch, matchIsOver } from "@/lib/domain/match";
 import { scoreEntryTies, thirdPlaceCard } from "@/lib/domain/knockout-ties";
 import { bracketDraws } from "@/lib/domain/my-tie";
 import { keepingPreview, screensShownFor } from "@/lib/services/screens-shown";
@@ -214,11 +217,23 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
    * told "No sides drawn yet", with no way to reach their own match. Found
    * 2026-10-05 walking a cup as its players.
    */
-  const cup = await cupSessionsFor(state, session.email, isStaff);
+  // On a day with several rounds a player's own (`ownRoundToday`): the desk's waits for the field, and his card does not.
+  const ownToday =
+    !isStaff && state.dayRounds.length > 0 ? ownRoundToday(state, [...(await myPlayerIdsFor(session, session.eventId))][0] ?? null) : null;
+  const cup = await cupSessionsFor(ownToday ? { ...state, roundOfTheDay: ownToday } : state, session.email, isStaff);
   // A link to a cup session not yet announced opens nothing for a player.
   const asked = pickedRound ? state.stages.find((s) => s.id === pickedRound) ?? null : null;
   const picked = asked && (isStaff || !lineupHidden(asked)) ? asked : null;
-  const activeStage = picked ?? cup.defaultStage ?? state.activeStage ?? state.stages[0] ?? null;
+  const activeStage = picked ?? cup.defaultStage ?? ownToday ?? state.activeStage ?? state.stages[0] ?? null;
+  /**
+   * ON A DAY WITH SEVERAL ROUNDS THE ADDRESS NAMES THE ROUND, as My card's does. Every save draws this page again, and the
+   * day's round moves while the secretary types the morning's paper cards: her next side's card would have gone on Round 2.
+   * `pickedRound`, not `picked`: a session not announced is answered with another round, and must not be asked for again.
+   */
+  if (!casualRound && !pickedRound && activeStage && state.dayRounds.some((s) => s.id === activeStage.id)) {
+    const match = String((await searchParams)?.m ?? "");
+    redirect(await keepingPreview(`/entry?round=${encodeURIComponent(activeStage.id)}${match ? `&m=${encodeURIComponent(match)}` : ""}`));
+  }
   const cupNav = cup.sessions.length ? (
     <CupSessionNav sessions={cup.sessions} current={activeStage?.id ?? ""} />
   ) : null;
@@ -286,12 +301,13 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         tick={closingTickShown(activeStage)}
         cardsCounted={individual}
         kind={closingKind(activeStage)}
-        // A match round counts its MATCHES, finished by holes or a forfeit (`storedMatchIsOver`, never `resolveMatch(...).complete`).
+        // A match round counts its MATCHES, finished by holes or a forfeit, or with neither pair there (`matchIsDone`, never
+        // `resolveMatch(...).complete`).
         matches={
           closingKind(activeStage) === "match" && closingTickShown(activeStage)
             ? (() => {
                 const own = state.matches.filter((m) => m.stageId === activeStage.id);
-                return { finished: own.filter((m) => storedMatchIsOver(m, m.startHole)).length, total: own.length };
+                return { finished: own.filter((m) => matchIsDone(m, m.startHole)).length, total: own.length };
               })()
             : null
         }
@@ -588,6 +604,13 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     const teamCard = teamResolved ? cardForStage(teamResolved, activeStage) : null;
     const teamPars = teamCard?.pars ?? [];
     const teamStrokeIndex = teamCard?.strokeIndex ?? [];
+    /** The card ONE MATCH is on: the round's, unless the match names its own course or nine. Its stored result's own chain. */
+    const cardOfMatch = (matchId: string): typeof teamCard => {
+      const m = stageMatches.find((x) => x.id === matchId);
+      if (!m || (!m.courseId && cleanNine(m.nine) === "full")) return teamCard;
+      const own = courseForMatch(m.courseId ? venueById.get(m.courseId) ?? null : null, teamVenue ?? soleVenue, state.event);
+      return own ? cardForMatch(own, m, activeStage) : null;
+    };
 
     /**
      * A TEAM MATCH IS PLAYED OFF THE LOWEST HANDICAP IN IT, and this screen
@@ -607,6 +630,10 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
      */
     const teamMatchPlay = isHeadToHead(activeStage.type);
     const sideOnlyFormat = findFormat(activeStage.format).ball === "single";
+    // A gross match gives nobody a stroke, so it draws no dots and has no low: the stored result's own question. A medal
+    // keeps each player's figure, whose net is always shown beside the gross.
+    const levelMatch = teamMatchPlay && !isNetBasis(activeStage.scoringBasis);
+    const playsOffHere = (playing: number): number => (teamMatchPlay ? playsOffInMatch(activeStage.scoringBasis, playing) : playing);
     // What each player's own ball plays off comes WITH the side, from
     // `teamsForStage`. This screen worked it out by hand — a fourth copy of the
     // allowance arithmetic, taken of the rounded course handicap.
@@ -622,7 +649,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       const figures = sideOnlyFormat
         ? [a.playingHandicap, b.playingHandicap]
         : [...a.members, ...b.members].map((x) => x.playing ?? 0);
-      return Math.min(...figures.map((n) => Math.round(n)));
+      return Math.min(...figures.map((n) => Math.round(playsOffHere(n))));
     };
     const rows: TeamEntryRow[] = [];
     /**
@@ -666,14 +693,18 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       // Zero on a medal round, so `- low` is the identity there and nothing
       // about a four-ball medal changes.
       const low = lowInMatch(matchId);
+      // The holes the strokes fall on are this match's own card's, as its result places them.
+      const onCard = cardOfMatch(matchId);
+      const rowPars = onCard?.pars ?? [];
+      const rowStrokeIndex = onCard?.strokeIndex ?? [];
       const cardRows =
         sideOnly
           ? [{
               playerId: "",
               playerName: "",
               handicap: 0,
-              received: teamMatchPlay ? matchStrokesCount(t.playingHandicap, low) : null,
-              shots: matchStrokesPerHole(t.playingHandicap, low, teamStrokeIndex),
+              received: teamMatchPlay ? matchStrokesCount(playsOffHere(t.playingHandicap), low) : null,
+              shots: matchStrokesPerHole(playsOffHere(t.playingHandicap), low, rowStrokeIndex),
               strokes: strokesFor(teamId, matchId, ""),
               pickedUp: picksOf(teamId, matchId, ""),
             }]
@@ -684,8 +715,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
               // Said, not scored on: a partner who has left the field plays off
               // nothing, and the words list who actually plays.
               playing: m.withdrawn ? null : m.playing,
-              received: teamMatchPlay && !m.withdrawn ? matchStrokesCount(m.playing ?? 0, low) : null,
-              shots: matchStrokesPerHole(m.playing ?? 0, low, teamStrokeIndex),
+              received: teamMatchPlay && !m.withdrawn ? matchStrokesCount(playsOffHere(m.playing ?? 0), low) : null,
+              shots: matchStrokesPerHole(playsOffHere(m.playing ?? 0), low, rowStrokeIndex),
               strokes: strokesFor(teamId, matchId, m.playerId),
               pickedUp: picksOf(teamId, matchId, m.playerId),
             }));
@@ -693,9 +724,9 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         sideOnly
           ? singleBallTeamCard(
               cardRows[0].strokes,
-              teamPars,
+              rowPars,
               t.playingHandicap,
-              teamStrokeIndex,
+              rowStrokeIndex,
             )
           : aggregateTeamCard(
               cardRows.map((c) => ({
@@ -706,8 +737,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
                 // And the strokes for tees of a higher par, as the board gives them (Rule 6.2b).
                 parStrokes: t.members.find((m) => m.playerId === c.playerId)?.parStrokes ?? 0,
               })),
-              teamPars,
-              teamStrokeIndex,
+              rowPars,
+              rowStrokeIndex,
               teamAllowance,
               effectiveCountBest(activeStage.format, activeStage.countBest),
               // The same ball the board counts — see `aggregateTeamCard`.
@@ -722,6 +753,9 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         opponentName,
         playingHandicap: t.playingHandicap,
         matchLow: teamMatchPlay && matchId ? low : null,
+        levelMatch: levelMatch && matchId !== "",
+        // Sent only where the match is not on the round's card, and named: the scorer sees which course the holes are.
+        own: onCard && onCard !== teamCard ? { name: onCard.name, pars: rowPars, strokeIndex: rowStrokeIndex, firstHole: firstHoleOf(onCard) } : undefined,
         cards: cardRows,
         grossTotal: card.grossTotal,
         netTotal: card.netTotal,
@@ -738,7 +772,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
                   cardRows.filter((c) => !t.members.find((m) => m.playerId === c.playerId)?.withdrawn),
                   holeCount,
                   effectiveCountBest(activeStage.format, activeStage.countBest),
-                ).map((h) => holeNumber(h, firstHoleOf(teamCard))),
+                ).map((h) => holeNumber(h, firstHoleOf(onCard))),
               ),
       });
     };
@@ -763,12 +797,9 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     // page source whether it is rendered or not.
     let visible = rows;
     if (!isStaff) {
-      const me = await prisma.player.findFirst({
-        where: { eventId: session.eventId, email: session.email },
-        select: { id: true },
-      });
+      const myIds = await myPlayerIds(session.eventId, session.email);
       const mine = new Set(
-        teams.filter((t) => t.members.some((m) => m.playerId === me?.id)).map((t) => t.id),
+        teams.filter((t) => t.members.some((m) => myIds.has(m.playerId))).map((t) => t.id),
       );
       /**
        * AND ONLY THE CARD THEY MAY SAVE. In a format where each partner keeps
@@ -779,7 +810,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
        */
       visible = rows
         .filter((r) => mine.has(r.teamId))
-        .map((r) => (sideOnly ? r : { ...r, cards: r.cards.filter((c) => c.playerId === me?.id) }));
+        .map((r) => (sideOnly ? r : { ...r, cards: r.cards.filter((c) => myIds.has(c.playerId)) }));
     }
 
     const teamEntry = (
@@ -789,12 +820,15 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
           stageId={activeStage.id}
           casual={casualRound}
           // A cup session by the name the club gave it — "Saturday foursomes" —
-          // with the format beside it; any other team round by its format.
-          round={
-            activeStage.type === TEAM_SESSION && activeStage.description.trim()
-              ? `${activeStage.description.trim()} · ${activeStage.format}`
-              : `${activeStage.format}`
-          }
+          // with the format beside it; any other team round by its format. And
+          // its number first on a day with several rounds, which may share both.
+          round={[
+            state.dayRounds.length > 0 ? roundLabel(state.stages, activeStage.id) : "",
+            activeStage.type === TEAM_SESSION ? activeStage.description.trim() : "",
+            activeStage.format,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
           teams={visible}
           pars={teamPars}
           strokeIndex={teamStrokeIndex}
@@ -1353,9 +1387,11 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
            * the card is what they are doing; a player does not.
            */
           teeGroups: (() => {
-            const sheet = ((isStaff || stage.teeSheetPublished ? parseTeeSheet(stage.teeSheet)?.groups : []) ?? []).map(
-              (g) => ({ name: g.name, time: g.time, playerIds: g.playerIds }),
-            );
+            // Less anybody who missed the cut into the round: they have no card in it (`cutFieldOf`).
+            const made = state.cutField(stage.id, "recorded");
+            const sheet = ((isStaff || stage.teeSheetPublished ? parseTeeSheet(stage.teeSheet)?.groups : []) ?? [])
+              .map((g) => ({ name: g.name, time: g.time, playerIds: g.playerIds.filter((id) => !made || made.has(id)) }))
+              .filter((g) => !made || g.playerIds.length > 0);
             // A casual round has no tee sheet, and without one entry scored a
             // single player at a time. Its players are the card — see
             // `casualCardGroups`. Staff only, as the sheet's draft is.
@@ -1507,10 +1543,13 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       // or allow one off a format the rows were never scored by. The whole
       // point of the gate is that a confident wrong rank is worse than silence,
       // and asking about the wrong round is how it becomes one.
-      const rows = usesStandardBoard(state.boardStage?.format) ? standingRows(state) : [];
+      // And never a place in an event whose standings the organizer keeps: said so instead (`standingsHeld`).
+      const standingsHeld = !canSeeLeaderboard(settings, session.viewRole);
+      const rows = !standingsHeld && usesStandardBoard(state.boardStage?.format) ? standingRows(state) : [];
       const idx = rows.findIndex((r) => r.id === myId);
       voice = {
         playerName: me.name,
+        standingsHeld,
         handicapByRound,
         opponentByRound,
         // "Of" the field: a WD or DQ row on the sheet is not somebody to beat.

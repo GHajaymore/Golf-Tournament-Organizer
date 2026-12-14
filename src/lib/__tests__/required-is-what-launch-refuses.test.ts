@@ -29,6 +29,8 @@ const MOVES: Move[] = [
   { name: "no dates", apply: (f) => ({ ...f, dated: false }) },
   { name: "an undrawn round robin", apply: (f) => ({ ...f, rounds: f.rounds.map((r, i) => (i === 0 ? { ...r, drawsPairings: true, matches: 0 } : r)) }) },
   { name: "no rounds", apply: (f) => ({ ...f, rounds: [] }) },
+  { name: "tees nobody chose", apply: (f) => ({ ...f, teesOwed: { rounds: [{ id: f.rounds[0].id, label: "Round 1" }], on: "event" } }) },
+  { name: "a round's own tees nobody chose", apply: (f) => ({ ...f, teesOwed: { rounds: [{ id: f.rounds[0].id, label: "Round 1" }], on: "round" } }) },
 ];
 
 const KEYS = Object.keys(SETUP_FIELDS) as FieldKey[];
@@ -105,6 +107,13 @@ describe("a mark is what launch refuses", () => {
     const silent = cases
       .filter((c) => c.st.step === "setting-up" && c.st.refusals.launch !== null && marked(c.st).length === 0).map((c) => `${c.label}: ${c.st.refusals.launch}`);
     expect(silent, `launch refused with no field marked:\n${silent.join("\n")}`).toEqual([]);
+  });
+
+  it("the dates and the tees share a step and never each other's mark (RD-39)", () => {
+    const tees = tournamentStatus(facts({ teesOwed: { rounds: [{ id: "r1", label: "Round 1" }], on: "event" } }));
+    expect([markOf("tees", tees, "", null), markOf("dates", tees, "14 Nov", null)]).toEqual(["required-before-launch", null]);
+    const undated = tournamentStatus(facts({ dated: false, teesOwed: { rounds: [{ id: "r1", label: "Round 1" }], on: "event" } }));
+    expect([markOf("tees", undated, "", null), markOf("dates", undated, "", null)]).toEqual([null, "required-before-launch"]);
   });
 
   it("nothing is required before launch once it has launched", () => {

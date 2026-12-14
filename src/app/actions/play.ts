@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { CODE_WORDS, codeShapeOf } from "@/lib/domain/code-shape";
 import { guessGate, lookupEight, openAnyCode } from "@/lib/services/code-door";
 import { createPlaySession, destroyPlaySession, getPlaySession } from "@/lib/play-auth";
+import { playEndedWords } from "@/lib/play-ended";
 import { settingsOf } from "@/lib/services/tournament";
 import { canPlayerSavePartial, allowsAutoConfirm } from "@/lib/tournament-settings";
 import { playerEntryRefusal, roundScoring } from "@/lib/domain/round-scoring";
@@ -23,13 +24,13 @@ import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { cleanHoleResults, cleanStrokes, strokeFault } from "@/lib/domain/score-payload";
 import { matchIsOver } from "@/lib/domain/match";
 import { marginRefusal } from "@/lib/domain";
-import { SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
+import { MATCH_CHANGED_ELSEWHERE, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { matchStartsFor } from "@/lib/services/match-start";
 import { finalResultWrite, landedMeanwhile } from "@/lib/services/final-result";
 import { writeScorecard, certifyCard, assertRoundOpen } from "@/lib/services/scorecard-write";
-import { MISSED_THE_CUT_REFUSAL, strokeCutField } from "@/lib/services/stroke-cut";
+import { MISSED_THE_CUT_REFUSAL, toldCutField } from "@/lib/services/stroke-cut";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
-import { writeTappedHoles } from "@/lib/services/tapped-holes-write";
+import { scoreOverConcession, writeTappedHoles } from "@/lib/services/tapped-holes-write";
 import { sentCells, strokesOfCells, writeTeamCard } from "@/lib/services/team-card-write";
 import type { CardCell } from "@/lib/domain/card-write";
 import { markScoreDay } from "@/lib/services/score-day";
@@ -39,7 +40,9 @@ import { refusedOver, resultOver, type ResultOver } from "@/lib/domain/result-ov
 import { logAudit } from "@/lib/services/action-shared";
 import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
 import { keptByRefusal } from "@/lib/services/match-kept-by";
-import { deriveMatchFromItsCards, recomputeTeamMatch } from "@/lib/services/match-from-cards";
+import { clearsConcession, deriveMatchFromItsCards, recomputeTeamMatch } from "@/lib/services/match-from-cards";
+import { resultsUnderAwards, takeBackAwardsIfChanged } from "@/lib/services/confirm-again";
+import { SCORE_CORRECTED } from "@/lib/domain/confirm-again";
 import { oneCardPerSide } from "@/lib/domain/team-entry";
 import { groupNeedsName, type PlayGroup, type PlayTarget } from "@/lib/domain/play-groups";
 
@@ -147,17 +150,6 @@ async function entryRefusal(session: { eventId: string; stageId: string }, setti
     select: { scoreKeeping: true, endCheck: true },
   });
   return playerEntryRefusal(settings, stage);
-}
-
-/** A match's stored holes, read back: A-relative, one per hole of the round. */
-function storedHoles(json: string): Array<"A" | "B" | "H" | null> {
-  let raw: unknown = [];
-  try {
-    raw = JSON.parse(json);
-  } catch {
-    raw = [];
-  }
-  return (Array.isArray(raw) ? raw : []).map((h) => (h === "A" || h === "B" || h === "H" ? h : null));
 }
 
 /**
@@ -298,7 +290,7 @@ export async function savePlayMatchHoles(
   opts?: PlaySaveOptions,
 ): Promise<ClaimResult> {
   const session = await getPlaySession();
-  if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
+  if (!session) return { ok: false, error: await playEndedWords() };
   // Paused in a lapsed club's read-only archive (2026-10-21), said beside the press.
   const archived = await archiveRefusalFor(session.eventId, "player");
   if (archived) return { ok: false, error: archived };
@@ -364,6 +356,9 @@ export async function savePlayMatchHoles(
   if (!clean) {
     return { ok: false, error: "Those scores aren't valid. Reload the round and try again." };
   }
+  // A prize given on the result this changes is confirmed again, as at the desk; and a card that is won takes a concession off.
+  const stood = await resultsUnderAwards(session.eventId, match.stageId);
+  const concession = await clearsConcession(matchId);
   // A phone that says what it READ writes only the holes it changed (C2). One that does not is an older page: below.
   if (opts?.readHoles !== undefined) {
     const wrote = await writeTappedHoles({
@@ -375,8 +370,10 @@ export async function savePlayMatchHoles(
       sent: clean,
       mayBePartial: canPlayerSavePartial(settings),
       enteredBy: { name: session.playerName, playerId: session.playerId },
+      also: concession,
     });
     if (!wrote.ok) return wrote;
+    await takeBackAwardsIfChanged(session.eventId, match.stageId, stood, SCORE_CORRECTED, session.playerName);
     await logAudit(session.eventId, "score", "Entered via round code", { matchId, actor: session.playerName });
     boardChanged(session.eventId);
     revalidatePath("/", "layout");
@@ -386,18 +383,18 @@ export async function savePlayMatchHoles(
   // Over when one side is up more holes than are left (Rule 3.2a(3)), as the
   // console's path asks it: "every hole filled" kept a match won 5&4 from ever
   // being submitted whole, or stamped as scored.
-  const complete = matchIsOver(clean, (await matchStartsFor(session.eventId))(match, clean).startHole);
-  if (!complete && !canPlayerSavePartial(settings)) {
+  const { startHole } = (await matchStartsFor(session.eventId))(match, clean);
+  if (!matchIsOver(clean, startHole) && !canPlayerSavePartial(settings)) {
     return { ok: false, error: "Enter the full round, then submit it." };
   }
 
-  const written = await prisma.match.update({
-    where: { id: matchId },
-    select: { holes: true },
+  const written = await prisma.match.updateMany({
+    // A concession recorded since the read is not written over: the page is told, and reads the match again.
+    where: { id: matchId, eventId: session.eventId, forfeitedBy: match.forfeitedBy },
     data: {
       holes: JSON.stringify(clean),
+      ...scoreOverConcession({ holes: clean, startHole, forfeitedBy: match.forfeitedBy, also: concession }),
       scoreStatus: "pending",
-      scoredAt: complete ? new Date() : null,
       confirmedById: null,
       // Who wrote it down, by name AND by player id. The id is what stops the
       // author signing their own result off — see services/attestation.ts. The
@@ -410,6 +407,8 @@ export async function savePlayMatchHoles(
       attestedBy: "[]",
     },
   });
+  if (written.count === 0) return { ok: false, error: MATCH_CHANGED_ELSEWHERE };
+  await takeBackAwardsIfChanged(session.eventId, match.stageId, stood, SCORE_CORRECTED, session.playerName);
   if (clean.some((h) => h !== null) && JSON.stringify(clean) !== match.holes) await markScoreDay(session.eventId, match.stageId);
   await logAudit(session.eventId, "score", "Entered via round code", { matchId, actor: session.playerName });
 
@@ -417,7 +416,7 @@ export async function savePlayMatchHoles(
   // see it now rather than when its sixty-second backstop expires.
   boardChanged(session.eventId);
   revalidatePath("/", "layout");
-  return { ok: true, holes: storedHoles(written.holes), ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
+  return { ok: true, holes: clean, ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
 }
 
 /**
@@ -462,7 +461,7 @@ export async function savePlayMatchResult(
   nines?: { front?: unknown; back?: unknown } | null,
 ): Promise<ClaimResult> {
   const session = await getPlaySession();
-  if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
+  if (!session) return { ok: false, error: await playEndedWords() };
   // Paused in a lapsed club's read-only archive (2026-10-21), said beside the press.
   const archived = await archiveRefusalFor(session.eventId, "player");
   if (archived) return { ok: false, error: archived };
@@ -524,7 +523,9 @@ export async function savePlayMatchResult(
   const holes = written.holes;
   // Over holes (or a result) this phone has not seen, the person is asked first (`resultOver`).
   const startedFrom = opts?.readHoles === undefined ? undefined : [opts.readHoles];
-  const over = resultOver({ row: match, total, writing: written, startedFrom });
+  const concession = await clearsConcession(matchId);
+  const clears = concession.forfeitedBy !== undefined;
+  const over = resultOver({ row: match, total, writing: written, startedFrom, undoesConcession: clears && match.forfeitedBy !== "" });
   if (over === "already") return { ok: true, ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
   if (over !== "write") return refusedOver(over);
   /**
@@ -535,11 +536,14 @@ export async function savePlayMatchResult(
    * told in words beside the press that the result has been signed off and an
    * organizer has to reopen it.
    */
+  const stood = await resultsUnderAwards(session.eventId, match.stageId);
   const savedResult = await prisma.match.updateMany({
     where: { id: matchId, eventId: session.eventId, scoreStatus: { not: "confirmed" }, ...(startedFrom !== undefined ? { holes: match.holes } : {}) },
     data: {
       holes: JSON.stringify(holes),
       resultOnly: written.resultOnly,
+      // A real result supersedes a concession, as at the desk (`applyMatchResult`): it was saved, said Saved, and the concession stood.
+      ...concession,
       scoreStatus: "pending",
       scoredAt: new Date(),
       confirmedById: null,
@@ -555,8 +559,9 @@ export async function savePlayMatchResult(
       attestedBy: "[]",
     },
   });
-  if (savedResult.count === 0) return (await landedMeanwhile(matchId, total, written, startedFrom)) ?? { ok: false, error: SIGNED_OFF_MATCH_REFUSAL };
+  if (savedResult.count === 0) return (await landedMeanwhile(matchId, total, written, startedFrom, clears)) ?? { ok: false, error: SIGNED_OFF_MATCH_REFUSAL };
   await markScoreDay(session.eventId, match.stageId);
+  await takeBackAwardsIfChanged(session.eventId, match.stageId, stood, SCORE_CORRECTED, session.playerName);
   await logAudit(session.eventId, "score", `Result entered via round code: ${winner === "H" ? "halved" : margin || "1 UP"}`, { matchId, actor: session.playerName });
   boardChanged(session.eventId);
   revalidatePath("/", "layout");
@@ -588,7 +593,7 @@ export async function savePlayMatchResult(
  */
 export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOptions): Promise<ClaimResult> {
   const session = await getPlaySession();
-  if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
+  if (!session) return { ok: false, error: await playEndedWords() };
   const anothers = drawnForAnother(opts?.drawnFor, { stageId: session.stageId, playerId: session.playerId });
   if (anothers) return { ok: false, error: anothers };
   // Paused in a lapsed club's read-only archive (2026-10-21), said beside the press.
@@ -666,8 +671,9 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
     if (theirs && isPartnerCardSigned(theirs.status)) return { ok: false, error: SIGNED_PARTNER_REFUSAL(target.name) };
   }
   // A round a cut has been made into belongs to the players who made it, at this door as at the console's (`assertMayKeepCard`).
-  const cutField = await strokeCutField(session.eventId, session.stageId);
+  const cutField = await toldCutField(session.eventId, session.stageId);
   if (cutField && !cutField.has(asked)) return { ok: false, error: MISSED_THE_CUT_REFUSAL };
+  const stood = await resultsUnderAwards(session.eventId, session.stageId);
   let stored: (number | null)[] = [];
   let marks: (boolean | null)[] = [];
   try {
@@ -697,6 +703,7 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
     // for a player standing on the 18th green, not for a stack trace.
     return { ok: false, error: e instanceof Error ? e.message : "Couldn't save that card." };
   }
+  await takeBackAwardsIfChanged(session.eventId, session.stageId, stood, SCORE_CORRECTED, session.playerName);
 
   await logAudit(
     session.eventId,
@@ -730,7 +737,7 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
  */
 export async function certifyPlayCard(drawnFor?: DrawnFor): Promise<ClaimResult> {
   const session = await getPlaySession();
-  if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
+  if (!session) return { ok: false, error: await playEndedWords() };
   const anothers = drawnForAnother(drawnFor, { stageId: session.stageId, playerId: session.playerId });
   if (anothers) return { ok: false, error: anothers };
   // A signed card is an accepted one: a completed event takes no new signature until it is reopened.
@@ -797,7 +804,7 @@ export async function certifyPlayCard(drawnFor?: DrawnFor): Promise<ClaimResult>
  */
 export async function savePlayMatchCard(matchId: string, strokes: CardCell[], opts?: PlaySaveOptions): Promise<ClaimResult> {
   const session = await getPlaySession();
-  if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
+  if (!session) return { ok: false, error: await playEndedWords() };
   // Paused in a lapsed club's read-only archive (2026-10-21), said beside the press.
   const archived = await archiveRefusalFor(session.eventId, "player");
   if (archived) return { ok: false, error: archived };
@@ -864,6 +871,7 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
   }
 
   // The card as its row holds it after the write, read back for the phone's "Sent".
+  const stood = await resultsUnderAwards(session.eventId, match.stageId);
   let stored: (number | null)[] = [];
   let cells: CardCell[] | undefined;
   try {
@@ -909,6 +917,7 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
     return { ok: false, error: e instanceof Error ? e.message : "Couldn't save that card." };
   }
 
+  await takeBackAwardsIfChanged(session.eventId, match.stageId, stood, SCORE_CORRECTED, session.playerName);
   await logAudit(session.eventId, "score", "Card entered via round code", { matchId: match.id, actor: session.playerName });
   boardChanged(session.eventId);
   revalidatePath("/", "layout");
@@ -946,7 +955,7 @@ export interface KeepGroupResult {
  */
 export async function keepGroup(input?: { takeOver?: boolean }): Promise<KeepGroupResult> {
   const session = await getPlaySession();
-  if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
+  if (!session) return { ok: false, error: await playEndedWords() };
   const archived = await archiveRefusalFor(session.eventId, "player");
   if (archived) return { ok: false, error: archived };
   const event = await prisma.event.findUnique({ where: { id: session.eventId } });
@@ -974,7 +983,7 @@ export async function keepGroup(input?: { takeOver?: boolean }): Promise<KeepGro
  */
 export async function handOverGroup(toPlayerId: string): Promise<KeepGroupResult> {
   const session = await getPlaySession();
-  if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
+  if (!session) return { ok: false, error: await playEndedWords() };
   const archived = await archiveRefusalFor(session.eventId, "player");
   if (archived) return { ok: false, error: archived };
   const res = await handOverKeeping({
@@ -1024,7 +1033,7 @@ async function endCheckRound(session: { eventId: string; stageId: string }): Pro
  */
 export async function confirmPlayMatch(matchId: string): Promise<PlayCheckResult> {
   const session = await getPlaySession();
-  if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
+  if (!session) return { ok: false, error: await playEndedWords() };
   const archived = await archiveRefusalFor(session.eventId, "player");
   if (archived) return { ok: false, error: archived };
   const resultsClosed = await refuseScoreWriteIfCompleted(session.eventId, "confirm a result");
@@ -1090,7 +1099,7 @@ export async function confirmPlayMatch(matchId: string): Promise<PlayCheckResult
  */
 export async function disputePlayMatch(matchId: string): Promise<PlayCheckResult> {
   const session = await getPlaySession();
-  if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
+  if (!session) return { ok: false, error: await playEndedWords() };
   const archived = await archiveRefusalFor(session.eventId, "player");
   if (archived) return { ok: false, error: archived };
   const resultsClosed = await refuseScoreWriteIfCompleted(session.eventId, "dispute a result");
@@ -1132,7 +1141,7 @@ export async function disputePlayMatch(matchId: string): Promise<PlayCheckResult
  */
 export async function disputePlayCard(): Promise<ClaimResult> {
   const session = await getPlaySession();
-  if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
+  if (!session) return { ok: false, error: await playEndedWords() };
   const archived = await archiveRefusalFor(session.eventId, "player");
   if (archived) return { ok: false, error: archived };
   const resultsClosed = await refuseScoreWriteIfCompleted(session.eventId, "dispute a card");

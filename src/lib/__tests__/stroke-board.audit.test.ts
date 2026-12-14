@@ -4,7 +4,7 @@ import { PrismaClient } from "@prisma/client";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
-import { loadEventState } from "@/lib/services/tournament";
+import { loadEventState, withBoardRound } from "@/lib/services/tournament";
 
 /**
  * What the stroke-play board is actually adding up.
@@ -154,11 +154,18 @@ describe("rounds that measure different things are not added together", () => {
     const state = await loadEventState(event.id);
     if (!state) throw new Error("no state");
 
-    // The active round is the last one — Stableford — so that is the unit, and
-    // the medal round does not join it.
-    expect(state.strokeUnit).toBe("Stableford points");
-    expect(state.strokeRounds.map((s) => s.id)).toEqual([stableford.id]);
-    expect(state.strokeStandings.find((s) => s.player.id === player.ainsley)!.gross).toBe(90);
+    // One round each way is level, so the first day's way makes the total (ruling 1, 13 Dec 2026; it was the last
+    // round's), and the Stableford round does not join it.
+    expect(state.strokeUnit).toBe("strokes");
+    expect(state.strokeRounds.map((s) => s.id)).toEqual([medal.id]);
+    expect(state.strokeStandings.find((s) => s.player.id === player.ainsley)!.gross).toBe(72);
+
+    // Its own board is its own: eighteen fives off scratch are a point a hole, and the medal is not in it.
+    const own = withBoardRound(state, stableford.id);
+    expect(own.strokeUnit).toBe("Stableford points");
+    expect(own.strokeRounds.map((s) => s.id)).toEqual([stableford.id]);
+    const ainsley = own.strokeStandings.find((s) => s.player.id === player.ainsley)!;
+    expect([ainsley.points, ainsley.gross]).toEqual([18, 90]);
   });
 
   it("adds two rounds that DO measure the same thing", async () => {

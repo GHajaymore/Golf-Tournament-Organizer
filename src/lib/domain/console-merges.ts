@@ -219,8 +219,8 @@ export interface OldLink {
   casual?: boolean;
   /**
    * The screens this person may open in THIS event (`navForRole`'s keys), when the edge knows them.
-   * A door never moves into a room whose screen is withheld here: a player on a blind event reads the
-   * cup's board on `/cup` and has no Leaderboard, so their cup door stays where it is.
+   * A door never moves into a room whose screen is withheld here: it stays where it is, and its own
+   * screen says whether this person may open it (`STANDINGS_SCREENS`).
    */
   screens?: ReadonlySet<string>;
 }

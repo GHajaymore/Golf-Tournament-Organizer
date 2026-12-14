@@ -124,7 +124,7 @@ async function cutThenReopened() {
 describe("Round 1 unmarked after its cut, then Round 2 cleared", () => {
   it("the five who came through hold a blank card, and the cut made again follows the corrected card: one in, one out", async () => {
     const t = await cutThenReopened();
-    // While Round 1 is open Round 2 is everybody's, so the sixth may start a card in it.
+    // While Round 1 is open the committee may put the sixth in. He cannot start a card himself (`toldCutField`).
     await type(t, t.r2, 6, JSON.stringify([5, ...new Array(17).fill(null)]));
 
     expect(await clearRoundScores(t.r2)).toMatchObject({ ok: true, cleared: 3 });

@@ -42,12 +42,15 @@ function viewFields(): string[] {
 // 11: `pairTotals.rows[].place`, a pairs total placed by countback (2026-12-11), nested, bumped by hand.
 // 11: `teamRows[].complete`, `cardIn` and `noScore`, and `pairTotals.rows[]` known flags: a side with a hole missing
 //     has no score for a closed round (2026-12-12) - nested, bumped by hand.
-const SHAPE = 11;
+// 12: `totalNote`, `shownStageId` may be "overall", and nested `pairTotals.none` and `pairTotals.rows[].noTotal` (2026-12-13).
+// 13: `ownResult`, the heading over a round that is not in the total, and nested `rows[].cutScore` (2026-12-13).
+// 14: `noResult`, rounds that make no total, and nested `pairTotals.firstPlace` (2026-12-14).
+const SHAPE = 14;
 const FIELDS = [
   "name", "dates", "venue", "teamFormat", "rows", "teamRows", "pairTotals", "teamMatchRows", "pointsSystem",
   "skins", "nassau", "modStableford", "skinsNet", "kind", "teamRound", "isStroke", "isStableford",
-  "teamBasis", "holeCount", "cutNote", "unit", "manualFormat", "draws", "bracketResults", "knockoutNews",
-  "straightKnockout", "allIn", "official", "phase", "knockoutRound", "roundLabel", "rounds", "shownStageId", "brand", "themeStyleSheet", "colorScheme",
+  "teamBasis", "holeCount", "cutNote", "totalNote", "noResult", "unit", "manualFormat", "draws", "bracketResults", "knockoutNews",
+  "straightKnockout", "allIn", "official", "phase", "knockoutRound", "roundLabel", "rounds", "shownStageId", "ownResult", "brand", "themeStyleSheet", "colorScheme",
 ];
 
 describe("the public board's cache", () => {

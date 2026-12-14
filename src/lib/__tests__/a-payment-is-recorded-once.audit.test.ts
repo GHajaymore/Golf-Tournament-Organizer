@@ -24,8 +24,8 @@ afterAll(async () => {
 }, 60_000);
 
 const THREES = new Array(18).fill(3);
-async function annWonIt() {
-  const e = await club.event();
+async function annWonIt(data: Parameters<typeof club.event>[0] = {}) {
+  const e = await club.event(data);
   const stageId = await e.stage();
   for (const w of WHO) await e.card(stageId, e.id[w], w === "Ann" ? THREES : LEVEL);
   await prisma.skinsPot.create({
@@ -38,6 +38,11 @@ const signIn = (e: MoneyEvent, w: (typeof WHO)[number]) => {
 };
 /** The double-tap window is over: the two of them press on pages opened before. */
 const aMinuteLater = (eventId: string) => prisma.settlement.updateMany({ where: { eventId }, data: { settledAt: new Date(Date.now() - 60_000) } });
+/** Ann pays for a lunch of 20, Bea's half of it ten dollars more. */
+const lunch = (e: MoneyEvent) =>
+  prisma.expense.create({
+    data: { eventId: e.eventId, paidBy: e.id.Ann, description: "Lunch", amountCents: 2000, createdBy: "zz", shares: { create: [{ playerId: e.id.Ann }, { playerId: e.id.Bea }] } },
+  });
 
 describe("a payment is recorded once", () => {
   it("the payer and then the winner press Mark settled for the same ten dollars", async () => {
@@ -57,12 +62,36 @@ describe("a payment is recorded once", () => {
     signIn(e, "Bea");
     await recordSettlement(e.id.Bea, e.id.Ann, 1000);
     await aMinuteLater(e.eventId);
-    // Ann pays for a lunch of 20, Bea's half of it ten dollars more.
-    await prisma.expense.create({
-      data: { eventId: e.eventId, paidBy: e.id.Ann, description: "Lunch", amountCents: 2000, createdBy: "zz", shares: { create: [{ playerId: e.id.Ann }, { playerId: e.id.Bea }] } },
-    });
+    await lunch(e);
     expect(await recordSettlement(e.id.Bea, e.id.Ann, 1000)).toEqual({ ok: true });
     expect(await prisma.settlement.count({ where: { eventId: e.eventId } })).toBe(2);
+  });
+
+  it("while the standings are held, a player's same payment is recorded once, and a second is the organizer's to record", async () => {
+    const answers = [];
+    for (const owedAgain of [false, true]) {
+      const { e } = await annWonIt({ leaderboardVisibility: "staff" });
+      signIn(e, "Bea");
+      expect(await recordSettlement(e.id.Bea, e.id.Ann, 1000)).toEqual({ ok: true });
+      await aMinuteLater(e.eventId);
+      if (owedAgain) await lunch(e);
+      answers.push(await recordSettlement(e.id.Bea, e.id.Ann, 1000));
+      expect(await prisma.settlement.count({ where: { eventId: e.eventId } }), `owed again: ${owedAgain}`).toBe(1);
+      if (!owedAgain) continue;
+      who.session = { eventId: e.eventId, email: "zz-paid-once.desk@example.invalid", name: "Rowan", role: "admin", viewRole: "admin" };
+      expect(await recordSettlement(e.id.Bea, e.id.Ann, 1000), "the organizer records it").toEqual({ ok: true });
+      expect(await prisma.settlement.count({ where: { eventId: e.eventId } })).toBe(2);
+    }
+    expect(answers[0]).toMatchObject({ ok: false, error: expect.stringContaining("already recorded") });
+    expect(answers[1], "the same answer either way").toEqual(answers[0]);
+
+    // CONTROL: the board open to the players, the second ten dollars is a second payment.
+    const { e } = await annWonIt({ leaderboardVisibility: "participants" });
+    signIn(e, "Bea");
+    await recordSettlement(e.id.Bea, e.id.Ann, 1000);
+    await aMinuteLater(e.eventId);
+    await lunch(e);
+    expect(await recordSettlement(e.id.Bea, e.id.Ann, 1000)).toEqual({ ok: true });
   });
 
   it("two presses at the same moment write one row", async () => {

@@ -304,6 +304,18 @@ export function acrossRounds(
   return verdicts.find((v) => v.ok && v.warn !== null) ?? verdicts[0];
 }
 
+/**
+ * WHY "EVERY ROUND" LEFT A ROUND, read off what its change answered, or null where it was changed. A question over scores
+ * is play begun. A question that counts MATCHES is a team cup's session that would lose its lineup (H10 F6): it has no
+ * scores, it is not changed from here, and it is asked on its own card, so it is told as a change that was refused.
+ */
+export function leftByApply(answer: unknown): "scored" | "refused" | null {
+  if (!answer || typeof answer !== "object") return null;
+  const a = answer as { ok?: boolean; needsConfirm?: boolean; matches?: number };
+  if (a.ok !== false) return null;
+  return a.needsConfirm && !a.matches ? "scored" : "refused";
+}
+
 /** "Round 1", "Round 1 and Round 2", "Round 1, Round 2 and Round 3". */
 export function roundsInWords(labels: readonly string[]): string {
   if (labels.length <= 1) return labels[0] ?? "this round";

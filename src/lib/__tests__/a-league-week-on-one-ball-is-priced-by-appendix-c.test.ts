@@ -75,6 +75,7 @@ const partner = (index: number, tee: Tee, withdrawn = false) => ({
   playerId: `p-${index}`,
   exact: courseHandicapExact(index, tee),
   withdrawn,
+  parStrokes: 0,
 });
 
 const ROUND = (format: string, handicapAllowance = 0, allowanceWeights: number[] | null = []) => ({
@@ -95,7 +96,7 @@ const noPlayer = (id: string): number => {
 
 const priced = (
   format: string,
-  partners: { playerId: string; exact: number; withdrawn: boolean }[],
+  partners: { playerId: string; exact: number; withdrawn: boolean; parStrokes: number }[],
   round = ROUND(format),
 ): number => {
   const balls = matchSideBalls(round, sharedCard(new Array(18).fill(4)), partners, noPlayer);
@@ -247,7 +248,7 @@ describe("and the match is played off the low SIDE", () => {
       { playerId: "p2", strokes: JSON.stringify(new Array(18).fill(5)), pickedUp: "[]" },
     ];
     const asked: string[] = [];
-    const drawn = ["p1", "p2"].map((playerId) => ({ playerId, exact: 0, withdrawn: false }));
+    const drawn = ["p1", "p2"].map((playerId) => ({ playerId, exact: 0, withdrawn: false, parStrokes: 0 }));
     const balls = matchSideBalls(ROUND("Four-Ball"), cards, drawn, (id) => {
       asked.push(id);
       return id === "p1" ? 7 : 12;

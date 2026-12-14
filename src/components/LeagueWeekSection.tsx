@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
-import { leagueMeetings, leaguePlayoffs, leagueTable } from "@/lib/services/league";
+import { leagueMeetings, leaguePlayoffs, leagueRestingClub, leagueTable } from "@/lib/services/league";
+import { sitsOutWords } from "@/lib/domain/league-draw";
 import {
   isLeaguePointsSystem,
   LEAGUE_POINTS_LABEL,
@@ -37,10 +38,11 @@ export async function LeagueWeekSection({ eventId, stageId }: { eventId: string;
   const system: LeaguePointsSystem = event.leaguePoints;
   const matchBonus = event.leagueMatchBonus ?? 2;
 
-  const [meetings, table, playoffs] = await Promise.all([
+  const [meetings, table, playoffs, resting] = await Promise.all([
     leagueMeetings(eventId, stageId, system, matchBonus),
     leagueTable(eventId, system, matchBonus),
     leaguePlayoffs(eventId, system, matchBonus),
+    leagueRestingClub(eventId, stageId),
   ]);
   if (table.rows.length === 0) return null;
 
@@ -58,7 +60,13 @@ export async function LeagueWeekSection({ eventId, stageId }: { eventId: string;
 
       <div>
         <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>This week&rsquo;s meetings</div>
-        <LeagueMeetings meetings={meetings} system={system} />
+        {/* The club with nobody to play, for as long as the week is on screen (ruling 10(b)). It gets nothing for it. */}
+        {resting && (
+          <p className="text-muted" style={{ margin: "0 0 8px", fontSize: 13 }}>
+            {sitsOutWords(resting)}.
+          </p>
+        )}
+        <LeagueMeetings meetings={meetings} system={system} desk={null} />
       </div>
 
       <div>

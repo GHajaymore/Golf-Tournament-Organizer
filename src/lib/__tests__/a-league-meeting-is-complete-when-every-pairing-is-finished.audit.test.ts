@@ -265,7 +265,7 @@ describe("a closed Nassau walk-in reads the same on every screen", () => {
   }
   async function card() {
     const meetings = await leagueMeetings(eventId, seasonStageId, "nassau");
-    return renderToStaticMarkup(createElement(LeagueMeetings, { meetings, system: "nassau" }));
+    return renderToStaticMarkup(createElement(LeagueMeetings, { meetings, system: "nassau", desk: null }));
   }
   const count = (html: string, text: string) => html.split(text).length - 1;
 

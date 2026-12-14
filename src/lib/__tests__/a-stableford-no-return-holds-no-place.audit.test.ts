@@ -136,17 +136,26 @@ describe("a one-competition Stableford with a closed Round 1 (B152-c)", () => {
     const withHim = await build({ name: "cut", withLate: true });
     const without = await build({ name: "cutwo", withLate: false });
     try {
-      const through = async (b: Built) => {
+      const through = async (b: Built, leftOut?: string) => {
         await prisma.stage.update({ where: { id: b.stages[0] }, data: { closedAt: new Date() } });
         await asAdmin(b);
-        expect(await setRoundClosed(b.stages[1], true)).toEqual({ ok: true });
+        // A player with no card for Round 1 is named and asked about before the cut leaves him out (H7 F1); one question, then the cut.
+        if (leftOut) {
+          expect(await setRoundClosed(b.stages[1], true)).toMatchObject({
+            ok: false,
+            needsUnsignedConfirm: true,
+            error: expect.stringContaining(`${leftOut} has no full card for Round 1, so Round 2's cut leaves that player out.`),
+          });
+          expect(await prisma.scorecard.count({ where: { eventId: b.eventId, stageId: b.stages[2] } }), "nothing is cut before the answer").toBe(0);
+        }
+        expect(await setRoundClosed(b.stages[1], true, !!leftOut)).toEqual({ ok: true });
         const cards = await prisma.scorecard.findMany({ where: { eventId: b.eventId, stageId: b.stages[2] }, select: { playerId: true } });
         const names = Object.entries(b.id).filter(([, pid]) => cards.some((c) => c.playerId === pid)).map(([n]) => n);
         return names.sort();
       };
       // By hand: a 54 and b 53 are the top two of the five who completed the rounds.
       expect(await through(without)).toEqual(["a", "b"]);
-      expect(await through(withHim), "his 54 summed with 0 would tie a and bring him through").toEqual(["a", "b"]);
+      expect(await through(withHim, `${TAG} cut L`), "his 54 summed with 0 would tie a and bring him through").toEqual(["a", "b"]);
       const late = await rowOf(withHim, "L");
       expect([late.ranked, late.rank, late.missedRound]).toEqual([false, 0, "Round 1"]);
     } finally {

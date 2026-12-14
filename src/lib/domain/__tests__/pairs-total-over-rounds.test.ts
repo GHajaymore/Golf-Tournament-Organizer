@@ -25,10 +25,10 @@ const row = (over: Partial<PairRoundRow> & { memberIds: string[]; name: string }
   ...over,
 });
 
-const TERMS = { modified: false, everyRoundCounts: false, rules: "corrected" as const };
+const TERMS = { modified: false, rules: "corrected" as const };
 /** Rounds of eighteen, the cards not in unless said. */
 const pairTotals = (rounds: PairRoundRow[][], basis: WeekBasis, returned = false, terms: PairTotalTerms = TERMS) =>
-  totalsOf(rounds.map((rows) => ({ rows, holes: 18, returned })), basis, terms);
+  totalsOf(rounds.map((rows, i) => ({ rows, holes: 18, number: i + 1, returned })), basis, terms);
 
 describe("a team board while the round is on", () => {
   // Par 36 out, 72 round. Ash & Bo are through 9 in 33 net (three under);
@@ -73,12 +73,16 @@ describe("a two-round pairs event", () => {
     ]);
   });
 
-  it("offers no total when the partners changed between rounds", () => {
+  it("gives no total and no place to a side whose partners changed, and says why (ruling 4, 13 Dec 2026)", () => {
     const swapped = [
       row({ name: "Ann & Cal", memberIds: ["ann", "cal"] }),
       row({ name: "Ben & Dee", memberIds: ["ben", "dee"] }),
     ];
-    expect(pairTotals([r1, swapped], "net")).toEqual([]);
+    const all = pairTotals([r1, swapped], "net");
+    expect(all.map((t) => [t.ranked, t.place, t.noTotal !== null])).toEqual(all.map(() => [false, null, true]));
+    expect(new Set(all.map((t) => t.name)).size, "the two old pairs and the two new").toBe(4);
+    // An event completed before the line keeps what it published: no totals table at all.
+    expect(pairTotals([r1, swapped], "net", false, { ...TERMS, rules: "as-published" })).toEqual([]);
   });
 
   it("totals Stableford points, most first", () => {
@@ -198,14 +202,14 @@ describe("pairs level on the total over two rounds", () => {
     expect(places(pairTotals([r1, r2], "gross", false))).toEqual([["Ants", 1], ["Bees", 1]]);
   });
 
-  it("Stableford: most points in the last round; a missed round costs its points in a season and the total in one competition", () => {
+  it("Stableford: most points in the last round; a pair with no card in a round played has no total (ruling A3)", () => {
     // Level on 72: Ants 35 + 37, Bees 37 + 35. Cubs 72 in round 1 and no card in round 2: 72 as well.
     const blank: H[] = card(Object.fromEntries(Array.from({ length: 18 }, (_, i) => [i + 1, null])));
     const twos = card(Object.fromEntries(Array.from({ length: 18 }, (_, i) => [i + 1, 2])));
     const r1 = [played("Ants", ["a"], card({ 1: 5 })), played("Bees", ["b"], card({ 1: 3 })), played("Cubs", ["c"], twos)];
     const r2 = [played("Ants", ["a"], card({ 1: 3 })), played("Bees", ["b"], card({ 1: 5 })), played("Cubs", ["c"], blank)];
     expect(pairTotals([r1, r2], "stableford").map((r) => r.points)).toEqual([72, 72, 72]);
-    expect(places(pairTotals([r1, r2], "stableford", true))).toEqual([["Ants", 1], ["Bees", 2], ["Cubs", 3]]);
-    expect(places(pairTotals([r1, r2], "stableford", true, { modified: false, everyRoundCounts: true, rules: "corrected" }))).toEqual([["Ants", 1], ["Bees", 2], ["Cubs", null]]);
+    expect(places(pairTotals([r1, r2], "stableford", true))).toEqual([["Ants", 1], ["Bees", 2], ["Cubs", null]]);
+    expect(pairTotals([r1, r2], "stableford", true).map((r) => r.noTotal)).toEqual([null, null, "No total: did not play Round 2."]);
   });
 });

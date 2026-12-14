@@ -1,6 +1,8 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import type { CupBoard } from "./cup";
+import { lineupMatches } from "./cup-lineup";
+import { needsItsWholeSide, outOfEventWords } from "../domain/cup-lineup";
 
 /**
  * THE CUP'S TWO TEAMS AS `CupTeams` DRAWS THEM (R6): who is on each, who is on neither, and each captain. ONE loader, read by the
@@ -41,6 +43,14 @@ export async function cupTeamsPropsFor(eventId: string, teams: readonly [{ id: s
   return { teams: [team(teams[0]), team(teams[1])], unplaced };
 }
 
+/** Every player `CupTeams` offers no move for, as `cupMoveRefusal` answers: all in a lineup, but the one who is to go back to his own team. */
+export function playersInLineup(board: CupBoard): string[] {
+  return [
+    ...board.sessions.flatMap((s) => s.matches.flatMap((m) => m.playerIds)),
+    ...board.unplaced.flatMap((m) => m.playerIds.filter((id) => !m.astray?.ids.includes(id))),
+  ];
+}
+
 /**
  * WHAT `CupLineup` IS HANDED (R9c): the two teams with their players, the cup's settings and every session of the board as the
  * lineup draws it. ONE reader, so the Team cup page and a session's own round on Tee times & draw cannot show different
@@ -48,10 +58,28 @@ export async function cupTeamsPropsFor(eventId: string, teams: readonly [{ id: s
  * `cupTeams` is returned too, for the cup page's team cards.
  */
 export async function cupLineupPropsFor(eventId: string, board: CupBoard, only?: string) {
-  const [event, cupTeams] = await Promise.all([
+  const [event, cupTeams, recorded, gone] = await Promise.all([
     prisma.event.findUnique({ where: { id: eventId }, select: { cupPointsToWin: true, cupHolderGroupId: true } }),
     cupTeamsPropsFor(eventId, board.teams),
+    // Whether anything is recorded in a match, asked as Remove and Take the announcement back ask it: one stroke on either
+    // card is a start, which the score on the board does not show yet (H10 F4).
+    lineupMatches(prisma, eventId, only === undefined ? {} : { stageId: only }),
+    prisma.player.findMany({ where: { eventId, status: { not: "confirmed" } }, select: { id: true } }),
   ]);
+  const begun = new Set(recorded.filter((m) => m.begun).map((m) => m.id));
+  const left = new Set(gone.map((p) => p.id));
+  /** Who in a match has left the event, and the partner who may play without him. */
+  const noteOf = (kind: string, m: CupBoard["sessions"][number]["matches"][number]): string => {
+    if (m.state.status === "final") return "";
+    const sides = [m.aIds.map((id, i) => ({ id, name: m.a[i] })), m.bIds.map((id, i) => ({ id, name: m.b[i] }))];
+    return sides
+      .flatMap((side) => {
+        const out = side.filter((p) => left.has(p.id));
+        const still = side.filter((p) => !left.has(p.id));
+        return out.length === 0 ? [] : [outOfEventWords(out.map((p) => p.name), !needsItsWholeSide(kind) && still.length === 1 ? still[0].name : null)];
+      })
+      .join(" ");
+  };
   const teamPlayers = (i: 0 | 1) => cupTeams.teams[i].players.map((p) => ({ id: p.id, name: p.name }));
   type Side = { id: string; name: string; players: { id: string; name: string }[] };
   const teams: [Side, Side] = [
@@ -70,12 +98,23 @@ export async function cupLineupPropsFor(eventId: string, board: CupBoard, only?:
         kind: s.kind,
         sideSize: s.sideSize,
         published: s.published,
-        busy: s.matches.flatMap((m) => m.playerIds),
+        busy: [...s.matches, ...board.unplaced.filter((m) => m.stageId === s.id)].flatMap((m) => m.playerIds),
+        // Matches with both sides on one team, or a side on neither (H10 F3): counted for nobody, so each is said, with its
+        // Remove; once begun it stays, and the way out is to put him back, or to clear its scores where a side is gone.
+        unplaced: board.unplaced
+          .filter((m) => m.stageId === s.id)
+          .map((m) => ({
+            id: m.id,
+            match: [m.a, m.b].map((side) => side.join(" & ") || "Nobody").join(" v "),
+            started: begun.has(m.id),
+            why: begun.has(m.id) ? m.whyBegun : m.why,
+          })),
         matches: s.matches.map((m) => ({
           id: m.id,
           a: m.a,
           b: m.b,
-          started: m.state.status !== "not-started" || m.conceded !== null,
+          started: begun.has(m.id),
+          note: noteOf(s.kind, m),
           final: m.state.status === "final",
           label: m.state.label,
           aSideId: m.aSideId,

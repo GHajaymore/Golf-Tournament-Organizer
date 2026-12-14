@@ -21,7 +21,7 @@ vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: 
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 
-const { clearMatch, clearRoundScores, forfeitMatch, reopenMatch, reopenScorecard, saveMatchScorecard, saveScorecard, setEventStatus, setPrizeWinner, setRoundClosed } =
+const { applyMatchResult, clearMatch, clearRoundScores, forfeitMatch, reopenMatch, reopenScorecard, saveMatchScorecard, saveScorecard, setEventStatus, setPrizeWinner, setRoundClosed } =
   await import("@/app/actions/tournament");
 const { confirmChampion } = await import("@/app/actions/roster");
 const { disqualifyPlayer, reinstatePlayer } = await import("@/app/actions/disqualify");
@@ -192,6 +192,59 @@ async function singles(label: string) {
 }
 const stored = (id: string) => prisma.match.findUniqueOrThrow({ where: { id } });
 const holesWith = async (id: string) => (JSON.parse((await stored(id)).holes) as unknown[]).filter((h) => h !== null).length;
+
+describe("G4: a result corrected on a closed round, with nothing reopened, takes its prize back too", () => {
+  const closed = (stageId: string) => prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+  const why = async (eventId: string, prizeId: string) => (await prizesToConfirmAgain(eventId, await prisma.prize.findMany({ where: { eventId } }))).get(prizeId);
+
+  it("Bo's 71 won; corrected to 73, Ada's 72 leads and the prize asks for its winner again. Saved as it was, it stands", async () => {
+    const f = await medal("corrected");
+    // Closed over cards nobody approved: an approved one is locked, and reopening it takes the award back already.
+    await prisma.scorecard.updateMany({ where: { stageId: f.stageId }, data: { status: "entered" } });
+    await closed(f.stageId);
+    expect(await setPrizeWinner(f.winner, f.ids.Bo)).toEqual({ ok: true });
+    expect(await setPrizeWinner(f.pin, f.ids.Cy)).toEqual({ ok: true });
+    for (const [who, first] of [["Ada", 4], ["Bo", 3], ["Cy", 7]] as const) {
+      expect(await saveScorecard(f.stageId, f.ids[who], JSON.parse(gross(first)))).toMatchObject({ ok: true });
+    }
+    expect(await winnerOf(f.winner), "a group saved again, nothing changed").toBe(f.ids.Bo);
+    expect(await saveScorecard(f.stageId, f.ids.Bo, JSON.parse(gross(5)))).toMatchObject({ ok: true });
+    expect([await winnerOf(f.winner), await winnerOf(f.pin)]).toEqual([null, f.ids.Cy]);
+    expect(await why(f.eventId, f.winner)).toBe(`Was ${TAG} Bo until a score was corrected. Confirm the winner again.`);
+  }, 60_000);
+
+  it("a match result corrected does the same, and the same result again does not", async () => {
+    const f = await singles("result");
+    const prize = await prisma.prize.create({ data: { eventId: f.eventId, position: 1, category: "Winner" } });
+    await applyMatchResult(f.oneTwo, "A", "3&2");
+    await applyMatchResult(f.threeFour, "A", "2&1");
+    await closed(f.stageId);
+    expect(await setPrizeWinner(prize.id, f.ids.One)).toEqual({ ok: true });
+    await applyMatchResult(f.oneTwo, "A", "3&2");
+    expect(await winnerOf(prize.id)).toBe(f.ids.One);
+    await applyMatchResult(f.oneTwo, "B", "1 UP");
+    expect(await winnerOf(prize.id)).toBeNull();
+  }, 60_000);
+
+  it("so does a concession; one on a match already won on its card is refused and moves nothing", async () => {
+    const f = await singles("late");
+    const prize = await prisma.prize.create({ data: { eventId: f.eventId, position: 1, category: "Winner" } });
+    // One beat Two 5&4. Three and Four stopped after eleven, Three 2 up, and the round was closed.
+    const holes = (s: string) => JSON.stringify([...s.padEnd(18, ".")].map((h) => (h === "." ? null : h)));
+    await prisma.match.update({ where: { id: f.oneTwo }, data: { holes: holes("AAAAAHHHHHHHHH") } });
+    await prisma.match.update({ where: { id: f.threeFour }, data: { holes: holes("AAHHHHHHHHH") } });
+    await closed(f.stageId);
+    expect(await setPrizeWinner(prize.id, f.ids.One)).toEqual({ ok: true });
+    const won = await forfeitMatch(f.oneTwo, f.ids.One);
+    expect(won.ok).toBe(false);
+    expect(won.error).toMatch(/already won on its card/);
+    expect((await stored(f.oneTwo)).forfeitedBy).toBe("");
+    expect(await winnerOf(prize.id), "a refused press takes nothing back").toBe(f.ids.One);
+    expect(await forfeitMatch(f.threeFour, f.ids.Three)).toEqual({ ok: true });
+    expect(await winnerOf(prize.id)).toBeNull();
+    expect(await why(f.eventId, prize.id)).toBe(`Was ${TAG} One until a concession was recorded. Confirm the winner again.`);
+  }, 60_000);
+});
 
 describe("U2: clearing scores clears a concession", () => {
   it("Two concedes to One before a hole is played: One has won 1. Cleared, nobody has played a match", async () => {

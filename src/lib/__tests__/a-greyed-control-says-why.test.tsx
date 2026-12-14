@@ -253,7 +253,8 @@ describe("a completed cup's lineup and points say why they are shut (B56)", () =
   ];
   const session = {
     id: "s1", name: "Singles", kind: "Singles", sideSize: 1, published: false, busy: [],
-    matches: [{ id: "m1", a: ["Zz Three"], b: ["Zz Four"], started: false, final: false, label: "", aSideId: "x", bSideId: "y", conceded: null }],
+    matches: [{ id: "m1", a: ["Zz Three"], b: ["Zz Four"], started: false, final: false, label: "", aSideId: "x", bSideId: "y", conceded: null, note: "" }],
+    unplaced: [],
   };
   const lineup = (dayLock: typeof done | null) =>
     draw(<CupLineup teams={teams as never} sessions={[session]} pointsToWin={0} holder="" locked={false} lockWhy={null} dayLock={dayLock} settingsHere={false} />);

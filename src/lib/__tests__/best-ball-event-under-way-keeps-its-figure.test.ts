@@ -50,6 +50,7 @@ type Row = {
   frozen: number | null;
   frozenExact: number | null;
   frozenParStrokes: number | null;
+  frozenIndex: number | null;
   frozenAllowance: number | null;
 };
 
@@ -119,7 +120,7 @@ const round = (id: string, position: number, bestBallAtChange: string, type = "S
 });
 /** Round 1 played before the change: every player frozen with no figure written (the code's own pin). */
 const playedBefore = (stageId: string): Row[] =>
-  IDS.map((playerId) => ({ stageId, playerId, override: null, frozen: Math.round(exactOf(playerId)), frozenExact: exactOf(playerId), frozenParStrokes: 0, frozenAllowance: null }));
+  IDS.map((playerId) => ({ stageId, playerId, override: null, frozen: Math.round(exactOf(playerId)), frozenExact: exactOf(playerId), frozenParStrokes: 0, frozenIndex: null, frozenAllowance: null }));
 
 /** Each player's playing handicap in a round, read the board's way AND the player's card's way; they must agree. */
 async function playsOff(stageId: string): Promise<number[]> {

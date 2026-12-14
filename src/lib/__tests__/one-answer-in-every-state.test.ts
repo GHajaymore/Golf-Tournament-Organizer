@@ -13,6 +13,7 @@ import { STEP_TAG, launchDialogOf, statusCardOf, tournamentStatus } from "../dom
 import { NEW_ROOM_NAMES } from "../room-names";
 import { ALL_CELLS, LAUNCHED_LATER_ROUND_UNDATED, NOT_CLOSED, READY_LATER_ROUND_UNDATED, READY_NO_TEE_TIMES, TODAY, day, readyNoTees, sheetTakenBack, type Cell } from "../domain/__tests__/event-next-fixtures";
 import { readSource } from "./source";
+import { drawnWords } from "./drawn-words";
 import { AFTER_DELETE, deletedLine } from "../domain/deleted-words";
 
 vi.mock("@/app/actions/tournament", () => ({ setEventStatus: async () => ({ ok: true }), publishToPlayers: async () => ({ ok: true }) }));
@@ -62,7 +63,7 @@ const SURFACES = {
     const html = renderToStaticMarkup(createElement(LifecycleBar, { status: statusCardOf(c.tf, c.status), next: viewOf(nextOf(c)), isAdmin: true, launchHere: true, summary }));
     const tag = /<span class="tag ([^"]*)" data-card-tag=""[^>]*>([\s\S]*?)<\/span>/.exec(html);
     if (!tag) throw new Error("the status card drew no tag");
-    return { word: tag[2].replace(/<[^>]*>/g, "").trim(), dot: tag[2].includes("<svg"), liveColour: tag[1] === STEP_TAG.live };
+    return { word: drawnWords(tag[2]).trim(), dot: tag[2].includes("<svg"), liveColour: tag[1] === STEP_TAG.live };
   },
   /** The Events list's word, as `/tournaments` asks it: the machine's step and the event's one phase. */
   listWord: (c: Cell) => listWordOf(stepOf(c.status), viewOf(nextOf(c))),
@@ -71,14 +72,14 @@ const SURFACES = {
     const html = renderToStaticMarkup(createElement(EventContextBar, { name: "zz", dates: "", course: "", city: "", status: barStatusOf(c.status, viewOf(nextOf(c))), canSwitch: false }));
     const tag = /<span class="tag ([^"]*)"[^>]*>([\s\S]*?)<\/span>/.exec(html);
     if (!tag) throw new Error("the event bar drew no chip");
-    return { word: tag[2].replace(/<[^>]*>/g, "").trim(), dot: tag[2].includes("<svg"), liveColour: tag[1] === STEP_TAG.live };
+    return { word: drawnWords(tag[2]).trim(), dot: tag[2].includes("<svg"), liveColour: tag[1] === STEP_TAG.live };
   },
   /** The Rounds timeline's chip, read as it is DRAWN. */
   timelineChip: (c: Cell) => {
     const html = renderToStaticMarkup(createElement(TimelineStep, { step: stepOf(c.status), next: viewOf(nextOf(c)) }));
     const tag = /<span class="tag ([^"]*)"[^>]*>([\s\S]*?)<\/span>/.exec(html);
     if (!tag) throw new Error("the timeline drew no chip");
-    return { word: tag[2].replace(/<[^>]*>/g, "").trim(), dot: tag[2].includes("<svg"), liveColour: tag[1] === STEP_TAG.live };
+    return { word: drawnWords(tag[2]).trim(), dot: tag[2].includes("<svg"), liveColour: tag[1] === STEP_TAG.live };
   },
   /** The Suspend play offer (`ConsolePlayStatus`), told the phase by the layout (`playStepFor`), as S2 wired it. */
   suspendOffered: (c: Cell) => consoleOffersPlayStop({ viewRole: "admin", step: playStepFor(nextOf(c)), suspended: c.tf.playSuspended, casualRound: false }),
@@ -127,6 +128,14 @@ describe("(a) eventNext satisfies every invariant, in every cell", () => {
         expect(n.playStopOffered, "A6").toBe(false);
         expect(n.phaseWord, "A6").not.toMatch(/live/i);
         expect(n.job.quiet || n.job.key === "tee-sheet" || n.job.key === "schedule", "A6").toBe(true);
+      }
+      // A8 (F-WALK-1) Publish never says it waits while it is the Now, and says so only while a required stop before it is undone.
+      const publish = n.stops.find((s) => s.key === "setup-publish");
+      if (publish) {
+        const undoneBefore = n.stops.some((s) => s.key !== "setup-publish" && s.group === "setup" && s.required && s.state !== "done");
+        if (publish.state === "now") expect(publish.reason, "A8 Now").not.toMatch(/waits/i);
+        if (/waits for the stops/i.test(publish.reason)) expect(undoneBefore, "A8 waits only when something before is undone").toBe(true);
+        if (c.phase === "ready") expect(publish.reason, "A8 ready").toBe("");
       }
       // A7 exactly one Now (none at the end); no done stop after it in its own group (an interrupt is out of order by design).
       const nows = n.stops.filter((s) => s.state === "now");

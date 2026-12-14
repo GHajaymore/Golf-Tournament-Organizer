@@ -53,6 +53,7 @@ const world: ReplaceWorld = {
   scoringBasis: "gross",
   inNetGame: [],
   figures: {},
+  newPair: {},
   handicapsFixed: false,
 };
 const noLocks = {};

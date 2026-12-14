@@ -156,7 +156,7 @@ describe("generateCutRound with an overall cut", () => {
       data: { cutEnabled: true, cutScope: "overall", cutMode: "count", cutCount: 4, ...a2WonThePlayOff(players) },
     });
 
-    await generateCutRound(eventId, r2);
+    await generateCutRound(eventId, r2, true);
 
     const r2Matches = await prisma.match.findMany({ where: { eventId, stageId: r2 } });
     const survivors = await prisma.player.findMany({
@@ -205,7 +205,7 @@ describe("generateCutRound with an overall cut", () => {
       data: { cutEnabled: true, cutScope: "perFlight", cutMode: "count", cutCount: 2 },
     });
 
-    await generateCutRound(eventId, r2);
+    await generateCutRound(eventId, r2, true);
 
     // Untouched: every player is still in the exact flight they started in —
     // including the eight the cut did not advance.
@@ -235,13 +235,72 @@ describe("generateCutRound with an overall cut", () => {
       data: { cutEnabled: true, cutScope: "overall", cutMode: "count", cutCount: 4 },
     });
     expect((await prisma.stage.findUniqueOrThrow({ where: { id: r2 } })).cutTies, "the column default is the published default").toBe("ties");
-    expect(await generateCutRound(eventId, r2)).toEqual({ ok: true });
+    expect(await generateCutRound(eventId, r2, true)).toEqual({ ok: true });
     const drawn = new Set(
       (await prisma.match.findMany({ where: { eventId, stageId: r2 } })).flatMap((m) => [m.playerAId, m.playerBId]),
     );
     const firstTwo = [0, 1, 2].flatMap((f) => players.filter((p) => p.group === f).slice(0, 2).map((p) => p.id));
     expect([...drawn].sort(), "the three winners and all three level for fourth").toEqual(firstTwo.sort());
     expect(drawn.size).toBe(6);
+  });
+});
+
+/**
+ * A CUP IN THE SAME TOURNAMENT (H10 F3, review of #1797): a round robin, a round cut from it, and a team cup session. The
+ * flights are the cup's teams, so a draw that writes one onto a player in the lineup would change his team.
+ */
+describe("a cut round in a tournament with a team cup's lineup", () => {
+  /** One singles match of a cup session, after the two rounds. */
+  const lineUp = async (eventId: string, groupId: string, a: string, b: string) => {
+    const s = await prisma.stage.create({ data: { eventId, position: 2, type: "Team Session", format: "Match Play", holes: 18 } });
+    return prisma.match.create({
+      data: { eventId, stageId: s.id, groupId, round: 1, playerAId: a, playerBId: b, holes: JSON.stringify(new Array(18).fill(null)) },
+    });
+  };
+  const flightsNow = async (eventId: string) =>
+    new Map((await prisma.player.findMany({ where: { eventId }, select: { id: true, groupId: true } })).map((p) => [p.id, p.groupId]));
+
+  it("flights that would be made again: refused, nobody has changed team and nothing is drawn", async () => {
+    const { eventId, r2, flights, players } = await seedEvent();
+    await prisma.stage.update({
+      where: { id: r2 },
+      data: { cutEnabled: true, cutScope: "overall", cutMode: "count", cutCount: 4, ...a2WonThePlayOff(players) },
+    });
+    const match = await lineUp(eventId, flights[0], players[0].id, players[4].id);
+    const before = await flightsNow(eventId);
+    expect(await generateCutRound(eventId, r2, true)).toEqual({
+      ok: false,
+      reason: "played",
+      error: "This cup's lineup is picked from these teams. Remove its matches on Team cup first, then draw this round.",
+    });
+    expect(await flightsNow(eventId)).toEqual(before);
+    expect(await prisma.match.count({ where: { eventId, stageId: r2 } })).toBe(0);
+    // CONTROL: with the cup's match taken out, the same press draws it.
+    await prisma.match.delete({ where: { id: match.id } });
+    expect(await generateCutRound(eventId, r2, true)).toEqual({ ok: true });
+    expect(await prisma.match.count({ where: { eventId, stageId: r2 } })).toBeGreaterThan(0);
+  });
+
+  it("flights that are kept: a player lined up for another team is not put back in his old one", async () => {
+    const { eventId, r2, flights, players } = await seedEvent();
+    await prisma.stage.update({ where: { id: r2 }, data: { cutEnabled: true, cutScope: "perFlight", cutMode: "count", cutCount: 2 } });
+    // A1 played the round robin in A, was moved to B, and is in the singles for B against A2.
+    const [a1, a2] = players;
+    await prisma.player.update({ where: { id: a1.id }, data: { groupId: flights[1] } });
+    const match = await lineUp(eventId, flights[1], a1.id, a2.id);
+    const before = await flightsNow(eventId);
+    expect(await generateCutRound(eventId, r2, true)).toEqual({
+      ok: false,
+      reason: "played",
+      error: `${TAG} A1 is in the singles lineup. Remove that match on Team cup first, then move them.`,
+    });
+    expect(await flightsNow(eventId)).toEqual(before);
+    expect(await prisma.match.count({ where: { eventId, stageId: r2 } })).toBe(0);
+    // CONTROL: in no lineup, the draw puts him back in the flight he played in, and plays him there.
+    await prisma.match.delete({ where: { id: match.id } });
+    expect(await generateCutRound(eventId, r2, true)).toEqual({ ok: true });
+    expect((await flightsNow(eventId)).get(a1.id)).toBe(flights[0]);
+    expect(await prisma.match.count({ where: { eventId, stageId: r2, playerAId: { in: [a1.id, a2.id] }, playerBId: { in: [a1.id, a2.id] } } })).toBe(1);
   });
 });
 
@@ -256,7 +315,7 @@ describe("cutting a match-play field into a stroke-play final", () => {
       data: { cutEnabled: true, cutScope: "overall", cutMode: "count", cutCount: 4, ...a2WonThePlayOff(players) },
     });
 
-    await generateCutRound(eventId, r2);
+    await generateCutRound(eventId, r2, true);
 
     // Four survivors, each with an empty, playable card in round two; nobody
     // else has one, so the field of the final is exactly who advanced.

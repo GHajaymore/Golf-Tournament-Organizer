@@ -290,23 +290,25 @@ test.describe("@redesign the cup on the leaderboard", () => {
       await expect(theirs.region().getByRole("region", { name: "The cup" }).getByRole("list", { name: "Other points" })).toContainText("Team net total");
       await expect(theirs.region().getByRole("link", { name: "Print…" })).toHaveCount(0);
       // Their menu has no Team cup door of its own while the board is open to them: the door is retired into Leaderboard
-      // (`nav-lifecycle.test.ts`, "a player on a blind event keeps the cup's board where it is"), and a cup's default board IS the cup.
+      // (`nav-lifecycle.test.ts`, "a board kept from players is in nobody's menu but the staff's"), and a cup's default board IS the cup.
       // The menu's links keep the `stepper=1` preview only, so the door is read, not pressed.
       const theirMenu = await openMenu(phone);
       await expect(theirMenu.getByRole("link", { name: "Team cup", exact: true }), "a player's menu still lists a Team cup door beside the board").toHaveCount(0);
       await expect(theirMenu.getByRole("link", { name: "Leaderboard", exact: true }), "a player's Leaderboard door is not in the menu").toHaveAttribute("href", /^\/leaderboard/);
 
-      // 4. A blind event: the player has no leaderboard, so the board is not theirs, and the cup is still read on the cup's screen.
+      // 4. The board is kept from players: the cup's own screen IS its standings, so it is kept with it, and no menu offers either.
       await prisma.event.update({ where: { id: event.id }, data: { leaderboardVisibility: "staff" } });
       await phone.goto(consoleUrl("/leaderboard?view=cup", "build"));
-      await expect(phone, "a blind event's player was shown the board").not.toHaveURL(/\/leaderboard/);
+      await expect(phone, "a player was shown a board kept from players").not.toHaveURL(/\/leaderboard/);
       await phone.goto(consoleUrl("/cup", "build"));
-      await expect(phone, "a blind event's player was moved off the cup's own screen").toHaveURL(/\/cup\?/);
-      // Pressing the menu's Team cup door on a blind event stays on the cup, where the press was.
-      await (await openMenu(phone)).getByRole("link", { name: "Team cup", exact: true }).click();
-      await expect(phone, "the blind event's Team cup door left the cup's own screen").toHaveURL(/\/cup\?/);
-      await expect(phone).not.toHaveURL(/\/leaderboard/);
-      await expect(phone.getByRole("region", { name: "The cup" })).toBeVisible();
+      await expect(phone, "a player was shown the cup's score while the board is kept from players").not.toHaveURL(/\/cup/);
+      const keptMenu = await openMenu(phone);
+      await expect(keptMenu.getByRole("link", { name: "Score entry", exact: true }), "the player's menu did not draw").toBeVisible();
+      await expect(keptMenu.getByRole("link", { name: "Team cup", exact: true }), "a menu offers a cup its player may not read").toHaveCount(0);
+      await expect(keptMenu.getByRole("link", { name: "Leaderboard", exact: true })).toHaveCount(0);
+      // CONTROL: the secretary reads it still.
+      await page.goto(consoleUrl("/cup", "build"));
+      await expect(page.getByRole("region", { name: "Other points" }), "the cup was kept from its own staff").toContainText("Team net total");
     } finally {
       await secretary.close();
       await member.close();

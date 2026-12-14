@@ -1010,6 +1010,7 @@ export function RosterClient({
                         memberId={m.id}
                         memberName={m.name}
                         currentHandicap={m.handicap}
+                        currentHandicapType={m.handicapType}
                         onClose={() => setRecordFor(null)}
                       />
                     </td>
@@ -1094,6 +1095,11 @@ export function ImportSummary({
         ) : (
           <>
             <span>{parts.length ? parts.join(" · ") : "Nothing to import — every row was already on the roster."}</span>
+            {result.nineReplaced > 0 && (
+              <div style={{ fontSize: 13, marginTop: 4 }}>
+                {`${result.nineReplaced} had a nine-hole index and now ${result.nineReplaced === 1 ? "has" : "have"} an 18-hole one, because the file does not say 9 or 18.`}
+              </div>
+            )}
             {result.unknownColumns.length > 0 && (
               <div className="text-muted" style={{ fontSize: 13, marginTop: 4 }}>
                 Ignored {result.unknownColumns.length === 1 ? "column" : "columns"}:{" "}
