@@ -32,7 +32,7 @@ const { TopBar } = await import("@/components/shell/TopBar");
  */
 
 const medal = (o: Partial<TournamentFacts> = {}): TournamentFacts => ({ ...FAMILY_FIXTURES.stroke(), startOn: "2026-11-28", endOn: "2026-11-29", ...o });
-const press = { mayPress: true, archived: null, homeShown: true, publish: null, previewMode: null };
+const press = { mayPress: true, archived: null, homeShown: true, publish: null, previewMode: null, shut: [] };
 
 function draw(track: LifecycleTrack, here: string, over: { canSwitch?: boolean; name?: string; keeps?: Record<string, string> } = {}): string {
   const flat = navForRole("admin", undefined, { hasTeamRound: true, isPlayerToo: true });

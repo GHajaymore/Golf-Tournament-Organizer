@@ -36,7 +36,7 @@ export function nowPressDrawn(a: { door: JobDoor; here: string; homeShown: boole
 export function nowOn(
   here: string,
   track: { now: number | null; job: NextJob },
-  press: { mayPress: boolean; archived: string | null; homeShown: boolean; publish: unknown },
+  press: { mayPress: boolean; archived: string | null; homeShown: boolean; publish: unknown; shut: readonly string[] },
 ): { complete: boolean; refused: boolean; wayOut: NextJob["wayOut"]; drawn: boolean; offer: boolean } {
   const { job } = track;
   const complete = track.now === null;
@@ -45,9 +45,10 @@ export function nowOn(
   return {
     complete,
     refused: !job.enabled,
-    // A way out to the screen it is drawn on is no way out.
-    wayOut: job.wayOut && pathOf(job.wayOut.href) !== here ? job.wayOut : null,
-    drawn: nowPressDrawn({ door: job.door, here, homeShown: press.homeShown }),
+    // A way out to the screen it is drawn on is no way out, nor is one to a screen that refuses this person (`shutTo`).
+    wayOut: job.wayOut && pathOf(job.wayOut.href) !== here && !press.shut.includes(pathOf(job.wayOut.href)) ? job.wayOut : null,
+    // The line is still said to somebody the room refuses (an assistant, Event details); only the button goes.
+    drawn: nowPressDrawn({ door: job.door, here, homeShown: press.homeShown }) && !(job.door.kind === "go" && press.shut.includes(pathOf(job.door.href))),
     offer: !complete && !jobPublishes && !!press.publish && press.mayPress && !press.archived && (here !== "/dashboard" || press.homeShown),
   };
 }
