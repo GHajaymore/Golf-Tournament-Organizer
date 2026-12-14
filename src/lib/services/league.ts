@@ -834,7 +834,7 @@ export async function leagueTable(
         const won = finishedPairingHoles(p, system);
         if (won.playedOn > 0 && byHoles) moved.add("to-the-closeout");
         for (const why of p.corrected) moved.add(why);
-        if (forfeitThatCounts(p, system) && countedHoles(p.holes).every((h) => h === null)) walkover = true;
+        if (forfeitThatCounts(p, system) && countedHoles(p.holes, p.startHole).every((h) => h === null)) walkover = true;
         const [home, away] = p.clubA === m.clubAId ? [won.a, won.b] : [won.b, won.a];
         add(holesWon, m.clubAId, home);
         add(holesLost, m.clubAId, away);
