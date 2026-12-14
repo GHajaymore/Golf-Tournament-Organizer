@@ -329,6 +329,7 @@ export async function PublicBoard({
             holes={board.holeCount}
             cutNote={board.cutNote}
             unit={board.unit}
+            beforePlay={word.word === BOARD_WORDS.upcoming}
           />
         )}
 
@@ -364,6 +365,7 @@ export async function PublicBoard({
           allIn={board.allIn}
           knockout={board.knockoutRound}
           playDay={word.word === BOARD_WORDS.live}
+          waiting={word.word === BOARD_WORDS.upcoming}
           compact={clubhouse}
         />
   );

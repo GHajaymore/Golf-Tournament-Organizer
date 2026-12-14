@@ -73,7 +73,7 @@ test("a Stableford says the same thing on every panel through setup and launch (
     await expectTournamentSays(page, {
       chip: "Setting up",
       lock: "open",
-      nextAction: "Launch tournament",
+      nextAction: "Publish to players",
       refused: { because: "This tournament has no dates", wayOut: { says: "Open Event details", href: "/event" } },
       setup: { holds: "Event details", done: 3, of: 5 },
       part: "Set up",
@@ -88,10 +88,10 @@ test("a Stableford says the same thing on every panel through setup and launch (
     await expectTournamentSays(page, {
       chip: "Setting up",
       lock: "open",
-      nextAction: "Launch tournament",
+      nextAction: "Publish to players",
       refused: null,
       setup: { ready: true, done: 4, of: 5, optional: ["Flights"] },
-      home: { text: "ready to launch", action: "Launch tournament" },
+      home: { text: "ready to publish", action: "Publish to players" },
       part: "Set up",
     });
     await expect(page.locator("main")).not.toContainText("No flights yet");
@@ -102,17 +102,17 @@ test("a Stableford says the same thing on every panel through setup and launch (
     await expectTournamentSays(page, {
       chip: "Setting up",
       lock: "open",
-      nextAction: "Launch tournament",
+      nextAction: "Publish to players",
       refused: null,
       setup: { ready: true, done: 4, of: 5, optional: ["Flights"] },
-      home: { text: "ready to launch", action: "Launch tournament" },
+      home: { text: "ready to publish", action: "Publish to players" },
       part: "Set up",
     });
     await page.goto(`/dashboard?bust=${Date.now()}`);
-    await page.getByRole("button", { name: "Launch tournament" }).first().click();
+    await page.getByRole("button", { name: "Publish to players" }).first().click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("region", { name: "Still open" })).toContainText("1 player is in the field but in no flight.", { timeout: 15_000 });
-    await dialog.getByRole("button", { name: "Launch tournament" }).click();
+    await dialog.getByRole("button", { name: "Publish to players" }).click();
     await expect.poll(f.status, { timeout: 20_000, message: "the press did not launch it" }).toBe("live");
 
     await expectTournamentSays(page, {

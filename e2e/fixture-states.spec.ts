@@ -70,7 +70,7 @@ test("a club on a second theme wears a different accent, and no screen runs side
     const now = await accentOf(page, "/dashboard");
     expect(now, "the second theme's accent is the default theme's").not.toBe(was);
 
-    const HEADINGS: Record<string, string | RegExp> = { "/dashboard": / · (Setting up|Ready to launch|Upcoming|Live|Between rounds|Play over|Results final|Complete)$/, "/stages": "Rounds & formats", "/registration": "Entries" };
+    const HEADINGS: Record<string, string | RegExp> = { "/dashboard": / · (Setting up|Ready to publish|Upcoming|Live|Between rounds|Play over|Results final|Complete)$/, "/stages": "Rounds & formats", "/registration": "Entries" };
     for (const path of ["/dashboard", "/stages", "/registration"]) {
       await page.goto(`${path}?bust=${Date.now()}`);
       await expect(page.getByRole("heading", { level: 1, name: HEADINGS[path] }), `${path} has not drawn its own heading`).toBeVisible();

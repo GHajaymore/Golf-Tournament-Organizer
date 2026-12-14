@@ -25,11 +25,13 @@ const loadDialog = () => orNeedsSignal(() => import("../launch/LaunchConfirm").t
 
 /** What the publish dialog is drawn from: the dialog's summary, its warnings and its three lists (`launchShellFor`). */
 export interface PublishDialog {
-  /** The press's own words: the machine's action (`nextAction.label`), which is `LAUNCH_WORDS.act` until S4 renames the act. */
+  /** The press's own words: the machine's action (`nextAction.label`), which is `LAUNCH_WORDS.act`. */
   label: string;
   summary: LaunchSummary;
   launchOpen: Pick<LaunchCheck, "warnings" | "stepsOpen" | "steps">;
   lists: LaunchLists;
+  /** The same two, as they will stand once Round 1's draw on the Tee times screen is saved (`publishSayingsFor`). */
+  drawn: { stageId: string; launchOpen: Pick<LaunchCheck, "warnings" | "stepsOpen" | "steps">; lists: LaunchLists } | null;
   /** The machine's own answer: may it be pressed now, and if not, why and where it is put right (`nextAction`). */
   enabled: boolean;
   refusal: string | null;
@@ -42,7 +44,7 @@ export interface PublishDialog {
  * It draws `job.door`, the event's one next job, and nothing else:
  *
  *   go      a link to the room the job is done in
- *   press   Launch tournament: a button that opens the launch dialog in place (`LaunchConfirm`, loaded when pressed)
+ *   press   Publish to players: a button that opens the publish dialog in place (`LaunchConfirm`, loaded when pressed)
  *   none    nothing at all
  *
  * WHETHER it is drawn is `nowPressDrawn`'s answer (never the room it points at, never a card that holds the press). It does
@@ -132,7 +134,7 @@ export function NowPress({
       {confirming &&
         publish &&
         createPortal(
-          Dialog ? <Dialog summary={publish.summary} launchOpen={publish.launchOpen} lists={publish.lists} previewMode={previewMode} onClose={() => setOpenOn(null)} /> : <PanelLoading />,
+          Dialog ? <Dialog summary={publish.summary} launchOpen={publish.launchOpen} lists={publish.lists} drawn={publish.drawn} previewMode={previewMode} onClose={() => setOpenOn(null)} /> : <PanelLoading />,
           document.body,
         )}
     </span>
@@ -140,7 +142,7 @@ export function NowPress({
 }
 
 /**
- * LAUNCH, OFFERED WHILE IT IS NOT THE NEXT JOB. Publishing is the last stop of Set up, so the job is usually something earlier
+ * PUBLISH TO PLAYERS, OFFERED WHILE IT IS NOT THE NEXT JOB. Publishing is the last stop of Set up, so the job is usually something earlier
  * (the tees, the tee sheet); the machine lets an organizer publish before them (the launch dialog's third list names what is
  * not done and is not stopping her), and the shell has always offered it on every set-up screen. This is that offer, the same
  * button and the same dialog as the Now press, drawn beside the job and never instead of it: refused, a button that does
@@ -195,7 +197,7 @@ export function LaunchOffer({
       </button>
       {openOn === path &&
         createPortal(
-          Dialog ? <Dialog summary={publish.summary} launchOpen={publish.launchOpen} lists={publish.lists} previewMode={previewMode} onClose={() => setOpenOn(null)} /> : <PanelLoading />,
+          Dialog ? <Dialog summary={publish.summary} launchOpen={publish.launchOpen} lists={publish.lists} drawn={publish.drawn} previewMode={previewMode} onClose={() => setOpenOn(null)} /> : <PanelLoading />,
           document.body,
         )}
     </span>

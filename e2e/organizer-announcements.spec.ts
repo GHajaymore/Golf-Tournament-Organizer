@@ -98,8 +98,8 @@ test("the secretary posts; a member sees the pinned one always and the rest once
     await expect(page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ })).toBeVisible({ timeout: 20_000 });
 
     await open(page, "/dashboard");
-    await page.getByRole("button", { name: "Launch tournament" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
+    await page.getByRole("button", { name: "Publish to players" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
     await expectLaunched(page);
   });
 

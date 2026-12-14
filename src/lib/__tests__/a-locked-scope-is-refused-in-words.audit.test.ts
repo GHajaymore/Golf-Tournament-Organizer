@@ -72,7 +72,7 @@ import {
   addStage,
   openCorrection,
   endCorrection,
-  launchTournament,
+  publishToPlayers,
   setEventStatus,
 } from "@/app/actions/tournament";
 import { lockFactsFor, setupSideFactsFor } from "@/lib/services/tournament-facts";
@@ -225,8 +225,8 @@ const PRESSES: { name: string; scope: string; what: string; press: () => Promise
 
 describe("launching leaves its line (panel 8.0 F1), and the scopes lock", () => {
   it("Launch writes tournament-launched", async () => {
-    const launched = await launchTournament();
-    expect(launched, launched.error).toEqual({ ok: true });
+    const launched = await publishToPlayers(eventId);
+    expect(launched, launched.error).toMatchObject({ ok: true });
     const lines = await prisma.auditLog.findMany({ where: { eventId, action: "tournament-launched" } });
     expect(lines).toHaveLength(1);
     expect((await prisma.event.findUniqueOrThrow({ where: { id: eventId } })).status).toBe("live");

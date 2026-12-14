@@ -31,7 +31,7 @@ export function EventWhat({
       <div className="field">
         <label htmlFor={`${fid}-name`}>
           Tournament name{" "}
-          {!name.trim() && <span style={{ color: "var(--color-accent-200)" }}>· required to launch</span>}
+          {!name.trim() && <span style={{ color: "var(--color-accent-200)" }}>· required to publish</span>}
         </label>
         <input
           id={`${fid}-name`}

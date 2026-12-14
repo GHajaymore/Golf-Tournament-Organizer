@@ -224,7 +224,7 @@ describe("every server action is guarded", () => {
      * the archive's refusal.
      */
     "adminEventOrRefusal",
-    /** tournament.ts, B179/B184/F2: the admin gate of a press on the tournament on screen (the three on "On this event", Complete and Reopen): a shown id that is not the session's, or a non-Admin session, is refused in words, otherwise `requireAdminEvent` (the archive's refusal in words, anything else rethrown). */
+    /** tournament.ts, B179/B184/F2: the admin gate of a press on the tournament on screen (the three on "On this event", Complete, Reopen and Publish to players): a shown id that is not the session's, or a non-Admin session, is refused in words, otherwise `requireAdminEvent` (the archive's refusal in words, anything else rethrown). */
     "adminForPress",
     /** The staff twin of the above (tournament.ts, play-status.ts), and attendance.ts's session form: the same try/catch around `requireStaffEvent` / `requireStaffSession`, returning only the archive's sentence. */
     "staffEventOrRefusal",
@@ -1888,21 +1888,21 @@ describe("the pending-card queue never clears a card it did not send", () => {
     // The replay is what exposed the badge bug: certify saves directly, so the
     // queue was left holding the identical card and sent it again. Settling
     // clears the DEVICE copy, so it is guarded on nothing having been typed
-    // since — by identity, because setHole builds a new array every time.
-    const card = stripComments(
-      readFileSync(join(process.cwd(), "src", "components", "PlayerCard.tsx"), "utf8"),
-    );
+    // since. The save beside the queue is `useClubCard`'s `saveNow` (13 Dec 2026),
+    // one for every screen that signs.
+    const card = readSource("src", "components", "PlayerCard.tsx");
     const certify = card.slice(card.indexOf("const certify ="));
-    expect(certify).toMatch(/const sent = latest\.current;/);
+    // Nothing is signed that the save did not take whole: a correction taken in is read first.
+    expect(certify).toMatch(/const saved = await card\.saveNow\(\);[\s\S]{0,400}if \(saved !== "saved"\) return;\s*const signed = await certifyScorecard\(/);
+    const club = readSource("src", "components", "useClubCard.ts");
+    const saveNow = club.slice(club.indexOf("saveNow: async"));
+    expect(saveNow).toMatch(/const sent = \[\.\.\.shown\(\)\];/);
+    expect(saveNow).toMatch(/saved === "saved" && cardRevision\(shown\(\)\) === cardRevision\(sent\)\) \{\s*queue\.settle\(outcome\.serverHolds\);/);
     // Settled with the card the save READ BACK (the honest card, 2026-10-25), so
-    // every hole it settles reads "Sent" because the row says so (`saveMine` fits it to the round).
-    expect(certify).toMatch(/if \(latest\.current === sent\) card\.settle\(res\.stored\);/);
-    expect(card).toMatch(/const saveMine = async [\s\S]{0,400}stored: keptCard\(res\.stored, res\.storedPickUps, holes\)/);
-    // After the certify, never before it: settling first would drop the device
-    // copy while the card was still only on this phone.
-    expect(certify.indexOf("card.settle(")).toBeGreaterThan(
-      certify.indexOf("await certifyScorecard("),
-    );
+    // every hole it settles reads "Sent" because the row says so; and after the save,
+    // never before it, when the card was still only on this phone.
+    expect(saveNow.indexOf("queue.settle(")).toBeGreaterThan(saveNow.indexOf("await exchange("));
+    expect(card).toMatch(/stored: keptCard\(res\.stored, res\.storedPickUps, holes\)/);
   });
 
   /**

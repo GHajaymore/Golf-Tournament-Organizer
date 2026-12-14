@@ -75,6 +75,10 @@ test("an organizer of a lapsed club sees the tournament read-only, said in words
     // (B03: the PM, 10 Nov). With every card in, the job would be closing the round instead, and
     // nothing ends the event until it is closed — which an archive refuses before Complete is reached.
     await prisma.scorecard.create({ data: { eventId: event.id, stageId: round.id, playerId: wren.id, strokes: JSON.stringify(new Array(18).fill(4)) } });
+    // The card went in today, as the app records it (`markScoreDay`): the round's day is a day a score went on, so the round reads
+    // "Live" with golf to come. Without the line a round nobody dated and nobody marked reads "Play over", and ending is a
+    // different button (Close Round 1) from the one this walk is about.
+    await prisma.auditLog.create({ data: { eventId: event.id, actor: "TourneyHQ", action: "score-day", detail: round.id } });
     await prisma.account.create({ data: { eventId: event.id, email, name: "Zz Archive Owner", role: "admin" } });
     await ctx.addCookies([
       { name: "ng_session", value: sign(signedInNow(user.id)), url: baseURL! },

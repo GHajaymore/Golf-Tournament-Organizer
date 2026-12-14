@@ -77,13 +77,13 @@ describe("the archive is asked at every door", () => {
  * reaches it as the error screen, "This screen didn't load" (CI, desktop 1/3,
  * `setRoundClosed`). So each action a person can press from those screens
  * takes its gate through a helper that catches the archive's class
- * (`staffEventOrRefusal`, `adminEventOrRefusal`, `staffSessionOrRefusal`) and
+ * (`staffEventOrRefusal`, `adminForPress`, `staffSessionOrRefusal`) and
  * returns the sentence.
  *
  * Extend PRESSED_WITH_WORDS when a new button on those screens calls an action.
  */
 const PRESSED_WITH_WORDS = [
-  "setRoundClosed", "settleCutTie", "setEventStatus", "launchTournament",
+  "setRoundClosed", "settleCutTie", "setEventStatus", "publishToPlayers",
   "setStageDeadline", "setStageCarry", "setStageScoringBasis", "setStageScoreInput", "setStageMatchKeptBy",
   "setStageScoring", "setStageFormat", "setStageHoles", "setStagePlayedOn", "addStage", "removeStage",
   "generateNextRound", "setStageOptDeadline", "setStageCourse", "suspendPlay", "resumePlay", "setEventScoreKeeping",

@@ -104,7 +104,7 @@ describe("K2: a draw published to the players never moves (ruling 14)", () => {
 
   it("launching publishes a straight knockout, and a withdrawal then moves nobody", async () => {
     setUp(8, { status: "draft" });
-    expect(await T.launchTournament()).toEqual({ ok: true });
+    expect((await T.publishToPlayers("e")).ok).toBe(true);
     expect(event().bracketDraw).toBe(JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8].map(P)));
     const r = await T.removeSignup("p05");
     expect(r).toMatchObject({ ok: true, outcome: "withdrawn" });
@@ -117,7 +117,7 @@ describe("K2: a draw published to the players never moves (ruling 14)", () => {
 
   it("even where a player's row is gone, his place is kept by name and nobody moves up into it", async () => {
     setUp(8, { status: "draft" });
-    await T.launchTournament();
+    await T.publishToPlayers("e");
     fake.db.Player = fake.db.Player.filter((p: Row) => p.id !== "p03");
     expect((await state()).brackets.winners.rounds[0].matches[2].a.name).toBe("Withdrawn player");
     expect(await round()).toEqual(EIGHT);
@@ -163,7 +163,7 @@ describe("K2: a draw published to the players never moves (ruling 14)", () => {
 
   it("taking the last result back does not draw a published knockout again", async () => {
     setUp(8, { status: "draft" });
-    await T.launchTournament();
+    await T.publishToPlayers("e");
     await T.removeSignup("p05");
     await win("winners-0-1", "p04", "p05", "p04", "walkover");
     expect((await undoTieResult({ key: "winners-0-1", players: ["p04", "p05"] })).ok).toBe(true);
@@ -172,7 +172,7 @@ describe("K2: a draw published to the players never moves (ruling 14)", () => {
 
   it("somebody the Committee lets in goes in at the foot: the place that was a bye, and no other tie moves", async () => {
     setUp(7, { status: "draft" });
-    await T.launchTournament();
+    await T.publishToPlayers("e");
     const before = await round();
     expect(before).toEqual(["p01 v Bye > p01", "p04 v p05", "p03 v p06", "p02 v p07"]);
     fake.add("Player", { id: "p00", eventId: "e", name: "zz p00", handicap: 0, seed: 0 });

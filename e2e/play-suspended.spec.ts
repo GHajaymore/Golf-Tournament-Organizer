@@ -46,8 +46,19 @@ async function playOn() {
   await prisma.event.update({ where: { id: data.eventId }, data: { playSuspendedAt: null, playSuspendedNote: "" } });
 }
 
+/**
+ * Suspend play is offered on a day of play only (N-LIVE), and the shared fixture's Round 1 was played a week ago. A score goes onto one
+ * of its cards today, as `markScoreDay` records it; the line is taken away again below.
+ */
+async function playedToday() {
+  const round = await prisma.stage.findFirstOrThrow({ where: { eventId: data.eventId }, orderBy: { position: "asc" }, select: { id: true } });
+  await prisma.auditLog.create({ data: { eventId: data.eventId, actor: "zz-play-suspended", action: "score-day", detail: round.id } });
+}
+test.beforeAll(playedToday);
+
 test.afterAll(async () => {
   await playOn();
+  await prisma.auditLog.deleteMany({ where: { eventId: data.eventId, actor: "zz-play-suspended" } });
   await prisma.$disconnect();
 });
 

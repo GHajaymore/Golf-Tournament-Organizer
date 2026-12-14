@@ -242,7 +242,7 @@ function actionBody(src: string, name: string): string {
 
 /** Does an action refuse because ITS OWN tournament is archived — the gate, or the archive asked directly? */
 function refusesAnArchivedSource(body: string): boolean {
-  return /assertEventWritable\(|archiveRefusalFor\(|requireStaffEvent\(|requireAdminEvent\(|staffEventOrRefusal\(|adminEventOrRefusal\(/.test(body);
+  return /assertEventWritable\(|archiveRefusalFor\(|requireStaffEvent\(|requireAdminEvent\(|staffEventOrRefusal\(|adminForPress\(/.test(body);
 }
 
 /** Does `recordPrinted` answer an archive with a print and NO write, before anything is saved? */

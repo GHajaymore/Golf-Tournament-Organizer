@@ -65,7 +65,7 @@ test("the setup checklist stays on the dashboard after the field is in, until la
     // Launched: setup is over, and the list goes.
     await prisma.event.update({ where: { id: event.id }, data: { status: "live" } });
     await page.goto(`/dashboard?bust=${Date.now()}`);
-    await expect(page.getByRole("heading", { level: 1, name: / · (Setting up|Ready to launch|Upcoming|Live|Between rounds|Play over|Results final|Complete)$/ }), "the dashboard has not drawn its heading").toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("heading", { level: 1, name: / · (Setting up|Ready to publish|Upcoming|Live|Between rounds|Play over|Results final|Complete)$/ }), "the dashboard has not drawn its heading").toBeVisible({ timeout: 30_000 });
     await expect(page.locator(".card-kicker", { hasText: /Still to set up|Getting started/ }), "a launched tournament still shows the setup checklist").toHaveCount(0);
     expect(errors).toEqual([]);
   } finally {

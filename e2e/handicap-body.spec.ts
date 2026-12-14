@@ -131,7 +131,7 @@ test("a club's handicap body follows its country on Club settings, Members and E
       fieldOpened = true;
       // Read from the fixture, not assumed: the premise above is that it is launched.
       const { status } = await prisma.event.findUniqueOrThrow({ where: { id: data.eventId }, select: { status: true } });
-      expect(isLaunched(status), `the fixture's tournament is "${status}", not launched: this step's premise is gone`).toBe(true);
+      expect(isLaunched(status), `the fixture's tournament is "${status}", not published: this step's premise is gone`).toBe(true);
       await open(page, "/registration");
       // A correction OPENS the field; it does not un-launch the tournament. So the screen
       // says what the field rule says (`fieldBanner`): the field is open for a correction,

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { marginToHoles } from "@/lib/domain/match";
+import { NO_NINES, resultOnlyColumn } from "@/lib/domain/result-only";
 
 /**
  * A RESULT CHANGED FROM A ROUND CODE, UNDER A PRIZE ALREADY GIVEN (S1 of the review of #1775, 13 Dec 2026). A closed round
@@ -9,12 +10,29 @@ import { marginToHoles } from "@/lib/domain/match";
  * saved whatever happens to the prize. The same cards sent twice move nothing.
  *
  * And a result typed over a concession takes it off, as at the desk (the review of #1777): it said Saved, and the match
- * still stood as conceded. Except in a cup, where the concession is the organizer's.
+ * still stood as conceded. Except in a cup, where the concession is the organizer's. A HOLE is not a result: one tapped
+ * before the concession and sent when the phone found a signal is kept, and the concession stands (Rule 3.2b(1)).
  *
  * The four doors of `actions/play.ts`, pressed over a database in memory.
  */
 const fake = await vi.hoisted(async () => (await import("./stand-in-db")).standInDb());
-vi.mock("@/lib/db", () => ({ prisma: fake.prisma }));
+/** What somebody else does between a door's read of the match and its write. */
+const race = vi.hoisted(() => ({ lands: null as (() => void) | null }));
+vi.mock("@/lib/db", () => ({
+  prisma: new Proxy(fake.prisma, {
+    get: (db, model) =>
+      model !== "match" || !race.lands
+        ? Reflect.get(db, model)
+        : new Proxy(Reflect.get(db, model), {
+            get: (match, op) => {
+              if (op !== "updateMany") return Reflect.get(match, op);
+              race.lands?.();
+              race.lands = null;
+              return Reflect.get(match, op);
+            },
+          }),
+  }),
+}));
 vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn, revalidatePath: () => {}, revalidateTag: () => {} }));
 vi.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async () => ({ get: () => undefined, set: () => {}, delete: () => {} }) }));
 vi.mock("@/lib/auth", async (orig) => ({ ...(await orig<object>()), getSession: async () => null }));
@@ -113,14 +131,41 @@ describe("a score corrected from a round code takes back a prize given on the ol
 });
 
 describe("a result typed over a concession from a round code", () => {
+  const READ = holes("AAAHHHHHHHHHHHHH");
   it("takes the concession off, the result being what she typed", async () => {
     single({ forfeitedBy: "bea" });
     expect(await P.savePlayMatchResult("m", "A", "3&2")).toMatchObject({ ok: true });
     expect(only("Match")).toMatchObject({ forfeitedBy: "", holes: JSON.stringify(marginToHoles("A", "3&2", 18)) });
   });
-  it("and so do holes tapped", async () => {
+  it("the same result again, from a phone that says what it read: it comes off, and is not answered as already there", async () => {
+    single({});
+    expect(await P.savePlayMatchResult("m", "A", "3&2")).toMatchObject({ ok: true });
+    const typed = { holes: only("Match").holes, resultOnly: only("Match").resultOnly };
+    Object.assign(only("Match"), { forfeitedBy: "bea" });
+    const again = () => P.savePlayMatchResult("m", "A", "3&2", { readHoles: marginToHoles("A", "3&2", 18) });
+    expect(await again()).toMatchObject({ ok: true });
+    expect(only("Match")).toMatchObject({ forfeitedBy: "", ...typed });
+    Object.assign(only("Match"), { attestedBy: '["ann"]' });
+    expect(await again()).toMatchObject({ ok: true });
+    expect(only("Match").attestedBy, "CONTROL: nothing conceded, so it is already there and the signature stands").toBe('["ann"]');
+  });
+  it("the same result and a concession, both landed while hers was on its way: she is asked, not told it is there", async () => {
+    const card = marginToHoles("A", "3&2", 18);
+    single({});
+    race.lands = () => void Object.assign(only("Match"), { holes: JSON.stringify(card), resultOnly: resultOnlyColumn(card, NO_NINES), forfeitedBy: "bea" });
+    expect(await P.savePlayMatchResult("m", "A", "3&2", { readHoles: READ })).toMatchObject({ ok: false, changed: { holes: card, result: true } });
+    expect(only("Match").forfeitedBy).toBe("bea");
+  });
+  const TAPS: Array<[string, { readHoles: typeof READ } | undefined]> = [["from a phone that says what it read", { readHoles: READ }], ["from an older page", undefined]];
+  it.each(TAPS)("a hole tapped before the concession and sent after it, %s: the hole is kept and the concession stands", async (_, opts) => {
+    const settled = new Date("2026-06-06T15:00:00Z");
+    single({ forfeitedBy: "bea", scoredAt: settled });
+    expect(await P.savePlayMatchHoles("m", holes("BAAHHHHHHHHHHHHH"), opts)).toMatchObject({ ok: true });
+    expect(only("Match")).toMatchObject({ forfeitedBy: "bea", scoredAt: settled, holes: JSON.stringify(holes("BAAHHHHHHHHHHHHH")) });
+  });
+  it.each(TAPS)("the match played out on the card, %s: that is a result, and the concession comes off", async (_, opts) => {
     single({ forfeitedBy: "bea" });
-    expect(await P.savePlayMatchHoles("m", holes("BAAHHHHHHHHHHHHH"), { readHoles: holes("AAAHHHHHHHHHHHHH") })).toMatchObject({ ok: true });
+    expect(await P.savePlayMatchHoles("m", holes("AAAHHHHHHHHHHHHHH"), opts)).toMatchObject({ ok: true });
     expect(only("Match").forfeitedBy).toBe("");
   });
   it("CONTROL: in a cup it is the organizer's to undo, and stands", async () => {

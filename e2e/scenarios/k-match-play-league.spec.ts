@@ -138,8 +138,8 @@ test("five K", async ({ page, context, baseURL }, testInfo) => {
     });
     await test.step("launch", async () => {
       await open(page, "/dashboard");
-      await page.getByRole("button", { name: "Launch tournament" }).click();
-      await page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
+      await page.getByRole("button", { name: "Publish to players" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
       await expectLaunched(page);
     });
   }

@@ -26,6 +26,7 @@ const fake = vi.hoisted(() => {
   const prisma = {
     stage: { findUnique: async () => state.stage },
     scorecard: {
+      findUnique: async () => (state.row ? { ...state.row } : null),
       findFirst: async (a: { where: Record<string, unknown> }) => (matches(a.where) ? { ...state.row } : null),
       upsert: async (a: { update: Record<string, unknown>; create: Record<string, unknown> }) => {
         enter();

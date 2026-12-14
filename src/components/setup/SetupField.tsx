@@ -12,7 +12,7 @@ import type { DefaultOf, Mark } from "@/lib/domain/setup-field";
  */
 
 export const MARK_WORDS: Record<Mark, string> = {
-  "required-before-launch": "Required before launch",
+  "required-before-launch": "Required before publishing",
   required: "Required",
   default: "Default",
 };
@@ -75,7 +75,11 @@ export function SetupField({ label, mark, children, dflt, isDefault, onChange, o
                 border: `1px solid ${markStyle[mark].border}`,
                 color: markStyle[mark].color,
                 fontSize: "0.8125rem",
-                whiteSpace: "nowrap",
+                // The words are longer since "publishing" (22 -> 26 letters): at 320 wide a nowrap chip ran 4px past the screen.
+                display: "inline-block",
+                maxWidth: "calc(100% - 8px)",
+                boxSizing: "border-box",
+                overflowWrap: "anywhere",
               }}
             >
               {MARK_WORDS[mark]}

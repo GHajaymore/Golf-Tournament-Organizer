@@ -185,14 +185,14 @@ export function openToMembers(event: { status: string; registrationOpen: boolean
  * `/me` rendered, `/me/board` rendered the standings, and `/me/card` rendered
  * a full scorecard with "Certify my card" on it.
  *
- * The code agrees with the measurement. `launchTournament` writes
+ * The code agrees with the measurement. `publishToPlayers` writes
  * `status: "live"`, and `launchedAt`, and
  * `PRE_LAUNCH_STATUSES` is read only here and in the setup rail — neither of
  * which gates anything. What a player may see is decided by
  * `canSeeLeaderboard`, which reads `leaderboardVisibility` and nothing else.
  *
  * IT WRITES A FOURTH THING, and this comment used to say "exactly three".
- * Ahead of the three above, `launchTournament` runs an `account.updateMany`
+ * Ahead of the three above, `publishToPlayers` runs an `account.updateMany`
  * setting every non-staff account on the event to the `player` role. That is a
  * real grant and the launch dialog now says so — what stays false is the
  * implication that VIEWING waits on it, since `canSeeLeaderboard` never asks
@@ -213,7 +213,7 @@ export function openToMembers(event: { status: string; registrationOpen: boolean
  * One string, both readers, for the reason the constant above exists.
  */
 export const LAUNCH_DOES =
-  "Launching marks it live and locks the configuration; after that an Organizer changes one part at a time with a committee correction. Players can score only once it is launched; each round is closed on its own.";
+  "Publishing opens scoring, shows players every saved tee sheet and locks the configuration; after that an Organizer changes one part at a time with a committee correction. Players can score only once it is published; each round is closed on its own.";
 
 /** And the half that was being attributed to launch by mistake. */
 export const VISIBILITY_IS_ELSEWHERE =

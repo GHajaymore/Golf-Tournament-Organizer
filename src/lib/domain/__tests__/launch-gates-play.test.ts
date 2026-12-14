@@ -34,11 +34,11 @@ describe("a tournament that has not started refuses a score", () => {
     /**
      * Every refusal names its remedy — the rule at the top of `phase-gate.ts`.
      * This one has to name the PERSON too: the player who hits it cannot
-     * launch a tournament, and a refusal that does not say so reads as the app
+     * publish a tournament, and a refusal that does not say so reads as the app
      * being broken.
      */
     const refusal = playRefusal({ status: "draft", anyResult: false })!;
-    expect(refusal).toMatch(/launch/i);
+    expect(refusal).toMatch(/publish/i);
     expect(refusal, "does not say who can fix it").toMatch(/organi[sz]er/i);
   });
 });

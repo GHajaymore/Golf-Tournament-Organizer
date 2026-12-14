@@ -618,9 +618,13 @@ describe("whether a card may be sent now", () => {
     expect(hook).toContain("if (goAgain) void latestAttempt.current();");
     // And signing a card waits for a hole that is still on its way.
     const card = readSource("src", "components", "PlayerCard.tsx");
-    const at = card.indexOf("await card.landed();");
+    const saves = card.indexOf("await card.saveNow()");
+    expect(saves, "signing does not save the card first").toBeGreaterThan(0);
+    expect(card.indexOf("await certifyScorecard(", saves), "the card is signed before it is saved").toBeGreaterThan(saves);
+    const club = readSource("src", "components", "useClubCard.ts");
+    const at = club.indexOf("await queue.landed();", club.indexOf("saveNow: async"));
     expect(at, "signing does not wait for a save that is out").toBeGreaterThan(0);
-    expect(card.indexOf("const res = await saveMine(sent);", at), "the wait is not before the save it protects").toBeGreaterThan(at);
+    expect(club.indexOf("await exchange(sent", at), "the wait is not before the save it protects").toBeGreaterThan(at);
   });
 });
 
@@ -787,7 +791,7 @@ describe("the marks on every card come from the queue that sends it", () => {
     // What it holds to send is set where the device copy is written, before any request.
     const push = hook.slice(hook.indexOf("const push = useCallback"));
     expect(push.indexOf("setOnPhone(next)")).toBeGreaterThan(push.indexOf("localStorage.setItem"));
-    expect(push.indexOf("setOnPhone(next)")).toBeLessThan(push.indexOf("setTimeout(() => void latestAttempt.current()"));
+    expect(push.indexOf("setOnPhone(next)")).toBeLessThan(push.indexOf("timer.current = setTimeout("));
     // A read-back that disagrees with what was sent is not a landing.
     expect(hook).toContain("!sameCells(cellsOf.current(holds), cellsOf.current(sent))");
   });

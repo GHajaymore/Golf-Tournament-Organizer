@@ -4,13 +4,11 @@ import { landingSettled } from "./landing-settled";
 import { verifyByCode } from "./verify-by-code";
 import { journey, projectTag, ceilingBreaches, READ_MS, type Journey } from "./journey";
 import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, sessionOf, addDays, dayIn } from "./rounds-fixture";
-import { expectLaunched } from "./end-early";
 import { clubToday } from "../src/lib/domain/club-clock";
 import { consoleUrl } from "../src/lib/console-url";
 import * as events from "./console/events";
-import { HomeScreen } from "./console/home";
+import { publishFromTeeTimes } from "./publish-from-tee-times";
 import { EventScreen } from "./console/event";
-import { TEE_TIMES_NOT_PUBLISHED } from "../src/lib/domain/launch-lists";
 import { BUILD_PREVIEW } from "../src/lib/domain/preview-params";
 
 /**
@@ -26,7 +24,7 @@ import { BUILD_PREVIEW } from "../src/lib/domain/preview-params";
  *                                 first event) → Entries → publish the sign-up link → the link, opened
  *   J2  secretary-playable-event  a first event somebody can PLAY: J1's sign-up and create, then eight
  *                                 members by a file on Entries, where the create lands; the date and
- *                                 the course from the catalogue, the round, the launch, the tee sheet
+ *                                 the course from the catalogue, the round, then the one press that publishes it with the tee sheet
  *                                 drawn and published — until a member, signed
  *                                 in on another phone, sees their tee time on Today. The ten-minute
  *                                 promise is held here.
@@ -364,21 +362,9 @@ test("J2: a new club secretary has a first event somebody can PLAY, in under ten
       if (!(await net.locator("input").isChecked())) await walk.press(net, "“Net”");
     });
 
-    await test.step("launch", async () => {
-      await fromTheSidebar(walk, page, "/dashboard");
-      await walk.press(page.getByRole("button", { name: "Launch tournament" }).first(), "“Launch tournament”");
-      await walk.press(page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }), "“Launch tournament”, in the dialog");
-      await expectLaunched(page);
-    });
-
-    await test.step("the tee sheet, drawn and published", async () => {
+    await test.step("publish to players, from Tee times & draw: the draw on the screen goes out with it", async () => {
       await fromTheSidebar(walk, page, "/foursomes");
-      await expect(page.getByRole("heading", { level: 1, name: "Tee times & draw" })).toBeVisible();
-      const publish = page.getByRole("button", { name: /Save & publish/ });
-      await expect(publish, "no draw on the tee sheet to publish").toBeEnabled({ timeout: 20_000 });
-      await walk.press(publish, "“Save & publish”");
-      await walk.press(page.getByRole("button", { name: "Publish the tee sheet" }).first(), "“Publish the tee sheet”");
-      await expect(page.getByText(/Published to players/).first()).toBeVisible({ timeout: 20_000 });
+      await publishFromTeeTimes(walk, page);
     });
 
     await test.step("a member, on their own phone, sees their tee time on Today", async () => {
@@ -587,12 +573,11 @@ test.describe("@redesign", () => {
   /**
    * J2@redesign (R10b's journey key; `secretary-playable-event@redesign`). J2 with the redesign shown: the one create (the
    * day, Round 1 on it, played off handicap, already answered), eight members by a file on Entries, the course from the
-   * catalogue on Event, LAUNCH FROM THE SHELL on Tee times & draw (no Home visit: `home` is shown, so the dashboard's card
-   * draws none), the tee sheet drawn and published there, and a member sees their tee time on Today. The launch dialog's
-   * list 2 says the tee times are not published yet, because none is (the TD's list 2, #1339).
+   * catalogue on Event, PUBLISH TO PLAYERS on Tee times & draw (no Home visit): the draw on the screen is saved and goes out
+   * with the one press (S4), the box says so first, and a member sees their tee time on Today.
    * Desktop only, as J2. Memory: two browser contexts at most (the secretary's and the member's), one page each.
    */
-  test("J2@redesign: a new club secretary has a first event somebody can PLAY, launched from the shell, with the redesign shown", async ({ page, browser, baseURL }, testInfo) => {
+  test("J2@redesign: a new club secretary has a first event somebody can PLAY, published in one press, with the redesign shown", async ({ page, browser, baseURL }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "a first event is set up at a desk: walked at laptop size");
     test.setTimeout(LIMIT_MS + 300_000);
     const mark = `zz-sechome-rplay-${projectTag(testInfo.project.name)}`;
@@ -604,7 +589,6 @@ test.describe("@redesign", () => {
 
     const walk = journey(page, "secretary-playable-event@redesign");
     const email = `${mark}@example.invalid`;
-    const home = new HomeScreen(page);
     const eventId = async () => {
       const org = await prisma.organizationMember.findFirstOrThrow({ where: { user: { email } }, select: { organizationId: true } });
       return (await prisma.event.findFirstOrThrow({ where: { organizationId: org.organizationId }, select: { id: true } })).id;
@@ -637,36 +621,12 @@ test.describe("@redesign", () => {
         await expect(event.save()).toHaveText(/Saved/, { timeout: 20_000 });
       });
 
-      await test.step("launch, from the shell, on Tee times & draw", async () => {
+      await test.step("publish to players, from Tee times & draw: the draw on the screen goes out with it", async () => {
         await fromTheMenuInThePreview(walk, page, "/foursomes");
-        await expect(page.getByRole("heading", { level: 1, name: "Tee times & draw" })).toBeVisible({ timeout: 30_000 });
-        const launch = home.launchButton();
-        await expect(launch, "the shell draws no Launch on Tee times & draw").toBeVisible({ timeout: 30_000 });
-        if ((await launch.getAttribute("aria-disabled")) === "true") {
-          const why = await page.locator(`[id="${await launch.getAttribute("aria-describedby")}"]`).innerText().catch(() => "");
-          throw new Error(`Launch is refused in the shell: ${why}`);
-        }
-        await walk.press(launch, "“Launch tournament”, in the shell");
-        const dialog = home.launchDialog();
-        await expect(dialog).toBeVisible({ timeout: 15_000 });
-        await expect(home.launchList(dialog, "players"), "list 2 does not say the tee times are not published").toContainText(TEE_TIMES_NOT_PUBLISHED);
-        await walk.press(dialog.getByRole("button", { name: "Launch tournament" }), "“Launch tournament”, in the dialog");
-        const id = await eventId();
-        await expect
-          .poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id }, select: { status: true } })).status, { timeout: 20_000, message: "the shell's Launch did not launch it" })
-          .toBe("live");
-        await expect(dialog, "the launch dialog stayed open").toHaveCount(0, { timeout: 20_000 });
-        expect(new URL(page.url()).pathname, "launching moved her off Tee times & draw").toBe("/foursomes");
-      });
-
-      await test.step("the tee sheet, drawn and published, where she launched", async () => {
-        await walk.settle();
-        const draw = page.locator('[data-section="draw"]');
-        const publish = draw.getByRole("button", { name: /Save & publish/ });
-        await expect(publish, "no draw on the tee sheet to publish").toBeEnabled({ timeout: 20_000 });
-        await walk.press(publish, "“Save & publish”");
-        await walk.press(page.getByRole("button", { name: "Publish the tee sheet" }).first(), "“Publish the tee sheet”");
-        await expect(page.getByText(/Published to players/).first()).toBeVisible({ timeout: 20_000 });
+        await publishFromTeeTimes(walk, page);
+        const event = await prisma.event.findUniqueOrThrow({ where: { id: await eventId() }, select: { status: true, stages: { select: { teeSheetPublished: true } } } });
+        expect({ status: event.status, out: event.stages.map((s) => s.teeSheetPublished) }, "the one press did not take it live with its sheet published").toEqual({ status: "live", out: [true] });
+        expect(new URL(page.url()).pathname, "publishing moved her off Tee times & draw").toBe("/foursomes");
       });
 
       await test.step("a member, on their own phone, sees their tee time on Today", async () => {
@@ -682,8 +642,8 @@ test.describe("@redesign", () => {
       // The promise: a first event somebody can play, at the panel's pace, in under ten minutes.
       expect(elapsed, `a playable first event took ${f.seconds}s at the panel's pace`).toBeLessThan(LIMIT_MS);
       expect(elapsed, "the clock stopped before the walk was done").toBeGreaterThan(f.presses * READ_MS);
-      // No Home visit: Launch was pressed in the shell.
-      expect(f.route, "the walk went by Home to launch").not.toContain("/dashboard");
+      // No Home visit: the press is at the end of the bar.
+      expect(f.route, "the walk went by Home to publish").not.toContain("/dashboard");
     } finally {
       await memberCtx.close();
       await teardown(mark);

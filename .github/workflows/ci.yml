@@ -65,7 +65,7 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # Least privilege for every job that does not say otherwise: check out, and nothing
-# else (none of unit, build, e2e, e2e-cover or verify calls the GitHub API). The
+# else (none of unit, rows, build, e2e, e2e-cover or verify calls the GitHub API). The
 # `deploy` job below states what it needs for itself.
 permissions:
   contents: read
@@ -163,6 +163,40 @@ jobs:
 
       - name: Test
         run: npx vitest run
+
+  # ── The tests that need real rows ─────────────────────────────────────────
+  #
+  # A JOB OF THEIR OWN SINCE 13 Dec 2026. They were the last step of `unit`, so one failing unit
+  # test SKIPPED them, and what they would have said arrived a whole run later: between 9 and 13 Dec
+  # eight red runs never reached them, and three of the next runs were red on real rows (one with six
+  # failures, on a change already called complete). And the two together took 20.7 minutes against the
+  # job's limit of 22. `verify` needs this job, so it gates a merge exactly as it did.
+  rows:
+    name: Tests against real rows
+    runs-on: ubuntu-latest
+    # Measured 13 Dec 2026: 508 to 698 s of tests, and 50 to 78 s of set-up.
+    timeout-minutes: 22
+
+    services:
+      # Prisma needs a reachable database to generate against, and the audit
+      # suite queries one. A throwaway container is cheaper and more honest
+      # than pointing CI at a real one.
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tourneyhq_ci
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
 
       - name: Test against real rows
         # The default config EXCLUDES *.audit.test.ts, so authorization,
@@ -744,7 +778,7 @@ jobs:
   verify:
     name: verify
     runs-on: ubuntu-latest
-    needs: [unit, build, e2e-build, e2e, e2e-cover, e2e-webkit-door]
+    needs: [unit, rows, build, e2e-build, e2e, e2e-cover, e2e-webkit-door]
     if: ${{ !cancelled() }}
     timeout-minutes: 5
     steps:
@@ -754,7 +788,7 @@ jobs:
         run: |
           echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           if echo "$RESULTS" | jq -e 'length > 0 and all(.[]; .result == "success")' > /dev/null; then
-            echo "unit, build, every e2e shard and the shard cover are green."
+            echo "unit, real rows, build, every e2e shard and the shard cover are green."
           else
             echo "::error::verify is red: a job it needs did not succeed (above)."
             exit 1

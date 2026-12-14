@@ -81,5 +81,5 @@ export function missingCardsRefusal(rounds: readonly { label: string; course: st
   const named = rounds.map((r) => (r.course ? `${r.label} at ${r.course}` : r.label));
   const list = named.length === 1 ? named[0] : `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}`;
   const they = rounds.length === 1 ? "its" : "their";
-  return `${list} ${rounds.length === 1 ? "needs" : "need"} ${they} course card — par and stroke index — before launch, because the format scores against them. Add the card in the course library on Event details, then launch.`;
+  return `${list} ${rounds.length === 1 ? "needs" : "need"} ${they} course card — par and stroke index — before publishing, because the format scores against them. Add the card in the course library on Event details, then publish.`;
 }

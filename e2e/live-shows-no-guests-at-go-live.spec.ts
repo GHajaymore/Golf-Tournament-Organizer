@@ -88,9 +88,12 @@ function expectNoGuest(where: string, seen: { html: string; words: string }) {
     const surname = name.split(" ").slice(-1)[0];
     expect(seen.html, `${where}: its markup carries ${surname}`).not.toContain(surname);
   }
-  expect(seen.words, `${where}: says somebody is waiting or pending`).not.toMatch(/\b(waiting|pending|awaiting)\b/i);
-  expect(seen.words, `${where}: counts guests`).not.toMatch(/\b\d+\s+(guests?|waiting|pending|requests?)\b/i);
-  expect(seen.words, `${where}: counts the entries asked for`).not.toMatch(/\b(guests?|waiting|pending)\s*[:(]?\s*\d+\b/i);
+  // The board's footer before the first day says the EVENT is waiting for play ("Waiting for play to start", LiveRefresh,
+  // S7); that is about the day, not about a guest. Only that one sentence is set aside: any other waiting word still fails.
+  const words = seen.words.replace("Waiting for play to start", "");
+  expect(words, `${where}: says somebody is waiting or pending`).not.toMatch(/\b(waiting|pending|awaiting)\b/i);
+  expect(words, `${where}: counts guests`).not.toMatch(/\b\d+\s+(guests?|waiting|pending|requests?)\b/i);
+  expect(words, `${where}: counts the entries asked for`).not.toMatch(/\b(guests?|waiting|pending)\s*[:(]?\s*\d+\b/i);
 }
 
 test.beforeAll(async () => {

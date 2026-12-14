@@ -62,7 +62,7 @@ test("a single match says the same thing on every panel from the draw to the las
     await expectTournamentSays(page, {
       chip: "Setting up",
       lock: "open",
-      nextAction: "Launch tournament",
+      nextAction: "Publish to players",
       refused: { because: "This tournament has no dates", wayOut: { says: "Open Event details", href: "/event" } },
     });
 
@@ -72,7 +72,7 @@ test("a single match says the same thing on every panel from the draw to the las
     await expectTournamentSays(page, {
       chip: "Setting up",
       lock: "open",
-      nextAction: "Launch tournament",
+      nextAction: "Publish to players",
       refused: { because: "has no match made yet", wayOut: { says: "Open Rounds & formats", href: "/stages" } },
     });
 
@@ -83,7 +83,7 @@ test("a single match says the same thing on every panel from the draw to the las
     const match = await prisma.match.create({
       data: { eventId: f.eventId, stageId: f.stageIds[0], groupId: carrier.id, round: 1, playerAId: a, playerBId: b, holes: eighteen([]) },
     });
-    await expectTournamentSays(page, { chip: "Setting up", lock: "open", nextAction: "Launch tournament", refused: null, home: { text: "ready to launch", action: "Launch tournament" } });
+    await expectTournamentSays(page, { chip: "Setting up", lock: "open", nextAction: "Publish to players", refused: null, home: { text: "ready to publish", action: "Publish to players" } });
 
     // Launched, no hole played.
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "live" } });

@@ -261,7 +261,7 @@ describe("the setup flow and the launch gate, worked by hand", () => {
       stepsOpen: 2,
     });
     expect((await launchDialog(ids["four-ball"])).refusal).toBe(
-      "2 players are not on a side, so their team rounds cannot be scored. Put them on one on Teams & pairs, then launch.",
+      "2 players are not on a side, so their team rounds cannot be scored. Put them on one on Teams & pairs, then publish.",
     );
   });
 

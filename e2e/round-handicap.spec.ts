@@ -61,7 +61,7 @@ async function openEditor(page: Page) {
   // since 2026-10-16 (a tag was "Upcoming" on every one); played and active ones do.
   const round = page
     .getByRole("button", { name: /^Round \d+ · / })
-    .filter({ hasNotText: /Played|In play/ })
+    .filter({ hasNotText: /Played|In play|Part played|Not closed yet|No scores yet/ })
     .first();
   await expect(round, "the seeded league has no round still to be played").toBeVisible({ timeout: 20_000 });
   await openDisclosure(round);

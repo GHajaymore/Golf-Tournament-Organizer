@@ -43,7 +43,7 @@ test("the timeline says what the dashboard says, at every step of a medal (J16)"
       chip: "Setting up",
       lock: "open",
       chipDetail: null,
-      nextAction: "Launch tournament",
+      nextAction: "Publish to players",
       refused: { because: "This tournament has no dates, so nobody can plan around it.", wayOut: { says: "Open Event details", href: "/event" } },
       timeline: true,
     });
@@ -60,8 +60,8 @@ test("the timeline says what the dashboard says, at every step of a medal (J16)"
     // Dated: Launch is offered on both.
     const day = dayFromNow(10);
     await prisma.event.update({ where: { id: f.eventId }, data: { dates: "Saturday medal", startOn: day, endOn: day } });
-    await expectTournamentSays(page, { chip: "Setting up", lock: "open", nextAction: "Launch tournament", refused: null, timeline: true });
-    await expect(page.locator(".rt-need-next").getByRole("link", { name: "Launch tournament" })).toHaveAttribute("href", "/dashboard");
+    await expectTournamentSays(page, { chip: "Setting up", lock: "open", nextAction: "Publish to players", refused: null, timeline: true });
+    await expect(page.locator(".rt-need-next").getByRole("link", { name: "Publish to players" })).toHaveAttribute("href", "/dashboard");
 
     // Launched, nothing scored: Complete refused in place on both, with the way out to Score entry.
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "live", launchedAt: new Date() } });
@@ -110,10 +110,10 @@ test("dates passed and never launched: Setting up on both, and the warning is in
   try {
     const page = await f.ctx.newPage();
     watchPageErrors(page, errors);
-    await expectTournamentSays(page, { chip: "Setting up", lock: "open", nextAction: "Launch tournament", refused: null, timeline: true });
+    await expectTournamentSays(page, { chip: "Setting up", lock: "open", nextAction: "Publish to players", refused: null, timeline: true });
     const needs = page.getByRole("region", { name: /Needs you/ });
-    await expect(needs, "the machine's dates-passed warning is not in the strip").toContainText("Its dates have passed and it was never launched.");
-    await expect(needs.getByRole("link", { name: /Launch it or change its dates/ })).toHaveAttribute("href", "/event");
+    await expect(needs, "the machine's dates-passed warning is not in the strip").toContainText("Its dates have passed and it was never published to players.");
+    await expect(needs.getByRole("link", { name: /Publish it or change its dates/ })).toHaveAttribute("href", "/event");
     expect(errors).toEqual([]);
   } finally {
     await f.done();

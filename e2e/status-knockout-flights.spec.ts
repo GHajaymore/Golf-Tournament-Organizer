@@ -113,19 +113,19 @@ test("a knockout in flights is over only when all three Finals are decided (J13)
     await expectTournamentSays(page, {
       chip: "Setting up",
       lock: "open",
-      nextAction: "Launch tournament",
+      nextAction: "Publish to players",
       refused: { because: "This tournament has no dates", wayOut: { says: "Open Event details", href: "/event" } },
     });
     expect(await f.status(), "refusing changed the tournament").toBe("draft");
 
     // Dated: nothing else holds a flighted knockout (the division is made after launch, by design).
     await prisma.event.update({ where: { id: f.eventId }, data: { dates: "Club championship", startOn: day, endOn: day } });
-    await expectTournamentSays(page, { chip: "Setting up", lock: "open", nextAction: "Launch tournament", refused: null, home: { text: "ready to launch", action: "Launch tournament" } });
+    await expectTournamentSays(page, { chip: "Setting up", lock: "open", nextAction: "Publish to players", refused: null, home: { text: "ready to publish", action: "Publish to players" } });
 
     // Launched by the press, as the other walks do it.
     await page.goto(`/dashboard?bust=${Date.now()}`);
-    await page.getByRole("button", { name: "Launch tournament" }).first().click();
-    await page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
+    await page.getByRole("button", { name: "Publish to players" }).first().click();
+    await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
     await expect.poll(f.status, { timeout: 20_000, message: "the press did not launch it" }).toBe("live");
     const flights = [
       { name: "Flight A", playerIds: ids.slice(0, 3), kind: "winners" },

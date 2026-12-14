@@ -62,8 +62,8 @@ test("a net medal on a course with no tees: the rail and Launch both say scores 
 
     const openDialog = async () => {
       await page.goto(`/dashboard?bust=${Date.now()}`);
-      const launch = page.getByRole("button", { name: "Launch tournament" }).first();
-      await expect(launch, "Launch tournament is not offered").toBeVisible({ timeout: 30_000 });
+      const launch = page.getByRole("button", { name: "Publish to players" }).first();
+      await expect(launch, "Publish to players is not offered").toBeVisible({ timeout: 30_000 });
       await expect(launch, "a net medal with tees was refused").toBeEnabled();
       return launch;
     };
@@ -73,7 +73,7 @@ test("a net medal on a course with no tees: the rail and Launch both say scores 
     await expect(page.getByText(TODO), "the to-do showed with rated tees").toHaveCount(0);
     await launch.click();
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByRole("button", { name: "Launch tournament" })).toBeVisible({ timeout: 15_000 });
+    await expect(dialog.getByRole("button", { name: "Publish to players" })).toBeVisible({ timeout: 15_000 });
     await expect(dialog.getByText(/No tees are set up/), "the dialog warned with rated tees").toHaveCount(0);
     await page.keyboard.press("Escape");
 
@@ -100,7 +100,7 @@ test("a net medal on a course with no tees: the rail and Launch both say scores 
     await expect(open.getByRole("link", { name: /Add the Course Rating and Slope on Event details/ })).toHaveAttribute("href", "/event");
 
     // A warning, never a refusal: the same press launches.
-    await page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
     await expect
       .poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).status, { timeout: 20_000, message: "no tees refused the launch" })
       .toBe("live");

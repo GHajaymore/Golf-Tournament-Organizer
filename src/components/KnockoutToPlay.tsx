@@ -3,6 +3,7 @@ import { useState, useTransition } from "react";
 import { recordTieResult } from "@/app/actions/tournament";
 import type { PlayBy } from "@/lib/domain/knockout-play-by";
 import { Icon } from "./Icon";
+import { inWords } from "./useAction";
 import { bringIntoView } from "@/lib/bring-into-view";
 
 export interface ToPlayTie {
@@ -110,7 +111,7 @@ function TieRow({ tie, onSaid }: { tie: ToPlayTie; onSaid: (s: string) => void }
         setRefused("Choose who won.");
         return;
       }
-      const r = await recordTieResult({ key: tie.key, players: [tie.a.id, tie.b.id], winnerId: winner, how, margin });
+      const r: Awaited<ReturnType<typeof recordTieResult>> = await inWords(() => recordTieResult({ key: tie.key, players: [tie.a.id, tie.b.id], winnerId: winner, how, margin }));
       if (r.ok && r.said) {
         setRefused("");
         onSaid(r.said);

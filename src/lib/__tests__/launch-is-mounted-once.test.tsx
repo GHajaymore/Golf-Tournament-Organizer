@@ -6,7 +6,7 @@ import { readSource } from "./source";
 
 vi.mock("@/app/actions/tournament", () => ({
   setEventStatus: async () => ({ ok: true }),
-  launchTournament: async () => ({ ok: true }),
+  publishToPlayers: async () => ({ ok: true }),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
 
@@ -31,7 +31,7 @@ import type { TournamentFacts } from "@/lib/domain/tournament-status";
  * `NowPress` replaced `ShellLaunch`: the event's one job, drawn inside the stepper (the strip's trailing action in a room, the Now
  * panel's button on the event home) and by nothing else. While Home is shown the status card draws no Launch and the Now press
  * does, on every screen; while it is not, the card draws it on the dashboard and the strip everywhere else. Across both and every
- * set-up screen, a page holds exactly one control that says "Launch tournament", ready or refused. The count is the instrument, and
+ * set-up screen, a page holds exactly one control that says "Publish to players", ready or refused. The count is the instrument, and
  * CONTROL below plants a second to prove it counts.
  *
  * Every name is invented.
@@ -39,7 +39,7 @@ import type { TournamentFacts } from "@/lib/domain/tournament-status";
 
 const TODAY = "2026-11-20";
 const day = (iso: string) => shortDate(iso, "en-GB");
-const summary = { name: "zz-r10b Medal", dates: "Nov 28", course: "zz Links", format: "Stroke Play", overall: "Stroke play", players: 24, flights: 0, rounds: 2 };
+const summary = { eventId: "e1", name: "zz-r10b Medal", dates: "Nov 28", course: "zz Links", format: "Stroke Play", overall: "Stroke play", players: 24, flights: 0, rounds: 2 };
 
 const medal = (o: Partial<TournamentFacts> = {}) =>
   facts({ startOn: "2026-11-28", endOn: "2026-11-29", confirmed: 24, groups: 0, rounds: [round({ id: "r1", position: 0 }), round({ id: "r2", position: 1 })], ...o });
@@ -56,7 +56,8 @@ function setup(f: TournamentFacts, refuse: boolean) {
     label: status.nextAction!.label,
     summary,
     launchOpen: check,
-    lists: launchListsOf(check, lockFactsOf(f), { leaderboardVisibility: "participants", teeSheetPublished: false, teeSheetAsked: true }),
+    lists: launchListsOf(check, lockFactsOf(f), { leaderboardVisibility: "participants", tells: [] }),
+    drawn: null,
     enabled: status.nextAction!.enabled,
     refusal: status.nextAction!.disabledBecause,
     wayOut: status.nextAction!.wayOut,
@@ -82,9 +83,9 @@ function pageOf(f: TournamentFacts, refuse: boolean, here: string, home: boolean
   );
 }
 
-/** Every button or link whose own words say "Launch tournament": the controls a person could press to launch. */
+/** Every button or link whose own words say "Publish to players": the controls a person could press to publish. */
 function launchControls(html: string): number {
-  return (html.match(/<(button|a)\b[^>]*>(?:(?!<\/\1>)[\s\S])*?Launch tournament(?:(?!<\/\1>)[\s\S])*?<\/\1>/g) ?? []).length;
+  return (html.match(/<(button|a)\b[^>]*>(?:(?!<\/\1>)[\s\S])*?Publish to players(?:(?!<\/\1>)[\s\S])*?<\/\1>/g) ?? []).length;
 }
 const nowPresses = (html: string) => (html.match(/data-now-press=/g) ?? []).length;
 
@@ -118,7 +119,7 @@ describe("exactly one Launch control per page, and one Now press", () => {
 
   it("the machine's refusal is drawn under the Now button on the home, with its way out; in a room the strip says it and links the way out", () => {
     const home = pageOf(medal(), true, "/dashboard", true);
-    expect(home).toMatch(/<button[^>]*aria-disabled="true"[^>]*>[\s\S]*?Launch tournament/);
+    expect(home).toMatch(/<button[^>]*aria-disabled="true"[^>]*>[\s\S]*?Publish to players/);
     expect(home).toContain("Nobody is entered yet.");
     expect(home).toContain("Open Players");
     const room = pageOf(medal(), true, "/stages", true);
@@ -134,13 +135,13 @@ describe("who is offered the press", () => {
     renderToStaticMarkup(<LifecycleStepper track={track} here="/stages" press={{ mayPress: true, archived: null, homeShown: true, publish, previewMode: null, ...over }} />);
 
   it("the Organizer is offered Publish (it opens the dialog), staff with no dialog are offered none", () => {
-    expect(draw()).toContain("Launch tournament");
+    expect(draw()).toContain("Publish to players");
     // The layout hands an assistant no dialog (publish null), so the press has nothing to open and is not drawn.
     expect(launchControls(draw({ publish: null }))).toBe(0);
   });
   it("a read-only archive disables it and says why", () => {
     const html = draw({ archived: "This event is archived and read-only." });
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>[\s\S]*?Launch tournament/);
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>[\s\S]*?Publish to players/);
     expect(html).toContain("This event is archived and read-only.");
   });
   it("nowPressDrawn: a quiet wait, a go door to this very room, and the card's own buttons are not drawn", () => {
@@ -232,7 +233,7 @@ describe("Launch is offered while it is not the job (the tees or the tee sheet c
     });
     it(`refused: the button is drawn refused on ${here}, with the machine's reason and its way out`, () => {
       const { html } = tees(true, here, true);
-      expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*>[\s\S]*?Launch tournament/);
+      expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*>[\s\S]*?Publish to players/);
       expect(html).toContain("Nobody is entered yet.");
       expect(html).toContain("Open Players");
     });

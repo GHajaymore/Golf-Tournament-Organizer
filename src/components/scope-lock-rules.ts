@@ -22,11 +22,25 @@ export function scopeLockBannerDrawn(locks: readonly unknown[], correction: unkn
 }
 
 /**
+ * THE HEADING OVER WHAT A LAUNCHED TOURNAMENT STILL ALLOWS (S7, UI/UX sign-off 12 Dec 2026). "Under way" only on a day of play: an
+ * event published a week early is not under way, and the board beside it says Upcoming. Asked of the machine's play phase
+ * (`TournamentStatus["play"]`), the one rule `playDayOf`, never worked out again here.
+ */
+export type UnderWayHeading = "Before play" | "Under way";
+export function underWayHeading(play: string | null | undefined): UnderWayHeading {
+  return play === "upcoming" ? "Before play" : "Under way";
+}
+
+/**
  * THE BANNER IS NAMED FOR WHAT IT SAYS. A screen reader announces the region's name before its
  * words, so a banner whose only line is "Open for a correction" must not be announced as "Locked"
  * (round G567-2). Any lock line on the screen makes it "Locked".
  */
-export function bannerName(lockLines: number, correctionOpen: boolean): "Locked" | "Open for a correction" | "Under way" {
+export function bannerName(
+  lockLines: number,
+  correctionOpen: boolean,
+  heading: UnderWayHeading = "Under way",
+): "Locked" | "Open for a correction" | "Before play" | "Under way" {
   if (lockLines > 0) return "Locked";
-  return correctionOpen ? "Open for a correction" : "Under way";
+  return correctionOpen ? "Open for a correction" : heading;
 }

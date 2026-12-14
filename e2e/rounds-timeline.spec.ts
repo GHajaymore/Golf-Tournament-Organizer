@@ -79,7 +79,7 @@ test("the timeline guides: the next thing first with its consequence, opened in 
     const needs = page.getByRole("region", { name: /Needs you/ });
     await expect(needs).toBeVisible();
     const lead = needs.locator(".rt-need-next");
-    const launch = lead.getByRole("button", { name: "Launch tournament" });
+    const launch = lead.getByRole("button", { name: "Publish to players" });
     await expect(launch, "the lead is not the machine's next action").toHaveAttribute("aria-disabled", "true");
     await expect(lead, "the refusal is not said in the lead").toContainText("This tournament has no dates");
     await expect(lead.getByRole("link", { name: "Open Event details" })).toHaveAttribute("href", "/event");

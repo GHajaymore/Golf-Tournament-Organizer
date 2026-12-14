@@ -17,11 +17,12 @@ import { prisma, makeClub, makeEvent, dropClub, signIn, signInWith, memberSessio
  *
  * FOUR TESTS, each with its own throwaway club (`zz-xp1-*` .. `zz-xp4-*`), invented names, `@example.invalid`, dropped in a `finally`:
  *   1  PART A, the day. A Stableford on two phones: Bea on "Me", Ann on "Group (4)", a pick-up pressed on three cards, Bea's
- *      signal lost and back (the card that changed while she was out: her 4 and 6 against the 5 Ann's phone stored), Keep mine,
+ *      signal lost and back (hole 7 changed while she was out: her 4 against the 5 Ann's phone stored, and only that hole asked
+ *      about), Keep mine,
  *      the gross skins pot with seventeen holes in (provisional, nothing owed anywhere), then the close: places and the countback
  *      that parted the tie, the skins and each person's own Money screen.
- *   2  CONTROL C1, "Use theirs": the same lost signal, the other answer. Hole 7 is the 5 that was stored, hole 8 is blank, and
- *      she must enter them again.
+ *   2  CONTROL C1, "Use theirs": the same lost signal, the other answer. Hole 7 is the 5 that was stored, and hole 8, which
+ *      nobody else scored, keeps her 6 (it was dropped until 13 Dec 2026: the two whole cards were put to her).
  *   3  CONTROL C2, a score HOLED in exactly the pick-up figure. Written red (the phones sent the number only, so a 6
  *      holed on a par 4 with no stroke reads as a pick-up: Rule 3.3b, Rule 21.1b). Its own test, so the day above can go green. The phones have
  *      said which it was since the pick-up mark (A063), so this is green now and stands as the proof of it.
@@ -44,7 +45,8 @@ import { prisma, makeClub, makeEvent, dropClub, signIn, signInWith, memberSessio
  * STABLEFORD (Part A): points = par + 2 + strokes - gross, never below 0; a pick-up scores 0 and is stored as par + 2 + strokes there
  * (Ann hole 5: 4 + 2 + 0 = 6; Dan 4 + 2 + 1 = 7; Bea hole 3: 3 + 2 + 1 = 6 and hole 5: 7). The points, hole by hole, are the A8 table in POINTS below.
  *   Ann 21 + 20 = 41, Bea 15 + 17 = 32, Cat 15 + 17 = 32, Dan 12 + 19 = 31.
- *   The running figure on a phone, with the pick-up figures in (the closed board gives Cat alone a gross, 83): Ann 40 + 40 = 80, Bea 49 + 47 = 96, Cat 44 + 39 = 83, Dan 58 + 49 = 107.
+ *   The running Gross on a phone says "–" from the first hole picked up, as the closed board does (only Cat holed every hole, 83; Rule 3.3c).
+ *   What each card adds up to with the pick-up figures in, which no screen shows for the other three: Ann 40 + 40 = 80, Bea 49 + 47 = 96, Cat 44 + 39 = 83, Dan 58 + 49 = 107.
  *   Bea and Cat are level on 32 and on the last nine (17 each): parted on the last SIX, holes 13 to 18: Bea 2+2+2+2+2+2 = 12, Cat 2+2+2+2+2+1 = 11.
  *
  * THE GROSS SKINS (Part A): lowest gross among those who HOLED OUT takes the hole, a tie carries, a pick-up is no score.
@@ -182,6 +184,8 @@ const POINTS: Record<Key, number[]> = {
   dan: [1, 2, 2, 1, 0, 2, 0, 3, 1, 2, 1, 2, 2, 2, 2, 2, 3, 3], // 12 + 19 = 31
 };
 const upTo = (xs: number[], n: number) => sum(xs.slice(0, n));
+/** The running Gross after hole `n`: none once a hole has been picked up (golf ruling 6: a gross total is a ball holed out on every hole). */
+const grossTo = (k: Key, n: number) => (PICKED[k].some((h) => h <= n) ? null : upTo(CARD[k], n));
 
 interface Day {
   club: Club;
@@ -313,10 +317,10 @@ async function stripOf(page: Page): Promise<{ thru: string; gross: string; point
     return { thru: "", gross: "", points: "" };
   }
 }
-async function expectStrip(page: Page, thru: number, gross: number, points: number, why: string) {
+async function expectStrip(page: Page, thru: number, gross: number | null, points: number, why: string) {
   await expect
     .poll(() => stripOf(page), { timeout: 20_000, message: `${why}: the Thru / Gross / Points strip` })
-    .toEqual({ thru: String(thru), gross: String(gross), points: String(points) });
+    .toEqual({ thru: String(thru), gross: gross === null ? "–" : String(gross), points: String(points) });
 }
 
 /** BEA'S PAD (the one-press pad): press the key with the number, once the card has settled on the hole. */
@@ -470,8 +474,8 @@ test("PART A, the player: a Stableford on two phones, a pick-up on three cards, 
       else await padPress(bea.page, h, CARD.bea[h - 1]);
     }
     await expect(holePad(bea.page, 7), "Bea's card did not move on to hole 7").toBeVisible({ timeout: 20_000 });
-    // A2: Thru 6, Gross 5 + 6 + 6 + 4 + 7 + 5 = 33 (the pick-ups at their figures), Points 2 + 2 + 0 + 4 + 0 + 2 = 10.
-    await expectStrip(bea.page, 6, 33, 10, "A2 Bea after six");
+    // A2: Thru 6, no Gross (holes 3 and 5 were picked up), Points 2 + 2 + 0 + 4 + 0 + 2 = 10.
+    await expectStrip(bea.page, 6, null, 10, "A2 Bea after six");
     for (let h = 1; h <= 6; h += 1) {
       await expect(chip(bea.page, h).and(bea.page.getByRole("button", { name: /, sent$/ })), `hole ${h} does not read Sent on Bea's phone`).toBeVisible({ timeout: 20_000 });
     }
@@ -499,7 +503,7 @@ test("PART A, the player: a Stableford on two phones, a pick-up on three cards, 
       } else {
         for (const k of ["ann", "cat", "dan"] as Key[]) await groupScore(ann.page, k, h, CARD[k][h - 1]);
       }
-      await expectStrip(ann.page, h, upTo(CARD.ann, h), upTo(POINTS.ann, h), `Ann after hole ${h}`);
+      await expectStrip(ann.page, h, grossTo("ann", h), upTo(POINTS.ann, h), `Ann after hole ${h}`);
       if (h < 6) await nextHole(ann.page, h + 1);
     }
     // The numbers stored for the three pick-ups: Ann 4 + 2 + 0 = 6, Dan 4 + 2 + 1 = 7, Bea (on her own phone) 7.
@@ -525,7 +529,7 @@ test("PART A, the player: a Stableford on two phones, a pick-up on three cards, 
     // ── STEP 7: Ann, hole 7, still on line: Ann 4, Cat 6, Dan 7, and zz Bea 5 (a 5 is Bea's plain 5: she has a stroke on index 17) ─
     for (const k of ["ann", "cat", "dan"] as Key[]) await groupScore(ann.page, k, 7, CARD[k][6]);
     await groupScore(ann.page, "bea", 7, 5);
-    await expectStrip(ann.page, 7, upTo(CARD.ann, 7), upTo(POINTS.ann, 7), "Ann after hole 7");
+    await expectStrip(ann.page, 7, grossTo("ann", 7), upTo(POINTS.ann, 7), "Ann after hole 7");
     // The pad has moved on to hole 8 by itself, so hole 7 says it on its own button.
     await expect(chip(ann.page, 7), "Ann's phone never said Sent for hole 7").toHaveAttribute("data-sync", "sent", { timeout: 30_000 });
     await expect.poll(async () => (await storedCard(day!, "bea"))[6], { timeout: 30_000, message: "the stored card does not hold Bea 5 on hole 7" }).toBe(5);
@@ -542,28 +546,28 @@ test("PART A, the player: a Stableford on two phones, a pick-up on three cards, 
     await padPress(bea.page, 8, 6);
     await expect(holePad(bea.page, 9)).toBeVisible({ timeout: 20_000 });
     await expect(statusLine(bea.page)).toContainText("No signal", { timeout: 20_000 });
-    // On her phone, with no signal, her card already holds 7 and 8: Thru 8, Gross 33 + 4 + 6 = 43, Points 10 + 2 + 1 = 13.
-    await expectStrip(bea.page, 8, 43, 13, "Bea with no signal");
+    // On her phone, with no signal, her card already holds 7 and 8: Thru 8, Points 10 + 2 + 1 = 13.
+    await expectStrip(bea.page, 8, null, 13, "Bea with no signal");
     expect((await storedCard(day, "bea"))[6], "while Bea is out of signal the stored hole 7 is still Ann's 5").toBe(5);
 
-    // ── STEP 10: signal on. A4: it asks, and changes nothing by itself; it lists holes 7 and 8 only. ────────────────────────────
+    // ── STEP 10: signal on. A4: it asks, and changes nothing by itself; it lists hole 7 only (hole 8 is nobody's but hers). ──────
     await signalOn(bea.ctx, bea.page);
     const chooser = bea.page.getByRole("alertdialog");
     await expect(chooser, "A4 the phone did not ask which card is right").toBeVisible({ timeout: 30_000 });
     await expect(chooser).toContainText("This card changed while you were out of signal");
     const table = await chooserTable(chooser);
-    expect(table.holes, "A4 the chooser lists holes 7 and 8 only").toEqual(["7", "8"]);
-    expect(table.mine, "A4 Mine: hole 7 is her 4, hole 8 her 6 (her earlier 5 is nowhere as hers)").toEqual(["4", "6"]);
-    expect(table.theirs, "A4 Theirs: hole 7 is the 5 on the card, hole 8 is blank").toEqual(["5", "–"]);
+    expect(table.holes, "A4 the chooser lists hole 7 only").toEqual(["7"]);
+    expect(table.mine, "A4 Mine: hole 7 is her 4 (her earlier 5 is nowhere as hers)").toEqual(["4"]);
+    expect(table.theirs, "A4 Theirs: hole 7 is the 5 on the card").toEqual(["5"]);
     await expect(chooser.getByRole("button", { name: "Use theirs" })).toBeVisible();
     await expect(chooser.getByRole("button", { name: "Keep mine" })).toBeVisible();
     expect((await storedCard(day, "bea"))[6], "the phone changed the stored card by itself when the signal came back").toBe(5);
 
-    // ── STEP 11: Keep mine. A5: Thru 8, Gross 43, Points 13, "Sent — 8 of 18 holes in". ────────────────────────────────────────────
+    // ── STEP 11: Keep mine. A5: Thru 8, Points 13, "Sent — 8 of 18 holes in". ────────────────────────────────────────────
     await chooser.getByRole("button", { name: "Keep mine" }).click();
     await expect(chooser, "the question is still asked after Keep mine").toBeHidden({ timeout: 20_000 });
     await expect(statusLine(bea.page), "A5 the status line").toContainText("Sent — 8 of 18 holes in", { timeout: 30_000 });
-    await expectStrip(bea.page, 8, 43, 13, "A5 after Keep mine");
+    await expectStrip(bea.page, 8, null, 13, "A5 after Keep mine");
     await expect.poll(async () => (await storedCard(day!, "bea")).slice(0, 8), { timeout: 20_000, message: "Keep mine did not store Bea's 4 and 6" }).toEqual(CARD.bea.slice(0, 8));
 
     // ── STEP 12: Ann reloads, Group (4), hole 7: A6 Bea's 7 is 4 and 8 is 6. ───────────────────────────────────────────────────
@@ -579,12 +583,12 @@ test("PART A, the player: a Stableford on two phones, a pick-up on three cards, 
     for (let h = 8; h <= 17; h += 1) {
       await onHole(ann.page, h);
       for (const k of ["ann", "cat", "dan"] as Key[]) await groupScore(ann.page, k, h, CARD[k][idx(h)]);
-      await expectStrip(ann.page, h, upTo(CARD.ann, h), upTo(POINTS.ann, h), `Ann after hole ${h}`);
+      await expectStrip(ann.page, h, grossTo("ann", h), upTo(POINTS.ann, h), `Ann after hole ${h}`);
       if (h < 17) await nextHole(ann.page, h + 1);
       if (h >= 9) {
         await chip(bea.page, h).click();
         await padPress(bea.page, h, CARD.bea[idx(h)]);
-        await expectStrip(bea.page, h, upTo(CARD.bea, h), upTo(POINTS.bea, h), `Bea after hole ${h}`);
+        await expectStrip(bea.page, h, grossTo("bea", h), upTo(POINTS.bea, h), `Bea after hole ${h}`);
       }
     }
     // The cards are on the server, seventeen holes each, before the desk looks.
@@ -608,10 +612,10 @@ test("PART A, the player: a Stableford on two phones, a pick-up on three cards, 
     // ── STEP 14, 15: hole 18, then Certify my card ────────────────────────────────────────────────────────────────────────────
     await nextHole(ann.page, 18);
     for (const k of ["ann", "cat", "dan"] as Key[]) await groupScore(ann.page, k, 18, CARD[k][17]);
-    await expectStrip(ann.page, 18, 80, 41, "Ann after the 18th");
+    await expectStrip(ann.page, 18, null, 41, "Ann after the 18th");
     await chip(bea.page, 18).click();
     await padPress(bea.page, 18, CARD.bea[17]);
-    await expectStrip(bea.page, 18, 96, 32, "Bea after the 18th");
+    await expectStrip(bea.page, 18, null, 32, "Bea after the 18th");
     for (const [who, page] of [["ann", ann.page], ["bea", bea.page]] as const) {
       const certify = page.getByRole("button", { name: "Certify my card" });
       await expect(certify, `${NAME[who]}'s Certify my card does not arrive with the 18th`).toBeEnabled({ timeout: 40_000 });
@@ -685,7 +689,7 @@ test("PART A, the player: a Stableford on two phones, a pick-up on three cards, 
 
 // ── TEST 2: CONTROL C1, USE THEIRS ─────────────────────────────────────────────────────────────────────────────────────────────────
 
-test("CONTROL C1, the player: the same lost signal, and Use theirs: hole 7 is the 5 on the card, hole 8 is blank, and she enters them again", async ({ browser, baseURL }, testInfo) => {
+test("CONTROL C1, the player: the same lost signal, and Use theirs: hole 7 is the 5 on the card, hole 8 keeps her 6, and she puts hole 7 right", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(300_000);
   const errors: string[] = [];
   const mark = markOf(2, testInfo);
@@ -700,7 +704,7 @@ test("CONTROL C1, the player: the same lost signal, and Use theirs: hole 7 is th
     contexts.push(bea.ctx);
     await bea.page.goto(`/me/card?bust=${Date.now()}`);
     await expect(holePad(bea.page, 7), "Bea's card is not on hole 7").toBeVisible({ timeout: 30_000 });
-    await expectStrip(bea.page, 6, 33, 10, "Bea at the start of the control");
+    await expectStrip(bea.page, 6, null, 10, "Bea at the start of the control");
 
     await signalOff(bea.ctx);
     await padPress(bea.page, 7, 5);
@@ -721,26 +725,23 @@ test("CONTROL C1, the player: the same lost signal, and Use theirs: hole 7 is th
     const chooser = bea.page.getByRole("alertdialog");
     await expect(chooser).toBeVisible({ timeout: 30_000 });
     const table = await chooserTable(chooser);
-    expect(table.holes).toEqual(["7", "8"]);
-    expect(table.mine).toEqual(["4", "6"]);
-    expect(table.theirs).toEqual(["5", "–"]);
+    expect(table.holes).toEqual(["7"]);
+    expect(table.mine).toEqual(["4"]);
+    expect(table.theirs).toEqual(["5"]);
 
-    // C1: Use theirs. Hole 7 is 5 and hole 8 is blank: both of her offline holes are gone from the card.
+    // C1: Use theirs. Hole 7 is the 5 on the card. Hole 8 was hers alone: it stays, and goes to the club by itself.
     await chooser.getByRole("button", { name: "Use theirs" }).click();
     await expect(chooser, "the question is still asked after Use theirs").toBeHidden({ timeout: 20_000 });
-    // Thru 7, Gross 33 + 5 = 38, Points 10 + (3 + 2 + 1 - 5) = 11.
-    await expectStrip(bea.page, 7, 38, 11, "C1 after Use theirs");
+    // Thru 8, Points 10 + (3 + 2 + 1 - 5) + (4 + 2 + 1 - 6) = 12.
+    await expectStrip(bea.page, 8, null, 12, "C1 after Use theirs");
     await expect(chip(bea.page, 7).and(bea.page.getByRole("button", { name: /complete/ })), "hole 7 is not on her card after Use theirs").toBeVisible();
-    await expect(chip(bea.page, 8).and(bea.page.getByRole("button", { name: /not scored/ })), "hole 8 is not blank after Use theirs").toBeVisible();
-    const card = await storedCard(day, "bea");
-    expect([card[6], card[7]], "Use theirs wrote something to the stored card").toEqual([5, null]);
+    await expect(chip(bea.page, 8).and(bea.page.getByRole("button", { name: /complete/ })), "her hole 8 is gone from her card after Use theirs").toBeVisible();
+    await expect.poll(async () => (await storedCard(day!, "bea")).slice(6, 8), { timeout: 20_000, message: "Use theirs did not store the 5 on the card and her own 6" }).toEqual([5, 6]);
 
-    // What she must do: change 7 to 4 and enter 8 again. The choice was for the whole card, not hole by hole.
+    // What she does if the 4 was right after all: press it. The question was about that hole and no other.
     await chip(bea.page, 7).click();
     await padPress(bea.page, 7, 4);
-    await expect(holePad(bea.page, 8)).toBeVisible({ timeout: 20_000 });
-    await padPress(bea.page, 8, 6);
-    await expectStrip(bea.page, 8, 43, 13, "C1 entered again");
+    await expectStrip(bea.page, 8, null, 13, "C1 hole 7 put right");
     await expect(statusLine(bea.page)).toContainText("Sent — 8 of 18 holes in", { timeout: 30_000 });
     await expect.poll(async () => (await storedCard(day!, "bea")).slice(0, 8), { timeout: 20_000, message: "her 4 and 6 are not stored" }).toEqual(CARD.bea.slice(0, 8));
     expect(errors, errors.join("\n")).toEqual([]);
@@ -890,12 +891,12 @@ test("PART B, the player: the four-ball card at the desk: three sides, a partner
       await expect(sideCard(side.name).getByText(side.playsOff, { exact: true }), `B1 ${side.name}`).toBeVisible({ timeout: 20_000 });
     }
 
-    // ── STEP 2: launch from the dashboard ────────────────────────────────────────────────────────────────────────────────────────
+    // ── STEP 2: publish to players from the dashboard ────────────────────────────────────────────────────────────────────────────────────────
     await desk.goto(`/dashboard?bust=${Date.now()}`);
-    const launch = desk.getByRole("button", { name: "Launch tournament" }).first();
-    await expect(launch, "Launch tournament is not offered").toBeEnabled({ timeout: 30_000 });
+    const launch = desk.getByRole("button", { name: "Publish to players" }).first();
+    await expect(launch, "Publish to players is not offered").toBeEnabled({ timeout: 30_000 });
     await launch.click();
-    await desk.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
+    await desk.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
     await expect.poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: eventId } })).status, { timeout: 30_000, message: "the press did not launch it" }).toBe("live");
 
     // ── STEP 3: Entries: Withdraw zz Fay, then Withdraw ──────────────────────────────────────────────────────────────────────────────

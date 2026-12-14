@@ -682,6 +682,8 @@ textarea.input { min-height: 90px; resize: vertical; }
    partly off the screen, in the one dialog where saving the results first
    matters. Caught by dialog.spec's controls-inside-the-dialog check. */
 .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-2); }
+/* The publish box can be long: its two buttons stay on screen, whatever the list holds (UI/UX, 13 Dec 2026). */
+.dialog[aria-labelledby="launch-dialog-title"] .dialog-actions { position: sticky; bottom: calc(-1 * var(--space-4)); background: var(--color-surface); padding-block: var(--space-2); }
 
 /* ── The redesign's side panel (2026-10-30) ────────────────────────────────
    One thing open at a time (Ajay, 26 Oct): a panel at the right, the whole screen

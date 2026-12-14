@@ -317,7 +317,7 @@ describe("launched, no correction open: a Best Ball count asks first, like its a
       data: members.map((m) => ({ eventId, stageId: stage.live, teamId: t.id, playerId: player[m], strokes: JSON.stringify(new Array(18).fill(5)) })),
     });
     await freezeRoundHandicaps(eventId, stage.live);
-    // Launched, as `launchTournament` leaves it; no committee correction open on any scope.
+    // Launched, as `publishToPlayers` leaves it; no committee correction open on any scope.
     await prisma.event.update({ where: { id: eventId }, data: { status: "live", correctionScope: null, correctionReason: null, correctionBy: null, correctionUntil: null } });
     await asStaff("admin", "Live Org");
   });

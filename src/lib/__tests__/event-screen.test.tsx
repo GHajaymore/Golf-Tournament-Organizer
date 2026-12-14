@@ -34,6 +34,9 @@ const base = (over: Partial<EventScreenProps> = {}): EventScreenProps => ({
     datesTentative: false, format: "stroke", course: "zz Hollins Moss", courseId: "c1", courseMode: "fixed", city: "Leeds",
     address: "", playerCountMode: "registration",
   },
+  today: "2099-01-01",
+  regDeadline: "",
+  hasKnockout: false,
   locked: false,
   canEdit: true,
   courses: [
@@ -96,7 +99,7 @@ describe("the Event screen asks what, when and where, and has one Save", () => {
   it("a name that is missing carries the machine's mark", () => {
     const h = draw({ marks: { name: "required", dates: null, where: "required-before-launch" } });
     expect(h).toContain('data-mark="required"');
-    expect(h).toContain("Required before launch");
+    expect(h).toContain("Required before publishing");
   });
 });
 
@@ -121,7 +124,7 @@ describe("a locked event shows its details as text and keeps only the dates", ()
 
   it("still lets the dates and the tees change", () => {
     expect(html).toContain('aria-label="Tournament dates, first day"');
-    expect(html).toContain("The days and the tees can still change after launch.");
+    expect(html).toContain("The days and the tees can still change after publishing.");
   });
 });
 

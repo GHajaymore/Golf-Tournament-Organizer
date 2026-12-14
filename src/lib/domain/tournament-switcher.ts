@@ -1,5 +1,6 @@
 import { byBand, type EventBand } from "./club-event-card";
 import { isPlayingRound } from "../stage-types";
+import { PLAY_WORDS } from "./play-day";
 import type { TournamentStep } from "./tournament-step";
 
 /**
@@ -47,7 +48,7 @@ export interface SwitchableRow {
    * knockout whose Final was decided read "Playing now" until somebody pressed
    * Complete (D3), and a draft with cards on it said nothing at all (D5).
    */
-  step?: Pick<TournamentStep, "step" | "journey"> | null;
+  step?: Pick<TournamentStep, "step" | "journey" | "play"> | null;
   /**
    * The member's own stroke card in this tournament that still needs them —
    * see `openCardOf`. Optional so a caller without it behaves as before.
@@ -168,10 +169,20 @@ export function isWaiting(
 /**
  * BEING PLAYED: the machine's journey is at Play — launched and not completed,
  * or not launched with results already in (D5: a draft being played is being
- * played, whatever its status column says).
+ * played, whatever its status column says) — AND today is a day of play (`play`, the one rule `playDayOf`, 11 Dec 2026). "Playing now" sat
+ * over an event launched a week early, and over a round nobody closed, for as long as nobody closed it.
  */
-function beingPlayed(row: SwitchableRow): boolean {
-  return row.step?.journey === "play";
+function beingPlayed(row: Pick<SwitchableRow, "step">): boolean {
+  return row.step?.journey === "play" && row.step.play === "live";
+}
+
+/** What the note says of the member's own event while it is launched: the golf's answer today, in a player's words. */
+function playNote(row: SwitchableRow): string {
+  const step = row.step;
+  if (!step || step.journey !== "play") return "";
+  if (step.step === "play-over" || step.play === "play-over") return "Play complete";
+  if (row.cutOut) return "Missed the cut";
+  return beingPlayed(row) ? "Playing now" : PLAY_WORDS[step.play];
 }
 
 function noteOf(row: SwitchableRow, isStaff: boolean): string {
@@ -200,13 +211,7 @@ function noteOf(row: SwitchableRow, isStaff: boolean): string {
       ? "Your card · to sign"
       : `Your card · thru ${card.thru}`
     : row.band === "entered"
-      ? row.step?.step === "play-over"
-        ? "Play complete"
-        : beingPlayed(row)
-          ? row.cutOut
-            ? "Missed the cut"
-            : "Playing now"
-          : ""
+      ? playNote(row)
       : row.bandLabel;
   return [who, what].filter(Boolean).join(" · ");
 }
@@ -248,7 +253,7 @@ export function switcherFor(rows: readonly SwitchableRow[], activeId: string | n
  * to get back to.
  */
 function playingFirst<T extends SwitchableRow>(rows: T[]): T[] {
-  const now = (r: T) => (r.band !== "entered" ? 2 : r.openCard ? 0 : r.step?.journey === "play" ? 1 : 2);
+  const now = (r: T) => (r.band !== "entered" ? 2 : r.openCard ? 0 : beingPlayed(r) ? 1 : 2);
   return rows.map((r, i) => ({ r, i })).sort((a, b) => {
     if (a.r.band === "entered" && b.r.band === "entered") return now(a.r) - now(b.r) || a.i - b.i;
     return a.i - b.i;

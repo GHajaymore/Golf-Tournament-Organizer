@@ -1,7 +1,7 @@
 import "server-only";
-import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { matchStartsFor } from "@/lib/services/match-start";
+import { markScoreDay } from "@/lib/services/score-day";
 import { tapConflictWords, writeWhatChanged } from "@/lib/domain/card-write";
 import { matchIsOver } from "@/lib/domain/match";
 import { SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
@@ -22,6 +22,11 @@ import type { HoleResult } from "@/lib/domain/types";
  * that had not read it is refused and shown nothing to merge: taking those holes onto its card would make a card nobody
  * played. A phone that HAD read it starts from a blank card, and its first tap replaces the result whole.
  *
+ * A HOLE IS NOT A RESULT (the results train, 13 Dec 2026). A concession leaves the holes as they were, so a tap waiting on a phone
+ * with no signal still fitted the card, and took off a concession the committee had recorded since, the match reading Live
+ * again with nobody told. A concession ends the match (Rule 3.2b(1)): a hole is kept on the card, and only a match played
+ * out to its end on that card takes the concession off (`tappedOverConcession`).
+ *
  * The write lands only while the row still holds the card it was worked from; one that moved is worked again. A result the
  * committee has signed off is never changed here. Who may write the match is the caller's to ask first.
  */
@@ -29,6 +34,16 @@ export type TappedWrite = { ok: true; holes: HoleResult[] } | { ok: false; error
 
 /** Said to a phone holding holes of a match that has since been entered as a final result. */
 export const FINAL_RESULT_ELSEWHERE = "This match was entered as a final result. Nothing was overwritten. Reload to see it.";
+
+/**
+ * What tapped holes write about a concession, and when the match was scored. `also` is `clearsConcession`: nothing, in a cup.
+ * While the match is not over on the card a conceded one keeps its concession and the day it was settled; a match nobody
+ * conceded has no day yet.
+ */
+export function tappedOverConcession(input: { complete: boolean; forfeitedBy: string; also?: { forfeitedBy?: string } }): { forfeitedBy?: string; scoredAt?: Date | null } {
+  if (input.complete) return { ...input.also, scoredAt: new Date() };
+  return input.forfeitedBy ? {} : { scoredAt: null };
+}
 
 /** Every other phone in the match can land between one read and its write once; more than this is a row that will not settle. */
 const TRIES = 8;
@@ -46,15 +61,15 @@ export async function writeTappedHoles(input: {
   /** May a match not yet over be saved (a tournament that takes whole cards says no). */
   mayBePartial: boolean;
   enteredBy: { name: string; playerId: string };
-  /** What else the door writes with a result (`clearsConcession`). */
-  also?: Prisma.MatchUpdateManyMutationInput;
+  /** What a match played out writes over a concession (`clearsConcession`). */
+  also?: { forfeitedBy?: string };
 }): Promise<TappedWrite> {
   const { eventId, matchId, holes } = input;
   const read = cleanHoleResults(input.read, holes);
   if (!read) return { ok: false, error: "Those scores aren't valid. Reload the round and try again." };
   const startOf = await matchStartsFor(eventId);
   for (let i = 0; i < TRIES; i += 1) {
-    const row = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, resultOnly: true, scoreStatus: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true } });
+    const row = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, resultOnly: true, forfeitedBy: true, scoreStatus: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true } });
     if (!row) return { ok: false, error: "Match not found." };
     const stored = storedHoles(row.holes, holes);
     if (readResultOnly(row) && stored.some((h, n) => h !== read[n])) return { ok: false, error: FINAL_RESULT_ELSEWHERE };
@@ -66,12 +81,12 @@ export async function writeTappedHoles(input: {
     const complete = matchIsOver(verdict.card, startOf(row, verdict.card).startHole);
     if (!complete && !input.mayBePartial) return { ok: false, error: "Enter the full round, then submit it." };
     const won = await prisma.match.updateMany({
-      where: { id: matchId, eventId, holes: row.holes, scoreStatus: { not: "confirmed" } },
+      // A concession recorded since the read leaves the holes as they were, so it is asked for by name.
+      where: { id: matchId, eventId, holes: row.holes, forfeitedBy: row.forfeitedBy, scoreStatus: { not: "confirmed" } },
       data: {
-        ...input.also,
+        ...tappedOverConcession({ complete, forfeitedBy: row.forfeitedBy, also: input.also }),
         holes: JSON.stringify(verdict.card),
         scoreStatus: "pending",
-        scoredAt: complete ? new Date() : null,
         confirmedById: null,
         // Who wrote it, by name and by player id (the author never signs their own result: `services/attestation.ts`), and
         // a clean slate of signatures: they attested another scoreline.
@@ -80,13 +95,17 @@ export async function writeTappedHoles(input: {
         attestedBy: "[]",
       },
     });
-    if (won.count > 0) return { ok: true, holes: verdict.card };
+    if (won.count > 0) {
+      // A hole won, lost or halved is a day of play (`markScoreDay`); a hole only cleared is not. Both doors come through here.
+      if (verdict.wrote.some((n) => verdict.card[n] !== null)) await markScoreDay(eventId, row.stageId);
+      return { ok: true, holes: verdict.card };
+    }
   }
   return { ok: false, error: "This match is being changed on another phone. Try again in a moment." };
 }
 
 /** A row's holes, fitted to the round; anything that is not a result reads as blank. */
-function storedHoles(json: string, holes: number): HoleResult[] {
+export function storedHoles(json: string, holes: number): HoleResult[] {
   let raw: unknown = [];
   try {
     raw = JSON.parse(json);

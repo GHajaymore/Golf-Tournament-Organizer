@@ -256,6 +256,8 @@ export const AREAS = {
       "e2e/tee-sheet-replace.spec.ts",
       // A group of five is refused at Save and at Publish in one sentence; four, four and one publishes.
       "e2e/tee-sheet-five-ball-refused.spec.ts",
+      // S4: Publish to players sends the saved sheet with the one press; taken back, the times go and the event stays live.
+      "e2e/publish-to-players.spec.ts",
       // Cut A (event-first, 15 Nov): the members list asked for at the draw, and offered on Entries.
       "e2e/members-asked-at-the-draw.spec.ts",
       // U0 (8 Dec): the STANDARD set-up, New event to the tee sheet published, counted against its ceiling, and the
@@ -449,6 +451,10 @@ export const FULL_ONLY = [
   "e2e/front-door.spec.ts",
   "e2e/handicap-body.spec.ts",
   "e2e/honest-card.spec.ts",
+  // F-CARD-1: a page loaded again while a hole's save is still on its way loses neither that hole nor the next one.
+  "e2e/own-card-reload-keeps-the-hole.spec.ts",
+  // H9: a score stays with its round, its match and its player, when the next one comes up, a result is sent, or a phone is put away.
+  "e2e/the-phone-keeps-each-round-and-match.spec.ts",
   "e2e/hydration-recorder.spec.ts",
   // The form controls no test changed, the most important first: handicap type, two stakes, the scoring picker, a selection — each changed, its effect read.
   "e2e/important-controls-are-changed.spec.ts",

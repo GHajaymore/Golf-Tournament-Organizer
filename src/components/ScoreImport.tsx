@@ -2,6 +2,9 @@
 import { useMemo, useState, useTransition } from "react";
 import { importScores, importTeamScores } from "@/app/actions/tournament";
 import {
+  BLANK_KEEPS_WORDS,
+  HOLES_REPLACE_RESULT_WORDS,
+  RESULT_REPLACES_WORDS,
   parseScoreCsv,
   importShapesFor,
   isStrokeShape,
@@ -29,14 +32,7 @@ const SIDE = "side:";
  * report failures afterwards. On a tee sheet that means finding out at the
  * prizegiving that eleven cards never arrived.
  */
-export function ScoreImport({
-  stageId,
-  format,
-  holes,
-  field,
-  team,
-  onDone,
-}: {
+type ScoreImportProps = {
   /**
    * A TEAM ROUND (2026-10-10): its sides, and whether a side plays one ball.
    * Gross cards only — see `importTeamScores`. On a shared ball a row may
@@ -49,7 +45,21 @@ export function ScoreImport({
   holes: number;
   field: FieldPlayer[];
   onDone?: () => void;
-}) {
+};
+
+export function ScoreImport(props: ScoreImportProps) {
+  // A file pasted for one round is not the next round's: changing the round starts the import again.
+  return <RoundImport key={props.stageId} {...props} />;
+}
+
+function RoundImport({
+  stageId,
+  format,
+  holes,
+  field,
+  team,
+  onDone,
+}: ScoreImportProps) {
   const allowed = useMemo<ScoreImportShape[]>(() => (team ? ["strokes"] : importShapesFor(format)), [format, team]);
   const names = useMemo(
     () => (team?.shared ? [...team.sides.map((t) => ({ id: SIDE + t.id, name: t.name })), ...field] : field),
@@ -69,6 +79,9 @@ export function ScoreImport({
     () => (text.trim() ? parseScoreCsv(text, active.key, names, holes) : null),
     [text, active.key, names, holes],
   );
+
+  // A row with a hole left blank: what that does is said before Import is pressed.
+  const blanks = [...(parsed?.strokeRows.map((r) => r.strokes) ?? []), ...(parsed?.matchRows.map((r) => r.holes ?? []) ?? [])].filter((card) => (card as unknown[]).includes(null)).length;
 
   const readFile = (file: File) => {
     setError("");
@@ -107,7 +120,7 @@ export function ScoreImport({
           )
         : await importScores(stageId, active.key, rows);
       if (!res.ok) {
-        setError(res.error ?? "Nothing could be imported.");
+        setError(res.error ?? res.problems?.[0] ?? "Nothing could be imported.");
         return;
       }
       setResult({ written: res.written, problems: res.problems });
@@ -291,6 +304,9 @@ ${active.sampleRow}`}
           <strong>
             {parsed.ready} of {parsed.seen} row{parsed.seen === 1 ? "" : "s"} ready to import
           </strong>
+          {active.key === "match-results" && parsed.ready > 0 && <p style={{ margin: "6px 0 0" }}>{RESULT_REPLACES_WORDS}</p>}
+          {parsed.matchRows.some((r) => r.holes?.some((h) => h !== null)) && <p style={{ margin: "6px 0 0" }}>{HOLES_REPLACE_RESULT_WORDS}</p>}
+          {blanks > 0 && <p style={{ margin: "6px 0 0" }}>{BLANK_KEEPS_WORDS}</p>}
           {parsed.problems.length > 0 && (
             <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
               {parsed.problems.slice(0, 8).map((p, i) => (

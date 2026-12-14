@@ -22,12 +22,13 @@
  *   the list        the setup steps that hold launch, in setup order, with the
  *                   rounds step drawn as each round's own needs (`st.rounds[i]
  *                   .needs`), then the launch dialog's warnings
- *   a round's chip  `st.rounds[i].state` (results only, D8) and its first need
+ *   a round's chip  `st.rounds[i].state` (results only, D8), its first need, and `today` (in play, or not closed yet)
  *
  * Pure, so the server works it out once and the tests read the same answer.
  * `the-timeline-reads-the-machine.test.ts` refuses a stored status, the
  * pre-launch list, the launch facts or a date compared with today in it.
  */
+import { ROUND_TODAY_WORDS } from "./play-day";
 import { stepOf, type TournamentStep } from "./tournament-step";
 import type { RoundNeed, RoundNeedKey, StatusRound, TournamentStatus } from "./tournament-status";
 
@@ -61,7 +62,11 @@ export interface GuideLead {
   disabledBecause: string | null;
   /** Where the refusal is put right — the machine's, or the round it means on this screen. */
   wayOut: GuideAction | null;
+  /** A line under the button where the press is true but early: nothing is scored, so there is nothing to make final yet (S7). */
+  note?: string;
 }
+
+/** Said under "Make results final" while no round has a score. */
 
 /** A round's stop on the spine: its chip, and the shape the spine draws it in. */
 export interface RoundStepView {
@@ -88,20 +93,37 @@ const NEED_CHIP: Record<RoundNeedKey, { chip: string; tone: RoundStepView["tone"
   teeSheet: { chip: "No tee times", tone: "accent-2" },
 };
 
-function roundStep(r: StatusRound, st: TournamentStatus): RoundStepView {
+/**
+ * A ROUND'S PLAY, WITHOUT WHAT IT STILL NEEDS: closed, in play, waiting to be closed, to come. The list on Rounds & formats (drawn once
+ * play has begun) says this chip, and the timeline says it under the round's first need, so the two cannot name one round two ways.
+ */
+export function roundPlayStep(r: StatusRound, st: TournamentStatus): RoundStepView {
   if (r.state === "closed") return { chip: "Played", tone: "neutral", standing: "played" };
   // Once the tournament's play is over, a round with results is played, closed or not — nobody
   // closes a knockout's Bracket Stage, and its decided Final is not "in play" (D3).
   const over = st.step === "play-over" || st.step === "completed";
-  if (r.state === "under-way") return over ? { chip: "Played", tone: "neutral", standing: "played" } : { chip: "In play", tone: "accent", standing: "active" };
+  // "In play" is a day of play (`rounds[i].today`, `playDayOf`): once its day has gone by a round nobody closed says that instead.
+  if (r.state === "under-way") {
+    if (over) return { chip: ROUND_TODAY_WORDS.finished, tone: "neutral", standing: "played" };
+    return r.today === "live" ? { chip: ROUND_TODAY_WORDS.live, tone: "accent", standing: "active" } : { chip: ROUND_TODAY_WORDS[r.today], tone: "neutral", standing: "active" };
+  }
   // PM, PR 5c review: a round never played once play is over (or completed) is "Not played" —
   // never "No date" or "Upcoming", which offer it a future it does not have.
   if (over) return { chip: "Not played", tone: "neutral", standing: "played" };
-  const settingUp = st.step === "setting-up";
-  const first = r.needs[0];
-  if (first) return { ...NEED_CHIP[first.key], standing: settingUp ? "setup" : "upcoming" };
-  if (settingUp) return { chip: "Set up", tone: "accent", standing: "setup" };
-  return { chip: "Upcoming", tone: "neutral", standing: "upcoming" };
+  if (r.today === "no-scores") return { chip: ROUND_TODAY_WORDS["no-scores"], tone: "neutral", standing: "active" };
+  // On its day with nothing in it is still to come (D8: "In play" is said once a score is in).
+  return { chip: ROUND_TODAY_WORDS.upcoming, tone: "neutral", standing: "upcoming" };
+}
+
+function roundStep(r: StatusRound, st: TournamentStatus): RoundStepView {
+  const toCome = r.state === "not-started" && st.step !== "play-over" && st.step !== "completed";
+  if (toCome) {
+    const settingUp = st.step === "setting-up";
+    const first = r.needs[0];
+    if (first) return { ...NEED_CHIP[first.key], standing: settingUp ? "setup" : "upcoming" };
+    if (settingUp) return { chip: "Set up", tone: "accent", standing: "setup" };
+  }
+  return roundPlayStep(r, st);
 }
 
 function needItem(r: StatusRound, n: RoundNeed): GuideItem {
@@ -160,7 +182,13 @@ export function courseDayOf(st: TournamentStatus, here = "/stages"): CourseDay {
         covered.steps.add(na.wayOut.href);
         wayOut = { kind: "link", href: na.wayOut.href, says: na.wayOut.says };
       }
-      lead = { label: na.label, enabled: false, action: null, disabledBecause: na.disabledBecause, wayOut };
+      lead = {
+        label: na.label,
+        enabled: false,
+        action: null,
+        disabledBecause: na.disabledBecause,
+        wayOut,
+      };
     }
   }
 

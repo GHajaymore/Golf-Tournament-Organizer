@@ -5,8 +5,7 @@ import { PrismaClient } from "@prisma/client";
 /**
  * PUBLISH TO PLAYERS, THE SERVICE, AGAINST REAL ROWS (S4 slice 1; the Principal Engineer's design, sections 4 and 7).
  *
- * `publishToPlayersNow` is called by nothing yet (the Organizer's door is slice 2), so this presses the SERVICE as that
- * door will: with the tournament it was shown. The send is proved through the real sender (`sendPushTo`) with `web-push`
+ * This presses the SERVICE; its one caller, the Organizer's door, is held in `the-publish-door.audit.test.ts`. The send is proved through the real sender (`sendPushTo`) with `web-push`
  * stubbed at the wire, never a test-only door. What is held:
  *
  *   the press         status draft -> live, `launchedAt` the instant passed in; BOTH saved sheets published, the bare
@@ -195,7 +194,11 @@ describe("publish to players, the service", () => {
     expect(before?.status.refusals.launch ?? null, "the fixture is not ready to publish").toBeNull();
     expect(await published(built.stages.r1)).toBe(false);
 
-    expect(await publishToPlayersNow(built.eventId, AT)).toEqual({ ok: true, published: ["Round 1", "Round 2"] });
+    expect(await publishToPlayersNow(built.eventId, AT)).toEqual({
+      ok: true,
+      published: ["Round 1", "Round 2"],
+      said: "Published to players. Tee times are out for Round 1 and Round 2.",
+    });
 
     const event = await prisma.event.findUniqueOrThrow({ where: { id: built.eventId } });
     expect(event.status).toBe("live");
@@ -269,7 +272,7 @@ describe("publish to players, the service", () => {
     await prisma.stage.update({ where: { id: moved.stages.r2 }, data: { teeSheet: "" } });
 
     stale.answer = earlier;
-    expect(await publishToPlayersNow(moved.eventId, AT)).toEqual({ ok: true, published: [] });
+    expect(await publishToPlayersNow(moved.eventId, AT)).toEqual({ ok: true, published: [], said: "Published to players. Tee times were already out." });
     stale.answer = null;
 
     expect((await prisma.event.findUniqueOrThrow({ where: { id: moved.eventId } })).status).toBe("live");
@@ -326,7 +329,7 @@ describe("publish to players, the service", () => {
 
   it("the demo club: published, and messaged by nobody; CONTROL: a real club's identical press is sent", async () => {
     const demo = await medal(demoOrg, "demo");
-    expect(await publishToPlayersNow(demo.eventId, AT)).toEqual({ ok: true, published: ["Round 1", "Round 2"] });
+    expect(await publishToPlayersNow(demo.eventId, AT)).toMatchObject({ ok: true, published: ["Round 1", "Round 2"] });
     expect((await prisma.event.findUniqueOrThrow({ where: { id: demo.eventId } })).status).toBe("live");
     expect(await published(demo.stages.r1)).toBe(true);
     expect(sentTo(demo), "the demo club's publish messaged somebody").toHaveLength(0);

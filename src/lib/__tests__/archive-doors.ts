@@ -107,7 +107,7 @@ export function askingHelpers(src: string, file: string): string[] {
   const asking = new Set<string>();
   const direct = (body: string) => [...ASKS, ...serviceDoors].some((a) => body.includes(a));
   for (const h of helpers) if (direct(h.body)) asking.add(h.name);
-  // One more pass, for a helper that goes through another (`adminEventOrRefusal` → `requireAdminEvent`).
+  // One more pass, for a helper that goes through another (`adminForPress` → `requireAdminEvent`).
   for (const h of helpers) if ([...asking].some((n) => h.body.includes(`${n}(`))) asking.add(h.name);
   return [...asking];
 }
