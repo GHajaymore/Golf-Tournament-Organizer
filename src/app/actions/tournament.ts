@@ -233,7 +233,8 @@ import { isCutScope, cutTieRuleOf, cutTieDecisionsOf } from "@/lib/domain/cut";
 import { blanksKeepSaved, cardsLeftAloneWords, importShapesFor, isStrokeShape, noHolesWords, notScoresWords, type ScoreImportShape } from "@/lib/domain/score-import";
 import { upsertMember, memberGender, organizationIdForEvent } from "@/lib/services/roster";
 import { placementOnApproval, parseHandicapInput, saidHandicapType } from "@/lib/domain/registration-intake";
-import { eighteenHoleFigure, indexKind, kindOfFigure, saidKind, storedIndex } from "@/lib/domain/stored-index";
+import { indexKind, kindOfFigure, saidKind, storedIndex } from "@/lib/domain/stored-index";
+import { entryIndex } from "@/lib/domain/lower-index";
 import {
   marginRefusal,
   marginToHoles,
@@ -7426,7 +7427,7 @@ function flightEntrants(state: NonNullable<Awaited<ReturnType<typeof loadEventSt
     return {
       id: q.id,
       name: q.name,
-      handicapIndex: !row || row.handicapSource === "none" ? null : eighteenHoleFigure(row),
+      handicapIndex: row ? entryIndex(row) : null,
       flight: row?.groupId ? (flightNames.get(row.groupId) ?? null) : null,
       qualifyingRank: qualified ? i + 1 : null,
     };

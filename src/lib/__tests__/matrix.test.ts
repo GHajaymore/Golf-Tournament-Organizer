@@ -66,6 +66,7 @@ import {
   type NextRoundFlight,
 } from "@/lib/domain/cut";
 import { aggregateStats, rankPlayers, computeStandings } from "@/lib/domain/standings";
+import { lowerIndexAfter } from "@/lib/domain/lower-index";
 import { onBoard } from "@/lib/domain/board-hold";
 import { cardRoundFeeding, resolveSingleMatch, standingHeldBy, type FeedingRound, type SingleMatchRule } from "@/lib/domain/single-match";
 import { cutCannotBeMade, cutChangesCompetitors, cutFeederOf, cutAfterRound, cutHasBeenMade, tableCutWaits } from "@/lib/domain/cut-ready";
@@ -8094,4 +8095,50 @@ describe("RD-39: nobody is published on tees nobody chose, and the tees chosen a
       expect(owed(players, "white", "one", all)).toBeNull();
     });
   }
+});
+
+/**
+ * Ruling 9 (14 Dec 2026). A field level on everything, parted on the lower handicap index. The places are counted here in whole
+ * tenths of a stroke, by how many are lower, where the code keeps decimals, doubles a nine-hole figure, rounds and sorts.
+ */
+describe("matrix: players level on everything, on the lower handicap index, at every field size", () => {
+  const R1 = { id: "r1", position: 1, holes: 18 };
+  // Five kinds in turn: an index; a nine-hole one, the half; a plus; none, with strokes typed; none, with none typed.
+  const tenthsOf = (i: number) => (i * 23 + 17) % 120;
+  const entryOf = (i: number) => {
+    const t = tenthsOf(i);
+    const of = (handicap: number, more: object = {}) => ({ id: `p${i + 1}`, handicap, handicapType: "18", handicapSource: "manual", ...more });
+    switch (i % 5) {
+      case 1: return { row: of(t / 10, { handicapType: "9" }), typed: null, tenths: t * 2 };
+      case 2: return { row: of(-t / 10), typed: null, tenths: -t };
+      case 3: return { row: of(0, { handicapSource: "none" }), typed: t, tenths: t * 10 };
+      case 4: return { row: of(0, { handicapSource: "none" }), typed: null, tenths: 100_000 };
+      default: return { row: of(t / 10), typed: null, tenths: t };
+    }
+  };
+
+  for (const n of FIELD_SIZES) {
+    it(`${n} player(s): each place is one more than the number who are lower`, () => {
+      const all = field(n).map((p, i) => ({ p, ...entryOf(i) }));
+      const says = all.map(({ row, typed }) => ({ stageId: "r1", playerId: row.id, override: typed, frozenIndex: null }));
+      const figure = lowerIndexAfter([R1], says, all.map((x) => x.row));
+      const players = all.map(({ p, row }) => ({ ...p, id: row.id, handicap: figure(row.id, R1) }));
+      const places = (list: Player[]) =>
+        Object.fromEntries(computeStandings(list, [], { ...DEFAULT_SCORING, tiebreakers: ["lower-handicap"] }).map((r) => [r.player.id, r.rank]));
+      const byHand = Object.fromEntries(all.map((x) => [x.row.id, 1 + all.filter((o) => o.tenths < x.tenths).length]));
+      expect(places(players)).toEqual(byHand);
+      expect(places([...players].reverse()), "whatever order they were entered in").toEqual(byHand);
+      // On the chain nobody has touched it orders the list and parts nobody.
+      expect(computeStandings(players, [], DEFAULT_SCORING).every((r) => r.rank === 1)).toBe(true);
+      const listed = computeStandings(players, [], DEFAULT_SCORING).map((r) => byHand[r.player.id]);
+      expect(listed).toEqual([...listed].sort((a, b) => a - b));
+    });
+  }
+
+  it("CONTROL: the field holds players who tie and players parted by less than a whole stroke", () => {
+    const all = Array.from({ length: 28 }, (_, i) => entryOf(i).tenths).sort((a, b) => a - b);
+    const gaps = all.slice(1).map((t, i) => t - all[i]);
+    expect(gaps.filter((g) => g === 0).length).toBeGreaterThan(0);
+    expect(gaps.filter((g) => g > 0 && g < 10).length).toBeGreaterThan(5);
+  });
 });

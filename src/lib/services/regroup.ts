@@ -20,7 +20,9 @@ import { generatesPairings, isPlayingRound, seededFromQualifiers } from "../stag
 import { courseHandicapMap } from "../domain";
 import { chainRoundStandings, scoringFrom, parseMatchTiebreakers, roundRobinStages, type StartedMatch } from "./tournament";
 import { withMatchStarts } from "./match-start";
+import { freezeRoundHandicaps } from "./round-handicap";
 import { holesPlayed } from "../domain/handicap";
+import { lowerIndexAfter, type LowerIndexAfter } from "../domain/lower-index";
 import { roundKicker, roundLabel } from "../domain/round-label";
 import { eighteenHoleFigure } from "../domain/stored-index";
 import { forgetTableCutsFrom, madeTheCutAndLeft, recordTableCut } from "./cut-record";
@@ -321,8 +323,8 @@ export async function regenerateGroupsAndSchedule(
    * balances FLIGHTS over a CHAIN of qualifying rounds, which has no single card
    * to be resolved per round, and `activeHoles` above reads the first playing
    * round for the same reason. Flighting, seeding and the draw are deliberately
-   * roster-level questions — `loadEventState` says the same of `hcpOf` in its
-   * own words. Only where a CARD is priced does the round's answer win.
+   * roster-level questions. Only where a CARD is priced does the round's
+   * answer win.
    *
    * `week-view.ts` documents the identical exemption for its match tiebreaks.
    * CLAUDE.md names both. If a third appears, it wants writing down there rather
@@ -611,7 +613,7 @@ export async function generateCutRound(
   const onCards = stage.cutEnabled ? await makeTheCutOnCards(eventId, stage) : null;
   if (onCards) return onCards;
 
-  const [event, allStages, entered, allMatches, groups, venues] = await Promise.all([
+  const [event, allStages, entered, allMatches, groups, venues, handicapRows] = await Promise.all([
     prisma.event.findUnique({ where: { id: eventId }, include: COURSE_REF }),
     prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" } }),
     prisma.player.findMany({ where: { eventId }, orderBy: { seed: "asc" } }),
@@ -626,6 +628,7 @@ export async function generateCutRound(
     // The tournament's venues, so the cut decides each halved match on the
     // card it was played on (J26), as the leaderboard does.
     prisma.course.findMany({ where: { ...playedOnBy(eventId) } }),
+    prisma.roundHandicap.findMany({ where: { eventId } }),
   ]);
   if (!event) return { ok: false, reason: "no-stage" };
   const ofSides = needsTeams(stage.format);
@@ -659,6 +662,7 @@ export async function generateCutRound(
       scoring,
       countbackCard,
       parseMatchTiebreakers(event.matchTiebreakers),
+      lowerIndexAfter(allStages, handicapRows, entered),
     );
     if (!cut.ok) return cut;
     // Asked before the tie: with a match still to play, nobody is level yet.
@@ -745,7 +749,9 @@ export async function generateCutRound(
       },
       { maxWait: 5_000, timeout: 15_000 },
     );
-    return played ? { ok: false, reason: "played", error: played } : { ok: true };
+    if (played) return { ok: false, reason: "played", error: played };
+    await keepTheIndexesOfTheCut(eventId, cutFrom);
+    return { ok: true };
   }
 
   // Reformed against the original players-per-flight, so a rebuilt flight comes
@@ -847,7 +853,18 @@ export async function generateCutRound(
     }
     return null;
   }, { maxWait: 5_000, timeout: 15_000 });
-  return held ?? { ok: true };
+  if (held) return held;
+  await keepTheIndexesOfTheCut(eventId, cutFrom);
+  return { ok: true };
+}
+
+/**
+ * ONCE A CUT IS MADE THE FIGURE IT PARTED LEVEL PLAYERS ON DOES NOT MOVE (ruling 9, 14 Dec 2026). A round keeps each player's
+ * index from its first card; one kept by tapping holes returns no card, so the cut taken on its table keeps them here, by the
+ * same freeze. An index changed afterwards then counts from the next round, and the board goes on agreeing with the cut.
+ */
+async function keepTheIndexesOfTheCut(eventId: string, feederId: string | null): Promise<void> {
+  if (feederId) await freezeRoundHandicaps(eventId, feederId);
 }
 
 /**
@@ -910,7 +927,8 @@ async function makeTheCutOnCards(eventId: string, stage: DbStage): Promise<CutRo
 /**
  * THE PLAYERS A ROUND ROBIN'S CUT IS TAKEN AMONG: the confirmed field and, where the round's cards have been given out or
  * its matches drawn before, whoever made that cut and has left since (`madeTheCutAndLeft`, as a stroke cut made again counts them).
- * `groupId` is carried through so a per-flight cut can be taken flight by flight.
+ * `groupId` is carried through so a per-flight cut can be taken flight by flight. `handicap` is for balancing new flights;
+ * a tie on the table is parted by `lowerIndexAfter`, which the table asks itself.
  */
 async function inTheTableCut(eventId: string, stage: DbStage, allStages: DbStage[], entered: readonly DbPlayer[]): Promise<DomainPlayer[]> {
   const ofTheTable = tableCutGivesCards(allStages, stage.id) || cutIsMadeByTheDraw(allStages, stage.id) !== null;
@@ -945,6 +963,8 @@ async function roundRobinCutFrom(
   /** Each match's own card for the countback (`countbackCardsFor`, J26). */
   countbackCard: (m: { id: string }) => number[],
   matchTiebreakers: ReturnType<typeof parseMatchTiebreakers>,
+  /** The one answer to which of two level players has the lower index, as the board asks it. */
+  lowerIndex: LowerIndexAfter,
 ): Promise<RoundRobinCut> {
   const rrStages = roundRobinStages(allStages);
   // The field entering this round is the standings after the last Round Robin
@@ -1045,6 +1065,7 @@ async function roundRobinCutFrom(
     scoring,
     countbackCard,
     matchTiebreakers,
+    lowerIndex,
   );
   const priorStanding = chain[chain.length - 1];
   return { ok: true, feeder: lastPrior, outcome: roundRobinCutOutcome(priorStanding, stage) };
@@ -1069,7 +1090,7 @@ export async function roundRobinCutOf(
   eventId: string,
   stageId: string,
 ): Promise<{ feeder: DbStage; next: DbStage; outcome: CutOutcome; names: Map<string, string> } | null> {
-  const [event, allStages, entered, allMatches, venues] = await Promise.all([
+  const [event, allStages, entered, allMatches, venues, handicapRows] = await Promise.all([
     prisma.event.findUnique({ where: { id: eventId }, include: COURSE_REF }),
     prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" } }),
     prisma.player.findMany({ where: { eventId }, orderBy: { seed: "asc" } }),
@@ -1077,6 +1098,7 @@ export async function roundRobinCutOf(
     // Each halved match decided on the card it was played on (J26), exactly as
     // `generateCutRound` reads the table — the tie card and the draw agree.
     prisma.course.findMany({ where: { ...playedOnBy(eventId) } }),
+    prisma.roundHandicap.findMany({ where: { eventId } }),
   ]);
   const stage = allStages.find((s) => s.id === stageId);
   if (!event || !stage || !stage.cutEnabled || !isPlayingRound(stage.type) || seededFromQualifiers(stage.type)) return null;
@@ -1092,6 +1114,7 @@ export async function roundRobinCutOf(
     scoringFrom(event),
     countbackCardsFor(event, allStages, allMatches, (id) => venueById.get(id) ?? null),
     parseMatchTiebreakers(event.matchTiebreakers),
+    lowerIndexAfter(allStages, handicapRows, entered),
   );
   if (!cut.ok) return null;
   return { feeder: cut.feeder, next: stage, outcome: cut.outcome, names: cut.names ?? new Map(domainPlayers.map((p) => [p.id, p.name])) };

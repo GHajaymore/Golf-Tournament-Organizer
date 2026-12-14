@@ -52,7 +52,7 @@ const TABLE_WORDS: Record<string, string> = {
   "win-percentage": "winning percentage",
   "holes-won-ratio": "hole difference",
   "fewest-holes-lost": "fewest holes lost",
-  "lower-handicap": "lower handicap",
+  "lower-handicap": "lower handicap index",
 };
 
 function tableStep(key: string): string {
