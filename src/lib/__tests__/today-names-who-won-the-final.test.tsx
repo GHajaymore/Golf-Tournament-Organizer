@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { STANDINGS_HELD } from "@/lib/tournament-settings";
 import { halved, NOT_PLAYED, won } from "./cut-fixture";
 import { drawnWords } from "./drawn-words";
-import { seed } from "./medal-fixture";
+import { FIELD, seed } from "./medal-fixture";
 
 /**
  * TODAY NAMES WHO WON THE FINAL (14 Dec 2026). The line at the top of a player's Today said the winner of the final was first,
@@ -222,11 +222,18 @@ describe("the place in his flight on a player's Today", () => {
   function roundRobins() {
     seed(fake, { event: { format: "match" }, stage: { type: "Round Robin", format: "Match Play" } });
     fake.db.Scorecard = [];
-    ROUND_ROBINS.forEach(([a, b, holes], i) =>
-      fake.add("Match", { eventId: "e", stageId: "s0", groupId: a[0].toUpperCase(), round: i + 1, playerAId: a, playerBId: b, holes: holes ?? won("A"), scoreStatus: "approved" }),
-    );
+    meet(ROUND_ROBINS);
     thenFinals([["a3", "a4"], ["b2", "b1"]]);
   }
+  function meet(matches: typeof ROUND_ROBINS) {
+    matches.forEach(([a, b, holes], i) =>
+      fake.add("Match", { eventId: "e", stageId: "s0", groupId: a[0].toUpperCase(), round: i + 1, playerAId: a, playerBId: b, holes: holes ?? won("A"), scoreStatus: "approved" }),
+    );
+  }
+  /** He holds no place, has no hole on a card, and no match in the round Today shows. */
+  const NO_PLACE = { position: "", thru: 0, flightPlace: "", matches: 0 };
+  /** What Today says to a player who has not begun, and to nobody else. */
+  const NOT_BEGUN = ["Not started", "Your score appears once the first hole goes in."];
   /** What the page is given for him: his standing, and how many matches he has in the round it shows. */
   const given = async (who: string) => {
     const { standing, round } = await meFor((await loadEventState("e"))!, `${who}@example.invalid`);
@@ -244,6 +251,11 @@ describe("the place in his flight on a player's Today", () => {
       expect(lineOn(html), who).toBe(`1st in Flight ${flight}${why}`);
       for (const untrue of ["Not started", "0-0-0", "will change"]) expect(html, who).not.toContain(untrue);
     }
+    // b3 has played his medal, and is not in the final his flight is waiting for.
+    expect(await given("b3")).toEqual(NO_PLACE);
+    const b3 = await today("b3");
+    expect(b3, "why nobody has a place, under the Leaders").toContain(why);
+    for (const untrue of NOT_BEGUN) expect(b3, "b3").not.toContain(untrue);
     for (const who of ["b1", "b2"]) {
       const html = await today(who);
       expect(html, `${who}: CONTROL, his Today is drawn, with the Leaders on it`).toContain('aria-label="Leaders"');
@@ -270,7 +282,7 @@ describe("the place in his flight on a player's Today", () => {
     roundRobins();
     for (const stage of fake.db.Stage) Object.assign(stage, { closedAt: null });
     for (const match of fake.db.Match) Object.assign(match, TO_PLAY);
-    expect(await given("c1")).toEqual({ position: "", thru: 0, flightPlace: "", matches: 0 });
+    expect(await given("c1")).toEqual(NO_PLACE);
     for (const who of ["a4", "b1", "c1"]) {
       const html = await today(who);
       expect(lineOn(html), who).toBe("");
@@ -291,6 +303,94 @@ describe("the place in his flight on a player's Today", () => {
       expect(lineOn(html), who).toBe("");
       expect(html, who).not.toMatch(A_PLACE_IN_A_FLIGHT);
       expect(html, who).not.toContain("led after the rounds");
+    }
+    // a3 and a4 have no match in the round shown: their own points and matches, and who keeps the standings.
+    for (const [who, his] of [["a3", "Match points: 4 · 2-1-0"], ["a4", "Match points: 6 · 3-0-0"]]) {
+      expect(await given(who), who).toEqual(NO_PLACE);
+      const html = await today(who);
+      expect(html, who).toContain(STANDINGS_HELD.replaceAll("'", "&#x27;"));
+      expect(html, who).toContain(his);
+      for (const untrue of NOT_BEGUN) expect(html, who).not.toContain(untrue);
+    }
+  });
+
+  /**
+   * HE HAS PLAYED, AND HOLDS NO PLACE AT ALL (the QA Director's fourth gate, 14 Dec 2026). A round robin in one group and then a
+   * final: while it is still to be won nobody has a place, a match leaves no hole on a card, and the final is not his. Everybody
+   * but the two in it read "Not started. Your score appears once the first hole goes in." after all his matches.
+   *
+   * BY HAND. Flight A's four alone, as above: a4, a3, a2 and a1 on 6, 4, 2 and 0. The final is a4 v a3; won by a4, a2 is third
+   * and a1 fourth. Where a4, the leader, loses a match the committee chose to a2, who was third, nobody is first.
+   */
+  const ONE_GROUP = { flights: ["A"], field: FIELD.filter(([, flight]) => flight === "A") };
+  function roundRobinThen(final: FlightFinal) {
+    seed(fake, { event: { format: "match" }, stage: { type: "Round Robin", format: "Match Play" }, ...ONE_GROUP });
+    fake.db.Scorecard = [];
+    meet(ROUND_ROBINS.filter(([a]) => a.startsWith("a")));
+    thenFinals([final]);
+  }
+  const STILL_TO_BE_WON = "The final, zz a4 v zz a3, is still to be won. Nobody is first until it is over.";
+
+  it("one group, and the final still to be won: the two who are not in it read their points and why nobody has a place, then their places", async () => {
+    roundRobinThen(["a4", "a3", TO_PLAY]);
+    set("Stage", "s1", { closedAt: null });
+    for (const [who, points] of [["a2", "2"], ["a1", "0"]]) {
+      expect(await given(who), who).toEqual(NO_PLACE);
+      const html = await today(who);
+      expect(html, who).toContain(`Not ranked, you, ${points}`);
+      expect(html, who).toContain(STILL_TO_BE_WON);
+      for (const untrue of NOT_BEGUN) expect(html, who).not.toContain(untrue);
+    }
+    Object.assign(fake.db.Match.find((m) => m.stageId === "s1")!, { holes: won("A"), scoreStatus: "approved" });
+    expect((await given("a2")).position).toBe("3");
+    expect((await given("a1")).position).toBe("4");
+    expect(await leaders("a2")).toEqual(["1 A4", "2 A3", "3 you", "4 A1"]);
+    for (const who of ["a2", "a1"]) expect(await today(who), who).not.toContain("still to be won");
+  });
+
+  it("the same with the round robin closed and the final not drawn yet", async () => {
+    roundRobinThen(["a4", "a3"]);
+    set("Stage", "s1", { closedAt: null });
+    fake.db.Match = fake.db.Match.filter((m) => m.stageId !== "s1");
+    expect(await given("a2")).toEqual(NO_PLACE);
+    const html = await today("a2");
+    expect(html).toContain("Not ranked, you, 2");
+    expect(html).toContain(STILL_TO_BE_WON);
+    for (const untrue of NOT_BEGUN) expect(html).not.toContain(untrue);
+  });
+
+  it("results final, and the leader lost a match the committee chose to the third: the two who are not in it have played", async () => {
+    roundRobinThen(["a2", "a4"]);
+    resultsFinal();
+    for (const [who, points] of [["a3", "4"], ["a1", "0"]]) {
+      expect(await given(who), who).toEqual(NO_PLACE);
+      const html = await today(who);
+      expect(html, who).toContain(`Not ranked, you, ${points}`);
+      expect(html, who).toContain("zz a4 led after the rounds and then lost a match the committee chose.");
+      for (const untrue of NOT_BEGUN) expect(html, who).not.toContain(untrue);
+    }
+  });
+
+  it("CONTROL: the round robin was washed out and closed with no hole played, so a player who is not in the final has not started", async () => {
+    roundRobinThen(["a4", "a3", TO_PLAY]);
+    set("Stage", "s1", { closedAt: null });
+    for (const match of fake.db.Match) Object.assign(match, TO_PLAY);
+    expect(await given("a2")).toEqual(NO_PLACE);
+    const html = await today("a2");
+    for (const said of NOT_BEGUN) expect(html).toContain(said);
+  });
+
+  it("a knockout and then a match for third place: the two of its final have played, though a knockout writes no card and no match", async () => {
+    // By hand: 1 v 4 and 2 v 3. a1 beats a4 and a2 beats a3, then a1 beats a2; a3 and a4 play for third.
+    seed(fake, { event: { format: "match", bracketMode: "single", bracketDraw: JSON.stringify(["a1", "a2", "a3", "a4"]) }, stage: { type: "Bracket Stage", format: "Match Play" }, ...ONE_GROUP });
+    fake.db.Scorecard = [];
+    for (const [key, winnerId] of [["winners-0-0", "a1"], ["winners-0-1", "a2"], ["winners-1-0", "a1"]]) fake.add("BracketWinner", { eventId: "e", key, winnerId });
+    thenFinals([["a3", "a4"]]);
+    for (const who of ["a1", "a2"]) {
+      expect(await given(who), who).toEqual(NO_PLACE);
+      const html = await today(who);
+      expect(html, `${who}: his Today is drawn`).toContain("Your card</span>");
+      for (const untrue of NOT_BEGUN) expect(html, who).not.toContain(untrue);
     }
   });
 });

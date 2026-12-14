@@ -375,6 +375,19 @@ export default async function PlayTodayPage() {
   const onTheLine = standing ?? (flightOnly ? me.standing : null);
   /** And why he has no place overall, in the Board's own sentence. How many cards are in says nothing of it, and his place will not change. */
   const whyFlightOnly = flightOnly ? await totalNoteOf(leadersFrom) : "";
+  /**
+   * HE HAS PLAYED IN THIS EVENT: a card begun or a match with a result, in any round, or a knockout he is out of or has won.
+   * Asked of the rounds and never of a place: nobody has one while the final is still to be won, and the organizer may keep it.
+   */
+  const hasPlayed =
+    !!me.playerId &&
+    state.playRounds.some((s) => {
+      const part = state.partOf(s.id, me.playerId!);
+      return part.begun || part.done;
+    });
+  /** The round shown holds nothing of his, and no card below says why. */
+  const nothingOfHis =
+    !standing && !mySide && !myMatchSide && !round?.matches.length && !round?.tie && !round?.closedWithout && !round?.cutOut;
 
   const shown = leadersWithYou(boardRows, me.playerId ?? "", 5);
   const shownNames = boardNames(shown.map((s) => s.row.name));
@@ -399,6 +412,8 @@ export default async function PlayTodayPage() {
     you: row.id === me.playerId,
     gap,
   }));
+  /** Nobody in the Leaders has a place: the Board's own sentence says why. A player who holds one in his flight reads it on his line. */
+  const whyNobodyIsFirst = leadersFrom.nobodyIsFirst && !flightOnly && leaders.length > 0 ? await totalNoteOf(leadersFrom) : "";
 
   /**
    * WHO I GO OFF WITH, AND WHEN — the first-tee question. Leading the screen
@@ -849,13 +864,25 @@ export default async function PlayTodayPage() {
               (grid cell T48). */}
           {/* Nor for somebody the cut left out: no first hole is coming for
               them either, and "Missed the cut" below says why (2026-10-09). */}
-          {/* Nor for a player who holds a place in his flight: he has played, and the line below says what he won. */}
-          {!standing && !flightOnly && !mySide && !myMatchSide && !round?.matches.length && !round?.tie && !round?.closedWithout && !round?.cutOut && (
+          {/* Nor for a player who has played. After his matches he may hold no place and have none in the last round, and
+              "Not started" was false: the Leaders below have his points, and why nobody is first. */}
+          {nothingOfHis && !hasPlayed && (
             <section className="card elev-sm" style={{ marginTop: 12 }}>
               <span className="card-kicker">Not started</span>
               <p style={{ margin: "6px 0 0", fontSize: 14, lineHeight: 1.5 }} className="text-muted">
                 Your score appears once the first hole goes in.
               </p>
+            </section>
+          )}
+          {/* The organizer keeps the standings, so there are no Leaders: his own points and matches, as a card's score is his. */}
+          {nothingOfHis && hasPlayed && me.standing?.held && (
+            <section className="card elev-sm" style={{ marginTop: 12 }}>
+              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>{STANDINGS_HELD}</p>
+              {me.standing.scoreText !== "–" && (
+                <p style={{ margin: "6px 0 0", fontSize: 15, fontWeight: 600 }}>
+                  {[`${me.standing.scoreLabel}: ${me.standing.scoreText}`, me.standing.record].filter(Boolean).join(" · ")}
+                </p>
+              )}
             </section>
           )}
           {standing && (
@@ -1089,7 +1116,7 @@ export default async function PlayTodayPage() {
       {leadersOnScreen && leaders.length > 0 && (
         <ScoreboardLeaders
           rows={leaders}
-          note={standing?.note || ""}
+          note={standing?.note && !whyNobodyIsFirst ? standing.note : whyNobodyIsFirst}
           title={standingLabels({ position: "", thru: 0, knockout: round?.knockout }).board}
         />
       )}
@@ -1213,7 +1240,7 @@ export default async function PlayTodayPage() {
           {!leadersOnScreen && leaders.length > 0 && (
             <ScoreboardLeaders
               rows={leaders}
-              note={standing?.note || ""}
+              note={standing?.note && !whyNobodyIsFirst ? standing.note : whyNobodyIsFirst}
               title={standingLabels({ position: "", thru: 0, knockout: round?.knockout }).board}
             />
           )}
