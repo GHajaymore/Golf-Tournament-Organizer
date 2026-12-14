@@ -7779,12 +7779,15 @@ import { resultView } from "@/lib/services/tournament";
  * rounds long, stored either way, as a tournament and as a season. On cards p1 is first and the last player last; on match
  * points it is the other way about, so the order says which table it was read off.
  *
- *   The last round that places players decides: a medal on cards, singles on match points. A round of sides, pairs' matches
- *   or a single match places nobody in the event, so what stood before it stands; but a single match after a medal is a
- *   final, and the app does not say who won the tournament. With nothing behind it, nobody is first.
- *   A season is its weeks added up: its total of cards decides whatever the last night was, and without one its match points.
+ *   The last round that places players decides: a medal on cards, singles on match points. A round of sides or pairs' matches
+ *   places nobody in the event, so what stood before it stands; but a single match after the round that places players could be
+ *   the final, and the app does not say who won the tournament. With nothing behind it, nobody is first.
+ *   A season is its weeks added up, the way most of its nights were scored, level to the first night's: a total of cards or its
+ *   match points, and whichever of the two it has where it has only one.
  *   An event set up as matches has a total of its cards only where every round is on cards. Match points are the last round
  *   robin's: a night of pairs' matches after singles has no player in it.
+ * Every medal here has the same order, so this cannot tell two medals, or two ways of scoring cards, apart:
+ * `the-last-round-decides-on-every-reader.test.tsx` and the overall's own sweep above do.
  */
 describe("matrix: who is first where a tournament holds cards and matches", () => {
   const KINDS = {
@@ -7812,7 +7815,7 @@ describe("matrix: who is first where a tournament holds cards and matches", () =
     const cards = { strokeStandings: mix.includes("medal") ? field.map((player, i) => ({ player, rank: i + 1, ranked: true })) : [] };
     const noDraw = { kind: "winners", rounds: [], champion: null };
     return {
-      event: { status: "completed", completedAt: new Date("2026-12-20T20:00:00Z"), leaguePoints: "", attendanceMode: "", standingsOver: season ? "season" : "" },
+      event: { status: "completed", completedAt: new Date("2026-12-20T20:00:00Z"), leaguePoints: "", attendanceMode: "everyone", standingsOver: season ? "season" : "" },
       isStroke: stored === "stroke", stages, matches: [], players: field, brackets: { winners: noDraw, consolation: noDraw },
       roundsWithResults: new Set(stages.map((s) => s.id)), roundsPlayed: new Set(stages.filter((_, i) => KINDS[mix[i]].cards).map((s) => s.id)),
       activeStage: board, boardStage: board, boardIsStroke: KINDS[lastOf(mix)].cards, tableIs: "board", progressOf: () => null,
@@ -7825,10 +7828,16 @@ describe("matrix: who is first where a tournament holds cards and matches", () =
   const decides = (mix: Kind[], stored: Stored, season: boolean): "cards" | "points" | "nobody" => {
     const last = lastOf(mix);
     const total = mix.includes("medal") && (stored === "stroke" || mix.every((k) => KINDS[k].cards));
-    if (season && total) return "cards";
-    const placing = lastOf(mix.filter((k) => k === "medal" || (k === "singles" && onPoints(mix))));
-    if (season ? onPoints(mix) : placing === "singles") return "points";
-    return last === "medal" || (total && last !== "single") ? "cards" : "nobody";
+    const placed = mix.filter((k) => k === "medal" || k === "singles");
+    if (season) {
+      const nights = placed.filter((k) => k === "singles").length;
+      const medals = placed.length - nights;
+      if (onPoints(mix) && (!total || nights > medals || (nights === medals && placed[0] === "singles"))) return "points";
+      return total || last === "medal" ? "cards" : "nobody";
+    }
+    if (placed.length > 0 && mix.lastIndexOf("single") > Math.max(mix.lastIndexOf("medal"), mix.lastIndexOf("singles"))) return "nobody";
+    if (onPoints(mix) && lastOf(placed) === "singles") return "points";
+    return last === "medal" || total ? "cards" : "nobody";
   };
   const orderOf = (s: Input) => finishingPositions(s).map((p) => `${p.rank} ${p.playerId}`);
 

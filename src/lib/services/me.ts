@@ -16,7 +16,8 @@ import { parseTeeSheet, teeTimeHasCome } from "@/lib/domain/tee-sheet";
 import { clubWallClock } from "@/lib/domain/club-clock";
 import { ownRoundOfTheDay } from "@/lib/domain/current-round";
 import { isCupSession } from "@/lib/domain/cup-lineup";
-import { boardIsStableford, overallView, standingRows, settingsOf, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
+import { boardIsStableford, matchPlaces, overallView, standingRows, settingsOf, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
+import type { RankedPlayer } from "@/lib/domain/standings";
 import { playersMayEnter } from "@/lib/domain/round-scoring";
 import { cardIsFinished, filledHoles } from "@/lib/domain/card-approval";
 import { hasAnyStroke } from "@/lib/domain/cut-ready";
@@ -396,6 +397,12 @@ export function flightPlaceFor(state: EventState, playerId: string): string {
   return `${shared ? `T${mine.rank}` : placeOrdinal(mine.rank)} in ${flight.label}`;
 }
 
+/** A flight's table of match points with each player's place in it; 0 is none (`matchPlaces`). */
+function placedOnPoints(state: EventState, ranked: readonly RankedPlayer[]): { id: string; rank: number }[] {
+  const places = matchPlaces(state, ranked);
+  return ranked.map((r) => ({ id: r.player.id, rank: places.get(r.player.id) ?? 0 }));
+}
+
 /**
  * Every flight's finishing order — the places WITHIN the flight, by
  * `placesWithin`, the rule the dashboard's flight standings and the flight
@@ -414,11 +421,7 @@ export function flightStandings(
           id: s.player.id,
           rank: s.ranked ? s.rank : 0,
         }))
-      : (state.groupStandings.find((gs) => gs.group.id === group.id)?.ranked ?? []).map((r) => ({
-          id: r.player.id,
-          // Nobody in a flight with no match played is first in it: they are all level on nothing.
-          rank: r.stats.played > 0 ? r.rank : 0,
-        })),
+      : placedOnPoints(state, state.groupStandings.find((gs) => gs.group.id === group.id)?.ranked ?? []),
   }));
 }
 

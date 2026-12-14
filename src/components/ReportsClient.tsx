@@ -178,7 +178,7 @@ export function ReportsClient({
         ? isStableford
           ? [rankCell(r), r.name, r.flight, thruCell(r), r.noStrokeTotal ? "" : blankIfNone(r, r.gross), holdsNoOverallTotal(r) ? "" : blankIfNone(r, r.points), status(r)]
           : [rankCell(r), r.name, r.flight, thruCell(r), blankIfNone(r, r.gross), blankIfNone(r, r.net), parCell(r), status(r)]
-        : [String(r.rank), r.name, r.flight, String(r.played), String(r.wins), String(r.losses), String(r.ties), r.diff, r.pts, status(r)],
+        : [r.rank > 0 ? String(r.rank) : "", r.name, r.flight, String(r.played), String(r.wins), String(r.losses), String(r.ties), r.diff, r.pts, status(r)],
     );
     // A casual round: no Flight (column 2) and no Status (the last).
     const shape = (row: string[]) => (casual ? row.filter((_, i) => i !== 2 && i !== row.length - 1) : row);
@@ -224,7 +224,7 @@ export function ReportsClient({
        */
       ...flights.flatMap((f) => {
         const inFlight = rows.filter((r) => r.flight === f);
-        const holds = (r: StandingRow) => !isStroke || (r.ranked && r.rank > 0);
+        const holds = (r: StandingRow) => r.rank > 0 && (!isStroke || r.ranked);
         const placed = placesWithin(inFlight.filter(holds));
         return [
           ...placed.map((r) => [f, String(r.rank), r.name, scoreVal(r), status(r)]),

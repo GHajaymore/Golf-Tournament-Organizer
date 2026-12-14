@@ -78,11 +78,13 @@ export async function firstPlacesOf(state: EventState): Promise<FirstPlace[]> {
   return first ? [first] : [];
 }
 
-/** Under a board: which rounds the total is over (`EventState.totalNote`), that the sides have none, or that a play-off decided it. */
+/** Under a board: which rounds the total is over (`EventState.totalNote`) where it is the result, that the sides have none, or that a play-off decided it. */
 export async function totalNoteOf(state: EventState): Promise<string> {
   const by = decidedBy(state);
   const sides = by === "nothing" ? noTotalOfRounds(state.event) : by === "sides" && state.event.firstPlacePlayoffs ? playoffNote(await firstPlacesOf(state)) : "";
-  return [state.totalNote, sides].filter(Boolean).join(" ");
+  // A total of the cards is not the result where the matches decide it, or where nobody won.
+  const total = state.totalNote && by !== "nothing" && resultView(state).boardIsStroke ? state.totalNote : "";
+  return [total, sides].filter(Boolean).join(" ");
 }
 
 /**

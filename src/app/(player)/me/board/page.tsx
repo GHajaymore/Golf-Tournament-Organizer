@@ -533,7 +533,7 @@ export default async function PlayBoardPage({
             // rendered only on the organizer's console.
             cutNote={cutLineNote(state) ?? ""}
           />
-          <TotalNote note={state.totalNote} />
+          <TotalNote note={await totalNoteOf(state)} />
           {drawSection}
         </>
       )}

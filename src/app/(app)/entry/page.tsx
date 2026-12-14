@@ -1554,7 +1554,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         opponentByRound,
         // "Of" the field: a WD or DQ row on the sheet is not somebody to beat.
         position:
-          idx >= 0 ? { rank: rows[idx].rank, of: rows.filter((r) => !r.withdrew && !r.disqualified).length } : undefined,
+          idx >= 0 && rows[idx].rank > 0 ? { rank: rows[idx].rank, of: rows.filter((r) => !r.withdrew && !r.disqualified).length } : undefined,
       };
     }
   }

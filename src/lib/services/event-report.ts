@@ -329,7 +329,7 @@ export function reportStandings(board: LiveBoardView): {
   const teamBasis = totals?.basis ?? board.teamBasis;
   const team = board.teamRound && !board.noResult && (board.teamRows.length > 0 || (totals?.rows.length ?? 0) > 0);
   const individual = !board.teamRound && !board.manualFormat;
-  const rows = individual ? board.rows : [];
+  const rows = individual && !board.noResult ? board.rows : [];
   const sides: ReportStandingSide[] = !team
     ? []
     : totals

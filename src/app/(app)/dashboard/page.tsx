@@ -12,7 +12,7 @@ import { prisma } from "@/lib/db";
 import { StatCard, FactCard } from "@/components/PageHeader";
 import { LifecycleBar } from "@/components/LifecycleBar";
 import { LeaderboardTable } from "@/components/LeaderboardTable";
-import { boardIsStableford, litAsAdvancing, settingsOf } from "@/lib/services/tournament";
+import { boardIsStableford, litAsAdvancing, matchPlaces, settingsOf } from "@/lib/services/tournament";
 import { missedTheCut } from "@/lib/domain/ranked-score";
 import { publishSayingsFor } from "@/lib/services/launch-shell";
 import { canSeeLeaderboard, canEnterScores, allowsAutoConfirm, STANDINGS_HELD } from "@/lib/tournament-settings";
@@ -250,16 +250,20 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
                 : "—",
           })),
       }))
-    : groupStandings.map((gs) => ({
-        group: gs.group,
-        ranked: gs.ranked.map((r) => ({
-          player: r.player,
-          rank: r.rank,
-          ranked: true,
-          started: r.stats.played > 0,
-          figure: pts(r.stats.totalPoints),
-        })),
-      }));
+    : groupStandings.map((gs) => {
+        // The flight's own places, as the prize list gives them: nobody who met nobody holds one (`matchPlaces`).
+        const places = matchPlaces(state, gs.ranked);
+        return {
+          group: gs.group,
+          ranked: gs.ranked.map((r) => ({
+            player: r.player,
+            rank: places.get(r.player.id) ?? 0,
+            ranked: true,
+            started: places.has(r.player.id),
+            figure: pts(r.stats.totalPoints),
+          })),
+        };
+      });
 
   /**
    * Whether the round ON THE BOARD is scored by SIDES rather than players.

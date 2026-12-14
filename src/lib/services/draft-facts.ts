@@ -1,4 +1,5 @@
-import { boardIsStableford, loadEventState, standingRows } from "@/lib/services/tournament";
+import { boardIsStableford, loadEventState, matchPlaces, resultView, standingRows } from "@/lib/services/tournament";
+import { totalNoteOf } from "@/lib/services/side-finish";
 import { standingsFactLines, matchPlayFactLine } from "@/lib/domain/standings-facts";
 import { skinsSeasonFor } from "@/lib/services/skins-pot";
 import { currencyForEvent } from "@/lib/services/organization";
@@ -46,8 +47,10 @@ export interface DraftFacts {
 export async function draftFactsFor(eventId: string): Promise<DraftFacts> {
   const currency = await currencyForEvent(eventId);
   const money = (cents: number) => formatMoney(cents, currency);
-  const state = await loadEventState(eventId);
-  if (!state) return { text: "", names: [], eventName: "", empty: true, rounds: 0 };
+  const loaded = await loadEventState(eventId);
+  if (!loaded) return { text: "", names: [], eventName: "", empty: true, rounds: 0 };
+  // The table that decides the event, as the report has it: a message named the medal's winner where the matches after it decided.
+  const state = resultView(loaded);
 
   const lines: string[] = [];
   const names = new Set<string>();
@@ -83,15 +86,19 @@ export async function draftFactsFor(eventId: string): Promise<DraftFacts> {
     note(board.heading);
     for (const line of board.lines) note(line);
     for (const n of board.names) names.add(n);
-    if (state.totalNote) note(state.totalNote);
   } else if (!state.boardIsStroke && state.overall.length > 0) {
     note("");
     note("Standings (match play points, best first):");
-    for (const r of state.overall.slice(0, 10)) {
+    const places = matchPlaces(state);
+    const placed = state.overall.flatMap((r) => (places.has(r.player.id) ? [{ ...r, rank: places.get(r.player.id)! }] : []));
+    for (const r of placed.slice(0, 10)) {
       names.add(r.player.name);
       note(matchPlayFactLine(r));
     }
   }
+  // Which rounds the table is the total of, or that nobody won the tournament.
+  const total = names.size > 0 ? await totalNoteOf(state) : "";
+  if (total) note(total);
 
   // Money is the part a club reads twice, so it goes in exactly as recorded
   // rather than being described.

@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { sessionOnScreen } from "@/lib/services/shown-event";
 import { assertEventWritable } from "@/lib/services/club-archive";
-import { loadEventState, computeHighlights } from "@/lib/services/tournament";
+import { loadEventState, computeHighlights, matchPlaces, resultView } from "@/lib/services/tournament";
 import { entitlementForEvent } from "@/lib/services/entitlements";
 import { askClaude } from "@/lib/services/claude";
 import { aiJobOn } from "@/lib/ai-config";
@@ -58,15 +58,19 @@ export async function suggestCommentary(): Promise<{ text: string; configured: b
   if (!limit.allowed) return { text: "", configured: true };
 
   const key = aiJobOn("commentary");
-  const state = await loadEventState(session.eventId);
-  if (!state) return { text: "", configured: !!key };
+  const loaded = await loadEventState(session.eventId);
+  if (!loaded) return { text: "", configured: !!key };
+  // The table that decides the event, as the report has it.
+  const state = resultView(loaded);
 
   const highlights = computeHighlights(state)
     .map((h) => `- ${h.title}: ${h.text}`)
     .join("\n");
   // The table's own PLACE, as `draft-facts.ts` prints it — never the row's
-  // position, which numbers a shared 2nd as 2, 3, 4 (2026-11-07).
+  // position, which numbers a shared 2nd as 2, 3, 4 (2026-11-07). Nobody who met nobody has one (`matchPlaces`).
+  const places = matchPlaces(state);
   const top = state.overall
+    .flatMap((r) => (places.has(r.player.id) ? [{ ...r, rank: places.get(r.player.id)! }] : []))
     .slice(0, 5)
     .map((r) => `${r.rank}. ${r.player.name} ${r.stats.wins}W ${r.stats.losses}L ${r.stats.ties}H, ${Math.round(r.stats.totalPoints * 10) / 10} pts`)
     .join("\n");

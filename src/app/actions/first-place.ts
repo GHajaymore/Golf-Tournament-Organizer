@@ -6,6 +6,8 @@ import { archiveRefusalOf, assertEventWritable } from "@/lib/services/club-archi
 import { logAudit } from "@/lib/services/action-shared";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { refuseScoreWriteIfCompleted, tournamentStatusNow } from "@/lib/services/tournament-status";
+import { tournamentStatusUnderLock } from "@/lib/services/tournament-facts";
+import { todayForEvent } from "@/lib/services/club-clock";
 import { loadEventStateUncached } from "@/lib/services/tournament";
 import { firstPlacesOf } from "@/lib/services/side-finish";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
@@ -75,14 +77,17 @@ export async function settleFirstPlace(answers: PlayoffAnswer[]): Promise<{ ok: 
   if (!state) return { ok: false, error: "That tournament isn't available." };
   const places = await firstPlacesOf(state);
   const actor = await actorName();
+  const today = await todayForEvent(eventId);
 
   const run = () =>
     prisma.$transaction(
       async (tx): Promise<{ ok: true; changes: PlayoffChange[] } | { ok: false; error: string }> => {
         await lockEventFirst(tx, eventId);
-        // Asked again under the lock: the results made final, or another flight answered, while this waited.
+        // Asked again under the lock: the results made final, a round opened to be corrected, or another flight answered, while
+        // this waited.
         const closedNow = await refuseScoreWriteIfCompleted(eventId, "say who won a play-off", tx);
         if (closedNow) return { ok: false, error: closedNow };
+        if ((await tournamentStatusUnderLock(tx, eventId, today))?.status.step !== "play-over") return { ok: false, error: NOT_YET };
         const event = await tx.event.findUnique({ where: { id: eventId }, select: { firstPlacePlayoffs: true } });
         const answered = answerPlayoffs(places, readPlayoffs(event?.firstPlacePlayoffs), said);
         if (!answered.ok) return answered;
