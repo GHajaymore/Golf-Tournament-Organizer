@@ -2982,6 +2982,8 @@ export async function loadEventStateUncached(
     const rowOf = new Map(rows.map((r) => [r.player.id, r]));
     const over = event.status === "completed" || strokeRounds.every((s) => s.closedAt != null);
     const inIt = rows.filter((r) => through.has(r.player.id));
+    // A final that is over with nobody placed in it has no winner, and nobody who missed the cut moves up to be one.
+    if (over && !inIt.some((r) => r.ranked)) return rows;
     const ahead = inIt.filter((r) => !over || r.ranked);
     const placed: StrokeStanding[] = [];
     for (const [i, cut] of [...made.entries()].reverse()) {
