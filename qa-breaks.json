@@ -1,0 +1,308 @@
+[
+ {
+  "what": "C4 no closeRow before Use the standard",
+  "file": "src/components/room/SetupRow.tsx",
+  "from": "if (!onUseStandard || !room.closeRow()) return;",
+  "to": "if (!onUseStandard) return;",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C4 the plain room handed over (as it was)",
+  "file": "src/components/room/SetupRow.tsx",
+  "from": "onUseStandard({ ...room, saved: room.say });",
+  "to": "onUseStandard(room);",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C4 focus not moved",
+  "file": "src/components/room/SetupRow.tsx",
+  "from": "    change.current?.focus();\n    onUseStandard(",
+  "to": "    onUseStandard(",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C4 saved closes whatever is open (as it was)",
+  "file": "src/components/room/RoomCard.tsx",
+  "from": "(s.open === open ? { ...SHUT, said: words, backTo: open } : { ...s, said: words })",
+  "to": "({ ...SHUT, said: words, backTo: open })",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C1 no ring rule on the lit row",
+  "file": "src/components/room/room.css",
+  "from": "outline-color: var(--color-on-hi);",
+  "to": "outline-color: var(--color-link);",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C2 tick takes the focus",
+  "file": "src/components/room/SetupRow.tsx",
+  "from": "'input[type=\"radio\"]:checked'",
+  "to": "\"input:checked\"",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C2 the standard chosen for them",
+  "file": "src/components/room/Choice.tsx",
+  "from": "checked={o.value === value}",
+  "to": "checked={o.value === (value || \"w\")}",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C2 standard not said",
+  "file": "src/components/room/Choice.tsx",
+  "from": "{o.standard && \" · standard\"}",
+  "to": "{o.standard && \"\"}",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C2 two do not stack at 320",
+  "file": "src/components/room/room.css",
+  "from": "  [data-look=\"card\"] .r-choice.across-2 {\n    grid-template-columns: minmax(0, 1fr);",
+  "to": "  [data-look=\"card\"] .r-choice.across-2 {\n    grid-template-columns: repeat(2, minmax(0, 1fr));",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C3 folds over an unsaved row",
+  "file": "src/components/room/Customise.tsx",
+  "from": "if (shown && inside && !room.closeRow()) return;",
+  "to": "if (shown && inside) room.closeRow();",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C3 shut on arrival at a row inside",
+  "file": "src/components/room/Customise.tsx",
+  "from": "const shown = on || inside;",
+  "to": "const shown = on && !inside;",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C3 count not said",
+  "file": "src/components/room/Customise.tsx",
+  "from": "!shown && changed > 0",
+  "to": "!shown && changed > 1",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C3 folds when the row inside closes",
+  "file": "src/components/room/Customise.tsx",
+  "from": "if (inside) setOn(true);",
+  "to": "setOn(inside);",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C5 a question lights an optional row",
+  "file": "src/components/room/SetupRow.tsx",
+  "from": "rowStateOf(value, mark, dflt, asks,",
+  "to": "rowStateOf(value, mark, dflt, question !== undefined,",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C5 the stored standard printed",
+  "file": "src/components/room/SetupRow.tsx",
+  "from": "<span>{standardSays}</span>",
+  "to": "<span>{dflt ? dflt.value : standardSays}</span>",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C5 blank when fixed with no answer",
+  "file": "src/components/room/SetupRow.tsx",
+  "from": "value.trim() === \"\" ? \"Not set\" : value",
+  "to": "state === \"unset\" ? \"Not set\" : value",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C6 no Close",
+  "file": "src/components/room/SetupRow.tsx",
+  "from": "{closes && (",
+  "to": "{closes && false && (",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C6 asked again, no focus",
+  "file": "src/components/room/RoomCard.tsx",
+  "from": "askedAgain: s.askedAgain + 1",
+  "to": "askedAgain: s.askedAgain",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C6 a fixed row still links",
+  "file": "src/components/room/SetupRow.tsx",
+  "from": "locked === null && press && \"href\" in press",
+  "to": "press && \"href\" in press",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C6 reads says nothing about opening",
+  "file": "src/components/room/SetupRow.tsx",
+  "from": "aria-expanded={reads ? false : undefined}",
+  "to": "aria-expanded={reads ? undefined : undefined}",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C7 line taken away when empty",
+  "file": "src/components/room/room.css",
+  "from": "  position: absolute;\n  width: 1px;",
+  "to": "  display: none;\n  width: 1px;",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C7 saved twice",
+  "file": "src/components/room/Dock.tsx",
+  "from": "if (!press.busy) press.onPress?.(room);",
+  "to": "press.onPress?.(room);",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C7 disabled while busy",
+  "file": "src/components/room/Dock.tsx",
+  "from": "aria-disabled={press.busy ? true : undefined}",
+  "to": "aria-disabled={press.busy ? true : undefined}\n      disabled={Boolean(press.busy)}",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C7 refused create says nothing",
+  "file": "src/components/room/Dock.tsx",
+  "from": "save ? save.problem : press?.problem",
+  "to": "save?.problem",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C7 Esc twice over",
+  "file": "src/components/room/SetupRow.tsx",
+  "from": " && !e.defaultPrevented",
+  "to": " && e.defaultPrevented !== null",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C8 every row points at the first note",
+  "file": "src/components/room/RoomCard.tsx",
+  "from": "`${notes}-${note}` : null",
+  "to": "`${notes}-${noteIds.split(\"\\n\")[0]}` : null",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C8 the correction press does nothing",
+  "file": "src/components/room/RoomState.tsx",
+  "from": "onClick={wayOut.onPress}",
+  "to": "data-press={String(wayOut.onPress)}",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C9 dock printed",
+  "file": "src/components/room/room.css",
+  "from": "@media print {\n  [data-look=\"card\"] .r-dock {\n    display: none;",
+  "to": "@media print {\n  [data-look=\"card\"] .r-dock {\n    display: block;",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "C10 a room on without its block",
+  "file": "src/lib/domain/console-merges.ts",
+  "from": "  home: \"building\",",
+  "to": "  home: \"on\",",
+  "unit": [
+   "src/lib/__tests__/domain-is-reachable.test.ts"
+  ]
+ },
+ {
+  "what": "C10 the styleguide counts again",
+  "file": "src/lib/__tests__/domain-is-reachable.test.ts",
+  "from": "!isTest(p) && !p.startsWith(STYLEGUIDE)",
+  "to": "!isTest(p)",
+  "unit": [
+   "src/lib/__tests__/domain-is-reachable.test.ts"
+  ]
+ },
+ {
+  "what": "C12 one extra ramp in the card's sheet",
+  "file": "src/lib/themes.ts",
+  "from": "  const link = themeScale(palette.main, ground, palette.bar)[200];",
+  "to": "  const link = themeScale(palette.main, ground, palette.bar)[200];\n  solveScale({ hue: 1, saturation: 0.5 }, ground, palette.bar);",
+  "unit": [
+   "src/lib/__tests__/theme-css-does-no-extra-work.test.ts"
+  ]
+ },
+ {
+  "what": "C12 ramps never forgotten",
+  "file": "src/lib/themes.ts",
+  "from": "const RAMPS_KEPT = 256;",
+  "to": "const RAMPS_KEPT = 1e9;",
+  "unit": [
+   "src/lib/__tests__/theme-css-does-no-extra-work.test.ts"
+  ]
+ },
+ {
+  "what": "C11 a room is said to wear the card and does not (the browser is asked)",
+  "file": "e2e/a11y.spec.ts",
+  "from": "path: \"/leaderboard\", wearsTheCard: false",
+  "to": "path: \"/leaderboard\", wearsTheCard: true",
+  "spec": "e2e/a11y.spec.ts",
+  "project": "desktop",
+  "grep": "HOME, ENTRY, BOARD and MONEY"
+ },
+ {
+  "what": "C12 the flag rule cannot be told from the band",
+  "file": "src/lib/themes.ts",
+  "from": "\"--color-band-rule\": themeScale(palette.main, DARK_GROUND, palette.bar)[500],",
+  "to": "\"--color-band-rule\": band,",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ }
+]
