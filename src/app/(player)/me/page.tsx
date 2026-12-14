@@ -37,6 +37,7 @@ import { boardKindForRound, isStraightKnockout } from "@/lib/stage-types";
 import { casualKeepRefusalFor } from "@/lib/services/close-terms";
 import { nextHoleToPlay } from "@/lib/domain/next-hole";
 import { afterItsFinal, standingRows } from "@/lib/services/tournament";
+import { totalNoteOf } from "@/lib/services/side-finish";
 import { canSeeLeaderboard, STANDINGS_HELD } from "@/lib/tournament-settings";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { rankedScore, unitIsNet } from "@/lib/domain/ranked-score";
@@ -368,6 +369,8 @@ export default async function PlayTodayPage() {
    * here for: the last round is a match, and a match gives him no card of his own.
    */
   const flightOnly = !!standing && !standing.held && !standing.position && !!standing.flightPlace;
+  /** And why he has no place overall, in the Board's own sentence. How many cards are in says nothing of it, and his place will not change. */
+  const whyFlightOnly = flightOnly ? await totalNoteOf(leadersFrom) : "";
 
   const shown = leadersWithYou(boardRows, me.playerId ?? "", 5);
   const shownNames = boardNames(shown.map((s) => s.row.name));
@@ -1126,9 +1129,9 @@ export default async function PlayTodayPage() {
               {standing.position && standing.flightPlace && (
                 <span style={{ fontSize: 14, fontWeight: 600 }}>{standing.flightPlace}</span>
               )}
-              {(standing.held || standing.note || standing.record) && (
+              {(flightOnly ? whyFlightOnly : standing.held || standing.note || standing.record) && (
                 <span className="text-muted" style={{ fontSize: 14, lineHeight: 1.45 }}>
-                  {standing.held ? STANDINGS_HELD : standing.note || standing.record}
+                  {standing.held ? STANDINGS_HELD : flightOnly ? whyFlightOnly : standing.note || standing.record}
                 </span>
               )}
             </span>

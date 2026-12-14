@@ -84,6 +84,7 @@ describe("the overall is asked in one place", () => {
       expect(readSource(`src/lib/services/${f}.ts`), f).toContain(`resultView(${asked})`);
     expect(readSource("src/lib/services/tournament.ts")).toMatch(/function resultView\(state: EventState\): EventState \{\s*if \(state\.beforeTheFinal\) return state;\s*const view = overallView\(state\);/);
     for (const f of ["event-report", "my-season"]) expect(readSource(`src/lib/services/${f}.ts`), f).toMatch(/liveBoard\([^)]*OVERALL_VIEW\)/);
+    expect(readSource("src/app/actions/commentary.ts"), "the drafted commentary line").toContain("const state = resultView(loaded);");
   });
 
   it("every screen that lists the field in its places lists the table the final decided", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
