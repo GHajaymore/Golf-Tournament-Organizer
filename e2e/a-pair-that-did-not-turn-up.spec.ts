@@ -108,7 +108,9 @@ async function say(page: Page, pair: number, who: string) {
   const missing = page.getByRole("button", { name: new RegExp(`^Didn.t turn up: \\S+ pair ${pair} v \\S+ pair ${pair}$`) });
   await live(missing, "Didn't turn up");
   await missing.click();
-  await expect(page.getByText("Who did not turn up?", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: who, exact: true }).click();
-  await expect(page.getByText("Who did not turn up?", { exact: true }), "the press was not taken").toHaveCount(0);
+  const asked = page.getByText("Who did not turn up?", { exact: true });
+  await expect(asked).toBeVisible();
+  // The answers stand beside the question: a pair's name is on its team sheet too.
+  await asked.locator("..").getByRole("button", { name: who, exact: true }).click();
+  await expect(asked, "the press was not taken").toHaveCount(0);
 }
