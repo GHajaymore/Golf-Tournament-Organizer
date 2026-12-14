@@ -188,6 +188,12 @@ describe("the pages are wired to one answer", () => {
     // ONE AT A TIME (RD-15): where the desktop bar is drawn the strip is not, and the rail is only drawn where the bar is.
     const sheet = readSource("src/components/shell/shell.css");
     expect(sheet).toMatch(/#club-theme:has\(> \.sh-bar\) \.ls-folded,[^{}]*\{\s*display: none;\s*\}/);
+    // ...and the strip is hidden under the SAME question that draws the bar and the rail (wider than 820px, where the console hides
+    // `.app-sidebar` at 820 and under): were the two to differ there would be a width with no press, or two.
+    const hide = sheet.indexOf("#club-theme:has(> .sh-bar) .ls-folded,");
+    expect(hide, "CONTROL: the rule was found").toBeGreaterThan(0);
+    expect(sheet.slice(0, hide).match(/@media[^{]*\{/g)?.pop(), "the strip's hiding rule is inside the rail's own media question").toBe("@media screen and (min-width: 821px) {");
+    expect(readSource("src/app/globals.css")).toMatch(/@media \(max-width: 820px\) \{\s*\.app-sidebar \{\s*display: none !important;/);
     // On Home the Now box keeps the press, so the rail draws no Now there at all.
     expect(readSource("src/components/shell/EventRail.tsx")).toMatch(/\{!home && !roomSaysNext\(here\) && <RailNow /);
     expect(() => statSync("src/components/launch/ShellLaunch.tsx")).toThrow();

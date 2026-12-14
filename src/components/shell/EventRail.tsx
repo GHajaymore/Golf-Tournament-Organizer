@@ -6,7 +6,7 @@ import type { StepperPress } from "@/components/LifecycleStepper";
 import type { LifecycleTrack } from "@/lib/domain/lifecycle-track";
 import { stepperOpenOn } from "@/lib/domain/lifecycle-words";
 import type { ShellNav, ShellRow } from "@/lib/nav-shell";
-import { MORE_FOR_EVENT, roomSaysNext } from "@/lib/shell-here";
+import { MORE_FOR_EVENT, pathOf, roomSaysNext } from "@/lib/shell-here";
 import { RailNow } from "./RailNow";
 import { StopMark } from "./StopMark";
 
@@ -30,7 +30,7 @@ export interface EventRailProps {
 /** Which row is this screen: the first room at this address, one and never two. */
 function hereKey(nav: EventRailProps["nav"], here: string): string | null {
   const rows = [...(nav.home ? [nav.home] : []), ...nav.groups.flatMap((g) => g.rows), ...nav.more];
-  return rows.find((r) => r.room && r.href === here)?.key ?? null;
+  return rows.find((r) => r.room && r.href !== null && pathOf(r.href) === here)?.key ?? null;
 }
 
 export function EventRail({ event, canSwitch, nav, track, press, here = "" }: EventRailProps & { here?: string }) {
@@ -54,7 +54,7 @@ export function EventRail({ event, canSwitch, nav, track, press, here = "" }: Ev
     const isHere = r.key === at;
     const note = `${uid}${r.key}`;
     // A stop whose work is on this very screen is said, not pressed: a link to where you are goes nowhere.
-    const link = r.href && (isHere || r.room || r.href.split(/[?#]/)[0] !== here) ? r.href : null;
+    const link = r.href && (isHere || r.room || pathOf(r.href) !== here) ? r.href : null;
     return (
       <li
         key={r.key}

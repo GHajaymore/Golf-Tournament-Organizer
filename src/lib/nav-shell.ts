@@ -1,7 +1,7 @@
 import { STATE_WORD } from "./domain/lifecycle-words";
-import { ROOMS, type ScreenKey } from "./domain/console-merges";
 import type { LifecycleTrack, TrackState, TrackStep } from "./domain/lifecycle-track";
 import type { NavItem, NavSection } from "./nav";
+import { pathOf } from "./shell-here";
 
 /**
  * THE DESKTOP FRAME'S ONE ARRANGEMENT (RD-15): one top bar, and one rail that is the event's menu AND its progress track.
@@ -78,8 +78,6 @@ const NOW_AND_THEN: readonly string[] = ["member", "guide", "rules", "me"];
 /** Up to this many rounds are all drawn; past it, the one the event is at and its neighbours, and the rest folded. */
 export const ROUNDS_SHOWN = 6;
 
-const pathOf = (href: string) => href.split(/[?#]/)[0];
-
 /** "Not used · fixed because a score is in." beside the word "Not used" says it twice: the repeat goes, the rest stands. */
 export function reasonBeside(word: string, reason: string): string {
   const said = reason.trim();
@@ -98,10 +96,14 @@ function plain(i: NavItem, beneath = false): ShellRow {
  */
 export function shellNav(
   sections: readonly NavSection[],
-  track: Pick<LifecycleTrack, "groups" | "steps" | "now" | "count" | "countWords" | "job">,
+  track: Pick<LifecycleTrack, "groups" | "steps" | "now" | "count" | "countWords" | "job"> | null,
   flat: readonly NavSection[],
 ): ShellNav {
-  const now = track.now === null ? null : track.steps[track.now];
+  // No track (no event is open): the bar's rooms and menu are all there is to lay out, and the rail has no stops.
+  const steps = track?.steps ?? [];
+  const trackGroups = track?.groups ?? [];
+  const jobEnabled = track?.job.enabled ?? true;
+  const now = track === null || track.now === null ? null : track.steps[track.now];
   const mayOpen = new Set(flat.flatMap((s) => s.items.map((i) => pathOf(i.href))));
   const used = new Set<string>();
   const take = (i: NavItem, beneath = false): ShellRow[] => {
@@ -111,12 +113,12 @@ export function shellNav(
   };
 
   const stopOf = (s: TrackStep): ShellStop => {
-    const state: ShellState = s === now && !track.job.enabled ? "held" : s.state;
+    const state: ShellState = s === now && !jobEnabled ? "held" : s.state;
     const word = STATE_WORD[state];
     return { state, word, reason: s === now ? "" : reasonBeside(word, s.reason), now: s === now, required: !s.optional };
   };
 
-  const rounds = track.steps.filter((s) => s.roundId);
+  const rounds = steps.filter((s) => s.roundId);
   // The round the event is at: the Now when it is one, else the first still open, else the last.
   const at = Math.max(0, now?.roundId ? rounds.indexOf(now) : rounds.findIndex((s) => s.state !== "done") >= 0 ? rounds.findIndex((s) => s.state !== "done") : rounds.length - 1);
   const folded = new Set(rounds.length > ROUNDS_SHOWN ? rounds.filter((_, i) => Math.abs(i - at) > 1) : []);
@@ -126,7 +128,7 @@ export function shellNav(
   const doors = own.flatMap((s) => s.items.flatMap((i) => [i, ...(i.children ?? [])]));
   const matched = new Map<TrackStep, NavItem>();
   const claimed = new Set<string>();
-  for (const s of track.steps) {
+  for (const s of steps) {
     if (s.roundId) continue;
     const door =
       doors.find((d) => !claimed.has(d.key) && d.label === s.label) ??
@@ -137,7 +139,7 @@ export function shellNav(
     matched.set(s, door);
   }
 
-  const groups: ShellGroup[] = track.groups.map((g) => {
+  const groups: ShellGroup[] = trackGroups.map((g) => {
     const rows: ShellRow[] = [];
     for (const s of g.steps) {
       const door = matched.get(s);
@@ -152,7 +154,7 @@ export function shellNav(
       // What the menu groups under that door and no stop claims stays under it. The draw's are jobs of other days: they go last.
       if (s.key !== "setup-draw") for (const c of door.children ?? []) if (!claimed.has(c.key)) rows.push(...take(c, true));
     }
-    return { key: g.key, title: g.key === track.count.group ? track.countWords : g.title, rows };
+    return { key: g.key, title: track !== null && g.key === track.count.group ? track.countWords : g.title, rows };
   });
 
   // The rooms that are no stop: under their own group, in the menu's order.
@@ -199,9 +201,4 @@ export function shellNav(
 /** Every row, in the order the frame is read: the top bar is the caller's to add. */
 export function everyRow(n: ShellNav): ShellRow[] {
   return [...(n.home ? [n.home] : []), ...n.groups.flatMap((g) => g.rows), ...n.more, ...n.club.rows, ...(n.help ? [n.help] : []), ...n.menu];
-}
-
-/** The addresses whose room is drawn in the new look for this request (`mergesShown`): the only ones the frame is drawn on. */
-export function framePaths(shown: ReadonlySet<ScreenKey>): string[] {
-  return [...shown].flatMap((k) => [...ROOMS[k].paths]);
 }

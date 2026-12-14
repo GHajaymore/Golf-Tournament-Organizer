@@ -202,7 +202,7 @@ describe("a casual round is one screen", () => {
     const src = layout();
     expect(src).toMatch(/const casualShell = isMatch\(event\?\.shape\)/);
     // The sidebar, or the desktop frame on a new-look room (RD-15): both under the one question, and drawn nowhere else.
-    expect(src).toMatch(/\{!casualShell &&\s*\(frame && trackDrawn && event \? \(\s*<ConsoleFrameLazy[\s\S]*?\) : \(\s*sidebar\s*\)\)\}/);
+    expect(src).toMatch(/\{!casualShell &&\s*\(frame \? \(\s*<ConsoleFrameLazy[\s\S]*?\) : \(\s*sidebar\s*\)\)\}/);
     expect(src.match(/<Sidebar\b/g)).toHaveLength(1);
     expect(src).toMatch(/const sidebar = \(\s*<Sidebar/);
     expect(src).toMatch(/\{!casualShell && \(\s*<MobileTabBar/);

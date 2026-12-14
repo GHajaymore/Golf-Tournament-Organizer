@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { navForRole } from "../nav";
 import { everyEntry, lifecycleNav } from "../nav-lifecycle";
-import { ROUNDS_SHOWN, everyRow, framePaths, reasonBeside, shellNav, type ShellNav } from "../nav-shell";
-import { NO_MERGES, ROOMS, SCREEN_KEYS, mergesShown, type ScreenKey } from "../domain/console-merges";
+import { ROUNDS_SHOWN, everyRow, reasonBeside, shellNav, type ShellNav } from "../nav-shell";
+import { NO_MERGES, SCREEN_KEYS, type ScreenKey } from "../domain/console-merges";
 import { STATE_WORD } from "../domain/lifecycle-words";
 import type { LifecycleTrack } from "../domain/lifecycle-track";
 import type { Family, TournamentFacts } from "../domain/tournament-status";
 import type { Role } from "../roles";
 import { trackOfFacts } from "../domain/__tests__/track-fixtures";
 import { FAMILIES, FAMILY_FIXTURES, completed, facts, launched, playedOut, round } from "../domain/__tests__/tournament-facts-fixtures";
-import { DOCKED_ROOMS, framed, roomSaysNext } from "../shell-here";
+import { DOCKED_ROOMS, KEEPS_SIDEBAR, framed, keepsSidebar, pathOf, roomSaysNext } from "../shell-here";
 
 /**
  * THE DESKTOP FRAME'S ARRANGEMENT (RD-15): the menu and the track, as one list.
@@ -17,7 +17,7 @@ import { DOCKED_ROOMS, framed, roomSaysNext } from "../shell-here";
  *   nothing lost     every entry of the menu it is handed is drawn once, for both roles that run an event, every shape, every family
  *                    at every stage, with the rooms as they are and with every new room shown
  *   no second rule   the stops are the track's, in the track's order, with the track's states and reasons
- *   only where       with no new room shown there is no address the frame is drawn on
+ *   everywhere       the frame is the console's, not a room's: no event open is the bar alone, and the sidebar is kept only where named
  *
  * Pure, no database, invented names.
  */
@@ -171,17 +171,37 @@ describe("a long season's rail is still a rail", () => {
   });
 });
 
-describe("the frame is drawn only on a new-look room", () => {
-  it("with every room still building there is no address it is drawn on, in production or out of it", () => {
-    expect(framePaths(NO_MERGES)).toEqual([]);
-    expect(framePaths(mergesShown("?stepper=1", { owner: false }, "preview"))).toEqual([]);
-    for (const p of SCREEN_KEYS.flatMap((k) => ROOMS[k].paths)) expect(framed(framePaths(NO_MERGES), p), p).toBe(false);
+describe("the frame is the console's, not a room's", () => {
+  it("with no event open there is no track, and the menu is laid out all the same: the club's rooms in the bar, nothing lost", () => {
+    for (const role of RUNS) {
+      for (const shape of SHAPES) {
+        const flat = navForRole(role, undefined, shape);
+        const nav = shellNav(flat, null, flat);
+        expect(nav.groups, "no stops without a track").toEqual([]);
+        const rows = everyRow(nav);
+        const keys = rows.map((r) => r.key);
+        expect(new Set(keys).size, "a key is used twice").toBe(keys.length);
+        expect(keys.sort(), `${role} ${JSON.stringify(shape)}`).toEqual(everyEntry(flat).map((e) => e.key).sort());
+      }
+    }
+    // CONTROL: the club's rooms were among them.
+    const flat = navForRole("admin", undefined, {});
+    expect(shellNav(flat, null, flat).club.rows.length).toBeGreaterThan(0);
   });
 
-  it("with one room shown, that room's addresses and nothing that only begins like them", () => {
-    const paths = framePaths(new Set<ScreenKey>(["event"]));
-    expect(paths).toEqual(["/event"]);
-    expect([framed(paths, "/event"), framed(paths, "/event/x"), framed(paths, "/events"), framed(paths, "/registration"), framed(paths, null)]).toEqual([true, true, false, false, false]);
+  it("no address keeps the old sidebar, and the list only shrinks (RD-36 deletes it)", () => {
+    expect(Object.keys(KEEPS_SIDEBAR)).toEqual([]);
+    for (const p of ["/print", "/series", "/guide", "/account", "/tournaments", "/registration", "/zz-made-up", "/"]) expect(keepsSidebar(p), p).toBe(false);
+  });
+
+  it("an address kept is the address and what is under it, and nothing that only begins like it", () => {
+    const keeps = { "/event": "kept for the test" };
+    expect([keepsSidebar("/event", keeps), keepsSidebar("/event/x", keeps), keepsSidebar("/events", keeps), keepsSidebar("/registration", keeps), keepsSidebar(null, keeps)]).toEqual([true, true, false, false, false]);
+    expect([framed(["/event"], "/event/x"), framed(["/event"], "/events")]).toEqual([true, false]);
+  });
+
+  it("a row whose link carries a query or a fragment is still the screen at its path", () => {
+    expect([pathOf("/stages?round=2"), pathOf("/stages#x"), pathOf("/stages")]).toEqual(["/stages", "/stages", "/stages"]);
   });
 
   it("a room with its own foot is the one that says what is next", () => {

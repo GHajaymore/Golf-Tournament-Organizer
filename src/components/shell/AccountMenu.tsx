@@ -6,6 +6,7 @@ import { setPreviewAction, signOutAction } from "@/app/actions/auth";
 import { releaseThisDevicesPush } from "@/lib/push-client";
 import { roleName } from "@/lib/roles";
 import type { ShellRow } from "@/lib/nav-shell";
+import { pathOf } from "@/lib/shell-here";
 
 type Role = "admin" | "assistant" | "player";
 
@@ -68,7 +69,7 @@ export function AccountMenu({ rows, name, initials, role, viewRole, organizer, h
               (r) =>
                 r.href && (
                   <li key={r.key}>
-                    <Link href={r.href} prefetch={false} className="sh-panel-link" aria-current={r.href === here ? "page" : undefined}>
+                    <Link href={r.href} prefetch={false} className="sh-panel-link" aria-current={pathOf(r.href) === here ? "page" : undefined}>
                       {r.label}
                     </Link>
                   </li>

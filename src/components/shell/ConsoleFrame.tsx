@@ -2,7 +2,7 @@
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import "./shell.css";
-import { framed } from "@/lib/shell-here";
+import { KEEPS_SIDEBAR, keepsSidebar } from "@/lib/shell-here";
 import { EventRail, type EventRailProps } from "./EventRail";
 import { TopBar, type TopBarProps } from "./TopBar";
 
@@ -11,31 +11,34 @@ import { TopBar, type TopBarProps } from "./TopBar";
  * replaces on a desktop is the sidebar, the event bar and the one-line strip; the notices that are left are the top of the page,
  * one after the other, and nothing stands between them.
  *
- * DRAWN ONLY ON A NEW-LOOK ROOM. Everywhere else it hands back the sidebar it was given (`old`), untouched. It asks the address
- * itself because a layout is not drawn again as an organizer moves between its screens.
+ * DRAWN ON EVERY CONSOLE SCREEN once any room is shown, bar-only where no event is open: the frame is the console's, not a room's, so
+ * moving between two screens never swaps one whole frame for another (the review of 14 Dec). The exceptions are the few addresses
+ * named in `KEEPS_SIDEBAR`; there it hands back the sidebar it was given (`old`), untouched. It asks the address itself because a
+ * layout is not drawn again as an organizer moves between its screens.
  *
  * ON A PHONE IT IS NOT DRAWN AT ALL: both parts carry `app-sidebar`, which the console hides at 820px and under and on paper, and
  * the phone keeps its own bar, strip and tab bar. RD-16 reuses `EventRail` and `RailNow` in the phone's frame.
  */
 export interface ConsoleFrameProps {
-  /** The addresses drawn in the new look (`framePaths`). */
-  paths: readonly string[];
-  /** The sidebar, for every other address. */
+  /** The sidebar, for the addresses that keep it; the layout sends it only while there are any. */
   old: ReactNode;
   bar: TopBarProps;
-  rail: EventRailProps;
+  /** The event's rail; none where no event is open, and the bar stands alone. */
+  rail: EventRailProps | null;
+  /** The addresses that keep the sidebar: the list in `shell-here`; given only by a test. */
+  keeps?: Readonly<Record<string, string>>;
   /** The address: read from the router; given only by a test. */
   here?: string;
 }
 
-export function ConsoleFrame({ paths, old, bar, rail, here: told }: ConsoleFrameProps) {
+export function ConsoleFrame({ old, bar, rail, keeps = KEEPS_SIDEBAR, here: told }: ConsoleFrameProps) {
   const path = usePathname();
   const here = told ?? path;
-  if (!framed(paths, here)) return <>{old}</>;
+  if (keepsSidebar(here, keeps)) return <>{old}</>;
   return (
     <>
       <TopBar {...bar} here={here ?? ""} />
-      <EventRail {...rail} here={here ?? ""} />
+      {rail && <EventRail {...rail} here={here ?? ""} />}
     </>
   );
 }

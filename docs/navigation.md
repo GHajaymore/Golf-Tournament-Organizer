@@ -111,15 +111,19 @@ for a round that is not the Now (a finding, not changed here: `event-next.ts` is
 
 ## The desktop frame (RD-15, 14 Dec 2026)
 
-On a room drawn in the new look (`mergesShown`, `ROOMS[key].paths`) and a window over 820px, the sidebar, the event bar and the strip
+Once any room is shown (`mergesShown`) and in a window over 820px, on EVERY organizer screen, the sidebar, the event bar and the strip
 are replaced by ONE top bar (the club: its rooms, the guide, More) and ONE rail (the event: its name and phase, the Now, and every room in
 the track's order). `shellNav` (`lib/nav-shell.ts`, server only) lays the track over the menu: a stop and the room it is done in are one
 row, so the rail is the menu and the progress track at once and decides nothing. Every entry of `lifecycleNav` is in it exactly once
 (`nav-shell.test.ts`). A locked or Not used row is still a link, because the rail is also the menu: its word and reason say it is fixed.
 
-- **Where it is drawn** is asked in the browser (`shell/ConsoleFrame`, the layout is not drawn again between screens) from a list worked
-  out on the server. Any other address gets the sidebar it was handed. While every room is "building" nobody has a frame, and no page is
-  sent its script or sheet (`ConsoleFrameLazy`).
+- **Where it is drawn: everywhere, by exclusion** (the review of 14 Dec). The frame is the console's, not a room's, so a half-switched
+  app never swaps whole frames from page to page. The top bar is on every organizer screen (`/print`, `/series`, `/guide` too) and the
+  rail wherever an event is open; with no event the bar stands alone. Only a casual round (one screen) and a player keep the old sidebar,
+  and any address named in `KEEPS_SIDEBAR` (`lib/shell-here.ts`, empty, address to reason: it only shrinks, and RD-36 deletes it with the
+  sidebar). The browser asks the address (`shell/ConsoleFrame`, the layout is not drawn again between screens).
+  `the-frame-says-it-once.test.tsx` draws the frame at EVERY page under `src/app/(app)`. While every room is "building" nobody has a
+  frame, and no page is sent its script or sheet (`ConsoleFrameLazy`). `/account` is outside the console layout and is not part of it.
 - **Said once.** `shell.css` takes away what the frame says: the event bar, the strip and, on Home, the stepper's head, track and "Every
   step". The Home box keeps the Now and its press. The rail's own Now block stands aside on Home and in a room with a foot of its own
   (`DOCKED_ROOMS`, `lib/shell-here.ts`: **a room that gains a Dock adds its address there**; `the-frame-says-it-once.test.tsx` refuses a

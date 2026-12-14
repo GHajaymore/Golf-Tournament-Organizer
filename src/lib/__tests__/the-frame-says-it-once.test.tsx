@@ -4,14 +4,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { navForRole } from "../nav";
 import { lifecycleNav } from "../nav-lifecycle";
-import { framePaths, shellNav, type ShellState } from "../nav-shell";
+import { shellNav, type ShellRow, type ShellState } from "../nav-shell";
 import { SCREEN_KEYS } from "../domain/console-merges";
 import { STATE_WORD } from "../domain/lifecycle-words";
 import type { LifecycleTrack } from "../domain/lifecycle-track";
 import type { TournamentFacts } from "../domain/tournament-status";
 import { trackOfFacts } from "../domain/__tests__/track-fixtures";
 import { FAMILY_FIXTURES, completed, launched } from "../domain/__tests__/tournament-facts-fixtures";
-import { DOCKED_ROOMS } from "../shell-here";
+import { DOCKED_ROOMS, KEEPS_SIDEBAR, framed, keepsSidebar } from "../shell-here";
 import { WHOLE_TREE_SWEEP_TIMEOUT, readSource, stripComments } from "./source";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), usePathname: () => "/stages", useSearchParams: () => new URLSearchParams() }));
@@ -20,6 +20,8 @@ vi.mock("@/lib/push-client", () => ({ releaseThisDevicesPush: async () => null }
 
 const { ConsoleFrame } = await import("@/components/shell/ConsoleFrame");
 const { StopMark } = await import("@/components/shell/StopMark");
+const { EventRail } = await import("@/components/shell/EventRail");
+const { TopBar } = await import("@/components/shell/TopBar");
 
 /**
  * WHAT THE DESKTOP FRAME DRAWS (RD-15). Every event and club here is invented.
@@ -32,16 +34,31 @@ const { StopMark } = await import("@/components/shell/StopMark");
 const medal = (o: Partial<TournamentFacts> = {}): TournamentFacts => ({ ...FAMILY_FIXTURES.stroke(), startOn: "2026-11-28", endOn: "2026-11-29", ...o });
 const press = { mayPress: true, archived: null, homeShown: true, publish: null, previewMode: null };
 
-function draw(track: LifecycleTrack, here: string, over: { canSwitch?: boolean; name?: string } = {}): string {
+function draw(track: LifecycleTrack, here: string, over: { canSwitch?: boolean; name?: string; keeps?: Record<string, string> } = {}): string {
   const flat = navForRole("admin", undefined, { hasTeamRound: true, isPlayerToo: true });
   const nav = shellNav(lifecycleNav(flat, track, { merges: new Set(SCREEN_KEYS), role: "admin" }), track, flat);
   return renderToStaticMarkup(
     <ConsoleFrame
       here={here}
-      paths={framePaths(new Set(SCREEN_KEYS))}
+      keeps={over.keeps}
       old={<aside>the old sidebar</aside>}
       bar={{ brand: { name: "Quillstone Links", logoUrl: "" }, club: nav.club, help: nav.help, account: { rows: nav.menu, name: "Wren Halloway", initials: "WH", role: "admin", viewRole: "admin", organizer: "organizer" } }}
       rail={{ event: { name: over.name ?? "Quillstone Autumn Medal", dates: "28 to 29 November" }, canSwitch: over.canSwitch ?? true, nav, track, press }}
+    />,
+  );
+}
+
+/** With no event open (no track): the bar alone, as the layout draws it for the club's own screens. */
+function drawNoEvent(here: string, keeps?: Record<string, string>): string {
+  const flat = navForRole("admin", undefined, {});
+  const nav = shellNav(flat, null, flat);
+  return renderToStaticMarkup(
+    <ConsoleFrame
+      here={here}
+      keeps={keeps}
+      old={<aside>the old sidebar</aside>}
+      bar={{ brand: { name: "Quillstone Links", logoUrl: "" }, club: nav.club, help: nav.help, account: { rows: nav.menu, name: "Wren Halloway", initials: "WH", role: "admin", viewRole: "admin", organizer: "organizer" } }}
+      rail={null}
     />,
   );
 }
@@ -58,15 +75,73 @@ const setUp = trackOfFacts(medal())!;
 const live = trackOfFacts(launched(medal()))!;
 const done = trackOfFacts(completed(medal()))!;
 
-describe("one bar and one rail, on a new-look room only", () => {
-  it("a room still in the old look is handed back its sidebar, untouched", () => {
-    expect(draw(setUp, "/print")).toBe("<aside>the old sidebar</aside>");
-    const html = draw(setUp, "/registration");
+/** A page's address, from where it lives: route groups are not in it. */
+const addressOf = (file: string) => file.replace(/^src\/app\/\(app\)/, "").replace(/\/page\.tsx$/, "").replace(/\/\([^/]+\)/g, "") || "/";
+/** Every address of the console: `[id]` stands for a made-up value. */
+const consoleAddresses = () =>
+  walk("src/app/(app)")
+    .filter((f) => f.endsWith("/page.tsx"))
+    .map((f) => addressOf(f).replace(/\[[^\]]+\]/g, "zz-x"));
+
+describe("one bar and one rail, on every console screen", () => {
+  it("any screen has the bar and the rail, whichever room it belongs to: /print, /series and /guide too", () => {
+    for (const here of ["/print", "/series", "/guide", "/guide/steps", "/registration", "/leaderboard"]) {
+      const html = draw(setUp, here);
+      expect(html, here).not.toContain("the old sidebar");
+      expect(html.match(/<header/g), here).toHaveLength(1);
+      expect(html.match(/<aside/g), here).toHaveLength(1);
+      // Both are the console's sidebar to the phone and to paper, which hide it (`globals.css`).
+      expect(html.match(/class="app-sidebar no-print sh-frame/g), here).toHaveLength(2);
+    }
+  });
+
+  it("no event open: the bar stands alone, with the club's rooms and no rail", () => {
+    const html = drawNoEvent("/tournaments");
     expect(html).not.toContain("the old sidebar");
     expect(html.match(/<header/g)).toHaveLength(1);
-    expect(html.match(/<aside/g)).toHaveLength(1);
-    // Both are the console's sidebar to the phone and to paper, which hide it (`globals.css`).
-    expect(html.match(/class="app-sidebar no-print sh-frame/g)).toHaveLength(2);
+    expect(html).not.toContain("<aside");
+    expect(html.match(/sh-top-link/g)?.length ?? 0, "the club's rooms are in the bar").toBeGreaterThan(0);
+  });
+
+  it("EVERY page of the console is framed, or is named in KEEPS_SIDEBAR with its reason (no page flips between frames)", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    const pages = consoleAddresses();
+    expect(pages.length, "CONTROL: the pages were found").toBeGreaterThan(30);
+    expect(pages, "CONTROL: a made-up directory is an address").toContain(addressOf("src/app/(app)/zz-made-up/page.tsx"));
+    const unframed = (keeps: Record<string, string>) => pages.filter((a) => draw(setUp, a, { keeps }).includes("the old sidebar"));
+    // The sweep: nobody keeps the sidebar, so nobody is missing the frame. The list only shrinks (RD-36 deletes it).
+    expect(unframed(KEEPS_SIDEBAR).filter((a) => !framed(Object.keys(KEEPS_SIDEBAR), a)), "a page was left with the old sidebar, and is not named in KEEPS_SIDEBAR").toEqual([]);
+    expect(Object.keys(KEEPS_SIDEBAR), "the list only shrinks: name an address here only with its reason, and in this test").toEqual([]);
+    for (const [address, reason] of Object.entries(KEEPS_SIDEBAR)) {
+      expect(reason.length, address).toBeGreaterThan(10);
+      expect(pages.some((a) => framed([address], a)), `${address} is no page of the console`).toBe(true);
+    }
+    // CONTROL: a page named in the list is seen as unframed, and so is a made-up one.
+    expect(unframed({ "/series": "kept for the test" })).toContain("/series");
+    expect(keepsSidebar("/zz-made-up", { "/zz-made-up": "kept for the test" })).toBe(true);
+    expect(keepsSidebar("/zz-made-ups", { "/zz-made-up": "kept for the test" })).toBe(false);
+  });
+
+  it("a row whose link carries a query is marked as here, and a club room with no door is not drawn as an empty link", () => {
+    const row = (key: string, label: string, href: string | null): ShellRow => ({ key, label, href, icon: null, room: true, beneath: false, folded: false, stop: null });
+    const rail = renderToStaticMarkup(
+      <EventRail event={{ name: "Quillstone Autumn Medal", dates: "" }} canSwitch={false} nav={{ home: null, groups: [{ key: "play", title: "Play", rows: [row("zz-round", "Zz round", "/stages?round=2")] }], more: [] }} track={setUp} press={press} here="/stages" />,
+    );
+    expect(rail).toMatch(/<a[^>]*aria-current="page"[^>]*>Zz round<\/a>/);
+    const bar = renderToStaticMarkup(
+      <TopBar
+        club={{ label: "Club", rows: [row("zz-open", "Zz Open", "/tournaments"), row("zz-shut", "Zz Shut", null)] }}
+        help={null}
+        account={{ rows: [], name: "Wren Halloway", initials: "WH", role: "admin", viewRole: "admin", organizer: "organizer" }}
+        here="/tournaments"
+      />,
+    );
+    expect(bar).toMatch(/<a[^>]*href="\/tournaments"[^>]*>Zz Open<\/a>/);
+    expect(bar, "a room with no door is drawn as a link to nowhere").not.toContain("Zz Shut");
+  });
+
+  it("an address that keeps the sidebar is handed it, untouched", () => {
+    expect(draw(setUp, "/print", { keeps: { "/print": "kept for the test" } })).toBe("<aside>the old sidebar</aside>");
+    expect(drawNoEvent("/series", { "/series": "kept for the test" })).toBe("<aside>the old sidebar</aside>");
   });
 
   it("one room is marked as here, and it is this one", () => {
@@ -184,8 +259,12 @@ describe("one place for notices", () => {
 describe("with every room still building, nothing changes for anybody", () => {
   const layout = readSource("src/app/(app)/layout.tsx");
   it("the frame is asked of the rooms' own switch, and without it the layout draws the sidebar alone", () => {
-    expect(layout).toMatch(/const frame = merges\.size > 0 && trackDrawn \? shellNav\(sections, trackDrawn, flatSections\) : null;/);
-    expect(layout).toMatch(/\(frame && trackDrawn && event \? \(\s*<ConsoleFrameLazy[\s\S]*?\) : \(\s*sidebar\s*\)\)/);
+    // Once any room is shown the frame is the console's: every screen but a casual round's and a player's, and bar-only with no event.
+    expect(layout).toMatch(/const frame = merges\.size > 0 && !casualShell && session\.viewRole !== "player" \? shellNav\(sections, trackDrawn, flatSections\) : null;/);
+    expect(layout).toMatch(/\(frame \? \(\s*<ConsoleFrameLazy[\s\S]*?\) : \(\s*sidebar\s*\)\)/);
+    expect(layout).toMatch(/rail=\{trackDrawn && event \? \{/);
+    // No address list is worked out on the server any more: which screens keep the sidebar is `KEEPS_SIDEBAR`, asked in the browser.
+    expect(layout).not.toMatch(/framePaths|paths=\{/);
     expect(layout).toContain(`(frame ? cardCss(theme, "#club-theme .sh-frame") : "")`);
   });
   it("every rule of its sheet is for a screen wider than a phone and belongs to the frame", () => {

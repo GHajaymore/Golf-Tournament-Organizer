@@ -109,10 +109,14 @@ test("she moves by the rail, opens another event from it, and finds the rest beh
     await expect(page.locator("section.ls .ls-track")).toBeHidden();
     await expect(rail.locator(".sh-now")).toHaveCount(0);
 
-    // A room still in the old look is the old shell, and the way back is the frame again.
-    await page.goto(`/series${NEW}`);
-    await expect(page.locator("aside.app-sidebar")).toBeVisible({ timeout: 30_000 });
-    await expect(page.locator(".sh-bar")).toHaveCount(0);
+    // THE FRAME IS THE CONSOLE'S, NOT A ROOM'S: the screens outside every room have it too (one bar, one rail, and no sidebar of the
+    // old kind), so no page swaps one whole frame for another on her way round.
+    for (const path of ["/print", "/series", "/guide", "/tournaments"]) {
+      await open(page, path);
+      await expect(page.locator(".sh-bar"), `${path}: not one bar`).toHaveCount(1);
+      await expect(page.locator(".sh-rail"), `${path}: not one rail`).toHaveCount(1);
+      await expect(page.locator(".app-sidebar:not(.sh-frame)"), `${path}: the old sidebar is drawn beside the frame`).toHaveCount(0);
+    }
     await open(page, "/registration");
 
     // MORE: open, Escape shuts it and gives the place back, and a press outside shuts it.
