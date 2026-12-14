@@ -74,6 +74,15 @@ describe("the three questions become the questionnaire's answers", () => {
     expect(startingName(mk({ kind: "tournament" }), "uk", "stableford")).toBe("Saturday Stableford");
     expect(startingName(mk({ kind: "charity" }), "us", "stroke")).toBe("Charity outing");
   });
+
+  it("the suggested name carries the first day's own weekday, and falls back to Saturday with no day", () => {
+    expect(startingName(mk({ firstDay: "2026-12-06" }), "us", "stroke")).toBe("Sunday Stroke Play");
+    expect(startingName(mk({ firstDay: "2026-12-07" }), "us", "stroke")).toBe("Monday Stroke Play");
+    expect(startingName(mk({ firstDay: "2026-12-09" }), "uk", "stableford")).toBe("Wednesday Stableford");
+    expect(startingName(mk({ firstDay: "" }), "us", "stroke")).toBe("Saturday Stroke Play");
+    // Two days carry no weekday, whatever day they start.
+    expect(startingName(mk({ kind: "championship", days: 2, firstDay: "2026-12-06" }), "us", "stroke")).not.toContain("Sunday");
+  });
 });
 
 describe("WHERE: the answers map to stored facts through whereOf, and only through it", () => {
