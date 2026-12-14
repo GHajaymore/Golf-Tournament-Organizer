@@ -18,7 +18,7 @@ import {
 } from "./rounds-fixture";
 import { RoundsScreen } from "./console/rounds";
 import { TeeTimesPage } from "./console/teeTimes";
-import { openScreen } from "./console";
+import { openDisclosure, openScreen } from "./console";
 import { live } from "./live";
 
 /**
@@ -469,12 +469,13 @@ test.describe("@redesign a round robin's next draw on Tee times & draw", () => {
       const matches = () => prisma.match.count({ where: { eventId: event.id, stageId: second.id } });
       expect(await matches(), "CONTROL: Round 2 is already drawn").toBe(0);
 
-      // Rounds & formats: no press on the column, a link to the room with this round open.
+      // Rounds & formats: the line under Customize has no press to draw it, only the way to the room with this round open.
       const rounds = new RoundsScreen(page);
       await rounds.open();
-      const column = rounds.column("Round 2");
-      await expect(column.getByRole("button", { name: /Draw Round 2/ })).toHaveCount(0);
-      await expect(column.getByRole("link", { name: /Draw Round 2/ })).toHaveAttribute("href", new RegExp(`/foursomes\\?round=${second.id}`));
+      await openDisclosure(rounds.customise());
+      const line = rounds.row("next-draw");
+      await expect(line.getByRole("link", { name: "Go to Tee times" })).toHaveAttribute("href", new RegExp(`/foursomes\\?round=${second.id}`));
+      await expect(line.getByRole("button"), "Rounds still draws the next round").toHaveCount(0);
 
       // Tee times & draw, Round 2 open: the press.
       const screen = new TeeTimesPage(page);
@@ -536,7 +537,9 @@ test.describe("@redesign the play-off for third place on Tee times & draw", () =
       // Rounds & formats: the play-off for third is not drawn there while Tee times & draw builds the round.
       const rounds = new RoundsScreen(page);
       await rounds.open();
-      await expect(page.getByRole("checkbox", { name: /Play-off for third place/ }), "Rounds still draws the play-off for third").toHaveCount(0);
+      await openDisclosure(rounds.customise());
+      await expect(rounds.row("deadlines"), "CONTROL: Customize did not open").toBeVisible();
+      await expect(rounds.row("third"), "Rounds still draws the play-off for third").toHaveCount(0);
 
       // Tee times & draw, the bracket round open: the switch, pressed.
       const screen = new TeeTimesPage(page);

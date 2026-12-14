@@ -4,6 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { consoleUrl } from "../src/lib/console-url";
+import { RoundsScreen } from "./console/rounds";
 import { HomeScreen } from "./console/home";
 import { statusCard } from "./end-early";
 import { makeClub, dropClub, makeEvent, signIn, signInWith, sessionOf, addDays, dayIn } from "./rounds-fixture";
@@ -273,8 +274,10 @@ test.describe("@redesign Launch from the shell", () => {
       await expect(offer, "the track does not offer Round 2's day after publishing").toBeVisible({ timeout: 30_000 });
       await expect(offer).toHaveAttribute("href", new RegExp(`/stages\\?round=${made.stages[1].id}`));
       await offer.click();
-      const played = page.getByLabel("Date Round 2 is played");
-      await expect(played, "the link did not land where the day is set").toBeVisible({ timeout: 30_000 });
+      const rounds = new RoundsScreen(page);
+      await rounds.ready();
+      const played = rounds.editorOf(rounds.round("Round 2")).getByLabel("Day", { exact: true });
+      await expect(played, "the link did not open the line where the day is set").toBeVisible({ timeout: 30_000 });
       await expect(played).toBeEnabled();
     } finally {
       await context.close();

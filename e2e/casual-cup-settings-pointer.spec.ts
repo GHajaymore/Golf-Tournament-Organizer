@@ -44,7 +44,7 @@ test("a casual-shaped cup's page draws the cup's settings itself and never point
     // Where does the pointer's Rounds lead? Press it if it is there; else ask /stages directly.
     await page.goto("/stages");
     await page.waitForLoadState("domcontentloaded");
-    const roundsDrawsIt = (await page.locator("[data-cup-settings]").count()) > 0;
+    const roundsDrawsIt = (await page.locator('[data-setup-row="to-win"]').count()) > 0;
 
     expect(pointsAtRounds === 0 || roundsDrawsIt, `the cup page sends the settings to Rounds (${pointsAtRounds} pointer) which draws none of them`).toBe(true);
     expect(drawsHere + (roundsDrawsIt ? 1 : 0), "a casual-shaped cup's points to win can be set nowhere").toBeGreaterThan(0);
