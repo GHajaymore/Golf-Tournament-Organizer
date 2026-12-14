@@ -1,0 +1,82 @@
+[
+ {
+  "what": "Today tells a player who has played all his matches that he has not started",
+  "file": "src/app/(player)/me/page.tsx",
+  "from": "{nothingOfHis && !hasPlayed && (",
+  "to": "{nothingOfHis && (",
+  "unit": [
+   "src/lib/__tests__/today-names-who-won-the-final.test.tsx"
+  ]
+ },
+ {
+  "what": "A player is taken to have played once he is down to play",
+  "file": "src/app/(player)/me/page.tsx",
+  "from": "return part.begun || part.done;",
+  "to": "return part.his || part.done;",
+  "unit": [
+   "src/lib/__tests__/today-names-who-won-the-final.test.tsx"
+  ]
+ },
+ {
+  "what": "Who won a knockout is told he has not started, while two others play for third",
+  "file": "src/app/(player)/me/page.tsx",
+  "from": "return part.begun || part.done;",
+  "to": "return part.begun || (part.done && Date.now() < 0);",
+  "unit": [
+   "src/lib/__tests__/today-names-who-won-the-final.test.tsx"
+  ]
+ },
+ {
+  "what": "The Leaders on Today are all dashes with no reason",
+  "file": "src/app/(player)/me/page.tsx",
+  "from": "leadersFrom.nobodyIsFirst && !flightOnly && leaders.length > 0 ?",
+  "to": "leadersFrom.nobodyIsFirst && !flightOnly && leaders.length > 0 && Date.now() < 0 ?",
+  "unit": [
+   "src/lib/__tests__/today-names-who-won-the-final.test.tsx"
+  ]
+ },
+ {
+  "what": "On a board the organizer keeps, a player who has played his matches reads nothing of them",
+  "file": "src/app/(player)/me/page.tsx",
+  "from": "{nothingOfHis && hasPlayed && me.standing?.held && (",
+  "to": "{nothingOfHis && hasPlayed && Date.now() < 0 && me.standing?.held && (",
+  "unit": [
+   "src/lib/__tests__/today-names-who-won-the-final.test.tsx"
+  ]
+ },
+ {
+  "what": "Today draws no line for a player who won his flight by matches: his place is asked of the big card's standing again",
+  "file": "src/app/(player)/me/page.tsx",
+  "from": "const flightOnly = !!me.standing && !me.standing.held && !me.standing.position && !!me.standing.flightPlace;",
+  "to": "const flightOnly = !!standing && !standing.held && !standing.position && !!standing.flightPlace;",
+  "unit": [
+   "src/lib/__tests__/today-names-who-won-the-final.test.tsx"
+  ]
+ },
+ {
+  "what": "QA: Today's Leaders have the beaten finalist first",
+  "file": "src/app/(player)/me/page.tsx",
+  "from": "const leadersFrom = afterItsFinal(state);",
+  "to": "const leadersFrom = state;",
+  "unit": [
+   "src/lib/__tests__/today-names-who-won-the-final.test.tsx",
+   "src/lib/__tests__/the-overall-is-asked-in-one-place.test.ts"
+  ]
+ },
+ {
+  "what": "Today does not draw the flight a player won, and why nobody is first overall",
+  "file": "src/app/(player)/me/page.tsx",
+  "from": "{(hero || flightOnly) &&",
+  "to": "{(hero || (flightOnly && Date.now() < 0)) &&",
+  "spec": "e2e/each-flight-has-its-own-final.spec.ts"
+ },
+ {
+  "what": "Today counts cards under the flight a player won, and not why nobody is first",
+  "file": "src/app/(player)/me/page.tsx",
+  "from": "{onTheLine.held ? STANDINGS_HELD : flightOnly ? whyFlightOnly : onTheLine.note || onTheLine.record}",
+  "to": "{onTheLine.held ? STANDINGS_HELD : onTheLine.note || onTheLine.record}",
+  "unit": [
+   "src/lib/__tests__/today-names-who-won-the-final.test.tsx"
+  ]
+ }
+]
