@@ -359,7 +359,8 @@ test.describe("@redesign", () => {
       expect(await standing()).toBe(white.id);
       // Not a reload: the address still carries the link to this line, and that opens it whatever is stored.
       await screen.open();
-      await expect(screen.row("tees")).toContainText("Your standard for this course");
+      // The standard, on a card with no set rated for women: the line says so in place of where it came from.
+      await expect(screen.row("tees")).toContainText("White for everyoneThis card has no women's rating");
       await expect(screen.editor("tees"), "an answered question is still open").toHaveCount(0);
     } finally {
       await dropClub(mark).catch(() => {});
