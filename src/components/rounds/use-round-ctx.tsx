@@ -107,7 +107,7 @@ export interface RoundCardProps {
   /** False for a single-round tournament, which has no next round. */
   chainsRounds: boolean;
   /**
-   * True from the redesigned Rounds & formats (`RoundsScreen`), false from today's (`StagesClient`): the sentences that
+   * True from the redesigned Rounds & formats (`RoundsCard`), false from today's (`StagesClient`): the sentences that
    * explain a setting are drawn behind an ⓘ on the new screen only (`InfoOrFace`).
    */
   redesign: boolean;

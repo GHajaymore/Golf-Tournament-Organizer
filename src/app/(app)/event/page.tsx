@@ -303,7 +303,7 @@ export default async function EventPage({
       <>
         <EventDetails
           key={e.id}
-          band={eventBand(next)}
+          band={eventBand(next, "setup-details")}
           rows={rows}
           event={event}
           locked={locked}

@@ -114,6 +114,15 @@ export function QualControl({
         </label>
       )}
       <SaveState status={saveStatus} />
+      <GoThrough mode={m} perFlight={pf} overall={ov} flightCount={flightCount} fieldSize={fieldSize} />
+    </div>
+  );
+}
+
+/** What those answers make of this field, in words: how many go through and where the draw starts. Read by this control and by the Draw line of Rounds & formats. */
+export function GoThrough({ mode: m, perFlight: pf, overall: ov, flightCount, fieldSize }: { mode: "overall" | "perFlight"; perFlight: number; overall: number; flightCount: number; fieldSize: number }) {
+  return (
+    <>
       {/* Said on the page, as the stroke cut says it — not in a tooltip. */}
       {/* ONE flight, drawn. None yet is not one: flights are usually drawn
           after the rounds are set, and a club planning groups then a knockout
@@ -145,6 +154,6 @@ export function QualControl({
             : "The field is in one flight, so a per-flight cut would be the same cut."}
         </span>
       )}
-    </div>
+    </>
   );
 }

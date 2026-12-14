@@ -87,6 +87,7 @@ import { accessibleEvents, effectiveAccess } from "@/lib/services/access";
 import { SECURE_COOKIES } from "@/lib/secure-cookies";
 import { refusalFor, fieldCapFor, seatRefusalFor } from "@/lib/services/limits";
 import { wipesOnCloseFor } from "@/lib/services/close-terms";
+import { parRoundWindowRefusal } from "@/lib/services/round-window";
 import { WIPE_ON_CLOSE, roundWindowRefusal, closesAtOnComplete, reopenRefusal, wipesOnClose } from "@/lib/domain/close-terms";
 import { dayAtClubForEvent, clubDayForEvent, todayForEvent } from "@/lib/services/club-clock";
 import { entriesChange } from "@/lib/registration";
@@ -2492,28 +2493,6 @@ export async function setTournamentDates(
  * treated as empty rather than stored, so a bad value can never render as a
  * confidently wrong date on every player's phone.
  */
-/**
- * A Par tournament's rounds fall within `ROUND_WINDOW_DAYS` (Ajay, 2026-09-29):
- * the reason a date is refused, or null. Only where the Par terms apply — the
- * same `wipesOnCloseFor` that decides whether completing deletes it — so a
- * grandfathered club, a paid one and a held tournament date rounds freely.
- */
-async function parRoundWindowRefusal(
-  eventId: string,
-  newDates: string[],
-  exceptStageId?: string,
-): Promise<string | null> {
-  const dated = newDates.filter(Boolean);
-  if (dated.length === 0 || !(await wipesOnCloseFor(eventId))) return null;
-  const others = (
-    await prisma.stage.findMany({
-      where: { eventId, ...(exceptStageId ? { id: { not: exceptStageId } } : {}) },
-      select: { playedOn: true },
-    })
-  ).map((s) => s.playedOn);
-  return roundWindowRefusal(dated[0], [...others, ...dated.slice(1)]);
-}
-
 export async function setStagePlayedOn(stageId: string, date: string): Promise<{ ok: boolean; error?: string; said?: string }> {
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };

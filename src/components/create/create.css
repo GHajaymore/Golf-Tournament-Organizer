@@ -2,7 +2,7 @@
  * THE CREATE'S OWN PARTS (RD-06), AND EVENT DETAILS' (RD-07): what their lines' editors need beyond the room kit (`room.css`).
  *
  * Scoped like the kit: EVERY selector starts with [data-look="card"], which only RoomCard sets, and every colour is a
- * var(--color-*) token. Imported by `CreateEvent.tsx` and `EventDetails.tsx` alone. Measures are the UI/UX Lead's RD-01 spec: 44px targets, 16px
+ * var(--color-*) token. Imported by `CreateEvent.tsx`, `EventDetails.tsx` and `RoundsCard.tsx` alone. Measures are the UI/UX Lead's RD-01 spec: 44px targets, 16px
  * answers, `min-width: 0` on every grid and flex child.
  */
 

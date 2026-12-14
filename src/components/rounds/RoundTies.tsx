@@ -3,13 +3,16 @@ import { roundNumber as roundNumberOf } from "@/lib/domain/round-label";
 import { entryModeFor, isManualFormat } from "@/lib/formats";
 import { isIndividualStrokeRound, isKnockoutRound } from "@/lib/stage-types";
 import { PointsControl, TableTiebreakControl, pointsInWords } from "@/components/ScoringClient";
+import { extraHolesSay } from "@/lib/domain/rounds-rows";
 import { matchTieInWords, tableTieInWords, toughestStepNote } from "@/lib/domain/tie-words";
 import { individualTieBreak } from "@/lib/domain/week-basis";
 import { TieRow, SettingsGroup, MatchTiebreakControl, countbackInWords } from "@/components/rounds/shared";
 import type { RoundCtx } from "./use-round-ctx";
 
 export function RoundTies({ ctx }: { ctx: RoundCtx }) {
-  const { stage, allStages, scoring, tiebreakers, matchTiebreakers, chainsRounds, locked, basis, format, holes, pending, roundRaisesTies, toughestUnknown } = ctx;
+  const { stage, allStages, scoring, tiebreakers, matchTiebreakers, chainsRounds, locked, basis, format, holes, nine, pending, roundRaisesTies, toughestUnknown } = ctx;
+  // The rules pages' own words, and the hole it really starts on: a match on the back nine goes back to the 10th.
+  const level = extraHolesSay({ holes, nine, gross: basis === "gross" });
   return (
     <>
 {/* TIES, FIRST UNDER CUSTOMIZE (2026-10-16). Ajay could not find the
@@ -28,7 +31,7 @@ export function RoundTies({ ctx }: { ctx: RoundCtx }) {
                   {(isKnockoutRound(stage.type) || stage.type === "Single Match Stage") && (
                     <TieRow
                       question={`All square after ${holes}`}
-                      rule={basis === "gross" ? "extra holes from the 1st, hole by hole" : "extra holes from the 1st, hole by hole, strokes given as in the round"}
+                      rule={`${level.rule.charAt(0).toLowerCase()}${level.rule.slice(1)}.${level.strokes ? ` ${level.strokes}.` : ""}`}
                     />
                   )}
                   {stage.type === "Round Robin" && format === "Match Play" && (

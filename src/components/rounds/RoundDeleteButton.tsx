@@ -3,13 +3,14 @@ import { removeStage } from "@/app/actions/tournament";
 import { Icon } from "@/components/Icon";
 import type { RoundCtx } from "./use-round-ctx";
 
-export function RoundDeleteButton({ ctx }: { ctx: RoundCtx }) {
+/** `words`: the press said in full ("Delete Round 1") instead of the bin, inside a round's own line. */
+export function RoundDeleteButton({ ctx, words = false }: { ctx: RoundCtx; words?: boolean }) {
   const { stage, caughtUp, thisRound, deleteShut, setRemoveCost, setRemoveRefused, pending, startTransition } = ctx;
   return (
     <>
 <button
           type="button"
-          className="btn btn-icon"
+          className={words ? "r-press" : "btn btn-icon"}
           // Named for the round, in the house word: a screen reader heard
           // "Remove stage" on a screen where every other word says round.
           title={`Delete ${thisRound || "this round"}`}
@@ -31,7 +32,7 @@ export function RoundDeleteButton({ ctx }: { ctx: RoundCtx }) {
             })
           }
         >
-          <Icon name="trash" />
+          {words ? `Delete ${thisRound || "this round"}` : <Icon name="trash" />}
         </button>
     </>
   );
