@@ -387,6 +387,7 @@ export function EventDetails(p: EventDetailsProps) {
         ownName={ownName}
         courses={p.courses}
         addHref={p.addCourseHref}
+        dropsOthers={!e.courseId && p.venueIds.length > 1}
         onHow={(how) => choose(courses.set)({ ...courses.draft, how })}
         onPicked={(ids) => choose(courses.set)({ ...courses.draft, picked: ids })}
       />

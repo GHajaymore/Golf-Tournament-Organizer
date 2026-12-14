@@ -5,6 +5,7 @@ import { statusFixture, prisma } from "./status-fixture";
 import { openDisclosure } from "./console";
 import { pageSidewaysPx } from "./overflow";
 import { clubToday } from "../src/lib/domain/club-clock";
+import { isLaunched } from "../src/lib/domain/lifecycle-state";
 import { addDays } from "../src/lib/domain/round-dates";
 
 /**
@@ -19,7 +20,9 @@ import { addDays } from "../src/lib/domain/round-dates";
  * The rooms are still "building", so the frame is asked for with `?stepper=1&build=1`, which never answers in production. The
  * plain address is opened too, and has no frame. On a phone the frame is not drawn and the phone's own strip still is.
  *
- * Saves once (Suspend play), so the service worker is blocked. Memory: one context and one page a test.
+ *   publishes  from a set-up room that is not Home, by the rail's green box, ending with the event published in the database
+ *
+ * Saves (Suspend play, Publish), so the service worker is blocked. Memory: one context and one page a test.
  */
 
 const ZONE = process.env.E2E_TZ || "America/New_York";
@@ -208,6 +211,38 @@ test("on the day of play Suspend play is on every room, and its band sits under 
       expect(await gap()).toBeGreaterThanOrEqual(-1);
     }
     expect((await prisma.event.findUniqueOrThrow({ where: { id: f.eventId }, select: { playSuspendedNote: true } })).playSuspendedNote).toBe("zz lightning");
+    expect(errors).toEqual([]);
+  } finally {
+    await f.done();
+  }
+});
+
+test("from a set-up room that is not Home she publishes by the rail's green box, and stays where she was", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  const f = await statusFixture(browser, baseURL, testInfo, { family: "framepub", saves: true, ...twoDays(clubToday(ZONE), 3) });
+  try {
+    await prisma.organization.update({ where: { id: f.orgId }, data: { timeZone: ZONE } });
+    const page = await f.ctx.newPage();
+    watchPageErrors(page, errors);
+    if (!isWide(page)) return; // the phone's own strip is walked by the first test; the rail is a desktop's
+    expect(isLaunched(await f.status()), "CONTROL: the fixture's event is already published").toBe(false);
+    await open(page, "/registration");
+    const publish = page.locator(".sh-rail").getByRole("button", { name: "Publish to players" });
+    await expect(publish, "the rail offers no Publish").toBeVisible({ timeout: 30_000 });
+    await expect(publish, "the rail refuses an event the dialog would publish").not.toHaveAttribute("aria-disabled", "true");
+    const dialog = page.getByRole("dialog");
+    // A press before the page has hydrated lands on nothing: press until the dialog is there.
+    await expect(async () => {
+      if (!(await dialog.isVisible())) await publish.click();
+      await expect(dialog, "the press opened no dialog").toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 30_000 });
+    await dialog.getByRole("button", { name: "Publish to players" }).click();
+    await expect.poll(() => f.status().then(isLaunched), { timeout: 30_000, message: "the press did not publish the event" }).toBe(true);
+    // She is where she pressed it, and the rail has no Publish left to offer.
+    await expect(page).toHaveURL(/\/registration/);
+    await expect(dialog).toBeHidden({ timeout: 20_000 });
+    await expect(page.locator(".sh-rail").getByRole("button", { name: "Publish to players" })).toHaveCount(0, { timeout: 30_000 });
     expect(errors).toEqual([]);
   } finally {
     await f.done();

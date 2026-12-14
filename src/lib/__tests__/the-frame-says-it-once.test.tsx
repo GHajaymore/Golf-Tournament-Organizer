@@ -233,6 +233,17 @@ describe("what the rail says on a row with nothing to do, and on the club's own 
     for (const li of alone) expect(li).not.toContain("sh-why");
     expect(rows(["todo", "held", "done", "now"]).filter((li) => li.includes("sh-why")).length, "CONTROL: a row of another state keeps its line").toBeGreaterThan(0);
   });
+  it("a real event with an optional stop left undone: its row is the word alone, from the machine's own track to the drawn rail", () => {
+    // The money answer is the one thing a medal may leave: the prizes stop is optional, undone, and has a reason of its own.
+    const track = trackOfFacts(medal({ moneyAnswered: false }))!;
+    const optional = track.steps.filter((s) => s.state === "optional");
+    expect(optional.length, "CONTROL: the machine left an optional stop undone").toBeGreaterThan(0);
+    expect(optional.every((s) => s.reason.length > 0), "CONTROL: it has a reason to leave out").toBe(true);
+    const html = draw(track, "/registration");
+    const rows = [...html.matchAll(/<li[^>]*data-state="optional"[\s\S]*?<\/li>/g)].map((m) => m[0]);
+    expect(rows.length, "the rail drew no optional row").toBeGreaterThan(0);
+    for (const li of rows) expect(li).not.toContain("sh-why");
+  });
   it("on the club's own screens the rail has no green box and its marks and rows stay; on Events it has no Switch event", () => {
     for (const here of ["/roster", "/series", "/organization"]) {
       const html = draw(setUp, here);

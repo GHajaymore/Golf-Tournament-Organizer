@@ -219,6 +219,7 @@ export function CoursesEditor({
   ownName,
   courses,
   addHref,
+  dropsOthers,
   onHow,
   onPicked,
 }: {
@@ -230,6 +231,8 @@ export function CoursesEditor({
   ownName: string;
   courses: readonly CourseOption[];
   addHref: string;
+  /** The event has several courses and none of its own: choosing one course takes every course and its tees off the rounds. */
+  dropsOthers: boolean;
   onHow: (v: HowMany) => void;
   onPicked: (ids: string[]) => void;
 }) {
@@ -258,6 +261,11 @@ export function CoursesEditor({
             Each round is played on one course. You choose which on Rounds &amp; formats. Not here? <Link href={addHref}>Add a course</Link>
           </p>
         </>
+      )}
+      {how === "one" && dropsOthers && (
+        <p className="cr-note" data-drops-courses>
+          This event is on more than one course now. One course takes the others, and their tees, off its rounds.
+        </p>
       )}
       {how === "open" && <p className="cr-note">No course is kept for this event. Whoever enters a card names the course they played.</p>}
     </>

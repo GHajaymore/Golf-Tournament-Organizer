@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { prisma, makeClub, dropClub, makeEvent, returnCard, signIn } from "./rounds-fixture";
 import { EventScreen } from "./console/event";
 import { pressRadio } from "./press-radio";
-import { openCorrectionFor } from "./committee-correction";
+import { CORRECTION_REASON, openCorrectionFor } from "./committee-correction";
 import { openDisclosure } from "./console/index";
 import { live } from "./live";
 
@@ -391,6 +391,38 @@ test.describe("@redesign", () => {
       await expect(screen.anySave(), "the dock still offers Save for a line nobody can change").toHaveCount(0);
       await expect(screen.lockNotes()).toContainText("The name and the course were fixed when you published.");
       expect((await stored(event.id)).name).toBe(`${mark} Spring Medal`);
+    } finally {
+      await dropClub(mark).catch(() => {});
+    }
+  });
+
+  test("a published event's name is fixed, and the committee correction is pressed from the card's own note", async ({ page, context, baseURL }, testInfo) => {
+    const mark = markOf("note-correct", testInfo.project.name);
+    const club = await makeClub(mark);
+    try {
+      const { event } = await makeEvent(club, "Spring Medal", { status: "live", stages: [{ playedOn: day.startOn }], event: { ...day, launchedAt: new Date() } });
+      await signIn(context, baseURL!, club, event.id);
+      const screen = new EventScreen(page);
+      await screen.open();
+      await expect(screen.row("name")).toHaveAttribute("data-row-state", "locked");
+      await expect(screen.changePress("name"), "CONTROL: the name offers Change before any correction").toHaveCount(0);
+      expect((await stored(event.id)).correctionScope, "CONTROL: a correction was already open").toBeNull();
+
+      // The note says why, and its way out is the press. Pressed until the dialog is there: a press before hydration lands on nothing.
+      const press = screen.lockNotes().getByRole("button", { name: "Make a committee correction" });
+      const dialog = page.getByRole("dialog", { name: "Make a committee correction" });
+      await expect(async () => {
+        if (!(await dialog.isVisible())) await press.click();
+        await expect(dialog).toBeVisible({ timeout: 2000 });
+      }).toPass({ timeout: 30_000 });
+      await dialog.getByLabel("Why").fill(CORRECTION_REASON);
+      await dialog.getByRole("button", { name: "Open it for a correction" }).click();
+      await expect(dialog, "the correction was not opened").toBeHidden({ timeout: 20_000 });
+
+      // Opened in the database with her reason, and the line she was stopped at is hers to change.
+      await expect.poll(async () => (await stored(event.id)).correctionReason, { timeout: 20_000, message: "no correction was stored" }).toBe(CORRECTION_REASON);
+      expect((await stored(event.id)).correctionScope).not.toBeNull();
+      await expect(screen.changePress("name"), "the correction opened nothing on this card").toBeVisible({ timeout: 20_000 });
     } finally {
       await dropClub(mark).catch(() => {});
     }

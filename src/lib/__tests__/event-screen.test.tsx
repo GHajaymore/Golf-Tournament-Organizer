@@ -328,6 +328,23 @@ describe("each line saves itself, and nothing else", () => {
     expect(server.sent).toEqual([["setEventCourses", ["c1", "c2"]]]);
   });
 
+  it("several courses and none its own: choosing One course says before Save that the others come off the rounds", async () => {
+    const several = { ...event({ course: "", courseId: "" }), venueIds: ["c1", "c2"] };
+    await open(several, { asked: "courses" });
+    expect(card.text(), "said before any choice").not.toContain("takes the others");
+    pick("one");
+    await answered();
+    expect(card.text()).toContain("One course takes the others, and their tees, off its rounds.");
+    pick("several");
+    await answered();
+    expect(card.text(), "said under the wrong answer").not.toContain("takes the others");
+    // CONTROL: an event with a course of its own drops nothing it holds when it keeps one.
+    await open({ venueIds: ["c1", "c2"] }, { asked: "courses" });
+    pick("one");
+    await answered();
+    expect(card.text()).not.toContain("takes the others");
+  });
+
   it("the players arrange their own: no course is left on the event to score a match against", async () => {
     await open({}, { asked: "courses" });
     pick("open");
