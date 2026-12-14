@@ -3,7 +3,7 @@ import { hasKnockoutStage } from "@/lib/stage-types";
 import Link from "@/components/RoomLink";
 import { requireScreen } from "@/lib/page-helpers";
 import { contestBoard } from "@/lib/services/contest-board";
-import { boardIsStableford, boardKindOf, loadEventState, resultsSheetRows, shownRoundOf, withBoardRound } from "@/lib/services/tournament";
+import { boardIsStableford, boardKindOf, loadEventState, overallIsMatchPoints, resultsSheetRows, shownRoundOf, withBoardRound } from "@/lib/services/tournament";
 import { leaderboardRounds } from "@/lib/domain/leaderboard-rounds";
 import { RoundPicker } from "@/components/RoundPicker";
 import { isMatch } from "@/lib/tournament-shape";
@@ -80,7 +80,7 @@ export default async function ReportsPage({
    */
   const { round } = await searchParams;
   const state = withBoardRound(loaded, round);
-  const choices = leaderboardRounds(loaded.stages, loaded.overallRounds);
+  const choices = leaderboardRounds(loaded.stages, loaded.overallRounds, overallIsMatchPoints(loaded));
   const brand = await brandForEvent(session.eventId);
   // The club's golf words, for the Print kit row: a {cart} is a buggy in Britain.
   const clubOf = await prisma.event.findUnique({ where: { id: session.eventId }, select: { organization: { select: { country: true, golfTerms: true } } } });

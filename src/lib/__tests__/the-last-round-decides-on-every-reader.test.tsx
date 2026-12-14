@@ -383,10 +383,25 @@ describe.each(["stroke", "match"] as const)("what decides a season is asked of t
     expect(open.ownResult).toBe("Round 3, Medal (net). Own result, not in the total.");
     const overall = (await liveBoard("e", "overall"))!;
     expect([overall.isStroke, overall.rows[0].name, overall.ownResult]).toEqual([false, "zz a4", ""]);
+    // The list of rounds on the board has it too, first, and stands on what is shown: the medal, the season, or a night by name.
+    const night = (await liveBoard("e", "s1"))!;
+    expect(open.rounds.map((r) => r.stageId)).toEqual(["overall", "s0", "s1", "s2"]);
+    expect([overall.shownStageId, overall.roundLabel, night.shownStageId, night.rows[0].name]).toEqual(["overall", "Overall", "s1", "zz a4"]);
     // CONTROL: the night over, the board is the season's again, and nothing over it speaks of a round of its own.
     Object.assign(fake.db.Stage[2], { closedAt: DAY });
     const after = (await liveBoard("e"))!;
-    expect([after.isStroke, after.rows[0].name, after.ownResult]).toEqual([false, "zz a4", ""]);
+    expect([after.isStroke, after.rows[0].name, after.ownResult, after.shownStageId]).toEqual([false, "zz a4", "", "overall"]);
+  });
+
+  it("the list of rounds offers no Overall before a match is won, nor in a season with no night on cards", async () => {
+    const offered = async () => (await liveBoard("e"))!.rounds.some((r) => r.stageId === "overall");
+    tournament(stored, ["medal", "singles", "singles"], SEASON_OF);
+    expect(await offered(), "CONTROL: matches won").toBe(true);
+    expect((await liveBoard("e"))!.shownStageId, "a match night is the season as it moves").toBe("overall");
+    notPlayed(1, 2);
+    expect(await offered(), "the medal alone").toBe(false);
+    tournament(stored, ["singles", "singles", "scramble"], SEASON_OF);
+    expect(await offered(), "no night on cards of a player's own").toBe(false);
   });
 
   it("CONTROL: the same three rounds as one tournament: the medal is the last round and decides, so it is not a round of its own", async () => {
@@ -394,6 +409,7 @@ describe.each(["stroke", "match"] as const)("what decides a season is asked of t
     Object.assign(fake.db.Stage[2], { closedAt: null });
     const open = (await liveBoard("e"))!;
     expect([open.isStroke, open.rows[0].name, open.ownResult]).toEqual([true, "zz b1", ""]);
+    expect(open.rounds.map((r) => r.stageId), "one medal is its own total").toEqual(["s0", "s1", "s2"]);
   });
 
   it("picked by itself, a medal night of a season of matches shows its own table, not the medals added up", async () => {
@@ -488,6 +504,19 @@ describe.each(["stroke", "match"] as const)("what is said of a total of the card
     finish();
     expect(await said(), "CONTROL: the matches never played").toEqual([MEDAL_IS_IT, MEDAL_IS_IT]);
   });
+
+  it("nothing calls a medal the result where a knockout will decide, before its draw or after its final", async () => {
+    const said = async () => [cardsMakeTheResult(await state()), (await liveBoard("e"))!.totalNote];
+    const FOUR = { qualifyMode: "overall", qualifyOverall: 4, bracketMode: "single" };
+    tournament(stored, ["medal", "modified", "knockout"], { event: FOUR });
+    Object.assign(fake.db.Stage[2], { closedAt: null });
+    expect(await said(), "before the draw").toEqual([false, ""]);
+    tournament(stored, ["medal", "modified", "knockout"], { event: { ...FOUR, bracketDraw: JSON.stringify(["b1", "b2", "a1", "c1"]) } });
+    for (const [key, winnerId] of [["winners-0-0", "c1"], ["winners-0-1", "a1"], ["winners-1-0", "a1"]]) fake.add("BracketWinner", { eventId: "e", key, winnerId, result: "3&2" });
+    expect(await said(), "the final won").toEqual([false, ""]);
+    tournament(stored, ["medal", "modified"]);
+    expect(await said(), "CONTROL: no knockout").toEqual([true, MEDAL_IS_IT]);
+  });
 });
 
 describe.each(["stroke", "match"] as const)("who leads, for the tee sheet, the event stored %s", (stored) => {
@@ -528,6 +557,19 @@ describe("what decides its own event is not moved by a medal in it, whichever wa
     expect((await liveBoard("e"))!.shownStageId, "and once it is over").toBe(session);
     // A wins every one of the four matches.
     expect((await championSuggestions("o"))[0].suggestion).toMatchObject({ ok: true, name: "A" });
+  });
+
+  it.each(["stroke", "match"] as const)("stored %s, a medal being played beside a team cup: the board opens on the medal, and on the cup once it is closed", async (stored) => {
+    tournament(stored, ["cup", "medal"], { field: TWO_TEAMS });
+    Object.assign(fake.db.Stage[1], { closedAt: null });
+    const open = (await liveBoard("e"))!;
+    expect([open.shownStageId, open.isStroke, open.rows[0].name, open.totalNote]).toEqual(["s1", true, "zz b1", ""]);
+    // CONTROL: over, the cup again; and open with no card on it yet, nobody is playing it.
+    Object.assign(fake.db.Stage[1], { closedAt: DAY });
+    expect((await liveBoard("e"))!.shownStageId).toBe("s0");
+    Object.assign(fake.db.Stage[1], { closedAt: null });
+    fake.db.Scorecard = [];
+    expect((await liveBoard("e"))!.shownStageId).toBe("s0");
   });
 
   it.each(["stroke", "match"] as const)("CONTROL: stored %s, a cup with no session played opens on the medal, and so does an event that is no cup", async (stored) => {

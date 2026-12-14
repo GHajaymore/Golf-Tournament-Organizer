@@ -80,7 +80,7 @@ import { placesOnCountback, roundsOfTheCompetition, roundStandsAlone } from "../
 import { boardRulesFor } from "../domain/board-rules";
 import { inAPlayoff, playoffNote, readPlayoffs, settleFirstPlaces, settleHalvedFinal, type FirstPlace, type FlightPlayoff } from "../domain/first-place";
 import { placesWithin } from "../domain/flight-places";
-import { isSingles, OVERALL_VIEW, overallHasItsOwnTable, overallRounds, ownRoundHeading, ranksPlayersAlone, roundWithItsWay, totalNote, type OverallRounds } from "../domain/overall-rounds";
+import { isSingles, matchesAndCards, OVERALL_VIEW, overallHasItsOwnTable, overallRounds, ownRoundHeading, ranksPlayersAlone, roundWithItsWay, totalNote, type OverallRounds } from "../domain/overall-rounds";
 import { carriedInto } from "../domain/carry";
 import { hasAStrokeTotal, type StrokeCardForTotal } from "../domain/stroke-total";
 import { finalNote, HALVED_THE_FINAL, parseNamedPair, singleMatchIs, withTheFinal, type FinalResult } from "../domain/title-match";
@@ -946,6 +946,8 @@ export interface EventState {
   beforeTheFinal?: EventState;
   /** The table stands and nobody has a place on it: its final has still to be won, or named nobody (`titleMatch`). Set by `resultView` and `afterItsFinal`. */
   nobodyIsFirst?: true;
+  /** The board is on a round by that round's id (`withBoardRound`), and not on where it opens or on "Overall". Absent on every other state. */
+  roundPicked?: true;
   /** Each flight's own final, on a state whose board shows their table (`flightFinals`). Absent where no flight has one. */
   flightFinals?: ReadonlyMap<string, FlightFinal>;
   /**
@@ -4059,14 +4061,15 @@ const standsAlone = (state: EventState, round: DbStage): boolean =>
   state.overallRounds.alone.some((s) => s.id === round.id) || aloneAmongMatches(state, round);
 
 /**
- * THE ROUND BEING PLAYED, WHERE IT IS NOT IN THE TOTAL: the board, the TV and the phone's Board tab open on it (13 Dec 2026).
- * A card on it, not closed, the event not over, and scored in a way the total is not. With none, they open on the total.
+ * THE ROUND BEING PLAYED, WHERE IT IS NOT WHAT THE BOARD WOULD OPEN ON: the board, the TV and the phone's Board tab open on it
+ * (ruling A2, 13 Dec 2026). A card on it, not closed, the event not over, and scored in a way the total is not, or played
+ * beside a team cup. With none, they open on the cup or the total.
  * The rounds that lead to a cut are not one: their own total is what is being played for.
  */
 function ownRoundInPlay(state: EventState): DbStage | null {
   const round = state.boardStage;
   if (!round || round.closedAt != null || state.event.status === "completed" || !state.roundsPlayed?.has(round.id)) return null;
-  return standsAlone(state, round) ? round : null;
+  return standsAlone(state, round) || cupBesideCards(state) ? round : null;
 }
 
 /** The last session played of a team cup that also holds rounds on cards, where the board is on one of those; null without one. */
@@ -4131,16 +4134,16 @@ const onTable = (state: EventState, table: StrokeTable, tableIs: EventState["tab
 export function withBoardRound(state: EventState, stageId: string | undefined): EventState {
   if (stageId === OVERALL_VIEW) return resultView(state);
   const picked = stageId ? state.stages.find((s) => s.id === stageId && isPlayingRound(s.type)) : undefined;
-  // Nothing picked: the cup, where there is one; the round being played where it stands alone; or the overall.
+  // Nothing picked: the round being played, where it stands alone or beside a cup; then the cup; or the overall.
   if (!picked) {
-    const cup = cupBesideCards(state);
-    if (cup) return withBoardRound(state, cup.id);
     const playing = state.overallRounds?.lead ? ownRoundInPlay(state) : null;
     if (playing) return withBoardRound(state, playing.id);
+    const cup = cupBesideCards(state);
+    if (cup) return withBoardRound(state, cup.id);
     // Off a round that is not in the total, and on to the table that decides the event, as the report has it.
     return state.overallRounds?.lead && state.boardIsStroke ? resultView(state) : afterItsFinal(state);
   }
-  const view: EventState = { ...state, ...pointedAt(picked), ...(state.progressOf ? { boardProgress: state.progressOf(picked) } : {}) };
+  const view: EventState = { ...state, ...pointedAt(picked), roundPicked: true, ...(state.progressOf ? { boardProgress: state.progressOf(picked) } : {}) };
   if (!state.overallRounds?.lead || !ranksPlayersAlone(picked)) return view;
   /**
    * A ROUND IS READ IN ITS OWN UNIT (ruling 1, 13 Dec 2026). Where the rounds are scored in different ways, picking Round 1
@@ -4266,10 +4269,11 @@ export function setUpOnMatchPoints(state: EventState): boolean {
 
 /**
  * WHETHER A TOTAL OF THE CARDS IS, OR WILL BE, THE RESULT: what may be said of which rounds it is over, on Rounds
- * (`roundNotices`), under a board (`totalNoteOf`) and on the week sheet. Not where match points or a team cup decide.
+ * (`roundNotices`), under a board (`totalNoteOf`) and on the week sheet. Not where a knockout's draw, match points or a team
+ * cup decide.
  */
 export const cardsMakeTheResult = (state: EventState): boolean =>
-  !state.stages.some((s) => s.type === "Team Session") && !setUpOnMatchPoints(state);
+  !hasKnockoutStage(state.stages) && !state.stages.some((s) => s.type === "Team Session") && !setUpOnMatchPoints(state);
 
 /**
  * THE ONE PLACE THE STORED FORMAT STILL ANSWERS: an event completed before the line was published on the table its format
@@ -4687,10 +4691,29 @@ function cutShownElsewhere(state: EventState): EventState["cutOn"] {
 /** Who the board lights as going through: nobody where the line is on another table. */
 export const litAsAdvancing = (state: EventState): ReadonlySet<string> => (cutShownElsewhere(state) ? NOBODY : state.advancingIds);
 
-/** What the round picker stands on: the total, where it can be picked, or the round the board shows. */
+/**
+ * WHETHER "OVERALL" IS A TABLE OF MATCH POINTS BESIDE ROUNDS ON CARDS: a season its matches decide that also holds a medal night.
+ * The round picker offers it (`leaderboardRounds`), so that the season is one press away from the medal (ruling A2), and stands
+ * on it (`shownRoundOf`). Not before a match has been won, nor where the result has a board of its own: a knockout, a team cup,
+ * a league with its own points, or pairs' matches on the board.
+ */
+export function overallIsMatchPoints(state: EventState): boolean {
+  if (!state.overallRounds?.lead || !addsUpASeason(state.event) || !matchesAndCards(state.stages)) return false;
+  if (isLeaguePointsSystem(state.event.leaguePoints) || !setUpOnMatchPoints(state) || matchPlaces(state).size === 0) return false;
+  const { boardStage } = resultView(state);
+  return !!boardStage && isSingles(boardStage);
+}
+
+/**
+ * What the round picker stands on: the total, where it can be picked, or the round the board shows. Every match night of a
+ * season shows the same table of points, so that one is "Overall" unless the night was picked by name.
+ */
 export function shownRoundOf(state: EventState): string {
+  const round = state.boardStage;
   const total = (state.tableIs === "overall" || state.tableIs === "so-far") && overallHasItsOwnTable(state.overallRounds);
-  return total && state.boardStage && ranksPlayersAlone(state.boardStage) ? OVERALL_VIEW : (state.boardStage?.id ?? "");
+  if (total && round && ranksPlayersAlone(round)) return OVERALL_VIEW;
+  if (round && isSingles(round) && !state.roundPicked && overallIsMatchPoints(state)) return OVERALL_VIEW;
+  return round?.id ?? "";
 }
 
 /**
