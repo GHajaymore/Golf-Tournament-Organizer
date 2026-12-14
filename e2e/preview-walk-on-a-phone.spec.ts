@@ -224,6 +224,10 @@ test("the preview walk, steps 2 to 10: make it, set it up, publish it early, rea
       await expect(save).toBeEnabled({ timeout: 30_000 });
       await save.click();
       await expect(page.getByText("Saved as a draft — this is the sheet you saved.")).toBeVisible({ timeout: 20_000 });
+      // Again once the page has been read afresh ("Saving…" is over): the right words stood for a moment before another draw took their place.
+      await expect(save).toBeEnabled({ timeout: 30_000 });
+      await expect(page.getByText(/is new and not saved/), "the screen shows a draw that is not the one saved").toHaveCount(0);
+      await expect(page.getByText("Saved as a draft — this is the sheet you saved.")).toBeVisible();
       const kept = await sheet();
       expect(kept.teeSheetPublished, "saving told the players").toBe(false);
       expect(JSON.parse(kept.teeSheet ?? "{}").groups?.length ?? 0, "no draw was kept").toBeGreaterThan(0);
