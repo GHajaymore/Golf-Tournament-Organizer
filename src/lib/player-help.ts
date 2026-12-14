@@ -293,6 +293,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
     steps: [
       "Finish every hole first.",
       "Two rounds? My card stays on this one today, until you sign.",
+      "The other round today is one press away, over your card.",
       "Another day? An earlier card not signed is named over this one.",
       "Tap [[Certify my card]].",
       "It then goes to your committee.",
@@ -482,6 +483,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
     href: "/me/money",
     steps: [
       "Open Money, when your tournament uses it.",
+      "Several rounds? It names the one your side game is for.",
       "It shows your share of costs and any winnings.",
       "A card in dispute holds its games until it is settled.",
       "Picked up a hole? You can't win low gross or low net.",

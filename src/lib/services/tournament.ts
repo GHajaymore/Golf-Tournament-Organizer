@@ -3,7 +3,7 @@ import "server-only";
 import { cache } from "react";
 import { roundTeeId, teeForPlay, cardParOf, TEE_CARD } from "./handicaps";
 import { playedOnBy } from "./courses";
-import { boardKindForRound, hasKnockoutStage, isKnockoutRound, isPlayingRound, roundIsStroke } from "../stage-types";
+import { boardKindForRound, hasKnockoutStage, isKnockoutRound, isPlayingRound, roundIsStroke, seededFromQualifiers } from "../stage-types";
 import { qualifyingRoundOf } from "../domain/qualifying-round";
 import {
   playersInMatch,
@@ -36,6 +36,7 @@ import { unitIsNet, toParOnBasis } from "../domain/ranked-score";
 import { prisma } from "../db";
 import { playingHandicapInRound, playingHandicapPartsInRound, sidesOfRound, matchPricing } from "../round-allowance";
 import { sideCardState } from "../domain/side-card";
+import { oneCardPerSide } from "../domain/team-entry";
 import { eventRoundHandicapRows } from "./round-handicap";
 import type { HandicapParts, TieWith } from "../domain/figure-working";
 import {
@@ -80,14 +81,16 @@ import { OVERALL_VIEW, overallHasItsOwnTable, overallRounds, ownRoundHeading, ra
 import { carriedInto } from "../domain/carry";
 import { hasAStrokeTotal, type StrokeCardForTotal } from "../domain/stroke-total";
 import { reviewQueue, type ReviewQueue } from "../domain/review-queue";
-import { bracketDraws, openTieReport } from "../domain/my-tie";
+import { bracketDraws, drawnDraws, myTie, openTieReport } from "../domain/my-tie";
+import { lineupHidden } from "../domain/cup-lineup";
 import { parseFlightPlan, planAgainstField, type FlightPlan } from "../domain/bracket-flights";
-import { isLaunched, resultsIn } from "../domain/lifecycle-state";
+import { cardsIn, isLaunched, resultsIn } from "../domain/lifecycle-state";
 import { todayIso } from "../deadline";
 import { clubDay, clubToday } from "../domain/club-clock";
 import { zoneOfEventOn, zoneOfOrganization } from "./club-clock";
 import type { LockDb } from "./tournament-facts";
 import { cleanIsoDate } from "../domain/round-dates";
+import { roundIsFinished, roundIsUnderWay, roundsOfTheDay, roundTheFieldIsOn, type RoundPart } from "../domain/current-round";
 import { pts as fmtPts, record as fmtRecord, diff as fmtDiff, placeOrdinal, listNames } from "../format";
 import type { StandingRow } from "@/components/LeaderboardTable";
 import {
@@ -125,7 +128,7 @@ import { withMatchStarts } from "./match-start";
 import { cleanSettings, allowsAutoConfirm, type TournamentSettings } from "../tournament-settings";
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "../domain/attendance";
 import { holesPlayed, type CourseHandicaps } from "../domain/handicap";
-import { filledHoles } from "../domain/card-approval";
+import { cardIsFinished, filledHoles } from "../domain/card-approval";
 import { isStablefordRound, valueOnBasis } from "../domain/week-basis";
 import { holesToComplete } from "../domain/completed-round";
 import { isMatch, reviewsScores } from "../tournament-shape";
@@ -302,27 +305,30 @@ export function matchSettled(m: { holes: string; forfeitedBy?: string | null }):
  * the player's "next round" there is deliberately a different question from
  * this one.
  *
+ * SEVERAL ROUNDS ON THAT DAY are played in their order: the first one not
+ * finished, or the next once more than half its field is out on it, so a card
+ * that never comes in holds nobody (`roundTheFieldIsOn`,
+ * `domain/current-round.ts`, where the rule and the 36-hole day it was written
+ * for are told). With one round on the day, nothing is asked of its cards.
+ *
  * Returns -1 when no round carries a date, which keeps every undated
  * tournament on exactly the behaviour it has always had.
  */
 export function currentDatedRoundIndex(
   playRounds: Array<{ playedOn: string }>,
+  /** The event's first day, or "": the day of a first round not dated on its own. */
+  startOn: string,
   now: Date,
+  /** Whether the round at this place is finished (`roundIsFinished`), and whether its field is out (`roundIsUnderWay`). */
+  round: (index: number) => { finished: boolean; underWay: boolean },
 ): number {
-  const today = todayIso(now);
-  let lastPlayed = -1;
-  let firstDated = -1;
-  for (let i = 0; i < playRounds.length; i += 1) {
-    const day = cleanIsoDate(playRounds[i].playedOn);
-    if (!day) continue;
-    if (firstDated < 0) firstDated = i;
-    // Today counts as played: a round is "current" from the moment it starts,
-    // not from the day after.
-    if (day <= today) lastPlayed = i;
-  }
+  // Today counts as played: a round is "current" from the moment it starts,
+  // not from the day after.
+  const day = roundsOfTheDay(playRounds, startOn, todayIso(now));
+  if (day.length > 0) return roundTheFieldIsOn(day, round);
   // Before the season opens there is nothing played, and the round everyone is
   // preparing for is the first — never the last.
-  if (lastPlayed >= 0) return lastPlayed;
+  const firstDated = playRounds.findIndex((r) => cleanIsoDate(r.playedOn) !== "");
   /**
    * …AND THE FIRST ROUND, not the first DATED one (2026-10-16). With an
    * undated Round 1 above Rounds 2 and 3 on 7 and 14 November — exactly what
@@ -558,6 +564,14 @@ export interface EventState {
   playRounds: DbStage[];
   /** The current/most recent Round Robin round — what score entry and "current round" default to. */
   activeStage: DbStage | null;
+  /** On a day with several rounds, the one the field is on (`domain/current-round.ts`); null on any other day. */
+  roundOfTheDay: DbStage | null;
+  /** That day's rounds, in play order; empty on any other day. Which of them is a PLAYER's is `meFor`'s to say. */
+  dayRounds: DbStage[];
+  /** One player's part in one round (`RoundPart`), whichever table the round is kept in. */
+  partOf: (stageId: string, playerId: string) => RoundPart;
+  /** Who plays this round is still to be decided: its cut not made, or its qualifiers not known. Never once its field is out. */
+  fieldWaits: (stageId: string) => boolean;
   /** Matches for the active Round Robin stage only. */
   rrMatches: StartedMatch[];
   domainPlayers: Player[];
@@ -1393,7 +1407,7 @@ export async function loadEventStateUncached(
      */
     db.teamScorecard.findMany({
       where: { eventId },
-      select: { stageId: true, teamId: true, playerId: true, strokes: true },
+      select: { stageId: true, teamId: true, playerId: true, strokes: true, pickedUp: true },
     }),
     /**
      * The sides themselves, because they are the denominator.
@@ -1679,6 +1693,15 @@ export async function loadEventStateUncached(
    */
   const countbackCardFor = countbackCardsFor(event, stages, matches, (id) => venuesById.get(id) ?? null);
 
+  /** `cutFieldOf` on this event's rows: one answer for the board, the money and the player app.
+   *  ABOVE `playRounds`, because the round of the day is worked out by asking it (`cutMadeInto`, below). */
+  const cutFields = new Map<string, ReadonlySet<string> | null>();
+  const cutField = (stageId: string, moment: CutMoment): ReadonlySet<string> | null => {
+    const key = `${moment} ${stageId}`;
+    if (!cutFields.has(key)) cutFields.set(key, cutFieldOf(stages, scorecards, { matches, sides: teamSides }, stageId, moment));
+    return cutFields.get(key) ?? null;
+  };
+
   const playRounds = playingStages(stages);
   const activeRrIdx = currentRoundIndex(rrStages, matches);
   // A dated stroke-play league is read off the calendar; an undated one is read
@@ -1689,7 +1712,39 @@ export async function loadEventStateUncached(
   // …and off the CLUB's calendar: on the server's, a Saturday round stopped
   // being the current one at 8pm in New York, with groups still out.
   const timeZone = db === prisma ? await zoneOfOrganization(event.organizationId) : await zoneOfEventOn(db, eventId);
-  const datedIdx = currentDatedRoundIndex(playRounds, clubDay(timeZone));
+  /** The cut into a round is made by closing the round before, or by drawing this one off a round robin's table. */
+  const cutWaitsInto = (s: DbStage | undefined): boolean =>
+    !!s?.cutEnabled &&
+    !seededFromQualifiers(s.type) &&
+    cutFeederOf(playRounds, s.id) !== null &&
+    !cutMadeInto(s) &&
+    !matches.some((m) => m.stageId === s.id);
+  /**
+   * Whether a round is finished, for a day that holds several (`roundIsFinished`). A round of matches is counted in its
+   * matches, its sides' too: `roundProgress` counts a side's round in side cards, and a cup session kept by tapping has none.
+   */
+  const finished = (index: number): boolean => {
+    const s = playRounds[index];
+    const own = matches.filter((m) => m.stageId === s.id);
+    const progress = roundProgress(s);
+    return roundIsFinished({
+      closed: s.closedAt != null || event.status === "completed",
+      ...(roundIsStroke(s.type, s.format)
+        ? { cardsIn: cardsIn({ ...progress, unit: "cards" }, isMatch(event.shape)), owed: progress.total }
+        : { cardsIn: own.filter((m) => storedMatchIsOver(m, m.startHole)).length, owed: isKnockoutRound(s.type) ? 0 : own.length }),
+      cutWaits: cutWaitsInto(playRounds[index + 1]),
+    });
+  };
+  /** Whether more than half the round's field is out on it, counted in what `finished` counts it in. */
+  const underWay = (s: DbStage): boolean => {
+    if (roundIsStroke(s.type, s.format)) return roundIsUnderWay(roundProgress(s));
+    const own = matches.filter((m) => m.stageId === s.id);
+    return roundIsUnderWay({ started: own.filter((m) => matchSettled(m)).length, total: own.length });
+  };
+  const datedIdx = currentDatedRoundIndex(playRounds, event.startOn, clubDay(timeZone), (i) => ({
+    finished: finished(i),
+    underWay: underWay(playRounds[i]),
+  }));
   const playedIdx = datedIdx >= 0 ? datedIdx : currentPlayedRoundIndex(playRounds, playedCards, matches);
   /**
    * WITH NO GROUP MATCHES DRAWN ANYWHERE, the round being played is the
@@ -1699,23 +1754,34 @@ export async function loadEventStateUncached(
    * is -1 only in that state; once any round robin has matches it decides, and
    * past the last one it still answers the last.
    */
+  const chainStage = rrStages[activeRrIdx] ?? null;
+  /**
+   * ON A DAY WITH SEVERAL ROUNDS, the day's answer comes first, whatever the rounds are: the chain counts a match with one
+   * hole in as settled, so it had left Round 1 for Round 2 by the second green, and a medal played before a round robin was
+   * never its answer at all. Once the whole day is finished the chain may be past it, as it always could.
+   */
+  const onTheDay = roundsOfTheDay(playRounds, event.startOn, clubToday(timeZone)).map((i) => playRounds[i]);
+  const dayRounds = onTheDay.length > 1 ? onTheDay : [];
+  const dayStage = dayRounds.length > 0 ? playRounds[datedIdx] : null;
+  const dayIsOver = !!dayStage && finished(datedIdx) && !!chainStage && chainStage.position > dayStage.position;
   const activeStage =
-    rrStages[activeRrIdx] ?? playRounds[playedIdx] ?? rrStages[rrStages.length - 1] ?? null;
+    (dayIsOver ? null : dayStage) ?? chainStage ?? playRounds[playedIdx] ?? rrStages[rrStages.length - 1] ?? null;
   // The chain runs up to the round being played, not past it. Running it to
   // the end left `overall` holding the last round's standings, which is why a
   // played Round 1 showed as zeroes while Round 2 was nominally current.
-  const chainTo = activeRrIdx >= 0 ? activeRrIdx : rrStages.length - 1;
+  const dayRrIdx = dayStage && activeStage === dayStage ? rrStages.indexOf(dayStage) : -1;
+  const chainTo = dayRrIdx >= 0 ? dayRrIdx : activeRrIdx >= 0 ? activeRrIdx : rrStages.length - 1;
   /**
    * THE FLIGHTS A STANDING IS OF (`flightsAsOf`, H7 F3 and F10): the round's own, where a round drawn since has put the
    * survivors in new ones and everybody else in none. `confirmed` keeps today's, for the screens that set flights up.
-   * The table here is the ACTIVE round's, whichever round is picked, so it has Round 1's flights only until Round 2 is the active one.
+   * The table here is the one the chain runs to, whichever round is picked, so it has Round 1's flights only until Round 2 is the active one.
    */
   const flightIds = new Set(groups.map((g) => g.id));
   const fieldAsOf = (position: number, field: DbPlayer[]): DbPlayer[] => {
     const then = flightsAsOf(rrStages, matches, flightIds, position);
     return then.size > 0 ? field.map((p) => ({ ...p, groupId: then.get(p.id) ?? p.groupId })) : field;
   };
-  const tableField = fieldAsOf(activeStage?.position ?? 0, confirmed);
+  const tableField = fieldAsOf((rrStages[chainTo] ?? activeStage)?.position ?? 0, confirmed);
   const domainPlayers = tableField.map((p) => toDomainPlayer(p, hcpOf(p)));
 
   let carried: Record<string, number> = {};
@@ -1929,15 +1995,20 @@ export async function loadEventStateUncached(
    * `done` is kept as an alias of `certified` so every existing reader keeps
    * compiling while they are moved over one at a time.
    */
-  /** `cutFieldOf` on this event's rows: one answer for the board, the money and the player app. */
-  const cutFields = new Map<string, ReadonlySet<string> | null>();
-  const cutField = (stageId: string, moment: CutMoment): ReadonlySet<string> | null => {
-    const key = `${moment} ${stageId}`;
-    if (!cutFields.has(key)) cutFields.set(key, cutFieldOf(stages, scorecards, { matches, sides: teamSides }, stageId, moment));
-    return cutFields.get(key) ?? null;
-  };
-  const cutMadeInto = (s: { id: string }): boolean => cutField(s.id, "made") !== null;
-  const roundProgress = (s: DbStage) => {
+  // All three are function declarations, not consts, because `finished` asks them above, before the standings are worked out:
+  // whatever they read must be declared above `playRounds`.
+  function cutMadeInto(s: { id: string }): boolean {
+    return cutField(s.id, "made") !== null;
+  }
+  /** One side's card for a round, off the cards it filed. The count of the round and one player's part of it both ask. */
+  function cardOfSide(s: DbStage, t: (typeof teamSides)[number]) {
+    return sideCardState(
+      s,
+      t.members.map((m) => ({ playerId: m.playerId, left: hasLeftTheField(m.player.status) })),
+      teamCards.filter((c) => c.stageId === s.id && c.teamId === t.id).map((c) => ({ playerId: c.playerId, strokes: parseHoles(c.strokes) })),
+    );
+  }
+  function roundProgress(s: DbStage) {
     /**
      * A TEAM ROUND FILES ITS CARDS SOMEWHERE ELSE, and is counted in SIDES.
      *
@@ -1979,15 +2050,10 @@ export async function loadEventStateUncached(
      * nor does a side with nobody on it and no card.
      */
     if (needsTeams(s.format)) {
-      const own = teamCards.filter((c) => c.stageId === s.id);
       const counts = sidesOfRound(teamSides, s.id)
         .map((t) => {
-          const members = t.members.map((m) => ({ playerId: m.playerId, left: hasLeftTheField(m.player.status) }));
-          const filed = own
-            .filter((c) => c.teamId === t.id)
-            .map((c) => ({ playerId: c.playerId, strokes: parseHoles(c.strokes) }));
-          const card = sideCardState(s, members, filed);
-          return { ...card, owes: members.length === 0 ? card.begun > 0 : members.some((m) => !m.left) };
+          const card = cardOfSide(s, t);
+          return { ...card, owes: t.members.length === 0 ? card.begun > 0 : t.members.some((m) => !hasLeftTheField(m.player.status)) };
         })
         .filter((side) => side.owes);
       return {
@@ -2098,7 +2164,7 @@ export async function loadEventStateUncached(
       disputed: own.filter((m) => m.scoreStatus === "disputed" && !storedMatchIsOver(m, m.startHole)).length,
       total: own.length,
     };
-  };
+  }
 
   const bracketIdx = stages.findIndex((s) => isKnockoutRound(s.type));
   const feeders = bracketIdx >= 0 ? stages.slice(0, bracketIdx) : [];
@@ -3705,6 +3771,65 @@ export async function loadEventStateUncached(
     rrStages,
     playRounds,
     activeStage,
+    roundOfTheDay: dayStage,
+    dayRounds,
+    partOf: (stageId: string, playerId: string): RoundPart => {
+      const s = playRounds.find((r) => r.id === stageId);
+      if (!s) return { his: false, begun: false, done: false };
+      const on = (t: (typeof teamSides)[number]) => t.members.some((m) => m.playerId === playerId);
+      // Not drawn yet, or a lineup not announced: nobody knows he is not in it.
+      const unknown: RoundPart = { his: true, begun: false, done: false };
+      const part = ((): RoundPart => {
+        if (isKnockoutRound(s.type)) {
+          const tie = myTie(bracketDraws(brackets), playerId);
+          return tie ? { his: true, begun: false, done: tie.state !== "to-play" } : { ...unknown, his: drawnDraws(brackets).length === 0 };
+        }
+        if (!roundIsStroke(s.type, s.format) || boardKind(s.format) === "nassau") {
+          const drawn = lineupHidden(s) ? [] : matches.filter((m) => m.stageId === s.id);
+          const sides = new Set(teamSides.filter(on).map((t) => t.id));
+          const own = drawn.filter((m) => m.playerAId === playerId || m.playerBId === playerId || sides.has(m.teamAId) || sides.has(m.teamBId));
+          return {
+            his: drawn.length === 0 || own.length > 0,
+            begun: own.some((m) => matchSettled(m)),
+            done: own.length > 0 && own.every((m) => storedMatchIsOver(m, m.startHole)),
+          };
+        }
+        if (needsTeams(s.format)) {
+          const sides = sidesOfRound(teamSides, s.id);
+          const side = sides.find(on);
+          if (!side) return { ...unknown, his: sides.length === 0 };
+          // WHERE EACH PARTNER KEEPS A CARD his part is his own: a score or a pick-up on every hole. The side's card is in on
+          // one ball of a four-ball, so his partner's eighteenth had sent him to the next round with a hole still to write down.
+          if (!oneCardPerSide(s.format, s.scoreInput, s.scoringBasis)) {
+            const own = teamCards.find((c) => c.stageId === s.id && c.teamId === side.id && c.playerId === playerId);
+            const strokes = parseHoles(own?.strokes ?? "[]");
+            const picks: unknown[] = parseHoles(own?.pickedUp ?? "[]");
+            const answered = Array.from({ length: holesPlayed(s.holes) }, (_, h) => typeof strokes[h] === "number" || picks[h] === true);
+            return { his: true, begun: answered.some(Boolean), done: answered.every(Boolean) };
+          }
+          const card = cardOfSide(s, side);
+          return { his: true, begun: card.begun > 0, done: card.cardIn };
+        }
+        const card = scorecards.find((c) => c.stageId === s.id && c.playerId === playerId);
+        // The cut as he was TOLD it: Round 1 opened again for a correction does not put a player who missed it into Round 2.
+        const field = cutField(s.id, "recorded");
+        const begun = !!card && hasAnyHole(card.strokes);
+        return {
+          his: !field || field.has(playerId),
+          begun,
+          done: begun && (card.status === "certified" || card.status === "approved" || cardIsFinished(card.strokes, holesPlayed(s.holes))),
+        };
+      })();
+      return !part.begun && outOn(s.id).has(playerId) ? { ...part, his: false } : part;
+    },
+    fieldWaits: (stageId: string): boolean => {
+      const i = playRounds.findIndex((r) => r.id === stageId);
+      const s = playRounds[i];
+      if (!s || underWay(s)) return false;
+      // A knockout's field is its qualifiers: known when the round before is finished, or once its draw is fixed.
+      const qualifiersWait = seededFromQualifiers(s.type) && i > 0 && !finished(i - 1) && bracketWinners.length === 0 && drawnIds === null;
+      return cutWaitsInto(s) || qualifiersWait;
+    },
     rrMatches,
     domainPlayers,
     domainMatches,

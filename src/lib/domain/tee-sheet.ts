@@ -356,6 +356,17 @@ export interface GroupWithRoom {
 }
 
 /**
+ * HAS THIS TIME ON A SHEET COME? By the club's wall clock (`clubWallClock`), on the round's own day (Rule 5.3a); on a later
+ * day every time has. A round with no day, and a time that cannot be read on the day itself, have not.
+ */
+export function teeTimeHasCome(time: string, roundDay: string, now: { day: string; minutes: number }): boolean {
+  if (!roundDay) return false;
+  if (now.day !== roundDay) return now.day > roundDay;
+  const at = minutesOfTeeTime(time);
+  return at !== null && now.minutes >= at;
+}
+
+/**
  * WHICH GROUPS ARE ALREADY OUT (panel review of #1029, must-fix 1). A group
  * whose starting time has come on the round's day, by the club's wall clock,
  * has teed off (Rule 5.3a); on a later day every group has. They stay
@@ -364,13 +375,7 @@ export interface GroupWithRoom {
  * groups still to go come first. `roundDay` "" (no day) marks nobody.
  */
 export function markTeedOff(groups: readonly GroupWithRoom[], roundDay: string, now: { day: string; minutes: number }): GroupWithRoom[] {
-  const out = (g: GroupWithRoom) => {
-    if (!roundDay) return false;
-    if (now.day !== roundDay) return now.day > roundDay;
-    const at = minutesOfTeeTime(g.time);
-    return at !== null && now.minutes >= at;
-  };
-  const marked = groups.map((g) => ({ ...g, teedOff: out(g) }));
+  const marked = groups.map((g) => ({ ...g, teedOff: teeTimeHasCome(g.time, roundDay, now) }));
   return [...marked.filter((g) => !g.teedOff), ...marked.filter((g) => g.teedOff)];
 }
 

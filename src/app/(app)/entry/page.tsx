@@ -52,6 +52,7 @@ import { handicapsForRound, teesForEvent, teeForPlay } from "@/lib/services/hand
 import { firstHoleOf, holeNumber } from "@/lib/domain/hole-number";
 import { weekBasis } from "@/lib/domain/week-basis";
 import { TEAM_SESSION, cupSessionsFor } from "@/lib/services/cup";
+import { myPlayerIdsFor, ownRoundToday } from "@/lib/services/me";
 import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
 import { CupSessionNav } from "@/components/CupSessionNav";
 import { CasualRoundScreen } from "@/components/CasualRoundScreen";
@@ -215,11 +216,23 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
    * told "No sides drawn yet", with no way to reach their own match. Found
    * 2026-10-05 walking a cup as its players.
    */
-  const cup = await cupSessionsFor(state, session.email, isStaff);
+  // On a day with several rounds a player's own (`ownRoundToday`): the desk's waits for the field, and his card does not.
+  const ownToday =
+    !isStaff && state.dayRounds.length > 0 ? ownRoundToday(state, [...(await myPlayerIdsFor(session, session.eventId))][0] ?? null) : null;
+  const cup = await cupSessionsFor(ownToday ? { ...state, roundOfTheDay: ownToday } : state, session.email, isStaff);
   // A link to a cup session not yet announced opens nothing for a player.
   const asked = pickedRound ? state.stages.find((s) => s.id === pickedRound) ?? null : null;
   const picked = asked && (isStaff || !lineupHidden(asked)) ? asked : null;
-  const activeStage = picked ?? cup.defaultStage ?? state.activeStage ?? state.stages[0] ?? null;
+  const activeStage = picked ?? cup.defaultStage ?? ownToday ?? state.activeStage ?? state.stages[0] ?? null;
+  /**
+   * ON A DAY WITH SEVERAL ROUNDS THE ADDRESS NAMES THE ROUND, as My card's does. Every save draws this page again, and the
+   * day's round moves while the secretary types the morning's paper cards: her next side's card would have gone on Round 2.
+   * `pickedRound`, not `picked`: a session not announced is answered with another round, and must not be asked for again.
+   */
+  if (!casualRound && !pickedRound && activeStage && state.dayRounds.some((s) => s.id === activeStage.id)) {
+    const match = String((await searchParams)?.m ?? "");
+    redirect(await keepingPreview(`/entry?round=${encodeURIComponent(activeStage.id)}${match ? `&m=${encodeURIComponent(match)}` : ""}`));
+  }
   const cupNav = cup.sessions.length ? (
     <CupSessionNav sessions={cup.sessions} current={activeStage?.id ?? ""} />
   ) : null;
@@ -808,12 +821,15 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
           stageId={activeStage.id}
           casual={casualRound}
           // A cup session by the name the club gave it — "Saturday foursomes" —
-          // with the format beside it; any other team round by its format.
-          round={
-            activeStage.type === TEAM_SESSION && activeStage.description.trim()
-              ? `${activeStage.description.trim()} · ${activeStage.format}`
-              : `${activeStage.format}`
-          }
+          // with the format beside it; any other team round by its format. And
+          // its number first on a day with several rounds, which may share both.
+          round={[
+            state.dayRounds.length > 0 ? roundLabel(state.stages, activeStage.id) : "",
+            activeStage.type === TEAM_SESSION ? activeStage.description.trim() : "",
+            activeStage.format,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
           teams={visible}
           pars={teamPars}
           strokeIndex={teamStrokeIndex}

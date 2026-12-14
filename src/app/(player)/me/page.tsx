@@ -209,7 +209,13 @@ export default async function PlayTodayPage() {
   const standingBase = hasStandingToShow(me.standing) ? me.standing : null;
   const standing =
     movedOn && standingBase
-      ? { ...standingBase, note: `${roundLabel(state.stages, state.boardStage!.id)} is closed — these standings are after it.` }
+      ? {
+          ...standingBase,
+          // Their own card in and the next round ready, they are on it while others still play the one on the board.
+          note: state.boardStage!.closedAt
+            ? `${roundLabel(state.stages, state.boardStage!.id)} is closed — these standings are after it.`
+            : `${roundLabel(state.stages, state.boardStage!.id)} is still being played — these standings are from it.`,
+        }
       : standingBase;
 
   /**
