@@ -95,7 +95,7 @@ test("1. a final still to be won: the board places nobody and says why; the last
     const pub = await phoneOf(browser, baseURL!, testInfo.project.use);
     opened.push(pub.ctx);
     watchPageErrors(pub.page, errors, "public");
-    const { session } = await rf.memberSession(event.id, `${club.mark}-third@example.invalid`, p3);
+    const { session } = await rf.memberSession(event.id, `${club.mark}-p2@example.invalid`, p3);
     const mine = await phoneOf(browser, baseURL!, testInfo.project.use, session, event.id);
     opened.push(mine.ctx);
     watchPageErrors(mine.page, errors, "player outside the final");
@@ -113,7 +113,11 @@ test("1. a final still to be won: the board places nobody and says why; the last
 
     // THE LAST HOLE, as the secretary enters it: the winner and "1 UP". Nothing else is pressed.
     await page.goto(`/entry?bust=${Date.now()}`);
-    await page.getByRole("button", { name: /Enter it a different way/ }).click();
+    const different = page.getByRole("button", { name: /Enter it a different way/ });
+    const matchRow = page.locator(".entry-matchlist button").first();
+    await expect(different.or(matchRow), `Score entry offers no match: ${(await page.locator("main").innerText()).slice(0, 1500)}`).toBeVisible({ timeout: 25_000 });
+    if (!(await different.isVisible())) await matchRow.click();
+    await different.click({ timeout: 20_000 });
     await page.getByRole("button", { name: /Final result only/ }).click();
     await pressRadio(page.getByRole("radio", { name: p1 }));
     await page.getByPlaceholder("3&2").fill("1 UP");
@@ -268,7 +272,7 @@ test("4. Today on a board the organizer keeps private: the player who played is 
   const opened: Array<import("@playwright/test").BrowserContext> = [];
   try {
     const { event, players } = await twoFlightFinals(club, "staff");
-    const { session } = await rf.memberSession(event.id, `${club.mark}-third@example.invalid`, players[2].name);
+    const { session } = await rf.memberSession(event.id, `${club.mark}-p2@example.invalid`, players[2].name);
     const mine = await phoneOf(browser, baseURL!, testInfo.project.use, session, event.id);
     opened.push(mine.ctx);
     watchPageErrors(mine.page, errors, "player");
@@ -323,7 +327,7 @@ test("5. a medal beside a cup: the public board and the phone open on the medal 
     await expect(pub.page.locator("#cup-score"), "'The cup' does not open the cup").toBeVisible({ timeout: 30_000 });
     await shoot(pub.page, testInfo, "5b-public-the-cup", true);
 
-    const { session } = await rf.memberSession(event.id, `${club.mark}-first@example.invalid`, players[0].name);
+    const { session } = await rf.memberSession(event.id, `${club.mark}-p0@example.invalid`, players[0].name);
     const mine = await phoneOf(browser, baseURL!, testInfo.project.use, session, event.id);
     opened.push(mine.ctx);
     watchPageErrors(mine.page, errors, "player");
@@ -383,7 +387,7 @@ test("6. a late league pair that waits for its meeting: the secretary's sheet sa
     await late.scrollIntoViewIfNeeded();
     await shoot(page, testInfo, "6a-secretary-late-pair", true);
 
-    const { session } = await rf.memberSession(made.event.id, `${club.mark}-late@example.invalid`, made.players[8].name);
+    const { session } = await rf.memberSession(made.event.id, `${club.mark}-p8@example.invalid`, made.players[8].name);
     const mine = await phoneOf(browser, baseURL!, testInfo.project.use, session, made.event.id);
     opened.push(mine.ctx);
     watchPageErrors(mine.page, errors, "player of the late pair");
