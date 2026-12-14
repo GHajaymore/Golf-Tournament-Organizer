@@ -33,6 +33,8 @@ import { holesPlayed } from "../domain/handicap";
 import { roundKicker } from "../domain/round-label";
 import { loadEventState } from "./tournament";
 import { teamsByMatch } from "./teams";
+import { cleanNine, matchPlayCard } from "./course-resolution";
+import { playedOnBy } from "./courses";
 import { onBoard } from "../domain/board-hold";
 
 /**
@@ -295,7 +297,7 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
     await prisma.match.findMany({
       where: { eventId, stageId: { in: stages.map((s) => s.id) } },
       orderBy: [{ round: "asc" }, { id: "asc" }],
-      select: { id: true, stageId: true, holes: true, forfeitedBy: true, scoreStatus: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, teeId: true, courseId: true },
+      select: { id: true, stageId: true, holes: true, forfeitedBy: true, scoreStatus: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, teeId: true, courseId: true, nine: true },
     })
   ).map(onBoard);
   // Each with the hole its group went off: a session goes out in a split or a shotgun as any round does.
@@ -530,7 +532,7 @@ async function cardLinesFor(
     handicapAllowance: number;
     allowanceWeights: number[];
   }>,
-  matches: Array<{ id: string; stageId: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string; teeId: string | null; courseId: string | null }>,
+  matches: Array<{ id: string; stageId: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string; teeId: string | null; courseId: string | null; nine: string }>,
   sideById: Map<string, { id: string; members: Array<{ playerId: string; player: { name: string } }> }>,
   playerById: Map<string, { id: string; name: string }>,
 ): Promise<Map<string, { A: CardLine[]; B: CardLine[]; holes: number }>> {
@@ -561,6 +563,15 @@ async function cardLinesFor(
   const state = await loadEventState(eventId);
   if (!state) return out;
   const stageById = new Map(onCards.map((s) => [s.id, s]));
+  // A match at its own course or on its own nine takes its strokes on THAT card, as its result does (`matchPlayCard`).
+  const ownCard = cardMatches.filter((m) => m.courseId || cleanNine(m.nine) !== "full");
+  const venueIds = ownCard.flatMap((m) => [m.courseId, state.stages.find((s) => s.id === m.stageId)?.courseId]).filter((id): id is string => !!id);
+  const venues = new Map((venueIds.length ? await prisma.course.findMany({ where: { id: { in: venueIds }, ...playedOnBy(eventId) } }) : []).map((c) => [c.id, c]));
+  const indexFor = (m: (typeof cardMatches)[number]): number[] => {
+    if (!ownCard.includes(m)) return state.strokeCourseFor(m.stageId).holeDifficulty;
+    const round = state.stages.find((s) => s.id === m.stageId);
+    return matchPlayCard({ match: venues.get(m.courseId ?? "") ?? null, round: venues.get(round?.courseId ?? "") ?? null }, m, round, state.event).strokeIndex;
+  };
   // A side's playing handicap IN EACH MATCH, per session that plays one ball a
   // side: off the tees that match was played from, as a singles line is
   // (`matchHandicapFor`) and as the stored result is (8 Dec 2026).
@@ -575,7 +586,7 @@ async function cardLinesFor(
   for (const m of cardMatches) {
     const s = stageById.get(m.stageId)!;
     const holeCount = holesPlayed(s.holes);
-    const index = state.strokeCourseFor(s.id).holeDifficulty;
+    const index = indexFor(m);
     const line = (name: string, raw: string, playing: number) =>
       cardLine({ name, strokes: parse(raw), playing, strokeIndex: index, holeCount });
     const lines = { A: [] as CardLine[], B: [] as CardLine[], holes: holeCount };

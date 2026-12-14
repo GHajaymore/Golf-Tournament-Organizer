@@ -418,6 +418,26 @@ export function cardForMatch<
 }
 
 /**
+ * THE CARD ONE MATCH IS PLAYED ON, whoever is asking: the match's own course, then its round's, then the tournament's
+ * (`courseForMatch`), narrowed to the nine it is played over (`cardForMatch`). `roundCard`'s twin for a match.
+ *
+ * Singles have always walked this. A match between SIDES was priced off its own tees from 12 Dec 2026 and went on having
+ * its strokes placed by the ROUND's card, so a foursomes played at another club was won 1 up on its own card and stored as
+ * lost 5 and 3, with the player's phone showing the right holes beside the wrong result (13 Dec 2026). Every reader that
+ * places a side's strokes asks this: the stored result, the league table, Score entry and the cup's card lines.
+ *
+ * The venues are the caller's to look up, and REQUIRED: a reader with only the round's says `match: null` and is seen to.
+ */
+export function matchPlayCard(
+  venue: { match: StoredCourse | null; round: StoredCourse | null },
+  match: { nine?: string | null } | null,
+  round: { holes?: number | null; nine?: string | null } | null | undefined,
+  event: EventCourseFields,
+) {
+  return cardForMatch(courseForMatch(venue.match, venue.round, event) ?? resolveCourse(event), match, round);
+}
+
+/**
  * WHICH CARD'S HOLES DECIDE THIS MATCH — the stroke index a halved match's
  * "toughest N holes" countback is ranked on (J26, 2026-11-06).
  *

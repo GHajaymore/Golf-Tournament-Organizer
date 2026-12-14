@@ -719,6 +719,13 @@ export function ScoreEntryClient({
           setSaveNote(res.error ?? "Couldn't change where this match was played.");
           return;
         }
+        // Worked again from its saved cards: this screen drew the holes from its own copy, which is the old course's.
+        if (res.reworked) {
+          ackedHoles.current[matchId] = res.reworked;
+          showHoles(matchId, res.reworked);
+          setStatusById((prev) => ({ ...prev, [matchId]: "pending" }));
+          setSaveNote("Saved. The result was worked again from the cards.");
+        }
         setSaveState("saved");
       } catch {
         undo();

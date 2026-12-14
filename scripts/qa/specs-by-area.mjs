@@ -430,6 +430,8 @@ export const FULL_ONLY = [
   "e2e/contest-sponsor.spec.ts",
   "e2e/country-words.spec.ts",
   "e2e/course-cards-and-venues.spec.ts",
+  // H4 (13 Dec): a round moved takes its matches, a net match is scored off the one venue, a corrected venue works the result again.
+  "e2e/where-a-match-is-played.spec.ts",
   "e2e/course-lookup-on-event.spec.ts",
   "e2e/course-lookup-refusals.spec.ts",
   "e2e/dashboard-day.spec.ts",

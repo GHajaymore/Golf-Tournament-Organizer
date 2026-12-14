@@ -75,6 +75,10 @@ export interface TeamEntryRow {
   playingHandicap: number;
   /** The lowest handicap in the match the strokes come off; absent on a medal round. */
   matchLow?: number | null;
+  /** A gross match: nobody gives or receives a stroke, so the row says that and names no handicap the match is played off. */
+  levelMatch?: boolean;
+  /** The card this match is on, where it is not the round's: its own course or its own nine. Absent: the round's. */
+  own?: { name: string; pars: number[]; strokeIndex: number[]; firstHole: number };
   cards: TeamCardRow[];
   /** Running side score, computed server-side from the saved cards. */
   grossTotal: number;
@@ -212,6 +216,7 @@ export function TeamEntryClient({
   );
   const cellsIn = (s: { draft: typeof draft; picks: typeof picks }, key: string): CardCell[] =>
     Array.from({ length: holes }, (_, h) => (pickUp && s.picks[key]?.[h] ? "P" : (s.draft[key]?.[h] ?? null)));
+  const cardOn = (t: TeamEntryRow | undefined) => t?.own ?? { name: "", pars, strokeIndex, firstHole };
   const readRef = useRef<Record<string, CardCell[]>>({});
   const readOf = (key: string): CardCell[] => {
     const c = everyCard.find((x) => x.key === key)?.c;
@@ -560,8 +565,8 @@ export function TeamEntryClient({
           whose={everyCard.find((x) => x.key === conflict.key)?.who}
           mine={question.mine}
           theirs={question.theirs}
-          pars={pars}
-          firstHole={firstHole}
+          pars={cardOn(everyCard.find((x) => x.key === conflict.key)?.t).pars}
+          firstHole={cardOn(everyCard.find((x) => x.key === conflict.key)?.t).firstHole}
           busy={pending}
           onKeepMine={() => choose(question.mine)}
           onTakeTheirs={() => choose(question.theirs)}
@@ -614,6 +619,9 @@ export function TeamEntryClient({
               </select>
             </div>
           )}
+          {group.rows[0]?.team.own && (
+            <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>Played at {group.rows[0].team.own.name}</p>
+          )}
           <HoleByHoleCard
             players={group.rows.map(({ team, card }) => ({
               id: keyFor(team.teamId, team.matchId, card.playerId),
@@ -629,11 +637,11 @@ export function TeamEntryClient({
                 return [key, draft[key] ?? card.strokes];
               }),
             )}
-            pars={pars}
+            pars={cardOn(group.rows[0]?.team).pars}
             yards={[]}
-            strokeIndex={strokeIndex}
+            strokeIndex={cardOn(group.rows[0]?.team).strokeIndex}
             holes={holes}
-            firstHole={firstHole}
+            firstHole={cardOn(group.rows[0]?.team).firstHole}
             // The holder's own card, by its key, so the mic hears "me". A
             // side's one card belongs to nobody in particular.
             meId={(() => {
@@ -697,12 +705,13 @@ export function TeamEntryClient({
             {/* A SHARED ball keeps the side's own figure in a tag of its own — it
                 is the side's handicap, whatever the match then takes off it —
                 and a match adds the strokes the dots show beside it. */}
-            {t.cards.some((c) => c.playerId === "") && (
+            {t.levelMatch && <span className="tag tag-neutral">Gross match: no strokes</span>}
+            {!t.levelMatch && t.cards.some((c) => c.playerId === "") && (
               <span className="tag tag-neutral">
                 Plays off {t.playingHandicap}
               </span>
             )}
-            {t.matchLow != null ? (
+            {t.levelMatch ? null : t.matchLow != null ? (
               (() => {
                 const got = playsOffWords(t.cards.map((c) => c.received));
                 return got ? <span className="tag tag-neutral">Gets {got} (off the low of {t.matchLow})</span> : null;
@@ -725,7 +734,9 @@ export function TeamEntryClient({
 
           {t.noScore && <p style={{ fontSize: 13, margin: 0 }}>{t.noScore}</p>}
 
+          {t.own && <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>Played at {t.own.name}</p>}
           {t.cards.map((c) => {
+            const { pars, strokeIndex, firstHole } = cardOn(t);
             const key = keyFor(t.teamId, t.matchId, c.playerId);
             const values = draft[key] ?? c.strokes;
             /* The same cell the individual card and the match card use. A

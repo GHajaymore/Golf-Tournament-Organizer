@@ -9,11 +9,12 @@ import { parStrokesApply, playingHandicapPartsInRound, teamAllowanceShort } from
 import { effectiveAllowance, effectiveCountBest, teamsForStage, type TeamView } from "@/lib/services/teams";
 import { findFormat, needsTeams, sharesOneCard } from "@/lib/formats";
 import { isHeadToHead } from "@/lib/stage-types";
-import { allocatedStrokes, matchStrokesCount, matchStrokesPerHole } from "@/lib/domain/team";
+import { allocatedStrokes, matchStrokesPerHole } from "@/lib/domain/team";
 import { NO_PAR_STROKES, holesPlayed } from "@/lib/domain/handicap";
 import { loadEventState, playingStages, settingsOf, type EventState } from "@/lib/services/tournament";
 import { parseTeeSheet, startStyleOf, type TeeSheetGroup } from "@/lib/domain/tee-sheet";
 import { roundCard } from "@/lib/services/course-resolution";
+import { matchesOnPaper, type PaperMatch } from "@/lib/services/print-matches";
 import { brandForEvent, formattingForEvent } from "@/lib/services/organization";
 import { parsePinSheet, pinShort } from "@/lib/domain/pin-sheet";
 import { firstHoleOf, holeNumber, startHoleNumber } from "@/lib/domain/hole-number";
@@ -51,6 +52,9 @@ import {
   type SheetStatus,
 } from "@/lib/domain/print-kit";
 
+/** "in the match", and where it is played when that is not where the round is. */
+const inTheMatch = (words: string, at: string): string => (at ? `${words} at ${at}` : words);
+
 /**
  * THE PRINT KIT FOR ONE ROUND: every document the app can make, built from
  * the same readers the screens use, each with a fingerprint of what it says.
@@ -78,8 +82,12 @@ export interface KitPlayer {
   confirmed: boolean;
   courseHandicap: number;
   playingHandicap: number;
-  /** Strokes received per hole of the round's card — what the dots are drawn from. */
+  /** Strokes received per hole of the card they play, from `firstHole` — what the dots are drawn from. */
   shots: number[];
+  /** The hole `shots` starts at: the round's, or their match's where it is over the other nine. */
+  firstHole: number;
+  /** Where their match is played, said only where that is not where the round is (`PaperMatch.at`). */
+  at: string;
   /** In a match, the strokes they receive in it; null otherwise. */
   matchStrokes: number | null;
   sideName: string;
@@ -144,6 +152,8 @@ export interface SlipPage extends Paper {
     start: string;
     sides: Array<{ name: string; players: string[]; strokes: string }>;
     format: string;
+    /** Where this match is played, where that is not where the round is; "" elsewhere. */
+    at: string;
   };
 }
 
@@ -159,6 +169,10 @@ export interface CupRow {
 export interface CupSection {
   title: string;
   holes: number[];
+  /** The card those holes are played on, by hole number: a match at its own course has its own. */
+  pars: Record<number, number>;
+  strokeIndex: Record<number, number>;
+  yards: Record<number, number>;
   matches: Array<{ label: string; rows: CupRow[] }>;
 }
 
@@ -172,9 +186,6 @@ export interface CupPage extends Paper {
     time: string;
     start: string;
     columns: number[];
-    pars: Record<number, number>;
-    strokeIndex: Record<number, number>;
-    yards: Record<number, number>;
     sections: CupSection[];
     sideNames: [string, string];
   };
@@ -653,16 +664,16 @@ async function roundKit(
         const s = matchSides(m);
         if (!s || s.some((x) => x.ids.length === 0 || !x.name)) continue;
         const g = groupOfPlayer.get(s[0].ids[0]);
+        // This match's own figures, on its own card: somebody drawn twice in the round has two answers.
+        const paper = priced.onPaper.get(m.id);
         const strokesFor = (ids: string[]) => {
-          if (teamRound?.sharedBall) {
-            const side = sides.find((x) => x.name === s.find((y) => y.ids === ids)?.name);
-            return side?.matchStrokes ? `receives ${side.matchStrokes}` : "receives none";
-          }
+          const received = (id: string) => paper?.players.get(id)?.matchStrokes ?? 0;
+          if (teamRound?.sharedBall) return received(ids[0]) ? `receives ${received(ids[0])}` : "receives none";
           return ids
             .map((id) => {
               const p = kitPlayers.get(id);
               if (!p) return "";
-              return ids.length === 1 ? `receives ${p.matchStrokes ?? 0}` : `${p.name} receives ${p.matchStrokes ?? 0}`;
+              return ids.length === 1 ? `receives ${received(id)}` : `${p.name} receives ${received(id)}`;
             })
             .filter(Boolean)
             .join(" · ");
@@ -680,6 +691,7 @@ async function roundKit(
               time: g?.time ?? "",
               start: g ? startOf(g) : "",
               format: stage.format,
+              at: paper?.at ?? "",
               sides: s.map((x) => ({
                 name: x.name,
                 players: x.ids.map((id) => kitPlayers.get(id)?.name ?? "").filter(Boolean),
@@ -768,9 +780,9 @@ async function roundKit(
               name: p.name,
               playing: p.confirmed ? indexFigure(fig.playingHandicap) : "to be confirmed",
               tee: p.tee,
-              strokes: p.confirmed ? strokesByNine(fig.shots, firstHole) : [],
+              strokes: p.confirmed ? strokesByNine(fig.shots, p.firstHole) : [],
               count: p.confirmed ? strokeCount(fig.shots) : 0,
-              note: matchRound && p.matchStrokes !== null ? "in the match" : fig.side ? "the side's strokes" : "",
+              note: matchRound && p.matchStrokes !== null ? inTheMatch("in the match", p.at) : fig.side ? "the side's strokes" : "",
             };
           }),
           scorerJob: teamRound?.sharedBall && !matchRound ? sharedScorerJob : scorerJob,
@@ -880,9 +892,10 @@ function clubStrokeIndex(
 }
 
 /**
- * THE ROUND, PRICED: every player's figures and strokes, the sides, and the
- * match lows — the chain the Tee sheet's cards were built by (see the file's
- * note), moved here so every document prints it.
+ * THE ROUND, PRICED: every player's figures and strokes, and the sides — the
+ * chain the Tee sheet's cards were built by (see the file's note), moved here
+ * so every document prints it. A round of matches is priced and dealt match by
+ * match, each on its own card (`matchesOnPaper`).
  */
 async function pricedRound(state: EventState, stage: Stage) {
   const eventId = state.event.id;
@@ -941,7 +954,8 @@ async function pricedRound(state: EventState, stage: Stage) {
         }
       : null;
   const teams: TeamView[] = teamRound?.teams
-    ? // KNOWN EXCEPTION, OWED: null though the matches below are dealt from it. The ROUND's paper, on the round's card and tees, as its singles are (`playsOff`); a match's own venue needs `teamsByMatch` and `cardForMatch` together. Pinned by `a-match-on-its-own-tees.audit.test.ts`.
+    ? // The ROUND's sides, on its own tees (null): who is in each, and what a side with no match yet plays off. A match's
+      // sides are priced and dealt by `matchesOnPaper`, on the card that match is played on.
       await teamsForStage(eventId, stage.id, stage.format, stage.handicapAllowance, holes, stage.allowanceWeights, null)
     : [];
   const sideOf = new Map<string, string>();
@@ -949,81 +963,51 @@ async function pricedRound(state: EventState, stage: Stage) {
 
   /**
    * A MATCH IS PLAYED OFF THE LOWEST HANDICAP IN IT — read off the `Match`
-   * rows, the pairing, not off who shares a tee time.
+   * rows, the pairing, not off who shares a tee time, and on the card that
+   * match is played on.
    */
-  const matchPlay = !!teamRound?.matchPlay;
-  const matches = matchPlay
-    ? await prisma.match.findMany({
-        where: { stageId: stage.id },
-        select: { id: true, teamAId: true, teamBId: true, playerAId: true, playerBId: true },
-      })
-    : [];
-  const lowOf = new Map<string, number>();
-  const teamById = new Map(teams.map((t) => [t.id, t]));
-  for (const m of matches) {
-    const a = teamById.get(m.teamAId);
-    const b = teamById.get(m.teamBId);
-    if (!a || !b) continue;
-    const figures = teamRound!.sharedBall
-      ? [a.playingHandicap, b.playingHandicap]
-      : [...a.members, ...b.members].map((x) => playsOff(x.playerId));
-    const low = Math.min(...figures.map((n) => Math.round(n)));
-    lowOf.set(a.id, low);
-    lowOf.set(b.id, low);
-  }
-  const lowForPlayer = new Map<string, number>();
-  for (const t of teams) {
-    const low = lowOf.get(t.id);
-    if (low === undefined) continue;
-    for (const m of t.members) lowForPlayer.set(m.playerId, low);
-  }
-  /** Singles: the same rule with a field of two, and each match is its own block on a card. */
-  const blockOf = new Map<string, string>();
-  if (matchPlay && teamRound && !teamRound.teams) {
-    for (const m of matches) {
-      if (!m.playerAId || !m.playerBId) continue;
-      const low = Math.min(Math.round(playsOff(m.playerAId)), Math.round(playsOff(m.playerBId)));
-      lowForPlayer.set(m.playerAId, low);
-      lowForPlayer.set(m.playerBId, low);
-      blockOf.set(m.playerAId, m.id);
-      blockOf.set(m.playerBId, m.id);
-    }
-  }
+  const onPaper = await matchesOnPaper(state, stage, roundCourse);
+  /** One person's, and one side's, in their match: the last of them, where a round draws them in more than one. */
+  const inMatchOf = new Map([...onPaper.values()].flatMap((m) => [...m.players].map(([id, p]) => [id, { p, m }] as const)));
+  const sideInMatch = new Map([...onPaper.values()].flatMap((m) => [...m.sides]));
+  /** Singles: each match is its own block on a card. */
+  const blockOf = new Map(
+    teamRound?.teams ? [] : [...onPaper].flatMap(([matchId, m]) => [...m.players.keys()].map((id) => [id, matchId] as const)),
+  );
 
-  const sides: PrintSide[] = teams.map((t) => {
-    const low = lowOf.get(t.id);
-    return {
-      name: t.name,
-      playingHandicap: t.playingHandicap,
-      matchStrokes: low === undefined ? null : matchStrokesCount(t.playingHandicap, low),
-      shots: matchStrokesPerHole(t.playingHandicap, low ?? 0, cardStrokeIndex),
-    };
-  });
+  const sides: PrintSide[] = teams.map(
+    (t) =>
+      sideInMatch.get(t.id) ?? {
+        name: t.name,
+        playingHandicap: t.playingHandicap,
+        matchStrokes: null,
+        shots: matchStrokesPerHole(t.playingHandicap, 0, cardStrokeIndex),
+      },
+  );
 
   const byId = new Map(state.confirmed.map((p) => [p.id, p]));
   /** The strokes on each hole, as the dots on a card. A figure nobody has claimed gives none. */
   const shotsOf = (id: string, confirmed: boolean): number[] => {
     if (!confirmed) return new Array(cardStrokeIndex.length).fill(0);
-    const low = lowForPlayer.get(id);
-    return low === undefined
-      ? allocatedStrokes(frozenExactOf(id), partsOf(id).allowance, cardStrokeIndex, parStrokesOf(id))
-      : matchStrokesPerHole(playsOff(id), low, cardStrokeIndex);
+    return inMatchOf.get(id)?.p.shots ?? allocatedStrokes(frozenExactOf(id), partsOf(id).allowance, cardStrokeIndex, parStrokesOf(id));
   };
   const kitPlayers = new Map<string, KitPlayer>();
   // Nobody who missed the cut into this round is on its paper, whatever the saved sheet still holds (H7 F4).
   const cut = state.cutField(stage.id, "recorded");
   for (const p of state.confirmed.filter((x) => !cut || cut.has(x.id))) {
     const confirmed = (p.handicapSource ?? "") !== "none";
-    const low = lowForPlayer.get(p.id);
+    const match = inMatchOf.get(p.id);
     kitPlayers.set(p.id, {
       id: p.id,
       name: p.name,
-      tee: teeNames.get(p.id) ?? "",
+      tee: match?.p.tee || (teeNames.get(p.id) ?? ""),
       confirmed,
       courseHandicap: partsOf(p.id).resolved.handicap,
-      playingHandicap: playsOff(p.id),
+      playingHandicap: match?.p.playing ?? playsOff(p.id),
       shots: shotsOf(p.id, confirmed),
-      matchStrokes: low === undefined ? null : matchStrokesCount(playsOff(p.id), low),
+      firstHole: match?.m.holes[0] ?? firstHole,
+      at: match?.m.at ?? "",
+      matchStrokes: match?.p.matchStrokes ?? null,
       sideName: sideOf.get(p.id) ?? blockOf.get(p.id) ?? "",
     });
   }
@@ -1046,7 +1030,7 @@ async function pricedRound(state: EventState, stage: Stage) {
     };
   };
 
-  return { course, fullCard, firstHole, teamRound, sides, teams, playerOf, kitPlayers, playsOff, allowance, holes, cardStrokeIndex };
+  return { course, fullCard, firstHole, teamRound, sides, teams, playerOf, kitPlayers, onPaper, holes };
 }
 
 /**
@@ -1090,18 +1074,20 @@ async function cupCards(
   }
   const other = companion ? await pricedRound(state, companion) : null;
 
-  const fullPars = priced.fullCard.pars;
-  const fullSi = priced.fullCard.strokeIndex;
-  const fullYards = priced.fullCard.yards;
   const sectionHoles = (p: typeof priced) => Array.from({ length: p.holes }, (_, i) => holeNumber(i, p.firstHole));
 
-  type SectionMatch = { id: string; ids: string[]; label: string; rows: CupRow[]; sideNames: [string, string]; shotsByPlayer: Map<string, Record<number, number>> };
+  type SectionMatch = { id: string; ids: string[]; label: string; rows: CupRow[]; sideNames: [string, string]; shotsByPlayer: Map<string, Record<number, number>>; paper: PaperMatch };
   const sectionMatches = (s: Stage, p: typeof priced): SectionMatch[] => {
-    const holes = sectionHoles(p);
-    const toCols = (shots: number[]) => Object.fromEntries(holes.map((h, i) => [h, shots[i] ?? 0]));
     const teamById = new Map(p.teams.map((t) => [t.id, t]));
     const out: SectionMatch[] = [];
     for (const m of state.matches.filter((x) => x.stageId === s.id)) {
+      // The card this match is played on, and its own strokes on it.
+      const paper = p.onPaper.get(m.id);
+      if (!paper) continue;
+      const toCols = (shots: number[]) => Object.fromEntries(paper.holes.map((h, i) => [h, shots[i] ?? 0]));
+      /** A figure nobody has claimed gives none. */
+      const colsOf = (id: string) => (p.kitPlayers.get(id)?.confirmed ? toCols(paper.players.get(id)?.shots ?? []) : toCols([]));
+      const receives = (id: string) => `receives ${paper.players.get(id)?.matchStrokes ?? 0}`;
       const rows: CupRow[] = [];
       const shotsByPlayer = new Map<string, Record<number, number>>();
       let ids: string[] = [];
@@ -1111,20 +1097,17 @@ async function cupCards(
         const b = teamById.get(m.teamBId);
         if (!a || !b) continue;
         names = [a.name, b.name];
-        const side = p.sides.find((x) => x.name === a.name);
-        const sideB = p.sides.find((x) => x.name === b.name);
-        for (const [t, ps] of [
-          [a, side],
-          [b, sideB],
-        ] as const) {
+        for (const t of [a, b]) {
           if (sharesOneCard(s.format)) {
+            const ps = paper.sides.get(t.id);
+            // Each partner carries the side's strokes: nobody sharing a ball receives one of their own.
+            for (const mem of t.members) shotsByPlayer.set(mem.playerId, colsOf(mem.playerId));
             rows.push({ name: `${t.name} (${t.members.map((x) => x.name).join(" & ")})`, note: `receives ${ps?.matchStrokes ?? 0}`, shots: toCols(ps?.shots ?? []), kind: "player" });
           } else {
             for (const mem of t.members) {
-              const k = p.kitPlayers.get(mem.playerId);
-              const cols = toCols(k?.shots ?? []);
+              const cols = colsOf(mem.playerId);
               shotsByPlayer.set(mem.playerId, cols);
-              rows.push({ name: mem.name, note: `receives ${k?.matchStrokes ?? 0}`, shots: cols, kind: "player" });
+              rows.push({ name: mem.name, note: receives(mem.playerId), shots: cols, kind: "player" });
             }
             rows.push({ name: `${t.name} — better ball`, note: "", shots: {}, kind: "side" });
           }
@@ -1137,14 +1120,14 @@ async function cupCards(
         if (!a || !b) continue;
         names = [a.name, b.name];
         for (const k of [a, b]) {
-          const cols = toCols(k.shots);
+          const cols = colsOf(k.id);
           shotsByPlayer.set(k.id, cols);
-          rows.push({ name: k.name, note: `receives ${k.matchStrokes ?? 0}`, shots: cols, kind: "player" });
+          rows.push({ name: k.name, note: receives(k.id), shots: cols, kind: "player" });
         }
         rows.push({ name: `Match — ${a.name}`, note: "up / down / AS", shots: {}, kind: "match" });
         ids = [a.id, b.id];
       } else continue;
-      out.push({ id: m.id, ids, label: `${names[0]} v ${names[1]}`, rows, sideNames: names, shotsByPlayer });
+      out.push({ id: m.id, ids, label: `${names[0]} v ${names[1]}`, rows, sideNames: names, shotsByPlayer, paper });
     }
     return out;
   };
@@ -1154,13 +1137,19 @@ async function cupCards(
   if (mine.length === 0) {
     return { kind: "cup", unavailable: "No matches are lined up for this session yet (Team cup → Lineups).", what: "one per match", pages: [], signGroups: [] };
   }
-  const titleOf = (s: Stage, p: typeof priced) => {
-    const hs = sectionHoles(p);
-    return `${ctx.roundName(s)} · ${s.format} · holes ${hs[0]}–${hs[hs.length - 1]}`;
-  };
-  const columnsOf = (...ps: Array<typeof priced>) => [...new Set(ps.flatMap(sectionHoles))].sort((a, b) => a - b);
-  const pick = (arr: number[], holes: number[]) => Object.fromEntries(holes.map((h) => [h, arr[h - 1] ?? 0]));
-
+  const titleOf = (s: Stage, hs: number[], at = "") =>
+    `${ctx.roundName(s)} · ${s.format} · holes ${hs[0]}–${hs[hs.length - 1]}${at ? ` · at ${at}` : ""}`;
+  /** The card those holes are played on, by hole number. */
+  const pick = (p: PaperMatch, what: "pars" | "strokeIndex" | "yards") => Object.fromEntries(p.holes.map((h) => [h, p.full[what][h - 1] ?? 0]));
+  /** A section names its course only where that is not the round's; its holes say which nine. */
+  const sectionOf = (s: Stage, ms: SectionMatch[]): CupSection => ({
+    title: titleOf(s, ms[0].paper.holes, ms[0].paper.course),
+    holes: ms[0].paper.holes,
+    pars: pick(ms[0].paper, "pars"),
+    strokeIndex: pick(ms[0].paper, "strokeIndex"),
+    yards: pick(ms[0].paper, "yards"),
+    matches: ms.map((x) => ({ label: x.label, rows: x.rows })),
+  });
 
   /**
    * THIS MATCH'S CODES (2026-11-05): one per round it is on, each opening the match
@@ -1176,12 +1165,12 @@ async function cupCards(
   const codesFor = (matchId: string, companions: Array<{ id: string }>): KitCode[] =>
     // In the order the holes are played: the front nine's code first.
     [
-      { first: priced.firstHole, code: codeOf(stage, titleOf(stage, priced), lineupHidden(stage) ? undefined : matchGroupKey(matchId)) },
+      { first: priced.firstHole, code: codeOf(stage, titleOf(stage, sectionHoles(priced)), lineupHidden(stage) ? undefined : matchGroupKey(matchId)) },
       {
         first: other?.firstHole ?? 99,
         code:
           companion && other
-            ? codeOf(companion, titleOf(companion, other), companions.length === 1 && !lineupHidden(companion) ? matchGroupKey(companions[0].id) : undefined)
+            ? codeOf(companion, titleOf(companion, sectionHoles(other)), companions.length === 1 && !lineupHidden(companion) ? matchGroupKey(companions[0].id) : undefined)
             : null,
       },
     ]
@@ -1194,11 +1183,12 @@ async function cupCards(
   for (const [i, m] of mine.entries()) {
     const inMatch = new Set(m.ids);
     const companions = theirs.filter((t) => t.ids.every((id) => inMatch.has(id)));
-    const sections: CupSection[] = [{ title: titleOf(stage, priced), holes: sectionHoles(priced), matches: [{ label: m.label, rows: m.rows }] }];
-    if (companion && other && companions.length) {
-      sections.push({ title: titleOf(companion, other), holes: sectionHoles(other), matches: companions.map((c) => ({ label: c.label, rows: c.rows })) });
-    }
-    const columns = companion && other && companions.length ? columnsOf(priced, other) : columnsOf(priced);
+    const sections: CupSection[] = [sectionOf(stage, [m])];
+    // A section is one course's holes, so a singles match at a course of its own is a section of its own.
+    const byCard = new Map<string, SectionMatch[]>();
+    for (const c of companions) byCard.set(`${c.paper.course}|${c.paper.holes[0]}`, [...(byCard.get(`${c.paper.course}|${c.paper.holes[0]}`) ?? []), c]);
+    if (companion) for (const ms of byCard.values()) sections.push(sectionOf(companion, ms));
+    const columns = [...new Set([m, ...companions].flatMap((x) => x.paper.holes))].sort((a, b) => a - b);
     const g = groupOfPlayer.get(m.ids[0]);
     /** Where the group goes off: on a two-nine card, the first of the holes it plays that day. */
     const cupStart = (grp: TeeSheetGroup) =>
@@ -1218,9 +1208,6 @@ async function cupCards(
           time: g?.time ?? "",
           start: g ? cupStart(g) : "",
           columns,
-          pars: pick(fullPars, columns),
-          strokeIndex: pick(fullSi, columns),
-          yards: pick(fullYards, columns),
           sections,
           sideNames: m.sideNames,
         },
@@ -1241,7 +1228,7 @@ async function cupCards(
         tee: k.tee,
         strokes: k.confirmed ? strokesByNine(shown, played.length === 18 ? 1 : first) : [],
         count: k.confirmed ? strokeCount(shown) : 0,
-        note: "in the matches",
+        note: inTheMatch("in the matches", m.paper.at),
       };
     });
     signGroups.push({

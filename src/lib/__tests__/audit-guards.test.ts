@@ -1234,7 +1234,10 @@ describe("an accepted result is only undone by someone entitled to undo it", () 
 
 describe("naming a venue can only reach this club's own courses", () => {
   const src = readSource("src/app/actions/courses.ts");
-  const fn = src.slice(src.indexOf("export async function nameMatchVenue"));
+  // This action's own body, to the next one: read to the end of the file, a later action's write would count as its own.
+  const from = src.indexOf("export async function nameMatchVenue");
+  const ends = src.indexOf("export async function", from + 1);
+  const fn = src.slice(from, ends === -1 ? undefined : ends);
 
   it("checks the course id it was handed against the organization", () => {
     // Whoever may enter a score may call this, and the courseId arrives inside
@@ -1250,9 +1253,12 @@ describe("naming a venue can only reach this club's own courses", () => {
   it("runs that check before the tee and venue writes it protects", () => {
     const check = fn.indexOf("organizationId: event.organizationId");
     expect(check).toBeGreaterThan(-1);
-    for (const write of ["tee.create", "eventCourse.upsert", "match.update"]) {
+    // `putMatchAt(` is the write of the match since 13 Dec 2026: every door that names a venue goes through it, so the
+    // result is worked again there. The match is still written after the check, and this action writes it no other way.
+    for (const write of ["tee.create", "eventCourse.upsert", "putMatchAt("]) {
       expect(fn.indexOf(write), write).toBeGreaterThan(check);
     }
+    expect(fn).not.toMatch(/\bmatch\.(update|upsert|create)/);
   });
 
   it("still lets a genuinely new course be created for the match", () => {

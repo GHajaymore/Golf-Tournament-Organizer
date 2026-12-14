@@ -153,8 +153,10 @@ export function leagueHolesRuleFor(event: CompletedOn): LeagueHolesRule {
 
 /** A corrected rule that can move points already on a league's table, in the order the table names them. */
 const POINTS_CORRECTIONS = {
+  "gross": "a gross match gives no strokes",
   "own-tees": "a pair that played off its own tees takes those tees' strokes",
   "play-order": PLAY_ORDER_CORRECTED,
+  "side-pars": "a side takes the strokes for tees of a higher par",
   "to-the-closeout": "holes played after a match was won no longer count",
 } as const;
 

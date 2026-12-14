@@ -23,9 +23,9 @@ import { readSource } from "./source";
  * `RoundHandicap.frozenAllowance` for `reworkSideAllowance`.
  */
 const WRITES =
-  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|bracketWinner|bracketReport|leaguePlayoffHole|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(prisma|tx|db)\.player\.(update|updateMany)\(\s*\{[^;]*\bstatus\b|\b(writeScorecard|writeTeamCard|writeMatchSideCard|certifyCard|clearTieResult|recordBracketWinner|writeBracketWinner|reworkSide|drawSideMatches)\(/;
+  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|bracketWinner|bracketReport|leaguePlayoffHole|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(prisma|tx|db)\.player\.(update|updateMany)\(\s*\{[^;]*\bstatus\b|\b(writeScorecard|writeTeamCard|writeMatchSideCard|certifyCard|clearTieResult|recordBracketWinner|writeBracketWinner|reworkSide|drawSideMatches|putMatchAt)\(/;
 /** The one completed-tournament check (or its completion-only sibling, which a league's `sides` lock and a cup's lock use). */
-const ASKS = /\brefuseScoreWriteIfCompleted\(|\brefuseIfCompleted\(|\bwriteScorecard\(/;
+const ASKS = /\brefuseScoreWriteIfCompleted\(|\bmatchVenueRefusal\(|\brefuseIfCompleted\(|\bwriteScorecard\(/;
 
 /** Every exported action in a source text that writes a result table, with its body. */
 export function scoreWriters(files: Record<string, string>): Array<{ file: string; name: string; body: string }> {
@@ -50,8 +50,7 @@ export function asksBeforeWriting(body: string): boolean {
 const EXEMPT: Record<string, string> = {
   // Pairings and venues: set-up of the draw, which the draw / cup / sides locks ask. They write no stroke and no result.
   "courses.ts setEventCourses": "chooses courses; writes no score",
-  "courses.ts setMatchCourse": "names a match's venue; writes no score",
-  "courses.ts nameMatchVenue": "names a match's venue; writes no score",
+  "courses.ts setStageCourse": "moves a round, and the matches following it, before it has a score and before completion; asks `roundRefusal`",
   "match-setup.ts createMatch": "creates a pairing; asks the draw lock",
   "teams.ts generateTeamMatches": "creates pairings; asks the draw lock",
   "tournament.ts createThirdPlaceMatch": "creates a pairing; asks the draw lock",
@@ -108,6 +107,9 @@ describe("every result writer asks the one completed-tournament check", () => {
       "disqualify.ts reinstatePlayer",
       "tournament.ts setRoundHandicapOverride",
       "league.ts setPlayoffHoleWinner",
+      // Where a match was played decides who won each hole of it (F5, 13 Dec 2026).
+      "courses.ts setMatchCourse",
+      "courses.ts nameMatchVenue",
       // A side's frozen figure, re-worked by the committee through its one sink (F-1515-2).
       "teams.ts reworkSideAllowance",
     ]) {
@@ -142,6 +144,8 @@ describe("every result writer asks the one completed-tournament check", () => {
   it("the exemptions that rest on another lock really ask it", () => {
     const body = (name: string) => writers.find((w) => w.name === name)!.body;
     expect(body("clearRoundScores")).toMatch(/refuseIfLocked\(eventId, "rounds"/);
+    expect(body("setStageCourse")).toMatch(/roundRefusal\(eventId, stageId, \{ kind: "round-tees" \}\)[\s\S]*stage\.update\(/);
+    expect(readSource("src/app/actions/courses.ts").split("async function matchVenueRefusal(")[1].split(/\n\}\r?\n/)[0]).toMatch(/return refuseScoreWriteIfCompleted\(/);
     expect(body("correctRoundStrokes")).toMatch(/isFinished\(event\.status\)[\s\S]*Reopen the tournament/);
     for (const entry of ["updateSignup", "approveSignup", "reinstateWithdrawn"]) expect(body(entry), entry).toMatch(/fieldRefusal\(eventId/);
   });

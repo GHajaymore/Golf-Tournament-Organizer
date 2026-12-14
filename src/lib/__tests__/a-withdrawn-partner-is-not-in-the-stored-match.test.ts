@@ -52,8 +52,8 @@ function byTheRule(indexes: number[], shares: number[]): number {
   );
 }
 
-const partner = (index: number, withdrawn = false) => ({ exact: courseHandicapExact(index, WHITES), withdrawn });
-const SCRAMBLE = { format: "Scramble", handicapAllowance: 0, allowanceWeights: null };
+const partner = (index: number, withdrawn = false) => ({ exact: courseHandicapExact(index, WHITES), withdrawn, parStrokes: 0 });
+const SCRAMBLE = { format: "Scramble", handicapAllowance: 0, allowanceWeights: null, scoringBasis: "net" };
 
 describe("a withdrawn partner is not in the side's handicap", () => {
   it("side A, 4.3 and 11.8 playing and 26.7 withdrawn, plays off 4 — a scramble of two, not of three", () => {

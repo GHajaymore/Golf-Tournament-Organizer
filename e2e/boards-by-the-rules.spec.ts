@@ -492,19 +492,21 @@ test("every team board the seeded club has prints the gross and net its cards an
             ? (here2(teeOf(p.group?.teeId)) ?? roundTee)
             : (here2(teeOf(p.teeId)) ?? here2(teeOf(p.group?.teeId)) ?? roundTee);
       /**
-       * Rule 6.2b: where every player plays their own ball, one on tees of a
-       * higher par than the lowest the FIELD is playing is given the difference,
-       * after the allowance. The field is everybody confirmed in the tournament.
-       * Not over nine holes, not in a round counted in points, and not for a
-       * side that shares one ball — the app gives none there and says so in
-       * the deferred register.
+       * Rule 6.2b: a player on tees of a higher par than the lowest the FIELD is
+       * playing is given the difference, after the allowance. The field is
+       * everybody confirmed in the tournament. Not over nine holes, and not in a
+       * round counted in points. A side that shares one ball is given the average
+       * of its players' (Golf Product Lead, 13 Dec 2026), after its shares and
+       * before its one rounding — but not in a tournament completed before
+       * 12 Dec 2026, which keeps what it published.
        */
       const field = await prisma.player.findMany({ where: { eventId: ev.id, status: "confirmed" }, include: { group: true } });
       const fieldPars = field.map((x) => teeFor(x)?.par).filter((n): n is number => typeof n === "number" && n > 0);
       const lowestPar = fieldPars.length > 0 ? Math.min(...fieldPars) : null;
       const pointsRound = stage.scoringBasis.trim().toLowerCase() === "stableford";
+      const publishedBefore = event.status === "completed" && (event.completedAt === null || event.completedAt < new Date("2026-12-12T00:00:00Z"));
       const parStrokesFor = (t: Tee | null) =>
-        !shared && !pointsRound && holes === 18 && t && lowestPar !== null && t.par > lowestPar ? t.par - lowestPar : 0;
+        !pointsRound && !(shared && publishedBefore) && holes === 18 && t && lowestPar !== null && t.par > lowestPar ? t.par - lowestPar : 0;
       const teams = await prisma.team.findMany({
         where: { stageId: stage.id },
         include: { members: { orderBy: { position: "asc" }, include: { player: { include: { group: true } } } } },
@@ -551,11 +553,15 @@ test("every team board the seeded club has prints the gross and net its cards an
           const flat = stage.handicapAllowance > 0 ? stage.handicapAllowance : 50;
           let side: number;
           let first: number;
+          // The average of the players' strokes for the pars, kept whole: everything over the size of the side.
+          const size = playing.length;
+          const pars6 = forPars.reduce((a, b) => a + b, 0);
+          if (net && pars6 > 0) onHigherPar += 1;
           if (shares) {
-            side = nearest(sorted.reduce((sum, n, i) => sum + n * (shares[i] ?? 0), 0), unit * 100);
+            side = nearest(sorted.reduce((sum, n, i) => sum + n * (shares[i] ?? 0), 0) * size + pars6 * unit * 100, unit * 100 * size);
             first = nearest(sorted.reduce((sum, n, i) => sum + nearest(n, unit) * (shares[i] ?? 0), 0), 100);
           } else if (HALF_THE_PAIR.has(stage.format) || stage.handicapAllowance > 0) {
-            side = nearest(sorted.reduce((a, b) => a + b, 0) * flat, unit * 100);
+            side = nearest(sorted.reduce((a, b) => a + b, 0) * flat * size + pars6 * unit * 100, unit * 100 * size);
             first = nearest(sorted.reduce((a, b) => a + nearest(b, unit), 0) * flat, 100);
           } else {
             said.push(`${where}: NOT CHECKED — no shares are published for a side of ${playing.length}`);

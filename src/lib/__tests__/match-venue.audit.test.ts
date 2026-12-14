@@ -412,3 +412,64 @@ describe("a match's tees go with its course", () => {
     }
   });
 });
+
+/**
+ * CORRECTED AFTER THE CARDS ARE IN (F5, 13 Dec 2026). Sam is given 3 strokes: at home on holes 1, 2 and 3, at the away course,
+ * whose stroke index runs the other way, on 16, 17 and 18. Level fives, so he wins his stroke holes and halves the rest.
+ * No tees: the index is what each plays off at either course.
+ */
+describe("a match moved to the course it was played on, once its cards are in", () => {
+  const won = async (id: string) =>
+    (JSON.parse((await prisma.match.findUniqueOrThrow({ where: { id } })).holes) as (string | null)[]).flatMap((h, i) => (h === "B" ? [i + 1] : h === "H" ? [] : [-(i + 1)]));
+  const deriveAtHome = async (id: string) => {
+    const { deriveMatchFromItsCards } = await import("@/lib/services/match-from-cards");
+    await deriveMatchFromItsCards(eventId, await prisma.match.findUniqueOrThrow({ where: { id } }), { name: `${TAG} host`, playerId: "" });
+  };
+
+  it("is worked again from them; a signed-off one is the committee's; a completed tournament refuses", async () => {
+    const level = JSON.stringify(new Array(18).fill(5));
+    const stageWas = await prisma.stage.findUniqueOrThrow({ where: { id: stageId }, select: { scoringBasis: true } });
+    const eventWas = await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { status: true, completedAt: true } });
+    const samWas = await prisma.player.findUniqueOrThrow({ where: { id: player.sam }, select: { handicap: true } });
+    const meddlerWas = await prisma.player.findUniqueOrThrow({ where: { id: player.meddler }, select: { handicap: true } });
+    const m = await prisma.match.create({ data: { eventId, stageId, groupId, round: 3, playerAId: player.meddler, playerBId: player.sam, holes: "[]" } });
+    try {
+      await prisma.stage.update({ where: { id: stageId }, data: { scoringBasis: "net" } });
+      await prisma.player.update({ where: { id: player.meddler }, data: { handicap: 0 } });
+      await prisma.player.update({ where: { id: player.sam }, data: { handicap: 3 } });
+      await prisma.matchScorecard.createMany({ data: ["A", "B"].map((slot) => ({ eventId, matchId: m.id, slot, strokes: level })) });
+      // No tees at any of the club's courses, so nothing but the card differs from home.
+      await prisma.tee.deleteMany({ where: { course: { organizationId: orgId } } });
+      await deriveAtHome(m.id);
+      expect(await won(m.id)).toEqual([1, 2, 3]);
+
+      await signIn("meddler");
+      const moved = await setMatchCourse(m.id, awayCourseId);
+      expect(moved.ok).toBe(true);
+      expect(moved.reworked, "the screen is told the holes it must draw").toHaveLength(18);
+      expect(await won(m.id)).toEqual([16, 17, 18]);
+      expect(await prisma.match.findUniqueOrThrow({ where: { id: m.id }, select: { enteredById: true, scoreStatus: true } })).toEqual({ enteredById: player.meddler, scoreStatus: "pending" });
+
+      await prisma.match.update({ where: { id: m.id }, data: { scoreStatus: "confirmed" } });
+      expect((await setMatchCourse(m.id, null)).ok, "a player moved a result the committee signed").toBe(false);
+      expect(await won(m.id)).toEqual([16, 17, 18]);
+
+      await signIn("organizer");
+      await prisma.event.update({ where: { id: eventId }, data: { status: "completed", completedAt: new Date() } });
+      const late = await setMatchCourse(m.id, null);
+      expect(late.ok).toBe(false);
+      expect(late.error).toMatch(/completed/i);
+      expect((await prisma.match.findUniqueOrThrow({ where: { id: m.id } })).courseId).toBe(awayCourseId);
+      await prisma.event.update({ where: { id: eventId }, data: eventWas });
+
+      expect((await setMatchCourse(m.id, null)).ok).toBe(true);
+      expect(await won(m.id), "the committee puts it back").toEqual([1, 2, 3]);
+    } finally {
+      await prisma.match.delete({ where: { id: m.id } });
+      await prisma.event.update({ where: { id: eventId }, data: eventWas });
+      await prisma.stage.update({ where: { id: stageId }, data: stageWas });
+      await prisma.player.update({ where: { id: player.sam }, data: samWas });
+      await prisma.player.update({ where: { id: player.meddler }, data: meddlerWas });
+    }
+  });
+});

@@ -235,10 +235,11 @@ handicap readers became one (counted off the diff, not the inventory). The four
   `a-withdrawn-partner-is-not-in-the-stored-match.test.ts` works it in whole
   numbers and sweeps for any other call of `sidePlayingHandicap` (with a
   control); its `.audit` twin files the match on real rows.
+  **2026-12-13: and the strokes for tees of a higher par** where the side shares a
+  ball, the average of its partners' (`sideParStrokes`), each with `parStrokes` REQUIRED.
   **2026-12-08: and off the tees the MATCH was played from.** `teamsForStage`
   takes the match as a REQUIRED last argument (null where no one match is
-  priced, and in the printed kit, the one known exception: it deals on the
-  round's card and tees and is owed the match's) and hands it to `roundCourseHandicaps`, the chain the stored result
+  priced) and hands it to `roundCourseHandicaps`, the chain the stored result
   walks; a reader of several matches asks `teamsByMatch`, keyed by the match.
   The tap card and Score entry priced a match that named its own set off the
   round's: 13 strokes on the card, 11 in the result
@@ -247,6 +248,20 @@ handicap readers became one (counted off the diff, not the inventory). The four
   and asks `leagueFixtureVenue` (`services/league.ts`, 12 Dec 2026): the fixture's
   own tees, or the week's for a season completed before that day, whose table stands
   (`a-league-fixture-on-its-own-tees.audit.test.ts`).
+- **Where one match was played, and its result with it** (13 Dec 2026): `moveMatchTo` in `services/match-from-cards.ts` is the one writer of a match's own course, set and nine once it exists, reached by `putMatchAt` in `actions/courses.ts` (Score entry's Played at, and the venue prompt). It works the saved cards again on the new card before it writes, leaves a result given by hand alone, and refuses a net move to a course that cannot place a stroke. `matchVenueRefusal` asks what a card save asks: the completed lock, and for a player the sink `assertOwnMatch`. The event's own course list is the one other write that can take a course off a match (`setEventCourses`): it refuses, in words, a course a round or a match was PLAYED on (`keepsItsCourse` in `services/course-played.ts`, under the Event lock; `a-course-played-on-stays-on-the-event.test.ts`), so it only ever clears the course of something not yet played.
+- **The card a match is on, and whether it gives strokes at all** (13 Dec 2026): `matchPlayCard` in
+  `services/course-resolution.ts` (the match's course, the round's, the tournament's, then the match's nine) and
+  `playsOffInMatch` in `domain/match-entry.ts` (nought in a gross round). Singles asked both and sides neither: a gross
+  foursomes of two level cards was stored as lost by 14 holes, and one at its own course had that course's handicaps on
+  the round's holes. The stored result, the league, Score entry and the cup's card lines ask `matchPlayCard`; the
+  stored result, the league, Score entry and the printed card ask the basis. So does paper: `matchesOnPaper`
+  (`services/print-matches.ts`) is the one place a match is priced and dealt for the result slips, the cup match cards and the
+  signs, match by match, off `matchPlayCard`, `matchHandicapFor` and `teamsByMatch`
+  (`a-match-elsewhere-is-printed-on-its-own-card.test.ts`; on rows, `print-kit-paper-equals-screen.audit.test.ts`).
+  Every reader hands the resolver the event ROW with `COURSE_REF`: net singles copied its fields out, lost the list of
+  venues, and refused a card at a tournament played on its one venue (`a-rounds-card-is-built-one-way.test.ts`).
+- **Which matches move with their round** (13 Dec 2026): `matchesFollowingTheRound` in `domain/venue.ts`. A casual round's
+  home moves too (`casualHomeAfter`, the same file): the old course left on the event priced a new one with no tees.
 - **A side's name** (2026-11-06): `sideNamesOf(eventId, teamIds)` in
   `services/side-names.ts` — a team match (four-ball, foursomes, a cup's) leaves
   `playerAId`/`playerBId` empty, and its sides are named by the team's own name
@@ -288,6 +303,7 @@ handicap readers became one (counted off the diff, not the inventory). The four
   entry. Both look like the spelling `left-the-field.ts` warns about, and both
   answer a different question. Do not "fix" them.
 
+- **What a match played at its own course or tees is priced from, once its round has frozen** (13 Dec 2026, A065): `playersInMatch(players, rowOf, match)` in `domain/round-handicap.ts`, all three required. The round's frozen INDEX at the match's course; the round's frozen figure everywhere else. Asked by every pricer of a match; `a-match-elsewhere-is-priced-one-way.test.ts` sweeps for one that does not, and `match-strokes-between-sides-by-hand.test.ts` works it by hand.
 - **Playing handicap in a round** (step 4): `roundPlayingHandicap`, required
   third argument; `tees-of-a-higher-par-get-their-strokes.test.ts` refuses the
   bare allowance anywhere a round is priced. Thirteen places, one function.

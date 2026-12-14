@@ -10,7 +10,7 @@ import { readSource } from "./source";
  * written is red here until it asks (`drawAgainIfClosed`) or is named below with the fact that makes it not need to.
  */
 const WRITES =
-  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(writeScorecard|writeTeamCard|writeMatchSideCard|writeTappedHoles|certifyCard|reworkSide|saveScorecard|saveTeamScorecard|drawSideMatches)\(/;
+  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(writeScorecard|writeTeamCard|writeMatchSideCard|writeTappedHoles|certifyCard|reworkSide|saveScorecard|saveTeamScorecard|drawSideMatches|putMatchAt)\(/;
 const ASKS = /\bdrawAgain(IfClosed)?\(/;
 const TAKES_BACK = /\btakeBackAwards(With|IfChanged)?\(/;
 
@@ -80,8 +80,7 @@ const A_PAIRING = "makes or places a pairing; writes no result";
 const EXEMPT: Record<string, string> = {
   "committee-figure.ts correctRoundStrokes": "refuses a closed round itself (`correctionClosedSaid`)",
   "courses.ts setEventCourses": "chooses courses; writes no score",
-  "courses.ts setMatchCourse": A_PAIRING,
-  "courses.ts nameMatchVenue": A_PAIRING,
+  "courses.ts setStageCourse": "refused once the round has a score (`roundRefusal`), so there is no result to correct",
   "cup.ts addCupMatch": A_PAIRING,
   "cup.ts removeCupMatch": "a cup is drawn by its captains; no knockout qualifies from it",
   "league.ts drawLeagueWeek": A_PAIRING,
@@ -176,6 +175,12 @@ describe("a score corrected after its round is closed asks the knockout draw aga
     // CONTROL: one that leaves the prize standing is seen.
     const planted = writers({ "zz.ts": "\nexport async function zzSave() {\n  await writeScorecard({});\n  await drawAgainIfClosed(eventId, stageId);\n}\n" });
     expect(planted.filter(standsUnder).map((w) => w.name)).toEqual(["zz.ts zzSave"]);
+  });
+
+  it("a match's venue corrected asks, through the one write behind both its doors", () => {
+    const put = readSource("src/app/actions/courses.ts").split("async function putMatchAt(")[1].split(/\n\}\r?\n/)[0];
+    // The prizes and the draw are asked of what the correction CHANGED: read before the match moves, compared after it.
+    expect(put).toMatch(/const stood = await resultsUnderAwards\(eventId, match\.stageId\);\s*const moved = await moveMatchTo\([\s\S]*if \(moved\.holes\) \{[\s\S]*takeBackAwardsIfChanged\(eventId, match\.stageId, stood, SCORE_CORRECTED[\s\S]*drawAgainIfClosed\(/);
   });
 
   it("the points for a win ask too, as who qualifies does", () => {

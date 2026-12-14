@@ -478,7 +478,7 @@ function CupCard({ p, kit, card, foot }: { p: CupPage; kit: PrintKit; card: KitC
   const section = (s: CupPage["cup"]["sections"][number], last: boolean) => (
     <>
       {fold && <div className="pk-section">{s.title}</div>}
-      <CupGrid c={c} s={s} />
+      <CupGrid s={s} />
       {last && (
         <div className="pk-sigs">
           <span>Signed for {c.sideNames[0]}</span>
@@ -505,7 +505,7 @@ function CupCard({ p, kit, card, foot }: { p: CupPage; kit: PrintKit; card: KitC
       <Fold />
       <div className="pk-panel">
         {c.sections.slice(1).map((s, i, all) => (
-          <Fragment key={s.title}>{section(s, i === all.length - 1)}</Fragment>
+          <Fragment key={`${i} ${s.title}`}>{section(s, i === all.length - 1)}</Fragment>
         ))}
         {foot}
       </div>
@@ -513,10 +513,10 @@ function CupCard({ p, kit, card, foot }: { p: CupPage; kit: PrintKit; card: KitC
   );
 }
 
-function CupGrid({ c, s }: { c: CupPage["cup"]; s: CupPage["cup"]["sections"][number] }) {
+function CupGrid({ s }: { s: CupPage["cup"]["sections"][number] }) {
   const holes = s.holes;
   const box = holes.length <= 9 ? 14 : 8.5;
-  const yards = holes.some((h) => (c.yards[h] ?? 0) > 0);
+  const yards = holes.some((h) => (s.yards[h] ?? 0) > 0);
   // A four-ball's match is written in its Result column; singles keep their match row.
   const fourBall = s.matches.some((m) => m.rows.some((r) => r.kind === "side"));
   const rows = s.matches.flatMap((m) => m.rows.filter((r) => !(fourBall && r.kind === "match")));
@@ -540,9 +540,9 @@ function CupGrid({ c, s }: { c: CupPage["cup"]; s: CupPage["cup"]["sections"][nu
       </colgroup>
       <thead>
         {headRow("Hole", "pk-r-hole", (h) => h)}
-        {yards && headRow("Yds", "pk-r-yds", (h) => c.yards[h] || "")}
-        {headRow("Par", "pk-r-par", (h) => c.pars[h] || "")}
-        {headRow("S.I.", "pk-r-si", (h) => c.strokeIndex[h] || "")}
+        {yards && headRow("Yds", "pk-r-yds", (h) => s.yards[h] || "")}
+        {headRow("Par", "pk-r-par", (h) => s.pars[h] || "")}
+        {headRow("S.I.", "pk-r-si", (h) => s.strokeIndex[h] || "")}
       </thead>
       <tbody>
         {rows.map((r, i) => (
@@ -572,7 +572,7 @@ function ResultSlip({ p, kit, card, foot }: { p: SlipPage; kit: PrintKit; card: 
   const s = p.slip;
   return (
     <div className="pk-safe">
-      <Head kit={kit} card={card} start={[s.start, s.time].filter(Boolean).join(" · ")} sub={subOf(card)} />
+      <Head kit={kit} card={card} start={[s.start, s.time].filter(Boolean).join(" · ")} sub={subOf(s.at ? { ...card, courseName: s.at } : card)} />
       <div className="pk-matchlabel">{s.matchLabel}</div>
       <div className="pk-meta">{[s.format, s.start, s.time].filter(Boolean).join(" · ")}</div>
       <div className="pk-sides">

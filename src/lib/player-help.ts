@@ -266,6 +266,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "A round you have played keeps the tees you played off.",
       "Your strokes are worked from the par on the course card.",
       "On a card of a higher par than others? You get the difference as strokes.",
+      "Sharing one ball? Your side gets the average of its partners' strokes.",
       "Not in Stableford, where par already counts.",
     ],
   },

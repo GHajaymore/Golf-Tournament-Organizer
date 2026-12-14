@@ -139,13 +139,13 @@ describe("Printed tee-sheet card: the side's figure", () => {
  * words must say what the dots show: "Plays off 5 · 9" over a card where the 5
  * gets nothing and the 9 gets four contradicts itself.
  */
-const matchEntry = (own: boolean) =>
+const matchEntry = (own: boolean, levelMatch = false) =>
   textOf(
     renderToStaticMarkup(
       <TeamEntryClient stageId="r1"
         round="x" note="" holes={18} pars={PARS} strokeIndex={SI}
         teams={[{
-          teamId: "t1", teamName: "Side A", matchId: "m1", opponentName: "Side B", playingHandicap: 12, matchLow: 5,
+          teamId: "t1", teamName: "Side A", matchId: "m1", opponentName: "Side B", playingHandicap: 12, matchLow: 5, levelMatch,
           grossTotal: 0, netTotal: 0, played: 0,
           cards: own
             ? [
@@ -168,6 +168,34 @@ describe("Team score entry in a MATCH says what the dots show", () => {
     expect(text).toContain("Plays off 12");
     expect(text).toContain("Gets 7 (off the low of 5)");
     expect(text).not.toContain("Plays off 12 ·");
+  });
+  it("a match on its own course shows that course's name, par and stroke index, and one on the round's says nothing (F3)", () => {
+    const row = (own?: { name: string; pars: number[]; strokeIndex: number[]; firstHole: number }) =>
+      textOf(
+        renderToStaticMarkup(
+          <TeamEntryClient stageId="r1" round="x" note="" holes={18} pars={PARS} strokeIndex={SI}
+            teams={[{
+              teamId: "t1", teamName: "Side A", matchId: "m1", opponentName: "Side B", playingHandicap: 12, matchLow: 5, own,
+              grossTotal: 0, netTotal: 0, played: 0,
+              cards: [{ playerId: "", playerName: "", handicap: 0, received: 7, strokes: Array(18).fill(null) }],
+            }]} />,
+        ),
+      );
+    const away = row({ name: "zz Away", pars: Array(18).fill(5), strokeIndex: [...SI].reverse(), firstHole: 1 });
+    expect(away).toContain("Played at zz Away");
+    expect(away).toContain("Par" + "5".repeat(9) + "45" + "5".repeat(9) + "4590");
+    expect(away).toContain("S.I." + [...SI].reverse().join(""));
+    const here = row();
+    expect(here).not.toContain("Played at");
+    expect(here).toContain("S.I." + SI.join(""));
+  });
+  it("a gross match says there are no strokes, and names no handicap and no low", () => {
+    for (const own of [true, false]) {
+      const text = matchEntry(own, true);
+      expect(text).toContain("Gross match: no strokes");
+      expect(text).not.toContain("Plays off");
+      expect(text).not.toContain("Gets ");
+    }
   });
 });
 

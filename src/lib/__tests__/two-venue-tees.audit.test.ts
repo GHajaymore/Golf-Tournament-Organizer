@@ -282,8 +282,11 @@ describe("a round is priced off the tees of the course it is played on", () => {
     });
     try {
       const before = await loadEventState(eventId);
-      // Untouched, it is its round's answer — the host club.
-      expect(before!.matchHandicapFor(playerId, match.id)).toBe(playing(HOST));
+      // Untouched, it is played at its round's course and tees — the host club — and priced as the match it is: one
+      // player against another is 100% (Appendix C), where the round's own medal takes 95%.
+      // By hand: 12 x 144 = 1728; 1728/113 = 15.29; + (74.9 - 72) = 18.19, so 18. The medal's 95% of it is 17.28, so 17.
+      expect(before!.matchHandicapFor(playerId, match.id)).toBe(18);
+      expect(before!.strokeHandicapFor(playerId, dayOneId)).toBe(17);
 
       /**
        * COURSE AND TEE TOGETHER, because that is the only row the app can
@@ -309,11 +312,13 @@ describe("a round is priced off the tees of the course it is played on", () => {
       expect(
         after!.matchHandicapFor(playerId, match.id),
         "the match's own set was not read — this is the away club's DEFAULT set's number",
-      ).toBe(playing(AWAY_MEDAL));
+        // By hand: 12 x 126 = 1512; 1512/113 = 13.38; + (71.5 - 72) = 12.88, so 13.
+      ).toBe(13);
       // And it is a different number from the one the course alone would give,
       // which is what makes the assertion above about `teeId` rather than
       // `courseId`.
-      expect(playing(AWAY_MEDAL)).not.toBe(playing(AWAY));
+      // The white set's: 12 x 105 = 1260; 1260/113 = 11.15; + (68.2 - 72) = 7.35, so 7.
+      expect(playsOff(AWAY)).toBe(7);
 
       // And the ROUND is unmoved by one pairing saying where it went.
       expect(after!.strokeHandicapFor(playerId, dayOneId)).toBe(playing(HOST));

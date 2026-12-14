@@ -206,10 +206,14 @@ describe("every engine receives a Course Handicap, not an Index", () => {
     // named its own venue was scored off another club's slope.
     expect(recompute).toMatch(/roundCourseHandicaps\(\{/);
     expect(recompute).toMatch(/match: matchVenue/);
+    // `priced` is the round's own rows and the players, as THIS MATCH reads them: where it is played at a course of its own
+    // the round's frozen course figure is not its figure (13 Dec 2026, `playersInMatch`). The rows still come from the round.
+    expect(recompute).toMatch(/const priced = playersInMatch\([\s\S]{0,60}\(id\) => teamRound\.get\(id\), matchVenue\)/);
+    expect(recompute).toMatch(/players: priced\.players,/);
     // The EXACT reader, with the unrounded figure handed to it: both uses below
     // take an allowance, and an allowance is taken before rounding (Rule 6.2a).
     expect(recompute).toMatch(
-      /roundHandicapExactOf\(teamRound\.get\(p\.id\), teamHcp\.get\(p\.id\) \?\? p\.handicap, teamHcp\.exact\(p\.id\)/,
+      /roundHandicapExactOf\(priced\.rowOf\(p\.id\), teamHcp\.get\(p\.id\) \?\? p\.handicap, teamHcp\.exact\(p\.id\)/,
     );
     // A shared ball: each member's EXACT figure, and whether they left the
     // field, through the one function that prices a side (2026-11-04: this
@@ -217,7 +221,7 @@ describe("every engine receives a Course Handicap, not an Index", () => {
     // FA1b (2026-12-08) the members reach it through `matchSideBalls`, the one
     // builder of a side's balls, which the league table uses too.
     expect(recompute).toMatch(
-      /members\.map\(\(m\) => \(\{\s*playerId: m\.playerId,\s*exact: playsOffExact\(m\.player\),\s*withdrawn: hasLeftTheField\(m\.player\.status\),?\s*\}\)\)/,
+      /members\.map\(\(m\) => \(\{\s*playerId: m\.playerId,\s*exact: playsOffExact\(m\.player\),\s*withdrawn: hasLeftTheField\(m\.player\.status\),\s*parStrokes: roundParStrokesOf\(priced\.rowOf\(m\.playerId\), teamHcp\.parStrokes\(m\.playerId\)\),?\s*\}\)\)/,
     );
     expect(recompute).toMatch(/return matchSideBalls\(/);
     expect(read("src/lib/services/match-side-balls.ts")).toMatch(/sideHandicapFromPartners\(partners, round\)/);
@@ -237,7 +241,7 @@ describe("every engine receives a Course Handicap, not an Index", () => {
     // is priced (`a-round-is-priced-one-way.test.ts`), handed this round's row
     // and the same converted figures `playsOffExact` reads.
     // Since FA1b the price is `matchSideBalls`'s `playsOff`, which sets each ball's `playingHandicap`.
-    expect(recompute).toMatch(/return playingHandicapInRound\(teamPricing, teamRound\.get\(m\.player\.id\), \{/);
+    expect(recompute).toMatch(/return playingHandicapInRound\(teamPricing, priced\.rowOf\(m\.player\.id\), \{/);
     expect(read("src/lib/services/match-side-balls.ts")).toMatch(/playingHandicap: playsOff\(p\.playerId\)/);
     expect(recompute).toMatch(/exact: teamHcp\.exact\(m\.player\.id\) \?\? m\.player\.handicap,/);
     expect(recompute).not.toMatch(/courseHandicap: m\.player\.handicap/);
@@ -267,10 +271,12 @@ describe("every engine receives a Course Handicap, not an Index", () => {
     // printed card call, which is what makes "both online and paper cards
     // should match" true by construction rather than by coincidence. Two call
     // sites: the shared ball and the four-ball.
-    expect(entry).toMatch(/shots: matchStrokesPerHole\(t\.playingHandicap, low,/);
+    // `playsOffHere` asks the round's basis first: a gross match draws no dots (F1, 13 Dec 2026).
+    expect(entry).toMatch(/shots: matchStrokesPerHole\(playsOffHere\(t\.playingHandicap\), low,/);
+    expect(entry).toMatch(/teamMatchPlay \? playsOffInMatch\(activeStage\.scoringBasis, playing\) : playing/);
     // What a player's own ball plays off comes with the side (`TeamMemberView.playing`).
     // The screen used to work it out itself, off the rounded course handicap.
-    expect(entry).toMatch(/shots: matchStrokesPerHole\(m\.playing \?\? 0, low,/);
+    expect(entry).toMatch(/shots: matchStrokesPerHole\(playsOffHere\(m\.playing \?\? 0\), low,/);
     expect(entry).not.toMatch(/AllowancePct\) \/ 100/);
     // The shape it used to have, which reads perfectly well and is wrong.
     expect(entry).not.toMatch(/shots: allocatedStrokes\(m\.handicap, teamAllowance,/);
@@ -281,7 +287,8 @@ describe("every engine receives a Course Handicap, not an Index", () => {
     // a future caller re-deriving the subtraction inline, which is exactly how
     // the three readers drifted apart in the first place.
     // The printed card is built in the Print kit's service since 2026-10-23.
-    const card = readSource("src/lib/services/print-kit.ts");
+    // The strokes of a match on paper are dealt in `print-matches.ts` since 13 Dec 2026, match by match.
+    const card = readSource("src/lib/services/print-matches.ts");
     const entry = readSource("src/app/(app)/entry/page.tsx");
     for (const src of [card, entry]) {
       expect(src).toMatch(/matchStrokesPerHole\(/);
@@ -298,7 +305,15 @@ describe("every engine receives a Course Handicap, not an Index", () => {
     const save = actions.slice(actions.indexOf("deriveMatchFromItsCards"));
     // And since 2026-10-14 the PLAYING handicap the screens show, through the one
     // place a round is priced: the allowance and the strokes for the pars with it.
-    expect(save).toMatch(/playingHandicapInRound\(stage, netRound\.get\(p\.id\), \{/);
+    // And as MATCH PLAY, whatever format the round was left on (F6, 13 Dec 2026).
+    expect(save).toMatch(/const pricing = matchPricing\(stage, event\);/);
+    // The round's row for the player, as this match reads it (`playersInMatch`): the same row, but where the match is at its own course.
+    expect(save).toMatch(/const priced = playersInMatch\([\s\S]{0,400}\(id\) => netRound\.get\(id\),\s*match,\s*\)/);
+    expect(save).toMatch(/playingHandicapInRound\(pricing, priced\.rowOf\(p\.id\), \{/);
+    const state = readSource("src/lib/services/tournament.ts");
+    expect(state.slice(state.indexOf("matchHandicapFor: (playerId: string, matchId: string) => {"))).toMatch(/matchPricing\(round, event\)[\s\S]{0,400}playingHandicapInRound\(pricing,/);
+    // And paper asks that same figure, never one of its own.
+    expect(readSource("src/lib/services/print-matches.ts")).toMatch(/off\(state\.matchHandicapFor\(id, m\.id\)\)/);
     expect(save).toMatch(/whole: netHcp\.get\(p\.id\) \?\? p\.handicap,/);
     expect(save).toMatch(/parStrokes: netHcp\.parStrokes\(p\.id\),/);
     expect(save).toMatch(/netMode \? netFor\(playerA\) : 0/);

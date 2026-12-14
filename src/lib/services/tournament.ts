@@ -6,7 +6,10 @@ import { playedOnBy } from "./courses";
 import { hasKnockoutStage, isKnockoutRound, isPlayingRound, roundIsStroke } from "../stage-types";
 import { qualifyingRoundOf } from "../domain/qualifying-round";
 import {
+  playersInMatch,
   roundHandicapKey,
+  rowForMatch,
+  type MatchPlace,
   type RoundHandicapRow,
 } from "../domain/round-handicap";
 import { carryUnitsCompatible, standingsUnit, type StandingsUnit } from "../format-chain";
@@ -31,7 +34,7 @@ import { flightsAsOf } from "../domain/flights-then";
 import { cleanMatchTiebreakers, type MatchTiebreakKey } from "../domain/match-tiebreak";
 import { unitIsNet, toParOnBasis } from "../domain/ranked-score";
 import { prisma } from "../db";
-import { playingHandicapInRound, playingHandicapPartsInRound, sidesOfRound } from "../round-allowance";
+import { playingHandicapInRound, playingHandicapPartsInRound, sidesOfRound, matchPricing } from "../round-allowance";
 import { sideCardState } from "../domain/side-card";
 import { eventRoundHandicapRows } from "./round-handicap";
 import type { HandicapParts, TieWith } from "../domain/figure-working";
@@ -1566,6 +1569,11 @@ export async function loadEventStateUncached(
    * deliberate act by a scorer rather than something every row acquires.
    */
   const courseHcpByMatch = new Map<string, CourseHandicaps>();
+  // With each Best Ball player's side figure (S7, PE M1): the board's rule, so every reader of this state agrees.
+  const roundHandicapBy = await eventRoundHandicapRows(eventId, stages, roundHandicaps, db);
+  /** A player's row as ONE MATCH reads it: worked again from the index the round froze, where the match is elsewhere. */
+  const rowInMatch = (m: { stageId: string } & MatchPlace, playerId: string) =>
+    rowForMatch(roundHandicapBy.get(roundHandicapKey(m.stageId, playerId)), m) ?? null;
   for (const m of matches) {
     if (!m.teeId && !m.courseId) continue;
     const stage = stages.find((s) => s.id === m.stageId);
@@ -1576,7 +1584,10 @@ export async function loadEventStateUncached(
     );
     courseHcpByMatch.set(
       m.id,
-      courseHandicapMap(withFlightTee, teeRatings, matchTee, holesPlayed(stage?.holes), teePolicy, fieldForPar),
+      courseHandicapMap(
+        playersInMatch(withFlightTee, (id) => roundHandicapBy.get(roundHandicapKey(m.stageId, id)), m).players,
+        teeRatings, matchTee, holesPlayed(stage?.holes), teePolicy, fieldForPar,
+      ),
     );
   }
   /**
@@ -2137,8 +2148,6 @@ export async function loadEventStateUncached(
   const stageById = new Map(stages.map((s) => [s.id, s]));
   /** For `matchHandicapFor`, which needs a match's round before it can price it. */
   const matchById = new Map(matches.map((m) => [m.id, m]));
-  // With each Best Ball player's side figure (S7, PE M1): the board's rule, so every reader of this state agrees.
-  const roundHandicapBy = await eventRoundHandicapRows(eventId, stages, roundHandicaps, db);
 
   /**
    * Playing Handicap, not Course Handicap: the format's allowance — 95% for an
@@ -3506,10 +3515,13 @@ export async function loadEventStateUncached(
     matchHandicapFor: (playerId: string, matchId: string) => {
       const m = matchById.get(matchId);
       if (!m) return 0;
-      const own = courseHcpByMatch.get(matchId);
+      // A match is priced as a match, whatever the round was left on: then the round's own map, priced so.
+      const round = stageById.get(m.stageId);
+      const pricing = matchPricing(round, event);
+      const own = courseHcpByMatch.get(matchId) ?? (pricing === round ? undefined : courseHcpByStage.get(m.stageId));
       if (!own) return handicapFor(playerId, m.stageId);
       // The pars of the tees THIS match was played from, since it named its own.
-      return playingHandicapInRound(stageById.get(m.stageId), roundHandicapBy.get(roundHandicapKey(m.stageId, playerId)) ?? null, {
+      return playingHandicapInRound(pricing, rowInMatch(m, playerId), {
         whole: own.get(playerId) ?? courseHcp.get(playerId) ?? 0,
         exact: own.exact(playerId) ?? courseHcp.exact(playerId) ?? 0,
         parStrokes: own.parStrokes(playerId),

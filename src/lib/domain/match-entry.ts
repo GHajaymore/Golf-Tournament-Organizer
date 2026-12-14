@@ -167,6 +167,17 @@ export function isNetBasis(basis: string): boolean {
   return (basis ?? "").trim().toLowerCase() !== "gross";
 }
 
+/**
+ * WHAT A BALL OR A SIDE PLAYS OFF IN A MATCH, ONCE THE ROUND'S BASIS IS ASKED: its playing handicap in a net round, and
+ * nought in a gross one. A scratch match gives no strokes (Rule 3.2c covers a handicap match only).
+ *
+ * Singles asked the basis and sides did not, so every gross four-ball, foursomes and scramble was decided as if it were net
+ * (13 Dec 2026). One question for the stored result, the league table, the desk's dots and the printed card.
+ */
+export function playsOffInMatch(basis: string | null | undefined, playingHandicap: number): number {
+  return isNetBasis(basis ?? "") ? playingHandicap : 0;
+}
+
 export function resolveMatchEntry(
   entry: MatchEntry,
   ctx: MatchScoringContext,
