@@ -569,7 +569,7 @@ test.describe("@redesign", () => {
     const mark = markFor("redesign-format", testInfo.project.name);
     const club = await makeClub(mark);
     try {
-      const { event, stages } = await makeEvent(club, "Spring Medal", { stages: [{}, {}] });
+      const { event, stages } = await makeEvent(club, "Spring Medal", { stages: [{ playedOn: "2099-06-12" }, { playedOn: "2099-06-13" }] });
       await signIn(context, baseURL!, club, event.id);
       const stored = async () => prisma.stage.findUniqueOrThrow({ where: { id: stages[0].id } });
       const screen = new RoundsScreen(page);
@@ -614,6 +614,7 @@ test.describe("@redesign", () => {
 
       await pressRadio(adding.getByRole("radio", { name: /^Everybody plays everybody\b/ }));
       await expect(adding.getByLabel("Format", { exact: true })).toHaveValue("Match Play");
+      await adding.getByLabel("Day", { exact: true }).fill("2099-06-13");
       await screen.saveAndWait("Add Round 2", "The round is added.");
       await expect.poll(rounds, { message: "the round robin was not added before the reload" }).toHaveLength(2);
       await screen.reload();

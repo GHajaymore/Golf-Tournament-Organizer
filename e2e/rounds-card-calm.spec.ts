@@ -231,7 +231,8 @@ test.describe("@redesign the rounds and their conditions on one card", () => {
       await screen.saveAndWait("Save the cut", "The cut is saved.");
       await expect(screen.row("cut")).toContainText("Top 2");
 
-      await expectFitsAt320(page, screen.root(), "Rounds & formats", [screen.press(screen.round("Round 1")), screen.press(screen.row("scoring")), screen.press(screen.row("cut")), screen.customise()]);
+      // Measured on the page's own region: the card's foot is drawn as wide as the phone, 14px past the card on each side.
+      await expectFitsAt320(page, page.locator("main"), "Rounds & formats", [screen.press(screen.round("Round 1")), screen.press(screen.row("scoring")), screen.press(screen.row("cut")), screen.customise()]);
       await expect(screen.row("cut"), "the cut was not there on a fresh load").toContainText("Top 2");
     } finally {
       await dropClub(mark).catch(() => {});

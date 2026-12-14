@@ -22,10 +22,9 @@ import { roundDrawHref } from "@/lib/domain/round-draw-door";
 import { cupSettingsPlace } from "@/lib/domain/draw-sections";
 import { cupBoard } from "@/lib/services/cup";
 
-import { markOf } from "@/lib/domain/setup-field";
 import { inheritedRoundTee } from "@/lib/domain/inherited-tee";
 import { roundLabel, roundOrWeekLabel, roundWordFor } from "@/lib/domain/round-label";
-import { FINAL_SAYS, held, roundsBand, roundsDock, rowAskedFor, type CardRound } from "@/lib/domain/rounds-rows";
+import { FINAL_SAYS, held, roundOwesDay, roundsBand, roundsDock, rowAskedFor, type CardRound } from "@/lib/domain/rounds-rows";
 import { eventBand } from "@/lib/domain/event-rows";
 import { parsePlayBy, playByFormRounds } from "@/lib/domain/knockout-play-by";
 import { bracketDraws } from "@/lib/domain/my-tie";
@@ -471,7 +470,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
   /**
    * ROUNDS & FORMATS IN THE NEW LOOK (RD-08), drawn only while its key is shown (`screensShownFor`; "building", so only a
    * `?stepper=1&build=1` preview off production). Everything it draws that is a machine answer is read here, once, and
-   * handed down: each round's terms (`termsFor`), what is next (`eventNextFor`), the day a round owes (`markOf`), the proposed
+   * handed down: each round's terms (`termsFor`), what is next (`eventNextFor`), the day a round owes (`roundOwesDay`), the proposed
    * day, the inherited tee, and where a draw goes when Tee times & draw is shown (`relocate`). The screen computes none.
    */
   const newScreen = shown.has("rounds") && told !== null;
@@ -511,7 +510,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
         playingNow.forEach((s, i) => {
           const day = cleanIsoDate(s.playedOn ?? "");
           defaultDays[s.id] = proposed[i] ?? "";
-          if (!day && markOf("roundDate", status, "", null) === "required-before-launch") daysOwed.add(s.id);
+          if (!day && roundOwesDay(status, s)) daysOwed.add(s.id);
           const before = playingNow.slice(0, i).map((r) => ({ id: r.id, courseId: r.courseId ?? state.event.courseId ?? null }));
           const from = inheritedRoundTee(before, s.courseId ?? state.event.courseId ?? null);
           if (from) inheritedTees[s.id] = roundLabel(state.stages, from.id);

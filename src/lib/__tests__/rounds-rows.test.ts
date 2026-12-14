@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 
 import type { EventNext } from "../domain/event-next";
+import { tournamentStatus } from "../domain/tournament-status";
+import { FAMILY_FIXTURES } from "../domain/__tests__/tournament-facts-fixtures";
 import { formatFitsRound } from "../domain/round-choices";
 import { STANDINGS_OVER_WORDS } from "../domain/standings-over";
 import {
@@ -35,6 +37,7 @@ import {
   resultFace,
   roundFace,
   roundsBand,
+  roundOwesDay,
   roundsDock,
   roundsLocks,
   roundsShown,
@@ -115,6 +118,17 @@ describe("what a round is", () => {
   it("a day it owes leaves the line unanswered, so it asks", () => {
     expect(roundFace(card({ day: "", dayOwed: true }), GB).value).toBe("");
     expect(roundFace(card({ day: "" }), GB).value).not.toBe("");
+  });
+
+  it("the round with no day is the one asked, though publishing does not wait for it; a lone round and a knockout are not", () => {
+    const two = FAMILY_FIXTURES.stroke();
+    const rounds = [{ ...two.rounds[0], id: "r1", scheduled: true }, { ...two.rounds[0], id: "r2", label: "Round 2", scheduled: false }];
+    const st = tournamentStatus({ ...two, rounds });
+    expect(st.rounds[1].needs.find((n) => n.key === "date")?.holds, "CONTROL: the machine needs the day and does not hold publishing").toBe(false);
+    expect(rounds.map((r) => roundOwesDay(st, { id: r.id, type: "Stroke Play" }))).toEqual([false, true]);
+    expect(roundOwesDay(st, { id: "r2", type: "Bracket Stage" })).toBe(false);
+    const lone = tournamentStatus({ ...two, rounds: [{ ...two.rounds[0], id: "r1", scheduled: false }] });
+    expect(roundOwesDay(lone, { id: "r1", type: "Stroke Play" })).toBe(false);
   });
 
   it("a format keeps the capitals it is known by", () => {

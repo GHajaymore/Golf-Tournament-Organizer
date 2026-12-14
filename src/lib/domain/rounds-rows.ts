@@ -18,7 +18,7 @@ import type { RoundDoors } from "./round-change";
 import { shortDate } from "./round-dates";
 import { STANDINGS_OVER_WORDS } from "./standings-over";
 import { countbackSegments } from "./stroke-countback";
-import { wayOutIsOrganizers, type ScopeLock } from "./tournament-status";
+import { wayOutIsOrganizers, type ScopeLock, type TournamentStatus } from "./tournament-status";
 import { isStablefordFormat, weekBasis } from "./week-basis";
 
 /**
@@ -105,6 +105,14 @@ export function playSaid(r: Pick<CardRound, "type" | "format">, weekly: boolean)
 }
 
 const holesSaid = (n: number) => held(`${n} holes`);
+
+/**
+ * DOES THIS ROUND ASK FOR ITS DAY? The machine's own need for that round, whether or not publishing waits for it: one round of several
+ * with no day is asked on its line, and so is a league's next week. A knockout is played by a deadline, so it is never asked for a day.
+ */
+export function roundOwesDay(st: Pick<TournamentStatus, "rounds">, r: { id: string; type: string }): boolean {
+  return !isKnockoutRound(r.type) && st.rounds.some((x) => x.id === r.id && x.needs.some((n) => n.key === "date"));
+}
 
 /** A round's own line. */
 export function roundFace(r: CardRound, x: { locale: string; weekly: boolean }): Face {
