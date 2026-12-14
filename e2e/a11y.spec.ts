@@ -232,7 +232,9 @@ test.describe("the redesign, under axe, on both grounds", () => {
           continue;
         }
         await expect(page.locator("h1").first(), `${key} drew its heading`).toBeVisible();
-        expect((await page.locator('[data-look="card"]').count()) > 0, `${key}: does it wear the card, as REDESIGN_ROOMS says?`).toBe(room.wearsTheCard);
+        const cards = page.locator('[data-look="card"]');
+        if (room.wearsTheCard) await expect(cards.first(), `${key} wears the card, as REDESIGN_ROOMS says`).toBeVisible();
+        else await expect(cards, `${key} wears the card and REDESIGN_ROOMS does not say so`).toHaveCount(0);
         const found = await auditWithImpact(page);
         measured[key] = found;
         const known = baseline[key] ?? {};
