@@ -114,7 +114,7 @@ describe("the Now line", () => {
     expect(foot(live, "/event"), "two things say what is next").not.toContain(LINE);
     // And a press Home does draw (Publish), so only Home's own Now box can be what silences it there.
     expect(ready.job.door, "CONTROL").toEqual({ kind: "press", act: "publish" });
-    expect(foot(ready, "/stages", "admin", { publish: dialog }), "CONTROL: Publish is on the line in a room").toContain(LINE);
+    expect(foot(ready, "/registration", "admin", { publish: dialog }), "CONTROL: Publish is on the line in a room").toContain(LINE);
     expect(foot(ready, "/dashboard", "admin", { publish: dialog }), "Publish is on Home twice").not.toContain(LINE);
     expect(foot(live, "/entry"), "the job is done here").not.toContain(LINE);
     expect(waiting.job.quiet, "CONTROL: a wait").toBe(true);
@@ -125,16 +125,16 @@ describe("the Now line", () => {
   });
 
   it("never sends a person to a room that refuses them", () => {
-    expect(foot(setUp, "/stages"), "CONTROL: the Organizer is sent to Event details").toMatch(/<a[^>]*href="\/event"/);
-    const theirs = foot(setUp, "/stages", "assistant");
+    expect(foot(setUp, "/registration"), "CONTROL: the Organizer is sent to Event details").toMatch(/<a[^>]*href="\/event"/);
+    const theirs = foot(setUp, "/registration", "assistant");
     expect(theirs).not.toContain('href="/event"');
     expect(theirs).not.toContain(LINE);
     // What they may do, they are asked to.
-    expect(foot(live, "/stages", "assistant")).toContain(LINE);
+    expect(foot(live, "/registration", "assistant")).toContain(LINE);
   });
 
   it("a refused job reads Needs you, with its reason and its one way out, and no press", () => {
-    const html = foot(held, "/stages");
+    const html = foot(held, "/entry");
     expect(html).toContain('data-state="held"');
     expect(words(html)).toContain(STATE_WORD.held);
     expect(words(html)).toContain("Nobody is entered yet.");

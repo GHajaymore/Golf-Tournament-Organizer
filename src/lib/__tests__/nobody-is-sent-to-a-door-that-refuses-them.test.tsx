@@ -49,7 +49,7 @@ const stepper = (t: LifecycleTrack, role: Role, here: string) => renderToStaticM
 const foot = (t: LifecycleTrack, role: Role) => {
   const flat = navForRole(role);
   const nav = phoneNav(shellNav(lifecycleNav(flat, t, { merges: new Set(SCREEN_KEYS), role }), t, flat, role === "admin"), t);
-  return renderToStaticMarkup(<PhoneFoot nav={nav} track={t} press={press(t, role)} who={{ name: "Wren Halloway", role, viewRole: role, organizer: "organizer" }} here="/stages" />);
+  return renderToStaticMarkup(<PhoneFoot nav={nav} track={t} press={press(t, role)} who={{ name: "Wren Halloway", role, viewRole: role, organizer: "organizer" }} here="/registration" />);
 };
 const TO_EVENT = /href="\/event[#"?]/;
 
