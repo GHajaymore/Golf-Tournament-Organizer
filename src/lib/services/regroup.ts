@@ -22,6 +22,7 @@ import { chainRoundStandings, scoringFrom, parseMatchTiebreakers, roundRobinStag
 import { withMatchStarts } from "./match-start";
 import { holesPlayed } from "../domain/handicap";
 import { roundKicker, roundLabel } from "../domain/round-label";
+import { eighteenHoleFigure } from "../domain/stored-index";
 import { forgetTableCutsFrom, madeTheCutAndLeft, recordTableCut } from "./cut-record";
 import { cupLineupHoldsFlights, cupMoveRefusal } from "./cup-lineup";
 import type { LockDb } from "./tournament-facts";
@@ -916,7 +917,7 @@ async function inTheTableCut(eventId: string, stage: DbStage, allStages: DbStage
   const left = ofTheTable ? await madeTheCutAndLeft(prisma, eventId, stage) : new Set<string>();
   return entered
     .filter((p) => p.status === "confirmed" || left.has(p.id))
-    .map((p) => ({ id: p.id, name: p.name, handicap: p.handicap, seed: p.seed, groupId: p.groupId }));
+    .map((p) => ({ id: p.id, name: p.name, handicap: eighteenHoleFigure(p), seed: p.seed, groupId: p.groupId }));
 }
 
 /**

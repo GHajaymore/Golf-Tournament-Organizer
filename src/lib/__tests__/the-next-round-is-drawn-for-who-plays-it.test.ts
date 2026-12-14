@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { cutFixture, halved, NOT_PLAYED, PARS, SECRETARY, won } from "./cut-fixture";
+import { cutFixture, halved, NOT_PLAYED, PARS, SECRETARY, won, type More } from "./cut-fixture";
 
 /**
  * THE NEXT ROUND IS DRAWN FOR WHO PLAYS IT (hunt H7, 13 Dec 2026): out of a round robin's table, of players and of sides.
@@ -410,5 +410,25 @@ describe("the winner of each group into a match round, drawn twice (F3), and rou
     [...A, ...B].forEach((p, i) => F.card("r0", p, PARS.map((v, h) => (h < i ? v + 1 : v))));
     await generateNextRound("r2");
     expect(byFlight((await loadEventState("e", "r0"))!.strokeStandings.map((s) => s.player))).toEqual([A, B]);
+  });
+});
+
+describe("a tie at a table cut is broken on the 18-hole index (H13 15)", () => {
+  const drawn = async (b2: More) => {
+    F.clear();
+    F.twoGroups({ type: "Round Robin", format: "Match Play", scoringBasis: "net", cutScope: "overall", cutCount: 3, cutTies: "countback" });
+    F.set("Event", "e", { tiebreakers: JSON.stringify(["lower-handicap"]) });
+    F.set("Player", "a2", { handicap: 10.1 });
+    F.set("Player", "b2", b2);
+    expect(await generateNextRound("r2")).toEqual({ ok: true });
+    return F.inMatches("r2");
+  };
+
+  it("a2 on 10.1 goes through, and b2 on a nine-hole 6.8, which is 13.6, does not", async () => {
+    expect(await drawn({ handicap: 6.8, handicapType: "9" })).toEqual(["a1", "a2", "b1"]);
+  });
+
+  it("CONTROL: the same 6.8 as an 18-hole index is the lower one", async () => {
+    expect(await drawn({ handicap: 6.8, handicapType: "18" })).toEqual(["a1", "b1", "b2"]);
   });
 });

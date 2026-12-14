@@ -28,6 +28,7 @@ import {
   type RegistrationForm,
   type IntakeStatus,
 } from "@/lib/domain/registration-intake";
+import { heldIndex } from "@/lib/domain/stored-index";
 
 /**
  * Open (self-service) registration — the one action a stranger can call.
@@ -354,14 +355,12 @@ async function placeEntry(event: Event, person: Person): Promise<RegisterResult>
         eventId: event.id,
         memberId,
         name: person.name,
-        handicap: person.handicap,
+        ...heldIndex(person),
         seed: (maxSeed._max.seed ?? 0) + 1,
         status: d.status,
         email: person.email,
         phone: person.phone,
         preferredTee: person.preferredTee,
-        handicapSource: person.handicapSource,
-        handicapType: person.handicapType,
         gender,
       },
     });

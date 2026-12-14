@@ -884,6 +884,7 @@ export const ARITHMETIC = [
   "src/lib/domain/handicap.ts",
   "src/lib/domain/handicap-policy.ts",
   "src/lib/domain/round-handicap.ts",
+  "src/lib/domain/stored-index.ts", // which index a stored figure is: a nine-hole one is doubled, an 18-hole one is not
   // recommendedAllowance and the Best Ball side figures: the allowance a round plays at (it is in ARITHMETIC_CORE
   // of mutation-ratchet.mjs as "a round's allowance and figure"; it sat at "function" until 10 Dec 2026).
   "src/lib/round-allowance.ts",
@@ -939,6 +940,11 @@ export const ARITHMETIC = [
   "src/lib/domain/team-match-standings.ts",
   "src/lib/services/league.ts",
   "src/lib/services/series.ts",
+  // Which league pair wins because another is not there, what that pays, and who a late pair plays.
+  "src/lib/domain/absent-pair.ts",
+  "src/lib/domain/league-draw.ts",
+  "src/lib/services/league-unopposed.ts",
+  "src/lib/services/league-seat.ts",
 ];
 
 /**
@@ -1116,12 +1122,17 @@ export const TIER_RULES = [
   // Who the owners are: the sign-in gate reads it (`parseOwnerEmails`), so it is who may sign in at all.
   ["core", ["src/lib/owner.ts", "src/lib/sign-in-gate.ts"]],
   // Core: the arithmetic of golf and of money, and who plays whom.
-  ["core", ["src/lib/domain/stroke.ts", "src/lib/domain/stroke-agg.ts", "src/lib/domain/stroke-countback.ts", "src/lib/domain/match.ts", "src/lib/domain/match-tiebreak.ts", "src/lib/domain/handicap.ts", "src/lib/domain/handicap-policy.ts", "src/lib/domain/round-handicap.ts", "src/lib/round-allowance.ts", "src/lib/domain/card-points.ts", "src/lib/domain/pick-up-mark.ts", "src/lib/domain/phone-card.ts", "src/lib/domain/card-totals.ts", "src/lib/domain/ranked-score.ts", "src/lib/domain/standings.ts", "src/lib/domain/level-places.ts", "src/lib/domain/shared-position.ts", "src/lib/domain/cut.ts", "src/lib/domain/bracket.ts", "src/lib/domain/bracket-flights.ts", "src/lib/domain/draw.ts", "src/lib/domain/league-draw.ts", "src/lib/domain/grouping.ts", "src/lib/domain/team.ts", "src/lib/domain/team-match-standings.ts", "src/lib/domain/cup.ts", "src/lib/domain/pair-totals.ts", "src/lib/domain/overall-rounds.ts"]],
+  ["core", ["src/lib/domain/stroke.ts", "src/lib/domain/stroke-agg.ts", "src/lib/domain/stroke-countback.ts", "src/lib/domain/match.ts", "src/lib/domain/match-tiebreak.ts", "src/lib/domain/handicap.ts", "src/lib/domain/handicap-policy.ts", "src/lib/domain/round-handicap.ts", "src/lib/round-allowance.ts", "src/lib/domain/card-points.ts", "src/lib/domain/pick-up-mark.ts", "src/lib/domain/phone-card.ts", "src/lib/domain/card-totals.ts", "src/lib/domain/ranked-score.ts", "src/lib/domain/standings.ts", "src/lib/domain/level-places.ts", "src/lib/domain/shared-position.ts", "src/lib/domain/cut.ts", "src/lib/domain/bracket.ts", "src/lib/domain/bracket-flights.ts", "src/lib/domain/draw.ts", "src/lib/domain/league-draw.ts", "src/lib/domain/grouping.ts", "src/lib/domain/team.ts", "src/lib/domain/team-match-standings.ts", "src/lib/domain/cup.ts", "src/lib/domain/pair-totals.ts", "src/lib/domain/overall-rounds.ts", "src/lib/domain/stored-index.ts"]],
   ["core", ["src/lib/domain/money.ts", "src/lib/domain/money-layout.ts", "src/lib/domain/money-mode.ts", "src/lib/domain/skins.ts", "src/lib/domain/skins-pot.ts", "src/lib/domain/nassau.ts", "src/lib/domain/derived-games.ts", "src/lib/domain/carry.ts", "src/lib/domain/expenses.ts", "src/lib/domain/score-payload.ts", "src/lib/services/scorecard-write.ts", "src/lib/services/handicaps.ts", "src/lib/services/round-handicap.ts", "src/lib/services/tournament.ts", "src/lib/services/skins-pot.ts", "src/lib/services/expenses.ts", "src/lib/domain/contests.ts", "src/lib/services/points-standings.ts", "src/lib/services/teams.ts", "src/lib/services/match-from-cards.ts", "src/lib/services/side-in-round.ts", "src/lib/services/stroke-cut.ts", "src/lib/services/regroup.ts", "src/lib/domain/league-meeting.ts", "src/lib/domain/series.ts", "src/lib/services/league.ts", "src/lib/services/series.ts", "src/lib/domain/hole-number.ts", "src/lib/services/course-resolution.ts", "src/lib/domain/figure-working.ts", "src/lib/domain/handicap-record.ts", "src/lib/services/match-card.ts", "src/lib/services/cup.ts", "src/lib/services/bracket-results.ts", "src/lib/services/finish-order.ts", "src/lib/services/intake-lock.ts", "src/lib/services/limits.ts", "src/lib/services/entitlements.ts", "src/lib/plans.ts"]],
   // The one answer to what a card holds for a hole (P44-B1): every points, net and pick-up reader asks it.
   ["core", ["src/lib/domain/hole-on-card.ts"]],
   // The club handicap record: which cards feed it, the tees' own card a hole is capped on, whose par and whose stroke index.
   ["core", ["src/lib/services/handicap-card.ts", "src/lib/services/handicap-record.ts", "src/lib/domain/handicap-feed.ts", "src/lib/domain/tee-index.ts", "src/lib/domain/tee-par.ts"]],
+  // A league pair that is not there: what it costs, who wins for want of opponents, who a late pair plays (`league-draw.ts` is above).
+  ["core", ["src/lib/domain/absent-pair.ts", "src/lib/services/league-unopposed.ts", "src/lib/services/league-seat.ts"]],
+  // Who plays next and on what: the cut and who is in it, which round is being played, how sides are drawn, where a round is
+  // played, whose card a player holds, what must be confirmed again after a correction, and the printed match cards.
+  ["core", ["src/lib/domain/cut-ready.ts", "src/lib/domain/cut-field.ts", "src/lib/domain/current-round.ts", "src/lib/domain/side-cut.ts", "src/lib/domain/my-card-round.ts", "src/lib/domain/confirm-again.ts", "src/lib/domain/venue.ts", "src/lib/services/cut-record.ts", "src/lib/services/draw-sides.ts", "src/lib/services/confirm-again.ts", "src/lib/services/print-matches.ts", "src/lib/services/me.ts"]],
   // Everything else a user runs is function in one area.
   ["function", ["src/", "public/", "scripts/"]],
 ];

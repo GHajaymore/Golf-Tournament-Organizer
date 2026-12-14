@@ -158,3 +158,10 @@ it("a league match neither pair came to holds the round's length until it is put
   expect(await setStageHoles(round, 18)).toEqual(OK);
   expect(await lengths(round)).toEqual([18]);
 });
+
+it("a week drawn again while its holes were being changed is as long as the round is now", async () => {
+  const { eventId, round } = await leagueWeek(18);
+  const drawn = await pressedWhile(eventId, () => drawLeagueWeek(round, true), (tx) => tx.stage.update({ where: { id: round }, data: { holes: 9 } }));
+  expect(drawn).toMatchObject({ ok: true, matches: 2 });
+  expect([await holesOf(round), await lengths(round)]).toEqual([9, [9]]);
+});

@@ -1,6 +1,7 @@
 "use client";
 import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { indexLabel } from "@/lib/domain/handicap-label";
+import { eighteenHoleFigure, inEighteens } from "@/lib/domain/stored-index";
 import FieldInfo from "./FieldInfo";
 import { useId, useMemo, useState } from "react";
 import { registersDraw, useOfferDraw } from "./next/publish-draw";
@@ -279,7 +280,7 @@ export function FoursomeMaker({
       formed =
         algo === "standings"
           ? groupByStandings(players, positionOf, size, (i) => `fs-${i}`)
-          : formGroups(players, algo, { mode: "perFlight", value: size }, (i) => `fs-${i}`, rng);
+          : formGroups(inEighteens(players), algo, { mode: "perFlight", value: size }, (i) => `fs-${i}`, rng);
     }
     const ordered = orderGroups(formed, order, positionOf, rng);
     // PAIRING REQUESTS, after the draw has decided everything else — never on
@@ -1049,7 +1050,7 @@ export function FoursomeMaker({
             <div key={`${shown.source}-${i}`} id={`group-${i + 1}`} className="card elev-sm" style={{ gap: 6, scrollMarginTop: 80 }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                 <span style={{ fontWeight: 600, fontSize: 14 }}>{g.name || `Group ${i + 1}`}</span>
-                <span className="text-muted" style={{ fontSize: 13 }}>avg {avg(gp.map((p) => p.handicap))}</span>
+                <span className="text-muted" style={{ fontSize: 13 }}>avg {avg(gp.map((p) => eighteenHoleFigure(p)))}</span>
               </div>
               <div className="tag tag-accent" style={{ alignSelf: "flex-start", fontSize: 13 }}>
                 <Icon name="clock" style={{ marginRight: 4 }} />

@@ -5,6 +5,7 @@ import { watchPageErrors } from "./page-errors";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { pressRadio } from "./press-radio";
 import { openScreen } from "./console";
+import { gotoStages, openRound, pick } from "./rounds-fixture";
 
 /**
  * A MATCH RESULT, FROM BEING TYPED TO BEING CLEARED, AS THE COMMITTEE HANDLES
@@ -15,6 +16,9 @@ import { openScreen } from "./console";
  * G209) — the five presses that decide whether a singles match is a result.
  * On Score entry, as the secretary, one match of a round robin:
  *
+ *   Rounds & formats, 9 holes         → the drawn match is nine holes long;
+ *                                     7&6 is refused over nine holes and
+ *                                     nothing stored; 18 holes puts it back
  *   Final result only, a winner and no margin → refused beside the box;
  *                                     Apply is not offered to be pressed
  *   Ailsa 3&2                        → stored as holes: sixteen played, Ailsa
@@ -178,6 +182,29 @@ test("the committee types a result, has it disputed, confirms it, reopens it and
   ]);
   // The card's own status tag — the match list beside it carries one too.
   const tag = (label: string) => page.locator(".tag", { hasText: label }).last();
+
+  // The drawn match follows the round's holes, both ways (the round has no card yet, so the length may change).
+  await test.step("the round made nine holes: 7&6 is refused over nine, and eighteen puts the match back", async () => {
+    const matchLength = async () => (JSON.parse((await prisma.match.findUniqueOrThrow({ where: { id: ids.match }, select: { holes: true } })).holes) as unknown[]).length;
+    await gotoStages(page);
+    const card = await openRound(page, ids.rr);
+    const group = card.getByRole("radiogroup", { name: /^Holes for / });
+    await pick(group, "9");
+    await expect.poll(matchLength, { message: "the drawn match did not follow the round to nine holes" }).toBe(9);
+
+    await openEntry(page);
+    await page.getByRole("button", { name: /Enter it a different way/ }).click();
+    await page.getByRole("button", { name: /Final result only/ }).click();
+    await pressRadio(page.getByRole("radio", { name: "Zz Ailsa" }));
+    await page.getByPlaceholder("3&2").fill("7&6");
+    await expect(page.getByText(/"7&6" can't happen over 9 holes\./), "7&6 was not refused over nine holes").toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("button", { name: /Apply result/ })).toBeDisabled();
+    expect((await row()).played, "a refused result stored holes").toBe(0);
+
+    await gotoStages(page);
+    await pick((await openRound(page, ids.rr)).getByRole("radiogroup", { name: /^Holes for / }), "18");
+    await expect.poll(matchLength, { message: "the drawn match did not follow the round back to eighteen holes" }).toBe(18);
+  });
 
   await test.step("a winner with no margin is refused beside the box", async () => {
     await openEntry(page);

@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { bringIntoView } from "@/lib/bring-into-view";
 import { LoginPanel } from "@/components/LoginPanel";
 import { golfTermsFor } from "@/lib/domain/golf-terms";
 import { HELD_FRONT_DOOR, SIGNINS_CLOSED_NOTICE, type LaunchState } from "@/lib/go-live";
@@ -36,6 +37,13 @@ export function LandingAuth({
   const [mode, setMode] = useState<"login" | "signup">(defaultMode);
   // Held: the owners' sign-in box is folded away until somebody asks for it (or follows #signin).
   const [staffOpen, setStaffOpen] = useState(false);
+  // EVERY press of "Sign in" lands on the email box, once it is drawn (position only). The browser's own jump to #signin is too early on
+  // three counts: the held box does not exist yet, a link to the address the page is already at moves nothing, and a cold load jumps
+  // before the landing script has made the page ~2,500px taller. So the box is brought into view after the render, and kept there
+  // while the page settles, until the visitor's first wheel, touch, key or pointer press (`bringIntoView`, shared with the console).
+  const formRef = useRef<HTMLDivElement>(null);
+  const [press, setPress] = useState(0);
+  const stopKeeping = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const sync = () => {
@@ -44,12 +52,35 @@ export function LandingAuth({
       else if (hash === "#signin") {
         setMode("login");
         setStaffOpen(true);
+        setPress((n) => n + 1);
+      }
+    };
+    // A link to the address the page is already at fires no hashchange: the press itself is the signal.
+    const clicked = (e: MouseEvent) => {
+      const a = e.target instanceof Element ? e.target.closest("a") : null;
+      const href = a?.getAttribute("href") ?? "";
+      if (href.endsWith("#signin") && (href.startsWith("#") || href.startsWith("/#") || href === "/#signin")) {
+        setMode("login");
+        setStaffOpen(true);
+        setPress((n) => n + 1);
       }
     };
     sync();
     window.addEventListener("hashchange", sync);
-    return () => window.removeEventListener("hashchange", sync);
+    document.addEventListener("click", clicked);
+    return () => {
+      window.removeEventListener("hashchange", sync);
+      document.removeEventListener("click", clicked);
+    };
   }, []);
+
+  useEffect(() => {
+    if (press === 0) return;
+    stopKeeping.current?.();
+    const box = formRef.current?.querySelector<HTMLElement>('input[name="email"]') ?? null;
+    stopKeeping.current = bringIntoView(box) ?? null;
+  }, [press]);
+  useEffect(() => () => stopKeeping.current?.(), []);
 
   // No autofocus: an autofocused input scrolls itself into view on mount, which
   // would land a first-time visitor halfway down the page at the login box
@@ -57,7 +88,7 @@ export function LandingAuth({
   // The edition's word (UK "organisers"): the page's server-side dialect swap
   // cannot reach inside this client component, so the word is passed in.
   const panel = <LoginPanel key={closed ? "held" : mode} initialMode={mode} autoFocusFields={false} organizers={organizers} golfGroup={golfGroup} signupClosed={closed} />;
-  if (!closed) return panel;
+  if (!closed) return <div id="signin-form" ref={formRef}>{panel}</div>;
   // Sign-ins held until launch (sign-in-gate.ts): said before the form, and the form below is
   // signing in only — no Sign up tab, so nobody is offered an account the server would refuse.
   // It stays for the owners the hold lets through.
@@ -129,7 +160,7 @@ export function LandingAuth({
       >
         {HELD_FRONT_DOOR.staffLink}
       </button>
-      {staffOpen && panel}
+      {staffOpen && <div id="signin-form" ref={formRef}>{panel}</div>}
     </div>
   );
 }
