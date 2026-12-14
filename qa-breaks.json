@@ -1,0 +1,11 @@
+[
+ {
+  "what": "C3 folds over an unsaved row",
+  "file": "src/components/room/Customise.tsx",
+  "from": "if (shown && inside && !room.closeRow()) return;",
+  "to": "if (shown && inside) room.closeRow();",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ }
+]
