@@ -78,6 +78,7 @@ import {
 } from "../domain/stroke-countback";
 import { placesOnCountback, roundsOfTheCompetition, roundStandsAlone } from "../domain/round-competition";
 import { boardRulesFor } from "../domain/board-rules";
+import { completedBefore, LOWER_INDEX_FROM } from "../domain/rule-dates";
 import { inAPlayoff, playoffNote, readPlayoffs, settleFirstPlaces, settleHalvedFinal, type FirstPlace, type FlightPlayoff } from "../domain/first-place";
 import { placesWithin } from "../domain/flight-places";
 import { isSingles, matchesAndCards, OVERALL_VIEW, overallHasItsOwnTable, overallRounds, ownRoundHeading, ranksPlayersAlone, roundWithItsWay, totalNote, type OverallRounds } from "../domain/overall-rounds";
@@ -1713,7 +1714,11 @@ export async function loadEventStateUncached(
    * and not the round's: a committee giving a member two extra shots for an afternoon has not changed how good he is. The
    * round's own number is applied where a card is priced, in `handicapFor` below.
    */
-  const lowerIndex = lowerIndexAfter(stages, roundHandicaps, players);
+  // A tournament completed before the day keeps the order it published: what each player played off, in whole strokes.
+  const lowerIndex: LowerIndexAfter =
+    event && completedBefore(event, LOWER_INDEX_FROM)
+      ? (id) => courseHcp.get(id) ?? players.find((p) => p.id === id)?.handicap ?? NO_FIGURE
+      : lowerIndexAfter(stages, roundHandicaps, players);
   const waitlist = players.filter((p) => p.status === "waitlisted");
 
   // Standings chain through every Round Robin stage in order: each stage scores

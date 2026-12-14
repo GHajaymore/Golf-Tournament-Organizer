@@ -9,7 +9,7 @@ import { bringIntoView } from "@/lib/bring-into-view";
 import { sitsOutWords } from "@/lib/domain/league-draw";
 
 /** Said on the question and after the draw (ruling 8: the question is asked of the meeting). */
-const SCORED_MEETINGS_STAND = "A meeting with a score keeps its matches.";
+const SCORED_MEETINGS_STAND = "A meeting with a score, or with a pair recorded as not turning up, keeps its matches.";
 
 /**
  * DRAW THIS WEEK: which clubs meet, and pair against pair.

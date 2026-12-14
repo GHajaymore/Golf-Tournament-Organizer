@@ -409,6 +409,8 @@ export function useRoundCtx(props: RoundCardProps) {
       // reason is said under it, where the press was.
       else if (sayRefused("holes", res)) putBack("holes");
       else setHolesSaid(res?.said ?? "");
+      // The round took the nine its Skins game is on: "Which nine" shows it.
+      if (res?.ok && res.nine) setNine(res.nine);
     });
   };
   // Venue and nine travel together: the action takes both, and a round that

@@ -3045,7 +3045,7 @@ export async function setStageFormat(
  * See `enteredCardCount`, whose own header calls that out and names this as
  * the kind of thing that must ask first.
  */
-export async function setStageHoles(stageId: string, holes: number, force = false): Promise<{ ok: boolean; needsConfirm?: boolean; cards?: number; error?: string; lock?: ScopeLock; said?: string }> {
+export async function setStageHoles(stageId: string, holes: number, force = false): Promise<{ ok: boolean; needsConfirm?: boolean; cards?: number; error?: string; lock?: ScopeLock; said?: string; nine?: string }> {
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -3058,6 +3058,8 @@ export async function setStageHoles(stageId: string, holes: number, force = fals
   if (!current) return { ok: false as const, error: "That round isn’t in this tournament." };
   // What a skins pot on the round plays now, said where the press was (ruling 10).
   let said = "";
+  // And the nine the round took with it, for the round's card to show.
+  let nine: string | undefined;
   /**
    * FORMAT-LIKE, ASKED OF THE ROUNDS RULE (J12, PR 7b; the coordinator's
    * ruling of 8 Nov): open until the round has scores, REFUSED once it has
@@ -3072,6 +3074,7 @@ export async function setStageHoles(stageId: string, holes: number, force = fals
     const done = await changeRoundHoles(eventId, stageId, value);
     if (done && !done.ok) return done;
     said = done?.said ?? "";
+    nine = done?.nine;
   } else {
     await prisma.stage.updateMany({
       where: { id: stageId, eventId },
@@ -3079,7 +3082,7 @@ export async function setStageHoles(stageId: string, holes: number, force = fals
     });
   }
   await refresh();
-  return { ok: true as const, ...(said ? { said } : {}) };
+  return { ok: true as const, ...(said ? { said } : {}), ...(nine ? { nine } : {}) };
 }
 
 /* ── Per-round handicaps ──────────────────────────────────────────────────

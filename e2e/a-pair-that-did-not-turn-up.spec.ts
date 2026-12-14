@@ -139,9 +139,9 @@ test.describe("a league pair that did not turn up", () => {
         const again = page.getByRole("button", { name: "Redraw this week", exact: true });
         await live(again, "Redraw this week");
         await again.click();
-        await expect(page.getByText(/^A meeting with a score keeps its matches\. Drawing again discards the other match and pairs the nominated pairs again\.$/)).toBeVisible();
+        await expect(page.getByText(/^A meeting with a score, or with a pair recorded as not turning up, keeps its matches\. Drawing again discards the other match and pairs the nominated pairs again\.$/)).toBeVisible();
         await page.getByRole("button", { name: "Replace them", exact: true }).click();
-        await expect(page.getByText("1 four-ball drawn. A meeting with a score keeps its matches.", { exact: false })).toBeVisible();
+        await expect(page.getByText("1 four-ball drawn. A meeting with a score, or with a pair recorded as not turning up, keeps its matches.", { exact: false })).toBeVisible();
 
         const now = await drawn();
         expect(now.map((m) => m.id), "the scored match was drawn again").toContain(thursday.id);

@@ -46,11 +46,12 @@ describe("the rule", () => {
       expect(r.row).toBe(row);
     }
   });
-  it("the index kept is the eighteen-hole one, and none where the committee gave the figure", () => {
-    expect(indexToFreeze({ handicap: 9.3, handicapType: "18" }, null)).toBe(9.3);
-    expect(indexToFreeze({ handicap: 7.6, handicapType: "9" }, null)).toBe(15.2);
-    expect(indexToFreeze({ handicap: -1.8, handicapType: "18" }, null)).toBe(-1.8);
-    expect(indexToFreeze({ handicap: 9.3, handicapType: "18" }, 12)).toBeNull();
+  it("the index kept is the eighteen-hole one, and a match is priced off the committee's figure with it kept", () => {
+    expect(indexToFreeze({ handicap: 9.3, handicapType: "18" })).toBe(9.3);
+    expect(indexToFreeze({ handicap: 7.6, handicapType: "9" })).toBe(15.2);
+    expect(indexToFreeze({ handicap: -1.8, handicapType: "18" })).toBe(-1.8);
+    const given = { ...FROZEN, override: 12 as never, frozen: 12, frozenIndex: indexToFreeze({ handicap: 9.3, handicapType: "18" })! };
+    expect(read(given, ELSEWHERE)).toEqual({ player: P, row: given });
   });
 });
 

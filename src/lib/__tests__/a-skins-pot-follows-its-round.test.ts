@@ -27,6 +27,7 @@ vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 
 const { clear, base, stage, player, card } = roundsFixture(fake);
 const { setStageHoles } = await import("@/app/actions/tournament");
+const { setStageCourse } = await import("@/app/actions/courses");
 const { skinsPotFor } = await import("@/lib/services/skins-pot");
 const { potsNowOverEighteen } = await import("@/lib/services/skins-holes");
 
@@ -59,6 +60,10 @@ async function paid(cards: Record<string, Card> = CARDS, scope: "full" | "front"
 }
 const OVER_EIGHTEEN = { ann: -500, bea: 900, cat: -700, dot: 300 };
 
+/** Holes 10 to 18, gross: Ann's birdie on the 10th is one skin, Dot's on the 14th is four (11, 12 and 13 tied). $36 over five. */
+const BACK_NINE = Object.fromEntries(Object.entries({ ann: birdies(10), bea: birdies(), cat: birdies(), dot: birdies(14) }).map(([who, c]) => [who, c.slice(9)]));
+const BACK_NINE_PAYS = { ann: -180, bea: -900, cat: -900, dot: 1980 };
+
 beforeEach(() => {
   fake.hooks.onLock = null;
   fake.hooks.failing = "";
@@ -80,10 +85,7 @@ describe("nine holes made eighteen", () => {
     expect([round().holes, round().nine, fake.db.SkinsPot.length]).toEqual([9, "back", 1]);
     // Nothing to tell the people in it: it is the nine they agreed.
     expect([...(await potsNowOverEighteen("e"))]).toEqual([]);
-    // Holes 10 to 18, gross: Ann's birdie on the 10th is one skin, Dot's on the 14th is four (11, 12 and 13 tied). $36 over five.
-    const nine = (c: Card) => c.slice(9);
-    const cards = { ann: nine(birdies(10)), bea: nine(birdies()), cat: nine(birdies()), dot: nine(birdies(14)) };
-    expect(await paid(cards, "back", false)).toEqual({ ann: -180, bea: -900, cat: -900, dot: 1980 });
+    expect(await paid(BACK_NINE, "back", false)).toEqual(BACK_NINE_PAYS);
   });
 
   it("no pot, or one nobody has agreed: the holes change and nothing is said of skins", async () => {
@@ -116,10 +118,50 @@ describe("a pot set to one nine of an eighteen-hole round", () => {
     expect(await paid(CARDS, "front")).toEqual({ ann: -900, bea: 2250, cat: -450, dot: -900 });
   });
 
+  it("an eighteen that names no nine, with its only game on the back: cut, it is the back nine, and the game pays 10 to 18", async () => {
+    club(18, "full", "back", { net: false });
+    expect(await setStageHoles("r", 9)).toEqual({ ok: true, said: "This round is now the back nine, as its Skins game is.", nine: "back" });
+    expect([round().holes, round().nine, pots()]).toEqual([9, "back", [["pot", "back"]]]);
+    expect(await paid(BACK_NINE, "back", false)).toEqual(BACK_NINE_PAYS);
+  });
+
+  it("and a casual round's match goes to that nine with it; CONTROL: one somebody put on its own tees keeps what it has", async () => {
+    club(18, "full", "back");
+    fake.db.Event[0].shape = "match";
+    for (const [id, teeId] of [["m", null], ["own", "t1"]] as const)
+      fake.add("Match", { id, eventId: "e", stageId: "r", groupId: "g", round: 1, playerAId: "ann", playerBId: "bea", teeId, nine: "full", holes: JSON.stringify(Array(18).fill(null)) });
+    expect(await setStageHoles("r", 9)).toMatchObject({ ok: true, nine: "back" });
+    expect(fake.db.Match.map((m: Row) => [m.id, m.nine])).toEqual([["m", "back"], ["own", "full"]]);
+  });
+
+  it("CONTROL: a game on each nine, and neither can be cut away: refused, and nothing is written", async () => {
+    club(18, "full", "front");
+    addPot("other", "back");
+    expect(await setStageHoles("r", 9)).toEqual({ ok: false, error: "Back 9 Skins has no holes on the front nine. Change or remove that game first." });
+    expect([round().holes, round().nine, pots()]).toEqual([18, "full", [["pot", "front"], ["other", "back"]]]);
+  });
+
   it("cut to the other nine: refused in words, and the round and the pot are as they were", async () => {
     club(18, "back", "front");
     expect(await setStageHoles("r", 9)).toEqual({ ok: false, error: "Front 9 Skins has no holes on the back nine. Change or remove that game first." });
     expect([round().holes, pots()]).toEqual([18, [["pot", "front"]]]);
+  });
+});
+
+describe("a nine-hole round moved to the other nine", () => {
+  it("is refused where a club set the game to this one, and nothing is written", async () => {
+    club(18, "full", "front");
+    expect(await setStageHoles("r", 9)).toEqual({ ok: true });
+    expect(await setStageCourse("r", "c1", "front")).toEqual({ ok: true });
+    expect(await setStageCourse("r", "c1", "back")).toEqual({ ok: false, error: "Front 9 Skins has no holes on the back nine. Change or remove that game first." });
+    expect([round().nine, pots()]).toEqual(["front", [["pot", "front"]]]);
+  });
+
+  it("CONTROL: a nine-hole night's own game goes with the round, and pays the nine it is played on", async () => {
+    club(9, "front", "front", { net: false });
+    expect(await setStageCourse("r", "c1", "back")).toEqual({ ok: true });
+    expect(round().nine).toBe("back");
+    expect(await paid(BACK_NINE, "front", false)).toEqual(BACK_NINE_PAYS);
   });
 });
 

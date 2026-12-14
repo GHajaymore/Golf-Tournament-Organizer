@@ -208,6 +208,12 @@ export async function LeagueSection({
             <PairBuilder key={club.clubId} club={club} stageId={stageId} locked={lock !== null} />
           ))}
       </div>
+      {/* The bracket says who meets in a play-off, so a pair named once it is drawn waits for the press. */}
+      {drawn > 0 && playoffs?.rounds.some((r) => r.stageId === stageId) && (
+        <p className="text-muted" style={{ margin: "12px 0 0", fontSize: 13 }}>
+          This is a play-off week. A pair named now gets its match when you press Redraw this week.
+        </p>
+      )}
       {drawMoved ? (
         <p data-league-draw-moved="" className="text-muted" style={{ margin: "16px 0 0", fontSize: 13 }}>
           Draw this week is in the draw section of{" "}

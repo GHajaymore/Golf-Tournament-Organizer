@@ -273,7 +273,7 @@ describe("a match at its own course, in a round whose first card has frozen the 
     rowsFor({ format: "Match Play" }, {}, XY);
     db.t.roundHandicap = [{ eventId: "e", stageId: "s", playerId: "x", override: 12, frozen: null }];
     await frozen();
-    expect([row("x").frozen, row("x").frozenIndex]).toEqual([12, null]);
+    expect([row("x").frozen, row("x").frozenIndex]).toEqual([12, 15.2]);
     expect(await tuned(() => Object.assign(row("x"), { override: 12, frozen: 12, frozenExact: null }))()).toEqual({ A: [], B: [13] });
   });
   it("a round frozen before the index was kept: the match keeps the round's own figure, on the away card", async () => {

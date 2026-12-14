@@ -8162,7 +8162,7 @@ describe("matrix: a skins pot follows its round's holes, at every field size", (
             const answer = potsOnNewHoles([row], { holes: 18, nine });
             const now = answer.overAll.length > 0 ? "full" : scope;
             const { from, to } = scopeRange(now, 18);
-            const players = Array.from({ length: n }, (_, p) => ({ playerId: `p${p}`, strokes: PARS.map((s, h) => (h % n === p ? s - 1 : s)).slice(from, to) }));
+            const players = Array.from({ length: n }, (_, p) => ({ playerId: `p${p}`, strokes: PARS.map((s, h): number => (h % n === p ? s - 1 : s)).slice(from, to), courseHandicap: 0 }));
             const pot = skinsPot(playSkins(players, to - from, { net: false, settled: true }), 1000, players.map((p) => p.playerId), 0);
             const [first, last] = holesOwed(scope, keepsItsNine);
             for (const [p, share] of pot.shares.entries()) {

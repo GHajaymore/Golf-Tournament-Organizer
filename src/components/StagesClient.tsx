@@ -718,8 +718,9 @@ function EveryRound({
       // What a skins pot is played over now, said once however many rounds it is true of.
       const alsoSaid = new Set<string>();
       const note = (id: string, r: unknown, sayIt = false) => {
-        const words = sayIt ? (r as { said?: string } | undefined)?.said : "";
-        if (words) alsoSaid.add(words);
+        const took = sayIt ? (r as { said?: string; nine?: string } | undefined) : undefined;
+        // "This round is now the back nine" is one round's, so it says which; the other sentence is true of them all.
+        if (took?.said) alsoSaid.add(took.nine ? `${roundLabelOf(rounds, id)}: ${took.said}` : took.said);
         const left = leftByApply(r);
         if (left) (left === "scored" ? hasScores : refused).add(id);
       };

@@ -152,7 +152,7 @@ export interface WeekToDraw {
   open: { clubs: [string, string]; round: number }[];
   /** The matches drawn before that go. */
   discard: string[];
-  /** The matches that stay, because their meeting has a score. */
+  /** The matches that stay, because their meeting has a score or a pair recorded as not turning up. */
   kept: number;
 }
 
@@ -167,6 +167,7 @@ export function meetingsToDraw(input: {
   meetings: readonly [string, string][];
   drawn: readonly DrawnLeagueMatch[];
   clubOf: ReadonlyMap<string, string>;
+  /** The clubs whose meeting stands: empty while nothing in the week has a score. */
   underWay: ReadonlySet<string>;
 }): WeekToDraw {
   const { meetings, drawn, clubOf, underWay } = input;

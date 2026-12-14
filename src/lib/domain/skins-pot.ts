@@ -294,8 +294,16 @@ export interface PotsOnNewHoles {
   drop: string[];
 }
 
+export const SCOPE_LABEL: Record<SkinsScope, string> = {
+  full: "All 18",
+  front: "Front 9",
+  back: "Back 9",
+};
+
 /** Said on the press that changes the holes, and to everybody in the pot. */
 export const SKINS_OVER_ALL_EIGHTEEN = "Skins is now played over all 18 holes.";
+/** Said where a round whose nine nobody named is cut to the one its game is on. */
+export const ROUND_IS_THE_BACK_NINE = "This round is now the back nine, as its Skins game is.";
 export const TWO_SKINS_ON_ONE_NINE = "There are two Skins games on the same nine holes. Remove one of them first.";
 
 /**
@@ -374,12 +382,6 @@ export function ownSkinsOnly<
     holes: view.holes.map((h) => (h.playerId && !mine.has(h.playerId) ? { ...h, playerId: null } : h)),
   };
 }
-
-export const SCOPE_LABEL: Record<SkinsScope, string> = {
-  full: "All 18",
-  front: "Front 9",
-  back: "Back 9",
-};
 
 /**
  * What a club calls one of its games, in one place.

@@ -25,7 +25,7 @@ vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 const { setUpLeague, CLUBS, holesOf, BLANK } = await import("./league-season-fixture");
 const { leagueTable, leagueMeetings } = await import("@/lib/services/league");
 const { leagueWeekNow } = await import("@/lib/services/league-week");
-const { drawLeagueWeek, nominatePair, withdrawPair } = await import("@/app/actions/league");
+const { drawLeagueWeek, markAbsentPair, nominatePair, withdrawPair } = await import("@/app/actions/league");
 const { teamMatchBoard } = await import("@/lib/services/teams");
 const { leagueWeekMeetings } = await import("@/lib/domain/league-draw");
 const { LeagueMeetings } = await import("@/components/LeagueMeetings");
@@ -184,6 +184,21 @@ describe("drawing the week again, once one of its meetings has a score", () => {
     expect(matchesOf(F1).map((m: Row) => [m.teamAId, m.teamBId])).toEqual([[`s0${F1}1`, `s0${F2}0`], [`s0${F1}2`, `s0${F2}1`]]);
     expect(new Set(matchesOf(F1).map((m: Row) => m.round))).toEqual(new Set([2]));
     expect(thursdaysRows()).toBe(before);
+  });
+  it("keeps a meeting recorded as one neither pair came to, and that closes no sheet; CONTROL: put back, it is drawn again", async () => {
+    week([3, 3]);
+    await drawLeagueWeek("s0");
+    scoreAll(T1);
+    const match = matchesOf(F1)[0].id as string;
+    expect(await markAbsentPair(match, "both")).toEqual({ ok: true });
+    const now = await leagueWeekNow("e", "s0");
+    expect([[...now.underWay].sort(), [...now.recorded].sort()]).toEqual([[T1, T2].sort(), [F1, F2].sort()]);
+    const all = JSON.stringify(fake.db.Match);
+    expect(await drawLeagueWeek("s0", true)).toEqual({ ok: false, error: expect.stringMatching(/ has scores/) });
+    expect(JSON.stringify(fake.db.Match)).toBe(all);
+
+    expect(await markAbsentPair(match, "")).toEqual({ ok: true });
+    expect(await drawLeagueWeek("s0", true)).toMatchObject({ ok: true, matches: 3, kept: 3 });
   });
   it("draws a meeting nobody was in, without a question: there is nothing to discard", async () => {
     // Named after the draw and before anybody had scored, so neither was given a match; then Thursday is played.

@@ -166,7 +166,9 @@ describe("every engine receives a Course Handicap, not an Index", () => {
     expect(calls.length).toBeGreaterThanOrEqual(3);
     const others = calls.filter((c) => !/^toDomainPlayer\([\w.]+, lowerIndex\(/.test(c));
     expect(others, `players built on another figure: ${others.join(" | ")}`).toEqual([]);
-    expect(service).toMatch(/const lowerIndex = lowerIndexAfter\(stages, roundHandicaps, players\);/);
+    expect(service.match(/\blowerIndexAfter\((?!playerId)/g), "worked out once").toHaveLength(1);
+    // And the day is asked before it: a tournament already completed keeps the order it published.
+    expect(service).toMatch(/completedBefore\(event, LOWER_INDEX_FROM\)[\s\S]{0,160}: lowerIndexAfter\(stages, roundHandicaps, players\);/);
   });
 
   it("feeds stroke standings the resolved map rather than raw handicaps", () => {

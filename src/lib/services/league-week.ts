@@ -26,6 +26,8 @@ export interface LeagueWeekNow {
   met: ReadonlyMap<string, string>;
   /** The clubs whose own meeting has a score. */
   underWay: ReadonlySet<string>;
+  /** The clubs of a meeting where a pair is recorded as not turning up: a redraw keeps it, and it closes no sheet. */
+  recorded: ReadonlySet<string>;
 }
 
 export async function leagueWeekNow(eventId: string, stageId: string, db: Prisma.TransactionClient = prisma): Promise<LeagueWeekNow> {
@@ -37,7 +39,7 @@ export async function leagueWeekNow(eventId: string, stageId: string, db: Prisma
     }),
     db.match.findMany({
       where: { eventId, stageId },
-      select: { id: true, teamAId: true, teamBId: true, round: true, groupId: true, holes: true, forfeitedBy: true },
+      select: { id: true, teamAId: true, teamBId: true, round: true, groupId: true, holes: true, forfeitedBy: true, absentSide: true },
     }),
     db.teamScorecard.findMany({ where: { eventId, stageId }, select: { teamId: true, strokes: true } }),
     db.matchScorecard.findMany({ where: { eventId, match: { stageId } }, select: { matchId: true, strokes: true } }),
@@ -58,6 +60,7 @@ export async function leagueWeekNow(eventId: string, stageId: string, db: Prisma
     clubOf,
     met: clubsMet(matches, clubOf),
     underWay: clubsUnderWay(matches, clubOf, scored),
+    recorded: clubsUnderWay(matches, clubOf, matches.filter((m) => m.absentSide !== "").flatMap((m) => [m.teamAId, m.teamBId])),
   };
 }
 
@@ -78,7 +81,9 @@ export async function leagueWeekPlan(
 ): Promise<LeagueWeekPlan> {
   const week = await leagueWeekNow(eventId, stageId, db);
   const pairsOf = (clubId: string) => week.pairs.filter((p) => p.club.id === clubId).map((p) => p.id);
-  const plan = meetingsToDraw({ meetings, drawn: week.matches, clubOf: week.clubOf, underWay: week.underWay });
+  // "Neither pair came" leaves no score, and is a record all the same: once the week has a score, that meeting stands too.
+  const stands = week.underWay.size === 0 ? week.underWay : new Set([...week.underWay, ...week.recorded]);
+  const plan = meetingsToDraw({ meetings, drawn: week.matches, clubOf: week.clubOf, underWay: stands });
   const draws = plan.open.map((m) => ({ ...m, ...drawMeeting(pairsOf(m.clubs[0]), pairsOf(m.clubs[1])) }));
   return { ...plan, draws, total: draws.reduce((n, d) => n + d.matches.length, 0), pairsOf };
 }

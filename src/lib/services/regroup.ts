@@ -6,7 +6,7 @@ import { prisma } from "../db";
 import { enteredCardCount, lockEventFirst, redrawRefusalFor, redrawRefusalUnderLock } from "./round-cards";
 import { formGroups, roundRobinSchedule } from "../domain";
 import { nextRoundFlights, roundHasSomethingToCutOn, roundRobinCutOutcome, type CutOutcome, type CutTie } from "../domain/cut";
-import type { Stage as DbStage, Player as DbPlayer } from "@prisma/client";
+import type { Prisma, Stage as DbStage, Player as DbPlayer } from "@prisma/client";
 import { cutRuleOf, cutFeederOf, cutIsMadeByTheDraw, tableCutGivesCards, cutCannotBeMade, tableCutWaits } from "../domain/cut-ready";
 import { flightsPlayedIn } from "../domain/flights-then";
 import { isLeaguePointsSystem } from "../domain/league-meeting";
@@ -745,12 +745,12 @@ export async function generateCutRound(
         });
         // Giving these cards out IS making the cut, so it is recorded with them.
         await recordTableCut(tx, eventId, stage.id);
+        await keepTheIndexesOfTheCut(tx, eventId, cutFrom);
         return null;
       },
       { maxWait: 5_000, timeout: 15_000 },
     );
     if (played) return { ok: false, reason: "played", error: played };
-    await keepTheIndexesOfTheCut(eventId, cutFrom);
     return { ok: true };
   }
 
@@ -851,20 +851,21 @@ export async function generateCutRound(
         });
       }
     }
+    await keepTheIndexesOfTheCut(tx, eventId, cutFrom);
     return null;
   }, { maxWait: 5_000, timeout: 15_000 });
   if (held) return held;
-  await keepTheIndexesOfTheCut(eventId, cutFrom);
   return { ok: true };
 }
 
 /**
  * ONCE A CUT IS MADE THE FIGURE IT PARTED LEVEL PLAYERS ON DOES NOT MOVE (ruling 9, 14 Dec 2026). A round keeps each player's
  * index from its first card; one kept by tapping holes returns no card, so the cut taken on its table keeps them here, by the
- * same freeze. An index changed afterwards then counts from the next round, and the board goes on agreeing with the cut.
+ * same freeze and in the cut's own transaction: a cut made is a cut whose indexes are kept. An index changed afterwards then
+ * counts from the next round, and the board goes on agreeing with the cut.
  */
-async function keepTheIndexesOfTheCut(eventId: string, feederId: string | null): Promise<void> {
-  if (feederId) await freezeRoundHandicaps(eventId, feederId);
+async function keepTheIndexesOfTheCut(tx: Prisma.TransactionClient, eventId: string, feederId: string | null): Promise<void> {
+  if (feederId) await freezeRoundHandicaps(eventId, feederId, tx);
 }
 
 /**

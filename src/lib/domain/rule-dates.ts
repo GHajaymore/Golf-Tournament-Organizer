@@ -43,6 +43,9 @@ export const TOUGHEST_HOLES_PUBLISHED_FROM = new Date(RULES_CORRECTED_ON);
 /** A board's places, a side's hole and a Stableford card's gross are read by the corrected rules (`boardRulesFor`). Asked of the completion. */
 export const BOARD_RULES_FROM = new Date(RULES_CORRECTED_ON);
 
+/** Players level on match points are parted on the Handicap Index (`lowerIndexAfter`). Asked of the completion. */
+export const LOWER_INDEX_FROM = new Date(RULES_CORRECTED_ON);
+
 /** Knockout places are read off the draw, and only the draw (`knockoutPlacesRuleFor`). Asked of the completion. */
 export const KNOCKOUT_PLACES_FROM_THE_DRAW_FROM = new Date(RULES_CORRECTED_ON);
 

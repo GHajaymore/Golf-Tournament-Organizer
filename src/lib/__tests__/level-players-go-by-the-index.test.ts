@@ -41,10 +41,10 @@ const event = (a2: More, b2: More, r2: More = { type: "Round Robin", format: "Ma
   F.set("Player", "b2", b2);
 };
 /** The one round, and the tournament final. */
-const overAfterOne = () => {
+const overAfterOne = (completedAt = "2026-12-20T20:00:00Z") => {
   fake.db.Stage = fake.db.Stage.filter((s) => s.id === "r1");
   F.set("Stage", "r1", { closedAt: new Date("2026-06-06T18:00:00Z") });
-  F.set("Event", "e", { status: "completed", completedAt: new Date("2026-12-20T20:00:00Z") });
+  F.set("Event", "e", { status: "completed", completedAt: new Date(completedAt) });
 };
 const load = async (round?: string) => (await loadEventState("e", round))!;
 const given = (stageId: string, playerId: string, override: number) => fake.add("RoundHandicap", { eventId: "e", stageId, playerId, override });
@@ -64,7 +64,7 @@ const places = async () => {
       report: report.rows.find((r) => r.name === `zz ${id}`)!.place,
       places: finishingPositions(state).find((p) => p.playerId === id)!.rank,
       prizes: prizes.find((p) => p.name === `zz ${id}`)!.place,
-      week: matchTableAfter(state, "r1").find((r) => r.playerId === id)!.rank,
+      week: matchTableAfter(state, "r1").find((r) => r.playerId === id)!.position,
       phone: (await meFor(state, `${id}@example.invalid`)).standing!.position,
     };
   };
@@ -76,6 +76,14 @@ describe("the places, on every screen that says one", () => {
   it("10.4 and 10.1, both playing off 11: b2 on 10.1 is third and a2 fourth", async () => {
     event({ handicap: 10.4 }, { handicap: 10.1 });
     overAfterOne();
+    expect(await places()).toEqual({ a2: everywhere(4), b2: everywhere(3) });
+  });
+
+  it("a tournament completed before 12 December keeps the third place it published as shared; CONTROL: completed on the 14th", async () => {
+    event({ handicap: 10.4 }, { handicap: 10.1 });
+    overAfterOne("2026-12-11T20:00:00Z");
+    expect(await places()).toEqual({ a2: everywhere(3, true), b2: everywhere(3, true) });
+    F.set("Event", "e", { completedAt: new Date("2026-12-14T09:00:00Z") });
     expect(await places()).toEqual({ a2: everywhere(4), b2: everywhere(3) });
   });
 
@@ -132,6 +140,27 @@ describe("the last place at a cut goes to the player the board has in front", ()
     expect([await placeOn("r1", "a2"), await placeOn("r1", "b2")]).toEqual([4, 3]);
     expect(await generateNextRound("r2", true)).toEqual({ ok: true });
     expect(F.inMatches("r2"), "and the same three go through when it is drawn again").toEqual(["a1", "b1", "b2"]);
+  });
+
+  it("the same of a player the committee gave strokes for the round: his 10.1 is kept beside them", async () => {
+    event({ handicap: 10.4 }, { handicap: 10.1 });
+    given("r1", "b2", 9);
+    expect(await generateNextRound("r2")).toEqual({ ok: true });
+    F.set("Player", "b2", { handicap: 11 });
+    expect([await placeOn("r1", "a2"), await placeOn("r1", "b2")]).toEqual([4, 3]);
+    expect(await generateNextRound("r2", true)).toEqual({ ok: true });
+    expect(F.inMatches("r2")).toEqual(["a1", "b1", "b2"]);
+  });
+
+  it("one write or none: the indexes cannot be kept, so the cut is not made", async () => {
+    event({ handicap: 10.4 }, { handicap: 10.1 });
+    fake.hooks.failing = "roundHandicap.createMany";
+    try {
+      await expect(generateNextRound("r2")).rejects.toThrow("stand-in");
+    } finally {
+      fake.hooks.failing = "";
+    }
+    expect(F.matches("r2")).toEqual([]);
   });
 
   it("CONTROL: changed before the cut is made, it is the index he has", async () => {

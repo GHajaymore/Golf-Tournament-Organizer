@@ -1,7 +1,7 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
-import { SKINS_OVER_ALL_EIGHTEEN, isSkinsScope, potsOnNewHoles, skinsGameLabel } from "../domain/skins-pot";
+import { ROUND_IS_THE_BACK_NINE, SKINS_OVER_ALL_EIGHTEEN, isSkinsScope, potsOnNewHoles, skinsGameLabel } from "../domain/skins-pot";
 
 /**
  * A SKINS POT AND ITS ROUND'S HOLES (ruling 10, 14 Dec 2026): the one writer that moves a round's pots when its holes change,
@@ -15,26 +15,16 @@ const OVER_ALL_EIGHTEEN = "skins.holes";
 /** The audit line of a pot whose nine a club set on an eighteen-hole round that was then cut to nine. */
 const KEEPS_ITS_NINE = "skins.nine-kept";
 
-/**
- * THE ROUND'S HOLES CHANGE AND ITS POTS WITH THEM (ruling 10), in the one transaction that writes the round, under the event's
- * lock. The rule is `potsOnNewHoles`; this reads the rows and writes the answer, with a name against each. `said` when people
- * are in a pot that is now played over all eighteen.
- */
-export async function potsFollowTheRound(
-  tx: Prisma.TransactionClient,
-  eventId: string,
-  round: { id: string; nine: string },
-  holes: number,
-  actor: string,
-): Promise<{ refused: string } | { said: string | null }> {
+/** The round's pots: whether anybody has agreed each one, and whether a club set it to its nine. */
+async function potsOn(tx: Prisma.TransactionClient, eventId: string, stageId: string) {
   const rows = await tx.skinsPot.findMany({
-    where: { eventId, stageId: round.id },
+    where: { eventId, stageId },
     orderBy: { createdAt: "asc" },
     select: { id: true, net: true, scope: true, groupKey: true, buyInCents: true, stakeNote: true, entrants: { select: { playerId: true } } },
   });
-  if (rows.length === 0) return { said: null };
+  if (rows.length === 0) return [];
   const kept = await tx.auditLog.findMany({ where: { eventId, action: KEEPS_ITS_NINE, matchId: { in: rows.map((r) => r.id) } }, select: { matchId: true } });
-  const pots = rows.map((r) => ({
+  return rows.map((r) => ({
     id: r.id,
     net: r.net,
     scope: r.scope,
@@ -42,7 +32,29 @@ export async function potsFollowTheRound(
     live: r.buyInCents > 0 || r.stakeNote.trim() !== "" || r.entrants.length > 0,
     keepsItsNine: kept.some((k) => k.matchId === r.id),
   }));
-  const answer = potsOnNewHoles(pots, { holes, nine: round.nine });
+}
+
+/**
+ * THE ROUND'S HOLES CHANGE AND ITS POTS WITH THEM (ruling 10), in the one transaction that writes the round, under the event's
+ * lock. The rule is `potsOnNewHoles`; this reads the rows and writes the answer, with a name against each. `said` when people
+ * are in a pot that is now played over all eighteen, or when the round took the nine its game is on.
+ *
+ * `nine` is the nine the round is then on. An eighteen-hole round keeps none ("full"), and which nine it is cut to is asked only
+ * once it IS nine: with every named game on the back, it is the back. Read as the front, the cut was refused for good.
+ */
+export async function potsFollowTheRound(
+  tx: Prisma.TransactionClient,
+  eventId: string,
+  round: { id: string; nine: string },
+  holes: number,
+  actor: string,
+): Promise<{ refused: string } | { said: string | null; nine: string }> {
+  const pots = await potsOn(tx, eventId, round.id);
+  if (pots.length === 0) return { said: null, nine: round.nine };
+  // Games on both nines, and it is the front, where the one on the back has no holes: refused as ruled.
+  const on = new Set(pots.filter((p) => p.live && p.scope !== "full").map((p) => p.scope));
+  const nine = holes === 9 && round.nine === "full" && on.size === 1 && on.has("back") ? "back" : round.nine;
+  const answer = potsOnNewHoles(pots, { holes, nine });
   if (answer.refused) return { refused: answer.refused };
   if (answer.drop.length > 0) await tx.skinsPot.deleteMany({ where: { id: { in: answer.drop }, eventId } });
   if (answer.overAll.length > 0) await tx.skinsPot.updateMany({ where: { id: { in: answer.overAll }, eventId }, data: { scope: "full" } });
@@ -59,7 +71,16 @@ export async function potsFollowTheRound(
     const detail = `${named(pot, pot.scope)}: the round was cut to that nine, and the game keeps it`;
     await tx.auditLog.create({ data: { eventId, matchId: pot.id, actor, action: KEEPS_ITS_NINE, detail } });
   }
-  return { said: played.length > 0 ? SKINS_OVER_ALL_EIGHTEEN : null };
+  return { said: played.length > 0 ? SKINS_OVER_ALL_EIGHTEEN : nine !== round.nine ? ROUND_IS_THE_BACK_NINE : null, nine };
+}
+
+/**
+ * WHY A NINE-HOLE ROUND MAY NOT BE MOVED TO THE OTHER NINE, or null: a game whose nine a club set has no holes there (ruling
+ * 10). A nine-hole night's own game, stored under the nine the round was on, goes with the round as it always has.
+ */
+export async function nineRefusal(tx: Prisma.TransactionClient, eventId: string, stageId: string, nine: string): Promise<string | null> {
+  const pots = (await potsOn(tx, eventId, stageId)).filter((p) => p.live && p.keepsItsNine);
+  return potsOnNewHoles(pots, { holes: 9, nine }).refused;
 }
 
 /**

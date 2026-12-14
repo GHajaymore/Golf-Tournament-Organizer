@@ -4,6 +4,8 @@ import { getSession } from "../auth";
 import { prisma } from "../db";
 import { holesPlayed } from "../domain/handicap";
 import { matchHasBegun } from "../domain/single-match";
+import { matchesFollowingTheRound } from "../domain/venue";
+import { isMatch } from "../tournament-shape";
 import { PUT_IT_BACK_BEFORE_NEW_HOLES, absenceOf } from "../domain/absent-pair";
 import {
   CUP_LINEUP_ANNOUNCED,
@@ -288,7 +290,7 @@ export async function changeCupFormat(
   return null;
 }
 
-type RoundHolesAnswer = { ok: false; error: string } | { ok: true; said: string } | null;
+type RoundHolesAnswer = { ok: false; error: string } | { ok: true; said: string; nine?: string } | null;
 
 /**
  * F6. A ROUND'S HOLES: the matches already made for it follow it, with no question. Each was made as long as the round was
@@ -298,7 +300,8 @@ type RoundHolesAnswer = { ok: false; error: string } | { ok: true; said: string 
  * lost: a round with a score, a concession or an absence in one of its matches is refused.
  *
  * Its skins pots follow it too (ruling 10, `potsFollowTheRound`), in the same write: all of it is changed or none. `said` is
- * what a pot now plays, for the press to say; null once it is done and there is nothing to say.
+ * what a pot now plays, for the press to say, and `nine` the nine the round took because its game is on it; null once it is
+ * done and there is nothing to say.
  */
 export async function changeRoundHoles(eventId: string, stageId: string, holes: number): Promise<RoundHolesAnswer> {
   // Before the transaction: who pressed is a read of its own.
@@ -314,9 +317,19 @@ export async function changeRoundHoles(eventId: string, stageId: string, holes: 
         if (now.holes === holes) return null;
         const pots = await potsFollowTheRound(tx, eventId, now, holes, actor);
         if ("refused" in pots) return { ok: false, error: pots.refused };
-        await tx.stage.updateMany({ where: { id: stageId, eventId }, data: { holes } });
+        await tx.stage.updateMany({ where: { id: stageId, eventId }, data: { holes, nine: pots.nine } });
         await tx.match.updateMany({ where: { eventId, stageId }, data: { holes: JSON.stringify(new Array(holesPlayed(holes)).fill(null)) } });
-        return pots.said ? { ok: true, said: pots.said } : null;
+        const nineMoved = pots.nine !== now.nine;
+        if (nineMoved) {
+          // A match still on the nine the round was on goes with it, as it does when the nine is chosen (`setStageCourse`).
+          const event = await tx.event.findUnique({ where: { id: eventId }, select: { shape: true } });
+          const matches = await tx.match.findMany({ where: { eventId, stageId }, select: { id: true, courseId: true, teeId: true, nine: true } });
+          const at = { courseId: null, nine: now.nine };
+          for (const m of matchesFollowingTheRound(isMatch(event?.shape), at, { ...at, nine: pots.nine }, matches)) {
+            await tx.match.update({ where: { id: m.id }, data: m.data });
+          }
+        }
+        return pots.said ? { ok: true, said: pots.said, ...(nineMoved ? { nine: pots.nine } : {}) } : null;
       }, SIDE_WRITE_TRANSACTION),
     EVENT_BUSY_REFUSAL,
   );
