@@ -356,7 +356,7 @@ export default async function ReportsPage({
               // The board's own words (`legWords`): who won it and by what.
               // "in play" is said only of a leg still being played.
               const words = legWords(s, r.aName, r.bName, r.completed);
-              return legIsOpen(s) ? `in play: ${words}` : words;
+              return legIsOpen(s) && !r.completed ? `in play: ${words}` : words;
             };
             return [
               `${r.aName} v ${r.bName}`,

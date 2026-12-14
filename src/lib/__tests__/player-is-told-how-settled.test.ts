@@ -153,7 +153,7 @@ describe("the player's position says whether it can move", () => {
   describe("on a knockout, where the table below is the qualifying", () => {
     /**
      * A BRACKET RESULT CANNOT MOVE THE TABLE IT SITS UNDER. The standings a
-     * knockout event shows are the GROUP phase's — played, won, halved, match
+     * knockout event shows are the GROUP phase's — played, won, lost, halved, match
      * points — and a tie is a `BracketWinner` row rather than a `Match`, so
      * deciding one changes no figure in it. The qualifying is over; what is
      * being decided is who wins.

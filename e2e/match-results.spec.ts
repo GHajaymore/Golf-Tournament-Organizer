@@ -146,7 +146,7 @@ async function openEntry(page: Page) {
 
 /**
  * ONE PLAYER'S LINE ON THE ROUND ROBIN'S TABLE, as the organizer's Leaderboard
- * draws it (P · W · ½ · L · Holes ± · Pts), opened in a second tab so the
+ * draws it (P · W · L · ½ · Holes ± · Pts), opened in a second tab so the
  * Score entry page and its card stay exactly where the steps left them.
  * Read from the END of the row, so a Flight column before the figures cannot
  * shift them; and the tab must still be on the Leaderboard, because a refused
@@ -161,7 +161,7 @@ async function tableLine(page: Page, errors: string[], name: string) {
     const line = board.locator("table.table tr", { hasText: name }).first();
     await expect(line, `${name} is not on the round robin's table`).toBeVisible({ timeout: 20_000 });
     const cells = (await line.locator("td").allInnerTexts()).map((t) => t.trim());
-    const [played, wins, halved, losses, , pts] = cells.slice(-6);
+    const [played, wins, losses, halved, , pts] = cells.slice(-6);
     return { played, wins, halved, losses, pts };
   } finally {
     await board.close();

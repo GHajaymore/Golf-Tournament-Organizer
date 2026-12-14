@@ -68,7 +68,7 @@ export async function suggestCommentary(): Promise<{ text: string; configured: b
   // position, which numbers a shared 2nd as 2, 3, 4 (2026-11-07).
   const top = state.overall
     .slice(0, 5)
-    .map((r) => `${r.rank}. ${r.player.name} ${r.stats.wins}-${r.stats.losses}-${r.stats.ties}, ${Math.round(r.stats.totalPoints * 10) / 10} pts`)
+    .map((r) => `${r.rank}. ${r.player.name} ${r.stats.wins}W ${r.stats.losses}L ${r.stats.ties}H, ${Math.round(r.stats.totalPoints * 10) / 10} pts`)
     .join("\n");
 
   if (!key) {

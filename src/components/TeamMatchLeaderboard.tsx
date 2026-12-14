@@ -11,7 +11,7 @@ import { namedAfterPlayers } from "@/lib/domain/side-name";
  * stroke total, under a caption reading "lowest net wins".
  *
  * These are the columns the singles match board already uses, with a SIDE in
- * place of a player: played, won, halved, lost, the holes the matches
+ * place of a player: played, won, lost, halved, the holes the matches
  * produced, and the points. Deliberately the same shape, because a club
  * running both should not have to learn two boards.
  */

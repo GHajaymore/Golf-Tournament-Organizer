@@ -170,6 +170,10 @@ describe("the screens that write the files and the drafts call those functions (
     expect(page).not.toMatch(/\|\|\s*"in play"/);
   });
 
+  it("'in play' is said only of a leg still open in a tournament not yet completed", () => {
+    expect(page).toMatch(/legIsOpen\(s\) && !r\.completed \?/);
+  });
+
   it("the cup file asks for its cell, and the drafted match-play line asks for its line", () => {
     expect(page).toMatch(/cupResultCell\(cup\)/);
     expect(readSource("src", "lib", "services", "draft-facts.ts")).toMatch(/matchPlayFactLine\(r\)/);
