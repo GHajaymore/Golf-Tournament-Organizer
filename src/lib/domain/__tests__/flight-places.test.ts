@@ -147,7 +147,8 @@ describe("the flight results export", () => {
     expect(s).toMatch(/const inFlight = asTheRoundsLeft\(rows\)\.filter\(\(r\) => r\.flight === f\)/);
     expect(s).toMatch(/placesWithin\(inFlight\.filter\(holds\)\)/);
     // A flight whose own final has still to be won places nobody, and 0 is no place to print.
-    expect(s).toMatch(/r\.rank > 0 \? String\(r\.rank\) : ""/);
+    // The whole line: the match standings file holds the same words on a line of its own.
+    expect(s).toContain('placed.map((r) => [f, r.rank > 0 ? String(r.rank) : "", r.name');
   });
 
   it("no longer exports the overall rank under a per-flight heading", () => {

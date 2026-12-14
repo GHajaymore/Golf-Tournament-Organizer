@@ -303,6 +303,8 @@ describe("rounds that make no total", () => {
     finish();
     expect(await firstOnEach()).toEqual(everywhere("nobody"));
     expect(await season()).toEqual({});
+    // The board keeps its order for the screen, and the report prints no table of places for it: nobody holds one.
+    expect(reportStandings((await liveBoard("e"))!).rows, "the report prints a table of places for rounds that make no total").toEqual([]);
     const p = await prizes();
     expect([p.players.length, p.players.every((x) => x.place === null), p.flights.every((f) => f.players.every((x) => x.place === null))]).toEqual([12, true, true]);
     expect(await confirmChampion("e")).toMatchObject({ ok: false });
@@ -1015,6 +1017,15 @@ describe("a season: the way most of its nights were scored decides it", () => {
     finish();
     expect(await firstOnEach()).toEqual(everywhere("a4"));
     expect((await season()).a4).toBe(100);
+  });
+  it("CONTROL: published before 12 Dec, the leader who misses the last week has no place: only the two who met that week are placed", async () => {
+    // The same season and cards as above, completed the day before the line: it keeps the table it was published on, which places
+    // only those with a match in the last week. a2 beat a1 and nobody else played: a2 100, a1 80, and a4 (who led) none.
+    tournament("match", ["singles", "singles"], SEASON);
+    Object.assign(fake.db.Stage[1], { carryForwardEnabled: true, carryForwardPct: 100 });
+    fake.db.Match = fake.db.Match.filter((m) => m.stageId === "s0" || (m.playerAId === "a2" && m.playerBId === "a1"));
+    finish("2026-12-11T19:00:00Z");
+    expect(await season()).toEqual({ a2: 100, a1: 80 });
   });
   it("and so is one that ends on a single match", async () => {
     tournament("stroke", ["medal", "medal", "single"], SEASON);

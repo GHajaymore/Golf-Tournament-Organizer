@@ -934,8 +934,10 @@ export function RegistrationClient({
                         key={`${p.id}:${p.handicap}`}
                         defaultValue={indexFigure(p.handicap)}
                         // Not behind the setup lock: a committee changes a handicap mid-event,
-                        // and a round with a card keeps what it was scored off.
-                        disabled={pending}
+                        // and a round with a card keeps what it was scored off. Shut only where the action
+                        // refuses it, by the same door: a completed tournament's field is as it finished.
+                        disabled={pending || !!doors.index}
+                        aria-describedby={doors.index ? lockSaid : undefined}
                         style={{ width: 56, padding: "3px 4px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}
                         onKeyDown={leaveOnEnter}
                         onBlur={(e) => {
@@ -962,8 +964,8 @@ export function RegistrationClient({
                         // Open as long as the figure beside it is: behind the setup lock, an entry left on
                         // "9h" took a new 18-hole index and doubled it, with no way here to say so. With no figure it
                         // is a detail of the entry (`updateSignup`), so it is shut where that door is, and says why.
-                        disabled={pending || (!hasIndex(p) && !!doors.edit)}
-                        aria-describedby={!hasIndex(p) && doors.edit ? lockSaid : undefined}
+                        disabled={pending || !!(hasIndex(p) ? doors.index : doors.edit)}
+                        aria-describedby={(hasIndex(p) ? doors.index : doors.edit) ? lockSaid : undefined}
                         style={{ width: 46, padding: "3px 2px", fontSize: 13 }}
                         onChange={(e) => {
                           const kind = e.target.value === "9" ? "9" : "18";
