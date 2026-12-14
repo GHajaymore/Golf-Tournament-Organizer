@@ -1,0 +1,76 @@
+[
+  {
+    "what": "the old rule: the lowest rating wins, rated or not (17 for 16)",
+    "file": "src/lib/domain/handicap.ts",
+    "from": "if (!best || (rated === best.rated ? t.courseRating <= best.rating : rated)) best",
+    "to": "if (!best || t.courseRating <= best.rating) best",
+    "unit": [
+      "src/lib/domain/__tests__/handicap-survivors.test.ts",
+      "src/lib/__tests__/matrix-rated-womens-tees.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/new-events-price-each-player-off-their-tees.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a rating with no slope counts as rated",
+    "file": "src/lib/domain/handicap.ts",
+    "from": "  return t.courseRating > 0 && t.slopeRating > 0;",
+    "to": "  return t.courseRating > 0;",
+    "unit": [
+      "src/lib/domain/__tests__/handicap-survivors.test.ts",
+      "src/lib/__tests__/matrix-rated-womens-tees.test.ts"
+    ]
+  },
+  {
+    "what": "a slope with no rating counts as rated",
+    "file": "src/lib/domain/handicap.ts",
+    "from": "  return t.courseRating > 0 && t.slopeRating > 0;",
+    "to": "  return t.slopeRating > 0;",
+    "unit": [
+      "src/lib/domain/__tests__/handicap-survivors.test.ts",
+      "src/lib/__tests__/matrix-rated-womens-tees.test.ts"
+    ]
+  },
+  {
+    "what": "any later set beats the best when one of the two is unrated",
+    "file": "src/lib/domain/handicap.ts",
+    "from": "? t.courseRating <= best.rating : rated)) best",
+    "to": "? t.courseRating <= best.rating : true)) best",
+    "unit": [
+      "src/lib/domain/__tests__/handicap-survivors.test.ts",
+      "src/lib/__tests__/matrix-rated-womens-tees.test.ts"
+    ]
+  },
+  {
+    "what": "among unrated sets the order on the card decides",
+    "file": "src/lib/domain/handicap.ts",
+    "from": "if (!best || (rated === best.rated ? t.courseRating <= best.rating : rated)) best",
+    "to": "if (!best || (rated && best.rated ? t.courseRating <= best.rating : rated || !best.rated)) best",
+    "unit": [
+      "src/lib/domain/__tests__/handicap-survivors.test.ts"
+    ]
+  },
+  {
+    "what": "the publish check reads every set as unrated, so it names the wrong women's set",
+    "file": "src/lib/services/handicaps.ts",
+    "from": "courseRating: t.courseRating, slopeRating: t.slopeRating }] as const)",
+    "to": "courseRating: t.courseRating, slopeRating: t.slopeRating * 0 }] as const)",
+    "audit": [
+      "src/lib/__tests__/new-events-price-each-player-off-their-tees.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the stroke play start puts the whole field on one set again",
+    "file": "src/lib/tournament-templates.ts",
+    "from": "      // the organizer makes under Tees, not one made for them (14 Dec 2026).\n      teePolicy: \"own\",",
+    "to": "      // the organizer makes under Tees, not one made for them (14 Dec 2026).\n      teePolicy: \"one\",",
+    "unit": [
+      "src/lib/__tests__/new-events-price-each-player-off-their-tees.test.ts",
+      "src/lib/__tests__/tournament-templates.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/new-events-price-each-player-off-their-tees.audit.test.ts"
+    ]
+  }
+]
