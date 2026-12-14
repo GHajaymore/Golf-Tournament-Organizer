@@ -606,7 +606,16 @@ export function solveLightness(
 }
 
 /**
- * The full 100–900 ramp for a preset, keyed by step.
+ * Ramps already solved, per ground. The console layout asks for a club's theme AND its card on every request, and both
+ * read the same ramps: solving one is a search of up to 24 steps per floor, and the answer is fixed by the colour, the
+ * ground and the bar. Bounded, because a typed colour is free text; keyed by the ground OBJECT, so a test's own ground
+ * never reads the app's.
+ */
+const RAMPS_KEPT = 256;
+const rampsKept = new WeakMap<Ground, Map<string, Record<number, string>>>();
+
+/**
+ * The full 100–900 ramp for a preset, keyed by step. A copy each time: the kept ramp is never handed out.
  *
  * Defaults to the dark ground and the stored bar so every existing caller keeps its behaviour.
  * On the "sunlight" bar a hand-tuned ramp is not honoured: the bar is enforced, so it is solved.
@@ -617,6 +626,18 @@ export function themeScale(
   bar: ContrastBar = "stored",
 ): Record<number, string> {
   if (bar === "stored" && ground.key === "dark" && preset.fixedDarkScale) return { ...preset.fixedDarkScale };
+  let kept = rampsKept.get(ground);
+  if (!kept) rampsKept.set(ground, (kept = new Map()));
+  const key = `${preset.hue}|${preset.saturation}|${bar}`;
+  let solved = kept.get(key);
+  if (!solved) {
+    if (kept.size >= RAMPS_KEPT) kept.clear();
+    kept.set(key, (solved = solveScale(preset, ground, bar)));
+  }
+  return { ...solved };
+}
+
+function solveScale(preset: ClubColour | ThemePreset, ground: Ground, bar: ContrastBar): Record<number, string> {
   const ramp = rampFor(ground);
   const solved = STEPS.map((step, i) =>
     lightnessFor(preset.hue, preset.saturation, step, ramp[i], ground, bar),
@@ -983,12 +1004,12 @@ export const DEFAULT_CLUB_THEME: ClubTheme = {
 
 /** Every custom property a theme sets, for one ground. */
 export function themeVarsFor(theme: ClubTheme, ground: Ground): Record<string, string> {
-  return deriveTokens(paletteOf(theme, "stored"), ground).vars;
+  return clubVars(paletteOf(theme, "stored"), ground);
 }
 
 /** The same token set, from two presets directly — the picker's preview and the styleguide's route. */
 export function varsForPresets(accentPreset: ThemePreset, secondaryPreset: ThemePreset, ground: Ground): Record<string, string> {
-  return deriveTokens({ main: accentPreset, accent: secondaryPreset, ground: ground.key, bar: "stored" }, ground).vars;
+  return clubVars({ main: accentPreset, accent: secondaryPreset, ground: ground.key, bar: "stored" }, ground);
 }
 
 /* ── The palette: one input, one derivation (S0c, 8 Dec 2026) ─────────────── */
@@ -1067,10 +1088,12 @@ export interface ShadeAdjustment {
  * named here: the UI/UX picture's own cell), words `#0b2009`. `--color-ring` is the under-par green.
  * `meaning-is-not-a-club-colour.test.ts` holds every name in `SEMANTIC_TOKENS` to this function.
  */
-export function semanticVars(ground: Ground): Record<string, string> {
+export function semanticVars(ground: Ground): Readonly<Record<string, string>> {
+  const known = meaningKept.get(ground);
+  if (known) return known;
   const good = themeScale(FAIRWAY, ground)[300];
   const { hi, onHi } = litCell();
-  return {
+  const meaning = Object.freeze({
     "--color-good": good,
     "--color-good-mark": good,
     "--color-good-bg": `color-mix(in srgb, ${good} 12%, ${ground.surface})`,
@@ -1086,8 +1109,13 @@ export function semanticVars(ground: Ground): Record<string, string> {
     "--color-ring": good,
     "--color-hi": hi,
     "--color-on-hi": onHi,
-  };
+  });
+  meaningKept.set(ground, meaning);
+  return meaning;
 }
+
+/** Meaning depends on the ground and nothing else, so each ground's is worked out once. */
+const meaningKept = new WeakMap<Ground, Readonly<Record<string, string>>>();
 
 /** Every token that carries meaning, in the order `semanticVars` writes them (a literal: module order; held equal by test). */
 export const SEMANTIC_TOKENS: readonly string[] = [
@@ -1201,26 +1229,23 @@ function worstAgainst(hex: string, step: number, ground: Ground): { ratio: numbe
   return worst;
 }
 
+/** The palette's two colours; a club with no second one has TourneyHQ's. */
+function coloursOf(palette: ClubPalette): { main: ClubColour; accent: ClubColour } {
+  return { main: palette.main, accent: palette.accent ?? secondaryFor(DEFAULT_SECONDARY) };
+}
+
 /**
- * EVERY COLOUR TOKEN, FROM THE CLUB'S PALETTE, IN ONE PLACE (S0c).
+ * THE CLUB'S STYLESHEET TOKENS, and nothing else (`themeCss`, the picker's preview). Every page of the console, the player
+ * app and the live board asks for these on every request, so the card's roles are NOT worked out here: #1556's first draft
+ * built them too and threw them away, which doubled the cost. `theme-css-does-no-extra-work.test.ts` counts the work.
  *
- *  - `vars`: the club's stylesheet tokens (`themeCss`, the picker's preview). On the "stored" bar these
- *    are the same statements in the same order as before S0c, byte for byte
- *    (`stored-themes-are-byte-identical.test.ts`).
- *  - `card`: the card's roles plus every meaning token (`cardCss`), under the card's scope until C1.
- *  - `adjustments`: every shade the sunlight bar moved, with before and after. Empty on "stored".
- *
- * Meaning is not derived here: it is `semanticVars(ground)`, which no palette reaches.
+ * On the "stored" bar these are the same statements in the same order as before S0c, byte for byte
+ * (`stored-themes-are-byte-identical.test.ts`).
  */
-export function deriveTokens(
-  palette: ClubPalette,
-  ground: Ground,
-): { vars: Record<string, string>; card: Record<string, string>; adjustments: ShadeAdjustment[] } {
-  const bar = palette.bar;
-  const mainColour = palette.main;
-  const accentColour: ClubColour = palette.accent ?? secondaryFor(DEFAULT_SECONDARY);
-  const accent = themeScale(mainColour, ground, bar);
-  const secondary = themeScale(accentColour, ground, bar);
+function clubVars(palette: ClubPalette, ground: Ground): Record<string, string> {
+  const colours = coloursOf(palette);
+  const accent = themeScale(colours.main, ground, palette.bar);
+  const secondary = themeScale(colours.accent, ground, palette.bar);
   const meaning = semanticVars(ground);
   const fixed: Record<string, string> = {};
   for (const k of SEMANTIC_TOKENS_IN_THEME_CSS) fixed[k] = meaning[k];
@@ -1262,32 +1287,56 @@ export function deriveTokens(
     vars[`--color-accent-2-${step}`] = secondary[step];
     vars[`--color-neutral-${step}`] = ground.neutrals[i];
   });
+  return vars;
+}
 
-  // The card's roles (design C). The band and its words are solved on the LIGHT ground's ramp
-  // whatever the page is: the band does not invert (UI/UX spec 6 Dec, section 0.8).
-  const { band, onBand, moved } = bandFor(mainColour, bar);
+/**
+ * THE CARD'S ROLES, plus every meaning token (`cardCss`), drawn only under the card's scope.
+ *
+ * The band and its words are solved on the LIGHT ground's ramp whatever the page is: the band does not invert (UI/UX spec
+ * 6 Dec, section 0.8).
+ */
+function cardRoles(palette: ClubPalette, ground: Ground): Record<string, string> {
+  const { band, onBand } = bandFor(palette.main, palette.bar);
   // The band's ring: 18% of the band's words, raised in steps of 2 for a pale band until the ring
   // keeps CARD_EDGE_RATIO against the dark card (the UI/UX Lead accepted 1.64 for Tiranga's 18%).
   let bandLinePercent = 18;
   while (bandLinePercent < 60 && contrastRatio(mixHex(onBand, bandLinePercent, band), DARK_GROUND.surface) < CARD_EDGE_RATIO) {
     bandLinePercent += 2;
   }
-  const card: Record<string, string> = {
+  return {
     "--color-band": band,
     "--color-on-band": onBand,
     "--color-on-band-muted": `color-mix(in srgb, ${onBand} ${BAND_MUTED_PERCENT}%, ${band})`,
     "--color-band-line": `color-mix(in srgb, ${onBand} ${bandLinePercent}%, transparent)`,
-    "--color-link": accent[200],
+    "--color-link": themeScale(palette.main, ground, palette.bar)[200],
     // Ring, lit cell and every other meaning: the ground's, never the palette's.
-    ...meaning,
+    ...semanticVars(ground),
   };
+}
 
+/**
+ * EVERY COLOUR TOKEN, FROM THE CLUB'S PALETTE, IN ONE PLACE (S0c).
+ *
+ *  - `vars`: the club's stylesheet tokens (`clubVars`).
+ *  - `card`: the card's roles plus every meaning token (`cardRoles`).
+ *  - `adjustments`: every shade the sunlight bar moved, with before and after. Empty on "stored".
+ *
+ * A screen that needs one of them asks for that one (`themeVarsFor`, `cardRolesFor` and their stylesheets); this is for the
+ * palette screen, which shows all three. Meaning is not derived here: it is `semanticVars(ground)`, which no palette reaches.
+ */
+export function deriveTokens(
+  palette: ClubPalette,
+  ground: Ground,
+): { vars: Record<string, string>; card: Record<string, string>; adjustments: ShadeAdjustment[] } {
+  const card = cardRoles(palette, ground);
   const adjustments: ShadeAdjustment[] = [];
-  if (bar === "sunlight") {
+  if (palette.bar === "sunlight") {
+    const colours = coloursOf(palette);
     const designed = (c: ClubColour) => themeScale(c, ground, "stored");
     for (const [role, colour, drawn] of [
-      ["main", mainColour, accent],
-      ["accent", accentColour, secondary],
+      ["main", colours.main, themeScale(colours.main, ground, "sunlight")],
+      ["accent", colours.accent, themeScale(colours.accent, ground, "sunlight")],
     ] as const) {
       const before = designed(colour);
       for (const step of STEPS) {
@@ -1297,11 +1346,12 @@ export function deriveTokens(
         adjustments.push({ role: `${role} ${step}`, ground: ground.key, from: before[step], to: drawn[step], ratioBefore: was.ratio, ratioAfter: now.ratio, against: now.against });
       }
     }
+    const { band, onBand, moved } = bandFor(palette.main, "sunlight");
     if (moved) {
       adjustments.push({ role: "band", ground: ground.key, from: moved.from, to: band, ratioBefore: moved.before, ratioAfter: moved.after, against: onBand });
     }
   }
-  return { vars, card, adjustments };
+  return { vars: clubVars(palette, ground), card, adjustments };
 }
 
 /**
@@ -1310,8 +1360,7 @@ export function deriveTokens(
  */
 export function withApprovedBand(palette: ClubPalette, ground: Ground): ClubPalette {
   if (!palette.main.exact) return palette;
-  const { card } = deriveTokens(palette, ground);
-  return { ...palette, main: { ...palette.main, exact: card["--color-band"] } };
+  return { ...palette, main: { ...palette.main, exact: cardRoles(palette, ground)["--color-band"] } };
 }
 
 /**
@@ -1795,7 +1844,7 @@ export const EMAIL = {
 
 /** The card's roles, and every meaning token, for a club's stored theme on one ground. */
 export function cardRolesFor(theme: ClubTheme, ground: Ground): Record<string, string> {
-  return deriveTokens(paletteOf(theme, "stored"), ground).card;
+  return cardRoles(paletteOf(theme, "stored"), ground);
 }
 
 /** One stylesheet, scoped to one selector, in the same three appearance branches everywhere. */
@@ -1809,12 +1858,12 @@ function sheetFor(appearance: Appearance, selector: string, tokens: (g: Ground) 
 
 /** A palette's stylesheet (the tokens `themeCss` writes), through the same safety filter. */
 export function paletteCss(palette: ClubPalette, selector: string): string {
-  return sheetFor(palette.ground, selector, (g) => deriveTokens(palette, g).vars);
+  return sheetFor(palette.ground, selector, (g) => clubVars(palette, g));
 }
 
 /** A palette's card roles and meaning tokens, through the same safety filter. */
 export function paletteCardCss(palette: ClubPalette, selector: string): string {
-  return sheetFor(palette.ground, selector, (g) => deriveTokens(palette, g).card);
+  return sheetFor(palette.ground, selector, (g) => cardRoles(palette, g));
 }
 
 /**
