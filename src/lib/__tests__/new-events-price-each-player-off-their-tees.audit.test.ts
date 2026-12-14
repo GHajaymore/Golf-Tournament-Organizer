@@ -24,6 +24,7 @@ vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: 
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 const { createEvent, cloneEvent } = await import("@/app/actions/tournament");
 const { loadEventState } = await import("@/lib/services/tournament");
+const { teesInPlayFor } = await import("@/lib/services/handicaps");
 
 const PARS = [4, 5, 3, 4, 4, 4, 3, 4, 5, 4, 4, 3, 4, 5, 4, 3, 4, 5];
 /** The same card with one par four played as a five by the women: 73. */
@@ -113,6 +114,10 @@ describe("the stroke play start, through the create", () => {
       const made = await eventNamed(name);
       await field(made.id);
       expect(await playsOff(made.id)).toEqual({ man: 19, woman: 16 });
+
+      // The publish check reads the same sets: Yellow is nobody's, so it is not warned about.
+      const inPlay = await teesInPlayFor([await eventNamed(name)]);
+      expect(inPlay.get(made.id)?.tees.map((t) => t.name)).toEqual(["White", "Red"]);
 
       // What a round that began before 14 Dec 2026 holds on such a card: 18.0 off no rating. 18.0 x 0.95 = 17.1.
       const stage = await prisma.stage.findFirstOrThrow({ where: { eventId: made.id } });

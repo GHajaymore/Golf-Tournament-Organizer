@@ -172,7 +172,7 @@ export const GUIDE_STEPS: GuideSection[] = [
         kind: "table",
         head: ["Template", "What it sets up"],
         rows: [
-          ["Stroke Play", "A club championship: staff enter cards, results hidden until released, one set of tees."],
+          ["Stroke Play", "A club championship: staff enter cards, results hidden until released. Women play the course's women's tees where it has a set."],
           ["Stableford", "A charity or club day: individual net points, public board, players score themselves."],
           ["Match Play — round robin", "Everyone plays everyone in their flight, net: strokes are given at the Rules allowance. Players self-score; live board."],
           ["Four-Ball Match Play", "Pairs, net, public board (a member-guest)."],
