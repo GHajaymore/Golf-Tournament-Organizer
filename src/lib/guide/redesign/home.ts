@@ -20,7 +20,7 @@ export const HOME_GUIDE: GuideVariant = {
         { kind: "where", text: "Every screen → the bar at the top · Home → Now" },
         {
           kind: "p",
-          text: `One bar says where the event is and what is next. On every screen but Home it is a single line: the event's phase (**Setting up**, **${LAUNCH_WORDS.phase}**, **Upcoming**, **Live**, **Between rounds**, **Play over**, **Results final**, **Complete**), what is next, and one link to the room where it is done. In the room where the job is done it shows no link at all. On Home it opens into the **Now** box (what is next, and its one button) over the steps, in three groups: **Set up**, **Play** and **Finish**.`,
+          text: `One bar says where the event is and what is next. On every screen but Home it is a single line: the event's phase (**Setting up**, **${LAUNCH_WORDS.phase}**, **Upcoming**, **Live**, **Between rounds**, **Play over**, **Results final**, **Complete**), what is next, and one link to the room where it is done. In the room where the job is done it shows no link at all. On Home it opens into the **Now** box (what is next, and its one button) over the steps, in three groups: **Set up**, **Play** and **Finish**. That is the phone; on a computer the column on the left says all of it, on every screen (**On a computer: the top bar and the rail**, below).`,
         },
         {
           kind: "p",
@@ -37,6 +37,30 @@ export const HOME_GUIDE: GuideVariant = {
       ],
     },
     {
+      id: "homerail",
+      part: "Set up",
+      title: "On a computer: the top bar and the rail",
+      blocks: [
+        { kind: "where", text: "Every screen of an event → the bar across the top · the column on the left" },
+        {
+          kind: "p",
+          text: "**The top bar** is your club: its name, **Events**, **Members**, **Courses**, **Seasons & honours** and the club's settings, then **Guide & rules**. [[More]] at the right end holds the rest: **Member history**, the rules reference, **Your account**, **Viewing as** and **Sign out**.",
+        },
+        {
+          kind: "p",
+          text: "**The rail** is the event. It opens with the event's name, where it is (for example **Setting up** or **Live**) and **Switch event**. The lit box under it is what is next, with its one link. On Home, and in a room that says what is next at its own foot, the box is left out so you are not told twice. It is left out on your club's own screens too, such as Events and Members: they are not about this event. While publishing is stopped the box does not offer it; Home says what is missing.",
+        },
+        {
+          kind: "p",
+          text: "Under that is every screen of the event in the order you work through it: **Set up**, **Play** and **Finish**, then **More for this event** (Messages, the print kit, your helpers). The same list is your progress. Each step has its mark and its word beside it: a tick for **Done**, a ring for **Now**, an empty box for **To do**, a dashed ring for **Optional**, a line through for **Not used** and a padlock for **Locked**, with the reason under it where there is one. A square is a step the event needs; a circle is one you may skip. Press any row to open it, a locked one too: you can read it, and it says why it is fixed.",
+        },
+        {
+          kind: "p",
+          text: "A season of more than six rounds shows the round you are at and the ones either side, with the others one press away. Notices about the event, such as play being suspended, are always in one place: at the top of the page, under the bar.",
+        },
+      ],
+    },
+    {
       id: "homelaunch",
       part: "Set up",
       title: "Home: publishing from any set-up screen",
@@ -44,7 +68,7 @@ export const HOME_GUIDE: GuideVariant = {
         { kind: "where", text: `Any set-up screen → ${LAUNCH_WORDS.act}` },
         {
           kind: "p",
-          text: `While you are setting an event up, **${LAUNCH_WORDS.act}** is the one press at the end of the one-line bar above every screen (on Home it is the button in the Now box), not only on Home, so you can press it the moment the last thing is right. Only the organizer is offered it. Pressing it does not move you: you stay on the screen you pressed it on, a line says what went out (for example **Published to players. Tee times are out for Round 1.**), and the bar then reads **Upcoming** until the day of the first round, and **Live** from then on.`,
+          text: `While you are setting an event up, **${LAUNCH_WORDS.act}** is the one press at the end of the one-line bar above every screen, or in the lit box of the rail on a computer (on Home it is the button in the Now box), not only on Home, so you can press it the moment the last thing is right. Only the organizer is offered it. Pressing it does not move you: you stay on the screen you pressed it on, a line says what went out (for example **Published to players. Tee times are out for Round 1.**), and the bar then reads **Upcoming** until the day of the first round, and **Live** from then on.`,
         },
         {
           kind: "steps",

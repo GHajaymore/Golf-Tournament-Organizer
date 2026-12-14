@@ -813,7 +813,7 @@
 {"k":"redesign:events:startevent:p:a club that has no course yet is","t":"a club that has no course yet is not stopped: the course is added on event, and it reads required before launc","w":115},
 {"k":"redesign:home:hometrack","t":"Set up - Home: the bar, the Now box and the steps","w":9,"rep":[]},
 {"k":"redesign:home:hometrack:where:every screen → the bar at the top","t":"every screen → the bar at the top · home → now","w":12},
-{"k":"redesign:home:hometrack:p:one bar says where the event is and","t":"one bar says where the event is and what is next. on every screen but home it is a single line: the event's ph","w":91},
+{"k":"redesign:home:hometrack:p:one bar says where the event is and","t":"one bar says where the event is and what is next. on every screen but home it is a single line: the event's ph","w":120},
 {"k":"redesign:home:hometrack:p:at the top of a tournament's own dashboard","t":"at the top of a tournament's own dashboard the heading names the event and where it is, for example spring med","w":31},
 {"k":"redesign:home:hometrack:p:the count says both figures: set up ·","t":"the count says both figures: set up · 5 of 5 done · 2 optional means five required steps, all done, and two op","w":84},
 {"k":"redesign:home:hometrack:p:upcoming lasts until the day of the first","t":"upcoming lasts until the day of the first round. until then the event is never called live and suspend play is","w":79},
@@ -1295,7 +1295,7 @@
 {"k":"redesign:event:eventscreen:h:after you publish","t":"after you publish","w":3},
 {"k":"redesign:event:eventscreen:p:once the tournament is published the name, the","t":"once the tournament is published the name, the kind and the course read as text under one banner that says why","w":71},
 {"k":"redesign:home:homelaunch:where:any set-up screen → publish to players","t":"any set-up screen → publish to players","w":7},
-{"k":"redesign:home:homelaunch:p:while you are setting an event up, publish","t":"while you are setting an event up, publish to players is the one press at the end of the one-line bar above ev","w":107},
+{"k":"redesign:home:homelaunch:p:while you are setting an event up, publish","t":"while you are setting an event up, publish to players is the one press at the end of the one-line bar above ev","w":118},
 {"k":"redesign:home:homelaunch:steps:press publish to players. if something stops it,","t":"press publish to players. if something stops it, the reason is said beside it, with a link to the screen that ","w":24},
 {"k":"redesign:home:homelaunch:steps:press publish to players again to confirm, or","t":"press publish to players again to confirm, or cancel to go back and change something first.","w":16},
 {"k":"redesign:home:homelaunch:p:what players see the moment you publish says","t":"what players see the moment you publish says who can see the leaderboard (publishing does not change that; you","w":96},
@@ -1385,5 +1385,11 @@
 {"k":"redesign:event:eventscreen:p:everything else is under one closed line, customize","t":"everything else is under one closed line, customize this event, which says how many of its answers you have ch","w":109},
 {"k":"redesign:event:eventscreen:p:under courses, choose two or more courses and","t":"under courses, choose two or more courses and tick the others, or the players arrange their own when each pair","w":104},
 {"k":"redesign:event:eventscreen:p:once the event is published, the name, the","t":"once the event is published, the name, the course, the kind and the overall result read fixed, with the reason","w":87},
-{"k":"redesign:home:setupbystop:p:event details. four lines: the name, the date,","t":"event details. four lines: the name, the date, the course and the tees, each with its own change, and everythi","w":52}
+{"k":"redesign:home:setupbystop:p:event details. four lines: the name, the date,","t":"event details. four lines: the name, the date, the course and the tees, each with its own change, and everythi","w":52},
+{"k":"redesign:home:homerail","t":"Set up - On a computer: the top bar and the rail","w":9,"rep":[]},
+{"k":"redesign:home:homerail:where:every screen of an event → the bar","t":"every screen of an event → the bar across the top · the column on the left","w":17},
+{"k":"redesign:home:homerail:p:the top bar is your club: its name,","t":"the top bar is your club: its name, events, members, courses, seasons & honours and the club's settings, then ","w":42},
+{"k":"redesign:home:homerail:p:the rail is the event. it opens with","t":"the rail is the event. it opens with the event's name, where it is (for example setting up or live) and switch","w":98},
+{"k":"redesign:home:homerail:p:under that is every screen of the event","t":"under that is every screen of the event in the order you work through it: set up, play and finish, then more f","w":122},
+{"k":"redesign:home:homerail:p:a season of more than six rounds shows","t":"a season of more than six rounds shows the round you are at and the ones either side, with the others one pres","w":47}
 ]

@@ -496,6 +496,8 @@ export const FULL_ONLY = [
   "e2e/one-answer-families.spec.ts",
   // Console structure, step 2: the menu follows the stepper's four stops (behind ?stepper=1); every address the old menu offered is still offered and opens.
   "e2e/lifecycle-menu.spec.ts",
+  // RD-15: the organizer's desktop frame (building rooms only): moving by the rail, Switch event, More, Suspend play under the bar, the height above a room, 1024 to 1920.
+  "e2e/console-frame.spec.ts",
   // State machine PR 5a: each Teams & pairs control and each team round's pricing Save, pressed once on a stale screen after setup locked — refused in words, never thrown.
   "e2e/locked-sides-refuse-in-words.spec.ts",
   // State machine PR 5b: the rest of the app's locked controls (details, entry terms, flights, rounds, clear scores), pressed once each on a

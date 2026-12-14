@@ -109,6 +109,29 @@ Left for S3: the event home's `h1` ("<name> · <phase>", which the spec draws in
 buttons, What's next. The B139 wording ("Close Round 2 when the last match is finished") was the old track's; `eventNext` says "Under way."
 for a round that is not the Now (a finding, not changed here: `event-next.ts` is #1484's).
 
+## The desktop frame (RD-15, 14 Dec 2026)
+
+Once any room is shown (`mergesShown`) and in a window over 820px, on EVERY organizer screen, the sidebar, the event bar and the strip
+are replaced by ONE top bar (the club: its rooms, the guide, More) and ONE rail (the event: its name and phase, the Now, and every room in
+the track's order). `shellNav` (`lib/nav-shell.ts`, server only) lays the track over the menu: a stop and the room it is done in are one
+row, so the rail is the menu and the progress track at once and decides nothing. Every entry of `lifecycleNav` is in it exactly once
+(`nav-shell.test.ts`). A locked or Not used row is still a link, because the rail is also the menu: its word says it is fixed, and the room says why. A Locked, Not used or Optional row is the word alone; To do, Needs you and Done keep their line.
+
+- **Where it is drawn: everywhere, by exclusion** (the review of 14 Dec). The frame is the console's, not a room's, so a half-switched
+  app never swaps whole frames from page to page. The top bar is on every organizer screen (`/print`, `/series`, `/guide` too) and the
+  rail wherever an event is open; with no event the bar stands alone. Only a casual round (one screen) and a player keep the old sidebar,
+  and any address named in `KEEPS_SIDEBAR` (`lib/shell-here.ts`, empty, address to reason: it only shrinks, and RD-36 deletes it with the
+  sidebar). The browser asks the address (`shell/ConsoleFrame`, the layout is not drawn again between screens).
+  `the-frame-says-it-once.test.tsx` draws the frame at EVERY page under `src/app/(app)`. While every room is "building" nobody has a
+  frame, and no page is sent its script or sheet (`ConsoleFrameLazy`). `/account` is outside the console layout and is not part of it.
+- **Said once.** `shell.css` takes away what the frame says: the event bar, the strip and, on Home, the stepper's head, track and "Every
+  step". The Home box keeps the Now and its press. The rail's own Now block stands aside on Home and in a room with a foot of its own
+  (`DOCKED_ROOMS`, `lib/shell-here.ts`: **a room that gains a Dock adds its address there**; `the-frame-says-it-once.test.tsx` refuses a
+  room that does not), and on the club's own screens (Members, Courses, Seasons & honours, Club settings, the guide, More), where the rail keeps its rows and marks and asks for nothing. The Now offers Publish to players only when it can be pressed; a refused one is said on its row and on Home. The rail's head (the event, what is next) stays while the rooms scroll (a window 640px tall or more). `nowOn` (`domain/now-press.ts`) decides what the Now offers, for the strip, the Home box and the rail alike.
+- **One place for notices**: the top of the page, under the bar. The suspended band sticks under it (`--sh-bar-height`).
+- **Its colours** are the club's theme and the card's roles, given under `#club-theme .sh-frame`; `data-look="card"` stays the rooms' own.
+- The phone's frame (RD-16) and the club's own rooms with no event open (RD-17) are not changed by it.
+
 ## Wired in S3 (6 Dec 2026): What's next, the status card press and the home head
 
 - **What's next** is one line per EVENT, `whatsNext({ events })` in `domain/needs-you-now.ts`, each line `nextLineOf` of that event's

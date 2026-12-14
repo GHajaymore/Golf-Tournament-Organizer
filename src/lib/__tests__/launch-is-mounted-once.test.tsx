@@ -13,6 +13,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: 
 
 const { LifecycleBar } = await import("@/components/LifecycleBar");
 const { LifecycleStepper } = await import("@/components/LifecycleStepper");
+const { RailNow } = await import("@/components/shell/RailNow");
 const { trackFrom } = await import("@/lib/domain/lifecycle-track");
 const { eventNext } = await import("@/lib/domain/event-next");
 const { nowPressDrawn } = await import("@/lib/domain/now-press");
@@ -183,10 +184,44 @@ describe("the pages are wired to one answer", () => {
     }
     return out;
   }
-  it("NowPress is mounted by the stepper, once, and by nothing else; ShellLaunch is gone", () => {
-    expect(mounts()).toEqual(["src/components/LifecycleStepper.tsx"]);
-    expect((readSource("src", "components", "LifecycleStepper.tsx").match(/<NowPress[\s/>]/g) ?? []).length).toBe(1);
+  it("NowPress is mounted by the stepper, once, and by the desktop rail, once, and the rail's strip stands aside; ShellLaunch is gone", () => {
+    expect(mounts().sort()).toEqual(["src/components/LifecycleStepper.tsx", "src/components/shell/RailNow.tsx"]);
+    for (const f of ["src/components/LifecycleStepper.tsx", "src/components/shell/RailNow.tsx"]) expect((readSource(f).match(/<NowPress[\s/>]/g) ?? []).length, f).toBe(1);
+    // ONE AT A TIME (RD-15): where the desktop bar is drawn the strip is not, and the rail is only drawn where the bar is.
+    const sheet = readSource("src/components/shell/shell.css");
+    expect(sheet).toMatch(/#club-theme:has\(> \.sh-bar\) \.ls-folded,[^{}]*\{\s*display: none;\s*\}/);
+    // ...and the strip is hidden under the SAME question that draws the bar and the rail (wider than 820px, where the console hides
+    // `.app-sidebar` at 820 and under): were the two to differ there would be a width with no press, or two.
+    const hide = sheet.indexOf("#club-theme:has(> .sh-bar) .ls-folded,");
+    expect(hide, "CONTROL: the rule was found").toBeGreaterThan(0);
+    expect(sheet.slice(0, hide).match(/@media[^{]*\{/g)?.pop(), "the strip's hiding rule is inside the rail's own media question").toBe("@media screen and (min-width: 821px) {");
+    expect(readSource("src/app/globals.css")).toMatch(/@media \(max-width: 820px\) \{\s*\.app-sidebar \{\s*display: none !important;/);
+    // On Home the Now box keeps the press, so the rail draws no Now there at all.
+    // ...nor on the club's own screens, where the rail asks for nothing.
+    expect(readSource("src/components/shell/EventRail.tsx")).toMatch(/\{!home && !roomSaysNext\(here\) && !club && <RailNow /);
     expect(() => statSync("src/components/launch/ShellLaunch.tsx")).toThrow();
+  });
+});
+
+/** THE RAIL'S GREEN BOX says one thing and offers one press: publishing is offered there only when it can be pressed (UI/UX review, 14 Dec). */
+describe("the rail's Now offers Publish only when it can be pressed", () => {
+  function rail(refuse: boolean): string {
+    const f = medal();
+    const { status, publish } = setup(f, refuse);
+    const next = eventNext({ status, facts: nextFactsOf(f, { teesChosen: false }), today: TODAY, day })!;
+    return renderToStaticMarkup(<RailNow track={trackFrom(next, status)} here="/stages" press={{ mayPress: true, archived: null, homeShown: true, publish, previewMode: null }} />);
+  }
+  it("refused: no Publish button, no reason under it, and one link at most", () => {
+    const html = rail(true);
+    expect(html, "CONTROL: the box is drawn").toContain('class="sh-now"');
+    expect(launchControls(html), html).toBe(0);
+    expect(html).not.toContain("ls-offer-refused");
+    expect((html.match(/<a\b/g) ?? []).length, html).toBeLessThanOrEqual(1);
+  });
+  it("ready: one Publish button", () => {
+    const html = rail(false);
+    expect(launchControls(html), html).toBe(1);
+    expect(html).toContain('data-act="publish"');
   });
 });
 

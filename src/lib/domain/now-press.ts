@@ -16,7 +16,7 @@
  *
  * S3 lifts the card's last buttons and deletes the dashboard clause; this is the one place it changes.
  */
-import type { JobDoor } from "./event-next";
+import type { JobDoor, NextJob } from "./event-next";
 
 const pathOf = (href: string) => href.split(/[?#]/)[0];
 
@@ -27,4 +27,27 @@ export function nowPressDrawn(a: { door: JobDoor; here: string; homeShown: boole
   if (door.kind === "press" && door.act !== "publish") return false;
   if (here === "/dashboard") return door.kind === "press" && a.homeShown;
   return true;
+}
+
+/**
+ * WHAT THE NOW SAYS ON THIS SCREEN, for whatever draws it: the strip and the Home box (`LifecycleStepper`) and the desktop rail
+ * (`shell/RailNow`). Written once (RD-15), so the two can never offer different things.
+ */
+export function nowOn(
+  here: string,
+  track: { now: number | null; job: NextJob },
+  press: { mayPress: boolean; archived: string | null; homeShown: boolean; publish: unknown },
+): { complete: boolean; refused: boolean; wayOut: NextJob["wayOut"]; drawn: boolean; offer: boolean } {
+  const { job } = track;
+  const complete = track.now === null;
+  // Launch is offered beside the job while it is not the job (publishing is the last stop; the machine allows it earlier).
+  const jobPublishes = job.door.kind === "press" && job.door.act === "publish";
+  return {
+    complete,
+    refused: !job.enabled,
+    // A way out to the screen it is drawn on is no way out.
+    wayOut: job.wayOut && pathOf(job.wayOut.href) !== here ? job.wayOut : null,
+    drawn: nowPressDrawn({ door: job.door, here, homeShown: press.homeShown }),
+    offer: !complete && !jobPublishes && !!press.publish && press.mayPress && !press.archived && (here !== "/dashboard" || press.homeShown),
+  };
 }
