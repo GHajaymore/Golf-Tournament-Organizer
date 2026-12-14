@@ -368,16 +368,22 @@ describe("a club that put up too few pairs", () => {
       expect(await add(Y)).toEqual({ ok: true });
       expect(waiting()).toBe(0);
     });
-    it.each([0, 2])("with %i pairs asked for, one more is refused as well: it could never play; and the guide says so", async (leaguePairs) => {
+    it.each([0, 2])("with %i pairs asked for, one more wins nothing, so it waits and the other club's next pair plays it; and the guide says so", async (leaguePairs) => {
       await twoEach();
       Object.assign(fake.db.Event[0], { leaguePairs });
       scoreAll();
-      expect(await add(X)).toMatchObject({ ok: false, error: expect.stringContaining("nobody is waiting for an opponent") });
-      expect(teams()).toBe(4);
-      expect((await club(X)).points).toBe(1);
+      expect(await add(X)).toEqual({ ok: true });
+      expect(teams()).toBe(5);
+      const late = fake.db.TeamMember.find((t: Row) => t.playerId === `${X}4`)!.teamId;
+      const its = () => fake.db.Match.filter((m: Row) => [m.teamAId, m.teamBId].includes(late));
+      expect(its()).toHaveLength(0);
+      expect([(await club(X)).points, (await club(Y)).points], "it scores nothing").toEqual([1, 1]);
+      expect(await add(Y)).toEqual({ ok: true });
+      expect(its()).toHaveLength(1);
+      expect([(await club(X)).points, (await club(Y)).points], "nor does being drawn").toEqual([1, 1]);
 
       const guide = JSON.stringify(GUIDE_STEPS);
-      expect(guide).toContain("Once a meeting has a score, name a pair only where one is waiting for an opponent.");
+      expect(guide).toContain("Once a meeting has a score, a pair that would win with nobody to play is refused. Any other pair waits for an opponent.");
       expect(guide).not.toContain("a pair can be added only where one is waiting");
     });
   });

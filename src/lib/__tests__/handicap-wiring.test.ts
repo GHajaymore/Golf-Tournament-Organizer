@@ -328,9 +328,15 @@ describe("every engine receives a Course Handicap, not an Index", () => {
   });
 
   it("falls back to the raw index everywhere, so unrated courses are unchanged", () => {
-    // Every fallback is `?? p.handicap`. That is what makes this migration
+    // Every fallback is the player's own index. That is what makes this migration
     // invisible until a club actually enters a rating.
-    expect(service).toMatch(/courseHcp\.get\(p\.id\) \?\? p\.handicap/);
+    // Standings level on the lower handicap: the order a tournament completed before ruling 9 published was by the Course
+    // Handicap, or the player's own index where there is none. One going on now goes by the index itself, above.
+    expect(service).toMatch(/courseHcp\.get\(id\) \?\? players\.find\(\(p\) => p\.id === id\)\?\.handicap \?\? NO_FIGURE/);
+    // And no read of it, the board's or a match's, is left without a fallback.
+    const reads = service.match(/\bcourseHcp\.(?:get|exact)\([^()]*\)[^\n]{0,4}/g) ?? [];
+    expect(reads.length).toBeGreaterThan(0);
+    expect(reads.filter((r) => !/\) \?\? /.test(r))).toEqual([]);
     expect(teams).toMatch(/\?\? m\.player\.handicap/);
     // Net match play resolves both players through one helper now, so the
     // fallback is written once — `p` is whichever of the two is being priced.

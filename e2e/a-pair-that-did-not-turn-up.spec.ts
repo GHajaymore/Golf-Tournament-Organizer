@@ -96,7 +96,9 @@ test.describe("a league pair that did not turn up", () => {
   /**
    * A MEETING PLAYED LATER IN THE WEEK (ruling 8, 14 Dec 2026). Four clubs, one pair each: the week's two meetings are drawn,
    * and one is scored. The secretary draws the week again: it is asked about the OTHER meeting's match only, and the scored
-   * one is the same row afterwards. Which two clubs meet is read off the draw, never assumed.
+   * one is the same row afterwards. Which two clubs meet is read off the draw, never assumed. Then Ardlui names a second pair:
+   * each club has the one the league asks for, so it can win nothing, and its own row says it waits for an opponent (ruling
+   * 12). The two members are the last two the fixture made.
    */
   test("the week is drawn again after one meeting is played, and that meeting keeps its match", async ({ browser, baseURL }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "one size: the press and its words are the same on a phone");
@@ -107,7 +109,7 @@ test.describe("a league pair that did not turn up", () => {
       const made = await makeEvent(club, "Two Evenings", {
         status: "live",
         stages: [{ type: "Round Robin", format: "Four-Ball", holes: 9, playedOn: addDays(dayIn(""), 7) }],
-        players: 8,
+        players: 10,
         event: { leaguePoints: "match", leaguePairs: 1 },
       });
       const week = made.stages[0];
@@ -121,6 +123,7 @@ test.describe("a league pair that did not turn up", () => {
             members: { create: own.map((p, position) => ({ playerId: p.id, position })) },
           },
         });
+        if (c === 0) await prisma.player.updateMany({ where: { id: { in: made.players.slice(8).map((p) => p.id) } }, data: { groupId: g.id } });
       }
       const drawn = () => prisma.match.findMany({ where: { eventId: made.event.id, stageId: week.id }, select: { id: true, teamAId: true, teamBId: true, holes: true }, orderBy: { round: "asc" } });
       const context = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block" });
@@ -147,6 +150,16 @@ test.describe("a league pair that did not turn up", () => {
         expect(now.map((m) => m.id), "the scored match was drawn again").toContain(thursday.id);
         expect(now.map((m) => m.id), "the other match was left as it was").not.toContain(friday.id);
         expect(now.find((m) => m.id !== thursday.id), "Friday's two clubs no longer meet").toMatchObject({ teamAId: friday.teamAId, teamBId: friday.teamBId });
+
+        // A second pair for Ardlui, whose club is the first on the screen and the only one with anybody left to pick.
+        await page.reload();
+        const spare = made.players.slice(8).map((p) => page.getByRole("button").filter({ hasText: `${p.name} (` }));
+        await live(spare[0], "the first spare member");
+        for (const who of spare) await who.click();
+        await page.getByRole("button", { name: /Nominate pair/ }).first().click();
+        const late = page.getByRole("listitem").filter({ hasText: `${made.players[8].name} / ${made.players[9].name}` });
+        await expect(late, "the late pair is not on the sheet, or not said to wait").toContainText("Waiting for an opponent. It scores nothing until one is named.", { timeout: 20_000 });
+        expect(await drawn(), "a match was made for a pair with nobody to play").toHaveLength(2);
       } finally {
         await context.close();
       }

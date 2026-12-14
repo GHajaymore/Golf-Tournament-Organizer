@@ -250,9 +250,10 @@ export async function nominatePair(
       // Somebody in the week has scored: a pair named now takes the match that is waiting for one. Asked under the lock, so
       // a first score that landed while this press waited is counted.
       takesAMatch = (await redrawRefusalUnderLock(tx, eventId, stageId)) !== null;
-      // Nobody is waiting, and ITS OWN MEETING has a score (ruling 8): it could never play, and in most leagues it would win
-      // a match nobody played. Another meeting's score closes nothing here.
-      if (takesAMatch && (await seatLatePair(tx, { eventId, stage, clubId, pairId: pair.id, season })) === "closed") throw new NobodyToPlay();
+      // Nobody is waiting, and ITS OWN MEETING has a score (ruling 8). Refused only where the pair WOULD win a match nobody
+      // played (ruling 12); any other waits for an opponent, and scores nothing until one is named.
+      const seat = takesAMatch ? await seatLatePair(tx, { eventId, stage, clubId, pairId: pair.id, season }) : "waits";
+      if (seat === "closed" && (await wonUnopposed(tx, eventId, { id: pair.id, stageId }))) throw new NobodyToPlay();
       return null;
     }, SIDE_WRITE_TRANSACTION),
   ).catch((e: unknown) => {
@@ -365,7 +366,7 @@ export async function withdrawPair(pairIdArg: string): Promise<LeagueResult> {
 /** Thrown to undo a withdrawal whose match was scored while it was being taken down. */
 class ScoredMeanwhile extends Error {}
 
-/** Thrown to undo a pair put up once its meeting has a score, with no opponent waiting for it. */
+/** Thrown to undo a pair put up once its meeting has a score, which would win there with nobody to play. */
 class NobodyToPlay extends Error {}
 
 /**

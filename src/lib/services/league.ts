@@ -30,6 +30,7 @@ import {
 import { absenceOf, type Absence } from "../domain/absent-pair";
 import { restingClub } from "../domain/league-draw";
 import { unopposedThisWeek, type UnopposedPair } from "./league-unopposed";
+import { pairsWaiting } from "./league-seat";
 import { matchStartsIn } from "../domain/match-start";
 import { leaguePairingHoles } from "../domain/league-pairing-holes";
 import { matchKeptBy } from "../domain/match-kept-by";
@@ -895,6 +896,18 @@ export async function leagueWeeks(eventId: string): Promise<{ id: string; over: 
     weeks.push({ id, over: closed.has(id) || (held.length > 0 && held.every((m) => m.complete || m.notPlayed)) });
   }
   return weeks;
+}
+
+/** THE WEEK'S PAIRS WAITING FOR AN OPPONENT, by id, for its team sheets (`pairsWaiting`, ruling 12). */
+export async function leaguePairsWaiting(eventId: string, stageId: string): Promise<string[]> {
+  const [{ season }, event, stage] = await Promise.all([
+    leagueSeason(eventId),
+    prisma.event.findUnique({ where: { id: eventId }, select: { leaguePoints: true, leagueMatchBonus: true, leaguePairs: true, status: true, completedAt: true } }),
+    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { id: true, holes: true, closedAt: true } }),
+  ]);
+  if (!event || !stage || !isLeaguePointsSystem(event.leaguePoints)) return [];
+  const wins = await unopposedThisWeek(eventId, stage, event, { system: event.leaguePoints, matchBonus: event.leagueMatchBonus });
+  return pairsWaiting(eventId, stage, season, new Set(wins.map((u) => u.teamId)));
 }
 
 /**

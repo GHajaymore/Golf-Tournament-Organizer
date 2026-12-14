@@ -49,6 +49,15 @@ const overAfterOne = (completedAt = "2026-12-20T20:00:00Z") => {
 const load = async (round?: string) => (await loadEventState("e", round))!;
 const given = (stageId: string, playerId: string, override: number) => fake.add("RoundHandicap", { eventId: "e", stageId, playerId, override });
 const placeOn = async (round: string, name: string) => (await liveBoard("e", round))!.rows.find((r) => r.name === `zz ${name}`)!.rank;
+/**
+ * The places of Round 1's table ONCE ROUND 2 IS DRAWN. An event of matches has one board, the round being played's, and from
+ * the draw that is Round 2's, which starts level with nobody placed until somebody plays. Round 1's own table is then read on
+ * its week sheet and in the report: `matchTableAfter`.
+ */
+const placesAfterRoundOne = async () => {
+  const table = matchTableAfter(await load(), "r1");
+  return ["a2", "b2"].map((id) => table.find((r) => r.playerId === id)!.position);
+};
 
 /** a2's place and b2's, from everybody who says one. */
 const places = async () => {
@@ -137,7 +146,7 @@ describe("the last place at a cut goes to the player the board has in front", ()
     event({ handicap: 10.4 }, { handicap: 10.1 });
     expect(await generateNextRound("r2")).toEqual({ ok: true });
     F.set("Player", "a2", { handicap: 8.3 });
-    expect([await placeOn("r1", "a2"), await placeOn("r1", "b2")]).toEqual([4, 3]);
+    expect(await placesAfterRoundOne()).toEqual([4, 3]);
     expect(await generateNextRound("r2", true)).toEqual({ ok: true });
     expect(F.inMatches("r2"), "and the same three go through when it is drawn again").toEqual(["a1", "b1", "b2"]);
   });
@@ -147,7 +156,7 @@ describe("the last place at a cut goes to the player the board has in front", ()
     given("r1", "b2", 9);
     expect(await generateNextRound("r2")).toEqual({ ok: true });
     F.set("Player", "b2", { handicap: 11 });
-    expect([await placeOn("r1", "a2"), await placeOn("r1", "b2")]).toEqual([4, 3]);
+    expect(await placesAfterRoundOne()).toEqual([4, 3]);
     expect(await generateNextRound("r2", true)).toEqual({ ok: true });
     expect(F.inMatches("r2")).toEqual(["a1", "b1", "b2"]);
   });

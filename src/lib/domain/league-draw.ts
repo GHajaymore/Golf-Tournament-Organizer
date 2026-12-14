@@ -99,6 +99,9 @@ export function noPairWords(short: string, named: number, other: string, wins: n
   return `${short} have no ${which} pair, so ${other} win ${wins === 1 ? "that match" : `those ${wins} matches`}.`;
 }
 
+/** Under a pair the draw left with nobody to play, which wins nothing for it (ruling 12, 14 Dec 2026). */
+export const WAITS_FOR_AN_OPPONENT = "Waiting for an opponent. It scores nothing until one is named.";
+
 /** The week's page, before the draw and after it (ruling 10(b)). */
 export const sitsOutWords = (club: string): string => `${club} sits out this week`;
 

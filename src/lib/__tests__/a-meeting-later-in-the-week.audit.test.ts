@@ -5,7 +5,8 @@ import { randomBytes } from "node:crypto";
 
 /**
  * RULING 8 ON REAL ROWS (14 Dec 2026): Thursday's meeting is scored, and Friday's is still named, drawn and changed. What only
- * the database decides is here: the two captains pressing at once, a refused pair that leaves no row behind it, and a redraw
+ * the database decides is here: the two captains pressing at once, a refused pair that leaves no row behind it (ruling 12: only
+ * one that would win with nobody to play; a fourth, past the three asked for, waits), and a redraw
  * that takes Friday's matches and not Thursday's. The rest is in `a-meeting-later-in-the-week.test.ts`.
  *
  * Four clubs, so the first week is club 0 v club 3 (Thursday) and club 1 v club 2 (Friday). Eighteen holes, a hole a point and
@@ -22,7 +23,7 @@ vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn, revali
 vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 
 const { drawLeagueWeek, nominatePair, withdrawPair } = await import("@/app/actions/league");
-const { leagueTable } = await import("@/lib/services/league");
+const { leaguePairsWaiting, leagueTable } = await import("@/lib/services/league");
 
 const clubs: string[] = [];
 const players: string[][] = [[], [], [], []];
@@ -118,24 +119,31 @@ describe("one week on two evenings, pressed in order", () => {
     expect(await matchesOf(1)).toHaveLength(2);
   });
 
-  it("Friday's first hole settles it: the third pair's win is paid, it stays, and another is refused and leaves no row", async () => {
+  it("Friday's first hole settles it: the third pair's win is paid and it stays; a fourth waits, and one that would win is refused and leaves no row", async () => {
     const [m] = await matchesOf(1);
     await prisma.match.update({ where: { id: m.id }, data: { holes: JSON.stringify(["H", ...Array(17).fill(null)]) } });
     expect(await points(), "eighteen holes and the match").toEqual([12, 20, 0, 0]);
 
     const rows = async () => [await prisma.team.count({ where: { eventId: session.eventId } }), await prisma.teamMember.count({ where: { team: { eventId: session.eventId } } })];
     const before = await rows();
-    expect(await put(1, 3)).toEqual({ ok: false, error: `This meeting already has a score and nobody is waiting for an opponent, so ${TAG} club 1 cannot add a pair to it.` });
+    // Thursday's club named one pair of its three, and so did the other: a second would win with nobody to play.
+    expect(await put(0, 1)).toEqual({ ok: false, error: `This meeting already has a score and nobody is waiting for an opponent, so ${TAG} club 0 cannot add a pair to it.` });
     expect(await rows()).toEqual(before);
+    // Friday's club has its three, so a fourth can win nothing: it is taken, and waits.
+    expect(await put(1, 3)).toEqual({ ok: true });
+    expect(await leaguePairsWaiting(session.eventId, week)).toEqual([(await pairsOf(1))[3]]);
+    expect(await matchesOf(1)).toHaveLength(2);
+    expect(await points()).toEqual([12, 20, 0, 0]);
     expect(await withdrawPair((await pairsOf(1))[2])).toMatchObject({ ok: false, error: expect.stringContaining("won unopposed this week") });
 
     const all = await prisma.match.findMany({ where: { eventId: session.eventId }, orderBy: { id: "asc" } });
     expect(await drawLeagueWeek(week, true)).toEqual({ ok: false, error: expect.stringMatching(/^Week [0-9]+ has scores — clear them on Score entry first\.$/) });
     expect(await prisma.match.findMany({ where: { eventId: session.eventId }, orderBy: { id: "asc" } })).toEqual(all);
 
-    // The fourth pair of the other club has one to play: the free win goes, and that match is to be played.
+    // The other club's third pair has one to play: the free win goes, and that match is to be played. The fourth still waits.
     expect(await put(2, 3)).toEqual({ ok: true });
     expect(await matchesOf(1)).toHaveLength(3);
     expect(await points()).toEqual([12, 0, 0, 0]);
+    expect(await leaguePairsWaiting(session.eventId, week)).toEqual([(await pairsOf(1))[3]]);
   });
 });

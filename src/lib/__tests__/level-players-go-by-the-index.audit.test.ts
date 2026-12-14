@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { loadEventState, standingRows } from "../services/tournament";
 import { generateCutRound } from "../services/regroup";
+import { matchTableAfter } from "../services/week-view";
 
 /**
  * TWO PLAYERS LEVEL ON EVERY STEP BUT THE LOWER HANDICAP INDEX (ruling 9, 14 Dec 2026), on real rows: the board's place, and who
@@ -64,6 +65,14 @@ async function seed(cat: Entry, dee: Entry, typedForDee: number | null = null) {
       const rows = standingRows((await loadEventState(eventId, r1))!);
       return ["cat", "dee"].map((who) => rows.find((r) => r.id === ids[who])!.rank);
     },
+    /**
+     * Round 1's table ONCE ROUND 2 IS DRAWN. The board of an event of matches is the round being played's, so from the draw it
+     * is Round 2's, with nobody placed yet; Round 1's is read on its week sheet and in the report.
+     */
+    placesAfter: async () => {
+      const table = matchTableAfter((await loadEventState(eventId))!, r1);
+      return ["cat", "dee"].map((who) => table.find((r) => r.playerId === ids[who])!.position);
+    },
     cut: async () => {
       const made = await generateCutRound(eventId, r2, true);
       const met = await prisma.match.findMany({ where: { stageId: r2 }, select: { playerAId: true, playerBId: true } });
@@ -79,7 +88,7 @@ describe("the lower handicap index, on the board and at the cut", () => {
     expect(await e.cut()).toEqual({ made: true, through: ["ann", "bob", "dee"] });
 
     await prisma.player.update({ where: { id: e.ids.cat }, data: { handicap: 7.2 } });
-    expect(await e.places()).toEqual([4, 3]);
+    expect(await e.placesAfter()).toEqual([4, 3]);
     expect(await e.cut(), "drawn again").toEqual({ made: true, through: ["ann", "bob", "dee"] });
   });
 

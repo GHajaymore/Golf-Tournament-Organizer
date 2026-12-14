@@ -7,7 +7,8 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * A MEETING PLAYED LATER IN THE SAME WEEK (ruling 8, 14 Dec 2026), pressed through the real actions and read off the real
- * tables. A league fixture is one match between two clubs, and its team sheet closes when THAT fixture tees off.
+ * tables. A league fixture is one match between two clubs, and its team sheet closes when THAT fixture tees off: from then a
+ * pair that would win there with nobody to play is refused, and any other waits for an opponent (ruling 12).
  *
  * One nine-hole week of five clubs, a point a match: the rotation gives two meetings and a club that rests. The first is
  * played on Thursday, three pairs a club, every match level: a point and a half each. The second is played on Friday.
@@ -23,7 +24,7 @@ vi.mock("@/lib/services/shown-event", async (orig) => ({ ...(await orig<object>(
 vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 
 const { setUpLeague, CLUBS, holesOf, BLANK } = await import("./league-season-fixture");
-const { leagueTable, leagueMeetings } = await import("@/lib/services/league");
+const { leagueTable, leagueMeetings, leaguePairsWaiting } = await import("@/lib/services/league");
 const { leagueWeekNow } = await import("@/lib/services/league-week");
 const { drawLeagueWeek, markAbsentPair, nominatePair, withdrawPair } = await import("@/app/actions/league");
 const { teamMatchBoard } = await import("@/lib/services/teams");
@@ -84,12 +85,28 @@ describe("Thursday's meeting is scored, and Friday's clubs name their pairs", ()
       expect(thursdaysRows(), "Thursday's matches are as they were played").toBe(before);
       expect([await points(T1), await points(F1), await points(F2)]).toEqual([1.5, 0, 0]);
 
-      // CONTROL: one hole on Friday, and the sheet is closed. Nobody is waiting, so a third pair is refused, whole.
+      // One hole on Friday, and nobody is waiting.
       friday[0].holes = JSON.stringify(["A", ...Array(8).fill(null)]);
       const [teams, members] = [fake.db.Team.length, fake.db.TeamMember.length];
-      expect(await name(F1, 2)).toEqual(REFUSED(F1));
-      expect([fake.db.Team.length, fake.db.TeamMember.length]).toEqual([teams, members]);
+      if (pairsAClub === 3) {
+        // Three asked for and the other club two: a third pair would win with nobody to play, so it is refused, whole.
+        expect(await name(F1, 2)).toEqual(REFUSED(F1));
+        expect([fake.db.Team.length, fake.db.TeamMember.length]).toEqual([teams, members]);
+        expect(await points(F1)).toBe(0);
+        return;
+      }
+      // No number, or two and both clubs have them: it can win nothing, so it waits, and the sheet says so (ruling 12).
+      expect(await name(F1, 2)).toEqual({ ok: true });
+      const third = fake.db.Team.find((t: Row) => t.name === called(F1, 2))!.id as string;
+      expect(matchesOf(F1)).toHaveLength(2);
+      expect(await leaguePairsWaiting("e", "s0")).toEqual([third]);
       expect(await points(F1)).toBe(0);
+      // The other club's next pair plays it, and nobody is waiting.
+      expect(await name(F2, 2)).toEqual({ ok: true });
+      expect(matchesOf(F1).map((m: Row) => `${named(m.teamAId)} v ${named(m.teamBId)}`)).toContain(`${called(F1, 2)} v ${called(F2, 2)}`);
+      expect(matchesOf(F1)).toHaveLength(3);
+      expect(await leaguePairsWaiting("e", "s0")).toEqual([]);
+      expect([await points(T1), await points(F1), await points(F2)]).toEqual([1.5, 0, 0]);
     });
   }
 
@@ -166,6 +183,49 @@ describe("a pair nobody was put up against on Friday", () => {
     expect(matchesOf(F1)).toHaveLength(3);
     scoreAll(F1);
     expect([await points(F1), await points(F2)]).toEqual([1.5, 1.5]);
+  });
+});
+
+describe("the pairs the team sheets say are waiting for an opponent", () => {
+  const third = `s0${F1}2`;
+  const waiting = () => leaguePairsWaiting("e", "s0");
+  /** Friday is three pairs against two, drawn before anybody plays, in a league that asks for `pairsAClub`. */
+  const threeAgainstTwo = async (pairsAClub: number) => {
+    week([3, 2], pairsAClub);
+    expect(await waiting(), "nothing is drawn, so nobody is waited for").toEqual([]);
+    await drawLeagueWeek("s0");
+  };
+
+  it.each([0, 2])("%i pairs a club: the third pair waits, before its meeting's first score and after it", async (pairsAClub) => {
+    await threeAgainstTwo(pairsAClub);
+    expect(await waiting()).toEqual([third]);
+    scoreAll(F1);
+    expect(await waiting()).toEqual([third]);
+    expect(await points(F1), "two matches level, and nothing for the third pair").toBe(1);
+    // Finished, the week takes no pair, so nobody is waited for.
+    fake.db.Stage[0].closedAt = new Date("2026-12-12T21:00:00Z");
+    expect(await waiting()).toEqual([]);
+  });
+  it("CONTROL: three a club, and it wins unopposed, so it waits for nobody", async () => {
+    await threeAgainstTwo(3);
+    expect(await waiting()).toEqual([]);
+    scoreAll(F1);
+    expect([await waiting(), await points(F1)]).toEqual([[], 2]);
+  });
+  it("the club that rests waits for nobody, and a Friday club in no match yet waits for the club it meets", async () => {
+    await thursdayPlayed(2);
+    const rests = leagueWeekMeetings(CLUBS, 0).bye!;
+    expect(await name(rests, 0)).toEqual({ ok: true });
+    expect(await waiting()).toEqual([]);
+    expect(await name(F1, 0)).toEqual({ ok: true });
+    expect(await waiting()).toEqual([fake.db.Team.find((t: Row) => t.name === called(F1, 0))!.id]);
+  });
+  it("one idle in each club and no score: the week is drawn again, so neither is said to wait", async () => {
+    week([0, 0], 2);
+    await drawLeagueWeek("s0");
+    for (const c of [F1, F2]) expect(await name(c, 0)).toEqual({ ok: true });
+    expect(matchesOf(F1)).toHaveLength(0);
+    expect(await waiting()).toEqual([]);
   });
 });
 
@@ -310,7 +370,8 @@ describe("one function says whether a meeting has a score", () => {
   });
   it("the guide says it in the ruling's words, and no longer says the week", () => {
     const guide = JSON.stringify(GUIDE_STEPS);
-    expect(guide).toContain("Once a meeting has a score, name a pair only where one is waiting for an opponent. Once the round is marked finished");
+    expect(guide).toContain("Once a meeting has a score, a pair that would win with nobody to play is refused. Any other pair waits for an opponent. Once the round is marked finished");
+    expect(guide).not.toContain("name a pair only where one is waiting");
     expect(guide).toContain("its points go in with that meeting's first score");
     expect(guide).not.toContain("Once the week has a score");
     expect(guide).not.toContain("is refused once the week has any result");
