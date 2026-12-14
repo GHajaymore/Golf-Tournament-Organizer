@@ -51,11 +51,15 @@ function previewDatabaseUrl(): string | undefined {
 // Reuse a single PrismaClient across hot-reloads in dev (Next.js).
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
-export const prisma =
-  globalForPrisma.prisma ??
-  new PrismaClient({
-    ...(previewDatabaseUrl() ? { datasourceUrl: previewDatabaseUrl() } : {}),
-    log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
+function measured(): PrismaClient {
+  const fresh = new PrismaClient({ log: [{ emit: "event", level: "query" }, { emit: "stdout", level: "error" }] });
+  fresh.$on("query", (e) => {
+    const verb = e.query.split(" ")[0];
+    const from = e.query.split('"public"."')[1]?.split('"')[0] ?? "";
+    console.log("QQ " + e.duration + " " + verb + " " + from);
   });
-
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+  return fresh as unknown as PrismaClient;
+}
+void previewDatabaseUrl;
+export const prisma = globalForPrisma.prisma ?? measured();
+globalForPrisma.prisma = prisma;
