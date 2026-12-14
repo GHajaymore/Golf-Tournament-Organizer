@@ -228,7 +228,7 @@ import { isCutScope, cutTieRuleOf, cutTieDecisionsOf } from "@/lib/domain/cut";
 import { blanksKeepSaved, cardsLeftAloneWords, importShapesFor, isStrokeShape, noHolesWords, notScoresWords, type ScoreImportShape } from "@/lib/domain/score-import";
 import { upsertMember, memberGender, organizationIdForEvent } from "@/lib/services/roster";
 import { placementOnApproval, parseHandicapInput, saidHandicapType } from "@/lib/domain/registration-intake";
-import { indexKind, kindOfFigure, saidKind, storedIndex } from "@/lib/domain/stored-index";
+import { eighteenHoleFigure, indexKind, kindOfFigure, saidKind, storedIndex } from "@/lib/domain/stored-index";
 import {
   marginRefusal,
   marginToHoles,
@@ -854,14 +854,19 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
   const unlimited = capacity <= 0; // 0 = open / unlimited field
   // Entering someone in a tournament is also how they join the club roster —
   // so the club list is never a separate chore an organizer has to remember.
+  const saidIndex = saidKind(input.handicapType);
   const memberId = await upsertMember(
     event.organizationId,
     // A guest is matched onto nobody: never onto a member of the same name, whose
     // index this staff door would otherwise restate (design §4.3).
-    { ...input, handicapType: indexKind(input.handicapType), name: clean, email: cleanEmail, phone: cleanPhone, guest },
+    // "" where the caller did not say 9 or 18, so it restates nobody's kind.
+    { ...input, handicapType: saidIndex ?? "", name: clean, email: cleanEmail, phone: cleanPhone, guest },
     "staff",
   );
   const gender = await memberGender(memberId);
+  // And the entry is the index the roster row was just asked to take: unsaid, the figure the member holds is what it is there.
+  const heldByMember =
+    saidIndex || !memberId ? null : await prisma.member.findUnique({ where: { id: memberId }, select: { handicap: true, handicapType: true } });
   // DUPLICATE, COUNT, SEED AND CREATE UNDER THE EVENT'S INTAKE LOCK (J46), as
   // `enter.ts` and `register.ts` do. Without it two presses at once both found
   // nobody and both created a row, or both counted the same confirmed total.
@@ -891,7 +896,7 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
         // is stored as "none" whatever the source said: this stored it as 0 "by
         // hand" — a scratch golfer nobody declared, given no strokes in a net
         // round. The guide has always said a blank is not scratch.
-        ...storedIndex(input.handicap, indexKind(input.handicapType), input.handicapSource ?? "manual"),
+        ...storedIndex(input.handicap, kindOfFigure(input.handicap, saidIndex, heldByMember), input.handicapSource ?? "manual"),
         gender,
       },
     });
@@ -1490,12 +1495,14 @@ export async function previewCsvSignups(csv: string): Promise<CsvPreviewResult> 
     ok: true,
     rows: read.plan.map((p) => {
       const hcp = parseHandicapInput(cell(read.table, read.table.rows[p.row], "handicap"));
+      // "6.8 (9)" where the file says nine holes: the list is checked on what will be stored, not on half of it.
+      const handicapType = saidHandicapType(cell(read.table, read.table.rows[p.row], "handicapType")) ?? "18";
       return {
         row: p.row,
         name: p.name,
         email: maskEmail(p.email),
         handicapId: maskHandicapId(p.handicapId),
-        handicapLabel: indexLabel({ handicap: hcp.ok ? hcp.value : 0, handicapSource: hcp.ok ? hcp.source : "none" }),
+        handicapLabel: indexLabel({ handicap: hcp.ok ? hcp.value : 0, handicapType, handicapSource: hcp.ok ? hcp.source : "none" }),
         standing: p.standing,
         check: p.check,
         rosterName: p.rosterName,
@@ -7258,7 +7265,7 @@ function flightEntrants(state: NonNullable<Awaited<ReturnType<typeof loadEventSt
     return {
       id: q.id,
       name: q.name,
-      handicapIndex: !row || row.handicapSource === "none" ? null : row.handicap,
+      handicapIndex: !row || row.handicapSource === "none" ? null : eighteenHoleFigure(row),
       flight: row?.groupId ? (flightNames.get(row.groupId) ?? null) : null,
       qualifyingRank: qualified ? i + 1 : null,
     };

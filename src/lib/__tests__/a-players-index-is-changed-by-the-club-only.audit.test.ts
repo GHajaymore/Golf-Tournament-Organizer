@@ -137,7 +137,7 @@ describe("the tournament's copy", () => {
     await prisma.roundHandicap.create({ data: { eventId, stageId: stageIds[2], playerId: chris.playerId, override: 12 } });
     await signIn(ownerId);
 
-    const res = await setPlayerIndex(chris.playerId, { index: 14.2, kind: "18", expectedFrom: 15, alsoMember: false, reason: "" });
+    const res = await setPlayerIndex(chris.playerId, { index: 14.2, kind: "18", expectedFrom: 15, expectedKind: "18", alsoMember: false, reason: "" });
     expect(res.ok, res.error).toBe(true);
     expect(res.plan?.moves).toEqual(["Round 2"]);
     expect(res.plan?.keepsPlayed).toEqual(["Round 1"]);
@@ -157,14 +157,14 @@ describe("the tournament's copy", () => {
     await tournament();
     const sam = await entrant("Sam", 10);
     await signIn(ownerId);
-    expect((await setPlayerIndex(sam.playerId, { index: 9, kind: "18", expectedFrom: 11, alsoMember: false, reason: "" })).error).toMatch(/changed to 10 meanwhile/);
-    expect((await setPlayerIndex(sam.playerId, { index: 9.25, kind: "18", expectedFrom: 10, alsoMember: false, reason: "" })).error).toMatch(/one decimal/);
-    expect((await setPlayerIndex(sam.playerId, { index: 60, kind: "18", expectedFrom: 10, alsoMember: false, reason: "" })).error).toMatch(/\+10 to 54/);
+    expect((await setPlayerIndex(sam.playerId, { index: 9, kind: "18", expectedFrom: 11, expectedKind: "18", alsoMember: false, reason: "" })).error).toMatch(/changed to 10 meanwhile/);
+    expect((await setPlayerIndex(sam.playerId, { index: 9.25, kind: "18", expectedFrom: 10, expectedKind: "18", alsoMember: false, reason: "" })).error).toMatch(/one decimal/);
+    expect((await setPlayerIndex(sam.playerId, { index: 60, kind: "18", expectedFrom: 10, expectedKind: "18", alsoMember: false, reason: "" })).error).toMatch(/\+10 to 54/);
     expect(await playerIndex(sam.playerId)).toBe(10);
     const elsewhere = sam.playerId;
     await tournament();
     await signIn(ownerId);
-    expect((await setPlayerIndex(elsewhere, { index: 9, kind: "18", expectedFrom: 10, alsoMember: false, reason: "" })).error).toMatch(/isn't in this tournament/);
+    expect((await setPlayerIndex(elsewhere, { index: 9, kind: "18", expectedFrom: 10, expectedKind: "18", alsoMember: false, reason: "" })).error).toMatch(/isn't in this tournament/);
     expect(await playerIndex(elsewhere)).toBe(10);
   });
 
@@ -175,9 +175,12 @@ describe("the tournament's copy", () => {
     await signIn(ownerId);
     const row = () => prisma.player.findUniqueOrThrow({ where: { id: nell.playerId }, select: { handicap: true, handicapType: true, handicapSource: true } });
     expect(await indexChangeFacts(nell.playerId)).toMatchObject({ ok: true, from: 6.8, fromKind: "9", fromOverEighteen: 13.6 });
-    expect((await setPlayerIndex(nell.playerId, { index: 7.1, kind: "9", expectedFrom: 6.8, alsoMember: false, reason: "" })).ok).toBe(true);
+    // A screen that read 6.8 as an 18-hole index is looking at an entry that has changed: refused, and nothing moves.
+    expect((await setPlayerIndex(nell.playerId, { index: 7.1, kind: "9", expectedFrom: 6.8, expectedKind: "18", alsoMember: false, reason: "" })).error).toMatch(/changed to 6\.8 \(9\) meanwhile/);
+    expect(await row()).toEqual({ handicap: 6.8, handicapType: "9", handicapSource: "manual" });
+    expect((await setPlayerIndex(nell.playerId, { index: 7.1, kind: "9", expectedFrom: 6.8, expectedKind: "9", alsoMember: false, reason: "" })).ok).toBe(true);
     expect(await row()).toEqual({ handicap: 7.1, handicapType: "9", handicapSource: "manual" });
-    expect((await setPlayerIndex(nell.playerId, { index: 14.2, kind: "18", expectedFrom: 7.1, alsoMember: false, reason: "" })).ok).toBe(true);
+    expect((await setPlayerIndex(nell.playerId, { index: 14.2, kind: "18", expectedFrom: 7.1, expectedKind: "9", alsoMember: false, reason: "" })).ok).toBe(true);
     expect(await row()).toEqual({ handicap: 14.2, handicapType: "18", handicapSource: "manual" });
     const log = await prisma.auditLog.findFirst({ where: { eventId }, orderBy: { createdAt: "desc" } });
     expect(log?.detail).toContain("index 7.1 (9) → 14.2 in this tournament");
@@ -189,7 +192,7 @@ describe("the tournament's copy", () => {
     const playerUser = await prisma.user.create({ data: { email: mail(`player-${Math.random()}`), name: `${TAG} Player`, password: "x", emailVerifiedAt: new Date() } });
     await prisma.account.create({ data: { eventId, email: playerUser.email, name: `${TAG} Player`, role: "player" } });
     await signIn(playerUser.id);
-    await expect(setPlayerIndex(pat.playerId, { index: 2, kind: "18", expectedFrom: 20, alsoMember: false, reason: "" })).rejects.toThrow();
+    await expect(setPlayerIndex(pat.playerId, { index: 2, kind: "18", expectedFrom: 20, expectedKind: "18", alsoMember: false, reason: "" })).rejects.toThrow();
     expect(await playerIndex(pat.playerId)).toBe(20);
   });
 });
@@ -234,8 +237,8 @@ describe("Members", () => {
     expect(facts.memberRefusal).toBeNull();
     expect(facts.otherEntries?.map((e) => e.name)).toEqual([`${TAG} Spring Meeting`]);
 
-    expect((await setPlayerIndex(lee.playerId, { index: 15, kind: "18", expectedFrom: 18.4, alsoMember: true, reason: "" })).error).toMatch(/Say why/);
-    const res = await setPlayerIndex(lee.playerId, { index: 15, kind: "18", expectedFrom: 18.4, alsoMember: true, reason: "Committee adjustment after the championship" });
+    expect((await setPlayerIndex(lee.playerId, { index: 15, kind: "18", expectedFrom: 18.4, expectedKind: "18", alsoMember: true, reason: "" })).error).toMatch(/Say why/);
+    const res = await setPlayerIndex(lee.playerId, { index: 15, kind: "18", expectedFrom: 18.4, expectedKind: "18", alsoMember: true, reason: "Committee adjustment after the championship" });
     expect(res.ok, res.error).toBe(true);
     const m = await memberRow(lee.memberId!);
     expect(m.handicap).toBe(15);
@@ -259,7 +262,8 @@ describe("Members", () => {
     const guest = await entrant("Gus", 22, null);
     const stranger = await entrant("Stan", 8, { organizationId: otherOrgId });
     const plain = await entrant("Pia", 11);
-    const push = (id: string, from: number) => setPlayerIndex(id, { index: 7, kind: "18", expectedFrom: from, alsoMember: true, reason: "test" });
+    const push = (id: string, from: number, expectedKind: "9" | "18" = "18") =>
+      setPlayerIndex(id, { index: 7, kind: "18", expectedFrom: from, expectedKind, alsoMember: true, reason: "test" });
 
     await signIn(assistantId);
     expect((await push(plain.playerId, 11)).error).toMatch(/Only the club's organizer/);
@@ -267,7 +271,7 @@ describe("Members", () => {
 
     await signIn(ownerId);
     expect((await push(withGhin.playerId, 12)).error).toMatch(/Handicap Committee/);
-    expect((await push(nine.playerId, 20)).error).toMatch(/nine-hole/);
+    expect((await push(nine.playerId, 20, "9")).error).toMatch(/nine-hole/);
     expect((await push(guest.playerId, 22)).error).toMatch(/no member record/);
     // Linked to a member of ANOTHER club: never written; reads as no member here.
     expect((await push(stranger.playerId, 8)).error).toMatch(/no member record/);

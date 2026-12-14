@@ -448,7 +448,9 @@ describe("roster CSV import", () => {
     // (est)" are not blank and are not numbers either, and the old reading
     // wrote a 0 over a stored index for both. See D4 and parseHandicapInput.
     expect(body).toMatch(/hcp\.ok && hcp\.source === "manual"/);
-    expect(body).toMatch(/handicapText\.trim\(\) !== ""/);
+    // And a 9/18 cell beside no figure changes nothing: the index moves whole, or not at all (a kind written
+    // alone doubled or halved the figure already held). This pinned a check of the cell's own text until then.
+    expect(body).toMatch(/figure === null\s*\?\s*\{\}/);
   });
 
   it("keeps its in-file index current so one file can't duplicate a person", () => {

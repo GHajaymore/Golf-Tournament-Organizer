@@ -170,6 +170,7 @@ export function RoundHandicaps({
           index: t.value,
           kind: "18",
           expectedFrom: facts.from ?? 0,
+          expectedKind: facts.fromKind ?? "18",
           alsoMember: alsoMember && !facts.memberRefusal,
           reason,
         });

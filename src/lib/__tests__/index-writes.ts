@@ -2,7 +2,8 @@
  * EVERY WRITE OF A `Player` OR A `Member`, AND HOW IT WRITES THE INDEX: the reader behind
  * `an-index-is-stored-with-its-kind.test.ts`. It takes source with the comments already removed.
  */
-const WRITE = /\.(player|member)\.(create|createMany|createManyAndReturn|update|updateMany|upsert)\(/g;
+// The call may stand on the next line (`db.member` then `.create(`), as `upsertMember`'s does.
+const WRITE = /\.(player|member)\s*\.(create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert)\(/g;
 const INDEX_KEY = /^(handicap|handicapType|handicapSource)$/;
 /** The two functions that hand over the whole index, and the roster form's own use of the first. */
 const WHOLE = /\b(storedIndex|heldIndex|cleanIndex)\(/;

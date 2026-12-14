@@ -65,6 +65,8 @@ describe("the reader can see a write by hand (control)", () => {
     expect(bad(`await prisma.player.create({ data: { eventId, name } })`)[0]).toContain("stores no index");
     expect(bad(`await prisma.player.createMany({ data: rows })`).length).toBeGreaterThan(0);
     expect(bad(`await prisma.member.upsert({ where: { id }, create: { ...heldIndex(m) }, update: { handicapType: "9" } })`)).toHaveLength(1);
+    // The table on one line and the write on the next, as `upsertMember` has it: the first reader went past it.
+    expect(bad("await db.member\n  .create({ data: { handicap: 3 } })")[0]).toContain("member.create writes handicap by hand");
     expect(indexAssignments(`data.handicap = 3; if (a.handicap === 3) b.handicapType = "9"; x = (p) => p.handicap;`)).toHaveLength(2);
 
     expect(bad(`await prisma.player.create({ data: { name: "a, { b", ...storedIndex(1, "9", "manual") } })`)).toEqual([]);

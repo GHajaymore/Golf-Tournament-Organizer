@@ -8,10 +8,11 @@ import { indexForHoles } from "./handicap";
  * once. Four doors wrote a NEW figure and left the old kind beside it, or took the figure and dropped the
  * kind: a member on 6.8 for nine holes given 14.2 played off 28, and a casual round gave them half.
  *
- * THE RULES. A Handicap Index is an eighteen-hole figure: since 2020 (Rules of Handicapping, World Handicap
- * System) nine-hole scores go INTO it (Rule 5.1b makes an 18-hole Score Differential of one) and no nine-hole
- * index is issued. A nine-hole round halves it (6.1b). So a figure nobody said the kind of is an eighteen's,
- * and "9" is the older nine-hole index a club may still hold, worth twice itself over eighteen.
+ * THE RULES. An index under the World Handicap System is an EIGHTEEN-hole figure: nine-hole scores go INTO it
+ * (Rule 5.1b) and no nine-hole index is issued. A nine-hole round takes HALF of it, rounded to one decimal,
+ * before the slope and the course rating are used (Rule 6.1b). So a figure nobody said the kind of is an
+ * eighteen's, and "9" is the older nine-hole index a club may still hold: the half already taken, so it is
+ * worth twice itself over eighteen. A nine-hole 6.8 is 13.6.
  *
  * Every writer of those columns goes through `storedIndex`, whose kind is REQUIRED, or copies a whole stored
  * index with `heldIndex`. `an-index-is-stored-with-its-kind.test.ts` refuses any other way.
@@ -67,7 +68,32 @@ export function kindOfFigure(
   return held && held.handicap === figure ? indexKind(held.handicapType) : "18";
 }
 
-/** The same index as an eighteen-hole figure: what a screen that asks for one offers. 6.8 (9) is 13.6. */
-export function eighteenHoleFigure(row: { handicap: number; handicapType: string }): number {
-  return indexForHoles(row.handicap, row.handicapType, 18);
+/**
+ * The same index as an eighteen-hole figure: what a screen that asks for one offers, and what players are put in
+ * order by. 6.8 (9) is 13.6.
+ */
+export function eighteenHoleFigure(row: { handicap: number; handicapType?: string | null }): number {
+  return indexForHoles(row.handicap, row.handicapType ?? undefined, 18);
+}
+
+/**
+ * A field with every index as its eighteen-hole figure, for a draw that puts players in order by it: a nine-hole
+ * 6.8 stood above the 10.1 it should follow (H13 15). The kind is restated, so asking twice still doubles once.
+ */
+export function inEighteens<T extends { handicap: number; handicapType?: string | null }>(players: readonly T[]): T[] {
+  return players.map((p) => ({ ...p, handicap: eighteenHoleFigure(p), handicapType: "18" }));
+}
+
+/**
+ * The figure somebody asks to store, as an eighteen-hole index, to hold against the one on file. Compared raw, 6.8
+ * was "unchanged" when only its kind was switched from eighteen to nine, and that switch doubles the index. A figure
+ * that was not sent, or is not a number, is handed back as it came.
+ */
+export function askedInEighteens(
+  input: { handicap?: number; handicapType?: string },
+  held: { handicap: number; handicapType: string } | null | undefined,
+): number | undefined {
+  const figure = input.handicap;
+  if (typeof figure !== "number" || !Number.isFinite(figure)) return figure;
+  return eighteenHoleFigure({ handicap: figure, handicapType: kindOfFigure(figure, saidKind(input.handicapType), held) });
 }

@@ -5,7 +5,7 @@ import { requireSession } from "@/lib/page-helpers";
 import { prisma } from "@/lib/db";
 import { parseHoleArray } from "@/lib/courses";
 import { pickedCardNote } from "@/lib/domain/picked-card";
-import { indexFigure } from "@/lib/domain/handicap-label";
+import { hasIndex, indexFigure } from "@/lib/domain/handicap-label";
 import { eighteenHoleFigure } from "@/lib/domain/stored-index";
 import { NewMatchForm } from "@/components/NewMatchForm";
 import { LOGO_SIZE } from "@/components/Logo";
@@ -113,7 +113,7 @@ export default async function NewMatchPage() {
     where: { organizationId: { in: clubIds } },
     orderBy: { name: "asc" },
     take: 500,
-    select: { id: true, name: true, handicap: true, handicapType: true },
+    select: { id: true, name: true, handicap: true, handicapType: true, handicapSource: true },
   });
 
   /**
@@ -132,7 +132,9 @@ export default async function NewMatchPage() {
     // must be shown back as "+2", never as "-2".
     // And as the eighteen-hole index the box asks for: a nine-hole 6.8 went in as
     // an eighteen's and gave half the strokes (H13 7). A nine-hole round halves it back.
-    handicap: indexFigure(eighteenHoleFigure(m)),
+    // Nobody has given one: the box stays empty and the form says so (`scratchNote`). It offered "0", and the round
+    // stored a scratch golfer nobody had declared.
+    handicap: hasIndex(m) ? indexFigure(eighteenHoleFigure(m)) : "",
   }));
 
   /**

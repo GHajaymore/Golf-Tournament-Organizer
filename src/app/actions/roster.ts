@@ -15,7 +15,7 @@ import { memberHandicapRecord, type MemberRecord } from "@/lib/services/handicap
 import { handicapPolicyOf, refuseHandByHand } from "@/lib/domain/handicap-policy";
 import { clubHandicapBody, homeBodyId } from "@/lib/domain/handicap-body";
 import { indexRefusal } from "@/lib/domain/handicap-label";
-import { heldIndex, kindOfFigure, saidKind, storedIndex, type StoredIndex } from "@/lib/domain/stored-index";
+import { askedInEighteens, eighteenHoleFigure, heldIndex, kindOfFigure, saidKind, storedIndex, type StoredIndex } from "@/lib/domain/stored-index";
 import { championFor } from "@/lib/services/honours";
 import { CHAMPION_REFUSAL } from "@/lib/domain/honours";
 import { organizationAllows } from "@/lib/services/entitlements";
@@ -198,6 +198,8 @@ export interface MemberImportResult {
   skippedInvalid: number;
   /** Header cells we didn't recognise, so the organizer can see what was ignored. */
   unknownColumns: string[];
+  /** Members who had a nine-hole index and now have an 18-hole one only because the file does not say 9 or 18. */
+  nineReplaced: number;
   // There was a `missingMobile` count here, said at the import because Par
   // made every entrant give a mobile. Since 2026-10-21 (decisions review A7)
   // no plan does: a tournament asks only when its organizer turns it on, and a
@@ -229,7 +231,7 @@ export interface MemberImportResult {
  */
 export async function importCsvMembers(csv: string): Promise<MemberImportResult> {
   const { organizationId } = await requireRosterOrg();
-  const empty = { imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [] };
+  const empty = { imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [], nineReplaced: 0 };
 
   const table = parseCsv(csv);
   if (!table) return { ...empty, error: "The file is empty." };
@@ -260,6 +262,7 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
   let updated = 0;
   let skippedDuplicates = 0;
   let skippedInvalid = 0;
+  let nineReplaced = 0;
 
   for (const row of table.rows) {
     const name = nameFrom(table, row);
@@ -318,6 +321,8 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
         continue;
       }
       const now = await prisma.member.update({ where: { id: existingId }, data: patch });
+      // Assumed, not said: the one change of kind a file makes silently, so it is counted and told.
+      if (said === null && held?.handicapSource !== "none" && held?.handicapType === "9" && now.handicapType !== "9") nineReplaced += 1;
       heldById.set(existingId, heldIndex(now));
       updated += 1;
       continue;
@@ -343,6 +348,7 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
     skippedDuplicates,
     skippedInvalid,
     unknownColumns,
+    nineReplaced,
   };
 }
 
@@ -361,10 +367,12 @@ export async function updateMember(memberId: string, input: MemberInput): Promis
     select: { handicapPolicy: true, handicapAuthorityId: true, country: true },
   });
   const policy = handicapPolicyOf(org?.handicapPolicy);
+  // Both as eighteen-hole figures: 18 switched to 9 beside the same 6.8 doubles the index, and was let through as
+  // "the figure did not change" at a club whose members' indexes are not typed (H13).
   const refusal = refuseHandByHand(
     policy,
-    input,
-    { handicap: hadIndex ? member.handicap : Number.NaN, ghin: member.ghin, handicapBodyId: member.handicapBodyId },
+    { ...input, handicap: askedInEighteens(input, member) },
+    { handicap: hadIndex ? eighteenHoleFigure(member) : Number.NaN, ghin: member.ghin, handicapBodyId: member.handicapBodyId },
     clubHandicapBody(org ?? {}),
   );
   if (refusal) return { ok: false, error: refusal };

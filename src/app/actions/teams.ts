@@ -38,6 +38,7 @@ import { stakedNetPotsOn } from "@/lib/services/money-in-the-confirm";
 import { countChangeAsk, countChangeAuditLine, countChangeDone, countFinishedRefusal, countIsTheAllowance } from "@/lib/domain/best-ball-count-change";
 import { roundRobinSchedule } from "@/lib/domain";
 import { holesPlayed } from "@/lib/domain/handicap";
+import { inEighteens } from "@/lib/domain/stored-index";
 import { refuseIfCompleted, refuseIfLocked } from "@/lib/services/tournament-status";
 import { afterTermChange, beforeTermChange } from "@/lib/services/round-change";
 import { logAudit, roundWordsFor } from "@/lib/services/action-shared";
@@ -574,7 +575,7 @@ export async function autoDrawTeams(
 
   const players = await prisma.player.findMany({
     where: { eventId, status: "confirmed" },
-    select: { id: true, handicap: true },
+    select: { id: true, handicap: true, handicapType: true },
     orderBy: { seed: "asc" },
   });
   if (players.length === 0) return { ok: false, error: "No confirmed players to draw." };
@@ -589,8 +590,10 @@ export async function autoDrawTeams(
    *
    * `snakeDraw`'s own parameter is named `sideSize`, so passing the floor was
    * always the wrong quantity; it just had no way to show.
+   *
+   * Strongest with weakest on the eighteen-hole index: a nine-hole 6.8 is a 13.6, not the best player here (H13 15).
    */
-  const sides = snakeDraw(players, findFormat(stage.format).sideSize, sideSizeRange(stage.format));
+  const sides = snakeDraw(inEighteens(players), findFormat(stage.format).sideSize, sideSizeRange(stage.format));
 
   /**
    * AND THE SAME PAIRS FOR EVERY OTHER ROUND OF THIS FORMAT THAT HAS NONE
