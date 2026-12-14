@@ -192,17 +192,20 @@ export const JOURNEY_BUDGETS: Record<string, JourneyBudget> = {
   // tournament" (the kind, the day, the course and the name already answered), on Entries "Select all" and "Add 8
   // members", "Event" in the menu, the club's tee, Save, "Tee times & draw" in the menu, "Publish to players" and
   // "Publish to players" in the dialog: 10; on a phone 13 ("Open menu" before each of
-  // the three menu trips; a folded "Where" or "Draw" would add one each). Route: /dashboard → /tournaments →
-  // /registration → /event → /foursomes. No seconds ceiling until the panel sets one.
+  // the three menu trips).
+  // LOWERED AGAIN WHEN THE CREATE STORED ITS TEES (RD-05's writer, 14 Dec 2026), desk-counted: the club's one competition set is
+  // the event's from the create, so the trip to Event goes ("Event" in the menu, the tee, Save; on a phone "Open menu" too):
+  // 10 → 7 and 13 → 9, 4 screens over 4 visits. CI's JOURNEY line confirms it, per project, in the same pull request.
+  // Route: /dashboard → /tournaments → /registration → /foursomes. No seconds ceiling until the panel sets one.
   "secretary-standard-setup@redesign": {
-    ceiling: { presses: 10, screens: 5, visits: 5, returns: 0, boxes: 0, chars: 0 },
+    ceiling: { presses: 7, screens: 4, visits: 4, returns: 0, boxes: 0, chars: 0 },
     ceilingByProject: {
-      desktop: { presses: 10, screens: 5, visits: 5, returns: 0, boxes: 0, chars: 0 },
-      phone: { presses: 13, screens: 5, visits: 5, returns: 0, boxes: 0, chars: 0 },
-      "small-phone": { presses: 13, screens: 5, visits: 5, returns: 0, boxes: 0, chars: 0 },
+      desktop: { presses: 7, screens: 4, visits: 4, returns: 0, boxes: 0, chars: 0 },
+      phone: { presses: 9, screens: 4, visits: 4, returns: 0, boxes: 0, chars: 0 },
+      "small-phone": { presses: 9, screens: 4, visits: 4, returns: 0, boxes: 0, chars: 0 },
     },
     target: { presses: 5, screens: 4, visits: 4, returns: 0, boxes: 0, chars: 0 },
-    by: "the tees and the course answered at the create (U2: Event's three presses go) — the GPL's slice U2; S4 (one publish) is in",
+    by: "the roster on Entries in one press — the GPL's slices; the tees at the create (U2) and one publish (S4) are in",
   },
   // THE SAME WALK ON THE SCREENS AS THEY ARE (no preview), printed beside the headline and held by its own ratchet.
   // Desk count, at a desk: "Tournaments" in the sidebar, the kind of tournament ("A single round"), "Create tournament",

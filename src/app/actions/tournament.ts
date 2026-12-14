@@ -78,7 +78,7 @@ import type { Session } from "@/lib/auth";
 
 /** Who writes a score: an account session, or a guest's player link wearing its shape (J39/J40). */
 type ScoreActor = Session & { guest?: GuestIdentity | null };
-import { clubNameClash, formattingForEvent, golfTermsForEvent, organizationForNewEvent, organizationsForOrganizer, settingsForNewEvent } from "@/lib/services/organization";
+import { clubNameClash, formattingForEvent, golfTermsForEvent, organizationForNewEvent, settingsForNewEvent } from "@/lib/services/organization";
 import { clubExistsQuestion } from "@/lib/domain/org-name-match";
 import { orgProfile } from "@/lib/domain/org-profile";
 import { accessibleEvents, effectiveAccess } from "@/lib/services/access";
@@ -89,9 +89,10 @@ import { WIPE_ON_CLOSE, roundWindowRefusal, closesAtOnComplete, reopenRefusal, w
 import { dayAtClubForEvent, clubDayForEvent } from "@/lib/services/club-clock";
 import { entriesChange } from "@/lib/registration";
 import { parseSetupAnswers, draftFromAnswers } from "@/lib/domain/setup-questions";
-import { createAnswersRefusal, setupAnswersFor } from "@/lib/domain/create-answers";
+import { createAnswersRefusal, createDraft, createTeesRefusal, type CreateAnswers, type CreateDraft } from "@/lib/domain/create-answers";
+import { createContextsFor } from "@/lib/services/create-contexts";
+import { keepStandingTees } from "@/lib/services/standing-tees";
 import type { Where } from "@/lib/domain/event-where";
-import { golfRegister } from "@/lib/domain/golf-terms";
 import { markCourseCardChecked } from "@/lib/services/course-card-checked";
 import { tournamentNameRefusal, nameOrFree, withNameBackstop } from "@/lib/services/tournament-name";
 import { holdsItsName, UNNAMED_TOURNAMENT } from "@/lib/domain/tournament-name";
@@ -5864,7 +5865,8 @@ export async function createEventFromAnswers(input: {
   orgKind?: unknown;
   organizationId?: unknown;
   confirmedClubName?: unknown;
-}): Promise<{ ok: boolean; error?: string; clubExists?: string }> {
+  /** `at`: the line of the create a refusal belongs to, so the screen says it there with every answer kept. */
+}): Promise<{ ok: boolean; error?: string; clubExists?: string; at?: "tees" }> {
   const session = await getSession();
   if (!session) throw new Error("Not authenticated");
   const raw = input && typeof input === "object" ? input : { answers: null };
@@ -5873,30 +5875,24 @@ export async function createEventFromAnswers(input: {
   let answers: unknown = raw.answers;
   let playKind: string | undefined;
   let where: { answer: Where; courseIds: string[] } | undefined;
+  // What the answers alone do not carry: the day entries close, and the tees to keep as the course's standard.
+  let created: (Pick<CreateDraft, "regDeadline" | "keep"> & { organizationId: string }) | undefined;
   if (raw.create !== undefined && raw.create !== null) {
     const c = typeof raw.create === "object" ? (raw.create as Record<string, unknown>) : {};
     const refused = createAnswersRefusal(c);
     if (refused) return { ok: false, error: refused };
     // The club it will be filed under, for its day and its golf. A club that is not this person's is refused inside
     // `createTournament` (`organizationForNewEvent`); here it only decides which words and which "today".
-    const mine = await organizationsForOrganizer(session.email);
     // A club that is not theirs falls to their first, which is where the writer files it (`organizationThisEventWouldJoin`).
-    const clubId = (chosenOrganizationId && mine.find((o) => o.id === chosenOrganizationId)?.id) || mine[0]?.id;
-    const club = clubId
-      ? await prisma.organization.findUnique({ where: { id: clubId }, select: { timeZone: true, country: true, golfTerms: true } })
-      : null;
-    const register = golfRegister(club?.country ?? "", club?.golfTerms);
-    answers = setupAnswersFor(
-      {
-        kind: c.kind as never,
-        firstDay: String(c.firstDay),
-        days: Number(c.days),
-        where: c.where as Where,
-        name: typeof c.name === "string" ? c.name : "",
-      },
-      register,
-      clubToday(club?.timeZone ?? ""),
-    );
+    const contexts = await createContextsFor(session.email, "");
+    const ctx = contexts.find((o) => o.organizationId === chosenOrganizationId) ?? contexts[0];
+    const asked = { ...c, name: typeof c.name === "string" ? c.name : "" } as CreateAnswers;
+    // The set sent is one of that club's own home course's, or nothing is made.
+    const teesRefused = createTeesRefusal(asked, ctx.home);
+    if (teesRefused) return { ok: false, error: teesRefused, at: "tees" };
+    const made = createDraft(asked, ctx.register, ctx.today, ctx.home);
+    created = { regDeadline: made.regDeadline, keep: made.keep, organizationId: ctx.organizationId };
+    answers = made.answers;
     playKind = String(c.kind);
     where = { answer: c.where as Where, courseIds: c.where === "several" ? (c.courseIds as string[]) : [] };
   }
@@ -5906,7 +5902,7 @@ export async function createEventFromAnswers(input: {
   if (!parsed.ok) return { ok: false, error: parsed.error };
   const a = parsed.answers;
   const draft = draftFromAnswers(a);
-  return createTournament(session, {
+  const res = await createTournament(session, {
     name: draft.name,
     shape: draft.shape,
     orgName: text(raw.orgName, 120),
@@ -5920,7 +5916,22 @@ export async function createEventFromAnswers(input: {
     playKind,
     where,
     weeklyRounds: a.running === "league",
+    regDeadline: created?.regDeadline,
   });
+  /**
+   * "USE THESE FOR EVERY NEW EVENT AT <course>": only once the event is made, and never at its cost. The event holds its own
+   * tees already, so a standard that could not be kept is logged and the create still answers "made": an error here would
+   * send the organizer round again, to be refused for the name of the event they have just made.
+   */
+  if (res.ok && created?.keep) {
+    try {
+      const refused = await keepStandingTees(created.organizationId, created.keep.courseId, created.keep.teeId);
+      if (refused) console.error(`[create] the standing tees were not kept: ${refused}`);
+    } catch (e) {
+      console.error(`[create] the standing tees were not kept: ${e instanceof Error ? e.message : "unknown"}`);
+    }
+  }
+  return res;
 }
 
 /** What `createTournament` makes. Every field decided by its caller; nothing defaulted here. */
@@ -5946,6 +5957,8 @@ interface NewTournament {
    * nothing ("Decide later"). Absent: `one`, the old doors' behaviour exactly.
    */
   where?: { answer: Where; courseIds: string[] };
+  /** The club day entries close (`closingDayFor`). Absent: none, as the old doors leave it. Entries stay not opened. */
+  regDeadline?: string;
   /** The rounds are a week apart (a league), for the day a round with none is given (`proposedRoundDays`). */
   weeklyRounds?: boolean;
 }
@@ -6164,7 +6177,7 @@ async function createTournament(
       course: "",
       city: "",
       address: "",
-      regDeadline: "",
+      regDeadline: input.regDeadline ?? "",
       /**
        * AN OPEN FIELD, AND THE PLAN'S CAP APPLIED WHEN IT IS READ (2026-10-09).
        *
