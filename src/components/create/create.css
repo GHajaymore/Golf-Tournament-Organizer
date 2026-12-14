@@ -1,8 +1,8 @@
 /*
- * THE CREATE'S OWN PARTS (RD-06): what the four lines' editors and the lines under them need beyond the room kit (`room.css`).
+ * THE CREATE'S OWN PARTS (RD-06), AND EVENT DETAILS' (RD-07): what their lines' editors need beyond the room kit (`room.css`).
  *
  * Scoped like the kit: EVERY selector starts with [data-look="card"], which only RoomCard sets, and every colour is a
- * var(--color-*) token. Imported by `CreateEvent.tsx` alone. Measures are the UI/UX Lead's RD-01 spec: 44px targets, 16px
+ * var(--color-*) token. Imported by `CreateEvent.tsx` and `EventDetails.tsx` alone. Measures are the UI/UX Lead's RD-01 spec: 44px targets, 16px
  * answers, `min-width: 0` on every grid and flex child.
  */
 
@@ -102,6 +102,12 @@
   line-height: 1.4;
   padding: 4px 0 4px 12px;
   box-shadow: inset 4px 0 0 var(--color-warning);
+}
+
+/* Where an older link lands (`/event#default-tee`): just above its line, clear of the top bar. */
+[data-look="card"] .ev-place {
+  display: block;
+  scroll-margin-top: 80px;
 }
 
 @media (min-width: 821px) {

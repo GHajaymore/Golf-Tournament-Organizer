@@ -27,10 +27,14 @@ import { soleVenueCourse } from "@/lib/services/course-resolution";
 import { fieldCapFor } from "@/lib/services/limits";
 import { acrossRoundsRefusal } from "@/lib/services/round-change";
 import { screensShownFor } from "@/lib/services/screens-shown";
-import { EventScreen } from "@/components/event/EventScreen";
-import { whereOf } from "@/lib/domain/event-where";
+import { EventDetails } from "@/components/event/EventDetails";
+import { eventBand, eventDock, eventRows, standardSettings, type StoredEvent } from "@/lib/domain/event-rows";
+import { golfRegister } from "@/lib/domain/golf-terms";
 import { markOf } from "@/lib/domain/setup-field";
-import { teesBlankWords } from "@/lib/domain/launch-check";
+import { onlySetAt, teesBlankWords } from "@/lib/domain/launch-check";
+import { eventNextFor } from "@/lib/services/event-next";
+import { organizationAccess } from "@/lib/services/org-access";
+import { standingCourses } from "@/lib/services/standing-tees";
 
 
 export const metadata = screenMetadata("/event");
@@ -46,8 +50,10 @@ export default async function EventPage({
    * editor in this app; the alternative to deep-linking it was growing a
    * second one on the entry screen, which is how the event's own card came to
    * disagree with its venue's.
+   *
+   * `?open=tees` opens that line of the new screen: another room sent the person to answer it.
    */
-  searchParams: Promise<{ course?: string }>;
+  searchParams: Promise<{ course?: string; open?: string }>;
 }) {
   const session = await requireScreen("event");
   /**
@@ -149,6 +155,9 @@ export default async function EventPage({
         // tournament may override. See domain/locale.ts.
         locale: true,
         currency: true,
+        // The club's own golf words, for the new screen's kinds and standards.
+        country: true,
+        golfTerms: true,
       },
     }),
   ]);
@@ -210,26 +219,133 @@ export default async function EventPage({
    */
   /**
    * WHERE THE COURSE LIBRARY IS DRAWN (R3). With Event shown, the screen picks the course itself (one, or more than one) and
-   * the club's own courses live on Courses, so the library is drawn here only while Courses is not shown to take it: a
+   * the club's own courses live on Courses, so the library is drawn under it only while Courses is not shown to take it: a
    * club can never be left with no way to add a course.
    */
   const eventShown = shown.has("event");
-  const libraryHere = !eventShown || !shown.has("courses");
+  const courseLibrary = (
+    <SettingsSectionAnchor id="courses">
+      <CourseLibrary
+        courses={courses}
+        canEdit={session.viewRole === "admin"}
+        // Resolved here rather than in the component: a locked feature has
+        // to be visible before somebody photographs a card and uploads it.
+        cardScanAvailable={cardScanAvailable}
+        // Tournament details picks THIS event's courses; the club's own Courses screen does not.
+        eventPick
+        homeCourse={homeCourseId}
+        // Checked against the club's own courses rather than trusted: this
+        // arrives off the query string, and opening an editor for a row that
+        // is not theirs would be the screen contradicting every action
+        // behind it.
+        openCourseId={openCourseId}
+      />
+    </SettingsSectionAnchor>
+  );
+  const status = told?.status ?? null;
+  const teesMark = status ? markOf("tees", status, e.defaultTeeId ?? "", null) : null;
+
+  /**
+   * EVENT DETAILS IN THE NEW LOOK (RD-07): one card, and nothing of the old screen round it. No second title, no "On this page",
+   * no checklist, no Players & scoring card and no set-up footer: the card's dock is the one place that says what is next. What each
+   * line says, what is fixed and what is next are read here, from what is stored and from the machine, and handed over as facts.
+   */
+  if (eventShown) {
+    const isAdmin = session.viewRole === "admin";
+    const libraryHere = !shown.has("courses");
+    const [next, clubCourses, access] = await Promise.all([
+      eventNextFor(e.id, state.today),
+      standingCourses(e.organizationId),
+      organizationAccess(session),
+    ]);
+    const venueIds = courses.filter((c) => c.inEvent).map((c) => c.id);
+    const event: StoredEvent = {
+      name: e.name, playKind: e.playKind, startOn: e.startOn, endOn: e.endOn, dates: e.dates, datesTentative: e.datesTentative,
+      format: e.format, course: e.course || inheritedVenue?.name || "", city: e.city || inheritedVenue?.city || "",
+      address: e.address, courseMode: e.courseMode, courseId: e.courseId ?? inheritedVenue?.id ?? "",
+      playerCountMode: e.playerCountMode,
+    };
+    const teeCourses = clubCourses.filter((c) => c.id === event.courseId || venueIds.includes(c.id));
+    const settings = settingsOf(e);
+    const register = golfRegister(org?.country, org?.golfTerms);
+    const roundFormats = state.stages.filter((s) => isPlayingRound(s.type)).map((s) => s.format);
+    const standard = standardSettings(status?.family ?? "stroke", roundFormats[0] ?? "", register, state.today);
+    const coursesHref = libraryHere ? "/event#courses" : "/courses";
+    const money = { localeOverride: e.localeOverride, currencyOverride: e.currencyOverride, clubLocale: org?.locale ?? "", clubCurrency: org?.currency ?? "" };
+    const rows = eventRows({
+      event,
+      register,
+      locale: fmt.locale,
+      today: state.today,
+      regDeadline: e.regDeadline,
+      published: status !== null && status.step !== "setting-up",
+      courses: courses.map((c) => ({ id: c.id, name: c.name })),
+      venueIds,
+      homeCourseId,
+      teeCourses,
+      defaultTeeId: e.defaultTeeId,
+      onlyTeeId: teeCourses.length === 1 ? onlySetAt(teeCourses[0].id, eventTees.filter((t) => t.courseId === teeCourses[0].id)) : null,
+      teesOwed: teesMark === "required-before-launch",
+      teesDoor,
+      settings,
+      standard,
+      roundFormats,
+      money,
+      coursesHref,
+    });
+    // The tees a round needs may be that round's own to choose: the machine's way out says where (`teesOwedFact`).
+    const teesWayOut = status?.nextAction?.wayOut ?? null;
+    const teesElsewhere = teesMark === "required-before-launch" && teesWayOut && !teesWayOut.href.startsWith("/event") ? teesWayOut : null;
+    return (
+      <>
+        <EventDetails
+          key={e.id}
+          band={eventBand(next)}
+          rows={rows}
+          event={event}
+          locked={locked}
+          locks={details.locks}
+          correction={details.correction}
+          teesDoor={teesDoor}
+          isAdmin={isAdmin}
+          mayKeepTees={access?.canEdit ?? false}
+          dock={eventDock(next, { dated: e.startOn !== "", isAdmin, teesPress: rows.tees.press, teesElsewhere })}
+          asked={params.open ?? null}
+          marks={{
+            name: status ? markOf("name", status, e.name, null) : null,
+            date: status ? markOf("dates", status, e.startOn, null) : null,
+            course: status ? markOf("course", status, rows.where === "unset" ? "" : rows.where, null) : null,
+            tees: teesMark,
+          }}
+          today={state.today}
+          locale={fmt.locale}
+          regDeadline={e.regDeadline}
+          hasKnockout={state.stages.some((s) => isKnockoutRound(s.type))}
+          courses={courses.map((c) => ({ id: c.id, name: c.name, city: c.city, address: "", cardNote: c.cardNote }))}
+          venueIds={venueIds}
+          addCourseHref={coursesHref}
+          coursesAnchor={!libraryHere}
+          settings={settings}
+          standard={standard}
+          roundFormats={roundFormats}
+          money={money}
+          howInHere={!shown.has("players")}
+          shareHere={!shown.has("home")}
+          strandedCount={strandedCount}
+          asksWeekly={state.stages.length > 1 || settings.attendanceMode !== "everyone"}
+          shareToken={e.shareToken}
+          rounds={state.stages.map((s) => ({ stageId: s.id, label: roundCodeName(state.stages, s), code: s.accessCode }))}
+        />
+        {libraryHere && <div style={{ marginTop: 20 }}>{courseLibrary}</div>}
+      </>
+    );
+  }
+
   const sections: SettingsSection[] = [
-    { id: "details", label: eventShown ? "What, when, where" : "Tournament identity" },
-    ...(libraryHere ? [{ id: "courses", label: "Courses" }] : []),
+    { id: "details", label: "Tournament identity" },
+    { id: "courses", label: "Courses" },
     { id: "scoring", label: "Players & scoring" },
   ];
-  // The redesigned Event's reads, all from what is stored and from the machine (markOf, whereOf).
-  const venueIds = courses.filter((c) => c.inEvent).map((c) => c.id);
-  const where = whereOf(e, venueIds.length);
-  const status = told?.status ?? null;
-  const marks = {
-    name: status ? markOf("name", status, e.name, null) : null,
-    dates: status ? markOf("dates", status, e.startOn, null) : null,
-    where: status ? markOf("course", status, where === "unset" ? "" : where, null) : null,
-    tees: status ? markOf("tees", status, e.defaultTeeId ?? "", null) : null,
-  };
   const teesBlank = teesBlankWords(eventTees);
   // Every step's verdict from the STATE MACHINE, which the rail above draws
   // too, so the list under the rail cannot disagree with the rail above it.
@@ -258,8 +374,7 @@ export default async function EventPage({
       </div>
 
 
-      {/* With Event shown the banner is drawn once, inside the screen (LockedOnce). */}
-      {!eventShown && <ScopeLockBanner locks={details.locks} correction={details.correction} isAdmin={session.viewRole === "admin"} />}
+      <ScopeLockBanner locks={details.locks} correction={details.correction} isAdmin={session.viewRole === "admin"} />
 
       {/* The checklist stays, but only once setting up has gone quiet (`railSpeaks`) — the moment setup is complete.
 
@@ -280,53 +395,6 @@ export default async function EventPage({
       <SettingsNav sections={sections} />
 
       <SettingsSectionAnchor id="details">
-      {eventShown ? (
-        <EventScreen
-          key={e.id}
-          today={state.today}
-          regDeadline={e.regDeadline}
-          hasKnockout={state.stages.some((s) => isKnockoutRound(s.type))}
-          initial={{
-            name: e.name, playKind: e.playKind, startOn: e.startOn, endOn: e.endOn, dates: e.dates, datesTentative: e.datesTentative,
-            format: e.format, course: e.course || inheritedVenue?.name || "", city: e.city || inheritedVenue?.city || "",
-            address: e.address, courseMode: e.courseMode, courseId: e.courseId ?? inheritedVenue?.id ?? "",
-            playerCountMode: e.playerCountMode,
-          }}
-          locale={fmt.locale}
-          locked={locked}
-          canEdit={session.viewRole === "admin"}
-          courses={courses.map((c) => ({ id: c.id, name: c.name, city: c.city, address: "", cardNote: c.cardNote }))}
-          venueIds={venueIds}
-          where={where}
-          tees={eventTees.map((t) => ({
-            id: t.id,
-            courseName: t.courseName,
-            name: t.name,
-            courseRating: t.courseRating,
-            slopeRating: t.slopeRating,
-            rated: t.rated,
-          }))}
-          defaultTeeId={e.defaultTeeId}
-          teesDoor={teesDoor}
-          teePolicy={settingsOf(e).teePolicy}
-          roundFormats={state.stages.filter((s) => isPlayingRound(s.type)).map((s) => s.format)}
-          marks={marks}
-          teesBlank={teesBlank}
-          lock={{ locks: details.locks, correction: details.correction, isAdmin: session.viewRole === "admin", open: null }}
-          addCourseHref={shown.has("courses") ? "/courses" : null}
-          coursesAnchor={!libraryHere}
-          formatting={
-            <TournamentFormatting
-              localeOverride={e.localeOverride}
-              currencyOverride={e.currencyOverride}
-              clubLocale={org?.locale ?? ""}
-              clubCurrency={org?.currency ?? ""}
-              canEdit={session.viewRole === "admin"}
-            />
-          }
-        />
-      ) : (
-        <>
         <EventSetupClient
           key={e.id}
           today={state.today}
@@ -363,33 +431,13 @@ export default async function EventPage({
               canEdit={session.viewRole === "admin"}
             />
           </div>
-        </>
-      )}
       </SettingsSectionAnchor>
 
       {/* Always available, never a blocker here. A tournament may not need
           course data to score — gross match play doesn't — and still want it,
           because printed scorecards carry par, yardage and stroke index next
           to the club's logo. */}
-      {libraryHere && (
-      <SettingsSectionAnchor id="courses">
-        <CourseLibrary
-          courses={courses}
-          canEdit={session.viewRole === "admin"}
-          // Resolved here rather than in the component: a locked feature has
-          // to be visible before somebody photographs a card and uploads it.
-          cardScanAvailable={cardScanAvailable}
-          // Tournament details picks THIS event's courses; the club's own Courses screen does not.
-          eventPick
-          homeCourse={homeCourseId}
-          // Checked against the club's own courses rather than trusted: this
-          // arrives off the query string, and opening an editor for a row that
-          // is not theirs would be the screen contradicting every action
-          // behind it.
-          openCourseId={openCourseId}
-        />
-      </SettingsSectionAnchor>
-      )}
+      {courseLibrary}
 
       {/* The event-level "Course card" section used to sit here, and it was
           the same job done twice on one screen — worse, done twice into two
@@ -430,7 +478,7 @@ export default async function EventPage({
           defaultTeeId={e.defaultTeeId}
           teesDoor={teesDoor}
           teesBlank={teesBlank}
-          teesMark={marks.tees}
+          teesMark={teesMark}
           howInHere={!shown.has("players")}
           shareHere={!shown.has("home")}
           teesHere={!shown.has("event")}

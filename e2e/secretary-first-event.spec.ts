@@ -613,13 +613,14 @@ test.describe("@redesign", () => {
         await importTheEight(walk, page, csv);
       });
 
-      await test.step("the course, on Event: the day is the create's already", async () => {
+      await test.step("the course, on Event details: the day is the create's already", async () => {
         await fromTheMenuInThePreview(walk, page, "/event");
         const event = new EventScreen(page);
-        await page.locator("[data-event-screen]").waitFor({ state: "visible", timeout: 30_000 });
-        await pickTheCatalogueCourse(walk, event.section("where"));
-        await walk.press(event.save(), "“Save”");
-        await expect(event.save()).toHaveText(/Saved/, { timeout: 20_000 });
+        await event.ready();
+        // No course at all: the line is open on arrival, so there is no Change to press.
+        await pickTheCatalogueCourse(walk, event.editor("course"));
+        await walk.press(event.save("course"), "“Save course”");
+        await event.saved("course");
       });
 
       await test.step("publish to players, from Tee times & draw: the draw on the screen goes out with it", async () => {

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Icon } from "@/components/Icon";
 import { MARK_WORDS } from "@/components/setup/SetupField";
 import type { DefaultOf, Mark } from "@/lib/domain/setup-field";
@@ -85,6 +85,13 @@ export function SetupRow({ id, label, value, answer, detail, mark, dflt, asks, q
   const editorBox = useRef<HTMLDivElement>(null);
   const change = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(open);
+
+  // FIXED WHILE IT IS OPEN (the event was published, or a score came in, in another hand): the card shuts it before it is painted, so
+  // the dock never offers a Save beside a line with no editor. A row fixed from the start was never open, and nothing is said.
+  const { open: openId, fixed } = room;
+  useLayoutEffect(() => {
+    if (locked !== null && openId === id) fixed(id, wasOpen.current);
+  }, [locked, openId, id, fixed]);
 
   // The keyboard and the screen reader follow the press: to the chosen answer, and back to Change when the row closes. Not
   // back when another row took its place: the focus is that row's. A row open on arrival is focused by the card's word, and a

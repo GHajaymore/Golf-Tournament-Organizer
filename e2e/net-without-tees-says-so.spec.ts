@@ -2,7 +2,6 @@ import { test, expect } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, CARD_PARS } from "./rounds-fixture";
 import { EventScreen } from "./console/event";
-import { live } from "./live";
 
 /**
  * NET SCORES WITHOUT TEES SAY SO, AS THE SECRETARY MEETS IT (foundation item J27).
@@ -110,7 +109,7 @@ test("a net medal on a course with no tees: the rail and Launch both say scores 
   }
 });
 
-// R3: on Event the same course with no tees SAYS so beside the course, and the tees are offered the moment there are some.
+// RD-07: on Event details the same course with no tees SAYS so on the Tees line, and the tees are asked for the moment there are some.
 test.describe("@redesign", () => {
   test("a course with no tees says so on Event; once it has tees they are chosen there and kept", async ({ page, context, baseURL }, testInfo) => {
     test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
@@ -139,26 +138,25 @@ test.describe("@redesign", () => {
       const screen = new EventScreen(page);
       await screen.open();
       // The course has no tees: the screen says what that costs, and offers no tees to choose.
-      await expect(screen.section("where").locator("[data-no-tees]")).toContainText("No tees are set up for this course");
-      await expect(screen.section("where").locator("[data-no-tees]")).toContainText("raw Handicap Index");
-      await expect(screen.teeSelect()).toHaveCount(0);
+      await expect(screen.row("tees")).toContainText("No tees are set up for this course");
+      await expect(screen.row("tees")).toContainText("raw Handicap Index");
+      await expect(screen.changePress("tees")).toHaveCount(0);
+      await expect(screen.row("tees").getByRole("link", { name: /^Add tees/ }), "the line does not say where tees are added").toHaveAttribute("href", /^\/(courses|event)/);
 
-      // The secretary adds a rated set on the course (set-up, not what is under test), and the tees appear on the next look.
-      const tee = await prisma.tee.create({ data: { courseId: course.id, name: "Blue", gender: "any", courseRating: 71.5, slopeRating: 125, par: CARD_PARS.reduce((a, b) => a + b, 0) } });
-      await page.reload();
-      await page.locator("[data-event-screen]").waitFor({ state: "visible" });
-      await expect(screen.section("where").locator("[data-no-tees]")).toHaveCount(0);
-      await expect(screen.teeSelect(), "the new tees were not offered beside the course").toBeVisible();
+      // The secretary adds two rated sets on the course (set-up, not what is under test), and the question is open on the next look.
+      const par = CARD_PARS.reduce((a, b) => a + b, 0);
+      const tee = await prisma.tee.create({ data: { courseId: course.id, name: "Blue", gender: "any", courseRating: 71.5, slopeRating: 125, par } });
+      await prisma.tee.create({ data: { courseId: course.id, name: "White", gender: "any", courseRating: 69.8, slopeRating: 120, par } });
+      await screen.reload();
+      await expect(screen.editor("tees"), "the new tees were not asked for").toBeVisible();
+      await expect(screen.row("tees")).not.toContainText("No tees are set up");
 
-      // PRESSED: choose them and keep them with the one Save, then see them on a fresh load.
-      await live(screen.teeSelect());
-      await screen.teeSelect().selectOption(tee.id);
-      await screen.saveAndWait();
-      // "Saved" is the button's own word (EventScreen.tsx:427); the stored tee is the proof the save landed.
+      // PRESSED: choose them and keep them with the line's own Save, then see them on a fresh load.
+      await screen.tee("Blue").check();
+      await screen.saveAndWait("tees");
       await expect.poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).defaultTeeId, { message: "the tee was not stored before the reload" }).toBe(tee.id);
-      await page.reload();
-      await page.locator("[data-event-screen]").waitFor({ state: "visible" });
-      await expect(screen.teeSelect()).toHaveValue(tee.id);
+      await screen.reload();
+      await expect(screen.row("tees")).toContainText("Blue");
     } finally {
       await dropClub(mark).catch(() => {});
     }

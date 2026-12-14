@@ -65,16 +65,28 @@ export interface Room {
   saved: (words: string) => void;
   /** Says the words and closes nothing: what was saved is not the open row. */
   say: (words: string) => void;
+  /**
+   * The open row became fixed (the event was published, or a score came in): its editor goes, and the dock's Save with it.
+   * `seen` is whether a person had it open: only then is it said, and the keyboard put at the words.
+   */
+  fixed: (row: string, seen: boolean) => void;
 }
 
 interface CardState {
   open: string | null;
   blocked: boolean;
   said: string | null;
+  /** What is said is that a line was fixed: a lock beside it, never the tick of a save. */
+  lost: boolean;
   backTo: string | null;
   askedAgain: number;
 }
-const SHUT: CardState = { open: null, blocked: false, said: null, backTo: null, askedAgain: 0 };
+const SHUT: CardState = { open: null, blocked: false, said: null, lost: false, backTo: null, askedAgain: 0 };
+
+/** Said at the top of the card when a line is fixed under the person who has it open. Why is the card's own note. */
+export const FIXED_WHILE_OPEN = "That line was fixed while you had it open.";
+/** And when there was a change in it. */
+export const CHANGE_LOST = "Your change was not saved.";
 
 const RoomContext = createContext<Room | null>(null);
 
@@ -140,16 +152,17 @@ export function RoomCard({
   dock?: ReactNode;
   children: ReactNode;
 }) {
-  const [{ open, blocked, said, backTo, askedAgain }, setCard] = useState<CardState>(() => ({ ...SHUT, open: arriveOpen?.row ?? null }));
+  const [{ open, blocked, said, lost, backTo, askedAgain }, setCard] = useState<CardState>(() => ({ ...SHUT, open: arriveOpen?.row ?? null }));
   const notes = useId();
+  const status = useRef<HTMLDivElement>(null);
   const save = open === null ? null : (saves[open] ?? null);
   const held = save !== null && (save.dirty || Boolean(save.busy));
 
   const noteIds = lockNotes.map((n) => n.id).join("\n");
   const lockNoteId = useCallback((note: string) => (noteIds.split("\n").includes(note) ? `${notes}-${note}` : null), [noteIds, notes]);
   // Read where it lands, not where it was pressed: a save answers later, and by then another row may be open with a change in it.
-  const saved = useCallback((words: string) => setCard((s) => (s.open === open ? { ...SHUT, said: words, backTo: open } : { ...s, said: words })), [open]);
-  const say = useCallback((words: string) => setCard((s) => ({ ...s, said: words })), []);
+  const saved = useCallback((words: string) => setCard((s) => (s.open === open ? { ...SHUT, said: words, backTo: open } : { ...s, said: words, lost: false })), [open]);
+  const say = useCallback((words: string) => setCard((s) => ({ ...s, said: words, lost: false })), []);
   const focusOnArrival = arriveOpen?.focus ?? false;
   const room = useMemo<Room>(
     () => ({
@@ -177,8 +190,14 @@ export function RoomCard({
       },
       saved,
       say,
+      fixed: (row, seen) => {
+        const words = saves[row]?.dirty ? `${FIXED_WHILE_OPEN} ${CHANGE_LOST}` : FIXED_WHILE_OPEN;
+        saves[row]?.onCancel();
+        setCard((s) => (s.open === row ? { ...SHUT, said: seen ? words : null, lost: seen } : s));
+        if (seen) status.current?.focus();
+      },
     }),
-    [open, save, blocked, held, lockNoteId, focusOnArrival, backTo, askedAgain, saved, say],
+    [open, save, saves, blocked, held, lockNoteId, focusOnArrival, backTo, askedAgain, saved, say],
   );
 
   return (
@@ -200,10 +219,10 @@ export function RoomCard({
             }
           />
           {/* Always there, so a screen reader hears the words when they arrive. */}
-          <div role="status">
+          <div ref={status} role="status" tabIndex={-1} className="r-status">
             {said && (
-              <p className="r-saved">
-                <Icon name="check" weight="bold" /> {said}
+              <p className="r-saved" data-fixed-while-open={lost ? "" : undefined}>
+                {lost ? <Icon name="lock" /> : <Icon name="check" weight="bold" />} {said}
               </p>
             )}
           </div>
