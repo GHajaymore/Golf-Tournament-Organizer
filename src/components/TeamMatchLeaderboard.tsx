@@ -11,7 +11,7 @@ import { namedAfterPlayers } from "@/lib/domain/side-name";
  * stroke total, under a caption reading "lowest net wins".
  *
  * These are the columns the singles match board already uses, with a SIDE in
- * place of a player: played, won, halved, lost, the holes the matches
+ * place of a player: played, won, lost, halved, the holes the matches
  * produced, and the points. Deliberately the same shape, because a club
  * running both should not have to learn two boards.
  */
@@ -45,8 +45,8 @@ export function TeamMatchLeaderboard({
               <th>Side</th>
               <th>P</th>
               <th>W</th>
-              <th>½</th>
               <th>L</th>
+              <th>½</th>
               <th>Holes ±</th>
               <th>Pts</th>
             </tr>
@@ -72,8 +72,8 @@ export function TeamMatchLeaderboard({
                 </td>
                 <td>{r.played}</td>
                 <td>{r.wins}</td>
-                <td>{r.halved}</td>
                 <td>{r.losses}</td>
+                <td>{r.halved}</td>
                 {/* A lead of nought is level, not nothing, so it prints as a
                     signed zero rather than an em dash. */}
                 <td>{r.played > 0 ? (r.holesDiff > 0 ? `+${r.holesDiff}` : String(r.holesDiff)) : "—"}</td>
@@ -87,7 +87,7 @@ export function TeamMatchLeaderboard({
         </table>
       </div>
       <p className="text-muted" style={{ fontSize: 14, marginTop: 8 }}>
-        Columns: P played, W won, ½ halved, L lost. A pairing nobody has started
+        Columns: P played, W won, L lost, ½ halved. A pairing nobody has started
         yet counts for neither side.
       </p>
     </>

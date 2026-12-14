@@ -267,7 +267,7 @@ export async function PublicBoard({
             this link for, and the whole of the board for a cup.
 
             The session's own board used to follow it: a pairs round robin
-            table ("P W ½ L · PTS" for each pair) that ranks nothing a cup is
+            table ("P W L ½ · PTS" for each pair) that ranks nothing a cup is
             decided on, under a "Showing Round 1 · Four-Ball" picker that
             chose between tables of it. The cup board already lists every
             match in every session. */}

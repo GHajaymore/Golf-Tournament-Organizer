@@ -155,7 +155,7 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
   /**
    * A TEAM CUP'S LEADERBOARD IS THE CUP — the same board `/live` and the
    * player's Board tab show. This screen showed a cup session's pairs as a
-   * round-robin table ("P W ½ L · PTS"), which ranks nothing a cup is decided
+   * round-robin table ("P W L ½ · PTS"), which ranks nothing a cup is decided
    * on, so the organizer and the members were reading two different boards.
    */
   const cupResult = state.stages.some((s) => s.type === TEAM_SESSION) ? await cupBoard(event.id) : null;

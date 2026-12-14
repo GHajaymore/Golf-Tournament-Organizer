@@ -261,7 +261,7 @@ describe("the words this change puts on a player's screen are short", () => {
     TEAM_MATCH_BOARD_NOTE,
     "Your side's match",
     "No match has finished yet.",
-    "Won 10, halved 10, lost 10.",
+    "Won 10, lost 10, halved 10.",
     "Gets 10 · 10 (off the low of 10)",
     "Plays off 10 · 10",
   ];

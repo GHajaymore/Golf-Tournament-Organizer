@@ -761,7 +761,7 @@ export default async function PlayTodayPage() {
               <p className="text-muted" style={{ margin: "4px 0 0", fontSize: 14, lineHeight: 1.5 }}>
                 {myMatchSide.played === 0
                   ? "No match has finished yet."
-                  : `Won ${myMatchSide.wins}, halved ${myMatchSide.halved}, lost ${myMatchSide.losses}.`}
+                  : `Won ${myMatchSide.wins}, lost ${myMatchSide.losses}, halved ${myMatchSide.halved}.`}
               </p>
             </section>
           )}

@@ -39,7 +39,8 @@ import { snapshotStanding, cardsIn } from "@/lib/domain/lifecycle-state";
 import { attendanceReport, attendanceCsvRows } from "@/lib/services/attendance-report";
 import { AttendanceReport } from "@/components/AttendanceReport";
 import { cupResult, TEAM_SESSION } from "@/lib/services/cup";
-import { cupPoints, cupResultNote } from "@/lib/domain/cup";
+import { cupPoints, cupResultNote, cupResultCell } from "@/lib/domain/cup";
+import { legWords, legIsOpen, balanceWords } from "@/lib/domain/nassau";
 import { Icon } from "@/components/Icon";
 import { screensShownFor } from "@/lib/services/screens-shown";
 import { tournamentStatusFor } from "@/lib/services/tournament-status";
@@ -208,7 +209,7 @@ export default async function ReportsPage({
         filename: `${event.name}-cup-result.csv`,
         rows: [
           ["Team", "Points", "Result"],
-          ...cup.teams.map((t) => [t.name, cupPoints(t.points), cup.scoreLine]),
+          ...cup.teams.map((t) => [t.name, cupPoints(t.points), cupResultCell(cup)]),
         ],
       },
     ];
@@ -236,15 +237,15 @@ export default async function ReportsPage({
         desc: "Every side, ranked on its matches.",
         filename: `${event.name}-team-match-standings.csv`,
         rows: [
-          ["Rank", "Team", "Players", "Played", "Won", "Halved", "Lost", "Holes +/-", "Points"],
+          ["Rank", "Team", "Players", "Played", "Won", "Lost", "Halved", "Holes +/-", "Points"],
           ...sides.map((s) => [
             s.played > 0 ? String(s.rank) : "—",
             s.name,
             s.members.join(" / "),
             String(s.played),
             String(s.wins),
-            String(s.halved),
             String(s.losses),
+            String(s.halved),
             String(s.holesDiff),
             String(s.points),
           ]),
@@ -345,21 +346,24 @@ export default async function ReportsPage({
         desc: "Front, back and overall for every match.",
         filename: `${event.name}-nassau.csv`,
         rows: [
-          ["Match", "Front", "Back", "Overall", "Balance"],
+          ["Match", "Front", "Back", "Overall", "Balance (legs up)"],
           ...nassau.map((r) => {
             const seg = (key: "front" | "back" | "overall") => {
               const s = r.outcome.segments.find((x) => x.key === key);
               // A nine-hole round has one segment, so the other two are absent
               // rather than empty — an en dash, not a blank that reads as "0".
               if (!s) return "—";
-              return s.result?.resultText || "in play";
+              // The board's own words (`legWords`): who won it and by what.
+              // "in play" is said only of a leg still being played.
+              const words = legWords(s, r.aName, r.bName, r.completed);
+              return legIsOpen(s) && !r.completed ? `in play: ${words}` : words;
             };
             return [
               `${r.aName} v ${r.bName}`,
               seg("front"),
               seg("back"),
               seg("overall"),
-              String(r.outcome.balance),
+              balanceWords(r.outcome.balance, r.aName, r.bName) || "Level",
             ];
           }),
         ],

@@ -452,7 +452,7 @@ export function unopposedPoints(weekHoles: number, system: LeaguePointsSystem, m
 }
 
 /**
- * WHO WON A FINISHED PAIRING, for the Won, Halved and Lost columns: the side that did not forfeit, or the card's. One
+ * WHO WON A FINISHED PAIRING, for the Won, Lost and Halved columns: the side that did not forfeit, or the card's. One
  * answer, so a table's W cannot disagree with its points.
  */
 export function pairingWinner(p: PairingCard, system: LeaguePointsSystem): "A" | "B" | "H" | null {

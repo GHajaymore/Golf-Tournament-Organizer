@@ -183,3 +183,31 @@ export function ninesWaiting(outcome: NassauOutcome): { front: boolean; back: bo
   const waits = (key: "front" | "back") => outcome.segments.some((s) => s.key === key && s.source === "waiting");
   return { front: waits("front"), back: waits("back") };
 }
+
+/**
+ * WHAT A LEG SAYS, in the words the board has always used and the result file now copies from here (H14 F2). Who won it
+ * and by what ("Bea 5&4"), "Halved", "Bea won it, conceded" for a leg the other side gave away, "Waiting" / "Not given"
+ * for a nine a Final result never reported, and, for a leg still open, where it stands ("Bea 2 up", "All square"). The
+ * board and the file both call this, so they cannot say two things. `completed` is REQUIRED: the tournament is over.
+ */
+export function legWords(s: NassauSegment, aName: string, bName: string, completed: boolean): string {
+  const res = s.result;
+  const nameOf = (w: "A" | "B") => (w === "A" ? aName : bName);
+  if (s.source === "waiting") return completed ? "Not given" : "Waiting";
+  if (s.source === "level") return "Square with the other nine";
+  if (s.source === "given" && res) return res.winner === "H" ? "Halved" : `${nameOf(res.winner as "A" | "B")} won it`;
+  if (s.source === "conceded" && res) return `${nameOf(res.winner as "A" | "B")} won it, conceded`;
+  if (!res) return "Not started";
+  if (res.complete) return res.winner === "H" ? "Halved" : `${nameOf(res.winner as "A" | "B")} ${res.resultText}`;
+  return res.lead === 0 ? "All square" : `${res.lead > 0 ? aName : bName} ${Math.abs(res.lead)} up`;
+}
+
+/** A leg still being played: the only one a file may call "in play". Decided, given, conceded, waiting and level are not. */
+export function legIsOpen(s: NassauSegment): boolean {
+  return s.source === "card" && !!s.result && !s.result.complete;
+}
+
+/** Whose favour the balance is in, in words: "Bea up 2", or "" when it is level (the board adds "· " itself). */
+export function balanceWords(balance: number, aName: string, bName: string): string {
+  return balance === 0 ? "" : `${balance > 0 ? aName : bName} up ${Math.abs(balance)}`;
+}

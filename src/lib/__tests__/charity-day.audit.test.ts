@@ -142,7 +142,7 @@ describe("a charity day", () => {
      * `Event.format` is the only thing `isStroke` reads, and nothing in the
      * creation path touched it — so a templated tournament kept the column
      * default, "match", and the board rendered a match-points table over a
-     * medal: P, W, ½, L, PTS, every cell zero, the field in seed order.
+     * medal: P, W, L, ½, PTS, every cell zero, the field in seed order.
      *
      * Asked through `scoringMismatch`, which states this rule for the screens,
      * rather than by comparing the column to a literal here. Two copies of one

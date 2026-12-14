@@ -1,7 +1,7 @@
 "use client";
 import { useOrgProfile } from "@/components/OrgProfileProvider";
 import { useGolfTerms } from "@/components/GolfTermsProvider";
-import { toCsv } from "@/lib/domain/csv-export";
+import { csvDocument } from "@/lib/domain/csv-export";
 import { entriesOpen, overCapacity, suggestedInvite } from "@/lib/registration";
 import { dayAsDate } from "@/lib/deadline";
 import { parseHandicapInput, STAFF_HANDICAP_REFUSAL } from "@/lib/domain/registration-intake";
@@ -709,7 +709,7 @@ export function RegistrationClient({
   };
   /** The template: the header a club fills in (`CSV_TEMPLATE_HEADER`), made in the browser. */
   const downloadTemplate = () => {
-    const blob = new Blob([`${toCsv([CSV_TEMPLATE_HEADER.split(",")])}\r\n`], { type: "text/csv" });
+    const blob = new Blob([csvDocument([CSV_TEMPLATE_HEADER.split(",")], true)], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;

@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { LeaderboardTable, resultsLegend, type StandingRow } from "./LeaderboardTable";
 import { holdsNoOverallTotal, toParCell } from "@/lib/domain/ranked-score";
-import { toCsv, exportStatus, exportRank } from "@/lib/domain/csv-export";
+import { csvDocument, exportStatus, exportRank } from "@/lib/domain/csv-export";
 import { placesWithin } from "@/lib/domain/flight-places";
 import { todaysThru } from "@/lib/domain/scoreboard";
 import { Icon } from "./Icon";
@@ -13,8 +13,7 @@ import { useKeepingPreview } from "@/lib/use-keeping-preview";
 function download(filename: string, rows: string[][]) {
   // Player names on this export can come from the public registration form, so
   // the escaping has to survive a hostile one — see csv-export.ts.
-  const csv = toCsv(rows);
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const blob = new Blob([csvDocument(rows)], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -173,13 +172,13 @@ export function ReportsClient({
       ? isStableford
         ? ["Rank", "Player", "Flight", "Thru", "Gross", "Points", "Status"]
         : ["Rank", "Player", "Flight", "Thru", "Gross", "Net", "To par", "Status"]
-      : ["Rank", "Player", "Flight", "Played", "Wins", "Halved", "Losses", "Holes+/-", "Points", "Status"];
+      : ["Rank", "Player", "Flight", "Played", "Wins", "Losses", "Halved", "Holes+/-", "Points", "Status"];
     const body = rows.map((r) =>
       isStroke
         ? isStableford
           ? [rankCell(r), r.name, r.flight, thruCell(r), r.noStrokeTotal ? "" : blankIfNone(r, r.gross), holdsNoOverallTotal(r) ? "" : blankIfNone(r, r.points), status(r)]
           : [rankCell(r), r.name, r.flight, thruCell(r), blankIfNone(r, r.gross), blankIfNone(r, r.net), parCell(r), status(r)]
-        : [String(r.rank), r.name, r.flight, String(r.played), String(r.wins), String(r.ties), String(r.losses), r.diff, r.pts, status(r)],
+        : [String(r.rank), r.name, r.flight, String(r.played), String(r.wins), String(r.losses), String(r.ties), r.diff, r.pts, status(r)],
     );
     // A casual round: no Flight (column 2) and no Status (the last).
     const shape = (row: string[]) => (casual ? row.filter((_, i) => i !== 2 && i !== row.length - 1) : row);

@@ -64,6 +64,18 @@ export function toCsv(rows: (string | number | null | undefined)[][]): string {
   return rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
 }
 
+/** U+FEFF. Excel on Windows opens a CSV as ANSI unless the file starts with it, so "Séan" reads "SÃ©an". */
+export const BYTE_ORDER_MARK = String.fromCharCode(0xfeff);
+
+/**
+ * THE ONE WAY A CSV LEAVES THE APP (H14 F1): rows to the text of a file, with the byte-order mark in front so a name
+ * with an accent opens whole in Excel. Every download calls this (the reports, the entry-list template); the importer
+ * strips the mark again (`matchColumn`). `endWithNewline` is for a file that is one line, which a reader expects closed.
+ */
+export function csvDocument(rows: (string | number | null | undefined)[][], endWithNewline = false): string {
+  return `${BYTE_ORDER_MARK}${toCsv(rows)}${endWithNewline ? "\r\n" : ""}`;
+}
+
 /** The few facts about a standings row that say where it stands. */
 export interface ExportRowStatus {
   rank: number;

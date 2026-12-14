@@ -6429,7 +6429,7 @@ async function createTournament(
      * `isStroke` reads — and nothing here touched it, so every templated
      * tournament kept the column default, "match". A charity day therefore
      * arrived set to Match play with a medal round in it, and the board
-     * rendered its match-points table: P, W, ½, L, PTS, every cell zero, the
+     * rendered its match-points table: P, W, L, ½, PTS, every cell zero, the
      * field in seed order. Exactly the failure `scoring-mismatch.ts` was
      * written about, arriving through the front door of a named template.
      *
