@@ -47,8 +47,9 @@ describe("the play-off for third place is on exactly one of Rounds & formats and
   });
 
   it("Rounds hides it exactly while the draw's door has moved, and Tee times mounts it from the same place function", () => {
-    const rounds = readSource("src", "components", "rounds", "RoundsScreen.tsx");
-    expect(rounds).toMatch(/!drawMoved && roundThirdPlaceShown\(ctx\)/);
+    // The new look's line is there only while the page hands the round's play-off over, and the page hands over none for a moved round (below).
+    const rounds = readSource("src", "components", "rounds", "RoundsCard.tsx");
+    expect(rounds).toMatch(/isKnockoutRound\(s\.type\) && Boolean\(p\.thirdPlaces\?\.\[s\.id\]\)/);
     const page = readSource("src", "app", "(app)", "foursomes", "page.tsx");
     expect(page).toMatch(/knockoutSetupPlace\(roundForPlace, family, true\) === "teeTimes"/);
     expect(page).toMatch(/setup\.thirdPlace && \(/);

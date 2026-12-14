@@ -149,6 +149,8 @@ export interface RoundsCardExtras {
   unit: string;
   /** The line another screen asked for: `?round=`, `?open=cut`, or null. */
   asked: string | null;
+  /** The "rounds" lock holds: said by the page every time, never left to a default. */
+  locked: boolean;
   lock: { locks: readonly ScopeLock[]; correction: CorrectionFacts | null; isAdmin: boolean };
   cardSettings: CardSettings;
   /** Each round's proposed day, and whose it is. */
@@ -235,7 +237,7 @@ const plain = (answer: string, detail = ""): Face => ({ value: answer, answer, d
  */
 export function RoundsCard(p: RoundsCardProps) {
   const { stages, cards, weekly, unit, today, scoring: pointsTable, tiebreakers, qual, confirmedCount } = p;
-  const { locked = false, launched = false, chainsRounds = true, matchTiebreakers = [], flightCount = 1, venues = [], activeStageId = null, roundsWithResults = [], strokesBand = [], arrangement = null, toughestUnknown = {} } = p;
+  const { locked, launched = false, chainsRounds = true, matchTiebreakers = [], flightCount = 1, venues = [], activeStageId = null, roundsWithResults = [], strokesBand = [], arrangement = null, toughestUnknown = {} } = p;
   const { isAdmin, locks } = p.lock;
   const asked = p.standingsOver ?? { saved: "", seasonOnly: false, lastDay: "" };
   const router = useRouter();

@@ -40,9 +40,10 @@ export const STEPPER_FILES: readonly string[] = ["src/lib/domain/lifecycle-track
 export const RING_FILES: readonly string[] = [
   "src/components/setup/RoundColumn.tsx",
   "src/components/setup/LockedOnce.tsx",
-  // The redesigned Rounds & formats (R4) draws the ring the page handed it and never counts one.
-  "src/components/rounds/RoundsScreen.tsx",
-  "src/components/rounds/BetweenRounds.tsx",
+  // Rounds & formats in the new look (RD-08) draws no ring and no state of a round: neither may come back by hand.
+  "src/components/rounds/RoundsCard.tsx",
+  "src/components/rounds/RoundsEditors.tsx",
+  "src/components/rounds/RoundsMore.tsx",
   "src/components/rounds/ScoringTile.tsx",
 ];
 

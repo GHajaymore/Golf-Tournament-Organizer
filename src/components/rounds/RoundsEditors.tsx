@@ -7,6 +7,7 @@ import { useFormatting } from "@/components/CurrencyProvider";
 import { useGolfRegister } from "@/components/GolfTermsProvider";
 import { BRACKET_MODES, type BracketMode } from "@/lib/domain/bracket";
 import { yearCheck } from "@/lib/domain/day-year-check";
+import type { PickedCardNote } from "@/lib/domain/picked-card";
 import { formatChoicesFor } from "@/lib/domain/round-choices";
 import type { RoundDoors } from "@/lib/domain/round-change";
 import { INTERVAL_OPTIONS, roundDates, shortDate } from "@/lib/domain/round-dates";
@@ -112,7 +113,7 @@ export interface RoundEditorProps {
   draft: RoundDraft;
   onChange: (d: RoundDraft) => void;
   doors: RoundDoors | null;
-  venues: { id: string; name: string }[];
+  venues: { id: string; name: string; cardNote?: PickedCardNote | null }[];
   today: string;
   published: boolean;
   /** The day the app proposes, and whose it is; "" when it proposes none. */

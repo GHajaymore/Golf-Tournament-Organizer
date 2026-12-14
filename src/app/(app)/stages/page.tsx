@@ -572,6 +572,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
           weekly,
           unit: roundWordFor(state.stages, weekly),
           asked: rowAskedFor(sp.open) ?? (typeof sp.round === "string" && state.stages.some((s) => s.id === sp.round) ? `round-${sp.round}` : null),
+          locked,
           lock: { locks: rounds.locks, correction: rounds.correction, isAdmin },
           cardSettings: { scoreApproval: settings.scoreApproval, attestBy: settings.attestBy, signs: signsCards(state.event.shape) },
           defaultDays,
