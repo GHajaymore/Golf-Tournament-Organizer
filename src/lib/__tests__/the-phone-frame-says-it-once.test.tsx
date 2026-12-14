@@ -228,6 +228,14 @@ describe("its sheet of styles", () => {
     expect(readSource("src/components/shell/PhoneFoot.tsx")).toContain('className="sp-foot mobile-only no-print sh-frame"');
   });
 
+  it("the publish box is mounted where the club's colours are set, at both presses", () => {
+    const src = readSource("src/components/next/NowPress.tsx");
+    expect(src.match(/createPortal\(/g)).toHaveLength(2);
+    expect(src.match(/: <PanelLoading \/>,\s*themed\(\),\s*\)/g)).toHaveLength(2);
+    expect(src).toContain('document.getElementById("club-theme") ?? document.body');
+    expect(readSource("src/app/(app)/layout.tsx")).toContain('id="club-theme"');
+  });
+
   it("dims nothing, names no colour of its own, writes nothing under 13px, and moves only for those who let it", () => {
     expect(css).not.toMatch(/:\s*[^;{}]*#[0-9a-f]{3,8}\b/i);
     expect(css).not.toMatch(/\bopacity:/);

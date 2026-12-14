@@ -216,6 +216,8 @@ test("she publishes by the Now line, and the tabs follow the event: set up, play
     await publish.click();
     const dialog = page.getByRole("dialog", { name: /^Publish/ });
     await expect(dialog, "the press opened no dialog").toBeVisible({ timeout: 20_000 });
+    // On the bare body it would be drawn in the app's own dark colours over a light club's page.
+    expect(await dialog.evaluate((el) => el.closest("#club-theme") !== null), "the box is outside the club's colours").toBe(true);
     await dialog.getByRole("button", { name: "Publish to players" }).click();
     await expect.poll(() => f.status().then(isLaunched), { timeout: 30_000, message: "the press did not publish the event" }).toBe(true);
     await expect(dialog).toBeHidden({ timeout: 20_000 });

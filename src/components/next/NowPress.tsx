@@ -29,6 +29,9 @@ const loadDialog = () => orNeedsSignal(() => import("../launch/LaunchConfirm").t
  */
 export type NowVariant = "primary" | "strip" | "rail" | "line";
 
+/** The publish box is drawn in the club's own colours, so it is mounted where they are set (`layout.tsx`), not on the bare body. */
+const themed = () => document.getElementById("club-theme") ?? document.body;
+
 const PLAIN: Record<Exclude<NowVariant, "primary">, string> = { strip: "ls-link ls-strip-press", rail: "sh-press", line: "sp-press" };
 
 /** What the publish dialog is drawn from: the dialog's summary, its warnings and its three lists (`launchShellFor`). */
@@ -137,12 +140,12 @@ export function NowPress({
       <button type="button" className={cls} onClick={press}>
         {variant === "primary" && <Icon name="paper-plane-tilt" />} {words}
       </button>
-      {/* In the body, never inside the stepper: its container query is layout containment, which would pin the dialog to the strip. */}
+      {/* In the theme's wrapper, never inside the stepper: its container query is layout containment, which would pin the dialog to the strip. */}
       {confirming &&
         publish &&
         createPortal(
           Dialog ? <Dialog summary={publish.summary} launchOpen={publish.launchOpen} lists={publish.lists} drawn={publish.drawn} previewMode={previewMode} onClose={() => setOpenOn(null)} /> : <PanelLoading />,
-          document.body,
+          themed(),
         )}
     </span>
   );
@@ -205,7 +208,7 @@ export function LaunchOffer({
       {openOn === path &&
         createPortal(
           Dialog ? <Dialog summary={publish.summary} launchOpen={publish.launchOpen} lists={publish.lists} drawn={publish.drawn} previewMode={previewMode} onClose={() => setOpenOn(null)} /> : <PanelLoading />,
-          document.body,
+          themed(),
         )}
     </span>
   );
