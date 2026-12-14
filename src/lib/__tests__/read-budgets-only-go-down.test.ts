@@ -5,25 +5,22 @@ import { READ_BUDGETS, SLACK, readBreaches, readsIn, readsLine, tableDifference,
  * HOW OFTEN A SCREEN MAY READ THE DATABASE ONLY GOES DOWN (`e2e/read-budgets.ts`, counted by `e2e/reads-per-draw.spec.ts`).
  *
  * A casual round's screen read it 323 times before the rows of a draw were shared (counted from the code, 14 Dec 2026).
- * The hard tops here are what that work promised. Raising one is a ruling, written beside it with who and when; lowering
- * one is a better app and needs nobody.
+ * The first two hard tops are what that work promised; the other two are what CI counted when it was done (151 and 97).
+ * Raising one is a ruling, written beside it with who and when; lowering one is a better app and needs nobody.
  */
-const PROMISED: Record<string, number | null> = {
+const PROMISED: Record<string, number> = {
   "casual-entry": 150,
   "casual-dashboard": 80,
-  "casual-skins-entry": null,
-  "organizer-dashboard": null,
+  "casual-skins-entry": 151,
+  "organizer-dashboard": 97,
 };
 
 describe("the ceilings on reads a draw", () => {
   it("names every screen that was promised, and lets none go higher", () => {
     expect(Object.keys(READ_BUDGETS).sort()).toEqual(Object.keys(PROMISED).sort());
     for (const [screen, budget] of Object.entries(READ_BUDGETS) as Array<[string, ReadBudget]>) {
-      const promised = PROMISED[screen];
-      if (promised !== null) {
-        expect(budget.hardTop, `${screen} has lost its hard top`).not.toBeNull();
-        expect(budget.hardTop!, `${screen} may read more than it was promised to`).toBeLessThanOrEqual(promised);
-      }
+      expect(budget.hardTop, `${screen} has lost its hard top`).not.toBeNull();
+      expect(budget.hardTop!, `${screen} may read more than it was promised to`).toBeLessThanOrEqual(PROMISED[screen]);
       if (budget.ceiling && budget.hardTop !== null) expect(readsIn(budget.ceiling), `${screen}: its ceiling is over its hard top`).toBeLessThanOrEqual(budget.hardTop);
     }
   });

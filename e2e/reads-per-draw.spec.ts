@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 import { test, expect } from "./coverage";
 import { READS_LOG } from "../scripts/ci/slow-request-env.mjs";
 import { casualRoundInTheDatabase, completeTheCasualRound, seedCasual, teardownCasual } from "./casual-fixture.mjs";
@@ -70,10 +70,23 @@ async function held(request: APIRequestContext, screen: CountedScreen, path: str
   return counted;
 }
 
+/**
+ * The first hole tapped, and WRITTEN. A casual match is kept on Score entry's own card (`ScoreEntryClient`), which has no
+ * mark on each hole as a phone's card has: one line under the match answers the last press, "Saved" or the refusal.
+ */
+async function holeOneIsWritten(page: Page) {
+  const blank = await casualRoundInTheDatabase();
+  expect(blank, "the round just set up has no match to score").not.toEqual([]);
+  await play(page, { 1: ANN }, 1, 1);
+  await expect(page.getByRole("status").filter({ hasText: /^\s*Saved\s*$/ }), "the first hole was not answered").toBeVisible({ timeout: 20_000 });
+  const written = await casualRoundInTheDatabase();
+  expect(written, "the screen says Saved over a row nobody wrote").not.toEqual(blank);
+  return written;
+}
+
 test("a casual round's screen, and the step through the dashboard to it, read the database no more than they may", async ({ context, page }) => {
   await startNassau(page, "20");
-  await play(page, { 1: ANN }, 1, 1);
-  await expect(page.getByRole("button", { name: `Hole 1, won by ${ANN}, sent` }), "the first hole never reached the club").toBeVisible({ timeout: 20_000 });
+  await holeOneIsWritten(page);
   await page.close();
 
   const entry = await held(context.request, "casual-entry", "/entry");
@@ -85,7 +98,8 @@ test("a casual round's screen, and the step through the dashboard to it, read th
 
   // A casual round has no dashboard: this is the cost of being sent on.
   const step = await held(context.request, "casual-dashboard", "/dashboard");
-  expect(step.status === 307 ? step.location : step.body, "/dashboard did not send a casual round to its own screen").toContain("/entry");
+  // The redirect itself: a dashboard that WAS drawn holds the address too, in its menu.
+  expect(step.status === 307 ? step.location : step.body, "/dashboard did not send a casual round to its own screen").toMatch(step.status === 307 ? /\/entry/ : /NEXT_REDIRECT;\w+;\/entry|url=\/entry/);
   expect(readsIn(step.tables), "/dashboard was sent on without one read: it was not this server's answer").toBeGreaterThan(0);
   expect(existsSync(LOG), "the count was left running").toBe(false);
 });
@@ -147,18 +161,12 @@ test("two people asking at the same moment are each shown their own round", asyn
 
 test("a round completed while its screen is open refuses the next hole in words, and keeps the card as it was", async ({ page }) => {
   await startNassau(page, "20");
-  await play(page, { 1: ANN }, 1, 1);
-  await expect(page.getByRole("button", { name: `Hole 1, won by ${ANN}, sent` })).toBeVisible({ timeout: 20_000 });
-  const before = await casualRoundInTheDatabase();
+  const before = await holeOneIsWritten(page);
 
   // Somebody else completes it; this screen was drawn before they did, and is not drawn again.
   await completeTheCasualRound();
-  const second = page.getByRole("button", { name: `Hole 2 to ${BEA}` });
-  await expect(second).toBeEnabled();
-  await second.click();
-  const chip = page.getByRole("button", { name: `Hole 2, won by ${BEA}, not sent` });
-  await expect(chip, "the hole was taken on a completed tournament").toBeVisible({ timeout: 20_000 });
-  await chip.click();
-  await expect(page.locator('[data-hole-sync="refused"]')).toContainText("Locked because the tournament is completed.");
+  await play(page, { 2: BEA }, 2, 2);
+  await expect(page.getByRole("status").filter({ hasText: "Locked because the tournament is completed." }), "the hole was taken on a completed tournament").toBeVisible({ timeout: 20_000 });
+  await expect(page.locator("[data-not-saved]"), "nothing says the tapped hole is on this device only").toContainText(`Not saved yet: ${ANN} v ${BEA} (1 hole)`);
   expect(await casualRoundInTheDatabase(), "the refused hole was written").toEqual(before);
 });

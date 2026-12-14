@@ -42,7 +42,35 @@ const IN_FRONT: Record<string, string> = {
   assertEventWritable: "src/lib/services/club-archive.ts",
   organizationAllows: "src/lib/services/entitlements.ts",
   entitlementForEvent: "src/lib/services/entitlements.ts",
+  // None of these is asked inside a transaction today. Named so that the next change cannot start to.
+  moneyFor: "src/lib/services/expenses.ts",
+  roundMoneyFor: "src/lib/services/expenses.ts",
+  playedOnceRoundIsOver: "src/lib/services/expenses.ts",
+  sidePotStates: "src/lib/services/expenses.ts",
+  sidePotOutcomes: "src/lib/services/expenses.ts",
+  casualMoney: "src/lib/services/casual-round.ts",
+  skinsSeasonFor: "src/lib/services/skins-pot.ts",
+  tournamentStatusNow: "src/lib/services/tournament-status.ts",
+  playRefusedBecause: "src/lib/services/tournament-status.ts",
+  setupRailFor: "src/lib/services/tournament-status.ts",
+  refuseIfLocked: "src/lib/services/tournament-status.ts",
+  cardBrand: "src/lib/services/organization.ts",
+  golfRegisterForEvent: "src/lib/services/organization.ts",
+  distanceUnitFor: "src/lib/services/round-card.ts",
+  casualKeepRefusalFor: "src/lib/services/close-terms.ts",
+  paymentDueNoticeFor: "src/lib/services/club-archive.ts",
 };
+
+/** The readers every gate and every sum stands on, and the file each is bound to `cache()` in. */
+const KEPT_BY_THE_DRAW: Record<string, readonly string[]> = {
+  "src/lib/auth.ts": ["sessionThisDraw"],
+  "src/lib/services/access.ts": ["userByEmail"],
+  "src/lib/services/event-club.ts": ["clubOfEvent", "clubLogo", "clubCountry", "planOfClub"],
+  "src/lib/services/money-book.ts": ["roundsOfEvent", "moneyBookOf", "sidesOfEvent", "venuesOfEvent"],
+};
+
+/** Something the MODULE would go on holding after the draw is over: a name it can write to again, or a map of its own. */
+const KEPT_BY_THE_MODULE = [/^(?:export )?(?:let|var)\s/m, /^(?:export )?const \w+[^=\n]*= new (?:Map|WeakMap)\b/m];
 
 /** Read under no lock, though a client is to hand. Each says why, and the last test holds it to it. */
 const EXEMPT: Record<string, string> = {
@@ -169,6 +197,28 @@ describe("a transaction is never answered from what a draw remembered", () => {
     expect(auth).toMatch(/const sessionThisDraw = cache\(\(\) => readSession\(\)\);/);
     expect(auth).toMatch(/export async function getSession\(\): Promise<Session \| null> \{\s*return sessionThisDraw\(\);\s*\}/);
     expect(auth).not.toMatch(/export async function readSession/);
+  });
+
+  it("nobody who is handed the session may write on it", () => {
+    // Every check of one draw reads the same object, so a field changed by a page would be believed by the checks after it.
+    const fields = /export interface Session \{([\s\S]*?)\n\}/.exec(readSource("src/lib/auth.ts"))?.[1].split("\n").map((l) => l.trim()).filter((l) => /^(?:readonly )?\w+\??:/.test(l)) ?? [];
+    for (const name of ["eventId", "role", "viewRole"]) expect(fields.some((l) => l.includes(`${name}:`)), `${name} was not found: the test is not reading the session`).toBe(true);
+    expect(fields.filter((l) => !l.startsWith("readonly "))).toEqual([]);
+  });
+
+  it("the session, the club, its plan and the money are remembered by the draw and never by the module", () => {
+    // A map kept by the module would answer an action from before the change it is asked about.
+    const keeps = (source: string) => KEPT_BY_THE_MODULE.some((kept) => kept.test(source));
+    for (const [path, names] of Object.entries(KEPT_BY_THE_DRAW)) {
+      const source = readSource(path);
+      for (const name of names) expect(boundToCache(source), `${name} is not bound to cache() in ${path}`).toContain(name);
+      expect(keeps(source), `${path} keeps something between one draw and the next`).toBe(false);
+    }
+    // CONTROL: it sees each way of keeping one, and not a map a function makes for itself.
+    expect(keeps("import x;\nlet held: Promise<Session | null> | null = null;\n")).toBe(true);
+    expect(keeps("import x;\nconst KEPT = new Map<string, Promise<number>>();\n")).toBe(true);
+    expect(keeps("import x;\nexport const kept: WeakMap<object, number> = new WeakMap();\n")).toBe(true);
+    expect(keeps("function f() {\n  const seen = new Map();\n  let n = 0;\n  return seen.size + n;\n}\n")).toBe(false);
   });
 
   it("the facts asked for under a lock leave out the one part that reads for itself", () => {

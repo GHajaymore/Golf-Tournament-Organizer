@@ -21,13 +21,22 @@ export type ReadBudget = {
 export const SLACK = 3;
 
 // Counted from the code before this was written (14 Dec 2026): a casual round's /entry 323 and the step through /dashboard
-// 150. After: 136 and about 30.
+// 150. After: 136 and about 30. The skins round and the organizer's dashboard were counted by CI (14 Dec 2026), and their
+// hard tops are those counts.
 export const READ_BUDGETS = {
-  // FILL IN FROM CI'S FIRST PRINT: `ceiling` on each of the four lines below, from its own "READS PER DRAW" line.
+  // NOT YET COUNTED by CI, these two: paste each `ceiling` from its own "READS PER DRAW" line in the next run.
   "casual-entry": { what: "a casual round's screen (/entry)", ceiling: null, hardTop: 150 },
   "casual-dashboard": { what: "the step through /dashboard to a casual round", ceiling: null, hardTop: 80 },
-  "casual-skins-entry": { what: "a casual skins round of four (/entry)", ceiling: null, hardTop: null },
-  "organizer-dashboard": { what: "the organizer's dashboard", ceiling: null, hardTop: null },
+  "casual-skins-entry": {
+    what: "a casual skins round of four (/entry)",
+    ceiling: { Event: 16, Player: 16, Stage: 13, Course: 12, Organization: 9, Scorecard: 6, Tee: 6, Group: 5, MatchScorecard: 5, OrganizationMember: 5, TeamScorecard: 5, EventCourse: 4, Match: 4, SideGame: 4, SkinsPot: 4, Account: 3, AuditLog: 3, RoundHandicap: 3, Settlement: 3, SkinsEntry: 3, Team: 3, BracketWinner: 2, Contest: 2, Expense: 2, Member: 2, Subscription: 2, User: 2, BracketReport: 1, ContestEntry: 1, ExpensePayment: 1, ExpenseShare: 1, PlatformSetting: 1, Prize: 1, SideGameEntry: 1 },
+    hardTop: 151,
+  },
+  "organizer-dashboard": {
+    what: "the organizer's dashboard",
+    ceiling: { Event: 17, Organization: 10, Player: 9, OrganizationMember: 8, Stage: 7, Account: 4, Course: 3, Group: 3, Scorecard: 3, Subscription: 3, User: 3, AuditLog: 2, BracketWinner: 2, EventCourse: 2, Match: 2, MatchScorecard: 2, Member: 2, SideGame: 2, SkinsPot: 2, Team: 2, TeamScorecard: 2, Announcement: 1, BracketReport: 1, Contest: 1, PlatformSetting: 1, Prize: 1, RoundHandicap: 1, Tee: 1 },
+    hardTop: 97,
+  },
 } as const satisfies Record<string, ReadBudget>;
 
 export type CountedScreen = keyof typeof READ_BUDGETS;
