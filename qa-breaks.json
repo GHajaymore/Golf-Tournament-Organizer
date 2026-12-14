@@ -1,0 +1,1204 @@
+[
+ {
+  "what": "a play-off recorded for a halved final is never read into it",
+  "file": "src/lib/services/tournament.ts",
+  "from": "const playoff = place?.playoff ?? null;",
+  "to": "const playoff = place?.ofAFinal ? null : (place?.playoff ?? null);",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "the play-off's winner is second",
+  "file": "src/lib/services/tournament.ts",
+  "from": "playoff?.winner.id === match.playerBId;",
+  "to": "playoff?.winner.id === match.playerAId;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "no flight has a final of its own",
+  "file": "src/lib/services/tournament.ts",
+  "from": "const after = inFlights(state) ? afterTheRounds(state) : null;",
+  "to": "const after = inFlights(state) && state.groups.length > 99 ? afterTheRounds(state) : null;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "the tournament's final alone moves the flight its two are of",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (found.size === 0 || (found.size === 1 && [...found.values()][0].stageId === overall?.stageId)) return NO_FLIGHT_FINALS;",
+  "to": "if (found.size === 0) return NO_FLIGHT_FINALS;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "any match inside a flight is its final",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (out.length !== 1) return pair.every((id) => (held.get(id) ?? 3) <= 2);",
+  "to": "if (out.length !== 1) return pair.every((id) => held.has(id));",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "a flight's leader keeps first while his final has still to be won",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (is !== \"won\" && is !== \"halved\") return rows.map((r) => ({ ...r, rank: 0 }));",
+  "to": "if (is !== \"won\" && is !== \"halved\") return rows;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "one match for both is settled a second time for the flight",
+  "file": "src/lib/services/tournament.ts",
+  "from": "const stands = overall?.stageId === stage.id ? overall : howItStands(",
+  "to": "const stands = howItStands(",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "the sentence does not say whose final the leader lost",
+  "file": "src/lib/services/tournament.ts",
+  "from": "firstPlace: null, flight: flight?.label, before };",
+  "to": "firstPlace: null, before };",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "results that name nobody number the table all the same",
+  "file": "src/lib/services/tournament.ts",
+  "from": ": { ...title.before, nobodyIsFirst: true });",
+  "to": ": title.before);",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "a board whose final is still to be won numbers the field",
+  "file": "src/lib/services/tournament.ts",
+  "from": "...(title ? { nobodyIsFirst: true } : {}), ...(finals.size > 0",
+  "to": "...(finals.size > 0",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "the stroke board prints a 1 with nobody first",
+  "file": "src/lib/services/tournament.ts",
+  "from": "rank: nobody ? 0 : s.rank,",
+  "to": "rank: s.rank,",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "the match board prints a 1 with nobody first",
+  "file": "src/lib/services/tournament.ts",
+  "from": "rank: nobody ? 0 : asPublished ?",
+  "to": "rank: asPublished ?",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "by flight, the board has the rounds' winner over the flight's final",
+  "file": "src/lib/services/tournament.ts",
+  "from": "...(inFlight?.has(id) ? { flightPlace: inFlight.get(id)! } : {}),",
+  "to": "/* gone */",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "a play-off said over the medal is taken for the final's",
+  "file": "src/lib/domain/first-place.ts",
+  "from": "f.groupId === groupId && sameSet(f.roundIds, roundIds) ?",
+  "to": "f.groupId === groupId ?",
+  "unit": [
+   "src/lib/domain/__tests__/first-place.test.ts",
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "the winner of a tournament's final must be the flight's too",
+  "file": "src/lib/domain/first-place.ts",
+  "from": " && sameSet(overallRoundIds, place.roundIds) ? place.level",
+  "to": " && overallRoundIds ? place.level",
+  "unit": [
+   "src/lib/domain/__tests__/first-place.test.ts"
+  ]
+ },
+ {
+  "what": "a halved final is said as a tie on the cards",
+  "file": "src/lib/domain/first-place.ts",
+  "from": "if (p.ofAFinal) return `${p.label ? of(p) : \"\"}${namesOf(p.level)} halved the final, so they share first place.`;",
+  "to": "/* gone */",
+  "unit": [
+   "src/lib/domain/__tests__/first-place.test.ts",
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "a final's play-off taken back goes to a countback",
+  "file": "src/lib/domain/first-place.ts",
+  "from": "${p.ofAFinal ? \"shared again\" : \"back on countback\"}",
+  "to": "back on countback",
+  "unit": [
+   "src/lib/domain/__tests__/first-place.test.ts"
+  ]
+ },
+ {
+  "what": "where the final's play-off ended is not said",
+  "file": "src/lib/domain/first-place.ts",
+  "from": "`in a play-off${whereItEnded(endedAt)}`",
+  "to": "`in a play-off${endedAt ? \"\" : \"\"}`",
+  "unit": [
+   "src/lib/domain/__tests__/first-place.test.ts",
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "a flight with its own final is numbered off the tournament",
+  "file": "src/lib/domain/flight-places.ts",
+  "from": "if (rows.some((r) => r.flightPlace !== undefined)) return",
+  "to": "if (rows.length > 999) return",
+  "unit": [
+   "src/lib/domain/__tests__/flight-places.test.ts",
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "a rank of 0 is a place",
+  "file": "src/lib/domain/shared-position.ts",
+  "from": "return row.ranked && row.started && row.rank !== 0;",
+  "to": "return row.ranked && row.started;",
+  "unit": [
+   "src/lib/__tests__/holds-position.test.ts"
+  ]
+ },
+ {
+  "what": "a drafted message has nobody in it while the final is to be won",
+  "file": "src/lib/domain/standings-facts.ts",
+  "from": "(r.rank > 0 || opts.numbered === false)",
+  "to": "r.rank > 0",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "the words for a flight's final are the old ones",
+  "file": "src/lib/domain/title-match.ts",
+  "from": "if (is === \"unsaid\" && flight) return",
+  "to": "if (is === \"unsaid\" && flight && how) return",
+  "unit": [
+   "src/lib/domain/__tests__/title-match.test.ts",
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "nobody first, and the honours board has no press",
+  "file": "src/lib/domain/honours.ts",
+  "from": "if (suggestion.ok || suggestion.reason === \"not-completed\" || choices.length === 0) return suggestion;",
+  "to": "if (suggestion.ok || choices.length >= 0) return suggestion;",
+  "unit": [
+   "src/lib/domain/__tests__/honours.test.ts",
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/a-knockout-draw-never-moves.test.ts"
+  ]
+ },
+ {
+  "what": "a title is offered before the results are final",
+  "file": "src/lib/domain/honours.ts",
+  "from": "suggestion.ok || suggestion.reason === \"not-completed\" || choices",
+  "to": "suggestion.ok || choices",
+  "unit": [
+   "src/lib/domain/__tests__/honours.test.ts"
+  ]
+ },
+ {
+  "what": "a halved final is the committee's to give on the honours board",
+  "file": "src/lib/services/honours.ts",
+  "from": "if (title?.is === \"won\" || title?.is === \"halved\") return",
+  "to": "if (title?.is === \"won\") return",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "the honours board's line does not say there was a play-off",
+  "file": "src/lib/services/honours.ts",
+  "from": "wonBy(title.firstPlace)",
+  "to": "wonBy(null)",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "the beaten finalist is not asked about first",
+  "file": "src/lib/services/honours.ts",
+  "from": "ahead(a) - ahead(b) || at - below",
+  "to": "at - below || ahead(a) - ahead(b)",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "a knockout whose winner is out has no press",
+  "file": "src/lib/services/honours.ts",
+  "from": "if (title || vacant) return forTheCommittee(",
+  "to": "if (title) return forTheCommittee(",
+  "unit": [
+   "src/lib/__tests__/a-knockout-draw-never-moves.test.ts"
+  ]
+ },
+ {
+  "what": "a champion the committee named carries no reason",
+  "file": "src/app/actions/roster.ts",
+  "from": "note: note.trim() || NAMED_BY_THE_COMMITTEE",
+  "to": "note: note.trim() || (NAMED_BY_THE_COMMITTEE && \"\")",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "the honours press writes whoever comes first",
+  "file": "src/app/actions/roster.ts",
+  "from": "suggestion.choices.find((p) => p.playerId === playerId);",
+  "to": "suggestion.choices.find((p) => p.playerId === playerId) ?? suggestion.choices[0];",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "the honours board says so and draws no press",
+  "file": "src/components/HonoursBoard.tsx",
+  "from": "{p.suggestion.choices && (",
+  "to": "{p.suggestion.choices && p.eventId === \"\" && (",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "two level on the medal are asked about after a final",
+  "file": "src/lib/services/side-finish.ts",
+  "from": "(p.groupId === \"\" ? !title : !finals.has(p.groupId))",
+  "to": "(p.groupId !== \"zz\" || finals.size > 99)",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "a halved final is asked of nobody",
+  "file": "src/lib/services/side-finish.ts",
+  "from": "return [...halved, ...ofTheRounds].sort(",
+  "to": "return (halved.length > 99 ? halved : ofTheRounds).sort(",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "the flights' finals are not said beside the tournament's",
+  "file": "src/lib/services/side-finish.ts",
+  "from": "return [finalNote(title), ...finals, state",
+  "to": "return [finalNote(title), state",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "the flights' finals are not said where the tournament had none",
+  "file": "src/lib/services/side-finish.ts",
+  "from": "return [total, sides, ...finals]",
+  "to": "return [total, sides]",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "a play-off after a final is said twice",
+  "file": "src/lib/services/side-finish.ts",
+  "from": ".filter((p) => !p.ofAFinal)) : \"\"]",
+  "to": ") : \"\"]",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "the prize list and the report keep the rounds' winner of a flight",
+  "file": "src/lib/services/me.ts",
+  "from": "flightPlacesOf(state, group.id, finals)",
+  "to": "flightPlacesOf(state, group.id, finals.size > 99 ? finals : new Map())",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "nobody first, and the flights' prizes are nobody's",
+  "file": "src/lib/services/prize-field.ts",
+  "from": "{ flights: field.flights, byScore: field.byScore }",
+  "to": "{ byScore: field.byScore }",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "a Modified Stableford numbers the field while its final is to be won",
+  "file": "src/lib/services/points-standings.ts",
+  "from": "s.ranked && !state.nobodyIsFirst;",
+  "to": "s.ranked;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "the report gives a flight's winner the score before his final",
+  "file": "src/lib/services/event-report.ts",
+  "from": "const own = finals.get(f.groupId);",
+  "to": "const own = finals.size > 99 ? finals.get(f.groupId) : undefined;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "a champion the committee named is not on the report",
+  "file": "src/lib/services/event-report.ts",
+  "from": "const given = title && !theFinal ? confirmed : null;",
+  "to": "const given = title && theFinal ? null : null as typeof confirmed;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "the report names him and says nobody is first",
+  "file": "src/lib/services/event-report.ts",
+  "from": "(given && title ? board.totalNote.replace(finalNote(title), \"\").trim() : board.totalNote)",
+  "to": "board.totalNote",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "the share card says he won the final by a play-off as a margin",
+  "file": "src/lib/services/event-report.ts",
+  "from": "theFinal.firstPlace ? \"in a play-off\" : `${theFinal.how} in the final`",
+  "to": "`${theFinal.how} in the final`",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "the story calls a final's play-off a tie on the cards",
+  "file": "src/lib/services/event-report.ts",
+  "from": "decided: theFinal?.is === \"won\" && first?.names[0] === theFinal.names[0] ? \"final\" : playoff ? \"play-off\"",
+  "to": "decided: playoff ? \"play-off\" : theFinal?.is === \"won\" && first?.names[0] === theFinal.names[0] ? \"final\"",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "a runner-up given the title is second as well",
+  "file": "src/lib/services/event-report.ts",
+  "from": "if (second && behind.length < second.names.length) second",
+  "to": "if (second && behind.length < 0) second",
+  "unit": [
+   "src/lib/__tests__/a-knockout-draw-never-moves.test.ts"
+  ]
+ },
+ {
+  "what": "a final's play-off is said twice on the prize list",
+  "file": "src/lib/services/event-report-rich.ts",
+  "from": "finalist ? \"\" : won ? wonThePlayoff(",
+  "to": "won ? wonThePlayoff(",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "the flight of two finalists says the final's play-off",
+  "file": "src/lib/services/event-report-rich.ts",
+  "from": "firstOf(\"\")?.ofAFinal ? undefined : firstOf(\"\")",
+  "to": "firstOf(\"\")",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "a flight's prize list does not say it had a final",
+  "file": "src/lib/services/event-report-rich.ts",
+  "from": "input.finals.get(f.groupId) ?? null",
+  "to": "null",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "a knockout's given title is on no prize list",
+  "file": "src/lib/services/event-report-rich.ts",
+  "from": "const given = won.length === 0 ? input.confirmedChampion.trim() : \"\";",
+  "to": "const given = won.length > 99 ? input.confirmedChampion.trim() : \"\";",
+  "unit": [
+   "src/lib/__tests__/a-knockout-draw-never-moves.test.ts"
+  ]
+ },
+ {
+  "what": "Today's flights are the rounds' own",
+  "file": "src/app/(app)/dashboard/page.tsx",
+  "from": "const flightsOn = flightTable(leaders);",
+  "to": "const flightsOn = flightTable(state);",
+  "unit": [
+   "src/lib/__tests__/flight-card-prints-what-it-ranked-on.test.ts"
+  ]
+ },
+ {
+  "what": "a final's play-off can be put back on a countback",
+  "file": "src/components/FirstPlaceSettle.tsx",
+  "from": "p.ofAFinal ? \"They share first place\" : \"Use countback\"",
+  "to": "\"Use countback\"",
+  "unit": [
+   "src/lib/__tests__/the-final-box-asks-who-won-the-play-off.test.tsx"
+  ]
+ },
+ {
+  "what": "a player's board draws a leader with nobody first",
+  "file": "src/components/PlayerLeaderboard.tsx",
+  "from": "i === 0 && r.ranked && r.rank !== 0;",
+  "to": "i === 0 && r.ranked;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "the Flight results file prints a 0",
+  "file": "src/components/ReportsClient.tsx",
+  "from": "[f, r.rank > 0 ? String(r.rank) : \"\", r.name",
+  "to": "[f, String(r.rank), r.name",
+  "unit": [
+   "src/lib/domain/__tests__/flight-places.test.ts"
+  ]
+ },
+ {
+  "what": "Today says a position while the final is to be won",
+  "file": "src/lib/services/tournament.ts",
+  "from": "const decided = title?.is === \"won\" || title?.is === \"halved\";\n  if (decided || ![title",
+  "to": "const decided = title?.is === \"won\" || title?.is === \"halved\" || title?.is === \"to-play\";\n  if (title?.is === \"to-play\") return state;\n  if (decided || ![title",
+  "unit": [
+   "src/lib/__tests__/today-names-who-won-the-final.test.tsx",
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "again: a halved final goes to the player drawn first",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (!place) {",
+  "to": "if (!place || !playoff) {",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "again: the winner of a semi-final is the champion",
+  "file": "src/lib/services/tournament.ts",
+  "from": "const open = is === \"leads-to-one\" ? { match: null, pair: [], outcome: null } : at;",
+  "to": "const open = at;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "again: an event made final with its final never played has no winner",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (completed ? !begun : !due) return null;",
+  "to": "if (!completed && !due) return null;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "again: the leader is unseated before the rounds are over and the final drawn",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (completed ? !begun : !due) return null;",
+  "to": "if (completed && !begun) return null;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "again: a disqualified winner leaves the beaten player to be named",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (!held.has(winnerId) || (place && !playoff && !held.has(loserId))) return { ...over, is: \"vacant\" };",
+  "to": "/* gone */",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "again: a flight's places follow the tournament's final",
+  "file": "src/lib/services/tournament.ts",
+  "from": "?.before ?? given.beforeTheFinal ?? given;",
+  "to": "?.before ?? given;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "again: a flight level for first is not asked about once a final was played",
+  "file": "src/lib/services/side-finish.ts",
+  "from": "!finals.has(p.groupId)))",
+  "to": "!finals.has(p.groupId) && !title))",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "again: a play-off is asked for about a medal the matches decided over",
+  "file": "src/lib/services/side-finish.ts",
+  "from": "(by !== \"nothing\" || title !== null) && resultView(state).boardIsStroke;",
+  "to": "(by !== \"nothing\" || title !== null);",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "again: the honours board takes the committee's choice away for a tie on match points",
+  "file": "src/lib/services/honours.ts",
+  "from": "if (!decidedOnCards(state) ||",
+  "to": "if (!state.isStroke ||",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "again: the share card's line gives a margin on the cards",
+  "file": "src/lib/services/event-report.ts",
+  "from": "if (theFinal) return !over || theFinal.is !== \"won\" ? \"\" : theFinal.firstPlace ? \"in a play-off\" : `${theFinal.how} in the final`;",
+  "to": "/* gone */",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "again: a final given up before a hole was played leaves the loser first on the boards",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (on?.type !== \"Single Match Stage\" && on?.id !== played.before.boardStage?.id) return state;",
+  "to": "if (on?.type !== \"Single Match Stage\") return state;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/today-names-who-won-the-final.test.tsx"
+  ]
+ },
+ {
+  "what": "again: a final all square is given to the round robins' countback",
+  "file": "src/lib/services/tournament.ts",
+  "from": "outcome: match ? decidedOutcome(match) : null };",
+  "to": "outcome: match ? decidedOutcome(match, { sequence: parseMatchTiebreakers(state.event.matchTiebreakers), strokeIndex: state.countbackCardFor }) : null };",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "again: the leader of the medal who lost his flight's final is the winner",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (beaten && places.get(beaten) === 1) {",
+  "to": "if (beaten && places.get(beaten) === 0) {",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "again: any match the committee named takes first place away",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (beaten && places.get(beaten) === 1) {",
+  "to": "if (beaten) {",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "again: a Modified Stableford table keeps the beaten finalist first",
+  "file": "src/lib/services/points-standings.ts",
+  "from": "(state.tableIs === \"board\" && !state.beforeTheFinal && !state.nobodyIsFirst) ||",
+  "to": "state.tableIs === \"board\" ||",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "M1: two level for second play for the title",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (pair.length < 2 || !pair.some((id) => held.get(id) === 1)) return false;",
+  "to": "if (pair.length < 2) return false;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "M1: the winner of a flight's final disqualified, the man he beat is first in it",
+  "file": "src/lib/services/tournament.ts",
+  "from": "p.id === id && p.status === \"disqualified\"));",
+  "to": "p.id === id && p.status === \"disqualified\" && id === \"\"));",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "M1: whoever the leader met and was disqualified was second, however far down he stood",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (!before.boardIsStroke) return true;",
+  "to": "if (before.players.length > 0) return true;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "M2: the leader who lost his flight's play-off is champion",
+  "file": "src/lib/services/tournament.ts",
+  "from": "stands?.is === \"won\" ? stands.loserId : \"\";",
+  "to": "stands?.is === \"vacant\" ? stands.loserId : \"\";",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "M2: the flight's question goes once its play-off unseats the leader",
+  "file": "src/lib/services/side-finish.ts",
+  "from": "...[...finals.values()].map((f) => f.firstPlace)]",
+  "to": "...[...finals.values()].filter((f) => f.stageId !== title?.stageId).map((f) => f.firstPlace)]",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "M2: one match for the tournament and its flight is asked about twice",
+  "file": "src/lib/services/side-finish.ts",
+  "from": "(i === 0 || p.groupId)",
+  "to": "(i >= 0 || p.groupId)",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "M3: the beaten finalist is out, and the play-off's winner loses first place",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (!held.has(winnerId) || (place && !playoff && !held.has(loserId))) return { ...over, is: \"vacant\" };",
+  "to": "if (!held.has(winnerId) || (place && !held.has(loserId))) return { ...over, is: \"vacant\" };",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "M3: halved with one of the two out and no play-off said, they share it",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (!held.has(winnerId) || (place && !playoff && !held.has(loserId))) return { ...over, is: \"vacant\" };",
+  "to": "if (!held.has(winnerId)) return { ...over, is: \"vacant\" };",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "M4: nobody first, and the report leaves out every flight's winner",
+  "file": "src/lib/services/event-report.ts",
+  "from": "      : state.tableIs === \"so-far\"",
+  "to": "      : state.tableIs === \"so-far\" || (board.awaitsFinal && !given)",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "M4: the champion named, and the report leaves out every flight's winner",
+  "file": "src/lib/services/event-report.ts",
+  "from": "...(await leadFor({",
+  "to": "...(given ? [] : await leadFor({",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "M4: nobody first, and a flight's play-off loses its words",
+  "file": "src/lib/services/event-report.ts",
+  "from": "const firstPlaces = (placesKnown || board.awaitsFinal) &&",
+  "to": "const firstPlaces = placesKnown &&",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "M4: a flight's play-off is said as how the tournament was won",
+  "file": "src/lib/services/event-report.ts",
+  "from": "margin: first && lead[0]",
+  "to": "margin: lead[0]",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "M4: the share card has a flight's figure with nobody first",
+  "file": "src/lib/services/event-report.ts",
+  "from": "figure: r.first ? r.first.figure || r.lead[0]?.lines[0]?.figure || \"\" : \"\",",
+  "to": "figure: r.first?.figure || r.lead[0]?.lines[0]?.figure || \"\",",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "M4: one flight alone on the prize list is not said to be a flight",
+  "file": "src/components/EventReport.tsx",
+  "from": "(!report.first && g.label !== \"Overall\")",
+  "to": "(!report.first && g.label === \"\")",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "M5: nobody first, and best gross and net lose their places",
+  "file": "src/lib/services/prize-field.ts",
+  "from": "{ flights: field.flights, byScore: field.byScore }",
+  "to": "{ flights: field.flights }",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "the honours press takes a player who is not among those asked about",
+  "file": "src/app/actions/roster.ts",
+  "from": "suggestion.choices.find((p) => p.playerId === playerId);",
+  "to": "suggestion.choices.find((p) => p.playerId === playerId) ?? (playerId ? { playerId, name: playerId, rank: 0 } : undefined);",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "S1: the honours press does not say it gives no prize and no points",
+  "file": "src/components/HonoursBoard.tsx",
+  "from": "It does not give a prize or season points.",
+  "to": "It is the club's record.",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "S3: two people name two champions, and both go up",
+  "file": "src/app/actions/roster.ts",
+  "from": "if (others.length > 0) return",
+  "to": "if (others.length > 99) return",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "1803: singles before a scramble do not decide the event",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (onMatchPoints && !published) return \"matches\";",
+  "to": "if (onMatchPoints && published) return \"matches\";",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "1803: the readers stay on the matches the medal's total decides over",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (by === \"overall\") return withFlights(onTheOverall(view));",
+  "to": "if (by === \"overall\") return withFlights(view);",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "1803: the readers stay on the scramble the matches decide over",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (by !== \"matches\") return withFlights(view);",
+  "to": "if (by !== \"matches\" || state.stages.length > 0) return withFlights(view);",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "1803: the medal that ends an event of matches has no first place to settle",
+  "file": "src/lib/services/tournament.ts",
+  "from": "!medal || !ranksPlayersAlone(medal)) return null;",
+  "to": "!medal || ranksPlayersAlone(medal)) return null;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "1803: the honours board and the season read Event.format again",
+  "file": "src/lib/services/finish-order.ts",
+  "from": "? state.isStroke : resultView(state).boardIsStroke;",
+  "to": "? state.isStroke : state.isStroke;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "1803: a season already published moves",
+  "file": "src/lib/services/finish-order.ts",
+  "from": "boardRulesFor(state.event) === \"as-published\" ? state.isStroke :",
+  "to": "boardRulesFor(state.event) === \"as-published\" ? resultView(state).boardIsStroke :",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "1803: places are given where the rounds make no total",
+  "file": "src/lib/services/finish-order.ts",
+  "from": "if (decidedBy(state) === \"nothing\") return [];",
+  "to": "if (decidedBy(state) === \"sides\") return [];",
+  "unit": [
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "1803: the prize list is placed by the round the board is on",
+  "file": "src/lib/services/prize-field.ts",
+  "from": "const state = resultView(board);",
+  "to": "const state = board;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "1803: the prize list places a player who met nobody",
+  "file": "src/lib/services/prize-field.ts",
+  "from": "standingRows(state).filter(holdsPosition)",
+  "to": "standingRows(state).filter((r) => r.ranked)",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "1803: the prize list places players where the rounds make no total",
+  "file": "src/lib/services/prize-field.ts",
+  "from": "const nobody = decidedBy(state) === \"nothing\";",
+  "to": "const nobody = decidedBy(state) === \"nothing\" && titleMatch(state) !== null;",
+  "unit": [
+   "src/lib/__tests__/prize-field-waits-for-the-result.test.ts"
+  ]
+ },
+ {
+  "what": "1803: the report's first place is everybody level on no match",
+  "file": "src/lib/services/event-report.ts",
+  "from": "const at = rows.filter((r) => holdsPosition(r) && r.rank === rank);",
+  "to": "const at = rows.filter((r) => r.ranked && r.rank === rank);",
+  "also": [
+   {
+    "from": ": rows.filter(holdsPosition).map((r) => r.rank)",
+    "to": ": rows.filter((r) => r.ranked).map((r) => r.rank)"
+   }
+  ],
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "1803: a place on match points is said to be won on a countback of the medal",
+  "file": "src/lib/services/event-report-rich.ts",
+  "from": "const step = basis.isStroke && !won &&",
+  "to": "const step = !won &&",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "1803: one match night decides a season of medals",
+  "file": "src/lib/services/tournament.ts",
+  "from": "(season ? !lead || mostlyMatches : !!placing && isSingles(placing))",
+  "to": "((season && mostlyMatches) || (!!placing && isSingles(placing)))",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "1803: matches played before the medal decide an event that ends on the medal",
+  "file": "src/lib/services/tournament.ts",
+  "from": "(season ? !lead || mostlyMatches : !!placing && isSingles(placing))",
+  "to": "(season ? !lead || mostlyMatches : matchNights > 0)",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "1803: pairs' matches after a medal leave nobody first",
+  "file": "src/lib/services/tournament.ts",
+  "from": "return lead ? \"overall\" : \"nothing\";",
+  "to": "return lead ? \"nothing\" : \"nothing\";",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "1803: M1: the leader before the final is named though he may have lost it",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (title) return title.is === \"won\"",
+  "to": "if (title && title.is !== \"to-play\") return title.is === \"won\"",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "1803: M1: a match for third place leaves nobody first",
+  "file": "src/lib/domain/title-match.ts",
+  "from": "if (rule.a !== 1 && rule.b !== 1) return \"no\";",
+  "to": "if (rule.a !== 1 && rule.b !== 1) return \"leads-to-one\";",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/domain/__tests__/title-match.test.ts"
+  ]
+ },
+ {
+  "what": "1803: M2: one medal on the first night wins a season of matches",
+  "file": "src/lib/services/tournament.ts",
+  "from": "(season ? !lead || mostlyMatches : !!placing && isSingles(placing))",
+  "to": "(season ? !lead || (mostlyMatches && !lead) : !!placing && isSingles(placing))",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "1803: M2: level nights are always the medal's",
+  "file": "src/lib/services/tournament.ts",
+  "from": "(matchNights === cardNights && !!places[0] && isSingles(places[0]))",
+  "to": "(matchNights === cardNights && !places[0])",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "1803: M3: the leader who misses the last week loses the points he brought forward",
+  "file": "src/lib/services/tournament.ts",
+  "from": "onCarried(r) && met.has(r.player.id)",
+  "to": "onCarried(r) && !met.has(r.player.id)",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "1803: M3: a player the cut left out keeps a place",
+  "file": "src/lib/services/tournament.ts",
+  "from": "(!cut || cut.has(r.player.id))",
+  "to": "(!cut || cut.size > 0)",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "1803: M3: those who met nobody take numbers on the board",
+  "file": "src/lib/services/tournament.ts",
+  "from": "rank: nobody ? 0 : asPublished ? r.rank : (places.get(r.player.id) ?? 0),",
+  "to": "rank: nobody ? 0 : asPublished || holds(r) ? r.rank : (places.get(r.player.id) ?? 0),",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "1803: M3: everybody in a flight that played no match is first in it",
+  "file": "src/lib/services/tournament.ts",
+  "from": "return ranked.map((r) => ({ id: r.player.id, rank: places.get(r.player.id) ?? 0 }));",
+  "to": "return ranked.map((r) => ({ id: r.player.id, rank: r.rank || (places.get(r.player.id) ?? 0) }));",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "1803: M4: the board a club sends opens on the medal the matches decided over",
+  "file": "src/lib/services/tournament.ts",
+  "from": "state.boardIsStroke ? resultView(state) : afterItsFinal(state);",
+  "to": "state.boardIsStroke ? overallView(state) : afterItsFinal(state);",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "1803: M4: the medal is called the overall result under the matches' table",
+  "file": "src/lib/services/side-finish.ts",
+  "from": "by !== \"nothing\" && resultView(state).boardIsStroke ? state.totalNote",
+  "to": "by !== \"nothing\" ? state.totalNote",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "1803: the play-off press does not ask again under the lock whether play is over",
+  "file": "src/app/actions/first-place.ts",
+  "from": "tournamentStatusUnderLock(tx, eventId, today))?.status.step !== \"play-over\")",
+  "to": "tournamentStatusUnderLock(tx, eventId, today))?.status.step !== \"play-over\" && today === \"\")",
+  "unit": [
+   "src/lib/__tests__/a-play-off-decides-first-place.test.tsx"
+  ]
+ },
+ {
+  "what": "1803: the share picture gives a player who met nobody the place T0",
+  "file": "src/lib/domain/results-card.ts",
+  "from": "place: r.rank <= 0 ? \"\" : shared(",
+  "to": "place: r.rank < 0 ? \"\" : shared(",
+  "unit": [
+   "src/lib/domain/__tests__/results-card.test.ts"
+  ]
+ },
+ {
+  "what": "QA: a semi-final (first against fourth) names the champion",
+  "file": "src/lib/domain/title-match.ts",
+  "from": "? \"final\" : \"leads-to-one\";",
+  "to": "? \"final\" : \"final\";",
+  "unit": [
+   "src/lib/domain/__tests__/title-match.test.ts",
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "QA: halved, the two are first and second",
+  "file": "src/lib/domain/title-match.ts",
+  "from": "rank: halved ? 1 : i + 1 }));",
+  "to": "rank: i + 1 }));",
+  "unit": [
+   "src/lib/domain/__tests__/title-match.test.ts",
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "QA: the rest do not share the places they shared",
+  "file": "src/lib/domain/title-match.ts",
+  "from": "const level = i > 0 && others[i - 1].rank === r.rank;",
+  "to": "const level = i > 999 && others[i - 1].rank === r.rank;",
+  "unit": [
+   "src/lib/domain/__tests__/title-match.test.ts"
+  ]
+ },
+ {
+  "what": "QA: a final decides an event published before the line",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (boardRulesFor(state.event) === \"as-published\") return null;",
+  "to": "if (boardRulesFor(state.event) === \"as-published\" && state.stages.length > 99) return null;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "QA: a single match at the end of a season wins the season",
+  "file": "src/lib/services/tournament.ts",
+  "from": "isLeaguePointsSystem(state.event.leaguePoints) || addsUpASeason(state.event)) return null;",
+  "to": "isLeaguePointsSystem(state.event.leaguePoints)) return null;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "QA: a final whose result is in dispute names its winner",
+  "file": "src/lib/services/tournament.ts",
+  "from": "const match = row ? toDomainMatch(onBoard(row)) : null;",
+  "to": "const match = row ? toDomainMatch(row) : null;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "QA: the leaderboard's card calls the rounds' leader first while the final is to be won",
+  "file": "src/lib/services/tournament.ts",
+  "from": "const final: Highlight | null = title ? {",
+  "to": "const final: Highlight | null = title && title.is !== \"to-play\" ? {",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "QA: two members' record gives an all-square final to the countback",
+  "file": "src/lib/services/head-to-head.ts",
+  "from": "stage.type === \"Single Match Stage\" ? undefined : tiebreak,",
+  "to": "tiebreak,",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "QA: his phone gives an all-square final to the countback",
+  "file": "src/lib/services/me.ts",
+  "from": "sequence: stage.type === \"Single Match Stage\" ? [] : parseMatchTiebreakers(state.event.matchTiebreakers),",
+  "to": "sequence: parseMatchTiebreakers(state.event.matchTiebreakers),",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "QA: his phone says the place the rounds gave him",
+  "file": "src/lib/services/me.ts",
+  "from": "const placedOn = afterItsFinal(state);",
+  "to": "const placedOn = state;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "QA: Today's Leaders have the beaten finalist first",
+  "file": "src/app/(player)/me/page.tsx",
+  "from": "const leadersFrom = afterItsFinal(state);",
+  "to": "const leadersFrom = state;",
+  "unit": [
+   "src/lib/__tests__/today-names-who-won-the-final.test.tsx",
+   "src/lib/__tests__/the-overall-is-asked-in-one-place.test.ts"
+  ]
+ },
+ {
+  "what": "QA: score entry speaks the place the rounds gave him",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "const placedOn = afterItsFinal(state);",
+  "to": "const placedOn = state;",
+  "unit": [
+   "src/lib/__tests__/the-overall-is-asked-in-one-place.test.ts"
+  ]
+ },
+ {
+  "what": "QA: by flight, the Leaderboard numbers a flight off the tournament's final",
+  "file": "src/lib/domain/flight-places.ts",
+  "from": "if (!rows.some((r) => r.rankBeforeFinal !== undefined)) return [...rows];",
+  "to": "if (rows.length >= 0) return [...rows];",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "QA: the share picture draws a leader with nobody first",
+  "file": "src/lib/domain/results-card.ts",
+  "from": "lead: leads[i] && r.rank > 0,",
+  "to": "lead: leads[i],",
+  "unit": [
+   "src/lib/domain/__tests__/results-card.test.ts",
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "QA: a halved final the committee settled before Results could: the other finalist is not second",
+  "file": "src/lib/services/event-report.ts",
+  "from": "if (other.length === 1) second =",
+  "to": "if (other.length > 99) second =",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ }
+]
