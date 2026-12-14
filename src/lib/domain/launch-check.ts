@@ -26,8 +26,8 @@
  */
 import { launchRefusal, type LaunchFacts, type TeesOwed } from "./phase-gate";
 import type { SetupFacts, SetupStep } from "./setup-flow";
-import { isRated, ladiesTeeFor, ladiesTeeOn, teeIdFor } from "./handicap";
-import { isRatedSet, standingChoices } from "./standard-tees";
+import { isRated, isRatedSet, ladiesTeeFor, ladiesTeeOn, teeIdFor } from "./handicap";
+import { standingChoices } from "./standard-tees";
 import { defaultTeeFor, type TeeLike } from "./venue";
 import { isManualFormat } from "@/lib/formats";
 import { GIVE_STROKES, SINK_LIVE, needsFigureSaid, type NeedsStrokes } from "./committee-figure";

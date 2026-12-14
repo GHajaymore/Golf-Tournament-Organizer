@@ -549,6 +549,11 @@ Player row in the app and allows exactly one to set tees.
   woman on the tournament's rating while the board had her on her own.
 - What was left out on purpose is in `docs/deferred-register.md`.
 
+- **No starting point stores one set for the whole field** (14 Dec 2026): every template stores `own`, so a woman is priced off
+  the women's set (Rule 6.1). "One" is a choice the organizer makes for one event; an event that stores it keeps it.
+- **A rated women's set beats an unrated one** (`ladiesTeeOn`, `isRatedSet`, 14 Dec 2026): not rated is stored as 0, which read as
+  the lowest rating and won. Where no women's set is rated she stays on that set; she is never moved to the men's rating.
+
 - **The default set is the first by `position`, and every list of tees carries it** (WA-3, 2026-12-06).
   With no tournament tee chosen `defaultTeeFor` takes the first rated set by `position`, then by name.
   `TeeLike.position` is REQUIRED, and `ClubTee` (`clubCourses`, `eventCourses`) and `TeeView`

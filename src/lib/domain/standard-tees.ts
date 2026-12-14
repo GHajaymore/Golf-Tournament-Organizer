@@ -1,4 +1,4 @@
-import { ladiesTeeOn, teeIsForWomen } from "./handicap";
+import { isRatedSet, ladiesTeeOn, teeIsForWomen } from "./handicap";
 
 /**
  * WHICH TEES A COURSE IS PLAYED FROM, ONCE THE CLUB HAS SAID (RD-04; Golf Pro's ruling GP-2, 8 Dec 2026).
@@ -41,11 +41,6 @@ export type WhyAsk =
 export type StandardTees<T extends StandardTee = StandardTee> =
   | { state: "set"; tee: T; women: T | null }
   | { state: "ask"; why: WhyAsk; said: string; women: T | null };
-
-/** A set with a Course Rating and a Slope: without both, no Course Handicap can be worked from it. */
-export function isRatedSet(t: Pick<StandardTee, "courseRating" | "slopeRating">): boolean {
-  return t.courseRating > 0 && t.slopeRating > 0;
-}
 
 /** Why this set may not be a course's standing one, or null. The ONE list of reasons: the read and the save both ask it. */
 function whyNot(course: Pick<CourseStanding, "id" | "tees">, teeId: string): Exclude<WhyAsk, "not-said"> | null {

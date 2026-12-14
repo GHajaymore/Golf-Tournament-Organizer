@@ -1,6 +1,6 @@
 import { isPlayingRound } from "@/lib/stage-types";
 import { teesBlankWords } from "./launch-check";
-import { isRatedSet } from "./standard-tees";
+import { isRatedSet } from "./handicap";
 import type { TeeLike } from "./venue";
 
 /** The sets a round may be played from, as Rounds & formats draws them. */
