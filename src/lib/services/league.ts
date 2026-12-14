@@ -30,6 +30,7 @@ import {
 import { absenceOf, type Absence } from "../domain/absent-pair";
 import { restingClub } from "../domain/league-draw";
 import { unopposedThisWeek, type UnopposedPair } from "./league-unopposed";
+import { countedHoles } from "../domain/match";
 import { matchStartsIn } from "../domain/match-start";
 import { leaguePairingHoles } from "../domain/league-pairing-holes";
 import { matchKeptBy } from "../domain/match-kept-by";
@@ -833,7 +834,7 @@ export async function leagueTable(
         const won = finishedPairingHoles(p, system);
         if (won.playedOn > 0 && byHoles) moved.add("to-the-closeout");
         for (const why of p.corrected) moved.add(why);
-        if (forfeitThatCounts(p, system) && p.holes.every((h) => h === null)) walkover = true;
+        if (forfeitThatCounts(p, system) && countedHoles(p.holes).every((h) => h === null)) walkover = true;
         const [home, away] = p.clubA === m.clubAId ? [won.a, won.b] : [won.b, won.a];
         add(holesWon, m.clubAId, home);
         add(holesLost, m.clubAId, away);
