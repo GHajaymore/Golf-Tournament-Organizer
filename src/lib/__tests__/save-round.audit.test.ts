@@ -50,7 +50,7 @@ async function club(who: string) {
   });
   await prisma.eventCourse.create({ data: { eventId: event.id, courseId: course.id } });
   const round = (position: number) => prisma.stage.create({ data: { eventId: event.id, position, ...MEDAL } as never });
-  return { event: event.id, course: course.id, yellow: yellow.id, scored: (await round(0)).id, open: (await round(1)).id };
+  return { org: org.id, event: event.id, course: course.id, yellow: yellow.id, scored: (await round(0)).id, open: (await round(1)).id };
 }
 
 const f = {} as { mine: Awaited<ReturnType<typeof club>>; theirs: Awaited<ReturnType<typeof club>> };
@@ -85,6 +85,21 @@ describe("one save for a round, on real rows", () => {
     // CONTROL: the day alone is hers to move, scores or none.
     expect(await saveRound(f.mine.scored, { playedOn: "2031-05-04" })).toMatchObject({ ok: true });
     expect((await kept(f.mine.scored)).playedOn).toBe("2031-05-04");
+  });
+
+  it("a refused day leaves the format as it was: every door is asked before anything is written", async () => {
+    // On the free plan's terms a tournament's rounds fall within seven days of each other.
+    const par = await club("par");
+    await prisma.subscription.create({ data: { organizationId: par.org, plan: "free", planTermsApply: true } });
+    session.current = { ...(session.current as Session), eventId: par.event };
+    const answer = await saveRound(par.open, { format: "Stableford", holes: 9, playedOn: "2031-06-28" });
+    expect(answer.ok).toBe(false);
+    expect(answer.error).toContain("within 7 days");
+    expect(answer.error, "part of it was written first").not.toContain("Part of this round was saved");
+    expect(await kept(par.open)).toEqual(AS_MADE);
+    // CONTROL: the same change on a day inside the week is kept whole.
+    expect(await saveRound(par.open, { format: "Stableford", holes: 9, playedOn: "2031-05-07" })).toMatchObject({ ok: true });
+    expect(await kept(par.open)).toEqual({ ...AS_MADE, format: "Stableford", holes: 9, playedOn: "2031-05-07" });
   });
 
   it("what cannot be read, another event's round and another club's course write nothing", async () => {
