@@ -13,7 +13,7 @@
  * completely normal. Everything here either finds a real card or asks for one.
  */
 
-import { MAX_SLOPE, MIN_SLOPE } from "./handicap";
+import { isRatedSet, MAX_SLOPE, MIN_SLOPE } from "./handicap";
 import { teeParToStore } from "./tee-par";
 
 /** How a tournament decides where it is played. */
@@ -346,7 +346,7 @@ export function defaultTeeFor(courseId: string | null, tees: TeeLike[]): TeeLike
   if (!mine.length) return null;
   // A rated tee beats an unrated one — an unrated tee cannot produce a course
   // handicap at all, so preferring it would silently zero everyone's strokes.
-  const rated = mine.filter((t) => t.slopeRating > 0 && t.courseRating > 0);
+  const rated = mine.filter(isRatedSet);
   const pool = rated.length ? rated : mine;
   return [...pool].sort(
     (a, b) => a.position - b.position || a.name.localeCompare(b.name),

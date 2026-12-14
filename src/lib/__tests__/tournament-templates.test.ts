@@ -76,6 +76,12 @@ describe("template catalogue", () => {
     expect(mg.rounds[0].description).toContain("Match 1");
   });
 
+  it("no starting point puts the whole field on one set of tees", () => {
+    // Under "one" a woman is given the men's set's strokes whatever she plays (Rule 6.1). The organizer may choose it
+    // for one event; no start chooses it for them. `new-events-price-each-player-off-their-tees.test.ts` has the figures.
+    for (const t of TOURNAMENT_TEMPLATES) if (!t.blank) expect(t.settings.teePolicy, t.key).toBe("own");
+  });
+
   it("never leaves players with no way to sign in", () => {
     for (const t of TOURNAMENT_TEMPLATES) {
       if (t.settings.scoreEntryBy !== "players") continue;

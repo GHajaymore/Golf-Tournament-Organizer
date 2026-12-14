@@ -94,7 +94,7 @@ describe("the index is converted to the holes played (Rule 6.1b)", () => {
 
 describe("the ladies' set on a course", () => {
   const sets = (rows: Array<[string, string | undefined, string, number]>) =>
-    rows.map(([id, courseId, gender, courseRating]) => [id, { courseId, gender, courseRating }] as const);
+    rows.map(([id, courseId, gender, courseRating]) => [id, { courseId, gender, courseRating, slopeRating: 120 }] as const);
 
   it("is the women's set with the LOWEST course rating at that course, wherever it sits on the card", () => {
     const tees = sets([
