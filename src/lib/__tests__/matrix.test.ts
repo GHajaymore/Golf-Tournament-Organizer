@@ -7772,6 +7772,89 @@ describe("matrix: a play-off for first, for every tie and every winner", () => {
     });
 });
 
+import { finishingPositions } from "@/lib/services/finish-order";
+import { resultView } from "@/lib/services/tournament";
+/**
+ * WHO IS FIRST WHERE A TOURNAMENT HOLDS CARDS AND MATCHES (14 Dec 2026): every order of six kinds of round, one to three
+ * rounds long, stored either way, as a tournament and as a season. On cards p1 is first and the last player last; on match
+ * points it is the other way about, so the order says which table it was read off.
+ *
+ *   The last round that places players decides: a medal on cards, singles on match points. A round of sides, pairs' matches
+ *   or a single match places nobody in the event, so what stood before it stands; but a single match after a medal is a
+ *   final, and the app does not say who won the tournament. With nothing behind it, nobody is first.
+ *   A season is its weeks added up: its total of cards decides whatever the last night was, and without one its match points.
+ *   An event set up as matches has a total of its cards only where every round is on cards. Match points are the last round
+ *   robin's: a night of pairs' matches after singles has no player in it.
+ */
+describe("matrix: who is first where a tournament holds cards and matches", () => {
+  const KINDS = {
+    medal: { type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "net", cards: true },
+    singles: { type: "Round Robin", format: "Match Play", scoringBasis: "net", cards: false },
+    pairs: { type: "Round Robin", format: "Four-Ball", scoringBasis: "net", cards: false },
+    single: { type: "Single Match Stage", format: "Match Play", scoringBasis: "net", cards: false },
+    scramble: { type: "Stroke Play Round", format: "Scramble", scoringBasis: "gross", cards: true },
+    fourBall: { type: "Stroke Play Round", format: "Four-Ball", scoringBasis: "net", cards: true },
+  } as const;
+  type Kind = keyof typeof KINDS;
+  type Stored = "stroke" | "match";
+  type Input = Parameters<typeof finishingPositions>[0];
+  const names = Object.keys(KINDS) as Kind[];
+  const mixes = (n: number): Kind[][] => (n === 0 ? [[]] : mixes(n - 1).flatMap((m) => names.map((k) => [...m, k])));
+  const all = [1, 2, 3].flatMap(mixes);
+  const lastOf = (mix: Kind[]) => mix[mix.length - 1];
+  const onPoints = (mix: Kind[]) => lastOf(mix.filter((k) => k === "singles" || k === "pairs")) === "singles";
+
+  const stateOf = (mix: Kind[], stored: Stored, season: boolean, n: number): Input => {
+    const stages = mix.map((k, i) => ({ id: `r${i + 1}`, position: i + 1, cutEnabled: false, closedAt: null, type: KINDS[k].type, format: KINDS[k].format, scoringBasis: KINDS[k].scoringBasis }));
+    const board = stages[stages.length - 1];
+    const total = overallRounds(stored === "stroke" || mix.every((k) => KINDS[k].cards) ? stages : [], "corrected", () => ({ over: true, played: true }));
+    const field = Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name: `p${i + 1}` }));
+    const cards = { strokeStandings: mix.includes("medal") ? field.map((player, i) => ({ player, rank: i + 1, ranked: true })) : [] };
+    const noDraw = { kind: "winners", rounds: [], champion: null };
+    return {
+      event: { status: "completed", completedAt: new Date("2026-12-20T20:00:00Z"), leaguePoints: "", attendanceMode: "", standingsOver: season ? "season" : "" },
+      isStroke: stored === "stroke", stages, matches: [], players: field, brackets: { winners: noDraw, consolation: noDraw },
+      roundsWithResults: new Set(stages.map((s) => s.id)), roundsPlayed: new Set(stages.filter((_, i) => KINDS[mix[i]].cards).map((s) => s.id)),
+      activeStage: board, boardStage: board, boardIsStroke: KINDS[lastOf(mix)].cards, tableIs: "board", progressOf: () => null,
+      overallRounds: total,
+      overallTable: () => (total.lead || lastOf(mix) === "medal" ? { table: cards, tableIs: total.lead ? "overall" : "board", firstPlaces: [] } : null),
+      ...cards,
+      overall: [...field].reverse().map((player, i) => ({ player, rank: i + 1, stats: { played: onPoints(mix) ? 1 : 0 } })),
+    } as unknown as Input;
+  };
+  const decides = (mix: Kind[], stored: Stored, season: boolean): "cards" | "points" | "nobody" => {
+    const last = lastOf(mix);
+    const total = mix.includes("medal") && (stored === "stroke" || mix.every((k) => KINDS[k].cards));
+    if (season && total) return "cards";
+    const placing = lastOf(mix.filter((k) => k === "medal" || (k === "singles" && onPoints(mix))));
+    if (season ? onPoints(mix) : placing === "singles") return "points";
+    return last === "medal" || (total && last !== "single") ? "cards" : "nobody";
+  };
+  const orderOf = (s: Input) => finishingPositions(s).map((p) => `${p.rank} ${p.playerId}`);
+
+  for (const n of [2, 5, 28])
+    it(`${n} players: the places are the table's that decides it, and the same read off the result`, () => {
+      const wrong: string[] = [];
+      for (const mix of all)
+        for (const stored of ["stroke", "match"] as const)
+          for (const season of [false, true]) {
+            const by = decides(mix, stored, season);
+            const want = by === "nobody" ? [] : Array.from({ length: n }, (_, i) => `${i + 1} p${by === "cards" ? i + 1 : n - i}`);
+            const state = stateOf(mix, stored, season, n);
+            const got = [orderOf(state), orderOf(resultView(state))].map((o) => o.join());
+            if (got.some((o) => o !== want.join())) wrong.push(`${mix.join(" ")}, stored ${stored}${season ? ", a season" : ""}: ${by}, got ${got.map((o) => o || "nobody").join(" and ")}`);
+          }
+      expect(wrong).toEqual([]);
+    });
+
+  it("a tournament that ends on a medal or on singles has one winner, however it is stored", () => {
+    for (const mix of all.filter((m) => lastOf(m) === "medal" || lastOf(m) === "singles")) {
+      const first = (["stroke", "match"] as const).map((stored) => orderOf(stateOf(mix, stored, false, 5))[0]);
+      expect(first, mix.join(" ")).toEqual(Array(2).fill(lastOf(mix) === "medal" ? "1 p1" : "1 p5"));
+    }
+  });
+});
+
 describe("RD-39: nobody is published on tees nobody chose, and the tees chosen are the tees priced (Rule 6.1)", () => {
   // Rules of Handicapping 6.1: Course Handicap = Index x Slope / 113 + (Course Rating - Par), OF THE TEES PLAYED.
   // Worked in whole numbers (1/1130ths of a stroke, the index in tenths), a route the code does not take. Blue is

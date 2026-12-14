@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "../db";
 import { organizationAllows } from "./entitlements";
 import { loadEventState } from "./tournament";
-import { finishingPositions } from "./finish-order";
+import { decidedOnCards, finishingPositions } from "./finish-order";
 import { cupResult } from "./cup";
 import { championsToConfirmAgain } from "./confirm-again";
 import { firstPlacesOf, sidesFinish } from "./side-finish";
@@ -139,7 +139,8 @@ async function suggestionFor(eventId: string, completed: boolean): Promise<Champ
   const sides = await sidesFinish(state);
   if (sides) return asResultsSay(suggestSideChampions(completed, sides.sides), wonBy(sides.firstPlace));
   const suggestion = suggestChampion({ completed, positions: positionsFrom(state), vacant: !!state.brackets.winners.titleVacant });
-  if (!state.isStroke || hasKnockoutStage(state.stages)) return suggestion;
+  // A tie on match points cannot be settled on Results, so the committee's choice stays here, whichever round came last.
+  if (!decidedOnCards(state) || hasKnockoutStage(state.stages)) return suggestion;
   return asResultsSay(suggestion, wonBy((await firstPlacesOf(state)).find((p) => p.groupId === "")));
 }
 

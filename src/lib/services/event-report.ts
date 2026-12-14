@@ -412,7 +412,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
       const at = sides.filter((s) => s.place === rank);
       return at.length ? { names: at.map((s) => s.name), figure: sharedFigure(at.map((s) => sideFigure(s, teamBasis))) } : null;
     }
-    const at = rows.filter((r) => r.ranked && r.rank === rank);
+    const at = rows.filter((r) => holdsPosition(r) && r.rank === rank);
     // "Shared second, on Missed the cut (34 points)" is no score: the table beside the sentence says it.
     return at.length ? { names: at.map((r) => r.name), figure: at.some((r) => r.cutScore) ? "" : sharedFigure(at.map((r) => rowFigure(r, basis))) } : null;
   };
@@ -421,7 +421,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
       ? finishingPositions(state).map((p) => p.rank)
       : team
         ? sides.flatMap((s) => (s.place === null ? [] : [s.place]))
-        : rows.filter((r) => r.ranked).map((r) => r.rank)
+        : rows.filter(holdsPosition).map((r) => r.rank)
   )
     .filter((v, i, all) => all.indexOf(v) === i)
     .sort((a, b) => a - b);
@@ -610,11 +610,12 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
   let movement: EventReport["movement"] = null;
   let climb: ReturnType<typeof movementStory>["climb"] = null;
   let movedRounds: MovementRound[] = [];
-  if (individual && !knockout && !clubs && stages.length > 1) {
+  // …except of a medal beside matches that decided the event: the week sheet adds its cards up, which is not how it was won.
+  if (individual && !knockout && !clubs && stages.length > 1 && (basis.isStroke || !state.isStroke)) {
     const moved = await movementRoundsFor(state, basis.isStableford ? "stableford" : basis.isNet ? "net" : "gross");
     if (moved.rounds.length > 1) {
       const words = (v: number) =>
-        !state.isStroke
+        !basis.isStroke
           ? `${halves(v)} match points`
           : moved.basis === "stableford"
             ? `${v} points`
@@ -626,7 +627,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
       climb = basis.isStroke ? told.climb : null;
       movedRounds = moved.rounds;
       // The podium, by the BOARD's places — the table under the champion.
-      const podium = rows.filter((r) => r.ranked && r.rank <= 3);
+      const podium = rows.filter((r) => holdsPosition(r) && r.rank <= 3);
       const earlier = moved.rounds.slice(0, -1);
       movement = {
         story: told.story,

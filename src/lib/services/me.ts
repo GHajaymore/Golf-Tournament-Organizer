@@ -416,7 +416,8 @@ export function flightStandings(
         }))
       : (state.groupStandings.find((gs) => gs.group.id === group.id)?.ranked ?? []).map((r) => ({
           id: r.player.id,
-          rank: r.rank,
+          // Nobody in a flight with no match played is first in it: they are all level on nothing.
+          rank: r.stats.played > 0 ? r.rank : 0,
         })),
   }));
 }

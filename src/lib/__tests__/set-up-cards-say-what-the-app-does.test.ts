@@ -36,6 +36,6 @@ describe("set-up cards and help say what the app does", () => {
   });
 
   it("the prize list: places for an ordinary board only, names alone for a team round", () => {
-    expect(guide).toMatch(/in a stroke play or Stableford event the list shows finishing places to help; in a team round, match play, skins or Nassau it lists the players by name with no places/);
+    expect(guide).toMatch(/in a stroke play or Stableford event, or one decided on singles matches, the list shows finishing places to help; where a team round, pairs' matches, skins or Nassau decide it, or the rounds make no total, it lists the players by name with no places/);
   });
 });

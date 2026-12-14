@@ -203,7 +203,8 @@ export async function leadFor(input: {
       const below = nextRank ? ordered.filter((o) => o.rank === nextRank) : [];
       // Never behind the winner of a play-off, whom no countback put there.
       const won = !!playoff && at.some((o) => o.row.id === playoff.winner.id);
-      const step = !won && at.length === 1 && below.length > 0 ? state.countbackBetween(at[0].row.id, below[0].row.id) : null;
+      // Nor on a table of match points, whose players were never counted back on their cards.
+      const step = basis.isStroke && !won && at.length === 1 && below.length > 0 ? state.countbackBetween(at[0].row.id, below[0].row.id) : null;
       out.push({
         place: leadPlaceWords(rank, at.length > 1, over),
         names: at.map((o) => o.row.name),
@@ -237,7 +238,7 @@ export async function leadFor(input: {
   };
 
   const overall = linesOf(
-    rows.filter((r) => r.ranked).map((row) => ({ row, rank: row.rank })),
+    rows.filter(holdsPosition).map((row) => ({ row, rank: row.rank })),
     true,
     3,
     firstOf(""),

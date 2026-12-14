@@ -1,5 +1,5 @@
 import "server-only";
-import { decidedBy, noTotalOfRounds, playingStages, type EventState } from "./tournament";
+import { decidedBy, noTotalOfRounds, playingStages, resultView, type EventState } from "./tournament";
 import { eventPairTotals } from "./pair-totals";
 import { sidesPlaced } from "./teams";
 import { isMatch } from "../tournament-shape";
@@ -70,7 +70,9 @@ export async function sidesFinish(state: EventState): Promise<SidesFinish | null
  * sides has one; a casual round has no committee to ask.
  */
 export async function firstPlacesOf(state: EventState): Promise<FirstPlace[]> {
-  if (decidedBy(state) !== "sides") return state.overallTable()?.firstPlaces ?? [];
+  const by = decidedBy(state);
+  // Two level on a medal are level for nothing where the matches after it decide the event, or where nobody won it.
+  if (by !== "sides") return by !== "nothing" && resultView(state).boardIsStroke ? (state.overallTable()?.firstPlaces ?? []) : [];
   if (isMatch(state.event.shape)) return [];
   const first = (await sidesFinish(state))?.firstPlace;
   return first ? [first] : [];
