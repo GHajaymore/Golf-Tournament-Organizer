@@ -38,7 +38,7 @@ export interface PotResult {
   unclaimedSkins: number;
   /** Always zero. Kept so a reader does not go looking for a carry. */
   carryCents: number;
-  shares: PotShare[];
+  readonly shares: readonly PotShare[];
   /** True while any hole is still unplayed or an entrant's card is in dispute, so the sheet is provisional. */
   provisional: boolean;
 }

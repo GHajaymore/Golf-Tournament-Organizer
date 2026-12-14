@@ -25,7 +25,7 @@ import type { HoleResult } from "../types";
  * Nassau's segment, or a match, cannot be re-decided once it is over.
  */
 
-const sum = (xs: Array<{ netCents: number }>) => xs.reduce((a, n) => a + n.netCents, 0);
+const sum = (xs: ReadonlyArray<{ netCents: number }>) => xs.reduce((a, n) => a + n.netCents, 0);
 const netOf = (xs: Array<{ playerId: string; netCents: number }>, id: string) => xs.find((n) => n.playerId === id)?.netCents ?? 0;
 
 describe("skins: a tie carries, the pot divides by the skins won", () => {

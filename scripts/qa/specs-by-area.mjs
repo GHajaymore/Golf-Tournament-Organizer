@@ -557,6 +557,8 @@ export const FULL_ONLY = [
   "e2e/pace-of-play-clubs-clock.spec.ts",
   "e2e/prize-amounts-keep-what-was-typed.spec.ts",
   "e2e/prizes.spec.ts",
+  // How many times a casual round's screen, the step to it and the organizer's dashboard read the database; two people at once (every screen: shared ground).
+  "e2e/reads-per-draw.spec.ts",
   // B137-c: a refused prize amount stays said and never has Saved beside it (F2 of #1270).
   "e2e/refused-prize-amount-never-says-saved.spec.ts",
   // B32: "Results are ready" on the secretary's What's next after a completion, its press lands on the Share card, Reopen takes it away (the home: shared ground).

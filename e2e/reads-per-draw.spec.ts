@@ -1,0 +1,164 @@
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { APIRequestContext } from "@playwright/test";
+import { test, expect } from "./coverage";
+import { READS_LOG } from "../scripts/ci/slow-request-env.mjs";
+import { casualRoundInTheDatabase, completeTheCasualRound, seedCasual, teardownCasual } from "./casual-fixture.mjs";
+import { ANN, BEA, play, startCasual, startNassau } from "./nassau-on-a-phone";
+import { dropClub, makeClub, makeEvent, signInWith } from "./rounds-fixture";
+import { READ_BUDGETS, readBreaches, readsIn, readsLine, tablesOf, type CountedScreen, type TableReads } from "./read-budgets";
+
+/**
+ * HOW OFTEN A SCREEN ASKS THE DATABASE TO DRAW ITSELF ONCE, COUNTED ON THE REAL SERVER.
+ *
+ * A casual round's screen asked 323 times (counted from the code, 14 Dec 2026), most of them the same rows over again. The
+ * rows of one draw are now read once and shared, and this is what holds it: the ceilings are in `read-budgets.ts`.
+ *
+ * Asked with the context's own request and no page open, so nothing is fetched ahead and no screen refreshes itself while
+ * the count is taken; one worker runs the whole suite, so nobody else is asking. Each screen is asked once first, so what
+ * the server keeps between draws is already kept, and the SECOND ask is the one counted.
+ *
+ * And what sharing must never do: hand one person's round to another, or let a save through on a lock read earlier.
+ */
+test.describe.configure({ timeout: 90_000 });
+
+const LOG = join(process.cwd(), READS_LOG);
+const ORGANIZER = join(process.cwd(), ".e2e", "organizer.json");
+
+test.beforeEach(async ({ context, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", "a server's reads are the same on every size of screen");
+  await context.addCookies([{ name: "ng_session", value: process.env.READS_SESSION!, url: baseURL! }]);
+});
+
+test.beforeAll(async () => {
+  const { session } = await seedCasual();
+  process.env.READS_SESSION = session;
+});
+test.afterAll(async () => {
+  rmSync(LOG, { force: true });
+  await teardownCasual();
+});
+
+/** Ask once and count, when the count has not moved for 300 ms: a read may land just after the answer does. */
+async function countedAsk(request: APIRequestContext, path: string): Promise<{ status: number; body: string; location: string; tables: TableReads }> {
+  mkdirSync(dirname(LOG), { recursive: true });
+  // The server writes only while this file is there.
+  writeFileSync(LOG, "");
+  try {
+    const answer = await request.get(path, { maxRedirects: 0 });
+    const body = await answer.text();
+    const until = Date.now() + 15_000;
+    let seen = -1;
+    for (let length = readFileSync(LOG, "utf8").length; length !== seen; length = readFileSync(LOG, "utf8").length) {
+      if (Date.now() > until) throw new Error(`${path} was still reading the database 15 seconds after it answered`);
+      seen = length;
+      await new Promise((done) => setTimeout(done, 300));
+    }
+    return { status: answer.status(), body, location: answer.headers()["location"] ?? "", tables: tablesOf(readFileSync(LOG, "utf8")) };
+  } finally {
+    rmSync(LOG, { force: true });
+  }
+}
+
+/** The second ask of a screen, printed for `read-budgets.ts` and held to it. */
+async function held(request: APIRequestContext, screen: CountedScreen, path: string) {
+  const warm = await request.get(path, { maxRedirects: 0 });
+  await warm.text();
+  const counted = await countedAsk(request, path);
+  console.log(readsLine(screen, counted.tables));
+  expect.soft(readBreaches(READ_BUDGETS[screen], counted.tables), `${screen}: what it read, against read-budgets.ts`).toEqual([]);
+  return counted;
+}
+
+test("a casual round's screen, and the step through the dashboard to it, read the database no more than they may", async ({ context, page }) => {
+  await startNassau(page, "20");
+  await play(page, { 1: ANN }, 1, 1);
+  await expect(page.getByRole("button", { name: `Hole 1, won by ${ANN}, sent` }), "the first hole never reached the club").toBeVisible({ timeout: 20_000 });
+  await page.close();
+
+  const entry = await held(context.request, "casual-entry", "/entry");
+  expect(entry.status).toBe(200);
+  expect(entry.body, "the round that was set up is not the one drawn").toContain(ANN);
+  // THE CONTROL: a counter that is not connected counts nothing, and nothing is under every ceiling.
+  expect(readsIn(entry.tables), "the server wrote down next to no reads: it is not counting (E2E_COUNT_READS, scripts/ci/slow-request-env.mjs)").toBeGreaterThan(50);
+  expect(Object.keys(entry.tables)).toContain("Event");
+
+  // A casual round has no dashboard: this is the cost of being sent on.
+  const step = await held(context.request, "casual-dashboard", "/dashboard");
+  expect(step.status === 307 ? step.location : step.body, "/dashboard did not send a casual round to its own screen").toContain("/entry");
+  expect(readsIn(step.tables), "/dashboard was sent on without one read: it was not this server's answer").toBeGreaterThan(0);
+  expect(existsSync(LOG), "the count was left running").toBe(false);
+});
+
+test("a skins round of four, counted", async ({ context, page }) => {
+  await startCasual(page, { format: "Stroke Play", game: "Skins", stake: "5", names: [ANN, BEA, "Cat Zed", "Dee Zed"] });
+  await expect(page.getByRole("heading", { level: 1, name: "The round" })).toBeVisible();
+  await page.close();
+  const entry = await held(context.request, "casual-skins-entry", "/entry");
+  expect(entry.status).toBe(200);
+  expect(entry.body).toContain("Dee Zed");
+});
+
+test("the organizer's dashboard, counted", async ({ browser, baseURL }) => {
+  // A club of its own: the shared one is as the specs before this left it, and a count would move with them.
+  const mark = "zz-reads-per-draw";
+  const organizer = await browser.newContext();
+  try {
+    const club = await makeClub(mark);
+    const { event } = await makeEvent(club, "Medal", { status: "live", stages: [{}, {}], players: 8 });
+    await signInWith(organizer, baseURL!, club.session, event.id);
+    const dashboard = await held(organizer.request, "organizer-dashboard", "/dashboard");
+    expect(dashboard.status).toBe(200);
+    expect(dashboard.body, "the dashboard drawn is not this tournament's").toContain(`${mark} Medal`);
+  } finally {
+    await organizer.close();
+    await dropClub(mark);
+  }
+});
+
+test("two people asking at the same moment are each shown their own round", async ({ browser, context, page }) => {
+  await startNassau(page, "20");
+  await expect(page.getByRole("button", { name: `Hole 1 to ${ANN}` })).toBeVisible();
+  await page.close();
+
+  const organizer = await browser.newContext({ storageState: ORGANIZER });
+  try {
+    const bodyOf = async (request: APIRequestContext) => {
+      const answer = await request.get("/entry", { maxRedirects: 0 });
+      expect(answer.status()).toBe(200);
+      return answer.text();
+    };
+    // Four at a time, the two people by turns, so each draw has the other person's in flight beside it.
+    for (let round = 0; round < 3; round += 1) {
+      const [casual, club, casualAgain, clubAgain] = await Promise.all([context.request, organizer.request, context.request, organizer.request].map(bodyOf));
+      for (const mine of [casual, casualAgain]) {
+        expect(mine).toContain(BEA);
+        expect(mine, "the casual round's screen holds the club's player").not.toContain("Ned Calloway");
+      }
+      for (const theirs of [club, clubAgain]) {
+        expect(theirs).toContain("Ned Calloway");
+        expect(theirs, "the club's screen holds the casual round's player").not.toContain(BEA);
+      }
+    }
+  } finally {
+    await organizer.close();
+  }
+});
+
+test("a round completed while its screen is open refuses the next hole in words, and keeps the card as it was", async ({ page }) => {
+  await startNassau(page, "20");
+  await play(page, { 1: ANN }, 1, 1);
+  await expect(page.getByRole("button", { name: `Hole 1, won by ${ANN}, sent` })).toBeVisible({ timeout: 20_000 });
+  const before = await casualRoundInTheDatabase();
+
+  // Somebody else completes it; this screen was drawn before they did, and is not drawn again.
+  await completeTheCasualRound();
+  const second = page.getByRole("button", { name: `Hole 2 to ${BEA}` });
+  await expect(second).toBeEnabled();
+  await second.click();
+  const chip = page.getByRole("button", { name: `Hole 2, won by ${BEA}, not sent` });
+  await expect(chip, "the hole was taken on a completed tournament").toBeVisible({ timeout: 20_000 });
+  await chip.click();
+  await expect(page.locator('[data-hole-sync="refused"]')).toContainText("Locked because the tournament is completed.");
+  expect(await casualRoundInTheDatabase(), "the refused hole was written").toEqual(before);
+});
