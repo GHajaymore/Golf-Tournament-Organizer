@@ -13,6 +13,8 @@ import { PrismaClient } from "@prisma/client";
  *                  box and the button under it say the same words with the way to choose
  *   the choosing   `setEventDefaultTee` and, for a round at another course, `setStageCourse`: the same press then goes
  *                  through, and the field is priced off the set chosen
+ *   not a medal    a knockout and a team cup go through the same gate
+ *   side games     a gross round with a net skins pot or a low net to play for is priced off a handicap, so it asks too
  *   never blocks   (ruling H16.6) a gross round, no course, a course with no tees, one with none rated, one set on the card
  *   by player      flight tees and a player's own answer for their players; a woman plays the women's set on the card
  *   after a card   a round played keeps its tees; the next one is asked for on itself
@@ -104,10 +106,12 @@ interface Options {
   basis?: string;
   rounds?: number;
   gender?: string;
+  type?: string;
+  format?: string;
 }
 
-/** A dated net medal with four confirmed players and nobody's tees chosen: ready to publish but for them. */
-async function medal({ sets = [BLUE, WHITE], noCourse = false, basis = "net", rounds = 1, gender = "M" }: Options = {}) {
+/** A dated net medal (or the round type given) with four confirmed players and nobody's tees chosen: ready to publish but for them. */
+async function medal({ sets = [BLUE, WHITE], noCourse = false, basis = "net", rounds = 1, gender = "M", type = "Stroke Play Round", format = "Stroke Play" }: Options = {}) {
   const course = noCourse ? null : await courseWith(sets);
   n += 1;
   const event = await prisma.event.create({
@@ -143,7 +147,7 @@ async function medal({ sets = [BLUE, WHITE], noCourse = false, basis = "net", ro
     stages.push(
       (
         await prisma.stage.create({
-          data: { eventId: event.id, position, type: "Stroke Play Round", format: "Stroke Play", holes: 18, scoringBasis: basis, playedOn: clubDayFrom(7 + position) },
+          data: { eventId: event.id, position, type, format, holes: 18, scoringBasis: basis, playedOn: clubDayFrom(7 + position) },
           select: { id: true },
         })
       ).id,
@@ -186,7 +190,7 @@ async function publishes(eventId: string) {
   expect(await statusOf(eventId)).toBe("live");
 }
 
-const ON_EVENT = { says: "Choose tees on Event details", href: "/event" };
+const ON_EVENT = { says: "Choose tees on Event details", href: "/event#default-tee" };
 
 beforeAll(async () => {
   await cleanup();
@@ -235,6 +239,58 @@ describe("an event with a choice of tees and none chosen is not published", () =
     expect(status.step).not.toBe("setting-up");
     expect(status.refusals.play).toBeNull();
     expect(JSON.stringify(status.nextAction)).not.toContain("tees");
+  });
+});
+
+describe("a knockout and a team cup go through the same gate", () => {
+  it("a net knockout: refused until the tees are chosen, then published", async () => {
+    const m = await medal({ type: "Bracket Stage", format: "Match Play" });
+    await everyDoorRefuses(m.eventId, CHOOSE, ON_EVENT);
+    expect(await setEventDefaultTee(m.tees.White)).toEqual({ ok: true });
+    await publishes(m.eventId);
+  });
+
+  it("a team cup, its two teams named and its session paired: refused until the tees are chosen, then published", async () => {
+    const m = await medal({ type: "Team Session", format: "Match Play" });
+    const [oaks, elms] = await Promise.all(
+      ["Oaks", "Elms"].map((name, position) => prisma.group.create({ data: { eventId: m.eventId, name: `${TAG} ${name}`, position }, select: { id: true } })),
+    );
+    await prisma.player.updateMany({ where: { id: { in: m.players.slice(0, 2) } }, data: { groupId: oaks.id } });
+    await prisma.player.updateMany({ where: { id: { in: m.players.slice(2) } }, data: { groupId: elms.id } });
+    const carrier = await prisma.group.create({ data: { eventId: m.eventId, name: "Match Play — cup session", position: 2, stageId: m.stages[0], isCarrier: true } });
+    await prisma.match.create({ data: { eventId: m.eventId, stageId: m.stages[0], groupId: carrier.id, round: 1, playerAId: m.players[0], playerBId: m.players[2] } });
+    await everyDoorRefuses(m.eventId, CHOOSE, ON_EVENT);
+    expect(await setEventDefaultTee(m.tees.White)).toEqual({ ok: true });
+    await publishes(m.eventId);
+  });
+});
+
+describe("a gross medal with a side game on it", () => {
+  const pot = (m: { eventId: string; stages: string[] }, net: boolean, stake: { buyInCents?: number; stakeNote?: string }) =>
+    prisma.skinsPot.create({ data: { eventId: m.eventId, stageId: m.stages[0], net, ...stake } });
+  const game = (m: { eventId: string; stages: string[] }, kind: string, stake: { buyInCents?: number; stakeNote?: string }) =>
+    prisma.sideGame.create({ data: { eventId: m.eventId, stageId: m.stages[0], kind, ...stake } });
+
+  it.each([
+    ["a net skins pot for money", (m) => pot(m, true, { buyInCents: 500 })],
+    ["a net skins pot for a pint", (m) => pot(m, true, { stakeNote: "a pint" })],
+    ["a low net for money", (m) => game(m, "low-net", { buyInCents: 500 })],
+  ] as [string, (m: { eventId: string; stages: string[] }) => Promise<unknown>][])("%s: a handicap is used, so every door refuses until the tees are chosen", async (_name, start) => {
+    const m = await medal({ basis: "gross" });
+    await start(m);
+    await everyDoorRefuses(m.eventId, CHOOSE, ON_EVENT);
+    expect(await setEventDefaultTee(m.tees.White)).toEqual({ ok: true });
+    await publishes(m.eventId);
+  });
+
+  it.each([
+    ["a gross skins pot", (m) => pot(m, false, { buyInCents: 500 })],
+    ["a low gross", (m) => game(m, "low-gross", { buyInCents: 500 })],
+    ["a net pot with nothing to play for", (m) => pot(m, true, {})],
+  ] as [string, (m: { eventId: string; stages: string[] }) => Promise<unknown>][])("%s: no handicap is used, so it publishes", async (_name, start) => {
+    const m = await medal({ basis: "gross" });
+    await start(m);
+    await publishes(m.eventId);
   });
 });
 

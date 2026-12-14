@@ -568,7 +568,7 @@ Player row in the app and allows exactly one to set tees.
   with the round's set counted only where somebody chose it (the round's, else the event's, on that round's course).
   Anybody left with no set owes one, and `launchRefusal` refuses: "Choose the tees first. Handicaps are worked from the
   tees played." Every publishing door asks that one gate, and the way out is Event details, or the round on Rounds &
-  formats when the event's tees cannot answer for its course. It never holds (ruling H16.6): a gross round, a
+  formats when the event's tees cannot answer for its course. It never holds (ruling H16.6): a gross round with no net side game, a
   committee's own format, no course, players choosing their own course, a card with no rated set, a card with one set
   that is also the set an unnamed round is priced off, and a round already played. An event already published is not
   asked, so `defaultTeeFor` stays for those. Held by `tees-owed.test.ts`, `publish-needs-tees.audit.test.ts` and a

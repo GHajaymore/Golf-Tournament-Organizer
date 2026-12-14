@@ -32,7 +32,7 @@ export const EVENT_GUIDE: GuideVariant = {
         },
         {
           kind: "p",
-          text: "**Played from** reads **Not chosen yet** until you choose, or names the only set on the card where there is one. You cannot publish while a round scored off a handicap has tees to choose from and nobody has chosen: handicaps are worked from the tees played. A gross round never waits for tees.",
+          text: "**Played from** reads **Not chosen yet** until you choose, or names the only set on the card where there is one. You cannot publish while a round scored off a handicap has tees to choose from and nobody has chosen: handicaps are worked from the tees played. A gross round waits only if it has a net side game.",
         },
         {
           kind: "p",

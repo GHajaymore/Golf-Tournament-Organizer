@@ -79,6 +79,8 @@ export interface TeesRound {
   label: string;
   format: string;
   scoringBasis: string;
+  /** A net skins pot or a low net is played for on it: a handicap is used even where the round itself is gross (GP-2). */
+  netGame: boolean;
   /** The course the round names, or null for the event's. */
   courseId: string | null;
   /** The set the round names, or null for the event's. */
@@ -97,7 +99,7 @@ export interface TeesRound {
  * player is put through `teeIdFor`, the one resolver, with the round's set being ONLY one somebody chose: the round's
  * own, else the event's, each only where it is on the course that round is played at. Anybody it gives no set owes one.
  *
- *   a gross round, a committee's own format   asks nothing: no handicap is used
+ *   a gross round with no net side game, or a committee's own format   asks nothing: no handicap is used
  *   no course, or the players choose theirs   asks nothing here: there is nowhere to choose tees at
  *   no tees, or none rated, on the course     never blocks (ruling H16.6): nothing there can be chosen that would price
  *                                             anybody, and the unrated warning already says so
@@ -135,7 +137,7 @@ export function teesOwedFact(input: {
     return { round, courseId, here: courseId ? setsAt(courseId) : [] };
   });
   const owed = played.filter(({ round, courseId, here }) => {
-    if (round.scoringBasis === "gross" || isManualFormat(round.format) || round.settled) return false;
+    if ((round.scoringBasis === "gross" && !round.netGame) || isManualFormat(round.format) || round.settled) return false;
     const rated = here.filter(isRatedSet);
     if (!courseId || rated.length === 0) return false;
     const onThisCourse = (id: string) => here.some((t) => t.id === id);

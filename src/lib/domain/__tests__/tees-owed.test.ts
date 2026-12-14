@@ -31,7 +31,7 @@ const man = (over: Partial<{ teeId: string | null; flightTeeId: string | null }>
 const woman = () => ({ teeId: null, flightTeeId: null, gender: "F" });
 
 type Input = Parameters<typeof teesOwedFact>[0];
-const r1 = { id: "r1", label: "Round 1", format: "Stroke Play", scoringBasis: "net", courseId: null, teeId: null, settled: false };
+const r1 = { id: "r1", label: "Round 1", format: "Stroke Play", scoringBasis: "net", netGame: false, courseId: null, teeId: null, settled: false };
 const r2 = { ...r1, id: "r2", label: "Round 2" };
 const owed = (over: Partial<Input> = {}) =>
   teesOwedFact({ teePolicy: "own", eventTeeId: null, eventCourseId: "home", open: false, eventShut: false, rounds: [r1], field: [man(), man()], sets: HOME, ...over });
@@ -52,6 +52,17 @@ describe("who owes tees", () => {
     expect(owed({ rounds: [{ ...r1, format: "Other (scored by hand)" }] })).toBeNull();
     // One net round among gross ones is the one named.
     expect(owed({ rounds: [{ ...r1, scoringBasis: "gross" }, r2] })).toEqual(onEvent(r2));
+  });
+
+  it("a gross round with a net side game uses a handicap, so it asks; its gross neighbour does not (GP-2)", () => {
+    const gross = { ...r1, scoringBasis: "gross" };
+    expect(owed({ rounds: [{ ...gross, netGame: true }] })).toEqual(onEvent(r1));
+    expect(owed({ rounds: [{ ...gross, netGame: false }] })).toBeNull();
+    expect(owed({ rounds: [gross, { ...r2, scoringBasis: "gross", netGame: true }] })).toEqual(onEvent(r2));
+    // Answered, played or scored by hand, it is let through as a net round is.
+    expect(owed({ rounds: [{ ...gross, netGame: true }], eventTeeId: "white" })).toBeNull();
+    expect(owed({ rounds: [{ ...gross, netGame: true, settled: true }] })).toBeNull();
+    expect(owed({ rounds: [{ ...gross, netGame: true, format: "Other (scored by hand)" }] })).toBeNull();
   });
 
   it("nowhere to choose at never blocks: no course, the players' own courses, no tees, none rated (H16.6)", () => {
@@ -130,7 +141,7 @@ describe("the press says what is missing, and the way to choose it", () => {
     expect(tournamentStatus(ready).refusals.launch, "the fixture is not ready to publish").toBeNull();
     const st = tournamentStatus({ ...ready, teesOwed: EVENT });
     expect(st.refusals.launch).toBe("Choose the tees first. Handicaps are worked from the tees played.");
-    expect(st.nextAction).toMatchObject({ kind: "launch", enabled: false, disabledBecause: st.refusals.launch, wayOut: { says: "Choose tees on Event details", href: "/event" } });
+    expect(st.nextAction).toMatchObject({ kind: "launch", enabled: false, disabledBecause: st.refusals.launch, wayOut: { says: "Choose tees on Event details", href: "/event#default-tee" } });
     expect(st.setup.steps.find((s) => s.key === "event")).toMatchObject({ done: false, holds: true, optional: false, missing: "Choose the tees it is played from." });
   });
 
@@ -191,8 +202,11 @@ describe("what the tees boxes say when nothing is named", () => {
       options: [{ id: "yellow", name: "Yellow — 71.0 / 128" }, { id: "black", name: "Black — 71.0 / 128" }],
       courseId: "away",
     });
-    // At the event's own course the blank is the event's set, and the save leaves the course the event's.
-    expect(view({ round: { type: "Bracket Stage", scoringBasis: "net", courseId: null, teeId: null } })).toMatchObject({ blank: "Same as the event (White)", courseId: null });
+    // At the event's own course the event's set is the answer, so nothing is asked; a round that holds its own keeps its box,
+    // where the blank is the event's set and the save leaves the course the event's.
+    const home = { type: "Bracket Stage", scoringBasis: "net", courseId: null, teeId: null };
+    expect(view({ round: home })).toBeNull();
+    expect(view({ round: { ...home, teeId: "blue" } })).toMatchObject({ teeId: "blue", blank: "Same as the event (White)", courseId: null });
     // A set at a course the round has left is not shown as its answer.
     expect(view({ round: { type: "Team Session", scoringBasis: "net", courseId: "away", teeId: "blue" } })?.teeId).toBe("");
   });
@@ -201,9 +215,19 @@ describe("what the tees boxes say when nothing is named", () => {
     const home = { type: "Stroke Play Round", scoringBasis: "net", courseId: null, teeId: null };
     expect(view({ round: home, sets: HOME })).toBeNull();
     expect(view({ round: home, sets: HOME, event: { courseId: "home", teeId: null }, owed: true })).toMatchObject({ blank: "Not chosen yet", courseId: null });
-    expect(view({ round: { ...home, courseId: "away", scoringBasis: "gross" } })).toBeNull();
     expect(view({ round: { ...home, courseId: "away" }, sets: [...HOME, AWAY[0]] })).toBeNull();
+    // White for the men and Red for the women: White is the only set the round could name, so there is nothing to ask.
+    const oneEach = [set("w2", "away", 0, { name: "White" }), set("r2", "away", 1, { name: "Red", gender: "women" })];
+    expect(view({ round: { ...home, courseId: "away" }, sets: [...HOME, ...oneEach] })).toBeNull();
     // An event that names no course of its own: the save names the round's, or the set would be dropped.
     expect(view({ round: home, sets: HOME, event: { courseId: null, teeId: null }, owed: true })?.courseId).toBe("home");
+  });
+
+  it("a gross round has a box only while publishing waits for it, or while it holds a set of its own", () => {
+    const gross = { type: "Stroke Play Round", scoringBasis: "gross", courseId: "away", teeId: null };
+    expect(view({ round: gross })).toBeNull();
+    // A net side game on it: the round the refusal names must be able to answer.
+    expect(view({ round: gross, owed: true })).toMatchObject({ teeId: "", blank: "Not chosen yet", courseId: "away" });
+    expect(view({ round: { ...gross, teeId: "black" } })?.teeId).toBe("black");
   });
 });

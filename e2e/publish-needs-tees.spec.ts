@@ -93,6 +93,8 @@ test("publishing is refused until the tees are chosen, and each refusal leads to
     await test.step("Event details says nobody has chosen them; she chooses White", async () => {
       const tees = page.locator("#default-tee");
       await expect(tees, "Event details draws no tees to choose").toBeEnabled({ timeout: 30_000 });
+      await expect(tees, "the way out landed away from the tees").toBeInViewport({ timeout: 15_000 });
+      await expect(page.locator('label[for="default-tee"]'), "the box does not say publishing waits for it").toContainText("Required before publishing");
       await expect(tees.locator("option").first(), "the blank names a set nobody chose").toHaveText("Not chosen yet");
       await live(tees);
       await tees.selectOption(home.ids.White);

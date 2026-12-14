@@ -605,7 +605,7 @@ interface Hold {
 export function teesWayOut(owed: TeesOwed): WayOut {
   const first = owed.rounds[0];
   return owed.on === "event" || !first
-    ? { says: `Choose tees on ${screenName("/event")}`, href: "/event" }
+    ? { says: `Choose tees on ${screenName("/event")}`, href: "/event#default-tee" }
     : { says: `Choose ${first.label ? `${first.label}’s` : "the round’s"} tees on ${screenName("/stages")}`, href: `/stages?round=${encodeURIComponent(first.id)}` };
 }
 

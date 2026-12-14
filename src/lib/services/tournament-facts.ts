@@ -404,7 +404,25 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
   };
   // ONE batch of tee reads for every tournament that has a round off a handicap
   // (not one query per tournament), resolved by the one tee resolver.
-  const needTees = opts.setupChecks ? events.filter((e) => roundsOf(e.id).some((r) => r.scoringBasis !== "gross")) : [];
+  // A net skins pot or a low net with something to play for uses a handicap on a gross round too (GP-2).
+  const somethingToPlayFor = { OR: [{ buyInCents: { gt: 0 } }, { stakeNote: { not: "" } }] };
+  const netGameOn = new Set(
+    opts.setupChecks
+      ? (
+          await Promise.all([
+            db.skinsPot.findMany({ where: { ...inEvents, net: true, ...somethingToPlayFor }, select: { stageId: true } }),
+            db.sideGame.findMany({ where: { ...inEvents, kind: "low-net", ...somethingToPlayFor }, select: { stageId: true } }),
+          ])
+        )
+          .flat()
+          .map((g) => g.stageId)
+      : [],
+  );
+  const needTees = opts.setupChecks
+    ? events.filter((e) =>
+        (stagesOf.get(e.id) ?? []).some((s) => isPlayingRound(s.type) && (s.scoringBasis !== "gross" || netGameOn.has(s.id))),
+      )
+    : [];
   const inPlay = await teesInPlayFor(needTees);
   const unratedOf = new Map(
     needTees.map((e) => {
@@ -507,6 +525,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
               label: roundLabel(stages, s.id),
               format: s.format,
               scoringBasis: s.scoringBasis,
+              netGame: netGameOn.has(s.id),
               // A round at a course this event is not attached to is played at the event's (`roundCardLines`).
               courseId: s.courseId && teeRows.venues.includes(s.courseId) ? s.courseId : null,
               teeId: s.teeId,

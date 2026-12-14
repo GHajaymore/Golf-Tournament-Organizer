@@ -73,6 +73,8 @@ export function EventTees({
         <select
           id="default-tee"
           className="input"
+          // The tees refusal's link lands here (`teesWayOut`): far enough down that the box's own label is seen above it.
+          style={{ scrollMarginTop: 80 }}
           value={teeId ?? ""}
           disabled={!canEdit || pending || !!teesDoor}
           aria-describedby={teesDoor ? "default-tee-door" : undefined}

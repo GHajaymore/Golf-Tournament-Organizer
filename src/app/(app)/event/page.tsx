@@ -430,6 +430,7 @@ export default async function EventPage({
           defaultTeeId={e.defaultTeeId}
           teesDoor={teesDoor}
           teesBlank={teesBlank}
+          teesMark={marks.tees}
           howInHere={!shown.has("players")}
           shareHere={!shown.has("home")}
           teesHere={!shown.has("event")}

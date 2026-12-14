@@ -7750,14 +7750,15 @@ describe("RD-39: nobody is published on tees nobody chose, and the tees chosen a
       teeId: null as string | null,
       gender: i % 3 === 2 ? "F" : "M",
     }));
-  const owed = (players: ReturnType<typeof fieldOf>, eventTeeId: string | null, teePolicy = "own", flightTee = new Map<string, string>()) =>
+  const NET = { scoringBasis: "net", netGame: false };
+  const owed = (players: ReturnType<typeof fieldOf>, eventTeeId: string | null, teePolicy = "own", flightTee = new Map<string, string>(), basis = NET) =>
     teesOwedFact({
       teePolicy,
       eventTeeId,
       eventCourseId: "c",
       open: false,
       eventShut: false,
-      rounds: [{ id: "r1", label: "Round 1", format: "Stroke Play", scoringBasis: "net", teeId: null, courseId: null, settled: false }],
+      rounds: [{ id: "r1", label: "Round 1", format: "Stroke Play", ...basis, teeId: null, courseId: null, settled: false }],
       field: players.map((p) => ({ teeId: p.teeId, flightTeeId: flightTee.get(p.id) ?? null, gender: p.gender })),
       sets: views,
     });
@@ -7774,6 +7775,9 @@ describe("RD-39: nobody is published on tees nobody chose, and the tees chosen a
       // Every field here has a man in it, and only the women have a set of their own on this card.
       expect(owed(players, null)).toEqual(ROUND_1);
       expect(owed(players, "white")).toBeNull();
+      // A gross round uses no handicap until a net side game is played on it (GP-2).
+      expect(owed(players, null, "own", undefined, { scoringBasis: "gross", netGame: false })).toBeNull();
+      expect(owed(players, null, "own", undefined, { scoringBasis: "gross", netGame: true })).toEqual(ROUND_1);
       const m = roundCourseHandicaps({
         tees: views,
         players,

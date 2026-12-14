@@ -17,8 +17,9 @@ import { StickySave } from "@/components/StickySave";
 import { useCaughtUp } from "@/components/useAction";
 import { LockedOnce } from "@/components/setup/LockedOnce";
 import { SectionFold } from "@/components/setup/SectionFold";
-import { MARK_WORDS, SetupField } from "@/components/setup/SetupField";
+import { SetupField } from "@/components/setup/SetupField";
 import { EventTees, type TeeOption } from "./EventTees";
+import { MarkChip } from "./MarkChip";
 import { EventVenues } from "./EventVenues";
 import { EventWhat } from "./EventWhat";
 import { EventWhen } from "./EventWhen";
@@ -79,16 +80,6 @@ export interface EventScreenProps {
   /** Dates and money for this event, under More (its own control, its own press). */
   formatting: ReactNode;
 }
-
-const MarkChip = ({ mark }: { mark: Mark | null }) =>
-  mark === null ? null : (
-    <span
-      data-mark={mark}
-      style={{ marginLeft: 8, padding: "1px 8px", borderRadius: 999, border: "1px solid var(--color-warning)", color: "var(--color-warning)", fontSize: "0.8125rem", display: "inline-block", maxWidth: "calc(100% - 8px)", boxSizing: "border-box", overflowWrap: "anywhere", fontWeight: 400 }}
-    >
-      {MARK_WORDS[mark]}
-    </span>
-  );
 
 /**
  * EVENT, AS REDESIGNED (R3): what, when, where, and ONE Save. Drawn only while the Event screen is shown (`shown.has("event")`).
