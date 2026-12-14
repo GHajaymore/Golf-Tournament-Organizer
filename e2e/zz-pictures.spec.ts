@@ -55,7 +55,7 @@ async function shoot(page: Page, testInfo: { outputPath: (n: string) => string }
   const read = await page.evaluate(() => document.body.innerText + [...document.querySelectorAll<HTMLInputElement>("input, textarea, select")].map((i) => ` ${i.value}`).join(""));
   expect(read, "the fixture's mark can be read in the picture").not.toMatch(/zz-/i);
   const w = page.viewportSize()!.width;
-  await page.screenshot({ path: testInfo.outputPath(`${name}-${w}-${ground}.png`), fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath(`${name}-${w}-${ground}.png`), fullPage: false });
 }
 
 /** A room opened afresh at a size, in the new frame: the phone's foot below 820, the rail above. */
