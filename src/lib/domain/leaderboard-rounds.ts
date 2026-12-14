@@ -1,6 +1,17 @@
 import { boardKindForRound, isPlayingRound, roundIsStroke } from "@/lib/stage-types";
 import { roundNameFor } from "./round-label";
+import { isBesideACup } from "./default-board-is";
 import { OVERALL_VIEW, overallHasItsOwnTable, type OverallRounds, type OverallStage } from "./overall-rounds";
+
+/**
+ * THE SAME PICKER ON A TEAM CUP (ruling 5 of RD-08, 14 Dec 2026): the cup, and each round beside it. The sessions are not in it: they
+ * are the cup, every one of them on its board at once. [] for a cup of sessions alone, which has nothing to pick.
+ */
+export function cupRounds(stages: readonly { id: string; type: string; format: string }[]): { stageId: string; label: string }[] {
+  const beside = stages.filter((s) => isBesideACup(stages, s.type));
+  if (beside.length === 0) return [];
+  return [{ stageId: OVERALL_VIEW, label: "The cup" }, ...beside.map((s) => ({ stageId: s.id, label: roundNameFor(stages, s) }))];
+}
 
 /**
  * WHICH ROUNDS THE CONSOLE LEADERBOARD CAN BE ASKED FOR (Ajay, 2026-09-26).

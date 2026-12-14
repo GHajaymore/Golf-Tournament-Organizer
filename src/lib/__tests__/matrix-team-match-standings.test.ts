@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { teamMatchStandings, type TeamMatchPairing } from "../domain/team-match-standings";
+import { pairsTableChain, teamMatchStandings as tableOf, type TeamMatchPairing } from "../domain/team-match-standings";
 import { LEAGUE_POINTS_SYSTEMS, type LeaguePointsSystem } from "../domain/league-meeting";
-import type { HoleResult } from "../domain/types";
+import { DEFAULT_TIEBREAKERS, tiebreakersFrom, type HoleResult, type TiebreakerKey } from "../domain/types";
+import { NO_NINES } from "../domain/result-only";
 import { pairingCard } from "./pairing-card";
 
 /**
@@ -18,8 +19,9 @@ import { pairingCard } from "./pairing-card";
  *   - "nassau":          three matches (front nine, back nine, overall 18), each 1 point (1/2 each if halved), each
  *                        scoring only once it is decided or its holes are all played.
  *   - holesDiff is holes won less holes lost on the holes walked (a 6&5 is +6, not +11).
- *   - order: a side that has played nothing is last; then points; then holesDiff; level on both share a place and the
- *     next place skips (1, 1, 3).
+ *   - order: a side that has played nothing is last; then points; then the committee's own steps. In the cells about what a match
+ *     pays the committee chose one step, the holes difference; level on both share a place and the next place skips (1, 1, 3). The
+ *     steps themselves are the last cells of this file.
  *
  * Cards are "A", "B", "H" a hole and "." a hole not played, 18 holes.
  *
@@ -135,6 +137,10 @@ const pair = (a: string, b: string, name: CardName): TeamMatchPairing => ({
   teamBId: b,
   ...pairingCard(card(CARDS[name])),
 });
+
+/** The table of a committee whose one step after the points is the holes difference. */
+const teamMatchStandings = (ids: readonly string[], pairings: readonly TeamMatchPairing[], system?: LeaguePointsSystem, bonus?: number) =>
+  tableOf(ids, pairings, ["holes-won-ratio"], system, bonus);
 
 /** [teamId, played, wins, halved, losses, holesDiff, points, rank] */
 type Row = [string, number, number, number, number, number, number, number];
@@ -402,7 +408,7 @@ describe("ties: level on points then holes share a place, and the next place ski
     ]);
   });
 
-  it("level on points, apart on holes: not a shared place (match; a 6&5 win and a 1 UP win)", () => {
+  it("level on points, apart on holes, the committee's step: not a shared place (match; a 6&5 win and a 1 UP win)", () => {
     // P v Q P 6&5 (P +6); R v S R 1 UP (R +1). P and R are on 1, Q and S on 0.
     const rows = teamMatchStandings(
       ["zz-p", "zz-q", "zz-r", "zz-s"],
@@ -660,5 +666,88 @@ describe("a Nassau walk-in: the round's close finishes it, the undecided nine ha
         ["zz-b", 1, 0, 0, 1, -6, 0, 2],
       ]);
     }
+  });
+});
+
+/**
+ * LEVEL ON POINTS: THE COMMITTEE'S OWN STEPS (14 Dec 2026), the ones the rules page prints, as its singles players and its clubs
+ * are parted. The table read points and then the holes difference whatever they said. Every place below is worked from the results.
+ *
+ * FOUR PAIRS, a win worth 1. Q beat P by 1, P beat R and S by 6&5, Q beat R by 1, S beat Q by 1, R beat S by 1.
+ *   P  2 points, holes +6 +6 -1 = +11      Q  2 points, +1 +1 -1 = +1      Q beat P
+ *   R  1 point,  -6 -1 +1 = -6             S  1 point,  -6 +1 -1 = -6      R beat S
+ */
+describe("sides level on points are parted by the committee's own steps", () => {
+  const FOUR = ["zz-p", "zz-q", "zz-r", "zz-s"];
+  const MATCHES = [
+    pair("zz-q", "zz-p", "won1"), pair("zz-p", "zz-r", "closed65"), pair("zz-p", "zz-s", "closed65"),
+    pair("zz-q", "zz-r", "won1"), pair("zz-s", "zz-q", "won1"), pair("zz-r", "zz-s", "won1"),
+  ];
+  const places = (chain: readonly TiebreakerKey[], ids = FOUR, matches = MATCHES) => tableOf(ids, matches, chain).map((r) => [r.teamId, r.rank]);
+
+  it("head-to-head first, as the app's own chain has it: the pair that won the meeting is above, however many holes the other won", () => {
+    expect(DEFAULT_TIEBREAKERS[0]).toBe("head-to-head");
+    expect(places(DEFAULT_TIEBREAKERS)).toEqual([["zz-q", 1], ["zz-p", 2], ["zz-r", 3], ["zz-s", 4]]);
+  });
+
+  it("a committee that put the holes first has the holes first: P, then Q, and R and S share", () => {
+    expect(places(["holes-won-ratio"])).toEqual([["zz-p", 1], ["zz-q", 2], ["zz-r", 3], ["zz-s", 3]]);
+    expect(places(["holes-won-ratio", "head-to-head"])).toEqual([["zz-p", 1], ["zz-q", 2], ["zz-r", 3], ["zz-s", 4]]);
+  });
+
+  it("CONTROL: no steps, or steps that say nothing of a pair, share the place, in the order the pairs were drawn", () => {
+    const shared = [["zz-p", 1], ["zz-q", 1], ["zz-r", 3], ["zz-s", 3]];
+    expect(places([])).toEqual(shared);
+    expect(places(["lower-handicap", "toughest-6"])).toEqual(shared);
+  });
+
+  it("three pairs that beat each other in a circle go to the next step together", () => {
+    // A beat B 6&5, B beat C by 1, C beat A by 1: a point each, and the holes are A +5, B -5, C 0.
+    const circle = [pair("zz-a", "zz-b", "closed65"), pair("zz-b", "zz-c", "won1"), pair("zz-c", "zz-a", "won1")];
+    const three = ["zz-a", "zz-b", "zz-c"];
+    expect(places(["head-to-head", "holes-won-ratio"], three, circle)).toEqual([["zz-a", 1], ["zz-c", 2], ["zz-b", 3]]);
+    expect(places(["head-to-head"], three, circle), "nothing after it").toEqual([["zz-a", 1], ["zz-b", 1], ["zz-c", 1]]);
+  });
+
+  it("a pair that met another twice, one win each, is level on their meetings", () => {
+    const twice = [pair("zz-a", "zz-b", "won1"), pair("zz-b", "zz-a", "closed65")];
+    expect(places(["head-to-head"], ["zz-a", "zz-b"], twice)).toEqual([["zz-a", 1], ["zz-b", 1]]);
+    expect(places(["head-to-head", "holes-won-ratio"], ["zz-a", "zz-b"], twice)).toEqual([["zz-b", 1], ["zz-a", 2]]);
+  });
+
+  it("most wins, and the share of matches won", () => {
+    // D beat A; A beat C; B halved with C and with D. A and B have a point each: A a win and a loss, B two halves.
+    const four = [pair("zz-d", "zz-a", "won1"), pair("zz-a", "zz-c", "won1"), pair("zz-b", "zz-c", "halved"), pair("zz-b", "zz-d", "halved")];
+    for (const step of ["most-wins", "win-percentage"] as const) {
+      expect(places([step], ["zz-a", "zz-b", "zz-c", "zz-d"], four), step).toEqual([["zz-d", 1], ["zz-a", 2], ["zz-b", 3], ["zz-c", 4]]);
+    }
+  });
+
+  it("fewest holes lost, except where a result came in with no card: nobody in that tie is asked for a figure one of them has not got", () => {
+    // P won 1 up losing a hole (A, B, A, fifteen halved), Q won 1 up losing none. R lost two holes and S one.
+    const lostAHole: TeamMatchPairing = { teamAId: "zz-p", teamBId: "zz-r", ...pairingCard(card("ABA" + H(15))) };
+    const q = pair("zz-q", "zz-s", "won1");
+    expect(places(["fewest-holes-lost"], FOUR, [lostAHole, q])).toEqual([["zz-q", 1], ["zz-p", 2], ["zz-s", 3], ["zz-r", 4]]);
+    const told = { ...q, resultOnly: NO_NINES };
+    expect(places(["fewest-holes-lost"], FOUR, [lostAHole, told])).toEqual([["zz-p", 1], ["zz-q", 1], ["zz-r", 3], ["zz-s", 3]]);
+  });
+
+  it("a pair that has played nothing is last, whatever the steps are", () => {
+    for (const chain of [DEFAULT_TIEBREAKERS, [], ["most-wins"]] as const) {
+      expect(places(chain, ["zz-n", ...FOUR]).at(-1), chain.join()).toEqual(["zz-n", 5]);
+    }
+  });
+
+  it("a tournament completed before the day keeps the order it published; one still played, or finished since, follows the committee", () => {
+    const on = (status: string, at: string | null) => pairsTableChain({ status, completedAt: at === null ? null : new Date(at) }, DEFAULT_TIEBREAKERS);
+    expect(places(on("completed", "2026-12-11T18:00:00Z"))).toEqual([["zz-p", 1], ["zz-q", 2], ["zz-r", 3], ["zz-s", 3]]);
+    expect(on("completed", null)).toEqual(["holes-won-ratio"]);
+    for (const chain of [on("live", null), on("completed", "2026-12-12T00:00:00Z")]) expect(places(chain)[0]).toEqual(["zz-q", 1]);
+  });
+
+  it("the steps as stored: a column that cannot be read is the app's own chain, and an empty list is the committee's answer", () => {
+    expect(tiebreakersFrom('["most-wins"]')).toEqual(["most-wins"]);
+    expect(tiebreakersFrom("[]")).toEqual([]);
+    for (const unread of ["", "not a list", "null", "{}"]) expect(tiebreakersFrom(unread), unread).toEqual(DEFAULT_TIEBREAKERS);
   });
 });

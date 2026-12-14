@@ -235,6 +235,8 @@ test.describe("@redesign which board opens by default on the leaderboard", () =>
           boardFactsOf({
             stages: stagesOf,
             viewedStageType: stagesOf.find((s) => s.id === viewedStageId)?.type,
+            // Only a round beside a team cup asks this, and no cup in this fixture holds one.
+            roundPicked: false,
             weekReady: false,
             // The cup answers when it has two teams and a session (`cupBoard`): read from the rows.
             cupReady: hasSession && teams === 2,

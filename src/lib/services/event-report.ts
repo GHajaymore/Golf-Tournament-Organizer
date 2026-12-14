@@ -48,7 +48,7 @@ import { contestStatesFor } from "./expenses";
 import { stillToSettle } from "../domain/money-layout";
 import type { HeroGraphic, HoleStripGraphic } from "../domain/report-graphics";
 import type { MovementRound } from "../domain/report-movement";
-import { individualAllowanceFor, teamAllowanceShort } from "../round-allowance";
+import { individualAllowanceFor, isSinglesMatchRound, singlesMatchAllowance, teamAllowanceShort } from "../round-allowance";
 import { bestBallSheetFacts } from "./round-handicap";
 import { needsTeams } from "../formats";
 import { reportFoot, type ReportFoot } from "./report-foot";
@@ -852,9 +852,9 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
        * THE ALLOWANCE IT WAS PLAYED OFF ("95% of handicap"), where the round
        * has one: an individual net round by `individualAllowanceFor`, a team
        * round off handicap by `teamAllowanceShort` (a Best Ball round by size of side) — the figures the board
-       * priced it with. A gross round and a match have none to say.
+       * priced it with. A net round of singles matches says the share the rules pages say (`singlesMatchAllowance`); a gross round has none.
        */
-      const individualPct = individualAllowanceFor(s)?.allowance ?? null;
+      const individualPct = (isSinglesMatchRound(s) ? singlesMatchAllowance(s) : individualAllowanceFor(s))?.allowance ?? null;
       const teamPct =
         needsTeams(s.format) && s.scoringBasis.trim().toLowerCase() !== "gross" ? teamAllowanceShort(s, bestBallFacts.get(s.id) ?? null) : null;
       const pct = individualPct !== null ? (individualPct > 0 ? `${individualPct}%` : null) : teamPct;

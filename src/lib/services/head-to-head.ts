@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { loadEventState, parseMatchTiebreakers } from "@/lib/services/tournament";
 import { decidedOutcome } from "@/lib/domain/standings";
+import { levelMatchSteps } from "@/lib/domain/match-tiebreak";
 import { onBoard } from "@/lib/domain/board-hold";
 import { readResultOnly } from "@/lib/domain/result-only";
 import { resolveMatch } from "@/lib/domain/match";
@@ -98,8 +99,8 @@ export async function meetingsFor(organizationId: string, memberId: string): Pro
       }
       const outcome = decidedOutcome(
         { id: m.id, stageId: m.stageId, groupId: m.groupId, round: m.round, playerAId: m.playerAId, playerBId: m.playerBId, holes, forfeitedBy: m.forfeitedBy ?? "", resultOnly: readResultOnly(m), startHole: m.startHole },
-        // A single match all square is halved, and goes on to extra holes: the countback is the round robins' (`titleMatch`).
-        stage.type === "Single Match Stage" ? undefined : tiebreak,
+        // A single match goes on to extra holes and a cup's is halved: the countback is the round robins' (`levelMatchIs`).
+        { ...tiebreak, sequence: levelMatchSteps(stage.type, tiebreak.sequence) },
       );
       if (outcome === null) continue;
       out.push({

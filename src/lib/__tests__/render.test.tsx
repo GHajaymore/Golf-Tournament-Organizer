@@ -3842,6 +3842,11 @@ describe("printed foursome cards", () => {
     // And a format already called Match Play is not called "Match Play match
     // play" — the tidying that reads as carelessness on a printed card.
     expect(singles).not.toContain("Match Play match play");
+    // A gross match gives no shots, so its card names no allowance and nowhere the shots came from (ruling 2 of RD-08).
+    const gross = render(<TeeSheetPrint {...base} teamRound={{ ...matchTerms, format: "Match Play", allowance: 100, allowanceSaid: "", teams: false }} sides={[]} />);
+    expect(gross).not.toContain("shots off the lower handicap");
+    expect(gross).not.toMatch(/% handicap/);
+    expect(singles, "CONTROL: the net card names it").toContain("100% handicap");
   });
 });
 

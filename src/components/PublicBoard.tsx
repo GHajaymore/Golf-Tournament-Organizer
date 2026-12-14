@@ -19,6 +19,7 @@ import { PlayerLeaderboard } from "@/components/PlayerLeaderboard";
 import { TheDraw } from "@/components/TheDraw";
 import { OwnResultHeading, TotalNote } from "@/components/TotalNote";
 import { OVERALL_VIEW } from "@/lib/domain/overall-rounds";
+import { defaultBoardIs } from "@/lib/domain/default-board-is";
 import { KnockoutNews } from "@/components/KnockoutNews";
 import { OrgBrand } from "@/components/OrgBrand";
 import { LOGO_SIZE } from "@/components/Logo";
@@ -148,6 +149,9 @@ export async function PublicBoard({
   const board = await publicCopy(event.id, await liveBoard(event.id, picked));
   if (!board) notFound();
   const cup = await publicCopy(event.id, await cupBoard(event.id));
+  // WHAT OPENS, asked of the one function the organizer's board asks (ruling 5 of RD-08): the cup, or the round beside it that is in play.
+  const opensOnTheCup = defaultBoardIs({ ...board.boardFacts, cupReady: cup.ok }) === "cup";
+  const choices = cup.ok ? board.cupRounds : board.rounds;
   // The chip's word, from the event's one phase the board carries (`boardWordOf`: "Live" only on a day of play).
   const word = boardWordOf({ official: board.official, allIn: board.allIn, phase: board.phase });
   // Whether there is a final report to link: one rule, shared with the event page. A report the club keeps for its players
@@ -226,25 +230,33 @@ export async function PublicBoard({
             {board.name}
           </h1>
           <p style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.5, color: "var(--color-neutral-400)" }}>
-            {[cup.ok ? "" : board.roundLabel, board.dates, board.venue].filter(Boolean).join(" · ")}
+            {[opensOnTheCup ? "" : board.roundLabel, board.dates, board.venue].filter(Boolean).join(" · ")}
           </p>
           {/* Every round, not only the latest — the same picker the console
               leaderboard has. Renders nothing where choosing changes nothing,
-              which on a cup is everything: its board is every session at once. */}
+              which on a cup of sessions alone is everything: its board is every
+              session at once. A cup that also holds a medal offers the two. */}
           {/* Not on the clubhouse screen: nobody can choose from across a bar. */}
-          {board.rounds.length > 1 && !cup.ok && !clubhouse && (
+          {choices.length > 1 && !clubhouse && (
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
               <span style={{ fontSize: 13, color: "var(--color-neutral-400)" }}>Showing</span>
               <RoundPicker
-                rounds={board.rounds}
-                activeStageId={board.shownStageId}
+                rounds={choices}
+                activeStageId={opensOnTheCup ? OVERALL_VIEW : board.shownStageId}
                 label="Which round the leaderboard shows"
                 style={{ minWidth: 0, maxWidth: "100%" }}
               />
             </div>
           )}
         </header>
-        {!cup.ok && <OwnResultHeading heading={board.ownResult} press={!clubhouse} />}
+        {!opensOnTheCup && (
+          <OwnResultHeading
+            heading={board.ownResult}
+            // No way to a cup that is not set up yet (`cupBoard` has no answer for it).
+            press={!clubhouse && (cup.ok || !board.boardFacts.onARoundBesideTheCup)}
+            cup={board.boardFacts.onARoundBesideTheCup}
+          />
+        )}
       </>
   );
 
@@ -256,7 +268,7 @@ export async function PublicBoard({
             page, which is what somebody opening this link after the day came
             for. A cup's button sits with the cup board below; a casual round
             has no report. */}
-        {!cup.ok && reportReady && !clubhouse && reportHref && (
+        {!opensOnTheCup && reportReady && !clubhouse && reportHref && (
           <p style={{ margin: "0 0 18px" }}>
             <Link
               href={reportHref}
@@ -280,7 +292,7 @@ export async function PublicBoard({
             decided on, under a "Showing Round 1 · Four-Ball" picker that
             chose between tables of it. The cup board already lists every
             match in every session. */}
-        {cup.ok ? (
+        {opensOnTheCup && cup.ok ? (
           <>
             {/* The cup is decided: the whole of it, on one page to send round.
                 ABOVE the board, as a button, because once the result is in it
@@ -348,16 +360,16 @@ export async function PublicBoard({
           />
         )}
 
-        {!cup.ok && !board.straightKnockout && <TotalNote note={board.totalNote} />}
+        {!opensOnTheCup && !board.straightKnockout && <TotalNote note={board.totalNote} />}
 
         {/* A knockout opens on its news — the latest results, who is still in and
             what is still to play — and then the drawing (the panel, 2026-10-23). */}
-        {!cup.ok && board.knockoutNews && <KnockoutNews news={board.knockoutNews} />}
-        {!cup.ok && board.draws.length > 0 && <TheDraw draws={board.draws} results={board.bracketResults} printTitle={board.name} />}
+        {!opensOnTheCup && board.knockoutNews && <KnockoutNews news={board.knockoutNews} />}
+        {!opensOnTheCup && board.draws.length > 0 && <TheDraw draws={board.draws} results={board.bracketResults} printTitle={board.name} />}
 
         {/* Closest to the pin, long drive, and who sponsors them — for the round
             on show, or every round on a cup's all-sessions board. */}
-        <PublicContests eventId={event.id} stageId={cup.ok || board.shownStageId === OVERALL_VIEW ? null : board.shownStageId || null} />
+        <PublicContests eventId={event.id} stageId={opensOnTheCup || board.shownStageId === OVERALL_VIEW ? null : board.shownStageId || null} />
       </>
   );
 

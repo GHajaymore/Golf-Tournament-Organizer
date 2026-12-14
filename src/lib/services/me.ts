@@ -9,6 +9,7 @@ import { answersOf, keptCard, type KeptHole } from "@/lib/domain/phone-card";
 import { storedPickUpMarks } from "@/lib/domain/pick-up-mark";
 import { needsTeams, ranksIndividuals } from "@/lib/formats";
 import { roundIsStroke, isKnockoutRound, isPlayingRound } from "@/lib/stage-types";
+import { levelMatchSteps } from "@/lib/domain/match-tiebreak";
 import { myTie, bracketDraws, type MyTie } from "@/lib/domain/my-tie";
 import { bracketResults } from "@/lib/services/bracket-results";
 import { toldCutField, cutFeederName } from "@/lib/services/stroke-cut";
@@ -644,8 +645,8 @@ export async function meFor(
         forfeitedBy: m.forfeitedBy,
         nameOf,
         roundClosed: stage.closedAt != null,
-        // A single match goes on to extra holes: the countback is the round robins' (`titleMatch`).
-        tiebreak: { sequence: stage.type === "Single Match Stage" ? [] : parseMatchTiebreakers(state.event.matchTiebreakers), strokeIndex: state.countbackCardFor },
+        // A single match goes on to extra holes and a cup's is halved: the countback is the round robins' (`levelMatchIs`).
+        tiebreak: { sequence: levelMatchSteps(stage.type, parseMatchTiebreakers(state.event.matchTiebreakers)), strokeIndex: state.countbackCardFor },
         matchRef: { id: m.id, stageId: m.stageId, groupId: m.groupId, round: m.round },
       });
       return view ? { ...view, id: m.id } : null;

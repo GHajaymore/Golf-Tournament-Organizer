@@ -6,7 +6,7 @@ import { requireScreen } from "@/lib/page-helpers";
 import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { loadEventState, scoringFrom } from "@/lib/services/tournament";
+import { loadEventState, parseMatchTiebreakers, scoringFrom } from "@/lib/services/tournament";
 import { bestBallSheetFacts } from "@/lib/services/round-handicap";
 import { RULES, RULE_SOURCE_LABEL, TIER_LABEL, tournamentTerms, ruleFor } from "@/lib/rules";
 import { netCountbackMethodOn } from "@/lib/domain/side-card";
@@ -54,12 +54,15 @@ export default async function RulesPage() {
           format: stage.format,
           type: stage.type,
           holes: holesPlayed(stage.holes),
+          nine: stage.nine,
           scoringBasis: stage.scoringBasis,
           handicapAllowance: stage.handicapAllowance,
           allowanceWeights: stage.allowanceWeights,
           countBest: stage.countBest,
           bestBall,
           tiebreakers,
+          matchTie: parseMatchTiebreakers(state.event.matchTiebreakers),
+          cupHolder: state.groups.find((g) => g.id === state.event.cupHolderGroupId)?.name ?? "",
           cutAfter: cutAfterRound(state.playRounds, stage.id),
           carryAfter: carryAfterRound(state.playRounds, stage.id),
           netCountback: netCountbackMethodOn(state.event, stage.format),

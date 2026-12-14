@@ -131,10 +131,11 @@ export interface TournamentTemplate {
   blank?: boolean;
 }
 
-const ROUND_ROBIN_GROSS = {
+/** Net, as its card says (ruling 3 of RD-08, 14 Dec 2026): it stored gross until then, and no match in it gave a stroke. */
+const ROUND_ROBIN_NET = {
   type: "Round Robin",
   format: "Match Play",
-  scoringBasis: "gross",
+  scoringBasis: "net",
   holes: 18,
 };
 
@@ -142,7 +143,7 @@ export const TOURNAMENT_TEMPLATES: TournamentTemplate[] = [
   {
     key: "club-championship",
     name: "Stroke Play",
-    blurb: "Everyone plays their own ball against the course. Committee-scored: the committee enters the cards and signs each one off, and players see the standings as cards come in. For a blind event, change Who can see the leaderboard.",
+    blurb: "Everyone plays their own ball against the course, net: strokes are given at the Rules allowance. Committee-scored: the committee enters the cards and signs each one off, and players see the standings as cards come in. For a blind event, change Who can see the leaderboard.",
     settings: {
       // Cards come to the committee, who enter and approve them. The field sees
       // the board: a club posts its medal scores as cards come in (RD-05, the
@@ -172,8 +173,13 @@ export const TOURNAMENT_TEMPLATES: TournamentTemplate[] = [
      * which generated a full set of pairings for a round in which nobody plays
      * anybody". The type was added; the templates that needed it were not
      * changed. See `round-shape.ts`, which now makes the pair impossible.
+     *
+     * NET LEADS, GROSS BESIDE IT (ruling 3 of RD-08, 14 Dec 2026): this start is
+     * named "Stroke Play", and a club's ordinary medal is net. It stored gross,
+     * so a monthly medal begun here ranked on gross. A championship is usually
+     * gross, and the guide says how: change Scoring, add a Best net prize.
      */
-    rounds: [{ type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "gross", holes: 18 }],
+    rounds: [{ type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "net", holes: 18 }],
   },
   {
     key: "league-round",
@@ -196,7 +202,7 @@ export const TOURNAMENT_TEMPLATES: TournamentTemplate[] = [
       // A society plays off whatever suits; handicaps make it fair.
       teePolicy: "own",
     },
-    rounds: [ROUND_ROBIN_GROSS],
+    rounds: [ROUND_ROBIN_NET],
   },
   {
     key: "knockout",

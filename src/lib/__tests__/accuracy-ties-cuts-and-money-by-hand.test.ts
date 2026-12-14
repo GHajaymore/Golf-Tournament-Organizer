@@ -399,7 +399,7 @@ describe("The rules sheet says how a net tie is counted back", () => {
       countBest: 0,
       tiebreakers: [],
       cutAfter: null,
-      carryAfter: null,
+      carryAfter: null, nine: "full", matchTie: [], cupHolder: "",
       netCountback: "fractions",
       countbackRounds: "one round",
       ...over,

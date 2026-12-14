@@ -1,4 +1,5 @@
 import type { HoleResult } from "./types";
+import { isKnockoutRound } from "../stage-types";
 import { needsStrokeIndex } from "./card-trust";
 import { onceEach } from "./tee-index";
 import { RESULT_ONLY_COUNTBACK } from "./result-only";
@@ -315,6 +316,28 @@ export function cleanMatchTiebreakers(input: unknown): MatchTiebreakKey[] {
     out.push(v as MatchTiebreakKey);
   }
   return out;
+}
+
+/** What becomes of a match all square after its last hole. */
+export type LevelMatch = "extra-holes" | "halved" | "countback";
+
+/**
+ * WHAT A LEVEL MATCH DOES, BY THE KIND OF ROUND IT IS IN (ruling 1 of RD-08, 14 Dec 2026). The one answer: the screens
+ * that settle a match ask it for the club's steps (`levelMatchSteps`), and the rules pages ask it for their words
+ * (`levelMatchLine`), so a page cannot print the tie rule of a round of another shape.
+ *
+ *   knockout, single match   the two play on, from the first hole of the round; nothing is counted back
+ *   team session             halved, half a point to each side (`domain/cup.ts`)
+ *   round robin              the club's own answer, `Event.matchTiebreakers`; with none set it stays halved
+ */
+export function levelMatchIs(stageType: string): LevelMatch {
+  if (isKnockoutRound(stageType) || stageType === "Single Match Stage") return "extra-holes";
+  return stageType === "Team Session" ? "halved" : "countback";
+}
+
+/** The club's countback for a match of this round, or no steps at all where a level match is never counted back. */
+export function levelMatchSteps(stageType: string, clubs: MatchTiebreakKey[]): MatchTiebreakKey[] {
+  return levelMatchIs(stageType) === "countback" ? clubs : [];
 }
 
 /** The default sequence for a round of this many holes. */

@@ -295,6 +295,17 @@ export const DEFAULT_TIEBREAKERS: TiebreakerKey[] = [
   "lower-handicap",
 ];
 
+/** The committee's steps as stored (`Event.tiebreakers`), or the default where the column cannot be read. */
+export function tiebreakersFrom(stored: string): TiebreakerKey[] {
+  try {
+    const steps: unknown = JSON.parse(stored);
+    if (Array.isArray(steps)) return steps as TiebreakerKey[];
+  } catch {
+    // Not a list: the default, below.
+  }
+  return [...DEFAULT_TIEBREAKERS];
+}
+
 /**
  * What a new tournament starts on — the same figures as the Event columns' defaults
  * (Ajay, 2026-10-16: a win is 2, a halve 1, a loss 0, and nothing per hole won;

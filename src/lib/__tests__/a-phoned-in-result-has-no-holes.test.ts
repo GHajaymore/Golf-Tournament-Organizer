@@ -394,6 +394,7 @@ describe("the margin readers keep the margin (case 14)", () => {
     const rows = teamMatchStandings(
       ["t1", "t2"],
       [{ teamAId: "t1", teamBId: "t2", ...asPairing(p) }],
+      [],
       "nassau",
     );
     const t1 = rows.find((r) => r.teamId === "t1")!;

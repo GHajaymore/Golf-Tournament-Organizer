@@ -15,7 +15,7 @@ export interface CutSide {
 
 /**
  * THE PAIRS' TABLE AS A CUT READS IT, or why it cannot be read. The place and the points are the table's own
- * (`teamMatchStandings`: points, then holes won less holes lost, level sides sharing a place), so the sides that go through
+ * (`teamMatchStandings`: points, then the committee's own steps, level sides sharing a place), so the sides that go through
  * are the ones at the top of the board everybody has seen. A side's flight is the flight its players share; a cut taken
  * flight by flight has no answer for a side whose players are in different flights, so it is refused and not guessed.
  */

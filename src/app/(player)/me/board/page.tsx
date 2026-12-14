@@ -7,8 +7,9 @@ import { isMatch } from "@/lib/tournament-shape";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { redirect } from "next/navigation";
 import { requirePlayingViewer } from "@/lib/page-helpers";
-import { boardIsStableford, boardKindOf, loadEventState, ownResultHeading, overallIsMatchPoints, shownRoundOf, standingRows, settingsOf, cutLineNote, withBoardRound } from "@/lib/services/tournament";
-import { leaderboardRounds } from "@/lib/domain/leaderboard-rounds";
+import { boardIsStableford, boardKindOf, loadEventState, onARoundBesideTheCup, ownResultHeading, overallIsMatchPoints, shownRoundOf, standingRows, settingsOf, cutLineNote, withBoardRound } from "@/lib/services/tournament";
+import { cupRounds, leaderboardRounds } from "@/lib/domain/leaderboard-rounds";
+import { boardFactsOf, defaultBoardIs } from "@/lib/domain/default-board-is";
 import { RoundPicker } from "@/components/RoundPicker";
 import { canSeeLeaderboard, isLeaderboardPublic } from "@/lib/tournament-settings";
 import { PlayerLeaderboard } from "@/components/PlayerLeaderboard";
@@ -87,14 +88,25 @@ export default async function PlayBoardPage({
   // What the committee has said, under the heading of every state this screen has: an update is for the
   // field whether or not there is a board to rank yet. See `CommentaryFeed`.
   const said = <CommentaryFeed eventId={session.eventId} organizer={terms.organizer} />;
-  const choices = leaderboardRounds(loaded.stages, loaded.overallRounds, overallIsMatchPoints(loaded));
+  /**
+   * A TEAM CUP'S BOARD IS THE CUP (2026-09-28): the running score and every
+   * session's matches, the same component the console and /live show. The
+   * individual rankings underneath a cup are not a competition anybody on the
+   * trip is playing. A medal beside it is, and this tab opens on it while it is
+   * played (ruling 5 of RD-08, 14 Dec 2026): `defaultBoardIs` says which.
+   */
+  const cup = await cupBoard(session.eventId);
+  const opens = defaultBoardIs(
+    boardFactsOf({ stages: loaded.stages, viewedStageType: state.boardStage?.type, roundPicked: state.roundPicked === true, weekReady: false, cupReady: cup.ok }),
+  );
+  const choices = cup.ok ? cupRounds(loaded.stages) : leaderboardRounds(loaded.stages, loaded.overallRounds, overallIsMatchPoints(loaded));
   const roundPicker =
     choices.length > 1 ? (
       <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 0 14px", flexWrap: "wrap" }}>
         <span style={{ fontSize: 13, color: "var(--color-neutral-400)" }}>Showing</span>
         <RoundPicker
           rounds={choices}
-          activeStageId={shownRoundOf(state)}
+          activeStageId={opens === "cup" ? OVERALL_VIEW : shownRoundOf(state)}
           label="Which round the board shows"
           style={{ minWidth: 0, maxWidth: "100%" }}
         />
@@ -104,7 +116,8 @@ export default async function PlayBoardPage({
   const picker = (
     <>
       {roundPicker}
-      <OwnResultHeading heading={ownResultHeading(state)} />
+      {/* No way to a cup that is not set up yet (`cupBoard` has no answer for it). */}
+      <OwnResultHeading heading={ownResultHeading(state)} press={cup.ok || !onARoundBesideTheCup(state)} cup={onARoundBesideTheCup(state)} />
     </>
   );
 
@@ -126,18 +139,12 @@ export default async function PlayBoardPage({
     );
   }
 
-  /**
-   * A TEAM CUP'S BOARD IS THE CUP (2026-09-28): the running score and every
-   * session's matches, the same component the console and /live show. The
-   * individual rankings underneath a cup are not a competition anybody on the
-   * trip is playing.
-   */
-  const cup = await cupBoard(session.eventId);
-  if (cup.ok) {
+  if (opens === "cup" && cup.ok) {
     return (
       <div>
         <h1 style={{ fontFamily: "var(--font-heading)", fontSize: 22, margin: "0 0 10px" }}>Board</h1>
         {said}
+        {roundPicker}
         <CupScoreboard board={cup.board} />
         {/* My matches, not "My card": a cup files no card of a player's own. */}
         {/* And once it is decided, the whole cup on one page — the report the

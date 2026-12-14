@@ -4,6 +4,7 @@ import { liveBoard } from "@/lib/services/live-board";
 import { publicCopy } from "@/lib/services/public-names";
 import { resultsCard, cardFooterWords, rowsForBoardKind, type BoardForCard } from "@/lib/domain/results-card";
 import { cupBoard } from "@/lib/services/cup";
+import { defaultBoardIs } from "@/lib/domain/default-board-is";
 import { Logo, LOGO_SIZE } from "@/components/Logo";
 import { SHARE_CARD } from "@/lib/themes";
 
@@ -84,9 +85,11 @@ export default async function Image({ params }: { params: Promise<{ token: strin
 
   // The card follows the board's kind, as the page does — a team round's
   // sides, a skins night's skins, a cup's matches (`rowsForBoardKind`). The
-  // cup is asked the same way the page asks it.
+  // cup is asked the same way the page asks it: while a medal beside it is played
+  // the link opens on the medal, and so does its picture (`defaultBoardIs`).
   const cup = board ? await publicCopy(event!.id, await cupBoard(event!.id)) : null;
-  const kind = board ? rowsForBoardKind(board, !!cup?.ok) : {};
+  const opensOnTheCup = !!board && defaultBoardIs({ ...board.boardFacts, cupReady: cup?.ok === true }) === "cup";
+  const kind = board ? rowsForBoardKind(board, opensOnTheCup) : {};
   const card = resultsCard(
     board
       ? ({
