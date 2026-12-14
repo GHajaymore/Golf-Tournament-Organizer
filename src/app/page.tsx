@@ -893,7 +893,6 @@ export default async function LandingPage() {
           <div className="m-wrap">
             <div className="m-close">
               <span className="anchor" id="signup" aria-hidden="true" />
-              <span className="anchor" id="signin" aria-hidden="true" />
               <svg className="m-rings" viewBox="0 0 700 700" aria-hidden="true">
                 <ellipse cx="350" cy="350" rx="96" ry="96" />
                 <ellipse cx="350" cy="350" rx="170" ry="170" />
@@ -912,6 +911,8 @@ export default async function LandingPage() {
               <p className="m-lead">{words.closeLead}</p>
               </div>
               <div className="authpanel m-auth">
+                {/* #signin lands HERE, at the form, not at the top of the section (a walk found the box ended 210px above the screen at 1280, 1006px down on a phone). #signup keeps the section's top. */}
+                <span className="anchor" id="signin" aria-hidden="true" />
                 <LandingAuth defaultMode="signup" organizers={golf.organizers} golfGroup={golf.golfGroup} launch={launch} />
               </div>
               <div className="m-close-more">
