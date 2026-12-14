@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readSource } from "./source";
 import { NO_SHEET, OPEN_DOORS, liveDoors } from "./field-doors";
-import { fieldBanner } from "@/lib/domain/field-change";
+import { fieldBanner, fieldDoors } from "@/lib/domain/field-change";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -175,6 +175,31 @@ describe("Entries under way with a confirmed draw: a late entrant can still be g
     const over = await reg({ locked: true, doors, underWay: ["x"], flights });
     expect(over).not.toContain(chooser);
     expect(over).toContain("Round 1 is finished, so no round is left to play. Reopen it on Score entry to place them.");
+  });
+});
+
+describe("a player's handicap on Entries, by the door the save asks", () => {
+  const facts = { correction: null, family: "stroke" as const, playedRound: null, flightsConfirmed: false, flights: 0, knockoutDrawn: false, rounds: [{ label: "Round 1", closed: true, hasResult: true, cutMadeFrom: null }], ...NO_SHEET };
+  const figure = 'aria-label="Handicap for zz-Ann Doyle"';
+  const kind = 'aria-label="Handicap index for zz-Ann Doyle — 9-hole or 18-hole"';
+
+  it("completed: the figure and 9h or 18h are both shut (round one of the 14 Dec train found them open and refused)", async () => {
+    const doors = fieldDoors({ ...facts, status: "completed" });
+    expect(doors.index).toBe("The tournament is completed, so its field is as it finished. An Organizer can reopen it on the dashboard.");
+    const html = await reg({ locked: true, doors, underWay: ["The tournament is completed."] });
+    for (const [at, tag] of [[figure, "input"], [kind, "select"]] as const) {
+      const drawn = tagBefore(html, at, tag);
+      expect(isDisabled(drawn), at).toBe(true);
+      expect(drawn, "a greyed control says why").toMatch(/aria-describedby="[^"]+"/);
+    }
+  });
+
+  it("CONTROL: while it is played the committee still changes both", async () => {
+    const doors = fieldDoors({ ...facts, status: "live", rounds: [{ label: "Round 1", closed: false, hasResult: true, cutMadeFrom: null }] });
+    expect(doors.index).toBeNull();
+    const html = await reg({ locked: true, doors, underWay: ["x"] });
+    expect(isDisabled(tagBefore(html, figure, "input"))).toBe(false);
+    expect(isDisabled(tagBefore(html, kind, "select"))).toBe(false);
   });
 });
 
