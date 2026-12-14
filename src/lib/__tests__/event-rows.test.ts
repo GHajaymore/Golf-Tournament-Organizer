@@ -162,6 +162,11 @@ describe("what is under Customise", () => {
     }
   });
 
+  it("a league starts as a league: its players are in every week unless they say they are out, and a medal's are everybody entered", () => {
+    const of = (family: "league" | "stableford") => standardSettings(family, "Stableford", "us", "2026-12-02");
+    expect([of("league").attendanceMode, of("stableford").attendanceMode]).toEqual(["opt-out", "everyone"]);
+  });
+
   it("counts each line moved off its standard, and names the standard", () => {
     const settings = { ...STANDARD, teePolicy: "one" as const, leaderboardVisibility: "public" as const };
     const r = rows({ settings });
