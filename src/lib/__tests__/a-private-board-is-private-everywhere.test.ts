@@ -157,7 +157,7 @@ describe("the voice answer", () => {
   it("gives no place while the organizer keeps the standings, and his own score as ever", () => {
     const ctx = { playerName: "Alex", position: { rank: 3, of: 28 }, scoreText: "+3 thru 12" };
     expect(answerVoiceQuery({ kind: "standing" }, { ...ctx, standingsHeld: true })).toBe(STANDINGS_HELD);
-    expect(answerVoiceQuery({ kind: "score" }, { ...ctx, standingsHeld: true })).toContain("+3 thru 12");
+    expect(answerVoiceQuery({ kind: "score", round: null }, { ...ctx, standingsHeld: true })).toContain("+3 thru 12");
     // CONTROL: published, the same question is answered with the place.
     expect(answerVoiceQuery({ kind: "standing" }, ctx)).toBe("You're 3rd of 28.");
   });

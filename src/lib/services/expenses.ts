@@ -1534,6 +1534,8 @@ export async function moneyFor(
   const enteredBy = (who: string) => byEmail.get((who ?? "").toLowerCase()) ?? who;
   const me = entryFor(players.filter((p) => p.status === "confirmed"), email) ?? entryFor(players, email);
   const isMine = (ids: readonly string[]) => !!me && ids.some((id) => one(id) === me.id);
+  // Whose line or payment it is comes second: the presses ask first whether they are in this event at all (`inTheMoney`).
+  const inIt = !!viewer.isStaff || !!me;
 
   const domain: DomainExpense[] = rows.map((r) => ({
     id: r.id,
@@ -1625,7 +1627,7 @@ export async function moneyFor(
       createdBy: enteredBy(r.createdBy),
       // The same rule the action enforces, asked once here so the screen
       // cannot offer an Edit the server will refuse.
-      canEdit: canChangeExpense(r.createdBy, { name: viewer.name, email, isStaff: viewer.isStaff }),
+      canEdit: inIt && canChangeExpense(r.createdBy, { name: viewer.name, email, isStaff: viewer.isStaff }),
       unknownPayer: !nameOf.has(r.paidBy),
       shares: r.shares.map((s) => ({
         playerId: s.playerId,
@@ -1682,7 +1684,8 @@ export async function moneyFor(
       cents: s.cents,
       recordedBy: s.recordedBy,
       settledAt: dayRecorded(s.settledAt),
-      owedCents: s.owedCents,
+      // Worked out over every pot, so it waits with them (`PlayerLens.held`). The row keeps it, and the staff read it.
+      owedCents: lens?.held ? null : s.owedCents,
       rulesVersion: s.rulesVersion,
       /**
        * Whether this payment cleared the debt it was recorded against.
@@ -1692,7 +1695,7 @@ export async function moneyFor(
        * not settle" are different things to put in front of somebody who is
        * about to ask a friend for money.
        */
-      clearedItsDebt: s.owedCents == null ? null : s.cents >= s.owedCents,
+      clearedItsDebt: lens?.held || s.owedCents == null ? null : s.cents >= s.owedCents,
       /**
        * Whether the person looking at this may undo it.
        *
@@ -1700,7 +1703,7 @@ export async function moneyFor(
        * an Undo the server refuses — the same contract as `canEdit` on an
        * expense row above.
        */
-      canRemove: canUndoSettlement(s, {
+      canRemove: inIt && canUndoSettlement(s, {
         name: viewer.name,
         email,
         isStaff: viewer.isStaff,

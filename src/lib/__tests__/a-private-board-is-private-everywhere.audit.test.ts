@@ -156,6 +156,20 @@ describe("what the pots paid", () => {
     expect((await moneyShownTo(player("Ben"), eventId)).gamesCents).toBe(-1000);
   });
 
+  it("held: a payment says what changed hands, and what was owed then waits with the pots it was worked out over", async () => {
+    // Ben owed Ann $20 over all of it, and handed over $5.
+    const paid = await prisma.settlement.create({ data: { eventId, fromPlayerId: id.Ben, toPlayerId: id.Ann, cents: 500, owedCents: 2000, recordedBy: "Rowan" } });
+    const line = async (who: Parameters<typeof moneyShownTo>[0]) => (await moneyShownTo(who, eventId)).settlements.find((s) => s.id === paid.id);
+    try {
+      for (const who of ["Ann", "Ben"] as const) expect(await line(player(who)), who).toMatchObject({ cents: 500, owedCents: null, clearedItsDebt: null });
+      expect(await line(staff), "the staff settle from the whole record").toMatchObject({ cents: 500, owedCents: 2000, clearedItsDebt: false });
+      await publish("participants");
+      expect(await line(player("Ben")), "CONTROL: published, the same line says it").toMatchObject({ cents: 500, owedCents: 2000, clearedItsDebt: false });
+    } finally {
+      await prisma.settlement.delete({ where: { id: paid.id } });
+    }
+  });
+
   it("the staff settle from all of it, and are told the players are not shown it", async () => {
     const view = await moneyShownTo(staff, eventId);
     expect(view.standing.map((s) => [s.name, s.netCents]).sort()).toEqual([

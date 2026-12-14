@@ -40,10 +40,11 @@ vi.mock("@/lib/auth", async (original) => ({
 const { createPlaySession, getPlaySession } = await import("@/lib/play-auth");
 const { NOT_IN_THIS_ROUND, playEndedWords } = await import("@/lib/play-ended");
 const { savePlayCard } = await import("@/app/actions/play");
-const { addExpense } = await import("@/app/actions/expenses");
+const { addExpense, recordSettlement, removeExpense, removeSettlement, updateExpense } = await import("@/app/actions/expenses");
 const { requestContestEntry } = await import("@/app/actions/contests");
 const { requestSideGameEntry } = await import("@/app/actions/side-games");
-const { confirmMatch } = await import("@/app/actions/tournament");
+const { confirmMatch, disputeMatch } = await import("@/app/actions/tournament");
+const { moneyFor } = await import("@/lib/services/expenses");
 const { moneyShownTo } = await import("@/lib/services/money-shown");
 const { membershipFor } = await import("@/lib/services/messaging");
 const { canPostToScope, canReadScope, mutedWordsFor, visibleScopes } = await import("@/lib/domain/messaging");
@@ -160,6 +161,58 @@ describe("a shared cost", () => {
     expect((await taxi(id.kit)).ok).toBe(true);
     expect(await written()).toBe(2);
   });
+
+  describe("written by somebody who helped run the event, and does not now", () => {
+    const changed = { description: "Minibus", amountCents: 9000 };
+    let bill = "";
+    let payment = "";
+    beforeEach(async () => {
+      signIn("rowan", "assistant");
+      const added = await taxi(id.ann);
+      expect(added.ok, added.error).toBe(true);
+      bill = added.id!;
+      const paid = await recordSettlement(id.kit, id.ann, 1000);
+      expect(paid.ok, paid.error).toBe(true);
+      payment = (await prisma.settlement.findFirstOrThrow({ where: { eventId }, select: { id: true } })).id;
+    });
+
+    it.each([
+      ["changing the cost", () => updateExpense(bill, { ...changed, paidBy: id.ann })],
+      ["removing the cost", () => removeExpense(bill)],
+      ["undoing the payment", () => removeSettlement(payment)],
+    ])("%s is refused in the words adding one is, and nothing moves", async (_what, press) => {
+      signIn("rowan");
+      const res = await press();
+      expect(res.ok).toBe(false);
+      expect(res.error).toContain("enter you first");
+      expect(await prisma.expense.findUnique({ where: { id: bill }, select: { description: true, amountCents: true } })).toEqual({ description: "Taxi", amountCents: 3000 });
+      expect(await prisma.settlement.count({ where: { id: payment } })).toBe(1);
+    });
+
+    it("no Edit and no Undo is offered that the press would refuse, and the staff are offered both", async () => {
+      const offered = async (isStaff: boolean) => {
+        const view = await moneyFor(eventId, at("rowan"), { name: "rowan", isStaff });
+        return [view.expenses[0].canEdit, view.settlements[0].canRemove];
+      };
+      expect(await offered(false)).toEqual([false, false]);
+      expect(await offered(true), "CONTROL: while they run it").toEqual([true, true]);
+    });
+
+    it("CONTROL: the same three presses are theirs while they run it", async () => {
+      expect((await updateExpense(bill, { ...changed, paidBy: id.ann })).ok).toBe(true);
+      expect((await removeSettlement(payment)).ok).toBe(true);
+      expect((await removeExpense(bill)).ok).toBe(true);
+    });
+  });
+
+  it("CONTROL: a player who has withdrawn still puts right, and takes away, the cost they wrote down", async () => {
+    signIn("wes");
+    const { id: own } = await taxi(id.wes);
+    await leave("wes", "withdrawn");
+    expect((await moneyFor(eventId, at("wes"), { name: "wes" })).expenses[0].canEdit).toBe(true);
+    expect((await updateExpense(own!, { description: "Taxi back", amountCents: 2500, paidBy: id.wes })).ok).toBe(true);
+    expect((await removeExpense(own!)).ok).toBe(true);
+  });
 });
 
 describe("an old entry at the same address does not answer for the new one", () => {
@@ -182,6 +235,18 @@ describe("an old entry at the same address does not answer for the new one", () 
     await leave("kit", "withdrawn");
     expect(await confirmMatch(matchId)).toEqual({ ok: false, error: "You can only confirm a match you played in." });
     expect((await prisma.match.findUnique({ where: { id: matchId } }))?.scoreStatus).toBe("pending");
+  });
+
+  it.each(["withdrawn", "disqualified"] as const)("a result is disputed by the players in the match, and not by somebody %s", async (status) => {
+    const standing = async () => (await prisma.match.findUnique({ where: { id: matchId } }))?.scoreStatus;
+    signIn("kit");
+    await leave("kit", status);
+    expect(await disputeMatch(matchId)).toEqual({ ok: false, error: "Only the players in a match, or the committee, can dispute its result." });
+    expect(await standing()).toBe("pending");
+    // CONTROL: in the field, the same press is theirs.
+    await leave("kit", "confirmed");
+    expect(await disputeMatch(matchId)).toEqual({ ok: true });
+    expect(await standing()).toBe("disputed");
   });
 
   it("the messages are the confirmed entry's", async () => {

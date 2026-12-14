@@ -80,6 +80,9 @@ test("a player and a member of the club are shown what is theirs, and the rest w
     await expect(other, "a member who is not in the event was shown its money").toHaveURL(/\/me(\?|$)/);
     await expect(other.getByText("watching this one"), "CONTROL: the member did not reach the event at all").toBeVisible();
     await expect(other.getByRole("button", { name: "Add an expense" })).toHaveCount(0);
+    const watching = other.getByRole("region", { name: "Watching", exact: true });
+    await expect(watching).toContainText("You aren't entered.");
+    await expect(watching, "Today says the board is open while it is kept from the players").not.toContainText(/the board/i);
 
     // 6. CONTROL: published, the same player is shown all of it.
     await prisma.event.update({ where: { id: event.id }, data: { leaderboardVisibility: "participants" } });
@@ -92,6 +95,8 @@ test("a player and a member of the club are shown what is theirs, and the rest w
     await phone.goto("/me/money?bust=1");
     await expect(phone.getByRole("button", { name: "Add an expense" })).toBeVisible();
     await expect(phone.locator("[data-pots-held]")).toHaveCount(0);
+    await other.goto("/me?bust=1");
+    await expect(watching, "published, a member is not told the board is there to read").toContainText("the board is open to read");
 
     expect(errors, "a screen threw").toEqual([]);
   } finally {

@@ -89,9 +89,12 @@ function PublicManualNotice() {
 /**
  * The fields of the tournament this board draws from. A page fetches the whole
  * row (settings, share token and all) to check its gate; what crosses into the
- * board is these six and nothing else (`public-surface.test.ts`).
+ * board is these eight and nothing else (`public-surface.test.ts`).
  */
-export type BoardEvent = Pick<Event, "id" | "status" | "shape" | "organizationId" | "playSuspendedAt" | "playSuspendedNote">;
+export type BoardEvent = Pick<
+  Event,
+  "id" | "status" | "shape" | "organizationId" | "playSuspendedAt" | "playSuspendedNote" | "leaderboardVisibility" | "reportVisibility"
+>;
 
 export function boardEventOf(e: Event): BoardEvent {
   return {
@@ -101,6 +104,8 @@ export function boardEventOf(e: Event): BoardEvent {
     organizationId: e.organizationId,
     playSuspendedAt: e.playSuspendedAt,
     playSuspendedNote: e.playSuspendedNote,
+    leaderboardVisibility: e.leaderboardVisibility,
+    reportVisibility: e.reportVisibility,
   };
 }
 
@@ -110,7 +115,7 @@ export async function PublicBoard({
   clubhouse,
   reportHref,
 }: {
-  /** The tournament, already checked by the page that calls this; the six fields drawn from, never the row (`boardEventOf`). */
+  /** The tournament, already checked by the page that calls this; the eight fields drawn from, never the row (`boardEventOf`). */
   event: BoardEvent;
   /** `?round=`, unchecked: it is validated here against this tournament's own rounds. */
   round?: string;

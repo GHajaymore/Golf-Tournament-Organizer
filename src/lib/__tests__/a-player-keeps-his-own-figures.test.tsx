@@ -76,6 +76,7 @@ describe("a skins card before the standings are published", () => {
       claimedSkins: 2,
       unclaimedSkins: 0,
       carryCents: 0,
+      provisional: false,
       shares: [share("ann", 500), share("ben", 500), share("cal", -500), share("dee", -500)],
     },
     transfers: [{ from: "cal", to: "ann", cents: 500 }],

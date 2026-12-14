@@ -191,11 +191,14 @@ describe("leaving a club you were added to", () => {
     expect(await prisma.organizationMember.count({ where: { organizationId: orgId, userId: ids.second } })).toBe(1);
   });
 
-  it("lets a Commissioner go once there is another", async () => {
+  it("lets a Commissioner go once there is another, who takes the event they alone organized", async () => {
     const membership = await prisma.organizationMember.findUnique({ where: { organizationId_userId: { organizationId: orgId, userId: ids.second } } });
     await prisma.organizationMember.update({ where: { id: membership!.id }, data: { role: "owner" } });
     as("owner");
-    expect(await leaveOrganization(orgId)).toEqual({ ok: true });
+    // The event is theirs alone, so leaving asks who takes it first.
+    expect(await leaveOrganization(orgId)).toEqual({ ok: false, error: `You are the only organizer of ${MARK} Open. Choose who takes them.` });
+    expect(await leaveOrganization(orgId, membership!.id)).toEqual({ ok: true });
+    expect(await prisma.account.findMany({ where: { eventId, role: "admin" }, select: { email: true } })).toEqual([{ email: at("second") }]);
     expect(await prisma.organizationMember.count({ where: { organizationId: orgId, role: "owner" } })).toBe(1);
   });
 });

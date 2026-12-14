@@ -246,6 +246,8 @@ export default async function PlayTodayPage() {
    * individuals (`boardKind` — a manual or team round has no board to hang).
    */
   const boardShown = canSeeLeaderboard(settingsOf(state.event), session.viewRole);
+  /** What somebody with no card here may read: the board only when it is open to them. */
+  const openToRead = boardShown ? "the board, the groups and the notices are all open to read" : "the groups and the notices are open to read";
   const boardStage = state.boardStage;
   /**
    * THREE gates now. `boardKind(undefined)` is "standard", so a tournament
@@ -590,7 +592,7 @@ export default async function PlayTodayPage() {
           <span className="card-title">Your entry is awaiting approval</span>
           <MoreInfo short="No card until it's approved.">
             The {terms.organizer} approves each entry to this tournament, and yours is with them. There&rsquo;s
-            no card until it&rsquo;s approved — the board, the groups and the notices are all open to read.
+            no card until it&rsquo;s approved — {openToRead}.
           </MoreInfo>
         </section>
       )}
@@ -600,7 +602,7 @@ export default async function PlayTodayPage() {
           <span className="card-title">You&rsquo;re on the waiting list</span>
           <MoreInfo short="No card until a place opens up.">
             Your name is down and the {terms.organizer} will confirm your place if one opens up. There&rsquo;s
-            no card until then — the board, the groups and the notices are all open to read.
+            no card until then — {openToRead}.
           </MoreInfo>
           {myRow?.placesNote && (
             <span className="text-muted" style={{ fontSize: 13 }}>
@@ -615,15 +617,15 @@ export default async function PlayTodayPage() {
           <span className="card-title">You were disqualified from this tournament</span>
           <MoreInfo short={`The ${terms.organizer} has the reason.`}>
             The committee ruled you out of this competition, so there&rsquo;s no card or place for you here. If
-            you think that&rsquo;s wrong, speak to the {terms.organizer} — they can reinstate you. The board is
-            still open to read.
+            you think that&rsquo;s wrong, speak to the {terms.organizer} — they can reinstate you.
+            {boardShown && " The board is still open to read."}
           </MoreInfo>
         </section>
       )}
 
       {!me.playerId && !watching && !waiting && !ruledOut && (
         <MoreInfo short={`${notInItWords(state.event.shape)}.`} style={{ marginTop: 12 }}>
-          So there&rsquo;s no card here. The board is still open on the next tab.
+          So there&rsquo;s no card here.{boardShown && " The board is still open on the next tab."}
         </MoreInfo>
       )}
 
@@ -642,10 +644,10 @@ export default async function PlayTodayPage() {
             {myRow?.withdrew ? "You withdrew from this tournament" : <>You&rsquo;re watching this one</>}
           </span>
           <MoreInfo
-            short={myRow?.withdrew ? "There's no card for you — the board is open to read." : "You aren't entered — the board is open to read."}
+            short={`${myRow?.withdrew ? "There's no card for you" : "You aren't entered"}${boardShown ? " — the board is open to read" : ""}.`}
           >
             {myRow?.withdrew ? <>You withdrew</> : <>You aren&rsquo;t entered</>}, so there&rsquo;s no card for you
-            here. The board, the groups and the notices are all open to read.
+            here — {openToRead}.
           </MoreInfo>
           {myRow?.windowNote && (
             <span className="text-muted" style={{ fontSize: 13 }}>
