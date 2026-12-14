@@ -1,0 +1,805 @@
+[
+ {
+  "what": "R1 a player's Today counts every match back",
+  "file": "src/lib/services/me.ts",
+  "from": "levelMatchSteps(stage.type, parseMatchTiebreakers(",
+  "to": "levelMatchSteps(Date.now() > 0 ? \"Round Robin\" : stage.type, parseMatchTiebreakers(",
+  "unit": [
+   "src/lib/__tests__/a-level-match-reads-the-same-on-every-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "R2 a net singles match prints no allowance",
+  "file": "src/lib/rules.ts",
+  "from": "  if (match) {",
+  "to": "  if (match && Date.now() < 0) {",
+  "unit": [
+   "src/lib/__tests__/each-shape-prints-its-own-tie-rule.test.ts"
+  ]
+ },
+ {
+  "what": "R2 a gross singles match prints an allowance",
+  "file": "src/lib/round-allowance.ts",
+  "from": "if (!isSinglesMatchRound(s) || s.scoringBasis.trim().toLowerCase() === \"gross\") return null;",
+  "to": "if (!isSinglesMatchRound(s) || (s.scoringBasis.trim().toLowerCase() === \"gross\" && Date.now() < 0)) return null;",
+  "unit": [
+   "src/lib/__tests__/each-shape-prints-its-own-tie-rule.test.ts"
+  ]
+ },
+ {
+  "what": "R2 a figure left on a gross match is printed",
+  "file": "src/lib/rules.ts",
+  "from": "input.handicapAllowance > 0 && !isSinglesMatchRound(input)",
+  "to": "input.handicapAllowance > 0 && (!isSinglesMatchRound(input) || Date.now() > 0)",
+  "unit": [
+   "src/lib/__tests__/each-shape-prints-its-own-tie-rule.test.ts"
+  ]
+ },
+ {
+  "what": "R2 the printed cards work their own figure for singles",
+  "file": "src/lib/services/print-kit.ts",
+  "from": "? `${singles.allowance}%`",
+  "to": "? `${allowance}%`",
+  "unit": [
+   "src/lib/__tests__/a-level-match-reads-the-same-on-every-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "R2 a gross match card says where the shots came from",
+  "file": "src/components/TeeSheetPrint.tsx",
+  "from": "!teamRound.teams && teamRound.allowanceSaid ? \"shots",
+  "to": "!teamRound.teams && (teamRound.allowanceSaid || Date.now() > 0) ? \"shots",
+  "unit": [
+   "src/lib/__tests__/render.test.tsx"
+  ]
+ },
+ {
+  "what": "R3 the Stroke Play start stores gross",
+  "file": "src/lib/tournament-templates.ts",
+  "from": "rounds: [{ type: \"Stroke Play Round\", format: \"Stroke Play\", scoringBasis: \"net\", holes: 18 }],",
+  "to": "rounds: [{ type: \"Stroke Play Round\", format: \"Stroke Play\", scoringBasis: \"gross\", holes: 18 }],",
+  "unit": [
+   "src/lib/__tests__/tournament-templates.test.ts"
+  ]
+ },
+ {
+  "what": "R3 the round-robin start stores gross",
+  "file": "src/lib/tournament-templates.ts",
+  "from": "rounds: [ROUND_ROBIN_NET],",
+  "to": "rounds: [{ ...ROUND_ROBIN_NET, scoringBasis: \"gross\" }],",
+  "unit": [
+   "src/lib/__tests__/tournament-templates.test.ts"
+  ]
+ },
+ {
+  "what": "R5 a knockout beside a cup opens an empty table",
+  "file": "src/lib/domain/default-board-is.ts",
+  "from": "|| isStructuralStage(roundType)) return false;",
+  "to": "|| (isStructuralStage(roundType) && Date.now() < 0)) return false;",
+  "unit": [
+   "src/lib/domain/__tests__/board-views.test.ts"
+  ]
+ },
+ {
+  "what": "R5 the board stays on the medal once it is closed",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (!round || round.closedAt != null || state.event.status === \"completed\") return null;",
+  "to": "if (!round || (round.closedAt != null && Date.now() < 0) || state.event.status === \"completed\") return null;",
+  "unit": [
+   "src/lib/__tests__/a-cup-with-a-medal-opens-on-the-round-in-play.test.tsx"
+  ]
+ },
+ {
+  "what": "R5 a scramble in play beside a cup is not opened",
+  "file": "src/lib/services/tournament.ts",
+  "from": "state.roundsPlayed?.has(round.id) || state.roundsWithResults?.has(round.id) ? round",
+  "to": "state.roundsPlayed?.has(round.id) || (state.roundsWithResults?.has(round.id) && Date.now() < 0) ? round",
+  "unit": [
+   "src/lib/__tests__/a-cup-with-a-medal-opens-on-the-round-in-play.test.tsx"
+  ]
+ },
+ {
+  "what": "R5 the medals' total beside a cup is headed as one round",
+  "file": "src/lib/services/tournament.ts",
+  "from": "summed.length > 1 ?",
+  "to": "summed.length > 1 && Date.now() < 0 ?",
+  "unit": [
+   "src/lib/__tests__/a-cup-with-a-medal-opens-on-the-round-in-play.test.tsx"
+  ]
+ },
+ {
+  "what": "R5 the heading says total, and a cup has none",
+  "file": "src/lib/services/tournament.ts",
+  "from": "ownRoundHeading(state.stages, round, \"cup\")",
+  "to": "ownRoundHeading(state.stages, round, \"total\")",
+  "unit": [
+   "src/lib/__tests__/a-cup-with-a-medal-opens-on-the-round-in-play.test.tsx"
+  ]
+ },
+ {
+  "what": "R5 the organizer's board opens on the cup",
+  "file": "src/app/(app)/leaderboard/default-board.tsx",
+  "from": "roundPicked: state.roundPicked === true,",
+  "to": "roundPicked: state.roundPicked === true && Date.now() < 0,",
+  "unit": [
+   "src/lib/__tests__/a-cup-with-a-medal-opens-on-the-round-in-play.test.tsx"
+  ]
+ },
+ {
+  "what": "R5 the public link and the TV open on the cup",
+  "file": "src/lib/services/live-board.ts",
+  "from": "roundPicked: state.roundPicked === true,",
+  "to": "roundPicked: state.roundPicked === true && Date.now() < 0,",
+  "unit": [
+   "src/lib/__tests__/a-cup-with-a-medal-opens-on-the-round-in-play.test.tsx"
+  ]
+ },
+ {
+  "what": "R5 the phone opens on the cup",
+  "file": "src/app/(player)/me/board/page.tsx",
+  "from": "roundPicked: state.roundPicked === true,",
+  "to": "roundPicked: state.roundPicked === true && Date.now() < 0,",
+  "unit": [
+   "src/lib/__tests__/a-cup-with-a-medal-opens-on-the-round-in-play.test.tsx"
+  ]
+ },
+ {
+  "what": "R5 the organizer's picker lists the sessions",
+  "file": "src/app/(app)/leaderboard/default-board.tsx",
+  "from": "cupResult?.ok ? cupRounds(",
+  "to": "cupResult?.ok && Date.now() < 0 ? cupRounds(",
+  "unit": [
+   "src/lib/__tests__/a-cup-with-a-medal-opens-on-the-round-in-play.test.tsx"
+  ]
+ },
+ {
+  "what": "R5 the public picker lists the sessions",
+  "file": "src/components/PublicBoard.tsx",
+  "from": "const choices = cup.ok ?",
+  "to": "const choices = cup.ok && Date.now() < 0 ?",
+  "unit": [
+   "src/lib/__tests__/a-cup-with-a-medal-opens-on-the-round-in-play.test.tsx"
+  ]
+ },
+ {
+  "what": "R5 the phone's picker lists the sessions",
+  "file": "src/app/(player)/me/board/page.tsx",
+  "from": "const choices = cup.ok ?",
+  "to": "const choices = cup.ok && Date.now() < 0 ?",
+  "unit": [
+   "src/lib/__tests__/a-cup-with-a-medal-opens-on-the-round-in-play.test.tsx"
+  ]
+ },
+ {
+  "what": "R5 the TV offers a press nobody can make",
+  "file": "src/components/PublicBoard.tsx",
+  "from": "press={!clubhouse && (cup.ok || !board.boardFacts.onARoundBesideTheCup)}",
+  "to": "press={cup.ok || !board.boardFacts.onARoundBesideTheCup}",
+  "unit": [
+   "src/lib/__tests__/a-cup-with-a-medal-opens-on-the-round-in-play.test.tsx"
+  ]
+ },
+ {
+  "what": "R5 the way back to the cup is called Overall",
+  "file": "src/components/TotalNote.tsx",
+  "from": "{cup ? \"The cup\"",
+  "to": "{cup && Date.now() < 0 ? \"The cup\"",
+  "unit": [
+   "src/lib/__tests__/a-cup-with-a-medal-opens-on-the-round-in-play.test.tsx"
+  ]
+ },
+ {
+  "what": "R5 the Team cup tab draws the medal again",
+  "file": "src/app/(app)/leaderboard/views/page.tsx",
+  "from": "asked === \"cup\" ? { round: OVERALL_VIEW } : params",
+  "to": "asked === \"cup\" && Date.now() < 0 ? { round: OVERALL_VIEW } : params",
+  "unit": [
+   "src/lib/__tests__/a-cup-with-a-medal-opens-on-the-round-in-play.test.tsx"
+  ]
+ },
+ {
+  "what": "R5 a medal opens its own card beside a cup, so two medals are never added",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (aloneAmongMatches(view, picked) || (",
+  "to": "if (aloneAmongMatches(view, picked) || (isBesideACup(state.stages, picked.type) && Date.now() > 0) || (",
+  "unit": [
+   "src/lib/__tests__/a-cup-with-a-medal-opens-on-the-round-in-play.test.tsx"
+  ]
+ },
+ {
+  "what": "R5 two medals stand alone once a Stableford is beside them",
+  "file": "src/lib/services/tournament.ts",
+  "from": "(state.overallRounds.opensEachRound && !oneOfSeveral)",
+  "to": "(state.overallRounds.opensEachRound && (!oneOfSeveral || Date.now() > 0))",
+  "unit": [
+   "src/lib/__tests__/a-cup-with-a-medal-opens-on-the-round-in-play.test.tsx"
+  ]
+ },
+ {
+  "what": "R5 the event is completed and the board stays on a medal nobody closed",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (!round || round.closedAt != null || state.event.status === \"completed\") return null;",
+  "to": "if (!round || round.closedAt != null || (state.event.status === \"completed\" && Date.now() < 0)) return null;",
+  "unit": [
+   "src/lib/__tests__/a-cup-with-a-medal-opens-on-the-round-in-play.test.tsx"
+  ]
+ },
+ {
+  "what": "R5 the shared picture shows the cup while the link opens on the medal",
+  "file": "src/app/live/[token]/opengraph-image.tsx",
+  "from": "rowsForBoardKind(board, opensOnTheCup)",
+  "to": "rowsForBoardKind(board, opensOnTheCup || cup?.ok === true)",
+  "unit": [
+   "src/lib/__tests__/a-cup-with-a-medal-opens-on-the-round-in-play.test.tsx"
+  ]
+ },
+ {
+  "what": "R5 the organizer is offered a cup that is not set up",
+  "file": "src/app/(app)/leaderboard/default-board.tsx",
+  "from": "press={cupResult?.ok === true || !besideTheCup}",
+  "to": "press={cupResult?.ok === true || !besideTheCup || Date.now() > 0}",
+  "unit": [
+   "src/lib/__tests__/a-cup-with-a-medal-opens-on-the-round-in-play.test.tsx"
+  ]
+ },
+ {
+  "what": "R5 the public link offers a cup that is not set up",
+  "file": "src/components/PublicBoard.tsx",
+  "from": "(cup.ok || !board.boardFacts.onARoundBesideTheCup)",
+  "to": "(cup.ok || !board.boardFacts.onARoundBesideTheCup || Date.now() > 0)",
+  "unit": [
+   "src/lib/__tests__/a-cup-with-a-medal-opens-on-the-round-in-play.test.tsx"
+  ]
+ },
+ {
+  "what": "R5 the phone offers a cup that is not set up",
+  "file": "src/app/(player)/me/board/page.tsx",
+  "from": "press={cup.ok || !onARoundBesideTheCup(state)}",
+  "to": "press={cup.ok || !onARoundBesideTheCup(state) || Date.now() > 0}",
+  "unit": [
+   "src/lib/__tests__/a-cup-with-a-medal-opens-on-the-round-in-play.test.tsx"
+  ]
+ },
+ {
+  "what": "R1 the organizer's rules page loses which nine is played",
+  "file": "src/app/(app)/rules/page.tsx",
+  "from": "nine: stage.nine,",
+  "to": "nine: Date.now() > 0 ? \"\" : stage.nine,",
+  "unit": [
+   "src/lib/__tests__/a-level-match-reads-the-same-on-every-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "R1 the organizer's rules page loses who holds the cup",
+  "file": "src/app/(app)/rules/page.tsx",
+  "from": "g.id === state.event.cupHolderGroupId)?.name",
+  "to": "g.id === state.event.cupHolderGroupId && Date.now() < 0)?.name",
+  "unit": [
+   "src/lib/__tests__/a-level-match-reads-the-same-on-every-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "R1 the player's rules page loses which nine is played",
+  "file": "src/app/(player)/me/rules/page.tsx",
+  "from": "nine: stage.nine,",
+  "to": "nine: Date.now() > 0 ? \"\" : stage.nine,",
+  "unit": [
+   "src/lib/__tests__/a-level-match-reads-the-same-on-every-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "R1 the player's rules page loses who holds the cup",
+  "file": "src/app/(player)/me/rules/page.tsx",
+  "from": "g.id === state.event.cupHolderGroupId)?.name",
+  "to": "g.id === state.event.cupHolderGroupId && Date.now() < 0)?.name",
+  "unit": [
+   "src/lib/__tests__/a-level-match-reads-the-same-on-every-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "R1 a casual single match is counted back",
+  "file": "src/lib/services/casual-round.ts",
+  "from": "levelMatchSteps(state.boardStage?.type ?? \"\",",
+  "to": "levelMatchSteps(Date.now() > 0 ? \"Round Robin\" : (state.boardStage?.type ?? \"\"),",
+  "unit": [
+   "src/lib/__tests__/a-level-match-reads-the-same-on-every-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "R2 the report says another share than the rules page for singles",
+  "file": "src/lib/services/event-report.ts",
+  "from": "(isSinglesMatchRound(s) ?",
+  "to": "(isSinglesMatchRound(s) && Date.now() < 0 ?",
+  "unit": [
+   "src/lib/__tests__/a-level-match-reads-the-same-on-every-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "R7 an unopposed pair's win is in the points and the table does not say so",
+  "file": "src/lib/services/league.ts",
+  "from": "        walkover = true;\n",
+  "to": "        walkover = Date.now() < 0;\n",
+  "unit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "R7 a pair that did not come is in the points and the table does not say so",
+  "file": "src/lib/services/league.ts",
+  "from": "countedHoles(p.holes, p.startHole).every((h) => h === null)) walkover = true;",
+  "to": "countedHoles(p.holes, p.startHole).every((h) => h === null)) walkover = Date.now() < 0;",
+  "unit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "R7 a match conceded part way is called a walkover",
+  "file": "src/lib/services/league.ts",
+  "from": "countedHoles(p.holes, p.startHole).every((h) => h === null)) walkover = true;",
+  "to": "(countedHoles(p.holes, p.startHole).every((h) => h === null) || Date.now() > 0)) walkover = true;",
+  "unit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "R7 the line under the league table is gone",
+  "file": "src/components/LeagueTable.tsx",
+  "from": "{walkover && (",
+  "to": "{walkover && Date.now() < 0 && (",
+  "unit": [
+   "src/lib/__tests__/a-league-meeting-says-why.test.tsx"
+  ]
+ },
+ {
+  "what": "PT the pairs' table goes back to the holes whatever the committee chose",
+  "file": "src/lib/services/teams.ts",
+  "from": "event ? pairsTableChain(event, tiebreakersFrom(event.tiebreakers)) : [],",
+  "to": "event && Date.now() < 0 ? pairsTableChain(event, tiebreakersFrom(event.tiebreakers)) : [\"holes-won-ratio\"],",
+  "unit": [
+   "src/lib/__tests__/the-pairs-table-follows-the-committee.test.tsx"
+  ]
+ },
+ {
+  "what": "PT a finished tournament's table is put in another order",
+  "file": "src/lib/domain/team-match-standings.ts",
+  "from": "return completedBefore(event, PAIRS_TABLE_BY_THE_CHAIN_FROM) ?",
+  "to": "return completedBefore(event, PAIRS_TABLE_BY_THE_CHAIN_FROM) && Date.now() < 0 ?",
+  "unit": [
+   "src/lib/__tests__/matrix-team-match-standings.test.ts",
+   "src/lib/__tests__/the-pairs-table-follows-the-committee.test.tsx"
+  ]
+ },
+ {
+  "what": "PT the meeting between two pairs is not recorded",
+  "file": "src/lib/domain/team-match-standings.ts",
+  "from": "winner === \"A\" ? 1 : winner === \"B\" ? -1 : 0, true);",
+  "to": "Date.now() > 0 ? 0 : winner === \"A\" ? 1 : winner === \"B\" ? -1 : 0, true);",
+  "unit": [
+   "src/lib/__tests__/matrix-team-match-standings.test.ts",
+   "src/lib/__tests__/the-pairs-table-follows-the-committee.test.tsx"
+  ]
+ },
+ {
+  "what": "PT only the last of two meetings counts",
+  "file": "src/lib/domain/team-match-standings.ts",
+  "from": "winner === \"A\" ? 1 : winner === \"B\" ? -1 : 0, true);",
+  "to": "winner === \"A\" ? 1 : winner === \"B\" ? -1 : 0, Date.now() < 0);",
+  "unit": [
+   "src/lib/__tests__/matrix-team-match-standings.test.ts"
+  ]
+ },
+ {
+  "what": "PT a result with no card is asked how many holes it lost",
+  "file": "src/lib/domain/league-order.ts",
+  "from": "group.some((o) => o.finalOnly) ?",
+  "to": "group.some((o) => o.finalOnly) && Date.now() < 0 ?",
+  "unit": [
+   "src/lib/__tests__/matrix-team-match-standings.test.ts"
+  ]
+ },
+ {
+  "what": "PT a pair that has played nothing is given first place",
+  "file": "src/lib/domain/team-match-standings.ts",
+  "from": "row(p.row.clubId, played.length + p.place)",
+  "to": "row(p.row.clubId, p.place)",
+  "unit": [
+   "src/lib/__tests__/matrix-team-match-standings.test.ts"
+  ]
+ },
+ {
+  "what": "PT steps that cannot be read are no steps at all",
+  "file": "src/lib/domain/types.ts",
+  "from": "  return [...DEFAULT_TIEBREAKERS];",
+  "to": "  return Date.now() > 0 ? [] : [...DEFAULT_TIEBREAKERS];",
+  "unit": [
+   "src/lib/__tests__/matrix-team-match-standings.test.ts"
+  ]
+ },
+ {
+  "what": "PT the organizer's board orders the pairs itself",
+  "file": "src/app/(app)/leaderboard/default-board.tsx",
+  "from": "rows={rows}",
+  "nth": 1,
+  "to": "rows={[...rows].sort((a, b) => b.holesDiff - a.holesDiff).map((r, i) => ({ ...r, rank: i + 1 }))}",
+  "unit": [
+   "src/lib/__tests__/the-pairs-table-follows-the-committee.test.tsx"
+  ]
+ },
+ {
+  "what": "PT the public link and the TV order the pairs themselves",
+  "file": "src/components/PublicBoard.tsx",
+  "from": "rows={board.teamMatchRows}",
+  "to": "rows={[...board.teamMatchRows].sort((a, b) => b.holesDiff - a.holesDiff).map((r, i) => ({ ...r, rank: i + 1 }))}",
+  "unit": [
+   "src/lib/__tests__/the-pairs-table-follows-the-committee.test.tsx"
+  ]
+ },
+ {
+  "what": "PT the phone orders the pairs itself",
+  "file": "src/app/(player)/me/board/page.tsx",
+  "from": "rows={matchRows}",
+  "to": "rows={[...matchRows].sort((a, b) => b.holesDiff - a.holesDiff).map((r, i) => ({ ...r, rank: i + 1 }))}",
+  "unit": [
+   "src/lib/__tests__/the-pairs-table-follows-the-committee.test.tsx"
+  ]
+ },
+ {
+  "what": "PT the week's sheet keeps the cards' places",
+  "file": "src/lib/services/week-view.ts",
+  "from": "position: played > 0 ? r.rank : null",
+  "to": "position: played > 0 ? side.place : null",
+  "unit": [
+   "src/lib/__tests__/the-pairs-table-follows-the-committee.test.tsx"
+  ]
+ },
+ {
+  "what": "PT the cut is taken on the holes, not on the table",
+  "file": "src/lib/services/draw-sides.ts",
+  "from": "sideCutRows(table, sides, rule.scope)",
+  "to": "sideCutRows([...table].sort((a, b) => b.holesDiff - a.holesDiff).map((r, i) => ({ ...r, rank: i + 1 })), sides, rule.scope)",
+  "unit": [
+   "src/lib/__tests__/the-pairs-table-follows-the-committee.test.tsx"
+  ]
+ },
+ {
+  "what": "8: one meeting's score closes every meeting of the week",
+  "file": "src/lib/domain/league-draw.ts",
+  "from": "return clubs && clubs.some((c) => begun.has(c)) ? clubs : [];",
+  "to": "return clubs && begun.size > 0 ? clubs : [];",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts",
+   "src/lib/__tests__/matrix.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.audit.test.ts"
+  ]
+ },
+ {
+  "what": "8: the clubs' and the pairs' tables pay an unopposed win at the week's first score",
+  "file": "src/lib/services/league-unopposed.ts",
+  "from": "counts: week.underWay.has(clubId),",
+  "to": "counts: week.underWay.size > 0,",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.audit.test.ts"
+  ]
+ },
+ {
+  "what": "8: the clubs' table pays the win from the draw",
+  "file": "src/lib/services/league.ts",
+  "from": "const paid = won.some((u) => u.counts);",
+  "to": "const paid = won.length > 0;",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts",
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "8: the pairs' table pays the win from the draw",
+  "file": "src/lib/services/teams.ts",
+  "from": "unopposed.filter((u) => u.counts),",
+  "to": "unopposed,",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts"
+  ]
+ },
+ {
+  "what": "8: the meeting's card shows the win's points before they count",
+  "file": "src/components/LeagueMeetings.tsx",
+  "from": "{m.unopposedCounts ? (",
+  "to": "{m.unopposed.length > 0 ? (",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts"
+  ]
+ },
+ {
+  "what": "8: a pair with nobody to play can never be taken out once it is drawn",
+  "file": "src/app/actions/league.ts",
+  "from": "return week.some((u) => u.counts && u.teamId === pair.id);",
+  "to": "return week.some((u) => u.teamId === pair.id);",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts",
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "12: a pair that would win with nobody to play is taken after its meeting's first score",
+  "file": "src/app/actions/league.ts",
+  "from": "if (seat === \"closed\" && (await wonUnopposed(tx, eventId, { id: pair.id, stageId }))) throw",
+  "to": "if (seat === \"closed\" && (await wonUnopposed(tx, eventId, { id: pair.id, stageId })) && Date.now() < 0) throw",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts",
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.audit.test.ts"
+  ]
+ },
+ {
+  "what": "8: the late pair is refused over another meeting's score",
+  "file": "src/lib/services/league-seat.ts",
+  "from": "const nobody: LateSeat = underWay.has(clubId) ? \"closed\" : \"waits\";",
+  "to": "const nobody: LateSeat = underWay.size > 0 ? \"closed\" : \"waits\";",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.audit.test.ts"
+  ]
+ },
+ {
+  "what": "8: a Friday meeting in no match yet gets none as its pairs are named",
+  "file": "src/lib/services/league-seat.ts",
+  "from": "if (!other) return nobody;",
+  "to": "if (!other || !meeting) return nobody;",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.audit.test.ts"
+  ]
+ },
+ {
+  "what": "8: a club that joined since is handed a pair of a club meeting somebody else",
+  "file": "src/lib/services/league-seat.ts",
+  "from": "byRotation?.find((c) => c !== clubId && !met.has(c));",
+  "to": "byRotation?.find((c) => c !== clubId);",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts"
+  ]
+ },
+ {
+  "what": "8: a redraw takes the scored meeting too",
+  "file": "src/lib/domain/league-draw.ts",
+  "from": "if (!clubs || clubs.some((c) => underWay.has(c))) continue;",
+  "to": "if (!clubs) continue;",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts",
+   "src/lib/__tests__/matrix.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.audit.test.ts"
+  ]
+ },
+ {
+  "what": "8: the rotation gives a club that is already meeting one a second opponent",
+  "file": "src/lib/domain/league-draw.ts",
+  "from": "if (met.has(clubs[0]) || met.has(clubs[1])) continue;",
+  "to": "if (met.has(clubs[0]) && met.has(clubs[1])) continue;",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts"
+  ]
+ },
+ {
+  "what": "8: two meetings of the week carry one number",
+  "file": "src/lib/domain/league-draw.ts",
+  "from": "open.push({ clubs, round: last });",
+  "to": "open.push({ clubs, round: 1 });",
+  "unit": [
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "8: the draw writes what it worked out before its turn came",
+  "file": "src/app/actions/league.ts",
+  "from": "plan = await leagueWeekPlan(eventId, stageId, meetings, tx);",
+  "to": "plan = first;",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts"
+  ]
+ },
+ {
+  "what": "8: the redraw deletes the whole week",
+  "file": "src/app/actions/league.ts",
+  "from": "where: { eventId, stageId, id: { in: plan.discard } }",
+  "to": "where: { eventId, stageId }",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.audit.test.ts"
+  ]
+ },
+ {
+  "what": "8: a redraw is refused over any score in the week, as it was",
+  "file": "src/app/actions/league.ts",
+  "from": "if (scored && (plan.kept === 0 || plan.open.length === 0)) return",
+  "to": "if (scored) return",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.audit.test.ts"
+  ]
+ },
+ {
+  "what": "8: the redraw asks although there is nothing to discard",
+  "file": "src/app/actions/league.ts",
+  "from": "if (plan.discard.length > 0 && !replace) {",
+  "to": "if (plan.discard.length + plan.kept > 0 && !replace) {",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts"
+  ]
+ },
+ {
+  "what": "8: a score on the match's own card closes nothing",
+  "file": "src/lib/services/league-week.ts",
+  "from": "matchResultStored(m) || carded.has(m.id)",
+  "to": "matchResultStored(m) || (carded.has(m.id) && Date.now() < 0)",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts"
+  ]
+ },
+ {
+  "what": "8: a score on a player's own card closes nothing",
+  "file": "src/lib/services/league-week.ts",
+  "from": "s.members.some((m) => players.has(m.playerId))",
+  "to": "s.members.some((m) => players.has(m.playerId) && Date.now() < 0)",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts"
+  ]
+ },
+ {
+  "what": "8: a score on a pair's card closes nothing",
+  "file": "src/lib/services/league-week.ts",
+  "from": "...sideCards.filter((c) => hasAStroke(c.strokes)).map((c) => c.teamId),",
+  "to": "...sideCards.filter((c) => hasAStroke(c.strokes) && Date.now() < 0).map((c) => c.teamId),",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/league-draw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "9: the index is compared in whole strokes",
+  "file": "src/lib/domain/lower-index.ts",
+  "from": "wholeStrokes(figure * 10) / 10;",
+  "to": "wholeStrokes(figure);",
+  "unit": [
+   "src/lib/domain/__tests__/lower-index.test.ts",
+   "src/lib/__tests__/level-players-go-by-the-index.test.ts",
+   "src/lib/__tests__/matrix.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/level-players-go-by-the-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "9: a nine-hole index is compared as it stands",
+  "file": "src/lib/domain/lower-index.ts",
+  "from": "toOneDecimal(eighteenHoleFigure(entry)) : null",
+  "to": "toOneDecimal(entry.handicap) : null",
+  "unit": [
+   "src/lib/domain/__tests__/lower-index.test.ts",
+   "src/lib/__tests__/level-players-go-by-the-index.test.ts"
+  ]
+ },
+ {
+  "what": "9: a player with no figure counts as nought",
+  "file": "src/lib/domain/lower-index.ts",
+  "from": "export const NO_FIGURE = Number.POSITIVE_INFINITY;",
+  "to": "export const NO_FIGURE = 0;",
+  "unit": [
+   "src/lib/domain/__tests__/lower-index.test.ts",
+   "src/lib/__tests__/level-players-go-by-the-index.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/level-players-go-by-the-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "9: the strokes the committee typed are not asked",
+  "file": "src/lib/domain/lower-index.ts",
+  "from": "if (given !== null) return",
+  "to": "if (given !== null && Date.now() < 0) return",
+  "unit": [
+   "src/lib/domain/__tests__/lower-index.test.ts",
+   "src/lib/__tests__/level-players-go-by-the-index.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/level-players-go-by-the-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "9: the index a round kept is not asked",
+  "file": "src/lib/domain/lower-index.ts",
+  "from": "if (kept !== null && kept !== 0) return",
+  "to": "if (kept !== null && kept !== 0 && Date.now() < 0) return",
+  "unit": [
+   "src/lib/domain/__tests__/lower-index.test.ts",
+   "src/lib/__tests__/level-players-go-by-the-index.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/level-players-go-by-the-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "9: the ranking's step rounds the figure it is given",
+  "file": "src/lib/domain/standings.ts",
+  "from": "return own((_, p) => -p.handicap);",
+  "to": "return own((_, p) => -Math.round(p.handicap));",
+  "unit": [
+   "src/lib/__tests__/level-players-go-by-the-index.test.ts",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "9: the board's table of a round goes by whole strokes",
+  "file": "src/lib/services/tournament.ts",
+  "from": "const players = domainPlayers.map((p) => ({ ...p, handicap: lowerIndex(p.id, stage) }));",
+  "to": "const players = domainPlayers.map((p) => ({ ...p, handicap: Math.round(lowerIndex(p.id, stage)) }));",
+  "unit": [
+   "src/lib/__tests__/level-players-go-by-the-index.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/level-players-go-by-the-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "9: the finalist put back is compared in whole strokes",
+  "file": "src/lib/services/tournament.ts",
+  "from": "parseMatchTiebreakers(before.event.matchTiebreakers), before.lowerIndexAfter);",
+  "to": "parseMatchTiebreakers(before.event.matchTiebreakers), (id, round) => Math.round(before.lowerIndexAfter(id, round)));",
+  "unit": [
+   "src/lib/__tests__/the-final-the-rained-off-round-and-the-round-in-play.test.ts"
+  ]
+ },
+ {
+  "what": "9: the cut goes by whole strokes",
+  "file": "src/lib/services/regroup.ts",
+  "from": "lowerIndexAfter(allStages, handicapRows, entered),",
+  "to": "lowerIndexAfter(allStages, handicapRows, entered.map((p) => ({ ...p, handicap: Math.round(p.handicap) }))),",
+  "unit": [
+   "src/lib/__tests__/level-players-go-by-the-index.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/level-players-go-by-the-index.audit.test.ts"
+  ],
+  "nth": 1
+ },
+ {
+  "what": "9: the cut watch and the tie card go by whole strokes",
+  "file": "src/lib/services/regroup.ts",
+  "from": "lowerIndexAfter(allStages, handicapRows, entered),",
+  "to": "lowerIndexAfter(allStages, handicapRows, entered.map((p) => ({ ...p, handicap: Math.round(p.handicap) }))),",
+  "unit": [
+   "src/lib/__tests__/level-players-go-by-the-index.test.ts"
+  ],
+  "nth": 2
+ },
+ {
+  "what": "9: an index changed after the cut moves the table it was made on",
+  "file": "src/lib/services/regroup.ts",
+  "from": "if (feederId) await freezeRoundHandicaps(eventId, feederId, tx);",
+  "to": "if (feederId && Date.now() < 0) await freezeRoundHandicaps(eventId, feederId, tx);",
+  "unit": [
+   "src/lib/__tests__/level-players-go-by-the-index.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/level-players-go-by-the-index.audit.test.ts"
+  ]
+ }
+]
