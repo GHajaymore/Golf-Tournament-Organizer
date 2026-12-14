@@ -121,7 +121,8 @@ test("each flight plays its own final; the leader lost his, so nobody is first, 
     await expect.poll(async () => (await optionsOf(categories[0])).filter((t) => /^\d+\. /.test(t)).slice(0, 3), { message: "Flight A's winner list is not its final's order" }).toEqual([`1. ${p2.name}`, `2. ${p1.name}`, `3. ${p3.name}`]);
     await expect.poll(async () => (await optionsOf(categories[1])).filter((t) => /^\d+\. /.test(t)).slice(0, 3), { message: "Flight B's winner list is not its final's order" }).toEqual([`1. ${p5.name}`, `2. ${p4.name}`, `3. ${p6.name}`]);
     expect((await optionsOf(categories[2])).filter((t) => /^\d+\. /.test(t)), "'First prize' numbers places when nobody is first").toEqual([]);
-    expect((await optionsOf(categories[2])).filter((t) => overall.includes(t)), "'First prize' does not list the field in the board's order").toEqual(overall);
+    // With no places to go by, the list is the alphabet, and everybody is in it.
+    expect((await optionsOf(categories[2])).filter((t) => overall.includes(t)), "'First prize' does not list the whole field").toEqual([...overall].sort((a, b) => a.localeCompare(b)));
     await expect.poll(async () => (await optionsOf(categories[3])).filter((t) => /^\d+\. /.test(t)).slice(0, 3), { message: "Best gross is not the rounds' order" }).toEqual([`1. ${p4.name}`, `2. ${p1.name}`, `3. ${p5.name}`]);
 
     // 5. The report: nobody leads it, and each flight's winner says how the final was won.

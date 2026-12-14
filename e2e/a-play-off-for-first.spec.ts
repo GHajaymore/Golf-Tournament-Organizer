@@ -225,7 +225,8 @@ test("a halved final: first place is shared until the play-off is said, then eve
     await onPublicBoard(settled, "the play-off's winner is not first");
     await expect(publicBoard.getByText(playoff).locator("visible=true").first(), "the public board does not say who won the final").toBeVisible();
 
-    // 5. The report: Winner, Second, Third, and the finalists have no extra hole count against their name.
+    // 5. The report: Winner, Second, Third. The finalists' places come from the final, so no score stands against them; third's comes from
+    //    the round, par 71 and three over, off a handicap of 0. Read as the document holds it: the stylesheet draws the labels in capitals.
     await publicBoard.goto(`/live/${event.shareToken}/report?bust=${Date.now()}`);
     const lead = publicBoard.locator(".fr-lead .fr-lead-line");
     await expect(lead.first(), "the report's lead has not drawn").toBeVisible({ timeout: 30_000 });
@@ -234,11 +235,11 @@ test("a halved final: first place is shared until the play-off is said, then eve
         const out: string[][] = [];
         for (let i = 0; i < (await lead.count()); i++) {
           const row = lead.nth(i);
-          out.push([(await row.locator(".fr-lp").innerText()).trim(), (await row.locator(".fr-ln").innerText()).trim(), (await row.locator(".fr-lf").innerText()).trim()]);
+          out.push([((await row.locator(".fr-lp").textContent()) ?? "").trim(), (await row.locator(".fr-ln").innerText()).trim(), (await row.locator(".fr-lf").innerText()).trim()]);
         }
         return out.slice(0, 3);
       }, { timeout: 30_000, message: "the report does not lead with the play-off's winner" })
-      .toEqual([["Winner", p2, ""], ["Second", p1, ""], ["Third", p3, ""]]);
+      .toEqual([["Winner", p2, ""], ["Second", p1, ""], ["Third", p3, "74 gross / 74 net"]]);
     await expect(lead.first().locator(".fr-lh"), "the report does not say how the final was won").toHaveText("won the final in a play-off at the 2nd extra hole");
 
     // 6. The prize picker lists them in the order the board gives, and the award is stored.
