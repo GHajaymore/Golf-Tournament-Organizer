@@ -1,0 +1,1604 @@
+[
+ {
+  "what": "F3 the flights are made again under a lineup",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "> 0 ? cupLineupHoldsTheTeams(then) : null;",
+  "to": "> 99 ? cupLineupHoldsTheTeams(then) : null;",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/every-door-that-changes-a-lineup.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F3 a new field limit moves the field before it is refused",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const cupHolds = await cupLineupHoldsFlights(prisma, eventId, \"change the field limit\");",
+  "to": "const cupHolds = null as string | null;",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/every-door-that-changes-a-lineup.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F3 a match the board cannot place is skipped in silence again",
+  "file": "src/lib/services/cup.ts",
+  "from": "if (opts.staff) {",
+  "to": "if (opts.staff && m.id === \"\") {",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ]
+ },
+ {
+  "what": "F3 everybody is told of a match the board cannot place",
+  "file": "src/lib/services/cup.ts",
+  "from": "if (opts.staff) {",
+  "to": "if (m.id) {",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ]
+ },
+ {
+  "what": "F4 one stroke on a singles card is not a start",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "matchHasBegun(m, [...m.matchScorecards, ...own])",
+  "to": "matchHasBegun(m, own)",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/every-door-that-changes-a-lineup.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F4 a pick-up is not a start",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "own.some((c) => c.pickedUp.includes(\"true\"))",
+  "to": "own.some((c) => c.pickedUp.includes(\"never\"))",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ]
+ },
+ {
+  "what": "F4 the buttons read the score on the board, not what is recorded",
+  "file": "src/lib/services/cup-teams.ts",
+  "from": "started: begun.has(m.id),",
+  "to": "started: (m as { state?: { status: string } }).state?.status === \"final\",",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ],
+  "nth": 2
+ },
+ {
+  "what": "F4 Remove takes a match out with a score in it",
+  "file": "src/app/actions/cup.ts",
+  "from": "if (m.begun) return { ok: false, error: CUP_MATCH_HAS_SCORES };",
+  "to": "if (m.begun && m.id === \"\") return { ok: false, error: CUP_MATCH_HAS_SCORES };",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/every-door-that-changes-a-lineup.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F4 the announcement is taken back once play has begun",
+  "file": "src/app/actions/cup.ts",
+  "from": ".some((m) => m.begun)) return",
+  "to": ".some((m) => m.begun && m.id === \"\")) return",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/every-door-that-changes-a-lineup.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F5 a singles or a foursomes is announced with somebody who has gone",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "return matches > 0 ? outOfLineupWords([...gone], matches) : null;",
+  "to": "return matches > 99 ? outOfLineupWords([...gone], matches) : null;",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/every-door-that-changes-a-lineup.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F5 a four-ball is held back for one partner",
+  "file": "src/lib/domain/cup-lineup.ts",
+  "from": "return cupSideSize(format) === 1 || sharesOneCard(format);",
+  "to": "return cupSideSize(format) >= 1 || sharesOneCard(format);",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/every-door-that-changes-a-lineup.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F5 Disqualify says nothing of the matches he leaves",
+  "file": "src/app/actions/disqualify.ts",
+  "from": "...(await leftInLineup(eventId, player))",
+  "to": "...(await leftInLineup(\"\", player))",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/every-door-that-changes-a-lineup.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F5 Withdraw says nothing of the matches he leaves",
+  "file": "src/app/actions/tournament.ts",
+  "from": "...(await leftInLineup(eventId, player))",
+  "to": "...(await leftInLineup(\"\", player))",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/every-door-that-changes-a-lineup.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F6 a session of pairs becomes singles without asking",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "agreed === null || matches > agreed",
+  "to": "agreed === -1",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/every-door-that-changes-a-lineup.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F6 a yes to three clears four",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "agreed === null || matches > agreed",
+  "to": "agreed === null",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ]
+ },
+ {
+  "what": "F6 an announced lineup is cleared",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "if (now.lineupPublished) return",
+  "to": "if (now.lineupPublished && now.format === \"\") return",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/every-door-that-changes-a-lineup.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F6 the pairs go when the side size is the same",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "cupSideSize(now.format) === cupSideSize(to) ? 0 :",
+  "to": "now.format === to ? 0 :",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/every-door-that-changes-a-lineup.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F6 the matches keep their old length when the session's holes change",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "data: { holes: JSON.stringify(new Array(holesPlayed(holes)).fill(null)) }",
+  "to": "data: {}",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/every-door-that-changes-a-lineup.audit.test.ts"
+  ]
+ },
+ {
+  "what": "two presses, two matches: Add match does not take the event's lock",
+  "file": "src/app/actions/cup.ts",
+  "from": "await lockEventFirst(tx, eventId);",
+  "to": "void lockEventFirst;",
+  "audit": [
+   "src/lib/__tests__/every-door-that-changes-a-lineup.audit.test.ts"
+  ],
+  "nth": 2
+ },
+ {
+  "what": "R: Make the flights again does not ask again under the lock",
+  "file": "src/lib/services/regroup.ts",
+  "from": "if (cupHolds) return { played: cupHolds };",
+  "to": "if (cupHolds === \"\") return { played: cupHolds };",
+  "audit": [
+   "src/lib/__tests__/every-door-that-changes-a-lineup.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R: a cut round makes the flights again under a lineup",
+  "file": "src/lib/services/regroup.ts",
+  "from": "if (cupHolds) return { ok: false, reason: \"played\", error: cupHolds };",
+  "to": "if (cupHolds === \"\") return { ok: false, reason: \"played\", error: cupHolds };",
+  "audit": [
+   "src/lib/__tests__/cut-round.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R: a cut round that keeps its flights moves a lined-up player to his old team",
+  "file": "src/lib/services/regroup.ts",
+  "from": "const says = own && own !== p.groupId ?",
+  "to": "const says = own && own === \"\" ?",
+  "audit": [
+   "src/lib/__tests__/cut-round.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R: a cup pair is named on Teams & pairs",
+  "file": "src/app/actions/teams.ts",
+  "from": "const cupPairs = await cupPairsRefusal(eventId, { teamId });",
+  "to": "const cupPairs = await cupPairsRefusal(eventId, { stageId: null });",
+  "nth": 1,
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/every-door-that-changes-a-lineup.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R: a match begun with a side gone is told Remove, with no button",
+  "file": "src/lib/services/cup-teams.ts",
+  "from": "why: begun.has(m.id) ? m.whyBegun : m.why,",
+  "to": "why: m.why,",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ]
+ },
+ {
+  "what": "R: a match with a side gone says putting the other back makes it count",
+  "file": "src/lib/services/cup.ts",
+  "from": "const whyBegun = sa && sb && astray ?",
+  "to": "const whyBegun = astray ?",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ]
+ },
+ {
+  "what": "R: a refused Add match leaves an empty row to file matches under",
+  "file": "src/app/actions/cup.ts",
+  "from": "if (!found) return { ok: false, error: \"That session isn't in this tournament.\" };",
+  "to": "if (!found) return { ok: false, error: \"That session isn't in this tournament.\" };\n  await matchCarrierGroup(eventId, found.id, \"early\");",
+  "audit": [
+   "src/lib/__tests__/every-door-that-changes-a-lineup.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R: a busy flight move is told to try the redraw again",
+  "file": "src/app/actions/tournament.ts",
+  "from": "{ groupId, from: player.groupId }), EVENT_BUSY_REFUSAL);",
+  "to": "{ groupId, from: player.groupId }));",
+  "audit": [
+   "src/lib/__tests__/a-busy-event-lock-refuses-whole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R: Every round says play has begun in a session that would lose its lineup",
+  "file": "src/lib/domain/round-change.ts",
+  "from": "return a.needsConfirm && !a.matches ? \"scored\" : \"refused\";",
+  "to": "return a.needsConfirm ? \"scored\" : \"refused\";",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ]
+ },
+ {
+  "what": "A round robin and a league week keep their matches at the old length again (only a cup follows)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const held = await changeRoundHoles(eventId, stageId, value);",
+  "to": "const cup = (await prisma.stage.count({ where: { id: stageId, type: \"Team Session\" } })) > 0; if (!cup) await prisma.stage.updateMany({ where: { id: stageId, eventId }, data: { holes: value } }); const held = cup ? await changeRoundHoles(eventId, stageId, value) : null;",
+  "unit": [
+   "src/lib/__tests__/new-holes-take-the-matches-with-them.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/new-holes-take-the-matches-with-them.audit.test.ts"
+  ]
+ },
+ {
+  "what": "The matches are not written with the round",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "await tx.match.updateMany({ where: { eventId, stageId }, data: { holes: JSON.stringify(new Array(holesPlayed(holes)).fill(null)) } });",
+  "to": "void 0;",
+  "unit": [
+   "src/lib/__tests__/new-holes-take-the-matches-with-them.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/new-holes-take-the-matches-with-them.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Every round's matches are blanked, not this round's",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "await tx.match.updateMany({ where: { eventId, stageId }, data: { holes: JSON",
+  "to": "await tx.match.updateMany({ where: { eventId }, data: { holes: JSON",
+  "unit": [
+   "src/lib/__tests__/new-holes-take-the-matches-with-them.test.ts"
+  ]
+ },
+ {
+  "what": "The round changes nothing under the lock: a hole tapped while the press waited is blanked",
+  "file": "src/lib/services/cup-lineup.ts",
+  "nth": 2,
+  "from": "if (played) return { ok: false, error: played };",
+  "to": "void 0;",
+  "unit": [
+   "src/lib/__tests__/new-holes-take-the-matches-with-them.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/new-holes-take-the-matches-with-them.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A pick-up or a result being settled is not asked about",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "if (matches.some((m) => m.begun)) return ROUND_MATCH_HAS_SCORES;",
+  "to": "void 0;",
+  "unit": [
+   "src/lib/__tests__/new-holes-take-the-matches-with-them.test.ts"
+  ]
+ },
+ {
+  "what": "A pair recorded as not turning up, with no result, is not asked about",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "return matches.some((m) => m.absence) ? PUT_IT_BACK_BEFORE_NEW_HOLES : null;",
+  "to": "return null;",
+  "unit": [
+   "src/lib/__tests__/new-holes-take-the-matches-with-them.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/new-holes-take-the-matches-with-them.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A side's card in another round counts as this round begun",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "cards.filter((c) => c.stageId === m.stageId && (c.teamId",
+  "to": "cards.filter((c) => (c.teamId",
+  "unit": [
+   "src/lib/__tests__/new-holes-take-the-matches-with-them.test.ts"
+  ]
+ },
+ {
+  "what": "A round robin's and a league week's matches are not looked at, only a cup's",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "const matches = await matchesAsked(tx, eventId, { stageId });",
+  "to": "const matches = await lineupMatches(tx, eventId, { stageId });",
+  "unit": [
+   "src/lib/__tests__/new-holes-take-the-matches-with-them.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/new-holes-take-the-matches-with-them.audit.test.ts"
+  ]
+ },
+ {
+  "what": "The same number of holes again goes through the writer",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (holesPlayed(current.holes) !== value) {\n    const refused = await roundRefusal(eventId, stageId, { kind: \"holes\" });",
+  "to": "if (current) {\n    const refused = await roundRefusal(eventId, stageId, { kind: \"holes\" });",
+  "unit": [
+   "src/lib/__tests__/new-holes-take-the-matches-with-them.test.ts"
+  ]
+ },
+ {
+  "what": "A league week redrawn writes the length it read before waiting for the lock, not the round's length now",
+  "file": "src/app/actions/league.ts",
+  "from": "holesPlayed(now.holes)).fill(null));",
+  "to": "holesPlayed(stage.holes)).fill(null));",
+  "audit": [
+   "src/lib/__tests__/new-holes-take-the-matches-with-them.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R1 the gate forgets the tees: every door publishes on tees nobody chose",
+  "file": "src/lib/domain/phase-gate.ts",
+  "from": "return missingCardsRefusal(facts.missingCards) ?? teesRefusal(facts.teesOwed);",
+  "to": "return missingCardsRefusal(facts.missingCards) ?? teesRefusal(facts.teesOwed && null);",
+  "unit": [
+   "src/lib/domain/__tests__/phase-gate.test.ts",
+   "src/lib/domain/__tests__/tees-owed.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/publish-needs-tees.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R2 a gross round is asked for tees",
+  "file": "src/lib/domain/launch-check.ts",
+  "from": "if ((round.scoringBasis === \"gross\" && !round.netGame) || isManualFormat(round.format) || round.settled) return false;",
+  "to": "if ((round.scoringBasis === \"gross\" && round.netGame && !round.netGame) || isManualFormat(round.format) || round.settled) return false;",
+  "unit": [
+   "src/lib/domain/__tests__/tees-owed.test.ts"
+  ]
+ },
+ {
+  "what": "R3 a committee's own format is asked for tees",
+  "file": "src/lib/domain/launch-check.ts",
+  "from": "if ((round.scoringBasis === \"gross\" && !round.netGame) || isManualFormat(round.format) || round.settled) return false;",
+  "to": "if ((round.scoringBasis === \"gross\" && !round.netGame) || (isManualFormat(round.format) && !round.format) || round.settled) return false;",
+  "unit": [
+   "src/lib/domain/__tests__/tees-owed.test.ts"
+  ]
+ },
+ {
+  "what": "R4 a round already played is asked for tees it can no longer change",
+  "file": "src/lib/domain/launch-check.ts",
+  "from": "if ((round.scoringBasis === \"gross\" && !round.netGame) || isManualFormat(round.format) || round.settled) return false;",
+  "to": "if ((round.scoringBasis === \"gross\" && !round.netGame) || isManualFormat(round.format)) return false;",
+  "unit": [
+   "src/lib/domain/__tests__/tees-owed.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/publish-needs-tees.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R5 a course with no rated set blocks publishing (H16.6)",
+  "file": "src/lib/domain/launch-check.ts",
+  "from": "if (!courseId || rated.length === 0) return false;",
+  "to": "if (!courseId || rated.length < 0) return false;",
+  "unit": [
+   "src/lib/domain/__tests__/tees-owed.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/publish-needs-tees.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R6 a set at another course counts as the round's answer",
+  "file": "src/lib/domain/launch-check.ts",
+  "from": "const onThisCourse = (id: string) => here.some((t) => t.id === id);",
+  "to": "const onThisCourse = (id: string) => input.sets.some((t) => t.id === id);",
+  "unit": [
+   "src/lib/domain/__tests__/tees-owed.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/publish-needs-tees.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R7 one set on the card is still asked for",
+  "file": "src/lib/domain/launch-check.ts",
+  "from": "return usable.length === 1 && fallback?.id === usable[0].id ? usable[0].id : null;",
+  "to": "return usable.length === 1 && fallback?.id === \"\" ? usable[0].id : null;",
+  "unit": [
+   "src/lib/domain/__tests__/tees-owed.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/publish-needs-tees.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R8 the one men's set is taken although the women's set is what an unnamed round is priced off",
+  "file": "src/lib/domain/launch-check.ts",
+  "from": "return usable.length === 1 && fallback?.id === usable[0].id ? usable[0].id : null;",
+  "to": "return usable.length === 1 && fallback ? usable[0].id : null;",
+  "unit": [
+   "src/lib/domain/__tests__/tees-owed.test.ts"
+  ]
+ },
+ {
+  "what": "R9 the first player's tees answer for the whole field",
+  "file": "src/lib/domain/launch-check.ts",
+  "from": "return field.some((p) => teeIdFor(",
+  "to": "return field.slice(0, 1).some((p) => teeIdFor(",
+  "unit": [
+   "src/lib/domain/__tests__/tees-owed.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/publish-needs-tees.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R10 a woman on the women's set is asked for tees",
+  "file": "src/lib/domain/launch-check.ts",
+  "from": "ladiesTeeFor(p.gender, ladies)) === \"\");",
+  "to": "ladiesTeeFor(null, p.gender ? ladies : null)) === \"\");",
+  "unit": [
+   "src/lib/domain/__tests__/tees-owed.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/publish-needs-tees.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R11 a round's own tees are asked for on Event details, where they cannot be chosen",
+  "file": "src/lib/domain/launch-check.ts",
+  "from": "on: input.eventShut || spoken ? \"round\" : \"event\",",
+  "to": "on: input.eventShut && spoken ? \"round\" : \"event\",",
+  "unit": [
+   "src/lib/domain/__tests__/tees-owed.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/publish-needs-tees.audit.test.ts"
+  ],
+  "spec": "e2e/publish-needs-tees.spec.ts"
+ },
+ {
+  "what": "R12 the refusal offers the old way out, not the way to choose the tees",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "          : teesRefused\n            ? teesWayOut(teesRefused)",
+  "to": "          : teesRefused && !current\n            ? teesWayOut(teesRefused)",
+  "unit": [
+   "src/lib/domain/__tests__/tees-owed.test.ts"
+  ],
+  "spec": "e2e/publish-needs-tees.spec.ts"
+ },
+ {
+  "what": "R13 the rows never reach the rule: the fact is always null",
+  "file": "src/lib/services/tournament-facts.ts",
+  "from": "    const teesOwed = teeRows\n",
+  "to": "    const teesOwed = teeRows && event.id === \"\"\n",
+  "audit": [
+   "src/lib/__tests__/publish-needs-tees.audit.test.ts",
+   "src/lib/__tests__/details-done-needs-course-and-tees.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R14 a round's tees chosen on Rounds & formats are sent without the set, and never kept",
+  "file": "src/components/rounds/use-round-ctx.tsx",
+  "from": "const res = await setStageCourse(stage.id, at, undefined, true, next || null);",
+  "to": "const res = await setStageCourse(stage.id, at, undefined, true, next ? undefined : null);",
+  "spec": "e2e/publish-needs-tees.spec.ts"
+ },
+ {
+  "what": "R15 a gross round with a net side game is let past the gate",
+  "file": "src/lib/domain/launch-check.ts",
+  "from": " && !round.netGame) || isManualFormat",
+  "to": ") || isManualFormat",
+  "unit": [
+   "src/lib/domain/__tests__/tees-owed.test.ts",
+   "src/lib/__tests__/matrix.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/publish-needs-tees.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R16 an event whose only net thing is a side game never has its tees read",
+  "file": "src/lib/services/tournament-facts.ts",
+  "from": "(s.scoringBasis !== \"gross\" || netGameOn.has(s.id))",
+  "to": "s.scoringBasis !== \"gross\"",
+  "audit": [
+   "src/lib/__tests__/publish-needs-tees.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R17 a gross skins pot is asked for tees",
+  "file": "src/lib/services/tournament-facts.ts",
+  "from": "{ ...inEvents, net: true, ...somethingToPlayFor }",
+  "to": "{ ...inEvents, ...somethingToPlayFor }",
+  "audit": [
+   "src/lib/__tests__/publish-needs-tees.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R18 a low gross is read as the low net",
+  "file": "src/lib/services/tournament-facts.ts",
+  "from": "kind: \"low-net\", ...somethingToPlayFor",
+  "to": "kind: \"low-gross\", ...somethingToPlayFor",
+  "audit": [
+   "src/lib/__tests__/publish-needs-tees.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R19 a net pot with nothing to play for is asked for tees",
+  "file": "src/lib/services/tournament-facts.ts",
+  "from": "{ OR: [{ buyInCents: { gt: 0 } }, { stakeNote: { not: \"\" } }] }",
+  "to": "{ OR: [{ buyInCents: { gte: 0 } }, { stakeNote: { not: \"\" } }] }",
+  "audit": [
+   "src/lib/__tests__/publish-needs-tees.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R20 a pot played for a pint is not counted as a game",
+  "file": "src/lib/services/tournament-facts.ts",
+  "from": "{ stakeNote: { not: \"\" } }] }",
+  "to": "{ buyInCents: { gt: 1 } }] }",
+  "audit": [
+   "src/lib/__tests__/publish-needs-tees.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R21 a gross round publishing waits for has no Tees box to answer in",
+  "file": "src/lib/domain/round-tees-view.ts",
+  "from": "(round.scoringBasis === \"gross\" && !owed && !round.teeId)",
+  "to": "(round.scoringBasis === \"gross\" && !round.teeId)",
+  "unit": [
+   "src/lib/domain/__tests__/tees-owed.test.ts"
+  ]
+ },
+ {
+  "what": "R22 a round whose card has one set to name is offered the women's set",
+  "file": "src/lib/domain/round-tees-view.ts",
+  "from": "(onlySetAt(playedAt, here) !== null && !round.teeId)",
+  "to": "(onlySetAt(playedAt, here) === \"\" && !round.teeId)",
+  "unit": [
+   "src/lib/domain/__tests__/tees-owed.test.ts"
+  ]
+ },
+ {
+  "what": "R23 a round the event's own tees answer gets a Tees box anyway",
+  "file": "src/lib/domain/round-tees-view.ts",
+  "from": "if (events && !round.teeId && !owed) return null;",
+  "to": "if (events && !round.teeId && !owed && round.courseId === \"\") return null;",
+  "unit": [
+   "src/lib/domain/__tests__/tees-owed.test.ts"
+  ]
+ },
+ {
+  "what": "R24 the way out lands at the top of Event details, away from the tees",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "href: \"/event#default-tee\" }",
+  "to": "href: \"/event\" }",
+  "unit": [
+   "src/lib/domain/__tests__/tees-owed.test.ts",
+   "src/lib/domain/__tests__/timeline-step.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/publish-needs-tees.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R25 Event details is listed again under the refusal that already leads there",
+  "file": "src/lib/domain/timeline-step.ts",
+  "from": "covered.steps.add(na.wayOut.href.split(/[?#]/)[0]);",
+  "to": "covered.steps.add(na.wayOut.href);",
+  "unit": [
+   "src/lib/domain/__tests__/timeline-step.test.ts"
+  ]
+ },
+ {
+  "what": "R26 today's Event details never marks the tees Required",
+  "file": "src/components/PlaySettings.tsx",
+  "from": "mark={<MarkChip mark={teesMark} />}",
+  "to": "mark={<MarkChip mark={teesMark && null} />}",
+  "unit": [
+   "src/lib/__tests__/render.test.tsx"
+  ]
+ },
+ {
+  "what": "R27 players who arrange their own course are asked for tees",
+  "file": "src/lib/domain/launch-check.ts",
+  "from": "if (input.open) return null;",
+  "to": "if (input.open && input.sets.length < 0) return null;",
+  "unit": [
+   "src/lib/domain/__tests__/tees-owed.test.ts"
+  ]
+ },
+ {
+  "what": "R28 an event already published is held for its tees",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "const teesRefused = !launched && f.teesOwed && ",
+  "to": "const teesRefused = f.teesOwed && ",
+  "unit": [
+   "src/lib/domain/__tests__/tees-owed.test.ts"
+  ]
+ },
+ {
+  "what": "RD-06 the name is required first",
+  "file": "src/lib/domain/create-rows.ts",
+  "from": "if (!x.name.trim()) return",
+  "to": "if (x.name.trim()) return",
+  "unit": [
+   "src/lib/__tests__/create-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-06 tees asked is not a refusal",
+  "file": "src/lib/domain/create-rows.ts",
+  "from": "if (x.teesAsked) return { says: CHOOSE_TEES",
+  "to": "if (false) return { says: CHOOSE_TEES",
+  "unit": [
+   "src/lib/__tests__/create-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-06 the plan limit says one event whatever the plan",
+  "file": "src/lib/domain/create-rows.ts",
+  "from": "title: l.max === 1 ? \"One event at a time\" : `${l.max} events at a time`,",
+  "to": "title: \"One event at a time\",",
+  "unit": [
+   "src/lib/__tests__/create-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-06 with no home course the standard is not Decide later",
+  "file": "src/lib/domain/create-rows.ts",
+  "from": "const standard = home ? \"one\" : \"unset\";",
+  "to": "const standard = \"one\";",
+  "unit": [
+   "src/lib/__tests__/create-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-06 Decide later is not an answer",
+  "file": "src/lib/domain/create-rows.ts",
+  "from": "if (later) return { ...base, mode: \"asks\"",
+  "to": "if (false) return { ...base, mode: \"asks\"",
+  "unit": [
+   "src/lib/__tests__/create-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-06 the day entries close is not said",
+  "file": "src/lib/domain/create-rows.ts",
+  "from": "const closes = `Entries close ${",
+  "to": "const closes = `Entries open ${",
+  "unit": [
+   "src/lib/__tests__/create-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-06 a knockout loses its draw line",
+  "file": "src/lib/domain/create-rows.ts",
+  "from": "detail = KNOCKOUT_DRAW_LINE;",
+  "to": "detail = \"\";",
+  "unit": [
+   "src/lib/__tests__/create-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-06 the dock never says one question is left",
+  "file": "src/components/create/CreateEvent.tsx",
+  "from": "needsTees && !answeredTees ? TEES_LEFT_LINE : CREATE_DOCK_LINE",
+  "to": "CREATE_DOCK_LINE",
+  "unit": [
+   "src/lib/__tests__/create-event.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-06 Change opens no row on Where",
+  "file": "src/components/create/CreateEvent.tsx",
+  "from": "{row(\"where\", \"Where is it played?\", \"Where\", whereEditor,",
+  "to": "{row(\"where\", \"Where is it played?\", \"Where\", null,",
+  "unit": [
+   "src/lib/__tests__/create-event.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-06 M1 the line names the men's tees only",
+  "file": "src/lib/domain/standard-tees.ts",
+  "from": "`${tee.name} for men, ${women.name} for women`",
+  "to": "`${tee.name} for men`",
+  "unit": [
+   "src/lib/__tests__/create-event.test.tsx",
+   "src/lib/__tests__/create-rows.test.ts",
+   "src/lib/__tests__/create-draft.test.ts"
+  ]
+ },
+ {
+  "what": "RD-06 M1 the day entries close is said and not stored",
+  "file": "src/app/actions/tournament.ts",
+  "from": "regDeadline: created?.regDeadline,",
+  "to": "regDeadline: undefined,",
+  "audit": [
+   "src/lib/__tests__/the-create-stores-its-answers.audit.test.ts"
+  ]
+ },
+ {
+  "what": "RD-06 M1 a women-only set sent by hand is taken by the server",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (teesRefused) return",
+  "to": "if (teesRefused === \"\") return",
+  "audit": [
+   "src/lib/__tests__/the-create-stores-its-answers.audit.test.ts"
+  ]
+ },
+ {
+  "what": "RD-06 M1 the server's refusal does not say it is the Tees line's",
+  "file": "src/app/actions/tournament.ts",
+  "from": "error: teesRefused, at: \"tees\" }",
+  "to": "error: teesRefused }",
+  "audit": [
+   "src/lib/__tests__/the-create-stores-its-answers.audit.test.ts"
+  ]
+ },
+ {
+  "what": "RD-06 a set gone from the card is sent from the screen",
+  "file": "src/components/create/CreateEvent.tsx",
+  "from": "if (teesRefused) {",
+  "to": "if (teesRefused === \"\") {",
+  "unit": [
+   "src/lib/__tests__/create-event.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-06 the server's tees refusal opens no line",
+  "file": "src/components/create/CreateEvent.tsx",
+  "from": "if (res?.at === \"tees\") {",
+  "to": "if (res?.at === \"tees\" && what === \"league\") {",
+  "unit": [
+   "src/lib/__tests__/create-event.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-06 an answered tees question drops a second choice",
+  "file": "src/components/create/CreateEvent.tsx",
+  "from": "needsTees || tf.mode === \"asks\" ? (",
+  "to": "tf.mode === \"asks\" ? (",
+  "unit": [
+   "src/lib/__tests__/create-event.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-06 M2 the title has no Change",
+  "file": "src/components/room/RoomCard.tsx",
+  "from": "titlePress && open !== titlePress.row ?",
+  "to": "titlePress && open === \"nothing\" ?",
+  "unit": [
+   "src/lib/__tests__/create-event.test.tsx",
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-06 M2 an empty name is saved",
+  "file": "src/components/create/CreateEvent.tsx",
+  "from": "if (!nameEdit.draft.trim()) {",
+  "to": "if (nameEdit.draft === \"never\") {",
+  "unit": [
+   "src/lib/__tests__/create-event.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-06 M7 the limit card names what the app would refuse",
+  "file": "src/lib/domain/create-rows.ts",
+  "from": "line: \"Finish or delete it to start another.\"",
+  "to": "line: \"Knockouts and leagues are not counted.\"",
+  "unit": [
+   "src/lib/__tests__/create-event.test.tsx",
+   "src/lib/__tests__/create-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-06 M8 /new is dark whatever the club chose",
+  "file": "src/components/create/CreateGround.tsx",
+  "from": "data-appearance={theme.appearance}",
+  "to": "data-appearance=\"dark\"",
+  "unit": [
+   "src/lib/__tests__/create-event.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-06 S1 another day is called a change from a standard",
+  "file": "src/lib/domain/create-rows.ts",
+  "from": "dflt: proposed ? { value: a.firstDay",
+  "to": "dflt: a.firstDay ? { value: a.firstDay",
+  "unit": [
+   "src/lib/__tests__/create-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-06 S2 another day does not say its weekday",
+  "file": "src/lib/domain/create-rows.ts",
+  "from": "[formatWeekday(a.firstDay, ctx.locale), closes]",
+  "to": "[\"\", closes]",
+  "unit": [
+   "src/lib/__tests__/create-rows.test.ts",
+   "src/lib/__tests__/create-draft.test.ts"
+  ]
+ },
+ {
+  "what": "RD-06 S5 with no course the Tees line has no way to add one",
+  "file": "src/lib/domain/create-rows.ts",
+  "from": "press: { word: \"Add course\", href: \"/courses\" } };",
+  "to": "press: null };",
+  "unit": [
+   "src/lib/__tests__/create-event.test.tsx",
+   "src/lib/__tests__/create-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-06 an empty first day is refused without a word",
+  "file": "src/components/create/CreateEvent.tsx",
+  "from": "setRefusal(NO_FIRST_DAY);",
+  "to": "setRefusal(\"\");",
+  "unit": [
+   "src/lib/__tests__/create-event.test.tsx"
+  ]
+ },
+ {
+  "what": "the overall table ignores the play-off",
+  "file": "src/lib/services/tournament.ts",
+  "from": "facts: recordedPlayoffs,",
+  "to": "facts: recordedPlayoffs.slice(0, 0),",
+  "unit": [
+   "src/lib/__tests__/a-play-off-decides-first-place.test.tsx"
+  ]
+ },
+ {
+  "what": "the winner of a play-off is not moved first",
+  "file": "src/lib/domain/flight-places.ts",
+  "from": "const winner = rows.find(won);",
+  "to": "const winner = rows.find((r) => won(r) && r.rank < 0);",
+  "unit": [
+   "src/lib/__tests__/a-play-off-decides-first-place.test.tsx",
+   "src/lib/domain/__tests__/first-place.test.ts",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "the fact stands when other players are level now",
+  "file": "src/lib/domain/first-place.ts",
+  "from": "const still = !!fact && sameSet(fact.levelIds, people.map((p) => p.id)) && sameSet(",
+  "to": "const still = !!fact && sameSet(",
+  "unit": [
+   "src/lib/__tests__/a-play-off-decides-first-place.test.tsx",
+   "src/lib/domain/__tests__/first-place.test.ts"
+  ]
+ },
+ {
+  "what": "the fact stands when the rounds have changed",
+  "file": "src/lib/domain/first-place.ts",
+  "from": " && sameSet(fact.roundIds, roundIds);",
+  "to": ";",
+  "unit": [
+   "src/lib/domain/__tests__/first-place.test.ts"
+  ]
+ },
+ {
+  "what": "a flight's play-off is dropped",
+  "file": "src/lib/domain/first-place.ts",
+  "from": "return { ...r, flightPlayoff };",
+  "to": "return { ...r, flightPlayoff: undefined };",
+  "unit": [
+   "src/lib/__tests__/a-play-off-decides-first-place.test.tsx",
+   "src/lib/domain/__tests__/first-place.test.ts"
+  ]
+ },
+ {
+  "what": "a flight is asked about twice where the overall is the same two",
+  "file": "src/lib/domain/first-place.ts",
+  "from": "if (same || (overall &&",
+  "to": "if ((same && false) || (overall &&",
+  "unit": [
+   "src/lib/domain/__tests__/first-place.test.ts"
+  ]
+ },
+ {
+  "what": "the board's flight table gives the countback as the reason",
+  "file": "src/lib/domain/first-place.ts",
+  "from": "if (!flightPlayoff) return row;",
+  "to": "if (!flightPlayoff || row.tiedWith !== null) return row;",
+  "unit": [
+   "src/lib/domain/__tests__/first-place.test.ts"
+  ]
+ },
+ {
+  "what": "anybody may be said to have won it",
+  "file": "src/lib/domain/first-place.ts",
+  "from": "if (winner === undefined) return",
+  "to": "if (winner === undefined && a.winnerId === \"-\") return",
+  "unit": [
+   "src/lib/__tests__/a-play-off-decides-first-place.test.tsx",
+   "src/lib/domain/__tests__/first-place.test.ts"
+  ]
+ },
+ {
+  "what": "an assistant may say who won",
+  "file": "src/app/actions/first-place.ts",
+  "from": "if (session.role !== \"admin\") return",
+  "to": "if (session.role === \"player\") return",
+  "unit": [
+   "src/lib/__tests__/a-play-off-decides-first-place.test.tsx"
+  ]
+ },
+ {
+  "what": "it can be said while a round is open",
+  "file": "src/app/actions/first-place.ts",
+  "from": "?.status.step !== \"play-over\") return",
+  "to": "?.status.step === \"never\" as string) return",
+  "unit": [
+   "src/lib/__tests__/a-play-off-decides-first-place.test.tsx"
+  ]
+ },
+ {
+  "what": "the completed lock is not asked again under the lock",
+  "file": "src/app/actions/first-place.ts",
+  "from": "if (closedNow) return { ok: false, error: closedNow };",
+  "to": "void closedNow;",
+  "unit": [
+   "src/lib/__tests__/a-play-off-decides-first-place.test.tsx"
+  ]
+ },
+ {
+  "what": "the prizes given on the countback stay",
+  "file": "src/app/actions/first-place.ts",
+  "from": "if (c.moved) await takeBackPrizesOf",
+  "to": "if (c.moved && c.was === \"-\") await takeBackPrizesOf",
+  "unit": [
+   "src/lib/__tests__/a-play-off-decides-first-place.test.tsx"
+  ]
+ },
+ {
+  "what": "a prize measured on the course is taken back too",
+  "file": "src/lib/services/confirm-again.ts",
+  "from": "const prizes = given.filter((p) => scoresDecideThePrize(p.category));",
+  "to": "const prizes = given.filter((p) => scoresDecideThePrize(p.category) || true);",
+  "unit": [
+   "src/lib/__tests__/a-play-off-decides-first-place.test.tsx"
+  ]
+ },
+ {
+  "what": "the honours board offers a name under a tie again",
+  "file": "src/lib/domain/honours.ts",
+  "from": "return suggestion.reason === \"tied\" ? { ...suggestion, reason: \"shared\" } : suggestion;",
+  "to": "return suggestion;",
+  "unit": [
+   "src/lib/domain/__tests__/honours.test.ts",
+   "src/lib/__tests__/a-play-off-decides-first-place.test.tsx"
+  ]
+ },
+ {
+  "what": "a press naming one of two who share writes him alone or both",
+  "file": "src/app/actions/roster.ts",
+  "from": "if (playerId) return { ok: false, error: CHAMPION_REFUSAL.shared };",
+  "to": "if (playerId === \"-\") return { ok: false, error: CHAMPION_REFUSAL.shared };",
+  "unit": [
+   "src/lib/__tests__/a-play-off-decides-first-place.test.tsx"
+  ]
+ },
+ {
+  "what": "the report says countback behind the play-off's winner",
+  "file": "src/lib/services/event-report-rich.ts",
+  "from": "won ? wonThePlayoff(playoff!.endedAt) : at.some(",
+  "to": "won && !playoff ? wonThePlayoff(\"\") : at.some(",
+  "unit": [
+   "src/lib/__tests__/a-play-off-decides-first-place.test.tsx"
+  ]
+ },
+ {
+  "what": "partners do not share the next side's place",
+  "file": "src/lib/services/side-finish.ts",
+  "from": ".reduce((n, s) => n + s.memberIds.length, 0);",
+  "to": ".length;",
+  "unit": [
+   "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+  ]
+ },
+ {
+  "what": "a season already completed is changed",
+  "file": "src/lib/services/series.ts",
+  "from": "cup || completedBefore(state.event, SIDES_SCORE_IN_A_SEASON_FROM) ?",
+  "to": "cup || (completedBefore(state.event, SIDES_SCORE_IN_A_SEASON_FROM) && cup) ?",
+  "unit": [
+   "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+  ]
+ },
+ {
+  "what": "the quiet press stays while the question is open",
+  "file": "src/components/FirstPlaceSettle.tsx",
+  "from": "{canSettle && !asking && (",
+  "to": "{canSettle && (",
+  "unit": [
+   "src/lib/__tests__/the-final-box-asks-who-won-the-play-off.test.tsx"
+  ]
+ },
+ {
+  "what": "a winner is chosen for the committee",
+  "file": "src/components/FirstPlaceSettle.tsx",
+  "from": "chosen[p.groupId] ?? p.playoff?.winner.id ?? \"\";",
+  "to": "chosen[p.groupId] ?? p.playoff?.winner.id ?? p.leaders[0].id;",
+  "unit": [
+   "src/lib/__tests__/the-final-box-asks-who-won-the-play-off.test.tsx"
+  ]
+ },
+ {
+  "what": "an assistant reads nothing on the card",
+  "file": "src/components/LifecycleBar.tsx",
+  "from": "{!isAdmin && !completed && firstPlace}",
+  "to": "{!isAdmin && completed && firstPlace}",
+  "unit": [
+   "src/lib/__tests__/the-final-box-asks-who-won-the-play-off.test.tsx"
+  ]
+ },
+ {
+  "what": "a second writer of the fact",
+  "file": "src/lib/services/series.ts",
+  "from": "const cup = await cupResult(eventId);",
+  "to": "const cup = await cupResult(eventId); void (state.event.firstPlacePlayoffs);",
+  "unit": [
+   "src/lib/__tests__/first-place-has-one-reader.test.ts"
+  ]
+ },
+ {
+  "what": "the real rows: the two first places said at once, one is lost",
+  "file": "src/app/actions/first-place.ts",
+  "from": "answerPlayoffs(places, readPlayoffs(event?.firstPlacePlayoffs), said)",
+  "to": "answerPlayoffs(places, readPlayoffs(event ? \"\" : \"\"), said)",
+  "audit": [
+   "src/lib/__tests__/a-play-off-for-first-on-real-rows.audit.test.ts"
+  ]
+ },
+ {
+  "what": "in the box, Save writes nothing the box then says",
+  "file": "src/components/FirstPlaceSettle.tsx",
+  "from": "        router.refresh();",
+  "to": "        void router;",
+  "spec": "e2e/a-play-off-for-first.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "a round rained off keeps the medal's own table on countback",
+  "file": "src/lib/services/tournament.ts",
+  "from": "within(s) && !overallOf.rainedOff.includes(s)",
+  "to": "within(s)",
+  "unit": [
+   "src/lib/__tests__/a-play-off-decides-first-place.test.tsx"
+  ]
+ },
+ {
+  "what": "two answers that cannot both be true are kept",
+  "file": "src/lib/domain/first-place.ts",
+  "from": "if (both) return",
+  "to": "if (both && both.id === \"-\") return",
+  "unit": [
+   "src/lib/domain/__tests__/first-place.test.ts"
+  ]
+ },
+ {
+  "what": "a champion goes up on a tournament reopened meanwhile",
+  "file": "src/app/actions/roster.ts",
+  "from": "if (now?.status !== \"completed\" ||",
+  "to": "if (now?.status === \"-\" &&",
+  "unit": [
+   "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+  ]
+ },
+ {
+  "what": "rounds scored two ways are still the sides'",
+  "file": "src/lib/services/tournament.ts",
+  "from": "others.length === 0 && new Set(",
+  "to": "others.length === 0 || new Set(",
+  "unit": [
+   "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+  ]
+ },
+ {
+  "what": "two ways of scoring count as one",
+  "file": "src/lib/services/tournament.ts",
+  "from": "s.format))).size <= 1) return \"sides\";",
+  "to": "s.format))).size <= 9) return \"sides\";",
+  "unit": [
+   "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+  ]
+ },
+ {
+  "what": "a round of matches beside a scramble decides nothing",
+  "file": "src/lib/services/tournament.ts",
+  "from": "isHeadToHead(s.type)) ? \"matches\" : \"nothing\"",
+  "to": "isHeadToHead(s.type)) ? \"nothing\" : \"nothing\"",
+  "unit": [
+   "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+  ]
+ },
+ {
+  "what": "the report stays on the scramble after a round of matches",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (decidedBy(view) !== \"matches\") return view;",
+  "to": "if (view.event.id) return view;",
+  "unit": [
+   "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+  ]
+ },
+ {
+  "what": "the board does not carry that nobody won",
+  "file": "src/lib/services/live-board.ts",
+  "from": "noResult: decidedBy(loaded) === \"nothing\",",
+  "to": "noResult: false,",
+  "unit": [
+   "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+  ]
+ },
+ {
+  "what": "the report leads with the last day's pair where rounds make no total",
+  "file": "src/lib/services/event-report.ts",
+  "from": "const team = board.teamRound && !board.noResult && (",
+  "to": "const team = board.teamRound && (",
+  "unit": [
+   "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+  ]
+ },
+ {
+  "what": "one round's sides never hear of the play-off",
+  "file": "src/lib/services/teams.ts",
+  "from": "facts: readPlayoffs(stageRow?.event.firstPlacePlayoffs),",
+  "to": "facts: [],",
+  "unit": [
+   "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-play-off-for-first-on-real-rows.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the pairs' total never hears of the play-off",
+  "file": "src/lib/services/pair-totals.ts",
+  "from": "facts: readPlayoffs(state.event.firstPlacePlayoffs),",
+  "to": "facts: [],",
+  "unit": [
+   "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+  ]
+ },
+ {
+  "what": "a round rained off, set up another way, stops the total",
+  "file": "src/lib/services/pair-totals.ts",
+  "from": "const rounds = all.filter((s) => wayOf(s) === basis || !off(s));",
+  "to": "const rounds = all;",
+  "unit": [
+   "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+  ]
+ },
+ {
+  "what": "a side is known by its players in the order they were drawn",
+  "file": "src/lib/domain/first-place.ts",
+  "from": "[...memberIds].sort().join(\"|\")",
+  "to": "[...memberIds].join(\"|\")",
+  "unit": [
+   "src/lib/domain/__tests__/first-place.test.ts"
+  ]
+ },
+ {
+  "what": "a side with no place is asked about",
+  "file": "src/lib/domain/first-place.ts",
+  "from": "holds: ({ row }) => row.place !== null,",
+  "to": "holds: () => true,",
+  "unit": [
+   "src/lib/domain/__tests__/first-place.test.ts"
+  ]
+ },
+ {
+  "what": "the winning side keeps its old place",
+  "file": "src/lib/domain/first-place.ts",
+  "from": "(row.place === null || row.place === rank ? row : { ...row, place: rank })",
+  "to": "(row)",
+  "unit": [
+   "src/lib/domain/__tests__/first-place.test.ts"
+  ]
+ },
+ {
+  "what": "the box asks nobody about two pairs",
+  "file": "src/lib/services/side-finish.ts",
+  "from": "return first ? [first] : [];",
+  "to": "return first?.groupId ? [first] : [];",
+  "unit": [
+   "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-play-off-for-first-on-real-rows.audit.test.ts"
+  ]
+ },
+ {
+  "what": "nothing under the board says who won the play-off between pairs",
+  "file": "src/lib/services/side-finish.ts",
+  "from": "playoffNote(await firstPlacesOf(state))",
+  "to": "\"\"",
+  "unit": [
+   "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-play-off-for-first-on-real-rows.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a prize a beaten partner was given is left with him",
+  "file": "src/app/actions/first-place.ts",
+  "from": "c.place.level.flatMap((p) => playersIn(p.id))",
+  "to": "c.place.level.map((p) => p.id)",
+  "unit": [
+   "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-play-off-for-first-on-real-rows.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the honours line of a pair carries no note of the play-off",
+  "file": "src/lib/services/honours.ts",
+  "from": "asResultsSay(suggestSideChampions(completed, sides.sides), wonBy(sides.firstPlace))",
+  "to": "suggestSideChampions(completed, sides.sides)",
+  "unit": [
+   "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-play-off-for-first-on-real-rows.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Put on the board does not say a play-off decided it",
+  "file": "src/components/HonoursBoard.tsx",
+  "from": "{p.suggestion.playoff ? \", who won the play-off\" : \"\"}.",
+  "to": ".",
+  "unit": [
+   "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+  ]
+ },
+ {
+  "what": "the report's beaten pair is not said to have lost the play-off",
+  "file": "src/lib/services/event-report-rich.ts",
+  "from": "lost ? LOST_THE_PLAYOFF : \"\", i === 0 && over && note !==",
+  "to": "\"\", i === 0 && over && note !==",
+  "unit": [
+   "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-play-off-for-first-on-real-rows.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a pair's title is on neither partner's season",
+  "file": "src/lib/services/my-season.ts",
+  "from": "playerId: { in: [...myIds, \"\"] }",
+  "to": "playerId: { in: myIds }",
+  "audit": [
+   "src/lib/__tests__/my-season-reads-the-boards.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a pair's title is on the season of the side they beat",
+  "file": "src/lib/services/my-season.ts",
+  "from": "(h.playerId ? own.has(h.playerId) : first)",
+  "to": "(h.playerId ? own.has(h.playerId) : true)",
+  "audit": [
+   "src/lib/__tests__/my-season-reads-the-boards.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the box in a browser asks nobody about two pairs",
+  "file": "src/app/(app)/dashboard/page.tsx",
+  "from": "? await firstPlacesOf(state) : []",
+  "to": "? (await firstPlacesOf(state)).filter((p) => !p.level[0].id.includes(\"|\")) : []",
+  "spec": "e2e/a-play-off-for-first.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "joint winners are told they share the title twice",
+  "file": "src/lib/services/event-report-rich.ts",
+  "from": "i === 0 && over && note !== SHARED_TITLE ? besides(won)",
+  "to": "i === 0 && over ? besides(won)",
+  "unit": [
+   "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+  ]
+ },
+ {
+  "what": "a pairs event names nobody on the honours board",
+  "file": "src/lib/services/honours.ts",
+  "from": "if (sides) return asResultsSay(",
+  "to": "if (sides && sides.sides.length < 0) return asResultsSay(",
+  "unit": [
+   "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-play-off-for-first-on-real-rows.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a pairs event gives no season points",
+  "file": "src/lib/services/series.ts",
+  "from": ": sides ? partnersPlaces(sides.sides)",
+  "to": ": sides && sides.sides.length < 0 ? partnersPlaces(sides.sides)",
+  "unit": [
+   "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-play-off-for-first-on-real-rows.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M1 the champion's line never carries the play-off's note (wonBy, now defined before it is used)",
+  "file": "src/lib/services/honours.ts",
+  "from": "(first?.playoff ? { note:",
+  "to": "(first?.playoff && first.playoff.endedAt === \"-\" ? { note:",
+  "unit": [
+   "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+  ]
+ },
+ {
+  "what": "M2 the report names nobody and never says why",
+  "file": "src/components/EventReport.tsx",
+  "from": "{report.rows.length === 0 && <TotalNote",
+  "to": "{report.rows.length < 0 && <TotalNote",
+  "unit": [
+   "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+  ]
+ },
+ {
+  "what": "M3 a partner who missed the last day loses the title and the points",
+  "file": "src/lib/domain/pair-totals.ts",
+  "from": "for (const whole of [true, false])",
+  "to": "for (const whole of [false])",
+  "unit": [
+   "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx",
+   "src/lib/__tests__/a-pair-keeps-its-own-total.test.ts"
+  ]
+ },
+ {
+  "what": "the suggested name says Saturday whatever the day",
+  "file": "src/lib/domain/setup-questions.ts",
+  "from": "`${formatWeekday(a.firstDay) || \"Saturday\"} ${fmt}`",
+  "to": "`Saturday ${fmt}`",
+  "unit": [
+   "src/lib/__tests__/create-answers.test.ts"
+  ]
+ },
+ {
+  "what": "the old rule: the lowest rating wins, rated or not (17 for 16)",
+  "file": "src/lib/domain/handicap.ts",
+  "from": "if (!best || (rated === best.rated ? t.courseRating <= best.rating : rated)) best",
+  "to": "if (!best || t.courseRating <= best.rating) best",
+  "unit": [
+   "src/lib/domain/__tests__/handicap-survivors.test.ts",
+   "src/lib/__tests__/matrix-rated-womens-tees.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/new-events-price-each-player-off-their-tees.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a rating with no slope counts as rated",
+  "file": "src/lib/domain/handicap.ts",
+  "from": "  return t.courseRating > 0 && t.slopeRating > 0;",
+  "to": "  return t.courseRating > 0;",
+  "unit": [
+   "src/lib/domain/__tests__/handicap-survivors.test.ts",
+   "src/lib/__tests__/matrix-rated-womens-tees.test.ts"
+  ]
+ },
+ {
+  "what": "a slope with no rating counts as rated",
+  "file": "src/lib/domain/handicap.ts",
+  "from": "  return t.courseRating > 0 && t.slopeRating > 0;",
+  "to": "  return t.slopeRating > 0;",
+  "unit": [
+   "src/lib/domain/__tests__/handicap-survivors.test.ts",
+   "src/lib/__tests__/matrix-rated-womens-tees.test.ts"
+  ]
+ },
+ {
+  "what": "any later set beats the best when one of the two is unrated",
+  "file": "src/lib/domain/handicap.ts",
+  "from": "? t.courseRating <= best.rating : rated)) best",
+  "to": "? t.courseRating <= best.rating : true)) best",
+  "unit": [
+   "src/lib/domain/__tests__/handicap-survivors.test.ts",
+   "src/lib/__tests__/matrix-rated-womens-tees.test.ts"
+  ]
+ },
+ {
+  "what": "among unrated sets the order on the card decides",
+  "file": "src/lib/domain/handicap.ts",
+  "from": "if (!best || (rated === best.rated ? t.courseRating <= best.rating : rated)) best",
+  "to": "if (!best || (rated && best.rated ? t.courseRating <= best.rating : rated || !best.rated)) best",
+  "unit": [
+   "src/lib/domain/__tests__/handicap-survivors.test.ts"
+  ]
+ },
+ {
+  "what": "the publish check reads every set as unrated, so it names the wrong women's set",
+  "file": "src/lib/services/handicaps.ts",
+  "from": "courseRating: t.courseRating, slopeRating: t.slopeRating }] as const)",
+  "to": "courseRating: t.courseRating, slopeRating: t.slopeRating * 0 }] as const)",
+  "audit": [
+   "src/lib/__tests__/new-events-price-each-player-off-their-tees.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the stroke play start puts the whole field on one set again",
+  "file": "src/lib/tournament-templates.ts",
+  "from": "      // the organizer makes under Tees, not one made for them (14 Dec 2026).\n      teePolicy: \"own\",",
+  "to": "      // the organizer makes under Tees, not one made for them (14 Dec 2026).\n      teePolicy: \"one\",",
+  "unit": [
+   "src/lib/__tests__/new-events-price-each-player-off-their-tees.test.ts",
+   "src/lib/__tests__/tournament-templates.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/new-events-price-each-player-off-their-tees.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the knockout start makes a gross round",
+  "file": "src/lib/tournament-templates.ts",
+  "from": "rounds: [{ type: \"Bracket Stage\", format: \"Match Play\", scoringBasis: \"net\", holes: 18 }],",
+  "to": "rounds: [{ type: \"Bracket Stage\", format: \"Match Play\", scoringBasis: \"gross\", holes: 18 }],",
+  "audit": [
+   "src/lib/__tests__/a-template-beats-the-house-defaults.audit.test.ts"
+  ],
+  "spec": "e2e/tournaments-copied-switched-deleted.spec.ts",
+  "project": "desktop",
+  "grep": "knockout"
+ },
+ {
+  "what": "the knockout start makes a stroke play round",
+  "file": "src/lib/tournament-templates.ts",
+  "from": "rounds: [{ type: \"Bracket Stage\", format: \"Match Play\", scoringBasis: \"net\", holes: 18 }],",
+  "to": "rounds: [{ type: \"Bracket Stage\", format: \"Stroke Play\", scoringBasis: \"net\", holes: 18 }],",
+  "audit": [
+   "src/lib/__tests__/a-template-beats-the-house-defaults.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the draw's line drops where another way is chosen",
+  "file": "src/lib/domain/create-answers.ts",
+  "from": "lowest first, unless you choose another way on Bracket before you publish",
+  "to": "lowest first",
+  "unit": [
+   "src/lib/__tests__/create-draft.test.ts"
+  ]
+ },
+ {
+  "what": "an unrated women's set is counted as one to pick from",
+  "file": "src/lib/domain/standard-tees.ts",
+  "from": "teeIsForWomen(t.gender) && isRatedSet(t)).length",
+  "to": "teeIsForWomen(t.gender)).length",
+  "unit": [
+   "src/lib/__tests__/standard-tees.test.tsx"
+  ]
+ },
+ {
+  "what": "the home course is not sent to the create",
+  "file": "src/lib/services/create-contexts.ts",
+  "from": "home: course && course.organizationId === o.id ? createCourse(course) : null,",
+  "to": "home: course && course.organizationId !== o.id ? createCourse(course) : null,",
+  "audit": [
+   "src/lib/__tests__/create-carries-the-standing-tees.audit.test.ts"
+  ]
+ },
+ {
+  "what": "only the home course is offered to choose from",
+  "file": "src/lib/services/create-contexts.ts",
+  "from": "courses: all.filter((c) => c.organizationId === o.id).map(",
+  "to": "courses: all.filter((c) => c.organizationId === o.id && c.id === row?.defaultCourseId).map(",
+  "audit": [
+   "src/lib/__tests__/create-carries-the-standing-tees.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the guide's knockout row loses how it is drawn",
+  "file": "src/lib/guide-steps.ts",
+  "from": " Drawn by handicap, lowest first, unless you choose another way on Bracket before you publish.",
+  "to": " Drawn by lot.",
+  "unit": [
+   "src/lib/__tests__/guide-and-help-are-whole.test.ts"
+  ]
+ },
+ {
+  "what": "Q1 a tie on match points is sent to Results, which has no place to settle it",
+  "file": "src/lib/services/honours.ts",
+  "from": " || decidedBy(state) === \"matches\") return suggestion;",
+  "to": ") return suggestion;",
+  "unit": [
+   "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+  ]
+ },
+ {
+  "what": "Q2 the title keeps the saved day while another is being picked",
+  "file": "src/components/create/CreateEvent.tsx",
+  "from": "whenEdit.draft.firstDay || firstDay, where",
+  "to": "firstDay, where",
+  "unit": [
+   "src/lib/__tests__/create-event.test.tsx"
+  ]
+ },
+ {
+  "what": "Q3 a late pair's match is as long as the week was before the press waited",
+  "file": "src/lib/services/league-seat.ts",
+  "from": "holesPlayed(now?.holes ?? stage.holes)",
+  "to": "holesPlayed(stage.holes)",
+  "unit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ }
+]
