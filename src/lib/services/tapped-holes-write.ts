@@ -40,7 +40,7 @@ export const FINAL_RESULT_ELSEWHERE = "This match was entered as a final result.
  * a card (C1 of the results train's review, 14 Dec 2026). The phones' taps, the desk's holes, a stroke card, a file of
  * holes and a corrected venue all ask here; spread it into the write.
  *
- * A concession is final (Rule 3.2b(1)), so it stands, with the day it was settled, until the CARD ITSELF IS WON, a result
+ * A concession is final (Rule 3.2b(2)), so it stands, with the day it was settled, until the CARD ITSELF IS WON, a result
  * is entered, or an organizer undoes it. Won, not only played out: a match level after its last hole may still be conceded
  * in a play-off, and the halved 18th may be the score that was waiting on a phone. It is the question a concession is
  * refused by (`concessionRefusal`), so the two cannot disagree. A card that is won means the concession was recorded

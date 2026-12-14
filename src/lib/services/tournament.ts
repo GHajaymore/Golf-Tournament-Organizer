@@ -3828,7 +3828,8 @@ export async function loadEventStateUncached(
       if (!s || underWay(s)) return false;
       // A knockout's field is its qualifiers: known when the round before is finished, or once its draw is fixed.
       const qualifiersWait = seededFromQualifiers(s.type) && i > 0 && !finished(i - 1) && bracketWinners.length === 0 && drawnIds === null;
-      return cutWaitsInto(s) || qualifiersWait;
+      // The cut as it was TOLD: Round 1 opened again for a correction does not take anybody off the Round 2 card he is on.
+      return (cutWaitsInto(s) && cutField(s.id, "recorded") === null) || qualifiersWait;
     },
     rrMatches,
     domainPlayers,

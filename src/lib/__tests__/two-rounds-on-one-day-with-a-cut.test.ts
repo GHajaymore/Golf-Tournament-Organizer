@@ -93,4 +93,18 @@ describe("two rounds on one day, and a cut between them", () => {
     expect([(await phone("g1")).round, (await phone("g3")).round]).toEqual(["r2", "r2"]);
     expect(await desk()).toEqual(["r2", "r2"]);
   });
+
+  it("opened again with only one of the three out: he keeps his Round 2 card, and the desk is on Round 1", async () => {
+    morningIn();
+    expect(await setRoundClosed("r1", true, true)).toEqual({ ok: true });
+    F.card("r2", "g1", through(72, 1), "entered");
+    expect(await setRoundClosed("r1", false)).toEqual({ ok: true });
+    const s = await state();
+    expect(s.fieldWaits("r2"), "they were told who is in it").toBe(false);
+    expect([(await phone("g1")).round, (await phone("g3")).round]).toEqual(["r2", "r2"]);
+    const asked = await meFor(s, "g1@example.invalid", { asked: "r2" });
+    expect(asked.round?.stageId, "My card, at the address he is on").toBe("r2");
+    expect(await phone("g4")).toEqual({ round: "r1", cutOut: "", onward: "" });
+    expect(await desk()).toEqual(["r1", "r1"]);
+  });
 });

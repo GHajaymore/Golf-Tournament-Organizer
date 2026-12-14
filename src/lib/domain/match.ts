@@ -208,7 +208,7 @@ export function concessionRefusal(holes: HoleResult[], startHole: number): strin
 
 /**
  * WHICH SIDE CONCEDED OR WITHDREW, or null: `Match.forfeitedBy` holds that side's id, the player's in a singles match and
- * the team's where two sides meet. The other side won, whatever the holes on the card say (Rule 3.2b(1): a concession is
+ * the team's where two sides meet. The other side won, whatever the holes on the card say (Rule 3.2b(2): a concession is
  * final), so a reader asks this before it resolves the holes.
  */
 export function sideThatConceded(m: {
