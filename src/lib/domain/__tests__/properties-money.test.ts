@@ -17,7 +17,7 @@ import { floorDiv, playMatch, strokesByHandingOut, type Hole } from "./propertie
  * arithmetic — and the two must agree. Fixed seeds.
  */
 const RUNS = { seed: 20261023, numRuns: 1500 } as const;
-const total = (xs: Array<{ netCents: number }>) => xs.reduce((a, n) => a + n.netCents, 0);
+const total = (xs: ReadonlyArray<{ netCents: number }>) => xs.reduce((a, n) => a + n.netCents, 0);
 const integerAndFinite = (x: number) => Number.isFinite(x) && Number.isInteger(x);
 
 describe("a split is exact (largest remainder)", () => {

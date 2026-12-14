@@ -3745,7 +3745,7 @@ export async function saveMatchHoles(
     if (wrote.ok) {
       await takeBackAwardsIfChanged(eventId, owner.stageId, stood, SCORE_CORRECTED);
       await drawAgainIfClosed(eventId, owner.stageId);
-      await refresh();
+      await refresh(eventId);
     }
     return wrote;
   }
@@ -3847,7 +3847,7 @@ export async function saveMatchHoles(
   await takeBackAwardsIfChanged(eventId, owner.stageId, stood, SCORE_CORRECTED);
   await drawAgainIfClosed(eventId, owner.stageId);
   if (clean.some((h) => h !== null)) await markScoreDay(eventId, owner.stageId);
-  await refresh();
+  await refresh(eventId);
   return { ok: true };
 }
 
@@ -3940,7 +3940,7 @@ export async function applyMatchResult(
   await markScoreDay(eventId, match.stageId);
   await takeBackAwardsIfChanged(eventId, match.stageId, stood, SCORE_CORRECTED);
   await drawAgainIfClosed(eventId, match.stageId);
-  await refresh();
+  await refresh(eventId);
   return { ok: true };
 }
 
@@ -4187,7 +4187,7 @@ export async function forfeitMatch(matchId: string, forfeitedBy: string) {
     { matchId },
   );
   await drawAgainIfClosed(eventId, match.stageId);
-  await refresh();
+  await refresh(eventId);
   return { ok: true };
 }
 
@@ -4263,7 +4263,7 @@ export async function clearMatch(matchId: string): Promise<{ ok: boolean; error?
   // row since it was written.
   await logAudit(eventId, "match.clear", "Score cleared", { matchId });
   await drawAgainIfClosed(eventId, match.stageId);
-  await refresh();
+  await refresh(eventId);
   return { ok: true };
 }
 
@@ -4598,7 +4598,7 @@ export async function saveMatchScorecard(
   await deriveMatchFromItsCards(eventId, match, { name: session.name, playerId: await authorPlayerId(eventId, session) });
   await takeBackAwardsIfChanged(eventId, match.stageId, stood, SCORE_CORRECTED);
   await drawAgainIfClosed(eventId, match.stageId);
-  await refresh();
+  await refresh(eventId);
   return { ok: true };
 }
 
@@ -4800,7 +4800,7 @@ export async function saveTeamScorecard(
 
   await takeBackAwardsIfChanged(eventId, stageId, stood, SCORE_CORRECTED);
   await drawAgainIfClosed(eventId, stageId);
-  await refresh();
+  await refresh(eventId);
   // The card as it stands goes back to a screen that says what it read: it may hold another phone's holes.
   return readCard === undefined ? { ok: true } : { ok: true, stored: wrote.stored };
 }

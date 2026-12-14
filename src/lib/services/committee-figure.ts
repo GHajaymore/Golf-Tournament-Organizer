@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { prisma } from "../db";
 import { SINK_LIVE, needsCommitteeFigure, needsFigureSaid, needsStrokesFact, netSideGamePlayers, scoredAsScratch } from "../domain/committee-figure";
 import { isPotEntryMode } from "../domain/pot-entry";
@@ -93,7 +94,19 @@ export interface NeedsStrokesRound {
   scratch: { id: string; name: string }[];
 }
 
-export async function needsStrokesFor(eventIds: readonly string[]): Promise<Map<string, NeedsStrokesRound[]>> {
+/** One tournament's answer, read once a draw. An action and the draw after a save read afresh (React's `cache`). */
+const oneEventsNeed = cache((eventId: string) => readNeedsStrokes([eventId]));
+
+/**
+ * Who needs strokes, for every tournament asked. One tournament's answer is read once a draw (`oneEventsNeed`): the
+ * facts and What's next both ask it. Several are read together, as they always were.
+ */
+export async function needsStrokesFor(eventIds: readonly string[]): Promise<ReadonlyMap<string, NeedsStrokesRound[]>> {
+  const [only, ...others] = new Set(eventIds);
+  return only !== undefined && others.length === 0 ? oneEventsNeed(only) : readNeedsStrokes(eventIds);
+}
+
+async function readNeedsStrokes(eventIds: readonly string[]): Promise<ReadonlyMap<string, NeedsStrokesRound[]>> {
   const ids = [...new Set(eventIds)];
   const out = new Map<string, NeedsStrokesRound[]>();
   if (ids.length === 0) return out;

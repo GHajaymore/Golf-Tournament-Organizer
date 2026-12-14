@@ -53,23 +53,23 @@ export interface SkinsView {
   scope: SkinsScope;
   /** How many holes the round is; optional so a view built without it still asks. */
   roundHoles?: number;
-  entrantIds: string[];
+  entrantIds: readonly string[];
   /** Asked to join and not paid — not in the pot until somebody takes it. */
-  pendingIds: string[];
-  field: Array<{ id: string; name: string; playing: boolean }>;
+  pendingIds: readonly string[];
+  field: ReadonlyArray<{ id: string; name: string; playing: boolean }>;
   result: {
     potCents: number;
     claimedSkins: number;
     unclaimedSkins: number;
     carryCents: number;
     provisional: boolean;
-    shares: SkinsShare[];
+    shares: readonly SkinsShare[];
   } | null;
   /** Provisional because an entrant's card is in dispute, so the card says that and not "no score yet". */
   inDispute: boolean;
-  transfers: Array<{ fromPlayerId: string; toPlayerId: string; cents: number }>;
-  nameById: Record<string, string>;
-  holes: SkinsHole[];
+  transfers: ReadonlyArray<{ fromPlayerId: string; toPlayerId: string; cents: number }>;
+  nameById: Readonly<Record<string, string>>;
+  holes: readonly SkinsHole[];
 }
 
 /** Cents to a plain amount. No currency symbol: clubs are not all in one country. */
@@ -130,7 +130,7 @@ export function SkinsPotClient({
   // Prefilled from who has returned a card, so it is a tick-through rather
   // than twenty names typed out — but nothing counts until staff save it.
   const [chosen, setChosen] = useState<string[]>(() =>
-    view.entrantIds.length > 0 ? view.entrantIds : view.field.filter((f) => f.playing).map((f) => f.id),
+    view.entrantIds.length > 0 ? [...view.entrantIds] : view.field.filter((f) => f.playing).map((f) => f.id),
   );
 
   /* The buy-in's refusal, said beside its Save — the card's own line is at its foot, below the

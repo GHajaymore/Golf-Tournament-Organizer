@@ -2,12 +2,12 @@ import { byAddress } from "@/lib/domain/my-entry";
 import { playedOnBy } from "@/lib/services/courses";
 import { screenMetadataForEvent } from "@/lib/screen-metadata";
 import Link from "@/components/RoomLink";
-import { redirect } from "next/navigation";
 import { roundCodeName, roundLabel, roundNameFor, roundNumber } from "@/lib/domain/round-label";
 import { relocate } from "@/lib/domain/console-merges";
 import { consoleUrl } from "@/lib/console-url";
 import { ShareCard } from "@/components/home/ShareCard";
-import { requireState } from "@/lib/page-helpers";
+import { casualHome, requireEventSession, requireState } from "@/lib/page-helpers";
+import { clubOfEvent } from "@/lib/services/event-club";
 import { prisma } from "@/lib/db";
 import { StatCard, FactCard } from "@/components/PageHeader";
 import { LifecycleBar } from "@/components/LifecycleBar";
@@ -35,7 +35,7 @@ import { CutOutOfStepCard } from "@/components/CutOutOfStepCard";
 import { RoundReadyCard } from "@/components/RoundReadyCard";
 import { missingFromRound, roundReadyToClose, roundReadyWord } from "@/lib/domain/round-ready";
 import { NeedsYouNow, WhatsNext } from "@/components/NeedsYouNow";
-import { screensShownFor, previewModeNow, keepingPreview } from "@/lib/services/screens-shown";
+import { screensShownFor, previewModeNow } from "@/lib/services/screens-shown";
 import { CopyLastEvent } from "@/components/CopyLastEvent";
 import { secretaryHomeFor } from "@/lib/services/whats-next";
 import { eventNextFor } from "@/lib/services/event-next";
@@ -55,7 +55,7 @@ import { statusChecklist, clubBrandingState } from "@/lib/services/checklist";
 import { tournamentStatusFor } from "@/lib/services/tournament-status";
 import { statusCardOf, lockFactsOf, locksFor, scopeLockOf, LOCK_SCOPES } from "@/lib/domain/tournament-status";
 import { nothingDrawnWords } from "@/lib/domain/nothing-drawn";
-import { isMatch, reviewsScores } from "@/lib/tournament-shape";
+import { reviewsScores } from "@/lib/tournament-shape";
 import { OrgSetupChecklist } from "@/components/OrgSetupChecklist";
 import { orgSetupFactsFor } from "@/lib/services/organization";
 import { sharedRanks, placeText, holdsPosition } from "@/lib/domain/shared-position";
@@ -116,6 +116,8 @@ const QUICK_ACTIONS = [
 export const generateMetadata = () => screenMetadataForEvent("/dashboard");
 
 export default async function DashboardPage({ searchParams }: { searchParams?: Promise<{ job?: string | string[] }> }) {
+  // A casual round is one screen, and it is not this one (`casualHome`). Asked before anything of the tournament is worked out.
+  await casualHome("/dashboard", (await clubOfEvent((await requireEventSession()).eventId))?.shape);
   const { session, state } = await requireState();
   /** A press door's dialog to open on arrival: What's next enters this event with `?job=publish` or `?job=final` (S3). Anything else is ignored. */
   const askedJob = (await searchParams)?.job;
@@ -125,13 +127,6 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
   // so they count the knockout's line — not the board's lit rows, which show a
   // pending cut first (J31 review, 2026-11-07).
   const advancingCount = state.qualifierIds.size;
-  /**
-   * A CASUAL ROUND IS ONE SCREEN, AND IT IS NOT THIS ONE (Ajay, 2026-10-06).
-   * Its card, where it stands, the money and the round's settings are all on
-   * `/entry` — `CasualRoundScreen` — so a dashboard of the same facts beside it
-   * would be a second answer to every question on it.
-   */
-  if (isMatch(event.shape)) redirect(await keepingPreview("/entry"));
 
   /**
    * The venues attached to this tournament, for the line under the title.

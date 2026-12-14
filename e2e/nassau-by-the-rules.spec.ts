@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./coverage";
-import { watchPageErrors } from "./page-errors";
 import { seedCasual, teardownCasual } from "./casual-fixture.mjs";
+import { ANN, BEA, play, startNassau } from "./nassau-on-a-phone";
 
 /**
  * A NASSAU'S FIGURES, AGAINST A TABLE WORKED BY HAND FROM THE RULES.
@@ -43,54 +43,6 @@ test.beforeEach(async ({ context, baseURL }, testInfo) => {
   await context.addCookies([{ name: "ng_session", value: process.env.NASSAU_SESSION!, url: baseURL! }]);
 });
 
-const ANN = "Ann Zed";
-const BEA = "Bea Zed";
-
-async function startNassau(page: Page, stake: string) {
-  const errors: string[] = [];
-  watchPageErrors(page, errors);
-  await page.goto("/match/new");
-  await page.getByRole("button", { name: /^Match Play\b/ }).click();
-  await page.getByRole("button", { name: /play level \(gross\)/ }).click();
-  await page.getByRole("button", { name: "Nassau", exact: true }).click();
-  await page.getByLabel("Stake per player").fill(stake);
-  for (const [i, name] of [ANN, BEA].entries()) {
-    const box = page.getByRole("combobox", { name: `Player ${i + 1} name` });
-    if (!(await box.count())) await page.getByRole("button", { name: /Add a player/ }).click();
-    await box.fill(name);
-  }
-  const course = page.getByRole("combobox", { name: "Where are you playing?" });
-  await course.click();
-  await course.fill("Fairway Meadows");
-  const option = page.locator('#course-picker-list [role="option"]', { hasText: "Fairway Meadows" }).first();
-  await expect(option, "the course search found nothing").toBeVisible({ timeout: 20_000 });
-  await option.click();
-  const start = page.getByRole("button", { name: /Start the (round|match)/ });
-  await expect(start).toBeEnabled();
-  await start.click();
-  await page.waitForURL((u) => !u.pathname.startsWith("/match/new"), { timeout: 30_000 });
-  expect(errors, "the setup screen threw").toEqual([]);
-  await page.goto(`/entry?bust=${Date.now()}`);
-}
-
-/** Holes in `winners` go to that name; any other hole in range is halved. */
-async function play(page: Page, winners: Record<number, string>, from: number, to: number) {
-  for (let h = from; h <= to; h += 1) {
-    const w = winners[h];
-    const answer = page.getByRole("button", { name: w ? `Hole ${h} to ${w}` : `Hole ${h} halved` });
-    await expect(answer).toBeVisible();
-    // Wait until the button is ENABLED (it is aria-disabled while the previous hole saves), THEN centre it, and
-    // instantly: globals.css has `html { scroll-behavior: smooth }`, which animates a plain scrollIntoView, and a
-    // centring done while the save was still landing ended up back under the sticky `.m-topbar` at 320 px, so
-    // Playwright backed off 100 ms then 500 ms, twice a tap (traces of run 47807229208).
-    await expect(answer).toBeEnabled();
-    await answer.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
-    await answer.click();
-    await expect(page.getByRole("button", { name: `Hole ${h}, ${w ? `won by ${w}` : "halved"}` })).toBeVisible();
-  }
-  await expect(page.getByText("Saving…")).toHaveCount(0, { timeout: 30_000 });
-}
-
 async function roundScreen(page: Page) {
   await page.goto(`/dashboard?bust=${Date.now()}`);
   await page.waitForURL(/\/entry/, { timeout: 30_000 });
@@ -120,6 +72,18 @@ test("overall closed early, back nine still played and lost: three bets, one han
   expect(atTwelve).toContain(WAITS);
 
   await play(page, won, 13, 18);
+  // ON THE SCREEN THE LAST TAP LEFT, with no page loaded: a save draws the round again from rows read after it, never
+  // from what an earlier drawing of the screen read.
+  const main = page.locator("main");
+  await expect(main, "the 18th decided the last bet, and the screen it was tapped on does not say who pays").toContainText(`${ANN} pays ${BEA} $20.00`, { timeout: 20_000 });
+  // The 18th was Bea's, not Ann's. Back nine: Bea 4 (10-12, 18), Ann 4 (13-16), 17 halved -> halved, $0.
+  // Net: Bea 20 + 20 = +$40. The figure follows the correction, where it was made.
+  await play(page, { 18: BEA }, 18, 18);
+  await expect(main, "the 18th was corrected and the money on the same screen did not follow").toContainText(`${ANN} pays ${BEA} $40.00`, { timeout: 20_000 });
+  await expect(main).not.toContainText(`${ANN} pays ${BEA} $20.00`);
+  // And back, as it was played.
+  await play(page, won, 18, 18);
+  await expect(main).toContainText(`${ANN} pays ${BEA} $20.00`, { timeout: 20_000 });
   const done = await roundScreen(page);
   expect(done).toContain(`${ANN} pays ${BEA} $20.00`);
   expect(done.match(/ pays [^\n]*\$\d/g)?.length, "more handovers than the bets need").toBe(1);

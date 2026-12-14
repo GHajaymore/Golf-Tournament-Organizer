@@ -183,7 +183,7 @@ describe("the medal, at 95%", () => {
   });
 
   /** The holes the handicapped player is alone on: 1..9 by the Rule, 1..10 rounded first. */
-  const holesOf = (holes: { playerId: string | null; hole: number }[]) =>
+  const holesOf = (holes: readonly { playerId: string | null; hole: number }[]) =>
     holes
       .filter((h) => h.playerId === player.half)
       .map((h) => h.hole)
@@ -268,7 +268,7 @@ describe("after the freeze, every reader still says what the round was played of
     const row = (await roundHandicapsFor(eventId, medalId)).find((r) => r.playerId === player.half)!;
     expect([row.handicap, row.exact, row.playing, row.source]).toEqual([10, 9.5, 9, "frozen"]);
 
-    const mine = (holes: { playerId: string | null; hole: number }[]) =>
+    const mine = (holes: readonly { playerId: string | null; hole: number }[]) =>
       holes.filter((h) => h.playerId === player.half).map((h) => h.hole);
     const board = mine((await skinsBoard(eventId, medalId, 18, true, SI)).outcome.holes);
     expect(board).toContain(9);

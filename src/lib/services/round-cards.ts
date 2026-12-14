@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { heldFromBoard } from "../domain/board-hold";
@@ -143,15 +144,15 @@ export function hasAResult(json: string): boolean {
 
 /** One player's strokes for one round, whichever table they were stored in. */
 export type PlayerStrokes = {
-  playerId: string;
-  stageId: string;
-  strokes: string;
+  readonly playerId: string;
+  readonly stageId: string;
+  readonly strokes: string;
   /**
    * What the scorer said of each hole (`Scorecard.pickUpMarks`, read through `storedPickUpMarks`). Null when the
    * card says nothing. A match's or a side's number is always a score holed out (`everyFigureHoled`). REQUIRED, so a reader
    * of these strokes can always tell a pick-up from a score holed in the same figure.
    */
-  pickUpMarks: string | null;
+  readonly pickUpMarks: string | null;
   /**
    * Somebody has said this card is WRONG. Present only when true, so every
    * other row keeps exactly the shape it had.
@@ -162,8 +163,11 @@ export type PlayerStrokes = {
    * holes on it. Money reads it: a disputed card's strokes can still change, so
    * a pot holding one waits (`roundMoneyFinality`, `gameNets`, `skinsPotFor`).
    */
-  disputed?: true;
+  readonly disputed?: true;
 };
+
+/** Every card of one tournament, read once a draw: what `roundStrokes` answers from. */
+const strokesThisDraw = cache((eventId: string) => readStrokes(eventId));
 
 /**
  * EVERY STROKE A ROUND HOLDS, KEYED BY THE PLAYER WHO PLAYED IT.
@@ -208,13 +212,21 @@ export type PlayerStrokes = {
  * Partners play one ball, so the side returns ONE card with nobody's id on it.
  * There is no individual score to attribute, and inventing one would pay a
  * skin to a player who never hit the shot.
+ *
+ * READ ONCE A DRAW, FOR THE WHOLE TOURNAMENT. One screen of money asks this nine times: each pot for its round, the
+ * ledger for all of them. A card carries its round, and the first card wins by round AND player, so one round of the
+ * whole list is exactly the list that round's own query gave. Remembered for one draw only (React's `cache`): an
+ * action, and the draw that follows a save, read the cards as they are then. Shared, so it is `readonly`.
  */
-export async function roundStrokes(eventId: string, stageId?: string): Promise<PlayerStrokes[]> {
-  const round = stageId ? { stageId } : {};
+export async function roundStrokes(eventId: string, stageId?: string): Promise<readonly PlayerStrokes[]> {
+  const all = await strokesThisDraw(eventId);
+  return stageId ? all.filter((c) => c.stageId === stageId) : all;
+}
 
+async function readStrokes(eventId: string): Promise<readonly PlayerStrokes[]> {
   const [stroke, match, team, disputes] = await Promise.all([
     prisma.scorecard.findMany({
-      where: { eventId, ...round },
+      where: { eventId },
       select: { playerId: true, stageId: true, strokes: true, status: true, pickUpMarks: true },
     }),
     /**
@@ -224,7 +236,7 @@ export async function roundStrokes(eventId: string, stageId?: string): Promise<P
      * a foursome's single card from being filed under somebody.
      */
     prisma.matchScorecard.findMany({
-      where: { eventId, ...(stageId ? { match: { stageId } } : {}) },
+      where: { eventId },
       select: {
         slot: true,
         strokes: true,
@@ -232,12 +244,12 @@ export async function roundStrokes(eventId: string, stageId?: string): Promise<P
       },
     }),
     prisma.teamScorecard.findMany({
-      where: { eventId, ...round },
+      where: { eventId },
       select: { playerId: true, stageId: true, teamId: true, matchId: true, strokes: true },
     }),
     // The team matches, for whether one a side's cards were played in is disputed.
     prisma.match.findMany({
-      where: { eventId, ...round, teamAId: { not: "" } },
+      where: { eventId, teamAId: { not: "" } },
       select: { id: true, stageId: true, teamAId: true, teamBId: true, scoreStatus: true },
     }),
   ]);

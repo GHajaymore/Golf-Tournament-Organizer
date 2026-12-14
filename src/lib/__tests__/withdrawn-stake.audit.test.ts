@@ -126,7 +126,7 @@ describe("a paid entrant who is later withdrawn", () => {
 
     expect(view).not.toBeNull();
     // All three stakes are in, so the pot is £60 and not £40.
-    expect(view!.entrantIds.sort()).toEqual([winner, loser, gone].sort());
+    expect([...view!.entrantIds].sort()).toEqual([winner, loser, gone].sort());
 
     const net = new Map(view!.result!.shares.map((s) => [s.playerId, s.netCents]));
     // The winner took every skin, so they win the whole £60 and are up by the
@@ -169,7 +169,7 @@ describe("a paid entrant who is later withdrawn", () => {
 
     const view = await skinsPotFor(eventId, stageId, false, "full", "");
 
-    expect(view!.entrantIds.sort()).toEqual([winner, loser].sort());
+    expect([...view!.entrantIds].sort()).toEqual([winner, loser].sort());
     expect(view!.pendingIds).toEqual([gone]);
     const net = new Map(view!.result!.shares.map((s) => [s.playerId, s.netCents]));
     // Two stakes in, so the winner is up by one — not two.

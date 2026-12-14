@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "../db";
+import { clubOfEvent, planOfClub } from "./event-club";
 import { wipesOnClose, casualKeepRefusal, PLANS_THAT_DELETE } from "../domain/close-terms";
 import { PLANS, effectivePrice, quoteCountryFor, quoteCurrency } from "../plans";
 import { wholeMoney } from "../domain/money-format";
@@ -26,11 +27,8 @@ export async function keepItOffer(organizationId: string): Promise<string> {
 
 /** Why this event's casual round cannot be kept, or null — `casualKeepRefusal` for its club. */
 export async function casualKeepRefusalFor(eventId: string): Promise<string | null> {
-  const event = await prisma.event.findUnique({
-    where: { id: eventId },
-    select: { organization: { select: { subscription: { select: { plan: true, planTermsApply: true } } } } },
-  });
-  return casualKeepRefusal(event?.organization.subscription);
+  const event = await clubOfEvent(eventId);
+  return event ? casualKeepRefusal(await planOfClub(event.organizationId)) : null;
 }
 
 /**

@@ -1,4 +1,3 @@
-import { prisma } from "@/lib/db";
 import { sideNamesOf } from "@/lib/services/side-names";
 import { matchLine } from "@/lib/domain/match-line";
 import type { HoleResult } from "@/lib/domain/types";
@@ -7,6 +6,7 @@ import { usesStandardBoard, boardKind } from "@/lib/formats";
 import { modifiedStablefordOn, type ModStablefordRow } from "@/lib/services/points-standings";
 import type { StandingRow } from "@/components/LeaderboardTable";
 import { moneyFor, roundMoneyFor, nassauStagesIn } from "@/lib/services/expenses";
+import { moneyBookOf } from "@/lib/services/money-book";
 import { money } from "@/lib/domain/money-format";
 import { formattingForEvent } from "@/lib/services/organization";
 
@@ -191,14 +191,11 @@ export interface CasualMoney {
  * on the first tee wants anyway.
  */
 export async function casualMoney(eventId: string, email: string): Promise<CasualMoney> {
-  const [round, book, fmt, nassauGames] = await Promise.all([
+  const [round, book, fmt, { sideGames }] = await Promise.all([
     roundMoneyFor(eventId, email),
     moneyFor(eventId, email),
     formattingForEvent(eventId),
-    prisma.sideGame.findMany({
-      where: { eventId, kind: "nassau" },
-      select: { kind: true, stageId: true, buyInCents: true, stakeNote: true },
-    }),
+    moneyBookOf(eventId),
   ]);
   const write = (cents: number) => money(cents, fmt.currency, fmt.locale);
   /**
@@ -223,7 +220,7 @@ export async function casualMoney(eventId: string, email: string): Promise<Casua
           text: s.netCents === 0 ? "square" : `${s.netCents > 0 ? "+" : "−"}${write(Math.abs(s.netCents))}`,
         }))
       : [],
-    nassau: nassauStagesIn(nassauGames).size > 0,
+    nassau: nassauStagesIn(sideGames).size > 0,
     cardsOwed: round.rounds.some((r) => !r.final && r.matchesTotal > 0 && r.matchesOver === r.matchesTotal),
     inDispute: round.rounds.some((r) => r.inDispute),
     stake:

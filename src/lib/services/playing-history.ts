@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { prisma } from "../db";
 import type { Prisma } from "@prisma/client";
 import { isLaunched } from "../domain/lifecycle-state";
@@ -222,12 +223,23 @@ async function whoHasACard(eventId: string, db: Db): Promise<ByRound> {
   return out;
 }
 
+/** Who has played each round. Shared by everything one draw asks, so nobody may add to it. */
+type WhoPlayed = ReadonlyMap<string, ReadonlySet<string>>;
+
+const whoPlayedThisDraw = cache((eventId: string) => readWhoPlayed(eventId, prisma));
+
 /**
  * WHO HAS PLAYED EACH ROUND: a score of theirs, or a hole recorded in a match of theirs. Asked of a contest's stake, never
  * of a board: a match scored hole by hole holds no card at all, and the two who played it had still paid into the closest
  * to the pin.
+ *
+ * Read once a draw for a screen; on the client it is given for a transaction, which must see its own writes.
  */
-export async function whoPlayed(eventId: string, db: Db = prisma): Promise<ByRound> {
+export async function whoPlayed(eventId: string, db: Db = prisma): Promise<WhoPlayed> {
+  return db === prisma ? whoPlayedThisDraw(eventId) : readWhoPlayed(eventId, db);
+}
+
+async function readWhoPlayed(eventId: string, db: Db): Promise<WhoPlayed> {
   const [out, matches, teams] = await Promise.all([
     whoHasACard(eventId, db),
     db.match.findMany({ where: { eventId }, select: { stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true } }),

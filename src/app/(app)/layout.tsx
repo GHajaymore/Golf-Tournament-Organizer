@@ -32,7 +32,7 @@ import { tournamentStatusFor } from "@/lib/services/tournament-status";
 import { STEP_TAG } from "@/lib/domain/tournament-status";
 import { barStatusOf } from "@/lib/domain/next-press";
 import { roundNameFor } from "@/lib/domain/round-label";
-import { requireSession, initialsOf } from "@/lib/page-helpers";
+import { casualHome, requireSession, initialsOf } from "@/lib/page-helpers";
 import { prisma } from "@/lib/db";
 import { SHOWN_EVENT_ATTRIBUTE } from "@/lib/domain/shown-event";
 import { brandForEvent, themeForEvent, formattingForEvent } from "@/lib/services/organization";
@@ -82,19 +82,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     // `ClubClockAdopter`.
     include: { organization: { select: { kind: true, country: true, communityNoun: true, timeZone: true } } },
   });
-  // Teams only appear once a round is actually set to a team format, so the
-  // many tournaments that never play one are not shown a link to an empty
-  // screen.
-  const teamRounds = event
-    ? await prisma.stage.count({ where: { eventId: event.id, format: { in: TEAM_FORMAT_NAMES } } })
-    : 0;
-  // THE MENU'S THREE QUESTIONS, ASKED ONCE (R10b; `navFlagsOf`, which the dashboard asks too): is there a knockout (Qualification
-  // previews who advances, so without one it reports "0 players qualify"), is there a cup (a team cup's screen, only where there
-  // is a cup session), is it a league ("This week" earns a slot once there is more than one round to be a week OF; one round is a
-  // medal). Screens the tournament governs (leaderboard, score entry) are filtered out of the sidebar here rather than shown and
-  // then bounced. One read of the rounds' types where there were three counts.
-  const stageTypes = event ? (await prisma.stage.findMany({ where: { eventId: event.id }, select: { type: true } })).map((s) => s.type) : [];
-  const { hasKnockout, hasCup, hasWeeks } = navFlagsOf(stageTypes);
+  // The request as the middleware saw it: a layout cannot read its own address.
+  const asked = await headers();
+  // A casual round's dashboard only sends it to its one screen, so that is settled before any of the console is worked out. Not
+  // where the event they had open has been deleted: the page says that first (`requireEventSession`).
+  if (!session.openEventDeleted) await casualHome(asked.get("x-pathname"), event?.shape);
   // Whether this person is also in the field, which decides whether the play
   // shell is offered. Most club tournaments are run by someone playing in them.
   const ownEntries = event ? (await myPlayerIds(event.id, session.email)).size : 0;
@@ -153,6 +145,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
    * which trades a small honest imprecision for a large useless one.
    */
   const roundState = event ? await loadEventState(event.id) : null;
+  // THE MENU'S THREE QUESTIONS, ASKED ONCE (R10b; `navFlagsOf`, which the dashboard asks too): is there a knockout (Qualification
+  // previews who advances, so without one it reports "0 players qualify"), is there a cup (a team cup's screen, only where there
+  // is a cup session), is it a league ("This week" earns a slot once there is more than one round to be a week OF; one round is a
+  // medal). Screens the tournament governs (leaderboard, score entry) are filtered out of the sidebar here rather than shown and
+  // then bounced. Off the rounds already loaded above, so the menu and the boards read the same ones.
+  const stageTypes = (roundState?.stages ?? []).map((s) => s.type);
+  const { hasKnockout, hasCup, hasWeeks } = navFlagsOf(stageTypes);
+  // Teams only appear once a round is actually set to a team format, so the
+  // many tournaments that never play one are not shown a link to an empty
+  // screen.
+  const teamRounds = (roundState?.stages ?? []).filter((s) => TEAM_FORMAT_NAMES.includes(s.format)).length;
   /**
    * THE CHIP ON EVERY CONSOLE SCREEN — the state machine's step (PR 3), on the
    * club's day (`state.today`). Request-cached: the dashboard, Tournament
@@ -165,7 +168,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
    * read it, for the engineer's building rooms only (`mergesShown`). Which screen it sits on is the stepper's own question
    * (`usePathname`): this layout is not drawn again as an organizer moves between its screens.
    */
-  const asked = await headers();
   /**
    * WHAT IS NEXT, ASKED ONCE (navigation slice S2): `eventNext` (`domain/event-next.ts`) is the one answer, and the track, the
    * menu and Suspend play all read it. A casual round has none (`eventNext` is null), so it keeps its one screen and no track.

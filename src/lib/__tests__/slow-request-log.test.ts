@@ -6,7 +6,7 @@ import { join, relative } from "node:path";
 import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { tmpdir } from "node:os";
 import { watchNavigation, serverLinesSince } from "../../../e2e/goto-watchdog";
-import { slowRequestEnv, controlLineSince, controlLineRefusal, hookLineSince, slowLogRefusal, SLOW_REQUEST_MS, SLOW_REQUEST_PRELOAD } from "../../../scripts/ci/slow-request-env.mjs";
+import { slowRequestEnv, controlLineSince, controlLineRefusal, hookLineSince, slowLogRefusal, READS_LOG, SLOW_REQUEST_MS, SLOW_REQUEST_PRELOAD } from "../../../scripts/ci/slow-request-env.mjs";
 
 /**
  * B112 (27 Nov 2026): the test server's slow-request log and the navigation watchdog that reads it.
@@ -201,7 +201,7 @@ describe("the navigation watchdog only logs", () => {
 
 describe("the log is on at EVERY place the e2e server is started, and says so (gate 3 of #1255)", () => {
   it("slowRequestEnv gives the threshold and the preload, and keeps what NODE_OPTIONS already held", () => {
-    expect(slowRequestEnv({})).toEqual({ E2E_SLOW_REQUEST_MS: SLOW_REQUEST_MS, NODE_OPTIONS: `--require ${SLOW_REQUEST_PRELOAD}` });
+    expect(slowRequestEnv({})).toEqual({ E2E_SLOW_REQUEST_MS: SLOW_REQUEST_MS, E2E_COUNT_READS: READS_LOG, NODE_OPTIONS: `--require ${SLOW_REQUEST_PRELOAD}` });
     expect(slowRequestEnv({ NODE_OPTIONS: "--max-old-space-size=6144" }).NODE_OPTIONS).toBe(`--max-old-space-size=6144 --require ${SLOW_REQUEST_PRELOAD}`);
     const twice = slowRequestEnv(slowRequestEnv({}));
     expect(twice.NODE_OPTIONS).toBe(`--require ${SLOW_REQUEST_PRELOAD}`);
