@@ -64,7 +64,8 @@ async function shoot(page: Page, testInfo: { outputPath: (n: string) => string }
   const read = await page.evaluate(() => document.body.innerText + [...document.querySelectorAll<HTMLInputElement>("input, textarea, select")].map((i) => ` ${i.value}`).join(""));
   expect(read, "the fixture's mark can be read in the picture").not.toMatch(/zz-/i);
   const w = page.viewportSize()!.width;
-  await page.screenshot({ path: testInfo.outputPath(`${name}-${w}-${ground}.png`), fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath(`${name}-${w}-${ground}-window.png`) });
+  await page.screenshot({ path: testInfo.outputPath(`${name}-${w}-${ground}-fullpage.png`), fullPage: true });
 }
 
 /** One club with an invented name, on the ground asked for, gone at the end whatever happened. */
