@@ -104,7 +104,8 @@ export function standingTeeRefusal(course: Pick<CourseStanding, "id" | "tees">, 
 export function womensLine(course: Pick<CourseStanding, "id" | "tees">): string {
   const women = womensTeesOn(course);
   if (!women) return "Women: the same tees, as this card has none rated for women";
-  const sets = course.tees.filter((t) => t.courseId === course.id && teeIsForWomen(t.gender)).length;
+  // A set nobody has rated is not one to play (`ladiesTeeOn`), so it is not counted as one to pick from.
+  const sets = course.tees.filter((t) => t.courseId === course.id && teeIsForWomen(t.gender) && isRatedSet(t)).length;
   const which = sets > 1 ? `the lowest rated of the ${sets} women's sets on this card` : "the women's tees on this card";
   return `Women: ${women.name}, ${which}${isRatedSet(women) ? "" : " (not rated yet)"}`;
 }

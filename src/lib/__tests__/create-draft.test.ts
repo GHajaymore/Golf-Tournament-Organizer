@@ -173,7 +173,7 @@ describe("what is played, printed from the draft", () => {
     expect(setup.settings, "two knockout starts with different settings").toEqual(start.settings);
     expect(said({ shape: "knockout" })).toContain(`A knockout, match play, 18 holes · from ${formatDay("2026-12-05", "en-US")}`);
     // The draw is not stored by a create, so the line says what happens until somebody chooses; a medal has no such line.
-    expect(said({ shape: "knockout" }).filter((l) => /^The draw: by handicap until you choose by lot/.test(l))).toHaveLength(1);
+    expect(said({ shape: "knockout" })).toContain("The draw: by handicap, lowest first, unless you choose another way on Bracket before you publish");
     expect(said().join("\n")).not.toContain("The draw");
     expect(startingName(a, "uk", "match")).toBe("Match Play Knockout");
   });

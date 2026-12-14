@@ -40,16 +40,22 @@ export async function createContextsFor(email: string, country: string): Promise
     select: { id: true, timeZone: true, locale: true, country: true, golfTerms: true, defaultCourseId: true },
   });
   const byId = new Map(rows.map((r) => [r.id, r]));
-  // Every course of each club, for "two or more courses"; the home course is one of them. This and `/new`'s own loader (`SetupOrg`) read the same facts
+  // The home courses alone carry their tees: every other course is a name to choose.
+  const homes = await prisma.course.findMany({
+    where: { id: { in: rows.map((r) => r.defaultCourseId).filter((id): id is string => !!id) } },
+    select: { ...STANDING_COURSE, organizationId: true },
+  });
+  const home = new Map(homes.map((c) => [c.id, c]));
+  // Every course of each club, for "two or more courses". This and `/new`'s own loader (`SetupOrg`) read the same facts
   // twice while both doors exist; the duplicate dies with `SetupQuestions` at R17.
   const all = await prisma.course.findMany({
     where: { organizationId: { in: orgs.map((o) => o.id) } },
     orderBy: { name: "asc" },
-    select: { ...STANDING_COURSE, organizationId: true },
+    select: { id: true, name: true, organizationId: true },
   });
   return orgs.map((o) => {
     const row = byId.get(o.id);
-    const courses = all.filter((c) => c.organizationId === o.id).map(createCourse);
+    const course = row?.defaultCourseId ? home.get(row.defaultCourseId) : undefined;
     return {
       organizationId: o.id,
       name: o.name,
@@ -57,8 +63,8 @@ export async function createContextsFor(email: string, country: string): Promise
       locale: resolveLocale(row ?? null),
       register: golfRegister(row?.country ?? o.country, row?.golfTerms),
       // Only a course of THIS club: the writer links the home course through the same test.
-      home: courses.find((c) => c.id === row?.defaultCourseId) ?? null,
-      courses,
+      home: course && course.organizationId === o.id ? createCourse(course) : null,
+      courses: all.filter((c) => c.organizationId === o.id).map((c) => ({ id: c.id, name: c.name })),
       plan: o.plan,
       termsApply: o.termsApply,
     };

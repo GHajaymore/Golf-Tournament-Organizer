@@ -81,6 +81,8 @@ describe("the women's line is the women's set on the card, shown and never store
     expect(womensLine(card(null, [RED, WHITE]))).toBe("Women: Red, the women's tees on this card");
     // Where the card rates several, the line says how this one was picked.
     expect(womensLine(card(null, [yellow, RED, WHITE]))).toBe("Women: Red, the lowest rated of the 2 women's sets on this card");
+    // One rated and one not: one women's set to play, so nothing was picked.
+    expect(womensLine(card(null, [tee("gold", "Gold", "women", 75, 0), RED, WHITE]))).toBe("Women: Red, the women's tees on this card");
   });
 
   it("says they play the same tees where the card rates none for women", () => {

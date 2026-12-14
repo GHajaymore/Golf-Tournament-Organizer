@@ -366,8 +366,8 @@ export function setForYou(
     // The draft's own format, never a fixed one. Stableford and Four-Ball are names; the two ways of playing are not.
     const format = first.format === "Stroke Play" || first.format === "Match Play" ? first.format.toLowerCase() : first.format;
     lines.push(`${knockout ? `A knockout, ${format}` : `${n === 1 ? "One round" : `${n} rounds`} of ${format}`}, ${first.holes} holes · ${when}`);
-    // What the app does until somebody chooses: the draw is stored only once there is a field to draw.
-    if (knockout) lines.push("The draw: by handicap until you choose by lot on Bracket, where each round's play-by day is set");
+    // What the app does unless somebody chooses: the arrangement locks when the event is published, so the line says by when.
+    if (knockout) lines.push("The draw: by handicap, lowest first, unless you choose another way on Bracket before you publish");
   }
   const facts = whereFacts(a.where, home);
   const read = whereOf(facts.event, facts.venueCount);

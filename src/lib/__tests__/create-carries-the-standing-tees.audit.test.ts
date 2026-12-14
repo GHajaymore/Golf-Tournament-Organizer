@@ -69,7 +69,8 @@ describe("the standing tees, from the course's rows to the draft", () => {
     const { ctx, draft } = await drafted();
     expect(ctx.home).toMatchObject({ id: f.mine.course, standard: { state: "ask", why: "not-said", women: { id: f.mine.red } } });
     expect(ctx.home!.sets.map((t) => t.name)).toEqual(["Blue", "White", "Red", "Gold"]);
-    expect(ctx.courses.map((c) => c.sets.length).sort(), "the other course has no card").toEqual([0, 4]);
+    // Both courses to choose from, by name, and no tees with them: only the home course's are read by the create.
+    expect(ctx.courses).toEqual([{ id: f.mine.course, name: `${TAG} mine Links` }, { id: f.mine.other, name: `${TAG} mine Moss` }]);
     expect(draft.answers.teeId).toBe("");
   });
 

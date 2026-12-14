@@ -13,6 +13,8 @@ import { prisma, makeClub, dropClub, makeEvent, signIn, returnCard, addDays, day
  *                 their format, holes and basis, the course card — and none of
  *                 the field, the cards or the money; it starts as a draft with
  *                 no dates, and the secretary is taken into it
+ *   a knockout    "Start from: Match Play — knockout" makes one net bracket, and the
+ *                 secretary lands on its Entries
  *   Manage        opens the other tournament: the console is in it, and its
  *                 field is the one shown
  *   on Par        a club on the free plan runs one tournament at a time, so the
@@ -122,6 +124,38 @@ test("last year's medal is copied without its field, cards or money, and Manage 
     await page.goto(`/registration?bust=${Date.now()}`);
     // The control for the empty field above: the same words find the medal's entry here.
     await expect(page.locator("main").getByText(NAMES[0]).first(), "after Manage, the medal's field is not the one shown").toBeVisible();
+  } finally {
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+/** The knockout start (14 Dec 2026): picked under "Start from", it makes one bracket and lands on Entries, where its field is made. */
+test("a knockout is started from the list, and the secretary lands on its Entries", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = markFor("ko", testInfo.project.name);
+  const club = await makeClub(mark);
+  try {
+    const { event } = await makeEvent(club, "Spring Medal", { stages: [{}], players: 4 });
+    await signIn(context, baseURL!, club, event.id);
+    await openTournaments(page);
+    const name = `${mark} Singles Knockout`;
+    await page.getByLabel("Create a new tournament", { exact: true }).fill(name);
+    await page.getByLabel("How is it played?", { exact: true }).selectOption({ label: "A knockout" });
+    await page.getByLabel("Start from", { exact: true }).selectOption({ label: "Match Play — knockout" });
+    const create = page.getByRole("button", { name: "Create tournament" });
+    await centre(create);
+    await create.click();
+    await page.waitForURL(/\/registration/, { timeout: 60_000 });
+    await expect(page.getByLabel("Player name", { exact: true }), "the knockout's Entries did not open").toBeVisible({ timeout: 30_000 });
+    const made = await prisma.event.findFirstOrThrow({ where: { organizationId: club.orgId, name }, include: { stages: true } });
+    expect({ shape: made.shape, bracketMode: made.bracketMode, rounds: made.stages.map((s) => [s.type, s.format, s.scoringBasis]) }).toEqual({
+      shape: "knockout",
+      bracketMode: "single",
+      rounds: [["Bracket Stage", "Match Play", "net"]],
+    });
   } finally {
     await dropClub(mark);
   }

@@ -31,6 +31,7 @@ vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: 
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
 const { createEvent } = await import("@/app/actions/tournament");
+const { loadEventState } = await import("@/lib/services/tournament");
 
 async function scrub() {
   await prisma.event.deleteMany({ where: { name: { startsWith: TAG } } });
@@ -69,6 +70,32 @@ afterAll(async () => {
   } finally {
     await prisma.$disconnect();
   }
+});
+
+/**
+ * THE KNOCKOUT START, made the way the picker makes it ("Start from" Match Play — knockout, "A knockout"; 14 Dec 2026).
+ * Four players enter out of handicap order, the highest first. A club's sheet of four is 1 v 4 and 2 v 3, so by handicap,
+ * lowest first: 3.2 v 20.1 and 7.5 v 11.0. By entry order it would be 20.1 v 11.0 and 7.5 v 3.2.
+ */
+describe("the knockout start, through the create", () => {
+  it("is one net match-play bracket, each off their own tees, drawn lowest handicap first", async () => {
+    const name = `${TAG} knockout`;
+    expect(await createEvent(name, "knockout", "knockout")).toMatchObject({ ok: true });
+    const ev = await prisma.event.findFirstOrThrow({ where: { name }, include: { stages: true } });
+    expect(ev).toMatchObject({ shape: "knockout", bracketMode: "single", teePolicy: "own", status: "draft" });
+    expect(ev.stages).toHaveLength(1);
+    expect(ev.stages[0]).toMatchObject({ type: "Bracket Stage", format: "Match Play", scoringBasis: "net" });
+
+    for (const [i, handicap] of [20.1, 7.5, 3.2, 11.0].entries()) {
+      await prisma.player.create({
+        data: { eventId: ev.id, name: `${TAG} ${handicap}`, email: `zz-audit-templatebeatshouse-${i}@example.invalid`, seed: i + 1, status: "confirmed", handicap },
+      });
+    }
+    const indexOf = new Map((await prisma.player.findMany({ where: { eventId: ev.id } })).map((p) => [p.id, p.handicap]));
+    const first = (await loadEventState(ev.id))!.brackets.winners.rounds[0].matches;
+    const ties = first.map((m) => [m.a, m.b].map((side) => indexOf.get(side.playerId ?? "") ?? -1).sort((x, y) => x - y));
+    expect(ties.sort((x, y) => x[0] - y[0])).toEqual([[3.2, 20.1], [7.5, 11]]);
+  });
 });
 
 describe("a named template beats the club's house defaults", () => {

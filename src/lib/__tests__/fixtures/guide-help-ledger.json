@@ -281,7 +281,7 @@
 {"k":"guide:day:h:stroke play","t":"stroke play","w":2},
 {"k":"guide:day:steps:choose the round, then the player.","t":"choose the round, then the player.","w":6},
 {"k":"guide:day:steps:enter the card hole by hole or as","t":"enter the card hole by hole or as a full card, or use voice entry (“four, par, birdie, six…”). press save scor","w":200},
-{"k":"guide:day:steps:many cards at once: import scores from a","t":"many cards at once: import scores from a spreadsheet. a finished card comes in as returned, so one press of ap","w":117},
+{"k":"guide:day:steps:many cards at once: import scores from a","t":"many cards at once: import scores from a spreadsheet. a finished card comes in as returned, so one press of ap","w":178},
 {"k":"guide:day:steps:team rounds import the same way, gross only:","t":"team rounds import the same way, gross only: a row per player for a four-ball (it goes on that player's side),","w":39},
 {"k":"guide:day:steps:a match-play round takes who won each hole,","t":"a match-play round takes who won each hole, the results, or gross cards — a card goes on that player's match a","w":46},
 {"k":"guide:day:h:match play","t":"match play","w":2},
@@ -805,10 +805,10 @@
 {"k":"redesign:events:startevent:where:the first screen after sign-up, or tournaments →","t":"the first screen after sign-up, or tournaments → start an event","w":11},
 {"k":"redesign:events:startevent:steps:press the kind of event. the name is","t":"press the kind of event. the name is filled in for you; change it if you like.","w":17},
 {"k":"redesign:events:startevent:steps:check the first day. tick more than one","t":"check the first day. tick more than one day if it runs over a weekend, and say how many.","w":19},
-{"k":"redesign:events:startevent:steps:read set for you. it lists what the","t":"read set for you. it lists what the draft will hold: the rounds and their days, the course, and that nothing i","w":27},
+{"k":"redesign:events:startevent:steps:read set for you. it lists what the","t":"read set for you. it lists what the draft will hold: the rounds and their days, the course, and that nothing i","w":34},
 {"k":"redesign:events:startevent:steps:press create tournament. the button says what it","t":"press create tournament. the button says what it makes, in your country's word for the kind. you land on entri","w":24},
 {"k":"redesign:events:startevent:p:more beside the course opens the other answers","t":"more beside the course opens the other answers to where is it played?: two or more courses (you then tick whic","w":74},
-{"k":"redesign:events:startevent:p:set for you also says who keeps the","t":"set for you also says who keeps the card, the way a new round will be scored; you change it later on the round","w":48},
+{"k":"redesign:events:startevent:p:set for you also says who keeps the","t":"set for you also says who keeps the card, the way a new round will be scored; you change it later on the round","w":130},
 {"k":"redesign:events:startevent:p:to start from an earlier tournament, press copy","t":"to start from an earlier tournament, press copy on its row on tournaments (shown for a tournament you organize","w":83},
 {"k":"redesign:events:startevent:p:a club that has no course yet is","t":"a club that has no course yet is not stopped: the course is added on event, and it reads required before launc","w":71},
 {"k":"redesign:home:hometrack","t":"Set up - Home: the bar, the Now box and the steps","w":9,"rep":[]},
@@ -1304,5 +1304,7 @@
 {"k":"help:sign:two rounds? my card stays on","t":"two rounds? my card stays on this one until you sign it.","w":12},
 {"k":"help:sign:next round ready? open its card","t":"next round ready? open its card from a button on this one.","w":12},
 {"k":"help:sign:another day? an earlier card not","t":"another day? an earlier card not signed is named over this one.","w":12},
-{"k":"redesign:courses:clubcourses:p:under tees your events start from, say once","t":"under tees your events start from, say once for each course which tees your men play from. nothing is chosen f","w":48}
+{"k":"redesign:courses:clubcourses:p:under tees your events start from, say once","t":"under tees your events start from, say once for each course which tees your men play from. nothing is chosen f","w":48},
+{"k":"guide:create:table:stroke play a club medal or championship: staff","t":"stroke play | a club medal or championship: staff enter cards, and players see the leaderboard as cards come i","w":30},
+{"k":"guide:create:table:match play — knockout singles, net, one bracket:","t":"match play — knockout | singles, net, one bracket: win and play on. drawn by handicap, lowest first, unless yo","w":27}
 ]
