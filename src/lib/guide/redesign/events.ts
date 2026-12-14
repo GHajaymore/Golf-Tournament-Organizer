@@ -43,7 +43,7 @@ export const EVENTS_GUIDE: GuideVariant = {
         },
         {
           kind: "p",
-          text: "A club that has no course yet is not stopped: the course is added on Event, and it reads **Required before publishing** until it is. If the club's name is already taken by another, the screen asks whether you meant that one, and lets you ask to be added or carry on with a separate one. A refusal, such as a day that has already passed, is said above the button. A club whose plan runs one event at a time sees, instead of the card, **One event at a time**: the event that is running, where the plans are, and one button, **Go to** that event.",
+          text: "A club that has no course yet is not stopped: the course is added on Event, and it reads **Required before publishing** until it is. If the club's name is already taken by another, the screen asks whether you meant that one, and lets you ask to be added or carry on with a separate one. A refusal, such as a day that has already passed, is said above the button. A club whose plan runs one event at a time, with one running, first sees **One event at a time**: the event that is running with **Go to** it, where the plans are, and **A knockout or a league does not count. Start one below.** The card is under it, with a knockout already chosen and a league beside it on **What**; one round, or more than one, waits until the event that is running is finished or deleted. If a knockout loses its last bracket, or a league its league table and its weekly sign-up, it becomes a tournament like any other, so that change is refused while another one is running, in the same words, and nothing is changed.",
         },
       ],
     },

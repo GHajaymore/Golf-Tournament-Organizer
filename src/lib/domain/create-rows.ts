@@ -1,6 +1,7 @@
 import type { GolfRegister } from "./golf-terms";
 import { whereOf } from "./event-where";
 import { formatDay, formatWeekday } from "./locale";
+import { runsOverWeeks } from "./runs-over-weeks";
 import { nextSaturday } from "./setup-questions";
 import { standingChoices, womensLine, type StandardTee } from "./standard-tees";
 import {
@@ -55,6 +56,17 @@ export function whatAnswers(choice: WhatChoice, days: number): Pick<CreateAnswer
   if (choice === "league") return { kind: "league", days: Math.min(q.max, Math.max(q.min, days)) };
   if (choice === "more") return { kind: "tournament", days: Math.min(q.max, Math.max(q.min, days)) };
   return { kind: "tournament", days: 1 };
+}
+
+/**
+ * WHAT MAY STILL BE STARTED AT THE PLAN'S LIMIT (ruling 6, 14 Dec 2026): the choices whose event runs over weeks and so does not
+ * count. Asked of the draft each choice would store, by the one rule the server asks of it (`runsOverWeeks`), never a second list.
+ */
+export function longOptions(a: CreateAnswers, ctx: Pick<RowsContext, "register" | "today" | "home">): typeof WHAT_OPTIONS {
+  return WHAT_OPTIONS.filter(({ value }) => {
+    const { shape, settings, rounds } = createDraft({ ...a, shape: undefined, ...whatAnswers(value, a.days) }, ctx.register, ctx.today, ctx.home).setup;
+    return runsOverWeeks({ shape, leaguePoints: "", attendanceMode: settings.attendanceMode, rounds });
+  });
 }
 
 /** One row as `SetupRow` draws it. */
@@ -284,7 +296,7 @@ export interface CreateLimit {
   running: { id: string; name: string; state: string };
 }
 
-/** Two lines and one button. It names no shape that could still be started: at the limit `createTournament` refuses every one. */
+/** Two lines, the way to the event in the way, and what does not count: the create below stays open for those alone (`longOptions`). */
 export function limitFace(l: CreateLimit) {
   return {
     kicker: `${l.planName} plan`,
@@ -293,6 +305,7 @@ export function limitFace(l: CreateLimit) {
     plans: { label: "Plans", answer: "Run as many as you need", press: "See plans", href: "/organization#plan" },
     line: "Finish or delete it to start another.",
     button: `Go to ${l.running.name}`,
+    below: "A knockout or a league does not count. Start one below.",
     /** The server's own sentence is the second lock; this is the one before any typing. */
     loading: "Checking what your plan allows",
   };

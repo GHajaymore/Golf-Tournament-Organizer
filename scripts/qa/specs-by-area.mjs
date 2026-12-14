@@ -444,6 +444,8 @@ export const FULL_ONLY = [
   "e2e/course-lookup-refusals.spec.ts",
   // RD-06 (14 Dec): the create in the new look: four answered lines with their sources, one Change, one button, the plan limit said first.
   "e2e/create-an-event-in-the-new-look.spec.ts",
+  // Ruling 6 (14 Dec): a club at one tournament at a time makes a knockout and a league, and is refused a second medal and the knockout turned into stroke play.
+  "e2e/plan-limit-long-events.spec.ts",
   "e2e/dashboard-day.spec.ts",
   "e2e/deleting-for-good.spec.ts",
   "e2e/dialog.spec.ts",

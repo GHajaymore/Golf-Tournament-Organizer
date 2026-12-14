@@ -225,7 +225,7 @@ test.describe("the create, in the new look", () => {
     }
   });
 
-  test("a club at its plan's one event is told before any typing, with one button that opens that event", async ({ page, context, baseURL }, testInfo) => {
+  test("a club at its plan's one event is told before any typing, with the way to that event, and may still start a knockout or a league", async ({ page, context, baseURL }, testInfo) => {
     test.setTimeout(180_000);
     const mark = `zz-rd06-limit-${testInfo.project.name}`;
     const errors: string[] = [];
@@ -235,17 +235,25 @@ test.describe("the create, in the new look", () => {
       const running = await makeEvent(club, "Spring Medal", { status: "draft", stages: [{}], players: 0 });
       await signInWith(context, baseURL!, club.session, "");
       const create = await events.open(page, "new");
-      await expect(create).toContainText("One event at a time");
-      await expect(create, "a form is drawn under a refusal").not.toContainText("What are you running?");
-      await expect(create, "it names an event the app would refuse at this limit").not.toContainText(/knockout|league|not counted/i);
-      await expect(create.locator("[data-setup-row]").filter({ hasText: running.event.name })).toBeVisible();
+      const limit = create.locator("[data-create-limit]");
+      await expect(limit).toContainText("One event at a time");
+      await expect(limit).toContainText("A knockout or a league does not count. Start one below.");
+      await expect(limit.locator("[data-setup-row]").filter({ hasText: running.event.name })).toBeVisible();
+      // The create is under it with a knockout already chosen, and offers nothing this limit would refuse.
+      await expect(events.row(create, "what")).toContainText("knockout");
+      await events.change(create, "what");
+      const kinds = events.row(create, "what").getByRole("radio");
+      await expect(kinds).toHaveCount(2);
+      await expect(kinds.first()).toHaveAccessibleName(/^A knockout/);
+      await expect(kinds.last()).toHaveAccessibleName(/^A league/);
+      await create.getByRole("button", { name: "Cancel", exact: true }).click();
       await expect(create.getByRole("link", { name: /^See plans/ })).toHaveAttribute("href", /^\/organization(\?[^#]*)?#plan$/);
       await expect(create.locator("[data-dock] .c-primary")).toHaveCount(1);
       expect(await noSidewaysScroll(page), "the screen scrolls sideways").toBe(true);
 
       await create.getByRole("button", { name: `Go to ${running.event.name}`, exact: true }).click();
       await expect.poll(() => new URL(page.url()).pathname, { timeout: 60_000, message: "the running event was not opened" }).not.toBe("/new");
-      expect(await prisma.event.count({ where: { organizationId: club.orgId } }), "the refusal let a second event be made").toBe(1);
+      expect(await prisma.event.count({ where: { organizationId: club.orgId } }), "looking at the create made an event").toBe(1);
       expect(errors, errors.join("\n")).toEqual([]);
     } finally {
       await dropClub(mark);

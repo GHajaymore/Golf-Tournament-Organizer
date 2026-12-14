@@ -80,6 +80,21 @@
   overflow-wrap: anywhere;
 }
 
+/* Under the plan's limit: the way to the event in the way, then what does not count, beside the create it speaks of. */
+[data-look="card"] .cr-way {
+  min-width: 0;
+  border-top: 1px solid var(--color-rule);
+}
+[data-look="card"] .cr-below {
+  margin: 0;
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--color-rule);
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
 /* The club's name, earlier asks to join, and the same-name question: under the lines, on the card's own ground. */
 [data-look="card"] .cr-extra {
   display: grid;
@@ -107,6 +122,9 @@
 @media (min-width: 821px) {
   [data-look="card"] .cr-plan {
     padding: 12px 24px 14px;
+  }
+  [data-look="card"] .cr-below {
+    padding: 14px 24px 16px;
   }
   [data-look="card"] .cr-extra {
     padding: 16px 24px;

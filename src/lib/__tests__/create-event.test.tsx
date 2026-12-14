@@ -381,25 +381,62 @@ describe("the plan's limit is said before any box", () => {
   const limit = { planName: "Free", max: 1, running: { id: "e1", name: "Zz Spring Medal", state: "Not published yet" } };
   const html = draw({ contexts: [ctx({ limit })] });
 
-  it("draws the limit and no form: no rows of the create, no name box", () => {
+  it("draws the limit first, then the create with a knockout already chosen", () => {
     expect(words(html)).toContain("One event at a time");
     expect(words(html)).toContain("Free plan");
-    expect(html).not.toContain('data-setup-row="what"');
-    expect(html).not.toContain("First day");
+    expect(html.indexOf("data-create-limit"), "the limit card is missing").toBeGreaterThan(0);
+    expect(html.indexOf('data-setup-row="what"'), "the create is above the limit").toBeGreaterThan(html.indexOf('data-setup-row="plans"'));
+    expect(rowOf(html, "what")).toContain("knockout");
+    // The one-day event is not on offer, so nothing is said to be a change from it.
+    expect(rowOf(html, "what")).not.toContain("The standard one-day event");
+    expect(unnamedControls(html)).toEqual([]);
   });
 
-  it("names what is running and where the plans are, in two lines", () => {
+  it("names what is running and where the plans are, in two lines, over the create's four", () => {
     expect(rowOf(html, "running")).toContain("Zz Spring Medal");
     expect(html).toContain('href="/organization#plan"');
-    expect(html.match(/data-setup-row=/g)).toHaveLength(2);
+    expect([...html.matchAll(/data-setup-row="([a-z]+)"/g)].map((m) => m[1])).toEqual(["running", "plans", "what", "when", "where", "tees"]);
   });
 
-  it("promises no kind of event the app would refuse", () => {
-    expect(words(html)).not.toMatch(/knockout|league|not counted/i);
+  it("says what does not count, in the ruling's words", () => {
+    expect(words(html)).toContain("A knockout or a league does not count. Start one below.");
   });
 
-  it("has one button, which goes to the event in the way", () => {
+  it("has one filled button, the Create; the way to the event in the way is a press beside its sentence", () => {
     expect(html.match(/class="c-primary"/g) ?? []).toHaveLength(1);
-    expect(words(html)).toContain("Go to Zz Spring Medal");
+    const card = html.slice(html.indexOf("data-create-limit"), html.indexOf('data-setup-row="what"'));
+    expect(card).toMatch(/<button type="button" class="r-press">Go to Zz Spring Medal<\/button>/);
+  });
+
+  it("keeps one h1 on a page that had none: the limit's, with the new event's name under it", () => {
+    const page = draw({ door: "new", contexts: [ctx({ limit })] });
+    expect(page.match(/<h1/g)).toHaveLength(1);
+    expect(page).toContain('<h1 class="c-title">One event at a time</h1>');
+    expect(page).toContain('<h2 class="c-title">');
+  });
+
+  const offered = (card: Awaited<ReturnType<typeof open>>) => {
+    card.press(card.button("Change What"));
+    return card.box
+      .all()
+      .filter((n) => n.nodeName === "INPUT" && n.props.type === "radio")
+      .map((n) => n.props.value);
+  };
+
+  it("What offers a knockout and a league and nothing that counts; the league is what is sent", async () => {
+    const card = await open({ limit });
+    expect(offered(card)).toEqual(["knockout", "league"]);
+    card.fire(card.find("league", (n) => n.nodeName === "INPUT" && n.props.value === "league"), "onChange");
+    card.press(card.button("Save choice"));
+    card.press(card.button(/^Create /));
+    await act(async () => {});
+    expect(server.sent).toHaveLength(1);
+    expect(server.sent[0]).toMatchObject({ create: { kind: "league" } });
+  });
+
+  it("CONTROL: with no limit there is no limit card, and all four are offered", async () => {
+    expect(draw()).not.toContain("data-create-limit");
+    expect(draw()).not.toContain("does not count");
+    expect(offered(await open())).toEqual(["one", "more", "knockout", "league"]);
   });
 });

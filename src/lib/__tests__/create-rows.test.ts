@@ -7,6 +7,7 @@ import {
   createNeeds,
   createRows,
   limitFace,
+  longOptions,
   whatAnswers,
   type RowsContext,
 } from "@/lib/domain/create-rows";
@@ -161,16 +162,25 @@ describe("what stands between the person and a made event", () => {
 describe("the plan's limit", () => {
   const limit = { planName: "Free", max: 1, running: { id: "e1", name: "Zz Spring Medal", state: "Not published yet" } };
 
-  it("says one event at a time, what is running, and the one button", () => {
+  it("says one event at a time, what is running, the way to it, and what does not count", () => {
     const face = limitFace(limit);
     expect(face).toMatchObject({ kicker: "Free plan", title: "One event at a time", button: "Go to Zz Spring Medal" });
-    // At the limit the app refuses every new event, a knockout and a league with them: none may be named as a way on.
-    expect(JSON.stringify(face)).not.toMatch(/knockout|league|not counted/i);
+    // Ruling 6 (14 Dec 2026), word for word: the create stays open under the card for those two alone.
+    expect(face.below).toBe("A knockout or a league does not count. Start one below.");
     expect(face.running).toMatchObject({ answer: "Zz Spring Medal", detail: "Not published yet" });
     expect(face.plans.href).toBe("/organization#plan");
   });
 
   it("counts the events when the plan runs more than one", () => {
     expect(limitFace({ ...limit, max: 3 }).title).toBe("3 events at a time");
+  });
+
+  it("leaves a knockout and a league to start, and no other choice, whatever was chosen before", () => {
+    for (const was of WHAT_OPTIONS) {
+      const left = longOptions(mk(whatAnswers(was.value, 3)), ctx());
+      expect(left.map((o) => o.value), was.says).toEqual(["knockout", "league"]);
+    }
+    // CONTROL: the list it is taken from has the two that count as well.
+    expect(WHAT_OPTIONS.map((o) => o.value)).toEqual(["one", "more", "knockout", "league"]);
   });
 });
