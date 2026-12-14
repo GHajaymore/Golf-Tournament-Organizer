@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { won } from "./cut-fixture";
+import { NOT_PLAYED, won } from "./cut-fixture";
 import { drawnWords } from "./drawn-words";
 import { FIELD, nine, seed } from "./medal-fixture";
 
@@ -231,6 +231,22 @@ describe("the medal beside the cup", () => {
     cup([{ round: SCRAMBLE, closedAt: null }]);
     expect(await reads("the public link")).toEqual({ cup: false, line: "Round 2, Scramble. Own result, not in the cup.The cup", options: ["overall", "s1"], on: "s1" });
     cup([{ round: SCRAMBLE, closedAt: DAY }]);
+    expect(await reads("the public link"), "closed").toEqual(onTheCup("the public link"));
+  });
+
+  // A round robin files no card at all: what begins it is a hole on a match.
+  it("a round robin beside the cup, which has no card, opens the board once a match has a hole, and not when it is only drawn", async () => {
+    const roundRobin = (holes: string, closedAt: Date | null) => {
+      cup([{ round: { type: "Round Robin", format: "Match Play" }, closedAt }]);
+      fake.add("Match", { eventId: "e", stageId: "s1", groupId: "A", round: 1, playerAId: "a1", playerBId: "a2", holes, scoreStatus: "approved" });
+    };
+    roundRobin(NOT_PLAYED, null);
+    expect(await reads("the public link"), "drawn, nobody out").toEqual(onTheCup("the public link"));
+    roundRobin(won("A"), null);
+    const inPlay = await reads("the public link");
+    expect([inPlay.cup, inPlay.on], "in play").toEqual([false, "s1"]);
+    expect(inPlay.line).toMatch(/^Round 2, .*Own result, not in the cup\./);
+    roundRobin(won("A"), DAY);
     expect(await reads("the public link"), "closed").toEqual(onTheCup("the public link"));
   });
 });
