@@ -4139,6 +4139,8 @@ export function overallView(state: EventState): EventState {
   return onTable({ ...state, ...pointedAt(round), boardProgress: state.progressOf(round) }, shown.table, shown.tableIs);
 }
 
+const roundsPlayedIn = (state: EventState) => playingStages(state.stages).filter((s) => state.roundsWithResults.has(s.id));
+
 /**
  * WHAT DECIDES AN EVENT WHOSE BOARD IS ON A ROUND PLAYED BY SIDES (14 Dec 2026), asked by the honours board, the season, the
  * final report, its share card and a member's own season, so none of them names the last round's pair over another's winner.
@@ -4148,7 +4150,7 @@ export function overallView(state: EventState): EventState {
  *   "matches"  a round of matches was played beside the sides: its table of match points holds the places
  *   "sides"    every round played is the sides', scored one way: their total, or the one round's places (`sidesFinish`)
  *   "nothing"  the rounds were scored in ways that make no total (a gross scramble and a net four-ball, or a round scored by
- *              hand beside one): each round has its own result and nobody won the tournament
+ *              hand beside one, where its cards were kept): each round has its own result and nobody won the tournament
  *
  * An event completed before the line keeps the table it was published on (`boardRulesFor`).
  */
@@ -4161,7 +4163,6 @@ export function decidedBy(state: EventState): DecidedBy {
   if (boardRulesFor(state.event) === "as-published") return "table";
   return others.some((s) => isHeadToHead(s.type)) ? "matches" : "nothing";
 }
-const roundsPlayedIn = (state: EventState) => playingStages(state.stages).filter((s) => state.roundsWithResults.has(s.id));
 
 /** Said under the board and in place of the report's winner, where nobody won the tournament (`decidedBy`). */
 export const noTotalOfRounds = (event: EventState["event"]): string =>

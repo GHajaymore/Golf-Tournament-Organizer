@@ -255,10 +255,16 @@ export function pairTotals(rounds: readonly PairRound[], basis: WeekBasis, terms
     return drawnAgain ? DRAWN_AGAIN : null;
   };
 
-  // Names and sides as the last round drew them; the countback reads the last round that COUNTED (a Sunday rained off
-  // is not a round of the competition, `roundsOfTheCompetition`).
+  // Names and players as the last round that had the WHOLE pair drew them: a partner who missed the last day is still one of
+  // it (Rule 23.4), and the title and the points are his too. The countback reads the last round that COUNTED (a Sunday
+  // rained off is not a round of the competition, `roundsOfTheCompetition`).
   const sides = new Map<string, PairRoundRow>();
-  for (const i of [...asked].reverse()) for (const row of keyed[i]) if (!sides.has(pairOf.get(row)!)) sides.set(pairOf.get(row)!, row);
+  for (const whole of [true, false])
+    for (const i of [...asked].reverse())
+      for (const row of keyed[i]) {
+        const key = pairOf.get(row)!;
+        if (!sides.has(key) && (!whole || keyOf(row.memberIds) === key)) sides.set(key, row);
+      }
   const counted = roundsOfTheCompetition(
     rounds.map((r, i) => ({ i, over: r.returned, played: keyed[i].some((row) => row.played > 0) })),
     terms.rules,

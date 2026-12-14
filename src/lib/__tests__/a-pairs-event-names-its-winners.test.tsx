@@ -29,6 +29,7 @@ const { finishOrderFor } = await import("@/lib/services/series");
 const { eventReport } = await import("@/lib/services/event-report");
 const { seriesStandings, DEFAULT_POINTS_TABLE } = await import("@/lib/domain/series");
 const { HonoursBoard } = await import("@/components/HonoursBoard");
+const { EventReport } = await import("@/components/EventReport");
 const { confirmChampion } = await import("@/app/actions/roster");
 const { settleFirstPlace } = await import("@/app/actions/first-place");
 const { loadEventState } = await import("@/lib/services/tournament");
@@ -150,6 +151,7 @@ describe("the season", () => {
     // The report named Sunday's best pair the champions, over a tournament nobody won.
     const r = (await eventReport("e"))!;
     expect([r.first, r.lead, r.rows, r.totalNote]).toEqual([null, [], [], "No total: the rounds are scored in different ways. Each round has its own result."]);
+    expect(renderToStaticMarkup(<EventReport report={r} embedded />), "and the page says so").toContain(r.totalNote);
     expect(r.rounds.map((x) => x.result), "each round still has its winners").toEqual([expect.stringContaining("zz side 1"), expect.stringContaining("zz side 2")]);
   });
 
@@ -191,6 +193,18 @@ describe("the season", () => {
     const r = (await eventReport("e"))!;
     expect(r.first!.names, "the report led with the scramble's pair").toEqual(["zz a1"]);
     expect(r.rows[0].name).toBe("zz a1");
+  });
+
+  it("a partner who missed the last day has the title and the points with the other (Rule 23.4)", async () => {
+    // Over the two: 140, 142, 144 and 156. a1 played Sunday alone.
+    fake.add("Stage", { id: "s1", eventId: "e", position: 1, type: "Stroke Play Round", format: "Four-Ball", holes: 18, scoringBasis: "gross", handicapAllowance: 100, closedAt: new Date("2026-12-13T18:00:00Z") });
+    sides("s1", [[34, 36], [36, 36], [36, 36], [40, 40]], false);
+    const there = (r: Record<string, unknown>) => !(r.teamId === "s1-t0" && r.playerId === "a2");
+    fake.db.TeamMember = fake.db.TeamMember.filter(there);
+    fake.db.TeamScorecard = fake.db.TeamScorecard.filter(there);
+    finish();
+    expect(await season()).toEqual({ a1: 90, a2: 90, b1: 60, b2: 60, c1: 47.5, c2: 47.5, a3: 38, a4: 38 });
+    expect(await confirmChampion("e")).toEqual({ ok: true, championName: "zz side 0 (zz a1 & zz a2)" });
   });
 
   it("CONTROL: a medal's season is still the players' own table", async () => {

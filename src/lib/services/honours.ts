@@ -119,6 +119,9 @@ function positionsFrom(state: NonNullable<Awaited<ReturnType<typeof loadEventSta
   return finishingPositions(state);
 }
 
+/** The note a champion's line carries where a play-off decided it. */
+const wonBy = (first: FirstPlace | null | undefined) => (first?.playoff ? { note: playoffHonoursNote(first.playoff.endedAt) } : null);
+
 /**
  * What the app would put on the board for one finished tournament.
  *
@@ -139,9 +142,6 @@ async function suggestionFor(eventId: string, completed: boolean): Promise<Champ
   if (!state.isStroke || hasKnockoutStage(state.stages)) return suggestion;
   return asResultsSay(suggestion, wonBy((await firstPlacesOf(state)).find((p) => p.groupId === "")));
 }
-
-/** The note a champion's line carries where a play-off decided it. */
-const wonBy = (first: FirstPlace | null | undefined) => (first?.playoff ? { note: playoffHonoursNote(first.playoff.endedAt) } : null);
 
 /**
  * Completed tournaments with no confirmed champion, and what the app would say.
