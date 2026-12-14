@@ -1,0 +1,66 @@
+[
+ {
+  "what": "by flight, the board has the rounds' winner over the flight's final",
+  "file": "src/lib/services/tournament.ts",
+  "from": "...(inFlight?.has(id) ? { flightPlace: inFlight.get(id)! } : {}),",
+  "to": "/* gone */",
+  "spec": "e2e/each-flight-has-its-own-final.spec.ts",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "the honours board says so and draws no press",
+  "file": "src/components/HonoursBoard.tsx",
+  "from": "{p.suggestion.choices && (",
+  "to": "{p.suggestion.choices && p.eventId === \"\" && (",
+  "spec": "e2e/each-flight-has-its-own-final.spec.ts",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "a halved final is asked of nobody",
+  "file": "src/lib/services/side-finish.ts",
+  "from": "return [...halved, ...ofTheRounds].sort(",
+  "to": "return (halved.length > 99 ? halved : ofTheRounds).sort(",
+  "spec": "e2e/a-play-off-for-first.spec.ts",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "the Flight results file prints a 0",
+  "file": "src/components/ReportsClient.tsx",
+  "from": "[f, r.rank > 0 ? String(r.rank) : \"\", r.name",
+  "to": "[f, String(r.rank), r.name",
+  "unit": [
+   "src/lib/domain/__tests__/flight-places.test.ts"
+  ]
+ },
+ {
+  "what": "TESTS: a season published before 12 Dec places the leader who missed the last week",
+  "file": "src/lib/services/finish-order.ts",
+  "from": "published ? overall.filter((rp) => rp.stats.played > 0) : overall",
+  "to": "overall",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "TESTS: rounds that make no total print a table of places on the report",
+  "file": "src/lib/services/event-report.ts",
+  "from": "const rows = individual && (!board.noResult || board.awaitsFinal) ? board.rows : [];",
+  "to": "const rows = individual ? board.rows : [];",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "Today does not say the flight a player won when nobody is first overall",
+  "file": "src/app/(player)/me/page.tsx",
+  "from": "{(hero || flightOnly) &&",
+  "to": "{(hero || (flightOnly && Date.now() < 0)) &&",
+  "spec": "e2e/each-flight-has-its-own-final.spec.ts"
+ }
+]
