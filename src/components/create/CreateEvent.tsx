@@ -573,7 +573,7 @@ function CreateForm({
       />
     );
   };
-  const useStandard = (apply: () => void) => (room: Room) => {
+  const backToStandard = (apply: () => void) => (room: Room) => {
     apply();
     room.saved(SAVED);
   };
@@ -587,9 +587,9 @@ function CreateForm({
       arriveOpen={needsTees ? { row: "tees", focus: false } : null}
       dock={<Dock line={line} press={press} />}
     >
-      {row("what", "What are you running?", "What", whatEditor, useStandard(() => { setWhat("one"); setDays(2); whatEdit.reset(); whenEdit.reset(); }))}
-      {row("when", "When is it?", "When", whenEditor, useStandard(() => { setFirstDay(nextSaturday(ctx.today)); whenEdit.reset(); }))}
-      {row("where", "Where is it played?", "Where", whereEditor, useStandard(() => { setWhere(home ? "one" : "unset"); setCourseIds([]); whereEdit.reset(); }))}
+      {row("what", "What are you running?", "What", whatEditor, backToStandard(() => { setWhat("one"); setDays(2); whatEdit.reset(); whenEdit.reset(); }))}
+      {row("when", "When is it?", "When", whenEditor, backToStandard(() => { setFirstDay(nextSaturday(ctx.today)); whenEdit.reset(); }))}
+      {row("where", "Where is it played?", "Where", whereEditor, backToStandard(() => { setWhere(home ? "one" : "unset"); setCourseIds([]); whereEdit.reset(); }))}
       <SetupRow
         id="tees"
         label="Tees"
@@ -605,7 +605,7 @@ function CreateForm({
         press={tf.mode === "nocard" ? { word: "Add tees", href: "/courses" } : undefined}
         {...(tf.standardId && !needsTees
           ? {
-              onUseStandard: useStandard(() => {
+              onUseStandard: backToStandard(() => {
                 setTeeId("");
                 setKeepTees(false);
                 teesEdit.reset();
