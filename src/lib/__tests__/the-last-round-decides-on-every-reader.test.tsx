@@ -1296,13 +1296,16 @@ describe("the two in a match the committee named, disqualified since", () => {
 
   it("after a cut into a final round scored another way, those who missed the cut are not counted ahead of him", async () => {
     // Off scratch on par 4s: 72, 73, 74 and 75. The first two go through to a Modified Stableford: a1 all pars, 0; a2 a bogey, -1.
-    // The two who went home have no points at all in it, which is not more than -1. a1 and a2 halve their match, and a2 is out.
+    // The two who went home hold the places behind them, and have 0 points in the final: more than a2's -1, for not playing it.
+    // a1 and a2 halve their match, and a2 is out.
     const field: [string, string, number, number, number, number][] = [["a1", "", 1, 0, 36, 36], ["a2", "", 1, 0, 37, 36], ["a3", "", 1, 0, 38, 36], ["a4", "", 1, 0, 39, 36]];
     tournament("stroke", ["medal", "modified", "single"], { field: { flights: [], field }, ties: { single: ["a1", "a2", { holes: halved }] } });
-    Object.assign(fake.db.Stage[1], { cutEnabled: true, cutScope: "overall", cutMode: "count", cutCount: 2 });
+    Object.assign(fake.db.Stage[1], { cutEnabled: true, cutScope: "overall", cutMode: "count", cutCount: 2, cutMadeAt: DAY });
     fake.db.Scorecard = fake.db.Scorecard.filter((c) => c.stageId === "s0" || c.playerId === "a1" || c.playerId === "a2");
     expect(await is(), "CONTROL: they were the first two").toBe("halved");
     out("a2");
+    const behind = (await state()).overallTable()!.table.strokeStandings.filter((s) => s.cutScore).map((s) => [s.player.id, s.rank, s.cutScore]);
+    expect(behind, "CONTROL: the cut was made, and both who missed it hold a place").toEqual([["a3", 2, "net 74"], ["a4", 3, "net 75"]]);
     expect(await is()).toBe("vacant");
   });
 

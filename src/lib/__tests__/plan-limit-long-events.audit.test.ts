@@ -458,6 +458,23 @@ describe("a club already over its limit", () => {
     expect(await counted()).toEqual(["Spring Medal"]);
   });
 
+  it("a casual round given a league table and then without it is asked nothing; CONTROL: a tournament is, by the same two presses", async () => {
+    await medal();
+    const table = (points: string) => setLeagueSettings({ points, matchBonus: 2, pairs: 0, playoffs: 0 });
+    const casual = await row("Friday Fourball", { shape: "match", rounds: ["Round Robin"] });
+    const league = await row("Interclub League", { shape: "series", rounds: ["Round Robin"] });
+    for (const id of [casual, league]) {
+      on(id);
+      expect(await table("holes-and-match")).toEqual({ ok: true });
+      expect((await settingsOf(id)).leaguePoints).toBe("holes-and-match");
+    }
+    expect(await table(""), "CONTROL: the tournament would count from here, and the medal has the one place").toMatchObject({ ok: false, error: expect.stringMatching(ONE_AT_A_TIME) });
+    on(casual);
+    expect(await table("")).toEqual({ ok: true });
+    expect((await settingsOf(casual)).leaguePoints).toBe("");
+    expect(await counted()).toEqual(["Spring Medal"]);
+  });
+
   it("CONTROL: a club not held to the plan's terms is refused nothing", async () => {
     await club(false);
     await medal();

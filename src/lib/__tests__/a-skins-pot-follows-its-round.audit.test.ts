@@ -82,6 +82,16 @@ describe("nine holes made eighteen, with a pot on them", () => {
     expect((await mine("Cat")).note).toBeUndefined();
   });
 
+  it.each(["front", "back"] as const)("left at nine, the %s nine: everybody's line on Money says Skins, never a nine nobody chose", async (nine) => {
+    const { round, mine, play } = await night(nine);
+    // Stored under its nine, which is the round's own and not a choice: an eighteen-hole round's "Front 9" is (below).
+    expect((await prisma.skinsPot.findFirstOrThrow({ where: { stageId: round } })).scope).toBe(nine);
+    // Ann and Dot tie the 1st with a birdie each, so neither has won it, and Bea's birdie takes the 2nd: the pot is hers.
+    await play({ Ann: par(1), Bea: par(2), Dot: par(1) }, 9);
+    const lines = Object.fromEntries(await Promise.all(WHO.map(async (w) => [w, (await mine(w)).line])));
+    expect(lines).toEqual({ Ann: [["Skins (Net)", -900]], Bea: [["Skins (Net)", 2700]], Cat: [["Skins (Net)", -900]], Dot: [["Skins (Net)", -900]] });
+  });
+
   it("made nine again: one pot on the nine it was, named Skins as every other screen names it, and nothing to tell", async () => {
     const { round, mine, play } = await night("back");
     await setStageHoles(round, 18);
