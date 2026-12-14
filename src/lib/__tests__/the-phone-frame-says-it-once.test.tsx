@@ -6,12 +6,15 @@ import { shellNav } from "../nav-shell";
 import { phoneNav, type PhoneNav } from "../nav-phone";
 import { SCREEN_KEYS } from "../domain/console-merges";
 import { STATE_WORD } from "../domain/lifecycle-words";
+import { shutTo } from "../domain/shut-doors";
 import type { LifecycleTrack } from "../domain/lifecycle-track";
 import type { TournamentFacts } from "../domain/tournament-status";
 import type { Role } from "../roles";
 import { trackOfFacts } from "../domain/__tests__/track-fixtures";
 import { FAMILY_FIXTURES, completed, launched } from "../domain/__tests__/tournament-facts-fixtures";
 import { DOCKED_ROOMS } from "../shell-here";
+import type { StepperPress } from "@/components/LifecycleStepper";
+import type { PublishDialog } from "@/components/next/NowPress";
 import { readSource } from "./source";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), usePathname: () => "/registration", useSearchParams: () => new URLSearchParams() }));
@@ -33,23 +36,27 @@ const { SheetBody } = await import("@/components/shell/MoreSheet");
 const EVENT = { name: "Quillstone Autumn Medal", dates: "28 to 29 November" };
 const medal = (): TournamentFacts => ({ ...FAMILY_FIXTURES.stroke(), startOn: "2026-11-28", endOn: "2026-11-29" });
 const setUp = trackOfFacts(medal(), { teesChosen: false })!;
+/** Everything before Publish is done, so Publish is the job. */
+const ready = trackOfFacts(medal())!;
 const waiting = trackOfFacts(launched(medal()))!;
 const live = trackOfFacts(launched(medal()), {}, "2026-11-28")!;
 const done = trackOfFacts(completed(medal()))!;
 const held: LifecycleTrack = { ...setUp, job: { ...setUp.job, enabled: false, refusal: "Nobody is entered yet.", wayOut: { says: "Open Entries", href: "/registration" } } };
 
-const press = { mayPress: true, archived: null as string | null, homeShown: true, publish: null, previewMode: null };
+const press: Omit<StepperPress, "shut"> = { mayPress: true, archived: null, homeShown: true, publish: null, previewMode: null };
+/** As much of the publish dialog as its button reads: the dialog itself opens on a press, which nothing here makes. */
+const dialog = { label: "Publish to players", enabled: true } as PublishDialog;
 const who = (role: Role) => ({ name: "Wren Halloway", role, viewRole: role, organizer: "organizer" });
 
 function navOf(track: LifecycleTrack | null, role: Role = "admin"): PhoneNav {
   const flat = navForRole(role, undefined, { hasTeamRound: true, isPlayerToo: true });
   const frame = shellNav(track ? lifecycleNav(flat, track, { merges: new Set(SCREEN_KEYS), role }) : flat, track, flat);
-  return phoneNav(frame, track, flat);
+  return phoneNav(frame, track);
 }
 const bar = (track: LifecycleTrack, here: string, role: Role = "admin", event: { name: string; dates: string } | null = EVENT) =>
   renderToStaticMarkup(<PhoneBar brand={{ name: "Quillstone Links", logoUrl: "" }} event={event} track={track} canSwitch={role === "admin"} nav={navOf(track, role)} here={here} />);
-const foot = (track: LifecycleTrack, here: string, role: Role = "admin", over: Partial<typeof press> = {}) =>
-  renderToStaticMarkup(<PhoneFoot nav={navOf(track, role)} track={track} press={{ ...press, ...over }} who={who(role)} here={here} />);
+const foot = (track: LifecycleTrack, here: string, role: Role = "admin", over: Partial<StepperPress> = {}) =>
+  renderToStaticMarkup(<PhoneFoot nav={navOf(track, role)} track={track} press={{ ...press, shut: shutTo(track, role), ...over }} who={who(role)} here={here} />);
 const sheet = (track: LifecycleTrack, at: string | null, here: string, role: Role = "admin") =>
   renderToStaticMarkup(<SheetBody title="t" groups={navOf(track, role).sheet} at={at} here={here} who={who(role)} go={() => undefined} leave={() => undefined} />);
 
@@ -102,6 +109,13 @@ describe("the Now line", () => {
   it("is not drawn where the screen says it itself, on the club's screens, in the job's own room, or with nothing to press", () => {
     expect(foot(setUp, "/registration"), "CONTROL: a job to do in another room").toContain(LINE);
     for (const here of ["/dashboard", ...DOCKED_ROOMS, "/roster", "/organization"]) expect(foot(setUp, here), here).not.toContain(LINE);
+    // A job done in ANOTHER room, so only the dock can be what silences it.
+    expect(live.job.door, "CONTROL").toEqual({ kind: "go", href: "/entry" });
+    expect(foot(live, "/event"), "two things say what is next").not.toContain(LINE);
+    // And a press Home does draw (Publish), so only Home's own Now box can be what silences it there.
+    expect(ready.job.door, "CONTROL").toEqual({ kind: "press", act: "publish" });
+    expect(foot(ready, "/stages", "admin", { publish: dialog }), "CONTROL: Publish is on the line in a room").toContain(LINE);
+    expect(foot(ready, "/dashboard", "admin", { publish: dialog }), "Publish is on Home twice").not.toContain(LINE);
     expect(foot(live, "/entry"), "the job is done here").not.toContain(LINE);
     expect(waiting.job.quiet, "CONTROL: a wait").toBe(true);
     expect(foot(waiting, "/registration"), "a wait has nothing to press").not.toContain(LINE);
@@ -182,7 +196,7 @@ describe("the phone's Back button shuts More", () => {
 describe("with every room still building, nothing changes for anybody", () => {
   it("the phone's frame is asked of the desktop's, and without it the old bar and the old tabs are drawn", () => {
     const layout = readSource("src/app/(app)/layout.tsx");
-    expect(layout).toMatch(/const phone = frame \? phoneNav\(frame, trackDrawn, flatSections\) : null;/);
+    expect(layout).toMatch(/const phone = frame \? phoneNav\(session\.openEventDeleted \? clubOnly\(frame\) : frame, trackDrawn\) : null;/);
     expect(layout).toMatch(/\{phone \? \(\s*<PhoneBarLazy[\s\S]*?\) : \(\s*<MobileTopBar always=\{casualShell\} \/>\s*\)\}/);
     expect(layout).toMatch(/\(phone \? \(\s*<PhoneFootLazy[\s\S]*?\) : \(\s*<MobileTabBar/);
     for (const part of ["<PhoneBarLazy", "<PhoneFootLazy", "<MobileTopBar", "<MobileTabBar"]) expect(layout.split(part), part).toHaveLength(2);

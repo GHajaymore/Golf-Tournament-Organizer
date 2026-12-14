@@ -146,14 +146,17 @@ row is a room the person may not open (`nav-phone.test.ts`, every role, shape, f
   Organizer presses to open another event. On the club's screens it names the club and no event.
 - **The tabs**: Home, two rooms for where the event is, and More. The part is the track's own (`count.group`), except that a day of play is
   Play whatever the Now asks for (`tabGroupOf`). Set up: Entries, Tee times (a knockout's "The draw", a cup's Team cup, a league's Teams).
-  Play: Score entry, Leaderboard (a knockout's Bracket, a cup's Team cup). Finish: Results, Winners. A room the person has not got is
-  passed over for the next. With no event open they are the club's first rooms.
+  Play: Score entry, Leaderboard (a knockout's Bracket, a cup's Team cup; a league's are This week and Score entry). Finish: Results,
+  Winners. A room the person has not got is passed over for the next. With no event open, or the open one deleted elsewhere (`clubOnly`), they are the club's first rooms.
+  This week and the Bracket are views of the new board and keep a row of their own (`nav-lifecycle.ts`, `stays`); which of two doors on one
+  address is marked is `doorHere`'s answer, and which screens are the club's is `clubScreens`' (`lib/shell-here.ts`), for both frames.
 - **The Now line**: one row over the tabs, and the row is the press. It is `RailNow` with `line`, so it offers what the rail and the strip
   offer (`nowOn`), and it is drawn only where there is something to press: not on Home, not in a room with a dock, not on the club's screens,
   not on a wait, and never a door that refuses the person reading it.
 - **More** is a native dialog from the bottom of the window. Opening it adds one entry to the history, so the phone's Back shuts it; Escape,
   the cross and a press outside take the entry off again; a room opened from it takes its place. The stops that are no room of their own (a
-  round, Publish, Make results final) are not in it: the Now line presses them, and Home's track lists them.
+  round, Publish, Make results final) are not in it: Home's track lists them, and the Now line presses a round's job or Publish when it is
+  next. Make results final is pressed on Home. The second press of a double one on More does nothing: it would land on Sign out.
 - **The dock** of a room stands on the tabs (`--r-tabs`, set by `phone.css`), and the old strip is hidden wherever the foot is drawn, so a
   room that has a dock has one thing that says what is next.
 - **Off, nothing changes**: while every room is "building" the old bar, strip, tabs and drawer are drawn as they were, and no page is sent

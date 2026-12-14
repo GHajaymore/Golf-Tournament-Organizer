@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useId, useRef } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "@/components/RoomLink";
 import { Icon } from "@/components/Icon";
 import type { StepperPress } from "@/components/LifecycleStepper";
@@ -7,7 +8,7 @@ import type { LifecycleTrack } from "@/lib/domain/lifecycle-track";
 import { stepperOpenOn } from "@/lib/domain/lifecycle-words";
 import { EVENT_SCOPE_WORD } from "@/lib/domain/event-words";
 import type { ShellNav, ShellRow, ShellState } from "@/lib/nav-shell";
-import { MORE_FOR_EVENT, pathOf, roomSaysNext } from "@/lib/shell-here";
+import { MORE_FOR_EVENT, doorHere, pathOf, roomSaysNext } from "@/lib/shell-here";
 import { RailNow } from "./RailNow";
 import { StopMark } from "./StopMark";
 
@@ -31,17 +32,14 @@ export interface EventRailProps {
 /** A row with nothing to do says its state and no more: the room says why it is fixed, and the way out. */
 const WORD_ALONE: readonly ShellState[] = ["locked", "not-used", "optional"];
 
-/** Which row is this screen: the first room at this address, one and never two. */
-function hereKey(nav: EventRailProps["nav"], here: string): string | null {
-  const rows = [...(nav.home ? [nav.home] : []), ...nav.groups.flatMap((g) => g.rows), ...nav.more];
-  return rows.find((r) => r.room && r.href !== null && pathOf(r.href) === here)?.key ?? null;
-}
-
 export function EventRail({ event, canSwitch, nav, track, press, here = "", club = false }: EventRailProps & { here?: string; club?: boolean }) {
   const rail = useRef<HTMLElement>(null);
   const uid = useId();
+  const search = useSearchParams()?.toString() ?? "";
   // On the club's own screens the bar says where she is. Helpers opens a part of Club settings, so the rail would mark it there too.
-  const at = club ? null : hereKey(nav, here);
+  // Anywhere else it is the phone's own question (`doorHere`), so the two frames mark the same room: the board, or its Bracket view.
+  const rooms = [...(nav.home ? [nav.home] : []), ...nav.groups.flatMap((g) => g.rows), ...nav.more].filter((r) => r.room);
+  const at = club ? null : doorHere(rooms, here, search);
   const home = stepperOpenOn(here);
 
   // The row of the room just opened is in view, without moving the page: the rail's own scroll, and only as far as it must.

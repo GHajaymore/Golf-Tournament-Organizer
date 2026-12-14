@@ -13,7 +13,7 @@ import { nowOn, nowPressAllowed } from "@/lib/domain/now-press";
  *
  * ON A PHONE (`line`, RD-16) it is one row at the thumb, and the row IS the press: the words, and the one thing to do, whose target is
  * the whole row. So it is drawn only where there is something to press: not on a wait, not in the room the job is done in, and not for a
- * person whose role the room refuses (`line` says which of its doors are open to them). Publish to players, where it can be pressed
+ * person whose role the room refuses (`nowOn` answers that for every place the Now is drawn). Publish to players, where it can be pressed
  * beside another job, is on the same row; then the two presses name the two things, and the sentence is Home's.
  *
  * NEVER A FILLED BUTTON: the one filled button on a screen is the room's. Not drawn on Home, whose Now box says it, in a room with a
@@ -23,8 +23,8 @@ export interface RailNowProps {
   track: LifecycleTrack;
   press: StepperPress;
   here: string;
-  /** The phone's one row, and which of the job's doors this person may open; absent, the desktop rail's block. */
-  line?: { job: boolean; wayOut: boolean };
+  /** The phone's one row; absent, the desktop rail's block. */
+  line?: boolean;
 }
 
 export function RailNow({ track, press, here, line }: RailNowProps) {
@@ -41,9 +41,9 @@ export function RailNow({ track, press, here, line }: RailNowProps) {
   if (line) {
     // A read-only archive has nothing to press, and its banner says so at the top of the page.
     if (press.archived) return null;
-    const presses = !refused && drawn && line.job && !!job.action && nowPressAllowed({ door: job.door, mayPress: press.mayPress, publish: press.publish });
+    const presses = !refused && drawn && !!job.action && nowPressAllowed({ door: job.door, mayPress: press.mayPress, publish: press.publish });
     const offers = offer && !!press.publish?.enabled;
-    const out = refused && line.wayOut ? wayOut : null;
+    const out = refused ? wayOut : null;
     // Refused with no way out from here to offer: the room it is put right in is this one, or is not this person's to open.
     if (!presses && !offers && !out) return null;
     return (

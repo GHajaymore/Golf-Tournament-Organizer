@@ -1,8 +1,7 @@
 import { EVENT_SCOPE_WORD } from "./domain/event-words";
 import type { LifecycleTrack } from "./domain/lifecycle-track";
-import type { NavSection } from "./nav";
 import type { ShellNav, ShellRow } from "./nav-shell";
-import { pathOf } from "./shell-here";
+import { clubScreens } from "./shell-here";
 
 /**
  * THE PHONE'S ARRANGEMENT OF THE SAME ROOMS (RD-16): four bottom tabs, and everything else behind More.
@@ -17,7 +16,7 @@ import { pathOf } from "./shell-here";
  *
  * NOTHING IS LOST AND NOTHING IS TWICE: tabs and sheet together hold every room of the frame exactly once (`nav-phone.test.ts`, for
  * every role, shape, family and stage). A stop that is no room of its own (a round, Publish to players, Make results final) is not a
- * row here: the Now line presses it when it is next, and Home lists them all.
+ * row here: Home lists them all. The Now line presses a round's job or Publish when it is next; Make results final is pressed on Home.
  *
  * Worked out on the server; the browser is sent the answer (`components/shell/PhoneBar`, `PhoneFoot`), never this file.
  */
@@ -36,7 +35,7 @@ const FOR_FAMILY: Readonly<Partial<Record<LifecycleTrack["family"], Partial<Reco
   teamCup: { setup: ["registration", "cup"], play: ["entry", "cup"] },
   league: { setup: ["registration", "teams"], play: ["week", "entry"] },
 };
-/** What stands in when one of those is not there (a blind event's assistant, a league whose week is a view of the board). */
+/** What stands in when one of those is not there (an assistant of a club that keeps its standings to itself, a league of one round). */
 const ELSE: readonly string[] = ["leaderboard", "entry", "foursomes", "registration", "messages"];
 
 /**
@@ -58,8 +57,6 @@ export interface PhoneNav {
   sheet: PhoneGroup[];
   /** The addresses of the club's screens and the guide: the frame names no event there and asks for nothing. */
   club: string[];
-  /** May this person open the room the Now sends them to, and its way out? A line is never a door that refuses them. */
-  opens: { job: boolean; wayOut: boolean };
 }
 
 /** Which part of the event the tabs are for. */
@@ -70,11 +67,15 @@ export function tabGroupOf(track: Pick<LifecycleTrack, "playStopOffered" | "coun
 /** Its own door, pressed: a room (never a round or an act), with an address for this person. */
 const isDoor = (r: ShellRow) => r.room && r.href !== null;
 
-export function phoneNav(
-  nav: ShellNav,
-  track: Pick<LifecycleTrack, "family" | "playStopOffered" | "count" | "job"> | null,
-  flat: readonly NavSection[],
-): PhoneNav {
+/**
+ * THE OPEN EVENT WAS DELETED ELSEWHERE: the frame is still that event's, and every room of it sends her back to the list. So none of them is
+ * offered: what is left is the club's, as on the desktop, whose bar stands alone.
+ */
+export function clubOnly(nav: ShellNav): ShellNav {
+  return { ...nav, home: null, groups: [], more: [] };
+}
+
+export function phoneNav(nav: ShellNav, track: Pick<LifecycleTrack, "family" | "playStopOffered" | "count"> | null): PhoneNav {
   const own = [...nav.groups.flatMap((g) => g.rows), ...nav.more].filter(isDoor);
   const club = nav.club.rows.filter(isDoor);
   const behind = [...(nav.help ? [nav.help] : []), ...nav.menu].filter(isDoor);
@@ -100,21 +101,7 @@ export function phoneNav(
     { key: "club", title: nav.club.label, rows: rest([...(track ? [] : own), ...club, ...behind.filter(clubs)]) },
     { key: "you", title: "You", rows: rest(behind.filter((r) => !clubs(r))) },
   ];
-  const sheet = groups.filter((g) => g.rows.length > 0);
-
-  const rooms = [...own, ...club, ...behind, ...(nav.home ? [nav.home] : [])];
-  const open = new Set([...flat.flatMap((s) => s.items.map((i) => pathOf(i.href))), ...rooms.map((r) => pathOf(r.href ?? ""))]);
-  const job = track?.job;
-  return {
-    tabs,
-    sheet,
-    // A place ON one of the event's rooms (Courses, while it is a part of Event details) is not a club screen.
-    club: [...club, ...behind].flatMap((r) => (r.href && !r.href.includes("#") ? [pathOf(r.href)] : [])),
-    opens: {
-      job: !!job && (job.door.kind !== "go" || open.has(pathOf(job.door.href))),
-      wayOut: !!job?.wayOut && open.has(pathOf(job.wayOut.href)),
-    },
-  };
+  return { tabs, sheet: groups.filter((g) => g.rows.length > 0), club: clubScreens([...club, ...behind]) };
 }
 
 /** Every room of the phone's frame, once. */

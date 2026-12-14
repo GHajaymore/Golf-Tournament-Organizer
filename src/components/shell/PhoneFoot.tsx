@@ -40,7 +40,7 @@ export function PhoneFoot({ nav, track, press, who, here: told }: PhoneFootProps
   const asks = !stepperOpenOn(here) && !roomSaysNext(here) && !nav.club.includes(here);
   return (
     <div className="sp-foot mobile-only no-print sh-frame">
-      {asks && track && <RailNow track={track} press={press} here={here} line={nav.opens} />}
+      {asks && track && <RailNow track={track} press={press} here={here} line />}
       <nav className="sp-tabs" aria-label="Main">
         {nav.tabs.map(
           (t) =>

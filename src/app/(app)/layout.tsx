@@ -31,7 +31,7 @@ import { eventNextFor } from "@/lib/services/event-next";
 import { navForRole, deniedScreenNames } from "@/lib/nav";
 import { lifecycleNav } from "@/lib/nav-lifecycle";
 import { shellNav } from "@/lib/nav-shell";
-import { phoneNav } from "@/lib/nav-phone";
+import { clubOnly, phoneNav } from "@/lib/nav-phone";
 import { KEEPS_SIDEBAR } from "@/lib/shell-here";
 import { loadEventState } from "@/lib/services/tournament";
 import { tournamentStatusFor } from "@/lib/services/tournament-status";
@@ -269,7 +269,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // wherever an event is open, so no page swaps one whole frame for another. Not a casual round (one screen) and not a player.
   const frame = merges.size > 0 && !casualShell && session.viewRole !== "player" ? shellNav(sections, trackDrawn, flatSections) : null;
   // The phone's half of the same frame (RD-16): the same rooms and doors, with the tabs picked by where the event is.
-  const phone = frame ? phoneNav(frame, trackDrawn, flatSections) : null;
+  // With the open event deleted elsewhere no room of it is offered: each would only send her back to the list.
+  const phone = frame ? phoneNav(session.openEventDeleted ? clubOnly(frame) : frame, trackDrawn) : null;
   const themeStyleSheet = themeCss(theme, "#club-theme") + cardCss(theme, '#club-theme [data-look="card"]') + (frame ? cardCss(theme, "#club-theme .sh-frame") : "");
   // Beside the theme, for the same reason: one club decision, a dozen readers.
   const fmt = session.eventId

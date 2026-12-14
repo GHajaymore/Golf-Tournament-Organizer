@@ -210,7 +210,7 @@ describe("the pages are wired to one answer", () => {
     expect(sheet.slice(0, hide).match(/@media[^{]*\{/g)?.pop(), "the strip's hiding rule is inside the phone's own media question").toBe("@media screen and (max-width: 820px) {");
     const foot = readSource("src/components/shell/PhoneFoot.tsx");
     expect(foot).toMatch(/const asks = !stepperOpenOn\(here\) && !roomSaysNext\(here\) && !nav\.club\.includes\(here\);/);
-    expect(foot).toMatch(/\{asks && track && <RailNow [^>]*line=\{nav\.opens\} \/>\}/);
+    expect(foot).toMatch(/\{asks && track && <RailNow [^>]* line \/>\}/);
     expect(foot.match(/<RailNow /g)).toHaveLength(1);
   });
 });
@@ -239,12 +239,12 @@ describe("the rail's Now offers Publish only when it can be pressed", () => {
 
 /** THE SAME, ON ONE ROW AT THE FOOT OF A PHONE (RD-16): the row is drawn for its presses, so a refused Publish is not on it at all. */
 describe("the phone's Now line offers Publish only when it can be pressed", () => {
-  function line(refuse: boolean, teesChosen: boolean, over: { job?: boolean; publish?: null } = {}): string {
+  function line(refuse: boolean, teesChosen: boolean, over: { shut?: string[]; publish?: null } = {}): string {
     const f = medal();
     const { status, publish } = setup(f, refuse);
     const next = eventNext({ status, facts: nextFactsOf(f, { teesChosen }), today: TODAY, day })!;
     return renderToStaticMarkup(
-      <RailNow track={trackFrom(next, status)} here="/stages" line={{ job: over.job ?? true, wayOut: true }} press={{ mayPress: true, archived: null, homeShown: true, publish: over.publish === null ? null : publish, previewMode: null }} />,
+      <RailNow track={trackFrom(next, status)} here="/stages" line press={{ mayPress: true, archived: null, homeShown: true, publish: over.publish === null ? null : publish, previewMode: null, shut: over.shut ?? [] }} />,
     );
   }
   it("beside another job and ready: both presses are on the row, the job's words are Home's, and Publish is there once", () => {
@@ -274,8 +274,8 @@ describe("the phone's Now line offers Publish only when it can be pressed", () =
     expect(html).toContain("Open Players");
   });
   it("a person who may not open the job's room, and is handed no dialog, has no line at all", () => {
-    expect(line(false, false, { job: false, publish: null })).toBe("");
-    expect(line(false, false, { job: true, publish: null }), "CONTROL").not.toBe("");
+    expect(line(false, false, { shut: ["/event"], publish: null })).toBe("");
+    expect(line(false, false, { publish: null }), "CONTROL").not.toBe("");
   });
 });
 

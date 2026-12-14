@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { navForRole, type NavSection } from "../nav";
 import { lifecycleNav } from "../nav-lifecycle";
 import { everyRow, shellNav, type ShellNav } from "../nav-shell";
-import { everyPhoneRow, phoneNav, tabGroupOf, type PhoneNav } from "../nav-phone";
+import { clubOnly, everyPhoneRow, phoneNav, tabGroupOf, type PhoneNav } from "../nav-phone";
 import { NO_MERGES, ROOMS, SCREEN_KEYS, relocate, roomOf, type ScreenKey } from "../domain/console-merges";
 import type { LifecycleTrack } from "../domain/lifecycle-track";
 import type { Family, TournamentFacts } from "../domain/tournament-status";
@@ -15,14 +15,16 @@ import { doorHere, pathOf, upFrom } from "../shell-here";
  * THE PHONE'S ARRANGEMENT (RD-16): four tabs, and everything else behind More.
  *
  *   nothing lost     tabs and sheet together hold every room of the desktop's frame exactly once, and every door today's menu has still
- *                    leads to one of them, for both roles that run an event, every shape, every family at every stage
- *   nothing refused  no row is a room this role may not open, and the Now line is told which of its doors are open to this person
+ *                    leads to one of them, at its own view, for both roles that run an event, every shape, every family at every stage
+ *   nothing refused  no row is a room this role may not open (the Now line's: `nobody-is-sent-to-a-door-that-refuses-them.test.tsx`)
  *   by the phase     the two tabs between Home and More, worked by hand for each family and each part of an event
  *
  * Pure, no database, invented names.
  */
 
 const ALL: ReadonlySet<ScreenKey> = new Set(SCREEN_KEYS);
+/** The rooms that are shown first (RD-34), with the rest as they are. */
+const FIRST_ON: ReadonlySet<ScreenKey> = new Set<ScreenKey>(["events", "event", "courses"]);
 const FLAGS = ["hasTeamRound", "hasKnockout", "hasCup", "hasWeeks", "isPlayerToo"] as const;
 const SHAPES = Array.from({ length: 1 << FLAGS.length }, (_, n) => Object.fromEntries(FLAGS.map((f, i) => [f, (n & (1 << i)) !== 0])));
 const EVERYTHING = Object.fromEntries(FLAGS.map((f) => [f, true]));
@@ -50,7 +52,7 @@ interface Arranged {
 function arranged(role: Role, shape: object, track: LifecycleTrack, merges: ReadonlySet<ScreenKey> = ALL, keep: (key: string) => boolean = () => true): Arranged {
   const flat = navForRole(role, undefined, shape).map((s) => ({ ...s, items: s.items.filter((i) => keep(i.key)) }));
   const frame = shellNav(lifecycleNav(flat, track, { merges, role }), track, flat);
-  return { flat, frame, phone: phoneNav(frame, track, flat) };
+  return { flat, frame, phone: phoneNav(frame, track) };
 }
 
 /** The desktop's rooms against the phone's rows: each once, at the same address. */
@@ -65,11 +67,21 @@ function wrong(frame: ShellNav, phone: PhoneNav): string[] {
   return [...lost, ...rows.filter((x) => !rooms.some((r) => r.key === x.key)).map((x) => `${x.key} is no room of the frame`)];
 }
 
-/** Today's menu against the phone: each screen's door, taken to the room its work is in now, leads to a row. */
+/** Doors whose work is a part of another room now, with no row of its own: Tee times & draw, Winners & money, Messages. */
+const INSIDE = ["/print", "/group-games", "/announcements"];
+
+/**
+ * Today's menu against the phone: each screen's door, taken to the room its work is in now, is a row. The WHOLE address, so a view that is
+ * lost (the board's week) is never passed as the board.
+ */
 function unreached(a: Arranged, role: Role, merges: ReadonlySet<ScreenKey>): string[] {
-  const at = new Set(everyPhoneRow(a.phone).map((r) => pathOf(r.href ?? "")));
+  const rows = everyPhoneRow(a.phone).map((r) => r.href ?? "");
   const mayOpen = new Set(a.flat.flatMap((s) => s.items.map((i) => i.key)));
-  return a.flat.flatMap((s) => s.items).map((i) => relocate({ href: i.href, role, screens: mayOpen }, merges)).filter((href) => !at.has(pathOf(href)));
+  return a.flat
+    .flatMap((s) => s.items)
+    .map((i) => ({ from: i.href, to: relocate({ href: i.href, role, screens: mayOpen }, merges) }))
+    .filter(({ from, to }) => (INSIDE.includes(from) ? !rows.some((r) => pathOf(r) === pathOf(to)) : !rows.includes(to)))
+    .map(({ to }) => to);
 }
 
 /** Rows this role is refused at: a room by its own rule, any other screen by its key's. */
@@ -84,12 +96,12 @@ const refused = (phone: PhoneNav, role: Role) =>
 const keys = (rows: ReadonlyArray<{ key: string }>) => rows.map((r) => r.key);
 
 describe("nothing is lost, nothing is twice, and nobody is sent to a door that refuses them", () => {
-  it("for both roles and every shape, with the rooms as they are and with every new one", () => {
+  it("for both roles and every shape, with the rooms as they are, with the first ones shown, and with every new one", () => {
     const medal = trackOf(dated("stroke"));
     let read = 0;
     for (const role of RUNS) {
       for (const shape of SHAPES) {
-        for (const merges of [NO_MERGES, ALL]) {
+        for (const merges of [NO_MERGES, FIRST_ON, ALL]) {
           const a = arranged(role, shape, medal, merges);
           const which = `${role} ${JSON.stringify(shape)} ${merges.size}`;
           expect(wrong(a.frame, a.phone), which).toEqual([]);
@@ -140,6 +152,9 @@ describe("nothing is lost, nothing is twice, and nobody is sent to a door that r
     expect(wrong(a.frame, short).length).toBeGreaterThan(0);
     expect(wrong(a.frame, { ...a.phone, sheet: [...a.phone.sheet, a.phone.sheet[0]] }).length).toBeGreaterThan(0);
     expect(unreached({ ...a, phone: short }, "admin", ALL).length).toBeGreaterThan(0);
+    const without = (rows: PhoneNav["tabs"]) => rows.filter((r) => r.key !== "week");
+    const noWeek: PhoneNav = { ...a.phone, tabs: without(a.phone.tabs), sheet: a.phone.sheet.map((g) => ({ ...g, rows: without(g.rows) })) };
+    expect(unreached({ ...a, phone: noWeek }, "admin", ALL), "a lost view passes as its board").toEqual(["/leaderboard?view=week"]);
     expect(refused(a.phone, "assistant").length, "the Organizer's phone, held to an assistant's rules").toBeGreaterThan(0);
   });
 });
@@ -152,8 +167,7 @@ describe("the tabs are for where the event is", () => {
     knockout: { setup: ["Entries", "The draw"], play: ["Score entry", "Bracket"] },
     flightedKnockout: { setup: ["Entries", "The draw"], play: ["Score entry", "Bracket"] },
     teamCup: { setup: ["Entries", "Team cup"], play: ["Score entry", "Team cup"] },
-    // The week is a view of the board once the rooms are shown, so the board stands in for it.
-    league: { setup: ["Entries", "Teams"] },
+    league: { setup: ["Entries", "Teams"], play: ["This week", "Score entry"] },
   };
   const at = (track: LifecycleTrack, group: Group): LifecycleTrack => ({ ...track, playStopOffered: false, count: { ...track.count, group } });
 
@@ -179,6 +193,13 @@ describe("the tabs are for where the event is", () => {
     expect(tabs(trackOf(completed(medal)))).toEqual(["dashboard", "reports", "money"]);
   });
 
+  it("a real league in play has its week at the thumb, which opens the board's week", () => {
+    const { phone } = arranged("admin", { hasWeeks: true }, trackOf(launched(dated("league")), {}, "2026-11-28"));
+    expect(keys(phone.tabs)).toEqual(["dashboard", "week", "entry"]);
+    expect(phone.tabs[1].href).toBe("/leaderboard?view=week");
+    expect(doorHere(phone.tabs, "/leaderboard", "view=week")).toBe("week");
+  });
+
   it("on a day of play Score entry is a tab, whatever the Now is asking for", () => {
     const track = trackOf(launched(dated("stroke")), { awaitingApproval: 2 }, "2026-11-28");
     expect(track.count.group, "CONTROL: the Now is a set-up job today").toBe("setup");
@@ -197,28 +218,21 @@ describe("the tabs are for where the event is", () => {
 
   it("with no event open: the club's first rooms, then More, and nothing is called this event's", () => {
     const flat = navForRole("player", undefined, { orgAdminWithoutEvent: true });
-    const phone = phoneNav(shellNav(flat, null, flat), null, flat);
+    const phone = phoneNav(shellNav(flat, null, flat), null);
     expect(phone.tabs.length).toBeGreaterThan(0);
     expect(phone.tabs.length).toBeLessThanOrEqual(3);
     expect(keys(phone.sheet)).not.toContain("event");
     expect(keys(everyPhoneRow(phone)).sort()).toEqual(flat.flatMap((s) => keys(s.items)).sort());
-    expect(phone.opens).toEqual({ job: false, wayOut: false });
   });
-});
 
-describe("the Now line is told which of its doors are open", () => {
-  it("a set-up job in Event details is the Organizer's to open, and not an assistant's", () => {
-    const track = trackOf(dated("stroke"), { teesChosen: false });
-    expect(track.job.door, "CONTROL: the job is in Event details").toEqual({ kind: "go", href: "/event" });
-    expect(arranged("admin", {}, track).phone.opens.job).toBe(true);
-    expect(arranged("assistant", {}, track).phone.opens.job).toBe(false);
-  });
-  it("a way out is told the same way, and there is none to tell of a job that is not refused", () => {
-    const track = trackOf(dated("stroke"));
-    const held: LifecycleTrack = { ...track, job: { ...track.job, enabled: false, refusal: "zz no tees.", wayOut: { says: "Choose the tees", href: "/event#tees" } } };
-    expect(arranged("admin", {}, held).phone.opens.wayOut).toBe(true);
-    expect(arranged("assistant", {}, held).phone.opens.wayOut).toBe(false);
-    expect(arranged("admin", {}, track).phone.opens.wayOut).toBe(false);
+  it("the open event deleted elsewhere: not one room of it is a tab or behind More, only the club's", () => {
+    const { frame } = arranged("admin", EVERYTHING, trackOf(dated("stroke")));
+    const gone = phoneNav(clubOnly(frame), null);
+    expect(keys(gone.tabs)).toEqual(["tournaments", "roster", "courses"]);
+    const clubs = keys([...frame.club.rows, ...(frame.help ? [frame.help] : []), ...frame.menu]);
+    expect(keys(everyPhoneRow(gone)).filter((k) => !clubs.includes(k)), "a room of a deleted event").toEqual([]);
+    expect(keys(gone.sheet)).not.toContain("event");
+    expect(keys(everyPhoneRow(phoneNav(frame, null))), "CONTROL: the frame still holds the event's rooms").toContain("registration");
   });
 });
 

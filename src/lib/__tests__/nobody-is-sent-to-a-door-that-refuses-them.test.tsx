@@ -1,5 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { navForRole } from "../nav";
+import { lifecycleNav } from "../nav-lifecycle";
+import { shellNav } from "../nav-shell";
+import { phoneNav } from "../nav-phone";
+import { SCREEN_KEYS } from "../domain/console-merges";
 import { shutTo } from "../domain/shut-doors";
 import type { LifecycleTrack } from "../domain/lifecycle-track";
 import type { TournamentFacts } from "../domain/tournament-status";
@@ -14,11 +19,12 @@ vi.mock("@/lib/push-client", () => ({ releaseThisDevicesPush: async () => null }
 
 const { LifecycleStepper } = await import("@/components/LifecycleStepper");
 const { RailNow } = await import("@/components/shell/RailNow");
+const { PhoneFoot } = await import("@/components/shell/PhoneFoot");
 
 /**
  * AN ASSISTANT RUNS THE DAY AND MAY NOT OPEN EVENT DETAILS (`SCREEN_ACCESS.event`). The one next job and the track are the event's, the
  * same for everybody who runs it, so what is drawn from them asks `shutTo`: the job is still said, and nobody is sent to a screen that
- * turns them back to Home. The four places: the Now's press, the way out of a refused job, Home's track, and the one-line strip.
+ * turns them back to Home. The places: the Now's press, the way out of a refused job, Home's track, the one-line strip, and the phone's foot.
  *
  * Pure, no database, invented names.
  */
@@ -34,6 +40,11 @@ const day = trackOfFacts(launched(medal()), {}, "2026-11-28")!;
 const press = (t: LifecycleTrack, role: Role) => ({ mayPress: true, archived: null, homeShown: true, publish: null, previewMode: null, shut: shutTo(t, role) });
 const rail = (t: LifecycleTrack, role: Role) => renderToStaticMarkup(<RailNow track={t} here="/stages" press={press(t, role)} />);
 const stepper = (t: LifecycleTrack, role: Role, here: string) => renderToStaticMarkup(<LifecycleStepper track={t} here={here} press={press(t, role)} />);
+const foot = (t: LifecycleTrack, role: Role) => {
+  const flat = navForRole(role);
+  const nav = phoneNav(shellNav(lifecycleNav(flat, t, { merges: new Set(SCREEN_KEYS), role }), t, flat), t);
+  return renderToStaticMarkup(<PhoneFoot nav={nav} track={t} press={press(t, role)} who={{ name: "Wren Halloway", role, viewRole: role, organizer: "organizer" }} here="/stages" />);
+};
 const TO_EVENT = /href="\/event[#"?]/;
 
 const PLACES: ReadonlyArray<[string, (role: Role) => string]> = [
@@ -42,6 +53,8 @@ const PLACES: ReadonlyArray<[string, (role: Role) => string]> = [
   ["the strip's press", (r) => stepper(track, r, "/stages")],
   ["the strip's way out of a refused job", (r) => stepper(held, r, "/stages")],
   ["Home's track, and Every step", (r) => stepper(track, r, "/dashboard")],
+  ["the phone's Now line", (r) => foot(track, r)],
+  ["the phone's way out of a refused job", (r) => foot(held, r)],
 ];
 
 describe("nobody is sent to a door that refuses them", () => {

@@ -23,9 +23,14 @@ export function MoreSheet({ groups, at, here, who }: { groups: readonly PhoneGro
   const dialog = useRef<HTMLDialogElement>(null);
   /** The history holds an entry for the open sheet, not yet taken off. */
   const entry = useRef(false);
+  /** Where and when More was pressed: the second press of a double one lands on the sheet just opened, where Sign out is. */
+  const pressed = useRef({ at: 0, x: 0, y: 0 });
+  const again = (e: MouseEvent) => e.timeStamp - pressed.current.at < 500 && Math.abs(e.clientX - pressed.current.x) < 24 && Math.abs(e.clientY - pressed.current.y) < 24;
   const title = useId();
 
-  const show = () => {
+  const show = (e: MouseEvent) => {
+    if (entry.current) return;
+    pressed.current = { at: e.timeStamp, x: e.clientX, y: e.clientY };
     window.history.pushState({ moreSheet: true }, "");
     entry.current = true;
     setOpenOn(here);
@@ -96,6 +101,12 @@ export function MoreSheet({ groups, at, here, who }: { groups: readonly PhoneGro
         ref={dialog}
         className="sp-sheet"
         aria-labelledby={title}
+        // The place is part of it, so a quick press on any other row is never lost.
+        onClickCapture={(e) => {
+          if (!again(e)) return;
+          e.preventDefault();
+          e.stopPropagation();
+        }}
         onCancel={(e) => {
           e.preventDefault();
           leave();

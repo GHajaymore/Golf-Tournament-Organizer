@@ -38,7 +38,15 @@ export function roomSaysNext(pathname: string | null): boolean {
   return framed(DOCKED_ROOMS, pathname);
 }
 
-/** A door the phone's bar or foot may draw: what these two questions need of a row. */
+/**
+ * THE CLUB'S OWN SCREENS, of the rows handed: there the frame names no event's room as here and asks for nothing. A place ON one of the
+ * event's rooms (Courses, while it is a part of Event details) is not one. Asked by the desktop's frame and the phone's alike.
+ */
+export function clubScreens(rows: readonly { href: string | null }[]): string[] {
+  return rows.flatMap((r) => (r.href && !r.href.includes("#") ? [pathOf(r.href)] : []));
+}
+
+/** A door the frame may mark as here: what these two questions need of a row. */
 export interface Door {
   key: string;
   label: string;
