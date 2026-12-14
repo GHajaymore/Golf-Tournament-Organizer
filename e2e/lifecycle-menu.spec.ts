@@ -237,14 +237,19 @@ test("a knockout's second stop reads Draw, with its bracket beneath Tee times & 
     await menu.getByRole("link", { name: "Bracket", exact: true }).click();
     await expect(page).toHaveURL(/\/bracket$/);
 
-    // THE REDESIGN'S MENU (`&build=1`): the Bracket is beneath Leaderboard in the Play stop, not beneath
-    // Tee times & draw — one press, as today, opening the board's Bracket view (`relocate()`).
+    // THE REDESIGN'S MENU (`&build=1`), one press, opening the board's Bracket view (`relocate()`). Where the desktop frame is drawn
+    // (RD-15) the rail has ONE Bracket, and it is the knockout's own draw stop under Set up. Where it is not, the sidebar's menu keeps
+    // the Bracket beneath Leaderboard in the Play stop, not beneath Tee times & draw.
     const building = mergesShown("?stepper=1&build=1", { owner: false });
     await page.goto("/dashboard?stepper=1&build=1");
     menu = await menuOf(page);
-    const bracket = menu.locator('[data-nav-stop="day"]').getByRole("link", { name: "Bracket", exact: true });
+    const inFrame = await page.locator(FRAME).first().isVisible();
+    const bracket = inFrame
+      ? menu.locator('[data-group="setup"]').getByRole("link", { name: "Bracket", exact: true })
+      : menu.locator('[data-nav-stop="day"]').getByRole("link", { name: "Bracket", exact: true });
     await expect(bracket).toBeVisible();
-    await expect(menu.locator('[data-nav-stop="draw"]').getByRole("link", { name: "Bracket", exact: true })).toHaveCount(0);
+    if (inFrame) await expect(menu.getByRole("link", { name: "Bracket", exact: true }), "the rail draws more than one Bracket").toHaveCount(1);
+    else await expect(menu.locator('[data-nav-stop="draw"]').getByRole("link", { name: "Bracket", exact: true })).toHaveCount(0);
     expect(plain((await bracket.getAttribute("href")) ?? "")).toBe(relocate({ href: "/bracket", role: "admin" }, building));
     expect(relocate({ href: "/bracket", role: "admin" }, building)).toBe("/leaderboard?view=bracket");
     await bracket.click();

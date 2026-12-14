@@ -265,7 +265,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const casualShell = isMatch(event?.shape);
   // THE FRAME IS THE CONSOLE'S, NOT A ROOM'S (the review of 14 Dec): once any room is shown, every organizer screen has the bar, and the rail
   // wherever an event is open, so no page swaps one whole frame for another. Not a casual round (one screen) and not a player.
-  const frame = merges.size > 0 && !casualShell && session.viewRole !== "player" ? shellNav(sections, trackDrawn, flatSections) : null;
+  const frame = merges.size > 0 && !casualShell && session.viewRole !== "player" ? shellNav(sections, trackDrawn, flatSections, session.viewRole === "admin") : null;
   const themeStyleSheet = themeCss(theme, "#club-theme") + cardCss(theme, '#club-theme [data-look="card"]') + (frame ? cardCss(theme, "#club-theme .sh-frame") : "");
   // Beside the theme, for the same reason: one club decision, a dozen readers.
   const fmt = session.eventId

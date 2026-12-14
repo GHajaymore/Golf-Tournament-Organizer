@@ -98,6 +98,8 @@ export function shellNav(
   sections: readonly NavSection[],
   track: Pick<LifecycleTrack, "groups" | "steps" | "now" | "count" | "countWords" | "job"> | null,
   flat: readonly NavSection[],
+  /** Whether the person viewing runs the event as its Organizer: only an Organizer may publish it or make its results final. */
+  isOrganizer: boolean,
 ): ShellNav {
   // No track (no event is open): the bar's rooms and menu are all there is to lay out, and the rail has no stops.
   const steps = track?.steps ?? [];
@@ -146,7 +148,10 @@ export function shellNav(
       if (!door) {
         const path = pathOf(s.href);
         const room = s.group === "setup" && path !== "/dashboard";
-        rows.push({ key: s.key, label: s.label, href: mayOpen.has(path) ? s.href : null, icon: null, room, beneath: false, folded: folded.has(s), stop: stopOf(s) });
+        // "Publish to players" and "Make results final" point at Home, which an assistant may open, so `shutTo` cannot catch them:
+        // they are an Organizer's acts (`launchShellFor`, `setEventStatus`). The row and its state stay, as words; the link goes.
+        const hers = s.key === "setup-publish" || s.key === "final";
+        rows.push({ key: s.key, label: s.label, href: mayOpen.has(path) && (isOrganizer || !hers) ? s.href : null, icon: null, room, beneath: false, folded: folded.has(s), stop: stopOf(s) });
         continue;
       }
       used.add(door.key);
