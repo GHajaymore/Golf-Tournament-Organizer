@@ -187,6 +187,9 @@ describe("the conditions are the round's own terms", () => {
   it("gross has no Allowance line; points have nothing to choose; both says which leads", () => {
     const gross = card({ basis: "gross" });
     expect(allowanceFace(gross)).toBeNull();
+    // A gross round of SIDES too: its sides have a share on file, and nobody is given a stroke of it.
+    expect(allowanceFace(card({ format: "Four-Ball", basis: "net" })), "CONTROL: a net round of sides says its share").not.toBeNull();
+    expect(allowanceFace(card({ format: "Four-Ball", basis: "gross" }))).toBeNull();
     expect(said(scoringFace(gross))).toEqual(["Gross", "Net is shown beside it."]);
     const points = scoringFace(card({ format: "Stableford" }));
     expect(said(points)).toEqual(["Points, net", "Stableford is always played off handicap."]);

@@ -154,6 +154,16 @@ test("she opens More, Back shuts it, goes to a room from it and by a tab, and co
     expect(d, "CONTROL: no dock").not.toBeNull();
     expect(t, "CONTROL: no tabs").not.toBeNull();
     expect(d!.y + d!.height, "the dock lies under the tabs").toBeLessThanOrEqual(t!.y + 1);
+    // AND WHILE THE CARD RUNS ON BELOW IT, where the dock is held in sight and not merely last on a short page.
+    const whole = page.viewportSize()!;
+    await page.setViewportSize({ width: whole.width, height: 480 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), "CONTROL: the room does not run on below the window").toBeGreaterThan(120);
+    await expect
+      .poll(async () => Math.round((await dock.boundingBox())!.y + (await dock.boundingBox())!.height - (await tabs(page).boundingBox())!.y), { message: "over a long card the dock does not stand on the tabs" })
+      .toBeLessThanOrEqual(1);
+    expect((await dock.boundingBox())!.y, "the dock is out of sight above").toBeGreaterThan(0);
+    await page.setViewportSize(whole);
     await page.goBack();
     await expect(page, "one Back did not return her to the room").toHaveURL(/\/registration\?stepper=1&build=1/, { timeout: 30_000 });
     await expect(tabs(page).locator('[aria-current="page"]')).toHaveText("Entries");
