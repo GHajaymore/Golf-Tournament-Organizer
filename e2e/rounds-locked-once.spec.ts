@@ -112,10 +112,8 @@ test("a launched league's undated week: the dashboard's button opens its line, a
       .poll(async () => (await prisma.stage.findUniqueOrThrow({ where: { id: stages[1].id } })).playedOn, { message: "the week's day was not stored from its line" })
       .toBe(day);
 
-    // The day is stored before the save's answer is drawn, and the answer redraws week 2 above this button: a press in that moment
-    // lands where the button was (iPhone, round 49282790229). The day's box is shut while the save is out, so its opening is the end of it.
-    await expect(screen.dayInput("Round 2"), "the save of week 2's day never finished on the screen").toBeEnabled({ timeout: 30_000 });
-    // The next week proposes a week after that: week 3 = week 2 + 7.
+    // The save's answer is on the screen ("Week 2 saved.", above) before the next press: one made while it is still out lands where the
+    // button was (iPhone, round 49282790229). The next week proposes a week after that: week 3 = week 2 + 7.
     const day3 = addDays(day, 7);
     await (await screen.change(screen.round("Week 3"))).getByRole("button", { name: /^Use / }).click();
     await screen.saveAndWait("Save Week 3", "Week 3 saved.");
