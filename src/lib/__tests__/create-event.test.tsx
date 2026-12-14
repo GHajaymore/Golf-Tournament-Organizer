@@ -17,7 +17,11 @@ vi.mock("next/navigation", () => ({
 function actionModule() {
   return new Proxy(
     {},
-    { get: (_t, key) => (typeof key === "string" && key !== "then" ? async (x: unknown) => (server.sent.push(x), server.answer) : undefined) },
+    {
+      get: (_t, key) => (typeof key === "string" && key !== "then" ? async (x: unknown) => (server.sent.push(x), server.answer) : undefined),
+      // Asked by the test runner when an action is pressed: without it, "no such export".
+      has: (_t, key) => typeof key === "string" && key !== "then",
+    },
   ) as Record<string, unknown>;
 }
 vi.mock("@/app/actions/tournament", actionModule);

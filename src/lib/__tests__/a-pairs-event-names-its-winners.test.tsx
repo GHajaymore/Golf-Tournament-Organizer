@@ -207,8 +207,8 @@ describe("the season", () => {
       matchesThenScramble(format, ["a1a3"]);
       const [p] = await championSuggestions("o");
       expect(p.suggestion, format).toMatchObject({ ok: false, reason: "tied" });
-      const html = await screen();
-      for (const who of ["a1", "a2", "a3"]) expect(html, format).toContain(`zz ${who} won`);
+      // The press that opens one "... won" for each of them.
+      expect(await screen(), format).toContain("Decide between zz a1 and zz a2 and zz a3");
       expect(await confirmChampion("e", "a1"), format).toEqual({ ok: true, championName: "zz a1" });
       expect(await onTheBoard(), format).toEqual(["zz a1"]);
     }
