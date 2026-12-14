@@ -714,7 +714,8 @@ function EveryRound({
       const refused = new Set<string>();
       const note = (id: string, r: unknown) => {
         if (!r || typeof r !== "object" || (r as { ok?: boolean }).ok !== false) return;
-        if ((r as { needsConfirm?: boolean }).needsConfirm) hasScores.add(id);
+        // A cup session that would lose its lineup asks on its own card (H10 F6); it has no scores, and it is not changed here.
+        if ((r as { needsConfirm?: boolean; matches?: number }).needsConfirm && !(r as { matches?: number }).matches) hasScores.add(id);
         else refused.add(id);
       };
       for (const s of unplayed) {

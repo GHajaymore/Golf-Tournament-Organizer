@@ -32,7 +32,7 @@ interface Session {
     id: string;
     a: string[];
     b: string[];
-    /** A shot, or a concession, is recorded in it. */
+    /** A hole, one stroke on either card, or a concession is recorded in it: it may not be removed. */
     started: boolean;
     final: boolean;
     /** "3&2", "Conceded", "2 UP thru 9" — the board's own words. */
@@ -41,7 +41,11 @@ interface Session {
     aSideId: string;
     bSideId: string;
     conceded: "A" | "B" | null;
+    /** "A1 is out of the event. A2 may play alone (Rule 23.4)."; empty while everybody in it is still entered. */
+    note: string;
   }[];
+  /** Matches the board cannot place and so counts for nobody, each with its reason (H10 F3). */
+  unplaced: { id: string; match: string; started: boolean; why: string }[];
   /** Players already in a match this session. */
   busy: string[];
 }
@@ -160,7 +164,7 @@ function SessionLineup({
   // Nobody left to pick on one side: say so, rather than offer empty pickers.
   const full = teams.some((t) => t.players.filter((p) => !busy.has(p.id)).length < session.sideSize);
 
-  const underWay = session.matches.some((m) => m.started);
+  const underWay = [...session.matches, ...session.unplaced].some((m) => m.started);
   return (
     <section className="card elev-sm" aria-label={`${session.name} lineup`}>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
@@ -181,7 +185,7 @@ function SessionLineup({
           : "Only staff can see this lineup until you announce it."}
       </p>
       <ul style={{ listStyle: "none", margin: "10px 0", padding: 0, display: "grid", gap: 8 }}>
-        {session.matches.length === 0 && <li className="text-muted" style={{ fontSize: 13 }}>No matches yet.</li>}
+        {session.matches.length + session.unplaced.length === 0 && <li className="text-muted" style={{ fontSize: 13 }}>No matches yet.</li>}
         {session.matches.map((m) => (
           <li
             key={m.id}
@@ -191,6 +195,7 @@ function SessionLineup({
             <span style={{ minWidth: 0 }}>
               {m.a.join(" & ")} <span className="text-muted">v</span> {m.b.join(" & ")}
               {m.label && <span className="text-muted"> · {m.conceded ? `Conceded by ${(m.conceded === "A" ? teams[0] : teams[1]).name}` : m.label}</span>}
+              {m.note && <span data-lineup-note="" style={{ display: "block", color: "var(--color-danger)" }}>{m.note}</span>}
             </span>
             <span style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
               {/* THE ORGANIZER RECORDS A CONCESSION (Rule 3.2b; Ajay,
@@ -234,6 +239,23 @@ function SessionLineup({
                 />
               )}
             </span>
+          </li>
+        ))}
+        {/* Never left out in silence: a match with both its sides on one team counts for nobody, and held its players. */}
+        {session.unplaced.map((m) => (
+          <li
+            key={m.id}
+            aria-label={m.match}
+            data-unplaced-match=""
+            style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8, alignItems: "center", fontSize: 14 }}
+          >
+            <span style={{ minWidth: 0 }}>
+              {m.match}
+              <span style={{ display: "block", color: "var(--color-danger)" }}>{m.why}</span>
+            </span>
+            {!m.started && !dayLock && (
+              <ConfirmButton title={`Remove ${m.match}`} confirmLabel="Remove match" disabled={pending} onConfirm={() => run(() => removeCupMatch(m.id))} />
+            )}
           </li>
         ))}
       </ul>

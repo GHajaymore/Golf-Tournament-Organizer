@@ -175,7 +175,8 @@ import { formatAccessCode } from "@/lib/code-format";
 import { phoneRequiredFor, PLANS } from "@/lib/plans";
 import { STAGE_DESCRIPTIONS, isStageType, isHeadToHead, isPlayingRound, isStraightKnockout, isKnockoutRound, KNOCKOUT_STAGE_TYPES, MAX_ROUNDS_AT_ONCE } from "@/lib/stage-types";
 import { randomUUID } from "node:crypto";
-import { lineupHidden, LINEUP_HIDDEN, keepsConcession } from "@/lib/domain/cup-lineup";
+import { isCupSession, lineupHidden, LINEUP_HIDDEN, keepsConcession, type CupFormatAsk } from "@/lib/domain/cup-lineup";
+import { changeCupFormat, changeCupHoles, cupLineupHoldsFlights, cupMoveRefusal, leftInLineup } from "@/lib/services/cup-lineup";
 import { matchKeptBy, keptByScoreInput } from "@/lib/domain/match-kept-by";
 import { keptByRefusal } from "@/lib/services/match-kept-by";
 import { roundLabel, roundKicker } from "@/lib/domain/round-label";
@@ -1300,6 +1301,8 @@ async function withdrawalWords(
       }
     }
   }
+  // The cup's matches he leaves, by name, and what the Committee may do (H10 F5). Before launch too: a lineup is a draft then.
+  parts.push(...(await leftInLineup(eventId, player)));
   parts.push("Their scores and side-game entries stay on the record. The app records who owes what; you settle outside it.");
   return parts.join(" ");
 }
@@ -1855,6 +1858,9 @@ export async function applyManualCount(target: number, force = false): Promise<R
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "field", "change the field limit");
   if (locked) return locked;
+  // It makes the flights again, and in a cup those are the teams its lineup is picked from (H10 F3).
+  const cupHolds = await cupLineupHoldsFlights(prisma, eventId, "change the field limit");
+  if (cupHolds) return { ok: false, error: cupHolds };
 
   // Resizing the field rebuilds the schedule, which discards scored matches
   // exactly as regenGroups does — same guard, for the same reason.
@@ -1935,6 +1941,7 @@ export async function applyManualCount(target: number, force = false): Promise<R
   });
   const busy = await refusedIfBusy(() => regenerateGroupsAndSchedule(eventId));
   if (busy && "ok" in busy) return busy;
+  if (busy && "played" in busy) return { ok: false, error: busy.played };
   if (scored > 0) {
     await logAudit(eventId, "resize-field", `Resized field to ${t}, discarding ${scored} scored matches`);
   }
@@ -2023,6 +2030,9 @@ async function intoFlight(eventId: string, playerId: string, groupId: string, fo
    */
   const refused = await fieldRefusal(eventId, change);
   if (refused) return { ok: false, error: refused };
+  // In a cup's lineup he stays on his team, and no "move anyway" (H10 F3); asked again under the lock by the repair below.
+  const inLineup = await cupMoveRefusal(prisma, eventId, playerId, groupId);
+  if (inLineup) return { ok: false, error: inLineup };
 
   if (change === "place-in-flight" || change === "place-remaining") {
     /**
@@ -2183,6 +2193,8 @@ export async function regenGroups(
    * refused in the redraw rule's own words, whose way out leaves a record; matches drawn and not played are asked about; and
    * a round of sides keeps its matches, which no flight draws (`matchesTheFlightsReplace`).
    */
+  const cupHolds = await cupLineupHoldsFlights(prisma, eventId, "make the flights again");
+  if (cupHolds) return { ok: false, error: cupHolds };
   const replaces = await matchesTheFlightsReplace(eventId);
   if ("played" in replaces) return { ok: false, error: replaces.played };
   const scored = await scoredMatchCount(eventId);
@@ -2928,14 +2940,19 @@ async function roundHoldsAScore(stageId: string): Promise<boolean> {
  * has them, both ways (Golf Pro, Q5: a Stableford card may hold a hole with no
  * score, which in stroke play is a disqualification; and stroke to Stableford
  * changes the Terms after play). The way out is to clear the round's scores.
- * `force` is kept for the callers that still send it; there is nothing left to
- * confirm. Staff, as every round setting is.
+ * One thing is asked: a cup session with a lineup, made a format with another
+ * number a side (`changeCupFormat`, H10 F6). `force` is the yes to it and
+ * `told` the matches it named. Staff, as every round setting is.
  */
-export async function setStageFormat(stageId: string, format: string, force = false): Promise<{ ok: boolean; error?: string; said?: string; needsConfirm?: boolean; cards?: number }> {
+export async function setStageFormat(
+  stageId: string,
+  format: string,
+  force = false,
+  told = 0,
+): Promise<{ ok: boolean; error?: string; said?: string; needsConfirm?: boolean; cards?: number; matches?: number } & Partial<CupFormatAsk>> {
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
-  void force;
   /**
    * Changing a format re-scores every card in the round.
    *
@@ -2970,17 +2987,20 @@ export async function setStageFormat(stageId: string, format: string, force = fa
     select: { scoringBasis: true, format: true, type: true, handicapAllowance: true, allowanceWeights: true },
   });
   const flightsBefore = await flightDefaultFor(eventId);
-  await prisma.stage.updateMany({
-    where: { id: stageId, eventId },
-    data: {
-      format: value,
-      ...(before?.format === value ? {} : { scoringBasis: basisFor(value, before?.scoringBasis) }),
-      // A committee's figure is kept only where it still means the same thing
-      // (`overridesAfterFormatChange`): a medal's 95 is not 95% of a foursomes
-      // pair's combined handicaps.
-      ...(before ? overridesAfterFormatChange(before, value) : {}),
-    },
-  });
+  const data = {
+    format: value,
+    ...(before?.format === value ? {} : { scoringBasis: basisFor(value, before?.scoringBasis) }),
+    // A committee's figure is kept only where it still means the same thing
+    // (`overridesAfterFormatChange`): a medal's 95 is not 95% of a foursomes
+    // pair's combined handicaps.
+    ...(before ? overridesAfterFormatChange(before, value) : {}),
+  };
+  if (before && isCupSession(before) && before.format !== value) {
+    const asked = await changeCupFormat(eventId, stageId, value, data, force === true ? Number(told) || 0 : null);
+    if (asked) return asked;
+  } else {
+    await prisma.stage.updateMany({ where: { id: stageId, eventId }, data });
+  }
   await followFlightDefault(eventId, flightsBefore);
   // The re-draw, said where the press was: what the new format needs drawn.
   const said = judged.verdict.warn === "redraw" ? redrawWords(judged.round.label, filesMatches({ type: judged.round.type, format: value })) : undefined;
@@ -3017,7 +3037,7 @@ export async function setStageHoles(stageId: string, holes: number, force = fals
   const value = holesPlayed(holes);
   const current = await prisma.stage.findFirst({
     where: { id: stageId, eventId },
-    select: { holes: true },
+    select: { holes: true, type: true },
   });
   if (!current) return { ok: false as const, error: "That round isn’t in this tournament." };
   /**
@@ -3031,10 +3051,16 @@ export async function setStageHoles(stageId: string, holes: number, force = fals
     const refused = await roundRefusal(eventId, stageId, { kind: "holes" });
     if (refused) return { ok: false as const, error: refused };
   }
-  await prisma.stage.updateMany({
-    where: { id: stageId, eventId },
-    data: { holes: value },
-  });
+  if (isCupSession(current) && holesPlayed(current.holes) !== value) {
+    // The lineup's matches become as long as the session (H10 F6), in the one write.
+    const held = await changeCupHoles(eventId, stageId, value);
+    if (held) return held;
+  } else {
+    await prisma.stage.updateMany({
+      where: { id: stageId, eventId },
+      data: { holes: value },
+    });
+  }
   await refresh();
   return { ok: true as const };
 }

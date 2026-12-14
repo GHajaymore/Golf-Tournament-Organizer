@@ -87,6 +87,7 @@ const EXEMPT: Record<string, string> = {
   "match-setup.ts createMatch": A_PAIRING,
   "teams.ts generateTeamMatches": A_PAIRING,
   "tournament.ts createSingleMatch": A_PAIRING,
+  "tournament.ts setStageHoles": "refused once the round has a score, again under the lock (`changeCupHoles`): it makes a cup's unplayed matches as long as their session",
   "tournament.ts createThirdPlaceMatch": A_PAIRING,
   "owner.ts refreshDemoClub": "builds the invented demo club again; nobody's result is corrected",
   "play.ts savePlayMatchHoles": THE_PLAYERS_DOOR,

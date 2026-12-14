@@ -254,6 +254,7 @@ describe("every reader of a cup cut short", () => {
       keeps: null,
       settled: true,
       settlement: settled,
+      unplaced: [],
     };
     expect(cupVerdictLine(board)).toBe("Oaks win the cup.");
     const html = renderToStaticMarkup(createElement(CupScoreboard, { board }));

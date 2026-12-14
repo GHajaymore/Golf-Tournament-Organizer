@@ -615,6 +615,8 @@ export const FULL_ONLY = [
   // would, and a member's tee-time alerts turned on and off. Shared ground: plan, announcements, scoring, courses and Today at once.
   "e2e/switched-off-services-answer-in-words.spec.ts",
   "e2e/team-cup.spec.ts",
+  // H10 (14 Dec 2026): a cup's pairs are read only on Teams & pairs, a new format asks before it clears the lineup, and a withdrawn player is not announced.
+  "e2e/the-cup-lineup-has-one-door.spec.ts",
   "e2e/tee-time-alerts.spec.ts",
   "e2e/teams-and-pairs.spec.ts",
   "e2e/the-boards-agree.spec.ts",

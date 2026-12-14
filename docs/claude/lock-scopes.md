@@ -29,6 +29,13 @@ open: `nameCupSession`, `addCupMatch`, `publishCupLineup`, `hideCupLineup`, `rem
 `removeCupPoint`, `saveReportRecap`. A captain replacing a player on the morning goes through the field rule
 (`field-change.ts`), not through an open cup scope.
 
+**No lock is what protects the lineup** (H10, 14 Dec 2026). A cup's pairs are sides, its teams are flights and its sessions are
+rounds, so three other scopes reach it, and a committee correction opens each of them. What a correction may never open is asked
+beside the scope, of the lineup itself (`services/cup-lineup.ts`): `cupPairsRefusal` (the four presses of Teams & pairs, asked
+BEFORE the `sides` lock, whose way out is not theirs), `cupMoveRefusal` (a player in a lineup stays on his team),
+`cupLineupHoldsFlights` (the flights are not made again under one). "The lineup has one door" in
+`docs/claude/knockouts-and-leagues.md`.
+
 ## A late entrant's placement in a prize division (B152-a, 29 Nov 2026)
 
 Placing an unplaced player in a stroke or Stableford flight is the **`field`** scope (`partOf`), asked through the one field
