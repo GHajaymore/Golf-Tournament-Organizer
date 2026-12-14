@@ -37,6 +37,7 @@ import { boardKindForRound, isStraightKnockout } from "@/lib/stage-types";
 import { casualKeepRefusalFor } from "@/lib/services/close-terms";
 import { nextHoleToPlay } from "@/lib/domain/next-hole";
 import { afterItsFinal, standingRows } from "@/lib/services/tournament";
+import { totalNoteOf } from "@/lib/services/side-finish";
 import { canSeeLeaderboard, STANDINGS_HELD } from "@/lib/tournament-settings";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { rankedScore, unitIsNet } from "@/lib/domain/ranked-score";
@@ -366,8 +367,14 @@ export default async function PlayTodayPage() {
    * HE HOLDS A PLACE IN HIS FLIGHT AND NONE OVERALL: each flight played its own final, and whoever led the tournament lost his,
    * so nobody is first. His flight is what he won, and the leaders' table says nothing of it, so it is said whatever he is
    * here for: the last round is a match, and a match gives him no card of his own.
+   *
+   * Asked of `me.standing`: a place won by matches has no hole on a card, so `standing` is null for him.
    */
-  const flightOnly = !!standing && !standing.held && !standing.position && !!standing.flightPlace;
+  const flightOnly = !!me.standing && !me.standing.held && !me.standing.position && !!me.standing.flightPlace;
+  /** What the line to his Board is drawn from. The big card still asks `standing`. */
+  const onTheLine = standing ?? (flightOnly ? me.standing : null);
+  /** And why he has no place overall, in the Board's own sentence. How many cards are in says nothing of it, and his place will not change. */
+  const whyFlightOnly = flightOnly ? await totalNoteOf(leadersFrom) : "";
 
   const shown = leadersWithYou(boardRows, me.playerId ?? "", 5);
   const shownNames = boardNames(shown.map((s) => s.row.name));
@@ -842,7 +849,8 @@ export default async function PlayTodayPage() {
               (grid cell T48). */}
           {/* Nor for somebody the cut left out: no first hole is coming for
               them either, and "Missed the cut" below says why (2026-10-09). */}
-          {!standing && !mySide && !myMatchSide && !round?.matches.length && !round?.tie && !round?.closedWithout && !round?.cutOut && (
+          {/* Nor for a player who holds a place in his flight: he has played, and the line below says what he won. */}
+          {!standing && !flightOnly && !mySide && !myMatchSide && !round?.matches.length && !round?.tie && !round?.closedWithout && !round?.cutOut && (
             <section className="card elev-sm" style={{ marginTop: 12 }}>
               <span className="card-kicker">Not started</span>
               <p style={{ margin: "6px 0 0", fontSize: 14, lineHeight: 1.5 }} className="text-muted">
@@ -1086,7 +1094,7 @@ export default async function PlayTodayPage() {
         />
       )}
       {(hero || flightOnly) &&
-        standing && (
+        onTheLine && (
           <Link
             href="/me/board"
             className="card elev-sm"
@@ -1102,33 +1110,33 @@ export default async function PlayTodayPage() {
           >
             {!flightOnly && (
               <span style={{ fontFamily: "var(--font-heading)", fontSize: 30, lineHeight: 1, minWidth: 48, fontVariantNumeric: "tabular-nums" }}>
-                {(standing.held ? standing.scoreText : standing.position) || "–"}
+                {(onTheLine.held ? onTheLine.scoreText : onTheLine.position) || "–"}
               </span>
             )}
             <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
               <span style={{ fontSize: 14, fontWeight: 600 }}>
                 {/* Names the number beside it: "On the board" beside a bare
                     "4" did not say the 4 was the player's place. */}
-                {standing.held
+                {onTheLine.held
                   ? "Your score"
-                  : standing.position
-                  ? standing.flightPlace
+                  : onTheLine.position
+                  ? onTheLine.flightPlace
                     ? "Your position overall"
                     : "Your position"
                   : flightOnly
-                    ? standing.flightPlace
-                  : standing.thru > 0
+                    ? onTheLine.flightPlace
+                  : onTheLine.thru > 0
                     ? "Not ranked yet"
                     : "Not started"}
               </span>
               {/* And where that leaves them in their own flight, which is what a
                   flighted medal is won on — "2nd in Flight A" (2026-10-08). */}
-              {standing.position && standing.flightPlace && (
-                <span style={{ fontSize: 14, fontWeight: 600 }}>{standing.flightPlace}</span>
+              {onTheLine.position && onTheLine.flightPlace && (
+                <span style={{ fontSize: 14, fontWeight: 600 }}>{onTheLine.flightPlace}</span>
               )}
-              {(standing.held || standing.note || standing.record) && (
+              {(flightOnly ? whyFlightOnly : onTheLine.held || onTheLine.note || onTheLine.record) && (
                 <span className="text-muted" style={{ fontSize: 14, lineHeight: 1.45 }}>
-                  {standing.held ? STANDINGS_HELD : standing.note || standing.record}
+                  {onTheLine.held ? STANDINGS_HELD : flightOnly ? whyFlightOnly : onTheLine.note || onTheLine.record}
                 </span>
               )}
             </span>
