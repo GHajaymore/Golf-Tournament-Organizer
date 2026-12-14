@@ -180,6 +180,17 @@ describe("A1: a cut into a final scored another way: the final decides", () => {
     expect(r.rows.map((x) => [x.name, x.place, x.note])).toEqual([["zz ann", "1", ""], ["zz cat", "T2", "Missed the cut (34 points)"], ["zz dan", "T2", "Missed the cut (34 points)"], ["zz bea", "", expect.any(String)]]);
   });
 
+  it("the final stopped by weather with nobody round: nobody has won, and nobody who missed the cut is first", async () => {
+    event({ bea: toNine(FINAL.bea), ann: toNine(FINAL.ann) }, true);
+    expect(await champion()).toEqual(everywhere(undefined));
+    expect(finishingPositions(await load())).toEqual([]);
+    // CONTROL: one of them round, she has won.
+    fake.db.Scorecard = fake.db.Scorecard.filter((k) => k.stageId !== "r3");
+    card("r3", "bea", FINAL.bea);
+    card("r3", "ann", toNine(FINAL.ann));
+    expect(await champion()).toEqual(everywhere("zz bea"));
+  });
+
   it("the final being played: everybody in it is ahead of those who are not, card or no card", async () => {
     event({ bea: FINAL.bea });
     expect(await board(undefined, "net")).toEqual(["bea 1 74", "ann - 0", "cat 3 Missed the cut (68 points)"]);
