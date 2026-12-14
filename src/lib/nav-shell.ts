@@ -155,7 +155,8 @@ export function shellNav(
         continue;
       }
       used.add(door.key);
-      rows.push({ ...plain(door), icon: null, stop: stopOf(s) });
+      // Its icon goes with it: the rail draws the stop's mark in its place, and the phone's tabs draw the icon (RD-16).
+      rows.push({ ...plain(door), stop: stopOf(s) });
       // What the menu groups under that door and no stop claims stays under it. The draw's are jobs of other days: they go last.
       if (s.key !== "setup-draw") for (const c of door.children ?? []) if (!claimed.has(c.key)) rows.push(...take(c, true));
     }

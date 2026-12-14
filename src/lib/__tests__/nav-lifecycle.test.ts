@@ -387,9 +387,8 @@ describe("the redesign's screens in the menu", () => {
     const flat = navForRole("admin", undefined, EVERYTHING);
     const menu = merged("admin", flat);
     expect(menu.flatMap((s) => s.items)).toHaveLength(18);
-    // Four doors retire into rooms the menu already has (This week → Leaderboard, Print kit → Tee times
-    // & draw, Side games → Money, Announcements → Messages); three are re-pointed (Bracket, Helpers,
-    // Courses); two rooms are new.
+    // Three doors retire into rooms the menu already has (Print kit → Tee times & draw, Side games → Money,
+    // Announcements → Messages); four are re-pointed (Bracket, This week, Helpers, Courses); two rooms are new.
     expect(destinations(flat)).toHaveLength(28);
     expect(destinations(menu)).toEqual(
       [...destinations(flat).filter((p) => !["/access", "/announcements", "/bracket", "/group-games", "/print", "/week"].includes(p)), "/courses", "/money"].sort(),
@@ -399,7 +398,7 @@ describe("the redesign's screens in the menu", () => {
       // Messages holds no child now: its Announcements door moved into it as a tab (R13), so the entry retired.
       // In setup's one order (`SETUP_ORDER`), which puts the cup's teams before Teams & pairs.
       Entries: ["Team cup /cup", "Teams & pairs /teams", "Flights /grouping"],
-      Leaderboard: ["Bracket /leaderboard?view=bracket"],
+      Leaderboard: ["Bracket /leaderboard?view=bracket", "This week /leaderboard?view=week"],
       Members: ["Member history /member"],
       "Club settings": ["Helpers /organization#access"],
       "Guide & rules": ["How TourneyHQ works /guide", "Rules reference /rules"],
@@ -466,13 +465,13 @@ describe("the redesign's screens in the menu", () => {
     ];
     const menu = merged("player", flat, moves);
     expect(everyEntry(menu).find((i) => i.key === "bracket")?.href).toBe("/leaderboard?view=bracket");
-    expect(everyEntry(menu).some((i) => i.key === "week")).toBe(false);
+    expect(everyEntry(menu).find((i) => i.key === "week")?.href).toBe("/leaderboard?view=week");
     expect(longer("player", flat, menu, ALL_SCREENS, moves)).toEqual([]);
-    // An organizer's week retired into Winners & money, while no entry of THIS table opens that room
+    // An organizer's print kit retired into Winners & money, while no entry of THIS table opens that room
     // (its Winners & money row is left out): the check names the door.
     const admin = navForRole("admin", undefined, { hasWeeks: true });
-    const toMoney: Move[] = [{ from: "/week", roles: ["admin"], homes: { "read-the-week": "money" }, room: "money", to: () => "/money" }];
-    expect(longer("admin", admin, merged("admin", admin, toMoney), ALL_SCREENS, toMoney)).toEqual(["/week"]);
+    const toMoney: Move[] = [{ from: "/print", roles: ["admin"], homes: { "print-the-days-paper": "money" }, room: "money", to: () => "/money" }];
+    expect(longer("admin", admin, merged("admin", admin, toMoney), ALL_SCREENS, toMoney)).toEqual(["/print"]);
   });
 });
 

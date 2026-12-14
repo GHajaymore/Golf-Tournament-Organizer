@@ -30,8 +30,16 @@ export function nowPressDrawn(a: { door: JobDoor; here: string; homeShown: boole
 }
 
 /**
- * WHAT THE NOW SAYS ON THIS SCREEN, for whatever draws it: the strip and the Home box (`LifecycleStepper`) and the desktop rail
- * (`shell/RailNow`). Written once (RD-15), so the two can never offer different things.
+ * WHO MAY MAKE IT: publishing needs the dialog only an Organizer is handed; a link is for anybody who runs the event. Asked by the press
+ * itself, and by the phone's Now line (RD-16), which is not drawn when there is nothing on it to press.
+ */
+export function nowPressAllowed(a: { door: JobDoor; mayPress: boolean; publish: unknown }): boolean {
+  return a.mayPress && (a.door.kind !== "press" || !!a.publish);
+}
+
+/**
+ * WHAT THE NOW SAYS ON THIS SCREEN, for whatever draws it: the strip and the Home box (`LifecycleStepper`), the desktop rail and the
+ * phone's Now line (`shell/RailNow`). Written once (RD-15), so no two can ever offer different things.
  */
 export function nowOn(
   here: string,

@@ -10,6 +10,7 @@ import { BUILD_PREVIEW } from "../src/lib/domain/preview-params";
 import { teeIdFor } from "../src/lib/domain/handicap";
 import { recommendedAllowance } from "../src/lib/round-allowance";
 import * as events from "./console/events";
+import { phoneFoot, tabTo } from "./console/menu";
 import { publishFromTeeTimes } from "./publish-from-tee-times";
 import { EventScreen } from "./console/event";
 import { RoundsScreen } from "./console/rounds";
@@ -235,14 +236,23 @@ async function keepTheBuildPreview(w: Hands, page: Page) {
 
 /**
  * A room opened from the console's menu, as she opens it: the sidebar on a desk; on a phone the drawer behind "Open menu",
- * which is a press of its own.
+ * which is a press of its own. In the new frame (RD-16) a phone has tabs: the room's own tab where it has one, which is one press,
+ * and More, then the room, where it has not.
  */
 async function fromTheMenu(w: Hands, page: Page, path: string, shell: Shell) {
   await w.settle();
   const css = `a[href="${path}"], a[href^="${path}?"]`;
   const opener = page.getByRole("button", { name: "Open menu", exact: true });
   let link: Locator;
-  if (await opener.isVisible().catch(() => false)) {
+  if (await phoneFoot(page).isVisible()) {
+    link = tabTo(page, path);
+    if ((await link.count()) === 0) {
+      await w.press(phoneFoot(page).getByRole("button", { name: "More", exact: true }), "“More”");
+      const sheet = page.getByRole("dialog", { name: "More", exact: true });
+      await expect(sheet, "More did not open").toBeVisible({ timeout: 15_000 });
+      link = visible(sheet.locator(css));
+    }
+  } else if (await opener.isVisible().catch(() => false)) {
     await w.press(opener, "“Open menu”");
     const drawer = page.locator(".m-drawer");
     await expect(drawer, "the menu did not open").toBeVisible({ timeout: 15_000 });

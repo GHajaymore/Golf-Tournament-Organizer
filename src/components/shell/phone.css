@@ -1,0 +1,426 @@
+/*
+ * THE ORGANIZER'S PHONE FRAME (RD-16): one top bar, and one foot with the Now line, the tabs and More. Sent only with `PhoneBar` and
+ * `PhoneFoot`, which are drawn only with the new frame. Colours are tokens only: the club's theme, and the card's roles, which the
+ * layout puts under `.sh-frame`.
+ *
+ * ALL OF IT IS UNDER ONE QUESTION, "820px and under", the same one that hides the desktop's bar and rail (`.app-sidebar`, globals.css) and
+ * shows `.mobile-only`: there is no width with two frames, and none with no way to press what is next.
+ *
+ * WHAT STANDS ASIDE WHILE THE FOOT IS DRAWN, because the frame says it: the event bar and the strip's chip (the top bar), the strip
+ * itself (the Now line, or the room's own dock), and on Home the phase over the track. They are asked of the foot (`:has(> .sp-foot)`),
+ * so they can never be gone on a page without it. Home keeps its track and "Every step": on a phone nothing else lists them.
+ */
+@media screen and (max-width: 820px) {
+  html:has(.sp-foot) {
+    /* What a press must bring into view stops under the bar and above the foot (the tabs, and the Now line on two rows). */
+    --console-sticky-top: calc(52px + env(safe-area-inset-top, 0px));
+    scroll-padding-bottom: calc(128px + env(safe-area-inset-bottom, 0px));
+  }
+  html:has(.sp-sheet[open]) {
+    overflow: hidden;
+  }
+  /* The page, then the foot: a column, so the foot takes its own height and no page has to leave room for it. */
+  #club-theme:has(> .sp-foot) {
+    flex-direction: column;
+    /* For a room with a dock of its own (`room.css`): it stands on the tabs, 57px, and a short room reaches down to them. */
+    --r-tabs: calc(57px + env(safe-area-inset-bottom, 0px));
+    --r-above: calc(47px + env(safe-area-inset-top, 0px) + 2 * env(safe-area-inset-bottom, 0px));
+  }
+  #club-theme:has(> .sp-foot) .app-main {
+    padding-bottom: 16px !important;
+  }
+  #club-theme:has(> .sp-foot) .ls-folded,
+  #club-theme:has(> .sp-foot) .ls-head .ls-chip {
+    display: none;
+  }
+  /* !important: the bar sets its own display on the element (EventContextBar). */
+  #club-theme:has(> .sp-foot) .event-context-bar {
+    display: none !important;
+  }
+
+  .sp-top,
+  .sp-foot {
+    --sp-rule: color-mix(in srgb, var(--color-text) 22%, transparent);
+    box-sizing: border-box;
+    min-width: 0;
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-size: 14px;
+    line-height: 1.3;
+  }
+  .sp-foot p,
+  .sp-foot h2,
+  .sp-foot h3 {
+    margin: 0;
+  }
+
+  /* ------------------------------------------------------------- the top bar */
+  .sp-top {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    align-items: center;
+    gap: 4px;
+    min-height: calc(52px + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) calc(14px + env(safe-area-inset-right, 0px)) 0 calc(14px + env(safe-area-inset-left, 0px));
+    border-bottom: 1px solid var(--sp-rule);
+  }
+  /* On a day of play Suspend play is pinned over the right end (play-status-control.css): the event's name gives way to it. */
+  #club-theme:has(.suspend-compact) .sp-top {
+    padding-right: calc(150px + env(safe-area-inset-right, 0px));
+  }
+  .sp-up {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    margin-left: -12px;
+    display: grid;
+    place-items: center;
+    font-size: 20px;
+    color: var(--color-text);
+  }
+  .sp-event {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 44px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    color: var(--color-text);
+    text-decoration: none;
+  }
+  .sp-name {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-heading);
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .sp-name-text,
+  .sp-dates {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sp-name svg {
+    flex: none;
+    color: var(--color-link);
+  }
+  .sp-meta {
+    min-width: 0;
+    display: flex;
+    gap: 8px;
+    font-size: 13px;
+  }
+  /* The phase is always whole; the dates give way. */
+  .sp-phase {
+    flex: none;
+    font-weight: 700;
+  }
+  .sp-dates {
+    color: var(--color-text-muted);
+  }
+  .sp-brand {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    overflow: hidden;
+  }
+
+  /* ----------------------------------------------------------------- the foot */
+  .sp-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 30;
+    flex: none;
+    flex-direction: column;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  /* The Now: the lit cell, read in its own ink. One row, and the row is the target. Never a filled button; that is the room's. */
+  .sp-line {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 4px 12px;
+    box-sizing: border-box;
+    min-height: 44px;
+    padding: 0 calc(14px + env(safe-area-inset-right, 0px)) 0 calc(14px + env(safe-area-inset-left, 0px));
+    background: var(--color-hi);
+    color: var(--color-on-hi);
+  }
+  .sp-line-says {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 4px 0;
+    overflow-wrap: anywhere;
+  }
+  .sp-held {
+    text-decoration: underline;
+    text-decoration-style: double;
+  }
+  .sp-line > [data-now-press],
+  .sp-line > .sp-press {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 60%;
+  }
+  .sp-press {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-weight: 700;
+    color: var(--color-on-hi);
+    text-align: left;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .sp-press svg {
+    flex: none;
+  }
+  .sp-line:has(.sp-line-says) .sp-press::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  /* Two things to press (the job, and Publish to players): half the row each, and each its own target. */
+  .sp-line:not(:has(.sp-line-says)) > [data-now-press] {
+    flex: 1 1 0;
+    max-width: none;
+  }
+  .sp-line:not(:has(.sp-line-says)) .sp-press {
+    width: 100%;
+  }
+
+  /* ----------------------------------------------------------------- the tabs */
+  .sp-tabs {
+    display: flex;
+    align-items: stretch;
+    border-top: 1px solid var(--sp-rule);
+    padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+  }
+  /* As wide as its word asks, and the rest shared: "Leaderboard" is whole at 320px beside "Home". */
+  .sp-tab {
+    flex: 1 1 auto;
+    min-width: 44px;
+    height: 56px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--color-text);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .sp-tab svg {
+    font-size: 20px;
+  }
+  /* Here: a rule over the tab as well as the weight and the tint, so it is not colour alone. */
+  .sp-tab[aria-current="page"] {
+    font-weight: 700;
+    background: var(--color-tint);
+    box-shadow: inset 0 3px 0 var(--color-link);
+  }
+
+  /* ---------------------------------------------------------------- the More sheet */
+  .sp-sheet {
+    box-sizing: border-box;
+    position: fixed;
+    inset: auto 0 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: calc(100vh - 56px);
+    max-height: calc(100dvh - 56px);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 16px 16px 0 0;
+    background: var(--color-surface);
+    color: var(--color-text);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .sp-sheet::backdrop {
+    background: color-mix(in srgb, var(--color-neutral-900) 50%, transparent);
+  }
+  .sp-sheet-body {
+    padding: 0 calc(12px + env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) calc(12px + env(safe-area-inset-left, 0px));
+  }
+  .sp-sheet-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 52px;
+    padding-left: 8px;
+    background: var(--color-surface);
+  }
+  .sp-sheet-title {
+    font-family: var(--font-heading);
+    font-size: 17px;
+    font-weight: 700;
+  }
+  .sp-close {
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--color-text);
+    font-size: 20px;
+    cursor: pointer;
+  }
+  .sp-sheet-group {
+    padding: 12px 8px 4px;
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--color-text-muted);
+  }
+  /* One column on the narrowest phone, two from 375. */
+  .sp-rows {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .sp-row {
+    position: relative;
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 8px;
+    border-radius: 8px;
+  }
+  .sp-row svg {
+    flex: none;
+    font-size: 18px;
+  }
+  .sp-row-body {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .sp-link {
+    font-weight: 600;
+    color: var(--color-text);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  /* The name is the link; the row is the target. */
+  .sp-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .sp-row:has(.sp-link[aria-current="page"]),
+  .sp-account-row[aria-current="page"] {
+    background: var(--color-tint);
+    box-shadow: inset 4px 0 0 var(--color-link);
+  }
+  .sp-word {
+    font-size: 13px;
+    color: var(--color-text-muted);
+  }
+  .sp-word[data-state="now"],
+  .sp-word[data-state="held"] {
+    font-weight: 700;
+    color: var(--color-text);
+  }
+  .sp-account {
+    margin-top: 12px;
+    padding-top: 6px;
+    border-top: 1px solid var(--sp-rule);
+  }
+  .sp-account-row,
+  .sp-account label {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 48px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 10px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    font: inherit;
+    font-weight: 600;
+    color: var(--color-text);
+    text-align: left;
+    text-decoration: none;
+  }
+  .sp-account .input {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+  }
+  .sp-who {
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+  }
+
+  /* ------------------------------------------------------------------- the keyboard */
+  .sp-top a:focus-visible,
+  .sp-foot a:focus-visible,
+  .sp-foot button:focus-visible {
+    outline: 3px solid var(--color-link);
+    outline-offset: -3px;
+  }
+  .sp-foot .sp-press:focus-visible {
+    outline-color: var(--color-on-hi);
+  }
+  .sp-foot .sp-link:focus-visible,
+  .sp-line:has(.sp-line-says) .sp-press:focus-visible {
+    outline: none;
+  }
+  .sp-link:focus-visible::after {
+    outline: 3px solid var(--color-link);
+    outline-offset: -3px;
+  }
+  .sp-line:has(.sp-line-says) .sp-press:focus-visible::after {
+    outline: 3px solid var(--color-on-hi);
+    outline-offset: -3px;
+  }
+}
+/* The sheet rises; for somebody who has asked for less motion it is simply there. */
+@media screen and (max-width: 820px) and (prefers-reduced-motion: no-preference) {
+  .sp-sheet[open] {
+    animation: sp-rise 180ms ease-out;
+  }
+}
+@keyframes sp-rise {
+  from {
+    transform: translateY(32px);
+  }
+}

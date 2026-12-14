@@ -7,7 +7,7 @@ import type { LaunchCheck } from "@/lib/domain/launch-check";
 import type { LaunchLists } from "@/lib/domain/launch-lists";
 import type { NextJob } from "@/lib/domain/event-next";
 import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
-import { nowPressDrawn } from "@/lib/domain/now-press";
+import { nowPressAllowed, nowPressDrawn } from "@/lib/domain/now-press";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
 import { consoleUrl, type ConsoleMode } from "@/lib/console-url";
 import { Icon } from "../Icon";
@@ -23,10 +23,16 @@ import type { LaunchConfirm as LaunchConfirmType, LaunchSummary } from "../launc
  */
 const loadDialog = () => orNeedsSignal(() => import("../launch/LaunchConfirm").then((m) => m.LaunchConfirm));
 
-/** Where it is drawn: the Home box, the phone's one-line strip, or the desktop rail (RD-15). It dresses the press, never decides it. */
-export type NowVariant = "primary" | "strip" | "rail";
+/**
+ * Where it is drawn: the Home box, the old phone's one-line strip, the desktop rail (RD-15), or the Now line at the phone's foot (RD-16).
+ * It dresses the press, never decides it.
+ */
+export type NowVariant = "primary" | "strip" | "rail" | "line";
 
-const PLAIN: Record<Exclude<NowVariant, "primary">, string> = { strip: "ls-link ls-strip-press", rail: "sh-press" };
+/** The publish box is drawn in the club's own colours, so it is mounted where they are set (`layout.tsx`), not on the bare body. */
+const themed = () => document.getElementById("club-theme") ?? document.body;
+
+const PLAIN: Record<Exclude<NowVariant, "primary">, string> = { strip: "ls-link ls-strip-press", rail: "sh-press", line: "sp-press" };
 
 /** What the publish dialog is drawn from: the dialog's summary, its warnings and its three lists (`launchShellFor`). */
 export interface PublishDialog {
@@ -92,8 +98,7 @@ export function NowPress({
   const door = job.door;
   if (!job.enabled || !job.action) return null;
   if (!nowPressDrawn({ door, here, homeShown })) return null;
-  if (door.kind === "press" && (!publish || !mayPress)) return null;
-  if (door.kind === "go" && !mayPress) return null;
+  if (!nowPressAllowed({ door, mayPress, publish })) return null;
 
   const cls = variant === "primary" ? "btn btn-primary ls-now-press" : PLAIN[variant];
   const words = (
@@ -135,12 +140,12 @@ export function NowPress({
       <button type="button" className={cls} onClick={press}>
         {variant === "primary" && <Icon name="paper-plane-tilt" />} {words}
       </button>
-      {/* In the body, never inside the stepper: its container query is layout containment, which would pin the dialog to the strip. */}
+      {/* In the theme's wrapper, never inside the stepper: its container query is layout containment, which would pin the dialog to the strip. */}
       {confirming &&
         publish &&
         createPortal(
           Dialog ? <Dialog summary={publish.summary} launchOpen={publish.launchOpen} lists={publish.lists} drawn={publish.drawn} previewMode={previewMode} onClose={() => setOpenOn(null)} /> : <PanelLoading />,
-          document.body,
+          themed(),
         )}
     </span>
   );
@@ -203,7 +208,7 @@ export function LaunchOffer({
       {openOn === path &&
         createPortal(
           Dialog ? <Dialog summary={publish.summary} launchOpen={publish.launchOpen} lists={publish.lists} drawn={publish.drawn} previewMode={previewMode} onClose={() => setOpenOn(null)} /> : <PanelLoading />,
-          document.body,
+          themed(),
         )}
     </span>
   );
