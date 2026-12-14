@@ -32,7 +32,7 @@
 }
 [data-look="card"] .r-row {
   display: grid;
-  grid-template-columns: 82px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(82px, min-content) minmax(0, 1fr) auto;
   column-gap: 8px;
   align-items: center;
   min-height: 64px;
@@ -120,6 +120,10 @@
   text-align: end;
   text-decoration: none;
   cursor: pointer;
+}
+/* It starts where the words above it start: no padding before it, on a phone of any width. */
+[data-look="card"] .r-standard .r-press {
+  padding: 0 8px 0 0;
 }
 [data-look="card"] .r-fixed {
   display: inline-flex;
@@ -634,8 +638,5 @@
   }
   [data-look="card"] .r-standard {
     grid-column: 1 / -1;
-  }
-  [data-look="card"] .r-standard .r-press {
-    padding: 0 8px 0 0;
   }
 }

@@ -627,8 +627,9 @@ describe("the measures (RD-01, section 2)", () => {
   });
 
   it("a phone: the label 82 wide with the answer beside it, rows of 64, answers of 16, sources of 13.5, targets of 44", () => {
-    expect(decl(" .r-row")["grid-template-columns"]).toBe("82px minmax(0, 1fr) auto");
+    expect(decl(" .r-row")["grid-template-columns"]).toBe("minmax(82px, min-content) minmax(0, 1fr) auto");
     expect(decl(" .r-row")["min-height"]).toBe("64px");
+    expect(decl(" .r-standard .r-press").padding).toBe("0 8px 0 0");
     expect(decl(" .r-said")["font-size"]).toBe("16px");
     expect(decl(" .r-source")["font-size"]).toBe("13.5px");
     expect(decl(" .r-press")["min-height"]).toBe("44px");
