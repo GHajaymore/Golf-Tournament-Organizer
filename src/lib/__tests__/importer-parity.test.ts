@@ -223,8 +223,8 @@ describe("b16 — one reading of the handicap-type column", () => {
     const { readSource } = await import("./source");
     const field = readSource("src/app/actions/tournament.ts");
     const roster = readSource("src/app/actions/roster.ts");
-    expect(field).toContain('parseHandicapType(cell(table, cols, "handicapType"))');
-    expect(roster).toContain("parseHandicapType(handicapText)");
+    expect(field).toContain('saidHandicapType(cell(table, cols, "handicapType"))');
+    expect(roster).toContain('saidHandicapType(cell(table, row, "handicapType"))');
     expect(field).not.toContain('cell(table, cols, "handicapType") === "9"');
     expect(roster).not.toContain('handicapText.trim() === "9"');
   });

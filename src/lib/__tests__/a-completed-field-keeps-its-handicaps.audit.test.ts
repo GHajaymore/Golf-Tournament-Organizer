@@ -61,7 +61,7 @@ async function eventWith(orgId: string, name: string, status: string) {
   return { eventId: event.id, playerId: player.id };
 }
 
-const change = { index: 6, expectedFrom: 10, alsoMember: false, reason: "" };
+const change = { index: 6, kind: "18" as const, expectedFrom: 10, expectedKind: "18" as const, alsoMember: false, reason: "" };
 
 let done: { eventId: string; playerId: string };
 let live: { eventId: string; playerId: string };

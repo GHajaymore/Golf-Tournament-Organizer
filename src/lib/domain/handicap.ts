@@ -452,22 +452,37 @@ export function teeIsForWomen(teeGender: string | null | undefined): boolean {
 }
 
 /**
+ * Whether a set of tees carries BOTH figures a Course Handicap is worked from: a Course Rating and a Slope Rating
+ * (Rules of Handicapping 6.1). A set nobody has rated yet is stored with 0 for either. The one test of "rated" where
+ * a set is CHOSEN (`ladiesTeeOn` here, `defaultTeeFor` in venue.ts); `isRated` above asks only for the Slope.
+ */
+export function isRatedSet(t: { courseRating: number; slopeRating: number }): boolean {
+  return t.courseRating > 0 && t.slopeRating > 0;
+}
+
+/**
  * THE LADIES' SET ON ONE COURSE, or null where the course has none.
  *
  * Where a course rates several sets for women — a directory card often rates
  * every colour for both — it is the one with the LOWEST course rating, which
  * is the shortest: what a club means by "the ladies' tees". A tie goes to the
  * set further down the card.
+ *
+ * A RATED SET BEATS AN UNRATED ONE (14 Dec 2026). An unrated set is stored with a rating of 0, which is the lowest
+ * there is, so it won over every rated set and a woman was priced off no rating at all: index 18.0 at 95% played off
+ * 17 where Red, 70.4 / 119 on a par 72, gives 16. Where NO women's set is rated she stays on that set, and the
+ * publish warning names it: she is never moved to the men's rating.
  */
 export function ladiesTeeOn(
-  tees: Iterable<readonly [string, { courseId?: string; gender?: string | null; courseRating: number }]>,
+  tees: Iterable<readonly [string, { courseId?: string; gender?: string | null; courseRating: number; slopeRating: number }]>,
   courseId: string | null | undefined,
 ): string | null {
   if (!courseId) return null;
-  let best: { id: string; rating: number } | null = null;
+  let best: { id: string; rating: number; rated: boolean } | null = null;
   for (const [id, t] of tees) {
     if (t.courseId !== courseId || !teeIsForWomen(t.gender)) continue;
-    if (!best || t.courseRating <= best.rating) best = { id, rating: t.courseRating };
+    const rated = isRatedSet(t);
+    if (!best || (rated === best.rated ? t.courseRating <= best.rating : rated)) best = { id, rating: t.courseRating, rated };
   }
   return best?.id ?? null;
 }

@@ -8,16 +8,16 @@ import { templateFor } from "@/lib/tournament-templates";
  * "START FROM SCRATCH" (backlog H11, ruling d5).
  *
  * The House defaults help says it: "What a tournament you start from scratch
- * begins with. A template brings its own — a championship is blind and
- * committee-scored whatever is set here." `createEvent`'s own comment says
+ * begins with. A template brings its own." `createEvent`'s own comment says
  * why: picking a template is a deliberate act.
  *
  * The decision is inline in `createTournament` (the spread of the club's
  * defaults, then the template's settings), so it is proved against real rows
  * through the real action. The club's defaults below are chosen to DIFFER from
  * the championship template on the three settings the help names, and the
- * template's expected values are written out here from its blurb ("blind and
- * committee-scored"), not read from the template.
+ * template's expected values are written out here from its blurb
+ * ("committee-scored … players see the standings as cards come in"), not read
+ * from the template.
  *
  *   npx vitest run --config vitest.audit.config.ts
  */
@@ -31,6 +31,7 @@ vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: 
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
 const { createEvent } = await import("@/app/actions/tournament");
+const { loadEventState } = await import("@/lib/services/tournament");
 
 async function scrub() {
   await prisma.event.deleteMany({ where: { name: { startsWith: TAG } } });
@@ -48,7 +49,7 @@ async function start(name: string, template: string) {
 beforeAll(async () => {
   await scrub();
   const user = await prisma.user.create({ data: { email: EMAIL, name: session.name } });
-  // A club whose house defaults are the OPPOSITE of a blind, committee-scored championship.
+  // A club whose house defaults are the OPPOSITE of a committee-scored championship, and whose board is public.
   await prisma.organization.create({
     data: {
       name: `${TAG} club`,
@@ -71,10 +72,36 @@ afterAll(async () => {
   }
 });
 
+/**
+ * THE KNOCKOUT START, made the way the picker makes it ("Start from" Match Play — knockout, "A knockout"; 14 Dec 2026).
+ * Four players enter out of handicap order, the highest first. A club's sheet of four is 1 v 4 and 2 v 3, so by handicap,
+ * lowest first: 3.2 v 20.1 and 7.5 v 11.0. By entry order it would be 20.1 v 11.0 and 7.5 v 3.2.
+ */
+describe("the knockout start, through the create", () => {
+  it("is one net match-play bracket, each off their own tees, drawn lowest handicap first", async () => {
+    const name = `${TAG} knockout`;
+    expect(await createEvent(name, "knockout", "knockout")).toMatchObject({ ok: true });
+    const ev = await prisma.event.findFirstOrThrow({ where: { name }, include: { stages: true } });
+    expect(ev).toMatchObject({ shape: "knockout", bracketMode: "single", teePolicy: "own", status: "draft" });
+    expect(ev.stages).toHaveLength(1);
+    expect(ev.stages[0]).toMatchObject({ type: "Bracket Stage", format: "Match Play", scoringBasis: "net" });
+
+    for (const [i, handicap] of [20.1, 7.5, 3.2, 11.0].entries()) {
+      await prisma.player.create({
+        data: { eventId: ev.id, name: `${TAG} ${handicap}`, email: `zz-audit-templatebeatshouse-${i}@example.invalid`, seed: i + 1, status: "confirmed", handicap },
+      });
+    }
+    const indexOf = new Map((await prisma.player.findMany({ where: { eventId: ev.id } })).map((p) => [p.id, p.handicap]));
+    const first = (await loadEventState(ev.id))!.brackets.winners.rounds[0].matches;
+    const ties = first.map((m) => [m.a, m.b].map((side) => indexOf.get(side.playerId ?? "") ?? -1).sort((x, y) => x - y));
+    expect(ties.sort((x, y) => x[0] - y[0])).toEqual([[3.2, 20.1], [7.5, 11]]);
+  });
+});
+
 describe("a named template beats the club's house defaults", () => {
-  it("a championship is blind and committee-scored whatever the club has set", async () => {
+  it("a championship is committee-scored, with its board open to the players, whatever the club has set", async () => {
     const ev = await start("championship", "club-championship");
-    expect(ev.leaderboardVisibility).toBe("staff");
+    expect(ev.leaderboardVisibility).toBe("participants");
     expect(ev.scoreEntryBy).toBe("staff");
     expect(ev.scoreApproval).toBe("staff");
     expect(ev.playerAccess).toBe("email");

@@ -229,8 +229,8 @@ export interface EventNextFacts extends Omit<TournamentJobFacts, "status"> {
   /** Prizes and side games offered, the placing prizes among them, and how many of those have a winner. */
   finish: { offered: boolean; placing: number; placingAwarded: number };
   /**
-   * GP-2: the tees were chosen, not defaulted. `null` until the machine asks it (N9 owns that fact): then it
-   * is not held against the Event details stop.
+   * GP-2: the tees were chosen, not defaulted. The app passes `null`: the machine holds the Event details step itself
+   * while publishing waits for them (`teesOwedFact`), and this stop reads that hold.
    */
   teesChosen: boolean | null;
   /** Flights made, and the confirmed players in none (`TournamentFacts.groups`, `unplacedInFlights`): a flighted knockout’s Flights stop is done only when every entrant is in one. */
@@ -298,7 +298,9 @@ export function eventNext(input: EventNextInput): EventNext | null {
 
   const setupStop = (key: StopKey): Stop => {
     if (key === "publish") {
-      return { key: "setup-publish", group: "setup", label: ACT_WORDS.publish, href: "/dashboard", state: settingUp ? "todo" : "done", reason: settingUp ? "Waits for the stops before it." : "", required: true, roundId: null };
+      // It waits only while a required stop before it is really undone: the same stops, the same test, as `allBefore` (the phase).
+      const waits = settingUp && stops.some((s) => s.key !== "setup-publish" && s.group === "setup" && s.required && s.state !== "done");
+      return { key: "setup-publish", group: "setup", label: ACT_WORDS.publish, href: "/dashboard", state: settingUp ? "todo" : "done", reason: waits ? "Waits for the stops before it." : "", required: true, roundId: null };
     }
     const href = ROOM_OF[key as keyof typeof ROOM_OF](st.family);
     const label = roomName(href);

@@ -8,6 +8,7 @@ import { boardChanged } from "@/lib/services/board-refresh";
 import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { disqualifiedInDraw, keepPublishedDraw } from "@/lib/services/knockout-result";
 import { keepDefaultStakes, whoPlayed } from "@/lib/services/playing-history";
+import { leftInLineup } from "@/lib/services/cup-lineup";
 import { takeBackAwardsWith } from "@/lib/services/confirm-again";
 import { PLAYER_DISQUALIFIED, PLAYER_REINSTATED, skinsAgainWords } from "@/lib/domain/confirm-again";
 import { loadEventStateUncached } from "@/lib/services/tournament";
@@ -92,7 +93,8 @@ export async function disqualifyPlayer(
   // In a draw qualifying made, the two answers and the way to the second (G1 addendum); in any other, what his tie is now.
   const inDraw = (await disqualifiedInDraw(eventId)).find((d) => d.playerId === player.id);
   if (inDraw) return { ok: true, inDraw };
-  const said = await knockoutWords(eventId, player);
+  // And in a team cup, the matches he leaves and what the Committee may do: the app concedes none of them (H10 F5).
+  const said = [await knockoutWords(eventId, player), ...(await leftInLineup(eventId, player))].filter(Boolean).join(" ");
   return said ? { ok: true, said } : { ok: true };
 }
 

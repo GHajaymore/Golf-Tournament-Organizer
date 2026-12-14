@@ -185,7 +185,7 @@ export const STAGE_TYPE_INFO: StageTypeInfo[] = [
   },
   {
     /**
-     * A SESSION OF A TEAM CUP (2026-09-28) — the Ryder Cup shape: two teams,
+     * A SESSION OF A TEAM CUP (2026-09-28) — the team-match shape: two teams,
      * a lineup of matches the captains pick, every match a point. Four-balls,
      * foursomes or singles, by the round's format.
      *
@@ -196,7 +196,7 @@ export const STAGE_TYPE_INFO: StageTypeInfo[] = [
      */
     key: "Team Session",
     label: "Team session",
-    blurb: "Two teams, a lineup of matches, a point each — a Ryder Cup session.",
+    blurb: "Two teams, a lineup of matches, a point each.",
     description: "A session of the team cup: the captains' lineup, every match worth a point.",
     icon: "ph ph-users-four",
     generatesPairings: false,

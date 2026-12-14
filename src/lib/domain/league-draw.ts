@@ -67,8 +67,10 @@ export function restingClub(clubIds: readonly string[], week: number, playing: R
  *
  * Only where the league has said how many pairs a club puts up (`perClub`, `Event.leaguePairs`), and only up to that
  * number: the other club is short by `perClub` less the pairs it named, and no more than that. A pair put up beyond the
- * number has nobody to play and wins nothing. A club that put up nobody at all has not lost: its meeting is still to be
- * played. `own` and `other` are the two clubs' pairs in the order they were listed; `drawn` is every pair with a match.
+ * number has nobody to play and wins nothing. Nor does one while the other club has a pair with nobody to play as well:
+ * those two can meet, so a club wins no more matches than the pairs it named beyond the other's. A club that put up nobody
+ * at all has not lost: its meeting is still to be played. `own` and `other` are the two clubs' pairs in the order they
+ * were listed; `drawn` is every pair with a match.
  */
 export function unopposedPairs(
   own: readonly string[],
@@ -77,7 +79,7 @@ export function unopposedPairs(
   perClub: number,
 ): string[] {
   if (perClub <= 0 || own.length === 0 || other.length === 0) return [];
-  return own.filter((id) => !drawn.has(id)).slice(0, Math.max(0, perClub - other.length));
+  return own.filter((id) => !drawn.has(id)).slice(0, Math.max(0, Math.min(perClub, own.length) - other.length));
 }
 
 const ORDINALS = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];

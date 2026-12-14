@@ -177,6 +177,8 @@ export const AREAS = {
       "e2e/team-allowance.spec.ts",
       "e2e/team-board-unknown-figures.spec.ts",
       "e2e/round-handicap.spec.ts",
+      // H13 5 and 6: a new index over a nine-hole one, on Members (the file again) and in the round. Doubled once.
+      "e2e/a-nine-hole-index-is-doubled-once.spec.ts",
       // Lane N, PR A: a player with no handicap index in a net round — the note on Entries, the band, Give by keyboard.
       "e2e/no-handicap-net-round.spec.ts",
       // State machine PR 7b (J12): a round's format, allowance and delete judged by what they would invalidate.
@@ -434,8 +436,14 @@ export const FULL_ONLY = [
   "e2e/course-cards-and-venues.spec.ts",
   // H4 (13 Dec): a round moved takes its matches, a net match is scored off the one venue, a corrected venue works the result again.
   "e2e/where-a-match-is-played.spec.ts",
+  // RD-04: which tees a course is played from, said once on Courses: kept, refused once deleted, read-only to a guest organizer.
+  "e2e/standing-tees.spec.ts",
+  // RD-39: publishing refused while nobody chose the tees (the event's, then a round's at another course), chosen from the way out, published.
+  "e2e/publish-needs-tees.spec.ts",
   "e2e/course-lookup-on-event.spec.ts",
   "e2e/course-lookup-refusals.spec.ts",
+  // RD-06 (14 Dec): the create in the new look: four answered lines with their sources, one Change, one button, the plan limit said first.
+  "e2e/create-an-event-in-the-new-look.spec.ts",
   "e2e/dashboard-day.spec.ts",
   "e2e/deleting-for-good.spec.ts",
   "e2e/dialog.spec.ts",
@@ -476,6 +484,8 @@ export const FULL_ONLY = [
   "e2e/landing-demo-doors.spec.ts",
   "e2e/landing-legible.spec.ts",
   "e2e/landing-screens.spec.ts",
+  // F-WALK-2/3: the Tournaments list's delete question and the landing page's Sign in land inside the screen, phone and desktop.
+  "e2e/walk-faults-land-on-the-screen.spec.ts",
   "e2e/launch-reads-setup.spec.ts",
   "e2e/league.spec.ts",
   // B03: the lifecycle stepper (behind ?stepper=1), the dashboard's button and the folded line agree at every step of a two-day medal.
@@ -617,6 +627,8 @@ export const FULL_ONLY = [
   // would, and a member's tee-time alerts turned on and off. Shared ground: plan, announcements, scoring, courses and Today at once.
   "e2e/switched-off-services-answer-in-words.spec.ts",
   "e2e/team-cup.spec.ts",
+  // H10 (14 Dec 2026): a cup's pairs are read only on Teams & pairs, a new format asks before it clears the lineup, and a withdrawn player is not announced.
+  "e2e/the-cup-lineup-has-one-door.spec.ts",
   "e2e/tee-time-alerts.spec.ts",
   "e2e/teams-and-pairs.spec.ts",
   "e2e/the-boards-agree.spec.ts",

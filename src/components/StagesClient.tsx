@@ -44,7 +44,7 @@ import { isManualFormat } from "@/lib/formats";
 
 import { roundStanding } from "@/lib/domain/round-standing";
 
-import { type RoundDoors } from "@/lib/domain/round-change";
+import { leftByApply, type RoundDoors } from "@/lib/domain/round-change";
 import { SaveState } from "./SaveState";
 
 
@@ -64,6 +64,7 @@ import { type RoundScoringInfo } from "./RoundTeamScoring";
 
 
 import { type RoundAllowanceInfo } from "./RoundAllowance";
+import type { RoundTeesView } from "@/lib/domain/round-tees-view";
 import { NeedsStrokesBand, type BandRound } from "./NeedsStrokesBand";
 import type { RoundHandicapView } from "@/lib/services/round-handicap";
 import type { MatchTiebreakKey } from "@/lib/domain/match-tiebreak";
@@ -172,6 +173,8 @@ export interface StageView {
   courseId: string | null;
   /** full | front | back — which nine, when the round is 9 holes. */
   nine: string;
+  /** The sets to choose from, or null where the round asks nothing of its own (`roundTeesView`). Optional: a screen that does not pass it draws none. */
+  tees?: RoundTeesView | null;
   /**
    * WHAT THE ROUNDS RULE SAYS OF THIS ROUND (J12, PR 7b; `roundDoors`): each of
    * its format, allowance, tees, day and delete, refused in a sentence or open.
@@ -713,9 +716,8 @@ function EveryRound({
       const hasScores = new Set<string>();
       const refused = new Set<string>();
       const note = (id: string, r: unknown) => {
-        if (!r || typeof r !== "object" || (r as { ok?: boolean }).ok !== false) return;
-        if ((r as { needsConfirm?: boolean }).needsConfirm) hasScores.add(id);
-        else refused.add(id);
+        const left = leftByApply(r);
+        if (left) (left === "scored" ? hasScores : refused).add(id);
       };
       for (const s of unplayed) {
         try {

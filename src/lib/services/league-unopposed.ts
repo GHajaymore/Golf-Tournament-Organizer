@@ -15,7 +15,8 @@ import { hasAStroke } from "./round-cards";
  *
  * `counts` says whether the win is in the tables yet. Until the week's first score the missing pair may still be named and
  * the week drawn again, so it is said and not paid; from then on a redraw is refused, and so is taking the pair out
- * (`withdrawPair` asks here too).
+ * (`withdrawPair` asks here too). Marking the round finished is no score: a week rained off may be closed with nothing
+ * played, and pays nobody.
  */
 export interface UnopposedPair {
   teamId: string;
@@ -83,7 +84,6 @@ export async function unopposedThisWeek(
   });
   if (pairs.length === 0) return NOBODY;
   const begun =
-    stage.closedAt != null ||
     matches.some(matchResultStored) ||
     (await db.teamScorecard.findMany({ where: { eventId, stageId }, select: { strokes: true } })).some((c) => hasAStroke(c.strokes));
   return { pairs, counts: begun };

@@ -27,15 +27,17 @@ vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 
 const { setUpLeague, WEEKS, CLUBS, holesOf, BLANK } = await import("./league-season-fixture");
 const { leagueTable, leagueMeetings, leagueRestingClub } = await import("@/lib/services/league");
-const { drawLeagueWeek, markAbsentPair, setLeagueSettings, withdrawPair } = await import("@/app/actions/league");
+const { drawLeagueWeek, markAbsentPair, nominatePair, setLeagueSettings, withdrawPair } = await import("@/app/actions/league");
 const { teamMatchBoard } = await import("@/lib/services/teams");
 const { tournamentFactsFor } = await import("@/lib/services/tournament-facts");
 const { loadEventState } = await import("@/lib/services/tournament");
 const { weekViewFor } = await import("@/lib/services/week-view");
+const { clearsConcession } = await import("@/lib/services/match-from-cards");
 const { roundMoneyFinality } = await import("@/lib/services/expenses");
 const { roundFieldFor } = await import("@/lib/services/round-field");
 const { leagueWeekMeetings } = await import("@/lib/domain/league-draw");
 const { LeagueMeetings } = await import("@/components/LeagueMeetings");
+const { GUIDE_STEPS } = await import("@/lib/guide-steps");
 
 type Row = Record<string, unknown>;
 type System = "match" | "holes" | "holes-and-match" | "nassau";
@@ -50,6 +52,7 @@ const meeting = async (stageId: string, clubA: string) => (await leagueMeetings(
 const card = async (stageId: string, clubA: string) =>
   renderToStaticMarkup(createElement(LeagueMeetings, { meetings: [await meeting(stageId, clubA)], system: "match", desk: null }));
 const settings = { points: "match", matchBonus: 2, pairs: 3, playoffs: 0 };
+const CLOSED = new Date("2026-12-12T21:00:00Z");
 
 beforeEach(() => {
   setUpLeague(fake, WEEKS.slice(0, 3));
@@ -66,6 +69,15 @@ describe("the pair that does not come to the tee", () => {
     expect(await club("A"), "the meeting is over, 1½ each").toMatchObject({ played: 3, won: 1 });
     const row = (await teamMatchBoard("e", "s2", "Four-Ball", 100, 9)).filter((r) => ["s2A1", "s2D1"].includes(r.teamId));
     expect(row.map((r) => [r.teamId, r.played, r.wins, r.losses]).sort()).toEqual([["s2A1", 1, 0, 1], ["s2D1", 1, 1, 0]]);
+  });
+  it("pays its opponents the week's nine holes in the pairs' own table too", async () => {
+    Object.assign(fake.db.Event[0], { leaguePoints: "holes" });
+    await markAbsentPair(MATCH, "s2A1");
+    expect((await teamMatchBoard("e", "s2", "Four-Ball", 100, 9)).find((r) => r.teamId === "s2D1")?.points).toBe(9);
+  });
+  it("played after all, the score takes the absence off with the result it had", async () => {
+    await markAbsentPair(MATCH, "both");
+    expect(await clearsConcession(MATCH)).toEqual({ forfeitedBy: "", absentSide: "" });
   });
   it("is said on the meeting: who was missing, and who wins", async () => {
     await markAbsentPair(MATCH, "s2A1");
@@ -127,6 +139,15 @@ describe("the pair that does not come to the tee", () => {
     expect(await markAbsentPair(MATCH, "")).toEqual({ ok: true });
     expect(matchRow()).toEqual(before);
     expect(await withdrawPair("s2A1"), "and the pair may still be taken out").toEqual({ ok: true });
+  });
+  it("is not taken out of a week marked finished: its opponents would win a match nobody played", async () => {
+    Object.assign(fake.db.Stage.find((s: Row) => s.id === "s2")!, { closedAt: CLOSED });
+    expect(await withdrawPair("s2A1")).toEqual({ ok: false, error: "This week is finished, so no pair can be taken out. Untick “This round is finished” first, then withdraw the pair." });
+    expect(fake.db.Team.some((t: Row) => t.id === "s2A1")).toBe(true);
+    expect(await points("match", "A", "D")).toEqual([4.5, 2]);
+    // CONTROL: unticked, it goes as it did.
+    Object.assign(fake.db.Stage.find((s: Row) => s.id === "s2")!, { closedAt: null });
+    expect(await withdrawPair("s2A1")).toEqual({ ok: true });
   });
   it("while marked, neither pair can be taken out from under it", async () => {
     await markAbsentPair(MATCH, "both");
@@ -247,6 +268,109 @@ describe("a club that put up too few pairs", () => {
     await drawLeagueWeek("s0");
     expect(await withdrawPair(`s0${X}2`)).toEqual({ ok: true });
     expect(fake.db.Team.some((t: Row) => t.id === `s0${X}2`)).toBe(false);
+  });
+  it("a week marked finished with nothing played pays nobody, and its first score still does", async () => {
+    shortWeek();
+    await drawLeagueWeek("s0");
+    Object.assign(fake.db.Stage[0], { closedAt: CLOSED });
+    expect((await club(X)).points).toBe(0);
+    scoreAll();
+    expect((await club(X)).points).toBe(2);
+  });
+  it("a season completed before the rule keeps the table it published", async () => {
+    shortWeek();
+    await drawLeagueWeek("s0");
+    scoreAll();
+    Object.assign(fake.db.Event[0], { status: "completed", completedAt: new Date("2026-12-11T00:00:00Z") });
+    expect((await club(X)).points).toBe(1);
+  });
+
+  describe("a pair named after the draw", () => {
+    const teams = () => fake.db.Team.filter((t: Row) => t.stageId === "s0").length;
+    /** Both clubs put up two, so nobody is waiting; X has two players spare. */
+    const twoEach = async () => {
+      shortWeek();
+      fake.db.Team = fake.db.Team.filter((t: Row) => t.id !== `s0${X}2`);
+      fake.db.TeamMember = fake.db.TeamMember.filter((t: Row) => ![`s0${X}2`, `s0${Y}2`].includes(t.teamId as string));
+      await drawLeagueWeek("s0");
+    };
+    const add = (c: string) => nominatePair("s0", c, [`${c}4`, `${c}5`]);
+
+    it("is refused once the week has a score and nobody is waiting: it would win a match nobody played", async () => {
+      await twoEach();
+      scoreAll();
+      expect(await add(X)).toEqual({ ok: false, error: `This week already has a score and nobody is waiting for an opponent, so zz ${X} cannot add a pair to it.` });
+      expect(teams()).toBe(4);
+      expect(fake.db.TeamMember.some((t: Row) => t.playerId === `${X}4`), "nor half of it").toBe(false);
+      expect((await club(X)).points).toBe(1);
+
+      // CONTROL: the same press before anybody has scored.
+      await twoEach();
+      expect(await add(X)).toEqual({ ok: true });
+      expect(teams()).toBe(5);
+    });
+    it("is refused in a week marked finished, and takes the match that is waiting once it is unticked", async () => {
+      shortWeek();
+      fake.db.TeamMember = fake.db.TeamMember.filter((t: Row) => t.teamId !== `s0${Y}2`);
+      await drawLeagueWeek("s0");
+      scoreAll();
+      Object.assign(fake.db.Stage[0], { closedAt: CLOSED });
+      expect(await add(Y)).toEqual({ ok: false, error: "This week is finished, so no pair can be added. Untick “This round is finished” first, then nominate the pair." });
+      expect(teams()).toBe(5);
+      expect((await club(X)).points, "the win stands").toBe(2);
+
+      Object.assign(fake.db.Stage[0], { closedAt: null });
+      expect(await add(Y)).toEqual({ ok: true });
+      expect(fake.db.Match.filter((m: Row) => [m.teamAId, m.teamBId].includes(`s0${X}2`))).toHaveLength(1);
+      expect((await club(X)).points, "it is to be played now").toBe(1);
+    });
+    it("takes the match that is waiting when the week's first score lands while the press waits for its turn", async () => {
+      const shortOfOne = async () => {
+        shortWeek();
+        fake.db.TeamMember = fake.db.TeamMember.filter((t: Row) => t.teamId !== `s0${Y}2`);
+        await drawLeagueWeek("s0");
+      };
+      const waiting = () => fake.db.Match.filter((m: Row) => [m.teamAId, m.teamBId].includes(`s0${X}2`)).length;
+      await shortOfOne();
+      fake.hooks.onLock = () => {
+        fake.hooks.onLock = null;
+        scoreAll();
+      };
+      try {
+        expect(await add(Y)).toEqual({ ok: true });
+      } finally {
+        fake.hooks.onLock = null;
+      }
+      expect(waiting()).toBe(1);
+
+      // CONTROL: no score has landed, so the week is drawn again instead and nothing is handed out.
+      await shortOfOne();
+      expect(await add(Y)).toEqual({ ok: true });
+      expect(waiting()).toBe(0);
+    });
+    it("with as many pairs up as the league asks for, one more is taken and wins nothing; the guide says which is refused", async () => {
+      await twoEach();
+      Object.assign(fake.db.Event[0], { leaguePairs: 2 });
+      scoreAll();
+      expect(await add(X)).toEqual({ ok: true });
+      expect(teams()).toBe(5);
+      expect((await club(X)).points).toBe(1);
+
+      const guide = JSON.stringify(GUIDE_STEPS);
+      expect(guide).toContain("name a pair only where one is waiting for an opponent: one that would win with nobody to play is refused.");
+      expect(guide).not.toContain("a pair can be added only where one is waiting");
+    });
+  });
+  it("taking a pair out leaves one idle in each club: neither wins, and the one named again takes the match", async () => {
+    shortWeek();
+    await drawLeagueWeek("s0");
+    for (const m of fake.db.Match) if (![m.teamAId, m.teamBId].includes(`s0${X}0`)) m.holes = holesOf("E");
+    expect([(await club(X)).points, (await club(Y)).points], "a half each, and the third pair's win").toEqual([1.5, 0.5]);
+    expect(await withdrawPair(`s0${X}0`)).toEqual({ ok: true });
+    expect([(await club(X)).points, (await club(Y)).points]).toEqual([0.5, 0.5]);
+    expect(await withdrawPair(`s0${X}2`)).toEqual({ ok: true });
+    expect(await nominatePair("s0", X, [`${X}4`, `${X}5`])).toEqual({ ok: true });
+    expect(fake.db.Match.filter((m: Row) => [m.teamAId, m.teamBId].includes(`s0${Y}0`))).toHaveLength(1);
   });
   it("a pair with nobody to play is not one of the sides the week waits for", async () => {
     shortWeek();

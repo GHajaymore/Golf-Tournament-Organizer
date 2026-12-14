@@ -162,6 +162,7 @@ describe("what the pots paid", () => {
     const line = async (who: Parameters<typeof moneyShownTo>[0]) => (await moneyShownTo(who, eventId)).settlements.find((s) => s.id === paid.id);
     try {
       for (const who of ["Ann", "Ben"] as const) expect(await line(player(who)), who).toMatchObject({ cents: 500, owedCents: null, clearedItsDebt: null });
+      expect(await line(player("Cal")), "somebody else's payment").toBeUndefined();
       expect(await line(staff), "the staff settle from the whole record").toMatchObject({ cents: 500, owedCents: 2000, clearedItsDebt: false });
       await publish("participants");
       expect(await line(player("Ben")), "CONTROL: published, the same line says it").toMatchObject({ cents: 500, owedCents: 2000, clearedItsDebt: false });
@@ -250,6 +251,21 @@ describe("the final report", () => {
     const whole = await reportFor(eventId, { kind: "staff", email: staff.email });
     if (whole?.kind !== "event") throw new Error("a medal has an event report");
     expect(whole.report.standing?.length, "CONTROL: the staff's copy has everybody").toBe(4);
+  });
+
+  it("published: the players' copy is for the field and for those who have left it, not for an entry not yet in it", async () => {
+    await publish("participants");
+    const copyFor = async (status: string, isStaff = false) => {
+      await prisma.player.update({ where: { id: id.Ben }, data: { status } });
+      return (await reportAudienceFor(eventId, { email: at("Ben"), staff: isStaff })).kind;
+    };
+    try {
+      for (const status of ["confirmed", "withdrawn", "disqualified"]) expect(await copyFor(status), status).toBe("player");
+      for (const status of ["pending", "waitlisted"]) expect(await copyFor(status), status).toBe("public");
+      expect(await copyFor("pending", true), "the staff's copy is not asked of an entry").toBe("staff");
+    } finally {
+      await prisma.player.update({ where: { id: id.Ben }, data: { status: "confirmed" } });
+    }
   });
 });
 

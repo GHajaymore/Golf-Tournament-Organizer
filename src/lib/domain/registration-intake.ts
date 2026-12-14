@@ -164,6 +164,11 @@ export function parseHandicapType(raw: string | null | undefined): "9" | "18" {
   return /(^|[^\d.])9(?![\d.])/.test(value) ? "9" : "18";
 }
 
+/** The kind a 9/18 cell SAYS, or null where the cell is blank or the file has no such column: that is not "18", it is nothing. */
+export function saidHandicapType(raw: string | null | undefined): "9" | "18" | null {
+  return (raw ?? "").trim() === "" ? null : parseHandicapType(raw);
+}
+
 const NAME_MAX = 80;
 const PHONE_MAX = 40;
 const TEE_MAX = 40;

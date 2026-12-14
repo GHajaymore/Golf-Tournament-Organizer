@@ -175,6 +175,9 @@ export const NOT_PLAYED = "Not played";
 export const DID_NOT_TURN_UP = "Didn't turn up";
 export const BOTH_DID_NOT = "Neither pair";
 export const PUT_IT_BACK = "Put it back";
+/** New holes for a week with an absence that left no result (played later, or neither pair came): what is recorded is taken off first. */
+export const PUT_IT_BACK_BEFORE_NEW_HOLES =
+  `A pair is recorded as not turning up for one of its matches. Press ${PUT_IT_BACK} on that match, under This week's meetings, then change the holes.`;
 
 /** Under the match, on the meeting: who did not come, and what came of it. Pairs are two people, so they "win". */
 export function absenceWords(absence: Absence, names: { a: string; b: string }): string {

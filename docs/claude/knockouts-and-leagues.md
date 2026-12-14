@@ -324,9 +324,9 @@ The service works a pairing's `points` and `finished` and a screen prints them (
 
 Two pairs can be missing, and both are Rule 5.3a: the side that is not there loses. What either pays is `forfeitPoints` (`domain/league-meeting.ts`), the ONE answer, over the holes the week is played over (`PairingCard.weekHoles`, REQUIRED): an untouched card says nothing of its length, and a nine-hole week was paid eighteen holes.
 
-- **Nobody was put up against it** (ruling 10(a)). Only where the league has said how many pairs a club puts up (`Event.leaguePairs`), only up to that number, and never to a club whose opponents put up nobody at all: that meeting is still to be played. `unopposedPairs` decides, `unopposedThisWeek` reads it off the rows for the clubs' table and the pairs' table alike, with what the win pays (`points`, worked there once). It is SAID from the draw and PAID from the week's first score, because until then the missing pair may be named and the week drawn again. The number is the league's one number, with no week keeping its own: changed in mid-season it re-scores every week already played, and the setting says so (that it should apply from that week on, as the absent pair's answer does, is a follow-up for after launch). Once the week has a score, a pair still named late for the short club takes the match, and the free win goes (`seatLatePair`); staff only, and kept.
+- **Nobody was put up against it** (ruling 10(a)). Only where the league has said how many pairs a club puts up (`Event.leaguePairs`), only up to that number, and never to a club whose opponents put up nobody at all: that meeting is still to be played. `unopposedPairs` decides, `unopposedThisWeek` reads it off the rows for the clubs' table and the pairs' table alike, with what the win pays (`points`, worked there once). It is SAID from the draw and PAID from the week's first score, because until then the missing pair may be named and the week drawn again. The number is the league's one number, with no week keeping its own: changed in mid-season it re-scores every week already played, and the setting says so (that it should apply from that week on, as the absent pair's answer does, is a follow-up for after launch). Once the week has a score, a pair still named late for the short club takes the match, and the free win goes (`seatLatePair`); staff only, and kept. Named with nobody waiting for it, it is refused: it would win a match nobody played. The free wins are never more than the pairs one club named beyond the other's, so a pair idle in each club pays neither. And marking the round finished is no score: a week closed with nothing played pays nobody.
 - **It was put up and did not come** (ruling 7). `markAbsentPair` writes the league's answer (`Event.leagueAbsentPair`: loses, the standard; halved; played later) as the result it is, so every reader already knows it, and `Match.absentSide` keeps who and is read only beside the result it was written with (`absenceOf`). Neither came: no points, played by neither, waited for by nobody (`matchIsDone`, asked by Home, the board, Score entry, the player's own round and the week's sheet; the round's money asks `bothPairsAbsent` beside its own stricter question), and its meeting is never `complete` on that alone (`notPlayed`). The setting keeps the answer of every week that was over when it was changed (`absentPairChanged`). One partner missing is neither: the other plays alone (Rule 23.4).
-- **A pair taken out takes its unplayed match with it**, and is refused over a card, its opponents' card, or any result (`matchResultStored`, and a win with no opponents once it counts, which is no match at all): the old question was a card and nothing else, so a tapped or conceded match went with its points. A pair named once the week has begun takes the match left waiting (`seatLatePair`).
+- **A pair taken out takes its unplayed match with it**, and is refused over a card, its opponents' card, or any result (`matchResultStored`, and a win with no opponents once it counts, which is no match at all): the old question was a card and nothing else, so a tapped or conceded match went with its points. A pair named once the week has begun takes the match left waiting (`seatLatePair`). A drawn week marked finished keeps its pairs: none is added or taken out until it is unticked.
 
 Four readings of a league that asked the wrong rows: a round of matches is in when its MATCHES are over, not when its cards are full (a 5&4 never fills one); the week's page places its sides on their matches (`teamMatchBoard`), not on net strokes; two clubs level are separated on EVERY meeting between them added up (`recordMeeting`), where a second round of the rotation had replaced the first; and the report names the CLUB that won (`clubsResult`), where the players' board made thirty people joint winners on no points. A season completed before the rules' day keeps its table and its points (`LEAGUE_UNOPPOSED_FROM`, `LEAGUE_EVERY_MEETING_FROM`). The season worked by hand is `a-league-season-worked-by-hand.test.ts`.
 
@@ -363,6 +363,41 @@ places, no final report. The Golf Product Lead's ruling, held by `settleCup` in 
 - One loader, `cupBoard`: its `tally`, `target`, `verdict` and match states are the settled ones once completed, so a
   reader never works the verdict out again. Test: `matrix-cup-cut-short.test.ts` (a second route: halve every match not
   played), `a-cup-cut-short-is-settled.audit.test.ts`.
+
+## A team cup's lineup has one door (hunt H10, 14 Dec 2026)
+
+Four screens wrote to a lineup and only one of them knew it was one. Teams & pairs deleted a pair and left its match with
+nobody on one side; Flights moved a player to the other team, so his match had both its sides on one team and `cupBoard`
+counted it for nobody; Rounds & formats made pairs a session of singles; and one stroke on a singles card was not seen as a
+start. Each took a point, or the points to win, without a word. The Golf Product Lead's rulings (piece F):
+
+- **Team cup is the door.** `createTeam`, `renameTeam`, `deleteTeam`, `addTeamMember` and `removeTeamMember` refuse a cup session
+  (`CUP_PAIRS_DOOR`), and Teams & pairs draws its cards read only under the same sentence.
+- **A player in a lineup stays on his team**, scored or not, with no "move anyway": `cupMoveRefusal`, one function for Team
+  cup, Flights and Entries. One move is let through: back to the team a misplaced match was made for, the only press that gives
+  a played point back. The flights are not made again, nor the field resized, while the cup has a match; and a cut round that keeps
+  its flights asks `cupMoveRefusal` of everybody it would put back in the one he played the round before in.
+- **A match the board cannot place is shown to staff** (`CupBoard.unplaced`), with its reason and Remove; never skipped. Once
+  begun it may not be removed: he is put back, or, where a side is gone, its scores are cleared on Score entry first.
+- **Begun is one question**, `lineupMatches(...).begun`: a hole, ONE stroke on either card, a pick-up, a concession, a result
+  being settled. Remove, Take the announcement back and the two buttons all read it.
+- **Somebody who is out** is named by Withdraw and Disqualify (`leftInLineup`) and stops the announcement of a singles or a
+  one-ball side (`announceRefusal`). A four-ball goes out: one partner may play for the side (Rule 23.4). The app never concedes.
+- **Format and holes** (`changeCupFormat`, `changeRoundHoles`): the matches follow new holes (in EVERY round, below); the pairs stay where the side
+  size is the same; another size asks with the number of matches, and is refused while the lineup is announced.
+- **Every one of them asks twice**: before the press, and again on the transaction that holds the event (`lockEventFirst`).
+  `addCupMatch` reads who is free there, so two presses make one match.
+
+**New holes take a round's matches with them, whoever drew them** (14 Dec 2026). A match stores its own length
+(`Match.holes`) and a typed result is measured on THAT, so a round robin or a league week drawn at eighteen and set to nine
+took a 7&6 and refused nothing, and one set the other way refused a true 7&6. `setStageHoles` has one writer,
+`changeRoundHoles`, for every kind of round; a round with no matches changes its length and nothing else. It is refused
+once any match has begun, and while a pair is recorded as not turning up with no result to show for it (`played later`, or
+neither pair): a blank card there is not a match nobody has touched. Tests: `new-holes-take-the-matches-with-them.test.ts`
+and its `.audit` twin.
+
+The words are in `domain/cup-lineup.ts`. Tests: `the-cup-lineup-has-one-door.test.tsx` (the real actions on twelve matches),
+`every-door-that-changes-a-lineup.audit.test.ts` (real rows, real waits), `e2e/the-cup-lineup-has-one-door.spec.ts`.
 
 ## Who plays the next round (hunt H7, 13 Dec 2026)
 

@@ -80,7 +80,7 @@ import type { Session } from "@/lib/auth";
 
 /** Who writes a score: an account session, or a guest's player link wearing its shape (J39/J40). */
 type ScoreActor = Session & { guest?: GuestIdentity | null };
-import { clubNameClash, formattingForEvent, golfTermsForEvent, organizationForNewEvent, organizationsForOrganizer, settingsForNewEvent } from "@/lib/services/organization";
+import { clubNameClash, formattingForEvent, golfTermsForEvent, organizationForNewEvent, settingsForNewEvent } from "@/lib/services/organization";
 import { clubExistsQuestion } from "@/lib/domain/org-name-match";
 import { orgProfile } from "@/lib/domain/org-profile";
 import { accessibleEvents, effectiveAccess } from "@/lib/services/access";
@@ -91,9 +91,10 @@ import { WIPE_ON_CLOSE, roundWindowRefusal, closesAtOnComplete, reopenRefusal, w
 import { dayAtClubForEvent, clubDayForEvent, todayForEvent } from "@/lib/services/club-clock";
 import { entriesChange } from "@/lib/registration";
 import { parseSetupAnswers, draftFromAnswers } from "@/lib/domain/setup-questions";
-import { createAnswersRefusal, setupAnswersFor } from "@/lib/domain/create-answers";
+import { createAnswersRefusal, createDraft, createTeesRefusal, type CreateAnswers, type CreateDraft } from "@/lib/domain/create-answers";
+import { createContextsFor } from "@/lib/services/create-contexts";
+import { keepStandingTees } from "@/lib/services/standing-tees";
 import type { Where } from "@/lib/domain/event-where";
-import { golfRegister } from "@/lib/domain/golf-terms";
 import { markCourseCardChecked } from "@/lib/services/course-card-checked";
 import { tournamentNameRefusal, nameOrFree, withNameBackstop } from "@/lib/services/tournament-name";
 import { holdsItsName, UNNAMED_TOURNAMENT } from "@/lib/domain/tournament-name";
@@ -175,7 +176,8 @@ import { formatAccessCode } from "@/lib/code-format";
 import { phoneRequiredFor, PLANS } from "@/lib/plans";
 import { STAGE_DESCRIPTIONS, isStageType, isHeadToHead, isPlayingRound, isStraightKnockout, isKnockoutRound, KNOCKOUT_STAGE_TYPES, MAX_ROUNDS_AT_ONCE } from "@/lib/stage-types";
 import { randomUUID } from "node:crypto";
-import { lineupHidden, LINEUP_HIDDEN, keepsConcession } from "@/lib/domain/cup-lineup";
+import { isCupSession, lineupHidden, LINEUP_HIDDEN, keepsConcession, type CupFormatAsk } from "@/lib/domain/cup-lineup";
+import { changeCupFormat, changeRoundHoles, cupLineupHoldsFlights, cupMoveRefusal, leftInLineup } from "@/lib/services/cup-lineup";
 import { matchKeptBy, keptByScoreInput } from "@/lib/domain/match-kept-by";
 import { keptByRefusal } from "@/lib/services/match-kept-by";
 import { roundLabel, roundKicker } from "@/lib/domain/round-label";
@@ -230,7 +232,8 @@ import { cleanMatchTiebreakers, OFFERED_MATCH_TIEBREAKS } from "@/lib/domain/mat
 import { isCutScope, cutTieRuleOf, cutTieDecisionsOf } from "@/lib/domain/cut";
 import { blanksKeepSaved, cardsLeftAloneWords, importShapesFor, isStrokeShape, noHolesWords, notScoresWords, type ScoreImportShape } from "@/lib/domain/score-import";
 import { upsertMember, memberGender, organizationIdForEvent } from "@/lib/services/roster";
-import { placementOnApproval, parseHandicapInput, parseHandicapType } from "@/lib/domain/registration-intake";
+import { placementOnApproval, parseHandicapInput, saidHandicapType } from "@/lib/domain/registration-intake";
+import { eighteenHoleFigure, indexKind, kindOfFigure, saidKind, storedIndex } from "@/lib/domain/stored-index";
 import {
   marginRefusal,
   marginToHoles,
@@ -860,14 +863,19 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
   const unlimited = capacity <= 0; // 0 = open / unlimited field
   // Entering someone in a tournament is also how they join the club roster —
   // so the club list is never a separate chore an organizer has to remember.
+  const saidIndex = saidKind(input.handicapType);
   const memberId = await upsertMember(
     event.organizationId,
     // A guest is matched onto nobody: never onto a member of the same name, whose
     // index this staff door would otherwise restate (design §4.3).
-    { ...input, name: clean, email: cleanEmail, phone: cleanPhone, guest },
+    // "" where the caller did not say 9 or 18, so it restates nobody's kind.
+    { ...input, handicapType: saidIndex ?? "", name: clean, email: cleanEmail, phone: cleanPhone, guest },
     "staff",
   );
   const gender = await memberGender(memberId);
+  // And the entry is the index the roster row was just asked to take: unsaid, the figure the member holds is what it is there.
+  const heldByMember =
+    saidIndex || !memberId ? null : await prisma.member.findUnique({ where: { id: memberId }, select: { handicap: true, handicapType: true } });
   // DUPLICATE, COUNT, SEED AND CREATE UNDER THE EVENT'S INTAKE LOCK (J46), as
   // `enter.ts` and `register.ts` do. Without it two presses at once both found
   // nobody and both created a row, or both counted the same confirmed total.
@@ -886,7 +894,6 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
         // Into the flight chosen with the entry — only when they are in the field; a waiting entry has no flight.
         groupId: flightId && status === "confirmed" ? flightId : null,
         name: clean,
-        handicap: Number.isFinite(input.handicap) ? input.handicap : 0,
         seed: (maxSeed._max.seed ?? 0) + 1,
         status,
         standing,
@@ -898,12 +905,7 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
         // is stored as "none" whatever the source said: this stored it as 0 "by
         // hand" — a scratch golfer nobody declared, given no strokes in a net
         // round. The guide has always said a blank is not scratch.
-        handicapSource: !Number.isFinite(input.handicap)
-          ? "none"
-          : ["ghin", "manual", "none"].includes(input.handicapSource ?? "")
-            ? input.handicapSource!
-            : "manual",
-        handicapType: input.handicapType === "9" ? "9" : "18",
+        ...storedIndex(input.handicap, kindOfFigure(input.handicap, saidIndex, heldByMember), input.handicapSource ?? "manual"),
         gender,
       },
     });
@@ -1003,13 +1005,15 @@ export async function updateSignup(playerId: string, patch: SignupPatch): Promis
     // not, and an action is a public endpoint whichever form calls it.
     const refused = indexRefusal(patch.handicap);
     if (refused) return { ok: false, error: refused };
-    data.handicap = patch.handicap;
     // Somebody typed this one, so it stops being unknown — including the case
     // this action exists for, correcting an index that arrived blank in a CSV.
     // Without this the roster would keep refusing the correction as "no claim".
-    data.handicapSource = "manual";
+    // With its kind: a figure typed over a nine-hole index by a caller that does not say is an eighteen's.
+    Object.assign(data, storedIndex(patch.handicap, kindOfFigure(patch.handicap, saidKind(patch.handicapType), player), "manual"));
+  } else if (saidKind(patch.handicapType)) {
+    // The figure on file, said to be the other kind.
+    Object.assign(data, storedIndex(player.handicap, indexKind(patch.handicapType), player.handicapSource));
   }
-  if (patch.handicapType !== undefined) data.handicapType = patch.handicapType === "9" ? "9" : "18";
   const oldEmail = player.email.trim().toLowerCase();
   let emailChanged = false;
   if (patch.email !== undefined) {
@@ -1300,6 +1304,8 @@ async function withdrawalWords(
       }
     }
   }
+  // The cup's matches he leaves, by name, and what the Committee may do (H10 F5). Before launch too: a lineup is a draft then.
+  parts.push(...(await leftInLineup(eventId, player)));
   parts.push("Their scores and side-game entries stay on the record. The app records who owes what; you settle outside it.");
   return parts.join(" ");
 }
@@ -1500,12 +1506,14 @@ export async function previewCsvSignups(csv: string): Promise<CsvPreviewResult> 
     ok: true,
     rows: read.plan.map((p) => {
       const hcp = parseHandicapInput(cell(read.table, read.table.rows[p.row], "handicap"));
+      // "6.8 (9)" where the file says nine holes: the list is checked on what will be stored, not on half of it.
+      const handicapType = saidHandicapType(cell(read.table, read.table.rows[p.row], "handicapType")) ?? "18";
       return {
         row: p.row,
         name: p.name,
         email: maskEmail(p.email),
         handicapId: maskHandicapId(p.handicapId),
-        handicapLabel: indexLabel({ handicap: hcp.ok ? hcp.value : 0, handicapSource: hcp.ok ? hcp.source : "none" }),
+        handicapLabel: indexLabel({ handicap: hcp.ok ? hcp.value : 0, handicapType, handicapSource: hcp.ok ? hcp.source : "none" }),
         standing: p.standing,
         check: p.check,
         rosterName: p.rosterName,
@@ -1560,6 +1568,16 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
   const skippedDuplicates = plan.filter((p) => p.skip === "duplicate").length;
   const skippedInvalid = plan.filter((p) => p.skip === "invalid").length;
 
+  // Only the members the club still holds on a nine-hole index: usually nobody.
+  const nineHoleMembers = new Map(
+    (
+      await prisma.member.findMany({
+        where: { organizationId: event.organizationId, handicapType: "9" },
+        select: { id: true, handicap: true, handicapType: true },
+      })
+    ).map((m) => [m.id, m]),
+  );
+
   for (const p of accepted) {
     const cols = table.rows[p.row];
     const guest = p.standing === GUEST;
@@ -1579,7 +1597,7 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     const status = unlimited || confirmedCount < capacity ? "confirmed" : "waitlisted";
     if (status === "confirmed") confirmedCount += 1;
     // One reading, shared with the roster importer — see `parseHandicapType`.
-    const handicapType = parseHandicapType(cell(table, cols, "handicapType"));
+    const said = saidHandicapType(cell(table, cols, "handicapType"));
     // A guest is never asked for a mobile, and none is kept (ruled 2026-11-07).
     const phone = guest ? "" : cell(table, cols, "phone");
     // THE COLUMNS THE ROSTER IMPORT READS, READ HERE TOO. A "Home club" or "GHIN"
@@ -1595,7 +1613,7 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     // is what the entry carries (`memberGender`).
     const memberId = await upsertMember(
       event.organizationId,
-      { name, email: emailKey, phone, ghin, homeClub, handicap, handicapType, handicapSource, gender: cell(table, cols, "gender"), guest },
+      { name, email: emailKey, phone, ghin, homeClub, handicap, handicapType: said ?? "", handicapSource, gender: cell(table, cols, "gender"), guest },
       "staff",
     );
     await prisma.player.create({
@@ -1603,7 +1621,9 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
         eventId,
         memberId,
         name,
-        handicap,
+        // The same index the roster row was just asked to take: with no 9/18 cell, the nine-hole figure a member
+        // holds is still that, and any other figure is an eighteen's (`kindOfFigure`).
+        ...storedIndex(handicap, kindOfFigure(handicap, said, memberId ? nineHoleMembers.get(memberId) : null), handicapSource),
         seed: seed++,
         status,
         standing: p.standing,
@@ -1611,8 +1631,6 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
         phone,
         ghin,
         homeClub,
-        handicapType,
-        handicapSource,
         gender: (await memberGender(memberId)) || cell(table, cols, "gender"),
       },
     });
@@ -1855,6 +1873,9 @@ export async function applyManualCount(target: number, force = false): Promise<R
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "field", "change the field limit");
   if (locked) return locked;
+  // It makes the flights again, and in a cup those are the teams its lineup is picked from (H10 F3).
+  const cupHolds = await cupLineupHoldsFlights(prisma, eventId, "change the field limit");
+  if (cupHolds) return { ok: false, error: cupHolds };
 
   // Resizing the field rebuilds the schedule, which discards scored matches
   // exactly as regenGroups does — same guard, for the same reason.
@@ -1924,7 +1945,7 @@ export async function applyManualCount(target: number, force = false): Promise<R
     let seed = (agg._max.seed ?? 0) + 1;
     for (let i = 0; i < need; i += 1) {
       await prisma.player.create({
-        data: { eventId, name: `Player ${seed}`, handicap: 12, seed: seed, status: "confirmed" },
+        data: { eventId, name: `Player ${seed}`, ...storedIndex(12, "18", "manual"), seed: seed, status: "confirmed" },
       });
       seed += 1;
     }
@@ -1935,6 +1956,7 @@ export async function applyManualCount(target: number, force = false): Promise<R
   });
   const busy = await refusedIfBusy(() => regenerateGroupsAndSchedule(eventId));
   if (busy && "ok" in busy) return busy;
+  if (busy && "played" in busy) return { ok: false, error: busy.played };
   if (scored > 0) {
     await logAudit(eventId, "resize-field", `Resized field to ${t}, discarding ${scored} scored matches`);
   }
@@ -2023,6 +2045,9 @@ async function intoFlight(eventId: string, playerId: string, groupId: string, fo
    */
   const refused = await fieldRefusal(eventId, change);
   if (refused) return { ok: false, error: refused };
+  // In a cup's lineup he stays on his team, and no "move anyway" (H10 F3); asked again under the lock by the repair below.
+  const inLineup = await cupMoveRefusal(prisma, eventId, playerId, groupId);
+  if (inLineup) return { ok: false, error: inLineup };
 
   if (change === "place-in-flight" || change === "place-remaining") {
     /**
@@ -2062,7 +2087,7 @@ async function intoFlight(eventId: string, playerId: string, groupId: string, fo
   // key and nothing else: the player kept a full card of matches against their
   // old flight and had none against their new one, and the standings showed
   // them under a flight they had never played anybody in.
-  const busy = await refusedIfBusy(() => repairPlayerPairings(eventId, playerId, { groupId, from: player.groupId }));
+  const busy = await refusedIfBusy(() => repairPlayerPairings(eventId, playerId, { groupId, from: player.groupId }), EVENT_BUSY_REFUSAL);
   if (busy) return busy;
   revalidatePath("/", "layout");
   return { ok: true };
@@ -2183,6 +2208,8 @@ export async function regenGroups(
    * refused in the redraw rule's own words, whose way out leaves a record; matches drawn and not played are asked about; and
    * a round of sides keeps its matches, which no flight draws (`matchesTheFlightsReplace`).
    */
+  const cupHolds = await cupLineupHoldsFlights(prisma, eventId, "make the flights again");
+  if (cupHolds) return { ok: false, error: cupHolds };
   const replaces = await matchesTheFlightsReplace(eventId);
   if ("played" in replaces) return { ok: false, error: replaces.played };
   const scored = await scoredMatchCount(eventId);
@@ -2928,14 +2955,19 @@ async function roundHoldsAScore(stageId: string): Promise<boolean> {
  * has them, both ways (Golf Pro, Q5: a Stableford card may hold a hole with no
  * score, which in stroke play is a disqualification; and stroke to Stableford
  * changes the Terms after play). The way out is to clear the round's scores.
- * `force` is kept for the callers that still send it; there is nothing left to
- * confirm. Staff, as every round setting is.
+ * One thing is asked: a cup session with a lineup, made a format with another
+ * number a side (`changeCupFormat`, H10 F6). `force` is the yes to it and
+ * `told` the matches it named. Staff, as every round setting is.
  */
-export async function setStageFormat(stageId: string, format: string, force = false): Promise<{ ok: boolean; error?: string; said?: string; needsConfirm?: boolean; cards?: number }> {
+export async function setStageFormat(
+  stageId: string,
+  format: string,
+  force = false,
+  told = 0,
+): Promise<{ ok: boolean; error?: string; said?: string; needsConfirm?: boolean; cards?: number; matches?: number } & Partial<CupFormatAsk>> {
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
-  void force;
   /**
    * Changing a format re-scores every card in the round.
    *
@@ -2970,17 +3002,20 @@ export async function setStageFormat(stageId: string, format: string, force = fa
     select: { scoringBasis: true, format: true, type: true, handicapAllowance: true, allowanceWeights: true },
   });
   const flightsBefore = await flightDefaultFor(eventId);
-  await prisma.stage.updateMany({
-    where: { id: stageId, eventId },
-    data: {
-      format: value,
-      ...(before?.format === value ? {} : { scoringBasis: basisFor(value, before?.scoringBasis) }),
-      // A committee's figure is kept only where it still means the same thing
-      // (`overridesAfterFormatChange`): a medal's 95 is not 95% of a foursomes
-      // pair's combined handicaps.
-      ...(before ? overridesAfterFormatChange(before, value) : {}),
-    },
-  });
+  const data = {
+    format: value,
+    ...(before?.format === value ? {} : { scoringBasis: basisFor(value, before?.scoringBasis) }),
+    // A committee's figure is kept only where it still means the same thing
+    // (`overridesAfterFormatChange`): a medal's 95 is not 95% of a foursomes
+    // pair's combined handicaps.
+    ...(before ? overridesAfterFormatChange(before, value) : {}),
+  };
+  if (before && isCupSession(before) && before.format !== value) {
+    const asked = await changeCupFormat(eventId, stageId, value, data, force === true ? Number(told) || 0 : null);
+    if (asked) return asked;
+  } else {
+    await prisma.stage.updateMany({ where: { id: stageId, eventId }, data });
+  }
   await followFlightDefault(eventId, flightsBefore);
   // The re-draw, said where the press was: what the new format needs drawn.
   const said = judged.verdict.warn === "redraw" ? redrawWords(judged.round.label, filesMatches({ type: judged.round.type, format: value })) : undefined;
@@ -3030,11 +3065,15 @@ export async function setStageHoles(stageId: string, holes: number, force = fals
   if (holesPlayed(current.holes) !== value) {
     const refused = await roundRefusal(eventId, stageId, { kind: "holes" });
     if (refused) return { ok: false as const, error: refused };
+    // The matches already drawn become as long as the round (H10 F6), in the one write, whatever kind of round drew them.
+    const held = await changeRoundHoles(eventId, stageId, value);
+    if (held) return held;
+  } else {
+    await prisma.stage.updateMany({
+      where: { id: stageId, eventId },
+      data: { holes: value },
+    });
   }
-  await prisma.stage.updateMany({
-    where: { id: stageId, eventId },
-    data: { holes: value },
-  });
   await refresh();
   return { ok: true as const };
 }
@@ -5974,7 +6013,8 @@ export async function createEventFromAnswers(input: {
   orgKind?: unknown;
   organizationId?: unknown;
   confirmedClubName?: unknown;
-}): Promise<{ ok: boolean; error?: string; clubExists?: string }> {
+  /** `at`: the line of the create a refusal belongs to, so the screen says it there with every answer kept. */
+}): Promise<{ ok: boolean; error?: string; clubExists?: string; at?: "tees" }> {
   const session = await getSession();
   if (!session) throw new Error("Not authenticated");
   const raw = input && typeof input === "object" ? input : { answers: null };
@@ -5983,30 +6023,24 @@ export async function createEventFromAnswers(input: {
   let answers: unknown = raw.answers;
   let playKind: string | undefined;
   let where: { answer: Where; courseIds: string[] } | undefined;
+  // What the answers alone do not carry: the day entries close, and the tees to keep as the course's standard.
+  let created: (Pick<CreateDraft, "regDeadline" | "keep"> & { organizationId: string }) | undefined;
   if (raw.create !== undefined && raw.create !== null) {
     const c = typeof raw.create === "object" ? (raw.create as Record<string, unknown>) : {};
     const refused = createAnswersRefusal(c);
     if (refused) return { ok: false, error: refused };
     // The club it will be filed under, for its day and its golf. A club that is not this person's is refused inside
     // `createTournament` (`organizationForNewEvent`); here it only decides which words and which "today".
-    const mine = await organizationsForOrganizer(session.email);
     // A club that is not theirs falls to their first, which is where the writer files it (`organizationThisEventWouldJoin`).
-    const clubId = (chosenOrganizationId && mine.find((o) => o.id === chosenOrganizationId)?.id) || mine[0]?.id;
-    const club = clubId
-      ? await prisma.organization.findUnique({ where: { id: clubId }, select: { timeZone: true, country: true, golfTerms: true } })
-      : null;
-    const register = golfRegister(club?.country ?? "", club?.golfTerms);
-    answers = setupAnswersFor(
-      {
-        kind: c.kind as never,
-        firstDay: String(c.firstDay),
-        days: Number(c.days),
-        where: c.where as Where,
-        name: typeof c.name === "string" ? c.name : "",
-      },
-      register,
-      clubToday(club?.timeZone ?? ""),
-    );
+    const contexts = await createContextsFor(session.email, "");
+    const ctx = contexts.find((o) => o.organizationId === chosenOrganizationId) ?? contexts[0];
+    const asked = { ...c, name: typeof c.name === "string" ? c.name : "" } as CreateAnswers;
+    // The set sent is one of that club's own home course's, or nothing is made.
+    const teesRefused = createTeesRefusal(asked, ctx.home);
+    if (teesRefused) return { ok: false, error: teesRefused, at: "tees" };
+    const made = createDraft(asked, ctx.register, ctx.today, ctx.home);
+    created = { regDeadline: made.regDeadline, keep: made.keep, organizationId: ctx.organizationId };
+    answers = made.answers;
     playKind = String(c.kind);
     where = { answer: c.where as Where, courseIds: c.where === "several" ? (c.courseIds as string[]) : [] };
   }
@@ -6016,7 +6050,7 @@ export async function createEventFromAnswers(input: {
   if (!parsed.ok) return { ok: false, error: parsed.error };
   const a = parsed.answers;
   const draft = draftFromAnswers(a);
-  return createTournament(session, {
+  const res = await createTournament(session, {
     name: draft.name,
     shape: draft.shape,
     orgName: text(raw.orgName, 120),
@@ -6030,7 +6064,22 @@ export async function createEventFromAnswers(input: {
     playKind,
     where,
     weeklyRounds: a.running === "league",
+    regDeadline: created?.regDeadline,
   });
+  /**
+   * "USE THESE FOR EVERY NEW EVENT AT <course>": only once the event is made, and never at its cost. The event holds its own
+   * tees already, so a standard that could not be kept is logged and the create still answers "made": an error here would
+   * send the organizer round again, to be refused for the name of the event they have just made.
+   */
+  if (res.ok && created?.keep) {
+    try {
+      const refused = await keepStandingTees(created.organizationId, created.keep.courseId, created.keep.teeId);
+      if (refused) console.error(`[create] the standing tees were not kept: ${refused}`);
+    } catch (e) {
+      console.error(`[create] the standing tees were not kept: ${e instanceof Error ? e.message : "unknown"}`);
+    }
+  }
+  return res;
 }
 
 /** What `createTournament` makes. Every field decided by its caller; nothing defaulted here. */
@@ -6056,6 +6105,8 @@ interface NewTournament {
    * nothing ("Decide later"). Absent: `one`, the old doors' behaviour exactly.
    */
   where?: { answer: Where; courseIds: string[] };
+  /** The club day entries close (`closingDayFor`). Absent: none, as the old doors leave it. Entries stay not opened. */
+  regDeadline?: string;
   /** The rounds are a week apart (a league), for the day a round with none is given (`proposedRoundDays`). */
   weeklyRounds?: boolean;
 }
@@ -6274,7 +6325,7 @@ async function createTournament(
       course: "",
       city: "",
       address: "",
-      regDeadline: "",
+      regDeadline: input.regDeadline ?? "",
       /**
        * AN OPEN FIELD, AND THE PLAN'S CAP APPLIED WHEN IT IS READ (2026-10-09).
        *
@@ -7376,7 +7427,7 @@ function flightEntrants(state: NonNullable<Awaited<ReturnType<typeof loadEventSt
     return {
       id: q.id,
       name: q.name,
-      handicapIndex: !row || row.handicapSource === "none" ? null : row.handicap,
+      handicapIndex: !row || row.handicapSource === "none" ? null : eighteenHoleFigure(row),
       flight: row?.groupId ? (flightNames.get(row.groupId) ?? null) : null,
       qualifyingRank: qualified ? i + 1 : null,
     };
@@ -7726,7 +7777,7 @@ export async function approveSignup(playerId: string, figure?: unknown): Promise
     const memberId = event?.organizationId
       ? await upsertMember(
           event.organizationId,
-          { name: player.name, guest: true, handicap: given ?? undefined, handicapSource: given === null ? "none" : "manual" },
+          { name: player.name, guest: true, handicap: given ?? undefined, handicapType: "18", handicapSource: given === null ? "none" : "manual" },
           "staff",
           tx,
         )
@@ -7736,8 +7787,7 @@ export async function approveSignup(playerId: string, figure?: unknown): Promise
       data: {
         status,
         memberId,
-        handicap: given ?? 0,
-        handicapSource: given === null ? "none" : "manual",
+        ...storedIndex(given, "18", "manual"),
         gender: await memberGender(memberId, tx),
       },
     });

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { derivedKey } from "@/lib/auth";
 import { generateAccessCode } from "@/lib/codes";
 import { Prisma } from "@prisma/client";
+import { storedIndex } from "@/lib/domain/stored-index";
 import { NONCE_WINDOW_MINUTES, waitingCapFor, type CleanedGuest } from "@/lib/domain/guest-entry";
 import { nameKey } from "@/lib/domain/tournament-name";
 import { entryLinkIsOpen } from "@/lib/services/registration";
@@ -112,9 +113,7 @@ export async function createWaitingGuest(
       data: {
         eventId: event.id,
         name: guest.name,
-        handicap: guest.declared ?? 0,
-        handicapSource: guest.declared === null ? "none" : "manual",
-        handicapType: "18",
+        ...storedIndex(guest.declared, "18", "manual"),
         seed: (maxSeed._max.seed ?? 0) + 1,
         status: "pending",
         standing: "guest",

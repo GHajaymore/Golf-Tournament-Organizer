@@ -104,8 +104,12 @@ export function RoundFormatControl({ ctx, removeWarningHere = true }: { ctx: Rou
               cards={rescore.cards}
               // The rounds rule's words where it asked (the Golf Pro's: a term changed after play).
               consequence={rescore.says ?? RESCORE_CONSEQUENCE[rescore.kind]}
+              headline={rescore.kind === "format" ? rescore.headline : undefined}
+              confirmLabel={rescore.kind === "format" ? rescore.confirmLabel : undefined}
               keepLabel={
-                rescore.kind === "holes"
+                rescore.kind === "format"
+                  ? rescore.keepLabel ?? stage.format
+                  : rescore.kind === "holes"
                   ? `${stage.holes} holes`
                   : rescore.kind === "venue"
                     ? venues.find((v) => v.id === stage.courseId)?.name ?? "the tournament's course"

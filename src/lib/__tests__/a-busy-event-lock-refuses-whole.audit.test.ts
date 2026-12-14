@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
  * A BUSY EVENT LOCK MEANS NOTHING HAPPENED (B145), on two real connections.
  *
  * For the move, `racer` holds the Event row past `lockEventFirst`'s 3 s `lock_timeout`; the press waits, times out (55P03)
- * and is told in words (`REDRAW_BUSY_REFUSAL`). The other presses write the Event row BEFORE they reach the lock, so a held
+ * and is told in words (`EVENT_BUSY_REFUSAL`: he moved a player, and redrew nothing). The other presses write the Event row BEFORE they reach the lock, so a held
  * row would stall them earlier; there the regroup functions are made to throw the same 55P03 (`inject`). For each press that takes the lock the test asserts the state AFTER
  * the refusal (the rows are as they were, no audit line) and AFTER the retry (the work is done, the line is written once).
  *
@@ -42,7 +42,7 @@ vi.mock("@/lib/services/regroup", async (orig) => {
 });
 
 const { movePlayerToGroup, addSignup, regenGroups, applyManualCount } = await import("@/app/actions/tournament");
-const { REDRAW_BUSY_REFUSAL } = await import("@/lib/services/round-cards");
+const { EVENT_BUSY_REFUSAL, REDRAW_BUSY_REFUSAL } = await import("@/lib/services/round-cards");
 
 async function cleanup() {
   await prisma.event.deleteMany({ where: { name: { startsWith: TAG } } });
@@ -113,7 +113,7 @@ describe("a busy Event lock refuses the whole press (B145)", () => {
     session.eventId = f.eventId;
     try {
       const refused = await pressWhileBusy(f.eventId, () => movePlayerToGroup(f.a2, f.flightB, true));
-      expect(refused).toEqual({ ok: false, error: REDRAW_BUSY_REFUSAL });
+      expect(refused).toEqual({ ok: false, error: EVENT_BUSY_REFUSAL });
       expect((await prisma.player.findUniqueOrThrow({ where: { id: f.a2 } })).groupId).toBe(f.flightA);
       expect(await prisma.match.count({ where: { eventId: f.eventId, OR: [{ playerAId: f.a2 }, { playerBId: f.a2 }] } })).toBe(1);
 

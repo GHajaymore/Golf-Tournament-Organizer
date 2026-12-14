@@ -349,6 +349,8 @@ describe("the doors", () => {
       "src/app/(app)/registration/page.tsx",
       "src/lib/domain/field-change.ts",
       "src/lib/domain/handicap.ts",
+      // RD-39: `teesOwedFact` asks who the resolver gives NO set to, and prices nobody.
+      "src/lib/domain/launch-check.ts",
       "src/lib/services/handicap-record.ts",
       "src/lib/services/handicaps.ts",
     ]);

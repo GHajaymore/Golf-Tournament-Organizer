@@ -121,7 +121,7 @@ export async function nominatePair(
 
   const stage = await prisma.stage.findFirst({
     where: { id: stageId, eventId },
-    select: { id: true, holes: true, closedAt: true },
+    select: { id: true, holes: true },
   });
   if (!stage) return { ok: false, error: "That round isn't in this tournament." };
 
@@ -212,9 +212,8 @@ export async function nominatePair(
   });
   const byId = new Map(players.map((p) => [p.id, p.name]));
 
-  // Scored already, the week cannot be drawn again: a pair named now takes the match that is waiting for one.
-  const takesAMatch = stage.closedAt === null && (await redrawRefusalFor(eventId, stageId)) !== null;
-  const season = takesAMatch ? (await leagueSeason(eventId)).season : [];
+  let takesAMatch = false;
+  const { season } = await leagueSeason(eventId);
 
   // THE PAIR, ITS TWO PLAYERS AND ITS FIGURE, OR NONE OF THEM. A failure part-way used to leave a pair of one, or a pair
   // at the wrong allowance, that the captain could not put up again ("already in a pair this week").
@@ -224,6 +223,8 @@ export async function nominatePair(
       // Asked again under the lock: completing the tournament holds the row this press has just waited for.
       const completed = await refuseIfCompleted(eventId, "sides", "nominate a pair", tx);
       if (completed) return completed;
+      const finished = await finishedWeekRefusal(tx, eventId, stageId, "no pair can be added", "nominate the pair");
+      if (finished) return finished;
       const seed = await tx.team.aggregate({
         where: { eventId, stageId, clubGroupId: clubId },
         _max: { seed: true },
@@ -245,10 +246,18 @@ export async function nominatePair(
       // A pair put up in a Best Ball week already under way plays the figure for its own shape, never the format's
       // own its players froze at while on no side (golfpro-f1515-1): the one rule `addTeamMember` asks.
       for (const playerId of clean) await joinerTakesSideFigure(tx, eventId, pair.id, playerId);
+      // Scored already, the week cannot be drawn again: a pair named now takes the match that is waiting for one. Asked under
+      // the lock, so a first score that landed while this press waited is counted.
+      takesAMatch = (await redrawRefusalUnderLock(tx, eventId, stageId)) !== null;
       if (takesAMatch) await seatLatePair(tx, { eventId, stage, clubId, pairId: pair.id, season });
+      // Named once the week has a score, with nobody waiting for it: it would win a match nobody played, and could not be taken out.
+      if (await wonUnopposed(tx, eventId, { id: pair.id, stageId })) throw new NobodyToPlay();
       return null;
     }, SIDE_WRITE_TRANSACTION),
-  );
+  ).catch((e: unknown) => {
+    if (e instanceof NobodyToPlay) return { ok: false as const, error: `This week already has a score and nobody is waiting for an opponent, so ${club.name} cannot add a pair to it.` };
+    throw e;
+  });
   if (busy) return busy;
 
   revalidatePath("/teams");
@@ -274,6 +283,8 @@ export async function nominatePair(
  * AND A WIN WITH NO MATCH IS A RESULT (PE review, 14 Dec 2026): a pair whose
  * opponents were not put up has neither card nor match, and its win is in the
  * table from the week's first score (`unopposedThisWeek`), so it stays.
+ *
+ * NOR IN A WEEK MARKED FINISHED: the pair it was to play would win a match nobody played.
  */
 export async function withdrawPair(pairIdArg: string): Promise<LeagueResult> {
   const eventId = await requireStaff();
@@ -322,6 +333,8 @@ export async function withdrawPair(pairIdArg: string): Promise<LeagueResult> {
       await lockEventFirst(tx, eventId);
       const completed = await refuseIfCompleted(eventId, "sides", "withdraw a pair", tx);
       if (completed) return completed;
+      const finished = await finishedWeekRefusal(tx, eventId, pair.stageId, "no pair can be taken out", "withdraw the pair");
+      if (finished) return finished;
       if (drawn.length === 0 && (await wonUnopposed(tx, eventId, pair))) {
         return { ok: false as const, error: `${pair.name} won unopposed this week, and its points are in the table.` };
       }
@@ -350,6 +363,27 @@ export async function withdrawPair(pairIdArg: string): Promise<LeagueResult> {
 
 /** Thrown to undo a withdrawal whose match was scored while it was being taken down. */
 class ScoredMeanwhile extends Error {}
+
+/** Thrown to undo a pair put up once the week has a score, with no opponent waiting for it. */
+class NobodyToPlay extends Error {}
+
+/**
+ * A DRAWN WEEK MARKED FINISHED KEEPS ITS PAIRS, or null. A pair put up in it gets no match, and one taken out leaves its
+ * opponents without one, so either way points move with nothing played. Asked under the event's lock, which marking the
+ * round finished takes too.
+ */
+async function finishedWeekRefusal(
+  tx: Prisma.TransactionClient,
+  eventId: string,
+  stageId: string | null,
+  cannot: string,
+  then: string,
+): Promise<{ ok: false; error: string } | null> {
+  const stage = await tx.stage.findFirst({ where: { id: stageId ?? "", eventId }, select: { id: true, closedAt: true } });
+  if (!stage || stage.closedAt === null) return null;
+  if ((await tx.match.count({ where: { eventId, stageId: stage.id } })) === 0) return null;
+  return { ok: false, error: `This week is finished, so ${cannot}. Untick “This round is finished” first, then ${then}.` };
+}
 
 /** Whether a pair with no match has a win in the table for want of opponents (ruling 10(a)). */
 async function wonUnopposed(tx: Prisma.TransactionClient, eventId: string, pair: { id: string; stageId: string | null }): Promise<boolean> {
@@ -789,7 +823,6 @@ export async function drawLeagueWeek(
   // A league week's carrier is named in the week's own word (B149); the old "Round N" name still adopts a pre-column carrier.
   const carrierName = await carrierNamesFor(prisma, eventId, stage, true);
   const groupId = await matchCarrierGroup(eventId, stage.id, carrierName.name, carrierName.legacy);
-  const emptyHoles = JSON.stringify(new Array(holesPlayed(stage.holes)).fill(null));
   /**
    * THE REDRAW IS ONE TRANSACTION (B124). It used to delete the old matches and then create the new ones one by one, so a
    * reader between two statements saw a half-drawn week and a failure part-way left one. Now the old week stands whole until
@@ -821,6 +854,10 @@ export async function drawLeagueWeek(
       if (scored) return { ok: false, error: scored };
       await tx.match.deleteMany({ where: { eventId, stageId } });
     }
+    // The round's length as it is NOW: its holes may have been changed while this waited (`changeRoundHoles`).
+    const now = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { holes: true } });
+    if (!now) return { ok: false, error: "Round not found." };
+    const emptyHoles = JSON.stringify(new Array(holesPlayed(now.holes)).fill(null));
     // ONE statement (B134): the locks above are held for as short a time as the week takes to write.
     await tx.match.createMany({
       data: draws.flatMap((draw, i) =>

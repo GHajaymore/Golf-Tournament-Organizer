@@ -407,9 +407,18 @@ export async function whileSidesStand<T>(eventId: string, work: (tx: Prisma.Tran
  */
 export async function redrawRefusalUnderLock(tx: LockDb, eventId: string, stageId: string): Promise<string | null> {
   await lockEventFirst(tx, eventId);
+  await lockRoundRows(tx, eventId, stageId);
+  return redrawRefusalOn(tx, eventId, stageId);
+}
+
+/**
+ * The rows a round's results hang from, `FOR UPDATE` and in the one order above. Only AFTER `lockEventFirst`, on the same
+ * transaction: a press that takes out one match of a round, and not the round, locks them here and asks about its own match
+ * (a cup's lineup).
+ */
+export async function lockRoundRows(tx: LockDb, eventId: string, stageId: string): Promise<void> {
   await tx.$queryRaw`SELECT id FROM "Team" WHERE "eventId" = ${eventId} AND "stageId" = ${stageId} ORDER BY id FOR UPDATE`;
   await tx.$queryRaw`SELECT id FROM "Match" WHERE "eventId" = ${eventId} AND "stageId" = ${stageId} ORDER BY id FOR UPDATE`;
   await tx.$queryRaw`SELECT ms.id FROM "MatchScorecard" ms JOIN "Match" m ON m.id = ms."matchId" WHERE m."stageId" = ${stageId} ORDER BY ms.id FOR UPDATE OF ms`;
   await tx.$queryRaw`SELECT id FROM "TeamScorecard" WHERE "stageId" = ${stageId} ORDER BY id FOR UPDATE`;
-  return redrawRefusalOn(tx, eventId, stageId);
 }

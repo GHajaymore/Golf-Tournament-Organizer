@@ -29,7 +29,8 @@
  * round already played is not a thing anyone gets to change their mind about.
  */
 
-import { indexForHoles, wholeStrokes } from "./handicap";
+import { wholeStrokes } from "./handicap";
+import { eighteenHoleFigure } from "./stored-index";
 
 /** Where a round's handicap came from, most specific first. */
 export type HandicapSource = "frozen" | "override" | "member";
@@ -267,7 +268,7 @@ export function playersInMatch<P extends { id: string; handicap: number; handica
  * gave the figure, which was worked from none.
  */
 export function indexToFreeze(player: { handicap: number; handicapType?: string }, override: number | null): number | null {
-  return override === null && Number.isFinite(player.handicap) ? indexForHoles(player.handicap, player.handicapType, 18) : null;
+  return override === null && Number.isFinite(player.handicap) ? eighteenHoleFigure(player) : null;
 }
 
 /**

@@ -5,7 +5,7 @@ import type { standInDb } from "./stand-in-db";
  * actions on them. Every expected figure in those tests is worked by hand, from the cards and results below.
  */
 type Fake = ReturnType<typeof standInDb>;
-type More = Record<string, unknown>;
+export type More = Record<string, unknown>;
 export type Card = (number | null)[];
 
 export const SECRETARY = { email: "zz@example.invalid", name: "zz staff", eventId: "e", role: "admin" };

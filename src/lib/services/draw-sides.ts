@@ -82,7 +82,9 @@ export async function drawSideMatches(
       });
     }
 
-    const emptyHoles = JSON.stringify(new Array(holesPlayed(stage.holes)).fill(null));
+    // The round's length as it is NOW: its holes may have been changed while this waited (`changeRoundHoles`).
+    const now = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { holes: true } });
+    const emptyHoles = JSON.stringify(new Array(holesPlayed(now?.holes ?? stage.holes)).fill(null));
     const schedule = roundRobinSchedule([...sideIds]);
     // ONE statement: a pairing that cannot be written takes the whole schedule with it.
     await tx.match.createMany({
