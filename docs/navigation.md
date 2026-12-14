@@ -101,6 +101,9 @@ a phone and every stop is at least 24px wide at 320 (B189, `stepper-stops-reach-
 Reopen results (their dialogs are the status card's until S3 lifts them), and on the event home only for publishing while the new Home is
 shown (the card holds every other button). It is disabled, with the archive's sentence, on a read-only archive. Its words for publishing
 are the machine's (`nextAction.label`, "Publish to players", S4).
+**An assistant reads an Organizer's job without its button** (14 Dec 2026): `shutTo` (`domain/shut-doors.ts`) asks the role, by the rule the
+screen's own door asks (`SCREEN_ACCESS`), which of the track's addresses refuse this person. The press, the way out of a refused job and a
+stop on the track are then words and not links. `nobody-is-sent-to-a-door-that-refuses-them.test.tsx`.
 
 **Suspend play** is told the phase, not the machine's step: the layout passes `playStepFor(next)`, so Upcoming never offers it and
 `play-status.ts` is untouched. The stepper words are `STATE_WORD`: Done, Now, To do, Optional, Not used, Locked, and "Needs you" for a refused Now.

@@ -23,6 +23,7 @@ import { launchShellFor } from "@/lib/services/launch-shell";
 import { navFlagsOf } from "@/lib/domain/default-board-is";
 import { previewModeOf } from "@/lib/console-url";
 import { playStepFor, trackFrom } from "@/lib/domain/lifecycle-track";
+import { shutTo } from "@/lib/domain/shut-doors";
 import { mergesShown } from "@/lib/domain/console-merges";
 import { isOwner } from "@/lib/owner";
 import { headers } from "next/headers";
@@ -298,6 +299,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     homeShown: merges.has("home"),
     publish: publishDialog ? { label: publishDialog.action.label, summary: publishDialog.summary, launchOpen: publishDialog.launchOpen, lists: publishDialog.lists, drawn: publishDialog.drawn, enabled: publishDialog.action.enabled, refusal: publishDialog.action.disabledBecause, wayOut: publishDialog.action.wayOut } : null,
     previewMode,
+    // The track's doors that refuse this person (an assistant, Event details): what is next is still said, without its button.
+    shut: track ? shutTo(track, session.viewRole) : [],
   };
 
   const sidebar = (
