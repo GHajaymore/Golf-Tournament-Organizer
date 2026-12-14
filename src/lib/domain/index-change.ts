@@ -1,4 +1,4 @@
-import { indexFigure, indexLabel } from "@/lib/domain/handicap-label";
+import { indexLabel } from "@/lib/domain/handicap-label";
 import type { IndexKind } from "@/lib/domain/stored-index";
 
 /**
