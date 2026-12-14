@@ -204,6 +204,13 @@ describe("the sentence is drawn where it is owed", () => {
       expect(src.match(/overAllEighteen=\{/g)?.length, `${file}: every card it draws`).toBe(src.match(/<SkinsPotClient/g)?.length);
     }
   });
+
+  it("the money page asks for a casual round's own pot, which no group has, after that pot is read", () => {
+    const src = readSource("src/components/money/GroupGames.tsx");
+    const asks = src.indexOf("groupPotRows.length > 0 || roundPot?.potId ? await potsNowOverEighteen(");
+    expect(asks).toBeGreaterThan(src.indexOf("const roundPot ="));
+    expect(src.indexOf("const roundPot =")).toBeGreaterThan(-1);
+  });
 });
 
 describe("one writer of a round's holes", () => {

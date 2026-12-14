@@ -160,9 +160,6 @@ export async function GroupGames({
     const view = await skinsPotFor(session.eventId, week!.id, net, scope, name);
     return view && games.lens?.held ? ownSkinsOnly(view, games.mine) : view;
   };
-  /** The pots whose round was made eighteen holes: each card says what it is played over now. */
-  const overEighteen = groupPotRows.length > 0 ? await potsNowOverEighteen(session.eventId) : new Set<string>();
-  const isOverEighteen = (view: { potId: string | null }) => view.potId !== null && overEighteen.has(view.potId);
   const potKey = (name: string, g: { net: boolean; scope: SkinsScope }) =>
     `${name}-${g.net ? "net" : "gross"}-${g.scope}`;
 
@@ -252,6 +249,10 @@ export async function GroupGames({
     casual && week && roundKey
       ? await skinsPotFor(session.eventId, week.id, roundKey.net, roundKey.scope, "")
       : null;
+
+  /** The pots whose round was made eighteen holes: each card says what it is played over now, a group's and a casual round's own. */
+  const overEighteen = groupPotRows.length > 0 || roundPot?.potId ? await potsNowOverEighteen(session.eventId) : new Set<string>();
+  const isOverEighteen = (view: { potId: string | null }) => view.potId !== null && overEighteen.has(view.potId);
 
   /**
    * The round's own SIDE games — a birdie pot, a Nassau — for a casual round.
