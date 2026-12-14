@@ -1,0 +1,113 @@
+[
+ {
+  "what": "those who missed a cut are counted ahead of a finalist",
+  "file": "src/lib/services/tournament.ts",
+  "from": "filter((s) => counted(s.player.id) && !s.cutScore);",
+  "to": "filter((s) => counted(s.player.id));",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "R5 a scramble in play beside a cup is not opened",
+  "file": "src/lib/services/tournament.ts",
+  "from": "state.roundsPlayed?.has(round.id) || state.roundsWithResults?.has(round.id) ? round",
+  "to": "state.roundsPlayed?.has(round.id) || (state.roundsWithResults?.has(round.id) && Date.now() < 0) ? round",
+  "unit": [
+   "src/lib/__tests__/a-cup-with-a-medal-opens-on-the-round-in-play.test.tsx"
+  ]
+ },
+ {
+  "what": "R1 the player's rules page loses who holds the cup",
+  "file": "src/app/(player)/me/rules/page.tsx",
+  "from": "g.id === state.event.cupHolderGroupId)?.name",
+  "to": "g.id === state.event.cupHolderGroupId && Date.now() < 0)?.name",
+  "unit": [
+   "src/lib/__tests__/a-level-match-reads-the-same-on-every-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "8: the late pair is refused over another meeting's score",
+  "file": "src/app/actions/league.ts",
+  "from": "if (seat === \"closed\" && (await wonUnopposed(tx, eventId, { id: pair.id, stageId }))) throw new NobodyToPlay();",
+  "to": "if ((takesAMatch && seat === \"waits\") || (seat === \"closed\" && (await wonUnopposed(tx, eventId, { id: pair.id, stageId })))) throw new NobodyToPlay();",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.audit.test.ts"
+  ]
+ },
+ {
+  "what": "10: a nine-hole night's game is called Front 9 on the money lines",
+  "file": "src/lib/services/expenses.ts",
+  "from": ": skinsGameLabel(pot.net, isSkinsScope(pot.scope) ? pot.scope : \"full\", view.roundHoles),",
+  "to": ": skinsGameLabel(pot.net, isSkinsScope(pot.scope) ? pot.scope : \"full\", view.roundHoles * 0 + 18),",
+  "audit": [
+   "src/lib/__tests__/a-skins-pot-follows-its-round.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a casual round is asked",
+  "file": "src/lib/services/event-limit.ts",
+  "from": "if (!now || now.shape === \"match\") return null;",
+  "to": "if (!now || (now.shape === \"match\" && Date.now() < 0)) return null;",
+  "audit": [
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ },
+ {
+  "what": "BASELINE CARRIER: with both finalists out, the next man moves up to first",
+  "file": "src/lib/services/tournament.ts",
+  "from": "(out.length === 1 ? held.get(id) === 1 : ahead.get(id) === 0)",
+  "to": "(held.get(id) === 1)",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/the-overall-is-asked-in-one-place.test.ts",
+   "src/lib/__tests__/matrix.test.ts",
+   "src/lib/domain/__tests__/standings-over.test.ts",
+   "src/lib/__tests__/totals-over-several-rounds.test.ts",
+   "src/lib/__tests__/the-final-the-rained-off-round-and-the-round-in-play.test.ts",
+   "src/lib/domain/__tests__/leaderboard-rounds.test.ts",
+   "src/lib/__tests__/a-transaction-reads-for-itself.test.ts",
+   "src/lib/__tests__/reads-are-counted-only-in-a-test-run.test.ts",
+   "src/lib/__tests__/read-budgets-only-go-down.test.ts",
+   "src/lib/__tests__/nav-casual-round.test.ts",
+   "src/lib/__tests__/players-room.test.tsx",
+   "src/lib/__tests__/each-shape-prints-its-own-tie-rule.test.ts",
+   "src/lib/__tests__/a-level-match-reads-the-same-on-every-screen.test.tsx",
+   "src/lib/__tests__/render.test.tsx",
+   "src/lib/__tests__/tournament-templates.test.ts",
+   "src/lib/domain/__tests__/board-views.test.ts",
+   "src/lib/__tests__/a-cup-with-a-medal-opens-on-the-round-in-play.test.tsx",
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts",
+   "src/lib/__tests__/a-league-meeting-says-why.test.tsx",
+   "src/lib/__tests__/the-pairs-table-follows-the-committee.test.tsx",
+   "src/lib/__tests__/matrix-team-match-standings.test.ts",
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts",
+   "src/lib/domain/__tests__/lower-index.test.ts",
+   "src/lib/__tests__/level-players-go-by-the-index.test.ts",
+   "src/lib/domain/__tests__/pots-follow-the-rounds-holes.test.ts",
+   "src/lib/__tests__/a-skins-pot-follows-its-round.test.ts",
+   "src/lib/domain/__tests__/side-games-by-their-own-rules.test.ts",
+   "src/lib/__tests__/a-match-elsewhere-is-priced-one-way.test.ts",
+   "src/lib/__tests__/a-league-has-one-door-for-its-sides.test.tsx",
+   "src/lib/domain/__tests__/runs-over-weeks.test.ts",
+   "src/lib/__tests__/create-rows.test.ts",
+   "src/lib/__tests__/create-event.test.tsx",
+   "src/lib/__tests__/the-draw-saved-is-the-draw-on-screen.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-stableford-no-return-holds-no-place.audit.test.ts",
+   "src/lib/__tests__/a-lock-asked-in-a-transaction-reads-it.audit.test.ts",
+   "src/lib/__tests__/the-money-book-is-the-rows.audit.test.ts",
+   "src/lib/__tests__/the-stake-line-counts-this-tournaments-games.audit.test.ts",
+   "src/lib/__tests__/a-meeting-later-in-the-week.audit.test.ts",
+   "src/lib/__tests__/league-draw.audit.test.ts",
+   "src/lib/__tests__/level-players-go-by-the-index.audit.test.ts",
+   "src/lib/__tests__/a-knockout-in-flights.audit.test.ts",
+   "src/lib/__tests__/a-skins-pot-follows-its-round.audit.test.ts",
+   "src/lib/__tests__/plan-limit-long-events.audit.test.ts"
+  ]
+ }
+]
