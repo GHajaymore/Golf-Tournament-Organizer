@@ -192,7 +192,7 @@ describe("every colour token a component names is declared somewhere", () => {
 
     /**
      * THE CARD'S ROLES (design C, 6 Dec 2026) are emitted by `cardCss`, not `themeCss`: they are
-     * solved for the card and put on the page only under `[data-card]`, so production's stylesheet
+     * solved for the card and put on the page only under `[data-look="card"]`, so production's stylesheet
      * does not carry them. They count as themed when `cardCss` writes them on both grounds, and
      * the tokens `card.css` declares itself (the rules and the tint) when that file does.
      */

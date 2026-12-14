@@ -1,11 +1,12 @@
 import { notFound } from "next/navigation";
-import { themeCss, DEFAULT_CLUB_THEME, THEME_PRESETS, type Appearance, type ClubTheme } from "@/lib/themes";
+import { cardCss, themeCss, DEFAULT_CLUB_THEME, THEME_PRESETS, type Appearance, type ClubTheme } from "@/lib/themes";
 import { NAV } from "@/lib/nav";
 import { ScoreImport } from "@/components/ScoreImport";
 import FieldInfo from "@/components/FieldInfo";
 import { NOINDEX } from "@/lib/site";
 import { Icon } from "@/components/Icon";
 import { scoreMark } from "@/lib/domain/score-payload";
+import { LookKit } from "./LookKit";
 
 // 404s in production already, so this is belt to that brace — and it keeps the
 // rule "every route that is not marketing says noindex" true without an
@@ -84,6 +85,10 @@ export default function StyleguidePage() {
           __html: [
             themeCss({ ...DEFAULT_CLUB_THEME, appearance: "dark" }, "#ground-dark"),
             themeCss({ ...DEFAULT_CLUB_THEME, appearance: "light" }, "#ground-light"),
+            ...(["dark", "light"] as const).flatMap((appearance) => [
+              themeCss({ ...DEFAULT_CLUB_THEME, appearance }, `#kit-${appearance}`),
+              cardCss({ ...DEFAULT_CLUB_THEME, appearance }, `#kit-${appearance} [data-look="card"]`),
+            ]),
             "body{margin:0}",
           ].join("\n"),
         }}
@@ -93,6 +98,9 @@ export default function StyleguidePage() {
         <Ground id="ground-light" appearance="light" />
       </div>
       <SwatchWall />
+      {/* Full width, one ground above the other, so it can be captured at 320, 393 and 1280. */}
+      <LookKit ground="dark" />
+      <LookKit ground="light" />
     </>
   );
 }
