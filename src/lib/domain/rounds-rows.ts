@@ -574,7 +574,7 @@ export function rowNamed(to: { pathname: string; search: string; hash: string })
 
 const ASKED: Readonly<Record<string, string>> = { allowance: "allowance", scoring: "scoring", cut: "cut", ties: "ties", result: "result", points: "points", draw: "draw" };
 export function rowAskedFor(asked: string | null | undefined): string | null {
-  return ASKED[asked ?? ""] ?? null;
+  return asked && Object.hasOwn(ASKED, asked) ? ASKED[asked] : null;
 }
 
 /**
