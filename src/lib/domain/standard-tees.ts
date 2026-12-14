@@ -48,7 +48,7 @@ export function isRatedSet(t: Pick<StandardTee, "courseRating" | "slopeRating">)
 }
 
 /** Why this set may not be a course's standing one, or null. The ONE list of reasons: the read and the save both ask it. */
-function whyNot(course: CourseStanding, teeId: string): Exclude<WhyAsk, "not-said"> | null {
+function whyNot(course: Pick<CourseStanding, "id" | "tees">, teeId: string): Exclude<WhyAsk, "not-said"> | null {
   const tee = course.tees.find((t) => t.id === teeId);
   if (!tee || tee.courseId !== course.id) return "not-here";
   if (teeIsForWomen(tee.gender)) return "women-only";
@@ -90,12 +90,11 @@ export function standardTeesFor<T extends StandardTee>(course: CourseStanding<T>
 
 /** The sets a club may choose from, in the order the card gives them. None is chosen for it. */
 export function standingChoices<T extends StandardTee>(course: Pick<CourseStanding<T>, "id" | "tees">): T[] {
-  const asked = { ...course, standingTeeId: null };
-  return course.tees.filter((t) => whyNot(asked, t.id) === null);
+  return course.tees.filter((t) => whyNot(course, t.id) === null);
 }
 
 /** Why a chosen set is refused, in words, or null. Asked again on the server: the list on the screen is no proof. */
-export function standingTeeRefusal(course: CourseStanding, teeId: string): string | null {
+export function standingTeeRefusal(course: Pick<CourseStanding, "id" | "tees">, teeId: string): string | null {
   const why = whyNot(course, teeId);
   return why ? saidFor(why, course.tees.find((t) => t.id === teeId)?.name ?? "") : null;
 }

@@ -8,16 +8,16 @@ import { templateFor } from "@/lib/tournament-templates";
  * "START FROM SCRATCH" (backlog H11, ruling d5).
  *
  * The House defaults help says it: "What a tournament you start from scratch
- * begins with. A template brings its own — a championship is blind and
- * committee-scored whatever is set here." `createEvent`'s own comment says
+ * begins with. A template brings its own." `createEvent`'s own comment says
  * why: picking a template is a deliberate act.
  *
  * The decision is inline in `createTournament` (the spread of the club's
  * defaults, then the template's settings), so it is proved against real rows
  * through the real action. The club's defaults below are chosen to DIFFER from
  * the championship template on the three settings the help names, and the
- * template's expected values are written out here from its blurb ("blind and
- * committee-scored"), not read from the template.
+ * template's expected values are written out here from its blurb
+ * ("committee-scored … players see the standings as cards come in"), not read
+ * from the template.
  *
  *   npx vitest run --config vitest.audit.config.ts
  */
@@ -48,7 +48,7 @@ async function start(name: string, template: string) {
 beforeAll(async () => {
   await scrub();
   const user = await prisma.user.create({ data: { email: EMAIL, name: session.name } });
-  // A club whose house defaults are the OPPOSITE of a blind, committee-scored championship.
+  // A club whose house defaults are the OPPOSITE of a committee-scored championship, and whose board is public.
   await prisma.organization.create({
     data: {
       name: `${TAG} club`,
@@ -72,9 +72,9 @@ afterAll(async () => {
 });
 
 describe("a named template beats the club's house defaults", () => {
-  it("a championship is blind and committee-scored whatever the club has set", async () => {
+  it("a championship is committee-scored, with its board open to the players, whatever the club has set", async () => {
     const ev = await start("championship", "club-championship");
-    expect(ev.leaderboardVisibility).toBe("staff");
+    expect(ev.leaderboardVisibility).toBe("participants");
     expect(ev.scoreEntryBy).toBe("staff");
     expect(ev.scoreApproval).toBe("staff");
     expect(ev.playerAccess).toBe("email");

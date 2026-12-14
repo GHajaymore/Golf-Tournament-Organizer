@@ -4,6 +4,7 @@ import {
   WHERE_WORDS,
   createAnswersRefusal,
   createButtonWord,
+  createCourse,
   createKinds,
   daysQuestion,
   oneCourseFace,
@@ -27,7 +28,7 @@ const EVERY_WHERE: readonly Where[] = ["one", "several", "open", "unset"];
 
 /** Worked by hand from a Wednesday, 2 Dec 2026: the next Saturday is the 5th. */
 const TODAY = "2026-12-02";
-const HOME = { id: "c1", name: "Larchmere Links" };
+const HOME = createCourse({ id: "c1", name: "Larchmere Links", standingTeeId: null, tees: [] });
 const mk = (over: Partial<CreateAnswers> = {}): CreateAnswers => ({
   kind: "tournament",
   firstDay: "2026-12-05",
