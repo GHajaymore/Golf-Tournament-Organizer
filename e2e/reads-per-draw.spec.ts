@@ -3,9 +3,10 @@ import { dirname, join } from "node:path";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { test, expect } from "./coverage";
 import { READS_LOG } from "../scripts/ci/slow-request-env.mjs";
-import { casualRoundInTheDatabase, completeTheCasualRound, seedCasual, teardownCasual } from "./casual-fixture.mjs";
+import { casualRoundInTheDatabase, seedCasual, teardownCasual } from "./casual-fixture.mjs";
+import { live } from "./live";
 import { ANN, BEA, play, startCasual, startNassau } from "./nassau-on-a-phone";
-import { dropClub, makeClub, makeEvent, signInWith } from "./rounds-fixture";
+import { dropClub, makeClub, makeEvent, memberSession, prisma, signInWith } from "./rounds-fixture";
 import { READ_BUDGETS, readBreaches, readsIn, readsLine, tablesOf, type CountedScreen, type TableReads } from "./read-budgets";
 
 /**
@@ -72,16 +73,14 @@ async function held(request: APIRequestContext, screen: CountedScreen, path: str
 
 /**
  * The first hole tapped, and WRITTEN. A casual match is kept on Score entry's own card (`ScoreEntryClient`), which has no
- * mark on each hole as a phone's card has: one line under the match answers the last press, "Saved" or the refusal.
+ * mark on each hole as a phone's card has: one line under the match answers the last press.
  */
 async function holeOneIsWritten(page: Page) {
   const blank = await casualRoundInTheDatabase();
   expect(blank, "the round just set up has no match to score").not.toEqual([]);
   await play(page, { 1: ANN }, 1, 1);
   await expect(page.getByRole("status").filter({ hasText: /^\s*Saved\s*$/ }), "the first hole was not answered").toBeVisible({ timeout: 20_000 });
-  const written = await casualRoundInTheDatabase();
-  expect(written, "the screen says Saved over a row nobody wrote").not.toEqual(blank);
-  return written;
+  expect(await casualRoundInTheDatabase(), "the screen says Saved over a row nobody wrote").not.toEqual(blank);
 }
 
 test("a casual round's screen, and the step through the dashboard to it, read the database no more than they may", async ({ context, page }) => {
@@ -159,14 +158,53 @@ test("two people asking at the same moment are each shown their own round", asyn
   }
 });
 
-test("a round completed while its screen is open refuses the next hole in words, and keeps the card as it was", async ({ page }) => {
-  await startNassau(page, "20");
-  const before = await holeOneIsWritten(page);
+/**
+ * WHAT IT PROVES: a save never acts on a lock read for an earlier draw, or for an earlier save.
+ *
+ * A club's match, because completing one locks it and a casual round is never completed. Its player keeps it on My match
+ * (`MatchKeeper`), tapped as `a-match-off-the-tenth-is-won-on-the-fifth.spec.ts` taps it.
+ */
+test("a tournament completed while its screen is open refuses the next hole in words, and keeps the card as it was", async ({ browser, baseURL }, testInfo) => {
+  const mark = "zz-reads-completed";
+  const phone = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+  try {
+    const club = await makeClub(mark);
+    const { event, stages, players, flights } = await makeEvent(club, "Winter Matchplay", {
+      status: "live",
+      stages: [{ type: "Round Robin", format: "Match Play", scoringBasis: "gross" }],
+      players: 2,
+      flights: 1,
+      event: { format: "match", scoreEntryBy: "players", scoreEntryWindow: "during" },
+    });
+    const [player, opponent] = players;
+    const { id } = await prisma.match.create({
+      data: { eventId: event.id, stageId: stages[0].id, groupId: flights[0].id, round: 1, playerAId: player.id, playerBId: opponent.id, holes: JSON.stringify(new Array(18).fill(null)) },
+    });
+    const card = () => prisma.match.findUniqueOrThrow({ where: { id } });
+    const firstTwo = async () => (JSON.parse((await card()).holes) as (string | null)[]).slice(0, 2);
 
-  // Somebody else completes it; this screen was drawn before they did, and is not drawn again.
-  await completeTheCasualRound();
-  await play(page, { 2: BEA }, 2, 2);
-  await expect(page.getByRole("status").filter({ hasText: "Locked because the tournament is completed." }), "the hole was taken on a completed tournament").toBeVisible({ timeout: 20_000 });
-  await expect(page.locator("[data-not-saved]"), "nothing says the tapped hole is on this device only").toContainText(`Not saved yet: ${ANN} v ${BEA} (1 hole)`);
-  expect(await casualRoundInTheDatabase(), "the refused hole was written").toEqual(before);
+    const { session } = await memberSession(event.id, player.email, player.name);
+    await signInWith(phone, baseURL!, session, event.id);
+    const page = await phone.newPage();
+    const answer = (hole: number, winner: string) => page.getByRole("group", { name: `Who won hole ${hole}`, exact: true }).getByRole("button", { name: `Hole ${hole} to ${winner}` });
+    const chip = (hole: number) => page.getByRole("button", { name: new RegExp(`^Hole ${hole}, `) });
+
+    await page.goto(`/me/match?m=${encodeURIComponent(id)}`);
+    await expect(answer(1, player.name), "My match did not open on the 1st").toBeVisible({ timeout: 30_000 });
+    await live(answer(1, player.name));
+    await answer(1, player.name).click();
+    await expect.poll(firstTwo, { message: "the first hole was not written", timeout: 20_000 }).toEqual(["A", null]);
+    await expect(chip(1), "the first hole was not answered").toHaveAttribute("data-sync", "sent", { timeout: 20_000 });
+    const before = await card();
+
+    // Somebody else completes it; this screen was drawn before they did, and is not drawn again.
+    await prisma.event.update({ where: { id: event.id }, data: { status: "completed", completedAt: new Date() } });
+    await answer(2, opponent.name).click();
+    await expect(page.getByRole("status").filter({ hasText: "Not sent: Locked because the tournament is completed." }), "the hole was taken on a completed tournament").toBeVisible({ timeout: 20_000 });
+    await expect(chip(2), "the refused hole is not marked").toHaveAttribute("data-sync", "refused");
+    expect(await card(), "the refused hole was written").toEqual(before);
+  } finally {
+    await phone.close();
+    await dropClub(mark);
+  }
 });

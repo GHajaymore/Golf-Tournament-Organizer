@@ -5,28 +5,33 @@
  * CEILING  what CI counted, TABLE BY TABLE. A screen over it in all fails ("this change reads more"), and the failure says
  *          which tables. A screen more than `SLACK` under it fails too: "lower it in this pull request", so a saving
  *          cannot be quietly spent by the next change. Raising one needs a named ruling (who, when) beside it.
- *          `null` is NOT YET COUNTED: the run prints the line to paste here, and only the hard top is held.
+ *          Every screen has one: a new screen's is pasted from the "READS PER DRAW" line its run prints.
  * HARD TOP never passed, whatever the ceiling says. `read-budgets-only-go-down.test.ts` holds each one down.
  */
 export type TableReads = Readonly<Record<string, number>>;
 export type ReadBudget = {
   /** The screen, in words, for the failure. */
   readonly what: string;
-  readonly ceiling: TableReads | null;
-  /** Null: measured and printed, held where it is counted, with no top promised. */
-  readonly hardTop: number | null;
+  readonly ceiling: TableReads;
+  readonly hardTop: number;
 };
 
 /** How far under its ceiling a screen may read before the ceiling must come down with it. */
 export const SLACK = 3;
 
 // Counted from the code before this was written (14 Dec 2026): a casual round's /entry 323 and the step through /dashboard
-// 150. After: 136 and about 30. The skins round and the organizer's dashboard were counted by CI (14 Dec 2026), and their
-// hard tops are those counts.
+// 150. After, all four were counted by CI (14 Dec 2026), and their hard tops are those counts.
 export const READ_BUDGETS = {
-  // NOT YET COUNTED by CI, these two: paste each `ceiling` from its own "READS PER DRAW" line in the next run.
-  "casual-entry": { what: "a casual round's screen (/entry)", ceiling: null, hardTop: 150 },
-  "casual-dashboard": { what: "the step through /dashboard to a casual round", ceiling: null, hardTop: 80 },
+  "casual-entry": {
+    what: "a casual round's screen (/entry)",
+    ceiling: { Event: 15, Player: 14, Course: 10, Stage: 10, Organization: 9, MatchScorecard: 6, Scorecard: 6, OrganizationMember: 5, TeamScorecard: 5, Tee: 5, Group: 4, Match: 4, SideGame: 4, Team: 4, Account: 3, AuditLog: 3, EventCourse: 3, Settlement: 3, SkinsPot: 3, BracketWinner: 2, Contest: 2, Expense: 2, Member: 2, RoundHandicap: 2, SideGameEntry: 2, Subscription: 2, User: 2, BracketReport: 1, ContestEntry: 1, ExpensePayment: 1, ExpenseShare: 1, PlatformSetting: 1, Prize: 1, SkinsEntry: 1 },
+    hardTop: 139,
+  },
+  "casual-dashboard": {
+    what: "the step through /dashboard to a casual round",
+    ceiling: { Event: 10, OrganizationMember: 6, Account: 4, Organization: 4, User: 4, Member: 2 },
+    hardTop: 30,
+  },
   "casual-skins-entry": {
     what: "a casual skins round of four (/entry)",
     ceiling: { Event: 16, Player: 16, Stage: 13, Course: 12, Organization: 9, Scorecard: 6, Tee: 6, Group: 5, MatchScorecard: 5, OrganizationMember: 5, TeamScorecard: 5, EventCourse: 4, Match: 4, SideGame: 4, SkinsPot: 4, Account: 3, AuditLog: 3, RoundHandicap: 3, Settlement: 3, SkinsEntry: 3, Team: 3, BracketWinner: 2, Contest: 2, Expense: 2, Member: 2, Subscription: 2, User: 2, BracketReport: 1, ContestEntry: 1, ExpensePayment: 1, ExpenseShare: 1, PlatformSetting: 1, Prize: 1, SideGameEntry: 1 },
@@ -66,11 +71,9 @@ export function tableDifference(counted: TableReads, ceiling: TableReads): strin
 export function readBreaches(budget: ReadBudget, counted: TableReads): string[] {
   const total = readsIn(counted);
   const out: string[] = [];
-  if (budget.hardTop !== null && total > budget.hardTop) out.push(`${budget.what} read the database ${total} times; it must never pass ${budget.hardTop}. By table: ${JSON.stringify(counted)}`);
-  if (budget.ceiling) {
-    const was = readsIn(budget.ceiling);
-    if (total > was) out.push(`${budget.what} read the database ${total} times, and its ceiling is ${was}. This change added: ${tableDifference(counted, budget.ceiling)}`);
-    if (total < was - SLACK) out.push(`${budget.what} read the database ${total} times, under its ceiling of ${was}. Lower it in this pull request: ${JSON.stringify(counted)}`);
-  }
+  const was = readsIn(budget.ceiling);
+  if (total > budget.hardTop) out.push(`${budget.what} read the database ${total} times; it must never pass ${budget.hardTop}. By table: ${JSON.stringify(counted)}`);
+  if (total > was) out.push(`${budget.what} read the database ${total} times, and its ceiling is ${was}. This change added: ${tableDifference(counted, budget.ceiling)}`);
+  if (total < was - SLACK) out.push(`${budget.what} read the database ${total} times, under its ceiling of ${was}. Lower it in this pull request: ${JSON.stringify(counted)}`);
   return out;
 }

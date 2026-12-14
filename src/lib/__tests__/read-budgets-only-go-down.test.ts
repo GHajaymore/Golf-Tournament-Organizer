@@ -5,12 +5,12 @@ import { READ_BUDGETS, SLACK, readBreaches, readsIn, readsLine, tableDifference,
  * HOW OFTEN A SCREEN MAY READ THE DATABASE ONLY GOES DOWN (`e2e/read-budgets.ts`, counted by `e2e/reads-per-draw.spec.ts`).
  *
  * A casual round's screen read it 323 times before the rows of a draw were shared (counted from the code, 14 Dec 2026).
- * The first two hard tops are what that work promised; the other two are what CI counted when it was done (151 and 97).
+ * Each hard top is what CI counted when that work was done (14 Dec 2026).
  * Raising one is a ruling, written beside it with who and when; lowering one is a better app and needs nobody.
  */
 const PROMISED: Record<string, number> = {
-  "casual-entry": 150,
-  "casual-dashboard": 80,
+  "casual-entry": 139,
+  "casual-dashboard": 30,
   "casual-skins-entry": 151,
   "organizer-dashboard": 97,
 };
@@ -19,9 +19,9 @@ describe("the ceilings on reads a draw", () => {
   it("names every screen that was promised, and lets none go higher", () => {
     expect(Object.keys(READ_BUDGETS).sort()).toEqual(Object.keys(PROMISED).sort());
     for (const [screen, budget] of Object.entries(READ_BUDGETS) as Array<[string, ReadBudget]>) {
-      expect(budget.hardTop, `${screen} has lost its hard top`).not.toBeNull();
-      expect(budget.hardTop!, `${screen} may read more than it was promised to`).toBeLessThanOrEqual(PROMISED[screen]);
-      if (budget.ceiling && budget.hardTop !== null) expect(readsIn(budget.ceiling), `${screen}: its ceiling is over its hard top`).toBeLessThanOrEqual(budget.hardTop);
+      expect(budget.hardTop, `${screen} may read more than it was promised to`).toBeLessThanOrEqual(PROMISED[screen]);
+      expect(readsIn(budget.ceiling), `${screen}: its ceiling is over its hard top`).toBeLessThanOrEqual(budget.hardTop);
+      expect(readsIn(budget.ceiling), `${screen} has no count`).toBeGreaterThan(0);
     }
   });
 
@@ -35,11 +35,10 @@ describe("the ceilings on reads a draw", () => {
     expect(over).toEqual([expect.stringContaining("Player 7 (was 6), Stage 1 (was 0)")]);
   });
 
-  it("holds the hard top before a ceiling has ever been counted", () => {
-    const budget: ReadBudget = { what: "a screen", ceiling: null, hardTop: 5 };
+  it("holds the hard top whatever the ceiling says", () => {
+    const budget: ReadBudget = { what: "a screen", ceiling: { Player: 6 }, hardTop: 5 };
     expect(readBreaches(budget, { Player: 5 })).toEqual([]);
     expect(readBreaches(budget, { Player: 6 })).toEqual([expect.stringContaining("must never pass 5")]);
-    expect(readBreaches({ ...budget, hardTop: null }, { Player: 600 })).toEqual([]);
   });
 
   it("adds up what the server wrote, and prints a line to paste", () => {
