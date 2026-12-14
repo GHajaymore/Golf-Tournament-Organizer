@@ -9,6 +9,8 @@ import { PrismaClient } from "@prisma/client";
  *   FLIGHT A  Ann 36 and 36, Bea 37 and 35: both 72, and Bea's last nine of 35 is the better. Ann won the play-off.
  *   FLIGHT B  Cat 37 and 37, Dot 38 and 36: both 74, and Dot's last nine of 36 is the better. Cat won theirs.
  *   Overall it was Bea, Ann, Dot, Cat. After both: Ann, Bea, Dot, Cat, for Cat's play-off was for her flight.
+ *   A FOURSOMES  Ann and Cat 36 and 36, Bea and Dot 37 and 35: both 72, and Bea and Dot's last nine of 35 is the better.
+ *   Ann and Cat won the play-off, so each of them is first, and Bea and Dot, two players behind two, are third.
  *
  *   npx vitest run --config vitest.audit.config.ts a-play-off-for-first-on-real-rows
  */
@@ -24,6 +26,7 @@ const { championSuggestions, honoursBoard } = await import("@/lib/services/honou
 const { finishOrderFor } = await import("@/lib/services/series");
 const { flightStandings } = await import("@/lib/services/me");
 const { liveBoard } = await import("@/lib/services/live-board");
+const { eventReport } = await import("@/lib/services/event-report");
 const { loadEventState } = await import("@/lib/services/tournament");
 
 const prisma = new PrismaClient();
@@ -138,17 +141,48 @@ describe("a play-off for first, on real rows", () => {
 });
 
 describe("a foursomes, on real rows", () => {
-  it("the pair goes on the board by their names, and each of them takes the same points", async () => {
-    const f = await tournament("foursomes", "Foursomes");
-    for (const [i, [members_, out, back]] of ([[["Ann", "Cat"], 36, 36], [["Bea", "Dot"], 36, 34]] as Array<[[Who, Who], number, number]>).entries()) {
+  async function foursomes(label: string, cards: Array<[[Who, Who], number, number]>) {
+    const f = await tournament(label, "Foursomes");
+    for (const [i, [members_, out, back]] of cards.entries()) {
       const team = await prisma.team.create({ data: { eventId: f.eventId, stageId: f.stageId, name: members_.map((w) => `${TAG} ${w}`).join(" / "), seed: i + 1 } });
       for (const [position, w] of members_.entries()) await prisma.teamMember.create({ data: { teamId: team.id, playerId: f.id[w], position } });
       await prisma.teamScorecard.create({ data: { eventId: f.eventId, stageId: f.stageId, teamId: team.id, playerId: "", strokes: round(out, back) } });
     }
+    return f;
+  }
+
+  it("the pair goes on the board by their names, and each of them takes the same points", async () => {
+    const f = await foursomes("foursomes", [[["Ann", "Cat"], 36, 36], [["Bea", "Dot"], 36, 34]]);
     expect(await setEventStatus(f.eventId, "completed")).toEqual({ ok: true });
     const pending = (await championSuggestions(orgId)).find((p) => p.eventId === f.eventId)!;
     expect(pending.suggestion).toMatchObject({ ok: true, playerId: "", name: `${TAG} Bea & ${TAG} Dot`, side: { figure: "70 gross" } });
     expect(await confirmChampion(f.eventId)).toEqual({ ok: true, championName: `${TAG} Bea & ${TAG} Dot` });
     expect((await finishOrderFor(f.eventId))!.finishers.map((p) => [PEOPLE.find((w) => members[w] === p.memberId), p.rank]).sort()).toEqual([["Ann", 3], ["Bea", 1], ["Cat", 3], ["Dot", 1]]);
   }, 60_000);
+
+  it("two pairs level: the play-off is said as two players' is, and the board, the season, the honours and a prize follow", async () => {
+    const f = await foursomes("pairs-play-off", [[["Ann", "Cat"], 36, 36], [["Bea", "Dot"], 37, 35]]);
+    const board = async () => (await liveBoard(f.eventId))!.teamRows.map((r) => `${r.place} ${r.memberIds.map(f.name).join("+")}`);
+    expect(await board(), "CONTROL: countback").toEqual(["1 Bea+Dot", "2 Ann+Cat"]);
+    const prize = await prisma.prize.create({ data: { eventId: f.eventId, position: 1, category: "Winner", amount: 50 } });
+    expect(await setPrizeWinner(prize.id, f.id.Dot)).toEqual({ ok: true });
+
+    const pair = [f.id.Ann, f.id.Cat].sort().join("|");
+    expect(await settleFirstPlace([{ groupId: "", winnerId: f.id.Ann, endedAt: "" }]), "one of the two is not the side").toMatchObject({ ok: false });
+    expect(await settleFirstPlace([{ groupId: "", winnerId: pair, endedAt: "19th" }])).toEqual({ ok: true });
+    expect(await board()).toEqual(["1 Ann+Cat", "2 Bea+Dot"]);
+    expect((await liveBoard(f.eventId))!.totalNote).toBe(`${TAG} Ann & ${TAG} Cat won the play-off for first.`);
+    expect((await prisma.prize.findUniqueOrThrow({ where: { id: prize.id } })).winnerId, "Dot's prize was given on the countback").toBeNull();
+    expect(await trail(f.eventId, "first-place.play-off")).toEqual([`First place: ${TAG} Ann & ${TAG} Cat won the play-off (${TAG} Bea & ${TAG} Dot led on countback).`]);
+
+    expect(await setEventStatus(f.eventId, "completed")).toEqual({ ok: true });
+    expect((await finishOrderFor(f.eventId))!.finishers.map((p) => [PEOPLE.find((w) => members[w] === p.memberId), p.rank]).sort()).toEqual([["Ann", 1], ["Bea", 3], ["Cat", 1], ["Dot", 3]]);
+    expect(await confirmChampion(f.eventId)).toEqual({ ok: true, championName: `${TAG} Ann & ${TAG} Cat` });
+    expect((await honoursBoard(orgId)).flatMap((y) => y.entries).find((e) => e.eventId === f.eventId)).toMatchObject({ note: "Won the play-off at the 19th" });
+    const r = (await eventReport(f.eventId))!;
+    expect(r.lead[0].lines.map((l) => [l.place, l.names.join(), l.how])).toEqual([
+      ["Winner", expect.stringContaining(`${TAG} Ann`), "won the play-off at the 19th"],
+      ["Second", expect.stringContaining(`${TAG} Bea`), "lost the play-off"],
+    ]);
+  }, 90_000);
 });

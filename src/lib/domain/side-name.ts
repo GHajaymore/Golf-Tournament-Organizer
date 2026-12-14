@@ -25,8 +25,12 @@ export function sideTitle(name: string, members: string[]): string {
   return namedAfterPlayers(name, members) ? players : `${name} (${players})`;
 }
 
-/** Sides that share a title, on one line. Comma before "and": each side is already "A & B". */
-export const sideTitles = (sides: ReadonlyArray<{ name: string; members: string[] }>): string => {
-  const titles = sides.map((s) => sideTitle(s.name, s.members));
-  return titles.length <= 1 ? titles.join("") : `${titles.slice(0, -1).join(", ")}, and ${titles[titles.length - 1]}`;
-};
+/** "Kit Rowan and Sam Oake", "Ann, Bea and Cat". A comma before "and" where a name is a side's: each is already "A & B". */
+export function joinedNames(names: readonly string[]): string {
+  if (names.length <= 1) return names.join("");
+  const comma = names.some((n) => n.includes(" & ")) ? "," : "";
+  return `${names.slice(0, -1).join(", ")}${comma} and ${names[names.length - 1]}`;
+}
+
+/** Sides that share a title, on one line. */
+export const sideTitles = (sides: ReadonlyArray<{ name: string; members: string[] }>): string => joinedNames(sides.map((s) => sideTitle(s.name, s.members)));

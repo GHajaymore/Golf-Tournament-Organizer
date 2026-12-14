@@ -24,8 +24,7 @@ function SharedTitle({
     <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
       <span className="text-muted" style={{ fontSize: 13, minWidth: 0, overflowWrap: "anywhere" }}>
         <b>{sides ? sides.name : namesOf(tied)}</b> share first place{sides ? `, ${sides.figure}` : ""}.
-        {/* A play-off between sides has nowhere to be recorded, so the line does not send anybody to look for it. */}
-        {!sides && <span style={{ display: "block" }}>A play-off is recorded on Results.</span>}
+        <span style={{ display: "block" }}>A play-off is recorded on Results.</span>
       </span>
       <button type="button" className="btn btn-secondary" style={{ fontSize: 13 }} disabled={busy} onClick={onConfirm}>
         <Icon name="seal-check" /> {sides ? "Put on the board" : tied.length > 2 ? "Put them all on the board" : "Put both on the board"}
@@ -215,7 +214,8 @@ export function HonoursBoard({
                   ) : p.suggestion.side ? (
                     // A pairs event: the winners are the side, by its players' names.
                     <span className="text-muted" style={{ fontSize: 13, minWidth: 0, overflowWrap: "anywhere" }}>
-                      Won by <b>{p.suggestion.name}</b>, {p.suggestion.side.figure}.
+                      Won by <b>{p.suggestion.name}</b>, {p.suggestion.side.figure}
+                      {p.suggestion.playoff ? ", who won the play-off" : ""}.
                     </span>
                   ) : p.suggestion.playoff ? (
                     <span className="text-muted" style={{ fontSize: 13, minWidth: 0, overflowWrap: "anywhere" }}>

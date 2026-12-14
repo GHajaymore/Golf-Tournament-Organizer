@@ -450,10 +450,10 @@ const JSON_COLUMNS: Record<string, JsonRule> = {
     kind: "points",
     empty: ["", "[]"],
     // Its rounds and its flight are compared with what is there now, never looked up: one that has gone makes the fact drop out.
-    why: "domain/first-place.ts: the PLAYER who won a play-off for first place, and the players who were level",
+    why: "domain/first-place.ts: the PLAYER who won a play-off for first place, and the players who were level; a side is its players' ids joined (`sideIdOf`)",
     refs: (v) => {
       const raw = asJson(v);
-      return Array.isArray(raw) ? raw.flatMap((f) => players([...strings(obj(f).level), ...strings([obj(f).winner])])) : [];
+      return Array.isArray(raw) ? raw.flatMap((f) => players([...strings(obj(f).level), ...strings([obj(f).winner])].flatMap((id) => id.split("|")))) : [];
     },
   },
 
@@ -596,6 +596,7 @@ describe("PART TWO: the list of JSON id columns is the schema's", () => {
     expect(sample("Event.bracketDraw", '["p1","p2"]')).toEqual(players(["p1", "p2"]));
     expect(sample("Event.bracketDraw", '{"v":2,"flights":[{"name":"A","playerIds":["p1","p2"]}]}')).toEqual(players(["p1", "p2"]));
     expect(sample("Event.firstPlacePlayoffs", '[{"group":"g1","winner":"p2","level":["p1","p2"],"rounds":["s1"],"ended":"2nd extra hole"}]')).toEqual(players(["p1", "p2", "p2"]));
+    expect(sample("Event.firstPlacePlayoffs", '[{"group":"","winner":"p3|p4","level":["p1|p2","p3|p4"],"rounds":["s1"],"ended":""}]')).toEqual(players(["p1", "p2", "p3", "p4", "p3", "p4"]));
     for (const [k] of jsonSwept) expect(sample(k, "not json {"), `${k} on garbage`).toEqual([]);
   });
 });

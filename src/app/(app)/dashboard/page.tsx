@@ -18,6 +18,7 @@ import { publishSayingsFor } from "@/lib/services/launch-shell";
 import { canSeeLeaderboard, canEnterScores, allowsAutoConfirm, STANDINGS_HELD } from "@/lib/tournament-settings";
 import { showBracket, bracketBadge } from "@/lib/bracket-visibility";
 import { standingRows } from "@/lib/services/tournament";
+import { firstPlacesOf, totalNoteOf } from "@/lib/services/side-finish";
 import { usesStandardBoard } from "@/lib/formats";
 import { pts, shortName, distinctLabels, plural } from "@/lib/format";
 import { toParText, isBracketMode, drawBrackets } from "@/lib/domain";
@@ -1014,7 +1015,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
           // Launch is pressed in the shell on every set-up screen while Home is shown, so the card draws none then (R10b).
           launchHere={!shown.has("home")}
           // Said in the Make results final box, from play over: who won a play-off for a first place somebody was level for.
-          firstPlaces={step === "play-over" ? (state.overallTable()?.firstPlaces ?? []) : []}
+          firstPlaces={step === "play-over" ? await firstPlacesOf(state) : []}
           // Ending early, behind the card's "More" — never a Complete beside the job (the PM, 10 Nov).
           endEarly={endEarlyOf(status, jobForEndEarly)}
           isAdmin={isAdmin}
@@ -1340,7 +1341,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
                         : "Nothing to rank here yet — the board fills in as scores come back."
                   }
                 />
-                <TotalNote note={state.totalNote} />
+                <TotalNote note={await totalNoteOf(state)} />
               </>
             ) : (
               <>

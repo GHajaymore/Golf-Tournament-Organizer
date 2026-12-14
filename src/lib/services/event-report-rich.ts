@@ -24,7 +24,7 @@ import {
 } from "../domain/final-report";
 import { SHARED_TITLE } from "../domain/honours";
 import { namedAfterPlayers } from "../domain/side-name";
-import { LOST_THE_PLAYOFF, wonThePlayoff, type FirstPlace } from "../domain/first-place";
+import { LOST_THE_PLAYOFF, playersIn, wonThePlayoff, type FirstPlace } from "../domain/first-place";
 import { NAME_WITHHELD } from "../domain/report-settings";
 import {
   holeStrip,
@@ -74,6 +74,7 @@ export interface LeadGroup {
 export interface ReportSide {
   name: string;
   members: string[];
+  memberIds: string[];
   gross: number;
   net: number;
   points: number;
@@ -97,12 +98,17 @@ export async function leadFor(input: {
   margins: Map<string, string>;
   rowById: Map<string, StandingRow>;
   nameOf: Map<string, string>;
+  /** Each first place somebody was level for, with its play-off (`firstPlacesOf`): players', or the sides'. */
+  firstPlaces: readonly FirstPlace[];
   confirmedNote: string;
   /** The champion the committee confirmed for the honours board — after a play-off, the one who won it. */
   confirmedChampion: string;
 }): Promise<LeadGroup[]> {
   const { state, rows, basis, over } = input;
   const note = input.confirmedNote.trim();
+  const firstOf = (groupId: string) => input.firstPlaces.find((p) => p.groupId === groupId);
+  // The honours board's own note of the play-off is that play-off, said once.
+  const besides = (won: boolean) => (won && /^won the play-off/i.test(note) ? "" : note);
 
   // ── A knockout: the champion, the final's margin, the runner-up ──────────
   if (input.kind === "knockout") {
@@ -147,8 +153,13 @@ export async function leadFor(input: {
     const placed = input.sides.filter((s) => s.place !== null && s.place <= 3);
     const ranks = [...new Set(placed.map((s) => s.place as number))].sort((a, b) => a - b).slice(0, 3);
     // Named by the PLACE, never by the line's number: after two joint winners the next is third.
+    const first = firstOf("");
+    const idOf = (s: ReportSide) => first!.level.find((l) => playersIn(l.id).some((id) => s.memberIds.includes(id)))?.id;
     const lines = ranks.map((rank, i) => {
       const at = placed.filter((s) => s.place === rank);
+      const playoff = first?.playoff ?? null;
+      const won = !!playoff && at.some((s) => idOf(s) === playoff.winner.id);
+      const lost = !!playoff && !won && at.some((s) => idOf(s));
       const figures = at.map((s) => sideLeadFigure(s, input.teamBasis));
       const ranked = at.map((s) => sideFigure(s, input.teamBasis));
       return {
@@ -162,15 +173,13 @@ export async function leadFor(input: {
             ? ranked[0]
             : "",
         // "Joint winners" is the shared title, said once. A note the committee wrote stays.
-        how: i === 0 && over && note !== SHARED_TITLE ? note : "",
+        how: [won ? wonThePlayoff(playoff!.endedAt) : lost ? LOST_THE_PLAYOFF : "", i === 0 && over && note !== SHARED_TITLE ? besides(won) : ""].filter(Boolean).join(". "),
       };
     });
     return lines.length ? [{ label: "Overall", lines }] : [];
   }
 
   // ── Every individual board: overall, then each flight ───────────────────
-  const firstPlaces = state.overallTable()?.firstPlaces ?? [];
-  const firstOf = (groupId: string) => firstPlaces.find((p) => p.groupId === groupId);
   const linesOf = (
     ordered: Array<{ row: StandingRow; rank: number }>,
     withNote: boolean,
@@ -218,8 +227,7 @@ export async function leadFor(input: {
           ]
             .filter(Boolean)
             .join(", "),
-          // The honours board's own note of the play-off is that play-off, said once.
-          i === 0 && withNote && !(won && /^won the play-off/i.test(note)) ? note : "",
+          i === 0 && withNote ? besides(won) : "",
         ]
           .filter(Boolean)
           .join(". "),

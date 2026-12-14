@@ -1,6 +1,7 @@
 import { compareTeamRows, rankedFigureKnown, sideCountbackCard, valueOnBasis, type WeekBasis } from "./week-basis";
 import type { BoardRules } from "./board-rules";
 import { placesOnCountback, roundsOfTheCompetition } from "./round-competition";
+import { sideIdOf } from "./first-place";
 import { countbackBetween, countbackOnBoard, countbackRoundsOver, noCardToCountBack } from "./stroke-countback";
 
 /**
@@ -145,7 +146,7 @@ export const noPairHasASeasonTotal = (changed: boolean): string =>
 export const newPairWords = (t: { pair: string; leaves: string; played: number; round: number; holes: readonly number[]; othersKeep: boolean }): string =>
   `${t.pair} played Round ${t.played} with ${t.leaves}. With a new partner it is a new pair: it will have a Round ${t.round} score and no ${t.holes.reduce((s, h) => s + h, 0)}-hole total. ${t.othersKeep ? "The other pairs keep theirs." : "Half the pairs or more will have changed, so no pair will have one."}`;
 
-const keyOf = (memberIds: readonly string[]) => [...memberIds].sort().join("|");
+const keyOf = sideIdOf;
 
 /**
  * THE PAIRS WERE DRAWN AGAIN, so nobody has a total (ruling B1, 13 Dec 2026): pair totals exist only while more than half of

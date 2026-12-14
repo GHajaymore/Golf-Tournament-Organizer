@@ -250,7 +250,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "On [[Full card]], tap a hole's box to see its strokes.",
       "On the board: a place, a net score, a DQ.",
       "A tie says what the countback found, or that it's shared.",
-      "A play-off for first? It says who won it.",
+      "A play-off for first? It says which player or pair won.",
       "Tap the figure again to close it.",
       "No board published yet? Then there is nothing to explain.",
     ],

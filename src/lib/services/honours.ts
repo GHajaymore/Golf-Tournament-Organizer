@@ -5,9 +5,9 @@ import { loadEventState } from "./tournament";
 import { finishingPositions } from "./finish-order";
 import { cupResult } from "./cup";
 import { championsToConfirmAgain } from "./confirm-again";
-import { sidesFinish } from "./side-finish";
+import { firstPlacesOf, sidesFinish } from "./side-finish";
 import { hasKnockoutStage } from "../stage-types";
-import { playoffHonoursNote } from "../domain/first-place";
+import { playoffHonoursNote, type FirstPlace } from "../domain/first-place";
 import {
   asResultsSay,
   suggestChampion,
@@ -134,12 +134,14 @@ async function suggestionFor(eventId: string, completed: boolean): Promise<Champ
   if (!state) return { ok: false, reason: "no-results", tied: [] };
   // A PAIRS EVENT, through `sidesFinish`: its champions are a side, and the players' own table has nobody in it.
   const sides = await sidesFinish(state);
-  if (sides) return suggestSideChampions(completed, sides);
+  if (sides) return asResultsSay(suggestSideChampions(completed, sides.sides), wonBy(sides.firstPlace));
   const suggestion = suggestChampion({ completed, positions: positionsFrom(state), vacant: !!state.brackets.winners.titleVacant });
   if (!state.isStroke || hasKnockoutStage(state.stages)) return suggestion;
-  const playoff = state.overallTable()?.firstPlaces.find((p) => p.groupId === "")?.playoff;
-  return asResultsSay(suggestion, playoff ? { note: playoffHonoursNote(playoff.endedAt) } : null);
+  return asResultsSay(suggestion, wonBy((await firstPlacesOf(state)).find((p) => p.groupId === "")));
 }
+
+/** The note a champion's line carries where a play-off decided it. */
+const wonBy = (first: FirstPlace | null | undefined) => (first?.playoff ? { note: playoffHonoursNote(first.playoff.endedAt) } : null);
 
 /**
  * Completed tournaments with no confirmed champion, and what the app would say.

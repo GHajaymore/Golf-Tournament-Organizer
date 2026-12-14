@@ -80,7 +80,7 @@ import { noResult } from "@/lib/domain/clear-scores";
 import { holeStrokesReceived, stablefordPointsForHole, allocationHoles } from "@/lib/domain";
 import { countbackBetween, countbackCardOn, countbackCompare, countbackOnBoard, type RankingBasis as RankingBasisForTest } from "@/lib/domain/stroke-countback";
 import { placesOnCountback } from "@/lib/domain/round-competition";
-import { settleFirstPlaces } from "@/lib/domain/first-place";
+import { settleFirstPlaces, settleSides, sideIdOf } from "@/lib/domain/first-place";
 import {
   handicapToFreeze,
   isReturnedCard,
@@ -7758,6 +7758,15 @@ describe("matrix: a play-off for first, for every tie and every winner", () => {
           // Second place is one behind the winner; each after him has ahead of him the winner and everybody the countback had ahead.
           expect(out.slice(1, n).map((r) => r.rank), said).toEqual(beaten.map((r) => 2 + beaten.filter((o) => o.rank < r.rank).length));
           expect(out.slice(n).map((r) => [r.id, r.rank]), said).toEqual(rows.slice(n).map((r) => [r.id, r.rank]));
+
+          // The same field as six pairs, each named by its two players in either order: the same places, and one with none stays below.
+          const ids = (id: string) => [`${id}y`, `${id}x`];
+          const pairs = [...rows, { id: "p6", rank: null, score: 70 }].map((r) => ({ name: r.id, members: [`${r.id} x`, `${r.id} y`], ids: ids(r.id), place: r.rank, score: r.score }));
+          const ofSides = settleSides({
+            rows: pairs, idOf: (r) => sideIdOf(r.ids), level: (a, b) => a.score === b.score, score: (r) => `${r.score}`,
+            roundIds: ["s"], facts: [{ groupId: "", winnerId: `p${w}x|p${w}y`, levelIds: level.map((id) => `${id}x|${id}y`), roundIds: ["s"], endedAt: "" }],
+          }).rows;
+          expect(ofSides.map((r) => [r.name, r.place]), `pairs: ${said}`).toEqual([...out.map((r) => [r.id, r.rank]), ["p6", null]]);
         }
     });
 });

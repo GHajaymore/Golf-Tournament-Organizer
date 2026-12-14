@@ -3,7 +3,7 @@ import { bracketFinishOrderAll, bracketFinishOrderCombined, knockoutPlacesRuleFo
 import { bracketDraws } from "../domain/my-tie";
 import { hasKnockoutStage } from "../stage-types";
 import { thirdPlaceCard } from "../domain/knockout-ties";
-import { overallView, type loadEventState } from "./tournament";
+import { decidedBy, overallView, type loadEventState } from "./tournament";
 import type { FinishingPosition } from "../domain/honours";
 
 type EventState = NonNullable<Awaited<ReturnType<typeof loadEventState>>>;
@@ -90,7 +90,10 @@ export function finishingPositions(state: EventState): FinishingPosition[] {
   }
   if (fromBracket.length > 0) return fromBracket;
 
-  if (state.isStroke) {
+  // An event that ends on a round of sides: a round of matches beside it holds the places, or nobody does (`decidedBy`).
+  const by = decidedBy(state);
+  if (by === "nothing") return [];
+  if (state.isStroke && by !== "matches") {
     const overall = overallView(state);
     // No round of the total has a card yet: the table is the played rounds' own, and holds no place in the event.
     if (overall.tableIs === "so-far") return [];

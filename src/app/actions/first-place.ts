@@ -7,11 +7,13 @@ import { logAudit } from "@/lib/services/action-shared";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { refuseScoreWriteIfCompleted, tournamentStatusNow } from "@/lib/services/tournament-status";
 import { loadEventStateUncached } from "@/lib/services/tournament";
+import { firstPlacesOf } from "@/lib/services/side-finish";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { actorName, takeBackPrizesOf } from "@/lib/services/confirm-again";
 import { PLAYOFF_RECORDED, PLAYOFF_TAKEN_BACK } from "@/lib/domain/confirm-again";
 import {
   answerPlayoffs,
+  playersIn,
   playoffRecordedDetail,
   playoffTakenBackDetail,
   readPlayoffs,
@@ -23,6 +25,8 @@ import {
 /**
  * A PLAY-OFF DECIDED IT (ruling 1, 14 Dec 2026): the committee says it once, in the Make results final box, for the
  * tournament's first place and for each flight's. `domain/first-place.ts` holds the rule; this is its only writer.
+ *
+ * Two sides of a four-ball or a scramble are answered the same way, a side by its players (`firstPlacesOf`).
  *
  * The organizer's, as making the results final is. From play over until they are final: after that it goes through Reopen,
  * as every result does (Rule 20.2e). Only a player who is level for that first place on the score is accepted, worked out
@@ -69,7 +73,7 @@ export async function settleFirstPlace(answers: PlayoffAnswer[]): Promise<{ ok: 
   if ((await tournamentStatusNow(eventId))?.status.step !== "play-over") return { ok: false, error: NOT_YET };
   const state = await loadEventStateUncached(eventId);
   if (!state) return { ok: false, error: "That tournament isn't available." };
-  const places = state.overallTable()?.firstPlaces ?? [];
+  const places = await firstPlacesOf(state);
   const actor = await actorName();
 
   const run = () =>
@@ -85,7 +89,7 @@ export async function settleFirstPlace(answers: PlayoffAnswer[]): Promise<{ ok: 
         await tx.event.update({ where: { id: eventId }, data: { firstPlacePlayoffs: storePlayoffs(answered.facts) } });
         // A prize given to one of the players who were level was given on the countback: it is confirmed again. No other moves.
         for (const c of answered.changes) {
-          if (c.moved) await takeBackPrizesOf(tx, eventId, c.place.level.map((p) => p.id), c.winner ? PLAYOFF_RECORDED : PLAYOFF_TAKEN_BACK, actor);
+          if (c.moved) await takeBackPrizesOf(tx, eventId, c.place.level.flatMap((p) => playersIn(p.id)), c.winner ? PLAYOFF_RECORDED : PLAYOFF_TAKEN_BACK, actor);
         }
         return { ok: true, changes: answered.changes };
       },

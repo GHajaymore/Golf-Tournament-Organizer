@@ -379,7 +379,7 @@
 {"k":"guide:finish:steps:export from afterwards → reports & export: export","t":"export from afterwards → reports & export: export csv for standings and flight results (or the format's own sh","w":36},
 {"k":"guide:finish:steps:the dashboard's status card has one button, the","t":"the dashboard's status card has one button, the job in front of you: approve entries first when somebody is wa","w":215},
 {"k":"guide:finish:steps:on the dashboard press make results final and","t":"on the dashboard press make results final and confirm. if a round has no scores it asks first: complete anyway","w":78},
-{"k":"guide:finish:steps:open the final report, the first button on","t":"open the final report, the first button on reports & export, is the whole tournament on one page to send round","w":160},
+{"k":"guide:finish:steps:open the final report, the first button on","t":"open the final report, the first button on reports & export, is the whole tournament on one page to send round","w":192},
 {"k":"guide:finish:steps:it opens with the result in the format's","t":"it opens with the result in the format's own words — the prize list: the winner, second and third overall and ","w":318},
 {"k":"guide:finish:steps:the report holds every part of the app","t":"the report holds every part of the app the tournament used, and only those: flight winners, the draw, how it w","w":111},
 {"k":"guide:finish:steps:opened while the tournament is still being played,","t":"opened while the tournament is still being played, it is the results so far: the leader is named on the figure","w":74},
@@ -1354,8 +1354,8 @@
 {"k":"help:money:only people playing in the event","t":"only people playing in the event can add a cost.","w":10},
 {"k":"help:messages:out of the event? you can","t":"out of the event? you can read messages, not post.","w":10},
 {"k":"guide:field:steps:a player taken out during a round, or","t":"a player taken out during a round, or disqualified, stops scoring at once. a card they opened with the round c","w":41},
-{"k":"guide:special:steps:a pairs event in a season (four-ball, foursomes,","t":"a pairs event in a season (four-ball, foursomes, a scramble): partners both hold their side's place, and share","w":72},
-{"k":"guide:finish:steps:two players level for first? where a stroke","t":"two players level for first? where a stroke play or points result is decided on countback or shared, the box t","w":166},
-{"k":"help:working:a play-off for first? it says","t":"a play-off for first? it says who won it.","w":9},
+{"k":"guide:special:steps:a pairs event in a season (four-ball, foursomes,","t":"a pairs event in a season (four-ball, foursomes, a scramble): partners both hold their side's place, and share","w":83},
+{"k":"guide:finish:steps:two players level for first? where a stroke","t":"two players level for first? where a stroke play or points result is decided on countback or shared, the box t","w":196},
+{"k":"help:working:a play-off for first? it says","t":"a play-off for first? it says who won it.","w":11},
 {"k":"redesign:results:makefinal:steps:were two players level for first? the box","t":"were two players level for first? the box says who leads on countback. if they played off, press settled by a ","w":33}
 ]

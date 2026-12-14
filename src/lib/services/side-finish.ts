@@ -1,10 +1,10 @@
 import "server-only";
-import { boardKindOf, overallView, playingStages, type EventState } from "./tournament";
+import { decidedBy, noTotalOfRounds, playingStages, type EventState } from "./tournament";
 import { eventPairTotals } from "./pair-totals";
-import { teamStandings } from "./teams";
-import { boardKindForRound, hasKnockoutStage } from "../stage-types";
-import { isLeaguePointsSystem } from "../domain/league-meeting";
-import { weekBasis, valueOnBasis, type WeekBasis } from "../domain/week-basis";
+import { sidesPlaced } from "./teams";
+import { isMatch } from "../tournament-shape";
+import { figureOnBasis, weekBasis } from "../domain/week-basis";
+import { playoffNote, type FirstPlace } from "../domain/first-place";
 import type { FinishingPosition } from "../domain/honours";
 
 /** A side that holds a place, in the board's order. */
@@ -17,54 +17,70 @@ export interface PlacedSide {
   figure: string;
 }
 
+export interface SidesFinish {
+  sides: PlacedSide[];
+  /** The first place any of them are level for, with the play-off where the committee recorded one. */
+  firstPlace: FirstPlace | null;
+}
+
 /**
  * HOW A TOURNAMENT PLAYED BY SIDES ENDED (ruling on F5, 14 Dec 2026): a four-ball, foursomes, greensomes or scramble. The
  * honours board and the season read the players' own table, where nobody in such an event has a place, so a pairs event
  * named nobody on the one and gave its winners nothing in the other, under a board that placed every pair.
  *
  * The places are the board's and the report's own: the pairs' total over every team round where there are several
- * (`eventPairTotals`), or the one round's sides (`teamStandings`), countback and all. Null where the event is decided
- * another way: a round that ranks players alone makes the overall, a round of matches its own table, a knockout its draw,
- * a league of clubs its table, and a team cup its own result, which is asked first (`cupResult`). Null too where several
- * side rounds make no total (scored two ways): nobody won the tournament, and the last day's winners are not put up for it.
+ * (`eventPairTotals`), or the one round's sides (`sidesPlaced`), countback and any play-off in them. Null where the sides do
+ * not decide the event (`decidedBy`): a round that ranks players alone, a round of matches, a knockout, a league of clubs,
+ * or rounds that make no total. A team cup has its own result, which is asked first (`cupResult`).
  *
  * Never read off the cached public board: the line this gives is written down for good.
  */
-export async function sidesFinish(loaded: EventState): Promise<PlacedSide[] | null> {
-  if (loaded.overallRounds?.lead || hasKnockoutStage(loaded.stages) || isLeaguePointsSystem(loaded.event.leaguePoints)) return null;
-  const state = overallView(loaded);
-  const round = state.boardStage;
-  if (!round || boardKindOf(state) !== "team") return null;
+export async function sidesFinish(state: EventState): Promise<SidesFinish | null> {
+  if (decidedBy(state) !== "sides") return null;
   const played = playingStages(state.stages).filter((s) => state.roundsWithResults.has(s.id));
-  const bySides = played.filter((s) => boardKindForRound(s.format, s.type) === "team");
-  // A round of matches, or one scored by the player, is part of the tournament too: its sides alone did not decide it.
-  if (bySides.length < played.length) return null;
+  const round = played[played.length - 1] ?? state.boardStage;
+  if (!round) return null;
   const totals = await eventPairTotals(state);
   // Several side rounds that make no total: the last day's best side won that day and not the tournament.
-  if (!totals && bySides.length > 1) return null;
+  if (!totals && played.length > 1) return null;
   const card = state.strokeCourseFor(round.id);
-  const sides = totals
-    ? totals.rows
-    : await teamStandings(
-        state.event.id,
-        round.id,
-        round.format,
-        card.pars,
-        card.holeDifficulty,
-        round.scoringBasis,
-        round.handicapAllowance,
-        round.allowanceWeights,
-        round.countBest,
-      );
+  const placed =
+    totals ??
+    (await sidesPlaced(
+      state.event.id,
+      round.id,
+      round.format,
+      card.pars,
+      card.holeDifficulty,
+      round.scoringBasis,
+      round.handicapAllowance,
+      round.allowanceWeights,
+      round.countBest,
+    ));
   const basis = totals?.basis ?? weekBasis(round.scoringBasis, round.format);
-  return sides
-    .flatMap((s) => (s.place === null || s.memberIds.length === 0 ? [] : [{ name: s.name, members: s.members, memberIds: s.memberIds, place: s.place, figure: figureOf(s, basis) }]))
+  const sides = placed.rows
+    .flatMap((s) => (s.place === null || s.memberIds.length === 0 ? [] : [{ name: s.name, members: s.members, memberIds: s.memberIds, place: s.place, figure: figureOnBasis(basis, s) }]))
     .sort((a, b) => a.place - b.place);
+  return { sides, firstPlace: placed.firstPlace };
 }
 
-function figureOf(side: { gross: number; net: number; points: number }, basis: WeekBasis): string {
-  const value = valueOnBasis(basis, side);
-  return basis === "stableford" ? `${value} ${value === 1 ? "point" : "points"}` : `${value} ${basis}`;
+/**
+ * EVERY FIRST PLACE SOMEBODY IS LEVEL FOR, players' or sides', with the play-off where one is recorded: the one list the Make
+ * results final box asks about, its Save checks against, and the honours board and the report word. A tournament played by
+ * sides has one; a casual round has no committee to ask.
+ */
+export async function firstPlacesOf(state: EventState): Promise<FirstPlace[]> {
+  if (decidedBy(state) !== "sides") return state.overallTable()?.firstPlaces ?? [];
+  if (isMatch(state.event.shape)) return [];
+  const first = (await sidesFinish(state))?.firstPlace;
+  return first ? [first] : [];
+}
+
+/** Under a board: which rounds the total is over (`EventState.totalNote`), that the sides have none, or that a play-off decided it. */
+export async function totalNoteOf(state: EventState): Promise<string> {
+  const by = decidedBy(state);
+  const sides = by === "nothing" ? noTotalOfRounds(state.event) : by === "sides" && state.event.firstPlacePlayoffs ? playoffNote(await firstPlacesOf(state)) : "";
+  return [state.totalNote, sides].filter(Boolean).join(" ");
 }
 
 /**

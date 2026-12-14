@@ -9,7 +9,8 @@ import { playersInMatch, roundParStrokesOf } from "../domain/round-handicap";
 import { completedBefore, SIDE_PAR_STROKES_FROM } from "../domain/rule-dates";
 import { hasLeftTheField } from "../domain/left-the-field";
 import { roundHandicapRows } from "./round-handicap";
-import { weekBasis, compareTeamRows, rankedFigureKnown, sideCountbackCard } from "../domain/week-basis";
+import { weekBasis, compareTeamRows, figureOnBasis, rankedFigureKnown, sideCountbackCard } from "../domain/week-basis";
+import { readPlayoffs, settleSides, sideIdOf, type FirstPlace } from "../domain/first-place";
 import { toParOnBasis } from "../domain/ranked-score";
 import { countbackCompare, countbackOnBoard } from "../domain/stroke-countback";
 import { placesOnCountback } from "../domain/round-competition";
@@ -657,7 +658,18 @@ export async function teamStandings(
  * report draws the winning side's card from it (2026-10-23), so the picture
  * is the board's own counting, not a second one.
  */
-export async function teamStandingsWithCards(
+export async function teamStandingsWithCards(...round: SideRoundArgs): Promise<Array<TeamStanding & { holes: TeamHole[] }>> {
+  return (await sidesPlaced(...round)).rows;
+}
+
+type SideRoundArgs = Parameters<typeof sidesPlaced>;
+
+/**
+ * The same, with the first place any sides are level for: what the Make results final box asks about where this one round
+ * is the tournament (`sidesFinish`). A play-off recorded over this round is already in the places (`settleSides`), so every
+ * board, phone and sheet that reads them follows it.
+ */
+export async function sidesPlaced(
   eventId: string,
   stageId: string,
   format: string,
@@ -667,7 +679,7 @@ export async function teamStandingsWithCards(
   allowanceOverride = 0,
   weightsOverride?: number[] | null,
   countBestOverride = 0,
-): Promise<Array<TeamStanding & { holes: TeamHole[] }>> {
+): Promise<{ rows: Array<TeamStanding & { holes: TeamHole[] }>; firstPlace: FirstPlace | null }> {
   const f = findFormat(format);
   const [teams, cards, stageRow] = await Promise.all([
     // The card's own length. This passed a hard 18 until 2026-08-09, which
@@ -684,7 +696,7 @@ export async function teamStandingsWithCards(
     // for the countback's reading of a blank.
     prisma.stage.findFirst({
       where: { id: stageId, eventId },
-      select: { scoreInput: true, type: true, holes: true, closedAt: true, event: { select: { status: true, completedAt: true, createdAt: true } } },
+      select: { scoreInput: true, type: true, holes: true, closedAt: true, event: { select: { status: true, completedAt: true, createdAt: true, firstPlacePlayoffs: true } } },
     }),
   ]);
   // An event completed before the line keeps the places it was published on (`boardRulesFor`, ruling 1).
@@ -880,10 +892,18 @@ export async function teamStandingsWithCards(
   });
   // Level on the figure: the countback, placed as the individual board places it.
   const holdsPlace = (r: (typeof rows)[number]) => r.played > 0 && rankedOn(r);
-  return [
+  const placed = [
     ...placesOnCountback(sorted.filter(holdsPlace), (a, b) => compareTeamRows(order, a, b, rules) === 0, countback, rules),
     ...sorted.filter((r) => !holdsPlace(r)).map((row) => ({ row, place: null })),
   ].map(({ row, place }) => ({ ...row, ranked: rankedOn(row), place }));
+  return settleSides({
+    rows: placed,
+    idOf: (r) => sideIdOf(r.memberIds),
+    level: (a, b) => compareTeamRows(order, a, b, rules) === 0,
+    score: (r) => figureOnBasis(order, r),
+    roundIds: [stageId],
+    facts: readPlayoffs(stageRow?.event.firstPlacePlayoffs),
+  });
 }
 
 /**

@@ -168,7 +168,10 @@ seed zz-report`, and `teardown zz-report` to remove them).
    until the committee says a play-off decided it, in the box that makes the
    results final: then the winner "won the play-off at the 2nd extra hole", the
    other "lost the play-off" (`settleFirstPlaces` in `domain/first-place.ts`, read
-   through the board's own places; a flight's play-off the same, in its flight). The story moves below the prizes.
+   through the board's own places; a flight's play-off the same, in its flight, and
+   two sides of a pairs event the same, each by its players). Rounds of sides that
+   make no total (a gross scramble and a net four-ball) have no prize list and no
+   champion: the last day's best pair won that day (`decidedBy`). The story moves below the prizes.
 2. **One hero graphic per format** (`domain/report-graphics.ts`,
    `components/report/ReportGraphics.tsx`), chosen where the Rules make it mean
    something: the place after each round, top eight (two rounds or more, the cut
@@ -238,8 +241,7 @@ chart-heavy mock on 2026-10-21 as "very complex and hard to understand": read as
 a ruling against MANY charts and axes, not against one labelled picture — each
 graphic is one component to take out if he disagrees.
 
-**Not built, said:** a play-off between two SIDES has nowhere to be recorded
-(between players it has, since 14 Dec 2026: `Event.firstPlacePlayoffs`); a position sparkline in a league with even attendance; a four-ball
+**Not built, said:** a position sparkline in a league with even attendance; a four-ball
 "both" on a NET card (needs each partner's net per hole; the counted ball is
 named); the cup report carries no money section.
 

@@ -131,7 +131,8 @@ import { cleanSettings, allowsAutoConfirm, type TournamentSettings } from "../to
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "../domain/attendance";
 import { holesPlayed, type CourseHandicaps } from "../domain/handicap";
 import { cardIsFinished, filledHoles } from "../domain/card-approval";
-import { isStablefordRound, valueOnBasis } from "../domain/week-basis";
+import { figureOnBasis, isStablefordRound, valueOnBasis, weekBasis } from "../domain/week-basis";
+import { isLeaguePointsSystem } from "../domain/league-meeting";
 import { holesToComplete } from "../domain/completed-round";
 import { isMatch, reviewsScores } from "../tournament-shape";
 import { flightLabel } from "../domain/flight-label";
@@ -3119,10 +3120,7 @@ export async function loadEventStateUncached(
       who: (s) => ({ id: s.player.id, name: s.player.name, groupId: s.player.groupId }),
       holds: (s) => s.ranked && !s.cutScore,
       level: (a, b) => levelOnBasis(a, b, basis),
-      score: (s) => {
-        const value = valueOnBasis(basis, s);
-        return basis === "stableford" ? `${value} ${value === 1 ? "point" : "points"}` : `${value} ${basis}`;
-      },
+      score: (s) => figureOnBasis(basis, s),
       flights: groups.length > 1 ? groups.map((g, i) => ({ id: g.id, label: flightLabel(g.name, i) })) : [],
       roundIds: table.competitionRounds.map((s) => s.id),
       facts: recordedPlayoffs,
@@ -4099,7 +4097,7 @@ const onTable = (state: EventState, table: StrokeTable, tableIs: EventState["tab
  * so a hand-edited `?round=` cannot point the board at a cut or at nothing.
  */
 export function withBoardRound(state: EventState, stageId: string | undefined): EventState {
-  if (stageId === OVERALL_VIEW) return overallView(state);
+  if (stageId === OVERALL_VIEW) return resultView(state);
   const picked = stageId ? state.stages.find((s) => s.id === stageId && isPlayingRound(s.type)) : undefined;
   // Nothing picked: the round being played where it stands alone, or the overall.
   if (!picked) {
@@ -4139,6 +4137,47 @@ export function overallView(state: EventState): EventState {
   if (state.tableIs === shown.tableIs && rounds.some((s) => s.id === state.boardStage?.id)) return state;
   const round = [...rounds].reverse().find((s) => state.roundsPlayed.has(s.id)) ?? o.lead;
   return onTable({ ...state, ...pointedAt(round), boardProgress: state.progressOf(round) }, shown.table, shown.tableIs);
+}
+
+/**
+ * WHAT DECIDES AN EVENT WHOSE BOARD IS ON A ROUND PLAYED BY SIDES (14 Dec 2026), asked by the honours board, the season, the
+ * final report, its share card and a member's own season, so none of them names the last round's pair over another's winner.
+ *
+ *   "table"    the table of places everybody reads: a round that ranks players alone makes the overall, a knockout its draw,
+ *              a league of clubs its points. Every board that is not on a round of sides is this, as it always was
+ *   "matches"  a round of matches was played beside the sides: its table of match points holds the places
+ *   "sides"    every round played is the sides', scored one way: their total, or the one round's places (`sidesFinish`)
+ *   "nothing"  the rounds were scored in ways that make no total (a gross scramble and a net four-ball, or a round scored by
+ *              hand beside one): each round has its own result and nobody won the tournament
+ *
+ * An event completed before the line keeps the table it was published on (`boardRulesFor`).
+ */
+export type DecidedBy = "table" | "matches" | "sides" | "nothing";
+export function decidedBy(state: EventState): DecidedBy {
+  if (state.overallRounds?.lead || boardKindOf(state) !== "team" || hasKnockoutStage(state.stages) || isLeaguePointsSystem(state.event.leaguePoints)) return "table";
+  const played = roundsPlayedIn(state);
+  const others = played.filter((s) => boardKindForRound(s.format, s.type) !== "team");
+  if (others.length === 0 && new Set(played.map((s) => weekBasis(s.scoringBasis, s.format))).size <= 1) return "sides";
+  if (boardRulesFor(state.event) === "as-published") return "table";
+  return others.some((s) => isHeadToHead(s.type)) ? "matches" : "nothing";
+}
+const roundsPlayedIn = (state: EventState) => playingStages(state.stages).filter((s) => state.roundsWithResults.has(s.id));
+
+/** Said under the board and in place of the report's winner, where nobody won the tournament (`decidedBy`). */
+export const noTotalOfRounds = (event: EventState["event"]): string =>
+  event.standingsOver === "season" || keepsASeason(event)
+    ? "No season total: the weeks are scored in different ways. Each week has its own result."
+    : "No total: the rounds are scored in different ways. Each round has its own result.";
+
+/**
+ * THE EVENT'S RESULT: the overall, or the round of matches whose table decides an event that ends on a round of sides. What
+ * a reader asks for by name (`OVERALL_VIEW`) and the report reads. A board nobody asked a round of opens where it did.
+ */
+export function resultView(state: EventState): EventState {
+  const view = overallView(state);
+  if (decidedBy(view) !== "matches") return view;
+  const round = [...roundsPlayedIn(view)].reverse().find((s) => isHeadToHead(s.type))!;
+  return { ...view, ...pointedAt(round), boardProgress: view.progressOf(round) };
 }
 
 /** "Round 4, Medal (net). Own result, not in the total." over a round that stands alone; "" over every other board. */

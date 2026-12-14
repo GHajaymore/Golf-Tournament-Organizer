@@ -10,6 +10,8 @@ import {
   readInFlight,
   readPlayoffs,
   settleFirstPlaces,
+  settleSides,
+  sideIdOf,
   storePlayoffs,
   wonThePlayoff,
   type FirstPlaceRow,
@@ -146,6 +148,39 @@ describe("what the committee said, checked against who is level", () => {
     expect(readPlayoffs(storePlayoffs(facts))).toEqual(facts);
     for (const bad of ["", "not json", "{}", '[{"winner":"z","level":["a","b"]}]', '[{"winner":"a","level":["a"]}]']) expect(readPlayoffs(bad), bad).toEqual([]);
     expect(storePlayoffs([])).toBe("");
+  });
+});
+
+describe("two sides level for first", () => {
+  interface S { name: string; members: string[]; ids: string[]; place: number | null; gross: number }
+  const side = (place: number | null, gross: number, ...players: string[]): S => ({ name: players.join(" / "), members: players, ids: players, place, gross });
+  const sides = (rows: S[], facts: PlayoffFact[] = []) =>
+    settleSides<S>({ rows, idOf: (x) => sideIdOf(x.ids), level: (a, b) => a.gross === b.gross, score: (x) => `${x.gross} gross`, roundIds: ["s1"], facts });
+  const placed = (rows: S[]) => rows.map((x) => `${x.place ?? "-"} ${x.name}`);
+  const field = [side(1, 70, "Ann", "Bea"), side(2, 70, "Eve", "Dot"), side(3, 72, "Fay", "Gil"), side(null, 70, "Hal", "Ivy")];
+
+  it("Dot and Eve won it: they are first, Ann and Bea second, and a side with no place is not asked about", () => {
+    const won = sides(field, [fact("Dot|Eve", ["Ann|Bea", "Dot|Eve"])]);
+    expect(placed(won.rows)).toEqual(["1 Eve / Dot", "2 Ann / Bea", "3 Fay / Gil", "- Hal / Ivy"]);
+    expect(won.firstPlace).toMatchObject({ score: "70 gross", playoff: { winner: { name: "Eve & Dot" } }, stale: false });
+    const none = sides(field);
+    expect(placed(none.rows), "CONTROL: nobody said so").toEqual(placed(field));
+    expect(firstPlaceLine(none.firstPlace!)).toBe("First place: Ann & Bea, on countback.");
+  });
+
+  it("sides the countback could not part share first until it is said; a side with another partner did not play off", () => {
+    const level = [side(1, 70, "Ann", "Bea"), side(1, 70, "Eve", "Dot"), side(3, 72, "Fay", "Gil")];
+    expect(firstPlaceLine(sides(level).firstPlace!)).toBe("Ann & Bea, and Eve & Dot share first place.");
+    expect(placed(sides(level, [fact("Ann|Bea", ["Ann|Bea", "Dot|Eve"])]).rows)).toEqual(["1 Ann / Bea", "2 Eve / Dot", "3 Fay / Gil"]);
+    const other = sides([side(1, 70, "Ann", "Cat"), side(1, 70, "Eve", "Dot")], [fact("Ann|Bea", ["Ann|Bea", "Dot|Eve"])]);
+    expect([placed(other.rows), other.firstPlace!.playoff, other.firstPlace!.stale]).toEqual([["1 Ann / Cat", "1 Eve / Dot"], null, true]);
+  });
+
+  it("CONTROL: one side a stroke clear: there is nothing to play off for", () => {
+    const clear = [side(1, 69, "Ann", "Bea"), side(2, 70, "Eve", "Dot")];
+    expect(sides(clear, [fact("Dot|Eve", ["Ann|Bea", "Dot|Eve"])])).toEqual({ rows: clear, firstPlace: null });
+    // The only other side on that score returned no card that counts: it holds no place, so nobody is level with the winners.
+    expect(sides([side(1, 70, "Ann", "Bea"), side(null, 70, "Hal", "Ivy")]).firstPlace).toBeNull();
   });
 });
 

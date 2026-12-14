@@ -124,7 +124,7 @@ export async function finishOrderFor(eventId: string): Promise<(EventFinish & { 
   // A PAIRS EVENT is decided by its sides (`sidesFinish`), and partners hold their side's place: it gave its winners no
   // points at all. One completed before the line keeps the season it was part of (`SIDES_SCORE_IN_A_SEASON_FROM`).
   const sides = cup || completedBefore(state.event, SIDES_SCORE_IN_A_SEASON_FROM) ? null : await sidesFinish(state);
-  const ordered = cup ? cupFinishingPositions(cup) : sides ? partnersPlaces(sides) : finishingPositions(state);
+  const ordered = cup ? cupFinishingPositions(cup) : sides ? partnersPlaces(sides.sides) : finishingPositions(state);
 
   // B46: a guest who stood in through Replace holds a place but scores no individual season points.
   const attendance = await prisma.roundAttendance.findMany({ where: { eventId }, select: { playerId: true, decidedBy: true } });

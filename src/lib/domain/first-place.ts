@@ -1,5 +1,6 @@
 import type { TieWith } from "./figure-working";
 import { placesAfterPlayoff } from "./flight-places";
+import { joinedNames, sideTitle } from "./side-name";
 import type { CountbackDecision } from "./stroke-countback";
 
 /**
@@ -12,6 +13,10 @@ import type { CountbackDecision } from "./stroke-countback";
  * So the committee says it ONCE, where the results are made final, and it is kept as ONE fact (`Event.firstPlacePlayoffs`).
  * `settleFirstPlaces` is the only reader of it, asked once, where the overall's table is made (`overallTable` in
  * services/tournament.ts); every screen reads that table. `first-place-has-one-reader.test.ts` refuses a second.
+ *
+ * A TOURNAMENT PLAYED BY SIDES (14 Dec 2026) is the same rule over the sides (`settleSides`): two pairs level for first play
+ * off as two players do. A side is named in the fact by its players (`sideIdOf`), never by its row, so a side with another
+ * partner is not the one that played off. It is asked where the sides' places are made: one round's, and their total's.
  *
  * WHAT IT MOVES, and nothing else:
  *   - the winner is first; the others who were level keep the order the countback gave them, from second, and share a
@@ -211,13 +216,43 @@ export function readInFlight<R extends { flightPlayoff?: FlightPlayoff; tiedWith
   return { ...row, tiedWith: flightPlayoff.with.map((name) => inThePlayoff(name, flightPlayoff.result)) };
 }
 
+/* ── Sides ────────────────────────────────────────────────────────────── */
+
+/** Who a side is, in the fact and in an answer: its players, in one order. */
+export const sideIdOf = (memberIds: readonly string[]): string => [...memberIds].sort().join("|");
+/** The players behind an id a fact or an answer names: a side's, or the one player. */
+export const playersIn = (id: string): string[] => id.split("|");
+
+/**
+ * THE SIDES' PLACES WITH THEIR PLAY-OFF READ INTO THEM, and the first place it is about, where any were level for it. The
+ * winners are first, the sides they beat keep their order behind them, and nobody below moves: `settleFirstPlaces`, asked
+ * of sides. A side that holds no place (no card, no score for the round, no total) has nothing to play off for.
+ */
+export function settleSides<R extends { name: string; members: string[]; place: number | null }>(input: {
+  rows: readonly R[];
+  idOf: (row: R) => string;
+  level: (a: R, b: R) => boolean;
+  score: (row: R) => string;
+  roundIds: readonly string[];
+  facts: readonly PlayoffFact[];
+}): { rows: R[]; firstPlace: FirstPlace | null } {
+  const { rows, places } = settleFirstPlaces<FirstPlaceRow & { row: R }>({
+    rows: input.rows.map((row) => ({ row, rank: row.place ?? 0 })),
+    who: ({ row }) => ({ id: input.idOf(row), name: sideTitle(row.name, row.members), groupId: null }),
+    holds: ({ row }) => row.place !== null,
+    level: (a, b) => input.level(a.row, b.row),
+    score: ({ row }) => input.score(row),
+    flights: [],
+    roundIds: input.roundIds,
+    facts: input.facts,
+  });
+  return { rows: rows.map(({ row, rank }) => (row.place === null || row.place === rank ? row : { ...row, place: rank })), firstPlace: places[0] ?? null };
+}
+
 /* ── The words ────────────────────────────────────────────────────────── */
 
-/** "Kit Rowan and Sam Oake", "Ann, Bea and Cat". */
-export function namesOf(people: ReadonlyArray<{ name: string }>): string {
-  const names = people.map((p) => p.name);
-  return names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
+/** "Kit Rowan and Sam Oake", "Ann, Bea and Cat"; sides as `sideTitles` joins them. */
+export const namesOf = (people: ReadonlyArray<{ name: string }>): string => joinedNames(people.map((p) => p.name));
 
 const of = (p: Pick<FirstPlace, "label">) => `${p.label || "First place"}: `;
 
