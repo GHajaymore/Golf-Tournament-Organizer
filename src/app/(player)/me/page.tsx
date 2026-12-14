@@ -362,6 +362,12 @@ export default async function PlayTodayPage() {
   const availabilityShown = Boolean(me.playerId && availability.playerId);
   const availabilityOnScreen = availabilityShown && Boolean(availability.next) && !roundUnderWay;
   const leadersOnScreen = !hero;
+  /**
+   * HE HOLDS A PLACE IN HIS FLIGHT AND NONE OVERALL: each flight played its own final, and whoever led the tournament lost his,
+   * so nobody is first. His flight is what he won, and the leaders' table says nothing of it, so it is said whatever he is
+   * here for: the last round is a match, and a match gives him no card of his own.
+   */
+  const flightOnly = !!standing && !standing.held && !standing.position && !!standing.flightPlace;
 
   const shown = leadersWithYou(boardRows, me.playerId ?? "", 5);
   const shownNames = boardNames(shown.map((s) => s.row.name));
@@ -1079,7 +1085,7 @@ export default async function PlayTodayPage() {
           title={standingLabels({ position: "", thru: 0, knockout: round?.knockout }).board}
         />
       )}
-      {hero &&
+      {(hero || flightOnly) &&
         standing && (
           <Link
             href="/me/board"
@@ -1094,9 +1100,11 @@ export default async function PlayTodayPage() {
               color: "var(--color-text)",
             }}
           >
-            <span style={{ fontFamily: "var(--font-heading)", fontSize: 30, lineHeight: 1, minWidth: 48, fontVariantNumeric: "tabular-nums" }}>
-              {(standing.held ? standing.scoreText : standing.position) || "–"}
-            </span>
+            {!flightOnly && (
+              <span style={{ fontFamily: "var(--font-heading)", fontSize: 30, lineHeight: 1, minWidth: 48, fontVariantNumeric: "tabular-nums" }}>
+                {(standing.held ? standing.scoreText : standing.position) || "–"}
+              </span>
+            )}
             <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
               <span style={{ fontSize: 14, fontWeight: 600 }}>
                 {/* Names the number beside it: "On the board" beside a bare
@@ -1107,6 +1115,8 @@ export default async function PlayTodayPage() {
                   ? standing.flightPlace
                     ? "Your position overall"
                     : "Your position"
+                  : flightOnly
+                    ? standing.flightPlace
                   : standing.thru > 0
                     ? "Not ranked yet"
                     : "Not started"}

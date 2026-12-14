@@ -1,8 +1,11 @@
 import type { BrowserContext, Page } from "@playwright/test";
-import { test, expect } from "./coverage";
+import { test, expect, closeAll } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import * as rf from "./rounds-fixture";
-import { pressComplete } from "./end-early";
+import { pressComplete, pressReopen } from "./end-early";
+import { pressRadio } from "./press-radio";
+import { live } from "./live";
+import { readList, staffBoard, totalNote, onTheScoreboard, leadersOnToday } from "./final-boards";
 
 /**
  * A PLAY-OFF DECIDED IT: the secretary says so in the box that makes the results final, and the board follows.
@@ -20,6 +23,15 @@ import { pressComplete } from "./end-early";
  *
  * Their own club and event per size, invented names, dropped in the finally. Memory: light, one page. Desktop and the
  * phone: the two sizes whose box is a different shape. The results box is the same component on every engine.
+ *
+ * THE THIRD TEST (14 Dec, a final names its winner): a HALVED FINAL, from the box to the phone. A medal round, then a
+ * Single Match Stage "first against second", made on the Rounds screen; the match is halved (all eighteen holes halved,
+ * Rules of Golf 3.2: a halved match is not won by either side). Nobody has won it, so first place is shared until the
+ * committee says otherwise: before anything is said both finalists are T1 and the others 3rd and 4th; the box
+ * asks; the play-off's winner is first, the other second, on the organizer's board, the public's, the report, the prize
+ * picker, the honours board and a player's phone; and TAKEN BACK (Reopen, complete, "Change", "They share first place")
+ * the boards go back to sharing. Par here is the fixture's 71 (CARD_PARS), handicap 0: the medal card is par + the extras
+ * named in `HALVED_CARDS`, so the four gross rows are 71, 72, 74 and 89, worked by hand.
  */
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -110,6 +122,176 @@ test("two pairs level for first in a foursomes: the same box asks, and the board
     const kept = await rf.prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { firstPlacePlayoffs: true } });
     expect(kept.firstPlacePlayoffs, "a pair is kept by its players, never by its row").toContain(pairs[1].map((p) => p.id).sort().join("|"));
   } finally {
+    await rf.dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+/** Par is the fixture's 71; the extras on top of it, hole by hole (index 0 is the 1st): none / the 18th / the first three / every hole. */
+const HALVED_CARDS = [[], [17], [0, 1, 2], Array.from({ length: 18 }, (_, h) => h)];
+const halvedCard = (i: number) => JSON.stringify(rf.CARD_PARS.map((par, h) => par + (HALVED_CARDS[i].includes(h) ? 1 : 0)));
+
+test("a halved final: first place is shared until the play-off is said, then every board names its winner, and taking it back shares it again", async ({ page, context, browser, baseURL }, testInfo) => {
+  test.skip(!["desktop", "phone"].includes(testInfo.project.name), "the box has two shapes, a desktop's and a phone's");
+  test.setTimeout(150_000);
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = `zz-halved-final-${testInfo.project.name}`;
+  const club = await rf.makeClub(mark, { timeZone: "UTC" });
+  const fresh = () => browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+  const anon = await fresh();
+  const phone = await fresh();
+  try {
+    const { event, stages, players } = await rf.makeEvent(club, "Club Championship", {
+      status: "live",
+      stages: [
+        { playedOn: rf.dayIn("UTC"), scoringBasis: "gross" },
+        { type: "Single Match Stage", format: "Match Play", playedOn: rf.dayIn("UTC"), scoringBasis: "gross" },
+      ],
+      players: 4,
+      event: { launchedAt: new Date(), leaderboardVisibility: "public" },
+    });
+    const [round, final] = stages;
+    const [p1, p2, p3, p4] = players.map((p) => p.name);
+    await rf.prisma.player.updateMany({ where: { eventId: event.id }, data: { handicap: 0 } });
+    await rf.prisma.stage.update({ where: { id: final.id }, data: { singleMatchRule: JSON.stringify({ kind: "seeds", a: 1, b: 2 }) } });
+    for (const [i, p] of players.entries()) await rf.prisma.scorecard.create({ data: { eventId: event.id, stageId: round.id, playerId: p.id, strokes: halvedCard(i), status: "approved" } });
+    await rf.prisma.stage.update({ where: { id: round.id }, data: { closedAt: new Date() } });
+    const prize = await rf.prisma.prize.create({ data: { eventId: event.id, category: "First prize", position: 1, amount: 0 } });
+    await rf.signIn(context, baseURL!, club, event.id);
+
+    // The final is made on the Rounds screen, as the secretary makes it: first against second.
+    await rf.gotoStages(page);
+    const picker = (await rf.openRound(page, final.id)).locator(".card", { has: page.getByText("Who plays this match", { exact: true }) });
+    await expect(picker.getByText(`${p1} v ${p2}`, { exact: true }), "1st v 2nd is not drawn").toBeVisible({ timeout: 20_000 });
+    await picker.getByRole("button", { name: "Create this match", exact: true }).click();
+    await expect(picker.getByText("The match is made. Enter its result on Score entry.")).toBeVisible({ timeout: 20_000 });
+    // Played and halved: eighteen holes, none won.
+    await rf.prisma.match.updateMany({ where: { eventId: event.id, stageId: final.id }, data: { holes: JSON.stringify(Array(18).fill("H")), scoreStatus: "confirmed" } });
+    await rf.prisma.stage.update({ where: { id: final.id }, data: { closedAt: new Date() } });
+
+    const halved = `${p1} and ${p2} halved the final, so they share first place.`;
+    const playoff = `${p2} won the final in a play-off at the 2nd extra hole, beating ${p1}.`;
+    const publicBoard = await anon.newPage();
+    watchPageErrors(publicBoard, errors, "public");
+    const staffRows = async (path: string) => {
+      await page.goto(`${path}?bust=${Date.now()}`);
+      return () => staffBoard(page);
+    };
+    const onStaffBoard = async (rows: Array<[string, string]>, why: string) => {
+      const read = await staffRows("/leaderboard");
+      await expect.poll(async () => (await read()).map((r) => [r.name, r.place]), { timeout: 30_000, message: `the organizer's board: ${why}` }).toEqual(rows);
+    };
+    const onPublicBoard = async (rows: Array<[string, string]>, why: string) => {
+      await publicBoard.goto(`/live/${event.shareToken}?bust=${Date.now()}`);
+      await expect.poll(() => readList(publicBoard), { timeout: 30_000, message: `the public board: ${why}` }).toEqual(rows);
+    };
+
+    // 1. Halved, nothing said: the two share first, the others are 3rd and 4th, and the board says why.
+    const shared: Array<[string, string]> = [[p1, "T1"], [p2, "T1"], [p3, "3"], [p4, "4"]];
+    await onStaffBoard(shared, "a halved final does not share first place");
+    await expect(totalNote(page, halved), "the organizer's board does not say the final was halved").toBeVisible();
+    // One absolute row, worked by hand: par 71, no extras, handicap 0 is 71; the others 72, 74 and 89.
+    expect((await staffBoard(page)).map((r) => r.gross), "the gross column is not the hand-worked 71, 72, 74, 89").toEqual(["71", "72", "74", "89"]);
+    await onPublicBoard(shared, "a halved final does not share first place");
+
+    // 2. The box asks, in its own words, and does not call a halved final a countback.
+    await page.goto(`/dashboard?bust=${Date.now()}`);
+    await pressComplete(page);
+    const box = page.getByRole("alertdialog");
+    const line = box.locator("[data-first-place-line]");
+    await expect(line, "the box does not say the final was halved").toHaveText(halved, { timeout: 20_000 });
+    await expect(line).not.toContainText("countback");
+    await box.getByRole("button", { name: "Settled by a play-off?" }).click();
+    await expect(box.getByRole("group", { name: "Who won the play-off?" })).toBeVisible();
+    await expect(box.getByRole("radio", { name: new RegExp(`^${p1}, halved the final`) })).toBeVisible();
+    await expect(box.getByRole("radio", { name: new RegExp(`^${p2}, halved the final`) })).toBeVisible();
+    await expect(box.getByRole("radio", { name: new RegExp(`^${p3}`) }), "somebody who was not in the final is offered the play-off").toHaveCount(0);
+    await expect(box.getByRole("radio", { checked: true }), "a winner was chosen for the committee").toHaveCount(0);
+
+    // 3. The play-off is said and saved, then the results are made final.
+    await pressRadio(box.getByRole("radio", { name: new RegExp(`^${p2},`) }));
+    await box.getByLabel("Where it ended (optional)").fill("2nd extra hole");
+    await box.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(line, "the box does not say who won the play-off").toHaveText(`First place: ${p2}, who won the play-off.`, { timeout: 30_000 });
+    await box.getByRole("button", { name: "Make results final" }).click();
+    const status = async () => (await rf.prisma.event.findUniqueOrThrow({ where: { id: event.id } })).status;
+    await expect.poll(status, { timeout: 30_000, message: "the results were not made final" }).toBe("completed");
+
+    // 4. Every board now names the play-off's winner first and the other second.
+    const settled: Array<[string, string]> = [[p2, "1"], [p1, "2"], [p3, "3"], [p4, "4"]];
+    await onStaffBoard(settled, "the play-off's winner is not first");
+    await expect(totalNote(page, playoff), "the organizer's board does not say who won the final").toBeVisible();
+    await onPublicBoard(settled, "the play-off's winner is not first");
+    await expect(publicBoard.getByText(playoff).locator("visible=true").first(), "the public board does not say who won the final").toBeVisible();
+
+    // 5. The report: Winner, Second, Third. The finalists' places come from the final, so no score stands against them; third's comes from
+    //    the round, par 71 and three over, off a handicap of 0. Read as the document holds it: the stylesheet draws the labels in capitals.
+    await publicBoard.goto(`/live/${event.shareToken}/report?bust=${Date.now()}`);
+    const lead = publicBoard.locator(".fr-lead .fr-lead-line");
+    await expect(lead.first(), "the report's lead has not drawn").toBeVisible({ timeout: 30_000 });
+    await expect
+      .poll(async () => {
+        const out: string[][] = [];
+        for (let i = 0; i < (await lead.count()); i++) {
+          const row = lead.nth(i);
+          out.push([((await row.locator(".fr-lp").textContent()) ?? "").trim(), (await row.locator(".fr-ln").innerText()).trim(), (await row.locator(".fr-lf").innerText()).trim()]);
+        }
+        return out.slice(0, 3);
+      }, { timeout: 30_000, message: "the report does not lead with the play-off's winner" })
+      .toEqual([["Winner", p2, ""], ["Second", p1, ""], ["Third", p3, "74 gross / 74 net"]]);
+    await expect(lead.first().locator(".fr-lh"), "the report does not say how the final was won").toHaveText("won the final in a play-off at the 2nd extra hole");
+
+    // 6. The prize picker lists them in the order the board gives, and the award is stored.
+    await page.goto(`/prizes?bust=${Date.now()}`);
+    const winnerOf = page.getByLabel("Winner of First prize").locator("visible=true");
+    await expect(winnerOf, "the winner list is not drawn").toBeEnabled({ timeout: 30_000 });
+    const names = async () => (await winnerOf.locator("option").evaluateAll((os) => os.map((o) => o.textContent ?? ""))).filter((t) => /^\d+\. /.test(t));
+    await expect.poll(async () => (await names()).map((t) => t.split(" \u00b7 ")[0]), { message: "the prize picker is not in the order the board gives" }).toEqual([`1. ${p2}`, `2. ${p1}`, `3. ${p3}`, `4. ${p4}`]);
+    await live(winnerOf);
+    await winnerOf.selectOption(players[1].id);
+    await expect.poll(async () => (await rf.prisma.prize.findUniqueOrThrow({ where: { id: prize.id } })).winnerId, { timeout: 20_000, message: "the award was not recorded" }).toBe(players[1].id);
+
+    // 7. The honours board offers the play-off's winner, and the entry carries the committee's words.
+    await page.goto(`/series?bust=${Date.now()}`);
+    const board = page.locator(".card", { has: page.locator(".card-title", { hasText: /^Honou?rs board$/ }) }).last();
+    await expect(board, "the season screen has no honours board").toBeVisible({ timeout: 30_000 });
+    const waiting = board.locator("div", { hasText: event.name }).filter({ has: page.getByRole("button", { name: "Put on the board" }) }).last();
+    await expect(waiting.getByText(`Won by ${p2}, who won the play-off.`), "the honours board does not offer the play-off's winner").toBeVisible({ timeout: 20_000 });
+    await waiting.getByRole("button", { name: "Put on the board" }).click();
+    await expect
+      .poll(async () => (await rf.prisma.honoursEntry.findMany({ where: { eventId: event.id } })).map((e) => [e.playerId, e.note]), { timeout: 20_000, message: "the champion was not stored" })
+      .toEqual([[players[1].id, "Won the play-off at the 2nd extra hole"]]);
+
+    // 8. The winner's phone: Today's Leaders and the Board.
+    const { session } = await rf.memberSession(event.id, `${mark}-p1@example.invalid`, p2);
+    await rf.signInWith(phone, baseURL!, session, event.id);
+    const me = await phone.newPage();
+    watchPageErrors(me, errors, "player");
+    await me.goto(`/me?bust=${Date.now()}`);
+    const leaders = await leadersOnToday(me);
+    await expect(leaders.getByText("Position 1, you,"), "the winner's own Today does not put them first").toBeVisible({ timeout: 30_000 });
+    await expect(leaders.getByText(`Position 2, ${onTheScoreboard(p1)},`), "the runner-up is not second on Today").toBeVisible();
+    await me.goto(`/me/board?bust=${Date.now()}`);
+    await expect.poll(() => readList(me), { timeout: 30_000, message: "the player's Board is not the settled order" }).toEqual(settled);
+    await expect(me.getByText(playoff).locator("visible=true").first(), "the player's Board does not say who won the final").toBeVisible();
+
+    // 9. TAKEN BACK: reopened, completed again, and "They share first place" says so; every board shares first again.
+    await pressReopen(page);
+    await expect.poll(status, { timeout: 30_000, message: "the tournament was not reopened" }).not.toBe("completed");
+    await page.goto(`/dashboard?bust=${Date.now()}`);
+    await pressComplete(page);
+    await expect(line, "the box has forgotten the play-off").toHaveText(`First place: ${p2}, who won the play-off.`, { timeout: 20_000 });
+    await box.getByRole("button", { name: "Change" }).click();
+    await pressRadio(box.getByRole("radio", { name: /They share first place/ }));
+    await box.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(line, "taking the play-off back did not share first place again").toHaveText(halved, { timeout: 30_000 });
+    await box.getByRole("button", { name: "Make results final" }).click();
+    await expect.poll(status, { timeout: 30_000, message: "the results were not made final again" }).toBe("completed");
+    await onStaffBoard(shared, "after the play-off is taken back first place is not shared");
+    await onPublicBoard(shared, "after the play-off is taken back first place is not shared");
+  } finally {
+    await closeAll(anon, phone);
     await rf.dropClub(mark);
   }
   expect(errors, errors.join("\n")).toEqual([]);
