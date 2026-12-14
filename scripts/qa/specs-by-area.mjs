@@ -177,6 +177,8 @@ export const AREAS = {
       "e2e/team-allowance.spec.ts",
       "e2e/team-board-unknown-figures.spec.ts",
       "e2e/round-handicap.spec.ts",
+      // H13 5 and 6: a new index over a nine-hole one, on Members (the file again) and in the round. Doubled once.
+      "e2e/a-nine-hole-index-is-doubled-once.spec.ts",
       // Lane N, PR A: a player with no handicap index in a net round — the note on Entries, the band, Give by keyboard.
       "e2e/no-handicap-net-round.spec.ts",
       // State machine PR 7b (J12): a round's format, allowance and delete judged by what they would invalidate.

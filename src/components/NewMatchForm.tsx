@@ -19,6 +19,7 @@ import { stakeMinorUnits } from "@/lib/domain/local-currency";
 import { entryModesFor } from "@/lib/domain/match-entry";
 import { sharedBallRound } from "@/lib/domain/shared-ball";
 import { CASUAL_KEEPING } from "@/lib/domain/keeping-words";
+import { NO_INDEX } from "@/lib/domain/handicap-label";
 import { Icon } from "./Icon";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
 
@@ -47,7 +48,7 @@ import { useKeepingPreview } from "@/lib/use-keeping-preview";
 export interface RosterMember {
   id: string;
   name: string;
-  /** As it would be typed — "+2" for a plus-handicap, never "-2". */
+  /** As it would be typed — "+2" for a plus-handicap, never "-2". Empty when the member has no index. */
   handicap: string;
 }
 
@@ -776,7 +777,7 @@ export function NewMatchForm({
                           recalling from memory — which is the commonest way
                           a net round is scored wrong. */}
                       <span className="text-muted" style={{ flex: "none", fontSize: 13 }}>
-                        {m.handicap}
+                        {m.handicap || NO_INDEX}
                       </span>
                     </button>
                   ))}

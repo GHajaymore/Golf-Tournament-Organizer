@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "../db";
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "../domain/attendance";
+import { eighteenHoleFigure } from "../domain/stored-index";
 import { settingsOf } from "./tournament";
 
 /**
@@ -139,7 +140,7 @@ export async function nominationsFor(
   roster.sort(
     (a, b) =>
       Number(b.available) - Number(a.available) ||
-      a.handicap - b.handicap ||
+      eighteenHoleFigure(a) - eighteenHoleFigure(b) ||
       a.name.localeCompare(b.name),
   );
 

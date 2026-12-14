@@ -155,6 +155,7 @@ export function standInDb() {
       const put = (r: Row, data: Row) => { for (const [k, v] of Object.entries(data)) if (v !== undefined) r[k] = v; };
       if (op === "create") return async (a: { data: Row; select?: Row }) => shape(model, add(model, a.data), a as Args);
       if (op === "createMany") return async (a: { data: Row[] }) => { [a.data].flat().forEach((d) => add(model, d)); return { count: a.data.length }; };
+      if (op === "createManyAndReturn") return async (a: { data: Row[]; select?: Row }) => [a.data].flat().map((d) => shape(model, add(model, d), a as Args));
       if (op === "update") return async (a: Args & { data: Row }) => { const r = hit(a)[0]; if (!r) throw new Error("none to update"); put(r, a.data); return shape(model, r, a); };
       if (op === "updateMany") return async (a: Args & { data: Row }) => { const rs = hit(a); rs.forEach((r) => put(r, a.data)); return { count: rs.length }; };
       if (op === "delete" || op === "deleteMany") return async (a: Args) => { const rs = hit(a ?? {}); db[model] = (db[model] ?? []).filter((r) => !rs.includes(r)); return op === "delete" ? rs[0] : { count: rs.length }; };

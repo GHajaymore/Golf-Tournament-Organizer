@@ -230,7 +230,8 @@ import { cleanMatchTiebreakers, OFFERED_MATCH_TIEBREAKS } from "@/lib/domain/mat
 import { isCutScope, cutTieRuleOf, cutTieDecisionsOf } from "@/lib/domain/cut";
 import { blanksKeepSaved, cardsLeftAloneWords, importShapesFor, isStrokeShape, noHolesWords, notScoresWords, type ScoreImportShape } from "@/lib/domain/score-import";
 import { upsertMember, memberGender, organizationIdForEvent } from "@/lib/services/roster";
-import { placementOnApproval, parseHandicapInput, parseHandicapType } from "@/lib/domain/registration-intake";
+import { placementOnApproval, parseHandicapInput, saidHandicapType } from "@/lib/domain/registration-intake";
+import { eighteenHoleFigure, indexKind, kindOfFigure, saidKind, storedIndex } from "@/lib/domain/stored-index";
 import {
   marginRefusal,
   marginToHoles,
@@ -860,14 +861,19 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
   const unlimited = capacity <= 0; // 0 = open / unlimited field
   // Entering someone in a tournament is also how they join the club roster —
   // so the club list is never a separate chore an organizer has to remember.
+  const saidIndex = saidKind(input.handicapType);
   const memberId = await upsertMember(
     event.organizationId,
     // A guest is matched onto nobody: never onto a member of the same name, whose
     // index this staff door would otherwise restate (design §4.3).
-    { ...input, name: clean, email: cleanEmail, phone: cleanPhone, guest },
+    // "" where the caller did not say 9 or 18, so it restates nobody's kind.
+    { ...input, handicapType: saidIndex ?? "", name: clean, email: cleanEmail, phone: cleanPhone, guest },
     "staff",
   );
   const gender = await memberGender(memberId);
+  // And the entry is the index the roster row was just asked to take: unsaid, the figure the member holds is what it is there.
+  const heldByMember =
+    saidIndex || !memberId ? null : await prisma.member.findUnique({ where: { id: memberId }, select: { handicap: true, handicapType: true } });
   // DUPLICATE, COUNT, SEED AND CREATE UNDER THE EVENT'S INTAKE LOCK (J46), as
   // `enter.ts` and `register.ts` do. Without it two presses at once both found
   // nobody and both created a row, or both counted the same confirmed total.
@@ -886,7 +892,6 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
         // Into the flight chosen with the entry — only when they are in the field; a waiting entry has no flight.
         groupId: flightId && status === "confirmed" ? flightId : null,
         name: clean,
-        handicap: Number.isFinite(input.handicap) ? input.handicap : 0,
         seed: (maxSeed._max.seed ?? 0) + 1,
         status,
         standing,
@@ -898,12 +903,7 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
         // is stored as "none" whatever the source said: this stored it as 0 "by
         // hand" — a scratch golfer nobody declared, given no strokes in a net
         // round. The guide has always said a blank is not scratch.
-        handicapSource: !Number.isFinite(input.handicap)
-          ? "none"
-          : ["ghin", "manual", "none"].includes(input.handicapSource ?? "")
-            ? input.handicapSource!
-            : "manual",
-        handicapType: input.handicapType === "9" ? "9" : "18",
+        ...storedIndex(input.handicap, kindOfFigure(input.handicap, saidIndex, heldByMember), input.handicapSource ?? "manual"),
         gender,
       },
     });
@@ -1003,13 +1003,15 @@ export async function updateSignup(playerId: string, patch: SignupPatch): Promis
     // not, and an action is a public endpoint whichever form calls it.
     const refused = indexRefusal(patch.handicap);
     if (refused) return { ok: false, error: refused };
-    data.handicap = patch.handicap;
     // Somebody typed this one, so it stops being unknown — including the case
     // this action exists for, correcting an index that arrived blank in a CSV.
     // Without this the roster would keep refusing the correction as "no claim".
-    data.handicapSource = "manual";
+    // With its kind: a figure typed over a nine-hole index by a caller that does not say is an eighteen's.
+    Object.assign(data, storedIndex(patch.handicap, kindOfFigure(patch.handicap, saidKind(patch.handicapType), player), "manual"));
+  } else if (saidKind(patch.handicapType)) {
+    // The figure on file, said to be the other kind.
+    Object.assign(data, storedIndex(player.handicap, indexKind(patch.handicapType), player.handicapSource));
   }
-  if (patch.handicapType !== undefined) data.handicapType = patch.handicapType === "9" ? "9" : "18";
   const oldEmail = player.email.trim().toLowerCase();
   let emailChanged = false;
   if (patch.email !== undefined) {
@@ -1500,12 +1502,14 @@ export async function previewCsvSignups(csv: string): Promise<CsvPreviewResult> 
     ok: true,
     rows: read.plan.map((p) => {
       const hcp = parseHandicapInput(cell(read.table, read.table.rows[p.row], "handicap"));
+      // "6.8 (9)" where the file says nine holes: the list is checked on what will be stored, not on half of it.
+      const handicapType = saidHandicapType(cell(read.table, read.table.rows[p.row], "handicapType")) ?? "18";
       return {
         row: p.row,
         name: p.name,
         email: maskEmail(p.email),
         handicapId: maskHandicapId(p.handicapId),
-        handicapLabel: indexLabel({ handicap: hcp.ok ? hcp.value : 0, handicapSource: hcp.ok ? hcp.source : "none" }),
+        handicapLabel: indexLabel({ handicap: hcp.ok ? hcp.value : 0, handicapType, handicapSource: hcp.ok ? hcp.source : "none" }),
         standing: p.standing,
         check: p.check,
         rosterName: p.rosterName,
@@ -1560,6 +1564,16 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
   const skippedDuplicates = plan.filter((p) => p.skip === "duplicate").length;
   const skippedInvalid = plan.filter((p) => p.skip === "invalid").length;
 
+  // Only the members the club still holds on a nine-hole index: usually nobody.
+  const nineHoleMembers = new Map(
+    (
+      await prisma.member.findMany({
+        where: { organizationId: event.organizationId, handicapType: "9" },
+        select: { id: true, handicap: true, handicapType: true },
+      })
+    ).map((m) => [m.id, m]),
+  );
+
   for (const p of accepted) {
     const cols = table.rows[p.row];
     const guest = p.standing === GUEST;
@@ -1579,7 +1593,7 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     const status = unlimited || confirmedCount < capacity ? "confirmed" : "waitlisted";
     if (status === "confirmed") confirmedCount += 1;
     // One reading, shared with the roster importer — see `parseHandicapType`.
-    const handicapType = parseHandicapType(cell(table, cols, "handicapType"));
+    const said = saidHandicapType(cell(table, cols, "handicapType"));
     // A guest is never asked for a mobile, and none is kept (ruled 2026-11-07).
     const phone = guest ? "" : cell(table, cols, "phone");
     // THE COLUMNS THE ROSTER IMPORT READS, READ HERE TOO. A "Home club" or "GHIN"
@@ -1595,7 +1609,7 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     // is what the entry carries (`memberGender`).
     const memberId = await upsertMember(
       event.organizationId,
-      { name, email: emailKey, phone, ghin, homeClub, handicap, handicapType, handicapSource, gender: cell(table, cols, "gender"), guest },
+      { name, email: emailKey, phone, ghin, homeClub, handicap, handicapType: said ?? "", handicapSource, gender: cell(table, cols, "gender"), guest },
       "staff",
     );
     await prisma.player.create({
@@ -1603,7 +1617,9 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
         eventId,
         memberId,
         name,
-        handicap,
+        // The same index the roster row was just asked to take: with no 9/18 cell, the nine-hole figure a member
+        // holds is still that, and any other figure is an eighteen's (`kindOfFigure`).
+        ...storedIndex(handicap, kindOfFigure(handicap, said, memberId ? nineHoleMembers.get(memberId) : null), handicapSource),
         seed: seed++,
         status,
         standing: p.standing,
@@ -1611,8 +1627,6 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
         phone,
         ghin,
         homeClub,
-        handicapType,
-        handicapSource,
         gender: (await memberGender(memberId)) || cell(table, cols, "gender"),
       },
     });
@@ -1924,7 +1938,7 @@ export async function applyManualCount(target: number, force = false): Promise<R
     let seed = (agg._max.seed ?? 0) + 1;
     for (let i = 0; i < need; i += 1) {
       await prisma.player.create({
-        data: { eventId, name: `Player ${seed}`, handicap: 12, seed: seed, status: "confirmed" },
+        data: { eventId, name: `Player ${seed}`, ...storedIndex(12, "18", "manual"), seed: seed, status: "confirmed" },
       });
       seed += 1;
     }
@@ -7376,7 +7390,7 @@ function flightEntrants(state: NonNullable<Awaited<ReturnType<typeof loadEventSt
     return {
       id: q.id,
       name: q.name,
-      handicapIndex: !row || row.handicapSource === "none" ? null : row.handicap,
+      handicapIndex: !row || row.handicapSource === "none" ? null : eighteenHoleFigure(row),
       flight: row?.groupId ? (flightNames.get(row.groupId) ?? null) : null,
       qualifyingRank: qualified ? i + 1 : null,
     };
@@ -7726,7 +7740,7 @@ export async function approveSignup(playerId: string, figure?: unknown): Promise
     const memberId = event?.organizationId
       ? await upsertMember(
           event.organizationId,
-          { name: player.name, guest: true, handicap: given ?? undefined, handicapSource: given === null ? "none" : "manual" },
+          { name: player.name, guest: true, handicap: given ?? undefined, handicapType: "18", handicapSource: given === null ? "none" : "manual" },
           "staff",
           tx,
         )
@@ -7736,8 +7750,7 @@ export async function approveSignup(playerId: string, figure?: unknown): Promise
       data: {
         status,
         memberId,
-        handicap: given ?? 0,
-        handicapSource: given === null ? "none" : "manual",
+        ...storedIndex(given, "18", "manual"),
         gender: await memberGender(memberId, tx),
       },
     });

@@ -11,6 +11,7 @@
  * and Prisma would fail loudly there anyway.
  */
 import { prisma } from "../db";
+import { heldIndex } from "../domain/stored-index";
 import { planRepair, type RepairMember, type RepairPlan, type RepairPlayer } from "../domain/identity-repair";
 
 /**
@@ -132,9 +133,7 @@ export async function applyRepair(loaded: LoadedRepair): Promise<RepairSummary> 
         homeClub: p.homeClub,
         gender: p.gender,
         preferredTee: p.preferredTee,
-        handicap: p.handicap,
-        handicapType: p.handicapType,
-        handicapSource: p.handicapSource,
+        ...heldIndex(p),
       },
     });
     await prisma.player.update({ where: { id: p.id }, data: { memberId: member.id } });

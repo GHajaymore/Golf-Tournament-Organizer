@@ -1,6 +1,7 @@
 "use client";
 import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { indexLabel } from "@/lib/domain/handicap-label";
+import { eighteenHoleFigure, inEighteens } from "@/lib/domain/stored-index";
 import { useId, useMemo, useState, useTransition } from "react";
 import Link from "@/components/RoomLink";
 import { regenGroups } from "@/app/actions/tournament";
@@ -117,7 +118,8 @@ export function GroupingControls({
 
   const byId = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
   const preview = useMemo(
-    () => formGroups(players, rule, config, (i) => `preview-${i}`, seededRng(7)),
+    // On the eighteen-hole index: "Generate flights" prices a nine-hole 6.8 as 13.6, so its preview must (H13 15).
+    () => formGroups(inEighteens(players), rule, config, (i) => `preview-${i}`, seededRng(7)),
     [players, rule, mode, value], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
@@ -279,7 +281,7 @@ export function GroupingControls({
                       the name `formGroups` gives it, through the reader every
                       board uses. */}
                   <span style={{ fontWeight: 600, fontSize: 13 }}>{flightLabel(g.name, i)}</span>
-                  <span className="text-muted" style={{ fontSize: 13 }}>avg {avg(flightPlayers.map((p) => p.handicap))}</span>
+                  <span className="text-muted" style={{ fontSize: 13 }}>avg {avg(flightPlayers.map((p) => eighteenHoleFigure(p)))}</span>
                 </div>
                 {flightPlayers.map((p) => (
                   <div key={p.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 13, padding: "2px 0" }}>

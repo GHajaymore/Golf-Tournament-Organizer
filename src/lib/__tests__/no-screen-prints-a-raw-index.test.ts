@@ -62,10 +62,10 @@ const ALLOWED: Record<string, string> = {
   // take to finish. They are all finished. The list stays because the next
   // screen to print a bare index has to come through here and say why.
   //
-  // One entry, and it is the reason an allowlist beats a rule with no
-  // exceptions: this one is not the same shape at all.
-  "NewMatchForm.tsx":
-    "A casual round's own picker, whose `handicap` is a STRING — '+2' for a plus-handicap, already formatted by the form that typed it. It is not a stored Player figure and has no source to ask about; a casual round belongs to a person, not a club playing off association indexes. Passing it to indexLabel is a type error, which is the type system making the same point.",
+  // The one exception it still held, the casual round's picker, was the same
+  // fault after all (13 Dec 2026): its figures come from the club's members, and
+  // a member with no index was offered as "0". It asks `hasIndex` now and prints
+  // NO_INDEX.
 };
 
 describe("nothing prints an index without asking whether there is one", () => {

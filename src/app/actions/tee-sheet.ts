@@ -51,6 +51,7 @@ import { clubWallClock } from "@/lib/domain/club-clock";
 import { roundWordsFor } from "@/lib/services/action-shared";
 import { nameRefusal, PERSON_NAME_MAX } from "@/lib/domain/typed-limits";
 import { indexFigure, NO_INDEX, readHandicapIndex } from "@/lib/domain/handicap-label";
+import { storedIndex } from "@/lib/domain/stored-index";
 import { GUEST } from "@/lib/domain/entry-standing";
 import { upsertMember, memberGender } from "@/lib/services/roster";
 import { TEAM_SESSION } from "@/lib/services/cup";
@@ -654,7 +655,7 @@ export async function replaceInTeeSheet(
       if (guestToMake) {
         // A guest is a roster row of their own (never matched onto a member of the same name) and an entry.
         const guestMemberId = event.organizationId
-          ? await upsertMember(event.organizationId, { name: guestToMake.name, guest: true, handicap: guestToMake.index ?? undefined, handicapSource: guestToMake.index === null ? "none" : "manual" }, "staff", tx)
+          ? await upsertMember(event.organizationId, { name: guestToMake.name, guest: true, handicap: guestToMake.index ?? undefined, handicapType: "18", handicapSource: guestToMake.index === null ? "none" : "manual" }, "staff", tx)
           : null;
         const guestGender = await memberGender(guestMemberId, tx);
         const maxSeed = await tx.player.aggregate({ where: { eventId: session.eventId }, _max: { seed: true } });
@@ -666,15 +667,13 @@ export async function replaceInTeeSheet(
             // In an interclub league a pair is drawn from its club: the guest plays for the absentee's.
             groupId: world.sameFlight ? world.flights[absenteeId] || null : null,
             name: guestToMake.name,
-            handicap: guestToMake.index ?? 0,
             seed: (maxSeed._max.seed ?? 0) + 1,
             status: "confirmed",
             standing: GUEST,
             email: "",
             phone: "",
             // NO FIGURE, NO CLAIM: a blank is stored as "none" — gross only, never a scratch golfer nobody declared.
-            handicapSource: guestToMake.index === null ? "none" : "manual",
-            handicapType: "18",
+            ...storedIndex(guestToMake.index, "18", "manual"),
             gender: guestGender,
           },
         });

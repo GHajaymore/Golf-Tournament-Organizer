@@ -2200,7 +2200,14 @@ describe("roster CSV import", () => {
     entered: false, ...over,
   });
   const result = (over: Partial<MemberImportResult> = {}): MemberImportResult => ({
-    imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [], ...over,
+    imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [], nineReplaced: 0, ...over,
+  });
+
+  it("says how many nine-hole indexes a file replaced without saying 9 or 18, and nothing when there are none", () => {
+    const said = (nineReplaced: number) => render(<ImportSummary result={result({ updated: 5, nineReplaced })} onDismiss={() => {}} />);
+    expect(said(1)).toContain("1 had a nine-hole index and now has an 18-hole one, because the file does not say 9 or 18.");
+    expect(said(3)).toContain("3 had a nine-hole index and now have an 18-hole one");
+    expect(said(0)).not.toContain("nine-hole");
   });
 
   it("offers both ways of adding someone", () => {
@@ -8098,6 +8105,17 @@ describe("the draw's refusal", () => {
     );
   };
   const player = (id: string) => ({ id, name: `Player ${id}`, handicap: 10, seed: 1, email: "" });
+
+  it("averages a flight on the 18-hole index: 10.1, 12.2, a nine-hole 6.8 (13.6) and 20.4 are 14.1, not 12.4", async () => {
+    // By hand: 10.1 + 12.2 + 13.6 + 20.4 = 56.3, over four is 14.075. On the raw 6.8 it was 49.5, 12.375.
+    const { GroupingControls } = await import("@/components/GroupingControls");
+    const field = [[10.1, "18"], [12.2, "18"], [6.8, "9"], [20.4, "18"]].map(([handicap, handicapType], i) => ({ ...player(`f${i}`), handicap, handicapType, seed: i + 1 }));
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const html = render(<GroupingControls players={field as any} currentRule="balanced" currentMode="count" currentValue={1} locked={false} />);
+    expect(html).toMatch(/avg (<!-- -->)?14\.1</);
+    // And the row still says what is held.
+    expect(html).toContain("6.8 (9)");
+  });
 
   it("says why the draw is dead on an empty field, and links to the fix", async () => {
     // The whole point. This button was `disabled={... players.length === 0}`
