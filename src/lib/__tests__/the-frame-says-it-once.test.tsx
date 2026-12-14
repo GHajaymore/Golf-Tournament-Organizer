@@ -66,8 +66,8 @@ function drawNoEvent(here: string, keeps?: Record<string, string>): string {
 const words = (html: string) =>
   html
     .replace(/<[^>]+>/g, " ")
-    .replace(/&amp;/g, "&")
     .replace(/&#x27;/g, "'")
+    .replace(/&amp;/g, "&")
     .replace(/\s+/g, " ");
 const times = (html: string, text: string) => words(html).split(text).length - 1;
 

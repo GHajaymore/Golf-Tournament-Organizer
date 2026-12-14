@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { standingTeeRefusal, type StandardTee } from "@/lib/domain/standard-tees";
+import { standardTeesFor, standingTeeRefusal, type CourseStanding, type StandardTee, type StandardTees } from "@/lib/domain/standard-tees";
 
 /**
  * A CLUB'S STANDING TEES, read and written in one place (RD-04). The rule is `domain/standard-tees.ts`; this is its
@@ -23,6 +23,11 @@ export interface StandingCourse {
   name: string;
   standingTeeId: string | null;
   tees: StandardTee[];
+}
+
+/** What is asked of a club for this course as if it had said nothing yet: the question and why it must be asked. */
+export function standardTeesAsked<T extends StandardTee>(course: CourseStanding<T>): StandardTees<T> {
+  return standardTeesFor({ ...course, standingTeeId: null });
 }
 
 /** Every course of the club, by name, with what the rule reads; or, with `only`, those of them. */

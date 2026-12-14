@@ -1,4 +1,5 @@
 import { standardSettings, type EventRowsInput, type StoredEvent } from "../domain/event-rows";
+import { standardTeesFor } from "../domain/standard-tees";
 
 /** An invented one-day event at a course whose card rates two sets for men or all and one for women, for the tests of Event details. */
 export const tee = (id: string, name: string, gender: string, courseRating = 71, slopeRating = 128, courseId = "c1") => ({ id, courseId, name, gender, courseRating, slopeRating });
@@ -39,6 +40,7 @@ export const rowsInput = (over: Partial<EventRowsInput> = {}): EventRowsInput =>
   venueIds: ["c1"],
   homeCourseId: "c1",
   teeCourses: [course()],
+  askedOf: (c) => standardTeesFor({ ...c, standingTeeId: null }),
   defaultTeeId: "white",
   onlyTeeId: null,
   teesOwed: false,

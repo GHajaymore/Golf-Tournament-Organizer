@@ -22,7 +22,7 @@ import { playKindsFor } from "./play-kind";
 import { daysBetween, shortDate } from "./round-dates";
 import type { Mark } from "./setup-field";
 import { defaultAnswers, draftFromAnswers, type Scoring } from "./setup-questions";
-import { standardTeesAsked, standardTeesFor, standingChoices, standingTeeRefusal, womensLine, womensTeesOn, type CourseStanding, type StandardTee } from "./standard-tees";
+import { standardTeesFor, standingChoices, standingTeeRefusal, womensLine, womensTeesOn, type CourseStanding, type StandardTee, type StandardTees } from "./standard-tees";
 import { wayOutIsOrganizers, type Family, type ScopeLock } from "./tournament-status";
 
 /**
@@ -90,6 +90,8 @@ export interface EventRowsInput {
   homeCourseId: string | null;
   /** The event's own courses, with every set on each card and the club's standing one. */
   teeCourses: readonly (CourseStanding & { name: string })[];
+  /** What a course would be asked as if the club had said nothing yet (`standardTeesAsked`): the one reader of the stored column is not this file. */
+  askedOf: (course: CourseStanding) => StandardTees;
   defaultTeeId: string | null;
   /** The one set an unnamed round is priced off where the card offers no other (`onlySetAt`), or null. */
   onlyTeeId: string | null;
@@ -182,9 +184,9 @@ export function teesStillOwed(x: { mark: Mark | null; published: boolean; on: "e
   return x.mark === "required-before-launch" || (x.published && x.on === "event");
 }
 
-const teesQuestion = (c: CourseStanding | undefined): string => {
-  const asked = c ? standardTeesAsked(c) : null;
-  return asked?.state === "ask" ? asked.said : "Which tees do you play from?";
+const teesQuestion = (c: CourseStanding | undefined, asked: EventRowsInput["askedOf"]): string => {
+  const said = c ? asked(c) : null;
+  return said?.state === "ask" ? said.said : "Which tees do you play from?";
 };
 
 function teesFace(x: EventRowsInput, where: Where): TeesRowFace {
@@ -200,7 +202,7 @@ function teesFace(x: EventRowsInput, where: Where): TeesRowFace {
   const asks = x.teesOwed && !x.teesDoor;
   const stays = x.published && !x.teesDoor ? TEES_OPEN_UNTIL : "";
   if (!first) return { ...blank, answer: "Not chosen yet", detail: "This course is not one of your Courses, so it has no tees to choose", press: { word: "Add course", href: x.coursesHref } };
-  const base = { ...blank, asks, question: teesQuestion(first), choices };
+  const base = { ...blank, asks, question: teesQuestion(first, x.askedOf), choices };
   const at = x.teeCourses.find((c) => c.tees.some((t) => t.id === x.defaultTeeId));
   const stored = at?.tees.find((t) => t.id === x.defaultTeeId);
 

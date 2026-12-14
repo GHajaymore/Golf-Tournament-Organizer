@@ -34,7 +34,7 @@ import { markOf } from "@/lib/domain/setup-field";
 import { onlySetAt, teesBlankWords } from "@/lib/domain/launch-check";
 import { eventNextFor } from "@/lib/services/event-next";
 import { organizationAccess } from "@/lib/services/org-access";
-import { standingCourses } from "@/lib/services/standing-tees";
+import { standardTeesAsked, standingCourses } from "@/lib/services/standing-tees";
 
 
 export const metadata = screenMetadata("/event");
@@ -285,6 +285,7 @@ export default async function EventPage({
       venueIds,
       homeCourseId,
       teeCourses,
+      askedOf: standardTeesAsked,
       defaultTeeId: e.defaultTeeId,
       onlyTeeId: teeCourses.length === 1 ? onlySetAt(teeCourses[0].id, eventTees.filter((t) => t.courseId === teeCourses[0].id)) : null,
       teesOwed: teesStillOwed({ mark: teesMark, published, on: told?.facts.teesOwed?.on ?? null }),
