@@ -434,6 +434,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Any other round has its own result and its own winner.",
       "The line under the board names the rounds that count.",
       "A medal and matches? The one played last decides.",
+      "In a season, the way most rounds are scored decides.",
       "While that round is played, the board opens on it.",
       "Press Overall there to see the total.",
       "Your place is your place in the table shown.",

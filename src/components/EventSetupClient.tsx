@@ -359,8 +359,9 @@ export function EventSetupClient({
                   matches were.
                 </p>
                 <p>
-                  In a <i>season</i> it is the way most of its nights were scored, so a match-play
-                  league that runs one medal night is still decided on match points.
+                  In a <i>season</i> it is the way most of its rounds are scored, counting the ones
+                  still to play, so a match-play league that runs one medal night is still decided
+                  on match points.
                 </p>
                 <p>
                   This names the result here and when you publish. What each round <i>plays</i>{" "}

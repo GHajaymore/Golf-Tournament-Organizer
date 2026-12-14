@@ -477,8 +477,9 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
   const playoff = firstPlaces.find((p) => p.groupId === "")?.playoff ?? null;
 
   const stages = playingStages(state.stages);
-  // The rounds the leaderboard adds up, for the pictures and the weeks: every round, where they are all scored one way.
-  const counted = individual && state.overallRounds.lead ? state.overallRounds.counting : stages;
+  // The rounds the leaderboard adds up, for the pictures and the weeks: every round, where they are all scored one way. On
+  // match points it is every round too: six match nights and a medal are a league of seven weeks, and the medal is not its total.
+  const counted = individual && basis.isStroke && state.overallRounds.lead ? state.overallRounds.counting : stages;
   const outcomes = await roundOutcomesFor(state);
   const lines = tournamentResult(outcomes.map((o) => o.outcome));
   const recap = recapParagraphs(event.reportRecap);

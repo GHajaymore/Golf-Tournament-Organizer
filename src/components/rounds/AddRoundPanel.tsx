@@ -4,14 +4,14 @@ import { useState, useTransition } from "react";
 import { addFormatFor, formatChoicesFor } from "@/lib/domain/round-choices";
 import { addStage } from "@/app/actions/tournament";
 import { INTERVAL_OPTIONS, roundDates, shortDate } from "@/lib/domain/round-dates";
-import { STAGE_TYPE_INFO, stageTypeInfo, addRoundConsequence, isStructuralStage, isHeadToHead, MAX_ROUNDS_AT_ONCE, type StageTypeKey } from "@/lib/stage-types";
+import { STAGE_TYPE_INFO, stageTypeInfo, addRoundConsequence, isStructuralStage, MAX_ROUNDS_AT_ONCE, type StageTypeKey } from "@/lib/stage-types";
 import { Icon } from "@/components/Icon";
 import { useFormatting } from "@/components/CurrencyProvider";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { InfoOrFace } from "@/components/setup/InfoOrFace";
 import { StandingsOverPick } from "@/components/rounds/StandingsOverPick";
-import { standingsOverFor, standingsOverForGap } from "@/lib/domain/standings-over";
-import { isStablefordFormat } from "@/lib/domain/week-basis";
+import { standingsOverAsked, standingsOverFor, standingsOverForGap } from "@/lib/domain/standings-over";
+import { matchesAndCards, type AskedRound } from "@/lib/domain/overall-rounds";
 import Link from "@/components/RoomLink";
 
 /**
@@ -21,9 +21,11 @@ import Link from "@/components/RoomLink";
  */
 /**
  * `standingsOver` (B152-c): what the event has saved for "one competition or a season" (`saved`, "" when never asked), whether it keeps a
- * league table (`seasonOnly`) and the last round's day (`lastDay`, for a round added singly). Absent where the page does not say.
+ * league table (`seasonOnly`), the last round's day (`lastDay`, for a round added singly) and the rounds it has. Absent where the
+ * page does not say.
  */
 export interface StandingsAsk {
+  rounds: AskedRound[];
   saved: string;
   seasonOnly: boolean;
   lastDay: string;
@@ -110,13 +112,15 @@ export function AddRoundPanel({ roundCount, onAdded, redesign, standingsOver }: 
 
   /**
    * ONE COMPETITION OR A SEASON (B152-c, QA ruling of 30 Nov 2026), asked here for Stableford rounds when the event will
-   * hold more than one and has not answered yet. PREFILLED, at no extra press, from the cadence the person has already
+   * hold more than one, and for a round that puts matches and cards in one event (`standingsOverAsked`, which `addStage` asks
+   * too), where the event has not answered yet. PREFILLED, at no extra press, from the cadence the person has already
    * given: every week or fortnight is a season, the same or the next day is one competition (`standingsOverFor`); a round
    * added singly takes the gap from the round before it. Where there is no cadence to read (no first day) nothing is
    * ticked and the event stays unasked, which is what the board always did. What is stored is what was shown here.
    */
-  const asks =
-    !!standingsOver && standingsOver.saved === "" && !!newType && !isHeadToHead(newType) && isStablefordFormat(addFormat) && roundCount + howMany > 1;
+  const already = standingsOver?.rounds ?? [];
+  const adding: AskedRound[] = newType && addFormat ? Array.from({ length: howMany }, () => ({ type: newType, format: addFormat, scoringBasis: "" })) : [];
+  const asks = !!standingsOver && standingsOver.saved === "" && standingsOverAsked(already, adding);
   const prefill: "" | "competition" | "season" =
     !asks ? "" : howMany > 1 ? (startDate ? standingsOverFor(interval) : "") : (standingsOverForGap(standingsOver?.lastDay ?? "", startDate) ?? "");
   const [standingsPicked, setStandingsPicked] = useState<"" | "competition" | "season">("");
@@ -442,6 +446,7 @@ export function AddRoundPanel({ roundCount, onAdded, redesign, standingsOver }: 
           <StandingsOverPick
             name="standings-over-add"
             value={standingsShown}
+            mixed={matchesAndCards([...already, ...adding])}
             seasonOnly={standingsOver?.seasonOnly ?? false}
             disabled={pending}
             onChange={setStandingsPicked}

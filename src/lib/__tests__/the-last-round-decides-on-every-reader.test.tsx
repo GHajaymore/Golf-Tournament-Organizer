@@ -21,7 +21,7 @@ import { FIELD, nine, seed } from "./medal-fixture";
  *   pairs' matches and a scramble nobody, whichever came last: neither places a player, and they do not add. Nor do a gross
  *                                scramble and a net one
  *   singles, then a scramble     the matches
- *   a season                     its weeks add up, the way most of its nights were scored; level, the first night's
+ *   a season                     its weeks add up, the way most of the nights set up are scored; level, the first night's
  * How the event is STORED, as strokes or as matches, is none of it: the same rounds have the same winner.
  * Who met nobody in the matches holds no place and takes no number: a1, who lost all three, is fourth of the four who played.
  * The season table pays 100, 80, 65, 55 and 50 to the first five places.
@@ -46,7 +46,8 @@ const { HonoursBoard } = await import("@/components/HonoursBoard");
 const { EventReport } = await import("@/components/EventReport");
 const { confirmChampion, removeFromHonours } = await import("@/app/actions/roster");
 const { settleFirstPlace } = await import("@/app/actions/first-place");
-const { computeHighlights, loadEventState, resultView, titleMatch } = await import("@/lib/services/tournament");
+const { cardsMakeTheResult, computeHighlights, decidedBy, leadersSoFar, loadEventState, resultView, titleMatch, withBoardRound } = await import("@/lib/services/tournament");
+const { roundNotices } = await import("@/lib/domain/overall-rounds");
 const { weekViewFor } = await import("@/lib/services/week-view");
 const { standingsToWriteFrom } = await import("@/lib/services/draft-facts");
 const { meetingsFor } = await import("@/lib/services/head-to-head");
@@ -61,7 +62,7 @@ const { resultsCard } = await import("@/lib/domain/results-card");
 const { PlayerLeaderboard } = await import("@/components/PlayerLeaderboard");
 const { firstPlaceLine } = await import("@/lib/domain/first-place");
 
-type Kind = "medal" | "modified" | "singles" | "pairs" | "single" | "final" | "semi" | "lower" | "winners" | "third" | "scramble" | "netScramble";
+type Kind = "medal" | "modified" | "singles" | "pairs" | "single" | "final" | "semi" | "lower" | "winners" | "third" | "scramble" | "netScramble" | "cup" | "knockout";
 type Stored = "stroke" | "match";
 const ROUNDS: Record<Kind, Record<string, unknown>> = {
   medal: { type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "net" },
@@ -78,6 +79,9 @@ const ROUNDS: Record<Kind, Record<string, unknown>> = {
   third: { type: "Single Match Stage", format: "Match Play", scoringBasis: "net", singleMatchRule: JSON.stringify({ kind: "seeds", a: 3, b: 4 }) },
   scramble: { type: "Stroke Play Round", format: "Scramble", scoringBasis: "gross" },
   netScramble: { type: "Stroke Play Round", format: "Scramble", scoringBasis: "net" },
+  // A session of singles between two flights, and a knockout of those the rounds before it send through.
+  cup: { type: "Team Session", format: "Match Play", scoringBasis: "net", lineupPublished: true },
+  knockout: { type: "Bracket Stage", format: "Match Play", scoringBasis: "net" },
 };
 const UP = ["a4", "a3", "a2", "a1"];
 const DOWN = ["a1", "a2", "a3", "a4"];
@@ -99,6 +103,7 @@ function tournament(stored: Stored, kinds: Kind[], o: { order?: string[]; ties?:
     const match = (a: object, round: number) => fake.add("Match", { eventId: "e", stageId, groupId: "A", round, playerAId: "", playerBId: "", holes: won("A"), scoreStatus: "approved", ...a });
     if (kind === "medal" || kind === "modified") cards.forEach((c) => fake.add("Scorecard", { ...c, id: `${stageId}-${c.playerId}`, stageId }));
     if (kind === "singles") (o.order ?? UP).forEach((a, i, all) => all.slice(i + 1).forEach((b, j) => match({ playerAId: a, playerBId: b }, i + j + 1)));
+    if (kind === "cup") ["1", "2", "3", "4"].forEach((i, at) => match({ playerAId: `a${i}`, playerBId: `b${i}` }, at + 1));
     if (ROUNDS[kind].type === "Single Match Stage") {
       const tie: Tie | null = o.ties?.[kind] === undefined ? ["a3", "a4"] : (o.ties[kind] ?? null);
       if (tie) match({ playerAId: tie[0], playerBId: tie[1], ...tie[2] }, 1);
@@ -313,7 +318,9 @@ describe("how the event is stored changes nothing on any reader", () => {
     finish();
     // Net: b1 66; b2 and a1 68, b2 on the last nine; c1 and c2 71, c1 on the last nine. Gross: a1 70, a2 77, b1 78.
     expect((await wholeOrder()).report.filter((r) => /^[1-5] /.test(r))).toEqual(["1 b1", "2 b2", "3 a1", "4 c1", "5 c2"]);
-    expect(await season()).toEqual({ b1: 100, b2: 80, a1: 65, c1: 55, c2: 50 });
+    // All twelve have a medal card, so all twelve have a place and its points. Net, from sixth: b3 and b4, the same card off the
+    // same handicap, 72, sharing sixth and seventh (45 and 40, so 42.5 each); a2 73, a3 74, a4 75, c3 76, c4 78.
+    expect(await season()).toEqual({ b1: 100, b2: 80, a1: 65, c1: 55, c2: 50, b3: 42.5, b4: 42.5, a2: 36, a3: 32, a4: 29, c3: 26, c4: 24 });
     const p = await prizes();
     expect([placed(p.byScore.gross!), placed(p.byScore.net!)]).toEqual([["1 a1", "2 a2", "3 b1"], ["1 b1", "2 b2", "3 a1"]]);
     expect(await confirmChampion("e")).toEqual({ ok: true, championName: "zz b1" });
@@ -355,6 +362,208 @@ describe("how the event is stored changes nothing on any reader", () => {
       tournament(stored, ["medal", "singles"], { event: { standingsOver: "season" } });
       expect([await after("s0"), await after("s1")], `${stored}, a season of medals`).toEqual([["zz b1", 66, true], ["zz b1", 66, false]]);
     }
+  });
+});
+
+/** Takes the matches of these rounds away and opens them: nights set up and not played. */
+const notPlayed = (...rounds: number[]) => {
+  const ids = rounds.map((i) => `s${i}`);
+  fake.db.Match = fake.db.Match.filter((m) => !ids.includes(m.stageId as string));
+  rounds.forEach((i) => Object.assign(fake.db.Stage[i], { closedAt: null }));
+};
+const SEASON_OF = { event: { standingsOver: "season" } };
+
+describe.each(["stroke", "match"] as const)("what decides a season is asked of the nights set up, the event stored %s", (stored) => {
+  it("a medal night being played in a season of matches opens the board on its own table, and Overall is the match points", async () => {
+    tournament(stored, ["singles", "singles", "medal"], SEASON_OF);
+    Object.assign(fake.db.Stage[2], { closedAt: null });
+    const open = (await liveBoard("e"))!;
+    // The medal: b1 goes round in 78 off 12, 66. The matches: a4 won all three.
+    expect([open.shownStageId, open.isStroke, open.rows[0].name]).toEqual(["s2", true, "zz b1"]);
+    expect(open.ownResult).toBe("Round 3, Medal (net). Own result, not in the total.");
+    const overall = (await liveBoard("e", "overall"))!;
+    expect([overall.isStroke, overall.rows[0].name, overall.ownResult]).toEqual([false, "zz a4", ""]);
+    // CONTROL: the night over, the board is the season's again, and nothing over it speaks of a round of its own.
+    Object.assign(fake.db.Stage[2], { closedAt: DAY });
+    const after = (await liveBoard("e"))!;
+    expect([after.isStroke, after.rows[0].name, after.ownResult]).toEqual([false, "zz a4", ""]);
+  });
+
+  it("CONTROL: the same three rounds as one tournament: the medal is the last round and decides, so it is not a round of its own", async () => {
+    tournament(stored, ["singles", "singles", "medal"]);
+    Object.assign(fake.db.Stage[2], { closedAt: null });
+    const open = (await liveBoard("e"))!;
+    expect([open.isStroke, open.rows[0].name, open.ownResult]).toEqual([true, "zz b1", ""]);
+  });
+
+  it("picked by itself, a medal night of a season of matches shows its own table, not the medals added up", async () => {
+    tournament(stored, ["singles", "singles", "singles", "medal", "medal"], SEASON_OF);
+    const picked = withBoardRound(await state(), "s3");
+    // One round of 66, and not the two nights' 132.
+    expect(picked.strokeStandings[0]).toMatchObject({ player: { id: "b1" }, net: 66 });
+  });
+
+  it("CONTROL: the week sheet of an event completed before the line keeps the table it was published with", async () => {
+    tournament("match", ["singles", "medal"]);
+    const after = async () => {
+      const [first] = (await weekViewFor("e", "s1"))!.standings;
+      return [first?.name ?? "", first?.value ?? null];
+    };
+    finish("2026-12-11T19:00:00Z");
+    expect(await after()).toEqual(["zz a4", 6]);
+    finish();
+    expect(await after(), "made final since").toEqual(["zz b1", 66]);
+  });
+
+  it("ten weeks, the first a medal and nine of matches: the medal's table after week 1, then match points", async () => {
+    const weeks: Kind[] = ["medal", ...Array<Kind>(9).fill("singles")];
+    const after = async (round: string) => {
+      const w = (await weekViewFor("e", round))!;
+      return [w.standings[0]?.name ?? "", w.standings[0]?.value ?? null];
+    };
+    // Three weeks played. b1 is round in 66 net; a4 wins three matches, two points each, and no week carries into the next.
+    for (const event of [{ standingsOver: "season" }, {}]) {
+      tournament(stored, weeks, { event });
+      notPlayed(3, 4, 5, 6, 7, 8, 9);
+      expect([await after("s0"), await after("s1"), await after("s2")], JSON.stringify(event)).toEqual([["zz b1", 66], ["zz a4", 6], ["zz a4", 6]]);
+    }
+    // The other way about: a night of matches and nine of medals. From the first medal the season is its cards: 66, then 132.
+    tournament(stored, ["singles", ...Array<Kind>(9).fill("medal")], SEASON_OF);
+    fake.db.Scorecard = fake.db.Scorecard.filter((c) => ["s1", "s2"].includes(c.stageId as string));
+    notPlayed(3, 4, 5, 6, 7, 8, 9);
+    expect([await after("s0"), await after("s1"), await after("s2")]).toEqual([["zz a4", 6], ["zz b1", 66], ["zz b1", 132]]);
+  });
+
+  it("the season's leader is the matches' from their first night, and a season ended early counts only the nights that were played", async () => {
+    tournament(stored, ["medal", "singles", "singles", "singles", "singles", "singles"], SEASON_OF);
+    notPlayed(2, 3, 4, 5);
+    // Five of the six are matches. Asked of the two played, one each, it was the first night's way, the medal.
+    expect((await liveBoard("e", "overall"))!.rows[0].name).toBe("zz a4");
+    finish();
+    // Made final with four of them never played: one night of each is left, and level is the first night's.
+    expect(await firstOnEach()).toEqual(everywhere("b1"));
+  });
+
+  it("six match nights and a medal make a league, and its report is not of one round", async () => {
+    tournament(stored, [...Array<Kind>(6).fill("singles"), "medal"], SEASON_OF);
+    finish();
+    const r = await report();
+    expect([r.kind, r.first?.names]).toEqual(["league", ["zz a4"]]);
+    // CONTROL: one night of matches is a match, whatever else was set up.
+    tournament(stored, ["singles"]);
+    finish();
+    expect((await report()).kind).toBe("match");
+  });
+});
+
+describe.each(["stroke", "match"] as const)("what is said of a total of the cards, the event stored %s", (stored) => {
+  const MEDAL_IS_IT = "The overall result is Round 1's (Medal, net). Round 2 (Modified Stableford) has its own result.";
+  const notices = async () => {
+    const s = await state();
+    return [cardsMakeTheResult(s), roundNotices(s.stages, s.overallRounds).size > 0];
+  };
+
+  it("nothing on Rounds where the rounds set up are decided on match points, and all of it where the cards decide", async () => {
+    tournament(stored, ["singles", "singles", "singles", "medal", "modified"], SEASON_OF);
+    expect(await notices(), "a season of matches").toEqual([false, true]);
+    tournament(stored, ["medal", "modified", "singles"]);
+    notPlayed(2);
+    expect(await notices(), "a tournament its matches will end").toEqual([false, true]);
+    tournament(stored, ["singles", "medal", "modified"]);
+    expect(await notices(), "CONTROL: a tournament its cards end").toEqual([true, true]);
+    tournament(stored, ["medal", "modified"], SEASON_OF);
+    expect(await notices(), "CONTROL: a season of cards").toEqual([true, true]);
+  });
+
+  it("a medal is not called the result under week 1, or under the board, before the matches that will decide it", async () => {
+    const said = async () => [(await weekViewFor("e", "s0"))!.totalNote, (await liveBoard("e"))!.totalNote];
+    tournament(stored, ["medal", "modified", "singles"]);
+    notPlayed(2);
+    expect(await said()).toEqual(["", ""]);
+    tournament(stored, ["medal", "modified"]);
+    expect(await said(), "CONTROL: nothing comes after them").toEqual([MEDAL_IS_IT, MEDAL_IS_IT]);
+    // Made final without the matches: the rounds that were played are the tournament, and the medal is its result.
+    tournament(stored, ["medal", "modified", "singles"]);
+    notPlayed(2);
+    finish();
+    expect(await said(), "CONTROL: the matches never played").toEqual([MEDAL_IS_IT, MEDAL_IS_IT]);
+  });
+});
+
+describe.each(["stroke", "match"] as const)("who leads, for the tee sheet, the event stored %s", (stored) => {
+  const leaders = async () => leadersSoFar(await state()).filter((p) => p.position <= 4).map((p) => `${p.position} ${p.playerId}`);
+  it("the medal's order while only the medal has been played, the matches' once they have, and nobody before either", async () => {
+    tournament(stored, ["medal", "singles"]);
+    expect(await leaders()).toEqual(["1 a4", "2 a3", "3 a2", "4 a1"]);
+    notPlayed(1);
+    expect(await leaders()).toEqual(["1 b1", "2 b2", "3 a1", "4 c1"]);
+    fake.db.Scorecard = [];
+    expect(await leaders()).toEqual([]);
+    // CONTROL: the medal last, it is the medal's.
+    tournament(stored, ["singles", "medal"]);
+    expect(await leaders()).toEqual(["1 b1", "2 b2", "3 a1", "4 c1"]);
+  });
+});
+
+describe("what decides its own event is not moved by a medal in it, whichever way the event is stored", () => {
+  const TWO_TEAMS = { flights: ["A", "B"], field: FIELD.filter(([, flight]) => flight !== "C") };
+
+  it.each<[Stored, Kind[]]>([
+    ["stroke", ["cup", "medal"]],
+    ["match", ["cup", "medal"]],
+    ["stroke", ["cup", "medal", "scramble"]],
+    ["match", ["cup", "medal", "scramble"]],
+    ["stroke", ["medal", "cup", "scramble"]],
+    ["match", ["medal", "cup", "scramble"]],
+  ])("a team cup stored %s, %j: the board opens on the cup, and its team is the champion", async (stored, kinds) => {
+    tournament(stored, kinds, { field: TWO_TEAMS });
+    const session = `s${kinds.indexOf("cup")}`;
+    const board = (await liveBoard("e"))!;
+    expect([board.shownStageId, board.isStroke, board.ownResult, board.totalNote]).toEqual([session, false, "", ""]);
+    // The medal is one press away, and is the medal.
+    const medal = (await liveBoard("e", `s${kinds.indexOf("medal")}`))!;
+    expect([medal.isStroke, medal.rows[0].name]).toEqual([true, "zz b1"]);
+    expect(cardsMakeTheResult(await state()), "no total of cards is announced in a cup").toBe(false);
+    finish();
+    expect((await liveBoard("e"))!.shownStageId, "and once it is over").toBe(session);
+    // A wins every one of the four matches.
+    expect((await championSuggestions("o"))[0].suggestion).toMatchObject({ ok: true, name: "A" });
+  });
+
+  it.each(["stroke", "match"] as const)("CONTROL: stored %s, a cup with no session played opens on the medal, and so does an event that is no cup", async (stored) => {
+    tournament(stored, ["cup", "medal"], { field: TWO_TEAMS });
+    notPlayed(0);
+    expect((await liveBoard("e"))!.shownStageId).toBe("s1");
+    tournament(stored, ["medal", "scramble"], { field: TWO_TEAMS });
+    expect((await liveBoard("e"))!.shownStageId).toBe("s0");
+  });
+
+  /** What the readers of a result say, for the same rounds stored each way. */
+  const eachWay = async (set: (stored: Stored) => void) => {
+    const said = [];
+    for (const stored of ["stroke", "match"] as const) {
+      set(stored);
+      const live = [decidedBy(await state()), (await liveBoard("e"))!.totalNote];
+      finish();
+      said.push({ live, first: await firstOnEach(), order: await wholeOrder(), points: await season() });
+    }
+    return said;
+  };
+
+  it("a knockout the medal leads to: its final names the champion", async () => {
+    const [strokes, matches] = await eachWay((stored) => {
+      tournament(stored, ["medal", "knockout"], { event: { qualifyMode: "overall", qualifyOverall: 4, bracketMode: "single", bracketDraw: JSON.stringify(["b1", "b2", "a1", "c1"]) } });
+      // The first four of the medal. First against fourth and second against third; c1 and a1 win, and then a1.
+      for (const [key, winnerId] of [["winners-0-0", "c1"], ["winners-0-1", "a1"], ["winners-1-0", "a1"]]) fake.add("BracketWinner", { eventId: "e", key, winnerId, result: "3&2" });
+    });
+    expect([strokes.live, strokes.first.report, strokes.first.honours, strokes.first.season]).toEqual([["table", ""], "a1", "a1", "a1"]);
+    expect(matches).toEqual(strokes);
+  });
+
+  it("a league with its own points, and a night of each", async () => {
+    const [strokes, matches] = await eachWay((stored) => tournament(stored, ["singles", "medal"], { event: { leaguePoints: "match" } }));
+    expect(strokes.live).toEqual(["table", ""]);
+    expect(matches).toEqual(strokes);
   });
 });
 

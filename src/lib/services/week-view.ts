@@ -14,6 +14,7 @@ import {
   parseMatchTiebreakers,
   matchSettled,
   settingsOf,
+  cardsMakeTheResult,
   tableAfterIsCards,
   type EventState,
 } from "./tournament";
@@ -697,7 +698,8 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
     standings,
     standingsIncludeThisWeek,
     ownResult,
-    totalNote: onCards ? state.totalNote : "",
+    // Not before the matches that will decide it either: "the overall result is Round 1's" would be untrue (`cardsMakeTheResult`).
+    totalNote: onCards && cardsMakeTheResult(state) ? state.totalNote : "",
     skins,
     // A manual week is not "empty" — it has a result, just not one this app
     // knows. The screen says which, and they read differently.

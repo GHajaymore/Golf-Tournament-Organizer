@@ -573,7 +573,7 @@ export interface MatchPlan {
    * What the EVENT is scored as — `Event.format`, not the round's.
    *
    * It defaults to "match" in the schema. It names the result on the set-up
-   * screens and is what a new round opens on; the rounds decide who wins
+   * screens and when the event is published; the rounds decide who wins
    * whichever it says (`decidedBy`, 14 Dec 2026).
    */
   eventFormat: "match" | "stroke";

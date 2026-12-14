@@ -258,6 +258,24 @@ describe("a one-competition Stableford with a closed Round 1 (B152-c)", () => {
     }
   }, 60000);
 
+  it("a night of matches added to a medal a week later stores a season: the form asks it, for it says which of the two wins", async () => {
+    await cleanup();
+    const b = await build({ name: "mixed", standingsOver: "" });
+    const answer = async () => (await prisma.event.findUniqueOrThrow({ where: { id: b.eventId } })).standingsOver;
+    try {
+      await asAdmin(b);
+      // One medal on 6 May 2031, and no round of Stableford.
+      await prisma.stage.deleteMany({ where: { eventId: b.eventId, id: { in: b.stages.slice(1) } } });
+      await prisma.stage.update({ where: { id: b.stages[0] }, data: { format: "Stroke Play", playedOn: "2031-05-06" } });
+      expect(await addStage("Stroke Play Round", { count: 1, startDate: "2031-05-13", format: "Stroke Play" })).toMatchObject({ id: expect.any(String) });
+      expect(await answer(), "CONTROL: two medals are asked nothing").toBe("");
+      expect(await addStage("Round Robin", { count: 1, startDate: "2031-05-20", format: "Match Play" })).toMatchObject({ id: expect.any(String) });
+      expect(await answer()).toBe("season");
+    } finally {
+      await cleanup();
+    }
+  }, 60000);
+
   it("while Round 1 is still OPEN a player with no card yet is simply not in: nothing is unranked", async () => {
     await cleanup();
     const b = await build({ name: "open", withLate: true });

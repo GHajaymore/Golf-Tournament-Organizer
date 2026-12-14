@@ -172,6 +172,24 @@ describe("a league with a medal night first", () => {
     expect(view!.hasScoreTable).toBe(true);
   });
 
+  it("the same two weeks as a season: level, so the medal's table under both", async () => {
+    // One night of each is level, and the first night's way decides (ruling of 13 Dec 2026): the cards, after week 2 too.
+    await prisma.event.update({ where: { id: eventId }, data: { standingsOver: "season" } });
+    try {
+      for (const week of [medalWeek, matchWeek]) expect((await weekViewFor(eventId, week))!.standings.map((r) => r.value)).toEqual([72, 75]);
+      // A third week set up, and not played: two nights of matches to one, so the points are the season's once a match is played.
+      const third = await prisma.stage.create({ data: { eventId, position: 2, description: "Week 3", type: "Round Robin", format: "Match Play", holes: 18 }, select: { id: true } });
+      try {
+        expect((await weekViewFor(eventId, medalWeek))!.standings.map((r) => r.value), "before a match is played").toEqual([72, 75]);
+        expect((await weekViewFor(eventId, matchWeek))!.standings[1].value, "he lost the only match").toBe(0);
+      } finally {
+        await prisma.stage.delete({ where: { id: third.id } });
+      }
+    } finally {
+      await prisma.event.update({ where: { id: eventId }, data: { standingsOver: "" } });
+    }
+  });
+
   it("shows the match week's points under the match week", async () => {
     // The other half, and it was MISSING rather than wrong — `chained[1]` did
     // not exist, so the season table simply was not rendered on the only night

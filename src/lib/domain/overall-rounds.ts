@@ -1,6 +1,6 @@
 import { findFormat, isManualFormat } from "@/lib/formats";
 import { standingsUnit, type StandingsUnit } from "@/lib/format-chain";
-import { boardKindForRound, isPlayingRound, roundIsStroke } from "@/lib/stage-types";
+import { boardKindForRound, hasKnockoutStage, isPlayingRound, roundIsStroke } from "@/lib/stage-types";
 import type { BoardRules } from "./board-rules";
 import { cutFeederOf } from "./cut-ready";
 import { roundsOfTheCompetition } from "./round-competition";
@@ -100,6 +100,25 @@ export function ranksPlayersAlone(s: OverallStage): boolean {
   const kind = boardKindForRound(s.format, s.type);
   return (kind === "standard" || kind === "modified-stableford") && ADDS.has(standingsUnit(s.format, s.scoringBasis));
 }
+
+/** A round of singles matches: the one kind of match in the table of match points. */
+export const isSingles = (s: Pick<OverallStage, "type" | "format">): boolean =>
+  s.type === "Round Robin" && !roundIsStroke(s.type, s.format) && boardKindForRound(s.format, s.type) !== "team-match";
+
+/** What "one competition or a season" is asked of: a round as it is saved, or as the add-rounds form is about to save it. */
+export type AskedRound = Pick<OverallStage, "type" | "format" | "scoringBasis">;
+
+/**
+ * WHETHER "ONE COMPETITION OR A SEASON" CHANGES WHO WINS (14 Dec 2026): matches and cards in one event, where one competition
+ * is decided by the last of them to be played and a season by the way most of its rounds are scored. Rounds shows the answer,
+ * the add-rounds form asks it and `addStage` stores it, all off this. Not where a knockout or a team cup decides instead.
+ */
+export const matchesAndCards = (rounds: readonly AskedRound[]): boolean =>
+  !hasKnockoutStage(rounds) &&
+  !rounds.some((s) => s.type === "Team Session") &&
+  rounds.some(isSingles) &&
+  rounds.some((s) => ranksPlayersAlone({ id: "", ...s }));
+
 /** The kind most of `rounds` are; level counts go to the kind met first. */
 function mostOf<T, K>(rounds: readonly T[], kindOf: (r: T) => K): K | null {
   const counts = new Map<K, number>();

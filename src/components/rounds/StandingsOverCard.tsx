@@ -5,19 +5,22 @@ import { StandingsOverPick } from "@/components/rounds/StandingsOverPick";
 
 /**
  * THE SAVED ANSWER, SHOWN AND CHANGED ON ROUNDS (B152-c, QA ruling of 30 Nov 2026): "Overall result", one competition or a
- * season. Drawn by the Rounds page for a tournament that plays more than one round of Stableford, so the choice made on the
- * add-rounds form (or prefilled from the cadence) is never hidden once it is saved. `locked` is the `rounds` scope's lock:
+ * season. Drawn by the Rounds page where it changes the result (`standingsOverMatters`: several rounds with Stableford among
+ * them, or matches and cards), so the choice made on the add-rounds form (or prefilled from the cadence) is never hidden once it is saved. `locked` is the `rounds` scope's lock:
  * the control is drawn but cannot be pressed, and a press made on a screen drawn before the lock is refused in words here.
  *
  * `someRoundClosed`: changing it re-ranks the board for a closed round, and it says so in words before the press, not after.
  */
 export function StandingsOverCard({
   saved,
+  mixed,
   seasonOnly,
   locked,
   someRoundClosed,
 }: {
   saved: string;
+  /** The rounds are matches and cards together (`matchesAndCards`): the answer says which of them decides who wins. */
+  mixed: boolean;
   seasonOnly: boolean;
   locked: boolean;
   someRoundClosed: boolean;
@@ -30,6 +33,7 @@ export function StandingsOverCard({
       <StandingsOverPick
         name="standings-over-saved"
         value={value}
+        mixed={mixed}
         seasonOnly={seasonOnly}
         disabled={locked || pending}
         onChange={(v) => {

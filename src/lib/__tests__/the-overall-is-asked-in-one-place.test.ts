@@ -21,7 +21,7 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  *   6. gross or net read off the round on the board, for a table whose basis is `strokeRankingBasis`;
  *   7. how the event is STORED (`Event.format`, `state.isStroke`), which says nothing of which rounds count or whose table
  *      decides: an event stored as matches, with a medal and then a match for third place, named nobody (14 Dec 2026). It is
- *      read for the name of the setting, for what a new round opens on, and where there is no round to ask.
+ *      read for the name of the setting, for a round added with no format named, and where there is no round to ask.
  * And every place that names the EVENT's winner reads the overall by name; and every screen that shows a board's places, and is
  * not one round's, asks for the table a final decided once that is over (`afterItsFinal`), or takes the board from `withBoardRound`.
  */
@@ -111,6 +111,13 @@ describe("the overall is asked in one place", () => {
     expect(src).toContain("boardStage ? roundIsStroke(boardStage.type, boardStage.format) : isStroke;");
     expect(src).toContain("const qualifiesOnCards = qualifier?.onCards ?? isStroke;");
     expect(src).toMatch(/const overallOf: OverallRounds<DbStage> = overallRounds\(stages, boardRules, /);
+  });
+
+  it("what Rounds shows and says is asked, and not written on the page", () => {
+    const rounds = readSource("src/app/(app)/stages/page.tsx");
+    expect(rounds).toContain("const standingsShown = standingsOverMatters(playingRounds);");
+    expect(rounds).toContain("totalNotices={cardsMakeTheResult(state) ? Object.fromEntries(roundNotices(state.stages, state.overallRounds)) : {}}");
+    expect(readSource("src/app/(app)/foursomes/page.tsx")).toContain("const standings: Standing[] = leadersSoFar(state);");
   });
 
   it("the commentary is written from the table that decides the event", () => {

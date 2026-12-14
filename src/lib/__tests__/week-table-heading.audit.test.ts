@@ -185,6 +185,17 @@ describe("whether the week is in the table above it", () => {
     expect(view.standingsIncludeThisWeek).toBe(true);
   });
 
+  it("the same two rounds as one tournament: the medal, played last, decides, so it is in the table under it", async () => {
+    await prisma.event.update({ where: { id: matchLeague }, data: { standingsOver: "" } });
+    try {
+      const view = (await weekViewFor(matchLeague, medalWeek))!;
+      // Eighteen fours and eighteen fives.
+      expect([view.standingsIncludeThisWeek, view.standings.map((r) => r.value)]).toEqual([true, [72, 90]]);
+    } finally {
+      await prisma.event.update({ where: { id: matchLeague }, data: { standingsOver: "season" } });
+    }
+  });
+
   it("says every week of a stroke league is", async () => {
     // A stroke league sums the cards, so there is no night that earns nothing
     // — and this is the shape `verify-week-view.mjs` asserts the heading on.

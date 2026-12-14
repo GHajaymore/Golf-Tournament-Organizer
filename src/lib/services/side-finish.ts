@@ -1,5 +1,5 @@
 import "server-only";
-import { decidedBy, flightFinals, noTotalOfRounds, playingStages, resultView, titleMatch, type EventState } from "./tournament";
+import { cardsMakeTheResult, decidedBy, flightFinals, noTotalOfRounds, playingStages, resultView, titleMatch, type EventState } from "./tournament";
 import { eventPairTotals } from "./pair-totals";
 import { sidesPlaced } from "./teams";
 import { isMatch } from "../tournament-shape";
@@ -105,8 +105,8 @@ export async function totalNoteOf(state: EventState): Promise<string> {
   if (title) return [finalNote(title), ...finals, state.event.firstPlacePlayoffs ? playoffNote((await firstPlacesOf(state)).filter((p) => !p.ofAFinal)) : ""].filter(Boolean).join(" ");
   const by = decidedBy(state);
   const sides = by === "nothing" ? noTotalOfRounds(state.event) : by === "sides" && state.event.firstPlacePlayoffs ? playoffNote(await firstPlacesOf(state)) : "";
-  // A total of the cards is not the result where the matches decide it, or where nobody won.
-  const total = state.totalNote && by !== "nothing" && resultView(state).boardIsStroke ? state.totalNote : "";
+  // A total of the cards is not the result where the matches decide it or still will, in a team cup, or where nobody won.
+  const total = state.totalNote && by !== "nothing" && cardsMakeTheResult(state) && resultView(state).boardIsStroke ? state.totalNote : "";
   return [total, sides, ...finals].filter(Boolean).join(" ");
 }
 

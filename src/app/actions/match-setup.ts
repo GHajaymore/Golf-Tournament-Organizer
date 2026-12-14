@@ -161,8 +161,8 @@ export async function createMatch(input: MatchSetupInput): Promise<CreateMatchRe
       /**
        * SET, not left to the column default — which is "match".
        *
-       * It names the result on the set-up screens and is what a new round opens
-       * on. It decides no result: which rounds make the total and what decides
+       * It names the result on the set-up screens and when the event is
+       * published. It decides no result: which rounds make the total and what decides
        * the event are read off the rounds (`overallRounds`, `decidedBy`, 14 Dec
        * 2026). Until then a medal created without this line had an empty
        * leaderboard and an honours board with nobody on it.

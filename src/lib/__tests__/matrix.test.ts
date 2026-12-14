@@ -7773,7 +7773,7 @@ describe("matrix: a play-off for first, for every tie and every winner", () => {
 });
 
 import { finishingPositions } from "@/lib/services/finish-order";
-import { flightPlacesOf, resultView } from "@/lib/services/tournament";
+import { flightPlacesOf, resultView, tableAfterIsCards } from "@/lib/services/tournament";
 /**
  * WHO IS FIRST WHERE A TOURNAMENT HOLDS CARDS AND MATCHES (14 Dec 2026): every order of six kinds of round, one to three
  * rounds long, stored either way, as a tournament and as a season. On cards p1 is first and the last player last; on match
@@ -7782,7 +7782,7 @@ import { flightPlacesOf, resultView } from "@/lib/services/tournament";
  *   The last round that places players decides: a medal on cards, singles on match points. A round of sides or pairs' matches
  *   places nobody in the event, so what stood before it stands; and a final between its first two names the winner. The second
  *   of them wins every one here, so he is first, the leader second and the rest as they were. With nothing behind it, nobody is.
- *   A season is its weeks added up, the way most of its nights were scored, level to the first night's: a total of cards or its
+ *   A season is its weeks added up, the way most of its nights are scored, level to the first night's: a total of cards or its
  *   match points, and whichever of the two it has where it has only one.
  *   How the event is STORED, as strokes or as matches, says nothing: the rounds are the same competition. Match points are the
  *   last round robin's: a night of pairs' matches after singles has no player in it.
@@ -7960,6 +7960,56 @@ describe("matrix: who is first where a tournament holds cards and matches", () =
         }
     expect(differs).toEqual([]);
     expect(placed, "CONTROL: most mixes do place somebody").toBeGreaterThan(all.length);
+  });
+
+  it("every run of two to seven medals and nights of matches, at every point in it: the table that leads is the one that will decide", { timeout: 30_000 }, () => {
+    // Worked off the list and no further: a tournament is decided by the last round played. A season is decided the way most of
+    // the nights SET UP are scored, level the first one's, and until a night of that kind is played the other kind's table is
+    // all there is. Ended early, the nights never played are no part of it. Before a ball is struck the table under a round is the
+    // one it will be played for: the season's, or in a tournament the round's own.
+    type Night = "medal" | "singles";
+    const runs = (n: number): Night[][] => (n === 0 ? [[]] : runs(n - 1).flatMap((m) => [[...m, "medal" as const], [...m, "singles" as const]]));
+    const most = (nights: readonly Night[]): Night => {
+      const edge = nights.reduce((sum, k) => sum + (k === "medal" ? 1 : -1), 0);
+      return edge === 0 ? nights[0] : edge > 0 ? "medal" : "singles";
+    };
+    const leads = (setUp: readonly Night[], after: number, season: boolean, played = after): Night => {
+      const done = setUp.slice(0, Math.min(after, played));
+      if (!season) return done[done.length - 1] ?? setUp[after - 1];
+      const way = most(setUp);
+      return done.length === 0 || done.includes(way) ? way : way === "medal" ? "singles" : "medal";
+    };
+    const wrong: string[] = [];
+    let asked = 0;
+    for (const setUp of [2, 3, 4, 5, 6, 7].flatMap(runs))
+      for (const season of [false, true])
+        for (const stored of ["stroke", "match"] as const)
+          for (let k = 0; k <= setUp.length; k += 1) {
+            // Everything set up, and the first `k` of it played.
+            const state = stateOf(setUp, stored, season, 2);
+            const played = new Set(state.stages.slice(0, k).map((s) => s.id));
+            const medals = new Set(state.stages.filter((s, i) => played.has(s.id) && setUp[i] === "medal").map((s) => s.id));
+            const total = overallRounds(state.stages, "corrected", (s) => ({ over: false, played: medals.has(s.id) }));
+            const now = state.stages[Math.max(k - 1, 0)];
+            Object.assign(state, {
+              matches: setUp.slice(0, k).flatMap((kind, i) => (kind === "singles" ? [{ id: `m${i}`, stageId: `r${i + 1}`, groupId: "", round: 1, playerAId: "p2", playerBId: "p1", holes: JSON.stringify([...Array(10).fill("A"), ...Array(8).fill(null)]), forfeitedBy: "", scoreStatus: "approved", startHole: 1 }] : [])),
+              roundsWithResults: played, roundsPlayed: medals, activeStage: now, boardStage: now, boardIsStroke: setUp[Math.max(k - 1, 0)] === "medal", overallRounds: total,
+              overallTable: () => (total.lead && medals.size > 0 ? { table: { strokeStandings: state.strokeStandings }, tableIs: "overall", firstPlaces: [] } : null),
+              overall: state.overall.map((row) => ({ ...row, stats: { ...row.stats, played: setUp.slice(0, k).includes("singles") ? 1 : 0 } })),
+            });
+            const say = (what: string, cards: boolean, want: Night) => {
+              asked += 1;
+              if (cards !== (want === "medal")) wrong.push(`${what}: ${setUp.join(" ")}, ${k} played, stored ${stored}${season ? ", a season" : ""}`);
+            };
+            Object.assign(state.event, { status: "live", completedAt: null });
+            for (let j = 1; j <= (k || setUp.length); j += 1) say(`the table after round ${j}`, tableAfterIsCards(state, state.stages[j - 1]), leads(setUp, j, season, k));
+            if (k === 0) continue;
+            say("the result so far", resultView(state).boardIsStroke, leads(setUp, k, season));
+            Object.assign(state.event, { status: "completed", completedAt: new Date("2026-12-20T20:00:00Z") });
+            say("ended there", resultView(state).boardIsStroke, leads(setUp.slice(0, k), k, season));
+          }
+    expect(wrong).toEqual([]);
+    expect(asked, "CONTROL: every run was asked").toBeGreaterThan(10_000);
   });
 });
 
