@@ -142,6 +142,7 @@ test("both rounds today and one player never comes for the first: nobody is held
     await deskIsOn(1, "one card of four in");
 
     // The first tee of Round 2, with the desk still on Round 1: the skins he agrees there are Round 2's, and the screen says so.
+    // Only the round is asked here: a player may not put somebody else's name in a game, so who is in it is another test's.
     // The field's own pot on Round 1 is what gives a club that keeps no money here the Money screen.
     await prisma.sideGame.create({ data: { eventId: event.id, stageId: stages[0].id, kind: "birdies", buyInCents: 500, groupKey: "", createdBy: "zz" } });
     await player.goto("/me/money");
@@ -159,13 +160,12 @@ test("both rounds today and one player never comes for the first: nobody is held
     await expect
       .poll(
         async () =>
-          (await prisma.skinsPot.findMany({ where: { eventId: event.id, groupKey: "zz Afternoon skins" }, include: { entrants: true } })).map((p) => ({
+          (await prisma.skinsPot.findMany({ where: { eventId: event.id, groupKey: "zz Afternoon skins" }, select: { stageId: true } })).map((p) => ({
             round: p.stageId === stages[1].id ? 2 : 1,
-            in: p.entrants.length,
           })),
         { message: "the skins agreed on Round 2's first tee are not Round 2's", timeout: 30_000 },
       )
-      .toEqual([{ round: 2, in: 2 }]);
+      .toEqual([{ round: 2 }]);
 
     // The rest of the field is in but the one who never came. He is here for Round 2, and nobody has closed Round 1.
     await write(stages[0].id, second.id, 18, "certified");
