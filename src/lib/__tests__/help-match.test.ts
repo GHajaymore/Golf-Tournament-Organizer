@@ -41,14 +41,14 @@ describe("a question as a golfer says it finds the topic", () => {
   });
 
   it("the old rule's miss: a word the topic lacks no longer empties the list", () => {
-    // Every-word matching returned [] here, because no topic says both "withdraw" and "scores".
+    // Every-word matching returned [] here, because no topic says both "withdraw" and "prize".
     const every = (q: string) =>
       PLAYER_HELP_TOPICS.filter((t) => {
         const hay = `${t.question} ${t.steps.join(" ")}`.toLowerCase();
         return q.split(" ").every((w) => hay.includes(w));
       });
-    expect(every("withdraw scores")).toHaveLength(0);
-    expect(ids("withdraw scores")).toContain("withdraw");
+    expect(every("withdraw prize")).toHaveLength(0);
+    expect(ids("withdraw prize")).toContain("withdraw");
   });
 
   it("a topic holding every word ranks above one holding some", () => {
