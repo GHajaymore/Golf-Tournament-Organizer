@@ -1,26 +1,33 @@
 /*
  * THE SCORECARD (design C, approved 6 Dec 2026).
  *
- * EVERY selector here starts with [data-card]. An attribute nothing sets until C1
+ * EVERY selector here starts with [data-look="card"]. An attribute nothing sets until C1
  * puts it on #club-theme under the home key, so this file, though it is in every
- * console route's CSS, matches nothing in production.
+ * console route's CSS, matches nothing in production. (It was [data-card] until S0c:
+ * the print kit already sets data-card on every printed card, inside the layout C1
+ * imports this file into, so the two would have collided. QA F-1492-3.)
  * the-card-look-is-scoped.test.ts holds that line, and holds that there is no hex:
  * every colour is a var(--color-*) token (the card's roles come from cardCss).
  *
  * The lit cell (--color-hi) is read in --color-on-hi and nothing else: muted text,
  * the link colour and the ring are never used inside it, and marks inside it are
  * drawn in currentColor.
+ *
+ * Meaning is drawn in the fixed meaning tokens (S0c, semanticVars in themes.ts),
+ * never in the club's colours: under par is --color-score-under or the ring (the
+ * same green), over par is --color-score-over (ink) with its square. No meaning
+ * token is drawn on --color-band: on the band every status is --color-on-band.
  */
 
 /* ---------- the rules and the tint, from the club's text colour ---------- */
-[data-card] {
+[data-look="card"] {
   --color-rule: color-mix(in srgb, var(--color-text) 22%, transparent);
   --color-rule-strong: color-mix(in srgb, var(--color-text) 50%, transparent);
   --color-tint: color-mix(in srgb, var(--color-link) 7%, var(--color-surface));
 }
 
 /* ---------- the card, the band ---------- */
-[data-card] .c-card {
+[data-look="card"] .c-card {
   background: var(--color-surface);
   border-radius: 12px;
   overflow: hidden;
@@ -28,7 +35,7 @@
   container-type: inline-size;
   box-shadow: 0 0 0 1px var(--color-rule);
 }
-[data-card] .c-band {
+[data-look="card"] .c-band {
   background: var(--color-band);
   color: var(--color-on-band);
   padding: 12px 16px 13px;
@@ -37,11 +44,11 @@
   gap: 12px;
   box-shadow: inset 0 0 0 1px var(--color-band-line);
 }
-[data-card] .c-band > div {
+[data-look="card"] .c-band > div {
   min-width: 0;
   flex: 1;
 }
-[data-card] .c-band > .c-right {
+[data-look="card"] .c-band > .c-right {
   flex: none;
   text-align: center;
   font-size: 11.5px;
@@ -49,7 +56,7 @@
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
-[data-card] .c-club {
+[data-look="card"] .c-club {
   font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -60,7 +67,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-[data-card] .c-title {
+[data-look="card"] .c-title {
   font-family: var(--font-heading);
   font-style: italic;
   font-weight: 600;
@@ -70,7 +77,7 @@
   margin: 4px 0 0;
   overflow-wrap: anywhere;
 }
-[data-card] .c-lab {
+[data-look="card"] .c-lab {
   display: block;
   font-size: 11.5px;
   font-weight: 700;
@@ -80,24 +87,24 @@
 }
 
 /* ---------- the facts row ---------- */
-[data-card] .c-facts {
+[data-look="card"] .c-facts {
   display: grid;
   grid-template-columns: repeat(var(--c-cols, 4), minmax(0, 1fr));
   margin: 0;
   border-bottom: 1px solid var(--color-rule);
 }
-[data-card] .c-facts.last {
+[data-look="card"] .c-facts.last {
   border-bottom: 0;
 }
-[data-card] .c-facts > div {
+[data-look="card"] .c-facts > div {
   padding: 8px 10px 9px;
   border-left: 1px solid var(--color-rule);
   min-width: 0;
 }
-[data-card] .c-facts > div:first-child {
+[data-look="card"] .c-facts > div:first-child {
   border-left: 0;
 }
-[data-card] .c-facts .c-fig {
+[data-look="card"] .c-facts .c-fig {
   display: block;
   margin: 2px 0 0;
   font-size: 17px;
@@ -109,19 +116,19 @@
 }
 
 /* ---------- the totals row: SET UP | PLAY | FINISH ---------- */
-[data-card] .c-tot {
+[data-look="card"] .c-tot {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
 }
-[data-card] .c-tot > div {
+[data-look="card"] .c-tot > div {
   padding: 10px 12px 11px;
   border-left: 1px solid var(--color-rule);
   min-width: 0;
 }
-[data-card] .c-tot > div:first-child {
+[data-look="card"] .c-tot > div:first-child {
   border-left: 0;
 }
-[data-card] .c-tot .big {
+[data-look="card"] .c-tot .big {
   display: block;
   font-size: 30px;
   font-weight: 700;
@@ -129,12 +136,12 @@
   margin-top: 4px;
   font-variant-numeric: tabular-nums;
 }
-[data-card] .c-tot .big small {
+[data-look="card"] .c-tot .big small {
   font-size: 15px;
   font-weight: 600;
   color: var(--color-text-muted);
 }
-[data-card] .c-tot .sub {
+[data-look="card"] .c-tot .sub {
   display: block;
   font-size: 13px;
   margin-top: 5px;
@@ -144,62 +151,62 @@
   text-overflow: ellipsis;
 }
 /* The lit cell: its own words, and nothing muted, linked or ringed inside it. */
-[data-card] .c-tot .now {
+[data-look="card"] .c-tot .now {
   background: var(--color-hi);
   color: var(--color-on-hi);
 }
-[data-card] .c-tot .now .c-lab,
-[data-card] .c-tot .now .big small,
-[data-card] .c-tot .now .sub {
+[data-look="card"] .c-tot .now .c-lab,
+[data-look="card"] .c-tot .now .big small,
+[data-look="card"] .c-tot .now .sub {
   color: var(--color-on-hi);
 }
 
 /* ---------- progress ticks: squares are required stops, circles optional ---------- */
-[data-card] .c-ticks {
+[data-look="card"] .c-ticks {
   display: flex;
   align-items: center;
   gap: 4px;
   margin-top: 7px;
 }
-[data-card] .c-ticks i {
+[data-look="card"] .c-ticks i {
   width: 14px;
   height: 14px;
   border-radius: 2px;
   box-shadow: inset 0 0 0 1.5px currentColor;
 }
-[data-card] .c-ticks i.k {
+[data-look="card"] .c-ticks i.k {
   background: currentColor;
 }
-[data-card] .c-ticks i.n {
+[data-look="card"] .c-ticks i.n {
   box-shadow: inset 0 0 0 1.5px currentColor, 0 0 0 2.5px currentColor;
   background: transparent;
 }
-[data-card] .c-ticks i.r {
+[data-look="card"] .c-ticks i.r {
   box-shadow: inset 0 0 0 1.5px var(--color-warning), 0 0 0 2.5px var(--color-warning);
 }
-[data-card] .c-ticks i.o,
-[data-card] .c-ticks i.ou {
+[data-look="card"] .c-ticks i.o,
+[data-look="card"] .c-ticks i.ou {
   width: 12px;
   height: 12px;
   border-radius: 50%;
 }
-[data-card] .c-ticks i.o {
+[data-look="card"] .c-ticks i.o {
   box-shadow: none;
   border: 1.5px dashed currentColor;
 }
-[data-card] .c-ticks i.o.on {
+[data-look="card"] .c-ticks i.o.on {
   border-style: solid;
   box-shadow: 0 0 0 2px currentColor;
 }
-[data-card] .c-ticks i.ou {
+[data-look="card"] .c-ticks i.ou {
   box-shadow: inset 0 0 0 1.5px currentColor, inset 0 0 0 4px var(--color-surface), inset 0 0 0 6px currentColor;
 }
-[data-card] .c-tot .now .c-ticks i.ou {
+[data-look="card"] .c-tot .now .c-ticks i.ou {
   box-shadow: inset 0 0 0 1.5px currentColor, inset 0 0 0 4px var(--color-hi), inset 0 0 0 6px currentColor;
 }
 
 /* ---------- buttons and the dock: ONE primary, at the thumb ---------- */
-[data-card] .c-primary {
+[data-look="card"] .c-primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -216,7 +223,7 @@
   text-decoration: none;
   cursor: pointer;
 }
-[data-card] .c-dock {
+[data-look="card"] .c-dock {
   padding: 8px 14px 12px;
   background: var(--color-bg);
   border-top: 1px solid var(--color-rule);
@@ -224,7 +231,7 @@
   flex-direction: column;
   gap: 6px;
 }
-[data-card] .c-dock .ln {
+[data-look="card"] .c-dock .ln {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -239,7 +246,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-[data-card] .c-dock a.ln {
+[data-look="card"] .c-dock a.ln {
   min-height: 48px;
   color: var(--color-link);
   text-decoration: none;
@@ -247,11 +254,11 @@
 }
 
 /* ---------- the wallet: other events, stacked like cards ---------- */
-[data-card] .c-wallet {
+[data-look="card"] .c-wallet {
   display: flex;
   flex-direction: column;
 }
-[data-card] .c-edge {
+[data-look="card"] .c-edge {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -264,12 +271,12 @@
   box-shadow: 0 0 0 1px var(--color-rule), inset 0 4px 0 var(--color-band);
   text-decoration: none;
 }
-[data-card] .c-edge + .c-edge {
+[data-look="card"] .c-edge + .c-edge {
   margin-top: -2px;
   border-radius: 0 0 12px 12px;
   box-shadow: 0 0 0 1px var(--color-rule);
 }
-[data-card] .c-edge .go {
+[data-look="card"] .c-edge .go {
   flex: none;
   font-size: 14px;
   font-weight: 700;
@@ -277,12 +284,12 @@
 }
 
 /* ---------- marks: the ring, the square, the dots ---------- */
-[data-card] .c-fig-box {
+[data-look="card"] .c-fig-box {
   position: relative;
   display: inline-grid;
   place-items: center;
 }
-[data-card] .c-n {
+[data-look="card"] .c-n {
   display: inline-grid;
   place-items: center;
   width: 31px;
@@ -291,38 +298,38 @@
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
-[data-card] .c-n.bi {
+[data-look="card"] .c-n.bi {
   border-radius: 50%;
   box-shadow: inset 0 0 0 2px var(--color-ring);
 }
-[data-card] .c-n.ea {
+[data-look="card"] .c-n.ea {
   border-radius: 50%;
   box-shadow: inset 0 0 0 2px var(--color-ring), inset 0 0 0 4px var(--color-surface), inset 0 0 0 6px var(--color-ring);
 }
-[data-card] .c-n.bo {
+[data-look="card"] .c-n.bo {
   border-radius: 2px;
   box-shadow: inset 0 0 0 1.5px currentColor;
 }
-[data-card] .c-n.db {
+[data-look="card"] .c-n.db {
   border-radius: 2px;
   box-shadow: inset 0 0 0 1.5px currentColor, inset 0 0 0 4px var(--color-surface), inset 0 0 0 5.5px currentColor;
 }
 /* On the tinted column or row, the gap between the double square is the tint. */
-[data-card] .c-tint .c-n.db {
+[data-look="card"] .c-tint .c-n.db {
   box-shadow: inset 0 0 0 1.5px currentColor, inset 0 0 0 4px var(--color-tint), inset 0 0 0 5.5px currentColor;
 }
 /* Inside the lit cell every mark is drawn in the cell's own colour. */
-[data-card] .c-tot .now .c-n.bi {
+[data-look="card"] .c-tot .now .c-n.bi {
   box-shadow: inset 0 0 0 2px currentColor;
 }
-[data-card] .c-tot .now .c-n.ea {
+[data-look="card"] .c-tot .now .c-n.ea {
   box-shadow: inset 0 0 0 2px currentColor, inset 0 0 0 4px var(--color-hi), inset 0 0 0 6px currentColor;
 }
-[data-card] .c-tot .now .c-n.db {
+[data-look="card"] .c-tot .now .c-n.db {
   box-shadow: inset 0 0 0 1.5px currentColor, inset 0 0 0 4px var(--color-hi), inset 0 0 0 5.5px currentColor;
 }
 /* Stroke dots, TOP-LEFT: top-right is the hole sync mark's. */
-[data-card] .c-dots {
+[data-look="card"] .c-dots {
   position: absolute;
   top: 3px;
   left: 3px;
@@ -332,7 +339,7 @@
   line-height: 1;
   font-weight: 700;
 }
-[data-card] .c-dots i {
+[data-look="card"] .c-dots i {
   width: 5px;
   height: 5px;
   border-radius: 50%;
@@ -340,25 +347,26 @@
 }
 
 /* Today's card marks (.sc-score), restyled only under the card. */
-[data-card] .sc-score.is-under {
+[data-look="card"] .sc-score.is-under {
   border-radius: 50%;
-  box-shadow: inset 0 0 0 2px var(--color-ring);
+  box-shadow: inset 0 0 0 2px var(--color-score-under);
 }
-[data-card] .sc-score.is-eagle {
+[data-look="card"] .sc-score.is-eagle {
   border-radius: 50%;
-  box-shadow: inset 0 0 0 2px var(--color-ring), inset 0 0 0 4px var(--color-surface), inset 0 0 0 6px var(--color-ring);
+  box-shadow: inset 0 0 0 2px var(--color-score-under), inset 0 0 0 4px var(--color-surface), inset 0 0 0 6px var(--color-score-under);
 }
-[data-card] .sc-score.is-over {
+/* Over par is ink with a square (UI/UX, 8 Dec): today's 65% danger mix is not drawn under the card. */
+[data-look="card"] .sc-score.is-over {
   border-radius: 2px;
-  box-shadow: inset 0 0 0 1.5px currentColor;
+  box-shadow: inset 0 0 0 1.5px var(--color-score-over);
 }
-[data-card] .sc-score.is-double {
+[data-look="card"] .sc-score.is-double {
   border-radius: 2px;
-  box-shadow: inset 0 0 0 1.5px currentColor, inset 0 0 0 4px var(--color-surface), inset 0 0 0 5.5px currentColor;
+  box-shadow: inset 0 0 0 1.5px var(--color-score-over), inset 0 0 0 4px var(--color-surface), inset 0 0 0 5.5px var(--color-score-over);
 }
 
 /* ---------- the key line ---------- */
-[data-card] .c-key {
+[data-look="card"] .c-key {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 14px;
@@ -369,24 +377,24 @@
   font-size: 12.5px;
   color: var(--color-text-muted);
 }
-[data-card] .c-key > li {
+[data-look="card"] .c-key > li {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
-[data-card] .c-key .c-n {
+[data-look="card"] .c-key .c-n {
   width: 18px;
   height: 18px;
   font-size: 11px;
   color: var(--color-text);
 }
-[data-card] .c-key .c-n.ea {
+[data-look="card"] .c-key .c-n.ea {
   box-shadow: inset 0 0 0 1.5px var(--color-ring), inset 0 0 0 3px var(--color-surface), inset 0 0 0 4.5px var(--color-ring);
 }
-[data-card] .c-key .c-n.db {
+[data-look="card"] .c-key .c-n.db {
   box-shadow: inset 0 0 0 1.2px currentColor, inset 0 0 0 3px var(--color-surface), inset 0 0 0 4.2px currentColor;
 }
-[data-card] .c-key .c-dots-key i {
+[data-look="card"] .c-key .c-dots-key i {
   display: inline-block;
   width: 5px;
   height: 5px;
@@ -395,43 +403,43 @@
 }
 
 /* ---------- the scroller: the card at 320 scrolls by hole, the page does not ---------- */
-[data-card] .c-scroll {
+[data-look="card"] .c-scroll {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   scroll-snap-type: x mandatory;
   max-width: 100%;
 }
-[data-card] .c-scroll:focus-visible {
+[data-look="card"] .c-scroll:focus-visible {
   outline: 3px solid var(--color-accent-500);
   outline-offset: -3px;
 }
-[data-card] .c-scroll th[scope="row"] {
+[data-look="card"] .c-scroll th[scope="row"] {
   position: sticky;
   left: 0;
   z-index: 1;
   background: var(--color-surface);
   box-shadow: 1px 0 0 var(--color-rule);
 }
-[data-card] .c-scroll td,
-[data-card] .c-scroll th[scope="col"] {
+[data-look="card"] .c-scroll td,
+[data-look="card"] .c-scroll th[scope="col"] {
   scroll-snap-align: center;
 }
-[data-card] .c-tint {
+[data-look="card"] .c-tint {
   background: var(--color-tint);
 }
 
 /* ---------- 320: it must work ---------- */
 @container (max-width: 359px) {
-  [data-card] .c-facts {
+  [data-look="card"] .c-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  [data-card] .c-facts > div:nth-child(odd) {
+  [data-look="card"] .c-facts > div:nth-child(odd) {
     border-left: 0;
   }
-  [data-card] .c-facts > div:nth-child(n + 3) {
+  [data-look="card"] .c-facts > div:nth-child(n + 3) {
     border-top: 1px solid var(--color-rule);
   }
-  [data-card] .c-title {
+  [data-look="card"] .c-title {
     font-size: 25px;
   }
 }
