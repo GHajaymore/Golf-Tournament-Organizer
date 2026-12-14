@@ -24,6 +24,7 @@ const { liveBoard } = await import("@/lib/services/live-board");
 const { eventReport } = await import("@/lib/services/event-report");
 const { prizeFieldFor } = await import("@/lib/services/prize-field");
 const { matchTableAfter } = await import("@/lib/services/week-view");
+const { roundRobinCutOf } = await import("@/lib/services/regroup");
 const { meFor } = await import("@/lib/services/me");
 const { exportRank } = await import("@/lib/domain/csv-export");
 
@@ -109,6 +110,9 @@ describe("the last place at a cut goes to the player the board has in front", ()
   it("three go through: b2 on 10.1 does, and a2 on 10.4 does not", async () => {
     event({ handicap: 10.4 }, { handicap: 10.1 });
     expect([await placeOn("r1", "a2"), await placeOn("r1", "b2")]).toEqual([4, 3]);
+    // The tie card and the cut watch read the cut before it is made: the same three, and no tie to settle.
+    const { outcome } = (await roundRobinCutOf("e", "r2"))!;
+    expect([[...outcome.through].sort(), outcome.undecided]).toEqual([["a1", "b1", "b2"], []]);
     expect(await generateNextRound("r2")).toEqual({ ok: true });
     expect(F.inMatches("r2")).toEqual(["a1", "b1", "b2"]);
   });

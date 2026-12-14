@@ -237,11 +237,16 @@ describe("drawing the week again, once one of its meetings has a score", () => {
     fake.add("Group", { id: "Z", eventId: "e", name: "zz Z", position: -1 });
     for (const p of [0, 1]) fake.add("Player", { id: `Z${p}`, eventId: "e", name: `zz Z${p}`, email: `Z${p}@example.invalid`, handicap: 0, seed: 1, status: "confirmed", groupId: "Z" });
     expect(leagueWeekMeetings(["Z", ...CLUBS], 0).meetings.map((m) => [...m].sort().join("")), "CONTROL: the rotation has moved").not.toContain([F1, F2].sort().join(""));
-    expect(await drawLeagueWeek("s0", true)).toMatchObject({ ok: true, matches: 3, kept: 3 });
-    expect(new Set(matchesOf(F1).flatMap((m: Row) => [clubOfTeam(m.teamAId), clubOfTeam(m.teamBId)]))).toEqual(new Set([F1, F2]));
-    // Its own pair has no meeting this week, and is not handed one of somebody else's.
+    // The rotation gives it a club that is meeting another, which has a pair with nobody to play: it is not handed that pair,
+    // as it is named or as the week is drawn again.
+    const its = leagueWeekMeetings(["Z", ...CLUBS], 0).meetings.find((m) => m.includes("Z"))!.find((c) => c !== "Z")!;
+    expect([T1, T2]).toContain(its);
+    fake.db.Match = fake.db.Match.filter((m: Row) => ![m.teamAId, m.teamBId].includes(`s0${its}2`));
     expect(await name("Z", 0)).toEqual({ ok: true });
     expect(matchesOf("Z")).toHaveLength(0);
+    expect(await drawLeagueWeek("s0", true)).toMatchObject({ ok: true, matches: 3, kept: 2 });
+    expect(matchesOf("Z")).toHaveLength(0);
+    expect(new Set(matchesOf(F1).flatMap((m: Row) => [clubOfTeam(m.teamAId), clubOfTeam(m.teamBId)]))).toEqual(new Set([F1, F2]));
   });
 });
 
