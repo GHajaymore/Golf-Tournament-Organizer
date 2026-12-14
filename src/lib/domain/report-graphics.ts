@@ -203,13 +203,33 @@ export function holeStrip(round: HighlightRound): HoleStripGraphic | null {
   }
   const scored = cells.filter((c) => c.overPar !== null);
   if (scored.length < 2) return null;
-  const hardest = scored.reduce((a, b) => ((b.overPar ?? 0) > (a.overPar ?? 0) ? b : a));
-  const easiest = scored.reduce((a, b) => ((b.overPar ?? 0) < (a.overPar ?? 0) ? b : a));
+  const tenths = (c: HoleCell) => Math.round((c.overPar ?? 0) * 10);
+  const most = Math.max(...scored.map(tenths));
+  const least = Math.min(...scored.map(tenths));
+  // EVERY hole that ties is named (H14 F5), as `report-highlights` says of its own facts: a tie is said as a tie.
+  const hardest = scored.filter((c) => tenths(c) === most);
+  const easiest = scored.filter((c) => tenths(c) === least);
   const caption =
-    hardest === easiest
-      ? `The ${placeOrdinal(hardest.hole)} played ${hardest.average} on average, a par ${hardest.par}.`
-      : `The ${placeOrdinal(hardest.hole)} was the hardest, ${hardest.average} on average for a par ${hardest.par}; the ${placeOrdinal(easiest.hole)} the easiest, ${easiest.average} for a par ${easiest.par}.`;
+    most === least
+      ? `Every hole played ${hardest[0].figure} to par on average.`
+      : `${holesWords(hardest, "hardest")}; ${holesWords(easiest, "easiest").replace(/^The /, "the ")}.`;
   return { kind: "holes", caption, cells, cards: returned.length };
+}
+
+/**
+ * Holes that tie, in words, as the start of a sentence (the caller lowercases the second clause). One hole: "The 1st was
+ * the hardest, 4.8 on average for a par 4". Two or three: "The 1st and the 2nd were the hardest, each +1.0 to par on
+ * average". More than three are counted, never half-named: "5 holes tied for the hardest, each +1.0 ...".
+ */
+export function holesWords(group: ReadonlyArray<HoleCell>, which: "hardest" | "easiest"): string {
+  if (group.length === 1) {
+    const c = group[0];
+    return `The ${placeOrdinal(c.hole)} was the ${which}, ${c.average} on average for a par ${c.par}`;
+  }
+  const who = group.length > 3 ? `${group.length} holes tied` : `The ${listWords(group.map((c) => placeOrdinal(c.hole)).map((o, i) => (i === 0 ? o : `the ${o}`)))} were`;
+  return group.length > 3
+    ? `${who} for the ${which}, each ${group[0].figure} to par on average`
+    : `${who} the ${which}, each ${group[0].figure} to par on average`;
 }
 
 function written(v: number | null | undefined): v is number {
@@ -240,6 +260,17 @@ export interface PointsBar {
   points: number;
 }
 
+/**
+ * WHO IS ON TOP, by place and never by list order (H14 F4): every row that holds the first row's place, and the words for
+ * them. Up to four level leaders are named; more are counted, never half-named. The points picture and the weeks picture
+ * both ask this, so neither can crown the first row of a shared first place.
+ */
+export function leadersByPlace<T extends { place: string; name: string }>(placed: ReadonlyArray<T>): { leaders: T[]; who: string } {
+  const leaders = placed.filter((r) => r.place === placed[0].place);
+  const who = leaders.length > 4 ? `${leaders.length} players` : listWords(leaders.map((l) => l.name));
+  return { leaders, who };
+}
+
 export interface PointsGraphic {
   kind: "points";
   caption: string;
@@ -259,12 +290,9 @@ export function pointsGraphic(rows: ReadonlyArray<PointsBar>, completed: boolean
   if (top.length < 2) return null;
   const most = Math.max(...top.map((r) => r.points));
   if (!(most > 0)) return null;
-  const leaders = placed.filter((r) => r.place === placed[0].place);
+  const { leaders, who } = leadersByPlace(placed);
   const next = placed.find((r) => r.place !== placed[0].place);
   const by = next ? placed[0].points - next.points : 0;
-  // Up to four level leaders are named; more are counted, never half-named.
-  const who =
-    leaders.length > 4 ? `${leaders.length} players` : listWords(leaders.map((l) => l.name));
   const caption =
     leaders.length > 1
       ? `${who} ${completed ? "finished" : "are"} level on ${placed[0].points} points.`
@@ -475,7 +503,12 @@ export function weeksGraphic(input: {
   const rows = input.rows.filter((r) => r.place).slice(0, 12);
   if (rows.length < 2 || input.columns.length < 2) return null;
   const everyWeek = input.rows.filter((r) => r.weeks.length > 0 && r.weeks.every(Boolean)).length;
-  const caption = `${rows[0].name} ${input.completed ? "topped" : "tops"} the table on ${rows[0].points}. ${
+  const { leaders, who } = leadersByPlace(input.rows.filter((r) => r.place));
+  const top =
+    leaders.length > 1
+      ? `${who} ${input.completed ? "finished" : "are"} level on top on ${rows[0].points}.`
+      : `${who} ${input.completed ? "topped" : "tops"} the table on ${rows[0].points}.`;
+  const caption = `${top} ${
     everyWeek === 0
       ? "Nobody played every week."
       : everyWeek === 1

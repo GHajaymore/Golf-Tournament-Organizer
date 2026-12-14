@@ -1481,7 +1481,7 @@ describe("nothing builds a CSV by hand", () => {
    *
    * The fix is only durable if the next export reuses it, and the reason this
    * one did not is that the rule was never anywhere reusable. So the guard is
-   * on the shape: cells go through `csvCell`/`toCsv` in
+   * on the shape: a file is made by `csvDocument` (cells through `csvCell`/`toCsv`, and the byte-order mark) in
    * `domain/csv-export.ts`, which is tested, and not through a join written on
    * the spot.
    */
@@ -1506,7 +1506,7 @@ describe("nothing builds a CSV by hand", () => {
       // Reading one is fine — score-import and the roster upload both parse.
       // Writing one without the escaper is not.
       const writes = /new Blob\(|download\s*=|Content-Disposition/.test(src);
-      if (writes && !/csvCell|toCsv/.test(src)) offenders.push(file.slice(SRC.length + 1));
+      if (writes && !/csvDocument/.test(src)) offenders.push(file.slice(SRC.length + 1));
     }
     expect(offenders, "escape via domain/csv-export.ts, not inline").toEqual([]);
   });
@@ -1516,6 +1516,7 @@ describe("nothing builds a CSV by hand", () => {
     const src = readSource("src", "lib", "domain", "csv-export.ts");
     expect(src).toMatch(/export function csvCell/);
     expect(src).toMatch(/export function toCsv/);
+    expect(src).toMatch(/export function csvDocument/);
   });
 });
 

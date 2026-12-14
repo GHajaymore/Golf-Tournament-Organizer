@@ -98,8 +98,8 @@ export function boardFootnote({ isStroke, stableford, casual, netToPar = false, 
   const cut = explainsCut ? " Advancing rows reflect the qualification cutoff." : "";
   if (!isStroke) {
     return explainsCut
-      ? "Columns: P played, W won, ½ halved, L lost. Advancing rows reflect the current qualification cutoff and update live as scores are entered."
-      : "Columns: P played, W won, ½ halved, L lost.";
+      ? "Columns: P played, W won, L lost, ½ halved. Advancing rows reflect the current qualification cutoff and update live as scores are entered."
+      : "Columns: P played, W won, L lost, ½ halved.";
   }
   if (stableford) {
     return `Points are Stableford: 2 for a net par, +1 per stroke better, -1 per stroke worse, floored at 0.${cut}`;

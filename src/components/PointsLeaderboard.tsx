@@ -3,7 +3,7 @@ import { missedTheCut } from "@/lib/domain/ranked-score";
 import type { SkinsBoard, NassauMatchRow, ModStablefordRow } from "@/lib/services/points-standings";
 import { placesByValue, placeTexts } from "@/lib/domain/flight-places";
 import { MoreInfo } from "./MoreInfo";
-import { ninesWaiting } from "@/lib/domain/nassau";
+import { ninesWaiting, legWords, balanceWords } from "@/lib/domain/nassau";
 import { ADD_THE_NINES, NINES_NO_CARD_NOTE, NINES_NO_CARD_NOTE_PLAYER } from "@/lib/domain/result-only";
 
 /**
@@ -202,8 +202,7 @@ export function NassauMatches({
                 </span>
                 <span className="text-muted" style={{ fontSize: 13, marginLeft: "auto" }}>
                   {r.outcome.decided} of {r.outcome.segments.length} settled
-                  {r.outcome.balance !== 0 &&
-                    ` · ${r.outcome.balance > 0 ? r.aName : r.bName} up ${Math.abs(r.outcome.balance)}`}
+                  {r.outcome.balance !== 0 && ` · ${balanceWords(r.outcome.balance, r.aName, r.bName)}`}
                 </span>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 8 }}>
@@ -211,25 +210,8 @@ export function NassauMatches({
                   const res = s.result;
                   // A match phoned in as a Final result has no card to read a
                   // nine from: the nine is the one given, or it waits (QS2).
-                  const label = s.source === "waiting"
-                    ? r.completed ? "Not given" : "Waiting"
-                    : s.source === "level"
-                      ? "Square with the other nine"
-                      : s.source === "given" && res
-                        ? res.winner === "H"
-                          ? "Halved"
-                          : `${res.winner === "A" ? r.aName : r.bName} won it`
-                        : s.source === "conceded" && res
-                        ? `${res.winner === "A" ? r.aName : r.bName} won it, conceded`
-                        : !res
-                    ? "Not started"
-                    : res.complete
-                      ? res.winner === "H"
-                        ? "Halved"
-                        : `${res.winner === "A" ? r.aName : r.bName} ${res.resultText}`
-                      : res.lead === 0
-                        ? "All square"
-                        : `${res.lead > 0 ? r.aName : r.bName} ${Math.abs(res.lead)} up`;
+                  // The words are `legWords`, which the result file copies.
+                  const label = legWords(s, r.aName, r.bName, r.completed);
                   return (
                     <div key={s.key} style={{ padding: "8px 10px", borderRadius: 8, background: "var(--color-surface-2)" }}>
                       <div className="card-kicker" style={{ fontSize: 13 }}>{s.label}</div>

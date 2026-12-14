@@ -48,7 +48,8 @@ export function placeOrdinal(n: number): string {
 }
 
 export function record(s: PlayerStats): string {
-  return `${s.wins}-${s.ties}-${s.losses}`;
+  // Won-lost-halved, as golf writes a match record (a cup's "2-1-1"), and as the board's columns and files run: W, L, ½.
+  return `${s.wins}-${s.losses}-${s.ties}`;
 }
 
 export function diff(s: PlayerStats): string {

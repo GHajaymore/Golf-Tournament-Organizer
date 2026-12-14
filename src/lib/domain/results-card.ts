@@ -58,6 +58,8 @@ export type ResultsCard =
       live: boolean;
       /** Said instead of rows where the board draws matches or a bracket. */
       note: string;
+      /** What a match record on this card reads as ("Record: won-lost-halved"), or "" where no row carries one. */
+      legend: string;
     }
   | {
       /**
@@ -313,6 +315,9 @@ export function rowsForBoardKind(
   return {};
 }
 
+/** The key to "2-1-1" on the share card; the board's own columns run in the same order (W, L, ½). */
+export const RECORD_LEGEND = "Record: won-lost-halved";
+
 /** A row the cut, a withdrawal, a DQ or the week's attendance took off the course. */
 const offTheCourse = (r: BoardForCard["rows"][number]) => !!(r.missedCut || r.withdrew || r.disqualified || r.absent);
 
@@ -485,6 +490,8 @@ export function resultsCard(
     more: Math.max(0, counted - rows.length),
     levelAtFirst: ranked.length > 0 && shared(ranked[0].rank) ? ranked.filter((r) => r.rank === ranked[0].rank).length : 0,
     note: clean(board.note ?? ""),
+    // A match record is three bare numbers: said once, in golf's order (the board's W, L, ½), so a reader need not know it.
+    legend: rows.some((r) => /^\d+-\d+-\d+$/.test(r.score)) ? RECORD_LEGEND : "",
     live,
   };
 }

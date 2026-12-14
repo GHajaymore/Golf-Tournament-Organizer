@@ -402,13 +402,13 @@ export function LeaderboardTable({
             <th>Player</th>
             {showFlight && <th>{compact ? "Fl" : "Flight"}</th>}
             {compact ? (
-              <th>Rec</th>
+              <th>W-L-½</th>
             ) : (
               <>
                 <th style={{ textAlign: "center" }}>P</th>
                 <th style={{ textAlign: "center" }}>W</th>
-                <th style={{ textAlign: "center" }}>½</th>
                 <th style={{ textAlign: "center" }}>L</th>
+                <th style={{ textAlign: "center" }}>½</th>
               </>
             )}
             <th style={{ textAlign: "right" }}>Holes&nbsp;±</th>
@@ -442,8 +442,8 @@ export function LeaderboardTable({
                 <>
                   <td style={{ textAlign: "center", ...num }}>{r.played}</td>
                   <td style={{ textAlign: "center", ...num }}>{r.wins}</td>
-                  <td style={{ textAlign: "center", ...num }}>{r.ties}</td>
                   <td style={{ textAlign: "center", ...num }}>{r.losses}</td>
+                  <td style={{ textAlign: "center", ...num }}>{r.ties}</td>
                 </>
               )}
               <td style={{ textAlign: "right", ...num }}>{r.diff}</td>

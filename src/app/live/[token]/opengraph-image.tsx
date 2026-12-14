@@ -247,6 +247,7 @@ export default async function Image({ params }: { params: Promise<{ token: strin
           }}
         >
           <Wordmark />
+          {card.legend ? <div style={{ display: "flex", color: MUTED, fontSize: 22 }}>{card.legend}</div> : null}
           {footerWords ? (
             /* One text node, not four. Satori refuses a div with more than one
                child unless it declares a display, and `+{n} more {word}` is

@@ -1,5 +1,5 @@
 import { boardIsStableford, loadEventState, standingRows } from "@/lib/services/tournament";
-import { standingsFactLines } from "@/lib/domain/standings-facts";
+import { standingsFactLines, matchPlayFactLine } from "@/lib/domain/standings-facts";
 import { skinsSeasonFor } from "@/lib/services/skins-pot";
 import { currencyForEvent } from "@/lib/services/organization";
 import { money as formatMoney } from "@/lib/domain/money-format";
@@ -89,10 +89,7 @@ export async function draftFactsFor(eventId: string): Promise<DraftFacts> {
     note("Standings (match play points, best first):");
     for (const r of state.overall.slice(0, 10)) {
       names.add(r.player.name);
-      const st = r.stats;
-      note(
-        `  ${r.rank}. ${r.player.name} — ${st.points} pts from ${st.played} played (${st.wins}W ${st.losses}L ${st.ties}H)`,
-      );
+      note(matchPlayFactLine(r));
     }
   }
 
