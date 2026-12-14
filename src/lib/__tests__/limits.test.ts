@@ -37,6 +37,8 @@ describe("plan limits", () => {
     expect(one).toContain("one tournament at a time");
     expect(one).toContain("Complete or delete the one you have");
     expect(one).not.toMatch(/\b1 active tournaments\b/);
+    // It offered a Par club a knockout or a league: the one is deleted after 14 days, the other refused by the Par week.
+    expect(one).not.toMatch(/knockout|league/i);
     // Every limit, at a cap of one, says its noun in the singular.
     for (const [k, singular] of [["staffSeats", "1 staff seat."], ["playersPerEvent", "1 player in"]] as const) {
       expect(limitCheck("free", k, 5, { enforce: true, plans: { free: { [k]: 1 } } }).reason, k).toContain(singular);

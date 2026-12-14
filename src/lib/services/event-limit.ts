@@ -2,7 +2,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { limitCheck } from "../plans";
-import { isLaunched } from "../domain/lifecycle-state";
+import { isFinished, isLaunched } from "../domain/lifecycle-state";
 import { runsOverWeeks, type LongEventFacts } from "../domain/runs-over-weeks";
 import { activeEvents, eventAllowanceFor, type EventAllowance } from "./limits";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "./round-cards";
@@ -99,6 +99,8 @@ export async function longEventRefusal(
     select: { status: true, shape: true, leaguePoints: true, attendanceMode: true, stages: { select: { id: true, type: true, playedOn: true } } },
   });
   if (!now || now.shape === "match") return null;
+  // A completed event never counts, whatever it is turned into.
+  if (isFinished(now.status)) return null;
   const published = isLaunched(now.status);
   if (!runsOverWeeks({ ...now, published, rounds: now.stages })) return null;
   const left: LongEventFacts = {

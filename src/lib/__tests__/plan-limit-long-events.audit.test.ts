@@ -37,7 +37,7 @@ const { changeWithinLimit } = await import("@/lib/services/event-limit");
 const { publishToPlayersNow } = await import("@/lib/services/publish-to-players");
 
 /** The plan's own sentence (`limitRefusal`), by the words a secretary acts on. */
-const ONE_AT_A_TIME = /one tournament at a time .*Complete or delete the one you have/;
+const ONE_AT_A_TIME = /one tournament at a time\. Complete or delete the one you have/;
 /** Publish's own, word for word (ruling 14). */
 const NO_BRACKET = "This knockout has no bracket yet. Add it, or finish your other tournament first.";
 /** The other rule of the Par terms, word for word (ruling 13): not this limit, and it stands as it was. */
@@ -237,7 +237,33 @@ describe("a Par club with a medal live", () => {
   });
 });
 
+describe("a copy keeps to the Par week", () => {
+  it("a lapsed club's archived season is not copied over more than seven days, and the same season in one week is", async () => {
+    const archive = async (id: string) => void (await prisma.event.update({ where: { id }, data: { status: "completed", completedAt: new Date(), archivedAt: new Date() } }));
+    const season = await row("Tuesday League", { shape: "series", attendanceMode: "opt-out", rounds: TWO, days: WEEKS });
+    const week = await row("Club Week", { shape: "series", attendanceMode: "opt-out", rounds: TWO, days: ["2031-06-03", "2031-06-10"] });
+    await archive(season);
+    await archive(week);
+    expect(await cloneEvent(season, `${TAG} League again`, { startOn: "2032-06-01", endOn: "" })).toEqual({ ok: false, error: WITHIN_A_WEEK });
+    expect(await names(), "a refused copy left something behind").toEqual(["Club Week", "Tuesday League"]);
+    // CONTROLS: seven days apart is a copy, and so is a season with no days yet, which is asked when each is given one.
+    expect(await cloneEvent(week, `${TAG} Week again`, { startOn: "2032-06-01", endOn: "" })).toMatchObject({ ok: true });
+    await finish((await find("Week again")).id);
+    expect(await cloneEvent(season, `${TAG} League with no days`)).toMatchObject({ ok: true });
+  });
+});
+
 describe("an event that stops being a long one is asked at that change", () => {
+  it("a completed season takes no place, so its weekly sign-up goes off beside a live medal", async () => {
+    await medal();
+    const league = await row("Tuesday League", { shape: "series", attendanceMode: "opt-out", rounds: TWO, days: WEEKS });
+    on(league);
+    expect(await saveTournamentSettings({ attendanceMode: "everyone" }), "CONTROL: running, it is asked").toMatchObject({ ok: false, error: expect.stringMatching(ONE_AT_A_TIME) });
+    await finish(league);
+    expect(await saveTournamentSettings({ attendanceMode: "everyone" })).toMatchObject({ ok: true });
+    expect(await counted()).toEqual(["Spring Medal"]);
+  });
+
   it("a published knockout that loses its last bracket: refused in the plan's words, and the bracket stays", async () => {
     const running = await medal();
     const knockout = await row("Summer Knockout", { shape: "knockout", rounds: ["Bracket Stage", "Stroke Play Round"] });

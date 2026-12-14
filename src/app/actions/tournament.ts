@@ -5677,7 +5677,7 @@ export async function cloneEvent(
       contests: true,
       sideGames: { where: { groupKey: "" } },
       skinsPots: { where: { groupKey: "" } },
-      organization: { select: { timeZone: true, locale: true } },
+      organization: { select: { timeZone: true, locale: true, subscription: { select: { plan: true, planTermsApply: true } } } },
     },
   });
   if (!source) return { ok: false, error: "Tournament not found." };
@@ -5713,6 +5713,15 @@ export async function cloneEvent(
     today: clubToday(source.organization?.timeZone),
   });
   if (!calendar.ok) return { ok: false, error: calendar.error };
+
+  // The copy keeps to the Par week, as a new tournament does. Asked of the club's plan and never of the source
+  // (`wipesOnCloseFor`): an archived season is off the Par terms, and its copy is on them.
+  const copyDays = source.stages.map((s) => calendar.playedOn[s.id] ?? "").filter(Boolean);
+  const plan = source.organization?.subscription;
+  if (copyDays.length > 1 && wipesOnClose({ planTermsApply: plan?.planTermsApply, plan: plan?.plan, shape: source.shape, retainUntil: null, archivedAt: null })) {
+    const outside = roundWindowRefusal(copyDays[0], copyDays.slice(1));
+    if (outside) return { ok: false, error: outside };
+  }
 
   /**
    * A COPY COMES INTO PLAY AS A DRAFT, so its name is checked like a new one's (Ajay,
