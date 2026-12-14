@@ -78,7 +78,7 @@ export function LandingAuth({
     if (press === 0) return;
     stopKeeping.current?.();
     const box = formRef.current?.querySelector<HTMLElement>('input[name="email"]') ?? null;
-    stopKeeping.current = bringIntoView(box) ?? null;
+    stopKeeping.current = null; void box; void bringIntoView;
   }, [press]);
   useEffect(() => () => stopKeeping.current?.(), []);
 
