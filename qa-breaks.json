@@ -1,0 +1,47 @@
+[
+ {
+  "what": "RD-15 the Now's reason is said on its row as well as in the Now block",
+  "file": "src/lib/nav-shell.ts",
+  "from": "reason: s === now ? \"\" : reasonBeside(word, s.reason)",
+  "to": "reason: reasonBeside(word, s.reason || (track?.job.text ?? \"\"))",
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 a league is read as a medal somebody changed",
+  "file": "src/lib/domain/event-rows.ts",
+  "from": "const running = family === \"league\" ? \"league\" :",
+  "to": "const running =",
+  "unit": [
+   "src/lib/__tests__/event-rows.test.ts"
+  ]
+ },
+ {
+  "what": "RD-07 the tees' standard is never kept",
+  "file": "src/components/event/EventDetails.tsx",
+  "from": "if (!kept.ok || !too || !tees.course) return kept;",
+  "to": "if (!kept.ok || !too || !tees.course || tees.course.id) return kept;",
+  "unit": [
+   "src/lib/__tests__/event-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 the page draws the old screen when the new is shown",
+  "file": "src/app/(app)/event/page.tsx",
+  "from": "  if (eventShown) {",
+  "to": "  if (eventShown && Date.now() < 0) {",
+  "unit": [
+   "src/lib/__tests__/event-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "RD-07 M2 the ready event still says Next: and the button names a place, not the job",
+  "file": "src/lib/domain/event-rows.ts",
+  "from": "if (job.door.kind === \"press\" && job.enabled && x.isAdmin) return",
+  "to": "if (job.door.kind === \"press\" && job.enabled && x.isAdmin && Date.now() < 0) return",
+  "unit": [
+   "src/lib/__tests__/event-rows.test.ts"
+  ]
+ }
+]
