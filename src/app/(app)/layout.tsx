@@ -54,7 +54,7 @@ import { ClubClockAdopter } from "@/components/ClubClockAdopter";
 import { OrgProfileProvider } from "@/components/OrgProfileProvider";
 import { DistanceUnitProvider } from "@/components/DistanceUnitProvider";
 import { clubDistanceUnit } from "@/lib/domain/distance-unit";
-import { themeCss, DEFAULT_CLUB_THEME } from "@/lib/themes";
+import { cardCss, themeCss, DEFAULT_CLUB_THEME } from "@/lib/themes";
 import { settingsOf } from "@/lib/services/tournament";
 import { TEAM_FORMAT_NAMES } from "@/lib/formats";
 import { myPlayerIds } from "@/lib/services/me";
@@ -248,7 +248,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // needs a media query, and an inline custom property outranks any rule, so
   // inlining would pin such a club to whichever mode happened to render.
   // themeCss emits only values it generated itself — see SAFE_CSS_VALUE.
-  const themeStyleSheet = themeCss(theme, "#club-theme");
+  // The card's roles beside it, once for the console, and only under a room that wears the card (RoomCard): no other screen reads them.
+  const themeStyleSheet = themeCss(theme, "#club-theme") + cardCss(theme, '#club-theme [data-look="card"]');
   // Beside the theme, for the same reason: one club decision, a dozen readers.
   const fmt = session.eventId
     ? await formattingForEvent(session.eventId)

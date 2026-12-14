@@ -1,0 +1,281 @@
+/*
+ * THE ROOM: a card of ruled rows and its dock (design C, RD-03).
+ *
+ * Scoped like card.css: EVERY selector starts with [data-look="card"], which only RoomCard sets, and every colour is a
+ * var(--color-*) token. Held by the-card-look-is-scoped.test.ts.
+ *
+ * Widths: the row answers to the CARD (container queries), so a narrow column on a desktop behaves as a phone does. The dock
+ * answers to the SCREEN, because its place is the thumb. 820px is the width the tab bar leaves at (globals.css).
+ */
+
+[data-look="card"].r-room {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 760px;
+  min-width: 0;
+  color: var(--color-text);
+}
+
+/* The kicker: a long event name is cut, "· Set up" never is. */
+[data-look="card"] .r-kicker {
+  display: flex;
+  min-width: 0;
+  white-space: pre;
+}
+[data-look="card"] .r-event {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-look="card"] .r-stage {
+  flex: none;
+}
+
+/* ---------- a ruled row: label | answer | Change ---------- */
+[data-look="card"] .r-row {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) auto;
+  gap: 0 12px;
+  align-items: start;
+  padding: 6px 16px;
+  min-height: 56px;
+  border-top: 1px solid var(--color-rule);
+}
+[data-look="card"] .r-row:first-child {
+  border-top: 0;
+}
+[data-look="card"] .r-row > .c-lab {
+  min-width: 0;
+  padding: 14px 0;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+[data-look="card"] .r-row.is-open > .c-lab {
+  color: var(--color-link);
+}
+[data-look="card"] .r-said {
+  min-width: 0;
+  padding: 10px 0;
+  font-size: 16px;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+}
+[data-look="card"] .r-answer {
+  font-weight: 600;
+}
+[data-look="card"] .r-source {
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+[data-look="card"] .r-mark {
+  display: block;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--color-warning);
+}
+
+/* A quiet press or a way out: words in the link colour, and a full target. */
+[data-look="card"] .r-link {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-link);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+[data-look="card"] .r-change {
+  justify-content: flex-end;
+}
+[data-look="card"] .r-link:focus-visible,
+[data-look="card"] .r-editor:focus-visible,
+[data-look="card"] .r-dock :focus-visible {
+  outline: 3px solid var(--color-link);
+  outline-offset: 2px;
+}
+
+/* The editor sits under the whole row on a phone, and under the answer where there is room. */
+[data-look="card"] .r-editor {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding: 4px 0 14px;
+}
+[data-look="card"] .r-editor > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* ---------- empty, waiting, refused, locked ---------- */
+[data-look="card"] .r-state {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px;
+  font-size: 16px;
+  line-height: 24px;
+}
+[data-look="card"] .r-state > svg {
+  margin-top: 4px;
+}
+[data-look="card"] .r-state-words {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+[data-look="card"] .r-state.is-waiting {
+  color: var(--color-text-muted);
+}
+[data-look="card"] .r-state.is-refused {
+  border-left: 4px solid var(--color-warning);
+}
+[data-look="card"] .r-state.is-refused > svg {
+  color: var(--color-warning);
+}
+[data-look="card"] .r-said .r-state {
+  padding: 0;
+  font-size: 14px;
+  line-height: 24px;
+  color: var(--color-text-muted);
+}
+[data-look="card"] .r-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  padding: 16px 0 8px;
+}
+[data-look="card"] .r-bars i {
+  height: 12px;
+  border-radius: 2px;
+  background: var(--color-surface-2);
+}
+[data-look="card"] .r-bars i:last-child {
+  width: 60%;
+}
+
+/* ---------- the dock ---------- */
+[data-look="card"] .r-dock .ln {
+  margin: 0;
+  min-width: 0;
+}
+[data-look="card"] .r-dock .c-primary {
+  min-width: 0;
+  font-family: inherit;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+[data-look="card"] .r-dock .c-primary:disabled {
+  cursor: default;
+}
+/* Refused: the same button, drawn off, and the machine's sentence under it with a warning edge. */
+[data-look="card"] .r-dock .refused-action .btn {
+  align-self: stretch;
+  justify-content: center;
+  min-height: 56px;
+  border: 1.5px dashed var(--color-rule-strong);
+  border-radius: 12px;
+  background: var(--color-surface-2);
+  box-shadow: none;
+  color: var(--color-text);
+  font-size: 17px;
+  font-weight: 700;
+  white-space: normal;
+  cursor: default;
+  /* Off is the dashed edge and the sentence, never faded words (.btn[aria-disabled] is 0.4). */
+  opacity: 1;
+}
+[data-look="card"] .r-dock .refused-action p {
+  padding: 4px 0 4px 12px;
+  border-left: 4px solid var(--color-warning);
+  color: var(--color-text);
+}
+[data-look="card"] .r-dock .refused-action a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+@media (max-width: 820px) {
+  /*
+   * At the thumb: above the tab bar (80px at its tallest, as `scroll-padding-bottom` in globals.css), and a short room is
+   * stretched so its dock is there too. --r-above is what the frame draws above a room; too large a figure leaves the dock a
+   * little higher, never over the card. The styleguide, which draws many rooms on one page, sets both variables.
+   */
+  [data-look="card"].r-room {
+    min-height: calc(100dvh - var(--r-above, 280px) - 92px);
+  }
+  [data-look="card"] .r-dock {
+    position: var(--r-dock, sticky);
+    bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+    z-index: 20;
+    margin: auto -14px 0;
+    /* Nothing shows between the dock and a tab bar drawn shorter than that. */
+    box-shadow: 0 16px 0 var(--color-bg);
+  }
+}
+
+@media (min-width: 821px) {
+  /* Bottom right of the card: the dock is the card's last ruled row, and stays in sight when the card is taller than the window. */
+  [data-look="card"] .r-docked {
+    border-radius: 12px 12px 0 0;
+  }
+  [data-look="card"] .r-dock {
+    position: var(--r-dock, sticky);
+    bottom: 0;
+    z-index: 20;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 16px;
+    padding: 12px 16px;
+    background: var(--color-surface);
+    border-radius: 0 0 12px 12px;
+    box-shadow: 0 0 0 1px var(--color-rule);
+  }
+  [data-look="card"] .r-dock .ln {
+    flex: 1;
+    white-space: normal;
+  }
+  [data-look="card"] .r-dock .c-primary {
+    width: auto;
+    min-width: 200px;
+    min-height: 48px;
+  }
+  [data-look="card"] .r-dock .refused-action {
+    max-width: 420px;
+  }
+}
+
+/* ---------- the card's own width ---------- */
+@container (min-width: 560px) {
+  [data-look="card"] .r-editor {
+    grid-column: 2 / -1;
+  }
+}
+/* 320: the label sits above the answer. 375 and wider keep them side by side (the card there is 347px and more). */
+@container (max-width: 319px) {
+  [data-look="card"] .r-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  [data-look="card"] .r-row > .c-lab {
+    grid-column: 1 / -1;
+    padding: 10px 0 0;
+  }
+  [data-look="card"] .r-said {
+    padding-top: 4px;
+  }
+}

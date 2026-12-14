@@ -263,11 +263,10 @@ const KNOWN_DEAD: string[] = [
   // them. The "shrinks" test refuses a line once its block is ALIVE; the "card blocks are
   // time-boxed" test below refuses any line still here after CARD_BLOCKS_DEADLINE (21 Dec 2026),
   // so a slipped or dropped slice fails the build instead of leaving dead code with a promise.
+  // ClubBand and RuledCard left the list with RD-03 (14 Dec): `RoomCard` draws them.
   // C1 `claude/card-c1-home` (target Fri 11 Dec) draws the event home:
   "components/card/CardFacts.tsx:CardFacts",
   "components/card/CardTotals.tsx:CardTotals",
-  "components/card/ClubBand.tsx:ClubBand",
-  "components/card/RuledCard.tsx:RuledCard",
   // C2 `claude/card-c2-entry` (target Tue 15 Dec) draws score entry as the card window:
   "components/card/CardScroller.tsx:CardScroller",
   "components/card/MarkKey.tsx:MarkKey",

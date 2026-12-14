@@ -50,6 +50,7 @@ class FakeNode {
   addEventListener() {}
   removeEventListener() {}
   select() { this.selected += 1; }
+  focus() { this.ownerDocument.activeElement = this; }
   /** The props React holds for this element now: its live handlers. */
   get props(): Props {
     const key = Object.keys(this).find((k) => k.startsWith("__reactProps$"));

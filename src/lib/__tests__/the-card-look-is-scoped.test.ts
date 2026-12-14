@@ -1,8 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
-import { stripComments } from "./source";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join, posix } from "node:path";
+import { readSource, stripComments } from "./source";
 import {
+  cardCss,
   themeCss,
   themeVarsFor,
   varsForPresets,
@@ -22,23 +23,24 @@ const SCOPE = '[data-look="card"]';
 /**
  * THE CARD'S LOOK IS DRAWN ONLY WHERE IT IS SWITCHED ON (6 Dec 2026, design C).
  *
- * `card.css` is imported once for the whole console (C1), so it sits in every
- * console route's CSS in production. It is harmless only because EVERY selector
- * starts with `[data-look="card"]`, an attribute nothing sets until C1 puts it on
- * `#club-theme` under the home key. One bare `.c-card { ... }` and production
- * changes shape. This file holds that line, and the colour rules the card's
- * roles need: a hi-lit cell's words are `--color-on-hi` and nothing else.
+ * A room wears the look by its own wrapper (RD-03, 14 Dec): `RoomCard` sets
+ * `data-look="card"` on itself, and `card.css` and `room.css` come with it. A room
+ * in the new look can then stand beside one in the old. That is safe only because
+ * EVERY selector of both sheets starts with `[data-look="card"]`: Next keeps a
+ * sheet on the page as a person moves between rooms, so one bare `.c-card { ... }`
+ * would restyle the next screen. This file holds that line, and the colour rules
+ * the card's roles need: a hi-lit cell's words are `--color-on-hi` and nothing else.
  *
- * Part (c) holds, today, that NOTHING in `src` sets `data-look` (C1 turns it into
- * "exactly one file"); part (d) (no card component imports `scoreboard-face`)
- * lands with C1, which is what sets the attribute.
+ * Part (c) holds that exactly ONE file in `src` sets `data-look`. Part (d) holds
+ * that the console's frame draws nothing of the card: the layouts reach neither the
+ * components nor the sheets, so a page that mounts no room is sent none of it.
  *
  * The scope was `[data-card]` until S0c (8 Dec 2026). The print kit already sets
  * `data-card` on every printed card (`PrintPages.tsx`), under the layout C1
  * imports card.css into, so every card rule would have reached inside print.
  */
 
-const CARD_CSS = stripComments(readFileSync(join(process.cwd(), "src/components/card/card.css"), "utf8"));
+const CARD_CSS = ["src/components/card/card.css", "src/components/room/room.css"].map((f) => stripComments(readFileSync(join(process.cwd(), f), "utf8"))).join("\n");
 
 interface Rule {
   selectors: string[];
@@ -124,6 +126,7 @@ describe("the card's stylesheet is scoped", () => {
   it("reads the stylesheet at all (control: the walk finds rules and the known one)", () => {
     expect(RULES.length, "the rule walk found almost nothing").toBeGreaterThan(30);
     expect(RULES.flatMap((r) => r.selectors)).toContain(`${SCOPE} .c-card`);
+    expect(RULES.flatMap((r) => r.selectors), "room.css was not read").toContain(`${SCOPE} .r-row`);
   });
 
   it("(a) starts every selector with the scope, [data-look=card]", () => {
@@ -190,29 +193,78 @@ function sourceFiles(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-/** Files that SET the card's scope attribute (JSX, a DOM call or a dataset write), card.css aside. */
+/** Files that SET the card's scope attribute (JSX, a DOM call or a dataset write). A selector, `[data-look=...]`, only reads it. */
 function scopeSetters(files: Array<[string, string]>): string[] {
   return files
-    .filter(([f]) => f !== "src/components/card/card.css")
-    .filter(([, src]) => src.includes("data-look=") || src.includes('"data-look"') || src.includes("dataset.look"))
+    .filter(([, src]) => /(^|[^[])data-look=/.test(src) || src.includes('"data-look"') || src.includes("dataset.look"))
     .map(([f]) => f);
 }
 
 describe("(c) the scope attribute is the card's own", () => {
   const FILES = sourceFiles("src").map((f) => [f, stripComments(readFileSync(join(process.cwd(), f), "utf8"))] as [string, string]);
 
-  it("is set by nothing in src yet (C1 makes it exactly one file, with no exemption)", () => {
+  it("is set by exactly one file, the room's own wrapper, with no exemption", () => {
     expect(FILES.length, "the file walk found almost nothing").toBeGreaterThan(300);
-    expect(scopeSetters(FILES)).toEqual([]);
+    expect(scopeSetters(FILES)).toEqual(["src/components/room/RoomCard.tsx"]);
   });
 
   it("(control) the sweep sees a setter, and the print kit really does own data-card", () => {
     expect(scopeSetters([["src/x.tsx", '<div data-look="card">']])).toEqual(["src/x.tsx"]);
     expect(scopeSetters([["src/x.tsx", 'el.dataset.look = "card"']])).toEqual(["src/x.tsx"]);
+    expect(scopeSetters([["src/x.tsx", `cardCss(theme, '#x [data-look="card"]')`]]), "a selector reads it").toEqual([]);
     // Why the scope moved: print sets data-card, so a [data-card] rule would reach every printed card.
     const print = FILES.find(([f]) => f === "src/components/print/PrintPages.tsx");
     expect(print?.[1]).toContain("data-card=");
     expect(CARD_CSS).not.toContain("[data-card]");
+  });
+});
+
+/** Every file a source file reaches through its own imports, styles and lazy ones included. */
+function reachedFrom(entry: string): Set<string> {
+  const seen = new Set<string>();
+  const walk = (file: string) => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    if (file.endsWith(".css")) return;
+    const src = stripComments(readFileSync(join(process.cwd(), file), "utf8"));
+    for (const m of src.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)) {
+      const at = m[1].startsWith("@/") ? `src/${m[1].slice(2)}` : m[1].startsWith(".") ? posix.join(posix.dirname(file), m[1]) : null;
+      if (!at) continue;
+      const found = [at, `${at}.tsx`, `${at}.ts`, `${at}/index.ts`, `${at}/index.tsx`].find((p) => /\.(tsx?|css)$/.test(p) && existsSync(join(process.cwd(), p)));
+      if (found) walk(found);
+    }
+  };
+  walk(entry);
+  return seen;
+}
+
+const ofTheKit = (files: Set<string>) => [...files].filter((f) => f.startsWith("src/components/room/") || f.startsWith("src/components/card/"));
+
+describe("(d) a page that mounts no room is sent nothing of the card but its colours", () => {
+  const FRAMES = ["src/app/layout.tsx", "src/app/(app)/layout.tsx", "src/app/(player)/layout.tsx"];
+
+  it("no layout reaches a card component, a room component or their stylesheets", () => {
+    for (const frame of FRAMES) expect(ofTheKit(reachedFrom(frame)), `${frame} sends the card to every page`).toEqual([]);
+  });
+
+  it("(control) the walk follows imports: the console's frame reaches its sidebar, and the styleguide reaches the room and both sheets", () => {
+    expect(reachedFrom("src/app/(app)/layout.tsx")).toContain("src/components/Sidebar.tsx");
+    const kit = ofTheKit(reachedFrom("src/app/styleguide/page.tsx"));
+    for (const f of ["room/RoomCard.tsx", "room/SetupRow.tsx", "room/Dock.tsx", "room/RoomState.tsx", "room/room.css", "card/card.css"]) expect(kit).toContain(`src/components/${f}`);
+  });
+
+  it("the console sends the card's colours once, and only a room under the club's theme can read them", () => {
+    const layout = readSource("src", "app", "(app)", "layout.tsx");
+    expect(layout).toContain(`themeCss(theme, "#club-theme") + cardCss(theme, '#club-theme [data-look="card"]')`);
+    expect(layout.split("cardCss(").length - 1).toBe(1);
+    for (const appearance of ["dark", "light", "auto"] as const) {
+      const rules = rulesOf(cardCss({ ...DEFAULT_CLUB_THEME, appearance }, '#club-theme [data-look="card"]'));
+      expect(rules.length).toBe(appearance === "auto" ? 2 : 1);
+      for (const r of rules) {
+        expect(r.selectors).toEqual(['#club-theme [data-look="card"]']);
+        for (const [k] of declsOf(r)) expect(k, "the card's sheet sets colours and nothing else").toMatch(/^--color-/);
+      }
+    }
   });
 });
 
