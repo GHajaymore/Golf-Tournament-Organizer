@@ -181,12 +181,7 @@ describe("setStandingTees, pressed", () => {
 });
 
 describe("nothing about how a handicap is worked has moved", () => {
-  it("the standing set is read by no handicap file: an event holds its own set", () => {
-    const read = (...p: string[]) => readFileSync(join(process.cwd(), ...p), "utf8");
-    expect(read("src", "lib", "domain", "handicap.ts")).not.toContain("standingTeeId");
-    expect(read("src", "lib", "services", "handicaps.ts")).not.toContain("standingTeeId");
-  });
-
+  // No handicap file is in the list, so an event is priced off the set it holds itself.
   it("the rule is written once: no other file reads the column for itself", () => {
     const files: string[] = [];
     const walk = (dir: string) => {
