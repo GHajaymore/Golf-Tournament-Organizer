@@ -11,6 +11,7 @@ import {
   type LimitOverrides,
   type LimitResult,
 } from "../plans";
+import { isLaunched } from "../domain/lifecycle-state";
 import { runsOverWeeks } from "../domain/runs-over-weeks";
 import { storedLimitOverrides } from "./platform-limits";
 
@@ -103,12 +104,12 @@ export async function activeEvents(
       shape: true,
       leaguePoints: true,
       attendanceMode: true,
-      stages: { select: { type: true } },
+      stages: { select: { type: true, playedOn: true } },
     },
   });
   // A knockout or a league that runs over weeks is not "at a time" (Ajay, 2026-12-06): see `runsOverWeeks`.
   return open
-    .filter((e) => !runsOverWeeks({ ...e, rounds: e.stages }))
+    .filter((e) => !runsOverWeeks({ ...e, published: isLaunched(e.status), rounds: e.stages }))
     .map((e) => ({ id: e.id, name: e.name, status: e.status }));
 }
 

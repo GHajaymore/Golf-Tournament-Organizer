@@ -1,5 +1,6 @@
 import type { GolfRegister } from "./golf-terms";
 import { whereOf } from "./event-where";
+import { roundWindowRefusal, wipesOnClose } from "./close-terms";
 import { formatDay, formatWeekday } from "./locale";
 import { runsOverWeeks } from "./runs-over-weeks";
 import { nextSaturday } from "./setup-questions";
@@ -60,13 +61,26 @@ export function whatAnswers(choice: WhatChoice, days: number): Pick<CreateAnswer
 
 /**
  * WHAT MAY STILL BE STARTED AT THE PLAN'S LIMIT (ruling 6, 14 Dec 2026): the choices whose event runs over weeks and so does not
- * count. Asked of the draft each choice would store, by the one rule the server asks of it (`runsOverWeeks`), never a second list.
+ * count. Asked of the draft each choice would store (a league at its usual number of weeks), by the one rule the server asks of it
+ * (`runsOverWeeks`), never a second list.
  */
 export function longOptions(a: CreateAnswers, ctx: Pick<RowsContext, "register" | "today" | "home">): typeof WHAT_OPTIONS {
   return WHAT_OPTIONS.filter(({ value }) => {
-    const { shape, settings, rounds } = createDraft({ ...a, shape: undefined, ...whatAnswers(value, a.days) }, ctx.register, ctx.today, ctx.home).setup;
-    return runsOverWeeks({ shape, leaguePoints: "", attendanceMode: settings.attendanceMode, rounds });
+    const { shape, settings, rounds } = createDraft({ ...a, shape: undefined, ...whatAnswers(value, value === "league" ? daysQuestion("league").fallback : a.days) }, ctx.register, ctx.today, ctx.home).setup;
+    return runsOverWeeks({ shape, leaguePoints: "", attendanceMode: settings.attendanceMode, published: false, rounds });
   });
+}
+
+/**
+ * THE DAYS CHOSEN, AGAINST THE CLUB'S PLAN (ruling 13, 14 Dec 2026): where the Par terms hold, a season of weeks is refused on the
+ * line its weeks are chosen on, before anything is sent. The same two rules the writer asks (`wipesOnClose`, `roundWindowRefusal`),
+ * of the same draft, in the same words. Null is "the days stand".
+ */
+export function createDaysRefusal(a: CreateAnswers, ctx: Pick<RowsContext, "register" | "today" | "home">, club: { plan: string; termsApply: boolean }): string | null {
+  const { shape, rounds } = createDraft(a, ctx.register, ctx.today, ctx.home).setup;
+  if (!wipesOnClose({ planTermsApply: club.termsApply, plan: club.plan, shape, retainUntil: null, archivedAt: null })) return null;
+  const days = rounds.map((r) => r.playedOn).filter(Boolean);
+  return days.length > 1 ? roundWindowRefusal(days[0], days.slice(1)) : null;
 }
 
 /** One row as `SetupRow` draws it. */
@@ -293,19 +307,27 @@ export interface CreateLimit {
   planName: string;
   /** How many tournaments at a time the plan runs. */
   max: number;
+  /** May this club run an event over weeks? Then a knockout and a league may still be started, and the card says so. */
+  long: boolean;
   running: { id: string; name: string; state: string };
 }
 
-/** Two lines, the way to the event in the way, and what does not count: the create below stays open for those alone (`longOptions`). */
+/** Where the plans are. */
+export const SEE_PLANS = { says: "See plans", href: "/organization#plan" } as const;
+
+/**
+ * Two lines and the way to the event in the way; and, for a club that may run an event over weeks, what does not count: the create
+ * below stays open for those alone (`longOptions`). To any other club it names no event that could still be started.
+ */
 export function limitFace(l: CreateLimit) {
   return {
     kicker: `${l.planName} plan`,
     title: l.max === 1 ? "One event at a time" : `${l.max} events at a time`,
     running: { label: "Running", answer: l.running.name, detail: l.running.state },
-    plans: { label: "Plans", answer: "Run as many as you need", press: "See plans", href: "/organization#plan" },
+    plans: { label: "Plans", answer: "Run as many as you need", press: SEE_PLANS.says, href: SEE_PLANS.href },
     line: "Finish or delete it to start another.",
     button: `Go to ${l.running.name}`,
-    below: "A knockout or a league does not count. Start one below.",
+    below: l.long ? "A knockout or a league does not count. Start one below." : null,
     /** The server's own sentence is the second lock; this is the one before any typing. */
     loading: "Checking what your plan allows",
   };

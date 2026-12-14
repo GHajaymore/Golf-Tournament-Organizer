@@ -18,7 +18,6 @@ import type { ScopeLock } from "@/lib/domain/tournament-status";
 import { ensureRoundCodes } from "@/lib/services/round-codes";
 import { askClaude } from "@/lib/services/claude";
 import { scoringForNewRound } from "@/lib/domain/round-scoring";
-import { changeWithinLimit } from "@/lib/services/event-limit";
 
 /**
  * Everything on this screen changed — and so did the public board.
@@ -189,8 +188,7 @@ export async function applySetupProposal(rounds: unknown): Promise<SetupSuggestR
   // Who keeps each new round's card and who checks it (`scoringForNewRound`: the event's answer).
   const eventScoringRow = await prisma.event.findUnique({ where: { id: eventId }, select: { shape: true, scoreKeeping: true } });
 
-  // The same question `addStage` asks: rounds that leave a knockout with no draw make it one that counts.
-  const added = await changeWithinLimit(eventId, { rounds: (now) => [...now, ...checked.rounds] }, (tx) => tx.stage.createMany({
+  await prisma.stage.createMany({
     data: checked.rounds.map((r, i) => ({
       eventId,
       position: from + i,
@@ -203,8 +201,7 @@ export async function applySetupProposal(rounds: unknown): Promise<SetupSuggestR
       description: r.description,
       ...scoringForNewRound({ scoreKeeping: eventScoringRow?.scoreKeeping ?? null, shape: eventScoringRow?.shape }),
     })),
-  }));
-  if (!added.ok) return { ok: false, error: added.error };
+  });
   await followFlightDefault(eventId, flightsBefore);
 
   // Rounds made from a description are rounds like any other, and a

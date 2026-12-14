@@ -4,6 +4,7 @@ import { formatWeekday } from "@/lib/domain/locale";
 import {
   CHOOSE_TEES,
   WHAT_OPTIONS,
+  createDaysRefusal,
   createNeeds,
   createRows,
   limitFace,
@@ -160,7 +161,7 @@ describe("what stands between the person and a made event", () => {
 });
 
 describe("the plan's limit", () => {
-  const limit = { planName: "Free", max: 1, running: { id: "e1", name: "Zz Spring Medal", state: "Not published yet" } };
+  const limit = { planName: "Free", max: 1, long: true, running: { id: "e1", name: "Zz Spring Medal", state: "Not published yet" } };
 
   it("says one event at a time, what is running, the way to it, and what does not count", () => {
     const face = limitFace(limit);
@@ -169,6 +170,13 @@ describe("the plan's limit", () => {
     expect(face.below).toBe("A knockout or a league does not count. Start one below.");
     expect(face.running).toMatchObject({ answer: "Zz Spring Medal", detail: "Not published yet" });
     expect(face.plans.href).toBe("/organization#plan");
+  });
+
+  it("names no event that could be started to a club that may run none over weeks (ruling 13)", () => {
+    const face = limitFace({ ...limit, long: false });
+    expect(face.below).toBeNull();
+    expect(JSON.stringify(face)).not.toMatch(/knockout|league|not count/i);
+    expect(face).toMatchObject({ title: "One event at a time", button: "Go to Zz Spring Medal" });
   });
 
   it("counts the events when the plan runs more than one", () => {
@@ -182,5 +190,22 @@ describe("the plan's limit", () => {
     }
     // CONTROL: the list it is taken from has the two that count as well.
     expect(WHAT_OPTIONS.map((o) => o.value)).toEqual(["one", "more", "knockout", "league"]);
+  });
+});
+
+describe("a season on a plan that runs none (ruling 13)", () => {
+  const par = { plan: "free", termsApply: true };
+  const league = (weeks: number) => mk(whatAnswers("league", weeks));
+
+  it("is refused once its weeks run past seven days, in the ruling's words", () => {
+    // Saturdays 5, 12 and 19 December: two weeks are seven days apart, three are fourteen.
+    expect(createDaysRefusal(league(3), ctx(), par)).toBe("On the Par plan a tournament's rounds fall within 7 days. A season needs a paid plan.");
+    expect(createDaysRefusal(league(2), ctx(), par)).toBeNull();
+  });
+
+  it("CONTROL: a paid club and one the terms do not hold run their ten weeks, and Par its days and its knockout", () => {
+    expect(createDaysRefusal(league(10), ctx(), { plan: "club", termsApply: true })).toBeNull();
+    expect(createDaysRefusal(league(10), ctx(), { plan: "free", termsApply: false })).toBeNull();
+    for (const choice of ["one", "more", "knockout"] as const) expect(createDaysRefusal(mk(whatAnswers(choice, 3)), ctx(), par), choice).toBeNull();
   });
 });

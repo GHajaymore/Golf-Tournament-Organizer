@@ -69,11 +69,11 @@ describe("limits are wired into every path that consumes one", () => {
    * never refused, and the event is written on the client that holds the club's turn. Real rows: plan-limit-long-events.audit.test.ts.
    */
   it("checks before creating a tournament", () => {
-    expect(tournament).toMatch(/createWithinLimit\(organizationId, \{ shape, leaguePoints: "", attendanceMode: settings\.attendanceMode, rounds: plannedRounds \}, async \(db\) => \{\s*const row = await db\.event\.create\(/);
+    expect(tournament).toMatch(/createWithinLimit\(organizationId, \{ shape, leaguePoints: "", attendanceMode: settings\.attendanceMode, published: false, rounds: plannedRounds\.map\(\(r, i\) => \(\{ type: r\.type, playedOn: plannedDays\[i\] \}\)\) \}, async \(db\) => \{\s*const row = await db\.event\.create\(/);
   });
 
   it("checks before copying one, because a copy is a new tournament", () => {
-    expect(tournament).toMatch(/const making = \{ shape: source\.shape, leaguePoints: source\.leaguePoints, attendanceMode: source\.attendanceMode, rounds: source\.stages \};/);
+    expect(tournament).toMatch(/const making = \{ shape: source\.shape, leaguePoints: source\.leaguePoints, attendanceMode: source\.attendanceMode, published: false, rounds: source\.stages\.map\(\(s\) => \(\{ type: s\.type, playedOn: calendar\.playedOn\[s\.id\] \?\? "" \}\)\) \};/);
     expect(tournament).toMatch(/createWithinLimit\(source\.organizationId, making, async \(db\) => \{\s*const copy = await db\.event\.create\(/);
   });
 
@@ -83,9 +83,9 @@ describe("limits are wired into every path that consumes one", () => {
 
   /** Every writer that can end a long event asks it, and the question is one function. */
   it.each([
-    ["src/app/actions/tournament.ts", "addStage", /changeWithinLimit\(eventId, \{ rounds:/],
+    ["src/app/actions/tournament.ts", "setStagePlayedOn", /changeWithinLimit\(\s*eventId,\s*\{ rounds:/],
     ["src/app/actions/tournament.ts", "removeStage", /longEventRefusal\(tx, allowance, eventId, \{ rounds:/],
-    ["src/app/actions/setup-suggest.ts", "applySetupProposal", /changeWithinLimit\(eventId, \{ rounds:/],
+    ["src/lib/services/publish-to-players.ts", "publishToPlayersNow", /longEventRefusal\(tx, allowance, eventId, \{ published: true \}\)/],
     ["src/app/actions/settings.ts", "saveTournamentSettings", /changeWithinLimit\(eventId, \{ attendanceMode:/],
     ["src/app/actions/league.ts", "setLeagueSettings", /longEventRefusal\(tx, allowance, eventId, change\)/],
   ])("%s %s asks before a long event stops being one", (file, fn, asks) => {
@@ -96,7 +96,7 @@ describe("limits are wired into every path that consumes one", () => {
     const b = src.slice(start, next === -1 ? undefined : next);
     expect(b).toMatch(asks);
     // The columns that make an event a long one are never written past the question.
-    expect(b).not.toMatch(/prisma\.event\.update\(\{ where: \{ id: eventId \}, data(: next)? \}\)|prisma\.event\.update\(settings\)|prisma\.stage\.create(Many)?\(/);
+    expect(b).not.toMatch(/prisma\.event\.update\(\{ where: \{ id: eventId \}, data(: next)? \}\)|prisma\.event\.update\(settings\)|prisma\.stage\.updateMany\(\{[^}]*\}, data: \{ playedOn/);
   });
 
   /**

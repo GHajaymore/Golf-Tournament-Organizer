@@ -22,9 +22,11 @@ import {
   CREATE_DOCK_LINE,
   NAME_IT,
   NO_FIRST_DAY,
+  SEE_PLANS,
   TEES_LEFT_LINE,
   WHAT_OPTIONS,
   chosenCourses,
+  createDaysRefusal,
   createNeeds,
   createRows,
   longOptions,
@@ -63,8 +65,9 @@ export type CreateDoor = "gate" | "events" | "new";
  *
  * The event's name is the card's title, with a Change of its own in the band (`titlePress`). One Change opens that line only;
  * opening another closes it (`RoomCard`). The one filled button is `Dock`'s: it makes the event and lands on Entries (`landingAfterCreate`); while a line is open the dock is that line's Save and Cancel. A club at its plan's
- * limit is told before any box is drawn (`CreateLimitCard`), and the card under it makes only what does not count, a knockout
- * or a league (`longOnly`); the server's refusal stays as the second lock.
+ * limit is told before any box is drawn (`CreateLimitCard`). Where the club may run an event over weeks (`CreateLimit.long`) the card
+ * under it makes only what does not count, a knockout or a league (`longOnly`); anywhere else there is no form, so nothing is typed
+ * and lost. The server's refusal stays as the second lock.
  *
  * What the four answers store is `createEventFromAnswers`, which goes through `createTournament` like every other new tournament,
  * so the club-first gate, the plan's limits and the one-name rule are one rule each. The rows are READ from the draft that writer
@@ -125,20 +128,22 @@ export function CreateEvent({
       )}
       {ctx.limit && <CreateLimitCard limit={ctx.limit} level={level} />}
       {/* Keyed on the club: another club has another course, another standard and another day, so nothing typed carries over. */}
-      <CreateForm
-        key={`${ctx.organizationId}${ctx.limit ? " at its limit" : ""}`}
-        level={ctx.limit ? 2 : level}
-        fid={fid}
-        ctx={ctx}
-        longOnly={Boolean(ctx.limit)}
-        first={first}
-        organizationNamed={organizationNamed}
-        clubSteps={clubSteps}
-        orgKind={orgKind}
-        orgCountry={orgCountry}
-        orgNoun={orgNoun}
-        asks={asks}
-      />
+      {(!ctx.limit || ctx.limit.long) && (
+        <CreateForm
+          key={`${ctx.organizationId}${ctx.limit ? " at its limit" : ""}`}
+          level={ctx.limit ? 2 : level}
+          fid={fid}
+          ctx={ctx}
+          longOnly={Boolean(ctx.limit)}
+          first={first}
+          organizationNamed={organizationNamed}
+          clubSteps={clubSteps}
+          orgKind={orgKind}
+          orgCountry={orgCountry}
+          orgNoun={orgNoun}
+          asks={asks}
+        />
+      )}
     </div>
   );
 }
@@ -310,6 +315,11 @@ function CreateForm({
     room.openRow("tees");
   };
 
+  const refuseDays = (says: string) => {
+    setRefusal(says);
+    setRefusalAt("when");
+  };
+
   const submit = (room: Room, confirmedClubName: boolean) => {
     const needs = createNeeds({
       name: answers.name,
@@ -332,6 +342,13 @@ function CreateForm({
     if (said) {
       setRefusal(said);
       setRefusalAt(null);
+      return;
+    }
+    // A season the plan does not run: said on the When line, where its weeks are chosen.
+    const daysRefused = createDaysRefusal(answers, rctx, ctx);
+    if (daysRefused) {
+      refuseDays(daysRefused);
+      room.openRow("when");
       return;
     }
     // And its second half, asked of the course's own card: a set it cannot store is said on the Tees line.
@@ -412,16 +429,23 @@ function CreateForm({
       label: "Save date",
       dirty: whenEdit.dirty,
       problem: problemFor("when"),
+      // The one other reason a day is refused is the plan's: a season of weeks on a plan that runs none.
+      wayOut: refusalAt === "when" && refusal !== NO_FIRST_DAY ? SEE_PLANS : null,
       onSave: (room) => {
         const d = whenEdit.draft;
         if (!d.firstDay) {
-          setRefusal(NO_FIRST_DAY);
-          setRefusalAt("when");
+          refuseDays(NO_FIRST_DAY);
+          return;
+        }
+        const then: WhatChoice = what === "one" || what === "more" ? (d.more ? "more" : "one") : what;
+        const daysRefused = createDaysRefusal(answersFor(then, d.days, d.firstDay, where, chosen, "", typedName), rctx, ctx);
+        if (daysRefused) {
+          refuseDays(daysRefused);
           return;
         }
         setFirstDay(d.firstDay);
         setDays(d.days);
-        if (what === "one" || what === "more") setWhat(d.more ? "more" : "one");
+        setWhat(then);
         nameEdit.reset();
         whenEdit.reset();
         whatEdit.reset();

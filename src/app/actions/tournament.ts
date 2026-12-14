@@ -2535,10 +2535,13 @@ export async function setStagePlayedOn(stageId: string, date: string): Promise<{
   // The day it had, read before the write: a MOVE is news to a field that could see it (J39/J40 PR 2).
   const before = await prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { playedOn: true } });
   const after = cleanIsoDate(date);
-  await prisma.stage.updateMany({
-    where: { id: stageId, eventId },
-    data: { playedOn: after },
-  });
+  // A weekly sign-up whose rounds are brought inside one week is no longer a long event: the plan's limit is asked at that move.
+  const moved = await changeWithinLimit(
+    eventId,
+    { rounds: (now) => now.map((r) => (r.id === stageId ? { ...r, playedOn: after } : r)) },
+    (tx) => tx.stage.updateMany({ where: { id: stageId, eventId }, data: { playedOn: after } }),
+  );
+  if (!moved.ok) return { ok: false, error: moved.error };
   // Push to every entry that can be reached (a guest's link too); never throws. "" when nobody was told.
   const noticesOff = before ? await notifyRoundsMoved(eventId, [{ stageId, before: before.playedOn ?? "", after }]) : "";
   await refresh();
@@ -3516,9 +3519,9 @@ export async function addStage(
     ? [...new Set((await prisma.roundAttendance.findMany({ where: { eventId, decidedBy: { contains: STAND_IN_MARK } }, select: { playerId: true } })).map((r) => r.playerId))]
     : [];
   let firstId: string | undefined;
-  // A knockout with no draw yet that is given another kind of round is no longer a long event: the plan's limit is asked at
-  // that change, in this transaction, and a refusal adds nothing (`changeWithinLimit`).
-  const added = await changeWithinLimit(eventId, { rounds: (now) => [...now, { type: stageType }] }, async (tx: Prisma.TransactionClient) => {
+  // The plan's limit is not asked here: a round added never ends a long event, and a knockout may hold its qualifying round
+  // before its bracket. Publishing asks it of a knockout that still has none (`publishToPlayersNow`).
+  await prisma.$transaction(async (tx) => {
     for (let i = 0; i < howMany; i += 1) {
       const created = await tx.stage.create({
         // Who keeps the card and who checks it, for a new round (`scoringForNewRound`: the event's answer).
@@ -3533,7 +3536,6 @@ export async function addStage(
       }
     }
   });
-  if (!added.ok) return { error: added.error };
   // The Committee's answer to "one competition or a season", worked out above (B152-c).
   if (standingsToStore) await prisma.event.update({ where: { id: eventId }, data: { standingsOver: standingsToStore } });
   // A medal's field divides by handicap unless somebody has chosen otherwise.
@@ -3671,7 +3673,8 @@ export async function removeStage(stageId: string, force = false): Promise<{ ok:
    * the round and the person, never a player.
    */
   const words = await roundWordsFor(eventId, stageId);
-  // A knockout that loses its last draw and keeps other rounds is no longer a long event: the plan's limit is asked below.
+  // A published knockout that loses its last bracket, or a weekly sign-up left with rounds inside one week, is no longer a long
+  // event: the plan's limit is asked below.
   const allowance = await allowanceOfEvent(eventId);
   let owed: CutOwed | null = null;
   const gone = await refusedIfBusy(
@@ -5760,7 +5763,7 @@ export async function cloneEvent(
   const playedSource = await playedRounds(source.id, source.stages.map((s) => s.id));
   // A copy is a new tournament and counts like one: the plan's limit is asked of what is copied, in the transaction that makes
   // the copy and its rounds (`createWithinLimit`), so a copied knockout or league is never refused by "one tournament at a time".
-  const making = { shape: source.shape, leaguePoints: source.leaguePoints, attendanceMode: source.attendanceMode, rounds: source.stages };
+  const making = { shape: source.shape, leaguePoints: source.leaguePoints, attendanceMode: source.attendanceMode, published: false, rounds: source.stages.map((s) => ({ type: s.type, playedOn: calendar.playedOn[s.id] ?? "" })) };
   const made = await withNameBackstop(
     () => createWithinLimit(source.organizationId, making, async (db) => {
       const copy = await db.event.create({
@@ -6343,7 +6346,7 @@ async function createTournament(
    * together, because what a knockout is depends on its rounds.
    */
   const made = await withNameBackstop(
-    () => createWithinLimit(organizationId, { shape, leaguePoints: "", attendanceMode: settings.attendanceMode, rounds: plannedRounds }, async (db) => {
+    () => createWithinLimit(organizationId, { shape, leaguePoints: "", attendanceMode: settings.attendanceMode, published: false, rounds: plannedRounds.map((r, i) => ({ type: r.type, playedOn: plannedDays[i] })) }, async (db) => {
       const row = await db.event.create({
     data: {
       organizationId,

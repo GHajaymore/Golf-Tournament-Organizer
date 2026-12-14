@@ -4,11 +4,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { PrismaClient } from "@prisma/client";
 
 /**
- * "ONE TOURNAMENT AT A TIME" IS ASKED WHERE A TOURNAMENT STARTS TO COUNT (ruling 6, 14 Dec 2026), on real rows.
+ * "ONE TOURNAMENT AT A TIME" IS ASKED WHERE A TOURNAMENT STARTS TO COUNT (rulings 6, 14 and 15, 14 Dec 2026), on real rows.
  *
- * A Par club with its medal live makes a knockout and a league, and is refused a second medal. An event that stops being a long
- * one is asked at that change, by every press that can do it, and a refusal leaves everything as it was. Two presses at once
- * cannot both pass. A club already over its limit still runs, scores and finishes what it has. Each refusal stands beside the
+ * A club with its medal live makes a knockout, adds its qualifying round, and is refused a second medal; with no bracket in it the
+ * knockout is refused at Publish. A weekly sign-up is a long event only where its rounds are more than a week apart. An event that
+ * stops being a long one is asked at that change, by every press that can do it, and a refusal leaves everything as it was. Two
+ * presses at once cannot both pass. A club already over its limit still runs, scores and finishes what it has. Each refusal stands beside the
  * same press with room on the plan, which goes through, so a rule that refuses everything fails as surely as one that asks nothing.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/plan-limit-long-events.audit.test.ts
@@ -27,15 +28,20 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 
-const { addStage, cloneEvent, createEvent, createEventFromAnswers, removeStage, setEventStatus } = await import("@/app/actions/tournament");
+const { addStage, cloneEvent, createEvent, createEventFromAnswers, publishToPlayers, removeStage, setEventStatus, setStagePlayedOn } = await import("@/app/actions/tournament");
 const { drawLeagueWeek, markAbsentPair, nominatePair, setLeagueSettings } = await import("@/app/actions/league");
 const { saveTournamentSettings } = await import("@/app/actions/settings");
 const { applySetupProposal } = await import("@/app/actions/setup-suggest");
 const { activeEvents } = await import("@/lib/services/limits");
 const { changeWithinLimit } = await import("@/lib/services/event-limit");
+const { publishToPlayersNow } = await import("@/lib/services/publish-to-players");
 
 /** The plan's own sentence (`limitRefusal`), by the words a secretary acts on. */
 const ONE_AT_A_TIME = /one tournament at a time .*Complete or delete the one you have/;
+/** Publish's own, word for word (ruling 14). */
+const NO_BRACKET = "This knockout has no bracket yet. Add it, or finish your other tournament first.";
+/** The other rule of the Par terms, word for word (ruling 13): not this limit, and it stands as it was. */
+const WITHIN_A_WEEK = "On the Par plan a tournament's rounds fall within 7 days. A season needs a paid plan.";
 
 let org = "";
 
@@ -45,7 +51,11 @@ async function scrub() {
   await prisma.user.deleteMany({ where: { email: EMAIL } });
 }
 
-async function club(planTermsApply = true) {
+/**
+ * `terms`: the Par terms hold. Without them the club is asked no limit, unless it `pays` through a provider: then one tournament at
+ * a time is asked and its rounds may fall as far apart as it likes, which is the club a season can be tried on.
+ */
+async function club(planTermsApply = true, pays = false, house: { defaultAttendanceMode?: string } = {}) {
   await scrub();
   const user = await prisma.user.create({ data: { email: EMAIL, name: session.name }, select: { id: true } });
   session.userId = user.id;
@@ -54,7 +64,8 @@ async function club(planTermsApply = true) {
     data: {
       name: `${TAG} club`,
       kind: "personal",
-      subscription: { create: { plan: "free", planTermsApply } },
+      ...house,
+      subscription: { create: { plan: "free", planTermsApply, ...(pays ? { provider: "zz-provider" } : {}) } },
       members: { create: { userId: user.id, role: "owner" } },
     },
     select: { id: true },
@@ -67,19 +78,29 @@ interface Row {
   leaguePoints?: string;
   attendanceMode?: string;
   rounds?: string[];
+  /** The rounds' days, in order. */
+  days?: string[];
+  /** Still being set up, with all that Publish asks for: a field, a day and a card. */
+  draft?: boolean;
 }
-/** An event put there by hand, so a club can hold what no press would give it. Always live. */
+/** An event put there by hand, so a club can hold what no press would give it. Live unless it is said to be a draft. */
 async function row(name: string, over: Row = {}): Promise<string> {
-  const { rounds = [], ...rest } = over;
+  const { rounds = [], days = [], draft = false, ...rest } = over;
   const event = await prisma.event.create({
     data: {
-      organizationId: org, name: `${TAG} ${name}`, shape: "single", format: "stroke", formationRule: "balanced", status: "live", launchedAt: new Date(),
-      dates: "", course: "", city: "", address: "", regDeadline: "", capacity: 0,
+      organizationId: org, name: `${TAG} ${name}`, shape: "single", format: "stroke", formationRule: "balanced", status: draft ? "draft" : "live", launchedAt: draft ? null : new Date(),
+      dates: "Soon", course: `${TAG} Links`, city: "", address: "", regDeadline: "", capacity: 0,
       shareToken: randomBytes(12).toString("hex"), registrationToken: randomBytes(8).toString("hex"),
+      customPars: JSON.stringify(new Array(18).fill(4)),
+      customStrokeIndex: JSON.stringify(Array.from({ length: 18 }, (_, i) => i + 1)),
+      customYards: JSON.stringify(new Array(18).fill(400)),
       ...rest,
+      ...(draft
+        ? { players: { create: [0, 1, 2, 3].map((i) => ({ name: `${TAG} player ${i}`, email: `${TAG}.${i}@example.invalid`, handicap: 10 + i, handicapSource: "manual", seed: i + 1, status: "confirmed" })) } }
+        : {}),
       stages: {
         create: rounds.map((type, position) => ({
-          position, type, format: type === "Stroke Play Round" ? "Stroke Play" : type === "Round Robin" ? "Four-Ball" : "Match Play", holes: 18, scoringBasis: "gross",
+          position, type, format: type === "Stroke Play Round" ? "Stroke Play" : type === "Round Robin" ? "Four-Ball" : "Match Play", holes: 18, scoringBasis: "gross", playedOn: days[position] ?? "",
         })),
       },
     },
@@ -91,6 +112,10 @@ async function row(name: string, over: Row = {}): Promise<string> {
 const medal = () => row("Spring Medal", { rounds: ["Stroke Play Round"] });
 /** The same medal, finished: the place is free again. */
 const finish = (id: string) => prisma.event.update({ where: { id }, data: { status: "completed", completedAt: new Date() } });
+const TWO = ["Stroke Play Round", "Stroke Play Round"];
+/** Two weeks of a season: fourteen days apart. */
+const WEEKS = ["2031-06-03", "2031-06-17"];
+const statusOf = (id: string) => prisma.event.findUniqueOrThrow({ where: { id }, select: { status: true, launchedAt: true } });
 /** The session stands on this event, as the screen it presses from does. */
 const on = (id: string) => void (session.eventId = id);
 
@@ -119,32 +144,47 @@ afterAll(async () => {
 });
 
 describe("a Par club with a medal live", () => {
-  it("makes a knockout, makes a league, is refused a second medal, then refused turning the knockout into stroke play", async () => {
+  it("makes a knockout and its qualifying round, is refused a second medal, and is refused publishing the knockout with no bracket", async () => {
     const running = await medal();
     expect(await create("Summer Knockout", { kind: "tournament", days: 1, shape: "knockout" })).toMatchObject({ ok: true });
-    // Two weeks: Par's other rule, that a tournament's rounds fall within seven days, is not this one and stands as it was.
-    expect(await create("Tuesday League", { kind: "league", days: 2 })).toMatchObject({ ok: true });
-    expect(await counted(), "neither of the two counts").toEqual(["Spring Medal"]);
-
+    expect(await counted(), "the knockout counts").toEqual(["Spring Medal"]);
     const second = await create("Second Medal", { kind: "tournament", days: 1 });
     expect(second).toMatchObject({ ok: false, error: expect.stringMatching(ONE_AT_A_TIME) });
-    expect(await names(), "nothing was made of it").toEqual(["Spring Medal", "Summer Knockout", "Tuesday League"]);
+    expect(await names(), "nothing was made of it").toEqual(["Spring Medal", "Summer Knockout"]);
 
-    // Turned into stroke play: the stroke round is added beside the draw, then the draw is deleted.
-    const knockout = (await find("Summer Knockout")).id;
-    on(knockout);
-    expect(await roundsOf(knockout)).toEqual(["Bracket Stage"]);
-    expect((await addStage("Stroke Play Round", { format: "Stroke Play" })).error, "the draw is still there").toBeUndefined();
-    const draw = await prisma.stage.findFirstOrThrow({ where: { eventId: knockout, type: "Bracket Stage" }, select: { id: true } });
-    expect(await removeStage(draw.id, true)).toMatchObject({ ok: false, error: expect.stringMatching(ONE_AT_A_TIME) });
-    expect(await roundsOf(knockout), "the draw was deleted by a press that was refused").toEqual(["Bracket Stage", "Stroke Play Round"]);
+    // The classic club championship, by hand with all Publish asks for: the qualifying round goes on before the bracket.
+    const championship = await row("Club Championship", { shape: "knockout", draft: true });
+    on(championship);
+    expect((await addStage("Stroke Play Round", { format: "Stroke Play" })).error, "a qualifying round was asked the limit").toBeUndefined();
+    expect(await counted(), "still being set up, it is taken at its word").toEqual(["Spring Medal"]);
+    expect(await publishToPlayers(championship)).toEqual({ ok: false, error: NO_BRACKET });
+    expect(await statusOf(championship)).toEqual({ status: "draft", launchedAt: null });
 
-    // CONTROL: the medal finished, the same press goes through, and the event it leaves takes the place.
+    expect((await addStage("Bracket Stage")).error).toBeUndefined();
+    expect(await publishToPlayers(championship), "with its bracket it is published beside the medal").toMatchObject({ ok: true });
+    expect(await counted()).toEqual(["Spring Medal"]);
+
+    // CONTROL: the medal finished, one with no bracket is published too, and takes the place.
     await finish(running);
-    expect(await removeStage(draw.id, true)).toMatchObject({ ok: true });
-    expect(await roundsOf(knockout)).toEqual(["Stroke Play Round"]);
-    expect(await counted()).toEqual(["Summer Knockout"]);
+    const hollow = await row("Stroke Knockout", { shape: "knockout", draft: true, rounds: ["Stroke Play Round"] });
+    on(hollow);
+    expect(await publishToPlayers(hollow)).toMatchObject({ ok: true });
+    expect(await counted()).toEqual(["Stroke Knockout"]);
     expect(await create("Second Medal", { kind: "tournament", days: 1 })).toMatchObject({ ok: false, error: expect.stringMatching(ONE_AT_A_TIME) });
+  });
+
+  it("the knockout turned into stroke play while it is being set up: the bracket goes, and Publish is refused", async () => {
+    await medal();
+    const knockout = await row("Summer Knockout", { shape: "knockout", draft: true, rounds: ["Bracket Stage", "Stroke Play Round"] });
+    on(knockout);
+    const draw = await prisma.stage.findFirstOrThrow({ where: { eventId: knockout, type: "Bracket Stage" }, select: { id: true } });
+    expect(await removeStage(draw.id, true)).toMatchObject({ ok: true });
+    expect(await publishToPlayers(knockout)).toEqual({ ok: false, error: NO_BRACKET });
+    expect(await statusOf(knockout)).toEqual({ status: "draft", launchedAt: null });
+    // A medal and a league are never told of a bracket: CONTROL, a medal already made is published as it always was.
+    const other = await row("Autumn Medal", { draft: true, rounds: ["Stroke Play Round"] });
+    on(other);
+    expect(await publishToPlayers(other)).toMatchObject({ ok: true });
   });
 
   it("CONTROL: with nothing running the first medal is made, and a series with no table takes the place as a medal does", async () => {
@@ -153,58 +193,98 @@ describe("a Par club with a medal live", () => {
     expect(await names()).toEqual(["First Medal"]);
   });
 
-  it("copies a knockout, is refused the copy of a medal and of a knockout with no draw left in it", async () => {
+  it("a ten-week league is refused by the Par terms, not by this limit, in the ruling's words", async () => {
+    expect(await create("Tuesday League", { kind: "league", days: 10 }), "with nothing running at all").toMatchObject({ ok: false, error: WITHIN_A_WEEK });
+    expect(await names()).toEqual([]);
+    // CONTROL: where the terms do not hold it is made, and beside a live medal.
+    await club(false, true);
+    await medal();
+    expect(await create("Tuesday League", { kind: "league", days: 10 })).toMatchObject({ ok: true });
+    expect(await counted()).toEqual(["Spring Medal"]);
+    expect(await create("Second Medal", { kind: "tournament", days: 1 }), "CONTROL: the limit is asked of this club").toMatchObject({ ok: false, error: expect.stringMatching(ONE_AT_A_TIME) });
+  });
+
+  it("a weekly sign-up as the club's standard makes no medal a long event", async () => {
+    await club(true, false, { defaultAttendanceMode: "opt-in" });
+    expect(await createEvent(`${TAG} First Medal`, "custom", "single")).toMatchObject({ ok: true });
+    const first = (await find("First Medal")).id;
+    expect((await settingsOf(first)).attendanceMode, "the club's standard did not reach it, so this tries nothing").toBe("opt-in");
+    expect(await counted()).toEqual(["First Medal"]);
+    expect(await createEvent(`${TAG} Second Medal`, "custom", "single")).toMatchObject({ ok: false, error: expect.stringMatching(ONE_AT_A_TIME) });
+    // Two rounds a week apart are no season either; more than a week apart are.
+    await row("Seven Days", { shape: "series", attendanceMode: "opt-out", rounds: TWO, days: ["2031-06-03", "2031-06-10"] });
+    await row("Eight Days", { shape: "series", attendanceMode: "opt-out", rounds: TWO, days: ["2031-06-03", "2031-06-11"] });
+    await row("No Days Yet", { shape: "series", attendanceMode: "opt-out", rounds: TWO });
+    expect(await counted()).toEqual(["First Medal", "No Days Yet", "Seven Days"]);
+  });
+
+  it("copies a knockout, is refused the copy of a medal, and judges a copied season by the copy's own days", async () => {
+    await club(false, true);
     const running = await medal();
     const knockout = await row("Summer Knockout", { shape: "knockout", rounds: ["Bracket Stage"] });
-    const hollow = await row("Stroke Knockout", { shape: "knockout", rounds: ["Stroke Play Round"] });
+    const season = await row("Tuesday League", { shape: "series", attendanceMode: "opt-out", rounds: TWO, days: WEEKS });
     expect(await cloneEvent(knockout, `${TAG} Knockout again`)).toMatchObject({ ok: true });
     expect(await roundsOf((await find("Knockout again")).id)).toEqual(["Bracket Stage"]);
     expect(await cloneEvent(running, `${TAG} Medal again`)).toMatchObject({ ok: false, error: expect.stringMatching(ONE_AT_A_TIME) });
-    expect(await cloneEvent(hollow, `${TAG} Hollow again`)).toMatchObject({ ok: false, error: expect.stringMatching(ONE_AT_A_TIME) });
-    expect(await names()).toEqual(["Knockout again", "Spring Medal", "Stroke Knockout", "Summer Knockout"]);
+    expect(await cloneEvent(season, `${TAG} League again`, { startOn: "2032-06-01", endOn: "" })).toMatchObject({ ok: true });
+    expect(await cloneEvent(season, `${TAG} League with no days`)).toMatchObject({ ok: false, error: expect.stringMatching(ONE_AT_A_TIME) });
+    expect(await names()).toEqual(["Knockout again", "League again", "Spring Medal", "Summer Knockout", "Tuesday League"]);
 
-    // CONTROL: both finished, the medal copies, with its round.
+    // CONTROL: the medal finished, it copies, with its round.
     await finish(running);
-    await finish(hollow);
     expect(await cloneEvent(running, `${TAG} Medal again`)).toMatchObject({ ok: true });
     expect(await roundsOf((await find("Medal again")).id)).toEqual(["Stroke Play Round"]);
   });
 });
 
 describe("an event that stops being a long one is asked at that change", () => {
-  it("a knockout with no draw yet: a stroke round is refused, a draw is not", async () => {
+  it("a published knockout that loses its last bracket: refused in the plan's words, and the bracket stays", async () => {
     const running = await medal();
-    const knockout = await row("Summer Knockout", { shape: "knockout" });
+    const knockout = await row("Summer Knockout", { shape: "knockout", rounds: ["Bracket Stage", "Stroke Play Round"] });
     on(knockout);
-    expect((await addStage("Stroke Play Round", { format: "Stroke Play" })).error).toMatch(ONE_AT_A_TIME);
-    expect(await roundsOf(knockout)).toEqual([]);
-    expect((await addStage("Bracket Stage")).error).toBeUndefined();
-    expect((await addStage("Stroke Play Round", { format: "Stroke Play" })).error, "beside a draw it is a long event still").toBeUndefined();
-    expect(await roundsOf(knockout)).toEqual(["Bracket Stage", "Stroke Play Round"]);
+    const draw = await prisma.stage.findFirstOrThrow({ where: { eventId: knockout, type: "Bracket Stage" }, select: { id: true } });
+    expect(await removeStage(draw.id, true)).toMatchObject({ ok: false, error: expect.stringMatching(ONE_AT_A_TIME) });
+    expect(await roundsOf(knockout), "the bracket was deleted by a press that was refused").toEqual(["Bracket Stage", "Stroke Play Round"]);
 
-    // CONTROL: with room on the plan the stroke round goes on first.
+    // CONTROL: the medal finished, the same press goes through, and the event it leaves takes the place.
     await finish(running);
-    const other = await row("Autumn Knockout", { shape: "knockout" });
-    on(other);
-    expect((await addStage("Stroke Play Round", { format: "Stroke Play" })).error).toBeUndefined();
-    expect(await counted()).toEqual(["Autumn Knockout"]);
+    expect(await removeStage(draw.id, true)).toMatchObject({ ok: true });
+    expect(await counted()).toEqual(["Summer Knockout"]);
   });
 
-  it("the same of rounds taken from a description", async () => {
+  it("rounds taken from a description are asked nothing: a knockout may hold its qualifier first", async () => {
     await medal();
-    const knockout = await row("Summer Knockout", { shape: "knockout" });
+    const knockout = await row("Summer Knockout", { shape: "knockout", draft: true });
     on(knockout);
-    const stroke = { type: "Stroke Play Round", format: "Stroke Play", holes: 18, scoringBasis: "gross", description: "" };
-    const draw = { type: "Bracket Stage", format: "Match Play", holes: 18, scoringBasis: "gross", description: "" };
-    expect(await applySetupProposal([stroke])).toMatchObject({ ok: false, error: expect.stringMatching(ONE_AT_A_TIME) });
-    expect(await roundsOf(knockout)).toEqual([]);
-    expect(await applySetupProposal([stroke, draw]), "a qualifier and its draw").toMatchObject({ ok: true });
-    expect(await roundsOf(knockout)).toEqual(["Stroke Play Round", "Bracket Stage"]);
+    expect(await applySetupProposal([{ type: "Stroke Play Round", format: "Stroke Play", holes: 18, scoringBasis: "gross", description: "" }])).toMatchObject({ ok: true });
+    expect(await roundsOf(knockout)).toEqual(["Stroke Play Round"]);
+    expect(await publishToPlayers(knockout)).toEqual({ ok: false, error: NO_BRACKET });
+  });
+
+  it("a weekly sign-up whose rounds are brought inside one week: refused by the move and by the delete, with every day as it was", async () => {
+    await club(false, true);
+    const running = await medal();
+    const league = await row("Tuesday League", { shape: "series", attendanceMode: "opt-out", rounds: TWO, days: WEEKS });
+    on(league);
+    const rounds = await prisma.stage.findMany({ where: { eventId: league }, orderBy: { position: "asc" }, select: { id: true } });
+    const days = async () => (await prisma.stage.findMany({ where: { eventId: league }, orderBy: { position: "asc" }, select: { playedOn: true } })).map((s) => s.playedOn);
+    expect(await setStagePlayedOn(rounds[1].id, "2031-06-10")).toMatchObject({ ok: false, error: expect.stringMatching(ONE_AT_A_TIME) });
+    expect(await setStagePlayedOn(rounds[1].id, ""), "a day taken away").toMatchObject({ ok: false, error: expect.stringMatching(ONE_AT_A_TIME) });
+    expect(await removeStage(rounds[1].id, true)).toMatchObject({ ok: false, error: expect.stringMatching(ONE_AT_A_TIME) });
+    expect(await days()).toEqual(WEEKS);
+    // A week rained off and played later is no such change.
+    expect(await setStagePlayedOn(rounds[1].id, "2031-06-24")).toMatchObject({ ok: true });
+    expect(await days()).toEqual([WEEKS[0], "2031-06-24"]);
+
+    // CONTROL: with room on the plan the move goes through and the event takes the place.
+    await finish(running);
+    expect(await setStagePlayedOn(rounds[1].id, "2031-06-10")).toMatchObject({ ok: true });
+    expect(await counted()).toEqual(["Tuesday League"]);
   });
 
   it("the weekly sign-up off: refused with no other setting written, unless a league table keeps the season", async () => {
     const running = await medal();
-    const league = await row("Tuesday League", { shape: "series", attendanceMode: "opt-out", rounds: ["Stroke Play Round"] });
+    const league = await row("Tuesday League", { shape: "series", attendanceMode: "opt-out", rounds: TWO, days: WEEKS });
     on(league);
     const before = await settingsOf(league);
     expect(before.voiceEntry).toBe(true);
@@ -238,7 +318,7 @@ describe("an event that stops being a long one is asked at that change", () => {
     expect(await setLeagueSettings({ ...OFF, points: "holes-and-match" })).toEqual({ ok: true });
     expect(await settingsOf(league)).toMatchObject({ leagueMatchBonus: 3, leaguePoints: "holes-and-match" });
 
-    const weekly = await row("Tuesday League", { shape: "series", attendanceMode: "opt-in", leaguePoints: "holes-and-match", rounds: ["Round Robin"] });
+    const weekly = await row("Tuesday League", { shape: "series", attendanceMode: "opt-in", leaguePoints: "holes-and-match", rounds: ["Round Robin", "Round Robin"], days: WEEKS });
     on(weekly);
     expect(await setLeagueSettings(OFF), "its weekly sign-up keeps it a season").toEqual({ ok: true });
 
@@ -308,6 +388,20 @@ describe("two presses at once", () => {
       const all = await Promise.all([...leagues.map(off), createEvent(`${TAG} Medal`, "custom", "single")]);
       expect(all.filter((r) => r.ok), `go ${i}`).toHaveLength(1);
       expect(await counted()).toHaveLength(1);
+    }
+  });
+});
+
+describe("two knockouts with no bracket, published together", () => {
+  it("one takes the place, the other is refused and stays a draft", async () => {
+    for (let i = 0; i < 3; i += 1) {
+      await club();
+      const two: string[] = [];
+      for (const k of ["A", "B"]) two.push(await row(`Knockout ${k}`, { shape: "knockout", draft: true, rounds: ["Stroke Play Round"] }));
+      const both = await Promise.all(two.map((id) => publishToPlayersNow(id, new Date("2031-06-01T09:00:00Z"))));
+      expect(both.filter((r) => r.ok), `go ${i}`).toHaveLength(1);
+      expect(both.find((r) => !r.ok)).toEqual({ ok: false, error: NO_BRACKET });
+      expect((await Promise.all(two.map(statusOf))).map((e) => e.status).sort()).toEqual(["draft", "live"]);
     }
   });
 });

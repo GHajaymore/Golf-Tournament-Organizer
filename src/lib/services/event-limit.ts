@@ -2,6 +2,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { limitCheck } from "../plans";
+import { isLaunched } from "../domain/lifecycle-state";
 import { runsOverWeeks, type LongEventFacts } from "../domain/runs-over-weeks";
 import { activeEvents, eventAllowanceFor, type EventAllowance } from "./limits";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "./round-cards";
@@ -12,9 +13,10 @@ import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "./round-cards
  * A knockout or a league does not count (`runsOverWeeks`), so the plan's limit is asked in two places and no others:
  *
  *   `createWithinLimit`     a new tournament or a copy, when what is being made counts
- *   `longEventRefusal`      a long event's own change that would leave it one that counts: its league table off, its weekly
- *                           sign-up off, its last knockout round gone (`changeWithinLimit` is the same question with the
- *                           transaction round it)
+ *   `longEventRefusal`      a long event's own change that would leave it one that counts: published with no bracket in it, its
+ *                           last bracket gone once it is published, its league table off, its weekly sign-up off, or its rounds
+ *                           deleted or moved to within a week (`changeWithinLimit` is the same question with the transaction
+ *                           round it)
  *
  * Nothing else asks it, so a club over its limit for any reason can still score, finish and close what it has, and an event
  * that counts already is never asked again.
@@ -60,12 +62,20 @@ export async function createWithinLimit<T>(organizationId: string, making: LongE
   );
 }
 
+/** One round, as the question reads it. */
+type Round = { id: string; type: string; playedOn: string };
+
 /** What a press would leave on the event. Left out, it stays as it is. `rounds` is worked out from the rounds there are NOW. */
 export interface LongEventChange {
   leaguePoints?: string;
   attendanceMode?: string;
-  rounds?: (now: { id: string; type: string }[]) => { type: string }[];
+  /** The press that publishes it to players. */
+  published?: true;
+  rounds?: (now: Round[]) => Round[];
 }
+
+/** Publish's own words, where the event in the way of its one place is another one (ruling 14, 14 Dec 2026). */
+export const NO_BRACKET_YET = "This knockout has no bracket yet. Add it, or finish your other tournament first.";
 
 /** The allowance of the club whose event this is, read before the transaction that asks `longEventRefusal`. */
 export async function allowanceOfEvent(eventId: string): Promise<EventAllowance | null> {
@@ -86,13 +96,16 @@ export async function longEventRefusal(
   if (!allowance) return null;
   const now = await tx.event.findUnique({
     where: { id: eventId },
-    select: { shape: true, leaguePoints: true, attendanceMode: true, stages: { select: { id: true, type: true } } },
+    select: { status: true, shape: true, leaguePoints: true, attendanceMode: true, stages: { select: { id: true, type: true, playedOn: true } } },
   });
-  if (!now || now.shape === "match" || !runsOverWeeks({ ...now, rounds: now.stages })) return null;
+  if (!now || now.shape === "match") return null;
+  const published = isLaunched(now.status);
+  if (!runsOverWeeks({ ...now, published, rounds: now.stages })) return null;
   const left: LongEventFacts = {
     shape: now.shape,
     leaguePoints: change.leaguePoints ?? now.leaguePoints,
     attendanceMode: change.attendanceMode ?? now.attendanceMode,
+    published: change.published ?? published,
     rounds: change.rounds ? change.rounds(now.stages) : now.stages,
   };
   if (runsOverWeeks(left)) return null;

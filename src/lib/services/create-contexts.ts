@@ -8,6 +8,7 @@ import { createCourse } from "@/lib/domain/create-answers";
 import { STANDING_COURSE } from "@/lib/services/standing-tees";
 import { organizationsForOrganizer } from "@/lib/services/organization";
 import { activeEvents, limitStatus } from "@/lib/services/limits";
+import { wipesOnClose } from "@/lib/domain/close-terms";
 import { planFor } from "@/lib/plans";
 import type { CreateContext } from "@/lib/domain/create-context";
 import type { CreateLimit } from "@/lib/domain/create-rows";
@@ -16,8 +17,12 @@ import type { CreateLimit } from "@/lib/domain/create-rows";
  * THE PLAN'S LIMIT, ASKED WHEN THE SCREEN LOADS (RD-06): the tournament that has used the club's allowance, or null while the club may
  * make another, or while limits are not enforced for it. Read from the one gate (`limitStatus`, `activeEvents`), so this screen and the
  * refusal `createTournament` gives cannot disagree about whether, or about which event.
+ *
+ * `long`: may this club run an event over weeks at all? Not where the Par terms hold (`wipesOnClose`): there a tournament's rounds
+ * fall within a week and one nobody completes is removed fourteen days after its first golf, a knockout and a league with it
+ * (`services/par-sweep.ts` asks no shape). The card offers no event the terms would then refuse or remove (ruling 13, 14 Dec 2026).
  */
-async function limitFor(organizationId: string): Promise<CreateLimit | null> {
+async function limitFor(organizationId: string, planTermsApply: boolean): Promise<CreateLimit | null> {
   const status = await limitStatus(organizationId);
   if (!status.enforced || status.activeEvents.allowed) return null;
   const running = (await activeEvents(organizationId))[0];
@@ -25,6 +30,7 @@ async function limitFor(organizationId: string): Promise<CreateLimit | null> {
   return {
     planName: planFor(status.plan).name,
     max: status.activeEvents.limit ?? 1,
+    long: !wipesOnClose({ planTermsApply, plan: status.plan, shape: "knockout", retainUntil: null, archivedAt: null }),
     running: { id: running.id, name: running.name, state: isLaunched(running.status) ? "Published" : "Not published yet" },
   };
 }
@@ -74,7 +80,7 @@ export async function createContextsFor(email: string, country: string): Promise
     orderBy: { name: "asc" },
     select: { id: true, name: true, organizationId: true },
   });
-  const limits = await Promise.all(orgs.map((o) => limitFor(o.id)));
+  const limits = await Promise.all(orgs.map((o) => limitFor(o.id, o.termsApply)));
   return orgs.map((o, i) => {
     const row = byId.get(o.id);
     const course = row?.defaultCourseId ? home.get(row.defaultCourseId) : undefined;
