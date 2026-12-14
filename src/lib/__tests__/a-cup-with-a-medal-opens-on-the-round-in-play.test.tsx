@@ -31,7 +31,8 @@ vi.mock("next/navigation", () => ({
 vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn, revalidatePath: () => {}, revalidateTag: () => {} }));
 vi.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async () => ({ get: () => undefined, set: () => {}, delete: () => {} }) }));
 const VIEWER = { userId: "u", name: "zz Sec", email: "b1@example.invalid", role: "player", viewRole: "player", eventId: "e", organizationId: "o", guest: null };
-vi.mock("@/lib/page-helpers", () => ({ requirePlayingViewer: async () => VIEWER, requireState: async () => ({ session: ORGANIZER, state: (await loadEventState("e"))! }) }));
+const ORGANIZER = { ...VIEWER, role: "admin", viewRole: "admin" };
+vi.mock("@/lib/page-helpers", () => ({ requirePlayingViewer: async () => VIEWER, requireState: async () => ({ session: ORGANIZER, state: (await (await import("@/lib/services/tournament")).loadEventState("e"))! }) }));
 // The redesigned board, which has a Team cup tab, as a request that shows it is answered.
 vi.mock("@/lib/services/screens-shown", async (orig) => ({
   ...(await orig<object>()),
@@ -63,7 +64,6 @@ const DAY = new Date("2026-12-12T18:00:00Z");
 const MEDAL = { type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "net" };
 const STABLEFORD = { type: "Stroke Play Round", format: "Stableford", scoringBasis: "net" };
 const SCRAMBLE = { type: "Stroke Play Round", format: "Scramble", scoringBasis: "net" };
-const ORGANIZER = { ...VIEWER, role: "admin", viewRole: "admin" };
 
 /** The cup, and the rounds beside it. Every session is over; a medal has its cards unless `noCards`. */
 function cup(beside: { round: object; closedAt: Date | null; noCards?: boolean }[]) {
