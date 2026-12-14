@@ -36,6 +36,7 @@ import { isLeaguePlayoffSize } from "@/lib/domain/league-playoff";
 import { carrierNamesFor, matchCarrierGroup } from "@/lib/services/match-carrier";
 import { REDRAW_BUSY_REFUSAL, hasAStroke, lockEventFirst, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock, refusedIfBusy } from "@/lib/services/round-cards";
 import { boardChanged } from "@/lib/services/board-refresh";
+import { allowanceOfEvent, changeWithinLimit, longEventRefusal } from "@/lib/services/event-limit";
 import { needsTeams } from "@/lib/formats";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { leagueMeetings, leaguePlayoffs, leagueSeason, leagueWeeks } from "@/lib/services/league";
@@ -559,8 +560,12 @@ export async function setLeagueSettings(input: {
   if (!before) return { ok: false, error: "Tournament not found." };
 
   const data = { leaguePoints: points, leagueMatchBonus: bonus, leaguePairs: pairs, leaguePlayoffClubs: playoffs };
+  // Switched off with no weekly sign-up either, this is a tournament like any other from here: the plan's limit is asked at
+  // that change, whichever way the settings are written below, and a refusal writes none of them.
+  const change = { leaguePoints: points };
   if (absentAnswer === undefined || absentAnswer === absentPairNow(before.leagueAbsentPair)) {
-    await prisma.event.update({ where: { id: eventId }, data });
+    const saved = await changeWithinLimit(eventId, change, (tx) => tx.event.update({ where: { id: eventId }, data }));
+    if (!saved.ok) return saved;
   } else {
     /**
      * CHANGED MID-SEASON, IT APPLIES FROM THAT WEEK ON: the weeks already over keep the answer they were played under,
@@ -574,9 +579,14 @@ export async function setLeagueSettings(input: {
     const judged = marked.filter((m) => absenceOf(m) !== null && !holesWerePlayed(m) && absentPairAnswerFor(leagueAbsentPair, m.stageId) !== absentPairAnswerFor(before.leagueAbsentPair, m.stageId));
     const lengthOf = new Map((await prisma.stage.findMany({ where: { eventId }, select: { id: true, holes: true } })).map((s) => [s.id, holesPlayed(s.holes)]));
     const settings = { where: { id: eventId }, data: { ...data, leagueAbsentPair } };
-    if (judged.length === 0) await prisma.event.update(settings);
-    else {
+    if (judged.length === 0) {
+      const saved = await changeWithinLimit(eventId, change, (tx) => tx.event.update(settings));
+      if (!saved.ok) return saved;
+    } else {
+      const allowance = await allowanceOfEvent(eventId);
       const saved = await takeBackAwardsWith(eventId, ABSENT_PAIR_RULE_CHANGED, async (tx) => {
+        const refusal = await longEventRefusal(tx, allowance, eventId, change);
+        if (refusal) return { ok: false as const, error: refusal };
         await tx.event.update(settings);
         for (const m of judged) {
           await tx.match.updateMany({

@@ -13,6 +13,9 @@ vi.mock("next/navigation", () => ({
   notFound: vi.fn(),
 }));
 
+// A mounted next/link asks for `self`, which a test has not: the same anchor, with its href.
+vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: unknown }) => <a href={href} {...rest}>{children as never}</a> }));
+
 // Server actions stand in as no-ops, as in render.test.tsx: the component only holds references until something is clicked.
 function actionModule() {
   return new Proxy(
@@ -317,6 +320,55 @@ describe("each line's editor", () => {
   });
 });
 
+describe("a league of weeks on a plan that runs no season (ruling 13)", () => {
+  const SAYS = "On the Par plan a tournament's rounds fall within 7 days. A season needs a paid plan.";
+  const league = async (over: Partial<CreateContext>) => {
+    const card = await open(over);
+    card.press(card.button("Change What"));
+    card.fire(card.find("league", (n) => n.nodeName === "INPUT" && n.props.value === "league"), "onChange");
+    card.press(card.button("Save choice"));
+    return card;
+  };
+  const plans = () => drawn!.box.all().filter((n) => n.nodeName === "A" && /^See plans/.test(n.textContent));
+  const weeks = (value: string) => drawn!.fire(drawn!.find("the count", (n) => n.nodeName === "INPUT" && n.props.type === "number"), "onChange", { target: { value } });
+
+  it("Create sends nothing, and opens the When line on the reason with the way to the plans", async () => {
+    const card = await league({ plan: "free", termsApply: true });
+    card.press(card.button(/^Create /));
+    await act(async () => {});
+    expect(server.sent, "a season the plan refuses was sent").toHaveLength(0);
+    expect(card.text()).toContain(SAYS);
+    expect(card.button("Save date"), "the When line did not open").toBeTruthy();
+    expect(plans().map((n) => n.props.href)).toEqual(["/organization#plan"]);
+    // The weeks saved as they are, refused there again; two weeks are seven days apart, and kept.
+    card.press(card.button("Save date"));
+    expect(card.text()).toContain(SAYS);
+    weeks("2");
+    card.press(card.button("Save date"));
+    expect(card.text()).not.toContain(SAYS);
+    card.press(card.button(/^Create /));
+    await act(async () => {});
+    expect(server.sent[0]).toMatchObject({ create: { kind: "league", days: 2 } });
+  });
+
+  it("an empty first day is refused with no way to the plans: it is no question of the plan", async () => {
+    const card = await league({ plan: "free", termsApply: true });
+    card.press(card.button("Change When"));
+    card.fire(card.find("the first day", (n) => n.nodeName === "INPUT" && n.props.type === "date"), "onChange", { target: { value: "" } });
+    card.press(card.button("Save date"));
+    expect(card.text()).toContain("Choose the first day.");
+    expect(plans()).toHaveLength(0);
+  });
+
+  it("CONTROL: a paid club's league of its usual weeks is sent", async () => {
+    const card = await league({ plan: "club", termsApply: true });
+    card.press(card.button(/^Create /));
+    await act(async () => {});
+    expect(server.sent).toHaveLength(1);
+    expect(card.text()).not.toContain(SAYS);
+  });
+});
+
 describe("a set of tees that cannot be stored", () => {
   const NOT_THESE = "Those tees are no longer on this course. Choose the tees.";
   const chosen = async () => {
@@ -378,28 +430,82 @@ describe("where the create stands", () => {
 });
 
 describe("the plan's limit is said before any box", () => {
-  const limit = { planName: "Free", max: 1, running: { id: "e1", name: "Zz Spring Medal", state: "Not published yet" } };
+  const limit = { planName: "Free", max: 1, long: true, running: { id: "e1", name: "Zz Spring Medal", state: "Not published yet" } };
   const html = draw({ contexts: [ctx({ limit })] });
 
-  it("draws the limit and no form: no rows of the create, no name box", () => {
+  it("draws the limit first, then the create with a knockout already chosen", () => {
     expect(words(html)).toContain("One event at a time");
     expect(words(html)).toContain("Free plan");
-    expect(html).not.toContain('data-setup-row="what"');
-    expect(html).not.toContain("First day");
+    expect(html.indexOf("data-create-limit"), "the limit card is missing").toBeGreaterThan(0);
+    expect(html.indexOf('data-setup-row="what"'), "the create is above the limit").toBeGreaterThan(html.indexOf('data-setup-row="plans"'));
+    expect(rowOf(html, "what")).toContain("knockout");
+    // The one-day event is not on offer, so nothing is said to be a change from it.
+    expect(rowOf(html, "what")).not.toContain("The standard one-day event");
+    expect(unnamedControls(html)).toEqual([]);
   });
 
-  it("names what is running and where the plans are, in two lines", () => {
+  it("names what is running and where the plans are, in two lines, over the create's four", () => {
     expect(rowOf(html, "running")).toContain("Zz Spring Medal");
     expect(html).toContain('href="/organization#plan"');
-    expect(html.match(/data-setup-row=/g)).toHaveLength(2);
+    expect([...html.matchAll(/data-setup-row="([a-z]+)"/g)].map((m) => m[1])).toEqual(["running", "plans", "what", "when", "where", "tees"]);
   });
 
-  it("promises no kind of event the app would refuse", () => {
-    expect(words(html)).not.toMatch(/knockout|league|not counted/i);
+  it("says what does not count, in the ruling's words", () => {
+    expect(words(html)).toContain("A knockout or a league does not count. Start one below.");
   });
 
-  it("has one button, which goes to the event in the way", () => {
+  it("has one filled button, the Create; the way to the event in the way is a press beside its sentence", () => {
     expect(html.match(/class="c-primary"/g) ?? []).toHaveLength(1);
-    expect(words(html)).toContain("Go to Zz Spring Medal");
+    const card = html.slice(html.indexOf("data-create-limit"), html.indexOf('data-setup-row="what"'));
+    expect(card).toMatch(/<button type="button" class="r-press">Go to Zz Spring Medal<\/button>/);
+  });
+
+  it("keeps one h1 on a page that had none: the limit's, with the new event's name under it", () => {
+    const page = draw({ door: "new", contexts: [ctx({ limit })] });
+    expect(page.match(/<h1/g)).toHaveLength(1);
+    expect(page).toContain('<h1 class="c-title">One event at a time</h1>');
+    expect(page).toContain('<h2 class="c-title">');
+  });
+
+  const offered = (card: Awaited<ReturnType<typeof open>>) => {
+    card.press(card.button("Change What"));
+    return card.box
+      .all()
+      .filter((n) => n.nodeName === "INPUT" && n.props.type === "radio")
+      .map((n) => n.props.value);
+  };
+
+  it("What offers a knockout and a league and nothing that counts; the league is what is sent", async () => {
+    const card = await open({ limit });
+    expect(offered(card)).toEqual(["knockout", "league"]);
+    card.fire(card.find("league", (n) => n.nodeName === "INPUT" && n.props.value === "league"), "onChange");
+    card.press(card.button("Save choice"));
+    card.press(card.button(/^Create /));
+    await act(async () => {});
+    expect(server.sent).toHaveLength(1);
+    expect(server.sent[0]).toMatchObject({ create: { kind: "league" } });
+  });
+
+  describe("for a club whose plan runs nothing over weeks (ruling 13)", () => {
+    const par = { limit: { ...limit, long: false }, plan: "free", termsApply: true };
+    const alone = draw({ door: "new", contexts: [ctx(par)] });
+
+    it("draws the limit alone: no create under it, and no event named that could be started", () => {
+      expect([...alone.matchAll(/data-setup-row="([a-z]+)"/g)].map((m) => m[1])).toEqual(["running", "plans"]);
+      expect(words(alone)).not.toMatch(/knockout|league|does not count/i);
+      expect(alone).toContain('<h1 class="c-title">One event at a time</h1>');
+      expect(unnamedControls(alone)).toEqual([]);
+    });
+
+    it("has the one filled button, the way to the event in the way", () => {
+      expect(alone.match(/class="c-primary"/g) ?? []).toHaveLength(1);
+      expect(alone).toMatch(/<button type="button" class="c-primary">Go to Zz Spring Medal<\/button>/);
+    });
+  });
+
+  it("CONTROL: with no limit there is no limit card, and all four are offered", async () => {
+    expect(draw()).not.toContain("data-create-limit");
+    expect(draw()).not.toContain("does not count");
+    expect(offered(await open())).toEqual(["one", "more", "knockout", "league"]);
   });
 });

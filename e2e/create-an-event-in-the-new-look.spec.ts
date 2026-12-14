@@ -237,7 +237,9 @@ test.describe("the create, in the new look", () => {
       const create = await events.open(page, "new");
       await expect(create).toContainText("One event at a time");
       await expect(create, "a form is drawn under a refusal").not.toContainText("What are you running?");
-      await expect(create, "it names an event the app would refuse at this limit").not.toContainText(/knockout|league|not counted/i);
+      await expect(events.row(create, "what"), "a line is drawn under a refusal").toHaveCount(0);
+      // The Par plan runs no event over weeks, so none is offered here (ruling 13, 14 Dec 2026).
+      await expect(create, "it offers an event this plan does not run").not.toContainText(/knockout|league|not counted/i);
       await expect(create.locator("[data-setup-row]").filter({ hasText: running.event.name })).toBeVisible();
       await expect(create.getByRole("link", { name: /^See plans/ })).toHaveAttribute("href", /^\/organization(\?[^#]*)?#plan$/);
       await expect(create.locator("[data-dock] .c-primary")).toHaveCount(1);

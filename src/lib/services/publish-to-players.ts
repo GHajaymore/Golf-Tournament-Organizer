@@ -7,6 +7,7 @@ import { ALREADY_LAUNCHED } from "../domain/tournament-status";
 import { tournamentStatusNow } from "./tournament-status";
 import { notifyTeeTimesPublished } from "./tee-time-notify";
 import { sheetCutRefusal, sheetFieldFor } from "./sheet-field";
+import { NO_BRACKET_YET, allowanceOfEvent, longEventRefusal } from "./event-limit";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "./round-cards";
 import { logAudit } from "./action-shared";
 
@@ -37,6 +38,9 @@ import { logAudit } from "./action-shared";
  * publish. The notice carries a time, a hole and the tournament's name, and opens `/me`: never a round code, a share
  * token or a sign-in link. The demo club is told nothing: `sendPushTo` refuses it at the wire (`demoRefusesMessage`).
  *
+ * A KNOCKOUT WITH NO BRACKET IN IT stops being a long event here (`runsOverWeeks`), so the plan's limit is asked in this
+ * transaction before anything is written: with another tournament in the club's one place it is refused, and nothing is published.
+ *
  * Cup lineups are not touched (`Stage.lineupPublished`): each session's lineup is announced by its own press.
  */
 
@@ -62,8 +66,10 @@ export async function publishToPlayersNow(eventId: string, at: Date): Promise<Pu
   const refused = await sheetRefusal(eventId, answer.publishSheets);
   if (refused) return { ok: false, error: refused };
 
+  const allowance = await allowanceOfEvent(eventId);
   const moved = await refusedIfBusy(() => prisma.$transaction(async (tx) => {
     await lockEventFirst(tx, eventId);
+    if (await longEventRefusal(tx, allowance, eventId, { published: true })) return { ok: false as const, error: NO_BRACKET_YET };
     // Compare-and-set on the status the rule judged (a pre-launch one, or it would have refused): a press that read the
     // tournament before another press wrote finds the row moved and writes nothing.
     const live = await tx.event.updateMany({

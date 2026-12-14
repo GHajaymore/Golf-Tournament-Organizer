@@ -43,7 +43,7 @@ export const EVENTS_GUIDE: GuideVariant = {
         },
         {
           kind: "p",
-          text: "A club that has no course yet is not stopped: the course is added on Event, and it reads **Required before publishing** until it is. If the club's name is already taken by another, the screen asks whether you meant that one, and lets you ask to be added or carry on with a separate one. A refusal, such as a day that has already passed, is said above the button. A club whose plan runs one event at a time sees, instead of the card, **One event at a time**: the event that is running, where the plans are, and one button, **Go to** that event.",
+          text: "A club that has no course yet is not stopped: the course is added on Event, and it reads **Required before publishing** until it is. If the club's name is already taken by another, the screen asks whether you meant that one, and lets you ask to be added or carry on with a separate one. A refusal, such as a day that has already passed, is said above the button. A club whose plan runs one event at a time, with one running, sees, instead of the card, **One event at a time**: the event that is running, where the plans are, and one button, **Go to** that event. On the Par plan it offers no knockout or league in its place: every tournament's rounds fall within 7 days, and one nobody completes is removed 14 days after its first round. A league of more weeks than that is refused on **When**, where its weeks are chosen, with **See plans** under the words: a season needs a paid plan.",
         },
       ],
     },

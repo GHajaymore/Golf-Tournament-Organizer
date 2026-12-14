@@ -57,8 +57,8 @@ export async function save(create: Locator, id: Exclude<RowId, "tees">): Promise
   await create.getByRole("button", { name: SAVE[id], exact: true }).click();
 }
 
-/** The event's name: the card's title. */
-export const title = (create: Locator): Locator => create.locator('[data-look="card"] .c-title');
+/** The event's name: the card's title. At the plan's limit the limit's own card is drawn above it, so it is the last. */
+export const title = (create: Locator): Locator => create.locator('[data-look="card"] .c-title').last();
 
 /** The name as it stands, read off the title: nothing is opened for it. */
 export async function readName(create: Locator): Promise<string> {

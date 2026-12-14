@@ -1,4 +1,5 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import {
   limitCheck,
@@ -7,8 +8,10 @@ import {
   enforcementEnabled,
   DEFAULT_PLAN,
   type LimitKey,
+  type LimitOverrides,
   type LimitResult,
 } from "../plans";
+import { isLaunched } from "../domain/lifecycle-state";
 import { runsOverWeeks } from "../domain/runs-over-weeks";
 import { storedLimitOverrides } from "./platform-limits";
 
@@ -84,16 +87,48 @@ export async function activeEventCount(organizationId: string): Promise<number> 
 
 /**
  * The tournaments that count, oldest first: the same rows `activeEventCount` counts, so the screen that names the one in the way
- * and the gate that refuses cannot disagree about which it is.
+ * and the gate that refuses cannot disagree about which it is. `db`: the transaction that holds the club's turn
+ * (`services/event-limit.ts`), so the count sees what the press before it wrote.
  */
-export async function activeEvents(organizationId: string): Promise<Array<{ id: string; name: string; status: string }>> {
-  const open = await prisma.event.findMany({
+export async function activeEvents(
+  organizationId: string,
+  db: Prisma.TransactionClient = prisma,
+): Promise<Array<{ id: string; name: string; status: string }>> {
+  const open = await db.event.findMany({
     where: { organizationId, NOT: { status: "completed" }, shape: { not: "match" }, ...NOT_ARCHIVED },
     orderBy: { createdAt: "asc" },
-    select: { id: true, name: true, status: true, shape: true, leaguePoints: true, attendanceMode: true },
+    select: {
+      id: true,
+      name: true,
+      status: true,
+      shape: true,
+      leaguePoints: true,
+      attendanceMode: true,
+      stages: { select: { type: true, playedOn: true } },
+    },
   });
   // A knockout or a league that runs over weeks is not "at a time" (Ajay, 2026-12-06): see `runsOverWeeks`.
-  return open.filter((e) => !runsOverWeeks(e)).map((e) => ({ id: e.id, name: e.name, status: e.status }));
+  return open
+    .filter((e) => !runsOverWeeks({ ...e, published: isLaunched(e.status), rounds: e.stages }))
+    .map((e) => ({ id: e.id, name: e.name, status: e.status }));
+}
+
+/** What a club's plan allows at once, read once before the press takes its turn. */
+export interface EventAllowance {
+  organizationId: string;
+  plan: string;
+  overrides: LimitOverrides;
+}
+
+/** The club's event allowance, or null where no limit is asked: not enforced for this club, or a plan with no limit. */
+export async function eventAllowanceFor(organizationId: string): Promise<EventAllowance | null> {
+  if (!(await enforcementActive(organizationId))) return null;
+  const [sub, overrides] = await Promise.all([
+    prisma.subscription.findUnique({ where: { organizationId } }),
+    storedLimitOverrides(),
+  ]);
+  const plan = sub?.plan ?? DEFAULT_PLAN;
+  return effectiveLimit(planFor(plan), "activeEvents", overrides) === null ? null : { organizationId, plan, overrides };
 }
 
 /**

@@ -102,9 +102,10 @@ describe("where it is enforced", () => {
     const src = readSource("src", "app", "actions", "settings.ts");
     const fn = src.slice(src.indexOf("export async function saveTournamentSettings"));
     const refusal = fn.indexOf("lockoutRefusal(");
-    const write = fn.indexOf("prisma.event.update(");
+    const write = fn.indexOf("event.update(");
     const revoke = fn.indexOf("revokeRoundCodes(eventId)");
     expect(refusal, "saveTournamentSettings no longer calls lockoutRefusal").toBeGreaterThan(-1);
+    expect(write, "the settings' write was not found").toBeGreaterThan(-1);
     expect(refusal).toBeLessThan(write);
     expect(refusal).toBeLessThan(revoke);
   });
