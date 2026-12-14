@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { cutFixture, halved, NOT_PLAYED, PARS, SECRETARY, won } from "./cut-fixture";
+import { cutFixture, halved, NOT_PLAYED, PARS, SECRETARY, won, type More } from "./cut-fixture";
 
 /**
  * THE NEXT ROUND IS DRAWN FOR WHO PLAYS IT (hunt H7, 13 Dec 2026): out of a round robin's table, of players and of sides.
@@ -414,7 +414,7 @@ describe("the winner of each group into a match round, drawn twice (F3), and rou
 });
 
 describe("a tie at a table cut is broken on the 18-hole index (H13 15)", () => {
-  const drawn = async (b2: object) => {
+  const drawn = async (b2: More) => {
     F.clear();
     F.twoGroups({ type: "Round Robin", format: "Match Play", scoringBasis: "net", cutScope: "overall", cutCount: 3, cutTies: "countback" });
     F.set("Event", "e", { tiebreakers: JSON.stringify(["lower-handicap"]) });

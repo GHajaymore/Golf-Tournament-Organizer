@@ -162,6 +162,7 @@ describe("what the pots paid", () => {
     const line = async (who: Parameters<typeof moneyShownTo>[0]) => (await moneyShownTo(who, eventId)).settlements.find((s) => s.id === paid.id);
     try {
       for (const who of ["Ann", "Ben"] as const) expect(await line(player(who)), who).toMatchObject({ cents: 500, owedCents: null, clearedItsDebt: null });
+      expect(await line(player("Cal")), "somebody else's payment").toBeUndefined();
       expect(await line(staff), "the staff settle from the whole record").toMatchObject({ cents: 500, owedCents: 2000, clearedItsDebt: false });
       await publish("participants");
       expect(await line(player("Ben")), "CONTROL: published, the same line says it").toMatchObject({ cents: 500, owedCents: 2000, clearedItsDebt: false });

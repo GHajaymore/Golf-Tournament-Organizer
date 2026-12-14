@@ -179,6 +179,11 @@ describe("the screens that write the files and the drafts call those functions (
     expect(readSource("src", "lib", "services", "draft-facts.ts")).toMatch(/matchPlayFactLine\(r\)/);
   });
 
+  it("the team-match file and the standings file write won, lost, halved in the order of their headings", () => {
+    expect(page).toMatch(/String\(s\.wins\),\s*String\(s\.losses\),\s*String\(s\.halved\)/);
+    expect(readSource("src", "components", "ReportsClient.tsx")).toContain("String(r.wins), String(r.losses), String(r.ties)");
+  });
+
   it("both downloads make their file with csvDocument", () => {
     expect(readSource("src", "components", "ReportsClient.tsx")).toMatch(/new Blob\(\[csvDocument\(/);
     expect(readSource("src", "components", "RegistrationClient.tsx")).toMatch(/new Blob\(\[csvDocument\(/);

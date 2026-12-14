@@ -940,6 +940,11 @@ export const ARITHMETIC = [
   "src/lib/domain/team-match-standings.ts",
   "src/lib/services/league.ts",
   "src/lib/services/series.ts",
+  // Which league pair wins because another is not there, what that pays, and who a late pair plays.
+  "src/lib/domain/absent-pair.ts",
+  "src/lib/domain/league-draw.ts",
+  "src/lib/services/league-unopposed.ts",
+  "src/lib/services/league-seat.ts",
 ];
 
 /**
@@ -1123,6 +1128,11 @@ export const TIER_RULES = [
   ["core", ["src/lib/domain/hole-on-card.ts"]],
   // The club handicap record: which cards feed it, the tees' own card a hole is capped on, whose par and whose stroke index.
   ["core", ["src/lib/services/handicap-card.ts", "src/lib/services/handicap-record.ts", "src/lib/domain/handicap-feed.ts", "src/lib/domain/tee-index.ts", "src/lib/domain/tee-par.ts"]],
+  // A league pair that is not there: what it costs, who wins for want of opponents, who a late pair plays (`league-draw.ts` is above).
+  ["core", ["src/lib/domain/absent-pair.ts", "src/lib/services/league-unopposed.ts", "src/lib/services/league-seat.ts"]],
+  // Who plays next and on what: the cut and who is in it, which round is being played, how sides are drawn, where a round is
+  // played, whose card a player holds, what must be confirmed again after a correction, and the printed match cards.
+  ["core", ["src/lib/domain/cut-ready.ts", "src/lib/domain/cut-field.ts", "src/lib/domain/current-round.ts", "src/lib/domain/side-cut.ts", "src/lib/domain/my-card-round.ts", "src/lib/domain/confirm-again.ts", "src/lib/domain/venue.ts", "src/lib/services/cut-record.ts", "src/lib/services/draw-sides.ts", "src/lib/services/confirm-again.ts", "src/lib/services/print-matches.ts", "src/lib/services/me.ts"]],
   // Everything else a user runs is function in one area.
   ["function", ["src/", "public/", "scripts/"]],
 ];
