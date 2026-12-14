@@ -21,8 +21,8 @@ vi.mock("@/lib/auth", () => ({ getSession: async () => signedIn }));
 vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => code, createPlaySession: async () => {}, destroyPlaySession: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
-const { applyMatchResult, keepMyMatchResult } = await import("@/app/actions/tournament");
-const { savePlayMatchResult } = await import("@/app/actions/play");
+const { applyMatchResult, importScores, keepMyMatchHoles, keepMyMatchResult, saveMatchHoles, saveMatchScorecard } = await import("@/app/actions/tournament");
+const { savePlayMatchHoles, savePlayMatchResult } = await import("@/app/actions/play");
 const { marginToHoles } = await import("@/lib/domain/match");
 const { SIGNED_OFF_MATCH_REFUSAL } = await import("@/lib/domain/pending-card");
 
@@ -117,6 +117,58 @@ describe.each(Object.entries(DOORS))("%s: the same result over a concession", (_
     try {
       expect((await save(saved)).ok).toBe(true);
       expect([await conceded(), (await row()).attestedBy]).toEqual([ids[1], [ids[1]]]);
+    } finally {
+      await prisma.stage.update({ where: { id: stageId }, data: { type: "Round Robin", lineupPublished: false } });
+    }
+  });
+});
+
+/**
+ * A HOLE OR A STROKE IS NOT A RESULT (C1 of the train's review, 14 Dec 2026): a concession is final (Rule 3.2b(1)), so it
+ * stands, with its day, until the card itself is won. On the rows, at every door that saves one; the same on paper and in
+ * memory in `a-concession-stands-until-the-card-is-won.test.ts`.
+ */
+describe("a score sent over a concession", () => {
+  const SETTLED = new Date("2026-06-06T15:00:00Z");
+  const LATE: HoleResult[] = [...FOUR.slice(0, 4), "B", ...new Array(13).fill(n)];
+  const LEVEL: HoleResult[] = ["A", "B", ...new Array(16).fill("H")];
+  const WON: HoleResult[] = ["A", "B", "A", ...new Array(15).fill("H")];
+  const FOURS = new Array<number>(18).fill(4);
+  /** Ben's card beside Ann's fours that gives those holes. */
+  const ben = (h: HoleResult[]) => h.map((r) => (r === null ? null : r === "A" ? 5 : r === "B" ? 3 : 4));
+  const SENDS: Array<[string, (h: HoleResult[]) => Promise<{ ok: boolean; error?: string }>]> = [
+    ["the desk's holes", (h) => (staff(), saveMatchHoles(matchId, h, [FOUR]))],
+    ["a stroke card", (h) => (staff(), saveMatchScorecard(matchId, "B", ben(h)))],
+    ["a file of holes", (h) => (staff(), importScores(stageId, "hole-results", [{ aId: ids[0], bId: ids[1], holes: h }]))],
+    ["the player app, an older page", (h) => keepMyMatchHoles(matchId, h)],
+    ["a round code, an older page", (h) => savePlayMatchHoles(matchId, h)],
+  ];
+  const now = async () => {
+    const m = await prisma.match.findUniqueOrThrow({ where: { id: matchId } });
+    return { holes: JSON.parse(m.holes) as HoleResult[], forfeitedBy: m.forfeitedBy, scoredAt: m.scoredAt };
+  };
+  beforeEach(async () => {
+    await prisma.match.update({ where: { id: matchId }, data: { forfeitedBy: ids[1], scoredAt: SETTLED } });
+    await prisma.matchScorecard.create({ data: { eventId, matchId, slot: "A", strokes: JSON.stringify(FOURS) } });
+  });
+  it.each(SENDS)("%s: one hole more, or a card level after eighteen, leaves it standing with its day", async (_door, send) => {
+    expect(await send(LATE)).toMatchObject({ ok: true });
+    expect(await now()).toEqual({ holes: LATE, forfeitedBy: ids[1], scoredAt: SETTLED });
+    await prisma.match.update({ where: { id: matchId }, data: { holes: JSON.stringify(FOUR) } });
+    await prisma.matchScorecard.deleteMany({ where: { matchId, slot: "B" } });
+    expect(await send(LEVEL)).toMatchObject({ ok: true });
+    expect(await now()).toEqual({ holes: LEVEL, forfeitedBy: ids[1], scoredAt: SETTLED });
+  });
+  it.each(SENDS)("%s: a card that is won takes it off", async (_door, send) => {
+    expect(await send(WON)).toMatchObject({ ok: true });
+    expect(await now()).toMatchObject({ holes: WON, forfeitedBy: "" });
+  });
+  it("CONTROL: in a cup it is the organizer's, and a won card leaves it", async () => {
+    await prisma.stage.update({ where: { id: stageId }, data: { type: "Team Session", lineupPublished: true } });
+    try {
+      staff();
+      expect(await saveMatchHoles(matchId, WON, [FOUR])).toMatchObject({ ok: true });
+      expect(await now()).toMatchObject({ holes: WON, forfeitedBy: ids[1] });
     } finally {
       await prisma.stage.update({ where: { id: stageId }, data: { type: "Round Robin", lineupPublished: false } });
     }

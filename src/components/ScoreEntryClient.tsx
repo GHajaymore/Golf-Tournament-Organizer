@@ -1068,8 +1068,8 @@ export function ScoreEntryClient({
         }
         setSaveState("saved");
         // Recording one settles the match; undoing restores whatever the card
-        // already said, so the status only moves in the one direction.
-        if (playerId) setStatus(active.id, "pending");
+        // already said, and a card still being played has nothing signed off.
+        if (playerId || !resolution.complete) setStatus(active.id, "pending");
       } catch {
         setSaveState("failed");
       }
@@ -2272,8 +2272,10 @@ export function ScoreEntryClient({
           )}
 
           {/* Nothing to draw on a round nobody reviews unless there is a
-              concession to undo — an empty strip otherwise. */}
-          {resolution.complete && (reviews || (isAdmin && !!active.forfeitedBy)) && (
+              concession to undo — an empty strip otherwise. A match conceded
+              after nine holes is settled too: its card is not, and reading the
+              card alone left no way to undo one that was recorded by mistake. */}
+          {(resolution.complete || !!active.forfeitedBy) && (reviews || (isAdmin && !!active.forfeitedBy)) && (
             <div
               style={{
                 display: "flex",

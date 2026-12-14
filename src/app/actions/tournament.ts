@@ -109,7 +109,7 @@ import { cardRevision, overwritesUnseenFromAll, unanchoredMatchSave, MATCH_CHANG
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
 import { markKnockoutScoreDay, markScoreDay } from "@/lib/services/score-day";
 import { cellsOfRow, sentCells, writeTeamCard } from "@/lib/services/team-card-write";
-import { storedHoles, writeTappedHoles } from "@/lib/services/tapped-holes-write";
+import { scoreOverConcession, storedHoles, writeTappedHoles } from "@/lib/services/tapped-holes-write";
 import type { CardCell } from "@/lib/domain/card-write";
 import { cardCells, marksAfterWrite, pickUpMarksColumn, storedPickUpMarks, type PickUpMark } from "@/lib/domain/pick-up-mark";
 import { writeScorecard, certifyCard, assertSignsCards, assertRoundOpen, roundClosedRefusal, storedCard, type SaveCardResult } from "@/lib/services/scorecard-write";
@@ -3681,7 +3681,7 @@ export async function saveMatchHoles(
   // by `resolveMatch(list).complete`: an empty list was a finished match, and
   // ["A"] an eighteen-hole match won 1 up
   // (`a-match-result-is-a-card-of-its-length.audit.test.ts`).
-  const owner = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, scoreStatus: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, stage: { select: { holes: true, nine: true } } } });
+  const owner = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, forfeitedBy: true, scoreStatus: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, stage: { select: { holes: true, nine: true } } } });
   if (!owner) throw new Error("Match not found.");
   // Not on a round kept on stroke cards: the next card would rebuild over it.
   const keptOnCards = await keptByRefusal(owner.stageId, "holes");
@@ -3765,11 +3765,11 @@ export async function saveMatchHoles(
     if (verdict === "refuse") throw new Error(SIGNED_OFF_MATCH_REFUSAL);
     if (verdict === "same") return { ok: true };
   }
-  const complete = matchIsOver(clean, (await matchStartsFor(eventId))(owner, clean).startHole);
+  const { startHole } = (await matchStartsFor(eventId))(owner, clean);
   // Where the organizer wants finished cards only, a player can't dribble
   // holes onto the leaderboard as they play. Staff are never restricted this
   // way — they enter scores as groups come in.
-  if (!complete && !mayReportPartialCard(settings, session.role)) {
+  if (!matchIsOver(clean, startHole) && !mayReportPartialCard(settings, session.role)) {
     throw new Error("Enter the full round, then submit it.");
   }
   // Any score edit resets confirmation to pending — including an organizer's,
@@ -3778,17 +3778,16 @@ export async function saveMatchHoles(
     // A conditional save writes over the card it compared, or over nothing:
     // a change landing between that read and this write is not overwritten.
     // One that names no starting card is not written over a sign-off that
-    // landed after its read.
-    where: { id: matchId, eventId, ...(startedFrom !== undefined ? { holes: owner.holes } : { scoreStatus: { not: "confirmed" } }) },
+    // landed after its read. Nor is a concession recorded since that read.
+    where: { id: matchId, eventId, forfeitedBy: owner.forfeitedBy, ...(startedFrom !== undefined ? { holes: owner.holes } : { scoreStatus: { not: "confirmed" } }) },
     data: {
       holes: JSON.stringify(clean),
-      // A real result supersedes a forfeit. Without this, an organizer who
-      // forfeited against the wrong name and then entered the true card would
-      // see the card on screen and the forfeit in the standings — the entered
-      // result silently discarded. Not in a cup — see `keepsConcession`.
-      ...(await clearsConcession(matchId)),
+      // A concession stands until the card is WON, so an organizer who conceded
+      // it to the wrong name and then enters the true card has the card decide,
+      // and one hole put right undoes nothing. To take one back on an unfinished
+      // card there is Undo concession, the organizer's and on the record.
+      ...scoreOverConcession({ holes: clean, startHole, forfeitedBy: owner.forfeitedBy, also: await clearsConcession(matchId) }),
       scoreStatus: "pending",
-      scoredAt: complete ? new Date() : null,
       confirmedById: null,
       // Who wrote it, and a clean slate of signatures — as `applyMatchResult`
       // and the round-code saves record them (2026-11-04): the end-of-round
@@ -3800,7 +3799,11 @@ export async function saveMatchHoles(
     },
   });
   if (written.count === 0 && startedFrom !== undefined) return { ok: false, error: MATCH_CHANGED_ELSEWHERE };
-  if (written.count === 0) throw new Error(SIGNED_OFF_MATCH_REFUSAL);
+  if (written.count === 0) {
+    const now = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { scoreStatus: true } });
+    if (now?.scoreStatus !== "confirmed") throw new Error(MATCH_CHANGED_ELSEWHERE);
+    throw new Error(SIGNED_OFF_MATCH_REFUSAL);
+  }
   await takeBackAwardsIfChanged(eventId, owner.stageId, stood, SCORE_CORRECTED);
   await drawAgainIfClosed(eventId, owner.stageId);
   if (clean.some((h) => h !== null)) await markScoreDay(eventId, owner.stageId);
@@ -4106,11 +4109,15 @@ export async function forfeitMatch(matchId: string, forfeitedBy: string) {
   }
   if (forfeitedBy && match.forfeitedBy === forfeitedBy) return { ok: true };
   // A match already won on its card is over: nothing is left to concede (Rule 3.2b(1)).
+  const holes = cleanHoleResults(parsedList(match.holes), matchHoleCount(match.holes)) ?? [];
+  const { startHole } = (await matchStartsFor(eventId))(match, holes);
   if (forfeitedBy && !match.forfeitedBy) {
-    const holes = cleanHoleResults(parsedList(match.holes), matchHoleCount(match.holes)) ?? [];
-    const won = concessionRefusal(holes, (await matchStartsFor(eventId))(match, holes).startHole);
+    const won = concessionRefusal(holes, startHole);
     if (won) return { ok: false, error: won };
   }
+  // Taken back on a card still being played, the day and any sign-off were the concession's and go with it. Left behind,
+  // a match under way read as confirmed, and no phone could save its next hole.
+  const stillOut = !forfeitedBy && !matchIsOver(holes, startHole);
   const data = {
     forfeitedBy,
     // Recording a forfeit settles the match, so it is scored and dated like
@@ -4120,7 +4127,9 @@ export async function forfeitMatch(matchId: string, forfeitedBy: string) {
     // minute later must not cost a player the sign-off they gave.
     ...(forfeitedBy
       ? { scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: session?.name ?? "" }
-      : {}),
+      : stillOut
+        ? { scoreStatus: "pending", scoredAt: null, confirmedById: null, confirmedBy: "" }
+        : {}),
   };
   // Recorded or taken back, the result moves, so a prize given on the old one is asked again (G4).
   if (forfeitedBy || match.forfeitedBy) {
@@ -8285,13 +8294,25 @@ export async function importScores(
         continue;
       }
       // Over the holes tapped so far, as the row has them now; a Final result written out is not holes anybody played.
-      const now = await prisma.match.findFirst({ where: { id: found.id, eventId }, select: { holes: true, resultOnly: true } });
-      const tapped = now && !readResultOnly(now) ? storedHoles(now.holes, fileHoles.length) : [];
-      const holes = blanksKeepSaved(fileHoles, tapped, fileHoles.length);
-      await prisma.match.updateMany({
-        where: { id: found.id, eventId },
-        data: { holes: JSON.stringify(holes), ...(await clearsConcession(found.id)), scoreStatus: "pending", scoredAt: matchIsOver(holes, startOf(found, holes).startHole) ? new Date() : null, confirmedById: null, confirmedBy: "", enteredBy: importedBy },
-      });
+      // A concession stands unless the holes are a match won (`scoreOverConcession`); one recorded meanwhile is read again.
+      const also = await clearsConcession(found.id);
+      let landed = 0;
+      for (let i = 0; i < 5 && landed === 0; i += 1) {
+        const now = await prisma.match.findFirst({ where: { id: found.id, eventId }, select: { holes: true, resultOnly: true, forfeitedBy: true } });
+        if (!now) break;
+        const tapped = !readResultOnly(now) ? storedHoles(now.holes, fileHoles.length) : [];
+        const holes = blanksKeepSaved(fileHoles, tapped, fileHoles.length);
+        const over = scoreOverConcession({ holes, startHole: startOf(found, holes).startHole, forfeitedBy: now.forfeitedBy, also });
+        const { count } = await prisma.match.updateMany({
+          where: { id: found.id, eventId, forfeitedBy: now.forfeitedBy },
+          data: { holes: JSON.stringify(holes), ...over, scoreStatus: "pending", confirmedById: null, confirmedBy: "", enteredBy: importedBy },
+        });
+        landed = count;
+      }
+      if (landed === 0) {
+        problems.push("A match was being changed while the file came in, so its row was not taken. Import the file again.");
+        continue;
+      }
       written += 1;
       continue;
     }

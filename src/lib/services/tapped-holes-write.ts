@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { matchStartsFor } from "@/lib/services/match-start";
 import { markScoreDay } from "@/lib/services/score-day";
 import { tapConflictWords, writeWhatChanged } from "@/lib/domain/card-write";
-import { matchIsOver } from "@/lib/domain/match";
+import { concessionRefusal, matchIsOver } from "@/lib/domain/match";
 import { SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { readResultOnly } from "@/lib/domain/result-only";
 import { cleanHoleResults } from "@/lib/domain/score-payload";
@@ -24,8 +24,8 @@ import type { HoleResult } from "@/lib/domain/types";
  *
  * A HOLE IS NOT A RESULT (the results train, 13 Dec 2026). A concession leaves the holes as they were, so a tap waiting on a phone
  * with no signal still fitted the card, and took off a concession the committee had recorded since, the match reading Live
- * again with nobody told. A concession ends the match (Rule 3.2b(1)): a hole is kept on the card, and only a match played
- * out to its end on that card takes the concession off (`tappedOverConcession`).
+ * again with nobody told. A concession ends the match (Rule 3.2b(1)): a hole is kept on the card, and only a match WON on
+ * that card takes the concession off (`scoreOverConcession`, below, which every door that saves a hole or a stroke asks).
  *
  * The write lands only while the row still holds the card it was worked from; one that moved is worked again. A result the
  * committee has signed off is never changed here. Who may write the match is the caller's to ask first.
@@ -36,13 +36,23 @@ export type TappedWrite = { ok: true; holes: HoleResult[] } | { ok: false; error
 export const FINAL_RESULT_ELSEWHERE = "This match was entered as a final result. Nothing was overwritten. Reload to see it.";
 
 /**
- * What tapped holes write about a concession, and when the match was scored. `also` is `clearsConcession`: nothing, in a cup.
- * While the match is not over on the card a conceded one keeps its concession and the day it was settled; a match nobody
- * conceded has no day yet.
+ * WHAT A HOLE OR A STROKE WRITES ABOUT A CONCESSION, and when the match was scored: the one rule, at every door that saves
+ * a card (C1 of the results train's review, 14 Dec 2026). The phones' taps, the desk's holes, a stroke card, a file of
+ * holes and a corrected venue all ask here; spread it into the write.
+ *
+ * A concession is final (Rule 3.2b(1)), so it stands, with the day it was settled, until the CARD ITSELF IS WON, a result
+ * is entered, or an organizer undoes it. Won, not only played out: a match level after its last hole may still be conceded
+ * in a play-off, and the halved 18th may be the score that was waiting on a phone. It is the question a concession is
+ * refused by (`concessionRefusal`), so the two cannot disagree. A card that is won means the concession was recorded
+ * against the wrong name, or the wrong match, and the true card corrects it.
+ *
+ * `also` is `clearsConcession`: nothing in a cup, where it is the organizer's and outlives the cards. A typed RESULT is not
+ * a card and does not come here. The caller's write must also ask that `forfeitedBy` is still what it was read as.
  */
-export function tappedOverConcession(input: { complete: boolean; forfeitedBy: string; also?: { forfeitedBy?: string } }): { forfeitedBy?: string; scoredAt?: Date | null } {
-  if (input.complete) return { ...input.also, scoredAt: new Date() };
-  return input.forfeitedBy ? {} : { scoredAt: null };
+export function scoreOverConcession(input: { holes: HoleResult[]; startHole: number; forfeitedBy: string; also: { forfeitedBy?: string } }): { forfeitedBy?: string; scoredAt?: Date | null } {
+  const { holes, startHole, forfeitedBy, also } = input;
+  if (forfeitedBy && concessionRefusal(holes, startHole) === null) return {};
+  return { ...also, scoredAt: matchIsOver(holes, startHole) ? new Date() : null };
 }
 
 /** Every other phone in the match can land between one read and its write once; more than this is a row that will not settle. */
@@ -61,7 +71,7 @@ export async function writeTappedHoles(input: {
   /** May a match not yet over be saved (a tournament that takes whole cards says no). */
   mayBePartial: boolean;
   enteredBy: { name: string; playerId: string };
-  /** What a match played out writes over a concession (`clearsConcession`). */
+  /** What a match won on its card writes over a concession (`clearsConcession`). */
   also?: { forfeitedBy?: string };
 }): Promise<TappedWrite> {
   const { eventId, matchId, holes } = input;
@@ -78,13 +88,13 @@ export async function writeTappedHoles(input: {
     // The club already holds every hole this phone changed: nothing to write, and no sign-off or signature to undo.
     if (verdict.wrote.length === 0) return { ok: true, holes: stored };
     if (row.scoreStatus === "confirmed") return { ok: false, error: SIGNED_OFF_MATCH_REFUSAL };
-    const complete = matchIsOver(verdict.card, startOf(row, verdict.card).startHole);
-    if (!complete && !input.mayBePartial) return { ok: false, error: "Enter the full round, then submit it." };
+    const { startHole } = startOf(row, verdict.card);
+    if (!matchIsOver(verdict.card, startHole) && !input.mayBePartial) return { ok: false, error: "Enter the full round, then submit it." };
     const won = await prisma.match.updateMany({
       // A concession recorded since the read leaves the holes as they were, so it is asked for by name.
       where: { id: matchId, eventId, holes: row.holes, forfeitedBy: row.forfeitedBy, scoreStatus: { not: "confirmed" } },
       data: {
-        ...tappedOverConcession({ complete, forfeitedBy: row.forfeitedBy, also: input.also }),
+        ...scoreOverConcession({ holes: verdict.card, startHole, forfeitedBy: row.forfeitedBy, also: input.also ?? {} }),
         holes: JSON.stringify(verdict.card),
         scoreStatus: "pending",
         confirmedById: null,

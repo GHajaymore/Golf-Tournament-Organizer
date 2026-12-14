@@ -23,13 +23,13 @@ import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { cleanHoleResults, cleanStrokes, strokeFault } from "@/lib/domain/score-payload";
 import { matchIsOver } from "@/lib/domain/match";
 import { marginRefusal } from "@/lib/domain";
-import { SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
+import { MATCH_CHANGED_ELSEWHERE, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { matchStartsFor } from "@/lib/services/match-start";
 import { finalResultWrite, landedMeanwhile } from "@/lib/services/final-result";
 import { writeScorecard, certifyCard, assertRoundOpen } from "@/lib/services/scorecard-write";
 import { MISSED_THE_CUT_REFUSAL, toldCutField } from "@/lib/services/stroke-cut";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
-import { tappedOverConcession, writeTappedHoles } from "@/lib/services/tapped-holes-write";
+import { scoreOverConcession, writeTappedHoles } from "@/lib/services/tapped-holes-write";
 import { sentCells, strokesOfCells, writeTeamCard } from "@/lib/services/team-card-write";
 import type { CardCell } from "@/lib/domain/card-write";
 import { markScoreDay } from "@/lib/services/score-day";
@@ -149,17 +149,6 @@ async function entryRefusal(session: { eventId: string; stageId: string }, setti
     select: { scoreKeeping: true, endCheck: true },
   });
   return playerEntryRefusal(settings, stage);
-}
-
-/** A match's stored holes, read back: A-relative, one per hole of the round. */
-function storedHoles(json: string): Array<"A" | "B" | "H" | null> {
-  let raw: unknown = [];
-  try {
-    raw = JSON.parse(json);
-  } catch {
-    raw = [];
-  }
-  return (Array.isArray(raw) ? raw : []).map((h) => (h === "A" || h === "B" || h === "H" ? h : null));
 }
 
 /**
@@ -366,7 +355,7 @@ export async function savePlayMatchHoles(
   if (!clean) {
     return { ok: false, error: "Those scores aren't valid. Reload the round and try again." };
   }
-  // A prize given on the result this changes is confirmed again, as at the desk; and a match played out takes a concession off.
+  // A prize given on the result this changes is confirmed again, as at the desk; and a card that is won takes a concession off.
   const stood = await resultsUnderAwards(session.eventId, match.stageId);
   const concession = await clearsConcession(matchId);
   // A phone that says what it READ writes only the holes it changed (C2). One that does not is an older page: below.
@@ -393,17 +382,17 @@ export async function savePlayMatchHoles(
   // Over when one side is up more holes than are left (Rule 3.2a(3)), as the
   // console's path asks it: "every hole filled" kept a match won 5&4 from ever
   // being submitted whole, or stamped as scored.
-  const complete = matchIsOver(clean, (await matchStartsFor(session.eventId))(match, clean).startHole);
-  if (!complete && !canPlayerSavePartial(settings)) {
+  const { startHole } = (await matchStartsFor(session.eventId))(match, clean);
+  if (!matchIsOver(clean, startHole) && !canPlayerSavePartial(settings)) {
     return { ok: false, error: "Enter the full round, then submit it." };
   }
 
-  const written = await prisma.match.update({
-    where: { id: matchId },
-    select: { holes: true },
+  const written = await prisma.match.updateMany({
+    // A concession recorded since the read is not written over: the page is told, and reads the match again.
+    where: { id: matchId, eventId: session.eventId, forfeitedBy: match.forfeitedBy },
     data: {
       holes: JSON.stringify(clean),
-      ...tappedOverConcession({ complete, forfeitedBy: match.forfeitedBy, also: concession }),
+      ...scoreOverConcession({ holes: clean, startHole, forfeitedBy: match.forfeitedBy, also: concession }),
       scoreStatus: "pending",
       confirmedById: null,
       // Who wrote it down, by name AND by player id. The id is what stops the
@@ -417,6 +406,7 @@ export async function savePlayMatchHoles(
       attestedBy: "[]",
     },
   });
+  if (written.count === 0) return { ok: false, error: MATCH_CHANGED_ELSEWHERE };
   await takeBackAwardsIfChanged(session.eventId, match.stageId, stood, SCORE_CORRECTED, session.playerName);
   if (clean.some((h) => h !== null) && JSON.stringify(clean) !== match.holes) await markScoreDay(session.eventId, match.stageId);
   await logAudit(session.eventId, "score", "Entered via round code", { matchId, actor: session.playerName });
@@ -425,7 +415,7 @@ export async function savePlayMatchHoles(
   // see it now rather than when its sixty-second backstop expires.
   boardChanged(session.eventId);
   revalidatePath("/", "layout");
-  return { ok: true, holes: storedHoles(written.holes), ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
+  return { ok: true, holes: clean, ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
 }
 
 /**

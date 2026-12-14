@@ -84,6 +84,13 @@ describe("a match's venue corrected after the prizes were given", () => {
     expect(lines()).toEqual(["zz Bea: Winner: ann, until a score was corrected. Confirm the winner again."]);
   });
 
+  it("a match conceded keeps its concession and the day of it: the holes move, and nobody has won them", async () => {
+    const settled = new Date("2026-06-06T15:00:00Z");
+    Object.assign(match(), { forfeitedBy: "bea", scoredAt: settled });
+    expect(await setMatchCourse("m", "away")).toMatchObject({ ok: true });
+    expect(match()).toMatchObject({ courseId: "away", holes: JSON.stringify(halvedBut({})), forfeitedBy: "bea", scoredAt: settled });
+  });
+
   it("CONTROL: a course whose strokes fall on the same holes moves the venue and nothing else", async () => {
     expect(await setMatchCourse("m", "twin")).toMatchObject({ ok: true });
     expect(match()).toMatchObject({ courseId: "twin", holes: JSON.stringify(halvedBut({ 1: "B", 2: "A" })), scoreStatus: "confirmed" });
