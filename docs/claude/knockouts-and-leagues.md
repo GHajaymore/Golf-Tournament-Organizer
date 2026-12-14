@@ -383,10 +383,18 @@ start. Each took a point, or the points to win, without a word. The Golf Product
   being settled. Remove, Take the announcement back and the two buttons all read it.
 - **Somebody who is out** is named by Withdraw and Disqualify (`leftInLineup`) and stops the announcement of a singles or a
   one-ball side (`announceRefusal`). A four-ball goes out: one partner may play for the side (Rule 23.4). The app never concedes.
-- **Format and holes** (`changeCupFormat`, `changeCupHoles`): the matches follow new holes; the pairs stay where the side
+- **Format and holes** (`changeCupFormat`, `changeRoundHoles`): the matches follow new holes (in EVERY round, below); the pairs stay where the side
   size is the same; another size asks with the number of matches, and is refused while the lineup is announced.
 - **Every one of them asks twice**: before the press, and again on the transaction that holds the event (`lockEventFirst`).
   `addCupMatch` reads who is free there, so two presses make one match.
+
+**New holes take a round's matches with them, whoever drew them** (14 Dec 2026). A match stores its own length
+(`Match.holes`) and a typed result is measured on THAT, so a round robin or a league week drawn at eighteen and set to nine
+took a 7&6 and refused nothing, and one set the other way refused a true 7&6. `setStageHoles` has one writer,
+`changeRoundHoles`, for every kind of round; a round with no matches changes its length and nothing else. It is refused
+once any match has begun, and while a pair is recorded as not turning up with no result to show for it (`played later`, or
+neither pair): a blank card there is not a match nobody has touched. Tests: `new-holes-take-the-matches-with-them.test.ts`
+and its `.audit` twin.
 
 The words are in `domain/cup-lineup.ts`. Tests: `the-cup-lineup-has-one-door.test.tsx` (the real actions on twelve matches),
 `every-door-that-changes-a-lineup.audit.test.ts` (real rows, real waits), `e2e/the-cup-lineup-has-one-door.spec.ts`.

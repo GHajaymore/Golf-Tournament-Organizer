@@ -176,7 +176,7 @@ import { phoneRequiredFor, PLANS } from "@/lib/plans";
 import { STAGE_DESCRIPTIONS, isStageType, isHeadToHead, isPlayingRound, isStraightKnockout, isKnockoutRound, KNOCKOUT_STAGE_TYPES, MAX_ROUNDS_AT_ONCE } from "@/lib/stage-types";
 import { randomUUID } from "node:crypto";
 import { isCupSession, lineupHidden, LINEUP_HIDDEN, keepsConcession, type CupFormatAsk } from "@/lib/domain/cup-lineup";
-import { changeCupFormat, changeCupHoles, cupLineupHoldsFlights, cupMoveRefusal, leftInLineup } from "@/lib/services/cup-lineup";
+import { changeCupFormat, changeRoundHoles, cupLineupHoldsFlights, cupMoveRefusal, leftInLineup } from "@/lib/services/cup-lineup";
 import { matchKeptBy, keptByScoreInput } from "@/lib/domain/match-kept-by";
 import { keptByRefusal } from "@/lib/services/match-kept-by";
 import { roundLabel, roundKicker } from "@/lib/domain/round-label";
@@ -3037,7 +3037,7 @@ export async function setStageHoles(stageId: string, holes: number, force = fals
   const value = holesPlayed(holes);
   const current = await prisma.stage.findFirst({
     where: { id: stageId, eventId },
-    select: { holes: true, type: true },
+    select: { holes: true },
   });
   if (!current) return { ok: false as const, error: "That round isn’t in this tournament." };
   /**
@@ -3050,10 +3050,8 @@ export async function setStageHoles(stageId: string, holes: number, force = fals
   if (holesPlayed(current.holes) !== value) {
     const refused = await roundRefusal(eventId, stageId, { kind: "holes" });
     if (refused) return { ok: false as const, error: refused };
-  }
-  if (isCupSession(current) && holesPlayed(current.holes) !== value) {
-    // The lineup's matches become as long as the session (H10 F6), in the one write.
-    const held = await changeCupHoles(eventId, stageId, value);
+    // The matches already drawn become as long as the round (H10 F6), in the one write, whatever kind of round drew them.
+    const held = await changeRoundHoles(eventId, stageId, value);
     if (held) return held;
   } else {
     await prisma.stage.updateMany({

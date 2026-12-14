@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { holesPlayed } from "../domain/handicap";
 import { matchHasBegun } from "../domain/single-match";
+import { PUT_IT_BACK_BEFORE_NEW_HOLES, absenceOf } from "../domain/absent-pair";
 import {
   CUP_LINEUP_ANNOUNCED,
   CUP_PAIRS_DOOR,
@@ -48,15 +49,22 @@ export interface LineupMatch {
   teamBId: string;
   /** A hole, ONE STROKE on either card, a pick-up, a concession or a result being settled (`matchHasBegun`). */
   begun: boolean;
+  /** A pair is recorded as not turning up for it, and that still stands (a league of clubs; `absenceOf`). */
+  absence: boolean;
 }
 
 /** The cup's matches, or one session's, or one. The one reader of "has this match begun" for a lineup. */
 export async function lineupMatches(db: LockDb, eventId: string, only: { id?: string; stageId?: string } = {}): Promise<LineupMatch[]> {
+  return matchesAsked(db, eventId, { stage: { type: TEAM_SESSION }, ...only });
+}
+
+/** The same question of any round's matches: a round robin's and a league week's have their holes changed too. */
+async function matchesAsked(db: LockDb, eventId: string, which: Prisma.MatchWhereInput): Promise<LineupMatch[]> {
   const rows = await db.match.findMany({
-    where: { eventId, stage: { type: TEAM_SESSION }, ...only },
+    where: { eventId, ...which },
     orderBy: [{ round: "asc" }, { id: "asc" }],
     select: {
-      id: true, stageId: true, holes: true, forfeitedBy: true, scoreStatus: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true,
+      id: true, stageId: true, holes: true, forfeitedBy: true, scoreStatus: true, absentSide: true, resultOnly: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true,
       stage: { select: { format: true, position: true } },
       matchScorecards: { select: { strokes: true } },
     },
@@ -65,10 +73,11 @@ export async function lineupMatches(db: LockDb, eventId: string, only: { id?: st
   rows.sort((x, y) => x.stage.position - y.stage.position);
   const sideIds = rows.flatMap((m) => [m.teamAId, m.teamBId]).filter(Boolean);
   const cards = sideIds.length
-    ? await db.teamScorecard.findMany({ where: { eventId, teamId: { in: sideIds } }, select: { teamId: true, strokes: true, pickedUp: true } })
+    ? await db.teamScorecard.findMany({ where: { eventId, teamId: { in: sideIds } }, select: { stageId: true, teamId: true, strokes: true, pickedUp: true } })
     : [];
   return rows.map((m) => {
-    const own = cards.filter((c) => c.teamId === m.teamAId || c.teamId === m.teamBId);
+    // A side made for the whole event plays every round: only this round's cards are this match's.
+    const own = cards.filter((c) => c.stageId === m.stageId && (c.teamId === m.teamAId || c.teamId === m.teamBId));
     return {
       id: m.id,
       stageId: m.stageId,
@@ -78,6 +87,7 @@ export async function lineupMatches(db: LockDb, eventId: string, only: { id?: st
       teamAId: m.teamAId,
       teamBId: m.teamBId,
       begun: matchHasBegun(m, [...m.matchScorecards, ...own]) || own.some((c) => c.pickedUp.includes("true")),
+      absence: absenceOf(m) !== null,
     };
   });
 }
@@ -216,11 +226,14 @@ export async function leftInLineup(eventId: string, player: { id: string; name: 
 }
 
 /**
- * F6. Asked after the redraw rule, whose words come first, before a session's format or holes change: the lineup's own
- * question (`begun`), which also counts a card holding only a pick-up and a result being settled.
+ * F6. Asked after the redraw rule, whose words come first, before a session's format or any round's holes change: the
+ * lineup's own question (`begun`), which also counts a card holding only a pick-up and a result being settled; and a pair
+ * recorded as not turning up, where the league has the match played later or neither pair came, so no result says so.
  */
-async function sessionHasBegun(tx: LockDb, eventId: string, stageId: string): Promise<string | null> {
-  return (await lineupMatches(tx, eventId, { stageId })).some((m) => m.begun) ? ROUND_MATCH_HAS_SCORES : null;
+async function matchesHoldTheRound(tx: LockDb, eventId: string, stageId: string): Promise<string | null> {
+  const matches = await matchesAsked(tx, eventId, { stageId });
+  if (matches.some((m) => m.begun)) return ROUND_MATCH_HAS_SCORES;
+  return matches.some((m) => m.absence) ? PUT_IT_BACK_BEFORE_NEW_HOLES : null;
 }
 
 /** The question a change of format asks, with the number of matches the answer is for. */
@@ -249,7 +262,7 @@ export async function changeCupFormat(
   const said = await refusedIfBusy<CupFormatAnswer | null>(
     () =>
       prisma.$transaction(async (tx): Promise<CupFormatAnswer | null> => {
-        const played = (await redrawRefusalUnderLock(tx, eventId, stageId)) ?? (await sessionHasBegun(tx, eventId, stageId));
+        const played = (await redrawRefusalUnderLock(tx, eventId, stageId)) ?? (await matchesHoldTheRound(tx, eventId, stageId));
         if (played) return { ok: false, error: played };
         const now = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { format: true, lineupPublished: true } });
         if (!now) return { ok: false, error: "That round isn’t in this tournament." };
@@ -274,15 +287,18 @@ export async function changeCupFormat(
 }
 
 /**
- * F6. A SESSION'S HOLES: its matches follow it, with no question. Each was made as long as the session was then, so one cut
- * from 18 to 9 waited for nine holes nobody would play, and one made 18 refused 7&6. Nothing is lost: a session with a score
- * in it is refused. Null once it is done.
+ * F6. A ROUND'S HOLES: the matches already made for it follow it, with no question. Each was made as long as the round was
+ * then, and a result typed in is measured on the match: one cut from 18 to 9 waited for nine holes nobody would play and
+ * took a 7&6 that nine holes cannot hold, and one made 18 refused a true 7&6. First for a cup's session; now for every
+ * round (a round robin, a league week, a single match), because the match is what is measured, whoever drew it. Nothing is
+ * lost: a round with a score, a concession or an absence in one of its matches is refused. A round with no matches changes
+ * its length and nothing else. Null once it is done.
  */
-export async function changeCupHoles(eventId: string, stageId: string, holes: number): Promise<{ ok: false; error: string } | null> {
+export async function changeRoundHoles(eventId: string, stageId: string, holes: number): Promise<{ ok: false; error: string } | null> {
   return refusedIfBusy<{ ok: false; error: string } | null>(
     () =>
       prisma.$transaction(async (tx): Promise<{ ok: false; error: string } | null> => {
-        const played = (await redrawRefusalUnderLock(tx, eventId, stageId)) ?? (await sessionHasBegun(tx, eventId, stageId));
+        const played = (await redrawRefusalUnderLock(tx, eventId, stageId)) ?? (await matchesHoldTheRound(tx, eventId, stageId));
         if (played) return { ok: false, error: played };
         await tx.stage.updateMany({ where: { id: stageId, eventId }, data: { holes } });
         await tx.match.updateMany({ where: { eventId, stageId }, data: { holes: JSON.stringify(new Array(holesPlayed(holes)).fill(null)) } });
