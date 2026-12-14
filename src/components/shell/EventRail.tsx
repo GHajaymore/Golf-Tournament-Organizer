@@ -40,7 +40,8 @@ function hereKey(nav: EventRailProps["nav"], here: string): string | null {
 export function EventRail({ event, canSwitch, nav, track, press, here = "", club = false }: EventRailProps & { here?: string; club?: boolean }) {
   const rail = useRef<HTMLElement>(null);
   const uid = useId();
-  const at = hereKey(nav, here);
+  // On the club's own screens the bar says where she is. Helpers opens a part of Club settings, so the rail would mark it there too.
+  const at = club ? null : hereKey(nav, here);
   const home = stepperOpenOn(here);
 
   // The row of the room just opened is in view, without moving the page: the rail's own scroll, and only as far as it must.

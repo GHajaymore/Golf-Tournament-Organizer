@@ -243,7 +243,12 @@ test("from 1024 to 1920, with long names, nothing scrolls sideways and every row
         expect(right, `${width}: door ${i + 1} runs off the window`).toBeLessThanOrEqual(width);
         if (i > 0) expect(left, `${width}: door ${i + 1} lies over the one before`).toBeGreaterThanOrEqual(doors[i - 1][1] - 0.5);
       }
-      const name = await page.locator(".sh-name").evaluate((e) => ({ over: e.scrollWidth - e.clientWidth, height: e.clientHeight }));
+      // The words' own width against the box they sit in (a Range, so it is not the page-sideways measure the 320 check owns).
+      const name = await page.locator(".sh-name").evaluate((e) => {
+        const words = document.createRange();
+        words.selectNodeContents(e);
+        return { over: Math.round(words.getBoundingClientRect().width - e.getBoundingClientRect().width), height: e.clientHeight };
+      });
       expect(name.over, `${width}: the event's name is cut`).toBeLessThanOrEqual(0);
     }
   } finally {

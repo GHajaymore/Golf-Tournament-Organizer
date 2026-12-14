@@ -221,7 +221,13 @@ describe("said once", () => {
 describe("what the rail says on a row with nothing to do, and on the club's own screens", () => {
   const nowRow = (html: string) => html.match(/<li[^>]*aria-current="step"[\s\S]*?<\/li>/)?.[0] ?? "";
   it("Locked, Not used and Optional are the word alone; To do, Needs you and Done keep their line", () => {
-    const rows = (states: string[]) => [setUp, live, done].flatMap((t) => [...draw(t, "/registration").matchAll(/<li[^>]*data-state="([a-z-]+)"[\s\S]*?<\/li>/g)]).filter((m) => states.includes(m[1])).map((m) => m[0]);
+    // One row of every state, each with a reason of its own, drawn by the rail itself: what a track happens to hold is not what is asked here.
+    const every: ShellState[] = ["done", "now", "held", "todo", "optional", "not-used", "locked"];
+    const stopRow = (state: ShellState): ShellRow => ({ key: `zz-${state}`, label: `Zz ${state}`, href: `/zz-${state}`, icon: null, room: true, beneath: false, folded: false, stop: { state, word: STATE_WORD[state], reason: `zz reason of ${state}`, now: false, required: true } });
+    const html = renderToStaticMarkup(
+      <EventRail event={{ name: "Quillstone Autumn Medal", dates: "" }} canSwitch={false} nav={{ home: null, groups: [{ key: "play", title: "Play", rows: every.map(stopRow) }], more: [] }} track={setUp} press={press} here="/registration" />,
+    );
+    const rows = (states: string[]) => [...html.matchAll(/<li[^>]*data-state="([a-z-]+)"[\s\S]*?<\/li>/g)].filter((m) => states.includes(m[1])).map((m) => m[0]);
     const alone = rows(["locked", "not-used", "optional"]);
     expect(alone.length, "CONTROL: rows of those states were drawn").toBeGreaterThan(0);
     for (const li of alone) expect(li).not.toContain("sh-why");
@@ -237,6 +243,17 @@ describe("what the rail says on a row with nothing to do, and on the club's own 
     expect(draw(setUp, "/tournaments"), "Events").not.toContain("Switch event");
     expect(nowRow(draw(setUp, "/members")), "the way back stays").toContain("sh-row");
     expect(draw(setUp, "/registration"), "CONTROL: an event room keeps its green box").toContain('class="sh-now"');
+  });
+  it("on the club's own screens the whole frame says where she is once, in the bar, and the rail marks no row", () => {
+    const marks = (html: string) => {
+      const bar = html.match(/<header[\s\S]*?<\/header>/)?.[0] ?? "";
+      const rail = html.match(/<aside[^>]*sh-rail[\s\S]*?<\/aside>/)?.[0] ?? "";
+      return { all: html.match(/aria-current="page"/g)?.length ?? 0, bar: bar.match(/aria-current="page"/g)?.length ?? 0, rail: rail.match(/aria-current="page"/g)?.length ?? 0 };
+    };
+    for (const here of ["/roster", "/series", "/organization"]) {
+      expect(marks(draw(setUp, here)), here).toEqual({ all: 1, bar: 1, rail: 0 });
+    }
+    expect(marks(draw(setUp, "/registration")), "CONTROL: an event room is marked in the rail").toEqual({ all: 1, bar: 0, rail: 1 });
   });
 });
 

@@ -48,7 +48,7 @@ export const HOME_GUIDE: GuideVariant = {
         },
         {
           kind: "p",
-          text: "**The rail** is the event. It opens with the event's name, where it is (for example **Setting up** or **Live**) and **Switch event**. The lit box under it is what is next, with its one link. On Home, and in a room that says what is next at its own foot, the box is left out so you are not told twice.",
+          text: "**The rail** is the event. It opens with the event's name, where it is (for example **Setting up** or **Live**) and **Switch event**. The lit box under it is what is next, with its one link. On Home, and in a room that says what is next at its own foot, the box is left out so you are not told twice. It is left out on your club's own screens too, such as Events and Members: they are not about this event. While publishing is stopped the box does not offer it; Home says what is missing.",
         },
         {
           kind: "p",
