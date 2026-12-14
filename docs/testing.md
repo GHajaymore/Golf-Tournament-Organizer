@@ -583,7 +583,7 @@ new test can fail"). For a browser test that is a build per break, so it is not 
 | NOT CAUGHT | They all passed. Either the tests cannot see that fault, or the break changes nothing anybody would notice. Work out which and write it in the pull request; do not assume. |
 | NOT APPLIED | The line was not found exactly once, so nothing was broken. Never read this as "not caught". |
 | DOES NOT COMPILE | The type checker refused the break, so nothing ran. Rewrite the break. |
-| DID NOT RUN | A browser test's build or server failed. A break that leaves a variable unused fails the build's lint: keep it used (`x * 0`, `x && ""`). |
+| DID NOT RUN | A browser test's build or server failed, or the type checker itself stopped (out of memory, 13 Dec 2026): run it again. A break that leaves a variable unused fails the build's lint: keep it used (`x * 0`, `x && ""`). |
 
 One break on a desk, to see it work before pushing a list: `node scripts/qa/breaks.mjs --run=1
 qa-breaks.json`. Quote the count in the pull request, with every break that was not caught explained.
