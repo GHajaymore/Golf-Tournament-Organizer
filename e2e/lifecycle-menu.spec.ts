@@ -53,6 +53,9 @@ async function linksOf(menu: Locator): Promise<string[]> {
   return menu.locator("a.side-link").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
 }
 
+/** The desktop frame of a new-look room (RD-15): its bar and its rail together hold what the menu holds. Not drawn on a phone. */
+const FRAME = ".sh-frame";
+
 const plain = (href: string) => href.replace(/&build=1/, "").replace(/[?&]stepper=1/, "");
 
 async function noSidewaysScroll(page: Page, where: string) {
@@ -152,14 +155,18 @@ test("the menu is the stepper's four stops, every link plain, and every door it 
     const building = mergesShown("?stepper=1&build=1", { owner: false });
     await page.goto("/dashboard?stepper=1&build=1");
     menu = await menuOf(page);
-    const buildPaths = new Set((await linksOf(menu)).map((h) => new URL(h, "http://zz.invalid").pathname));
+    const inFrame = await page.locator(FRAME).first().isVisible();
+    const doorsShown = inFrame ? await page.locator(`${FRAME} a`).evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? "")) : await linksOf(menu);
+    expect(doorsShown.length, "the redesign's menu was not read").toBeGreaterThan(12);
+    const buildPaths = new Set(doorsShown.map((h) => new URL(h, "http://zz.invalid").pathname));
     const unreached = doors.filter((h) => !buildPaths.has(new URL(relocate({ href: h, role: "admin" }, building), "http://zz.invalid").pathname));
     expect(unreached, "old doors the redesign's menu does not reach").toEqual([]);
     // The event's helpers are "Helpers" beneath Club settings, one press, opening Club settings' Staff & access.
     const helpers = menu.getByRole("link", { name: "Helpers", exact: true });
     await expect(helpers).toBeVisible();
     await expect(menu.getByRole("link", { name: "Staff & helpers", exact: true })).toHaveCount(0);
-    await expect(helpers).toHaveAttribute("data-nav-beneath", "");
+    // On a phone it sits beneath Club settings; in the desktop rail it is one of the event's own rooms.
+    if (!inFrame) await expect(helpers).toHaveAttribute("data-nav-beneath", "");
     expect(plain((await helpers.getAttribute("href")) ?? "")).toBe(relocate({ href: "/access", role: "admin" }, building));
     expect(relocate({ href: "/access", role: "admin" }, building)).toBe("/organization#access");
     await helpers.click();

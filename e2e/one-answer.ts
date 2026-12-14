@@ -64,16 +64,23 @@ export interface Read {
   hasNow: boolean;
 }
 
-const stopsOf = async (page: Page) => {
-  const rows = page.locator(".ls-track .ls-stop");
+/**
+ * WHERE THE TRACK IS READ. On a desktop the frame's rail draws it (RD-15) and the stepper's own track stands aside; on a phone the
+ * stepper draws it. The same facts either way: each stop, its state and its word, the Now, and the count over its group.
+ */
+const IN_STEPPER = { now: '.ls-track [aria-current="step"]', title: ".ls-title", group: ".ls-phase", groupTitle: ".ls-phase-title", stop: ".ls-stop", label: ".ls-stop-label", word: ".ls-stop-word" };
+const IN_RAIL: typeof IN_STEPPER = { now: '.sh-rail [aria-current="step"]', title: '.sh-rail [data-group] > .sh-group:text-matches("[0-9]+ of [0-9]+ done")', group: ".sh-rail [data-group]", groupTitle: ".sh-group", stop: ".sh-row[data-state]", label: ".sh-link", word: ".sh-word" };
+
+const stopsOf = async (page: Page, at: typeof IN_STEPPER) => {
+  const rows = page.locator(at === IN_RAIL ? `.sh-rail ${at.stop}` : `.ls-track ${at.stop}`);
   const n = await rows.count();
   const out: Read["stops"] = [];
   for (let i = 0; i < n; i += 1) {
     const r = rows.nth(i);
     out.push({
-      label: squash(await txt(r.locator(".ls-stop-label"))),
+      label: squash(await txt(r.locator(at.label))),
       state: (await r.getAttribute("data-state")) ?? "",
-      word: squash(await txt(r.locator(".ls-stop-word"))),
+      word: squash(await txt(r.locator(at.word))),
     });
   }
   return out;
@@ -82,13 +89,13 @@ const stopsOf = async (page: Page) => {
 /** What the four surfaces say now. Waits for the page to have drawn first, so an absence is an absence. */
 export async function read(page: Page, eventName: string): Promise<Read> {
   await page.goto("/dashboard?stepper=1&build=1");
-  const track = page.getByRole("region", { name: "Where this tournament is" });
-  await expect(track, "the track is not drawn").toBeVisible();
+  await expect(page.locator(".ls:visible, .sh-rail:visible").first(), "the track is not drawn").toBeVisible();
   await expect(page.getByRole("region", { name: "What's next" }).or(page.getByRole("heading", { level: 1 })).first()).toBeVisible();
 
-  const nowStop = track.locator('[aria-current="step"]');
+  const at = (await page.locator(".sh-rail").isVisible()) ? IN_RAIL : IN_STEPPER;
+  const nowStop = page.locator(at.now);
   const hasNow = (await nowStop.count()) > 0;
-  const focus = squash(await txt(track.locator(".ls-focus")));
+  const focus = squash(await txt(page.locator(".ls .ls-focus")));
   const trackNowText = hasNow ? focus || squash(await txt(nowStop)) : "";
 
   // What's next: every line that names THIS event.
@@ -138,14 +145,14 @@ export async function read(page: Page, eventName: string): Promise<Read> {
   }
 
   // The count: "Set up · 4 of 5 done · 2 optional"; the stops drawn in THAT group.
-  const title = squash(await txt(track.locator(".ls-title")));
+  const title = squash(await txt(page.locator(at.title)));
   const m = title.match(/(\d+) of (\d+) done(?:\s*·\s*(\d+) optional)?/i);
   const group = title.split("·")[0].trim();
-  const phase = track.locator(".ls-phase").filter({ has: page.locator(".ls-phase-title", { hasText: group }) }).first();
+  const phase = page.locator(at.group).filter({ has: page.locator(at.groupTitle, { hasText: group }) }).first();
   let drawn = 0;
   let optionalDrawn = 0;
   if (group && (await phase.count()) > 0) {
-    const inPhase = phase.locator(".ls-stop");
+    const inPhase = phase.locator(at.stop);
     drawn = await inPhase.count();
     for (let i = 0; i < drawn; i += 1) {
       if (/Optional|Not used/i.test(squash(await txt(inPhase.nth(i))))) optionalDrawn += 1;
@@ -162,7 +169,7 @@ export async function read(page: Page, eventName: string): Promise<Read> {
     cardText,
     primaries,
     count: { text: title, of: m ? Number(m[2]) : null, drawn, optionalDrawn, optionalFigure: m?.[3] ? Number(m[3]) : null },
-    stops: await stopsOf(page),
+    stops: await stopsOf(page, at),
     hasNow,
   };
 }

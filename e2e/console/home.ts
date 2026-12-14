@@ -31,7 +31,8 @@ export class HomeScreen {
    * control is found INSIDE it (or inside the dialog it opens), never from `page`: the dashboard's card says Launch too when Home is off.
    */
   shellLaunch(): Locator {
-    return this.page.locator('[data-now-press][data-act="publish"]');
+    // The one on the screen: in the desktop frame (RD-15) the strip's is in the page for a phone and not drawn.
+    return this.page.locator('[data-now-press][data-act="publish"]:visible');
   }
 
   /** The Now press: a button while the machine allows it, drawn refused (`aria-disabled`) while it does not (on the dashboard). */

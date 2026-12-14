@@ -10,7 +10,7 @@ import { RefusedAction } from "./RefusedAction";
 // Leaves only (the PE's ruling on #1728, W1): the words and "where is it open" from `lifecycle-words`, the track's shapes as types.
 import { STATE_WORD, stepperOpenOn } from "@/lib/domain/lifecycle-words";
 import type { LifecycleTrack, TrackGroup, TrackState, TrackStep } from "@/lib/domain/lifecycle-track";
-import { nowPressDrawn } from "@/lib/domain/now-press";
+import { nowOn } from "@/lib/domain/now-press";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
 import type { ConsoleMode } from "@/lib/console-url";
 
@@ -69,16 +69,10 @@ export function LifecycleStepper({
   const here = told ?? path ?? "";
   const cur = track.steps[track.current];
   const job = track.job;
-  const refused = !job.enabled;
-  const wayOut = job.wayOut && job.wayOut.href.split(/[?#]/)[0] !== here ? job.wayOut : null;
-  const drawn = nowPressDrawn({ door: job.door, here, homeShown: press.homeShown });
+  const { complete, refused, wayOut, drawn, offer: offerHere } = nowOn(here, track, press);
   const nowPress = (variant: "primary" | "strip") => (
     <NowPress job={job} variant={variant} here={here} homeShown={press.homeShown} mayPress={press.mayPress} archived={press.archived} publish={press.publish} previewMode={press.previewMode} />
   );
-  const complete = track.now === null;
-  // Launch is offered beside the job while it is not the job (publishing is the last stop; the machine allows it earlier).
-  const jobPublishes = job.door.kind === "press" && job.door.act === "publish";
-  const offerHere = !complete && !jobPublishes && !!press.publish && press.mayPress && !press.archived && (here !== "/dashboard" || press.homeShown);
   const offer = (variant: "primary" | "strip") => (offerHere && press.publish ? <LaunchOffer publish={press.publish} variant={variant} previewMode={press.previewMode} /> : null);
 
   if (!stepperOpenOn(here)) {

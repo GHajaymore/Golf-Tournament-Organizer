@@ -1,0 +1,477 @@
+/*
+ * THE ORGANIZER'S DESKTOP FRAME (RD-15): one top bar, one rail. Sent only with `ConsoleFrame`, which is drawn only on a new-look
+ * room. Colours are tokens only: the club's theme, and the card's roles, which the layout puts under `.sh-frame` as it puts them
+ * under a room's own wrapper (`cardCss`).
+ *
+ * ALL OF IT IS UNDER ONE QUESTION, "a screen wider than 820px": at 820 and under, and on paper, the console hides `.app-sidebar`,
+ * which both parts are, and the phone keeps its own bar, strip and tab bar until RD-16.
+ *
+ * WHAT STANDS ASIDE WHILE THE BAR IS DRAWN, because the frame says it: the event bar (the rail's head), the one-line strip (the
+ * rail's Now block) and, on Home, the stepper's head, track and "Every step" (the rail's rows). The Home box keeps the Now and
+ * its press. They are asked of the bar itself (`:has(> .sh-bar)`), so they can never be gone on a page with no frame.
+ */
+@media screen and (min-width: 821px) {
+  html:has(.sh-bar) {
+    --sh-bar-height: 56px;
+    --console-sticky-top: 56px;
+  }
+  #club-theme:has(> .sh-bar) {
+    flex-wrap: wrap;
+    align-content: flex-start;
+  }
+  #club-theme:has(> .sh-bar) .event-context-bar,
+  #club-theme:has(> .sh-bar) .ls-folded,
+  #club-theme:has(> .sh-bar) .ls-head,
+  #club-theme:has(> .sh-bar) .ls-track,
+  #club-theme:has(> .sh-bar) .ls-every,
+  #club-theme:has(> .sh-bar) .ls:not(:has(.ls-now, .ls-lock)) {
+    display: none;
+  }
+  #club-theme:has(> .sh-bar) .app-main {
+    padding-top: 20px !important;
+  }
+
+  .sh-frame {
+    --sh-rule: color-mix(in srgb, var(--color-text) 22%, transparent);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-size: 14px;
+    line-height: 1.35;
+  }
+  .sh-frame ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .sh-frame p {
+    margin: 0;
+  }
+
+  /* ------------------------------------------------------------- the top bar */
+  .sh-bar {
+    flex: 0 0 100%;
+    box-sizing: border-box;
+    min-width: 0;
+    height: 56px;
+    position: sticky;
+    top: 0;
+    z-index: 25;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--sh-rule);
+  }
+  /* The club's name gives way first: it is cut, the doors are not. */
+  .sh-brand {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 300px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-right: 12px;
+    overflow: hidden;
+  }
+  .sh-club {
+    flex: 1 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .sh-top-link,
+  .sh-more {
+    flex: none;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    font: inherit;
+    font-weight: 600;
+    color: var(--color-text);
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .sh-top-link:hover,
+  .sh-more:hover,
+  .sh-panel-link:hover {
+    background: color-mix(in srgb, var(--color-text) 7%, transparent);
+  }
+  /* Here: a rule under the word as well as the weight, so it is not colour alone. */
+  .sh-top-link[aria-current="page"] {
+    font-weight: 700;
+    box-shadow: inset 0 -3px 0 var(--color-link);
+    border-radius: 0;
+  }
+  .sh-initials {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 13px;
+    font-weight: 700;
+    border: 1px solid var(--sh-rule);
+  }
+  .sh-account {
+    flex: none;
+    position: relative;
+  }
+  .sh-panel {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    width: 280px;
+    max-height: calc(100vh - 76px);
+    overflow-y: auto;
+    padding: 6px;
+    border-radius: 12px;
+    background: var(--color-surface);
+    box-shadow: 0 0 0 1px var(--sh-rule), var(--shadow-md);
+  }
+  .sh-panel-link {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 44px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 8px;
+    padding: 4px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    font: inherit;
+    font-weight: 600;
+    color: var(--color-text);
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .sh-panel-link[aria-current="page"] {
+    box-shadow: inset 3px 0 0 var(--color-link);
+  }
+  .sh-panel-list {
+    padding-bottom: 6px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid var(--sh-rule);
+  }
+  .sh-you-who {
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+  }
+  .sh-viewing {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 4px 10px;
+    font-weight: 600;
+  }
+  .sh-viewing .input {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 44px;
+  }
+
+  /* ---------------------------------------------------------------- the rail */
+  .sh-rail {
+    flex: none;
+    box-sizing: border-box;
+    width: 232px;
+    position: sticky;
+    top: 56px;
+    height: calc(100vh - 56px);
+    height: calc(100dvh - 56px);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 0 20px;
+    border-right: 1px solid var(--sh-rule);
+  }
+  .sh-event {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 14px 12px 10px;
+    border-bottom: 1px solid var(--sh-rule);
+  }
+  .sh-name {
+    font-family: var(--font-heading);
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  .sh-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+    font-size: 13px;
+  }
+  .sh-phase {
+    font-weight: 700;
+  }
+  .sh-dates {
+    color: var(--color-text-muted);
+  }
+  .sh-switch {
+    align-self: flex-start;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-link);
+    text-decoration: none;
+  }
+  .sh-switch:hover {
+    text-decoration: underline;
+  }
+
+  /* The Now: the lit cell, read in its own ink and nothing else. Never a filled button; that is the room's. */
+  .sh-now {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 10px 12px 4px;
+    border-radius: 10px;
+    background: var(--color-hi);
+    color: var(--color-on-hi);
+    overflow-wrap: anywhere;
+  }
+  .sh-now-stop {
+    font-weight: 700;
+  }
+  .sh-now-held {
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: underline;
+    text-decoration-style: double;
+  }
+  .sh-press {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-weight: 700;
+    color: var(--color-on-hi);
+    text-align: left;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .sh-press:disabled,
+  .sh-press[aria-disabled="true"] {
+    text-decoration: line-through;
+    cursor: not-allowed;
+  }
+  .sh-now .ls-offer-refused button[aria-disabled="true"] {
+    opacity: 1;
+  }
+  .sh-now .ls-reason,
+  .sh-now .ls-reason-link {
+    display: block;
+    padding-bottom: 6px;
+    color: var(--color-on-hi);
+  }
+  .sh-now .ls-reason-link {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    padding: 0;
+    white-space: normal;
+    text-decoration: underline;
+  }
+
+  /* ------------------------------------------------------------ the rail's rows */
+  .sh-nav {
+    padding: 8px 0 0;
+  }
+  .sh-group {
+    padding: 14px 12px 4px;
+    font-size: 13px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .sh-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+    box-sizing: border-box;
+    min-height: 44px;
+    padding: 6px 12px;
+  }
+  .sh-row[data-beneath] {
+    padding-left: 26px;
+  }
+  .sh-row-body {
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 8px;
+  }
+  .sh-link {
+    min-width: 0;
+    font-weight: 500;
+    color: var(--color-text);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  /* The name is the link; the row is the target. */
+  a.sh-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .sh-row:has(a.sh-link:hover) {
+    background: color-mix(in srgb, var(--color-text) 7%, transparent);
+  }
+  .sh-row[data-here] {
+    background: var(--color-tint);
+    box-shadow: inset 4px 0 0 var(--color-link);
+  }
+  .sh-row[data-here] .sh-link,
+  .sh-row[aria-current="step"] .sh-link {
+    font-weight: 700;
+  }
+  .sh-says {
+    display: contents;
+  }
+  .sh-word {
+    flex: none;
+    font-size: 13px;
+    color: var(--color-text-muted);
+  }
+  .sh-row[aria-current="step"] .sh-word {
+    font-weight: 700;
+    color: var(--color-text);
+  }
+  .sh-why {
+    flex: 1 0 100%;
+    font-size: 13px;
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+  }
+  .sh-icon {
+    display: grid;
+    place-items: center;
+    font-size: 17px;
+  }
+
+  .sh-fold summary {
+    box-sizing: border-box;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    padding: 0 12px 0 42px;
+    font-weight: 600;
+    color: var(--color-link);
+    cursor: pointer;
+  }
+  .sh-fold summary:focus-visible {
+    outline: 3px solid var(--color-link);
+    outline-offset: -3px;
+  }
+
+  /* ------------------------------------------------------------------- the marks */
+  .sh-mark {
+    box-sizing: border-box;
+    width: 18px;
+    height: 18px;
+    margin: 0 1px;
+    border: 2px solid var(--color-text-muted);
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    color: var(--color-text);
+  }
+  .sh-mark[data-required] {
+    border-radius: 4px;
+  }
+  .sh-mark[data-state="done"] {
+    border-color: var(--color-text);
+    background: var(--color-text);
+    color: var(--color-surface);
+  }
+  .sh-mark[data-state="now"],
+  .sh-mark[data-state="held"] {
+    border-color: var(--color-text);
+    outline: 2px solid var(--color-hi);
+  }
+  .sh-mark[data-state="now"]::after {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--color-text);
+  }
+  .sh-mark[data-state="held"]::after {
+    content: "!";
+    font-weight: 800;
+    line-height: 1;
+  }
+  .sh-mark[data-state="optional"] {
+    border-style: dashed;
+  }
+  .sh-mark[data-state="not-used"]::after {
+    content: "";
+    width: 8px;
+    height: 2px;
+    background: var(--color-text-muted);
+  }
+  .sh-mark[data-state="locked"] {
+    border-color: transparent;
+    font-size: 16px;
+  }
+
+  /* ------------------------------------------------------------------- the keyboard */
+  .sh-frame a:focus-visible,
+  .sh-frame button:focus-visible {
+    outline: 3px solid var(--color-link);
+    outline-offset: -3px;
+  }
+  .sh-now a:focus-visible,
+  .sh-now button:focus-visible {
+    outline-color: var(--color-on-hi);
+    outline-offset: 2px;
+  }
+  .sh-row a.sh-link:focus-visible {
+    outline: none;
+  }
+  .sh-row a.sh-link:focus-visible::after {
+    outline: 3px solid var(--color-link);
+    outline-offset: -3px;
+  }
+}
+/* From 1280 the rail takes the width a long name and its word need on one line. */
+@media screen and (min-width: 1280px) {
+  .sh-rail {
+    width: 264px;
+  }
+}
+/* A thumb-narrow desktop window keeps every door: the club's rooms give up a little air first. */
+@media screen and (min-width: 821px) and (max-width: 1023px) {
+  .sh-top-link {
+    padding: 0 5px;
+    font-size: 13px;
+  }
+}

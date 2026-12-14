@@ -16,6 +16,7 @@ import { EventContextBar } from "@/components/EventContextBar";
 import { BackToTheRound } from "@/components/BackToTheRound";
 import { ConsolePlayStatus } from "@/components/ConsolePlayStatus";
 import { LifecycleStepperLazy } from "@/components/LifecycleStepperLazy";
+import { ConsoleFrameLazy } from "@/components/shell/ConsoleFrameLazy";
 import { PublishedLine } from "@/components/next/PublishedLine";
 import { launchShellFor } from "@/lib/services/launch-shell";
 import { navFlagsOf } from "@/lib/domain/default-board-is";
@@ -27,6 +28,7 @@ import { headers } from "next/headers";
 import { eventNextFor } from "@/lib/services/event-next";
 import { navForRole, deniedScreenNames } from "@/lib/nav";
 import { lifecycleNav } from "@/lib/nav-lifecycle";
+import { framePaths, shellNav } from "@/lib/nav-shell";
 import { loadEventState } from "@/lib/services/tournament";
 import { tournamentStatusFor } from "@/lib/services/tournament-status";
 import { STEP_TAG } from "@/lib/domain/tournament-status";
@@ -249,7 +251,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // inlining would pin such a club to whichever mode happened to render.
   // themeCss emits only values it generated itself — see SAFE_CSS_VALUE.
   // The card's roles beside it, once for the console, and only under a room that wears the card (RoomCard): no other screen reads them.
-  const themeStyleSheet = themeCss(theme, "#club-theme") + cardCss(theme, '#club-theme [data-look="card"]');
+  // The desktop frame (RD-15) reads the same roles, and is the only other thing that does: sent only while it may be drawn.
+  const frame = merges.size > 0 && trackDrawn ? shellNav(sections, trackDrawn, flatSections) : null;
+  const themeStyleSheet = themeCss(theme, "#club-theme") + cardCss(theme, '#club-theme [data-look="card"]') + (frame ? cardCss(theme, "#club-theme .sh-frame") : "");
   // Beside the theme, for the same reason: one club decision, a dozen readers.
   const fmt = session.eventId
     ? await formattingForEvent(session.eventId)
@@ -288,6 +292,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     publish: publishDialog ? { label: publishDialog.action.label, summary: publishDialog.summary, launchOpen: publishDialog.launchOpen, lists: publishDialog.lists, drawn: publishDialog.drawn, enabled: publishDialog.action.enabled, refusal: publishDialog.action.disabledBecause, wayOut: publishDialog.action.wayOut } : null,
     previewMode,
   };
+
+  const sidebar = (
+    <Sidebar
+      sections={sections}
+      name={session.name}
+      role={session.role}
+      viewRole={session.viewRole}
+      initials={initials}
+      brand={brand}
+      organizer={organizer}
+    />
+  );
 
   return (
     <CurrencyProvider currency={fmt.currency} locale={fmt.locale}>
@@ -329,17 +345,19 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <style dangerouslySetInnerHTML={{ __html: themeStyleSheet }} />
       {/* The club’s currency, beside its theme — one club decision read by
           every screen that writes an amount. */}
-      {!casualShell && (
-        <Sidebar
-          sections={sections}
-          name={session.name}
-          role={session.role}
-          viewRole={session.viewRole}
-          initials={initials}
-          brand={brand}
-          organizer={organizer}
-        />
-      )}
+      {/* THE DESKTOP FRAME (RD-15) on a room drawn in the new look, the sidebar on every other. With every room still building
+          `frame` is null and this is the sidebar alone, as it was. */}
+      {!casualShell &&
+        (frame && trackDrawn && event ? (
+          <ConsoleFrameLazy
+            paths={framePaths(merges)}
+            old={sidebar}
+            bar={{ brand, club: frame.club, help: frame.help, account: { rows: frame.menu, name: session.name, initials, role: session.role, viewRole: session.viewRole, organizer } }}
+            rail={{ event: { name: event.name, dates: event.dates }, canSwitch: session.viewRole === "admin", nav: { home: frame.home, groups: frame.groups, more: frame.more }, track: trackDrawn, press }}
+          />
+        ) : (
+          sidebar
+        ))}
       <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
         {/* The mark at every width on a casual round, where no sidebar carries it. */}
         <MobileTopBar always={casualShell} />

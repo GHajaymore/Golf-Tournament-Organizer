@@ -109,6 +109,25 @@ Left for S3: the event home's `h1` ("<name> · <phase>", which the spec draws in
 buttons, What's next. The B139 wording ("Close Round 2 when the last match is finished") was the old track's; `eventNext` says "Under way."
 for a round that is not the Now (a finding, not changed here: `event-next.ts` is #1484's).
 
+## The desktop frame (RD-15, 14 Dec 2026)
+
+On a room drawn in the new look (`mergesShown`, `ROOMS[key].paths`) and a window over 820px, the sidebar, the event bar and the strip
+are replaced by ONE top bar (the club: its rooms, the guide, More) and ONE rail (the event: its name and phase, the Now, and every room in
+the track's order). `shellNav` (`lib/nav-shell.ts`, server only) lays the track over the menu: a stop and the room it is done in are one
+row, so the rail is the menu and the progress track at once and decides nothing. Every entry of `lifecycleNav` is in it exactly once
+(`nav-shell.test.ts`). A locked or Not used row is still a link, because the rail is also the menu: its word and reason say it is fixed.
+
+- **Where it is drawn** is asked in the browser (`shell/ConsoleFrame`, the layout is not drawn again between screens) from a list worked
+  out on the server. Any other address gets the sidebar it was handed. While every room is "building" nobody has a frame, and no page is
+  sent its script or sheet (`ConsoleFrameLazy`).
+- **Said once.** `shell.css` takes away what the frame says: the event bar, the strip and, on Home, the stepper's head, track and "Every
+  step". The Home box keeps the Now and its press. The rail's own Now block stands aside on Home and in a room with a foot of its own
+  (`DOCKED_ROOMS`, `lib/shell-here.ts`: **a room that gains a Dock adds its address there**; `the-frame-says-it-once.test.tsx` refuses a
+  room that does not). `nowOn` (`domain/now-press.ts`) decides what the Now offers, for the strip, the Home box and the rail alike.
+- **One place for notices**: the top of the page, under the bar. The suspended band sticks under it (`--sh-bar-height`).
+- **Its colours** are the club's theme and the card's roles, given under `#club-theme .sh-frame`; `data-look="card"` stays the rooms' own.
+- The phone's frame (RD-16) and the club's own rooms with no event open (RD-17) are not changed by it.
+
 ## Wired in S3 (6 Dec 2026): What's next, the status card press and the home head
 
 - **What's next** is one line per EVENT, `whatsNext({ events })` in `domain/needs-you-now.ts`, each line `nextLineOf` of that event's

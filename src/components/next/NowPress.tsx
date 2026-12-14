@@ -23,6 +23,11 @@ import type { LaunchConfirm as LaunchConfirmType, LaunchSummary } from "../launc
  */
 const loadDialog = () => orNeedsSignal(() => import("../launch/LaunchConfirm").then((m) => m.LaunchConfirm));
 
+/** Where it is drawn: the Home box, the phone's one-line strip, or the desktop rail (RD-15). It dresses the press, never decides it. */
+export type NowVariant = "primary" | "strip" | "rail";
+
+const PLAIN: Record<Exclude<NowVariant, "primary">, string> = { strip: "ls-link ls-strip-press", rail: "sh-press" };
+
 /** What the publish dialog is drawn from: the dialog's summary, its warnings and its three lists (`launchShellFor`). */
 export interface PublishDialog {
   /** The press's own words: the machine's action (`nextAction.label`), which is `LAUNCH_WORDS.act`. */
@@ -64,7 +69,7 @@ export function NowPress({
   previewMode = null,
 }: {
   job: NextJob;
-  variant: "primary" | "strip";
+  variant: NowVariant;
   /** The screen it is drawn on, read from the router by the stepper. */
   here: string;
   /** The new Home is shown, so the status card hands publishing to this press. */
@@ -90,7 +95,7 @@ export function NowPress({
   if (door.kind === "press" && (!publish || !mayPress)) return null;
   if (door.kind === "go" && !mayPress) return null;
 
-  const cls = variant === "primary" ? "btn btn-primary ls-now-press" : "ls-link ls-strip-press";
+  const cls = variant === "primary" ? "btn btn-primary ls-now-press" : PLAIN[variant];
   const words = (
     <>
       {(publish && door.kind === "press" ? publish.label : null) ?? job.action} <Icon name={variant === "primary" ? "arrow-right" : "caret-right"} />
@@ -100,10 +105,10 @@ export function NowPress({
   if (archived) {
     return (
       <span data-now-press="" data-act={door.kind === "press" ? door.act : "go"} data-variant={variant}>
-        <button type="button" className={cls} disabled aria-describedby="now-press-archived">
+        <button type="button" className={cls} disabled aria-describedby={`now-press-archived-${variant}`}>
           {words}
         </button>
-        <span id="now-press-archived" className="sr-only">
+        <span id={`now-press-archived-${variant}`} className="sr-only">
           {archived}
         </span>
       </span>
@@ -154,14 +159,14 @@ export function LaunchOffer({
   previewMode = null,
 }: {
   publish: PublishDialog;
-  variant: "primary" | "strip";
+  variant: NowVariant;
   previewMode?: ConsoleMode | null;
 }) {
   const path = usePathname();
   const keep = useKeepingPreview();
   const [openOn, setOpenOn] = useState<string | null>(null);
   const [Dialog, setDialog] = useState<typeof LaunchConfirmType | null>(null);
-  const cls = variant === "primary" ? "btn btn-secondary ls-now-press" : "ls-link ls-strip-press";
+  const cls = variant === "primary" ? "btn btn-secondary ls-now-press" : PLAIN[variant];
   const words = (
     <>
       {publish.label} <Icon name={variant === "primary" ? "arrow-right" : "caret-right"} />

@@ -182,9 +182,14 @@ describe("the pages are wired to one answer", () => {
     }
     return out;
   }
-  it("NowPress is mounted by the stepper, once, and by nothing else; ShellLaunch is gone", () => {
-    expect(mounts()).toEqual(["src/components/LifecycleStepper.tsx"]);
-    expect((readSource("src", "components", "LifecycleStepper.tsx").match(/<NowPress[\s/>]/g) ?? []).length).toBe(1);
+  it("NowPress is mounted by the stepper, once, and by the desktop rail, once, and the rail's strip stands aside; ShellLaunch is gone", () => {
+    expect(mounts().sort()).toEqual(["src/components/LifecycleStepper.tsx", "src/components/shell/RailNow.tsx"]);
+    for (const f of ["src/components/LifecycleStepper.tsx", "src/components/shell/RailNow.tsx"]) expect((readSource(f).match(/<NowPress[\s/>]/g) ?? []).length, f).toBe(1);
+    // ONE AT A TIME (RD-15): where the desktop bar is drawn the strip is not, and the rail is only drawn where the bar is.
+    const sheet = readSource("src/components/shell/shell.css");
+    expect(sheet).toMatch(/#club-theme:has\(> \.sh-bar\) \.ls-folded,[^{}]*\{\s*display: none;\s*\}/);
+    // On Home the Now box keeps the press, so the rail draws no Now there at all.
+    expect(readSource("src/components/shell/EventRail.tsx")).toMatch(/\{!home && !roomSaysNext\(here\) && <RailNow /);
     expect(() => statSync("src/components/launch/ShellLaunch.tsx")).toThrow();
   });
 });

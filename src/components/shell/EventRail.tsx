@@ -1,0 +1,136 @@
+"use client";
+import { useEffect, useId, useRef } from "react";
+import Link from "@/components/RoomLink";
+import { Icon } from "@/components/Icon";
+import type { StepperPress } from "@/components/LifecycleStepper";
+import type { LifecycleTrack } from "@/lib/domain/lifecycle-track";
+import { stepperOpenOn } from "@/lib/domain/lifecycle-words";
+import type { ShellNav, ShellRow } from "@/lib/nav-shell";
+import { MORE_FOR_EVENT, roomSaysNext } from "@/lib/shell-here";
+import { RailNow } from "./RailNow";
+import { StopMark } from "./StopMark";
+
+/**
+ * THE RAIL: which event, where it stands, what is next, and every room of it in the order a club works through them. The menu and
+ * the progress track are one list (`shellNav`), so a stop's state is said on the row that opens it and nowhere else.
+ *
+ * A ROW'S LINK IS ITS NAME ALONE, stretched over the row: a screen reader hears "Entries, link" and then "To do, nobody has entered
+ * yet" as its description, and the whole 44px row is the target. Here is `aria-current="page"` on the link; the Now is
+ * `aria-current="step"` on its row. The rail never reorders, and it scrolls on its own where the window is short.
+ */
+export interface EventRailProps {
+  event: { name: string; dates: string };
+  /** An organizer may open another event from here. */
+  canSwitch: boolean;
+  nav: Pick<ShellNav, "home" | "groups" | "more">;
+  track: LifecycleTrack;
+  press: StepperPress;
+}
+
+/** Which row is this screen: the first room at this address, one and never two. */
+function hereKey(nav: EventRailProps["nav"], here: string): string | null {
+  const rows = [...(nav.home ? [nav.home] : []), ...nav.groups.flatMap((g) => g.rows), ...nav.more];
+  return rows.find((r) => r.room && r.href === here)?.key ?? null;
+}
+
+export function EventRail({ event, canSwitch, nav, track, press, here = "" }: EventRailProps & { here?: string }) {
+  const rail = useRef<HTMLElement>(null);
+  const uid = useId();
+  const at = hereKey(nav, here);
+  const home = stepperOpenOn(here);
+
+  // The row of the room just opened is in view, without moving the page: the rail's own scroll, and only as far as it must.
+  useEffect(() => {
+    const el = rail.current;
+    const row = el?.querySelector<HTMLElement>('a[aria-current="page"]')?.closest<HTMLElement>(".sh-row");
+    if (!el || !row) return;
+    const box = el.getBoundingClientRect();
+    const r = row.getBoundingClientRect();
+    if (r.top < box.top) el.scrollTop -= box.top - r.top + 8;
+    else if (r.bottom > box.bottom) el.scrollTop += r.bottom - box.bottom + 8;
+  }, [here]);
+
+  const row = (r: ShellRow) => {
+    const isHere = r.key === at;
+    const note = `${uid}${r.key}`;
+    // A stop whose work is on this very screen is said, not pressed: a link to where you are goes nowhere.
+    const link = r.href && (isHere || r.room || r.href.split(/[?#]/)[0] !== here) ? r.href : null;
+    return (
+      <li
+        key={r.key}
+        className="sh-row"
+        data-key={r.key}
+        data-state={r.stop?.state}
+        data-here={isHere ? "" : undefined}
+        data-beneath={r.beneath ? "" : undefined}
+        aria-current={r.stop?.now ? "step" : undefined}
+      >
+        {r.stop ? <StopMark state={r.stop.state} required={r.stop.required} /> : <span className="sh-icon">{r.icon && !r.beneath && <Icon name={r.icon} />}</span>}
+        <span className="sh-row-body">
+          {link ? (
+            <Link href={link} prefetch={false} className="sh-link" aria-current={isHere ? "page" : undefined} aria-describedby={r.stop ? note : undefined}>
+              {r.label}
+            </Link>
+          ) : (
+            <span className="sh-link">{r.label}</span>
+          )}
+          {r.stop && (
+            <span id={note} className="sh-says">
+              <span className="sh-word">{r.stop.word}</span>
+              {r.stop.reason && <span className="sh-why"> {r.stop.reason}</span>}
+            </span>
+          )}
+        </span>
+      </li>
+    );
+  };
+
+  return (
+    <aside ref={rail} className="app-sidebar no-print sh-frame sh-rail" aria-label="Event">
+      {/* On Home the page's own section says where the tournament is; everywhere else this one does. One of that name, never two. */}
+      <section className="sh-event" aria-label={home ? "This event" : "Where this tournament is"} data-phase={track.phase}>
+        <p className="sh-name">{event.name || "Untitled tournament"}</p>
+        <p className="sh-meta">
+          <span className="sh-phase" data-phase={track.phase}>
+            {track.phase === "complete" && <Icon name="check" />} {track.phaseWord}
+          </span>
+          {event.dates && <span className="sh-dates">{event.dates}</span>}
+        </p>
+        {canSwitch && (
+          <Link href="/tournaments" prefetch={false} className="sh-switch">
+            <Icon name="arrows-left-right" /> Switch event
+          </Link>
+        )}
+        {!home && !roomSaysNext(here) && <RailNow track={track} press={press} here={here} />}
+      </section>
+      <nav className="sh-nav" aria-label="This event's rooms">
+        {nav.home && <ul className="sh-rows">{row(nav.home)}</ul>}
+        {nav.groups.map(
+          (g) =>
+            g.rows.length > 0 && (
+              <div key={g.key} role="group" aria-labelledby={`${uid}${g.key}`} data-group={g.key}>
+                <p className="sh-group" id={`${uid}${g.key}`}>
+                  {g.title}
+                </p>
+                <ul className="sh-rows">{g.rows.filter((r) => !r.folded).map(row)}</ul>
+                {g.rows.some((r) => r.folded) && (
+                  <details className="sh-fold">
+                    <summary>{`${g.rows.filter((r) => r.folded).length} more`}</summary>
+                    <ul className="sh-rows">{g.rows.filter((r) => r.folded).map(row)}</ul>
+                  </details>
+                )}
+              </div>
+            ),
+        )}
+        {nav.more.length > 0 && (
+          <div role="group" aria-labelledby={`${uid}more`} data-group="more">
+            <p className="sh-group" id={`${uid}more`}>
+              {MORE_FOR_EVENT}
+            </p>
+            <ul className="sh-rows">{nav.more.map(row)}</ul>
+          </div>
+        )}
+      </nav>
+    </aside>
+  );
+}

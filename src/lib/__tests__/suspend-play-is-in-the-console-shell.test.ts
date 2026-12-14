@@ -160,7 +160,9 @@ describe("one mount: the console's shell", () => {
     ]);
     const css = readSource("src/app/globals.css");
     expect(css).toMatch(/html \{\s*scroll-padding-top: var\(--console-sticky-top, 0px\);\s*\}/);
-    expect(readSource("src/components/PlayStatusFrame.tsx")).toMatch(/root\.style\.setProperty\("--console-sticky-top", `\$\{top \+ el\.getBoundingClientRect\(\)\.height\}px`\)/);
+    expect(readSource("src/components/PlayStatusFrame.tsx")).toMatch(/root\.style\.setProperty\("--console-sticky-top", `calc\(\$\{top \+ el\.getBoundingClientRect\(\)\.height\}px \+ var\(--sh-bar-height, 0px\)\)`\)/);
+    // The desktop frame's bar is a band too (RD-15): its height is the sheet's that draws it, and 0 where it is not drawn.
+    expect(readSource("src/components/shell/shell.css")).toMatch(/html:has\(\.sh-bar\) \{\s*--sh-bar-height: 56px;\s*--console-sticky-top: 56px;\s*\}/);
   });
 
   it("with play on it is no band: an ordinary row, sticky and published only while suspended, decided by the server's answer (#1149 CI, phone)", () => {
