@@ -40,6 +40,12 @@ test.afterAll(async () => {
 
 test.beforeEach(async ({ context, baseURL }, testInfo) => {
   test.skip(testInfo.project.name === "desktop", "scored on a phone, hole by hole");
+  context.on("requestfinished", (r) => {
+    const u = new URL(r.url());
+    if (r.resourceType() !== "document" && r.method() !== "POST" && !u.searchParams.has("_rsc")) return;
+    const t = r.timing();
+    console.log("RR " + r.method() + " " + r.resourceType() + " " + u.pathname + " first " + Math.round(t.responseStart) + " end " + Math.round(t.responseEnd));
+  });
   await context.addCookies([{ name: "ng_session", value: process.env.NASSAU_SESSION!, url: baseURL! }]);
 });
 
