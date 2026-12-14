@@ -5,7 +5,10 @@ import { lifecycleNav } from "../nav-lifecycle";
 import { shellNav } from "../nav-shell";
 import { phoneNav } from "../nav-phone";
 import { SCREEN_KEYS } from "../domain/console-merges";
-import { shutTo } from "../domain/shut-doors";
+import { doorsShutTo, shutTo } from "../domain/shut-doors";
+import { orgSetupState } from "../domain/org-setup";
+import { tournamentStatus } from "../domain/tournament-status";
+import { statusChecklist } from "../services/checklist";
 import type { LifecycleTrack } from "../domain/lifecycle-track";
 import type { TournamentFacts } from "../domain/tournament-status";
 import { canAccessScreen, type Role } from "../roles";
@@ -20,11 +23,14 @@ vi.mock("@/lib/push-client", () => ({ releaseThisDevicesPush: async () => null }
 const { LifecycleStepper } = await import("@/components/LifecycleStepper");
 const { RailNow } = await import("@/components/shell/RailNow");
 const { PhoneFoot } = await import("@/components/shell/PhoneFoot");
+const { SetupChecklist } = await import("@/components/SetupChecklist");
+const { OrgSetupChecklist } = await import("@/components/OrgSetupChecklist");
 
 /**
  * AN ASSISTANT RUNS THE DAY AND MAY NOT OPEN EVENT DETAILS (`SCREEN_ACCESS.event`). The one next job and the track are the event's, the
  * same for everybody who runs it, so what is drawn from them asks `shutTo`: the job is still said, and nobody is sent to a screen that
- * turns them back to Home. The places: the Now's press, the way out of a refused job, Home's track, the one-line strip, and the phone's foot.
+ * turns them back to Home. The places: the Now's press, the way out of a refused job, Home's track, the one-line strip, the phone's foot, and
+ * Home's two set-up lists, whose rows are screens of their own: the event's (`statusChecklist`) and the club's (`orgSetupState`).
  *
  * Pure, no database, invented names.
  */
@@ -97,5 +103,85 @@ describe("nobody is sent to a door that refuses them", () => {
 
   it("the layout works it out for the person looking, once, and hands it to whatever draws the Now", () => {
     expect(readSource("src/app/(app)/layout.tsx")).toMatch(/shut: track \? shutTo\(track, session\.viewRole\) : \[\],/);
+  });
+});
+
+describe("Home's set-up lists, as each person reads them", () => {
+  /** Nothing is done in any of them. Between them these three have every row there can be (Flights, Team cup, Teams & pairs). */
+  const EVENTS = {
+    medal: FAMILY_FIXTURES.stroke,
+    cup: FAMILY_FIXTURES.teamCup,
+    pairs: (): TournamentFacts => ({ ...FAMILY_FIXTURES.stroke(), teams: { needed: true, sides: 0, unsided: 12 } }),
+  };
+  type Kind = keyof typeof EVENTS;
+  const KINDS: readonly Kind[] = ["medal", "cup", "pairs"];
+  const rowsOf = (kind: Kind) =>
+    statusChecklist(tournamentStatus({ ...EVENTS[kind](), dated: false, moneyAnswered: false }).setup.steps, {
+      confirmed: [],
+      waitlist: [],
+      stages: [],
+      groups: [],
+      matches: [],
+      accounts: [{}],
+      branding: { hasLogo: false, hasColours: false },
+      orgKind: "club",
+    });
+  const club = orgSetupState({ kind: "club", named: false, hasCourse: false, memberCount: 0, eventCount: 1, moneyAnswered: false });
+  const eventList = (role: Role, kind: Kind = "medal") => {
+    const items = rowsOf(kind);
+    return renderToStaticMarkup(<SetupChecklist items={items} shut={doorsShutTo(items.map((i) => i.href), role)} />);
+  };
+  const clubList = (role: Role) => renderToStaticMarkup(<OrgSetupChecklist state={club} shut={doorsShutTo(club.steps.map((s) => s.href), role)} currentPath="/dashboard" />);
+  const links = (html: string) => [...html.matchAll(/<a[^>]*href="([^"]+)"/g)].map((m) => m[1]);
+
+  it("the event's: an Organizer is sent to every row, and an assistant to every one but Event details, Staff & helpers and the club's badge", () => {
+    expect(links(eventList("admin"))).toEqual(expect.arrayContaining(["/event", "/registration", "/stages", "/access", "/organization"]));
+    const theirs = links(eventList("assistant"));
+    expect(theirs, "Event details refuses an assistant").not.toContain("/event");
+    expect(theirs, "Staff & helpers refuses an assistant").not.toContain("/access");
+    expect(theirs, "Club settings refuses an assistant").not.toContain("/organization");
+    expect(theirs).toEqual(links(eventList("admin")).filter((h) => !["/event", "/access", "/organization"].includes(h)));
+    expect(theirs, "CONTROL: the rest are still doors").toEqual(expect.arrayContaining(["/registration", "/stages"]));
+  });
+
+  it("the event's: an assistant still reads every row, and only a door has an arrow", () => {
+    const html = eventList("assistant");
+    for (const row of rowsOf("medal")) expect(html, row.href).toContain(renderToStaticMarkup(<>{row.label}</>));
+    expect(html).toContain("Put your club");
+    const details = rowsOf("medal").filter((r) => r.href === "/event");
+    const pictures = (shut: string[]) => renderToStaticMarkup(<SetupChecklist items={details} shut={shut} />).split("<svg").length - 1;
+    expect(pictures([]), "CONTROL: its mark, and the arrow").toBe(2);
+    expect(pictures(["/event"]), "its mark alone").toBe(1);
+  });
+
+  it("every row of either list, for every kind of event: a link exactly where the screen's own rule lets them in", () => {
+    const read = new Set<string>();
+    for (const kind of KINDS) {
+      for (const role of ["admin", "assistant"] as const) {
+        const drawn = links(eventList(role, kind));
+        for (const { href } of rowsOf(kind)) {
+          read.add(href);
+          expect(drawn.includes(href), `${kind}: ${role} at ${href}`).toBe(canAccessScreen(role, href.slice(1)));
+        }
+      }
+    }
+    expect([...read], "CONTROL: the optional rows were read too").toEqual(expect.arrayContaining(["/event", "/registration", "/stages", "/cup", "/teams", "/grouping", "/prizes", "/access", "/organization"]));
+  });
+
+  it("the club's: an Organizer is sent to its settings and the course, an assistant only to Members, and both read every step", () => {
+    expect(links(clubList("admin"))).toEqual(expect.arrayContaining(["/organization", "/organization#money", "/event", "/roster"]));
+    const theirs = links(clubList("assistant"));
+    expect(theirs.filter((h) => /^\/(organization|event)/.test(h))).toEqual([]);
+    expect(theirs).toContain("/roster");
+    for (const step of club.steps) expect(clubList("assistant"), step.key).toContain(renderToStaticMarkup(<>{step.title}</>));
+    expect(clubList("admin")).toContain("nothing here is locked");
+    expect(clubList("assistant"), "it says nothing is locked over rows that are").not.toContain("nothing here is locked");
+  });
+
+  it("Home asks it once, of both lists' rows, for the role she is viewing as", () => {
+    const home = readSource("src/app/(app)/dashboard/page.tsx");
+    expect(home).toMatch(/const shut = doorsShutTo\(\[\.\.\.checklist, \.\.\.\(orgSetup\?\.steps \?\? \[\]\)\]\.map\(\(row\) => row\.href\), session\.viewRole\);/);
+    expect(home).toContain("<SetupChecklist items={checklist} shut={shut} />");
+    expect(home).toContain("<OrgSetupChecklist state={orgSetup} shut={shut} ");
   });
 });
