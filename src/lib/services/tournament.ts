@@ -1611,7 +1611,9 @@ export async function loadEventStateUncached(
   const withdrawnPlayed = players.filter(
     (p) => leftField(p) && scorecards.some((c) => c.playerId === p.id && hasAnyHole(c.strokes)),
   );
-  const withFlightTee = [...confirmed, ...withdrawnPlayed].map((p) => ({
+  // EVERYBODY who left is priced, a card or not (14 Dec 2026): one who played only matches was in no map, so his match read his
+  // raw Index, or no strokes at all, once he was withdrawn or disqualified.
+  const withFlightTee = [...confirmed, ...players.filter(leftField)].map((p) => ({
     ...p,
     flightTeeId: p.groupId ? flightTeeOf.get(p.groupId) ?? null : null,
   }));

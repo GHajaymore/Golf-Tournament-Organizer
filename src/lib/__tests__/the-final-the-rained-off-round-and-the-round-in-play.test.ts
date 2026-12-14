@@ -426,6 +426,17 @@ describe("a finalist disqualified since is put back on his Course Handicap", () 
     expect(await says()).toEqual(["no final", "zz ann", "zz ann", "zz ann", "zz ann", "zz ann"]);
   });
 
+  it("and his match keeps the strokes he played it off, though he returned no card: out of the field, as he was in it", async () => {
+    event(TWENTY1);
+    const his = fake.db.Match.find((m) => m.stageId === "r1" && m.playerAId === "cat")!.id as string;
+    const cat = fake.db.Player.find((p) => p.id === "cat")!;
+    for (const status of ["confirmed", "disqualified", "withdrawn"]) {
+      Object.assign(cat, { status });
+      // 20.9 x 125/113 - 0.8 = 22.32, x .95 = 21.20.
+      expect((await load()).matchHandicapFor("cat", his), status).toBe(21);
+    }
+  });
+
   it("CONTROL: off 19 he was second, ahead of bea's 21: it was the final, the two halved it, and nobody is first", async () => {
     event(18);
     expect(await says()).toEqual(["vacant", undefined, "nobody", undefined, undefined, undefined]);
