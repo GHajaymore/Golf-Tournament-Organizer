@@ -250,6 +250,8 @@ export function useRoundCtx(props: RoundCardProps) {
     | { kind: "holes"; holes: number; cards: number; says?: string }
     | { kind: "basis"; basis: string; cards: number; says?: string }
     | { kind: "venue"; course: string | null; nine: string; cards: number; says?: string }
+    // A cup session with a lineup, made a format with another number a side (H10 F6): the server's own question.
+    | { kind: "format"; format: string; cards: number; matches: number; says?: string; headline?: string; confirmLabel?: string; keepLabel?: string }
     | null
   >(null);
   // A holes, basis or venue change refused (the rounds rule, or an archived tournament) is said
@@ -322,18 +324,43 @@ export function useRoundCtx(props: RoundCardProps) {
 
   // Put a control back to what is actually stored, or it keeps showing a
   // value the round does not have — the same trap the format warning names.
-  const putBack = (kind: "holes" | "basis" | "venue") => {
-    if (kind === "holes") setHoles(stage.holes);
+  const putBack = (kind: "holes" | "basis" | "venue" | "format") => {
+    if (kind === "format") setFormat(stage.format);
+    else if (kind === "holes") setHoles(stage.holes);
     else if (kind === "basis") setBasis(stage.scoringBasis);
     else {
       setCourseId(stage.courseId);
       setNine(stage.nine);
     }
   };
+  const commitFormat = (v: string, agreed?: number) => {
+    setFormat(v);
+    setFormatSaid(null);
+    // The rounds rule (J12, PR 7b): refused once the round has scores — the
+    // strokes would stay and what they MEAN would change — and otherwise taken,
+    // with the re-draw said where the new format draws differently.
+    startTransition(async () => {
+      const res = caughtUp(await setStageFormat(stage.id, v, agreed !== undefined, agreed ?? 0));
+      if (res?.needsConfirm) {
+        setRescore({ kind: "format", format: v, cards: 0, matches: res.matches ?? 0, says: res.says, headline: res.headline, confirmLabel: res.confirmLabel, keepLabel: res.keepLabel });
+        return;
+      }
+      // Refused outright (the rounds rule, or an archived tournament's words): the picker goes
+      // back to what the round is, and the reason is said under it — `formatSaid`, the one line
+      // under the Format box, which also carries what a taken change left to draw.
+      if (res && !res.ok) {
+        setFormat(stage.format);
+        if ("error" in res && res.error) setFormatSaid({ refused: true, words: res.error });
+      } else if (res && "said" in res && res.said) setFormatSaid({ refused: false, words: res.said });
+    });
+  };
+
   const confirmRescore = () => {
     const p = rescore;
     if (!p) return;
     setRescore(null);
+    // The yes, with the number of matches it was given for: more than that by now, and it is asked again.
+    if (p.kind === "format") return commitFormat(p.format, p.matches);
     startTransition(async () => {
       const res =
         p.kind === "holes"
@@ -348,24 +375,6 @@ export function useRoundCtx(props: RoundCardProps) {
     const p = rescore;
     setRescore(null);
     if (p) putBack(p.kind);
-  };
-
-  const commitFormat = (v: string) => {
-    setFormat(v);
-    setFormatSaid(null);
-    // The rounds rule (J12, PR 7b): refused once the round has scores — the
-    // strokes would stay and what they MEAN would change — and otherwise taken,
-    // with the re-draw said where the new format draws differently.
-    startTransition(async () => {
-      const res = caughtUp(await setStageFormat(stage.id, v));
-      // Refused outright (the rounds rule, or an archived tournament's words): the picker goes
-      // back to what the round is, and the reason is said under it — `formatSaid`, the one line
-      // under the Format box, which also carries what a taken change left to draw.
-      if (res && !res.ok) {
-        setFormat(stage.format);
-        if ("error" in res && res.error) setFormatSaid({ refused: true, words: res.error });
-      } else if (res && "said" in res && res.said) setFormatSaid({ refused: false, words: res.said });
-    });
   };
 
   const commitPlayedOn = (v: string) => {

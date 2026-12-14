@@ -9,6 +9,7 @@ import { sideReworkLinesFor } from "@/lib/services/side-rework-lines";
 import { screenName } from "@/lib/nav";
 import { LeagueSection } from "@/components/LeagueSection";
 import { isLeaguePointsSystem } from "@/lib/domain/league-meeting";
+import { isCupSession } from "@/lib/domain/cup-lineup";
 import { roundLabelWith } from "@/lib/domain/round-label";
 import { prisma } from "@/lib/db";
 import { TeamsClient } from "@/components/TeamsClient";
@@ -137,7 +138,8 @@ export default async function TeamsPage({
       {room && <PlayersTabs tabs={room.tabs} active="teams" search={room.search} />}
       <p className="kicker">Set up</p>
       <h1 className="page-title">Teams &amp; pairs</h1>
-      <ScopeLockBanner locks={sidesLock ? [sidesLock] : []} isAdmin={session.viewRole === "admin"} />
+      {/* A cup session's pairs are not changed here at all, so a lock whose way out is a correction is not offered over them. */}
+      <ScopeLockBanner locks={sidesLock && !isCupSession(active) ? [sidesLock] : []} isAdmin={session.viewRole === "admin"} />
       {/* A side's handicap is made from its players' (lane N): one with no index in a round scored net is
           said here, as on Entries; the link only for somebody who may give strokes. */}
       <NeedsStrokesNote note={await needsStrokesNoteFor(session.eventId, session.viewRole === "admin" || session.viewRole === "assistant")} />
@@ -193,6 +195,7 @@ export default async function TeamsPage({
         matchesHere={matchesHere}
         teeTimesHref={teeTimesHref}
         league={isLeague}
+        cup={isCupSession(active)}
         reworks={reworks}
       />
 

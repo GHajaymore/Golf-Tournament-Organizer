@@ -1353,5 +1353,9 @@
 {"k":"help:money:low gross and low net wait","t":"low gross and low net wait until the results are published.","w":11},
 {"k":"help:money:only people playing in the event","t":"only people playing in the event can add a cost.","w":10},
 {"k":"help:messages:out of the event? you can","t":"out of the event? you can read messages, not post.","w":10},
-{"k":"guide:field:steps:a player taken out during a round, or","t":"a player taken out during a round, or disqualified, stops scoring at once. a card they opened with the round c","w":41}
+{"k":"guide:field:steps:a player taken out during a round, or","t":"a player taken out during a round, or disqualified, stops scoring at once. a card they opened with the round c","w":41},
+{"k":"guide:special:steps:the lineup is changed on team cup, and","t":"the lineup is changed on team cup, and nowhere else. teams & pairs shows a cup's pairs to read: “these pairs a","w":82},
+{"k":"guide:special:steps:one stroke on either player's card, or one","t":"one stroke on either player's card, or one hole, is a start: from then the match stays, and so does the announ","w":38},
+{"k":"guide:special:steps:a player in the lineup drops out. withdraw","t":"a player in the lineup drops out. withdraw and disqualify name each match they leave. replace them, or record ","w":54},
+{"k":"guide:special:steps:changing a session on rounds & formats. new","t":"changing a session on rounds & formats. new holes: its matches follow. four-ball to foursomes: the pairs stay.","w":53}
 ]

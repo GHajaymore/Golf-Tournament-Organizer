@@ -24,6 +24,8 @@ import { holesPlayed } from "../domain/handicap";
 import { roundKicker, roundLabel } from "../domain/round-label";
 import { eighteenHoleFigure } from "../domain/stored-index";
 import { forgetTableCutsFrom, madeTheCutAndLeft, recordTableCut } from "./cut-record";
+import { cupLineupHoldsFlights, cupMoveRefusal } from "./cup-lineup";
+import type { LockDb } from "./tournament-facts";
 
 /**
  * Re-form flights for an event from its confirmed players using the stored rule
@@ -92,12 +94,12 @@ export async function repairPlayerPairings(
    * retry starts from the same place. `from` is the flight they leave (its captaincy is cleared); null when they had none.
    */
   move?: { groupId: string; from: string | null },
-): Promise<void> {
+): Promise<{ ok: false; error: string } | null> {
   const found = await prisma.player.findFirst({
     where: { id: playerId, eventId },
     select: { id: true, groupId: true, status: true },
   });
-  if (!found) return;
+  if (!found) return null;
   const player = move ? { ...found, groupId: move.groupId } : found;
   const applyMove = async (db: Pick<typeof prisma, "player" | "group">) => {
     if (!move) return;
@@ -119,9 +121,21 @@ export async function repairPlayerPairings(
   const drawable = stages.filter(
     (s) => !s.cutEnabled && !needsTeams(s.format) && generatesPairings(s.type),
   );
+  // A move is refused, under the same lock it is written in, while he is in a cup's lineup (H10 F3: a match with both its
+  // sides on one team is counted for nobody). Returned in words, as a busy lock is.
+  const heldInLineup = async (tx: LockDb): Promise<{ ok: false; error: string } | null> => {
+    const says = move ? await cupMoveRefusal(tx, eventId, playerId, move.groupId) : null;
+    return says ? { ok: false, error: says } : null;
+  };
   if (drawable.length === 0) {
-    await applyMove(prisma);
-    return;
+    if (!move) return null;
+    return prisma.$transaction(async (tx) => {
+      await lockEventFirst(tx, eventId);
+      const held = await heldInLineup(tx);
+      if (held) return held;
+      await applyMove(tx);
+      return null;
+    });
   }
 
   const flightMates =
@@ -133,8 +147,10 @@ export async function repairPlayerPairings(
         })
       : [];
 
-  await prisma.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx) => {
     await lockEventFirst(tx, eventId); // LOCK ORDER (B140): Event before any Match row, as the redraws do.
+    const held = await heldInLineup(tx);
+    if (held) return held;
     await applyMove(tx);
     for (const stage of drawable) {
       await tx.match.deleteMany({
@@ -183,6 +199,7 @@ export async function repairPlayerPairings(
         });
       }
     }
+    return null;
   });
 }
 
@@ -370,6 +387,9 @@ export async function regenerateGroupsAndSchedule(
 
   return prisma.$transaction(async (tx) => {
     await lockEventFirst(tx, eventId); // LOCK ORDER (B140): Event before any Match row, as the redraws do.
+    // In a cup the flights are the teams, and its lineup is picked from them (H10 F3): never drawn again under one.
+    const cupHolds = await cupLineupHoldsFlights(tx, eventId, "make the flights again");
+    if (cupHolds) return { played: cupHolds };
     if (told !== undefined) {
       for (const s of rrStages) {
         const played = await redrawRefusalUnderLock(tx, eventId, s.id);
@@ -772,6 +792,17 @@ export async function generateCutRound(
     // Counted under the lock, so a round a colleague drew while this waited is asked about too.
     const existing = await tx.match.count({ where: { eventId, stageId: stage.id } });
     if (existing > 0 && !replace) return { ok: false, reason: "drawn", existing };
+    // New flights in a tournament with a cup in it would be new teams under a lineup already picked (H10 F3).
+    const cupHolds = reformed ? await cupLineupHoldsFlights(tx, eventId, "draw this round") : null;
+    if (cupHolds) return { ok: false, reason: "played", error: cupHolds };
+    // Kept flights put a player back in the one he played the round before in, and that is a change of team too.
+    if (!reformed) {
+      for (const p of confirmed) {
+        const own = playedIn.get(p.id);
+        const says = own && own !== p.groupId ? await cupMoveRefusal(tx, eventId, p.id, own) : null;
+        if (says) return { ok: false, reason: "played", error: says };
+      }
+    }
     await tx.match.deleteMany({ where: { eventId, stageId: stage.id } });
 
     if (reformed && flights.length) {

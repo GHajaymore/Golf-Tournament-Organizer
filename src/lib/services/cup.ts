@@ -21,7 +21,7 @@ import {
   type CupVerdict,
 } from "../domain/cup";
 import type { HoleResult } from "../domain/types";
-import { lineupHidden } from "../domain/cup-lineup";
+import { lineupHidden, misplacedAndBegunWords, misplacedWords } from "../domain/cup-lineup";
 import { isFinished } from "../domain/lifecycle-state";
 import { completedBefore, CUP_SETTLED_FROM } from "../domain/rule-dates";
 import { withMatchStarts } from "./match-start";
@@ -131,6 +131,25 @@ export interface CupBoard {
   settled: boolean;
   /** What making the results final does, or did (`settleCup`): asked before the press, and said after it. */
   settlement: CupSettlement;
+  /**
+   * THE MATCHES THE BOARD CANNOT PLACE (H10 F3): both sides on one team, a side on neither, or a side that is gone.
+   * Counted for nobody, so staff are shown each with its reason and may take it out. Empty on every board but the staff's.
+   */
+  unplaced: CupUnplacedMatch[];
+}
+
+export interface CupUnplacedMatch {
+  id: string;
+  stageId: string;
+  a: string[];
+  b: string[];
+  playerIds: string[];
+  /** "Both players are on one team. Remove this match." */
+  why: string;
+  /** The same once something is recorded in it: it may not be removed as it stands, so the way out is another. */
+  whyBegun: string;
+  /** The side that is not on the team it was put up for, and that team: where he goes back to once the match has begun. */
+  astray: { ids: string[]; name: string; team: string } | null;
 }
 
 export type CupBoardResult = { ok: true; board: CupBoard } | { ok: false; reason: "no-sessions" | "teams" };
@@ -351,16 +370,26 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
   /** Each session's matches and how many have a result, its draft ones too: `settleCup` says which were not played. */
   const played = new Map<string, { matches: number; decided: number }>();
   const bySession = new Map<string, CupBoardMatch[]>();
+  const unplaced: CupUnplacedMatch[] = [];
   for (const m of matches) {
     // A draft lineup is on the staff board only, and never in the score.
     const announced = published.has(m.stageId);
     const sa = sideOf(m.teamAId, m.playerAId);
     const sb = sideOf(m.teamBId, m.playerBId);
-    // A match the cup cannot place — a side from neither team — is left off
-    // the board rather than credited to somebody by guess.
-    if (!sa || !sb) continue;
+    // A match the cup cannot place — a side from neither team — is left out of
+    // the score rather than credited to somebody by guess, and said to staff.
+    const said = (begun: boolean) => misplacedWords([sa, sb], [ta.id, tb.id], m.teamAId || m.teamBId ? 2 : 1, begun);
+    const why = said(false);
+    if (!sa || !sb || why) {
+      if (opts.staff) {
+        const astray = sa && sa.flight !== ta.id ? { ids: sa.ids, name: sa.names.join(" & "), team: ta.name } : sb && sb.flight !== tb.id ? { ids: sb.ids, name: sb.names.join(" & "), team: tb.name } : null;
+        // Put back, he counts again: true only while both sides are there.
+        const whyBegun = sa && sb && astray ? misplacedAndBegunWords(astray.name, astray.team) : (said(true) ?? "");
+        unplaced.push({ id: m.id, stageId: m.stageId, a: sa?.names ?? [], b: sb?.names ?? [], playerIds: [...(sa?.ids ?? []), ...(sb?.ids ?? [])], why: why ?? "", whyBegun, astray });
+      }
+      continue;
+    }
     const flipped = sa.flight === tb.id && sb.flight === ta.id;
-    if (!flipped && !(sa.flight === ta.id && sb.flight === tb.id)) continue;
 
     let holes: HoleResult[] = [];
     try {
@@ -466,6 +495,7 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
       keeps: holder && keepsAt !== null ? { by: holder, at: keepsAt } : null,
       settled,
       settlement,
+      unplaced,
     },
   };
 }

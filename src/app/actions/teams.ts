@@ -46,6 +46,7 @@ import type { ScopeLock } from "@/lib/domain/tournament-status";
 import { enteredCardCount, EVENT_BUSY_REFUSAL, lockEventFirst, REDRAW_BUSY_REFUSAL, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock, refusedIfBusy } from "@/lib/services/round-cards";
 import { isLeaguePointsSystem, LEAGUE_SIDES_REFUSAL } from "@/lib/domain/league-meeting";
 import { TEAM_SESSION as CUP_SESSION } from "@/lib/services/cup";
+import { cupPairsRefusal } from "@/lib/services/cup-lineup";
 import { generatesPairings, isHeadToHead } from "@/lib/stage-types";
 import { SIDE_NAME_MAX } from "@/lib/domain/typed-limits";
 
@@ -54,7 +55,10 @@ const NO_MATCHES_TO_DRAW = "Only a round robin draws matches between sides — t
 /**
  * A team cup session's sides and matches are its LINEUP, set on the Team cup
  * screen. The draw and generator here would replace them with an
- * every-side-plays-every-side round robin, so they refuse (2026-09-28).
+ * every-side-plays-every-side round robin, so they refuse (2026-09-28). And
+ * since 14 Dec 2026 so do the five presses that make, name, remove, fill and
+ * empty one side (`cupPairsRefusal`, asked before the lock, whose way out is not
+ * theirs): a pair removed here left its match behind with nobody on one side.
  */
 const CUP_SESSION_REFUSAL = "This is a team cup session — set its lineup on the Team cup screen.";
 
@@ -186,6 +190,8 @@ export async function createTeam(name: string, stageId: string | null): Promise<
   const eventId = await requireStaff();
   const league = await leagueRefusal(eventId);
   if (league) return { ok: false, error: league };
+  const cupPairs = await cupPairsRefusal(eventId, { stageId });
+  if (cupPairs) return { ok: false, error: cupPairs };
   const locked = await refuseIfLocked(eventId, "sides", "change teams");
   if (locked) return locked;
   const scoped = await stageInEvent(eventId, stageId);
@@ -203,6 +209,8 @@ export async function createTeam(name: string, stageId: string | null): Promise<
 
 export async function renameTeam(teamId: string, name: string): Promise<TeamResult> {
   const eventId = await requireStaff();
+  const cupPairs = await cupPairsRefusal(eventId, { teamId });
+  if (cupPairs) return { ok: false, error: cupPairs };
   const team = await prisma.team.findUnique({ where: { id: teamId }, select: { eventId: true } });
   if (!team || team.eventId !== eventId) return { ok: false, error: "Team not found." };
   const clean = String(name ?? "").trim();
@@ -219,6 +227,8 @@ export async function deleteTeam(teamId: string): Promise<TeamResult> {
   const eventId = await requireStaff();
   const league = await leagueRefusal(eventId);
   if (league) return { ok: false, error: league };
+  const cupPairs = await cupPairsRefusal(eventId, { teamId });
+  if (cupPairs) return { ok: false, error: cupPairs };
   const locked = await refuseIfLocked(eventId, "sides", "change teams");
   if (locked) return locked;
   const team = await prisma.team.findUnique({ where: { id: teamId }, select: { eventId: true } });
@@ -238,6 +248,8 @@ export async function addTeamMember(teamId: string, playerId: string): Promise<T
   const eventId = await requireStaff();
   const league = await leagueRefusal(eventId);
   if (league) return { ok: false, error: league };
+  const cupPairs = await cupPairsRefusal(eventId, { teamId });
+  if (cupPairs) return { ok: false, error: cupPairs };
   const locked = await refuseIfLocked(eventId, "sides", "change teams");
   if (locked) return locked;
   const [team, player] = await Promise.all([
@@ -343,6 +355,8 @@ export async function removeTeamMember(
   const eventId = await requireStaff();
   const league = await leagueRefusal(eventId);
   if (league) return { ok: false, error: league };
+  const cupPairs = await cupPairsRefusal(eventId, { teamId });
+  if (cupPairs) return { ok: false, error: cupPairs };
   const locked = await refuseIfLocked(eventId, "sides", "change teams");
   if (locked) return locked;
   const team = await prisma.team.findUnique({ where: { id: teamId }, select: { eventId: true } });

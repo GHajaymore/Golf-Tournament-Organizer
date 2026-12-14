@@ -44,7 +44,7 @@ import { isManualFormat } from "@/lib/formats";
 
 import { roundStanding } from "@/lib/domain/round-standing";
 
-import { type RoundDoors } from "@/lib/domain/round-change";
+import { leftByApply, type RoundDoors } from "@/lib/domain/round-change";
 import { SaveState } from "./SaveState";
 
 
@@ -713,9 +713,8 @@ function EveryRound({
       const hasScores = new Set<string>();
       const refused = new Set<string>();
       const note = (id: string, r: unknown) => {
-        if (!r || typeof r !== "object" || (r as { ok?: boolean }).ok !== false) return;
-        if ((r as { needsConfirm?: boolean }).needsConfirm) hasScores.add(id);
-        else refused.add(id);
+        const left = leftByApply(r);
+        if (left) (left === "scored" ? hasScores : refused).add(id);
       };
       for (const s of unplayed) {
         try {

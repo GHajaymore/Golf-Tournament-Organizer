@@ -823,7 +823,6 @@ export async function drawLeagueWeek(
   // A league week's carrier is named in the week's own word (B149); the old "Round N" name still adopts a pre-column carrier.
   const carrierName = await carrierNamesFor(prisma, eventId, stage, true);
   const groupId = await matchCarrierGroup(eventId, stage.id, carrierName.name, carrierName.legacy);
-  const emptyHoles = JSON.stringify(new Array(holesPlayed(stage.holes)).fill(null));
   /**
    * THE REDRAW IS ONE TRANSACTION (B124). It used to delete the old matches and then create the new ones one by one, so a
    * reader between two statements saw a half-drawn week and a failure part-way left one. Now the old week stands whole until
@@ -855,6 +854,10 @@ export async function drawLeagueWeek(
       if (scored) return { ok: false, error: scored };
       await tx.match.deleteMany({ where: { eventId, stageId } });
     }
+    // The round's length as it is NOW: its holes may have been changed while this waited (`changeRoundHoles`).
+    const now = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { holes: true } });
+    if (!now) return { ok: false, error: "Round not found." };
+    const emptyHoles = JSON.stringify(new Array(holesPlayed(now.holes)).fill(null));
     // ONE statement (B134): the locks above are held for as short a time as the week takes to write.
     await tx.match.createMany({
       data: draws.flatMap((draw, i) =>
