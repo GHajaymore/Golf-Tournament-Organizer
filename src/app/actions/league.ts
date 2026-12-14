@@ -537,18 +537,18 @@ export async function setLeagueSettings(input: {
     });
     const judged = marked.filter((m) => absenceOf(m) !== null && !holesWerePlayed(m) && absentPairAnswerFor(leagueAbsentPair, m.stageId) !== absentPairAnswerFor(before.leagueAbsentPair, m.stageId));
     const lengthOf = new Map((await prisma.stage.findMany({ where: { eventId }, select: { id: true, holes: true } })).map((s) => [s.id, holesPlayed(s.holes)]));
-    const write = async (tx: Prisma.TransactionClient) => {
-      await tx.event.update({ where: { id: eventId }, data: { ...data, leagueAbsentPair } });
-      for (const m of judged) {
-        await tx.match.updateMany({
-          where: { id: m.id, eventId, holes: m.holes, forfeitedBy: m.forfeitedBy, absentSide: m.absentSide },
-          data: absenceWritten(m.absentSide, absentAnswer, lengthOf.get(m.stageId) ?? 18),
-        });
-      }
-    };
-    if (judged.length === 0) await prisma.$transaction(write);
+    const settings = { where: { id: eventId }, data: { ...data, leagueAbsentPair } };
+    if (judged.length === 0) await prisma.event.update(settings);
     else {
-      const saved = await takeBackAwardsWith(eventId, ABSENT_PAIR_RULE_CHANGED, write);
+      const saved = await takeBackAwardsWith(eventId, ABSENT_PAIR_RULE_CHANGED, async (tx) => {
+        await tx.event.update(settings);
+        for (const m of judged) {
+          await tx.match.updateMany({
+            where: { id: m.id, eventId, holes: m.holes, forfeitedBy: m.forfeitedBy, absentSide: m.absentSide },
+            data: absenceWritten(m.absentSide, absentAnswer, lengthOf.get(m.stageId) ?? 18),
+          });
+        }
+      });
       if (!saved.ok) return saved;
     }
     await logAudit(eventId, "league-absent-pair", `A pair that does not turn up: ${ABSENT_PAIR_LABEL[absentPairNow(before.leagueAbsentPair)]} -> ${ABSENT_PAIR_LABEL[absentAnswer]}`);

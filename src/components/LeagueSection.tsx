@@ -4,6 +4,7 @@ import { leagueMeetings, leaguePlayoffs, leagueRestingClub, leagueTable, type Le
 import { AbsentPair } from "@/components/AbsentPair";
 import { absentPairNow } from "@/lib/domain/absent-pair";
 import { sitsOutWords } from "@/lib/domain/league-draw";
+import { resolveMatch } from "@/lib/domain/match";
 import {
   isLeaguePointsSystem,
   LEAGUE_POINTS_LABEL,
@@ -124,7 +125,7 @@ export async function LeagueSection({
    * four-ball under way was started by both pairs, and the server refuses it too.
    */
   const desk = (p: LeaguePairing, homeFirst: boolean) => {
-    if (p.absence === null && (p.finished || p.holes.some((h) => h !== null))) return null;
+    if (p.absence === null && (p.finished || resolveMatch(p.holes, p.startHole).played > 0)) return null;
     const a = { id: p.aId, name: p.aName };
     const b = { id: p.bId, name: p.bName };
     return <AbsentPair matchId={p.matchId} pairs={homeFirst ? [a, b] : [b, a]} recorded={p.absence !== null} locked={lock !== null} />;
