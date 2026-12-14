@@ -428,6 +428,8 @@ export const FULL_ONLY = [
   "e2e/contest-sponsor.spec.ts",
   "e2e/country-words.spec.ts",
   "e2e/course-cards-and-venues.spec.ts",
+  // RD-04: which tees a course is played from, said once on Courses: kept, refused once deleted, read-only to a guest organizer.
+  "e2e/standing-tees.spec.ts",
   "e2e/course-lookup-on-event.spec.ts",
   "e2e/course-lookup-refusals.spec.ts",
   "e2e/dashboard-day.spec.ts",

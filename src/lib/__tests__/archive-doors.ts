@@ -59,7 +59,7 @@ export const NOT_A_DOOR: Record<string, string> = {
   setMemberStatus: "club", deleteMember: "club", addFieldToRoster: "club", memberHandicapSuggestion: "club",
   acceptClubHandicap: "club", confirmChampion: "club", removeFromHonours: "club", createSeries: "club",
   updateSeries: "club", deleteSeries: "club", searchCourseDirectory: "club", importCourseFromDirectory: "club",
-  readCourseCardPhoto: "club",
+  readCourseCardPhoto: "club", setStandingTees: "club",
   // business
   setAccountsOpen: "business", setClubPlan: "business", saveTierPrices: "business", saveTierLimits: "business", saveOffers: "business",
   createDiscountCode: "business", setDiscountCodeActive: "business", sendEarlyListCodes: "business", refreshDemoClub: "business", loadCourseCatalogue: "business", checkAiAccount: "business", setAiBudget: "business",
