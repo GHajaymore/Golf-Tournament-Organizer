@@ -1,0 +1,20 @@
+[
+ {
+  "what": "F3 the drafted match-play line quotes the wins, not the total the board ranks on",
+  "file": "src/lib/domain/standings-facts.ts",
+  "from": "${pts(st.totalPoints)} pts from",
+  "to": "${pts(st.wins)} pts from",
+  "unit": [
+   "src/lib/__tests__/what-a-file-or-a-message-says-is-what-the-board-says.test.ts"
+  ]
+ },
+ {
+  "what": "#1778 a round rained off is counted as one of the most",
+  "file": "src/lib/domain/overall-rounds.ts",
+  "from": "const held = own.filter((s) => kept.has(s));",
+  "to": "const held = own.filter((s) => kept.has(s) || kept.size >= 0);",
+  "unit": [
+   "src/lib/__tests__/the-final-the-rained-off-round-and-the-round-in-play.test.ts"
+  ]
+ }
+]
