@@ -2,12 +2,12 @@ import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readSource } from "./source";
 import { RoundColumn } from "@/components/setup/RoundColumn";
-import { roundRing } from "@/lib/domain/round-ring";
+import type { RoundRing } from "@/lib/domain/round-ring";
 import type { RoundStepView } from "@/lib/domain/timeline-step";
 
 const NOT_PLAYED: RoundStepView = { chip: "Not played", tone: "neutral", standing: "played" };
 
-const draw = (chip: RoundStepView, ring: ReturnType<typeof roundRing>) =>
+const draw = (chip: RoundStepView, ring: RoundRing | null) =>
   renderToStaticMarkup(
     <div style={{ width: 320 }}>
       <RoundColumn label="Round 2" chip={chip} ring={ring}>

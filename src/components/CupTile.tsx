@@ -12,6 +12,19 @@ import { SCOPE_WORDS, type ScopeLock } from "@/lib/domain/tournament-status";
  * lineup; lifted so Rounds & formats can mount the same form (phase 1 section 6, Q5: the cup's settings are
  * rounds-scope settings). `run` is the caller's one way to press an action and say its refusal.
  */
+export const CUP_TARGET = "Points to win is a whole or half number, like 14½ — or leave it empty for more than half.";
+
+/**
+ * The points to win as typed: 0 is "more than half", null is no figure. "14,5" is fourteen and a half (`decimalPoint`): read as nothing,
+ * it set the cup back to "more than half" without a word. An empty box IS "more than half"; anything else that is not a figure is
+ * refused beside Save — "abc" did the same as "14,5" until 2026-10-21 (the text-box crawl). Read by this tile and by Rounds & formats.
+ */
+export function readCupTarget(target: string): number | null {
+  const read = readDecimal(target.replace("½", ".5"));
+  const points = read.kind === "blank" ? 0 : figureOr(read, Number.NaN);
+  return !Number.isFinite(points) || points < 0 || points > 200 || Math.round(points * 2) !== points * 2 ? null : points;
+}
+
 type Run = (fn: () => Promise<{ ok: boolean; error?: string }>, after?: () => void) => void;
 interface Team {
   id: string;
@@ -45,14 +58,9 @@ export function CupTile({
       style={{ display: "flex", flexDirection: "row", flexWrap: "wrap", gap: 12, alignItems: "flex-end" }}
       onSubmit={(e) => {
         e.preventDefault();
-        // "14,5" is fourteen and a half (`decimalPoint`): read as nothing, it set the cup back to
-        // "more than half" without a word. An empty box IS "more than half"; anything else that is
-        // not a figure is refused beside Save — "abc" did the same as "14,5" until 2026-10-21 (the
-        // text-box crawl).
-        const read = readDecimal(target.replace("½", ".5"));
-        const points = read.kind === "blank" ? 0 : figureOr(read, Number.NaN);
-        if (!Number.isFinite(points) || points < 0 || points > 200 || Math.round(points * 2) !== points * 2) {
-          setSaid("Points to win is a whole or half number, like 14½ — or leave it empty for more than half.");
+        const points = readCupTarget(target);
+        if (points === null) {
+          setSaid(CUP_TARGET);
           return;
         }
         setSaid("");

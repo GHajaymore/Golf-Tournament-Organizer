@@ -235,7 +235,7 @@ test("deleting a round with a card in it is refused in the panel, and the refusa
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
-// R4: the same job through the redesigned screen, deleted at R17 with the old screen.
+// RD-08: the same job on the redesigned card, inside the round's own line.
 test.describe("@redesign", () => {
   test("deleting a round with a card in it is refused beside Delete, and nothing is deleted", async ({ page, context, baseURL }, testInfo) => {
     const errors: string[] = [];
@@ -249,18 +249,17 @@ test.describe("@redesign", () => {
       await signIn(context, baseURL!, club, event.id);
       const screen = new RoundsScreen(page);
       await screen.open();
-      const column = screen.column("Round 1");
-      const del = column.getByRole("button", { name: "Delete Round 1", exact: true });
+      const line = await screen.change(screen.round("Round 1"));
+      const del = line.getByRole("button", { name: "Delete Round 1", exact: true });
       await centre(del);
       await del.click();
-      const said = column.getByRole("alert").filter({ hasText: "Round 1 has scores. Clear them on Score entry first." });
+      const said = line.getByRole("alert").filter({ hasText: "Round 1 has scores. Clear them on Score entry first." });
       await saidBeside(said, del, "deleting a round holding a card, on the redesigned screen");
       expect(await prisma.stage.count({ where: { id: r1.id } }), "the refused delete deleted the round").toBe(1);
       expect(await prisma.scorecard.count({ where: { stageId: r1.id } }), "the refused delete deleted the card").toBe(1);
-      // Looked at again: after a reload Round 1 is still a column and its card is still there.
-      await page.reload();
-      await expect(page.locator("[data-rounds-screen]")).toBeVisible();
-      await expect(screen.column("Round 1"), "the round the refused delete named is gone after a reload").toBeVisible();
+      // Looked at again: after a reload Round 1 is still on the card, with its one card in.
+      await screen.reload();
+      await expect(screen.round("Round 1"), "the round the refused delete named is gone after a reload").toContainText("1 card in");
       expect(await prisma.stage.count({ where: { eventId: event.id } }), "a round was deleted behind the refusal").toBe(stages.length);
       expect(await prisma.scorecard.count({ where: { stageId: r1.id } }), "the card was deleted behind the refusal").toBe(1);
     } finally {

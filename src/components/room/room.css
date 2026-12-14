@@ -288,6 +288,59 @@
   }
 }
 
+/* ---------- a control that keeps its own Save inside a line: the dock's button is the only filled one ---------- */
+[data-look="card"] .r-editor .btn {
+  min-height: 44px;
+}
+[data-look="card"] .r-editor .btn-primary {
+  border: 1px solid var(--color-rule-strong);
+  background: var(--color-surface);
+  box-shadow: none;
+  color: var(--color-link);
+}
+[data-look="card"] .r-part + .r-part {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-rule);
+}
+[data-look="card"] .r-part > h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+/* ---------- between the lines: a heading with what it comes to, and a quiet press ---------- */
+[data-look="card"] .r-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  min-width: 0;
+  padding: 16px 14px 8px;
+  border-top: 1px solid var(--color-rule);
+}
+[data-look="card"] .r-heading > h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+[data-look="card"] .r-heading > span {
+  font-size: 13.5px;
+  color: var(--color-text-muted);
+}
+[data-look="card"] .r-quiet {
+  min-width: 0;
+  padding: 4px 14px;
+  border-top: 1px solid var(--color-rule);
+}
+[data-look="card"] .r-quiet > .r-press {
+  padding: 0 8px 0 0;
+  text-align: start;
+}
+
 /* ---------- customise: the one disclosure ---------- */
 [data-look="card"] .r-more {
   min-width: 0;
@@ -624,6 +677,11 @@
   [data-look="card"] .r-more-press {
     min-height: 66px;
     padding: 9px 24px;
+  }
+  [data-look="card"] .r-heading,
+  [data-look="card"] .r-quiet {
+    padding-left: 24px;
+    padding-right: 24px;
   }
   [data-look="card"] .r-choice.across-3 {
     grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -3,7 +3,6 @@ import { allowanceMeans, effectiveAllowance, overridesAfterFormatChange, recomme
 import { FORMAT_NAMES } from "@/lib/formats";
 import { STAGE_TYPES } from "@/lib/stage-types";
 import { sidePlayingHandicap } from "@/lib/services/teams";
-import { readSource } from "./source";
 
 /**
  * A COMMITTEE'S ALLOWANCE IS A PERCENTAGE OF SOMETHING, AND A FORMAT CHANGE CAN
@@ -94,14 +93,5 @@ describe("over every format × every kind of round", () => {
         }
       }
     }
-  });
-});
-
-describe("the door", () => {
-  it("setStageFormat writes the format through overridesAfterFormatChange", () => {
-    const src = readSource("src/app/actions/tournament.ts");
-    const body = src.slice(src.indexOf("export async function setStageFormat("), src.indexOf("export async function setStageHoles("));
-    expect(body).toMatch(/overridesAfterFormatChange\(before, value\)/);
-    expect(body).toMatch(/select: \{[^}]*handicapAllowance: true[^}]*allowanceWeights: true/);
   });
 });

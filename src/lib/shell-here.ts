@@ -29,7 +29,7 @@ export function keepsSidebar(pathname: string | null, keeps: Readonly<Record<str
  * what is next is said once (RD-01, section 8). An address joins this list in the pull request that gives its room a Dock;
  * `the-frame-says-it-once.test.ts` finds every room that draws one and refuses a room that is not named here.
  */
-export const DOCKED_ROOMS: readonly string[] = ["/tournaments", "/event"];
+export const DOCKED_ROOMS: readonly string[] = ["/tournaments", "/event", "/stages"];
 
 /** The rail's last group: rooms of the event that are no step of it. */
 export const MORE_FOR_EVENT = "More for this event";

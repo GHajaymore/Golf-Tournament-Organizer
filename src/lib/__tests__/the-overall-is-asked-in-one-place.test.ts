@@ -118,6 +118,8 @@ describe("the overall is asked in one place", () => {
     const rounds = readSource("src/app/(app)/stages/page.tsx");
     expect(rounds).toContain("const standingsShown = standingsOverMatters(playingRounds);");
     expect(rounds).toContain("totalNotices={cardsMakeTheResult(state) ? Object.fromEntries(roundNotices(state.stages, state.overallRounds)) : {}}");
+    // And the redesigned card, which hands each round its own notice.
+    expect(rounds).toContain("const totals = new Map(cardsMakeTheResult(state) ? roundNotices(state.stages, state.overallRounds) : []);");
     expect(readSource("src/app/(app)/foursomes/page.tsx")).toContain("const standings: Standing[] = leadersSoFar(state);");
   });
 

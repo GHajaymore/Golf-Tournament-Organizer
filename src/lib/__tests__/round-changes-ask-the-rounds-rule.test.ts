@@ -66,7 +66,9 @@ describe("the rounds-and-format actions ask the rounds rule (J12, PR 7b)", () =>
   it("setStageCourse asks the rule's round-tees before it writes, and returns the refusal — no question, no re-freeze", () => {
     const b = body(COURSES, "setStageCourse");
     expect(b).toMatch(/const refused = changed \? await roundRefusal\(eventId, stageId, \{ kind: "round-tees" \}\) : null;\s*if \(refused\) return \{ ok: false, error: refused \};/);
-    expect(b.indexOf("roundRefusal(")).toBeLessThan(b.search(FIRST_WRITE));
+    // Its write is the one both doors to a round's venue share (`writeRoundVenue`), and it writes nothing of its own.
+    expect(b.search(FIRST_WRITE)).toBe(-1);
+    expect(b.indexOf("writeRoundVenue(tx, ")).toBeGreaterThan(b.indexOf("roundRefusal("));
     expect(b).not.toMatch(/afterTermChange|beforeTermChange|needsConfirm: true/);
   });
 

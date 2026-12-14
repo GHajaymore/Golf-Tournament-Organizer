@@ -256,7 +256,7 @@ first half by `src/lib/__tests__/e2e-stubs-block-service-workers.test.ts` (B100)
 On a phone (`max-width: 767px`; the `phone` project is a Pixel 5, 393px) the kit's `SectionFold`
 (`src/components/setup/SectionFold.tsx`, its section marked `data-section="<key>"`) folds every section but the
 ones the caller keeps open. A control inside a folded section is `display: none`, so a press on it fails on the
-phone project only (R9a; R4's "More about Round n" the same). Open it through the page object's opener
+phone project only (R9a). Open it through the page object's opener
 (`openSection(key)`, which calls `openFold(line)` in `e2e/console/index.ts`: click only when `aria-expanded="false"`,
 then assert `"true"`), then find the control INSIDE the section the opener returns, never from `page`. A screen's
 phone-folded parts use `SectionFold`, never a home-made toggle. Any OTHER disclosure (a menu, a round's head, "Customize this round")

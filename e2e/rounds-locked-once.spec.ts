@@ -6,13 +6,13 @@ import { RoundsScreen } from "./console/rounds";
 /**
  * ROUNDS & FORMATS SAYS WHY IT IS LOCKED ONCE, AND DRAWS NO CONTROL THAT WOULD BE REFUSED (R4).
  *
- * The redesigned screen (`consoleUrl("/stages", "build")`) reads the rounds lock from the machine and says it in one
- * banner (`LockedOnce`); a round that has scores shows its settings as text with one line at its head, and a completed
- * event shows every round as text. Each test builds the club it needs and drops it afterwards.
+ * The redesigned card (RD-08; `consoleUrl("/stages", "build")`) reads the rounds lock from the machine and says it in one
+ * note under the lines; a round that has scores says its settings as words where its controls were, and a completed event
+ * has every line Fixed. Each test builds the club it needs and drops it afterwards.
  *
  * WHAT IT CANNOT SEE: that a refusal is what the server would have answered (`a-locked-scope-is-refused-in-words.audit`
- * holds that). A launched league's undated week (B101) is the third test: the dashboard's button, the column's ring, and
- * dating it from the column.
+ * holds that). A launched league's undated week (B101) is the third test: the dashboard's button, the week's line
+ * opened by it, and dating it there.
  */
 
 test.describe.configure({ timeout: 120_000 });
@@ -24,7 +24,7 @@ test.afterAll(async () => {
   await prisma.$disconnect();
 });
 
-test("a completed event draws every round as text under one banner and no control", async ({ page, context, baseURL }, testInfo) => {
+test("a completed event draws every line fixed, the reason once, and no control", async ({ page, context, baseURL }, testInfo) => {
   const errors: string[] = [];
   watchPageErrors(page, errors, "secretary");
   const mark = `zz-rlo-done-${testInfo.project.name}`;
@@ -34,21 +34,22 @@ test("a completed event draws every round as text under one banner and no contro
     await signIn(context, baseURL!, club, event.id);
     const screen = new RoundsScreen(page);
     await screen.open();
-    await expect(screen.column("Round 1")).toBeVisible();
-    await expect(screen.column("Round 2")).toBeVisible();
-    await expect(screen.lockedOnce(), "the lock is said once, not once a round").toHaveCount(1);
-    const scope = page.locator("[data-rounds-screen]");
+    await expect(screen.round("Round 1")).toHaveAttribute("data-row-state", "locked");
+    await expect(screen.round("Round 2")).toHaveAttribute("data-row-state", "locked");
+    for (const row of ["scoring", "allowance", "cut"] as const) await expect(screen.row(row)).toHaveAttribute("data-row-state", "locked");
+    await expect(screen.lockNotes(), "the lock is said once, not once a line").toHaveCount(1);
+    const scope = screen.root();
     await expect(scope.locator("select"), "a completed event offers a picker").toHaveCount(0);
     await expect(scope.locator('input[type="date"]'), "a completed event offers a date box").toHaveCount(0);
-    await expect(scope.getByRole("button", { name: /^Add a round/ }), "a completed event offers a new round").toHaveCount(0);
-    await expect(scope.getByRole("button", { name: /^Delete Round/ }), "a completed event offers Delete").toHaveCount(0);
+    await expect(screen.addPress(), "a completed event offers a new round").toHaveCount(0);
+    await expect(scope.getByRole("button", { name: /^(Change|Choose|Correct|Delete) / }), "a completed event offers a press that would be refused").toHaveCount(0);
   } finally {
     await dropClub(mark);
   }
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
-test("a played round on a live event shows its settings as text and says why", async ({ page, context, baseURL }, testInfo) => {
+test("a played round on a live event says its settings as words, and why", async ({ page, context, baseURL }, testInfo) => {
   const errors: string[] = [];
   watchPageErrors(page, errors, "secretary");
   const mark = `zz-rlo-live-${testInfo.project.name}`;
@@ -59,18 +60,20 @@ test("a played round on a live event shows its settings as text and says why", a
     await signIn(context, baseURL!, club, event.id);
     const screen = new RoundsScreen(page);
     await screen.open();
-    await expect(screen.column("Round 1")).toContainText("Round 1 was scored as");
-    await expect(screen.column("Round 1")).toContainText("its cards would mean something else. Clear its scores on Score entry first.");
-    await expect(screen.column("Round 1")).not.toContainText("settings are locked");
-    await expect(screen.formatSelect("Round 1"), "a played round offers its format").toHaveCount(0);
-    await expect(screen.formatSelect("Round 2"), "a round with no scores keeps its format control").toBeVisible();
+    const played = await screen.change(screen.round("Round 1"));
+    await expect(played.locator("[data-round-settings-text]")).toContainText("Round 1 was scored as");
+    await expect(played.locator("[data-round-settings-text]")).toContainText("its cards would mean something else. Clear its scores on Score entry first.");
+    await expect(played.getByRole("link", { name: "Go to Score entry" })).toBeVisible();
+    await expect(played.getByLabel("Format", { exact: true }), "a played round offers its format").toHaveCount(0);
+    const open = await screen.change(screen.round("Round 2"));
+    await expect(open.getByLabel("Format", { exact: true }), "a round with no scores keeps its format control").toBeVisible();
   } finally {
     await dropClub(mark);
   }
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
-test("a launched league's undated week: the dashboard's button lands on its column, the ring is drawn, and dating it moves the button on (B101)", async ({ page, context, baseURL }, testInfo) => {
+test("a launched league's undated week: the dashboard's button opens its line, and dating it moves the button on (B101)", async ({ page, context, baseURL }, testInfo) => {
   const errors: string[] = [];
   watchPageErrors(page, errors, "secretary");
   const mark = `zz-rlo-league-${testInfo.project.name}`;
@@ -95,16 +98,18 @@ test("a launched league's undated week: the dashboard's button lands on its colu
     await setRound2.click();
     await expect(page).toHaveURL((url) => url.pathname === "/stages" && url.searchParams.get("round") === stages[1].id);
 
-    // The same round on the redesigned screen: not started, so the machine's ring is drawn and its day is open to set.
+    // The same link on the redesigned card opens that week's line. For a league the app proposes a WEEK on (calendar days on the
+    // club's own day, no instant in it, so E2E_TZ cannot move it): the organizer presses the proposal and Save; nothing is typed.
     const screen = new RoundsScreen(page);
-    await screen.open();
-    await expect(screen.column("Round 2").locator("[data-round-ring]"), "an undated week on a launched league draws no ring").toBeVisible();
-    // The organizer presses "Use the default": for a league the app proposes a WEEK on (calendar days on the club's own day,
-    // no instant in it, so E2E_TZ cannot move it). The button names the day it proposes; nothing is typed.
+    await screen.open(`?round=${stages[1].id}`);
+    const week2 = screen.editorOf(screen.round("Week 2"));
+    await expect(week2, "the dashboard's link did not open the week it names").toBeVisible();
     const day = addDays(week1, 7);
-    await screen.column("Round 2").getByRole("button", { name: `Use the default (${day})` }).click();
+    await week2.getByRole("button", { name: /^Use / }).click();
+    await expect(week2.getByLabel("Day", { exact: true })).toHaveValue(day);
+    await screen.saveAndWait("Save Week 2", "Week 2 saved.");
     await expect
-      .poll(async () => (await prisma.stage.findUniqueOrThrow({ where: { id: stages[1].id } })).playedOn, { message: "the week's day was not stored from its column" })
+      .poll(async () => (await prisma.stage.findUniqueOrThrow({ where: { id: stages[1].id } })).playedOn, { message: "the week's day was not stored from its line" })
       .toBe(day);
 
     // The day is stored before the save's answer is drawn, and the answer redraws week 2 above this button: a press in that moment
@@ -112,14 +117,15 @@ test("a launched league's undated week: the dashboard's button lands on its colu
     await expect(screen.dayInput("Round 2"), "the save of week 2's day never finished on the screen").toBeEnabled({ timeout: 30_000 });
     // The next week proposes a week after that: week 3 = week 2 + 7.
     const day3 = addDays(day, 7);
-    await screen.column("Round 3").getByRole("button", { name: `Use the default (${day3})` }).click();
+    await (await screen.change(screen.round("Week 3"))).getByRole("button", { name: /^Use / }).click();
+    await screen.saveAndWait("Save Week 3", "Week 3 saved.");
     await expect
       .poll(async () => (await prisma.stage.findUniqueOrThrow({ where: { id: stages[2].id } })).playedOn, { message: "week 3 was not stored a week after week 2" })
       .toBe(day3);
 
     await page.goto(`/dashboard?bust=${Date.now()}`);
     await expect(statusCard, "the dashboard did not draw its Tournament status card").toBeVisible();
-    await expect(setRound2, "the dashboard still asks for a day the column has set").toHaveCount(0);
+    await expect(setRound2, "the dashboard still asks for a day the line has set").toHaveCount(0);
   } finally {
     await dropClub(mark);
   }

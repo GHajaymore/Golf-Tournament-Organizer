@@ -36,6 +36,9 @@ export const CANNOT_RUN_IN_THE_SANDBOX = [
   // Added 2026-12-14. It reads the TEXT of `domain/skins-pot.ts` for a wait or the database. A source guard: what the
   // function answers is run by the pots' own tests, so leaving it out can kill no mutant falsely.
   "src/lib/__tests__/the-pots-nine-holes-question-waits-for-nothing.test.ts",
+  // Added 2026-12-14. It reads the TEXT of `round-allowance.ts` (the `roundAsFormat` export and its spread), a module under
+  // mutation. The half that RUNS the allowance rules stays in `a-format-change-keeps-only-what-still-means-the-same.test.ts`.
+  "src/lib/__tests__/a-format-change-is-written-through-the-door.test.ts",
   // Added 2026-12-12. It counts the sorts in the TEXT of `domain/match-tiebreak.ts` and `domain/standings.ts`, both
   // under mutation. A source guard: which holes are the toughest is run by `matrix-toughest-holes-on-the-card-played.test.ts`.
   "src/lib/__tests__/one-ranking-of-a-cards-holes-for-a-tie.test.ts",

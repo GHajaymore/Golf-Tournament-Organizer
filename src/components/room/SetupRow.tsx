@@ -36,14 +36,22 @@ export function rowStateOf(value: string, mark: Mark | null, dflt: DefaultOf | n
 /** A source is kept as it reads inside a sentence ("your club's standard"); here it starts one. */
 const opening = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
 
-/** Where the keyboard goes in an editor: the chosen answer, or the first one. A ticked box is not an answer. */
-const firstControl = (box: HTMLElement) => box.querySelector<HTMLElement>('input[type="radio"]:checked') ?? box.querySelector<HTMLElement>("input,select,textarea,button") ?? box;
+/**
+ * Where the keyboard goes in an editor: its first control, and where that is a choice of a few, the answer already chosen. Never past a
+ * box that comes before a choice (a round's format stands over its holes), and a ticked box is not an answer.
+ */
+const firstControl = (box: HTMLElement) => {
+  const first = box.querySelector<HTMLElement>("input,select,textarea,button");
+  if (first === null) return box;
+  return (first as HTMLInputElement).type === "radio" ? (box.querySelector<HTMLElement>('input[type="radio"]:checked') ?? first) : first;
+};
 
 /**
  * A row's press when it is not "Change". With `href` it goes to the room where the answer is changed. With `reads` it opens an
  * explanation and changes nothing, so it carries `aria-expanded` and stays usable in an archived event (`archive-read-only.ts`).
+ * With `opens` it opens the row's editor as Change does, in another word: "Correct", once what it changes has been played.
  */
-export type RowPress = { word: string; href: string } | { word: string; reads: true };
+export type RowPress = { word: string; href: string } | { word: string; reads: true } | { word: string; opens: true };
 
 interface SetupRowBase {
   /** Names this row to the card: the key of its `saves`. */

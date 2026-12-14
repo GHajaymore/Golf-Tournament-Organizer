@@ -65,8 +65,8 @@ describe("the draw of the next round is on exactly one screen", () => {
   });
 
   it("Rounds asks drawControlsOf for the next round's draw, not its own copy of the condition", () => {
-    const rounds = readSource("src", "components", "rounds", "RoundsScreen.tsx");
-    expect(rounds).toMatch(/drawControlsOf\(stage, \{ launched, isFirst, completed \}\)\.nextRound/);
+    const rounds = readSource("src", "components", "rounds", "RoundsCard.tsx");
+    expect(rounds).toMatch(/drawControlsOf\(s, \{ launched, isFirst: stages\[0\]\?\.id === s\.id, completed \}\)\.nextRound/);
     expect(rounds).not.toMatch(/seededFromQualifiers/);
   });
 

@@ -80,11 +80,17 @@ export interface Rescore {
   before: PricedPlayer[] | null;
 }
 
-/** The round's verdict on one change, with the round it judged. */
-export async function roundVerdictFor(eventId: string, stageId: string, ask: RoundChangeAsk): Promise<{ verdict: RoundVerdict; round: RoundChangeRound } | null> {
+/** The round, and its verdict on any change asked of it: the facts read once, for a press that makes several (`saveRound`). */
+export async function roundJudgeFor(eventId: string, stageId: string): Promise<{ round: RoundChangeRound; on: (ask: RoundChangeAsk) => RoundVerdict } | null> {
   const facts = await roundsFactsFor(eventId);
   const one = facts ? roundChangeFactsOf(facts, String(stageId), facts.cutsMade) : null;
-  return one ? { verdict: roundChangeAllowed(one, ask), round: one.round } : null;
+  return one ? { round: one.round, on: (ask) => roundChangeAllowed(one, ask) } : null;
+}
+
+/** The round's verdict on one change, with the round it judged. */
+export async function roundVerdictFor(eventId: string, stageId: string, ask: RoundChangeAsk): Promise<{ verdict: RoundVerdict; round: RoundChangeRound } | null> {
+  const judge = await roundJudgeFor(eventId, stageId);
+  return judge ? { verdict: judge.on(ask), round: judge.round } : null;
 }
 
 /**

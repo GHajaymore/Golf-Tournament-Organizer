@@ -391,8 +391,8 @@ start. Each took a point, or the points to win, without a word. The Golf Product
 
 **New holes take a round's matches with them, whoever drew them** (14 Dec 2026). A match stores its own length
 (`Match.holes`) and a typed result is measured on THAT, so a round robin or a league week drawn at eighteen and set to nine
-took a 7&6 and refused nothing, and one set the other way refused a true 7&6. `setStageHoles` has one writer,
-`changeRoundHoles`, for every kind of round; a round with no matches changes its length and nothing else. It is refused
+took a 7&6 and refused nothing, and one set the other way refused a true 7&6. `setStageHoles` and `saveRound` have one writer,
+`roundHolesOn` (`changeRoundHoles` is it, in a transaction of its own), for every kind of round; a round with no matches changes its length and nothing else. It is refused
 once any match has begun, and while a pair is recorded as not turning up with no result to show for it (`played later`, or
 neither pair): a blank card there is not a match nobody has touched. Tests: `new-holes-take-the-matches-with-them.test.ts`
 and its `.audit` twin.

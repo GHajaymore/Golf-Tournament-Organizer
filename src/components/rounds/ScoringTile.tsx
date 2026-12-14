@@ -49,7 +49,10 @@ export function ScoringTile({
   settings,
   canChange,
   event = { scoreKeeping: "", shape: "single" },
+  bare = false,
 }: {
+  /** Inside a line of the Rounds & formats card: no card of its own. */
+  bare?: boolean;
   rounds: ScoringTileRound[];
   settings: { scoreEntryBy: string };
   canChange: boolean;
@@ -68,8 +71,8 @@ export function ScoringTile({
   const [followed, setFollowed] = useState<string[]>([]);
   const stayed = rounds.filter((r) => followed.includes(r.id) && apart(r));
   return (
-    <section data-scoring-tile aria-label="Scoring" className="card elev-sm" style={{ minWidth: 0, gap: 8 }}>
-      <span className="card-kicker">Scoring</span>
+    <section data-scoring-tile aria-label="Scoring" className={bare ? undefined : "card elev-sm"} style={{ minWidth: 0, gap: 8, ...(bare ? { display: "grid" } : {}) }}>
+      {!bare && <span className="card-kicker">Scoring</span>}
       <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", minWidth: 0 }}>
         <div style={{ flex: "0 0 210px", maxWidth: "100%", minWidth: 0, fontWeight: 600 }}>
           Can players enter scores?

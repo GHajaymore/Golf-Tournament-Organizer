@@ -24,7 +24,7 @@ import {
 } from "../domain/cup-lineup";
 import { logAudit } from "./action-shared";
 import { TEAM_SESSION, cupBoard, sessionKind } from "./cup";
-import { EVENT_BUSY_REFUSAL, redrawRefusalUnderLock, refusedIfBusy } from "./round-cards";
+import { EVENT_BUSY_REFUSAL, lockEventFirst, redrawRefusalUnderLock, refusedIfBusy } from "./round-cards";
 import { SIDE_WRITE_TRANSACTION } from "./round-handicap";
 import { potsFollowTheRound } from "./skins-holes";
 import type { LockDb } from "./tournament-facts";
@@ -240,6 +240,11 @@ async function matchesHoldTheRound(tx: LockDb, eventId: string, stageId: string)
   return matches.some((m) => m.absence) ? PUT_IT_BACK_BEFORE_NEW_HOLES : null;
 }
 
+/** Both questions, under the locks: what a round's results and its matches say to new holes, or to a session's new format. */
+async function newHolesRefusal(tx: LockDb, eventId: string, stageId: string): Promise<string | null> {
+  return (await redrawRefusalUnderLock(tx, eventId, stageId)) ?? (await matchesHoldTheRound(tx, eventId, stageId));
+}
+
 /** The question a change of format asks, with the number of matches the answer is for. */
 export interface CupFormatAnswer extends Partial<CupFormatAsk> {
   ok: false;
@@ -262,34 +267,54 @@ export async function changeCupFormat(
   /** The matches the person was told would go, or null when he has not been asked. */
   agreed: number | null,
 ): Promise<CupFormatAnswer | null> {
-  let cleared = 0;
-  const said = await refusedIfBusy<CupFormatAnswer | null>(
+  const done = await refusedIfBusy<CupFormatAnswer | { ok: true; cleared: number }>(
     () =>
-      prisma.$transaction(async (tx): Promise<CupFormatAnswer | null> => {
-        const played = (await redrawRefusalUnderLock(tx, eventId, stageId)) ?? (await matchesHoldTheRound(tx, eventId, stageId));
-        if (played) return { ok: false, error: played };
-        const now = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { format: true, lineupPublished: true } });
-        if (!now) return { ok: false, error: "That round isn’t in this tournament." };
-        const matches = cupSideSize(now.format) === cupSideSize(to) ? 0 : await tx.match.count({ where: { eventId, stageId } });
-        if (matches > 0) {
-          if (now.lineupPublished) return { ok: false, error: CUP_LINEUP_ANNOUNCED };
-          if (agreed === null || matches > agreed) return { ok: false, needsConfirm: true, matches, ...cupFormatAsk(now.format, sessionKind(to), matches) };
-          await tx.match.deleteMany({ where: { eventId, stageId } });
-          await tx.team.deleteMany({ where: { eventId, stageId } });
-          cleared = matches;
-        }
-        await tx.stage.updateMany({ where: { id: stageId, eventId }, data });
-        return null;
+      prisma.$transaction(async (tx) => {
+        await lockEventFirst(tx, eventId);
+        return cupFormatOn(tx, eventId, stageId, to, data, agreed);
       }, SIDE_WRITE_TRANSACTION),
     EVENT_BUSY_REFUSAL,
   );
-  if (said) return said;
-  if (cleared > 0) {
-    await logAudit(eventId, "cup.lineup", `Lineup cleared for a change of format: ${cleared} ${cleared === 1 ? "match" : "matches"} taken out, none of them played`);
-  }
+  if (!done.ok) return done;
+  await logLineupCleared(eventId, done.cleared);
   return null;
 }
 
+/**
+ * The same change on the caller's transaction, which has locked the event first (`lockEventFirst`): one save for a whole
+ * round writes its format beside its holes, course and day (`saveRound`). Everything is asked before anything is written.
+ * The caller says what was cleared once its transaction has been kept (`logLineupCleared`).
+ */
+export async function cupFormatOn(
+  tx: LockDb,
+  eventId: string,
+  stageId: string,
+  to: string,
+  data: Prisma.StageUpdateManyMutationInput,
+  agreed: number | null,
+): Promise<CupFormatAnswer | { ok: true; cleared: number }> {
+  const played = await newHolesRefusal(tx, eventId, stageId);
+  if (played) return { ok: false, error: played };
+  const now = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { format: true, lineupPublished: true } });
+  if (!now) return { ok: false, error: "That round isn’t in this tournament." };
+  const matches = cupSideSize(now.format) === cupSideSize(to) ? 0 : await tx.match.count({ where: { eventId, stageId } });
+  if (matches > 0) {
+    if (now.lineupPublished) return { ok: false, error: CUP_LINEUP_ANNOUNCED };
+    if (agreed === null || matches > agreed) return { ok: false, needsConfirm: true, matches, ...cupFormatAsk(now.format, sessionKind(to), matches) };
+    await tx.match.deleteMany({ where: { eventId, stageId } });
+    await tx.team.deleteMany({ where: { eventId, stageId } });
+  }
+  await tx.stage.updateMany({ where: { id: stageId, eventId }, data });
+  return { ok: true, cleared: matches };
+}
+
+/** A lineup cleared for a new format, in Recent changes. */
+export async function logLineupCleared(eventId: string, cleared: number): Promise<void> {
+  if (cleared === 0) return;
+  await logAudit(eventId, "cup.lineup", `Lineup cleared for a change of format: ${cleared} ${cleared === 1 ? "match" : "matches"} taken out, none of them played`);
+}
+
+/** Null: the holes are written and there is nothing to say. */
 type RoundHolesAnswer = { ok: false; error: string } | { ok: true; said: string; nine?: string } | null;
 
 /**
@@ -309,28 +334,45 @@ export async function changeRoundHoles(eventId: string, stageId: string, holes: 
   return refusedIfBusy<RoundHolesAnswer>(
     () =>
       prisma.$transaction(async (tx): Promise<RoundHolesAnswer> => {
-        const played = (await redrawRefusalUnderLock(tx, eventId, stageId)) ?? (await matchesHoldTheRound(tx, eventId, stageId));
-        if (played) return { ok: false, error: played };
-        const now = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { id: true, holes: true, nine: true } });
-        if (!now) return { ok: false, error: "That round isn’t in this tournament." };
-        // Somebody else made the same change while this one waited for the lock: it is done, pots and all.
-        if (now.holes === holes) return null;
-        const pots = await potsFollowTheRound(tx, eventId, now, holes, actor);
-        if ("refused" in pots) return { ok: false, error: pots.refused };
-        await tx.stage.updateMany({ where: { id: stageId, eventId }, data: { holes, nine: pots.nine } });
-        await tx.match.updateMany({ where: { eventId, stageId }, data: { holes: JSON.stringify(new Array(holesPlayed(holes)).fill(null)) } });
-        const nineMoved = pots.nine !== now.nine;
-        if (nineMoved) {
-          // A match still on the nine the round was on goes with it, as it does when the nine is chosen (`setStageCourse`).
-          const event = await tx.event.findUnique({ where: { id: eventId }, select: { shape: true } });
-          const matches = await tx.match.findMany({ where: { eventId, stageId }, select: { id: true, courseId: true, teeId: true, nine: true } });
-          const at = { courseId: null, nine: now.nine };
-          for (const m of matchesFollowingTheRound(isMatch(event?.shape), at, { ...at, nine: pots.nine }, matches)) {
-            await tx.match.update({ where: { id: m.id }, data: m.data });
-          }
-        }
-        return pots.said ? { ok: true, said: pots.said, ...(nineMoved ? { nine: pots.nine } : {}) } : null;
+        await lockEventFirst(tx, eventId);
+        return roundHolesOn(tx, eventId, stageId, holes, actor, null);
       }, SIDE_WRITE_TRANSACTION),
     EVENT_BUSY_REFUSAL,
   );
+}
+
+/**
+ * The same change on the caller's transaction, which has locked the event first (`saveRound`): asked, then written. The one
+ * writer of a round's new holes. `nineChosen` is the nine picked in the same save, or null: the round is then cut to THAT nine,
+ * and a game on the other is what refuses it.
+ */
+export async function roundHolesOn(
+  tx: LockDb,
+  eventId: string,
+  stageId: string,
+  holes: number,
+  actor: string,
+  nineChosen: string | null,
+): Promise<RoundHolesAnswer> {
+  const played = await newHolesRefusal(tx, eventId, stageId);
+  if (played) return { ok: false, error: played };
+  const now = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { id: true, holes: true, nine: true } });
+  if (!now) return { ok: false, error: "That round isn’t in this tournament." };
+  // Somebody else made the same change while this one waited for the lock: it is done, pots and all.
+  if (now.holes === holes) return null;
+  const pots = await potsFollowTheRound(tx, eventId, { id: now.id, nine: nineChosen ?? now.nine }, holes, actor);
+  if ("refused" in pots) return { ok: false, error: pots.refused };
+  await tx.stage.updateMany({ where: { id: stageId, eventId }, data: { holes, nine: pots.nine } });
+  await tx.match.updateMany({ where: { eventId, stageId }, data: { holes: JSON.stringify(new Array(holesPlayed(holes)).fill(null)) } });
+  const nineMoved = pots.nine !== now.nine;
+  if (nineMoved) {
+    // A match still on the nine the round was on goes with it, as it does when the nine is chosen (`writeRoundVenue`).
+    const event = await tx.event.findUnique({ where: { id: eventId }, select: { shape: true } });
+    const matches = await tx.match.findMany({ where: { eventId, stageId }, select: { id: true, courseId: true, teeId: true, nine: true } });
+    const at = { courseId: null, nine: now.nine };
+    for (const m of matchesFollowingTheRound(isMatch(event?.shape), at, { ...at, nine: pots.nine }, matches)) {
+      await tx.match.update({ where: { id: m.id }, data: m.data });
+    }
+  }
+  return pots.said ? { ok: true, said: pots.said, ...(nineMoved ? { nine: pots.nine } : {}) } : null;
 }

@@ -82,6 +82,7 @@ const EXEMPT: Record<string, string> = {
   "committee-figure.ts correctRoundStrokes": "refuses a closed round itself (`correctionClosedSaid`)",
   "courses.ts setEventCourses": "chooses courses; writes no score",
   "courses.ts setStageCourse": "refused once the round has a score (`roundRefusal`), so there is no result to correct",
+  "rounds.ts saveRound": "refused once the round has a score, as each of its parts is on its own (`roundJudgeFor`), so there is no result to correct",
   "cup.ts addCupMatch": A_PAIRING,
   "cup.ts removeCupMatch": "a cup is drawn by its captains; no knockout qualifies from it",
   "league.ts drawLeagueWeek": A_PAIRING,

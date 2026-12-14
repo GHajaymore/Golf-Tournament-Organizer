@@ -20,6 +20,7 @@ import {
 } from "./rounds-fixture";
 import { RoundsScreen } from "./console/rounds";
 import { live } from "./live";
+import { pressRadio } from "./press-radio";
 
 /**
  * ROUNDS & FORMATS, SET UP AS A SECRETARY SETS IT UP — and each setting read
@@ -559,9 +560,9 @@ test("choosing Which nine keeps the tees the round was given on Score entry", as
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
-// R4: the same job through the redesigned screen (`consoleUrl("/stages", "build")`), deleted at R17 with the old screen.
+// RD-08: the same job through the redesigned card (`consoleUrl("/stages", "build")`). The old screen's tests above go with it at R17.
 test.describe("@redesign", () => {
-  test("a round's format and holes are changed on its column and kept", async ({ page, context, baseURL }, testInfo) => {
+  test("a round's format and holes are changed on its line and kept", async ({ page, context, baseURL }, testInfo) => {
     test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
     const errors: string[] = [];
     watchPageErrors(page, errors, "secretary");
@@ -573,26 +574,27 @@ test.describe("@redesign", () => {
       const stored = async () => prisma.stage.findUniqueOrThrow({ where: { id: stages[0].id } });
       const screen = new RoundsScreen(page);
       await screen.open();
-      await expect(screen.formatSelect("Round 1")).toHaveValue("Stroke Play");
-      await live(screen.formatSelect("Round 1"));
-      await screen.formatSelect("Round 1").selectOption("Stableford");
+      const editor = await screen.change(screen.round("Round 1"));
+      const format = editor.getByLabel("Format", { exact: true });
+      await expect(format).toHaveValue("Stroke Play");
+      await live(format);
+      await format.selectOption("Stableford");
+      await pressRadio(editor.getByRole("radio", { name: "9 holes" }));
+      expect((await stored()).format, "the choice was written before Save was pressed").toBe("Stroke Play");
+      await screen.saveAndWait("Save Round 1", "Round 1 saved.");
       await expect.poll(async () => (await stored()).format, { message: "the format chosen was not stored" }).toBe("Stableford");
-      await pick(screen.holesGroup("Round 1"), "9");
-      await expect.poll(async () => (await stored()).holes, { message: "nine holes was not stored" }).toBe(9);
-      // The column has no badge: its format select and holes radios are disabled while the save and refresh run (RoundFormatControl.tsx:38, RoundHolesControl.tsx:14, both `pending`).
-      await expect(screen.formatSelect("Round 1"), "the round is still saving").toBeEnabled();
-      await expect(screen.holesGroup("Round 1").locator("input:disabled"), "the holes are still saving").toHaveCount(0);
-      await page.reload();
-      await screen.column("Round 1").waitFor({ state: "visible" });
-      await expect(screen.formatSelect("Round 1"), "the format did not survive a reload").toHaveValue("Stableford");
+      await expect.poll(async () => (await stored()).holes, { message: "nine holes was not stored before the reload" }).toBe(9);
+      await screen.reload();
+      await expect(screen.round("Round 1"), "the format and holes did not survive a reload").toContainText("Stableford, 9 holes");
+      await expect(screen.round("Round 2"), "Round 2 was changed with it").toContainText("Stroke play, 18 holes");
     } finally {
       await dropClub(mark);
     }
     expect(errors, errors.join("\n")).toEqual([]);
   });
 
-  // R4d: what the round builder says about types and formats left the face for an ⓘ on this screen (today's screen keeps it).
-  test("the round builder's explanation is behind its ⓘ and reads the same words when opened", async ({ page, context, baseURL }, testInfo) => {
+  // The old builder explained its types behind an ⓘ. The card asks what is being played, and says what each answer is beside it.
+  test("adding matches asks how they are made, says so when Save is pressed too soon, and adds what was chosen", async ({ page, context, baseURL }, testInfo) => {
     test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
     const errors: string[] = [];
     watchPageErrors(page, errors, "secretary");
@@ -601,20 +603,22 @@ test.describe("@redesign", () => {
     try {
       const { event } = await makeEvent(club, "Spring Medal", { stages: [{}] });
       await signIn(context, baseURL!, club, event.id);
+      const rounds = () => prisma.stage.findMany({ where: { eventId: event.id }, orderBy: { position: "asc" }, select: { type: true, format: true } });
       const screen = new RoundsScreen(page);
       await screen.open();
-      await page.getByRole("button", { name: /^Add a round/ }).click();
-      // A sentence only the explanation says: "the type decides what gets drawn" is also the builder's own prompt line (case-insensitive match).
-      const words = "Sequence as many as you like";
-      await expect(page.getByText(words), "the explanation is still on the face").toHaveCount(0);
-      const info = page.getByRole("button", { name: "More about adding a round" });
-      await centre(info);
-      await info.click();
-      await expect(page.getByText(words)).toBeVisible();
-      await expect(page.getByText("How it's scored is the format on each round")).toBeVisible();
-      // Writing control of this describe's first test (format and holes) keeps the round; here the ⓘ closes again.
-      await info.click();
-      await expect(page.getByText(words)).toHaveCount(0);
+      const adding = await screen.add();
+      await pressRadio(adding.getByRole("radio", { name: /^Match play\b/ }));
+      await screen.save("Add Round 2").click();
+      await expect(screen.refusal()).toContainText("Choose how the matches are made: a knockout, or everybody plays everybody.");
+      expect(await rounds(), "a round was added before its matches were chosen").toHaveLength(1);
+
+      await pressRadio(adding.getByRole("radio", { name: /^Everybody plays everybody\b/ }));
+      await expect(adding.getByLabel("Format", { exact: true })).toHaveValue("Match Play");
+      await screen.saveAndWait("Add Round 2", "The round is added.");
+      await expect.poll(rounds, { message: "the round robin was not added before the reload" }).toHaveLength(2);
+      await screen.reload();
+      await expect(screen.round("Round 2")).toContainText("Round robin, match play, 18 holes");
+      expect((await rounds())[1]).toEqual({ type: "Round Robin", format: "Match Play" });
     } finally {
       await dropClub(mark);
     }

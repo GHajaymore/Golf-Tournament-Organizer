@@ -274,9 +274,9 @@ const about = { dated: true, courseOwed: false, isAdmin: true, teesPress: null, 
 
 describe("the band and the dock", () => {
   it("counts the steps this event must take, and says so once it is published", () => {
-    expect(eventBand(next())).toEqual({ kicker: "Set up · step 1 of 3", state: "Now" });
-    expect(eventBand(next({ phase: "live", stops: [stop("setup-details", { state: "locked" })] }))).toEqual({ kicker: "Set up · published", state: "Done" });
-    expect(eventBand(null)).toEqual({ kicker: "Set up", state: null });
+    expect(eventBand(next(), "setup-details")).toEqual({ kicker: "Set up · step 1 of 3", state: "Now" });
+    expect(eventBand(next({ phase: "live", stops: [stop("setup-details", { state: "locked" })] }), "setup-details")).toEqual({ kicker: "Set up · published", state: "Done" });
+    expect(eventBand(null, "setup-details")).toEqual({ kicker: "Set up", state: null });
   });
 
   it("a job on this screen opens its line: the date first, then the course, then the tees", () => {
