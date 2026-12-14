@@ -1,22 +1,24 @@
 import type { Page } from "@playwright/test";
 import { test, expect, closeAll } from "./coverage";
 import { watchPageErrors } from "./page-errors";
-import { ScoreEntryPage } from "./console/scoreEntry";
 import { prisma, makeClub, makeEvent, dropClub, signIn, signInWith, memberSession, dayIn, CARD_PARS } from "./rounds-fixture";
 
 /**
- * THIRTY-SIX HOLES IN A DAY: EVERYTHING OPENS ON THE ROUND BEING PLAYED (F-SAMEDAY-36, 13 Dec 2026).
+ * THIRTY-SIX HOLES IN A DAY, AND ONE PLAYER NEVER COMES FOR THE FIRST EIGHTEEN (F-SAMEDAY-36, 14 Dec 2026).
  *
- * Both rounds carry today's date. Before a score was in, My card, Today, the console's home and Score entry all opened on
- * Round 2, so the morning's scores were stored on the afternoon's card. The same four screens are asked three times:
+ * Both rounds carry today's date, and Round 2's tee sheet is never published, as at many a society. Before a score was in,
+ * every screen opened on Round 2, so the morning's scores were stored on the afternoon's card; then, waiting for every card,
+ * one no-show held the whole club on Round 1. Four entries, two of them with a phone here:
  *
- *   nothing scored                              all four on Round 1
- *   one of the two has signed, one is still out  the desk stays on Round 1; the one who signed goes on to his Round 2
- *   the round is closed on Score entry           all four on Round 2, though one card never came in
+ *   nothing scored                  the desk and both players are on Round 1
+ *   one player signs his Round 1    he goes on to Round 2; the desk stays on Round 1
+ *   the no-show comes for Round 2   he opens it with one press, and his score is on Round 2's card, not Round 1's
+ *   three of four out on Round 2    the desk is on Round 2, with Round 1 never closed and his card never in
+ *   his Round 1 card, late          one press back, and that score is on Round 1's card, not Round 2's
  *
- * The other shapes (a cut, a cup's two sessions, a past day, a closed first round) are worked by hand in
+ * Exactly half the field, a cut, matches, sides and a cup's sessions are worked by hand in
  * `domain/__tests__/current-round.test.ts` and on real rows in `two-rounds-on-one-day.audit.test.ts`.
- * Memory: two contexts of one page each, two entries. Its own club, invented names, dropped in the `finally`.
+ * Memory: three contexts of one page each, four entries. Its own club, invented names, dropped in the `finally`.
  */
 
 test.describe.configure({ timeout: 180_000 });
@@ -24,12 +26,13 @@ test.afterAll(async () => {
   await prisma.$disconnect();
 });
 
-test("both rounds today: every screen opens on Round 1 until it is finished, then on Round 2", async ({ browser, baseURL }, testInfo) => {
+test("both rounds today and one player never comes for the first: nobody is held, and no score lands on the other round's card", async ({ browser, baseURL }, testInfo) => {
   const mark = `zz-sameday-${testInfo.project.name.replace(/[^a-z]/gi, "").toLowerCase()}`;
   // A save the worker sends is not the page's own (e2e-traps.md), and nothing here is loaded offline.
   const fresh = () =>
     browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
   const phone = await fresh();
+  const latePhone = await fresh();
   const desk = await fresh();
   const errors: string[] = [];
   try {
@@ -38,34 +41,39 @@ test("both rounds today: every screen opens on Round 1 until it is finished, the
     const { event, stages, players } = await makeEvent(club, "Thirty-six Hole Medal", {
       status: "live",
       stages: [today, today],
-      players: 2,
+      players: 4,
       event: { launchedAt: new Date(), scoreEntryBy: "players", scoreEntryWindow: "during" },
     });
-    const [me, other] = players;
-    // Both tee sheets are out before play, as a club prints them: a sheet being out does not make Round 2 the round being played.
+    const [me, second, third, noShow] = players;
     const teeSheet = JSON.stringify({
       savedAt: new Date().toISOString(),
       startType: "tee",
-      groups: [
-        { name: "Group 1", startHole: 1, time: "8:00 AM", playerIds: [me.id] },
-        { name: "Group 2", startHole: 1, time: "8:10 AM", playerIds: [other.id] },
-      ],
+      groups: [{ name: "Group 1", startHole: 1, time: "8:00 AM", playerIds: players.map((p) => p.id) }],
     });
-    await prisma.stage.updateMany({ where: { eventId: event.id }, data: { teeSheetPublished: true, teeSheet } });
+    await prisma.stage.update({ where: { id: stages[0].id }, data: { teeSheetPublished: true, teeSheet } });
 
-    const { session } = await memberSession(event.id, me.email!, me.name);
-    await signInWith(phone, baseURL!, session, event.id);
+    for (const [context, p] of [[phone, me], [latePhone, noShow]] as const) {
+      const { session } = await memberSession(event.id, p.email!, p.name);
+      await signInWith(context, baseURL!, session, event.id);
+    }
     await signIn(desk, baseURL!, club, event.id);
     const player = await phone.newPage();
+    const late = await latePhone.newPage();
     const staff = await desk.newPage();
     watchPageErrors(player, errors, "the player");
+    watchPageErrors(late, errors, "the no-show");
     watchPageErrors(staff, errors, "the secretary");
 
     const cardHeading = (page: Page, n: number) => page.getByRole("heading", { level: 1, name: new RegExp(`^Round ${n}\\b`) });
-    /** My card and Today, opened from nothing: no round is named in either address. */
+    const otherRound = (page: Page) => page.getByRole("region", { name: "Your card in another round" });
+    /** My card, opened from nothing: no round is named in the address. */
+    const opensOn = async (page: Page, n: 1 | 2, when: string) => {
+      await page.goto("/me/card");
+      await expect(cardHeading(page, n), `${when}: My card is not on Round ${n}`).toBeVisible({ timeout: 30_000 });
+    };
+    /** My card and Today, of a player with nothing on that round's card yet. */
     const playerIsOn = async (n: 1 | 2, when: string) => {
-      await player.goto("/me/card");
-      await expect(cardHeading(player, n), `${when}: My card is not on Round ${n}`).toBeVisible({ timeout: 30_000 });
+      await opensOn(player, n, when);
       await player.goto("/me");
       await expect(player.getByRole("link", { name: "Start my card" }), `${when}: Today's card is not Round ${n}'s`).toHaveAttribute(
         "href",
@@ -84,55 +92,86 @@ test("both rounds today: every screen opens on Round 1 until it is finished, the
         timeout: 30_000,
       });
     };
+    /** Par, tapped on the hole the card has open. */
+    const tapPar = async (page: Page, hole: number) => {
+      const pad = page.getByRole("group", { name: `Score for hole ${hole}`, exact: true });
+      await expect(pad, `the card did not open on hole ${hole}`).toBeVisible({ timeout: 30_000 });
+      await pad.getByRole("button", { name: new RegExp(`^${CARD_PARS[hole - 1]}\\s*\\D`) }).click();
+    };
+    /** One player's rows as stored: which round, and the holes in it. */
+    const stored = async (playerId: string) => {
+      const rows = await prisma.scorecard.findMany({ where: { eventId: event.id, playerId }, select: { stageId: true, strokes: true } });
+      return Object.fromEntries(
+        rows.map((r) => [r.stageId === stages[0].id ? "Round 1" : "Round 2", (JSON.parse(r.strokes) as (number | null)[]).filter((s) => s !== null)]),
+      );
+    };
+    const write = (stageId: string, playerId: string, holes: number, status: string) => {
+      const strokes = CARD_PARS.map((par, i) => (i < holes ? par : null));
+      return prisma.scorecard.create({
+        data: {
+          eventId: event.id,
+          stageId,
+          playerId,
+          strokes: JSON.stringify(strokes),
+          pickUpMarks: JSON.stringify(strokes.map((s) => (s === null ? null : false))),
+          status,
+        },
+      });
+    };
 
     await playerIsOn(1, "nothing scored");
+    await opensOn(late, 1, "nothing scored, the no-show");
     await deskIsOn(1, "nothing scored");
 
-    // He has seventeen holes in, taps the last one and signs.
-    const seventeen = CARD_PARS.map((par, i) => (i < 17 ? par : null));
-    await prisma.scorecard.create({
-      data: {
-        eventId: event.id,
-        stageId: stages[0].id,
-        playerId: me.id,
-        strokes: JSON.stringify(seventeen),
-        pickUpMarks: JSON.stringify(seventeen.map((s) => (s === null ? null : false))),
-        status: "entered",
-      },
-    });
-    await player.goto("/me/card");
-    await expect(cardHeading(player, 1)).toBeVisible({ timeout: 30_000 });
-    const pad = player.getByRole("group", { name: "Score for hole 18", exact: true });
-    await expect(pad, "the card did not open on the hole left to play").toBeVisible();
-    await pad.getByRole("button", { name: new RegExp(`^${CARD_PARS[17]}\\s*\\D`) }).click();
-    // The save is answered and the page drawn again before he signs.
-    await expect(player.getByRole("region", { name: "Your card in another round" })).toContainText("Round 2 is ready", { timeout: 30_000 });
+    // Seventeen holes in: Round 2 is named, and one press away. He taps the last one and signs.
+    await write(stages[0].id, me.id, 17, "entered");
+    await opensOn(player, 1, "seventeen holes in");
+    await expect(otherRound(player)).toContainText("This is your Round 1 card, and it isn't finished yet. Round 2 is also today.", { timeout: 30_000 });
+    await tapPar(player, 18);
+    // The save is answered and the page drawn again before he signs. With no sheet out, Round 2 is never called ready.
+    await expect(otherRound(player)).toContainText("it isn't signed yet. Round 2 is also today.", { timeout: 30_000 });
     await player.getByRole("button", { name: "Certify my card" }).click();
     await expect(player.getByRole("button", { name: "Certified" })).toBeVisible({ timeout: 30_000 });
-    const signed = await prisma.scorecard.findMany({ where: { eventId: event.id } });
-    expect(signed.map((c) => [c.stageId, c.playerId, c.status, JSON.parse(c.strokes)]), "the card signed is not Round 1's").toEqual([
-      [stages[0].id, me.id, "certified", CARD_PARS],
-    ]);
+    expect(await stored(me.id), "the card signed is not Round 1's").toEqual({ "Round 1": CARD_PARS });
+    await playerIsOn(2, "his own Round 1 signed, and no Round 2 sheet published");
+    await deskIsOn(1, "one card of four in");
 
-    // One card of two: the round is still being played, whoever has finished his own.
-    await playerIsOn(2, "his own Round 1 signed");
-    await deskIsOn(1, "one card of two in");
+    // The rest of the field is in but the one who never came. He is here for Round 2, and nobody has closed Round 1.
+    await write(stages[0].id, second.id, 18, "certified");
+    await write(stages[0].id, third.id, 18, "certified");
+    await opensOn(late, 1, "three cards of four in, the no-show");
+    await otherRound(late).getByRole("link", { name: "Open the Round 2 card" }).click();
+    await expect(cardHeading(late, 2), "his press did not open Round 2").toBeVisible({ timeout: 30_000 });
+    expect(new URL(late.url()).searchParams.get("round"), "the address names another round").toBe(stages[1].id);
+    await expect(otherRound(late)).toContainText("You have no Round 1 card in.");
+    await tapPar(late, 1);
+    await expect.poll(() => stored(noShow.id), { message: "his Round 2 score is not on Round 2's card alone", timeout: 30_000 }).toEqual({
+      "Round 2": [CARD_PARS[0]],
+    });
+    // Opened again from nothing, it is the card he is keeping.
+    await opensOn(late, 2, "the no-show, a hole of Round 2 in");
+    await deskIsOn(1, "one of four out on Round 2");
 
-    // The committee has accepted his card, so closing asks nothing; the other never came in, and closing is what says so.
-    await prisma.scorecard.updateMany({ where: { stageId: stages[0].id }, data: { status: "approved", approvedBy: "zz", approvedAt: new Date() } });
-    const screen = new ScoreEntryPage(staff);
-    await screen.open(stages[0].id);
-    const tick = screen.finishedTick(await screen.openClose());
-    await expect(tick).toBeVisible({ timeout: 30_000 });
-    await tick.click();
-    await expect(tick).toBeChecked({ timeout: 30_000 });
-    await expect(screen.closeLine()).toContainText("Round 1 is closed", { timeout: 30_000 });
+    // Three of four are out on Round 2: the desk goes with them, though Round 1 was never closed and is a card short.
+    await write(stages[1].id, second.id, 1, "entered");
+    await write(stages[1].id, third.id, 1, "entered");
+    await deskIsOn(2, "three of four out on Round 2");
+    const first = await prisma.stage.findUniqueOrThrow({ where: { id: stages[0].id }, select: { closedAt: true } });
+    expect(first.closedAt, "Round 1 was closed, so this showed nothing").toBeNull();
+    await playerIsOn(2, "three of four out on Round 2");
 
-    await playerIsOn(2, "Round 1 closed");
-    await deskIsOn(2, "Round 1 closed");
+    // And his Round 1 card can still go in, on Round 1.
+    await opensOn(late, 2, "the no-show, the field out on Round 2");
+    await otherRound(late).getByRole("link", { name: "Open the Round 1 card" }).click();
+    await expect(cardHeading(late, 1), "his press did not open Round 1").toBeVisible({ timeout: 30_000 });
+    await tapPar(late, 1);
+    await expect.poll(() => stored(noShow.id), { message: "the late score is not on Round 1's card alone", timeout: 30_000 }).toEqual({
+      "Round 1": [CARD_PARS[0]],
+      "Round 2": [CARD_PARS[0]],
+    });
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
-    await closeAll(phone, desk);
+    await closeAll(phone, latePhone, desk);
     await dropClub(mark);
   }
 });

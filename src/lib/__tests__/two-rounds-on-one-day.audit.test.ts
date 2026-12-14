@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { describe, it, expect, afterAll, afterEach } from "vitest";
+import { describe, it, expect, afterAll, afterEach, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { clubToday, endOfClubDay } from "@/lib/domain/club-clock";
 
@@ -21,6 +21,9 @@ import { clubToday, endOfClubDay } from "@/lib/domain/club-clock";
  *   npx vitest run --config vitest.audit.config.ts
  */
 
+// The public board is cached by Next, which is not running here: read fresh, as a page drawn after a save is.
+vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (f: (...a: unknown[]) => unknown) => f }));
+
 const prisma = new PrismaClient();
 const TAG = "ZZ-AUDIT-TWOROUNDS";
 const ZONE = "Pacific/Auckland";
@@ -32,6 +35,7 @@ const { meFor, ownRoundToday } = await import("@/lib/services/me");
 const { carryUnitsCompatible } = await import("@/lib/format-chain");
 const { cupSessionsFor } = await import("@/lib/services/cup");
 const { tournamentClashFor } = await import("@/lib/services/tournament-clash");
+const { liveBoard } = await import("@/lib/services/live-board");
 
 async function cleanup() {
   await prisma.organization.deleteMany({ where: { name: { startsWith: TAG } } });
@@ -192,9 +196,11 @@ describe("one player never turns up for Round 1, and nobody closes it", () => {
   it("exactly half the field out on Round 2: the desk is on Round 1; one more: on Round 2, on every reader", async () => {
     const d = await noShow(2);
     expect(await d.says()).toMatchObject(on(1));
+    expect((await liveBoard(d.eventId))?.roundLabel).toContain("Round 1");
     await d.card(2, 2, "entered", 1);
     const now = await d.says();
     expect(now).toMatchObject(on(2));
+    expect((await liveBoard(d.eventId))?.roundLabel, "the public board").toContain("Round 2");
     expect(now.state.roundOfTheDay?.id).toBe(d.ids[1]);
     expect(now.state.boardProgress).toMatchObject({ started: 3, total: 4 });
     expect((await tournamentClashFor(mail(0)))?.roundLabel).toBe("Round 2");

@@ -1712,6 +1712,12 @@ completed event, a spec plus its `known-actions.json` line). It must also prove 
 press audit can fail (the WHERE without the mark, a played round moved, round 1's
 frozen rows touched) and swap the guide sentence for the press words.
 
+## On a 36-hole day, the Round 1 card still out is not named on the home once the desk is on Round 2 — OPEN (2026-12-14)
+
+#1785: Home, Score entry and the boards move to Round 2 when more than half its field has started, so a no-show holds nobody.
+His missing Round 1 card is then listed only on Round 1's own Score entry. A line on the home that names it (Needs you now)
+was left out: it is a new item in that list, with its own words and its own press.
+
 ## The copied Best Ball round's notice and its "Use 85%" press are built but not on a screen — OPEN, launch item 10 (2026-12-09)
 
 GPL ruling 7 (Copy last event and the A060 pin). `cloneEvent` no longer carries the
