@@ -1303,5 +1303,6 @@
 {"k":"help:match:match won? it stays on the","t":"match won? it stays on the screen until you open another.","w":11},
 {"k":"help:sign:two rounds? my card stays on","t":"two rounds? my card stays on this one until you sign it.","w":12},
 {"k":"help:sign:next round ready? open its card","t":"next round ready? open its card from a button on this one.","w":12},
-{"k":"help:sign:another day? an earlier card not","t":"another day? an earlier card not signed is named over this one.","w":12}
+{"k":"help:sign:another day? an earlier card not","t":"another day? an earlier card not signed is named over this one.","w":12},
+{"k":"redesign:courses:clubcourses:p:under tees your events start from, say once","t":"under tees your events start from, say once for each course which tees your men play from. nothing is chosen f","w":48}
 ]
