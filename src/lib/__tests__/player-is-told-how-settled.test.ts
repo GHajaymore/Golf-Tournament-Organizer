@@ -130,9 +130,9 @@ describe("the player's position says whether it can move", () => {
     const rowStart = page.lastIndexOf('href="/me/board"', rowAnchor);
     const rowEnd = page.indexOf("</Link>", rowAnchor);
     const row = page.slice(rowStart, rowEnd);
-    expect(row).toContain("standing.position");
-    expect(row).toContain("standing.note");
-    expect(row.indexOf("standing.note")).toBeGreaterThan(row.indexOf("standing.position"));
+    expect(row).toContain("onTheLine.position");
+    expect(row).toContain("onTheLine.note");
+    expect(row.indexOf("onTheLine.note")).toBeGreaterThan(row.indexOf("onTheLine.position"));
 
     // And the card a match player still sees keeps the old order: place,
     // then its qualifier, then the score label. Anchored on the card's LABEL,
