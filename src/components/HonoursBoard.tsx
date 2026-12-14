@@ -62,6 +62,9 @@ function NameTheChampion({
       <button type="button" className="btn btn-secondary" style={{ fontSize: 13, minHeight: 44 }} disabled={busy} onClick={() => onConfirm(chosen)}>
         <Icon name="seal-check" /> Put on the board
       </button>
+      <p className="text-muted" style={{ fontSize: 13, margin: 0, flexBasis: "100%" }}>
+        This goes on the board and the final report. It does not give a prize or season points.
+      </p>
     </div>
   );
 }

@@ -35,7 +35,8 @@ export function parseNamedPair(singleMatchRule: string): string[] {
 }
 
 /**
- * "vacant": the one who won it holds no place in the results (disqualified since), which is the Committee's to settle.
+ * "vacant": the one who won it holds no place in the results (disqualified since), or it was halved, nobody has said who won the
+ *   play-off and one of the two holds none. That is the Committee's to settle.
  * "unsaid": the leader of the rounds lost a match the committee named, and nothing says what it was for.
  */
 export type FinalIs = "won" | "halved" | "to-play" | "vacant" | "unsaid";
@@ -88,7 +89,7 @@ export const HALVED_THE_FINAL = "halved the final";
 export function finalNote({ is, names, how, completed, flight }: FinalResult): string {
   if (is === "won") return `${names[0]} ${wonTheFinal(how)}, beating ${names[1]}.`;
   if (is === "halved") return `${joinedNames(names)} halved the final, so they share first place.`;
-  if (is === "vacant") return "The winner of the final holds no place in the results, so nobody is first. The committee decides who has the title.";
+  if (is === "vacant") return "One of the two in the final holds no place in the results any more, so nobody is first. The committee decides who has the title.";
   if (is === "unsaid" && flight) return `${names[0]} led after the rounds and then lost the final of ${flight}, so nobody is first in the tournament. The committee decides who has the title.`;
   if (is === "unsaid") return `${names[0]} led after the rounds and then lost a match the committee chose. The app cannot tell what that match was for, so nobody is first.`;
   const final = names.length === 2 ? `The final, ${names[0]} v ${names[1]},` : "The final";

@@ -83,7 +83,8 @@ export async function firstPlacesOf(state: EventState): Promise<FirstPlace[]> {
     const level = onCards ? (state.overallTable()?.firstPlaces ?? []) : [];
     // A final has settled the first place it was for. A flight without one is still the medal's, and may need its play-off.
     const ofTheRounds = level.filter((p) => (p.groupId === "" ? !title : !finals.has(p.groupId)));
-    const halved = [title, ...[...finals.values()].filter((f) => f.stageId !== title?.stageId)].flatMap((m) => (m?.firstPlace ? [m.firstPlace] : []));
+    // One match for both is asked about once, for the tournament: its place in the flight's final is the tournament's (`groupId` "").
+    const halved = [title?.firstPlace, ...[...finals.values()].map((f) => f.firstPlace)].flatMap((p, i) => (p && (i === 0 || p.groupId) ? [p] : []));
     const at = (p: FirstPlace) => (p.groupId === "" ? -1 : state.groups.findIndex((g) => g.id === p.groupId));
     return [...halved, ...ofTheRounds].sort((a, b) => at(a) - at(b));
   }

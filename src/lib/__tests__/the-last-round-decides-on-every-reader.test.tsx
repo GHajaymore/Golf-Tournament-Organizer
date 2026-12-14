@@ -129,7 +129,8 @@ async function firstOnEach() {
   const most = Math.max(0, ...Object.values(points));
   return {
     report: said(r.first?.names ?? []),
-    lead: said(r.lead[0]?.lines[0]?.names ?? []),
+    // Where nobody is first overall the prize list still has each flight's own.
+    lead: said(r.lead.find((g) => g.label === "Overall")?.lines[0]?.names ?? []),
     shareCard: card.kind === "report" ? said(card.names ? [card.names] : []) : "private",
     honours: said(s.ok ? [s.name] : []),
     season: said(Object.keys(points).filter((id) => points[id] === most)),
@@ -511,7 +512,11 @@ describe("a round robin or a medal, and then a final", () => {
     tournament("match", ["singles", "final"], { ties: { final: ["a4", "a3", { holes: NOT_PLAYED, scoreStatus: "pending" }] } });
     const why = "The final, zz a4 v zz a3, is still to be won. Nobody is first until it is over.";
     const r = await report();
-    expect([r.first, r.lead, r.totalNote]).toEqual([null, [], why]);
+    expect([r.first, r.totalNote]).toEqual([null, why]);
+    // Nobody leads the tournament. Flight A is the round robin's, and the only flight that met: the page says which it is.
+    expect(r.lead.map((g) => [g.label, ...g.lines.map((l) => `${l.place} ${l.names.join()}`)])).toEqual([["Flight A", "Leading zz a4", "Second zz a3", "Third zz a2"]]);
+    expect(drawnWords(renderToStaticMarkup(<EventReport report={r} embedded />))).toMatch(/Flight A\s*Leading\s*zz a4/);
+    expect(reportCardInput({ kind: "event", report: r }), "the share card gives the flight's figure to nobody").toMatchObject({ names: [], figure: "" });
     expect(r.rows.slice(0, 4).map((x) => [x.name, x.place])).toEqual([["zz a4", ""], ["zz a3", ""], ["zz a2", ""], ["zz a1", ""]]);
     expect((await liveBoard("e"))!.totalNote).toBe(why);
     expect((await prizes()).players.every((p) => p.place === null)).toBe(true);
@@ -573,6 +578,47 @@ describe("a round robin or a medal, and then a final", () => {
     expect((await report()).totalNote).toContain("The committee decides who has the title.");
   });
 
+  it("two level for second who are paired to settle second: the leader is first, and neither of them is the champion", async () => {
+    // a4 won all three. a3 and a2 halved their match and each beat a1 10 and 8: a point and a half each, and nothing apart, so
+    // the places run 1, 2, 2, 4. The committee picks a2 v a3 for second prize, and a2 wins it.
+    const settleSecond = (row: object = {}) => {
+      tournament("match", ["singles", "single"], { ties: { single: ["a2", "a3", row] } });
+      fake.db.Match.find((m) => m.stageId === "s0" && m.playerAId === "a3" && m.playerBId === "a2")!.holes = halved;
+    };
+    settleSecond();
+    finish();
+    expect(await firstOnEach()).toEqual(everywhere("a4"));
+    const order = ["1 a4", "2 a2", "2 a3", "4 a1"];
+    expect(await wholeOrder()).toEqual({ report: order, season: order, prizes: order });
+    expect((await report()).totalNote).not.toContain("won the final");
+    // Still to be won, it keeps nobody waiting for the title.
+    settleSecond({ holes: NOT_PLAYED, scoreStatus: "pending" });
+    expect((await report()).first!.names).toEqual(["zz a4"]);
+  });
+
+  it("CONTROL: three level for first, and two of them play it off: that is the final", async () => {
+    // Three cards alike, off the same handicap, so no countback parts them: 1, 1, 1, 4.
+    const field: [string, string, number, number, number, number][] = [["a1", "", 1, 4, 36, 36], ["a2", "", 1, 4, 36, 36], ["a3", "", 1, 4, 36, 36], ["a4", "", 1, 4, 42, 42]];
+    tournament("stroke", ["medal", "single"], { field: { flights: [], field }, ties: { single: ["a2", "a1"] } });
+    finish();
+    expect(await firstOnEach()).toEqual(everywhere("a2"));
+    expect((await wholeOrder()).report).toEqual(["1 a2", "2 a1", "3 a3", "4 a4"]);
+  });
+
+  it.each<[Stored, Kind[], string, string]>([["stroke", ["medal", "single"], "b2", "b1"], ["match", ["singles", "single"], "a3", "a4"]])(
+    "stored %s, %j: %s won a final the committee named and was disqualified: nobody moves up, and %s is offered the title first",
+    async (stored, kinds, winner, beaten) => {
+      tournament(stored, kinds, { ties: { single: [winner, beaten] } });
+      fake.db.Player.find((p) => p.id === winner)!.status = "disqualified";
+      finish();
+      expect(await firstOnEach()).toEqual(everywhere("nobody"));
+      const [{ suggestion }] = await championSuggestions("o");
+      expect(suggestion).toMatchObject({ ok: false, reason: "vacant" });
+      expect(suggestion.ok ? "" : suggestion.choices![0].playerId).toBe(beaten);
+      expect((await report()).totalNote).toContain("One of the two in the final holds no place in the results any more, so nobody is first.");
+    },
+  );
+
   it("one completed before the line keeps the champion it was published with, and a season its leader", async () => {
     tournament("match", ["singles", "final"]);
     finish("2026-12-11T19:00:00Z");
@@ -631,6 +677,32 @@ describe("a final that was halved, and what the committee says of it", () => {
     fake.db.Match[0].holes = won("A");
     expect((await report()).totalNote).toBe("zz b1 won the final 10&8, beating zz b2.");
     expect(await overall()).toBeUndefined();
+  });
+
+  it("the beaten finalist disqualified since: the one who won the play-off keeps first, and everything that goes with it", async () => {
+    halvedFinal("stroke", ["medal", "final"], "b1", "b2");
+    await settleFirstPlace([{ groupId: "", winnerId: "b2", endedAt: "" }]);
+    fake.db.Player.find((p) => p.id === "b1")!.status = "disqualified";
+    finish();
+    expect(await firstOnEach()).toEqual(everywhere("b2"));
+    // b1 takes no place, so a1, third behind the two of them, is second.
+    expect(await season()).toMatchObject({ b2: 100, a1: 80 });
+    const r = await report();
+    expect([r.lead[0].lines[0].how, r.totalNote]).toEqual(["won the final in a play-off", "zz b2 won the final in a play-off, beating zz b1."]);
+  });
+
+  it("CONTROL: one of the two disqualified with no play-off said, or the winner of it disqualified: nobody is first", async () => {
+    for (const [said, out] of [["", "b1"], ["", "b2"], ["b2", "b2"]]) {
+      halvedFinal("stroke", ["medal", "final"], "b1", "b2");
+      if (said) await settleFirstPlace([{ groupId: "", winnerId: said, endedAt: "" }]);
+      fake.db.Player.find((p) => p.id === out)!.status = "disqualified";
+      finish();
+      expect(await firstOnEach(), out).toEqual(everywhere("nobody"));
+      const pending = await championSuggestions("o");
+      expect(pending[0].suggestion, `${out}, ${said || "nothing"} said`).toMatchObject({ ok: false, reason: "vacant" });
+      expect((await report()).totalNote, out).toBe("One of the two in the final holds no place in the results any more, so nobody is first. The committee decides who has the title.");
+      expect(drawnWords(renderToStaticMarkup(<HonoursBoard board={[]} pending={pending} canEdit />))).toContain("Nobody who won it holds a place in the results.");
+    }
   });
 
   it("a play-off recorded over the medal, before the final was played, says nothing of the final", async () => {
@@ -695,6 +767,12 @@ describe("a final in each flight", () => {
     const flights = "Flight A: zz a2 won the final 10&8, beating zz a1. Flight B: zz b2 won the final 10&8, beating zz b1.";
     expect(await firstOnEach()).toEqual(everywhere("nobody"));
     expect((await report()).totalNote).toBe(`${why} ${flights}`);
+    // Flight C had no final, so its winner is the medal's: c1, who beat c2 on the last nine.
+    const inFlights = [["Flight A", "zz a2"], ["Flight B", "zz b2"], ["Flight C", "zz c1"]];
+    const before = await report();
+    expect(before.lead.map((g) => [g.label, g.lines[0].names[0]]), "before anybody is named").toEqual(inFlights);
+    expect(before.lead.map((g) => [g.lines[0].place, g.lines[0].how])).toEqual([["Winner", "won the final 10&8"], ["Winner", "won the final 10&8"], ["Winner", expect.stringContaining("won on countback")]]);
+    expect([before.margin, reportCardInput({ kind: "event", report: before }).figure], "nothing of a flight is said of the tournament").toEqual(["", ""]);
     expect((await inPrizes()).map((f) => f[0])).toEqual(["1 a2", "1 b2", "1 c1"]);
     expect((await prizes()).players.every((p) => p.place === null)).toBe(true);
     expect((await liveBoard("e"))!.rows.map((r) => r.rank), "the board, in the order the medal left").toEqual(Array(12).fill(0));
@@ -704,7 +782,8 @@ describe("a final in each flight", () => {
     expect(await confirmChampion("e")).toEqual({ ok: false, error: "Choose who has the title." });
     expect(await confirmChampion("e", "b2")).toEqual({ ok: true, championName: "zz b2" });
     const r = await report();
-    expect([r.first!.names, r.lead, r.totalNote]).toEqual([["zz b2"], [{ label: "Overall", lines: [{ place: "Winner", names: ["zz b2"], figure: "", how: "Named by the committee" }] }], flights]);
+    expect([r.first!.names, r.lead[0], r.totalNote]).toEqual([["zz b2"], { label: "Overall", lines: [{ place: "Winner", names: ["zz b2"], figure: "", how: "Named by the committee" }] }, flights]);
+    expect(r.lead.slice(1).map((g) => [g.label, g.lines[0].names[0]]), "named, and the flights' winners are still there").toEqual(inFlights);
   });
 
   it("halved, the flight's two are asked about, and the play-off settles that flight alone", async () => {
@@ -721,7 +800,8 @@ describe("a final in each flight", () => {
 
   it("one match for the tournament and for its flight, halved, is asked about once and settles both", async () => {
     finals(["a2", "a1"], ["b1", "b2", { holes: halved }]);
-    expect((await firstPlacesOf(await state())).map((p) => p.groupId)).toEqual([""]);
+    // Once, as the tournament's, and never as Flight B's too. Flight C had no final: c1 and c2 are still level on the medal.
+    expect((await firstPlacesOf(await state())).map((p) => p.groupId)).toEqual(["", "C"]);
     expect((await inPrizes())[1].slice(0, 2)).toEqual(["1 b1", "1 b2"]);
     expect(await settleFirstPlace([{ groupId: "", winnerId: "b2", endedAt: "19th" }])).toEqual({ ok: true });
     finish();
@@ -733,6 +813,77 @@ describe("a final in each flight", () => {
     finals(["a2", "a1"], ["c2", "c1", { holes: NOT_PLAYED, scoreStatus: "pending" }]);
     expect(await inPrizes()).toEqual([["1 a2", "2 a1", "3 a3"], ["1 b1", "2 b2", "3 b3", "3 b4"], []]);
     expect((await report()).totalNote).toContain("Flight C: The final, zz c2 v zz c1, is still to be won. Nobody is first until it is over.");
+  });
+
+  /** b2 off 12 strokes and not 14 is 70: third in the tournament, behind b1 66 and a1 68, and still second in Flight B. */
+  const b2IsThird = (more: object = {}) => Object.assign(fake.db.Player.find((p) => p.id === "b2")!, { handicap: 12, ...more });
+
+  it("two level for second in a flight who play for second: its leader is still first in it", async () => {
+    finals(["b4", "b3"]);
+    // b2 off 8 strokes and not 14 is 74, so b3 and b4, 72 each and the same card, are level for second: 1, 2, 2, 4.
+    fake.db.Player.find((p) => p.id === "b2")!.handicap = 8;
+    finish();
+    expect((await inPrizes())[1].slice().sort()).toEqual(["1 b1", "2 b3", "2 b4"]);
+    const r = await report();
+    expect([r.lead.find((g) => g.label === "Flight B")!.lines[0].names, r.totalNote.includes("Flight B")]).toEqual([["zz b1"], false]);
+  });
+
+  it("the winner of a flight's final disqualified: nobody is first in that flight, and never the man he beat", async () => {
+    finals(["b2", "b1"]);
+    b2IsThird({ status: "disqualified" });
+    finish();
+    expect(await inPrizes()).toEqual([["1 a1", "2 a2", "3 a3"], [], ["1 c1", "2 c2", "3 c3"]]);
+    expect(await firstOnEach(), "b1 led the tournament and lost").toEqual(everywhere("nobody"));
+    const r = await report();
+    expect(r.lead.map((g) => g.label)).toEqual(["Flight A", "Flight C"]);
+    expect(r.totalNote).toContain("Flight B: One of the two in the final holds no place in the results any more, so nobody is first.");
+  });
+
+  it("the leader won his flight's final in a play-off, and the man he beat is disqualified: he keeps his flight and the tournament", async () => {
+    // Before he was disqualified b2 was third in the tournament, so their match was the flight's and never the tournament's.
+    finals(["b1", "b2", { holes: halved }]);
+    b2IsThird();
+    expect(await settleFirstPlace([{ groupId: "B", winnerId: "b1", endedAt: "" }])).toEqual({ ok: true });
+    b2IsThird({ status: "disqualified" });
+    finish();
+    expect(await firstOnEach()).toEqual(everywhere("b1"));
+    expect((await inPrizes())[1]).toEqual(["1 b1", "2 b3", "2 b4"]);
+    expect((await report()).lead.find((g) => g.label === "Flight B")!.lines[0]).toMatchObject({ names: ["zz b1"], how: "won the final in a play-off" });
+  });
+
+  it("the medal's leader lost his flight's final in the play-off: nobody is first in the tournament, as if he had lost it outright", async () => {
+    finals(["a2", "a1"], ["b2", "b1", { holes: halved }]);
+    b2IsThird();
+    const asked = async () => (await firstPlacesOf(await state())).map((p) => [p.groupId, p.playoff?.winner.id ?? ""]);
+    // c1 and c2 are level on the medal, which is Flight C's own question.
+    expect(await asked()).toEqual([["B", ""], ["C", ""]]);
+    finish();
+    expect(await firstOnEach(), "CONTROL: halved, with nothing said, he has lost nothing").toEqual(everywhere("b1"));
+    const reopen = () => Object.assign(fake.db.Event[0], { status: "live", completedAt: null });
+    reopen();
+    expect(await settleFirstPlace([{ groupId: "B", winnerId: "b2", endedAt: "" }])).toEqual({ ok: true });
+    expect(await asked(), "the box still lists it, so it can be taken back").toEqual([["B", "b2"], ["C", ""]]);
+    finish();
+    expect(await firstOnEach()).toEqual(everywhere("nobody"));
+    expect((await inPrizes()).map((f) => f[0])).toEqual(["1 a2", "1 b2", "1 c1"]);
+    expect((await report()).totalNote).toContain("zz b1 led after the rounds and then lost the final of Flight B, so nobody is first in the tournament.");
+    reopen();
+    expect(await settleFirstPlace([{ groupId: "B", winnerId: "", endedAt: "" }])).toEqual({ ok: true });
+    finish();
+    expect(await firstOnEach(), "taken back").toEqual(everywhere("b1"));
+    expect((await inPrizes())[1].slice(0, 2)).toEqual(["1 b1", "1 b2"]);
+  });
+
+  it("nobody first in the tournament, and a flight settled by a play-off over the medal says so on the prize list", async () => {
+    finals(["b2", "b1"]);
+    b2IsThird();
+    // a2 off 9 strokes and not 4 is 68, level with a1. They had no final, and played off.
+    fake.db.Player.find((p) => p.id === "a2")!.handicap = 9;
+    expect(await settleFirstPlace([{ groupId: "A", winnerId: "a2", endedAt: "" }])).toEqual({ ok: true });
+    finish();
+    const r = await report();
+    expect(r.lead[0]).toMatchObject({ label: "Flight A", lines: [{ names: ["zz a2"], how: "won the play-off" }, { names: ["zz a1"], how: "lost the play-off" }, { names: ["zz a3"] }] });
+    expect([r.first, r.margin], "the flight's play-off is not how the tournament was won").toEqual([null, ""]);
   });
 
   it("CONTROL: two of one flight who were not its first two are in no flight's final", async () => {
@@ -773,6 +924,28 @@ describe("nobody first: the boards keep their order and give no places", () => {
     expect((await liveBoard("e"))!.modStableford!.map((r) => [r.place, r.playerId])).toEqual([[null, "a1"], [null, "a2"]]);
   });
 
+  it("best gross and best net are the medal's all the same: no final was played for them", async () => {
+    // Gross, in the medal: a1 33 and 37, 70; a2 39 and 38, 77; b1 39 and 39, 78. Net: b1 66, b2 68 on the last nine, a1 68.
+    tournament("stroke", ["medal", "final"], { ties: { final: ["b1", "b2", { holes: JSON.stringify(["A", "A", "A", ...Array(15).fill(null)]) }] } });
+    finish();
+    const p = await prizes();
+    expect(p.players.every((x) => x.place === null)).toBe(true);
+    expect([placed(p.byScore.gross!), placed(p.byScore.net!)]).toEqual([["1 a1", "2 a2", "3 b1"], ["1 b1", "2 b2", "3 a1"]]);
+    tournament("match", ["medal", "pairs"]);
+    finish();
+    const none = (await prizes()).byScore;
+    expect([...(none.gross ?? []), ...(none.net ?? [])].every((x) => x.place === null), "CONTROL: rounds that make no total place nobody").toBe(true);
+  });
+
+  it("two people each name a champion from their own screen: the second is told who is up", async () => {
+    tournament("match", ["singles", "final"], { ties: { final: ["a3", "a4", { scoreStatus: "disputed" }] } });
+    finish();
+    expect(await confirmChampion("e", "a4")).toEqual({ ok: true, championName: "zz a4" });
+    expect(await confirmChampion("e", "a3")).toEqual({ ok: false, error: "Already on the board for this tournament: zz a4. Take that name off first." });
+    expect(fake.db.HonoursEntry.map((h) => h.championName)).toEqual(["zz a4"]);
+    expect(await confirmChampion("e", "a4"), "CONTROL: the same name again").toMatchObject({ ok: true });
+  });
+
   it("the honours board has a press for it: the winner disqualified, and a final with no result", async () => {
     tournament("match", ["singles", "final"]);
     fake.db.Player.find((p) => p.id === "a3")!.status = "disqualified";
@@ -781,9 +954,10 @@ describe("nobody first: the boards keep their order and give no places", () => {
     // a4 lost the final, so he is asked about first; a3 holds no place and is not offered.
     expect(pending[0].suggestion).toMatchObject({ reason: "vacant", choices: [{ playerId: "a4" }, { playerId: "a2" }, { playerId: "a1" }] });
     const page = drawnWords(renderToStaticMarkup(<HonoursBoard board={[]} pending={pending} canEdit />));
-    for (const words of ["The committee decides who has the title.", "Who has the title?", "zz a4", "Put on the board"]) expect(page).toContain(words);
+    for (const words of ["The committee decides who has the title.", "Who has the title?", "zz a4", "Put on the board", "It does not give a prize or season points."]) expect(page).toContain(words);
     expect(page).not.toContain("zz a3");
-    expect(await confirmChampion("e", "a3")).toMatchObject({ ok: false });
+    expect(await confirmChampion("e", "a3"), "a3 is out, and is not one of those asked about").toEqual({ ok: false, error: "Choose who has the title." });
+    expect(fake.db.HonoursEntry ?? []).toEqual([]);
     expect(await confirmChampion("e", "a4", "Title awarded")).toEqual({ ok: true, championName: "zz a4" });
     expect(fake.db.HonoursEntry[0].note).toBe("Title awarded");
     // a1 won his semi-final and the final, over a3, and is out. The round robin has a4 before a3, who lost the final.

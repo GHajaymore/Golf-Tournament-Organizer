@@ -248,7 +248,8 @@ export function reportCardInput(found: AnyReport): ReportCardInput {
     venue: r.venue,
     completed: r.completed,
     names: r.first?.names ?? [],
-    figure: r.first?.figure || r.lead[0]?.lines[0]?.figure || "",
+    // With nobody first, the first group of the prize list is a flight, whose winner's figure is not the tournament's.
+    figure: r.first ? r.first.figure || r.lead[0]?.lines[0]?.figure || "" : "",
     margin: r.margin,
     highlight: h ? `${h.label} · ${h.who}` : "",
     cup: null,
@@ -472,7 +473,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
     if (second && behind.length < second.names.length) second = behind.length > 0 ? { ...second, names: behind } : null;
   }
   // Every reader here follows the places, which the play-off is already in (`settleFirstPlaces`): these are its words.
-  const firstPlaces = placesKnown && (individual || team) && !knockout && !clubs ? await firstPlacesOf(state) : [];
+  const firstPlaces = (placesKnown || board.awaitsFinal) && (individual || team) && !knockout && !clubs ? await firstPlacesOf(state) : [];
   const playoff = firstPlaces.find((p) => p.groupId === "")?.playoff ?? null;
 
   const stages = playingStages(state.stages);
@@ -783,30 +784,32 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
     ? [{ label: "Overall", lines: [{ place: over ? "The match" : "So far", names: [casualLine], figure: "", how: "" }] }]
     : clubs
       ? clubs.lead
-      : given
-      ? [{ label: "Overall", lines: [{ place: "Winner", names: [given.championName], figure: "", how: given.note }] }]
-      : state.tableIs === "so-far" || board.awaitsFinal
+      : state.tableIs === "so-far"
       ? []
-      : await leadFor({
-        state,
-        board,
-        rows,
-        sides,
-        teamBasis,
-        basis,
-        kind: baseKind,
-        over,
-        completed,
-        knockout,
-        margins,
-        rowById,
-        nameOf,
-        firstPlaces,
-        theFinal,
-        finals,
-        confirmedNote: confirmed?.note ?? "",
-        confirmedChampion: confirmed?.championName ?? "",
-      });
+      : [
+          // Nobody is first on Results: whom the committee named, and every flight's own places all the same.
+          ...(given ? [{ label: "Overall", lines: [{ place: "Winner", names: [given.championName], figure: "", how: given.note }] }] : []),
+          ...(await leadFor({
+            state,
+            board,
+            rows,
+            sides,
+            teamBasis,
+            basis,
+            kind: baseKind,
+            over,
+            completed,
+            knockout,
+            margins,
+            rowById,
+            nameOf,
+            firstPlaces,
+            theFinal,
+            finals,
+            confirmedNote: confirmed?.note ?? "",
+            confirmedChampion: confirmed?.championName ?? "",
+          })),
+        ];
   // A casual round's picture is its settle-up, drawn by the page itself.
   // Nor is there one for a league of clubs: every picture is drawn from the players' own rows.
   const pictures = casual || clubs
@@ -890,7 +893,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
     holeStrip: pictures.holeStrip,
     onTheCourse,
     // Second place "lost the play-off": recorded in the Make results final box, or (older events) by the confirmed champion.
-    margin: lead[0]?.lines[1]?.how.startsWith(LOST_THE_PLAYOFF) ? "in a play-off" : margin,
+    margin: first && lead[0]?.lines[1]?.how.startsWith(LOST_THE_PLAYOFF) ? "in a play-off" : margin,
     venue: event.course.trim(),
     moneyPending: [money.pending ? "Side games settle when the last card is in." : "", stillToSettle(money.waitingContests, false)].filter(Boolean).join(" "),
     standing: money.standing,

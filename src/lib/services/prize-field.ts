@@ -50,9 +50,10 @@ export function prizeFieldFor(state: EventState, when: PrizeAwardWhen): PrizeFie
   const noPlaces = awardRefusal !== null || resultView(state).tableIs === "so-far";
   const nobody = decidedBy(state) === "nothing";
   if (!noPlaces && !nobody) return { ...field, awardRefusal };
-  // Nobody is first where the final named nobody, and a flight's prize is still the rounds' or its own final's.
+  // Nobody is first where the final named nobody. A flight's prize is still the rounds' or its own final's, and the prizes for
+  // the best gross and net are the rounds': no final was played for them.
   const flightsStand = !noPlaces && (titleMatch(state) !== null || flightFinals(state).size > 0);
-  return { ...unplaced(field), ...(flightsStand ? { flights: field.flights } : {}), awardRefusal };
+  return { ...unplaced(field), ...(flightsStand ? { flights: field.flights, byScore: field.byScore } : {}), awardRefusal };
 }
 
 /** The same field with nobody placed, in name order: no result is final to order by. */

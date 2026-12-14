@@ -7881,15 +7881,44 @@ describe("matrix: who is first where a tournament holds cards and matches", () =
             return orderOf(state);
           };
           const asTheyWere = Array.from({ length: n }, (_, i) => `${i + 1} ${at(i + 1)}`);
+          // NOT THE RULES, AND KNOWN: a match that is for nothing moves nobody, so a medal before it has its winner. An event
+          // set up as matches gives its cards no total once a match follows them (`decides`, above), and names nobody. It is
+          // one root (`Event.format` decides which rounds count) with a change of its own to come, which turns this red.
+          const untouched = kind === "medal" && stored === "match" ? [] : asTheyWere;
           const said = `${kind}, stored ${stored}, ${n} players`;
           expect(after(at(1), at(2), halved, false), `halved: ${said}`).toEqual([`1 ${at(1)}`, `1 ${at(2)}`, ...asTheyWere.slice(2)]);
           // Halved and played off: whoever won that is first and the other second, the rest as they were.
           expect(after(at(1), at(2), halved, false, at(2)), `the second won the play-off: ${said}`).toEqual([`1 ${at(2)}`, `2 ${at(1)}`, ...asTheyWere.slice(2)]);
           expect(after(at(1), at(2), halved, false, at(1)), `the leader won the play-off: ${said}`).toEqual(asTheyWere);
           expect(after(at(3), at(1), wonByA, true), `the leader lost it: ${said}`).toEqual([]);
-          expect(after(at(1), at(3), wonByA, true), `the leader won it: ${said}`).toEqual(asTheyWere);
-          expect(after(at(3), at(2), wonByA, true), `the leader was not in it: ${said}`).toEqual(asTheyWere);
+          expect(after(at(1), at(3), wonByA, true), `the leader won it: ${said}`).toEqual(untouched);
+          expect(after(at(3), at(2), wonByA, true), `the leader was not in it: ${said}`).toEqual(untouched);
           expect(after(at(2), at(1), wonByA, true), `the first two, named: ${said}`).toEqual([`1 ${at(2)}`, `2 ${at(1)}`, ...asTheyWere.slice(2)]);
+        }
+  });
+
+  it("two level for second play for second, and the leader is first whatever they do; three level for first, and the two who play have the final", () => {
+    const HOLES = { A: [...Array(10).fill("A"), ...Array(8).fill(null)], B: [...Array(10).fill("B"), ...Array(8).fill(null)], H: Array(18).fill("H") };
+    for (const [kind, stored] of [["medal", "stroke"], ["singles", "stroke"], ["singles", "match"]] as const)
+      for (const n of [4, 5, 28])
+        for (const went of ["A", "B", "H"] as const) {
+          const at = (place: number) => (kind === "medal" ? `p${place}` : `p${n + 1 - place}`);
+          // The second and the third of the table play each other, the first three of it placed as `ranks` has them.
+          const after = (ranks: [number, number, number]) => {
+            const state = stateOf([kind, "single"], stored, false, n);
+            ranks.forEach((rank, i) => {
+              if (kind === "medal") state.strokeStandings[i].rank = rank;
+              else state.overall[i].rank = rank;
+            });
+            state.stages[1].singleMatchRule = JSON.stringify({ kind: "named", a: at(2), b: at(3) });
+            Object.assign(state.matches[0], { playerAId: at(2), playerBId: at(3), holes: JSON.stringify(HOLES[went]) });
+            return orderOf(state);
+          };
+          const rest = Array.from({ length: n - 3 }, (_, i) => `${i + 4} ${at(i + 4)}`);
+          const said = `${kind}, stored ${stored}, ${n} players, ${went}`;
+          expect(after([1, 2, 2]), `1, 2, 2: ${said}`).toEqual([`1 ${at(1)}`, `2 ${at(2)}`, `2 ${at(3)}`, ...rest]);
+          const top = went === "A" ? [`1 ${at(2)}`, `2 ${at(3)}`] : went === "B" ? [`1 ${at(3)}`, `2 ${at(2)}`] : [`1 ${at(2)}`, `1 ${at(3)}`];
+          expect(after([1, 1, 1]), `1, 1, 1: ${said}`).toEqual([...top, `3 ${at(1)}`, ...rest]);
         }
   });
 

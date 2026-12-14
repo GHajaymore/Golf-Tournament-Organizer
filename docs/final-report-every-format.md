@@ -177,7 +177,8 @@ seed zz-report`, and `teardown zz-report` to remove them).
    until it is over the report names nobody and says why (`titleMatch`). A final that was halved is shared until the committee
    says who won the play-off ("won the final in a play-off at the 2nd extra hole"), and a flight with a final of its own has its
    winner from that (`flightFinals`). Where the final named nobody and the committee has put a champion on the honours board,
-   the report names that player, "Named by the committee", and no other place. The story moves below the prizes.
+   the report names that player, "Named by the committee", and no second or third. Each flight's own places are on the prize list
+   either way, whoever is or is not first overall. The story moves below the prizes.
 2. **One hero graphic per format** (`domain/report-graphics.ts`,
    `components/report/ReportGraphics.tsx`), chosen where the Rules make it mean
    something: the place after each round, top eight (two rounds or more, the cut

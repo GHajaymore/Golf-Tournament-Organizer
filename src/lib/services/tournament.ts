@@ -4330,28 +4330,49 @@ function howItStands(
   const open = { how: "", completed, stageId: stage.id, firstPlace: null };
   if (!match || !outcome) return { ...open, is: "to-play", names: pair.map((id) => person(id).name), winnerId: "", loserId: "" };
   const between = (a: string, b: string) => ({ ...open, names: [person(a).name, person(b).name], winnerId: a, loserId: b });
-  const [winnerId, loserId] = outcome === "B" ? [match.playerBId, match.playerAId] : [match.playerAId, match.playerBId];
+  const place =
+    outcome === "H"
+      ? settleHalvedFinal({ groupId, label, two: [person(match.playerAId), person(match.playerBId)], score: HALVED_THE_FINAL, stageId: stage.id, stored: state.event.firstPlacePlayoffs })
+      : null;
+  const playoff = place?.playoff ?? null;
+  const bWon = outcome === "B" || playoff?.winner.id === match.playerBId;
+  const [winnerId, loserId] = bWon ? [match.playerBId, match.playerAId] : [match.playerAId, match.playerBId];
   const over = between(winnerId, loserId);
-  if (!held.has(winnerId) || (outcome === "H" && !held.has(loserId))) return { ...over, is: "vacant" };
-  if (outcome !== "H") {
+  // Whoever won it must hold a place, his beaten opponent need not; where the two share it, both must.
+  if (!held.has(winnerId) || (place && !playoff && !held.has(loserId))) return { ...over, is: "vacant" };
+  if (!place) {
     const how = match.forfeitedBy === loserId ? "by concession" : resolveMatch(match.holes, match.startHole).resultText.replace("UP", "up");
     return { ...over, is: "won", how };
   }
-  const firstPlace = settleHalvedFinal({ groupId, label, two: [person(winnerId), person(loserId)], score: HALVED_THE_FINAL, stageId: stage.id, stored: state.event.firstPlacePlayoffs });
-  if (!firstPlace.playoff) return { ...over, is: "halved", firstPlace };
-  const { winner, endedAt } = firstPlace.playoff;
-  return { ...between(winner.id, winner.id === winnerId ? loserId : winnerId), is: "won", how: inAPlayoff(endedAt), firstPlace };
+  return playoff ? { ...over, is: "won", how: inAPlayoff(playoff.endedAt), firstPlace: place } : { ...over, is: "halved", firstPlace: place };
 }
 
 /** Whether the event has two flights or more: with one, its first place is the tournament's. */
 const inFlights = (state: EventState): boolean => (state.groups?.length ?? 0) > 1;
+
+/**
+ * Whether these two stood first and second on a table: one of them first, and the other behind nobody else. Places run 1, 2, 2,
+ * so two level for second play for second, and the leader is not in their match.
+ *
+ * One disqualified since has no place, and those below him moved up, so the other is now first. Where he stood is read off his
+ * own card: second is behind one player at most. Match points keep no row for him, and first place there is the committee's.
+ */
+function stoodFirstAndSecond(before: EventState, held: ReadonlyMap<string, number>, pair: readonly string[]): boolean {
+  if (pair.length < 2 || !pair.some((id) => held.get(id) === 1)) return false;
+  const out = pair.filter((id) => before.players.some((p) => p.id === id && p.status === "disqualified"));
+  if (out.length !== 1) return pair.every((id) => (held.get(id) ?? 3) <= 2);
+  if (!before.boardIsStroke) return true;
+  const his = before.withdrawnStandings.find((s) => s.player.id === out[0]);
+  return !!his && before.strokeStandings.filter((s) => held.has(s.player.id) && compareOnBasis(s, his, before.strokeRankingBasis) < 0).length < 2;
+}
 
 /** The flight these two stood first and second in, on the table their match was played from; null where there is none. */
 function flightOfThePair(before: EventState, pair: readonly string[]): { id: string; label: string; held: ReadonlyMap<string, number> } | null {
   if (!inFlights(before) || pair.length < 2) return null;
   for (const [i, group] of before.groups.entries()) {
     const held = new Map(flightOnTheTable(before, group.id).flatMap((r) => (r.rank > 0 ? [[r.id, r.rank] as const] : [])));
-    if (pair.every((id) => (held.get(id) ?? 3) <= 2)) return { id: group.id, label: flightLabel(group.name, i), held };
+    const ofThisFlight = pair.every((id) => held.has(id) || before.players.some((p) => p.id === id && p.groupId === group.id));
+    if (ofThisFlight && stoodFirstAndSecond(before, held, pair)) return { id: group.id, label: flightLabel(group.name, i), held };
   }
   return null;
 }
@@ -4381,12 +4402,15 @@ export function titleMatch(given: EventState): TitleMatch | null {
     if (!at) continue;
     const is = singleMatchIs(stage);
     const { pair, outcome } = at;
-    if (is === "asks" && (pair.length < 2 || pair.some((id) => (places.get(id) ?? 3) > 2))) {
+    if (is === "asks" && !stoodFirstAndSecond(before, places, pair)) {
       // Two players the committee named, not the first two. It changes nothing, unless the leader of the rounds lost it.
-      const beaten = outcome === "A" ? pair[1] : outcome === "B" ? pair[0] : "";
+      const flight = flightOfThePair(before, pair);
+      // Halved, whoever lost the play-off for his flight lost it.
+      const stands = flight && outcome === "H" ? howItStands(state, stage, at, flight.held, { groupId: flight.id, label: flight.label, completed }) : null;
+      const beaten = outcome === "A" ? pair[1] : outcome === "B" ? pair[0] : stands?.is === "won" ? stands.loserId : "";
       if (beaten && places.get(beaten) === 1) {
         const names = [state.players.find((p) => p.id === beaten)?.name ?? ""];
-        unsaid ??= { is: "unsaid", names, how: "", completed, winnerId: "", loserId: "", stageId: stage.id, firstPlace: null, flight: flightOfThePair(before, pair)?.label, before };
+        unsaid ??= { is: "unsaid", names, how: "", completed, winnerId: "", loserId: "", stageId: stage.id, firstPlace: null, flight: flight?.label, before };
       }
       continue;
     }

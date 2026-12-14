@@ -923,6 +923,10 @@ async function writeHonours(input: {
         await lockEventFirst(tx, input.eventId);
         const now = await tx.event.findUnique({ where: { id: input.eventId }, select: { status: true, completedAt: true } });
         if (now?.status !== "completed" || now.completedAt?.getTime() !== input.event.completedAt?.getTime()) return { ok: false, error: REOPENED_MEANWHILE };
+        // Two people on two screens each named a champion: the second would be a title the two share, which nobody said.
+        const up = await tx.honoursEntry.findMany({ where: { organizationId: input.organizationId, eventId: input.eventId }, select: { playerId: true, championName: true } });
+        const others = up.filter((e) => !input.lines.some((line) => line.playerId === e.playerId));
+        if (others.length > 0) return { ok: false, error: `Already on the board for this tournament: ${namesOf(others.map((e) => ({ name: e.championName })))}. Take that name off first.` };
         const names: string[] = [];
         for (const line of input.lines) {
           const entry = await tx.honoursEntry.upsert({

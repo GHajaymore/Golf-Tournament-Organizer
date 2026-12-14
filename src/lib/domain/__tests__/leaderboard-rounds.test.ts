@@ -72,6 +72,9 @@ describe("pointing the board at a picked round", () => {
     activeStage: byHand,
     boardStage: byHand,
     boardIsStroke: true,
+    // Every state has its event, and a board nobody picked a round of asks it whether a final has been played.
+    event: { status: "live", completedAt: null, leaguePoints: "", attendanceMode: "everyone", standingsOver: "" },
+    roundsWithResults: new Set(["r1"]),
   } as unknown as EventState;
 
   it("puts the picked round in every pointer a board reads", () => {
