@@ -1,0 +1,769 @@
+[
+ {
+  "what": "how the event is stored chooses the rounds of the total again",
+  "file": "src/lib/services/tournament.ts",
+  "from": "const overallOf: OverallRounds<DbStage> = overallRounds(stages, boardRules, (s) => ({",
+  "to": "const overallOf: OverallRounds<DbStage> = overallRounds(isStroke || playRounds.every((s) => roundIsStroke(s.type, s.format)) ? stages : [], boardRules, (s) => ({",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/the-overall-is-asked-in-one-place.test.ts"
+  ]
+ },
+ {
+  "what": "a tournament is decided the way most of its rounds were scored, not by the last",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (!season) return isSingles(places[places.length - 1]);",
+  "to": "if (!season && Date.now() < 0) return isSingles(places[places.length - 1]);",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "a season is decided by its last night",
+  "file": "src/lib/services/tournament.ts",
+  "from": "return nights * 2 === places.length ? isSingles(places[0]) : nights * 2 > places.length;",
+  "to": "return nights * 2 === places.length ? isSingles(places[0]) : isSingles(places[places.length - 1]);",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "a season with as many match nights as medals goes by the last night, not the first",
+  "file": "src/lib/services/tournament.ts",
+  "from": "return nights * 2 === places.length ? isSingles(places[0])",
+  "to": "return nights * 2 === places.length ? isSingles(places[places.length - 1])",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "a round of pairs' matches or a scramble is counted as one that places players",
+  "file": "src/lib/services/tournament.ts",
+  "from": "const placesPlayers = (s: DbStage): boolean => ranksPlayersAlone(s) || isSingles(s);",
+  "to": "const placesPlayers = (s: DbStage): boolean => ranksPlayersAlone(s) || isSingles(s) || s.type !== \"\";",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "the week sheet of an event completed before the line is decided by today's rule",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (published !== null) return published;",
+  "to": "if (published !== null && Date.now() < 0) return published;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "an event completed before the line is decided by today's rule",
+  "file": "src/lib/services/tournament.ts",
+  "from": "boardRulesFor(state.event) === \"as-published\" ? state.isStroke : null;",
+  "to": "boardRulesFor(state.event) === \"as-published\" && Date.now() < 0 ? state.isStroke : null;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "an event stored as matches is decided on its match points whatever was played last",
+  "file": "src/lib/services/tournament.ts",
+  "from": "const onMatchPoints = (addsUpASeason(state.event) ? setUpOnMatchPoints(state) : matchesDecide(played, false)) && matchPlaces(state).size > 0;",
+  "to": "const onMatchPoints = (!state.isStroke || (addsUpASeason(state.event) ? setUpOnMatchPoints(state) : matchesDecide(played, false))) && matchPlaces(state).size > 0;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/matrix.test.ts",
+   "src/lib/__tests__/the-overall-is-asked-in-one-place.test.ts"
+  ]
+ },
+ {
+  "what": "honours, season and prizes ask how the event is stored whether it was decided on cards",
+  "file": "src/lib/services/finish-order.ts",
+  "from": "publishedOnCards(state) ?? resultView(state).boardIsStroke;",
+  "to": "publishedOnCards(state) ?? (resultView(state).boardIsStroke && state.isStroke);",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/the-overall-is-asked-in-one-place.test.ts"
+  ]
+ },
+ {
+  "what": "the final report has no movement in an event stored as matches",
+  "file": "src/lib/services/event-report.ts",
+  "from": "(basis.isStroke || publishedOnCards(state) !== true)",
+  "to": "(basis.isStroke ? state.isStroke : publishedOnCards(state) !== true)",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/the-overall-is-asked-in-one-place.test.ts"
+  ]
+ },
+ {
+  "what": "the final report's movement on match points counts no round",
+  "file": "src/lib/services/event-report-sections.ts",
+  "from": "const rows = matchTableAfter(state, stage.id);",
+  "to": "const rows = matchTableAfter(state, stage.id).slice(0, state.isStroke ? 0 : undefined);",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/the-overall-is-asked-in-one-place.test.ts"
+  ]
+ },
+ {
+  "what": "the week sheet's table is the one the event is stored as",
+  "file": "src/lib/services/week-view.ts",
+  "from": "const onCards = tableAfterIsCards(state, stage);",
+  "to": "const onCards = tableAfterIsCards(state, stage) && state.isStroke;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/the-overall-is-asked-in-one-place.test.ts"
+  ]
+ },
+ {
+  "what": "the week sheet's table after a round is decided by rounds still to come",
+  "file": "src/lib/services/tournament.ts",
+  "from": "const upToHere = rounds.filter((s) => s.position <= round.position);",
+  "to": "const upToHere = rounds.filter((s) => s.position <= round.position || s.position > -1);",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "a match night counts in a season of medals on the week sheet",
+  "file": "src/lib/services/week-view.ts",
+  "from": "? !overall.lead || overall.counting.some((s) => s.id === stage.id)",
+  "to": "? !!overall",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "the standings through a match night are its own, not the total of the cards",
+  "file": "src/lib/services/standings-through.ts",
+  "from": "const board = onTheOverall(through);",
+  "to": "const board = onTheOverall({ ...through, overallTable: () => null });",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "who goes out last is read off the cards where the event is stored as strokes",
+  "file": "src/lib/services/tournament.ts",
+  "from": "[resultView(state), onTheOverall(state)].map(placesHeld)",
+  "to": "[state.isStroke ? onTheOverall(state) : resultView(state), onTheOverall(state)].map(placesHeld)",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "on match points, whoever played a disqualified man was in the final",
+  "file": "src/lib/services/tournament.ts",
+  "from": "const rows = table.filter((r) => counted(r.player.id) && (r.stats.played > 0 || r.stats.totalPoints > 0));",
+  "to": "const rows = table.filter((r) => pair.includes(r.player.id) && (r.stats.played > 0 || r.stats.totalPoints > 0));",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "those who missed a cut are counted ahead of a finalist",
+  "file": "src/lib/services/tournament.ts",
+  "from": "filter((s) => counted(s.player.id) && !s.cutScore);",
+  "to": "filter((s) => counted(s.player.id));",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "with both finalists out, the next man moves up to first",
+  "file": "src/lib/services/tournament.ts",
+  "from": "(out.length === 1 ? held.get(id) === 1 : ahead.get(id) === 0)",
+  "to": "(held.get(id) === 1)",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "any two who are both out were the first two",
+  "file": "src/lib/services/tournament.ts",
+  "from": "const behindOneAtMost = pair.every((id) => (ahead.get(id) ?? 2) < 2);",
+  "to": "const behindOneAtMost = out.length === 2 || pair.every((id) => (ahead.get(id) ?? 2) < 2);",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ],
+  "also": [
+   {
+    "from": "(out.length === 1 ? held.get(id) === 1 : ahead.get(id) === 0)",
+    "to": "(out.length === 2 || held.get(id) === 1)"
+   }
+  ]
+ },
+ {
+  "what": "the leader who lost a play-off is the winner once the man who beat him is out",
+  "file": "src/lib/services/tournament.ts",
+  "from": "(stands?.beatenId ?? \"\");",
+  "to": "(stands?.is === \"won\" ? stands.beatenId : \"\");",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "an assistant puts a name on the board",
+  "file": "src/app/actions/roster.ts",
+  "from": "if (role !== \"admin\") return { ok: false, error: ORGANIZER_NAMES_THE_CHAMPION };",
+  "to": "if (role !== \"admin\" && Date.now() < 0) return { ok: false, error: ORGANIZER_NAMES_THE_CHAMPION };",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ],
+  "nth": 1
+ },
+ {
+  "what": "an assistant takes a name off the board",
+  "file": "src/app/actions/roster.ts",
+  "from": "if (role !== \"admin\") return { ok: false, error: ORGANIZER_NAMES_THE_CHAMPION };",
+  "to": "if (role !== \"admin\" && Date.now() < 0) return { ok: false, error: ORGANIZER_NAMES_THE_CHAMPION };",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ],
+  "nth": 2
+ },
+ {
+  "what": "a note that is not text is taken",
+  "file": "src/app/actions/roster.ts",
+  "from": "|| typeof note !== \"string\") {",
+  "to": "|| (typeof note !== \"string\" && Date.now() < 0)) {",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "an entry that is not text is looked up",
+  "file": "src/app/actions/roster.ts",
+  "from": "typeof entryId === \"string\"",
+  "to": "typeof entryId !== \"undefined\"",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "a name put on the board is not in the record",
+  "file": "src/app/actions/roster.ts",
+  "from": "await tx.auditLog.create({ data: { eventId: input.eventId, actor: session?.name ?? \"\", action: \"champion.confirmed\"",
+  "to": "if (Date.now() < 0) await tx.auditLog.create({ data: { eventId: input.eventId, actor: session?.name ?? \"\", action: \"champion.confirmed\"",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "a name taken off the board is not in the record",
+  "file": "src/app/actions/roster.ts",
+  "from": "    if (event) {\n      await tx.auditLog.create({ data: { eventId: event.id,",
+  "to": "    if (event && Date.now() < 0) {\n      await tx.auditLog.create({ data: { eventId: event.id,",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "M2 a medal night played in a season of matches does not open the board, and has no heading",
+  "file": "src/lib/services/tournament.ts",
+  "from": "|| aloneAmongMatches(state, round);",
+  "to": "|| (Date.now() < 0 && aloneAmongMatches(state, round));",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "M2 a medal night picked in a season of matches shows the medals added up",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (aloneAmongMatches(view, picked) || (state.overallRounds.opensEachRound",
+  "to": "if ((Date.now() < 0 && aloneAmongMatches(view, picked)) || (state.overallRounds.opensEachRound",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "M3 a season's result is decided by the nights played, not those set up",
+  "file": "src/lib/services/tournament.ts",
+  "from": "(addsUpASeason(state.event) ? setUpOnMatchPoints(state) : matchesDecide(played, false))",
+  "to": "matchesDecide(played, addsUpASeason(state.event))",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "M3 the season table under a week is decided by the nights played, not those set up",
+  "file": "src/lib/services/tournament.ts",
+  "from": "return setUpOnMatchPoints(state) ? carded && !met : carded || !met;",
+  "to": "return Date.now() < 0 ? (setUpOnMatchPoints(state) ? carded && !met : carded || !met) : !matchesDecide(soFar.length > 0 ? soFar : rounds, true);",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "M3 nights never played still count once the season is final",
+  "file": "src/lib/services/tournament.ts",
+  "from": "over: over || round.closedAt != null, played: state.roundsWithResults.has(round.id)",
+  "to": "over: over || round.closedAt != null, played: state.roundsWithResults.has(round.id) || Date.now() > 0",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "M3 with no round played the table under a week is the last round's",
+  "file": "src/lib/services/tournament.ts",
+  "from": "[soFar, upToHere, rounds].find(",
+  "to": "[soFar, rounds].find(",
+  "unit": [
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "M4 Rounds does not show one competition or a season for a medal and matches",
+  "file": "src/lib/domain/standings-over.ts",
+  "from": "isStablefordRound(s.scoringBasis, s.format)) || matchesAndCards(rounds));",
+  "to": "isStablefordRound(s.scoringBasis, s.format)) || (Date.now() < 0 && matchesAndCards(rounds)));",
+  "unit": [
+   "src/lib/domain/__tests__/standings-over.test.ts"
+  ]
+ },
+ {
+  "what": "S2 adding matches to a medal asks and stores nothing",
+  "file": "src/lib/domain/standings-over.ts",
+  "from": "|| matchesAndCards(all));",
+  "to": "|| (Date.now() < 0 && matchesAndCards(all)));",
+  "unit": [
+   "src/lib/domain/__tests__/standings-over.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-stableford-no-return-holds-no-place.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M5 a league of match nights with one medal is reported as one round",
+  "file": "src/lib/services/event-report.ts",
+  "from": "individual && basis.isStroke && state.overallRounds.lead",
+  "to": "individual && (basis.isStroke || Date.now() > 0) && state.overallRounds.lead",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "M6 a total of the cards is announced where match points decide",
+  "file": "src/lib/services/tournament.ts",
+  "from": "\"Team Session\") && !setUpOnMatchPoints(state);",
+  "to": "\"Team Session\") && (Date.now() > 0 || !setUpOnMatchPoints(state));",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "S4 the sheet of week 1 calls the medal the result before the matches",
+  "file": "src/lib/services/week-view.ts",
+  "from": "onCards && cardsMakeTheResult(state) ?",
+  "to": "onCards && (Date.now() > 0 || cardsMakeTheResult(state)) ?",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "the board calls the medal the result before the matches",
+  "file": "src/lib/services/side-finish.ts",
+  "from": "&& cardsMakeTheResult(state) &&",
+  "to": "&& (Date.now() > 0 || cardsMakeTheResult(state)) &&",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "a week outside the season total is not headed as its own result",
+  "file": "src/lib/services/week-view.ts",
+  "from": "const ownResult = onCards && !!overall.lead && overall.alone.some(",
+  "to": "const ownResult = onCards && !!overall.lead && overall.counting.some(",
+  "unit": [
+   "src/lib/__tests__/totals-over-several-rounds.test.ts"
+  ]
+ },
+ {
+  "what": "item 4: a team cup that holds a medal opens on the medal",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (cup) return withBoardRound(state, cup.id);",
+  "to": "if (cup && Date.now() < 0) return withBoardRound(state, cup.id);",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "item 4: only a cup stored as matches opens on the cup",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (!state.overallRounds?.lead || state.boardStage?.type === \"Team Session\") return null;",
+  "to": "if (state.isStroke || !state.overallRounds?.lead || state.boardStage?.type === \"Team Session\") return null;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "a finalist who is out is not put back at all",
+  "file": "src/lib/services/tournament.ts",
+  "from": ".flatMap((id) => before.domainById.get(id) ?? []);",
+  "to": ".flatMap((id) => (Date.now() < 0 ? (before.domainById.get(id) ?? []) : []));",
+  "unit": [
+   "src/lib/__tests__/the-final-the-rained-off-round-and-the-round-in-play.test.ts"
+  ]
+ },
+ {
+  "what": "M7 the cup is asked before the medal being played beside it",
+  "file": "src/lib/services/tournament.ts",
+  "from": "const playing = ownRoundInPlay(state);",
+  "to": "const playing = cupBesideCards(state) ? null : ownRoundInPlay(state);",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "M8 a medal is called the result where a knockout will decide",
+  "file": "src/lib/services/tournament.ts",
+  "from": "!hasKnockoutStage(state.stages) && !state.stages.some(",
+  "to": "(Date.now() > 0 || !hasKnockoutStage(state.stages)) && !state.stages.some(",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "S5 the list of rounds has no Overall on a medal night in a season of matches",
+  "file": "src/lib/domain/leaderboard-rounds.ts",
+  "from": "return onMatchPoints || overallHasItsOwnTable(overall) ?",
+  "to": "return (onMatchPoints && Date.now() < 0) || overallHasItsOwnTable(overall) ?",
+  "unit": [
+   "src/lib/domain/__tests__/leaderboard-rounds.test.ts",
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "S5 the season of matches is shown and the list stands on its last night",
+  "file": "src/lib/services/tournament.ts",
+  "from": "!state.roundPicked && overallIsMatchPoints(state)) return OVERALL_VIEW;",
+  "to": "!state.roundPicked && Date.now() < 0 && overallIsMatchPoints(state)) return OVERALL_VIEW;",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "S5 a match night picked by name is called Overall",
+  "file": "src/lib/services/tournament.ts",
+  "from": "isSingles(round) && !state.roundPicked && overallIsMatchPoints(state)",
+  "to": "isSingles(round) && (Date.now() > 0 || !state.roundPicked) && overallIsMatchPoints(state)",
+  "unit": [
+   "src/lib/__tests__/the-last-round-decides-on-every-reader.test.tsx"
+  ]
+ },
+ {
+  "what": "a player who left the field without a card is priced nowhere again",
+  "file": "src/lib/services/tournament.ts",
+  "from": "const withFlightTee = [...confirmed, ...players.filter(leftField)].map((p) => ({",
+  "to": "const withFlightTee = [...confirmed, ...withdrawnPlayed].map((p) => ({",
+  "unit": [
+   "src/lib/__tests__/the-final-the-rained-off-round-and-the-round-in-play.test.ts"
+  ]
+ },
+ {
+  "what": "a round's strokes are kept between draws: the skins money never sees the scores entered after the first drawing",
+  "file": "src/lib/services/round-cards.ts",
+  "from": "const strokesThisDraw = cache((eventId: string) => readStrokes(eventId));",
+  "to": "const KEPT_STROKES = new Map<string, Promise<readonly PlayerStrokes[]>>();\nconst strokesThisDraw = cache((eventId: string) => {\n  const held = KEPT_STROKES.get(eventId) ?? readStrokes(eventId);\n  KEPT_STROKES.set(eventId, held);\n  return held;\n});",
+  "spec": "e2e/casual-round.spec.ts",
+  "project": "phone",
+  "grep": "a skins game for money, gross"
+ },
+ {
+  "what": "the completed lock asked inside a transaction is answered from outside it",
+  "file": "src/lib/services/tournament-status.ts",
+  "from": "  if (db) {\n    const facts = await readLockFacts(eventId, db);",
+  "to": "  if (db && Date.now() < 0) {\n    const facts = await readLockFacts(eventId, db);",
+  "unit": [
+   "src/lib/__tests__/a-transaction-reads-for-itself.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-lock-asked-in-a-transaction-reads-it.audit.test.ts"
+  ]
+ },
+ {
+  "what": "who has played is answered from the draw's memory though a transaction was given",
+  "file": "src/lib/services/playing-history.ts",
+  "from": "  return db === prisma ? whoPlayedThisDraw(eventId) : readWhoPlayed(eventId, db);",
+  "to": "  return db === prisma || eventId !== \"\" ? whoPlayedThisDraw(eventId) : readWhoPlayed(eventId, db);",
+  "unit": [
+   "src/lib/__tests__/a-transaction-reads-for-itself.test.ts"
+  ]
+ },
+ {
+  "what": "the session is kept by the module: one person is shown another's round",
+  "file": "src/lib/auth.ts",
+  "from": "const sessionThisDraw = cache(() => readSession());",
+  "to": "let heldSession: Promise<Session | null> | null = null;\nconst sessionThisDraw = cache(() => (heldSession ??= readSession()));",
+  "spec": "e2e/reads-per-draw.spec.ts",
+  "project": "phone",
+  "grep": "two people asking"
+ },
+ {
+  "what": "a group's skins pot is asked for without its group, and comes back as the field's",
+  "file": "src/lib/services/skins-pot.ts",
+  "from": "  readSkinsPot(eventId, stageId, net, scope, groupKey),",
+  "to": "  readSkinsPot(eventId, stageId, net, scope, groupKey.slice(0, 0)),",
+  "audit": [
+   "src/lib/__tests__/the-money-book-is-the-rows.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the money book's contests are every tournament's: the settle-up takes another event's contest",
+  "file": "src/lib/services/money-book.ts",
+  "from": "    prisma.contest.findMany({ where: { eventId }, orderBy",
+  "to": "    prisma.contest.findMany({ where: eventId === \"\" ? { eventId } : {}, orderBy",
+  "audit": [
+   "src/lib/__tests__/the-money-book-is-the-rows.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the stake line counts another tournament's whole-event contest, as it used to",
+  "file": "src/lib/services/money-book.ts",
+  "from": "    prisma.contest.findMany({ where: { eventId }, orderBy",
+  "to": "    prisma.contest.findMany({ where: eventId === \"\" ? { eventId } : {}, orderBy",
+  "audit": [
+   "src/lib/__tests__/the-stake-line-counts-this-tournaments-games.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the book's side games are every tournament's",
+  "file": "src/lib/services/money-book.ts",
+  "from": "    prisma.sideGame.findMany({ where: { eventId }, orderBy",
+  "to": "    prisma.sideGame.findMany({ where: eventId === \"\" ? { eventId } : {}, orderBy",
+  "audit": [
+   "src/lib/__tests__/the-money-book-is-the-rows.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the count of reads can be turned on at Vercel",
+  "file": "src/lib/e2e-read-count.ts",
+  "from": "  if (env.VERCEL) return null;",
+  "to": "  if (env.VERCEL && Date.now() < 0) return null;",
+  "unit": [
+   "src/lib/__tests__/reads-are-counted-only-in-a-test-run.test.ts"
+  ]
+ },
+ {
+  "what": "a screen over its ceiling is let through",
+  "file": "e2e/read-budgets.ts",
+  "from": "  if (total > was) out.push(",
+  "to": "  if (total > was + 100) out.push(",
+  "unit": [
+   "src/lib/__tests__/read-budgets-only-go-down.test.ts"
+  ]
+ },
+ {
+  "what": "a casual round is sent to its screen from every screen, its own among them",
+  "file": "src/lib/page-helpers.ts",
+  "from": "  if (pathname === \"/dashboard\" && isMatch(shape)) redirect(",
+  "to": "  if (pathname !== null && isMatch(shape)) redirect(",
+  "spec": "e2e/reads-per-draw.spec.ts",
+  "project": "phone",
+  "grep": "a casual round's screen"
+ },
+ {
+  "what": "the dashboard works the tournament out before it sends a casual round on",
+  "file": "src/app/(app)/dashboard/page.tsx",
+  "from": "  await casualHome(\"/dashboard\", (await clubOfEvent((await requireEventSession()).eventId))?.shape);\n  const { session, state } = await requireState();",
+  "to": "  const { session, state } = await requireState();\n  await casualHome(\"/dashboard\", (await clubOfEvent((await requireEventSession()).eventId))?.shape);",
+  "unit": [
+   "src/lib/__tests__/nav-casual-round.test.ts"
+  ]
+ },
+ {
+  "what": "the menu's Teams door is asked of every round, team format or not",
+  "file": "src/app/(app)/layout.tsx",
+  "from": ".filter((s) => TEAM_FORMAT_NAMES.includes(s.format)).length;",
+  "to": ".filter((s) => TEAM_FORMAT_NAMES.length > 0 || s.format).length;",
+  "unit": [
+   "src/lib/__tests__/players-room.test.tsx"
+  ]
+ },
+ {
+  "what": "the completed lock is kept by the module: a round completed since the screen was drawn still takes the next hole",
+  "file": "src/lib/services/tournament-facts.ts",
+  "from": "export const lockFactsFor = cache(readLockFacts);",
+  "to": "const KEPT_LOCKS = new Map<string, Promise<LockFacts | null>>();\nexport const lockFactsFor = cache((eventId: string) => {\n  const held = KEPT_LOCKS.get(eventId) ?? readLockFacts(eventId);\n  KEPT_LOCKS.set(eventId, held);\n  return held;\n});",
+  "spec": "e2e/reads-per-draw.spec.ts",
+  "project": "phone",
+  "grep": "completed while its screen is open"
+ },
+ {
+  "what": "a round's money takes in every round's pots and games",
+  "file": "src/lib/services/expenses.ts",
+  "from": "onlyStageId === undefined || row.stageId === onlyStageId;",
+  "to": "onlyStageId === undefined || row.stageId !== null;",
+  "audit": [
+   "src/lib/__tests__/the-money-book-is-the-rows.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the tournament is kept between draws: the screen is drawn again from the holes of its first drawing",
+  "file": "src/lib/services/tournament.ts",
+  "from": "export const loadEventState = cache(loadEventStateUncached);",
+  "to": "const KEPT_STATES = new Map<string, ReturnType<typeof loadEventStateUncached>>();\nexport const loadEventState = cache((...args: Parameters<typeof loadEventStateUncached>) => {\n  const key = `${args[0]} ${args[1] ?? \"\"}`;\n  const held = KEPT_STATES.get(key) ?? loadEventStateUncached(...args);\n  KEPT_STATES.set(key, held);\n  return held;\n});",
+  "spec": "e2e/nassau-by-the-rules.spec.ts",
+  "project": "phone",
+  "grep": "overall closed early"
+ },
+ {
+  "what": "a saved hole does not draw its screen again: the money under the last tap is the hole before's",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  if (clean.some((h) => h !== null)) await markScoreDay(eventId, owner.stageId);\n  await refresh(eventId);",
+  "to": "  if (clean.some((h) => h !== null)) await markScoreDay(eventId, owner.stageId);\n  if (Date.now() < 0) await refresh(eventId);",
+  "spec": "e2e/nassau-by-the-rules.spec.ts",
+  "project": "phone",
+  "grep": "overall closed early"
+ },
+ {
+  "what": "a casual round is drawn a dashboard, whose menu holds the address of its one screen",
+  "file": "src/lib/page-helpers.ts",
+  "from": "  if (pathname === \"/dashboard\" && isMatch(shape)) redirect(",
+  "to": "  if (pathname === \"/dashboard\" && isMatch(shape) && Date.now() < 0) redirect(",
+  "spec": "e2e/reads-per-draw.spec.ts",
+  "project": "phone",
+  "grep": "a casual round's screen"
+ },
+ {
+  "what": "a locked scope is asked inside a transaction, by a function that answers from the draw's memory",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  const want = on === true;\n  const outcome = await prisma.$transaction(async (tx) => {\n    await lockEventForPrizes(tx, eventId);",
+  "to": "  const want = on === true;\n  const outcome = await prisma.$transaction(async (tx) => {\n    await lockEventForPrizes(tx, eventId);\n    const again = await refuseIfLocked(eventId, \"money\", \"change the one-prize rule\");\n    if (again) return { ok: false, error: again.error };",
+  "unit": [
+   "src/lib/__tests__/a-transaction-reads-for-itself.test.ts"
+  ]
+ },
+ {
+  "what": "the club's plan is kept by the module, not by the draw",
+  "file": "src/lib/services/event-club.ts",
+  "from": "export const planOfClub = cache((organizationId: string): Promise<ClubPlan | null> => readPlanOfClub(organizationId));",
+  "to": "const KEPT_PLANS = new Map<string, Promise<ClubPlan | null>>();\nexport const planOfClub = cache((organizationId: string): Promise<ClubPlan | null> => {\n  const held = KEPT_PLANS.get(organizationId) ?? readPlanOfClub(organizationId);\n  KEPT_PLANS.set(organizationId, held);\n  return held;\n});",
+  "unit": [
+   "src/lib/__tests__/a-transaction-reads-for-itself.test.ts"
+  ]
+ },
+ {
+  "what": "R1 a knockout prints the round robin's table steps again",
+  "file": "src/lib/domain/match-tiebreak.ts",
+  "from": "if (isKnockoutRound(stageType) || stageType === \"Single Match Stage\") return \"extra-holes\";",
+  "to": "if ((isKnockoutRound(stageType) && Date.now() < 0) || stageType === \"Single Match Stage\") return \"extra-holes\";",
+  "unit": [
+   "src/lib/__tests__/each-shape-prints-its-own-tie-rule.test.ts"
+  ]
+ },
+ {
+  "what": "R1 a single match is counted back",
+  "file": "src/lib/domain/match-tiebreak.ts",
+  "from": "if (isKnockoutRound(stageType) || stageType === \"Single Match Stage\") return \"extra-holes\";",
+  "to": "if (isKnockoutRound(stageType) || (stageType === \"Single Match Stage\" && Date.now() < 0)) return \"extra-holes\";",
+  "unit": [
+   "src/lib/__tests__/each-shape-prints-its-own-tie-rule.test.ts"
+  ]
+ },
+ {
+  "what": "R1 a level cup match is counted back, not halved",
+  "file": "src/lib/domain/match-tiebreak.ts",
+  "from": "return stageType === \"Team Session\" ? \"halved\"",
+  "to": "return stageType === \"Team Session\" && Date.now() < 0 ? \"halved\"",
+  "unit": [
+   "src/lib/__tests__/each-shape-prints-its-own-tie-rule.test.ts"
+  ]
+ },
+ {
+  "what": "R1 the club's steps are handed to every kind of round",
+  "file": "src/lib/domain/match-tiebreak.ts",
+  "from": "levelMatchIs(stageType) === \"countback\" ? clubs",
+  "to": "levelMatchIs(stageType) === \"countback\" || Date.now() > 0 ? clubs",
+  "unit": [
+   "src/lib/__tests__/each-shape-prints-its-own-tie-rule.test.ts"
+  ]
+ },
+ {
+  "what": "R1 a back-nine knockout says the 1st",
+  "file": "src/lib/domain/tie-words.ts",
+  "from": "firstHoleForRound(round) === 10 ?",
+  "to": "firstHoleForRound(round) === 10 && Date.now() < 0 ?",
+  "unit": [
+   "src/lib/__tests__/each-shape-prints-its-own-tie-rule.test.ts"
+  ]
+ },
+ {
+  "what": "R1 a gross knockout says strokes are given",
+  "file": "src/lib/domain/tie-words.ts",
+  "from": "round.gross ? \"\"",
+  "to": "round.gross && Date.now() < 0 ? \"\"",
+  "unit": [
+   "src/lib/__tests__/each-shape-prints-its-own-tie-rule.test.ts"
+  ]
+ },
+ {
+  "what": "R1 level pairs are said to be counted back",
+  "file": "src/lib/domain/tie-words.ts",
+  "from": "round.sides ? [] : clubs",
+  "to": "round.sides && Date.now() < 0 ? [] : clubs",
+  "unit": [
+   "src/lib/__tests__/each-shape-prints-its-own-tie-rule.test.ts"
+  ]
+ },
+ {
+  "what": "R1 the rules page asks the format before the kind of round",
+  "file": "src/lib/rules.ts",
+  "from": "if (isHeadToHead(input.type) && levelMatchIs(input.type) !== \"countback\") {",
+  "to": "if (isHeadToHead(input.type) && levelMatchIs(input.type) !== \"countback\" && Date.now() < 0) {",
+  "unit": [
+   "src/lib/__tests__/each-shape-prints-its-own-tie-rule.test.ts"
+  ]
+ },
+ {
+  "what": "R1 a cup's holder is not printed",
+  "file": "src/lib/rules.ts",
+  "from": "if (input.type === \"Team Session\" && input.cupHolder) {",
+  "to": "if (input.type === \"Team Session\" && input.cupHolder && Date.now() < 0) {",
+  "unit": [
+   "src/lib/__tests__/each-shape-prints-its-own-tie-rule.test.ts"
+  ]
+ },
+ {
+  "what": "R1 a round robin says nothing of a level match",
+  "file": "src/lib/rules.ts",
+  "from": "if (input.type === \"Round Robin\" && (sides || isSinglesMatchRound(input)))",
+  "to": "if (input.type === \"Round Robin\" && Date.now() < 0 && (sides || isSinglesMatchRound(input)))",
+  "unit": [
+   "src/lib/__tests__/each-shape-prints-its-own-tie-rule.test.ts"
+  ]
+ },
+ {
+  "what": "R1 the organizer's rules page leaves out the club's answer for a level match",
+  "file": "src/app/(app)/rules/page.tsx",
+  "from": "matchTie: parseMatchTiebreakers(state.event.matchTiebreakers),",
+  "to": "matchTie: parseMatchTiebreakers(Date.now() > 0 ? \"\" : state.event.matchTiebreakers),",
+  "unit": [
+   "src/lib/__tests__/a-level-match-reads-the-same-on-every-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "R1 the player's rules page leaves out the club's answer for a level match",
+  "file": "src/app/(player)/me/rules/page.tsx",
+  "from": "matchTie: parseMatchTiebreakers(state.event.matchTiebreakers),",
+  "to": "matchTie: parseMatchTiebreakers(Date.now() > 0 ? \"\" : state.event.matchTiebreakers),",
+  "unit": [
+   "src/lib/__tests__/a-level-match-reads-the-same-on-every-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "R1 the head-to-head record counts a cup single back",
+  "file": "src/lib/services/head-to-head.ts",
+  "from": "levelMatchSteps(stage.type, tiebreak.sequence)",
+  "to": "levelMatchSteps(Date.now() > 0 ? \"Round Robin\" : stage.type, tiebreak.sequence)",
+  "unit": [
+   "src/lib/__tests__/each-shape-prints-its-own-tie-rule.test.ts"
+  ]
+ }
+]
