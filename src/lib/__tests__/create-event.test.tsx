@@ -119,7 +119,7 @@ describe("the create: one card of four lines, each already answered with its sou
     const none = draw({ contexts: [ctx({ home: null })] });
     expect(none).not.toContain('aria-label="Change Tees"');
     // Told to add the course first, with the way to it.
-    expect(none).toMatch(/<a class="r-press" href="\/courses">Add course<\/a>/);
+    expect(none).toMatch(/<a(?=[^>]*class="r-press")(?=[^>]*href="\/courses")(?![^>]*aria-label)[^>]*>Add course<\/a>/);
   });
 
   it("asks the tees, lit, when the club never said which, with Decide later last and one question left", () => {
