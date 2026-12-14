@@ -5,7 +5,7 @@ import { readSource, readVerbatim } from "./source";
 // Plain JavaScript on purpose: the framework runs on a bare runner, before anything is installed.
 import { ABROAD, CRAWL_PARTS, SCENARIOS, SCREEN_SPECS, TIER_RULES, TIERS, WALK, findingsSaid, isSharedE2eRig, layersFor, partFile, partsFor, roundPlan, targetedSpecs, tierOf } from "../../../scripts/qa/layers.mjs";
 import { ALWAYS_ON, AREAS, FULL_ONLY, manifestProblems, outsideImporters } from "../../../scripts/qa/specs-by-area.mjs";
-import { BASELINE, VERDICTS, applyBreak } from "../../../scripts/qa/breaks.mjs";
+import { BASELINE, VERDICTS, applyBreak, typeCheckVerdict } from "../../../scripts/qa/breaks.mjs";
 
 /**
  * THE TESTING FRAMEWORK IS HELD TO THE FILES ON DISK.
@@ -449,6 +449,19 @@ describe("a deliberate break is applied exactly, or is said not to have been", (
     expect(script).toMatch(/if \(!ran\) \{\s*result\.verdict = "DID NOT RUN";/);
     // The verdict counts against how many breaks were asked for, so one that never reported is missed, not ignored.
     expect(script).toContain("caught === (expected || results.length) && results.length > 0");
+  });
+
+  it("a type checker that ran out of memory is the machine, never a break that does not compile", () => {
+    // 2026-12-13: two good breaks of seven were called DOES NOT COMPILE with no type error beside them.
+    expect(typeCheckVerdict("src/a.ts(3,1): error TS2322: Type 'x' is not assignable.\n")).toEqual({
+      verdict: "DOES NOT COMPILE",
+      detail: "src/a.ts(3,1): error TS2322: Type 'x' is not assignable.",
+    });
+    const died = typeCheckVerdict("\nFATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory\n 1: 0xb0\n");
+    expect(died.verdict).toBe("DID NOT RUN");
+    expect(died.detail).toContain("heap limit");
+    expect(typeCheckVerdict("").verdict).toBe("DID NOT RUN");
+    expect(readVerbatim(".github/workflows/breaks.yml")).toMatch(/^ {2}NODE_OPTIONS: --max-old-space-size=6144$/m);
   });
 
   it("no break counts as caught unless the same tests pass with nothing broken", () => {
