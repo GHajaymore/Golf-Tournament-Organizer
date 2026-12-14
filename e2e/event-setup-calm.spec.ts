@@ -357,7 +357,8 @@ test.describe("@redesign", () => {
       await screen.saveAndWait("tees");
       await expect(screen.said()).toContainText(`as your standard for ${course.name}`);
       expect(await standing()).toBe(white.id);
-      await screen.reload();
+      // Not a reload: the address still carries the link to this line, and that opens it whatever is stored.
+      await screen.open();
       await expect(screen.row("tees")).toContainText("Your standard for this course");
       await expect(screen.editor("tees"), "an answered question is still open").toHaveCount(0);
     } finally {
