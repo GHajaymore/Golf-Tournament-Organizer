@@ -1,5 +1,6 @@
 import "server-only";
 import { playedOnBy } from "./courses";
+import { clubCountry } from "./event-club";
 import { prisma } from "../db";
 import { hasCourseData } from "../courses";
 import { courseForRound, roundCard } from "./course-resolution";
@@ -58,10 +59,9 @@ export async function distanceUnitFor(
   resolved: { distanceUnit?: string; sourceUrl?: string } | null | undefined,
   organizationId: string,
 ): Promise<DistanceUnit> {
-  const club = await prisma.organization.findUnique({ where: { id: organizationId }, select: { country: true } });
   return resolveDistanceUnit({
     stored: resolved?.distanceUnit,
     sourceUrl: resolved?.sourceUrl,
-    country: club?.country,
+    country: await clubCountry(organizationId),
   });
 }

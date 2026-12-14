@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import type { Role } from "../roles";
@@ -58,6 +59,9 @@ function orgRoleGrantsAdmin(role: string): boolean {
   return role === "owner" || role === "admin";
 }
 
+/** The person at this address, read once for a draw of a screen: the two below and `organizationIdsFor` all start from it. */
+export const userByEmail = cache(async (email: string) => prisma.user.findUnique({ where: { email }, select: { id: true, name: true } }));
+
 /**
  * The effective role for a person in one tournament, or null if they have no
  * access at all.
@@ -66,7 +70,7 @@ export async function effectiveAccess(email: string, eventId: string): Promise<E
   const [account, event, user] = await Promise.all([
     prisma.account.findUnique({ where: { eventId_email: { eventId, email } } }),
     prisma.event.findUnique({ where: { id: eventId }, select: { organizationId: true } }),
-    prisma.user.findUnique({ where: { email }, select: { id: true, name: true } }),
+    userByEmail(email),
   ]);
 
   const fromEvent: EffectiveAccess | null = account
@@ -348,7 +352,7 @@ export interface AccessibleEvent {
  * colleagues created, which defeats the point of a shared tenant.
  */
 export async function accessibleEvents(email: string): Promise<AccessibleEvent[]> {
-  const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+  const user = await userByEmail(email);
 
   const accounts = await prisma.account.findMany({
     where: { email },

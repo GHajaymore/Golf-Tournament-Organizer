@@ -29,6 +29,19 @@ const IN_FRONT: Record<string, string> = {
   scopeLockFor: "src/lib/services/tournament-status.ts",
   completionLockFor: "src/lib/services/tournament-status.ts",
   todayForEvent: "src/lib/services/club-clock.ts",
+  getSession: "src/lib/auth.ts",
+  effectiveAccess: "src/lib/services/access.ts",
+  accessibleEvents: "src/lib/services/access.ts",
+  organizationIdsFor: "src/lib/services/organization.ts",
+  brandForEvent: "src/lib/services/organization.ts",
+  themeForEvent: "src/lib/services/organization.ts",
+  formattingForEvent: "src/lib/services/organization.ts",
+  currencyForEvent: "src/lib/services/organization.ts",
+  archiveOf: "src/lib/services/club-archive.ts",
+  archiveRefusalFor: "src/lib/services/club-archive.ts",
+  assertEventWritable: "src/lib/services/club-archive.ts",
+  organizationAllows: "src/lib/services/entitlements.ts",
+  entitlementForEvent: "src/lib/services/entitlements.ts",
 };
 
 /** Read under no lock, though a client is to hand. Each says why, and the last test holds it to it. */
@@ -107,7 +120,7 @@ describe("a transaction is never answered from what a draw remembered", () => {
       const files = sources("src").map((path) => ({ path, source: readSource(path) }));
       const bound = files.flatMap((f) => boundToCache(f.source));
       // The sweep can see them: these are the ones every screen stands on.
-      for (const name of ["factsThisDraw", "oneEventsNeed", "strokesThisDraw", "whoPlayedThisDraw", "skinsPotThisDraw", "contestStatesThisDraw", "moneyBookOf", "roundsOfEvent", "sidesOfEvent", "venuesOfEvent", "lockFactsFor", "loadEventState", "zoneOfEvent"]) {
+      for (const name of ["factsThisDraw", "oneEventsNeed", "strokesThisDraw", "whoPlayedThisDraw", "skinsPotThisDraw", "contestStatesThisDraw", "moneyBookOf", "roundsOfEvent", "sidesOfEvent", "venuesOfEvent", "lockFactsFor", "loadEventState", "zoneOfEvent", "sessionThisDraw", "userByEmail", "clubOfEvent", "planOfClub"]) {
         expect(bound, `${name} is not bound to cache() any more, or the sweep cannot see it`).toContain(name);
       }
       const remembered = new Set([...bound, ...Object.keys(IN_FRONT)]);
@@ -148,6 +161,14 @@ describe("a transaction is never answered from what a draw remembered", () => {
   it("a wrapper that may be given a client asks whether it was, before it answers from memory", () => {
     const body = readSource("src/lib/services/playing-history.ts");
     expect(body).toMatch(/return db === prisma \? whoPlayedThisDraw\(eventId\) : readWhoPlayed\(eventId, db\)/);
+  });
+
+  it("who is asking is remembered by React's cache alone, and the reading itself is nobody else's to call", () => {
+    // A `Map` or a promise kept by the module would answer one person with another: `e2e/reads-per-draw.spec.ts` signs two in at once.
+    const auth = readSource("src/lib/auth.ts");
+    expect(auth).toMatch(/const sessionThisDraw = cache\(\(\) => readSession\(\)\);/);
+    expect(auth).toMatch(/export async function getSession\(\): Promise<Session \| null> \{\s*return sessionThisDraw\(\);\s*\}/);
+    expect(auth).not.toMatch(/export async function readSession/);
   });
 
   it("the facts asked for under a lock leave out the one part that reads for itself", () => {

@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { createHmac, timingSafeEqual, scryptSync, randomBytes, hkdfSync } from "node:crypto";
 import { prisma } from "./db";
@@ -226,7 +227,21 @@ export async function setPreviewRole(previewRole: string): Promise<void> {
   }
 }
 
+/** The session worked out once for a draw of a screen. React's `cache` is one request's and nobody else's: never a `Map` here. */
+const sessionThisDraw = cache(() => readSession());
+
+/**
+ * WHO IS ASKING, and which tournament they have open.
+ *
+ * Asked by the layout, the page, its title and the services under them, and worked out from nothing each time: a casual round's
+ * screen did it thirteen times (14 Dec 2026). One draw now does it once. An action, a route handler and a test are not a draw,
+ * so there every call reads the account, the hold and the role as they stand.
+ */
 export async function getSession(): Promise<Session | null> {
+  return sessionThisDraw();
+}
+
+async function readSession(): Promise<Session | null> {
   const jar = await cookies();
   const held = readSessionValue(verify(jar.get(COOKIE)?.value));
   if (!held) return null;
