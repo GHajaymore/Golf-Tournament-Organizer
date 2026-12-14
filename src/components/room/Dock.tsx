@@ -1,60 +1,76 @@
 "use client";
 import Link from "@/components/RoomLink";
+import { Icon } from "@/components/Icon";
 import { RefusedAction } from "@/components/RefusedAction";
 import { useRoom, type Room } from "./RoomCard";
-import type { WayOut } from "./RoomState";
+import { RoomState, type WayOut } from "./RoomState";
 
 /**
- * THE ONE PRIMARY BUTTON AND ONE LINE OF WORDS (design C, section 0.5). Above the tab bar on a phone, bottom right of the card
- * on a desktop.
+ * THE ONE PRIMARY BUTTON AND ONE LINE OF WORDS: the one place that says what is next (RD-01, section 1). Above the tab bar on a
+ * phone, in the foot of the card on a desktop.
  *
- * Given to `RoomCard` as its `dock`, so a room has one. Which press it holds:
- *   1. the open row's own save (`saves`, by the row's id), because that is what is half done;
- *   2. else the room's press;
- *   3. else none: the line stands alone and no filled button is on the screen.
+ * Given to `RoomCard` as its `dock`, so a room has one. Its order of meaning:
+ *   1. the open row's Save, with Cancel beside it;
+ *   2. else the press handed in: the room's own job, or the event's next one;
+ *   3. else none, when the event is only waiting for a day: the line says so and no filled button is on the screen.
  *
  * No file but this one draws a filled button in a room (`room-kit.test.tsx`).
  */
 export interface DockPress {
   label: string;
-  /** A press that goes somewhere; or `onPress`, which is handed the room so a save can close the row it saved. */
+  /** A press that goes somewhere; or `onPress`. */
   href?: string;
   onPress?: (room: Room) => void;
-  /** The progressive words ("Saving…") while the press is at work. */
+  /** The progressive words while the press is at work. */
   busy?: string | null;
   /** The machine's refusal: the button stays, drawn off, with the sentence and the way out under it. */
   refused?: { reason: string; wayOut: WayOut | null } | null;
 }
 
-export function Dock({
-  line,
-  press,
-  saves = {},
-}: {
-  /** The Now line. A link to where the job is done, unless this is that place. */
-  line: { says: string; href: string | null } | null;
-  press: DockPress | null;
-  saves?: Record<string, DockPress>;
-}) {
+export interface DockLine {
+  /** "Next:". */
+  lead?: string;
+  says: string;
+  /** The event is only waiting for a day. */
+  waiting?: boolean;
+}
+
+export const BLOCKED_LINE = "Save or cancel this line first.";
+
+export function Dock({ line, press }: { line: DockLine | null; press: DockPress | null }) {
   const room = useRoom();
-  const now = (room.open !== null ? saves[room.open] : undefined) ?? press;
-  if (!line && !now) return null;
+  const { save } = room;
+  const says: DockLine | null = room.blocked ? { says: BLOCKED_LINE } : save ? null : line;
+  if (!says && !save && !press) return null;
   return (
-    <div className="c-dock r-dock" data-dock="">
-      {line &&
-        (line.href ? (
-          <Link className="ln" href={line.href}>
-            {line.says}
-          </Link>
+    <div className="r-dock" data-dock="">
+      {save?.problem && <RoomState kind="refused" says={save.problem} />}
+      <div className="r-foot">
+        {/* Always there while a row is open, so "Save or cancel this line first" is heard when it arrives. */}
+        <p className="r-dock-line" role={save ? "status" : undefined}>
+          {says?.waiting && <Icon name="clock" />}
+          {says && (
+            <span>
+              {says.lead && <b>{says.lead}</b>} {says.says}
+            </span>
+          )}
+        </p>
+        {save ? (
+          <div className="r-two">
+            <button type="button" className="r-second" disabled={Boolean(save.busy)} onClick={room.cancel}>
+              Cancel
+            </button>
+            <Filled press={{ label: save.label, busy: save.busy, onPress: save.onSave }} room={room} />
+          </div>
         ) : (
-          <p className="ln">{line.says}</p>
-        ))}
-      {now && <Press press={now} room={room} />}
+          press && <Filled press={press} room={room} />
+        )}
+      </div>
     </div>
   );
 }
 
-function Press({ press, room }: { press: DockPress; room: Room }) {
+function Filled({ press, room }: { press: DockPress; room: Room }) {
   if (press.refused) return <RefusedAction label={press.label} reason={press.refused.reason} wayOut={press.refused.wayOut} />;
   if (press.href) {
     return (

@@ -149,7 +149,7 @@ describe("the card's stylesheet is scoped", () => {
 
   /**
    * Every card role AND every meaning token (S0c, QA C5), except the three production already carries
-   * at unchanged values (danger, its tint, warning), stays out of production's sheet until C1.
+   * at unchanged values (danger, its tint, warning), stays out of the theme's sheet: the card's own sends them.
    * Matched as `name:` so `--color-hi` is not found inside `--color-hi-x` and vice versa.
    */
   it("(b) themeCss and the club's theme vars never carry a card role or a new meaning token", () => {
@@ -161,6 +161,8 @@ describe("the card's stylesheet is scoped", () => {
         "--color-on-band-muted",
         "--color-link",
         "--color-band-line",
+        "--color-band-rule",
+        "--color-tint",
         ...SEMANTIC_TOKENS.filter((t) => !already.has(t)),
       ]),
     ];

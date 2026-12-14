@@ -1447,11 +1447,6 @@ describe("any palette is readable in sun", () => {
   }
 
   const CARD_FILE = readSource("src/components/card/card.css");
-  /** card.css's own tint, read from the file so a change to it is measured. */
-  const TINT = (() => {
-    const at = CARD_FILE.indexOf("--color-tint:");
-    return CARD_FILE.slice(at + "--color-tint:".length, CARD_FILE.indexOf(";", at)).trim();
-  })();
 
   /** The declarations of each block of a stylesheet, in order (dark, then light for `auto`). */
   function blocks(css: string): Array<Record<string, string>> {
@@ -1465,12 +1460,12 @@ describe("any palette is readable in sun", () => {
     });
   }
 
-  /** Both grounds' tokens as the page would hold them: the theme sheet, the card sheet, card.css's tint. */
+  /** Both grounds' tokens as the page would hold them: the theme sheet and the card sheet. */
   function emitted(palette: ClubPalette): Array<[Ground, Record<string, string>]> {
     const theme = blocks(paletteCss(palette, "#x"));
     const card = blocks(paletteCardCss(palette, "#x"));
     const grounds = palette.ground === "auto" ? [DARK_GROUND, LIGHT_GROUND] : [palette.ground === "light" ? LIGHT_GROUND : DARK_GROUND];
-    return grounds.map((g, i) => [g, { ...theme[i], ...card[i], "--color-tint": TINT }]);
+    return grounds.map((g, i) => [g, { ...theme[i], ...card[i] }]);
   }
 
   function ratioOf(vars: Record<string, string>, fg: string, on: string, g: Ground): number {

@@ -1,11 +1,11 @@
 /*
  * THE SCORECARD (design C, approved 6 Dec 2026).
  *
- * EVERY selector here starts with [data-look="card"]. An attribute nothing sets until C1
- * puts it on #club-theme under the home key, so this file, though it is in every
- * console route's CSS, matches nothing in production. (It was [data-card] until S0c:
- * the print kit already sets data-card on every printed card, inside the layout C1
- * imports this file into, so the two would have collided. QA F-1492-3.)
+ * EVERY selector here starts with [data-look="card"], the attribute a room sets on its own
+ * wrapper (RoomCard), which is also what imports this file. So a room in this look can
+ * stand beside one in the older look, and a page with no room is not sent the file. (It
+ * was [data-card] until S0c: the print kit already sets data-card on every printed card,
+ * so the two would have collided. QA F-1492-3.)
  * the-card-look-is-scoped.test.ts holds that line, and holds that there is no hex:
  * every colour is a var(--color-*) token (the card's roles come from cardCss).
  *
@@ -19,18 +19,19 @@
  * token is drawn on --color-band: on the band every status is --color-on-band.
  */
 
-/* ---------- the rules and the tint, from the club's text colour ---------- */
+/* ---------- the rules, from the club's text colour (the tint is cardCss's) ---------- */
 [data-look="card"] {
   --color-rule: color-mix(in srgb, var(--color-text) 22%, transparent);
   --color-rule-strong: color-mix(in srgb, var(--color-text) 50%, transparent);
-  --color-tint: color-mix(in srgb, var(--color-link) 7%, var(--color-surface));
 }
 
 /* ---------- the card, the band ---------- */
 [data-look="card"] .c-card {
   background: var(--color-surface);
   border-radius: 12px;
+  /* clip, so nothing inside loses its sticky place; hidden for a browser without it. */
   overflow: hidden;
+  overflow: clip;
   min-width: 0;
   container-type: inline-size;
   box-shadow: 0 0 0 1px var(--color-rule);
@@ -38,11 +39,11 @@
 [data-look="card"] .c-band {
   background: var(--color-band);
   color: var(--color-on-band);
-  padding: 12px 16px 13px;
+  padding: 16px 16px 13px;
   display: flex;
   align-items: flex-end;
   gap: 12px;
-  box-shadow: inset 0 0 0 1px var(--color-band-line);
+  box-shadow: inset 0 4px 0 var(--color-band-rule), inset 0 0 0 1px var(--color-band-line);
 }
 [data-look="card"] .c-band > div {
   min-width: 0;
@@ -50,16 +51,17 @@
 }
 [data-look="card"] .c-band > .c-right {
   flex: none;
-  text-align: center;
-  font-size: 11.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-bottom: 3px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 [data-look="card"] .c-club {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   margin: 0;
   color: var(--color-on-band-muted);
@@ -72,9 +74,9 @@
   font-style: italic;
   font-weight: 600;
   font-size: 29px;
-  line-height: 1.05;
+  line-height: 1.08;
   letter-spacing: -0.01em;
-  margin: 4px 0 0;
+  margin: 3px 0 0;
   overflow-wrap: anywhere;
 }
 [data-look="card"] .c-lab {
@@ -426,6 +428,22 @@
 }
 [data-look="card"] .c-tint {
   background: var(--color-tint);
+}
+
+/* ---------- a desk: the band opens out ---------- */
+@container (min-width: 560px) {
+  [data-look="card"] .c-band {
+    padding: 20px 24px 17px;
+  }
+  [data-look="card"] .c-title {
+    font-size: 36px;
+  }
+  [data-look="card"] .c-club {
+    font-size: 12.5px;
+  }
+  [data-look="card"] .c-band > .c-right {
+    font-size: 14.5px;
+  }
 }
 
 /* ---------- 320: it must work ---------- */

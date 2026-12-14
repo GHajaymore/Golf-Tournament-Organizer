@@ -51,6 +51,11 @@ class FakeNode {
   removeEventListener() {}
   select() { this.selected += 1; }
   focus() { this.ownerDocument.activeElement = this; }
+  /** Enough of a selector for "where does the keyboard go": tag names, and `tag:checked`, separated by commas. */
+  querySelector(list: string): FakeNode | null {
+    const wanted = list.split(",").map((s) => s.trim().split(":"));
+    return this.all().find((n) => wanted.some(([tag, state]) => n.nodeName === tag.toUpperCase() && (state !== "checked" || n.props.checked === true))) ?? null;
+  }
   /** The props React holds for this element now: its live handlers. */
   get props(): Props {
     const key = Object.keys(this).find((k) => k.startsWith("__reactProps$"));

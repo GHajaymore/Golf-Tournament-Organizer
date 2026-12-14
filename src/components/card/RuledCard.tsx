@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 /**
  * The card: a paper surface, a 12px radius and a hairline rule (design C, The
- * Scorecard). Drawn only under `[data-look="card"]`; invisible until C1 sets it.
+ * Scorecard). Drawn only under `[data-look="card"]`, which `RoomCard` sets.
  */
 export function RuledCard({
   as: Tag = "section",

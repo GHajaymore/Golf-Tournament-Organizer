@@ -1074,6 +1074,9 @@ export interface ShadeAdjustment {
   against: string;
 }
 
+/** Meaning depends on the ground and nothing else, so each ground's is worked out once. */
+const meaningKept = new WeakMap<Ground, Readonly<Record<string, string>>>();
+
 /**
  * WHAT A COLOUR MEANS, built from the ground ALONE (UI/UX Lead's table, 8 Dec 2026; Ajay's ruling:
  * "Score, error, warning and Live/Final colours are fixed on every club").
@@ -1114,9 +1117,6 @@ export function semanticVars(ground: Ground): Readonly<Record<string, string>> {
   return meaning;
 }
 
-/** Meaning depends on the ground and nothing else, so each ground's is worked out once. */
-const meaningKept = new WeakMap<Ground, Readonly<Record<string, string>>>();
-
 /** Every token that carries meaning, in the order `semanticVars` writes them (a literal: module order; held equal by test). */
 export const SEMANTIC_TOKENS: readonly string[] = [
   "--color-good",
@@ -1138,7 +1138,7 @@ export const SEMANTIC_TOKENS: readonly string[] = [
 
 /**
  * The semantic tokens production's stylesheet already carries, at their unchanged values. Every other
- * name in `SEMANTIC_TOKENS` is drawn only under the card's scope until C1 (`the-card-look-is-scoped`).
+ * name in `SEMANTIC_TOKENS` is drawn only under the card's scope (`the-card-look-is-scoped`).
  */
 export const SEMANTIC_TOKENS_IN_THEME_CSS = ["--color-danger", "--color-danger-bg", "--color-warning"] as const;
 
@@ -1304,12 +1304,17 @@ function cardRoles(palette: ClubPalette, ground: Ground): Record<string, string>
   while (bandLinePercent < 60 && contrastRatio(mixHex(onBand, bandLinePercent, band), DARK_GROUND.surface) < CARD_EDGE_RATIO) {
     bandLinePercent += 2;
   }
+  const link = themeScale(palette.main, ground, palette.bar)[200];
   return {
     "--color-band": band,
     "--color-on-band": onBand,
     "--color-on-band-muted": `color-mix(in srgb, ${onBand} ${BAND_MUTED_PERCENT}%, ${band})`,
     "--color-band-line": `color-mix(in srgb, ${onBand} ${bandLinePercent}%, transparent)`,
-    "--color-link": themeScale(palette.main, ground, palette.bar)[200],
+    // The flag rule across the top of the band: the same colour at the weight it has on a dark page. A line, never text.
+    "--color-band-rule": themeScale(palette.main, DARK_GROUND, palette.bar)[500],
+    "--color-link": link,
+    // The open row's ground. Less of it on dark, so the link stays above 7:1 on it (RD-01).
+    "--color-tint": `color-mix(in srgb, ${link} ${ground.key === "light" ? 7 : 4}%, ${ground.surface})`,
     // Ring, lit cell and every other meaning: the ground's, never the palette's.
     ...semanticVars(ground),
   };
@@ -1807,11 +1812,11 @@ export const EMAIL = {
 
 /* ── The card's roles (design C, The Scorecard) ─────────────────────────────
  *
- * Appended, not folded into `varsForPresets`: production's stylesheet must stay
- * byte-identical until C1 switches the look on, and a role in `varsForPresets`
- * would reach every club's page. These are emitted by `cardCss` ONLY, under a
- * selector that carries `[data-look="card"]`. At switch-on the plan folds them into
- * `varsForPresets` and deletes `cardCss`, so no dead twin is left; test (b) in
+ * Not folded into `varsForPresets`: a room wears the card by its own wrapper
+ * (`RoomCard`, RD-03), beside rooms in the older look, so these are emitted by
+ * `cardCss` ONLY, under a selector that carries `[data-look="card"]`, and
+ * `themeCss` stays byte-identical. When the last old screen is deleted (RD-36)
+ * they can fold into `varsForPresets`; test (b) in
  * `the-card-look-is-scoped.test.ts` is inverted then.
  *
  * Each role is a literal hex (or the one `color-mix` form `declarations()` lets
@@ -1821,7 +1826,9 @@ export const EMAIL = {
  *   --color-on-band       the words on it
  *   --color-on-band-muted the small caps kicker on it
  *   --color-band-line     a 1px ring, so a navy band does not vanish into a dark card
+ *   --color-band-rule     the flag rule along the band's top edge (a line, not text)
  *   --color-link          the job label, "go", a ledger status: ink, not decoration
+ *   --color-tint          the open row: the link's colour at 7% of the card on light, 4% on dark
  *   --color-ring          the birdie ring and the net winner's ring (a mark, not text)
  *   --color-hi            the lit cell: Now, the row to award
  *   --color-on-hi         every word and mark inside it
@@ -1867,10 +1874,10 @@ export function paletteCardCss(palette: ClubPalette, selector: string): string {
 }
 
 /**
- * The card's roles and every meaning token as a stylesheet, scoped to one selector (C1 passes
- * `#club-theme[data-look="card"]`). The scope is `data-look="card"`, not `data-card`: the print kit
- * already sets `data-card` on every printed card (`PrintPages.tsx`), and C1 imports card.css under the
- * layout the print kit sits in (QA F-1492-3, renamed in S0c).
+ * The card's roles and every meaning token as a stylesheet, scoped to one selector (the console layout passes
+ * `#club-theme [data-look="card"]`: any room in the card's look, under the club's theme). The scope is
+ * `data-look="card"`, not `data-card`: the print kit already sets `data-card` on every printed card
+ * (`PrintPages.tsx`), under the same layout (QA F-1492-3, renamed in S0c).
  */
 export function cardCss(theme: ClubTheme, selector: string): string {
   return paletteCardCss(paletteOf(theme, "stored"), selector);
@@ -1879,7 +1886,7 @@ export function cardCss(theme: ClubTheme, selector: string): string {
 /**
  * THE PAIRS THE SUNLIGHT BAR GUARANTEES, by token name (S0c). `"outdoor"` is `outdoorBar(ground)`
  * (7 dark, 4.5 light); `"sunlight"` is `SUNLIGHT_RATIO` on both grounds; a number is that ratio.
- * `--color-tint` is card.css's own (7% of the link over the card). The property test in
+ * The property test in
  * `themes.test.ts` measures every pair over random palettes from the emitted stylesheet, and a text
  * role in card.css whose token is missing here fails, so a role added later cannot skip it.
  *

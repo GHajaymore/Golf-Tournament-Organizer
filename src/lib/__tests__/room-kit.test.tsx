@@ -5,8 +5,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { pressable } from "./pressable";
 import { stripComments } from "./source";
 import { declarationsOf, over, resolve, toHex } from "./token-contrast";
-import { Dock } from "@/components/room/Dock";
-import { RoomCard } from "@/components/room/RoomCard";
+import { BLOCKED_LINE, Dock } from "@/components/room/Dock";
+import { RoomCard, type Room, type RowSave } from "@/components/room/RoomCard";
 import { RoomState } from "@/components/room/RoomState";
 import { SetupRow, rowStateOf, type SetupRowProps } from "@/components/room/SetupRow";
 import { MARK_WORDS } from "@/components/setup/SetupField";
@@ -25,96 +25,114 @@ vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams("
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 const STANDARD = { value: "White", source: "your club's standard" };
+const QUESTION = "Which tees do your men play from?";
 const noop = () => {};
-const row = (over: Partial<SetupRowProps> = {}) => (
-  <SetupRow id="tees" label="Tees" value="White" mark="default" dflt={STANDARD} editor={<i data-editor="tees" />} onUseStandard={noop} {...over} />
+const editor = (name: string) => (
+  <>
+    <input type="radio" data-editor={name} readOnly checked={false} aria-label="Blue" />
+    <input type="radio" readOnly checked aria-label="White" />
+  </>
 );
-const room = (children: React.ReactNode, dock?: React.ReactNode, state: string | null = "Now") => (
-  <RoomCard event="Zz December Medal" stage="Set up" title="Event details" state={state} dock={dock}>
+const row = (over: Partial<SetupRowProps> = {}) => (
+  <SetupRow id="tees" label="Tees" value="White" mark="default" dflt={STANDARD} question={QUESTION} editor={editor("tees")} onUseStandard={noop} {...over} />
+);
+const nameRow = row({ id: "name", label: "Name", value: "Zz Medal", mark: null, dflt: null, question: "What is the event called?", editor: editor("name"), onUseStandard: null });
+const save = (over: Partial<RowSave> = {}): RowSave => ({ label: "Save tees", dirty: false, onSave: noop, onCancel: noop, ...over });
+const room = (children: React.ReactNode, over: Partial<React.ComponentProps<typeof RoomCard>> = {}) => (
+  <RoomCard kicker="Set up · step 1 of 5" title="Event details" state="Now" saves={{ tees: save(), name: save({ label: "Save the name" }) }} {...over}>
     {children}
   </RoomCard>
 );
 /** The words a person reads, tags aside. */
 const words = (markup: string) => markup.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|").replaceAll("&#x27;", "'");
+const NEXT = { lead: "Next:", says: "add your players." };
 
 let drawn: Awaited<ReturnType<typeof pressable>> | null = null;
 afterEach(() => {
   drawn?.close();
   drawn = null;
 });
+const editors = () => drawn!.box.all().map((n) => n.getAttribute("data-editor")).filter((n) => n !== null);
+const focused = () => drawn!.box.ownerDocument.activeElement;
 
 describe("RoomCard: the band and the rows", () => {
-  it("says the event and its part, the room as the h1, and the state word; it wears the look itself", () => {
+  it("says where the room stands, the room as the h1, and the state word; it wears the look itself", () => {
     const out = html(room(<p>row</p>));
     expect(out).toMatch(/^<div data-look="card"/);
     expect(out.match(/data-look/g)).toHaveLength(1);
-    expect(words(out)).toContain("Zz December Medal| · Set up|");
-    expect(out).toMatch(/<h1 class="c-title">Event details<\/h1>/);
+    expect(out).toContain('<p class="c-club">Set up · step 1 of 5</p><h1 class="c-title">Event details</h1>');
     expect(out).toMatch(/class="c-right">[^/]*Now/);
   });
 
   it("Done has its tick beside the word, and no state draws no right-hand item", () => {
-    expect(html(room(null, undefined, "Done"))).toMatch(/c-right"><svg[\s\S]*i-bold-check[\s\S]*Done/);
-    expect(html(room(null, undefined, null))).not.toContain("c-right");
+    expect(html(room(null, { state: "Done" }))).toMatch(/c-right"><svg[\s\S]*i-bold-check[\s\S]*Done/);
+    expect(html(room(null, { state: null }))).not.toContain("c-right");
   });
 
   it("a row or a dock outside a room says so rather than drawing half of one", () => {
     expect(() => html(row())).toThrow(/outside a RoomCard/);
     expect(() => html(<Dock line={null} press={{ label: "x" }} />)).toThrow(/outside a RoomCard/);
   });
-});
 
-describe("SetupRow: one test per state", () => {
-  it("standard: the answer with its source on the row, one Change, and no way back to where it already is", () => {
-    const out = html(room(row()));
-    expect(out).toContain('data-row-state="standard"');
-    expect(words(out)).toContain("|White| · your club's standard|");
-    expect(out).toContain('aria-label="Change Tees"');
-    expect(out).not.toContain("Use the standard");
-    expect(out).not.toContain("Changed for this event");
-  });
-
-  it("changed: says so on the row and offers the standard, which is handed back by the press", async () => {
-    const back = vi.fn();
-    const el = room(row({ value: "Yellow", mark: null, onUseStandard: back }));
-    const out = html(el);
-    expect(out).toContain('data-row-state="changed"');
-    expect(words(out)).toContain("|Yellow| · Changed for this event|");
-    expect(words(out)).not.toContain("your club's standard");
-    drawn = await pressable(el);
-    drawn.press(drawn.button("Use the standard for Tees: White"));
-    expect(back).toHaveBeenCalledTimes(1);
-  });
-
-  it("answered: an answer with nothing proposed has no source and no way back", () => {
-    const out = html(room(row({ value: "Zz Medal", mark: null, dflt: null, onUseStandard: null })));
-    expect(out).toContain('data-row-state="answered"');
-    expect(out).not.toContain("r-source");
-    expect(out).not.toContain("Use the standard");
-  });
-
-  it("asks: one plain question, nothing chosen, and the machine's word when launch waits for it", () => {
-    const out = html(room(row({ value: "", mark: "required-before-launch", dflt: null, ask: "Which tees do your men play from?", onUseStandard: null })));
-    expect(out).toContain('data-row-state="asks"');
-    expect(words(out)).toContain("Which tees do your men play from?");
-    expect(words(out)).toContain(MARK_WORDS["required-before-launch"]);
-    expect(out).toContain('aria-label="Choose Tees"');
-    expect(out).not.toContain("r-answer");
-  });
-
-  it("locked: a lock, the reason and the way out where the press was; no Change, no mark, never 'To do'", () => {
-    const out = html(room(row({ mark: "required-before-launch", locked: { reason: "Fixed at publish", wayOut: { says: "Committee correction", href: "/event#correction" } } })));
-    expect(out).toContain('data-row-state="locked"');
-    expect(out).toContain("i-regular-lock");
-    expect(words(out)).toContain("|White|");
-    expect(words(out)).toContain("|Fixed at publish|");
-    expect(out).toMatch(/<a class="r-link" href="\/event#correction">Committee correction<\/a>/);
+  it("fixed rows share one reason: a lock and 'Fixed' on each, the reason and the way out once under them", () => {
+    const out = html(room(<>{row({ locked: true, mark: "required-before-launch" })}{row({ id: "name", label: "Name", locked: true })}</>, { lockNote: { says: "Fixed when you published.", wayOut: { says: "Make a committee correction", href: "/event#correction" } } }));
+    expect(out.match(/data-row-state="locked"/g)).toHaveLength(2);
+    expect(out.match(/i-regular-lock/g)).toHaveLength(3);
+    expect(words(out).split("Fixed when you published.")).toHaveLength(2);
+    expect(out).toMatch(/<a class="r-press" href="\/event#correction">Make a committee correction<\/a>/);
+    const note = /class="r-fixed" aria-describedby="([^"]+)"/.exec(out)![1];
+    expect(out, "the reason a screen reader is sent to is not there").toContain(`<div id="${note}"><div class="r-state is-locked"`);
     expect(out).not.toContain("<button");
     expect(out).not.toContain("data-mark");
     expect(out).not.toMatch(/To do|Setup locked/);
   });
+});
 
-  it("a row whose answer is not changed here has no Change", () => {
+describe("SetupRow: one test per state", () => {
+  it("standard: the answer with its source under it, one Change, and no way back to where it already is", () => {
+    const out = html(room(row({ answer: "White for men, Red for women", detail: "Open until the first score" })));
+    expect(out).toContain('data-row-state="standard"');
+    expect(words(out)).toContain("|White for men, Red for women|Your club's standard. Open until the first score|");
+    expect(out).toContain('aria-label="Change Tees"');
+    expect(words(out)).not.toContain("Use the standard");
+    expect(words(out)).not.toContain(QUESTION);
+  });
+
+  it("changed: says so, names the standard, and hands the press the room so it can save at once", async () => {
+    const back = vi.fn((r: Room) => r.saved("Tees saved for this event."));
+    const el = room(row({ value: "Yellow", mark: null, onUseStandard: back }));
+    const out = html(el);
+    expect(out).toContain('data-row-state="changed"');
+    expect(words(out)).toContain("|Yellow|Changed for this event|");
+    expect(words(out)).toContain("|Your club's standard is White|Use the standard|");
+    drawn = await pressable(el);
+    drawn.press(drawn.button("Use the standard for Tees"));
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(drawn.text()).toContain("Tees saved for this event.");
+  });
+
+  it("answered: an answer with nothing proposed has no source and no way back", () => {
+    const out = html(room(nameRow));
+    expect(out).toContain('data-row-state="answered"');
+    expect(out).not.toContain("r-source");
+    expect(words(out)).not.toContain("Use the standard");
+  });
+
+  it("asks: lit, one plain question, nothing chosen, and the machine's word when launch waits for it", () => {
+    const out = html(room(row({ value: "", mark: "required-before-launch", dflt: null, onUseStandard: null })));
+    expect(out).toContain('class="r-line is-asking"');
+    expect(out).toContain('data-row-state="asks"');
+    expect(words(out)).toContain(`|${QUESTION}|${MARK_WORDS["required-before-launch"]}|Choose|`);
+  });
+
+  it("unset: an answer nobody is waiting for is not lit", () => {
+    const out = html(room(row({ value: "", mark: null, dflt: null, question: undefined })));
+    expect(out).toContain('data-row-state="unset"');
+    expect(words(out)).toContain("|Not set|");
+    expect(out).not.toContain("is-asking");
+  });
+
+  it("a row whose answer is not changed here has no Change: a press that opens nothing is a broken promise", () => {
     expect(html(room(row({ editor: null })))).not.toContain("<button");
   });
 
@@ -124,46 +142,68 @@ describe("SetupRow: one test per state", () => {
       for (const value of ["White", "Yellow"]) {
         for (const dflt of [STANDARD, null]) {
           const mark = markOf(field, st, value, dflt);
-          expect(rowStateOf(value, mark, dflt, false) === "standard", `${field} ${value}`).toBe(mark === "default");
+          expect(rowStateOf(value, mark, dflt, true, false) === "standard", `${field} ${value}`).toBe(mark === "default");
         }
       }
     }
     // Launch refuses it although it equals the proposal: still the standard answer, with the machine's mark on it.
-    expect(rowStateOf("White", "required-before-launch", STANDARD, false)).toBe("standard");
+    expect(rowStateOf("White", "required-before-launch", STANDARD, true, false)).toBe("standard");
   });
 });
 
 describe("one row open at a time", () => {
-  const two = room(
-    <>
-      {row()}
-      {row({ id: "name", label: "Name", value: "Zz Medal", mark: null, dflt: null, editor: <i data-editor="name" /> })}
-    </>,
-  );
-  const editors = () => drawn!.box.all().filter((n) => n.getAttribute("data-editor") !== null).map((n) => n.getAttribute("data-editor"));
-
   it("opens nothing on arrival; opening a second row closes the first", async () => {
-    drawn = await pressable(two);
+    drawn = await pressable(room(<>{row()}{nameRow}</>));
     expect(editors()).toEqual([]);
     drawn.press(drawn.button("Change Tees"));
     expect(editors()).toEqual(["tees"]);
+    expect(drawn.text(), "the question takes the answer's place").toContain(QUESTION);
+    expect(() => drawn!.button("Change Tees"), "Change is not drawn on the open row").toThrow();
     drawn.press(drawn.button("Change Name"));
     expect(editors(), "two editors are open").toEqual(["name"]);
-    expect(drawn.button("Change Tees").getAttribute("aria-expanded")).toBe("false");
-    expect(drawn.button("Close Name").getAttribute("aria-expanded")).toBe("true");
-    drawn.press(drawn.button("Close Name"));
+  });
+
+  it("a row holding a change nobody has saved stays open, and the dock says so", async () => {
+    drawn = await pressable(room(<>{row()}{nameRow}</>, { saves: { tees: save({ dirty: true }), name: save() }, dock: <Dock line={NEXT} press={null} /> }));
+    drawn.press(drawn.button("Change Tees"));
+    expect(drawn.text()).not.toContain(BLOCKED_LINE);
+    drawn.press(drawn.button("Change Name"));
+    expect(editors(), "the unsaved change was lost").toEqual(["tees"]);
+    expect(drawn.text()).toContain(BLOCKED_LINE);
+    drawn.press(drawn.button("Cancel"));
+    drawn.press(drawn.button("Change Name"));
+    expect(editors()).toEqual(["name"]);
+  });
+
+  it("takes the keyboard to the chosen answer, and back to Change when the row closes", async () => {
+    drawn = await pressable(room(<>{row()}{nameRow}</>, { dock: <Dock line={NEXT} press={null} /> }));
+    drawn.press(drawn.button("Change Tees"));
+    expect(focused()?.getAttribute("aria-label")).toBe("White");
+    const tees = focused();
+    drawn.press(drawn.button("Change Name"));
+    expect(focused()?.getAttribute("aria-label"), "the first row took the focus back from the second").toBe("White");
+    expect(focused()).not.toBe(tees);
+    drawn.press(drawn.button("Cancel"));
+    expect(focused()).toBe(drawn.button("Change Name"));
+  });
+
+  it("Esc is Cancel: the stored answer is put back and the row closes", async () => {
+    const cancel = vi.fn();
+    drawn = await pressable(room(row(), { saves: { tees: save({ dirty: true, onCancel: cancel }) } }));
+    drawn.press(drawn.button("Change Tees"));
+    drawn.fire(drawn.find("the row", (n) => n.getAttribute("data-setup-row") === "tees"), "onKeyDown", { key: "Escape" });
+    expect(cancel).toHaveBeenCalledTimes(1);
     expect(editors()).toEqual([]);
   });
 
-  it("takes the keyboard into the editor, and back to Change when it closes", async () => {
-    drawn = await pressable(two);
-    const focused = () => drawn!.box.ownerDocument.activeElement;
-    drawn.press(drawn.button("Change Tees"));
-    expect(focused()?.getAttribute("role")).toBe("group");
-    drawn.press(drawn.button("Change Name"));
-    expect(focused()?.getAttribute("aria-label"), "the first row took the focus back from the second").toBe("Name");
-    drawn.press(drawn.button("Close Name"));
-    expect(focused()).toBe(drawn.button("Change Name"));
+  it("a row another room sent the person to is open and focused; a question open on arrival leaves the focus alone", async () => {
+    drawn = await pressable(room(row(), { arriveOpen: { row: "tees", focus: true } }));
+    expect(editors()).toEqual(["tees"]);
+    expect(focused()?.getAttribute("aria-label")).toBe("White");
+    drawn.close();
+    drawn = await pressable(room(row({ value: "", dflt: null, mark: null }), { arriveOpen: { row: "tees", focus: false } }));
+    expect(editors()).toEqual(["tees"]);
+    expect(focused()).toBeNull();
   });
 });
 
@@ -171,51 +211,77 @@ describe("one row open at a time", () => {
 const primariesIn = (markup: string) => (markup.match(/class="(?:[^"]* )?(?:c-primary|btn-primary)(?: [^"]*)?"/g) ?? []).length;
 
 describe("Dock: one primary and one line", () => {
-  const line = { says: "Now · Entries", href: "/registration" };
-
-  it("holds the room's press; the open row's save takes its place, and closes the row", async () => {
-    const save = vi.fn();
+  it("holds the press handed in; the open row's Save takes its place with Cancel beside it, and saying it is saved closes the row", async () => {
     const press = vi.fn();
-    drawn = await pressable(
-      room(row(), <Dock line={{ says: "Now · Event details", href: null }} press={{ label: "Publish to players", onPress: press }} saves={{ tees: { label: "Save the tees", onPress: (r) => (save(), r.close()) } }} />),
-    );
+    const saves = { tees: save({ onSave: (r) => r.saved("Tees saved for this event.") }) };
+    drawn = await pressable(room(row(), { saves, dock: <Dock line={NEXT} press={{ label: "Publish to players", onPress: press }} /> }));
+    expect(drawn.text()).toContain("Next: add your players.");
     drawn.press(drawn.button("Change Tees"));
     expect(() => drawn!.button("Publish to players")).toThrow();
-    drawn.press(drawn.button("Save the tees"));
-    expect(save).toHaveBeenCalledTimes(1);
-    expect(press).not.toHaveBeenCalled();
+    expect(drawn.text()).not.toContain("add your players.");
+    drawn.press(drawn.button("Save tees"));
+    expect(editors()).toEqual([]);
+    const status = drawn.box.all().filter((n) => n.getAttribute("role") === "status").map((n) => n.textContent.trim());
+    expect(status).toContain("Tees saved for this event.");
     drawn.press(drawn.button("Publish to players"));
     expect(press).toHaveBeenCalledTimes(1);
+    drawn.press(drawn.button("Change Tees"));
+    expect(drawn.text(), "the saved line outlived the next press").not.toContain("Tees saved for this event.");
   });
 
-  it("is a link when the press goes somewhere, and the line is one unless this is that place", () => {
-    expect(html(room(null, <Dock line={line} press={{ label: "Go", href: "/x" }} />))).toMatch(/<a class="ln" href="\/registration">Now · Entries<\/a><a class="c-primary" href="\/x">/);
-    expect(html(room(null, <Dock line={{ says: "Now", href: null }} press={null} />))).toContain('<p class="ln">Now</p>');
+  it("goes somewhere as a link", () => {
+    expect(html(room(null, { dock: <Dock line={null} press={{ label: "Go to Entries", href: "/registration" }} /> }))).toMatch(/<a class="c-primary" href="\/registration">Go to Entries</);
   });
 
-  it("at work: the progressive words, and it cannot be pressed twice", () => {
-    expect(html(room(null, <Dock line={null} press={{ label: "Save", busy: "Saving…" }} />))).toMatch(/<button[^>]*class="c-primary"[^>]*disabled=""[^>]*aria-busy="true"[^>]*>Saving…</);
+  it("only waiting for a day: the line with its clock, and no filled button", () => {
+    const out = html(room(null, { dock: <Dock line={{ says: "Round 1 tees off Sat 19 Dec.", waiting: true }} press={null} /> }));
+    expect(out).toMatch(/r-dock-line"><svg[\s\S]*i-regular-clock[\s\S]*Round 1 tees off Sat 19 Dec\./);
+    expect(primariesIn(out)).toBe(0);
+  });
+
+  it("saving: the progressive words, not pressed twice, and Cancel is off too", () => {
+    const out = html(room(row(), { arriveOpen: { row: "tees", focus: false }, saves: { tees: save({ busy: "Saving…", dirty: true }) }, dock: <Dock line={null} press={null} /> }));
+    expect(out).toMatch(/<button[^>]*class="c-primary"[^>]*disabled=""[^>]*aria-busy="true"[^>]*>Saving…</);
+    expect(out).toMatch(/<button[^>]*class="r-second"[^>]*disabled=""[^>]*>Cancel</);
+  });
+
+  it("not saved: the machine's sentence, word for word, as an alert over the buttons; the row stays open", () => {
+    const problem = "The White tees are no longer on this course. Choose the tees.";
+    const out = html(room(row(), { arriveOpen: { row: "tees", focus: false }, saves: { tees: save({ problem, dirty: true }) }, dock: <Dock line={null} press={null} /> }));
+    expect(out).toMatch(/data-dock=""><div class="r-state is-refused"[^>]*role="alert"/);
+    expect(words(out)).toContain(`|${problem}|`);
+    expect(out.indexOf(problem)).toBeLessThan(out.indexOf("Save tees"));
+    expect(out).toContain("data-editor");
   });
 
   it("refused: the button stays, drawn off and focusable, with the machine's sentence and the way out", () => {
-    const out = html(room(null, <Dock line={null} press={{ label: "Publish to players", refused: { reason: "The tees are not chosen yet.", wayOut: { says: "Choose the tees", href: "/event" } } }} />));
+    const out = html(room(null, { dock: <Dock line={null} press={{ label: "Publish to players", refused: { reason: "The tees are not chosen yet.", wayOut: { says: "Choose the tees", href: "/event" } } }} /> }));
     expect(out).toMatch(/<button[^>]*aria-disabled="true"[^>]*>\s*Publish to players/);
     expect(out).toContain("The tees are not chosen yet.");
     expect(out).toMatch(/href="\/event"[^>]*>Choose the tees</);
   });
 
   it("with nothing to say and nothing to press it is not drawn", () => {
-    expect(html(room(null, <Dock line={null} press={null} />))).not.toContain("data-dock");
+    expect(html(room(null, { dock: <Dock line={null} press={null} /> }))).not.toContain("data-dock");
   });
 
   it("two primary buttons in one room fail: every room of the styleguide has one at most", () => {
     const rooms = html(<LookKit ground="dark" />).split('data-look="card"').slice(1);
-    expect(rooms.length, "the styleguide draws no rooms").toBeGreaterThanOrEqual(7);
+    expect(rooms.length, "the styleguide draws no rooms").toBeGreaterThanOrEqual(10);
     expect(rooms.map(primariesIn).filter((n) => n > 1)).toEqual([]);
-    expect(rooms.map(primariesIn).filter((n) => n === 1).length).toBeGreaterThanOrEqual(3);
+    expect(rooms.map(primariesIn).filter((n) => n === 1).length).toBeGreaterThanOrEqual(6);
     // The control: a second one, whoever drew it, is counted.
-    const two = html(room(<button className="btn btn-primary">Save</button>, <Dock line={null} press={{ label: "Publish" }} />));
+    const two = html(room(<button className="btn btn-primary">Save</button>, { dock: <Dock line={null} press={{ label: "Publish" }} /> }));
     expect(primariesIn(two)).toBe(2);
+  });
+
+  it("every state is on the styleguide, on both grounds", () => {
+    for (const ground of ["dark", "light"] as const) {
+      const out = html(<LookKit ground={ground} />);
+      expect(out).toContain(`id="kit-${ground}"`);
+      for (const s of ["standard", "changed", "answered", "asks", "unset", "locked"]) expect(out, s).toContain(`data-row-state="${s}"`);
+      for (const s of ["empty", "waiting", "refused", "locked"]) expect(out, s).toContain(`data-room-state="${s}"`);
+    }
   });
 });
 
@@ -257,14 +323,14 @@ describe("RoomState: one test per kind", () => {
     expect(out).not.toContain("role=");
   });
 
-  it("waiting: for a day it has a clock; for the app it has bars, says it is busy and never spins", () => {
-    const day = html(<RoomState kind="waiting" says="Waits for entries to close Thu 10 Dec." />);
+  it("waiting: for a day it has a clock; for the app it has four blank lines, says it is busy and never spins", () => {
+    const day = html(<RoomState kind="waiting" says="Waits for entries to close Fri 18 Dec." />);
     expect(day).toContain("i-regular-clock");
     expect(day).toContain('role="status"');
     expect(day).not.toContain("aria-busy");
     const app = html(<RoomState kind="waiting" says="Loading…" loading />);
-    expect(app).toContain('aria-busy="true"');
-    expect(app).toContain('class="r-bars" aria-hidden="true"');
+    expect(app).toContain('role="status" aria-busy="true"><span class="sr-only">Loading…</span>');
+    expect(app.match(/<i aria-hidden="true">/g)).toHaveLength(4);
   });
 
   it("refused: an alert with the sentence word for word, then the way out", () => {
@@ -289,13 +355,30 @@ const LOOK = '[data-look="card"]';
 const PLAIN = CSS.replace(/@(?:media|container)[^{]*\{(?:[^{}]*\{[^{}]*\})*\s*\}/g, "");
 const decl = (selector: string) => declarationsOf(PLAIN, `${LOOK}${selector}`);
 
-describe("the measures", () => {
-  it("110px for the label with the answer beside it, 16px answers, 44px targets, 760px at most", () => {
-    expect(decl(" .r-row")["grid-template-columns"]).toBe("110px minmax(0, 1fr) auto");
+/** What one container query sets for one selector. */
+const inside = (query: string, selector: string) => {
+  const at = CSS.lastIndexOf(`@container (${query})`);
+  if (at < 0) throw new Error(`no @container (${query})`);
+  const body = CSS.slice(at + `@container (${query}) {`.length);
+  const next = body.indexOf("@container");
+  return declarationsOf(next < 0 ? body : body.slice(0, next), `${LOOK}${selector}`);
+};
+
+describe("the measures (RD-01, section 2)", () => {
+  it("a phone: the label 82 wide with the answer beside it, rows of 64, answers of 16, sources of 13.5, targets of 44", () => {
+    expect(decl(" .r-row")["grid-template-columns"]).toBe("82px minmax(0, 1fr) auto");
+    expect(decl(" .r-row")["min-height"]).toBe("64px");
     expect(decl(" .r-said")["font-size"]).toBe("16px");
-    expect(decl(" .r-link")["min-height"]).toBe("44px");
-    expect(decl(" .r-link")["min-width"]).toBe("44px");
+    expect(decl(" .r-source")["font-size"]).toBe("13.5px");
+    expect(decl(" .r-press")["min-height"]).toBe("44px");
+    expect(decl(" .r-press")["min-width"]).toBe("44px");
+    expect(decl(" .r-dock .c-primary")["min-height"]).toBe("54px");
     expect(decl(".r-room")["max-width"]).toBe("760px");
+  });
+
+  it("a desk: the label 108 wide, rows of 66, answers of 17", () => {
+    expect(inside("min-width: 560px", " .r-row")["grid-template-columns"]).toBe("108px minmax(0, 1fr) auto");
+    expect(inside("min-width: 560px", " .r-said")["font-size"]).toBe("17px");
   });
 
   it("the label goes above the answer at 320 and stays beside it at 375", () => {
@@ -307,7 +390,7 @@ describe("the measures", () => {
   });
 
   it("every flexible child can shrink", () => {
-    for (const s of [".r-room", " .r-event", " .r-row > .c-lab", " .r-said", " .r-editor", " .r-editor > *", " .r-state", " .r-state-words", " .r-dock .ln"]) {
+    for (const s of [".r-room", " .r-line", " .r-row > .c-lab", " .r-said", " .r-standard", " .r-standard > span", " .r-editor", " .r-editor > *", " .r-state", " .r-state-words", " .r-dock", " .r-foot", " .r-dock-line", " .r-two", " .r-dock .c-primary"]) {
       expect(decl(s)["min-width"], s).toBe("0");
     }
   });
@@ -317,23 +400,26 @@ describe("the measures", () => {
  * EVERY PAIR THE KIT DRAWS, for every main colour, every second colour and every hue, on both grounds. The colours are read
  * from the stylesheets as they are sent, and worked by `token-contrast.ts`, a route the stylesheet does not take.
  */
+const CARD = " .c-card";
+const OPEN = " .r-line.is-open";
+const ASKS = " .r-line.is-asking .r-row";
+const DOCK = "dock on a phone";
 const PAIRS: Array<{ words: string; on: string }> = [
   { words: " .c-club", on: " .c-band" },
   { words: " .c-band", on: " .c-band" },
-  { words: " .c-lab", on: " .c-card" },
-  { words: " .r-row.is-open > .c-lab", on: " .c-card" },
-  { words: ".r-room", on: " .c-card" },
-  { words: " .r-source", on: " .c-card" },
-  { words: " .r-mark", on: " .c-card" },
-  { words: " .r-link", on: " .c-card" },
-  { words: " .r-state.is-waiting", on: " .c-card" },
-  { words: " .r-said .r-state", on: " .c-card" },
-  { words: " .r-state.is-refused > svg", on: " .c-card" },
+  ...[".r-room", " .c-lab", " .r-source", " .r-mark", " .r-changed", " .r-standard", " .r-press", " .r-fixed", " .r-saved > svg", " .r-state.is-refused > svg"].map((words) => ({ words, on: CARD })),
+  ...[".r-room", " .r-line.is-open .r-row > .c-lab", " .r-mark", " .r-source"].map((words) => ({ words, on: OPEN })),
+  ...[ASKS, `${ASKS} > .c-lab`].map((words) => ({ words, on: ASKS })),
   { words: " .c-primary", on: " .c-primary" },
+  { words: " .r-second", on: " .r-second" },
   { words: " .r-dock .refused-action .btn", on: " .r-dock .refused-action .btn" },
   // The dock stands on the page on a phone and on the card on a desktop.
-  ...[" .c-dock", " .c-card"].flatMap((on) => [" .c-dock .ln", " .c-dock a.ln", " .r-dock .refused-action p"].map((words) => ({ words, on }))),
+  ...[DOCK, CARD].flatMap((on) => [".r-room", " .r-dock-line b", " .r-dock .refused-action p", " .r-state.is-refused > svg"].map((words) => ({ words, on }))),
 ];
+/** The grouped rules, which `declarationsOf` reads by their last selector only, and the dock's phone ground. */
+const BACKGROUND = (on: string) => (on === DOCK ? "var(--color-bg)" : decl(on).background);
+const ASKED = /\.is-asking \.r-row > \.c-lab,[^{]*\{\s*color: ([^;]+);/.exec(CSS)![1];
+const COLOUR = (w: string) => (w === `${ASKS} > .c-lab` ? ASKED : decl(w).color);
 
 /** The tokens a theme sends a room, per ground. */
 function sent(theme: ClubTheme): Record<string, string> {
@@ -345,8 +431,8 @@ function faint(theme: ClubTheme, floor = 4.5): string[] {
   const vars = { ...sent(theme), "--color-rule": "transparent" };
   const bad: string[] = [];
   for (const p of PAIRS) {
-    const ground = over(resolve(decl(p.on).background, vars), resolve("var(--color-surface)", vars));
-    const ink = over(resolve(decl(p.words).color, vars), ground);
+    const ground = over(resolve(BACKGROUND(p.on), vars), resolve("var(--color-surface)", vars));
+    const ink = over(resolve(COLOUR(p.words), vars), ground);
     const ratio = contrastRatio(toHex(ink), toHex(ground));
     if (ratio < floor) bad.push(`${theme.accentKey}${theme.accentHex} / ${theme.secondaryKey} ${theme.appearance}:${p.words} on${p.on} ${ratio.toFixed(2)}`);
   }
@@ -378,6 +464,13 @@ describe("4.5:1 for every club on both grounds", () => {
 
   it("(control) the measure can fail: no club's card is 16:1 throughout", () => {
     expect(faint({ accentKey: "violet", accentHex: "", secondaryKey: "optic", secondaryHex: "", appearance: "dark" }, 16).length).toBeGreaterThan(5);
+  });
+
+  it("the band's flag rule is seen on every club's band: 3:1, a line and not words", () => {
+    for (const a of THEME_PRESETS) {
+      const vars = sent({ accentKey: a.key, accentHex: "", secondaryKey: "optic", secondaryHex: "", appearance: "light" });
+      expect(contrastRatio(vars["--color-band-rule"], vars["--color-band"]), a.key).toBeGreaterThanOrEqual(3);
+    }
   });
 
   it("no rule of the kit fades words: a refused press is off by its edge and its sentence", () => {
