@@ -556,8 +556,12 @@ export async function meFor(
       return s && !(isCupSession(s) && isCupSession(shown)) ? { s, card: { stageId: s.id, name: roundNumberLabel(state, s.id) } } : null;
     };
     const onward = other(at.onward);
-    const sheetOrAnotherDay = (s: Stage) => s.teeSheetPublished || dayOf.get(s.id) !== dayOf.get(shown.id);
-    otherCards.onward = onward && { ...onward.card, ownCard: keepsOwnCard(state, onward.s), ready: at.onward === current && sheetOrAnotherDay(onward.s) };
+    otherCards.onward = onward && {
+      ...onward.card,
+      ownCard: keepsOwnCard(state, onward.s),
+      // Reached on another day, it was set up; reached today, by their own card or tee time, perhaps with no sheet out.
+      ready: at.onward === current && (onward.s.teeSheetPublished || !state.dayRounds.some((r) => r.id === onward.s.id)),
+    };
     const left = other(at.unsigned);
     otherCards.unsigned = left && { ...left.card, finished: isFull(left.s) };
     const back = other(at.back);
