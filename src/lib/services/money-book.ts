@@ -58,6 +58,7 @@ export interface RoundsOfEvent {
     readonly position: number;
     readonly type: string;
     readonly teeSheet: string;
+    readonly holes: number;
     readonly closedAt: Date | null;
   }>;
 }
@@ -78,7 +79,7 @@ export const roundsOfEvent: (eventId: string) => Promise<RoundsOfEvent> = cache(
     prisma.stage.findMany({
       where: { eventId },
       orderBy: { position: "asc" },
-      select: { id: true, position: true, type: true, teeSheet: true, closedAt: true },
+      select: { id: true, position: true, type: true, teeSheet: true, holes: true, closedAt: true },
     }),
   ]);
   return { event, stages };

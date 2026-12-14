@@ -100,7 +100,7 @@ describe("the pot a casual round is set up with is the one its money screen asks
           // is the right answer and not this test's subject.
           if (!res.ok) return;
 
-          const stage = await prisma.stage.findFirst({ where: { event: { name } }, select: { id: true, scoringBasis: true, nine: true } });
+          const stage = await prisma.stage.findFirst({ where: { event: { name } }, select: { id: true, scoringBasis: true, nine: true, holes: true } });
           expect(stage, "the round exists").not.toBeNull();
           const pots = await prisma.skinsPot.findMany({ where: { stageId: stage!.id }, select: { net: true, scope: true, groupKey: true } });
           expect(pots, "one pot, the round's").toHaveLength(1);

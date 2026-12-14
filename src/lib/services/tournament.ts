@@ -78,6 +78,7 @@ import {
 } from "../domain/stroke-countback";
 import { placesOnCountback, roundsOfTheCompetition, roundStandsAlone } from "../domain/round-competition";
 import { boardRulesFor } from "../domain/board-rules";
+import { completedBefore, LOWER_INDEX_FROM } from "../domain/rule-dates";
 import { inAPlayoff, playoffNote, readPlayoffs, settleFirstPlaces, settleHalvedFinal, type FirstPlace, type FlightPlayoff } from "../domain/first-place";
 import { placesWithin } from "../domain/flight-places";
 import { isBesideACup } from "../domain/default-board-is";
@@ -134,6 +135,7 @@ import { withMatchStarts } from "./match-start";
 import { cleanSettings, allowsAutoConfirm, type TournamentSettings } from "../tournament-settings";
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "../domain/attendance";
 import { holesPlayed, type CourseHandicaps } from "../domain/handicap";
+import { lowerIndexAfter, NO_FIGURE, type LowerIndexAfter } from "../domain/lower-index";
 import { cardIsFinished, filledHoles } from "../domain/card-approval";
 import { figureOnBasis, isStablefordRound, valueOnBasis, weekBasis } from "../domain/week-basis";
 import { isLeaguePointsSystem } from "../domain/league-meeting";
@@ -195,17 +197,17 @@ export function scoringFrom(event: Event): ScoringRules {
 }
 
 /**
- * A player as the engines see them.
+ * A player as the table of match points and the draw see them.
  *
- * `handicap` here is a **Course Handicap**, not the roster Index. Callers
- * inside loadEventState pass the resolved value; the default is the raw index
- * so the few call sites outside it keep working unrated.
+ * `handicap` here parts players level on points and nothing else, so it is the figure that does it: the Handicap Index,
+ * from `lowerIndexAfter` (ruling 9, 14 Dec 2026). It was the rounded Course Handicap, and the cut compared the index.
+ * Nothing is priced off it: a card asks `handicapFor`.
  */
-function toDomainPlayer(p: DbPlayer, courseHandicap?: number): Player {
+function toDomainPlayer(p: DbPlayer, lowerIndex: number): Player {
   return {
     id: p.id,
     name: p.name,
-    handicap: courseHandicap ?? p.handicap,
+    handicap: lowerIndex,
     seed: p.seed,
     groupId: p.groupId,
   };
@@ -585,7 +587,9 @@ export interface EventState {
   /** Matches for the active Round Robin stage only. */
   rrMatches: StartedMatch[];
   domainPlayers: Player[];
-  /** Everybody entered, by id, on the Course Handicap: also one who is in no table now, disqualified since or waitlisted. */
+  /** The figure that parts two players level on the table a round left, where the club parts them on the lower index. */
+  lowerIndexAfter: LowerIndexAfter;
+  /** Everybody entered, by id: also one who is in no table now, disqualified since or waitlisted. */
   domainById: ReadonlyMap<string, Player>;
   domainMatches: DomainMatch[];
   /** Final standings after the full Round Robin sequence, chaining carried points stage to stage. */
@@ -1131,7 +1135,9 @@ export function chainRoundStandings(
    */
   countbackCard: (m: { id: string }) => number[],
   /** How an all-square match is decided, in order. */
-  matchTiebreakers: MatchTiebreakKey[] = [],
+  matchTiebreakers: MatchTiebreakKey[],
+  /** What parts two players level where the club parts them on the lower handicap index: `lowerIndexAfter`, the one answer. */
+  lowerIndex: LowerIndexAfter,
 ): RankedPlayer[][] {
   let carried: Record<string, number> = {};
   const perStage: RankedPlayer[][] = [];
@@ -1140,7 +1146,8 @@ export function chainRoundStandings(
     // A result in dispute is held off the standings (`onBoard`, domain/board-hold.ts).
     const stageMatches = matches.filter((m) => m.stageId === stage.id).map(onBoard).map(toDomainMatch);
     const carryIn = i > 0 && stage.carryForwardEnabled ? carried : {};
-    const overall = computeStandings(domainPlayers, stageMatches, scoring, carryIn, countbackCard, matchTiebreakers);
+    const players = domainPlayers.map((p) => ({ ...p, handicap: lowerIndex(p.id, stage) }));
+    const overall = computeStandings(players, stageMatches, scoring, carryIn, countbackCard, matchTiebreakers);
     perStage.push(overall);
     const next = rrStages[i + 1];
     // Points carry only between rounds counted in the same unit. Rounded to the hundredth by the one rule
@@ -1638,10 +1645,8 @@ export async function loadEventStateUncached(
    * has rounds in single figures. Built eagerly rather than lazily so the
    * resolver below stays a plain lookup.
    *
-   * The event-wide maps above STAY, and are not merely a fallback. `hcpOf`
-   * reads them for flighting, seeding and the draw, which are deliberately
-   * roster-level questions — see the note directly below. Only where a CARD is
-   * priced does the round's own answer win.
+   * The event-wide maps above STAY, for a card whose round says nothing (the
+   * `fallback` of the resolver below).
    */
   const courseHcpByStage = new Map<string, CourseHandicaps>();
   for (const s of stages) {
@@ -1700,17 +1705,15 @@ export async function loadEventStateUncached(
     );
   }
   /**
-   * A player's handicap for FLIGHTING and standings, which is deliberately the
-   * roster's and not the round's.
-   *
-   * A per-round override says what somebody receives in one round. It is not a
-   * statement about how good they are, and flights, seeding and the draw are
-   * about how good they are — a committee giving a visitor two extra shots for
-   * an afternoon must not thereby move them into a different flight for the
-   * week. The round's own number is applied where a card is priced, in
-   * `handicapFor` below.
+   * WHAT PARTS TWO PLAYERS LEVEL ON THE LOWER HANDICAP INDEX (`domain/lower-index.ts`), which is deliberately the player's
+   * and not the round's: a committee giving a member two extra shots for an afternoon has not changed how good he is. The
+   * round's own number is applied where a card is priced, in `handicapFor` below.
    */
-  const hcpOf = (p: { id: string; handicap: number }) => courseHcp.get(p.id) ?? p.handicap;
+  // A tournament completed before the day keeps the order it published: what each player played off, in whole strokes.
+  const lowerIndex: LowerIndexAfter =
+    event && completedBefore(event, LOWER_INDEX_FROM)
+      ? (id) => courseHcp.get(id) ?? players.find((p) => p.id === id)?.handicap ?? NO_FIGURE
+      : lowerIndexAfter(stages, roundHandicaps, players);
   const waitlist = players.filter((p) => p.status === "waitlisted");
 
   // Standings chain through every Round Robin stage in order: each stage scores
@@ -1814,13 +1817,15 @@ export async function loadEventStateUncached(
     const then = flightsAsOf(rrStages, matches, flightIds, position);
     return then.size > 0 ? field.map((p) => ({ ...p, groupId: then.get(p.id) ?? p.groupId })) : field;
   };
-  const tableField = fieldAsOf((rrStages[chainTo] ?? activeStage)?.position ?? 0, confirmed);
-  const domainPlayers = tableField.map((p) => toDomainPlayer(p, hcpOf(p)));
+  const tableRound = rrStages[chainTo] ?? activeStage ?? { id: "", position: 0 };
+  const tableField = fieldAsOf(tableRound.position, confirmed);
+  const onTheTableAfter = (round: { id: string; position: number }, field: DbPlayer[]) => field.map((p) => toDomainPlayer(p, lowerIndex(p.id, round)));
+  const domainPlayers = onTheTableAfter(tableRound, tableField);
 
   let carried: Record<string, number> = {};
   let overall: RankedPlayer[] = computeStandings(domainPlayers, [], scoring);
   let groupStandings: GroupStanding[] = groups.map((g) => {
-    const gp = tableField.filter((p) => p.groupId === g.id).map((p) => toDomainPlayer(p, hcpOf(p)));
+    const gp = onTheTableAfter(tableRound, tableField.filter((p) => p.groupId === g.id));
     const ranked = computeStandings(gp, [], scoring);
     return { group: g, ranked, cutoff: groupCutoff(ranked, event.qualifyPerGroup) };
   });
@@ -1832,9 +1837,9 @@ export async function loadEventStateUncached(
     const stageMatches = matches.filter((m) => m.stageId === stage.id).map(onBoard).map(toDomainMatch);
     const carryIn = i > 0 && stage.carryForwardEnabled ? carried : {};
 
-    overall = computeStandings(domainPlayers, stageMatches, scoring, carryIn, countbackCardFor, matchTiebreakers);
+    overall = computeStandings(onTheTableAfter(stage, tableField), stageMatches, scoring, carryIn, countbackCardFor, matchTiebreakers);
     groupStandings = groups.map((g) => {
-      const gp = tableField.filter((p) => p.groupId === g.id).map((p) => toDomainPlayer(p, hcpOf(p)));
+      const gp = onTheTableAfter(stage, tableField.filter((p) => p.groupId === g.id));
       const ranked = computeStandings(gp, stageMatches, scoring, carryIn, countbackCardFor, matchTiebreakers);
       return { group: g, ranked, cutoff: groupCutoff(ranked, event.qualifyPerGroup) };
     });
@@ -3552,7 +3557,7 @@ export async function loadEventStateUncached(
   });
   // Seeded in the qualifier's own order — the same answer as who qualified.
   const liveQualifiers = qualifiesOnCards
-    ? qualifyingOrder.filter((s) => qualifierIds.has(s.player.id)).map((s) => toDomainPlayer(s.player, hcpOf(s.player)))
+    ? qualifyingOrder.filter((s) => qualifierIds.has(s.player.id)).map((s) => toDomainPlayer(s.player, lowerIndex(s.player.id, tableRound)))
     : overall.filter((rp) => qualifierIds.has(rp.player.id)).map((rp) => rp.player);
 
   /**
@@ -3579,9 +3584,9 @@ export async function loadEventStateUncached(
    */
   const drawnIds = parseBracketDraw(event.bracketDraw);
   const domainById = new Map(
-    players.map((p) => [p.id, toDomainPlayer(p, hcpOf(p))] as const),
+    players.map((p) => [p.id, toDomainPlayer(p, lowerIndex(p.id, tableRound))] as const),
   );
-  const inTheDraw = (id: string): Player => domainById.get(id) ?? { id, name: "Withdrawn player", handicap: 0, seed: 0 };
+  const inTheDraw = (id: string): Player => domainById.get(id) ?? { id, name: "Withdrawn player", handicap: NO_FIGURE, seed: 0 };
   // Somebody the Committee let into a straight knockout after it was drawn (a
   // correction, before any result) goes in at the foot, which moves nobody.
   const letIn =
@@ -3924,6 +3929,7 @@ export async function loadEventStateUncached(
     },
     rrMatches,
     domainPlayers,
+    lowerIndexAfter: lowerIndex,
     domainById,
     domainMatches,
     overall,
@@ -4457,7 +4463,7 @@ function aheadOfEach(before: EventState, held: ReadonlyMap<string, number>, pair
   }
   const listed = new Set(before.domainPlayers.map((p) => p.id));
   const putBack = pair.filter((id) => !listed.has(id)).flatMap((id) => before.domainById.get(id) ?? []);
-  const chained = chainRoundStandings(before.rrStages, before.matches, [...before.domainPlayers, ...putBack], before.scoring, before.countbackCardFor, parseMatchTiebreakers(before.event.matchTiebreakers));
+  const chained = chainRoundStandings(before.rrStages, before.matches, [...before.domainPlayers, ...putBack], before.scoring, before.countbackCardFor, parseMatchTiebreakers(before.event.matchTiebreakers), before.lowerIndexAfter);
   const table = chained[before.rrStages.findIndex((s) => s.id === before.boardStage?.id)] ?? [];
   const rows = table.filter((r) => counted(r.player.id) && (r.stats.played > 0 || r.stats.totalPoints > 0));
   return new Map(rows.filter((r) => pair.includes(r.player.id)).map((r) => [r.player.id, rows.filter((o) => o.rank < r.rank).length]));

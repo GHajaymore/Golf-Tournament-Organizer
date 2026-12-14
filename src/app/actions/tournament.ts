@@ -233,7 +233,8 @@ import { isCutScope, cutTieRuleOf, cutTieDecisionsOf } from "@/lib/domain/cut";
 import { blanksKeepSaved, cardsLeftAloneWords, importShapesFor, isStrokeShape, noHolesWords, notScoresWords, type ScoreImportShape } from "@/lib/domain/score-import";
 import { upsertMember, memberGender, organizationIdForEvent } from "@/lib/services/roster";
 import { placementOnApproval, parseHandicapInput, saidHandicapType } from "@/lib/domain/registration-intake";
-import { eighteenHoleFigure, indexKind, kindOfFigure, saidKind, storedIndex } from "@/lib/domain/stored-index";
+import { indexKind, kindOfFigure, saidKind, storedIndex } from "@/lib/domain/stored-index";
+import { entryIndex } from "@/lib/domain/lower-index";
 import {
   marginRefusal,
   marginToHoles,
@@ -3044,7 +3045,7 @@ export async function setStageFormat(
  * See `enteredCardCount`, whose own header calls that out and names this as
  * the kind of thing that must ask first.
  */
-export async function setStageHoles(stageId: string, holes: number, force = false): Promise<{ ok: boolean; needsConfirm?: boolean; cards?: number; error?: string; lock?: ScopeLock }> {
+export async function setStageHoles(stageId: string, holes: number, force = false): Promise<{ ok: boolean; needsConfirm?: boolean; cards?: number; error?: string; lock?: ScopeLock; said?: string; nine?: string }> {
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -3055,6 +3056,10 @@ export async function setStageHoles(stageId: string, holes: number, force = fals
     select: { holes: true },
   });
   if (!current) return { ok: false as const, error: "That round isn’t in this tournament." };
+  // What a skins pot on the round plays now, said where the press was (ruling 10).
+  let said = "";
+  // And the nine the round took with it, for the round's card to show.
+  let nine: string | undefined;
   /**
    * FORMAT-LIKE, ASKED OF THE ROUNDS RULE (J12, PR 7b; the coordinator's
    * ruling of 8 Nov): open until the round has scores, REFUSED once it has
@@ -3066,8 +3071,10 @@ export async function setStageHoles(stageId: string, holes: number, force = fals
     const refused = await roundRefusal(eventId, stageId, { kind: "holes" });
     if (refused) return { ok: false as const, error: refused };
     // The matches already drawn become as long as the round (H10 F6), in the one write, whatever kind of round drew them.
-    const held = await changeRoundHoles(eventId, stageId, value);
-    if (held) return held;
+    const done = await changeRoundHoles(eventId, stageId, value);
+    if (done && !done.ok) return done;
+    said = done?.said ?? "";
+    nine = done?.nine;
   } else {
     await prisma.stage.updateMany({
       where: { id: stageId, eventId },
@@ -3075,7 +3082,7 @@ export async function setStageHoles(stageId: string, holes: number, force = fals
     });
   }
   await refresh();
-  return { ok: true as const };
+  return { ok: true as const, ...(said ? { said } : {}), ...(nine ? { nine } : {}) };
 }
 
 /* ── Per-round handicaps ──────────────────────────────────────────────────
@@ -7426,7 +7433,7 @@ function flightEntrants(state: NonNullable<Awaited<ReturnType<typeof loadEventSt
     return {
       id: q.id,
       name: q.name,
-      handicapIndex: !row || row.handicapSource === "none" ? null : eighteenHoleFigure(row),
+      handicapIndex: row ? entryIndex(row) : null,
       flight: row?.groupId ? (flightNames.get(row.groupId) ?? null) : null,
       qualifyingRank: qualified ? i + 1 : null,
     };

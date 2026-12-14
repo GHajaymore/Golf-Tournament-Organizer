@@ -499,9 +499,9 @@ describe("the arithmetic is written once and handed the unrounded figure", () =>
     );
     // And the index they were worked from, at both writes (A065): a match played at its own course is priced from it.
     expect(rows.match(/frozenIndex: indexFor\(p\)/g)).toHaveLength(2);
-    // Un-freezing clears them all, and a committee's own figure keeps no index.
+    // Un-freezing clears them all. A committee's own figure has no exact form, and the index is kept beside it (ruling 9).
     expect(rows).toMatch(/data: \{ frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null, frozenIndex: null, frozenAllowance: null, frozenAt: null \}/);
-    expect(codeOf.get("src/app/actions/committee-figure.ts")!.match(/frozen: strokes, frozenExact: null, frozenIndex: null,/g)).toHaveLength(2);
+    expect(codeOf.get("src/app/actions/committee-figure.ts")!.match(/frozen: strokes, frozenExact: null, frozenIndex,/g)).toHaveLength(2);
     const actions = codeOf.get("src/app/actions/tournament.ts")!;
     // (The whole-round clear also releases the frozen allowance, N4, 11 Dec 2026: nobody has played the round.)
     expect(actions.match(/frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null, frozenIndex: null,( frozenAllowance: null,)? frozenAt: null/g)?.length ?? 0).toBe(2);

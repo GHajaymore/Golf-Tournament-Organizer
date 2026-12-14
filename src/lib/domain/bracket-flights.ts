@@ -1,5 +1,6 @@
 import { bracketSizeFor } from "./bracket";
 import { flightLabel } from "./flight-label";
+import { lowerIndexFirst } from "./lower-index";
 
 /**
  * A KNOCKOUT IN SEVERAL FLIGHTS: dividing a big match-play field into brackets
@@ -231,10 +232,7 @@ const byName = (a: FlightEntrant, b: FlightEntrant) => a.name.localeCompare(b.na
 
 /** Best first by handicap index; a player with none sorts after everybody who has one. */
 function byHandicap(a: FlightEntrant, b: FlightEntrant): number {
-  if (a.handicapIndex === null && b.handicapIndex === null) return byName(a, b);
-  if (a.handicapIndex === null) return 1;
-  if (b.handicapIndex === null) return -1;
-  return a.handicapIndex - b.handicapIndex || byName(a, b);
+  return lowerIndexFirst(a.handicapIndex, b.handicapIndex) || byName(a, b);
 }
 
 function byQualifying(a: FlightEntrant, b: FlightEntrant): number {

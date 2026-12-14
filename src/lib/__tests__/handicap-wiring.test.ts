@@ -159,12 +159,16 @@ describe("every engine receives a Course Handicap, not an Index", () => {
     expect(service).toMatch(/flightTeeId: p\.groupId \? flightTeeOf\.get\(p\.groupId\)/);
   });
 
-  it("builds every domain player from the resolved map", () => {
-    // toDomainPlayer without a course handicap falls back to the raw index, so
-    // any bare call inside loadEventState is a missed conversion.
+  it("gives every player on a table of match points the figure the one rule gives, and prices nothing off it", () => {
+    // Ruling 9 (14 Dec 2026): what parts two players level there is the Handicap Index, and a card asks `handicapFor`.
     const inside = service.slice(service.indexOf("export async function loadEventState"));
-    const bare = inside.match(/toDomainPlayer\((?!.*hcpOf)[^)]*\)/g) ?? [];
-    expect(bare, `bare toDomainPlayer calls: ${bare.join(", ")}`).toEqual([]);
+    const calls = inside.match(/toDomainPlayer\([^;]*/g) ?? [];
+    expect(calls.length).toBeGreaterThanOrEqual(3);
+    const others = calls.filter((c) => !/^toDomainPlayer\([\w.]+, lowerIndex\(/.test(c));
+    expect(others, `players built on another figure: ${others.join(" | ")}`).toEqual([]);
+    expect(service.match(/\blowerIndexAfter\((?!playerId)/g), "worked out once").toHaveLength(1);
+    // And the day is asked before it: a tournament already completed keeps the order it published.
+    expect(service).toMatch(/completedBefore\(event, LOWER_INDEX_FROM\)[\s\S]{0,160}: lowerIndexAfter\(stages, roundHandicaps, players\);/);
   });
 
   it("feeds stroke standings the resolved map rather than raw handicaps", () => {
@@ -324,9 +328,15 @@ describe("every engine receives a Course Handicap, not an Index", () => {
   });
 
   it("falls back to the raw index everywhere, so unrated courses are unchanged", () => {
-    // Every fallback is `?? p.handicap`. That is what makes this migration
+    // Every fallback is the player's own index. That is what makes this migration
     // invisible until a club actually enters a rating.
-    expect(service).toMatch(/courseHcp\.get\(p\.id\) \?\? p\.handicap/);
+    // Standings level on the lower handicap: the order a tournament completed before ruling 9 published was by the Course
+    // Handicap, or the player's own index where there is none. One going on now goes by the index itself, above.
+    expect(service).toMatch(/courseHcp\.get\(id\) \?\? players\.find\(\(p\) => p\.id === id\)\?\.handicap \?\? NO_FIGURE/);
+    // And no read of it, the board's or a match's, is left without a fallback.
+    const reads = service.match(/\bcourseHcp\.(?:get|exact)\([^()]*\)[^\n]{0,4}/g) ?? [];
+    expect(reads.length).toBeGreaterThan(0);
+    expect(reads.filter((r) => !/\) \?\? /.test(r))).toEqual([]);
     expect(teams).toMatch(/\?\? m\.player\.handicap/);
     // Net match play resolves both players through one helper now, so the
     // fallback is written once — `p` is whichever of the two is being priced.
@@ -361,11 +371,9 @@ describe("individual standings play off the Playing Handicap", () => {
     expect(src).not.toMatch(/PlayingHandicap(From)?\(resolved\.handicap/);
   });
 
-  it("leaves flight formation on the Course Handicap", () => {
-    // Flights measure ability; the allowance is a competition condition. The
-    // draw must not shrink because the medal plays at 95%.
+  it("puts the confirmed field on the table, each in the flight he was in at that round", () => {
     const src = read("src/lib/services/tournament.ts");
-    expect(src).toMatch(/const domainPlayers = tableField\.map\(\(p\) => toDomainPlayer\(p, hcpOf\(p\)\)\)/);
+    expect(src).toMatch(/const domainPlayers = onTheTableAfter\(tableRound, tableField\);/);
     // `tableField` is the confirmed field with the flight each player was in at that round, and nothing else of theirs changed.
     expect(src).toMatch(/const tableField = fieldAsOf\([^;]*, confirmed\);/);
     expect(src).toMatch(/field\.map\(\(p\) => \(\{ \.\.\.p, groupId: then\.get\(p\.id\) \?\? p\.groupId \}\)\) : field;/);

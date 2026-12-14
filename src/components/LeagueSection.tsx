@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { flightsIn, nominationsFor } from "@/lib/services/league-nomination";
-import { leagueMeetings, leaguePlayoffs, leagueRestingClub, leagueTable, type LeaguePairing } from "@/lib/services/league";
+import { leagueMeetings, leaguePairsWaiting, leaguePlayoffs, leagueRestingClub, leagueTable, type LeaguePairing } from "@/lib/services/league";
 import { AbsentPair } from "@/components/AbsentPair";
 import { absentPairNow } from "@/lib/domain/absent-pair";
 import { sitsOutWords } from "@/lib/domain/league-draw";
@@ -111,13 +111,14 @@ export async function LeagueSection({
   }
   const system: LeaguePointsSystem = event.leaguePoints;
 
-  const [meetings, table, nominations, drawn, playoffs, resting] = await Promise.all([
+  const [meetings, table, nominations, drawn, playoffs, resting, waiting] = await Promise.all([
     leagueMeetings(eventId, stageId, system, matchBonus),
     leagueTable(eventId, system, matchBonus),
     Promise.all(clubs.map((c) => nominationsFor(eventId, stageId, c.id))),
     prisma.match.count({ where: { eventId, stageId } }),
     leaguePlayoffs(eventId, system, matchBonus),
     leagueRestingClub(eventId, stageId),
+    leaguePairsWaiting(eventId, stageId),
   ]);
 
   /**
@@ -205,9 +206,15 @@ export async function LeagueSection({
         {nominations
           .filter((n): n is NonNullable<typeof n> => n !== null)
           .map((club) => (
-            <PairBuilder key={club.clubId} club={club} stageId={stageId} locked={lock !== null} />
+            <PairBuilder key={club.clubId} club={club} stageId={stageId} waiting={waiting} locked={lock !== null} />
           ))}
       </div>
+      {/* The bracket says who meets in a play-off, so a pair named once it is drawn waits for the press. */}
+      {drawn > 0 && playoffs?.rounds.some((r) => r.stageId === stageId) && (
+        <p className="text-muted" style={{ margin: "12px 0 0", fontSize: 13 }}>
+          This is a play-off week. A pair named now gets its match when you press Redraw this week.
+        </p>
+      )}
       {drawMoved ? (
         <p data-league-draw-moved="" className="text-muted" style={{ margin: "16px 0 0", fontSize: 13 }}>
           Draw this week is in the draw section of{" "}

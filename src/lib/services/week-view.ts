@@ -735,6 +735,7 @@ export function matchTableAfter(state: EventState, stageId: string): WeekRow[] {
     // on the away card (J26), exactly as the leaderboard decides it.
     state.countbackCardFor,
     parseMatchTiebreakers(state.event.matchTiebreakers),
+    state.lowerIndexAfter,
   );
   /**
    * TWO LISTS, AND THEY ARE NOT THE SAME LIST.

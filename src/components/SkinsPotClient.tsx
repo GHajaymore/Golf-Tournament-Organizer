@@ -7,7 +7,7 @@ import { RoundPicker } from "./RoundPicker";
 import { saveSkinsPot, setSkinsEntrants, removeSkinsPot, confirmSkinsEntry } from "@/app/actions/skins";
 import { renameBet } from "@/app/actions/bet-name";
 import FieldInfo from "@/components/FieldInfo";
-import { SCOPE_LABEL, type SkinsScope } from "@/lib/domain/skins-pot";
+import { SCOPE_LABEL, SKINS_OVER_ALL_EIGHTEEN, type SkinsScope } from "@/lib/domain/skins-pot";
 import { useMoney } from "@/components/CurrencyProvider";
 import { moneyBoxRefusal } from "@/lib/domain/money-format";
 import { MAX_EXPENSE_CENTS } from "@/lib/domain/expenses";
@@ -83,7 +83,10 @@ export function SkinsPotClient({
   groupKey = "",
   groupLabel = "",
   locked = false,
+  overAllEighteen = false,
 }: {
+  /** Its round was made eighteen holes after the pot was: the card says what it is played over now, until it settles (ruling 10). */
+  overAllEighteen?: boolean;
   /**
    * The pot's definition is shut (the machine's \`money\` lock: a completed tournament, drawn by
    * \`ScopeLockBanner\` on the screen). Saving or removing the pot ask it; who is in it and who has paid
@@ -226,6 +229,10 @@ export function SkinsPotClient({
           style={{ marginLeft: "auto", maxWidth: 260 }}
         />
       </div>
+
+      {overAllEighteen && (!r || r.provisional) && (
+        <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.5 }}>{SKINS_OVER_ALL_EIGHTEEN}</p>
+      )}
 
       {renaming && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>

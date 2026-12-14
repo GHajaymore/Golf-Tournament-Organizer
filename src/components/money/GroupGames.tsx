@@ -2,6 +2,7 @@ import type { Session } from "@/lib/auth";
 import { roundLabel } from "@/lib/domain/round-label";
 import { loadEventState, playingStages } from "@/lib/services/tournament";
 import { skinsPotFor } from "@/lib/services/skins-pot";
+import { potsNowOverEighteen } from "@/lib/services/skins-holes";
 import { SkinsPotClient } from "@/components/SkinsPotClient";
 import { parseTeeSheet } from "@/lib/domain/tee-sheet";
 import { redirect } from "next/navigation";
@@ -159,6 +160,9 @@ export async function GroupGames({
     const view = await skinsPotFor(session.eventId, week!.id, net, scope, name);
     return view && games.lens?.held ? ownSkinsOnly(view, games.mine) : view;
   };
+  /** The pots whose round was made eighteen holes: each card says what it is played over now. */
+  const overEighteen = groupPotRows.length > 0 ? await potsNowOverEighteen(session.eventId) : new Set<string>();
+  const isOverEighteen = (view: { potId: string | null }) => view.potId !== null && overEighteen.has(view.potId);
   const potKey = (name: string, g: { net: boolean; scope: SkinsScope }) =>
     `${name}-${g.net ? "net" : "gross"}-${g.scope}`;
 
@@ -507,6 +511,7 @@ export async function GroupGames({
           rounds={rounds}
           activeStageId={week.id}
           view={roundPot}
+          overAllEighteen={isOverEighteen(roundPot)}
           groupKey=""
           groupLabel="Everyone in this round"
         />
@@ -519,6 +524,7 @@ export async function GroupGames({
             rounds={rounds}
             activeStageId={week!.id}
             view={view}
+            overAllEighteen={isOverEighteen(view)}
             groupKey={group.name}
             groupLabel={group.name}
           />
@@ -555,6 +561,7 @@ export async function GroupGames({
             rounds={rounds}
             activeStageId={week!.id}
             view={view}
+            overAllEighteen={isOverEighteen(view)}
             groupKey={name}
             groupLabel={name}
           />
@@ -600,7 +607,7 @@ export async function GroupGames({
             <Icon name="plus" aria-hidden /> Add a game
           </summary>
           {roundPot && !potOn && (
-            <SkinsPotClient locked={moneyLocked} rounds={rounds} activeStageId={week.id} view={roundPot} groupKey="" groupLabel="Everyone in this round" />
+            <SkinsPotClient locked={moneyLocked} rounds={rounds} activeStageId={week.id} view={roundPot} overAllEighteen={isOverEighteen(roundPot)} groupKey="" groupLabel="Everyone in this round" />
           )}
           <ContestsClient locked={moneyLocked}
             roundLabel="this round"

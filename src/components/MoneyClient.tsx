@@ -1007,6 +1007,7 @@ export function MoneyClient({
                 <span className="text-muted" style={{ fontSize: 13 }}>
                   {money(g.buyInCents)} each · {money(g.potCents)} pot · {g.entrants} in
                 </span>
+                {g.note && <span style={{ display: "block", fontSize: 13 }}>{g.note}</span>}
               </span>
               {view.playerId && (
                 <button

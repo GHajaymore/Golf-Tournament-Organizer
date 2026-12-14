@@ -66,6 +66,7 @@ import {
   type NextRoundFlight,
 } from "@/lib/domain/cut";
 import { aggregateStats, rankPlayers, computeStandings } from "@/lib/domain/standings";
+import { lowerIndexAfter } from "@/lib/domain/lower-index";
 import { onBoard } from "@/lib/domain/board-hold";
 import { cardRoundFeeding, resolveSingleMatch, standingHeldBy, type FeedingRound, type SingleMatchRule } from "@/lib/domain/single-match";
 import { cutCannotBeMade, cutChangesCompetitors, cutFeederOf, cutAfterRound, cutHasBeenMade, tableCutWaits } from "@/lib/domain/cut-ready";
@@ -103,6 +104,7 @@ import { LEAGUE_POINTS_TO_CLOSEOUT_FROM, MATCH_PLAY_ORDER_FROM, MATCH_PRICING_FR
 import { matchStartsIn } from "@/lib/domain/match-start";
 import { pairingCard, pairingHolesWon, pairingPoints } from "./pairing-card";
 import { orderClubs, type ClubRecord, type HeadToHead } from "@/lib/domain/league-order";
+import { clubsUnderWay as lwUnderWay, leagueWeekMeetings as lwMeetings, meetingsToDraw as lwToDraw } from "@/lib/domain/league-draw";
 import { placesByValue } from "@/lib/domain/flight-places";
 import { DEFAULT_SCORING } from "@/lib/domain/types";
 import type { HoleResult, Match, Player } from "@/lib/domain/types";
@@ -6164,7 +6166,7 @@ describe("cell: a team side on a damaged card (P44-B1b)", () => {
 //   A 1+2 = 3 skins, B 0, C 1: weights 3:0:1 over a 3000 pot = 2250 / 0 / 750.
 // Live, a hole with one score is "in progress" and nothing carries: A holds H1 only.
 import { playSkins } from "@/lib/domain/skins";
-import { skinsPot, holesUnplayedIn } from "@/lib/domain/skins-pot";
+import { potsOnNewHoles, scopeRange, skinsPot, holesUnplayedIn } from "@/lib/domain/skins-pot";
 import { cardPoints, pickedUpHoles } from "@/lib/domain/card-points";
 import { cardGrossTotal } from "@/lib/domain/card-gross";
 
@@ -8092,6 +8094,132 @@ describe("RD-39: nobody is published on tees nobody chose, and the tees chosen a
       // Under one set for everyone neither a flight's set nor the women's is read: with none named, it is owed.
       expect(owed(players, null, "one", all)).toEqual(ROUND_1);
       expect(owed(players, "white", "one", all)).toBeNull();
+    });
+  }
+});
+
+/**
+ * Ruling 9 (14 Dec 2026). A field level on everything, parted on the lower handicap index. The places are counted here in whole
+ * tenths of a stroke, by how many are lower, where the code keeps decimals, doubles a nine-hole figure, rounds and sorts.
+ */
+describe("matrix: players level on everything, on the lower handicap index, at every field size", () => {
+  const R1 = { id: "r1", position: 1, holes: 18 };
+  // Five kinds in turn: an index; a nine-hole one, the half; a plus; none, with strokes typed; none, with none typed.
+  const tenthsOf = (i: number) => (i * 23 + 17) % 120;
+  const entryOf = (i: number) => {
+    const t = tenthsOf(i);
+    const of = (handicap: number, more: object = {}) => ({ id: `p${i + 1}`, handicap, handicapType: "18", handicapSource: "manual", ...more });
+    switch (i % 5) {
+      case 1: return { row: of(t / 10, { handicapType: "9" }), typed: null, tenths: t * 2 };
+      case 2: return { row: of(-t / 10), typed: null, tenths: -t };
+      case 3: return { row: of(0, { handicapSource: "none" }), typed: t, tenths: t * 10 };
+      case 4: return { row: of(0, { handicapSource: "none" }), typed: null, tenths: 100_000 };
+      default: return { row: of(t / 10), typed: null, tenths: t };
+    }
+  };
+
+  for (const n of FIELD_SIZES) {
+    it(`${n} player(s): each place is one more than the number who are lower`, () => {
+      const all = field(n).map((p, i) => ({ p, ...entryOf(i) }));
+      const says = all.map(({ row, typed }) => ({ stageId: "r1", playerId: row.id, override: typed, frozenIndex: null }));
+      const figure = lowerIndexAfter([R1], says, all.map((x) => x.row));
+      const players = all.map(({ p, row }) => ({ ...p, id: row.id, handicap: figure(row.id, R1) }));
+      const places = (list: Player[]) =>
+        Object.fromEntries(computeStandings(list, [], { ...DEFAULT_SCORING, tiebreakers: ["lower-handicap"] }).map((r) => [r.player.id, r.rank]));
+      const byHand = Object.fromEntries(all.map((x) => [x.row.id, 1 + all.filter((o) => o.tenths < x.tenths).length]));
+      expect(places(players)).toEqual(byHand);
+      expect(places([...players].reverse()), "whatever order they were entered in").toEqual(byHand);
+      // On the chain nobody has touched it orders the list and parts nobody.
+      expect(computeStandings(players, [], DEFAULT_SCORING).every((r) => r.rank === 1)).toBe(true);
+      const listed = computeStandings(players, [], DEFAULT_SCORING).map((r) => byHand[r.player.id]);
+      expect(listed).toEqual([...listed].sort((a, b) => a - b));
+    });
+  }
+
+  it("CONTROL: the field holds players who tie and players parted by less than a whole stroke", () => {
+    const all = Array.from({ length: 28 }, (_, i) => entryOf(i).tenths).sort((a, b) => a - b);
+    const gaps = all.slice(1).map((t, i) => t - all[i]);
+    expect(gaps.filter((g) => g === 0).length).toBeGreaterThan(0);
+    expect(gaps.filter((g) => g > 0 && g < 10).length).toBeGreaterThan(5);
+  });
+});
+
+/**
+ * Ruling 10 (14 Dec 2026). A round's skins pot and its holes, cut and lengthened at every field size. Every hole is won outright,
+ * by the players in turn, so a player's skins are counted here by the holes he won among those the game is owed: 1 to 18 once
+ * nine holes are made eighteen, and the club's own nine where it named one on eighteen.
+ */
+describe("matrix: a skins pot follows its round's holes, at every field size", () => {
+  const PARS = new Array(18).fill(4);
+  const holesOwed = (scope: string, kept: boolean) => (kept && scope === "front" ? [1, 9] : kept && scope === "back" ? [10, 18] : [1, 18]);
+  for (const n of FIELD_SIZES.filter((s) => s > 1)) {
+    it(`${n} in the pot: the holes it is owed are the holes it pays, and the money adds up`, () => {
+      const wrong: string[] = [];
+      for (const nine of ["front", "back"]) {
+        for (const scope of ["full", "front", "back"] as const) {
+          for (const keepsItsNine of [false, true]) {
+            const row = { id: "p", net: false, scope, groupKey: "", live: true, keepsItsNine };
+            const answer = potsOnNewHoles([row], { holes: 18, nine });
+            const now = answer.overAll.length > 0 ? "full" : scope;
+            const { from, to } = scopeRange(now, 18);
+            const players = Array.from({ length: n }, (_, p) => ({ playerId: `p${p}`, strokes: PARS.map((s, h): number => (h % n === p ? s - 1 : s)).slice(from, to), courseHandicap: 0 }));
+            const pot = skinsPot(playSkins(players, to - from, { net: false, settled: true }), 1000, players.map((p) => p.playerId), 0);
+            const [first, last] = holesOwed(scope, keepsItsNine);
+            for (const [p, share] of pot.shares.entries()) {
+              let want = 0;
+              for (let hole = first; hole <= last; hole++) if ((hole - 1) % n === p) want += 1;
+              if (share.skins !== want) wrong.push(`${nine} ${scope} ${keepsItsNine} ${share.playerId}: ${share.skins}, owed ${want}`);
+            }
+            if (pot.shares.reduce((sum, s) => sum + s.netCents, 0) !== 0) wrong.push(`${nine} ${scope} ${keepsItsNine}: the pot does not add up`);
+            // Cut again: the nine it was, or a game left with no holes on it, which is refused and never paid on.
+            const cut = potsOnNewHoles([{ ...row, scope: now }], { holes: 9, nine });
+            if ((cut.refused !== null) !== (now !== "full" && now !== nine)) wrong.push(`${nine} ${now}: cut ${cut.refused}`);
+          }
+        }
+      }
+      expect(wrong).toEqual([]);
+    });
+  }
+});
+
+/**
+ * Ruling 8 (14 Dec 2026). A league week drawn again with some of its meetings scored, at every club count, every number of
+ * pairs and every number of meetings played so far. What should happen is counted here by the meeting's place in the week:
+ * the first `played` stand, and each of the others is drawn from the pairs its two clubs have up now.
+ */
+describe("matrix: a league week is drawn again one meeting at a time", () => {
+  for (let clubs = 2; clubs <= 13; clubs += 1) {
+    it(`${clubs} clubs: a scored meeting stands, and every other is drawn from the pairs now named`, () => {
+      const wrong: string[] = [];
+      const ids = Array.from({ length: clubs }, (_, i) => `c${i}`);
+      const meetings = lwMeetings(ids, clubs + 1).meetings;
+      for (const pairs of [1, 2, 3, 6]) {
+        const clubOf = new Map(ids.flatMap((c) => Array.from({ length: pairs }, (_, k) => [`${c}-${k}`, c] as const)));
+        const all = meetings.flatMap(([a, b], i) => Array.from({ length: pairs }, (_, k) => ({ id: `m${i}-${k}`, teamAId: `${a}-${k}`, teamBId: `${b}-${k}`, round: i + 1 })));
+        for (let played = 0; played <= meetings.length; played += 1) {
+          // The last pair of the second club scored: one score, of any pair on either side, is the meeting's.
+          const scored = meetings.slice(0, played).map(([, b]) => `${b}-${pairs - 1}`);
+          // And as drawn, or with the week's last meeting in no match yet, as one named late is.
+          for (const late of [false, true]) {
+            const drawn = late && played < meetings.length ? all.filter((m) => m.round < meetings.length) : all;
+            if (drawn.length === 0) continue;
+            const why = `${pairs} pairs, ${played} played${late ? ", the last not drawn" : ""}`;
+            const underWay = lwUnderWay(drawn, clubOf, scored);
+            if (underWay.size !== played * 2) wrong.push(`${why}: ${underWay.size} clubs under way`);
+            const plan = lwToDraw({ meetings, drawn, clubOf, underWay });
+            const open = plan.open.map((o) => [...o.clubs].sort().join(" v ")).sort();
+            const owed = meetings.slice(played).map((m) => [...m].sort().join(" v ")).sort();
+            if (open.join() !== owed.join()) wrong.push(`${why}: draws ${open.join()}, owed ${owed.join()}`);
+            if (plan.kept !== played * pairs) wrong.push(`${why}: kept ${plan.kept}`);
+            if (plan.kept + plan.discard.length !== drawn.length) wrong.push(`${why}: a match neither kept nor discarded`);
+            if (plan.discard.some((id) => Number(id.slice(1).split("-")[0]) < played)) wrong.push(`${why}: a scored match goes`);
+            // No two meetings of the week share a number, kept or drawn.
+            const numbers = [...meetings.slice(0, played).map((_, i) => i + 1), ...plan.open.map((o) => o.round)];
+            if (new Set(numbers).size !== meetings.length) wrong.push(`${why}: two meetings have one number`);
+          }
+        }
+      }
+      expect(wrong).toEqual([]);
     });
   }
 });

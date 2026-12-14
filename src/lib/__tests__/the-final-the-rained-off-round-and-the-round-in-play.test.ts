@@ -386,18 +386,18 @@ describe("the cut watch is worded from the table the cut is taken on", () => {
 });
 
 /**
- * A FINALIST WHO IS OUT IS PLACED BY WHAT HE PLAYS OFF, where the club parts level players on the lower handicap and nothing else.
+ * A FINALIST WHO IS OUT IS PLACED AS EVERYBODY IS, where the club parts level players on the lower handicap index and nothing
+ * else (ruling 9, 14 Dec 2026): on the index on his entry, to one decimal.
  *
- * A Course Handicap is the Index x Slope / 113 + (Course Rating - par), to the nearest whole number (Rules of Handicapping,
- * Rule 6.1a). Course one is rated 70.2 with a slope of 125, par 71, so 0.8 comes off:
- *   bea  Index 19.9   2487.5 / 113 = 22.01, less 0.8 = 21.21, plays off 21
- *   cat  Index 20.9   2612.5 / 113 = 23.12, less 0.8 = 22.32, plays off 22
- *   cat  Index 18.0   2250.0 / 113 = 19.91, less 0.8 = 19.11, plays off 19
  * The round robin, two points a win and one a half: ann 6, bea 3, cat 3, dan 0. bea and cat halved their own match, so the lower
- * handicap has second. cat's Index of 20.9 is under bea's 21, and no table is ordered on that.
+ * index has second. bea's is 19.9. cat's is, in turn:
+ *   20.9   higher, so he was third
+ *   20.1   higher, so he was third. Both play off 21 (course one, rating 70.2, slope 125, par 71: 19.9 x 125 / 113 - 0.8 = 21.21
+ *          and 20.1 x 125 / 113 - 0.8 = 21.43), so on what they play off they would share second
+ *   18.0   lower, so he was second
  * Then ann and cat, chosen by the committee, halve a match, and cat is disqualified.
  */
-describe("a finalist disqualified since is put back on his Course Handicap", () => {
+describe("a finalist disqualified since is put back on his Handicap Index", () => {
   const event = (catIndex: number) => {
     base({ status: "completed", format: "match", tiebreakers: '["lower-handicap"]' });
     fake.add("Group", { id: "A", eventId: "e", name: "A", position: 0 });
@@ -421,8 +421,8 @@ describe("a finalist disqualified since is put back on his Course Handicap", () 
     return [titleMatch(await load())?.is ?? "no final", first, honours, places, prizes, season];
   };
 
-  it("off 22 he was third, behind bea's 21: it was no final, and ann is first", async () => {
-    event(TWENTY1);
+  it.each([TWENTY1, 20.1])("on %s he was third, behind bea's 19.9: it was no final, and ann is first", async (index) => {
+    event(index);
     expect(await says()).toEqual(["no final", "zz ann", "zz ann", "zz ann", "zz ann", "zz ann"]);
   });
 
@@ -437,7 +437,7 @@ describe("a finalist disqualified since is put back on his Course Handicap", () 
     }
   });
 
-  it("CONTROL: off 19 he was second, ahead of bea's 21: it was the final, the two halved it, and nobody is first", async () => {
+  it("CONTROL: on 18.0 he was second, ahead of bea's 19.9: it was the final, the two halved it, and nobody is first", async () => {
     event(18);
     expect(await says()).toEqual(["vacant", undefined, "nobody", undefined, undefined, undefined]);
   });

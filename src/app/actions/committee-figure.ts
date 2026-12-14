@@ -10,6 +10,7 @@ import { netSideGamesFor } from "@/lib/services/committee-figure";
 import { whileSidesStand } from "@/lib/services/round-cards";
 import { sideNamesOf } from "@/lib/services/side-names";
 import { isFinished } from "@/lib/domain/lifecycle-state";
+import { indexToFreeze } from "@/lib/domain/round-handicap";
 import { roundLabel } from "@/lib/domain/round-label";
 import {
   BAND_MAX,
@@ -86,7 +87,7 @@ export async function correctRoundStrokes(stageId: unknown, playerId: unknown, s
     prisma.stage.findMany({ where: { eventId }, select: { id: true, type: true, position: true, scoringBasis: true, closedAt: true } }),
     prisma.player.findFirst({
       where: { id: playerId, eventId, status: "confirmed" },
-      select: { name: true, handicapSource: true, teamMemberships: { select: { teamId: true } } },
+      select: { name: true, handicap: true, handicapType: true, handicapSource: true, teamMemberships: { select: { teamId: true } } },
     }),
   ]);
   const stage = stages.find((s) => s.id === stageId);
@@ -153,10 +154,12 @@ export async function correctRoundStrokes(stageId: unknown, playerId: unknown, s
   await whileSidesStand(eventId, async (tx) => {
     const now = await tx.roundHandicap.findUnique({ where: { stageId_playerId: { stageId, playerId } }, select: { frozen: true } });
     const frozenAllowance = now?.frozen == null ? await allowanceToFreezeFor(tx, eventId, stageId, playerId) : undefined;
+    // An index the round has already kept stays kept (ruling 9): these strokes price him, and his index parts him from a level player.
+    const frozenIndex = now?.frozen == null ? indexToFreeze(player) : undefined;
     await tx.roundHandicap.upsert({
       where: { stageId_playerId: { stageId, playerId } },
-      update: { override: strokes, frozen: strokes, frozenExact: null, frozenIndex: null, frozenParStrokes: parStrokes, frozenAllowance, frozenAt },
-      create: { eventId, stageId, playerId, override: strokes, frozen: strokes, frozenExact: null, frozenIndex: null, frozenParStrokes: parStrokes, frozenAllowance, frozenAt },
+      update: { override: strokes, frozen: strokes, frozenExact: null, frozenIndex, frozenParStrokes: parStrokes, frozenAllowance, frozenAt },
+      create: { eventId, stageId, playerId, override: strokes, frozen: strokes, frozenExact: null, frozenIndex, frozenParStrokes: parStrokes, frozenAllowance, frozenAt },
     });
   });
   await logAudit(

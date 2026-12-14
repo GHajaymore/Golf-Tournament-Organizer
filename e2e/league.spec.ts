@@ -277,8 +277,8 @@ test.describe("a league's sides lock only at completion (B115b)", () => {
        * nothing scored, "End this event early…" is drawn GREYED, with "Nothing has been scored yet, so there is no result to
        * complete", and a click on it waits for ever (the 240 s timeout). A real season is completed with scores in, so the
        * drawn pair has one hole won and one stroke of a card, so the round holds a result whichever way the machine reads it.
-       * It comes in after the pairs are named and is cleared before one is named again: a week with a score takes no new
-       * pair unless one is waiting for an opponent (`nominatePair`, 14 Dec 2026).
+       * It comes in after the pairs are named and is cleared before one is named again: a meeting with a score takes no new
+       * pair that would win there with nobody to play (`nominatePair`, 14 Dec 2026), and with three a club asked for this one would.
        */
       const blank: (string | null)[] = new Array(17).fill(null);
       const match = await prisma.match.create({
@@ -376,11 +376,11 @@ test.describe("a league's sides lock only at completion (B115b)", () => {
       await pick("Aldwick Three", "Aldwick Four");
       await page.getByRole("button", { name: /Nominate pair/ }).first().click();
       await expect(page.getByText(/This week is finished, so no pair can be added\. Untick/), "a finished week took a pair, or refused it in silence").toBeVisible({ timeout: 20_000 });
-      // Unticked, it still has its score: a scored week takes no new pair, and says so; with the score cleared the same press nominates.
+      // Unticked, it still has its score: a scored meeting takes no pair that would win with nobody to play, and says so; with the score cleared the same press nominates.
       await prisma.stage.update({ where: { id: round.id }, data: { closedAt: null } });
       await page.getByRole("button", { name: /Nominate pair/ }).first().click();
-      await expect(page.getByText(/This week already has a score and nobody is waiting for an opponent/), "a scored week took a pair, or refused it in silence").toBeVisible({ timeout: 20_000 });
-      expect(await pairCount(), "a pair was written into a scored week").toBe(1);
+      await expect(page.getByText(/This meeting already has a score and nobody is waiting for an opponent/), "a scored meeting took a pair, or refused it in silence").toBeVisible({ timeout: 20_000 });
+      expect(await pairCount(), "a pair was written into a scored meeting").toBe(1);
       await clearTheWeek();
       await page.reload();
       await expect(page.getByText("Clubs, pairs and meetings")).toBeVisible({ timeout: 30_000 });

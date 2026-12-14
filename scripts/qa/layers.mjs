@@ -946,6 +946,10 @@ export const ARITHMETIC = [
   "src/lib/domain/league-draw.ts",
   "src/lib/services/league-unopposed.ts",
   "src/lib/services/league-seat.ts",
+  // Which of a week's meetings has a score, whose Handicap Index parts a tie, and which holes a skins pot is owed (14 Dec 2026).
+  "src/lib/services/league-week.ts",
+  "src/lib/domain/lower-index.ts",
+  "src/lib/services/skins-holes.ts",
   // Who is first, what a side's rounds add up to, which tees a course is played from, and which cup matches count (14 Dec 2026).
   "src/lib/domain/first-place.ts",
   "src/lib/domain/title-match.ts",
@@ -1140,7 +1144,9 @@ export const TIER_RULES = [
   // The club handicap record: which cards feed it, the tees' own card a hole is capped on, whose par and whose stroke index.
   ["core", ["src/lib/services/handicap-card.ts", "src/lib/services/handicap-record.ts", "src/lib/domain/handicap-feed.ts", "src/lib/domain/tee-index.ts", "src/lib/domain/tee-par.ts"]],
   // A league pair that is not there: what it costs, who wins for want of opponents, who a late pair plays (`league-draw.ts` is above).
-  ["core", ["src/lib/domain/absent-pair.ts", "src/lib/services/league-unopposed.ts", "src/lib/services/league-seat.ts"]],
+  ["core", ["src/lib/domain/absent-pair.ts", "src/lib/services/league-unopposed.ts", "src/lib/services/league-seat.ts", "src/lib/services/league-week.ts"]],
+  // Whose Handicap Index parts a tie, and which holes a skins pot is owed.
+  ["core", ["src/lib/domain/lower-index.ts", "src/lib/services/skins-holes.ts"]],
   // Who is first, what a side's rounds add up to, the tees a course is played from and which cup matches count (14 Dec 2026).
   ["core", ["src/lib/domain/first-place.ts", "src/lib/domain/title-match.ts", "src/lib/services/prize-field.ts", "src/lib/services/honours.ts", "src/lib/services/side-finish.ts", "src/lib/services/pair-totals.ts", "src/lib/services/cup-lineup.ts", "src/lib/domain/standard-tees.ts"]],
   // Who plays next and on what: the cut and who is in it, which round is being played, how sides are drawn, where a round is

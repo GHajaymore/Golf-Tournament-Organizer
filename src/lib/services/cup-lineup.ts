@@ -1,8 +1,11 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
+import { getSession } from "../auth";
 import { prisma } from "../db";
 import { holesPlayed } from "../domain/handicap";
 import { matchHasBegun } from "../domain/single-match";
+import { matchesFollowingTheRound } from "../domain/venue";
+import { isMatch } from "../tournament-shape";
 import { PUT_IT_BACK_BEFORE_NEW_HOLES, absenceOf } from "../domain/absent-pair";
 import {
   CUP_LINEUP_ANNOUNCED,
@@ -23,6 +26,7 @@ import { logAudit } from "./action-shared";
 import { TEAM_SESSION, cupBoard, sessionKind } from "./cup";
 import { EVENT_BUSY_REFUSAL, redrawRefusalUnderLock, refusedIfBusy } from "./round-cards";
 import { SIDE_WRITE_TRANSACTION } from "./round-handicap";
+import { potsFollowTheRound } from "./skins-holes";
 import type { LockDb } from "./tournament-facts";
 
 /**
@@ -286,23 +290,46 @@ export async function changeCupFormat(
   return null;
 }
 
+type RoundHolesAnswer = { ok: false; error: string } | { ok: true; said: string; nine?: string } | null;
+
 /**
  * F6. A ROUND'S HOLES: the matches already made for it follow it, with no question. Each was made as long as the round was
  * then, and a result typed in is measured on the match: one cut from 18 to 9 waited for nine holes nobody would play and
  * took a 7&6 that nine holes cannot hold, and one made 18 refused a true 7&6. First for a cup's session; now for every
  * round (a round robin, a league week, a single match), because the match is what is measured, whoever drew it. Nothing is
- * lost: a round with a score, a concession or an absence in one of its matches is refused. A round with no matches changes
- * its length and nothing else. Null once it is done.
+ * lost: a round with a score, a concession or an absence in one of its matches is refused.
+ *
+ * Its skins pots follow it too (ruling 10, `potsFollowTheRound`), in the same write: all of it is changed or none. `said` is
+ * what a pot now plays, for the press to say, and `nine` the nine the round took because its game is on it; null once it is
+ * done and there is nothing to say.
  */
-export async function changeRoundHoles(eventId: string, stageId: string, holes: number): Promise<{ ok: false; error: string } | null> {
-  return refusedIfBusy<{ ok: false; error: string } | null>(
+export async function changeRoundHoles(eventId: string, stageId: string, holes: number): Promise<RoundHolesAnswer> {
+  // Before the transaction: who pressed is a read of its own.
+  const actor = (await getSession())?.name || "system";
+  return refusedIfBusy<RoundHolesAnswer>(
     () =>
-      prisma.$transaction(async (tx): Promise<{ ok: false; error: string } | null> => {
+      prisma.$transaction(async (tx): Promise<RoundHolesAnswer> => {
         const played = (await redrawRefusalUnderLock(tx, eventId, stageId)) ?? (await matchesHoldTheRound(tx, eventId, stageId));
         if (played) return { ok: false, error: played };
-        await tx.stage.updateMany({ where: { id: stageId, eventId }, data: { holes } });
+        const now = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { id: true, holes: true, nine: true } });
+        if (!now) return { ok: false, error: "That round isn’t in this tournament." };
+        // Somebody else made the same change while this one waited for the lock: it is done, pots and all.
+        if (now.holes === holes) return null;
+        const pots = await potsFollowTheRound(tx, eventId, now, holes, actor);
+        if ("refused" in pots) return { ok: false, error: pots.refused };
+        await tx.stage.updateMany({ where: { id: stageId, eventId }, data: { holes, nine: pots.nine } });
         await tx.match.updateMany({ where: { eventId, stageId }, data: { holes: JSON.stringify(new Array(holesPlayed(holes)).fill(null)) } });
-        return null;
+        const nineMoved = pots.nine !== now.nine;
+        if (nineMoved) {
+          // A match still on the nine the round was on goes with it, as it does when the nine is chosen (`setStageCourse`).
+          const event = await tx.event.findUnique({ where: { id: eventId }, select: { shape: true } });
+          const matches = await tx.match.findMany({ where: { eventId, stageId }, select: { id: true, courseId: true, teeId: true, nine: true } });
+          const at = { courseId: null, nine: now.nine };
+          for (const m of matchesFollowingTheRound(isMatch(event?.shape), at, { ...at, nine: pots.nine }, matches)) {
+            await tx.match.update({ where: { id: m.id }, data: m.data });
+          }
+        }
+        return pots.said ? { ok: true, said: pots.said, ...(nineMoved ? { nine: pots.nine } : {}) } : null;
       }, SIDE_WRITE_TRANSACTION),
     EVENT_BUSY_REFUSAL,
   );

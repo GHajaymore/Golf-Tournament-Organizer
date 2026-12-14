@@ -28,9 +28,10 @@ import { noResult } from "@/lib/domain/clear-scores";
 import { takeBackAwardsWith } from "@/lib/services/confirm-again";
 import { seatLatePair } from "@/lib/services/league-seat";
 import { unopposedThisWeek } from "@/lib/services/league-unopposed";
+import { leagueWeekPlan, type LeagueWeekPlan } from "@/lib/services/league-week";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
 import { isLeaguePointsSystem } from "@/lib/domain/league-meeting";
-import { drawMeeting, leagueWeekMeetings, noPairWords, unopposedPairs } from "@/lib/domain/league-draw";
+import { leagueWeekMeetings, noPairWords, unopposedPairs } from "@/lib/domain/league-draw";
 import { isLeaguePlayoffSize } from "@/lib/domain/league-playoff";
 import { carrierNamesFor, matchCarrierGroup } from "@/lib/services/match-carrier";
 import { REDRAW_BUSY_REFUSAL, hasAStroke, lockEventFirst, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock, refusedIfBusy } from "@/lib/services/round-cards";
@@ -246,16 +247,17 @@ export async function nominatePair(
       // A pair put up in a Best Ball week already under way plays the figure for its own shape, never the format's
       // own its players froze at while on no side (golfpro-f1515-1): the one rule `addTeamMember` asks.
       for (const playerId of clean) await joinerTakesSideFigure(tx, eventId, pair.id, playerId);
-      // Scored already, the week cannot be drawn again: a pair named now takes the match that is waiting for one. Asked under
-      // the lock, so a first score that landed while this press waited is counted.
+      // Somebody in the week has scored: a pair named now takes the match that is waiting for one. Asked under the lock, so
+      // a first score that landed while this press waited is counted.
       takesAMatch = (await redrawRefusalUnderLock(tx, eventId, stageId)) !== null;
-      if (takesAMatch) await seatLatePair(tx, { eventId, stage, clubId, pairId: pair.id, season });
-      // Named once the week has a score, with nobody waiting for it: it would win a match nobody played, and could not be taken out.
-      if (await wonUnopposed(tx, eventId, { id: pair.id, stageId })) throw new NobodyToPlay();
+      // Nobody is waiting, and ITS OWN MEETING has a score (ruling 8). Refused only where the pair WOULD win a match nobody
+      // played (ruling 12); any other waits for an opponent, and scores nothing until one is named.
+      const seat = takesAMatch ? await seatLatePair(tx, { eventId, stage, clubId, pairId: pair.id, season }) : "waits";
+      if (seat === "closed" && (await wonUnopposed(tx, eventId, { id: pair.id, stageId }))) throw new NobodyToPlay();
       return null;
     }, SIDE_WRITE_TRANSACTION),
   ).catch((e: unknown) => {
-    if (e instanceof NobodyToPlay) return { ok: false as const, error: `This week already has a score and nobody is waiting for an opponent, so ${club.name} cannot add a pair to it.` };
+    if (e instanceof NobodyToPlay) return { ok: false as const, error: `This meeting already has a score and nobody is waiting for an opponent, so ${club.name} cannot add a pair to it.` };
     throw e;
   });
   if (busy) return busy;
@@ -282,7 +284,7 @@ export async function nominatePair(
  *
  * AND A WIN WITH NO MATCH IS A RESULT (PE review, 14 Dec 2026): a pair whose
  * opponents were not put up has neither card nor match, and its win is in the
- * table from the week's first score (`unopposedThisWeek`), so it stays.
+ * table from its meeting's first score (`unopposedThisWeek`), so it stays.
  *
  * NOR IN A WEEK MARKED FINISHED: the pair it was to play would win a match nobody played.
  */
@@ -364,7 +366,7 @@ export async function withdrawPair(pairIdArg: string): Promise<LeagueResult> {
 /** Thrown to undo a withdrawal whose match was scored while it was being taken down. */
 class ScoredMeanwhile extends Error {}
 
-/** Thrown to undo a pair put up once the week has a score, with no opponent waiting for it. */
+/** Thrown to undo a pair put up once its meeting has a score, which would win there with nobody to play. */
 class NobodyToPlay extends Error {}
 
 /**
@@ -393,7 +395,7 @@ async function wonUnopposed(tx: Prisma.TransactionClient, eventId: string, pair:
   ]);
   if (!event || !stage || !isLeaguePointsSystem(event.leaguePoints)) return false;
   const week = await unopposedThisWeek(eventId, stage, event, { system: event.leaguePoints, matchBonus: event.leagueMatchBonus }, tx);
-  return week.counts && week.pairs.some((u) => u.teamId === pair.id);
+  return week.some((u) => u.counts && u.teamId === pair.id);
 }
 
 /**
@@ -607,6 +609,8 @@ export type LeagueDrawResult =
       byeClub: string | null;
       /** The play-off round this was, or null for a season week. */
       playoff: string | null;
+      /** The matches left as they are because their meeting has a score. Absent when there is none. */
+      kept?: number;
       /** Pairs left without an opponent because the other club put up fewer. */
       unmatched: number;
       /**
@@ -621,7 +625,9 @@ export type LeagueDrawResult =
       /** Set when the tournament is completed: the screen catches up with it (`useCaughtUp`). */
       lock?: ScopeLock;
       needsConfirm?: boolean;
+      /** The matches a yes would discard, and those it would leave because their meeting has a score. */
       existing?: number;
+      kept?: number;
       /** Season meetings that were never played, when that is what is being asked about. */
       missing?: number;
     };
@@ -640,8 +646,13 @@ export type LeagueDrawResult =
  * NOT LOCKED BY LAUNCH, like nominating: a league is live all season and is
  * drawn every week. It is refused once the tournament is COMPLETED (B115: the
  * sides' lock read completion-only, `refuseIfCompleted`; Reopen is the way
- * out), for a first draw and a redraw alike. And it refuses replacing a week
- * somebody has already scored — same rule, same wording, as the generic draw.
+ * out), for a first draw and a redraw alike.
+ *
+ * A MEETING WITH A SCORE IS NEVER DRAWN AGAIN, AND THE OTHERS MAY BE (ruling 8,
+ * 14 Dec 2026). A league fixture is one match between two clubs and its sheet
+ * closes when IT tees off, so Thursday's scores keep Thursday's matches and
+ * Friday's meeting is still drawn. With every meeting scored the press is
+ * refused: same rule, same wording, as the generic draw.
  *
  * AND IT ASKS BEFORE DRAWING THE PLAY-OFFS OFF A SEASON WITH A HOLE IN IT
  * (`shortSeason`). The check below it — "every meeting before them has a
@@ -688,14 +699,6 @@ export async function drawLeagueWeek(
   if (clubs.length < 2) {
     return { ok: false, error: "A league needs at least two clubs. Add them as flights first." };
   }
-
-  const pairs = await prisma.team.findMany({
-    where: { eventId, stageId, clubGroupId: { not: null } },
-    select: { id: true, clubGroupId: true },
-    orderBy: [{ seed: "asc" }, { createdAt: "asc" }],
-  });
-  const pairsOf = (clubId: string) =>
-    pairs.filter((p) => p.clubGroupId === clubId).map((p) => p.id);
 
   const playoffRound = playoffs.indexOf(stageId);
   let meetings: [string, string][];
@@ -784,41 +787,39 @@ export async function drawLeagueWeek(
     meetings = round.meetings.map((m): [string, string] => [m!.clubA, m!.clubB]);
   }
 
-  const draws = meetings.map(([a, b]) => drawMeeting(pairsOf(a), pairsOf(b)));
   const perClub = (await prisma.event.findUnique({ where: { id: eventId }, select: { leaguePairs: true } }))?.leaguePairs ?? 0;
   const clubName = (id: string) => clubs.find((c) => c.id === id)?.name ?? "A club";
-  const paired = new Set(draws.flatMap((d) => d.matches.flat()));
-  const shorts = meetings.flatMap(([a, b]) =>
-    [[a, b], [b, a]].flatMap(([own, other]) => {
-      const wins = unopposedPairs(pairsOf(own), pairsOf(other), paired, perClub).length;
-      return wins > 0 ? [{ said: noPairWords(clubName(other), pairsOf(other).length, clubName(own), wins), wins }] : [];
-    }),
-  );
-  const total = draws.reduce((n, d) => n + d.matches.length, 0);
-  if (total === 0) {
-    return {
-      ok: false,
-      error: "None of the clubs meeting this week has a pair on both sides yet. Nominate pairs first.",
-    };
-  }
-
-  const existing = await prisma.match.findMany({
-    where: { eventId, stageId },
-    select: { id: true },
-  });
-  if (existing.length > 0 && !replace) {
-    return {
-      ok: false,
-      error: "This week is already drawn.",
-      needsConfirm: true,
-      existing: existing.length,
-    };
-  }
-  if (existing.length > 0) {
-    // ONE rule for "has this round a result": a card with a stroke OR a tapped hole (B115b).
-    const scored = await redrawRefusalFor(eventId, stageId);
-    if (scored) return { ok: false, error: scored };
-  }
+  /**
+   * WHY THE PRESS DRAWS NOTHING, or null: asked before the writes, and again under the lock. `scored` is the one redraw
+   * rule's own words (a card with a stroke OR a tapped hole, B115b), null with no score in the week.
+   */
+  const refusalOf = (plan: LeagueWeekPlan, scored: string | null): Extract<LeagueDrawResult, { ok: false }> | null => {
+    // Every meeting has a score, or there is one that is no meeting's (a side of no club): nothing here may be drawn again.
+    if (scored && (plan.kept === 0 || plan.open.length === 0)) return { ok: false, error: scored };
+    if (plan.total === 0) {
+      return {
+        ok: false,
+        error:
+          plan.kept > 0
+            ? "The meetings without a score need a pair from both clubs. Nominate pairs first."
+            : "None of the clubs meeting this week has a pair on both sides yet. Nominate pairs first.",
+      };
+    }
+    if (plan.discard.length > 0 && !replace) {
+      return {
+        ok: false,
+        error: "This week is already drawn.",
+        needsConfirm: true,
+        existing: plan.discard.length,
+        ...(plan.kept > 0 ? { kept: plan.kept } : {}),
+      };
+    }
+    return null;
+  };
+  // Asked of the week as it stands before the lock, so a press that draws nothing takes none.
+  const first = await leagueWeekPlan(eventId, stageId, meetings);
+  const refused = refusalOf(first, first.discard.length + first.kept > 0 ? await redrawRefusalFor(eventId, stageId) : null);
+  if (refused) return refused;
 
   // A league week's carrier is named in the week's own word (B149); the old "Round N" name still adopts a pre-column carrier.
   const carrierName = await carrierNamesFor(prisma, eventId, stage, true);
@@ -834,11 +835,13 @@ export async function drawLeagueWeek(
    * on the transaction's own connection, by the SAME helper and words as the first check (`refuseIfCompleted`, given `tx`).
    * Refused, nothing is written.
    *
-   * AND SO IS WHAT IS ALREADY DRAWN. `existing` above is read before the lock, so two first draws pressed together could both
-   * see an empty week and both write one. The matches are counted again here, under the lock, and the second to get in sees
-   * the first's week and asks (or, with a yes, replaces it) instead of doubling it.
+   * AND SO IS WHAT IS ALREADY DRAWN. `first` above is read before the lock, so two first draws pressed together could both
+   * see an empty week and both write one. The week is planned again here, under the lock, and the second to get in sees
+   * the first's week and asks (or, with a yes, replaces it) instead of doubling it. The plan that is written is this one, so
+   * a pair named and a meeting scored while the press waited are both in it.
    */
   let outcome: LeagueDrawResult | null;
+  let plan = first;
   try {
   outcome = await prisma.$transaction(async (tx): Promise<LeagueDrawResult | null> => {
     await lockEventFirst(tx, eventId);
@@ -846,27 +849,24 @@ export async function drawLeagueWeek(
     const completed = await refuseIfCompleted(eventId, "sides", "draw a league week", tx);
     if (completed) return completed;
     const drawn = await tx.match.count({ where: { eventId, stageId } });
-    if (drawn > 0 && !replace) {
-      return { ok: false, error: "This week is already drawn.", needsConfirm: true, existing: drawn };
-    }
-    if (drawn > 0) {
-      const scored = await redrawRefusalUnderLock(tx, eventId, stageId);
-      if (scored) return { ok: false, error: scored };
-      await tx.match.deleteMany({ where: { eventId, stageId } });
-    }
+    const scored = drawn > 0 ? await redrawRefusalUnderLock(tx, eventId, stageId) : null;
+    plan = await leagueWeekPlan(eventId, stageId, meetings, tx);
+    const no = refusalOf(plan, scored);
+    if (no) return no;
+    if (plan.discard.length > 0) await tx.match.deleteMany({ where: { eventId, stageId, id: { in: plan.discard } } });
     // The round's length as it is NOW: its holes may have been changed while this waited (`changeRoundHoles`).
     const now = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { holes: true } });
     if (!now) return { ok: false, error: "Round not found." };
     const emptyHoles = JSON.stringify(new Array(holesPlayed(now.holes)).fill(null));
     // ONE statement (B134): the locks above are held for as short a time as the week takes to write.
     await tx.match.createMany({
-      data: draws.flatMap((draw, i) =>
+      data: plan.draws.flatMap((draw) =>
         draw.matches.map(([teamAId, teamBId]) => ({
           eventId,
           stageId,
           groupId,
           // One number per meeting, so a meeting's four-balls sort together.
-          round: i + 1,
+          round: draw.round,
           playerAId: "",
           playerBId: "",
           teamAId,
@@ -885,12 +885,20 @@ export async function drawLeagueWeek(
 
   revalidatePath("/", "layout");
   boardChanged(eventId);
+  const paired = new Set(plan.draws.flatMap((d) => d.matches.flat()));
+  const shorts = plan.draws.flatMap(({ clubs: [a, b] }) =>
+    [[a, b], [b, a]].flatMap(([own, other]) => {
+      const wins = unopposedPairs(plan.pairsOf(own), plan.pairsOf(other), paired, perClub).length;
+      return wins > 0 ? [{ said: noPairWords(clubName(other), plan.pairsOf(other).length, clubName(own), wins), wins }] : [];
+    }),
+  );
   return {
     ok: true,
-    matches: total,
+    matches: plan.total,
     byeClub: clubs.find((c) => c.id === bye)?.name ?? null,
     playoff: roundName,
-    unmatched: draws.reduce((n, d) => n + d.unmatched.length, 0),
+    ...(plan.kept > 0 ? { kept: plan.kept } : {}),
+    unmatched: plan.draws.reduce((n, d) => n + d.unmatched.length, 0),
     ...(shorts.length > 0 ? { short: { said: shorts.map((s) => s.said), wins: shorts.reduce((n, s) => n + s.wins, 0) } } : {}),
   };
 }

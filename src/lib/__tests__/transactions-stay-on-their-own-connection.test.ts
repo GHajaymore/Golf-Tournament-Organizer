@@ -44,14 +44,19 @@ import { readSource, stripComments } from "./source";
  * touched here — the source is read, comments stripped, braces matched — and
  * the controls at the bottom plant each shape to prove the scanner sees it.
  *
- * A legitimate await on something that is not the database (a hash, say) is
- * named in `KNOWN_OFF_CLIENT` with its reason; nothing is there today.
+ * A legitimate await on something that is not the database (a hash, say), or a
+ * `return` of a function that is pure, is named in `KNOWN_OFF_CLIENT` with its
+ * reason. Each entry is one call in one file, and one that names nothing there
+ * any more fails below.
  */
 
 const ROOT = process.cwd();
 
-/** `file:line text` → why the await is not a database call. Empty on purpose. */
-const KNOWN_OFF_CLIENT: Record<string, string> = {};
+/** `file  text of the line` → why that call is not a database call. By its text and not its line, which any edit above it moves. */
+const KNOWN_OFF_CLIENT: Record<string, string> = {
+  "src/lib/services/skins-holes.ts  return potsOnNewHoles(pots, { holes: 9, nine }).refused;":
+    "pure: `domain/skins-pot.ts` works it from the pots this scope has just read on its own `tx`",
+};
 
 /** A parameter of one of these types is a database client handed in by the caller. */
 const CLIENT_TYPE = /^\s*(?:Prisma\.)?TransactionClient\b|^\s*\w*Tx\b|^\s*Pick<\s*typeof\s+prisma\b|^\s*typeof\s+prisma\b|^\s*PrismaClient\b/;
@@ -377,6 +382,7 @@ function offencesIn(scope: Scope, src: string): Offence[] {
   const { body, client } = scope;
   const where = (i: number) => `${scope.label.split(" ")[0].replace(/:\d+$/, "")}:${lineOf(src, scope.at + i)}`;
   const lineText = (i: number) => body.slice(body.lastIndexOf("\n", i) + 1, body.indexOf("\n", i) < 0 ? undefined : body.indexOf("\n", i)).trim();
+  const known = (i: number) => `${scope.label.split(" ")[0].replace(/:\d+$/, "")}  ${lineText(i)}` in KNOWN_OFF_CLIENT;
 
   // 1. The bare client is never named.
   const bare = /(?<!typeof\s)(?<![\w$.])prisma(?![\w$])/g;
@@ -398,8 +404,7 @@ function offencesIn(scope: Scope, src: string): Offence[] {
       ok = callOnClient(callee, body.slice(next + 1, close), client);
     }
     if (!ok) {
-      const key = `${where(m.index)} ${lineText(m.index)}`;
-      if (key in KNOWN_OFF_CLIENT) continue;
+      if (known(m.index)) continue;
       out.push({ where: where(m.index), text: lineText(m.index), why: `awaits something that is not on \`${client}\` and is not handed \`${client}\` — a database call here runs on a second connection, outside the transaction` });
     }
   }
@@ -415,7 +420,7 @@ function offencesIn(scope: Scope, src: string): Offence[] {
     if (body[afterCallee] !== "(") continue;
     if (/^(await|new|typeof|void)$/.test(callee)) continue;
     const close = closerOf(body, afterCallee);
-    if (!handedClient(body.slice(afterCallee + 1, close), client)) {
+    if (!handedClient(body.slice(afterCallee + 1, close), client) && !known(i)) {
       out.push({ where: where(i), text: lineText(i), why: `returns \`${callee}(…)\` without handing it \`${client}\` — if it reaches the database it does so on a second connection; if it is pure, name it in KNOWN_OFF_CLIENT` });
     }
   }
@@ -487,8 +492,11 @@ describe("a transaction stays on its own connection", () => {
   }
 
   it("KNOWN_OFF_CLIENT names only lines that exist", () => {
-    const all = new Set(swept.flatMap((s) => s.offences.map((o) => `${o.where} ${o.text}`)));
-    for (const key of Object.keys(KNOWN_OFF_CLIENT)) expect(all.has(key) || swept.some((s) => readSource(s.file).includes(key.split(" ").slice(1).join(" "))), key).toBe(true);
+    for (const key of Object.keys(KNOWN_OFF_CLIENT)) {
+      const [file, text] = key.split("  ");
+      expect(readSource(file).split("\n").map((l) => l.trim()), key).toContain(text);
+    }
+    // That the one named as pure is pure is read in `the-pots-nine-holes-question-waits-for-nothing.test.ts`.
   });
 });
 
@@ -547,6 +555,16 @@ describe("the control: the scanner sees each shape it bans", () => {
       }
       const other = (db: Pick<typeof prisma, "player">, eventId: string) => lookUp(eventId);`);
     expect(offences.map((o) => o.why)).toEqual([expect.stringContaining("returns `lookUp(…)` without handing it `tx`"), expect.stringContaining("returns `lookUp(…)` without handing it `db`")]);
+  });
+
+  it("a call named in KNOWN_OFF_CLIENT is let through in its own file, and the same line anywhere else is not", () => {
+    const code = `
+      async function refusal(tx: Prisma.TransactionClient, eventId: string) {
+        const pots = await potsOn(tx, eventId);
+        return potsOnNewHoles(pots, { holes: 9, nine }).refused;
+      }`;
+    expect(sweep("src/lib/services/skins-holes.ts", stripComments(code)).offences).toEqual([]);
+    expect(plant(code).offences.map((o) => o.why)).toEqual([expect.stringContaining("returns `potsOnNewHoles(…)` without handing it `tx`")]);
   });
 
   it("a bare read AFTER the callback closes is not inside it (the brace matching)", () => {

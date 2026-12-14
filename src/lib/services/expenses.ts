@@ -43,7 +43,8 @@ import {
   type DerivedKind,
 } from "../domain/derived-games";
 import { skinsPotFor } from "./skins-pot";
-import { isSkinsScope, skinsGameLabel } from "@/lib/domain/skins-pot";
+import { potsNowOverEighteen } from "./skins-holes";
+import { SKINS_OVER_ALL_EIGHTEEN, isSkinsScope, skinsGameLabel } from "@/lib/domain/skins-pot";
 import { loadEventState, type HoleResultArr } from "./tournament";
 import { anyNotStarted, playedOn, roundFieldFor } from "./round-field";
 import { bothPairsAbsent } from "../domain/absent-pair";
@@ -248,6 +249,8 @@ export interface MoneyView {
      * does not have.
      */
     skins?: { stageId: string; net: boolean; scope: string; groupKey: string };
+    /** Said to somebody in a pot whose round was made eighteen holes: what it is played over now (ruling 10). Until it settles. */
+    note?: string;
   }>;
   /**
    * The signed-in player’s side-game money, itemised.
@@ -860,8 +863,8 @@ async function gameNets(
         // "Skins (Net)" and cannot tell which money is which — the same
         // failure as the unexplained lump this itemisation replaced.
         label: pot.groupKey
-          ? `${pot.groupKey} — ${skinsGameLabel(pot.net, isSkinsScope(pot.scope) ? pot.scope : "full")}`
-          : skinsGameLabel(pot.net, isSkinsScope(pot.scope) ? pot.scope : "full"),
+          ? `${pot.groupKey} — ${skinsGameLabel(pot.net, isSkinsScope(pot.scope) ? pot.scope : "full", view.roundHoles)}`
+          : skinsGameLabel(pot.net, isSkinsScope(pot.scope) ? pot.scope : "full", view.roundHoles),
         detail: won.length
           ? // `\s+`, not `s+`. Without the backslash this matched runs of the
             // LETTER s and collapsed them to a space, so the line a player
@@ -1506,6 +1509,8 @@ export async function moneyFor(
 
   const expenseNets = balances(domain, players.map((p) => p.id));
   const gamesResult = await gameNets(eventId, undefined, lens && { held: lens.held });
+  // The pots whose round was made eighteen holes: said to the people in them until the pot settles.
+  const overEighteen = skinsRows.length > 0 ? await potsNowOverEighteen(eventId) : new Set<string>();
   const mine = me ? entries.filter((p) => one(p.id) === me.id).map((p) => p.id) : [];
   const sheetOf = new Map(stages.map((s) => [s.id, s.teeSheet ?? ""]));
   const shows = (pot: { stageId: string; groupKey: string; entryMode: string; entrantIds: string[] }) =>
@@ -1810,8 +1815,10 @@ export async function moneyFor(
           .map((p) => {
             const confirmed = p.entrants.filter((e) => e.confirmed);
             const mine = me ? p.entrants.find((e) => one(e.playerId) === me.id) : undefined;
+            // On a nine-hole round the stored nine names nothing (`skinsGameLabel`).
+            const ofNine = stages.some((s) => s.id === p.stageId && s.holes === 9);
             const holes =
-              p.scope === "front" ? " front 9" : p.scope === "back" ? " back 9" : "";
+              ofNine ? "" : p.scope === "front" ? " front 9" : p.scope === "back" ? " back 9" : "";
             const what = `Skins — ${p.net ? "net" : "gross"}${holes}`;
             return {
               id: p.id,
@@ -1825,6 +1832,7 @@ export async function moneyFor(
               entrants: confirmed.length,
               youIn: !!mine,
               youConfirmed: !!mine?.confirmed,
+              ...(mine && overEighteen.has(p.id) && !gamesResult.settledPots.has(p.id) ? { note: SKINS_OVER_ALL_EIGHTEEN } : {}),
               skins: {
                 stageId: p.stageId,
                 net: p.net,
