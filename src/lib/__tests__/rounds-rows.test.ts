@@ -131,6 +131,17 @@ describe("what a round is", () => {
     expect(roundOwesDay(lone, { id: "r1", type: "Stroke Play" })).toBe(false);
   });
 
+  it("a league asks only its next unplayed week for a day, and a played week nothing", () => {
+    const f = FAMILY_FIXTURES.league();
+    const undated = f.rounds.map((r) => ({ ...r, scheduled: false }));
+    const asks = (rounds: typeof undated) => {
+      const st = tournamentStatus({ ...f, rounds });
+      return rounds.map((r) => roundOwesDay(st, r));
+    };
+    expect(asks(undated)).toEqual([true, false, false]);
+    expect(asks(undated.map((r, i) => (i === 0 ? { ...r, hasResult: true, closed: true } : r)))).toEqual([false, true, false]);
+  });
+
   it("a format keeps the capitals it is known by", () => {
     expect([formatSaid("Modified Stableford"), formatSaid("Four-Ball"), formatSaid("Four-Ball", false)]).toEqual(["Modified Stableford", "Four-ball", "four-ball"]);
   });
