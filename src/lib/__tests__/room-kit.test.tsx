@@ -384,6 +384,9 @@ describe("Customise: the one disclosure", () => {
     drawn.press(press());
     expect(editors(), "the unsaved change was folded away").toEqual(["name"]);
     expect(drawn.text()).toContain(BLOCKED_LINE);
+    // The refused fold is not remembered: cancelling the row afterwards does not fold it behind the person.
+    drawn.press(drawn.button("Cancel"));
+    expect(press().getAttribute("aria-expanded"), "it folded by itself when the row was cancelled").toBe("true");
     drawn.close();
     drawn = await pressable(room(more(), { ...arrive, saves: { name: save() } }));
     drawn.press(press());

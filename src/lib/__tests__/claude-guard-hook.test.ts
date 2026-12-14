@@ -72,6 +72,76 @@ describe("the hard-rule guard refuses", () => {
   });
 });
 
+describe("the owner's desktop stays light (agent standard q)", () => {
+  const onDesktop = { platform: "win32", agentId: "a1" };
+
+  it.each([
+    "npx vitest run src/lib/__tests__/x.test.ts --maxWorkers=1",
+    "npx tsc --noEmit",
+    "npx next lint",
+    "npx eslint e2e/a.spec.ts",
+    "npm test",
+    "npm run typecheck",
+    "npm run lint",
+    "npm run smoke",
+    "timeout 600 npx vitest run a.test.ts",
+    "nice -n 19 npx vitest run a.test.ts",
+    "node node_modules/vitest/vitest.mjs run a.test.ts",
+    "node_modules/.bin/tsc --noEmit",
+    'cd src && PATH="/c/x:$PATH" npx vitest run a.test.ts 2>&1 | tail -5',
+    'bash -c "npx vitest run a.test.ts"',
+    "bash /c/tmp/heavy.sh npx vitest run a.test.ts",
+    "npx stryker run",
+    "npm run mutation",
+    "node scripts/mutation.mjs",
+    "timeout -k 5 600 npx vitest run a.test.ts",
+    "for f in a b; do npx vitest run $f; done",
+    "if npx tsc --noEmit; then echo ok; fi",
+    "! npx vitest run a.test.ts",
+  ])("an agent may not run it on Windows: %s", (command) => {
+    const r = run(command, onDesktop);
+    expect(r.code, command).toBe(2);
+    expect(r.stderr).toContain("standard (q)");
+    // The same command is fine on a runner, and the main session may run one itself.
+    expect(run(command, { ...onDesktop, platform: "linux" }).code, "on a runner").toBe(0);
+    expect(run(command, { platform: "win32" }).code, "the main session").toBe(0);
+  });
+
+  it.each([
+    "tail -f /dev/null",
+    "timeout 2 tail -f /dev/null",
+    "tail -n0 -F /dev/null",
+    'bash -c "timeout 3 tail -f /dev/null"',
+    "for i in 1 2 3; do timeout 5 tail -f /dev/null; done",
+    "until [ -f x ]; do timeout 5 tail -f /dev/null; done",
+  ])(
+    "nobody uses tail as a timer on Windows: %s",
+    (command) => {
+      for (const opts of [onDesktop, { platform: "win32" }]) {
+        const r = run(command, opts);
+        expect(r.code, command).toBe(2);
+        expect(r.stderr).toContain("not a timer");
+      }
+    },
+  );
+
+  it.each([
+    "tail -5 .qa/out.txt",
+    "tail -f .qa/out.txt",
+    "grep -n vitest package.json",
+    "git add vitest.config.ts",
+    "git log --oneline -3 -- tsconfig.json",
+    "node scripts/qa/what-changed.mjs",
+    "npm run qa:changed",
+    "node scripts/qa/breaks.mjs --check qa-breaks.json",
+    'git commit --dry-run -m "npx vitest run was green on CI"',
+  ])("an agent may still: %s", (command) => {
+    const r = run(command, onDesktop);
+    expect(r.stderr, command).toBe("");
+    expect(r.code).toBe(0);
+  });
+});
+
 describe("waiting on CI (agent standard a: the GitHub API budget is shared)", () => {
   it.each([
     "gh run watch",

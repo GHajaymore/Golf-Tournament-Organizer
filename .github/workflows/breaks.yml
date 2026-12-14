@@ -44,6 +44,9 @@ env:
   DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
   PRISMA_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
   NEXT_TELEMETRY_DISABLED: "1"
+  # The type check needs 2.2 GB and Node gives up at about 2 (2026-12-13: two breaks of seven were called DOES NOT COMPILE, with no type
+  # error, when the checker had run out of memory). The same figure as ci.yml, round.yml and repeat-spec.yml.
+  NODE_OPTIONS: --max-old-space-size=6144
 
 jobs:
   plan:

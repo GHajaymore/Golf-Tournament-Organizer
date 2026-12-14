@@ -128,6 +128,14 @@ describe("(a) eventNext satisfies every invariant, in every cell", () => {
         expect(n.phaseWord, "A6").not.toMatch(/live/i);
         expect(n.job.quiet || n.job.key === "tee-sheet" || n.job.key === "schedule", "A6").toBe(true);
       }
+      // A8 (F-WALK-1) Publish never says it waits while it is the Now, and says so only while a required stop before it is undone.
+      const publish = n.stops.find((s) => s.key === "setup-publish");
+      if (publish) {
+        const undoneBefore = n.stops.some((s) => s.key !== "setup-publish" && s.group === "setup" && s.required && s.state !== "done");
+        if (publish.state === "now") expect(publish.reason, "A8 Now").not.toMatch(/waits/i);
+        if (/waits for the stops/i.test(publish.reason)) expect(undoneBefore, "A8 waits only when something before is undone").toBe(true);
+        if (c.phase === "ready") expect(publish.reason, "A8 ready").toBe("");
+      }
       // A7 exactly one Now (none at the end); no done stop after it in its own group (an interrupt is out of order by design).
       const nows = n.stops.filter((s) => s.state === "now");
       expect(nows, "A7").toHaveLength(c.phase === "complete" ? 0 : 1);
