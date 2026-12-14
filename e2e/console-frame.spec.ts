@@ -18,7 +18,7 @@ import { addDays } from "../src/lib/domain/round-dates";
  *   widths     1024 to 1920 with a long event name and a long club name: nothing scrolls sideways, every row is a 44px target
  *
  * The rooms are still "building", so the frame is asked for with `?stepper=1&build=1`, which never answers in production. The
- * plain address is opened too, and has no frame. On a phone the frame is not drawn and the phone's own strip still is.
+ * plain address is opened too, and has no frame. On a phone this frame is not drawn: the phone's own is `phone-frame.spec.ts`.
  *
  *   publishes  from a set-up room that is not Home, by the rail's green box, ending with the event published in the database
  *
@@ -73,10 +73,10 @@ test("she moves by the rail, opens another event from it, and finds the rest beh
     const before = await aboveTheRoom(page);
 
     if (!isWide(page)) {
-      // A PHONE KEEPS ITS OWN SHELL on a new-look room too, until RD-16.
+      // A PHONE HAS A FRAME OF ITS OWN on a new-look room (RD-16, `phone-frame.spec.ts`), and none of the desktop's.
       await page.goto(`/registration${NEW}`);
-      await expect(page.locator("section.ls.ls-folded"), "the phone lost its strip").toBeVisible({ timeout: 30_000 });
-      await expect(page.locator(".m-topbar")).toBeVisible();
+      await expect(page.locator(".sp-top"), "the phone has no top bar").toBeVisible({ timeout: 30_000 });
+      await expect(page.locator(".sp-foot"), "the phone has no tabs").toBeVisible();
       await expect(page.locator(".sh-bar")).toBeHidden();
       await expect(page.locator(".sh-rail")).toBeHidden();
       expect(await aboveTheRoom(page), "the phone's room starts lower than it did").toBeLessThanOrEqual(before);
@@ -225,7 +225,7 @@ test("from a set-up room that is not Home she publishes by the rail's green box,
     await prisma.organization.update({ where: { id: f.orgId }, data: { timeZone: ZONE } });
     const page = await f.ctx.newPage();
     watchPageErrors(page, errors);
-    if (!isWide(page)) return; // the phone's own strip is walked by the first test; the rail is a desktop's
+    if (!isWide(page)) return; // the phone's Now line is walked by `phone-frame.spec.ts`; the rail is a desktop's
     expect(isLaunched(await f.status()), "CONTROL: the fixture's event is already published").toBe(false);
     await open(page, "/registration");
     const publish = page.locator(".sh-rail").getByRole("button", { name: "Publish to players" });
@@ -259,7 +259,7 @@ test("from 1024 to 1920, with long names, nothing scrolls sideways and every row
     const page = await f.ctx.newPage();
     if (!isWide(page)) {
       await page.goto(`/registration${NEW}`);
-      await expect(page.locator("section.ls.ls-folded")).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator(".sp-foot")).toBeVisible({ timeout: 30_000 });
       expect(await pageSidewaysPx(page), "the phone scrolls sideways").toBeLessThanOrEqual(0);
       return;
     }

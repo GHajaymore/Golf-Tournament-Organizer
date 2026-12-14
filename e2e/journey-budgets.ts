@@ -196,13 +196,15 @@ export const JOURNEY_BUDGETS: Record<string, JourneyBudget> = {
   // LOWERED AGAIN WHEN THE CREATE STORED ITS TEES (RD-05's writer, 14 Dec 2026), desk-counted: the club's one competition set is
   // the event's from the create, so the trip to Event goes ("Event" in the menu, the tee, Save; on a phone "Open menu" too):
   // 10 → 7 and 13 → 9, 4 screens over 4 visits. CI's JOURNEY line confirms it, per project, in the same pull request.
+  // LOWERED ON A PHONE BY THE NEW FRAME'S TABS (RD-16, 14 Dec 2026), desk-counted: while an event is set up Tee times is a tab, so that trip
+  // is one press where it was "Open menu" and the link: 9 → 8. The desk's count does not move. CI's JOURNEY line confirms it.
   // Route: /dashboard → /tournaments → /registration → /foursomes. No seconds ceiling until the panel sets one.
   "secretary-standard-setup@redesign": {
     ceiling: { presses: 7, screens: 4, visits: 4, returns: 0, boxes: 0, chars: 0 },
     ceilingByProject: {
       desktop: { presses: 7, screens: 4, visits: 4, returns: 0, boxes: 0, chars: 0 },
-      phone: { presses: 9, screens: 4, visits: 4, returns: 0, boxes: 0, chars: 0 },
-      "small-phone": { presses: 9, screens: 4, visits: 4, returns: 0, boxes: 0, chars: 0 },
+      phone: { presses: 8, screens: 4, visits: 4, returns: 0, boxes: 0, chars: 0 },
+      "small-phone": { presses: 8, screens: 4, visits: 4, returns: 0, boxes: 0, chars: 0 },
     },
     target: { presses: 5, screens: 4, visits: 4, returns: 0, boxes: 0, chars: 0 },
     by: "the roster on Entries in one press — the GPL's slices; the tees at the create (U2) and one publish (S4) are in",

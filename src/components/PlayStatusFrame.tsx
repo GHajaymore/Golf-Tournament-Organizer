@@ -87,8 +87,9 @@ export function PlayStatusFrame({ since, children }: { since: string; children: 
     const el = frame.current;
     if (!el || !suspended) return;
     const root = document.documentElement;
-    const topBar = document.querySelector<HTMLElement>(".m-topbar");
-    const tabBar = document.querySelector<HTMLElement>(".m-tabbar");
+    // The phone's bars: today's, or the new frame's (RD-16). One pair or the other is in the page, never both.
+    const topBar = document.querySelector<HTMLElement>(".m-topbar") ?? document.querySelector<HTMLElement>(".sp-top");
+    const tabBar = document.querySelector<HTMLElement>(".m-tabbar") ?? document.querySelector<HTMLElement>(".sp-foot");
     // A bar hidden on a desktop (`display: none`) measures 0.
     const place = () => {
       const top = topBar?.getBoundingClientRect().height ?? 0;

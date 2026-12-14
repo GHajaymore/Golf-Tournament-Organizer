@@ -17,6 +17,7 @@ import { BackToTheRound } from "@/components/BackToTheRound";
 import { ConsolePlayStatus } from "@/components/ConsolePlayStatus";
 import { LifecycleStepperLazy } from "@/components/LifecycleStepperLazy";
 import { ConsoleFrameLazy } from "@/components/shell/ConsoleFrameLazy";
+import { PhoneBarLazy, PhoneFootLazy } from "@/components/shell/PhoneFrameLazy";
 import { PublishedLine } from "@/components/next/PublishedLine";
 import { launchShellFor } from "@/lib/services/launch-shell";
 import { navFlagsOf } from "@/lib/domain/default-board-is";
@@ -29,6 +30,7 @@ import { eventNextFor } from "@/lib/services/event-next";
 import { navForRole, deniedScreenNames } from "@/lib/nav";
 import { lifecycleNav } from "@/lib/nav-lifecycle";
 import { shellNav } from "@/lib/nav-shell";
+import { phoneNav } from "@/lib/nav-phone";
 import { KEEPS_SIDEBAR } from "@/lib/shell-here";
 import { loadEventState } from "@/lib/services/tournament";
 import { tournamentStatusFor } from "@/lib/services/tournament-status";
@@ -265,6 +267,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // THE FRAME IS THE CONSOLE'S, NOT A ROOM'S (the review of 14 Dec): once any room is shown, every organizer screen has the bar, and the rail
   // wherever an event is open, so no page swaps one whole frame for another. Not a casual round (one screen) and not a player.
   const frame = merges.size > 0 && !casualShell && session.viewRole !== "player" ? shellNav(sections, trackDrawn, flatSections) : null;
+  // The phone's half of the same frame (RD-16): the same rooms and doors, with the tabs picked by where the event is.
+  const phone = frame ? phoneNav(frame, trackDrawn, flatSections) : null;
   const themeStyleSheet = themeCss(theme, "#club-theme") + cardCss(theme, '#club-theme [data-look="card"]') + (frame ? cardCss(theme, "#club-theme .sh-frame") : "");
   // Beside the theme, for the same reason: one club decision, a dozen readers.
   const fmt = session.eventId
@@ -362,8 +366,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           sidebar
         ))}
       <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
-        {/* The mark at every width on a casual round, where no sidebar carries it. */}
-        <MobileTopBar always={casualShell} />
+        {/* The mark at every width on a casual round, where no sidebar carries it. With the new frame the phone's top bar is its own. */}
+        {phone ? (
+          <PhoneBarLazy brand={brand} event={trackDrawn && event ? { name: event.name, dates: event.dates } : null} track={trackDrawn} canSwitch={session.viewRole === "admin"} nav={phone} />
+        ) : (
+          <MobileTopBar always={casualShell} />
+        )}
         {event && !session.openEventDeleted && (
           <EventContextBar
             name={event.name}
@@ -417,17 +425,21 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <ArchiveReadOnly key={session.eventId} archived={archived !== null}>{children}</ArchiveReadOnly>
         </main>
       </div>
-      {!casualShell && (
-        <MobileTabBar
-          sections={sections}
-          name={session.name}
-          role={session.role}
-          viewRole={session.viewRole}
-          initials={initials}
-          brand={brand}
-          organizer={organizer}
-        />
-      )}
+      {/* THE PHONE'S FOOT (RD-16): the Now line, the tabs and More, the last thing in the page. Without the new frame, the tab bar as it was. */}
+      {!casualShell &&
+        (phone ? (
+          <PhoneFootLazy nav={phone} track={trackDrawn} press={press} who={{ name: session.name, role: session.role, viewRole: session.viewRole, organizer }} />
+        ) : (
+          <MobileTabBar
+            sections={sections}
+            name={session.name}
+            role={session.role}
+            viewRole={session.viewRole}
+            initials={initials}
+            brand={brand}
+            organizer={organizer}
+          />
+        ))}
     </div>
     </DistanceUnitProvider>
     </GolfTermsProvider>
