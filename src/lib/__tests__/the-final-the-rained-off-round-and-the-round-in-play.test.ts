@@ -399,7 +399,7 @@ describe("the cut watch is worded from the table the cut is taken on", () => {
  */
 describe("a finalist disqualified since is put back on his Course Handicap", () => {
   const event = (catIndex: number) => {
-    base({ status: "completed", format: "match", matchTiebreakers: '["lower-handicap"]' });
+    base({ status: "completed", format: "match", tiebreakers: '["lower-handicap"]' });
     fake.add("Group", { id: "A", eventId: "e", name: "A", position: 0 });
     stage("r1", 1, { type: "Round Robin", format: "Match Play", closedAt: CLOSED });
     stage("r2", 2, { type: "Single Match Stage", format: "Match Play", singleMatchRule: JSON.stringify({ kind: "named", a: "ann", b: "cat" }), closedAt: CLOSED });
