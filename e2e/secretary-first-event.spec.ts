@@ -772,8 +772,8 @@ test.describe("@redesign", () => {
       // Save waits for two courses to be chosen, and says why.
       await create.getByRole("button", { name: "Save course", exact: true }).click();
       await expect(events.refusal(create), "one course was accepted for two or more").toContainText(/two or more/i);
-      await create.getByLabel(`${mark} North Links`).check();
-      await create.getByLabel(`${mark} South Links`).check();
+      await create.getByRole("checkbox", { name: `${mark} North Links` }).check();
+      await create.getByRole("checkbox", { name: `${mark} South Links` }).check();
       await events.save(create, "where");
       await events.createButton(create, /^Create /).click();
       await page.waitForURL(/\/registration/, { timeout: 60_000 });

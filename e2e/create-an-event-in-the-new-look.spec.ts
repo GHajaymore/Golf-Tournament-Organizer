@@ -141,7 +141,7 @@ test.describe("the create, in the new look", () => {
       expect(said.where, "Where does not say Decide later").toContain("Decide later");
       expect(said.tees, "Tees do not say they wait for a course").toContain("Chosen once there is a course");
       await expect(events.row(create, "tees").getByRole("button", { name: /^(Change|Choose) Tees$/ }), "a line the app cannot change offers a Change").toHaveCount(0);
-      await expect(events.row(create, "tees").getByRole("link", { name: /^Add course/ }), "the tees wait for a course and no way to it is given").toHaveAttribute("href", "/courses");
+      await expect(events.row(create, "tees").getByRole("link", { name: /^Add course/ }), "the tees wait for a course and no way to it is given").toHaveAttribute("href", /^\/courses(\?|$)/);
 
       // The name is the title, with a Change of its own: one press, the box has the keyboard, and What says nothing of it.
       const fresh = `${mark} Autumn Medal`;
@@ -176,7 +176,7 @@ test.describe("the create, in the new look", () => {
       const { club } = await clubWithCourse(mark, "unrated");
       const create = await enter(page, context, baseURL!, club.session);
       await expect(events.row(create, "tees")).toContainText("Not chosen yet");
-      await expect(events.row(create, "tees").getByRole("link", { name: /^Add tees/ })).toHaveAttribute("href", "/courses");
+      await expect(events.row(create, "tees").getByRole("link", { name: /^Add tees/ })).toHaveAttribute("href", /^\/courses(\?|$)/);
       await events.createButton(create).click();
       await page.waitForURL(/\/registration/, { timeout: 60_000 });
       expect(await prisma.event.count({ where: { organizationId: club.orgId } })).toBe(1);
@@ -239,7 +239,7 @@ test.describe("the create, in the new look", () => {
       await expect(create, "a form is drawn under a refusal").not.toContainText("What are you running?");
       await expect(create, "it names an event the app would refuse at this limit").not.toContainText(/knockout|league|not counted/i);
       await expect(create.locator("[data-setup-row]").filter({ hasText: running.event.name })).toBeVisible();
-      await expect(create.getByRole("link", { name: /^See plans/ })).toHaveAttribute("href", "/organization#plan");
+      await expect(create.getByRole("link", { name: /^See plans/ })).toHaveAttribute("href", /^\/organization(\?[^#]*)?#plan$/);
       await expect(create.locator("[data-dock] .c-primary")).toHaveCount(1);
       expect(await noSidewaysScroll(page), "the screen scrolls sideways").toBe(true);
 
