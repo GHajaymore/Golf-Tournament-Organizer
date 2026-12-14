@@ -1137,6 +1137,8 @@ export const TIER_RULES = [
   ["core", ["src/lib/services/handicap-card.ts", "src/lib/services/handicap-record.ts", "src/lib/domain/handicap-feed.ts", "src/lib/domain/tee-index.ts", "src/lib/domain/tee-par.ts"]],
   // A league pair that is not there: what it costs, who wins for want of opponents, who a late pair plays (`league-draw.ts` is above).
   ["core", ["src/lib/domain/absent-pair.ts", "src/lib/services/league-unopposed.ts", "src/lib/services/league-seat.ts"]],
+  // Who is first, what a side's rounds add up to, the tees a course is played from and which cup matches count (14 Dec 2026).
+  ["core", ["src/lib/domain/first-place.ts", "src/lib/services/side-finish.ts", "src/lib/services/pair-totals.ts", "src/lib/services/cup-lineup.ts", "src/lib/domain/standard-tees.ts"]],
   // Who plays next and on what: the cut and who is in it, which round is being played, how sides are drawn, where a round is
   // played, whose card a player holds, what must be confirmed again after a correction, and the printed match cards.
   ["core", ["src/lib/domain/cut-ready.ts", "src/lib/domain/cut-field.ts", "src/lib/domain/current-round.ts", "src/lib/domain/side-cut.ts", "src/lib/domain/my-card-round.ts", "src/lib/domain/confirm-again.ts", "src/lib/domain/venue.ts", "src/lib/services/cut-record.ts", "src/lib/services/draw-sides.ts", "src/lib/services/confirm-again.ts", "src/lib/services/print-matches.ts", "src/lib/services/me.ts"]],
