@@ -14,9 +14,10 @@ import { cutFixture, round, SECRETARY, through } from "./cut-fixture";
  * Six players: g1 68, g2 70, g3 71 | g4 75, g5 76, g6 80, and the top 3 play the afternoon.
  */
 const fake = await vi.hoisted(async () => (await import("./stand-in-db")).standInDb());
+const who = vi.hoisted(() => ({ session: null as unknown }));
 vi.mock("@/lib/db", () => ({ prisma: fake.prisma }));
 vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn, revalidatePath: () => {}, revalidateTag: () => {} }));
-vi.mock("@/lib/auth", () => ({ getSession: async () => SECRETARY, setActiveEvent: async () => {} }));
+vi.mock("@/lib/auth", () => ({ getSession: async () => who.session, setActiveEvent: async () => {} }));
 vi.mock("@/lib/services/push", async (real) => ({ ...(await real<object>()), sendPushTo: async () => {} }));
 
 const { setRoundClosed } = await import("@/app/actions/tournament");
@@ -29,6 +30,7 @@ const MORNING: Record<string, number> = { g1: 68, g2: 70, g3: 71, g4: 75, g5: 76
 
 /** Both rounds today at the club, nothing scored. */
 beforeEach(() => {
+  who.session = SECRETARY;
   const playedOn = clubToday(ZONE);
   F.base({ startOn: playedOn, endOn: playedOn });
   F.set("Organization", "o", { timeZone: ZONE });
