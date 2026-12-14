@@ -2,6 +2,7 @@ import { test, expect, type Page } from "./coverage";
 import { expectAtLeastPx } from "./at-least-px";
 import { landingSettled } from "./landing-settled";
 import { pageSidewaysPx } from "./overflow";
+import { prisma, makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture";
 
 /**
  * TWO THINGS A WALK FOUND, EACH PROVED BY WHERE THE BOX ENDS UP ON THE SCREEN.
@@ -15,8 +16,8 @@ import { pageSidewaysPx } from "./overflow";
  * ABOVE the screen at 1280x800, 1006px down on a phone). After a real press the email box must be
  * inside the viewport and under the sticky header at 320, 375, 393, 1139 and 1280.
  *
- * Read the facts off the fixture, not assumed: the organizer the project signs in as owns at least one
- * tournament in the list (its Delete bin is how we find a row).
+ * F-WALK-2 makes its own club, with two tournaments, and signs in as its secretary: no project is signed in
+ * by itself, and a list nobody owns draws no bin (the first run stood on the front door and found none).
  *
  * WHAT IT CANNOT SEE: the held (before launch) page, where the owners' box is folded behind a link. CI and previews
  * are not held TODAY, but they can be (`holdRule`, sign-in-gate.ts, when SIGNIN_ALLOW_EMAILS names somebody), so only
@@ -48,37 +49,53 @@ async function insideTheScreen(page: Page, selector: string, what: string, top =
 }
 
 test.describe("F-WALK-2: the Tournaments list's delete question is on the screen", () => {
+  test.afterAll(async () => {
+    await prisma.$disconnect();
+  });
   for (const width of [...PHONES, ...DESKTOPS]) {
-    test(`at ${width}px wide`, async ({ page }, testInfo) => {
+    test(`at ${width}px wide`, async ({ page, context, baseURL }, testInfo) => {
       const phone = (PHONES as readonly number[]).includes(width);
       test.skip(testInfo.project.name === "small-phone" && width !== 320, "one phone project per width set");
       test.skip(phone ? testInfo.project.name === "desktop" : testInfo.project.name !== "desktop", "phone widths on the phone projects, desktop widths on desktop");
-      await page.setViewportSize({ width, height: 800 });
-      const res = await page.goto("/tournaments");
-      expect(res?.status(), "/tournaments did not render").toBeLessThan(400);
-      const bin = page.locator('[data-row-actions] button[aria-label^="Delete "]').first();
-      await expect(bin, "the fixture's organizer has a tournament they may delete").toBeVisible();
-      if (phone) await expectAtLeastPx((await bin.boundingBox())!.height, 44, "the bin's height");
-      await insideTheScreen(page, '[data-row-actions] button[aria-label^="Delete "]', "the bin");
+      const mark = `zz-walk-${testInfo.project.name}-${width}`;
+      const club = await makeClub(mark);
+      try {
+        const keep = await makeEvent(club, "Club Championship", { status: "live", stages: [{ format: "Stroke Play", holes: 18 }], players: 2 });
+        await makeEvent(club, "Practice Day", { status: "draft", stages: [{ format: "Stroke Play", holes: 18 }], players: 2 });
+        await signIn(context, baseURL!, club, keep.event.id);
+        await page.setViewportSize({ width, height: 800 });
+        const res = await page.goto("/tournaments");
+        expect(res?.status(), "/tournaments did not render").toBeLessThan(400);
+        expect(new URL(page.url()).pathname, "sent away from the list: not signed in?").toBe("/tournaments");
+        const bin = page.locator('[data-row-actions] button[aria-label^="Delete "]').first();
+        await expect(bin, "the fixture's organizer has a tournament they may delete").toBeVisible();
+        if (phone) await expectAtLeastPx((await bin.boundingBox())!.height, 44, "the bin's height");
+        // Scrolled DOWN to it, never across: `scrollIntoView` would also pull a too-wide table sideways and hide the fault.
+        await bin.evaluate((el) => window.scrollBy({ top: el.getBoundingClientRect().top - window.innerHeight / 2, left: 0, behavior: "instant" }));
+        await insideTheScreen(page, '[data-row-actions] button[aria-label^="Delete "]', "the bin");
 
-      await bin.click();
-      const question = page.locator(".ev-question").first();
-      await expect(question).toContainText("permanent");
-      await insideTheScreen(page, ".ev-question", "the delete question");
-      await insideTheScreen(page, '[data-row-actions] button[aria-label$="for good"]', "the tick");
-      await insideTheScreen(page, '[data-row-actions] button[aria-label^="Keep "]', "the cross");
-      if (phone) {
-        for (const label of ['button[aria-label$="for good"]', 'button[aria-label^="Keep "]']) {
-          const box = (await page.locator(`[data-row-actions] ${label}`).first().boundingBox())!;
-          expectAtLeastPx(box.width, 44, `${label} width`);
-          expectAtLeastPx(box.height, 44, `${label} height`);
+        await bin.click();
+        const question = page.locator(".ev-question").first();
+        await expect(question).toContainText("permanent");
+        await insideTheScreen(page, ".ev-question", "the delete question");
+        await insideTheScreen(page, '[data-row-actions] button[aria-label$="for good"]', "the tick");
+        await insideTheScreen(page, '[data-row-actions] button[aria-label^="Keep "]', "the cross");
+        if (phone) {
+          for (const label of ['button[aria-label$="for good"]', 'button[aria-label^="Keep "]']) {
+            const box = (await page.locator(`[data-row-actions] ${label}`).first().boundingBox())!;
+            expectAtLeastPx(box.width, 44, `${label} width`);
+            expectAtLeastPx(box.height, 44, `${label} height`);
+          }
         }
+        // No sideways scrolling of the page, and the question is as wide as it is read (not squeezed to 220px on a phone).
+        const wide = await pageSidewaysPx(page);
+        expect(wide, "the page scrolls sideways").toBeLessThanOrEqual(0);
+        await page.locator('[data-row-actions] button[aria-label^="Keep "]').first().click();
+        await expect(question).toBeHidden();
+        expect(await prisma.event.count({ where: { organizationId: club.orgId } }), "Keep deleted a tournament").toBe(2);
+      } finally {
+        await dropClub(mark);
       }
-      // No sideways scrolling of the page, and the question is as wide as it is read (not squeezed to 220px on a phone).
-      const wide = await pageSidewaysPx(page);
-      expect(wide, "the page scrolls sideways").toBeLessThanOrEqual(0);
-      await page.locator('[data-row-actions] button[aria-label^="Keep "]').first().click();
-      await expect(question).toBeHidden();
     });
   }
 });
