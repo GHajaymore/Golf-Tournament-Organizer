@@ -252,6 +252,21 @@ describe("the final report", () => {
     if (whole?.kind !== "event") throw new Error("a medal has an event report");
     expect(whole.report.standing?.length, "CONTROL: the staff's copy has everybody").toBe(4);
   });
+
+  it("published: the players' copy is for the field and for those who have left it, not for an entry not yet in it", async () => {
+    await publish("participants");
+    const copyFor = async (status: string, isStaff = false) => {
+      await prisma.player.update({ where: { id: id.Ben }, data: { status } });
+      return (await reportAudienceFor(eventId, { email: at("Ben"), staff: isStaff })).kind;
+    };
+    try {
+      for (const status of ["confirmed", "withdrawn", "disqualified"]) expect(await copyFor(status), status).toBe("player");
+      for (const status of ["pending", "waitlisted"]) expect(await copyFor(status), status).toBe("public");
+      expect(await copyFor("pending", true), "the staff's copy is not asked of an entry").toBe("staff");
+    } finally {
+      await prisma.player.update({ where: { id: id.Ben }, data: { status: "confirmed" } });
+    }
+  });
 });
 
 describe("a public page", () => {

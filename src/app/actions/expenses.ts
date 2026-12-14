@@ -16,6 +16,7 @@ import {
 import { money as fmtMoney } from "@/lib/domain/money-format";
 import { currencyForEvent } from "@/lib/services/organization";
 import { inTheMoney, moneyFor } from "@/lib/services/expenses";
+import { playerLensFor } from "@/lib/services/money-shown";
 import { THE_POT, THE_POT_NAME } from "@/lib/domain/pot-in-hand";
 import { lockEventFirst } from "@/lib/services/round-cards";
 import { moneyRulesVersion } from "@/lib/domain/money-rules-version";
@@ -653,9 +654,13 @@ export async function recordSettlement(
    * A PAYMENT IS RECORDED ONCE (H6 2, 12 Dec 2026). He pressed Mark settled, and a minute later the other of the two, or
    * the treasurer, pressed it on a page opened before: two payments, and the winner told to give one back. So the same
    * payment is taken again only where the ledger says that much is owed again.
+   *
+   * While the standings are held from players, a player's same payment is recorded once, whatever the ledger says: a second
+   * is the organizer's to record.
    */
   const stands = (id: string) => view.standing.find((s) => s.playerId === id)?.netCents ?? 0;
-  if (recorded > 0 && Math.min(-stands(fromPlayerId), stands(toPlayerId)) < amount) {
+  const held = recorded > 0 && !isStaff && !!(await playerLensFor({ email: session.email, role: "player", viewRole: "player" }, eventId))?.held;
+  if (recorded > 0 && (held || Math.min(-stands(fromPlayerId), stands(toPlayerId)) < amount)) {
     revalidatePath("/", "layout");
     return { ok: false, error: `${money(amount, currency)} from ${nameOf(fromPlayerId)} to ${nameOf(toPlayerId)} is already recorded.` };
   }

@@ -35,6 +35,7 @@ import { countTwos } from "../domain/derived-games";
 import { amountsShownTo } from "../domain/report-settings";
 import { plural } from "../format";
 import { byAddress } from "../domain/my-entry";
+import { LEFT_THE_FIELD } from "../domain/left-the-field";
 import type { HighlightRound } from "../domain/report-highlights";
 import type { MovementRound } from "../domain/report-movement";
 import type { WeekBasis } from "../domain/week-basis";
@@ -83,10 +84,11 @@ export async function boardOpenToPlayers(eventId: string): Promise<boolean> {
 }
 
 /**
- * The audience a viewer gets: staff in the console; a signed-in person with a
- * row in this tournament's field, once the standings are open to the field
- * (until then the report, which is the standings and the prizes, is nobody's
- * but the staff's); and everybody else the public copy.
+ * The audience a viewer gets: staff in the console; a signed-in person in this
+ * tournament's field, or who was in it and left, once the standings are open to
+ * the field (until then the report, which is the standings and the prizes, is
+ * nobody's but the staff's); and everybody else the public copy. An entry
+ * awaiting approval, or on the waiting list, is not yet in the field.
  */
 export async function reportAudienceFor(
   eventId: string,
@@ -95,7 +97,7 @@ export async function reportAudienceFor(
   const email = (viewer?.email ?? "").trim();
   if (!viewer || !email) return { kind: "public" };
   if (viewer.staff) return { kind: "staff", email };
-  const inField = await prisma.player.findFirst({ where: { eventId, ...byAddress(email) }, select: { id: true } });
+  const inField = await prisma.player.findFirst({ where: { eventId, ...byAddress(email), status: { in: ["confirmed", ...LEFT_THE_FIELD] } }, select: { id: true } });
   if (!inField) return { kind: "public" };
   return (await boardOpenToPlayers(eventId)) ? { kind: "player", email } : { kind: "nobody" };
 }

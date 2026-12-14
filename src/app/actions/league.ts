@@ -121,7 +121,7 @@ export async function nominatePair(
 
   const stage = await prisma.stage.findFirst({
     where: { id: stageId, eventId },
-    select: { id: true, holes: true, closedAt: true },
+    select: { id: true, holes: true },
   });
   if (!stage) return { ok: false, error: "That round isn't in this tournament." };
 
@@ -212,9 +212,8 @@ export async function nominatePair(
   });
   const byId = new Map(players.map((p) => [p.id, p.name]));
 
-  // Scored already, the week cannot be drawn again: a pair named now takes the match that is waiting for one.
-  const takesAMatch = stage.closedAt === null && (await redrawRefusalFor(eventId, stageId)) !== null;
-  const season = takesAMatch ? (await leagueSeason(eventId)).season : [];
+  let takesAMatch = false;
+  const { season } = await leagueSeason(eventId);
 
   // THE PAIR, ITS TWO PLAYERS AND ITS FIGURE, OR NONE OF THEM. A failure part-way used to leave a pair of one, or a pair
   // at the wrong allowance, that the captain could not put up again ("already in a pair this week").
@@ -247,6 +246,9 @@ export async function nominatePair(
       // A pair put up in a Best Ball week already under way plays the figure for its own shape, never the format's
       // own its players froze at while on no side (golfpro-f1515-1): the one rule `addTeamMember` asks.
       for (const playerId of clean) await joinerTakesSideFigure(tx, eventId, pair.id, playerId);
+      // Scored already, the week cannot be drawn again: a pair named now takes the match that is waiting for one. Asked under
+      // the lock, so a first score that landed while this press waited is counted.
+      takesAMatch = (await redrawRefusalUnderLock(tx, eventId, stageId)) !== null;
       if (takesAMatch) await seatLatePair(tx, { eventId, stage, clubId, pairId: pair.id, season });
       // Named once the week has a score, with nobody waiting for it: it would win a match nobody played, and could not be taken out.
       if (await wonUnopposed(tx, eventId, { id: pair.id, stageId })) throw new NobodyToPlay();

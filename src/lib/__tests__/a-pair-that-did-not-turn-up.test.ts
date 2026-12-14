@@ -37,6 +37,7 @@ const { roundMoneyFinality } = await import("@/lib/services/expenses");
 const { roundFieldFor } = await import("@/lib/services/round-field");
 const { leagueWeekMeetings } = await import("@/lib/domain/league-draw");
 const { LeagueMeetings } = await import("@/components/LeagueMeetings");
+const { GUIDE_STEPS } = await import("@/lib/guide-steps");
 
 type Row = Record<string, unknown>;
 type System = "match" | "holes" | "holes-and-match" | "nassau";
@@ -322,6 +323,42 @@ describe("a club that put up too few pairs", () => {
       expect(await add(Y)).toEqual({ ok: true });
       expect(fake.db.Match.filter((m: Row) => [m.teamAId, m.teamBId].includes(`s0${X}2`))).toHaveLength(1);
       expect((await club(X)).points, "it is to be played now").toBe(1);
+    });
+    it("takes the match that is waiting when the week's first score lands while the press waits for its turn", async () => {
+      const shortOfOne = async () => {
+        shortWeek();
+        fake.db.TeamMember = fake.db.TeamMember.filter((t: Row) => t.teamId !== `s0${Y}2`);
+        await drawLeagueWeek("s0");
+      };
+      const waiting = () => fake.db.Match.filter((m: Row) => [m.teamAId, m.teamBId].includes(`s0${X}2`)).length;
+      await shortOfOne();
+      fake.hooks.onLock = () => {
+        fake.hooks.onLock = null;
+        scoreAll();
+      };
+      try {
+        expect(await add(Y)).toEqual({ ok: true });
+      } finally {
+        fake.hooks.onLock = null;
+      }
+      expect(waiting()).toBe(1);
+
+      // CONTROL: no score has landed, so the week is drawn again instead and nothing is handed out.
+      await shortOfOne();
+      expect(await add(Y)).toEqual({ ok: true });
+      expect(waiting()).toBe(0);
+    });
+    it("with as many pairs up as the league asks for, one more is taken and wins nothing; the guide says which is refused", async () => {
+      await twoEach();
+      Object.assign(fake.db.Event[0], { leaguePairs: 2 });
+      scoreAll();
+      expect(await add(X)).toEqual({ ok: true });
+      expect(teams()).toBe(5);
+      expect((await club(X)).points).toBe(1);
+
+      const guide = JSON.stringify(GUIDE_STEPS);
+      expect(guide).toContain("name a pair only where one is waiting for an opponent: one that would win with nobody to play is refused.");
+      expect(guide).not.toContain("a pair can be added only where one is waiting");
     });
   });
   it("taking a pair out leaves one idle in each club: neither wins, and the one named again takes the match", async () => {
