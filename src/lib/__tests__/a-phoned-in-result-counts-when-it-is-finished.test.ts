@@ -48,7 +48,7 @@ const readBack = (row: ReturnType<typeof storedRow>, roundClosed: boolean, wentO
   teamMatchPairingFromRow(onBoard(row), { wentOff, roundClosed, rule: "to-the-closeout", weekHoles: 18 });
 
 function table(row: ReturnType<typeof storedRow>, system: LeaguePointsSystem, roundClosed: boolean, wentOff = 1) {
-  const rows = teamMatchStandings(["t1", "t2"], [readBack(row, roundClosed, wentOff)], system);
+  const rows = teamMatchStandings(["t1", "t2"], [readBack(row, roundClosed, wentOff)], [], system);
   const t1 = rows.find((r) => r.teamId === "t1")!;
   const t2 = rows.find((r) => r.teamId === "t2")!;
   return { t1, t2 };

@@ -58,6 +58,9 @@ export const LEAGUE_UNOPPOSED_FROM = new Date(RULES_CORRECTED_ON);
 /** Two clubs level on points are separated on every meeting between them, not on the last (`leagueTable`). Asked of the completion. */
 export const LEAGUE_EVERY_MEETING_FROM = new Date(RULES_CORRECTED_ON);
 
+/** Sides level on points in their own table are separated by the committee's steps (`pairsTableChain`). Asked of the completion. */
+export const PAIRS_TABLE_BY_THE_CHAIN_FROM = new Date(RULES_CORRECTED_ON);
+
 /** Partners in a pairs event hold their side's place in a season (`finishOrderFor`). Asked of the completion. */
 export const SIDES_SCORE_IN_A_SEASON_FROM = new Date(RULES_CORRECTED_ON);
 

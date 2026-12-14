@@ -126,7 +126,7 @@ import {
   type RankedPlayer,
   type BracketView,
   type BracketMode,
-  type TiebreakerKey,
+  tiebreakersFrom,
 } from "../domain";
 import type { Event, Player as DbPlayer, Group as DbGroup, Stage as DbStage, Match as DbMatch } from "@prisma/client";
 import { playOrderCorrected, type MatchStart } from "../domain/match-start";
@@ -182,12 +182,6 @@ export function settingsOf(event: Event): TournamentSettings {
 }
 
 export function scoringFrom(event: Event): ScoringRules {
-  let tiebreakers: TiebreakerKey[];
-  try {
-    tiebreakers = JSON.parse(event.tiebreakers) as TiebreakerKey[];
-  } catch {
-    tiebreakers = ["head-to-head", "holes-won-ratio", "fewest-holes-lost", "lower-handicap"];
-  }
   return {
     winPts: event.winPts,
     maxPerMatch: event.maxPerMatch,
@@ -196,7 +190,7 @@ export function scoringFrom(event: Event): ScoringRules {
     holeRatioPts: event.holeRatioPts,
     bonusPts: event.bonusPts,
     playPts: event.playPts,
-    tiebreakers,
+    tiebreakers: tiebreakersFrom(event.tiebreakers),
   };
 }
 
