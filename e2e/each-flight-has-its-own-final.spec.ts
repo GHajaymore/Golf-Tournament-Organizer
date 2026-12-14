@@ -186,8 +186,8 @@ test("each flight plays its own final; the leader lost his, so nobody is first, 
     expect((await readList(me)).every(([, place]) => !/\d/.test(place)), "the player's Board gives somebody a place when nobody is first").toBe(true);
     await me.goto(`/me?bust=${Date.now()}`);
     await leadersOnToday(me);
-    // The order asks for his flight place on Today as well. Soft: the rest of the walk stands whether or not Today draws it.
-    await expect.soft(me.getByText("1st in Flight B").first(), "Today does not say he is 1st in Flight B").toBeVisible({ timeout: 15_000 });
+    // His flight is what he won, so Today says it although the tournament has no place for him.
+    await expect(me.getByText("1st in Flight B").first(), "Today does not say he is 1st in Flight B").toBeVisible({ timeout: 15_000 });
   } finally {
     await closeAll(anon, phone);
     await rf.dropClub(mark);
