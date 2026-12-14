@@ -330,6 +330,14 @@ describe("a club already over its limit", () => {
     expect(await create("Fourth Medal", { kind: "tournament", days: 1 })).toMatchObject({ ok: false, error: expect.stringMatching(ONE_AT_A_TIME) });
   });
 
+  it("a casual round is no tournament: its settings are asked nothing, beside a live medal", async () => {
+    await medal();
+    const casual = await row("Friday Fourball", { shape: "match", attendanceMode: "opt-out", rounds: ["Stroke Play Round"] });
+    on(casual);
+    expect(await saveTournamentSettings({ attendanceMode: "everyone" })).toMatchObject({ ok: true });
+    expect(await counted()).toEqual(["Spring Medal"]);
+  });
+
   it("CONTROL: a club not held to the plan's terms is refused nothing", async () => {
     await club(false);
     await medal();
